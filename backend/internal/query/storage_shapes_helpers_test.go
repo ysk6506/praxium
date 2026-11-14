@@ -205,23 +205,6 @@ func (s *shape) spof(target string) []string {
 	return out
 }
 
-// reaches lists everything the target stands on, down to the one that is nearest; the names only.
-func (s *shape) reaches(target string) []string {
-	s.t.Helper()
-	in := ImpactInput{Direction: DirectionUpstream, TargetObjectID: s.tp.itID(target), Mode: ModeFactsOnly}
-	in.Common = s.r.common(func(c *Common) { c.Limit = 1000 })
-	a, err := s.r.eng.Impact(s.r.ctx, in, AllowAll())
-	if err != nil {
-		s.t.Fatalf("impact up: %v", err)
-	}
-	out := []string{}
-	for _, it := range a.Data.Upstream.Items {
-		out = append(out, it.DisplayName)
-	}
-	sort.Strings(out)
-	return out
-}
-
 // runUp asks the upward questions.
 func (s *shape) runUp(qs ...up) {
 	s.t.Helper()

@@ -9,8 +9,13 @@ import (
 // system, a node daemon (a SoftwareInstance, the only thing that can join a group of nodes) and perNode drives that are
 // parts of the server. It returns the daemons and the drives.
 func itNodes(s *shape, n, perNode int) (daemons, drives []string) {
+	return itNodesNamed(s, "", n, perNode)
+}
+
+// itNodesNamed is itNodes with a prefix on every name, for a second set of nodes in one graph.
+func itNodesNamed(s *shape, prefix string, n, perNode int) (daemons, drives []string) {
 	for i := 1; i <= n; i++ {
-		srv, os, sd := fmt.Sprintf("srv%d", i), fmt.Sprintf("os%d", i), fmt.Sprintf("sd%d", i)
+		srv, os, sd := fmt.Sprintf("%ssrv%d", prefix, i), fmt.Sprintf("%sos%d", prefix, i), fmt.Sprintf("%ssd%d", prefix, i)
 		s.add("PhysicalServer", srv, "")
 		s.add("OperatingSystem", os, "")
 		s.link("RUNS_ON", srv, os)
@@ -18,7 +23,7 @@ func itNodes(s *shape, n, perNode int) (daemons, drives []string) {
 		s.link("RUNS_ON", os, sd)
 		daemons = append(daemons, sd)
 		for j := 1; j <= perNode; j++ {
-			d := fmt.Sprintf("d%d_%d", i, j)
+			d := fmt.Sprintf("%sd%d_%d", prefix, i, j)
 			s.add("Drive", d, "")
 			s.link("PART_OF", srv, d)
 			drives = append(drives, d)
