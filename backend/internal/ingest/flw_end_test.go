@@ -198,6 +198,7 @@ func TestFlwTheClassOfAnErrorIsTheTableOfTheDesignAndTheWordsARunKeepsHoldNoValu
 		{kernel.Errorf(CodeRunStage, "x"), EndProduct, string(CodeRunStage)},
 		{context.DeadlineExceeded, EndTransient, "internal"},
 		{errors.New("x"), EndProduct, "internal"},
+		{kernel.Errorf(graph.CodeBatchInvalid, "x"), EndProduct, string(graph.CodeBatchInvalid)},
 	}
 	for _, c := range cases {
 		if class, code := ClassifyRunError(c.err); class != c.class || code != c.code {
