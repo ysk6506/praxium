@@ -31,6 +31,11 @@ func TestFlwTheKGTheRunnerMakesIsTheOneTheOldPipelineMakesFromTheSameCapturesAnd
 		}
 		res := flwWhole(v, t, texts, at)
 		retired += res.Report.Diff.RetiredObjects
+		// the objects the run closes are the candidates the expansion found not retired yet, and the fourth step counts the ones retired
+		// already too
+		if r := res.Report; r.Diff.RetiredObjects != r.Expand.RetiringNew || r.Expand.RetiringNew > r.Recompute.RetiringAll {
+			t.Errorf("run %d: %d objects retire, %d candidates of the expansion, %d of the fourth step", n, r.Diff.RetiredObjects, r.Expand.RetiringNew, r.Recompute.RetiringAll)
+		}
 		old, err := o.runner.Store.Head(context.Background(), o.kg.ID)
 		if err != nil {
 			t.Fatal(err)
