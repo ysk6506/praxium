@@ -28,7 +28,18 @@ const (
 	secretChange
 	// secretCreate puts a secret in: the lock and the key, which is made when there is none and the store is empty.
 	secretCreate
+	// secretServe opens the secrets for one run of a server (ADR-0133): no lock, so that the commands that write go on
+	// while the server runs; a disk that writes nothing; and the key, which is needed and never made. The store is read
+	// when it is opened, so a store opened for each run sees the secrets as they are when the run starts. Only the
+	// assembly of the sources opens one (sourcekit.go).
+	secretServe
 )
+
+// locks says whether the access changes the store, and so holds the lock of the data folder.
+func (a secretAccess) locks() bool { return a == secretDelete || a == secretChange || a == secretCreate }
+
+// usesKey says whether the access needs the master key.
+func (a secretAccess) usesKey() bool { return a == secretChange || a == secretCreate || a == secretServe }
 
 // secretStore is an open store with what has to be let go of.
 type secretStore struct {
@@ -60,12 +71,12 @@ func openSecretStore(w wiring, loc secretLocation, access secretAccess) (*secret
 			return nil, err
 		}
 	}
-	disk, err := openSecretDisk(loc.dataDir, access == secretRead)
+	disk, err := openSecretDisk(loc.dataDir, !access.locks())
 	if err != nil {
 		return nil, err
 	}
 	out := &secretStore{bytes: productBytes()}
-	if access != secretRead {
+	if access.locks() {
 		unlock, err := disk.Lock()
 		if err != nil {
 			return nil, secretLocked(loc.dataDir, err)
@@ -77,7 +88,7 @@ func openSecretStore(w wiring, loc secretLocation, access secretAccess) (*secret
 		return nil, err
 	}
 	keys := secrets.NoKey()
-	if access == secretChange || access == secretCreate {
+	if access.usesKey() {
 		out.keys = newFileKeys(w, loc, disk, out, access == secretCreate)
 		keys = out.keys
 	}

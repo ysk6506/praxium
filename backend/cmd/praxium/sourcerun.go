@@ -1,0 +1,152 @@
+package main
+
+import (
+	"context"
+
+	"github.com/ysk6506/praxium/backend/internal/egress"
+	"github.com/ysk6506/praxium/backend/internal/httpsource"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgsource"
+)
+
+// sourceRun is what one run reads by, taken when it starts (ADR-0133): the plans of every mapping of the definition store
+// compiled with their sources (the whole set the computation reads by, D3), the number and hash of that definition set (a
+// run that is taken over compares it, D11), the model they were compiled with, the secrets as they are now, the dialer of
+// the run's egress policy, and the reader of each source, one for the run.
+type sourceRun struct {
+	plans    []*ingest.Plan
+	sources  map[string]ingest.Source
+	registry *model.Registry
+	setNo    int64
+	setHash  kernel.Hash
+	secrets  *secretStore
+	dialer   *egress.Dialer
+	kit      *sourceKit
+	observer ingest.Observer
+	readers  map[string]ingest.PageReader
+}
+
+// beginRun takes what a run reads by. A definition store that has no source or does not compile, a secret store that
+// cannot be read, and so on, fail the run as config (setupClass); the server goes on.
+func (k *sourceKit) beginRun(ctx context.Context, obs ingest.Observer) (*sourceRun, error) {
+	r, err := k.readDefinitions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pol, err := k.policy(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.dialer, err = egress.New(egress.Config{Policy: pol}); err != nil {
+		return nil, err
+	}
+	if r.secrets, err = openSecretStore(k.w, k.loc, secretServe); err != nil {
+		return nil, configFailure(err)
+	}
+	r.kit, r.observer, r.readers = k, obs, map[string]ingest.PageReader{}
+	return r, nil
+}
+
+// readDefinitions reads the head of the definition store without a lock and compiles every mapping with its source.
+func (k *sourceKit) readDefinitions(ctx context.Context) (*sourceRun, error) {
+	dir := k.loc.dataDir
+	if !definitionsExist(dir) {
+		return nil, configFailure(noSources(dir))
+	}
+	st, err := openModelState(dir, true, k.w.deps)
+	if err != nil {
+		return nil, configFailure(err)
+	}
+	reg, errs := st.registry()
+	if len(errs) > 0 {
+		return nil, configFailure(kernel.Errorf(kernel.CodeInvalidValue, "the organization properties stored in %s do not fit the model (%s)", dir, errText(joinErrors(errs))))
+	}
+	stored, err := readStoredIngestion(ctx, st)
+	if err != nil {
+		return nil, configFailure(err)
+	}
+	if len(stored.sources) == 0 {
+		return nil, configFailure(noSources(dir))
+	}
+	set := stored.whole()
+	plans, err := ingest.CompileSet(reg, set)
+	if err != nil {
+		return nil, configFailure(err)
+	}
+	hash, err := kernel.ParseHash(st.head.Hash)
+	if err != nil {
+		return nil, err
+	}
+	return &sourceRun{plans: plans, sources: stored.sources, registry: reg, setNo: st.head.No, setHash: hash}, nil
+}
+
+func noSources(dir string) error {
+	return kernel.Errorf(kernel.CodeNotFound, "the definition store of %s holds no source; import one with praxium ingest import", dir)
+}
+
+// whole is the set of every stored document, in the order of their ids.
+func (s *storedIngestion) whole() ingest.DefinitionSet {
+	var set ingest.DefinitionSet
+	for _, name := range sortedKeys(s.sources) {
+		set.Sources = append(set.Sources, s.sources[name])
+	}
+	for _, name := range sortedKeys(s.mappings) {
+		set.Mappings = append(set.Mappings, s.mappings[name])
+	}
+	return set
+}
+
+// Close lets go of what the run opened.
+func (r *sourceRun) Close() error { return r.secrets.Close() }
+
+// reader is the reader of a source for this run. It is made the first time and the same one is given again, because a
+// reader holds what the run has spent against the limits of the whole run (ADR-0111); the next run makes its own.
+func (r *sourceRun) reader(sourceID string) (ingest.PageReader, error) {
+	if rd, ok := r.readers[sourceID]; ok {
+		return rd, nil
+	}
+	src, ok := r.sources[sourceID]
+	if !ok {
+		return nil, configFailure(kernel.Errorf(kernel.CodeNotFound, "the definitions D-%d have no source %s; import it with praxium ingest import", r.setNo, sourceID))
+	}
+	rd, err := r.newReader(src)
+	if err != nil {
+		return nil, configFailure(err)
+	}
+	r.readers[sourceID] = rd
+	return rd, nil
+}
+
+// newReader makes the reader of the source's adapter. A source that signs in with a secret has the master key checked
+// first, so that a key that is not there, or is not the one the secrets were sealed by, is told before anything is read.
+func (r *sourceRun) newReader(src ingest.Source) (ingest.PageReader, error) {
+	switch src.Adapter {
+	case ingest.AdapterFile:
+		return nil, kernel.Errorf(codeSourceNotOnServer, "source %s reads files (adapter file), which a server does not read yet; read it with praxium ingest run", src.ID)
+	case ingest.AdapterHTTP, ingest.AdapterPostgres:
+	default:
+		return nil, kernel.Errorf(kernel.CodeUnsupported, "source %s has the adapter %q, which this server does not read", src.ID, src.Adapter)
+	}
+	if usesSecret(src) {
+		if _, err := r.secrets.keys.MasterKey(); err != nil {
+			return nil, err
+		}
+	}
+	opener := r.secrets.svc.Opener()
+	if src.Adapter == ingest.AdapterPostgres {
+		return pgsource.New(pgsource.Config{Source: src, Secrets: opener, Dialer: r.dialer, Observer: r.observer, Clock: r.kit.w.clock})
+	}
+	return httpsource.New(httpsource.Config{Source: src, Secrets: opener, Connect: httpsource.ViaDialer(r.dialer), Clock: r.kit.w.clock,
+		Rng: r.kit.rng, Observer: r.observer})
+}
+
+// usesSecret says whether the source names a secret: the account of a database, or the credential of an HTTP sign-in.
+func usesSecret(src ingest.Source) bool {
+	c := src.Connection
+	if c == nil {
+		return false
+	}
+	return c.Credential != nil || (c.Auth != nil && c.Auth.Credential != nil)
+}

@@ -1,0 +1,95 @@
+package main
+
+import (
+	"flag"
+	"log/slog"
+	"net"
+	"net/netip"
+
+	"github.com/ysk6506/praxium/backend/internal/egress"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+)
+
+// The flags of the reading of sources by a server (ADR-0133, source-editing.md 5.3). The reading is off unless
+// -source-ingestion is given, in every mode, and then nothing of it is put together: no secret file is opened and no
+// definition is read.
+
+// sourceOptions are the flags of the reading of sources.
+type sourceOptions struct {
+	enabled bool
+	// keyFile is the master key file that opens the secrets of the sources (-secrets-key-file).
+	keyFile string
+	// plaintextRanges and denyRanges are the lists of the operator, as written (egress.ParseRanges reads them).
+	plaintextRanges, denyRanges string
+}
+
+func addSourceFlags(fs *flag.FlagSet, o *sourceOptions) {
+	fs.BoolVar(&o.enabled, "source-ingestion", false, "read the sources of the definitions in -store-data-dir (needs -store postgres, -store-data-dir and -secrets-key-file; off by default)")
+	fs.StringVar(&o.keyFile, "secrets-key-file", "", "-source-ingestion: the master key file that opens the secrets of the sources, outside the data folder (one link is followed)")
+	fs.StringVar(&o.plaintextRanges, "source-plaintext-ranges", "", "-source-ingestion: IP addresses and ranges (CIDR, comma separated) a source may be reached at without TLS, besides the loopback")
+	fs.StringVar(&o.denyRanges, "source-deny-ranges", "", "-source-ingestion: IP addresses and ranges (CIDR, comma separated) no source may be reached at, besides those always refused")
+}
+
+// given is the name of the first flag of the reading of sources that has a value, "" when none has.
+func (o sourceOptions) given() string {
+	switch {
+	case o.keyFile != "":
+		return "secrets-key-file"
+	case o.plaintextRanges != "":
+		return "source-plaintext-ranges"
+	case o.denyRanges != "":
+		return "source-deny-ranges"
+	}
+	return ""
+}
+
+// ranges reads the two lists of the operator. A name is not taken, as egress.ParseRanges says.
+func (o sourceOptions) ranges() (plain, deny []netip.Prefix, err error) {
+	if plain, err = egress.ParseRanges(o.plaintextRanges); err != nil {
+		return nil, nil, kernel.Wrap(kernel.CodeInvalidValue, err, "-source-plaintext-ranges")
+	}
+	if deny, err = egress.ParseRanges(o.denyRanges); err != nil {
+		return nil, nil, kernel.Wrap(kernel.CodeInvalidValue, err, "-source-deny-ranges")
+	}
+	return plain, deny, nil
+}
+
+// checkSourceFlags checks the flags of the reading of sources before anything is opened. Without -source-ingestion its
+// flags are refused (a key file given to a server that reads no source is a mistake worth telling). With it the server
+// needs the PostgreSQL store (the runs are kept there), the data folder of the definitions and secrets, and the key file.
+func checkSourceFlags(o serveOptions) error {
+	s := o.sources
+	if !s.enabled {
+		if name := s.given(); name != "" {
+			return kernel.Errorf(kernel.CodeInvalidValue, "-%s belongs to -source-ingestion, which is off", name)
+		}
+		return nil
+	}
+	switch {
+	case o.store != storePostgres:
+		return kernel.Errorf(kernel.CodeInvalidValue, "-source-ingestion needs -store postgres: the runs of the sources are kept in the PostgreSQL store")
+	case o.storeDataDir == "":
+		return kernel.Errorf(kernel.CodeInvalidValue, "-source-ingestion needs -store-data-dir: the folder of the definitions and secrets of the sources (praxium ingest import, praxium secret put)")
+	case s.keyFile == "":
+		return kernel.Errorf(kernel.CodeInvalidValue, "-source-ingestion needs -secrets-key-file: the master key file that opens the secrets of the sources (praxium secret keygen makes one)")
+	}
+	_, _, err := s.ranges()
+	return err
+}
+
+// startSources puts the reading of sources together once the server listens, so that the address it listens on is the
+// one no source may reach. Without -source-ingestion it does nothing at all.
+func startSources(o serveOptions, d wiring, addr net.Addr, log *slog.Logger) error {
+	if !o.sources.enabled {
+		return nil
+	}
+	kit, err := newSourceKit(o, d, addr)
+	if err != nil {
+		return err
+	}
+	log.Info("praxium reads the sources of the data folder", slog.String("data_dir", o.storeDataDir), slog.Int("own_database_endpoints", len(kit.ownDB)))
+	if d.sourcesReady != nil {
+		d.sourcesReady(kit)
+	}
+	return nil
+}

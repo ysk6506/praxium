@@ -1,0 +1,146 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/netip"
+
+	"github.com/ysk6506/praxium/backend/internal/egress"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
+)
+
+// The assembly of what a server reads its sources with (ADR-0133). The server holds no file of the data folder open and
+// no lock of it: each run reads the definition store and the secret store as they are when it starts, so `praxium ingest
+// import`, `praxium secret put` and `praxium model apply` go on while the server runs, and the next run sees them.
+
+// sourceKit is what a server started with -source-ingestion keeps for its runs: where the definitions, the secrets and the
+// key are, and the parts of the egress policy that do not change while it runs.
+type sourceKit struct {
+	w   wiring
+	loc secretLocation
+	// self is the address the server listens on; no source may reach it (ADR-0091, the twelfth risk).
+	self netip.AddrPort
+	// plain and deny are the operator's lists (-source-plaintext-ranges, -source-deny-ranges).
+	plain, deny []netip.Prefix
+	// ownDB are the servers of the product's own PostgreSQL, which no source may reach either (D14).
+	ownDB []pgconn.Endpoint
+	// resolve looks a name up; it is the system's resolver, and a test gives its own.
+	resolve func(ctx context.Context, host string) ([]netip.Addr, error)
+	rng     kernel.Rng
+}
+
+// newSourceKit puts the kit together once the server listens on addr.
+func newSourceKit(o serveOptions, w wiring, addr net.Addr) (*sourceKit, error) {
+	self, err := netip.ParseAddrPort(addr.String())
+	if err != nil || self.Port() == 0 {
+		return nil, kernel.Errorf(kernel.CodeInternal, "cannot tell the address the server listens on, which no source may reach")
+	}
+	plain, deny, err := o.sources.ranges()
+	if err != nil {
+		return nil, err
+	}
+	own, err := ownDatabase(o.pgLink(), w)
+	if err != nil {
+		return nil, err
+	}
+	return &sourceKit{w: w, loc: secretLocation{dataDir: o.storeDataDir, keyFile: o.sources.keyFile}, self: self, plain: plain, deny: deny,
+		ownDB: own, resolve: systemLookup, rng: kernel.NewSystemRng()}, nil
+}
+
+// ownDatabase are the servers the connection strings of the store name: the write one and the read one.
+func ownDatabase(l pgLink, w wiring) ([]pgconn.Endpoint, error) {
+	dsn, readDSN, err := l.dsns(w)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgconn.Endpoints(dsn)
+	if err != nil || readDSN == "" {
+		return out, err
+	}
+	more, err := pgconn.Endpoints(readDSN)
+	return append(out, more...), err
+}
+
+func systemLookup(ctx context.Context, host string) ([]netip.Addr, error) {
+	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+}
+
+// The codes of a run that cannot start for a reason of this assembly (the REST step lists them with the problems).
+const (
+	// codeSourceNotOnServer is a source of an adapter a server does not read yet: the file adapter, whose files a server
+	// has no input folder for (D12).
+	codeSourceNotOnServer kernel.Code = "ingest_source_not_on_server"
+	// codeOwnDatabaseUnresolved is a host of the product's own PostgreSQL that cannot be looked up now, so the run cannot
+	// be kept away from it and does not start.
+	codeOwnDatabaseUnresolved kernel.Code = "ingest_own_database_unresolved"
+)
+
+// runSetupError is why a run cannot start, with the class its record ends with: a definition, a secret or a key the
+// person mends is config (ingest.EndConfig), and a name of the product's own database that does not resolve now is
+// transient. The text names no secret's value.
+type runSetupError struct {
+	class ingest.EndClass
+	err   error
+}
+
+func (e *runSetupError) Error() string { return e.err.Error() }
+func (e *runSetupError) Unwrap() error { return e.err }
+
+func configFailure(err error) error { return &runSetupError{class: ingest.EndConfig, err: err} }
+
+// setupClass is the class of a failure to start a run; a failure that says none is the product's.
+func setupClass(err error) ingest.EndClass {
+	var se *runSetupError
+	if errors.As(err, &se) {
+		return se.class
+	}
+	return ingest.EndProduct
+}
+
+// policy is the egress policy of one run: the address the server listens on and every address of its own database are
+// this server's own (Self, which holds against every other list, port by port), the operator's ranges are added, and a
+// connection without TLS may go to the loopback and the operator's plaintext ranges only. A name of the database is
+// looked up for each run; when it cannot be, the run does not start, so that the database is never left open to a source.
+func (k *sourceKit) policy(ctx context.Context) (egress.Policy, error) {
+	self := []netip.AddrPort{k.self}
+	for _, e := range k.ownDB {
+		addrs, err := k.endpointAddrs(ctx, e)
+		if err != nil {
+			return egress.Policy{}, &runSetupError{class: ingest.EndTransient,
+				err: kernel.Errorf(codeOwnDatabaseUnresolved, "cannot look up %s, the host of the server's own PostgreSQL, which no source may reach; the run is not started", e.Host)}
+		}
+		for _, a := range addrs {
+			self = append(self, netip.AddrPortFrom(a, e.Port))
+		}
+	}
+	return egress.Policy{Self: self, Deny: k.deny, PlaintextRanges: k.plain}, nil
+}
+
+// endpointAddrs are the addresses a server of the product's database is reached at. One on this machine (a socket,
+// localhost, a loopback address, or a name that resolves to one) is every address of this machine at its port.
+func (k *sourceKit) endpointAddrs(ctx context.Context, e pgconn.Endpoint) ([]netip.Addr, error) {
+	switch {
+	case e.Local:
+		return []netip.Addr{netip.IPv4Unspecified()}, nil
+	case e.Addr.IsValid():
+		return []netip.Addr{e.Addr}, nil
+	}
+	addrs, err := k.resolve(ctx, e.Host)
+	if err != nil {
+		return nil, err
+	}
+	if len(addrs) == 0 {
+		return nil, kernel.Errorf(codeOwnDatabaseUnresolved, "no address")
+	}
+	out := make([]netip.Addr, 0, len(addrs))
+	for _, a := range addrs {
+		if a = a.WithZone("").Unmap(); a.IsLoopback() {
+			a = netip.IPv4Unspecified()
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
