@@ -76,12 +76,13 @@ func stlClean(s *rdfSetup, t *testing.T, l ingest.RunLease, rows int) ingest.Set
 }
 
 // stlCompute does a run of the texts up to the end of its computing: the receiving, the comparison, the identification, the expansion, the
-// objects, the links and the fifth step.
+// objects, the links and the fifth step (the isolation and the difference, which the cleaning begins after, ADR-0129).
 func stlCompute(s *rdfSetup, t *testing.T, texts pgiTexts, at time.Time, full bool) ingest.RunLease {
 	t.Helper()
 	l := rclPrepare(s, t, texts, at, full)
 	rclDo(s, t, l, rclPlans(s), 0)
 	isoDo(s, t, l, rclPlans(s), 0)
+	dfiDo(s, t, l, 0, 0)
 	return l
 }
 

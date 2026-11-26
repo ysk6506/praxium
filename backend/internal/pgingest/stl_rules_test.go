@@ -24,8 +24,8 @@ func stlNewFix(t *testing.T) *stlFix {
 	s := rdfNew(t, pgiPlan(t, rclSourceA, rclMappingA))
 	l := s.rdfComputing(t, "server-a", map[string]ingest.Coverage{"ds_sv": ingest.CoverageComplete})
 	s.e.exec(t, fmt.Sprintf(`INSERT INTO "s_%d".calc_owner (run_no) VALUES ($1)`, s.ref.KGNo), l.No)
-	s.e.exec(t, `UPDATE sync_run SET calc_job = $2, counts = counts || $3::jsonb WHERE run_no = $1`, l.No, pgschema.CalcJobIsolate,
-		fmt.Sprintf(`{"isolate":{"finished":true},"raw_diff":{"at":"2031-01-01T00:00:00Z","datasets":[{"dataset":"ds_sv","dataset_no":%d,"coverage":"complete"}]}}`, s.rdfNo("ds_sv")))
+	s.e.exec(t, `UPDATE sync_run SET calc_job = $2, counts = counts || $3::jsonb WHERE run_no = $1`, l.No, pgschema.CalcJobDiff,
+		fmt.Sprintf(`{"isolate":{"finished":true},"diff":{"finished":true},"raw_diff":{"at":"2031-01-01T00:00:00Z","datasets":[{"dataset":"ds_sv","dataset_no":%d,"coverage":"complete"}]}}`, s.rdfNo("ds_sv")))
 	stlSettling(s, t, l)
 	return &stlFix{s: s, l: l}
 }
