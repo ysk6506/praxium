@@ -1,0 +1,227 @@
+package ingest
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+)
+
+// How a run ends, how it is left, and how the runner waits (ADR-0129).
+
+// errGoOn says that the person's cancel came where it is not taken: the run goes on to its end.
+var errGoOn = errors.New("the run goes on to its end")
+
+// waitFor calls try until it is not refused with the code given, waiting between two tries by the rule of FlowWait and renewing the lease
+// of the run after each wait. A try that is still refused after every wait leaves the run where it is (why).
+func (r *flowRun) waitFor(why string, try func() error, code kernel.Code) error {
+	w := r.f.Wait
+	interval, tries, sleep := w.Interval, w.Tries, w.Sleep
+	if interval <= 0 {
+		interval = DefaultFlowWaitInterval
+	}
+	if tries <= 0 {
+		tries = DefaultFlowWaitTries
+	}
+	if sleep == nil {
+		sleep = sleepFor
+	}
+	for n := 0; ; n++ {
+		err := try()
+		if kernel.CodeOf(err) != code {
+			return err
+		}
+		if n == tries {
+			return flowLeft{why: why}
+		}
+		if err := sleep(r.work, interval); err != nil {
+			return err
+		}
+		if err := r.f.Store.RenewRun(r.work, r.lease); err != nil {
+			return err
+		}
+	}
+}
+
+// sleepFor waits for d, or less when the context is canceled.
+func sleepFor(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+}
+
+// trouble says what an error makes of the run: left where it is (the server goes down, another server holds the run, it is over), canceled
+// (the person canceled it), or failed.
+func (r *flowRun) trouble(err error) error {
+	var left flowLeft
+	switch {
+	case errors.As(err, &left):
+		return err
+	case r.base.Err() != nil:
+		return flowLeft{why: LeftShutdown}
+	case leaseLost(err):
+		return flowLeft{why: LeftLeaseLost}
+	case errors.Is(context.Cause(r.work), errCanceledByRequest):
+		return r.cancel()
+	}
+	return r.fail(err)
+}
+
+// leaseLost says that the run is another server's now.
+func leaseLost(err error) bool {
+	code := kernel.CodeOf(err)
+	return code == CodeRunLeaseLost || code == CodeRunHeld
+}
+
+// cancel ends a run the person canceled: before the apply with its staged tables emptied, between the chunks of the apply after the apply is
+// abandoned. Once the apply is complete the cancel is not taken, and the run goes on to its end.
+func (r *flowRun) cancel() error {
+	st, err := r.f.Store.RunState(r.base, r.lease.No)
+	if err != nil {
+		return err
+	}
+	switch st.Stage {
+	case RunReceiving, RunComputing:
+	case RunApplying:
+		done, err := r.abandon()
+		if err != nil {
+			return err
+		}
+		if done {
+			r.work = r.base
+			return errGoOn
+		}
+	case RunVolatile, RunSettling:
+		r.work = r.base
+		return errGoOn
+	default:
+		return flowLeft{why: LeftOver}
+	}
+	return r.endEmptied(RunEnd{Stage: RunCanceled, Code: string(CodeRunCanceled)})
+}
+
+// abandon takes back the chunks of the run's apply that are applied, if there are some and the apply is not complete; done says that it is
+// complete, so that nothing is taken back.
+func (r *flowRun) abandon() (bool, error) {
+	if r.plan == nil {
+		return false, nil // the run never got to its apply in this call: there is no plan to name it by, and nothing it applied
+	}
+	p, err := r.f.Graph.StagedProgress(r.base, r.applyOf())
+	switch {
+	case err != nil:
+		return false, err
+	case p.State == graph.StagedDone:
+		return true, nil
+	case p.State != graph.StagedOpen:
+		return false, nil
+	}
+	if err := r.holdKG(r.base); err != nil {
+		return false, err
+	}
+	return false, r.f.KG.Abandon(r.base, r.kg, r.kgLease)
+}
+
+// fail ends a run that failed, with the class and the code of the error. A run whose volatile values or cleaning failed is not ended: what
+// it applied is not undone, and the run stays for the next try (LeftStuck).
+func (r *flowRun) fail(cause error) error {
+	st, err := r.f.Store.RunState(r.base, r.lease.No)
+	switch {
+	case err != nil:
+		return err
+	case st.Stage.Over():
+		return flowLeft{why: LeftOver}
+	case st.Stage == RunVolatile || st.Stage == RunSettling:
+		return flowLeft{why: LeftStuck, err: cause}
+	case st.Stage == RunApplying:
+		done, err := r.abandon()
+		if err != nil {
+			return err
+		}
+		if done {
+			return flowLeft{why: LeftStuck, err: cause}
+		}
+	}
+	class, code := ClassifyRunError(cause)
+	return r.endEmptied(RunEnd{Stage: RunFailed, Class: class, Code: code, Reason: RunErrorReason(cause)})
+}
+
+// endEmptied ends the run with its staged tables emptied.
+func (r *flowRun) endEmptied(end RunEnd) error {
+	if err := r.f.Store.EndRunEmptied(r.base, r.lease, end); err != nil {
+		if leaseLost(err) {
+			return flowLeft{why: LeftLeaseLost}
+		}
+		return err
+	}
+	r.ended = end
+	return nil
+}
+
+// runErrorClass is the class of the codes whose class the code says, by the table of ADR-0129. The codes of adapter.pgconn are named by their
+// words, since the core does not import the adapter: the connection to the database was lost, the answer to a COMMIT did not come, the
+// server stopped being the primary.
+var runErrorClass = map[kernel.Code]EndClass{
+	CodeDefinitionsChanged:       EndConfig,
+	kernel.CodeInvalidValue:      EndConfig,
+	kernel.CodeNotFound:          EndConfig,
+	kernel.CodeUnsupported:       EndConfig,
+	kernel.CodeReadOnlyViolation: EndConfig,
+	kernel.CodeConflict:          EndConfig,
+	graph.CodeKGNotFound:         EndConfig,
+	graph.CodeSemanticTooLow:     EndConfig,
+	graph.CodeApplyInProgress:    EndTransient,
+	graph.CodeGenerationChanged:  EndTransient,
+	graph.CodeHeadMoved:          EndTransient,
+	graph.CodeLeaseLost:          EndTransient,
+	"pgconn_connection_lost":     EndTransient,
+	"pgconn_outcome_unknown":     EndTransient,
+	"pgconn_role_changed":        EndTransient,
+	CodeRunStage:                 EndProduct,
+	kernel.CodeInternal:          EndProduct,
+}
+
+// ClassifyRunError is the class and the code a run that failed with the error ends with: an error of a source says its class and its kind
+// itself (the code is source_ and the kind), a code of the table has its class, a deadline or an error that says it passes is transient,
+// and anything else is the product's.
+func ClassifyRunError(err error) (EndClass, string) {
+	if se, ok := SourceErrorOf(err); ok {
+		class := EndProduct
+		switch se.Class {
+		case CheckConfig:
+			class = EndConfig
+		case CheckTransient:
+			class = EndTransient
+		}
+		return class, "source_" + se.Kind
+	}
+	code := kernel.CodeOf(err)
+	if class, ok := runErrorClass[code]; ok {
+		return class, string(code)
+	}
+	if ClassifyCheckError(err) == CheckTransient {
+		return EndTransient, string(code)
+	}
+	return EndProduct, string(code)
+}
+
+// RunErrorReason is the words a run that failed with the error keeps: the message of an error of a source (which holds no value of the
+// source, SourceError), and for any other error the meaning of its class, since its words may hold a value of the source.
+func RunErrorReason(err error) string {
+	if se, ok := SourceErrorOf(err); ok {
+		return se.Message
+	}
+	switch class, _ := ClassifyRunError(err); class {
+	case EndConfig:
+		return "a definition or a setting is not one the run can go on with: fix it and run again"
+	case EndTransient:
+		return "the trouble may pass: run again"
+	}
+	return "the product met a state it cannot be in"
+}

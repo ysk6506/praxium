@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -124,11 +125,16 @@ type Confirmer interface {
 }
 
 // SealConfirmer confirms by sealing the KG as a version (graph.SealSync), with the lease of the KG the apply held: what the old flow did
-// after its apply. A seal of a graph that has not changed since the last version makes none.
+// after its apply. A seal of a graph that has not changed since the last version makes none. The applier is a *graph.Applier.
 type SealConfirmer struct {
-	Applier *graph.Applier
+	Applier Sealer
 	KG      graph.KGID
 	Lease   graph.Lease
+}
+
+// Sealer seals a KG as a version: what *graph.Applier does.
+type Sealer interface {
+	Seal(ctx context.Context, kg graph.KGID, lease graph.Lease, kind graph.SealKind) (graph.SealResult, error)
 }
 
 // Confirm seals the KG.
@@ -188,17 +194,22 @@ func settleBegun(ctx context.Context, d Settler, lease RunLease, start SettleSta
 	return d.SettlePlace(ctx, lease)
 }
 
-// RunState is what the record of a run says of where it stands, for the runner that drives the steps (I-7b): the stage, the job of the
+// RunState is what the record of a run says of where it stands, for the runner that drives the steps (ADR-0129): the stage, the job of the
 // computing and its part, whether the tables of the computation are the run's, the job and the bucket of the cleaning, and which steps
-// are done.
+// are done; and what the run is of (the KG, the number of the source, the definition set it was opened with) and its time (At, zero
+// until the runner fixed it, ADR-0129).
 type RunState struct {
-	Stage      RunStage
-	CalcJob    int
-	CalcPart   int
-	OwnsCalc   bool
-	SettleJob  SettleJob
-	SettlePart int
-	Done       RunStepsDone
+	KG            graph.KGID
+	SrcNo         int64
+	DefinitionSet kernel.Hash
+	At            time.Time
+	Stage         RunStage
+	CalcJob       int
+	CalcPart      int
+	OwnsCalc      bool
+	SettleJob     SettleJob
+	SettlePart    int
+	Done          RunStepsDone
 }
 
 // RunStepsDone says which steps of a run are done, as the counts of the run keep them. A step of the computing is done only while the
@@ -211,7 +222,19 @@ type RunStepsDone struct {
 	Recompute bool
 	Links     bool
 	Isolate   bool
+	Diff      bool
 }
+
+// The jobs of the computing as the record of a run keeps them (sync_run.calc_job, the same numbers as pgschema.CalcJob*): 0 is a computing
+// that has not begun. The links are the second half of the fourth step and keep its job.
+const (
+	RunJobRawDiff   = 1
+	RunJobIdentify  = 2
+	RunJobExpand    = 3
+	RunJobRecompute = 4
+	RunJobIsolate   = 5
+	RunJobDiff      = 6
+)
 
 // RunStateReader reads the state of a run by its number. It holds no lease: it is what a runner looks at to know what to do next.
 type RunStateReader interface {

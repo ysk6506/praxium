@@ -30,6 +30,8 @@ type DatasetIntake struct {
 	NotRead    string
 	// SeenOnly is the dataset read as what the source showed (Completeness.SeenOnly), with Complete false.
 	SeenOnly bool
+	// Problems is how many problems of each kind the pages of the dataset had (the report of a run counts them, ADR-0129).
+	Problems map[string]int
 }
 
 // Coverage is what the comparison with the raw records may count of the dataset: a dataset whose header lacks a declared column
@@ -89,6 +91,12 @@ func (in Intake) receive(ctx context.Context, ds Dataset) (DatasetIntake, error)
 		line.Pages++
 		line.Records += len(sp.Records)
 		line.Unreadable += sp.Unreadable
+		for _, pr := range sp.Problems {
+			if line.Problems == nil {
+				line.Problems = map[string]int{}
+			}
+			line.Problems[pr.Kind]++
+		}
 		if page.Shape != nil && len(page.Shape.Missing) > 0 {
 			line.NotRead = shapeReason(Table{Missing: page.Shape.Missing, Header: page.Shape.Header, Hint: page.Shape.Hint})
 		}

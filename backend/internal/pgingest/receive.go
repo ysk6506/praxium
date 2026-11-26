@@ -142,6 +142,8 @@ type datasetCount struct {
 	// Coverage is how much of the dataset the next step may count (ingest.Coverage): complete, seen_only or incomplete. A dataset
 	// that gave no rows because its header changed is incomplete however its last page ended.
 	Coverage ingest.Coverage `json:"coverage"`
+	// Problems is how many problems of each kind the pages of the dataset had (ADR-0129).
+	Problems map[string]int `json:"problems,omitempty"`
 }
 
 // saveCounts writes what the receiving did to the counts of the run, under "receive". The condition is the attempt.
@@ -150,7 +152,7 @@ func (s *Store) saveCounts(ctx context.Context, sink *Sink, rep ingest.IntakeRep
 	complete := true
 	for _, d := range rep.Datasets {
 		lines = append(lines, datasetCount{Dataset: d.Dataset, DatasetNo: sink.datasets[d.Dataset], Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable,
-			Skipped: sink.skipped[d.Dataset], Complete: d.Complete, Reason: d.Reason, NotRead: d.NotRead, Coverage: d.Coverage()})
+			Skipped: sink.skipped[d.Dataset], Complete: d.Complete, Reason: d.Reason, NotRead: d.NotRead, Coverage: d.Coverage(), Problems: d.Problems})
 		complete = complete && d.Complete
 	}
 	text, err := json.Marshal(map[string]any{"receive": map[string]any{"datasets": lines, "complete": complete}})
