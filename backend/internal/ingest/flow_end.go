@@ -68,8 +68,8 @@ func (r *flowRun) trouble(err error) error {
 		return flowLeft{why: LeftShutdown}
 	case leaseLost(err):
 		return flowLeft{why: LeftLeaseLost}
-	case errors.Is(context.Cause(r.work), errCanceledByRequest):
-		return r.cancel()
+	case !r.goingOn && r.requested():
+		return r.cancelRun()
 	}
 	return r.fail(err)
 }
@@ -82,7 +82,7 @@ func leaseLost(err error) bool {
 
 // cancel ends a run the person canceled: before the apply with its staged tables emptied, between the chunks of the apply after the apply is
 // abandoned. Once the apply is complete the cancel is not taken, and the run goes on to its end.
-func (r *flowRun) cancel() error {
+func (r *flowRun) cancelRun() error {
 	st, err := r.f.Store.RunState(r.base, r.lease.No)
 	if err != nil {
 		return err
@@ -95,16 +95,20 @@ func (r *flowRun) cancel() error {
 			return err
 		}
 		if done {
-			r.work = r.base
-			return errGoOn
+			return r.goOn()
 		}
 	case RunVolatile, RunSettling:
-		r.work = r.base
-		return errGoOn
+		return r.goOn()
 	default:
 		return flowLeft{why: LeftOver}
 	}
 	return r.endEmptied(RunEnd{Stage: RunCanceled, Code: string(CodeRunCanceled)})
+}
+
+// goOn does not take the person's cancel: the run goes on to its end, and the work is the server's alone.
+func (r *flowRun) goOn() error {
+	r.work, r.goingOn = r.base, true
+	return errGoOn
 }
 
 // abandon takes back the chunks of the run's apply that are applied, if there are some and the apply is not complete; done says that it is

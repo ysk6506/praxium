@@ -193,10 +193,36 @@ func (f *Flow) Run(ctx context.Context, lease RunLease, cancel <-chan struct{}) 
 			}
 		}()
 	}
-	r := &flowRun{f: f, lease: lease, base: ctx, work: work}
+	r := &flowRun{f: f, lease: lease, base: ctx, work: flowWork{Context: work, cancel: cancel}, cancel: cancel}
 	defer r.letKGGo()
 	err := r.drive()
 	return r.result(err)
+}
+
+// flowWork is the context of the work: the server's, and the person's cancel, which Err sees at once (Done sees it a moment later), so that
+// a step that looks at the context between its units stops at the next one.
+type flowWork struct {
+	context.Context
+	cancel <-chan struct{}
+}
+
+func (w flowWork) Err() error {
+	select {
+	case <-w.cancel:
+		return context.Canceled
+	default:
+	}
+	return w.Context.Err()
+}
+
+// requested says that the person canceled the run.
+func (r *flowRun) requested() bool {
+	select {
+	case <-r.cancel:
+		return true
+	default:
+		return false
+	}
 }
 
 // flowRun is one call of Run.
@@ -206,6 +232,8 @@ type flowRun struct {
 	// base is the server's context, work the one the person's cancel cancels too. Once the cancel is not taken (the run goes on to its end),
 	// work is base.
 	base, work context.Context
+	cancel     <-chan struct{}
+	goingOn    bool
 	src        int64
 	plan       *Plan
 	kg         graph.KGID
