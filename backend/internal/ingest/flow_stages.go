@@ -97,10 +97,14 @@ func (r *flowRun) judge() (bool, error) {
 	return true, r.endEmptied(RunEnd{Stage: RunCanceled, Code: v.Code})
 }
 
-// applyOf is the staged apply of the run, under the lease of the KG the runner holds.
+// applyOf is the staged apply of the run, under the lease of the KG the runner holds. A run whose source has no plan any more (it is being
+// ended) names no source: only its progress is read and its apply abandoned.
 func (r *flowRun) applyOf() graph.StagedApply {
-	return graph.StagedApply{KG: r.kg, Generation: r.gen, Lease: r.kgLease, Now: r.f.Clock.Now(), ApplyID: ApplyIDOf(r.lease.No), Kind: graph.BatchSync,
-		SourceID: r.plan.Source.ID}
+	ap := graph.StagedApply{KG: r.kg, Generation: r.gen, Lease: r.kgLease, Now: r.f.Clock.Now(), ApplyID: ApplyIDOf(r.lease.No), Kind: graph.BatchSync}
+	if r.plan != nil {
+		ap.SourceID = r.plan.Source.ID
+	}
+	return ap
 }
 
 // ApplyIDOf is the name of the apply of a run: what the head of the KG says it is applying, and what tells a run that is taken over that
@@ -230,13 +234,10 @@ func (r *flowRun) letKGGo() {
 	}
 }
 
-// renew renews the lease of the run and, when it is held, the lease of the KG.
+// renew renews the lease of the run and the lease of the KG, which the apply and the volatile values hold.
 func (r *flowRun) renew(ctx context.Context) error {
 	if err := r.f.Store.RenewRun(ctx, r.lease); err != nil {
 		return err
-	}
-	if !r.held {
-		return nil
 	}
 	term := r.f.KGTerm
 	if term <= 0 {

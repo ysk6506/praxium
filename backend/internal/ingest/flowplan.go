@@ -54,13 +54,11 @@ func NewPlanBundle(plans map[int64]*Plan) (*PlanBundle, error) {
 		b.plans[src] = p
 		entries = append(entries, entry{Src: src, Source: p.Source, Mapping: p.Mapping})
 	}
-	text, err := json.Marshal(struct {
+	// definitions that were read from JSON are always written as JSON again
+	text, _ := json.Marshal(struct {
 		Model   string  `json:"model"`
 		Sources []entry `json:"sources"`
 	}{Model: plans[b.srcs[0]].reg.Hash().String(), Sources: entries})
-	if err != nil {
-		return nil, kernel.Wrap(kernel.CodeInternal, err, "write the definitions of the plans")
-	}
 	b.set = kernel.HashBytes(text)
 	return b, nil
 }
@@ -119,9 +117,6 @@ func RunTimeText(at time.Time) string { return at.UTC().Truncate(time.Second).Fo
 func (b *PlanBundle) rawDiffStart(src int64, at time.Time, z FlowSizes) RawDiffStart {
 	st := RawDiffStart{Now: at, BucketRows: z.RawDiffRows}
 	for _, d := range b.plans[src].Source.Datasets {
-		if d.Helper() {
-			continue
-		}
 		st.Datasets = append(st.Datasets, RawDiffDataset{Dataset: d.ID, Retire: d.Deletion == DeletionAbsentInFull})
 	}
 	return st

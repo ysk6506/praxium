@@ -258,8 +258,8 @@ func (r *flowRun) drive() error {
 		if err == nil {
 			done, err = r.step(st)
 		}
-		if err == nil && done {
-			return nil
+		if err == nil && (done || r.ended.Stage != "") {
+			return nil // the cleaning ended the run, or the guard stopped it
 		}
 		if err != nil {
 			if err = r.trouble(err); !errors.Is(err, errGoOn) {

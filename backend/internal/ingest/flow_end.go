@@ -114,8 +114,12 @@ func (r *flowRun) goOn() error {
 // abandon takes back the chunks of the run's apply that are applied, if there are some and the apply is not complete; done says that it is
 // complete, so that nothing is taken back.
 func (r *flowRun) abandon() (bool, error) {
-	if r.plan == nil {
-		return false, nil // the run never got to its apply in this call: there is no plan to name it by, and nothing it applied
+	if !r.held {
+		kg, err := r.f.Graph.GetKG(r.base, r.kg.String())
+		if err != nil {
+			return false, err
+		}
+		r.gen = kg.Generation
 	}
 	p, err := r.f.Graph.StagedProgress(r.base, r.applyOf())
 	switch {
@@ -206,11 +210,11 @@ func ClassifyRunError(err error) (EndClass, string) {
 		return class, "source_" + se.Kind
 	}
 	code := kernel.CodeOf(err)
-	if class, ok := runErrorClass[code]; ok {
-		return class, string(code)
-	}
 	if ClassifyCheckError(err) == CheckTransient {
 		return EndTransient, string(code)
+	}
+	if class, ok := runErrorClass[code]; ok {
+		return class, string(code)
 	}
 	return EndProduct, string(code)
 }
