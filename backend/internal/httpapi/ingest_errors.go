@@ -1,0 +1,67 @@
+package httpapi
+
+import (
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+)
+
+// What a refusal of the service becomes in the answers of the routes of the runs (ADR-0135). The words of an error are the service's and
+// may hold a path or a name of the server's own, so they are never in an answer: the answer has the code of the contract and the ids the
+// request named, and the server log has the words under the trace id.
+
+// ingestRef is what a request named, for the answer that a thing it named is not there.
+type ingestRef struct{ kg, source, run string }
+
+// ingestProblem is the code and the params an error of the service is answered with.
+func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
+	if no, ok := ingestsvc.ExistingRun(err); ok {
+		return "conflict.ingest_run_open", map[string]any{"run_id": no}
+	}
+	if ingestsvc.AcceptRefused(err) {
+		return "invalid_input.accept_invalid", map[string]any{"allowed": ingestsvc.AcceptCodes()}
+	}
+	code := kernel.CodeOf(err)
+	switch code {
+	case ingestsvc.CodeRunOpen:
+		return "conflict.ingest_run_open", nil
+	case ingestsvc.CodeServiceClosed:
+		return "server.ingest_service_closed", nil
+	case ingestsvc.CodeRunStage:
+		return "conflict.state_not_allowed", map[string]any{"resource": "sync-run", "id": ref.run}
+	case graph.CodeKGNotFound:
+		return "not_found.resource", map[string]any{"resource": "kg", "id": ref.kg}
+	case kernel.CodeNotFound:
+		return "not_found.resource", missing(ref)
+	}
+	switch ingestsvc.ClassOf(err) {
+	case ingestsvc.EndConfig:
+		return "conflict.ingest_config_error", map[string]any{"code": string(code)}
+	case ingestsvc.EndTransient:
+		return "server.unavailable", nil
+	}
+	return "server.internal", nil
+}
+
+// missing is the params of a not_found.resource for a run or a source the request named.
+func missing(ref ingestRef) map[string]any {
+	if ref.run != "" {
+		return map[string]any{"resource": "sync-run", "id": ref.run}
+	}
+	params := map[string]any{"resource": "source"}
+	if ref.source != "" {
+		params["id"] = ref.source
+	}
+	return params
+}
+
+// ingestError answers an error of the service of the runs. What the person cannot mend by asking again (a definition, a secret, the
+// record of runs, a bug) is logged with its words and the trace id of the answer.
+func (c *call) ingestError(err error, ref ingestRef) {
+	code, params := ingestProblem(err, ref)
+	switch code {
+	case "conflict.ingest_config_error", "server.unavailable", "server.internal":
+		c.s.log.Warn("a request about the runs of the sources was refused", "code", code, "error", err.Error(), "trace_id", c.trace)
+	}
+	c.fail(code, params)
+}

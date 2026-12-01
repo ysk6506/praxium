@@ -29,6 +29,12 @@ const (
 	CodeOwnDatabaseUnresolved kernel.Code = "ingest_own_database_unresolved"
 )
 
+// MaxPage is how many runs a page of a list holds at most, whatever limit is asked.
+const MaxPage = ingest.MaxRunListLimit
+
+// EndClass is the class a run that failed ends with.
+type EndClass = ingest.EndClass
+
 // The classes a failure of a start says (ClassOf).
 const (
 	EndConfig    = ingest.EndConfig

@@ -165,6 +165,110 @@
           }
         }
       },
+      "IngestBadAccept": {
+        "content": {
+          "application/problem+json": {
+            "example": {
+              "code": "invalid_input.accept_invalid",
+              "params": {
+                "allowed": [
+                  "definitions_changed",
+                  "first_apply",
+                  "incomplete",
+                  "mass_loss"
+                ]
+              },
+              "status": 400,
+              "title": "Invalid input",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/invalid_input.accept_invalid"
+            },
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "description": "The accept list names a reason the safeguards do not give, or has more than 16 entries (invalid_input.accept_invalid; params.allowed lists the reasons). A body that is not JSON, or a query that is wrong, has its own codes.",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "IngestRunOpen": {
+        "content": {
+          "application/problem+json": {
+            "example": {
+              "code": "conflict.ingest_run_open",
+              "params": {
+                "run_id": 7
+              },
+              "status": 409,
+              "title": "Conflict",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/conflict.ingest_run_open"
+            },
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "description": "The source has a run that is not over (conflict.ingest_run_open; params.run_id is that run), or the definitions, the secrets or the key the source is read with cannot be used and an operator has to mend them (conflict.ingest_config_error; the server log holds the words under the trace id), or the request is one of the conflicts every create has (conflict.idempotency_key_reused, conflict.state_not_allowed).",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "IngestRunOver": {
+        "content": {
+          "application/problem+json": {
+            "example": {
+              "code": "conflict.state_not_allowed",
+              "params": {
+                "id": "7",
+                "resource": "sync-run",
+                "stage": "succeeded"
+              },
+              "status": 409,
+              "title": "Conflict",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/conflict.state_not_allowed"
+            },
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "description": "The run is over and cannot be canceled (conflict.state_not_allowed; params.stage is where it ended), or the request is one of the conflicts every action has (conflict.idempotency_key_reused).",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "IngestUnavailable": {
+        "content": {
+          "application/problem+json": {
+            "example": {
+              "code": "server.ingest_disabled",
+              "status": 503,
+              "title": "Server error",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/server.ingest_disabled"
+            },
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "description": "The server cannot take part in the runs of sources now: it was not started with -source-ingestion (server.ingest_disabled), it is going down (server.ingest_service_closed), or its record of runs cannot answer (server.unavailable). Only the first needs a person; the others pass.",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
       "MethodNotAllowed": {
         "content": {
           "application/problem+json": {
@@ -1686,6 +1790,191 @@
       },
       "IdentityListMeta": {
         "description": "The meta of a list of users, service accounts or tokens. The answer is never cached.",
+        "properties": {
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
+        ],
+        "type": "object"
+      },
+      "IngestItemMeta": {
+        "description": "The meta of one run or one source.",
+        "properties": {
+          "allowed_actions": {
+            "description": "What the caller may do with the run (cancel) or the source (start) now. A hint for screens; the server judges again on every request.",
+            "items": {
+              "$ref": "#/components/schemas/AllowedAction"
+            },
+            "type": "array"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "allowed_actions"
+        ],
+        "type": "object"
+      },
+      "IngestSource": {
+        "description": "A source of the definitions that has a mapping, which is what a run can be started for. It names the source and its datasets and never how the source is reached: no address, no database, no name of a secret and no value.",
+        "properties": {
+          "adapter": {
+            "description": "How the source is read: file, http or postgres. A server reads http and postgres sources only.",
+            "type": "string"
+          },
+          "collector": {
+            "description": "Who collects the source, as the definition says; empty when it says none.",
+            "type": "string"
+          },
+          "datasets": {
+            "description": "The datasets of the source.",
+            "items": {
+              "$ref": "#/components/schemas/IngestSourceDataset"
+            },
+            "type": "array"
+          },
+          "disabled": {
+            "description": "Whether the definition marks the source as stopped.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The id of the source.",
+            "type": "string"
+          },
+          "last_run": {
+            "description": "The run the source had last, in any KG; null when it has had none. GET /v1/sync-runs/{run_id} gives the whole run.",
+            "properties": {
+              "ended_at": {
+                "description": "When the run ended, UTC; null while it is not over.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "The number of the run.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "kg": {
+                "description": "The id of the KG the run writes.",
+                "type": "string"
+              },
+              "stage": {
+                "$ref": "#/components/schemas/SyncRunStage"
+              },
+              "started_at": {
+                "description": "When the run was started, UTC.",
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kg",
+              "stage",
+              "started_at",
+              "ended_at"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The name to show; empty when the definition gives none.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "adapter",
+          "collector",
+          "disabled",
+          "datasets",
+          "last_run"
+        ],
+        "type": "object"
+      },
+      "IngestSourceAnswer": {
+        "description": "One source.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/IngestSource"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IngestItemMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "IngestSourceDataset": {
+        "description": "A dataset of a source by what it is called and how it is received, without its columns.",
+        "properties": {
+          "id": {
+            "description": "The id of the dataset.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What the dataset holds, as the definition says; empty when it says none.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name to show; empty when the definition gives none.",
+            "type": "string"
+          },
+          "receive_mode": {
+            "description": "How the dataset is received, as the definition says; empty when it says none.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "receive_mode"
+        ],
+        "type": "object"
+      },
+      "IngestSourceList": {
+        "description": "Sources.",
+        "properties": {
+          "data": {
+            "description": "The sources of this page.",
+            "items": {
+              "$ref": "#/components/schemas/IngestSource"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IngestSourceListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "IngestSourceListMeta": {
+        "description": "The meta of a list of sources.",
         "properties": {
           "result_complete": {
             "$ref": "#/components/schemas/ResultComplete"
@@ -3328,9 +3617,12 @@
           "blocked.proposal",
           "conflict.generation_changed",
           "conflict.idempotency_key_reused",
+          "conflict.ingest_config_error",
+          "conflict.ingest_run_open",
           "conflict.request_in_progress",
           "conflict.state_not_allowed",
           "conflict.version_mismatch",
+          "invalid_input.accept_invalid",
           "invalid_input.body_too_large",
           "invalid_input.cursor_invalid",
           "invalid_input.envelope_too_large",
@@ -3362,6 +3654,8 @@
           "rate_limited.concurrency",
           "rate_limited.requests",
           "rate_limited.webhook_rate",
+          "server.ingest_disabled",
+          "server.ingest_service_closed",
           "server.internal",
           "server.unavailable",
           "stale.branch_behind_trunk",
@@ -3400,6 +3694,14 @@
             "group": "conflict",
             "status": 409
           },
+          "conflict.ingest_config_error": {
+            "group": "conflict",
+            "status": 409
+          },
+          "conflict.ingest_run_open": {
+            "group": "conflict",
+            "status": 409
+          },
           "conflict.request_in_progress": {
             "group": "conflict",
             "status": 409
@@ -3411,6 +3713,10 @@
           "conflict.version_mismatch": {
             "group": "conflict",
             "status": 412
+          },
+          "invalid_input.accept_invalid": {
+            "group": "invalid_input",
+            "status": 400
           },
           "invalid_input.body_too_large": {
             "group": "invalid_input",
@@ -3535,6 +3841,14 @@
           "rate_limited.webhook_rate": {
             "group": "rate_limited",
             "status": 429
+          },
+          "server.ingest_disabled": {
+            "group": "server",
+            "status": 503
+          },
+          "server.ingest_service_closed": {
+            "group": "server",
+            "status": 503
           },
           "server.internal": {
             "group": "server",
@@ -3901,6 +4215,736 @@
         },
         "required": [
           "role"
+        ],
+        "type": "object"
+      },
+      "SyncRun": {
+        "description": "One run of a source: the ingestion of one source into one KG, from the receiving of its pages to the cleaning after the apply. It never holds the server that drives it, a lease or a value of the source.",
+        "properties": {
+          "accept": {
+            "description": "The safeguard reasons the start accepted, sorted.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "apply_mode": {
+            "description": "How the run goes on to the apply; automatic applies when the safeguards pass.",
+            "type": "string"
+          },
+          "cancel_asked_at": {
+            "description": "When a person asked to cancel the run, UTC; null when no one did. The run goes on to its end when the apply is complete.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end": {
+            "$ref": "#/components/schemas/SyncRunEnd"
+          },
+          "ended_at": {
+            "description": "When the run ended, UTC; null while it is not over.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The number of the run; never given to another run.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kg": {
+            "description": "The id of the KG the run writes.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What the run does; full is the whole read of a source.",
+            "type": "string"
+          },
+          "report": {
+            "$ref": "#/components/schemas/SyncRunReport"
+          },
+          "source_id": {
+            "description": "The id of the source the run reads.",
+            "type": "string"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/SyncRunStage"
+          },
+          "started_at": {
+            "description": "When the run was started, UTC.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "trigger": {
+            "description": "What started the run; manual is a person's call of this API or of the command line.",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "When the record of the run last changed, UTC.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kg",
+          "source_id",
+          "kind",
+          "trigger",
+          "apply_mode",
+          "stage",
+          "started_at",
+          "updated_at",
+          "ended_at",
+          "end",
+          "accept",
+          "cancel_asked_at",
+          "report"
+        ],
+        "type": "object"
+      },
+      "SyncRunAnswer": {
+        "description": "One run.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SyncRun"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IngestItemMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SyncRunEnd": {
+        "description": "How a run that is over came to its end; null while the run is not over. Words only, never a value of the source.",
+        "properties": {
+          "class": {
+            "description": "Only for a run that failed: config (a definition, a secret or a setting that a person mends), transient (the trouble may pass: run again) or product (a state the product should not meet). Null for a run that did not fail.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code": {
+            "description": "Why the run ended other than by succeeding, as a code of the run: ingest_guard_stop (a safeguard stopped it and the start had not accepted the reason), ingest_run_canceled (a person canceled it), ingest_definitions_changed (the definitions changed while it ran), source_<kind> (the source could not be read), or the code of another failure. Null for a run that succeeded.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "The words kept with a run that failed; null otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "class",
+          "code",
+          "reason"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "SyncRunList": {
+        "description": "Runs, newest first.",
+        "properties": {
+          "data": {
+            "description": "The runs of this page.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRun"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SyncRunListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SyncRunListMeta": {
+        "description": "The meta of a list of runs.",
+        "properties": {
+          "result_complete": {
+            "$ref": "#/components/schemas/SyncRunResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
+        ],
+        "type": "object"
+      },
+      "SyncRunReport": {
+        "description": "The report of a run: counts and codes only, never a value of the source. It grows while the run goes on and is final when the run is over.",
+        "properties": {
+          "at": {
+            "description": "When the counts were last written, UTC; empty before the first count.",
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/SyncRunReportCoverage"
+          },
+          "datasets": {
+            "description": "What the run received of each dataset.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportDataset"
+            },
+            "type": "array"
+          },
+          "diff": {
+            "$ref": "#/components/schemas/SyncRunReportDiff"
+          },
+          "expand": {
+            "$ref": "#/components/schemas/SyncRunReportExpand"
+          },
+          "identify": {
+            "$ref": "#/components/schemas/SyncRunReportIdentify"
+          },
+          "isolate": {
+            "$ref": "#/components/schemas/SyncRunReportIsolate"
+          },
+          "links": {
+            "$ref": "#/components/schemas/SyncRunReportLinks"
+          },
+          "problems": {
+            "description": "How many problems of each kind the rows of this run had; only kinds that occurred.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportCount"
+            },
+            "type": "array"
+          },
+          "recompute": {
+            "$ref": "#/components/schemas/SyncRunReportRecompute"
+          },
+          "warnings": {
+            "description": "What is not a problem of a record and still asks to be looked at (identify_unsettled, identify_left, recompute_left); only those that occurred.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportCount"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "at",
+          "datasets",
+          "coverage",
+          "identify",
+          "expand",
+          "recompute",
+          "links",
+          "isolate",
+          "diff",
+          "problems",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "SyncRunReportCount": {
+        "description": "How many there are of a code.",
+        "properties": {
+          "code": {
+            "description": "The kind of problem, or the warning.",
+            "type": "string"
+          },
+          "count": {
+            "description": "How many.",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "count"
+        ],
+        "type": "object"
+      },
+      "SyncRunReportCoverage": {
+        "description": "How many datasets were read whole, as what was seen, and not to their end.",
+        "properties": {
+          "complete": {
+            "description": "Datasets read to their end.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "incomplete": {
+            "description": "Datasets not read to their end.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seen_only": {
+            "description": "Datasets read as what was seen.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "complete",
+          "seen_only",
+          "incomplete"
+        ],
+        "type": "object"
+      },
+      "SyncRunReportDataset": {
+        "description": "What the run received of a dataset, and what the comparison with the raw records made of it.",
+        "properties": {
+          "added": {
+            "description": "Records new against the raw records.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "coverage": {
+            "description": "complete (read to its end), seen_only (read as what was seen) or incomplete (not read to its end).",
+            "type": "string"
+          },
+          "dataset": {
+            "description": "The id of the dataset.",
+            "type": "string"
+          },
+          "deleted": {
+            "description": "Records the source deleted.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "duplicates": {
+            "description": "Records that repeat a natural key of the run.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "modified": {
+            "description": "Records that changed.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pages": {
+            "description": "Pages received.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "records": {
+            "description": "Records read.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "released": {
+            "description": "Records released from the raw records.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "returned": {
+            "description": "Records that came back after being deleted.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Rows passed over without a problem.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unchanged": {
+            "description": "Records that did not change.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unreadable": {
+            "description": "Records that could not be read.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unseen": {
+            "description": "Records not seen in this run.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset",
+          "pages",
+          "records",
+          "unreadable",
+          "skipped",
+          "coverage",
+          "added",
+          "modified",
+          "unchanged",
+          "deleted",
+          "unseen",
+          "returned",
+          "duplicates",
+          "released"
+        ],
+        "type": "object"
+      },
+      "SyncRunReportDiff": {
+        "description": "The difference the run made: its rows and chunks, the first 12 hex digits of its fingerprint, the objects it retires and the rows by kind, type and change.",
+        "properties": {
+          "chunks": {
+            "description": "Chunks the difference was applied in.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fingerprint": {
+            "description": "The first 12 hex digits of the fingerprint of the difference.",
+            "type": "string"
+          },
+          "retired_objects": {
+            "description": "Objects the run closes.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rows": {
+            "description": "Rows of the difference.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tally": {
+            "description": "The rows by kind, type and change.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportTally"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "chunks",
+          "fingerprint",
+          "retired_objects",
+          "tally"
+        ],
+        "type": "object"
+      },
+      "SyncRunReportExpand": {
+        "description": "What the expansion added.",
+        "properties": {
+          "everything": {
+            "description": "Objects the expansion reached.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "expand_retiring_new": {
+            "description": "Candidates for retirement that are not retired yet.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "old_objects": {
+            "description": "Of them, objects that were there before.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "everything",
+          "old_objects",
+          "expand_retiring_new"
+        ],
+        "type": "object"
+      },
+      "SyncRunReportIdentify": {
+        "description": "What the identification did.",
+        "properties": {
+          "bound": {
+            "description": "Records bound to an object.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dropped": {
+            "description": "Records dropped.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "left": {
+            "description": "Records of unresolved references that were not looked at.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lost_claims": {
+            "description": "Claims lost to another record.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "new_keys": {
+            "description": "Identifiers made new.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "new_objects": {
+            "description": "Objects made new.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unresolved": {
+            "description": "References left unresolved.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unsettled": {
+            "description": "Pairs the search for their groups stopped at its limit for.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bound",
+          "new_objects",
+          "new_keys",
+          "dropped",
+          "unresolved",
+          "lost_claims",
+          "left",
+          "unsettled"
+        ],
+        "type": "object"
+      },
+      "SyncRunReportIsolate": {
+        "description": "What the isolation took out.",
+        "properties": {
+          "cardinality": {
+            "description": "Links that break a cardinality.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "idents": {
+            "description": "Identifiers with a conflict.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missing": {
+            "description": "Values with nothing to attach to.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "retiring": {
+            "description": "Objects taken out of the retirement.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "idents",
+          "missing",
+          "retiring",
+          "cardinality"
+        ],
+        "type": "object"
+      },
+      "SyncRunReportLinks": {
+        "description": "What the computation of the links did.",
+        "properties": {
+          "ambiguous": {
+            "description": "Links with more than one possible target.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "conflicts": {
+            "description": "Links that conflict with another source.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "links": {
+            "description": "Links computed.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lost": {
+            "description": "Links lost.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missing": {
+            "description": "Links whose target is not there.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "links",
+          "missing",
+          "ambiguous",
+          "conflicts",
+          "lost"
+        ],
+        "type": "object"
+      },
+      "SyncRunReportRecompute": {
+        "description": "What the computation of the objects did.",
+        "properties": {
+          "empty": {
+            "description": "Objects left with no line.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "isolated": {
+            "description": "Objects the isolation took out.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "left": {
+            "description": "Objects left as they are (too many lines, or a record that cannot be read).",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "objects": {
+            "description": "Objects computed.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "recompute_retiring_all": {
+            "description": "Every candidate for retirement, the ones retired already too.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "too_many": {
+            "description": "Objects with too many lines.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unreadable": {
+            "description": "Objects with a record that cannot be read.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "objects",
+          "recompute_retiring_all",
+          "empty",
+          "left",
+          "too_many",
+          "unreadable",
+          "isolated"
+        ],
+        "type": "object"
+      },
+      "SyncRunReportTally": {
+        "description": "How many rows of the difference a kind, a type and a change have.",
+        "properties": {
+          "change": {
+            "description": "The change, such as added, changed or retired.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of row, such as object or link.",
+            "type": "string"
+          },
+          "rows": {
+            "description": "Rows of this kind, type and change.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "description": "The name of the type in the model.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "type",
+          "change",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "SyncRunResultComplete": {
+        "description": "How much of the list of runs this answer holds. The list is read newest first by page and has no total.",
+        "properties": {
+          "next_cursor": {
+            "description": "The cursor of the next page; null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "Always null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "returned": {
+            "description": "How many runs this page holds.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "Always false: a page is cut by its size only.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "returned",
+          "truncated",
+          "reason",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "SyncRunStage": {
+        "description": "Where a run stands. The first six are the work of a run, in the order it is done; the last four are how a run ends, and a run in one of them is over. A run that stopped at a safeguard ends as canceled, with the end code ingest_guard_stop.",
+        "enum": [
+          "receiving",
+          "computing",
+          "awaiting_confirmation",
+          "applying",
+          "volatile",
+          "settling",
+          "succeeded",
+          "failed",
+          "canceled",
+          "discarded"
+        ],
+        "type": "string"
+      },
+      "SyncRunStart": {
+        "description": "What a run is started with.",
+        "properties": {
+          "accept": {
+            "description": "The safeguard reasons this run goes on despite. A reason that is not listed stops the run with the end code ingest_guard_stop. The first run of a source into a KG stops at first_apply unless it is accepted here. Default: none.",
+            "items": {
+              "enum": [
+                "definitions_changed",
+                "first_apply",
+                "incomplete",
+                "mass_loss"
+              ],
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
+          "kg": {
+            "description": "The KG the run writes: its id, its name or main. main is made from the model of the definitions when the server has no KG yet; any other KG that is not there is refused.",
+            "type": "string"
+          },
+          "source_id": {
+            "description": "The source to read: one of GET /v1/sources.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kg",
+          "source_id"
         ],
         "type": "object"
       },
@@ -8857,6 +9901,963 @@
         "x-safe": true
       }
     },
+    "/v1/sources": {
+      "get": {
+        "description": "The sources of the definitions that have a mapping, which is what a run can be started for, each with the run it had last. A source is shown by its id, its name, its adapter and its datasets, never by how it is reached: no address, no database, no name of a secret and no value. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "listSources",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "adapter": {
+                  "description": "Filter on adapter.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: name.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: adapter, collector, datasets, disabled, id, last_run, name.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "adapter": "http",
+                      "collector": "",
+                      "datasets": [
+                        {
+                          "id": "ds_servers",
+                          "kind": "",
+                          "name": "Servers",
+                          "receive_mode": ""
+                        }
+                      ],
+                      "disabled": false,
+                      "id": "src_inventory",
+                      "last_run": {
+                        "ended_at": "2030-01-02T03:06:10Z",
+                        "id": 7,
+                        "kg": "kg-63033b0ca389c35a",
+                        "stage": "succeeded",
+                        "started_at": "2030-01-02T03:04:05Z"
+                      },
+                      "name": "Inventory"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IngestSourceList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "List the sources of the definitions",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/sources/{source_id}": {
+      "get": {
+        "description": "One source of the definitions that has a mapping, with the run it had last in any KG. The meta says whether the caller may start a run of it. Never how the source is reached: no address, no database, no name of a secret and no value. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "getSource",
+        "parameters": [
+          {
+            "description": "The id of the source.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "adapter": "http",
+                    "collector": "",
+                    "datasets": [
+                      {
+                        "id": "ds_servers",
+                        "kind": "",
+                        "name": "Servers",
+                        "receive_mode": ""
+                      }
+                    ],
+                    "disabled": false,
+                    "id": "src_inventory",
+                    "last_run": null,
+                    "name": "Inventory"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "start",
+                        "allowed": false,
+                        "reason_code": "forbidden.role"
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IngestSourceAnswer"
+                }
+              }
+            },
+            "description": "The source.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Read one source of the definitions",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/sync-runs": {
+      "get": {
+        "description": "The runs, newest first, of every source and KG or of those the filter picks. A page holds at most 100 runs whatever the limit; the cursor goes on from its last run. The list has no total. A run is shown as its record says, with its report of counts and codes; never the server that drives it or its lease. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "listSyncRuns",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown). A KG that is not there is not_found.resource; a value that is no source id or no stage is invalid_input.param_invalid.",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "kg": {
+                  "description": "Filter on the KG: its id, its name or main.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this KG.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "source_id": {
+                  "description": "Filter on source_id.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this source.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "stage": {
+                  "description": "Filter on stage.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this stage.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these stages, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "accept": [
+                        "first_apply"
+                      ],
+                      "apply_mode": "automatic",
+                      "cancel_asked_at": null,
+                      "end": null,
+                      "ended_at": null,
+                      "id": 7,
+                      "kg": "kg-63033b0ca389c35a",
+                      "kind": "full",
+                      "report": {
+                        "at": "",
+                        "coverage": {
+                          "complete": 0,
+                          "incomplete": 0,
+                          "seen_only": 0
+                        },
+                        "datasets": [],
+                        "diff": {
+                          "chunks": 0,
+                          "fingerprint": "000000000000",
+                          "retired_objects": 0,
+                          "rows": 0,
+                          "tally": []
+                        },
+                        "expand": {
+                          "everything": 0,
+                          "expand_retiring_new": 0,
+                          "old_objects": 0
+                        },
+                        "identify": {
+                          "bound": 0,
+                          "dropped": 0,
+                          "left": 0,
+                          "lost_claims": 0,
+                          "new_keys": 0,
+                          "new_objects": 0,
+                          "unresolved": 0,
+                          "unsettled": 0
+                        },
+                        "isolate": {
+                          "cardinality": 0,
+                          "idents": 0,
+                          "missing": 0,
+                          "retiring": 0
+                        },
+                        "links": {
+                          "ambiguous": 0,
+                          "conflicts": 0,
+                          "links": 0,
+                          "lost": 0,
+                          "missing": 0
+                        },
+                        "problems": [],
+                        "recompute": {
+                          "empty": 0,
+                          "isolated": 0,
+                          "left": 0,
+                          "objects": 0,
+                          "recompute_retiring_all": 0,
+                          "too_many": 0,
+                          "unreadable": 0
+                        },
+                        "warnings": []
+                      },
+                      "source_id": "src_inventory",
+                      "stage": "receiving",
+                      "started_at": "2030-01-02T03:04:05Z",
+                      "trigger": "manual",
+                      "updated_at": "2030-01-02T03:04:05Z"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "List the runs of the sources",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Starts a run of the source into the KG and answers at once with the run (202); the run goes on in the background, and GET /v1/sync-runs/{run_id} says where it stands. The Idempotency-Key is needed: the same key and body within ten minutes give the same run again. A source that has a run that is not over is refused with conflict.ingest_run_open and the number of that run. The first run of a source into a KG stops at the safeguard first_apply unless the start accepts it. Start does not read the source: what cannot be read ends the run as failed. For operators only.",
+        "operationId": "startSyncRun",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "accept": [
+                  "first_apply"
+                ],
+                "kg": "main",
+                "source_id": "src_inventory"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SyncRunStart"
+              }
+            }
+          },
+          "description": "The KG, the source and the safeguard reasons to accept.",
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "accept": [
+                      "first_apply"
+                    ],
+                    "apply_mode": "automatic",
+                    "cancel_asked_at": null,
+                    "end": null,
+                    "ended_at": null,
+                    "id": 7,
+                    "kg": "kg-63033b0ca389c35a",
+                    "kind": "full",
+                    "report": {
+                      "at": "",
+                      "coverage": {
+                        "complete": 0,
+                        "incomplete": 0,
+                        "seen_only": 0
+                      },
+                      "datasets": [],
+                      "diff": {
+                        "chunks": 0,
+                        "fingerprint": "000000000000",
+                        "retired_objects": 0,
+                        "rows": 0,
+                        "tally": []
+                      },
+                      "expand": {
+                        "everything": 0,
+                        "expand_retiring_new": 0,
+                        "old_objects": 0
+                      },
+                      "identify": {
+                        "bound": 0,
+                        "dropped": 0,
+                        "left": 0,
+                        "lost_claims": 0,
+                        "new_keys": 0,
+                        "new_objects": 0,
+                        "unresolved": 0,
+                        "unsettled": 0
+                      },
+                      "isolate": {
+                        "cardinality": 0,
+                        "idents": 0,
+                        "missing": 0,
+                        "retiring": 0
+                      },
+                      "links": {
+                        "ambiguous": 0,
+                        "conflicts": 0,
+                        "links": 0,
+                        "lost": 0,
+                        "missing": 0
+                      },
+                      "problems": [],
+                      "recompute": {
+                        "empty": 0,
+                        "isolated": 0,
+                        "left": 0,
+                        "objects": 0,
+                        "recompute_retiring_all": 0,
+                        "too_many": 0,
+                        "unreadable": 0
+                      },
+                      "warnings": []
+                    },
+                    "source_id": "src_inventory",
+                    "stage": "receiving",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "trigger": "manual",
+                    "updated_at": "2030-01-02T03:04:05Z"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunAnswer"
+                }
+              }
+            },
+            "description": "The run, started. Location is its address.",
+            "headers": {
+              "Location": {
+                "description": "The address of the run: /v1/sync-runs/{run_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/IngestBadAccept"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/IngestRunOpen"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Start a run of a source",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/sync-runs/{run_id}": {
+      "get": {
+        "description": "One run as its record says, with its report of counts and codes; the report grows while the run goes on. A run that ended other than by succeeding says why in end.code (ingest_guard_stop is a safeguard that stopped it) and, for a failure, in end.class. Never the server that drives the run, its lease or a value of the source. The meta says whether the caller may cancel it now. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "getSyncRun",
+        "parameters": [
+          {
+            "description": "The number of the run.",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "accept": [
+                      "first_apply"
+                    ],
+                    "apply_mode": "automatic",
+                    "cancel_asked_at": null,
+                    "end": {
+                      "class": null,
+                      "code": null,
+                      "reason": null
+                    },
+                    "ended_at": "2030-01-02T03:06:10Z",
+                    "id": 7,
+                    "kg": "kg-63033b0ca389c35a",
+                    "kind": "full",
+                    "report": {
+                      "at": "2030-01-02T03:06:09.5Z",
+                      "coverage": {
+                        "complete": 1,
+                        "incomplete": 0,
+                        "seen_only": 0
+                      },
+                      "datasets": [
+                        {
+                          "added": 120,
+                          "coverage": "complete",
+                          "dataset": "ds_servers",
+                          "deleted": 0,
+                          "duplicates": 0,
+                          "modified": 0,
+                          "pages": 1,
+                          "records": 120,
+                          "released": 0,
+                          "returned": 0,
+                          "skipped": 0,
+                          "unchanged": 0,
+                          "unreadable": 0,
+                          "unseen": 0
+                        }
+                      ],
+                      "diff": {
+                        "chunks": 1,
+                        "fingerprint": "0123456789ab",
+                        "retired_objects": 0,
+                        "rows": 120,
+                        "tally": [
+                          {
+                            "change": "added",
+                            "kind": "object",
+                            "rows": 120,
+                            "type": "Server"
+                          }
+                        ]
+                      },
+                      "expand": {
+                        "everything": 120,
+                        "expand_retiring_new": 0,
+                        "old_objects": 0
+                      },
+                      "identify": {
+                        "bound": 0,
+                        "dropped": 0,
+                        "left": 0,
+                        "lost_claims": 0,
+                        "new_keys": 120,
+                        "new_objects": 120,
+                        "unresolved": 0,
+                        "unsettled": 0
+                      },
+                      "isolate": {
+                        "cardinality": 0,
+                        "idents": 0,
+                        "missing": 0,
+                        "retiring": 0
+                      },
+                      "links": {
+                        "ambiguous": 0,
+                        "conflicts": 0,
+                        "links": 0,
+                        "lost": 0,
+                        "missing": 0
+                      },
+                      "problems": [],
+                      "recompute": {
+                        "empty": 0,
+                        "isolated": 0,
+                        "left": 0,
+                        "objects": 120,
+                        "recompute_retiring_all": 0,
+                        "too_many": 0,
+                        "unreadable": 0
+                      },
+                      "warnings": []
+                    },
+                    "source_id": "src_inventory",
+                    "stage": "succeeded",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "trigger": "manual",
+                    "updated_at": "2030-01-02T03:06:10Z"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunAnswer"
+                }
+              }
+            },
+            "description": "The run.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Read one run",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/sync-runs/{run_id}:cancel": {
+      "post": {
+        "description": "Asks the run to cancel and answers with the run (202). The ask is kept in the record, so the server that drives the run sees it at its next read; where the run is taken is the runner's rule, and once the apply is complete the run goes on to its end. A run that is over is refused with conflict.state_not_allowed. The Idempotency-Key is needed. For operators only.",
+        "operationId": "cancelSyncRun",
+        "parameters": [
+          {
+            "description": "The number of the run.",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "accept": [
+                      "first_apply"
+                    ],
+                    "apply_mode": "automatic",
+                    "cancel_asked_at": "2030-01-02T03:04:07Z",
+                    "end": null,
+                    "ended_at": null,
+                    "id": 7,
+                    "kg": "kg-63033b0ca389c35a",
+                    "kind": "full",
+                    "report": {
+                      "at": "",
+                      "coverage": {
+                        "complete": 0,
+                        "incomplete": 0,
+                        "seen_only": 0
+                      },
+                      "datasets": [],
+                      "diff": {
+                        "chunks": 0,
+                        "fingerprint": "000000000000",
+                        "retired_objects": 0,
+                        "rows": 0,
+                        "tally": []
+                      },
+                      "expand": {
+                        "everything": 0,
+                        "expand_retiring_new": 0,
+                        "old_objects": 0
+                      },
+                      "identify": {
+                        "bound": 0,
+                        "dropped": 0,
+                        "left": 0,
+                        "lost_claims": 0,
+                        "new_keys": 0,
+                        "new_objects": 0,
+                        "unresolved": 0,
+                        "unsettled": 0
+                      },
+                      "isolate": {
+                        "cardinality": 0,
+                        "idents": 0,
+                        "missing": 0,
+                        "retiring": 0
+                      },
+                      "links": {
+                        "ambiguous": 0,
+                        "conflicts": 0,
+                        "links": 0,
+                        "lost": 0,
+                        "missing": 0
+                      },
+                      "problems": [],
+                      "recompute": {
+                        "empty": 0,
+                        "isolated": 0,
+                        "left": 0,
+                        "objects": 0,
+                        "recompute_retiring_all": 0,
+                        "too_many": 0,
+                        "unreadable": 0
+                      },
+                      "warnings": []
+                    },
+                    "source_id": "src_inventory",
+                    "stage": "receiving",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "trigger": "manual",
+                    "updated_at": "2030-01-02T03:04:07Z"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunAnswer"
+                }
+              }
+            },
+            "description": "The run, with the ask to cancel it kept.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/IngestRunOver"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Cancel a run",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
     "/v1/system-accounts": {
       "get": {
         "description": "The service accounts, active and disabled. For administrators only.",
@@ -10672,6 +12673,10 @@
     {
       "description": "Users, service accounts and access tokens: who may call the API.",
       "name": "identity"
+    },
+    {
+      "description": "The sources of the definitions and the runs that read them into a KG, on a server started with -source-ingestion.",
+      "name": "ingest"
     }
   ]
 }

@@ -1,0 +1,902 @@
+{
+  "components": {
+    "schemas": {
+      "SyncRunStage": {
+        "type": "string",
+        "description": "Where a run stands. The first six are the work of a run, in the order it is done; the last four are how a run ends, and a run in one of them is over. A run that stopped at a safeguard ends as canceled, with the end code ingest_guard_stop.",
+        "enum": [
+          "receiving",
+          "computing",
+          "awaiting_confirmation",
+          "applying",
+          "volatile",
+          "settling",
+          "succeeded",
+          "failed",
+          "canceled",
+          "discarded"
+        ]
+      },
+      "SyncRunEnd": {
+        "type": ["object", "null"],
+        "description": "How a run that is over came to its end; null while the run is not over. Words only, never a value of the source.",
+        "properties": {
+          "class": {
+            "type": ["string", "null"],
+            "description": "Only for a run that failed: config (a definition, a secret or a setting that a person mends), transient (the trouble may pass: run again) or product (a state the product should not meet). Null for a run that did not fail."
+          },
+          "code": {
+            "type": ["string", "null"],
+            "description": "Why the run ended other than by succeeding, as a code of the run: ingest_guard_stop (a safeguard stopped it and the start had not accepted the reason), ingest_run_canceled (a person canceled it), ingest_definitions_changed (the definitions changed while it ran), source_<kind> (the source could not be read), or the code of another failure. Null for a run that succeeded."
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "description": "The words kept with a run that failed; null otherwise."
+          }
+        },
+        "required": ["class", "code", "reason"]
+      },
+      "SyncRunReportDataset": {
+        "type": "object",
+        "description": "What the run received of a dataset, and what the comparison with the raw records made of it.",
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "description": "The id of the dataset."
+          },
+          "pages": {
+            "type": "integer",
+            "description": "Pages received.",
+            "minimum": 0
+          },
+          "records": {
+            "type": "integer",
+            "description": "Records read.",
+            "minimum": 0
+          },
+          "unreadable": {
+            "type": "integer",
+            "description": "Records that could not be read.",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "description": "Rows passed over without a problem.",
+            "minimum": 0
+          },
+          "coverage": {
+            "type": "string",
+            "description": "complete (read to its end), seen_only (read as what was seen) or incomplete (not read to its end)."
+          },
+          "added": {
+            "type": "integer",
+            "description": "Records new against the raw records.",
+            "minimum": 0
+          },
+          "modified": {
+            "type": "integer",
+            "description": "Records that changed.",
+            "minimum": 0
+          },
+          "unchanged": {
+            "type": "integer",
+            "description": "Records that did not change.",
+            "minimum": 0
+          },
+          "deleted": {
+            "type": "integer",
+            "description": "Records the source deleted.",
+            "minimum": 0
+          },
+          "unseen": {
+            "type": "integer",
+            "description": "Records not seen in this run.",
+            "minimum": 0
+          },
+          "returned": {
+            "type": "integer",
+            "description": "Records that came back after being deleted.",
+            "minimum": 0
+          },
+          "duplicates": {
+            "type": "integer",
+            "description": "Records that repeat a natural key of the run.",
+            "minimum": 0
+          },
+          "released": {
+            "type": "integer",
+            "description": "Records released from the raw records.",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "dataset",
+          "pages",
+          "records",
+          "unreadable",
+          "skipped",
+          "coverage",
+          "added",
+          "modified",
+          "unchanged",
+          "deleted",
+          "unseen",
+          "returned",
+          "duplicates",
+          "released"
+        ]
+      },
+      "SyncRunReportCoverage": {
+        "type": "object",
+        "description": "How many datasets were read whole, as what was seen, and not to their end.",
+        "properties": {
+          "complete": {
+            "type": "integer",
+            "description": "Datasets read to their end.",
+            "minimum": 0
+          },
+          "seen_only": {
+            "type": "integer",
+            "description": "Datasets read as what was seen.",
+            "minimum": 0
+          },
+          "incomplete": {
+            "type": "integer",
+            "description": "Datasets not read to their end.",
+            "minimum": 0
+          }
+        },
+        "required": ["complete", "seen_only", "incomplete"]
+      },
+      "SyncRunReportIdentify": {
+        "type": "object",
+        "description": "What the identification did.",
+        "properties": {
+          "bound": {
+            "type": "integer",
+            "description": "Records bound to an object.",
+            "minimum": 0
+          },
+          "new_objects": {
+            "type": "integer",
+            "description": "Objects made new.",
+            "minimum": 0
+          },
+          "new_keys": {
+            "type": "integer",
+            "description": "Identifiers made new.",
+            "minimum": 0
+          },
+          "dropped": {
+            "type": "integer",
+            "description": "Records dropped.",
+            "minimum": 0
+          },
+          "unresolved": {
+            "type": "integer",
+            "description": "References left unresolved.",
+            "minimum": 0
+          },
+          "lost_claims": {
+            "type": "integer",
+            "description": "Claims lost to another record.",
+            "minimum": 0
+          },
+          "left": {
+            "type": "integer",
+            "description": "Records of unresolved references that were not looked at.",
+            "minimum": 0
+          },
+          "unsettled": {
+            "type": "integer",
+            "description": "Pairs the search for their groups stopped at its limit for.",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "bound",
+          "new_objects",
+          "new_keys",
+          "dropped",
+          "unresolved",
+          "lost_claims",
+          "left",
+          "unsettled"
+        ]
+      },
+      "SyncRunReportExpand": {
+        "type": "object",
+        "description": "What the expansion added.",
+        "properties": {
+          "everything": {
+            "type": "integer",
+            "description": "Objects the expansion reached.",
+            "minimum": 0
+          },
+          "old_objects": {
+            "type": "integer",
+            "description": "Of them, objects that were there before.",
+            "minimum": 0
+          },
+          "expand_retiring_new": {
+            "type": "integer",
+            "description": "Candidates for retirement that are not retired yet.",
+            "minimum": 0
+          }
+        },
+        "required": ["everything", "old_objects", "expand_retiring_new"]
+      },
+      "SyncRunReportRecompute": {
+        "type": "object",
+        "description": "What the computation of the objects did.",
+        "properties": {
+          "objects": {
+            "type": "integer",
+            "description": "Objects computed.",
+            "minimum": 0
+          },
+          "recompute_retiring_all": {
+            "type": "integer",
+            "description": "Every candidate for retirement, the ones retired already too.",
+            "minimum": 0
+          },
+          "empty": {
+            "type": "integer",
+            "description": "Objects left with no line.",
+            "minimum": 0
+          },
+          "left": {
+            "type": "integer",
+            "description": "Objects left as they are (too many lines, or a record that cannot be read).",
+            "minimum": 0
+          },
+          "too_many": {
+            "type": "integer",
+            "description": "Objects with too many lines.",
+            "minimum": 0
+          },
+          "unreadable": {
+            "type": "integer",
+            "description": "Objects with a record that cannot be read.",
+            "minimum": 0
+          },
+          "isolated": {
+            "type": "integer",
+            "description": "Objects the isolation took out.",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "objects",
+          "recompute_retiring_all",
+          "empty",
+          "left",
+          "too_many",
+          "unreadable",
+          "isolated"
+        ]
+      },
+      "SyncRunReportLinks": {
+        "type": "object",
+        "description": "What the computation of the links did.",
+        "properties": {
+          "links": {
+            "type": "integer",
+            "description": "Links computed.",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "integer",
+            "description": "Links whose target is not there.",
+            "minimum": 0
+          },
+          "ambiguous": {
+            "type": "integer",
+            "description": "Links with more than one possible target.",
+            "minimum": 0
+          },
+          "conflicts": {
+            "type": "integer",
+            "description": "Links that conflict with another source.",
+            "minimum": 0
+          },
+          "lost": {
+            "type": "integer",
+            "description": "Links lost.",
+            "minimum": 0
+          }
+        },
+        "required": ["links", "missing", "ambiguous", "conflicts", "lost"]
+      },
+      "SyncRunReportIsolate": {
+        "type": "object",
+        "description": "What the isolation took out.",
+        "properties": {
+          "idents": {
+            "type": "integer",
+            "description": "Identifiers with a conflict.",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "integer",
+            "description": "Values with nothing to attach to.",
+            "minimum": 0
+          },
+          "retiring": {
+            "type": "integer",
+            "description": "Objects taken out of the retirement.",
+            "minimum": 0
+          },
+          "cardinality": {
+            "type": "integer",
+            "description": "Links that break a cardinality.",
+            "minimum": 0
+          }
+        },
+        "required": ["idents", "missing", "retiring", "cardinality"]
+      },
+      "SyncRunReportTally": {
+        "type": "object",
+        "description": "How many rows of the difference a kind, a type and a change have.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "The kind of row, such as object or link."
+          },
+          "type": {
+            "type": "string",
+            "description": "The name of the type in the model."
+          },
+          "change": {
+            "type": "string",
+            "description": "The change, such as added, changed or retired."
+          },
+          "rows": {
+            "type": "integer",
+            "description": "Rows of this kind, type and change.",
+            "minimum": 0
+          }
+        },
+        "required": ["kind", "type", "change", "rows"]
+      },
+      "SyncRunReportDiff": {
+        "type": "object",
+        "description": "The difference the run made: its rows and chunks, the first 12 hex digits of its fingerprint, the objects it retires and the rows by kind, type and change.",
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "description": "Rows of the difference.",
+            "minimum": 0
+          },
+          "chunks": {
+            "type": "integer",
+            "description": "Chunks the difference was applied in.",
+            "minimum": 0
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "The first 12 hex digits of the fingerprint of the difference."
+          },
+          "retired_objects": {
+            "type": "integer",
+            "description": "Objects the run closes.",
+            "minimum": 0
+          },
+          "tally": {
+            "type": "array",
+            "description": "The rows by kind, type and change.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportTally"
+            }
+          }
+        },
+        "required": ["rows", "chunks", "fingerprint", "retired_objects", "tally"]
+      },
+      "SyncRunReportCount": {
+        "type": "object",
+        "description": "How many there are of a code.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The kind of problem, or the warning."
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many.",
+            "minimum": 1
+          }
+        },
+        "required": ["code", "count"]
+      },
+      "SyncRunReport": {
+        "type": "object",
+        "description": "The report of a run: counts and codes only, never a value of the source. It grows while the run goes on and is final when the run is over.",
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "When the counts were last written, UTC; empty before the first count."
+          },
+          "datasets": {
+            "type": "array",
+            "description": "What the run received of each dataset.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportDataset"
+            }
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/SyncRunReportCoverage"
+          },
+          "identify": {
+            "$ref": "#/components/schemas/SyncRunReportIdentify"
+          },
+          "expand": {
+            "$ref": "#/components/schemas/SyncRunReportExpand"
+          },
+          "recompute": {
+            "$ref": "#/components/schemas/SyncRunReportRecompute"
+          },
+          "links": {
+            "$ref": "#/components/schemas/SyncRunReportLinks"
+          },
+          "isolate": {
+            "$ref": "#/components/schemas/SyncRunReportIsolate"
+          },
+          "diff": {
+            "$ref": "#/components/schemas/SyncRunReportDiff"
+          },
+          "problems": {
+            "type": "array",
+            "description": "How many problems of each kind the rows of this run had; only kinds that occurred.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportCount"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "description": "What is not a problem of a record and still asks to be looked at (identify_unsettled, identify_left, recompute_left); only those that occurred.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportCount"
+            }
+          }
+        },
+        "required": [
+          "at",
+          "datasets",
+          "coverage",
+          "identify",
+          "expand",
+          "recompute",
+          "links",
+          "isolate",
+          "diff",
+          "problems",
+          "warnings"
+        ]
+      },
+      "SyncRun": {
+        "type": "object",
+        "description": "One run of a source: the ingestion of one source into one KG, from the receiving of its pages to the cleaning after the apply. It never holds the server that drives it, a lease or a value of the source.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The number of the run; never given to another run.",
+            "minimum": 1
+          },
+          "kg": {
+            "type": "string",
+            "description": "The id of the KG the run writes."
+          },
+          "source_id": {
+            "type": "string",
+            "description": "The id of the source the run reads."
+          },
+          "kind": {
+            "type": "string",
+            "description": "What the run does; full is the whole read of a source."
+          },
+          "trigger": {
+            "type": "string",
+            "description": "What started the run; manual is a person's call of this API or of the command line."
+          },
+          "apply_mode": {
+            "type": "string",
+            "description": "How the run goes on to the apply; automatic applies when the safeguards pass."
+          },
+          "stage": {
+            "$ref": "#/components/schemas/SyncRunStage"
+          },
+          "started_at": {
+            "type": "string",
+            "description": "When the run was started, UTC.",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "When the record of the run last changed, UTC.",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": ["string", "null"],
+            "description": "When the run ended, UTC; null while it is not over.",
+            "format": "date-time"
+          },
+          "end": {
+            "$ref": "#/components/schemas/SyncRunEnd"
+          },
+          "accept": {
+            "type": "array",
+            "description": "The safeguard reasons the start accepted, sorted.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cancel_asked_at": {
+            "type": ["string", "null"],
+            "description": "When a person asked to cancel the run, UTC; null when no one did. The run goes on to its end when the apply is complete.",
+            "format": "date-time"
+          },
+          "report": {
+            "$ref": "#/components/schemas/SyncRunReport"
+          }
+        },
+        "required": [
+          "id",
+          "kg",
+          "source_id",
+          "kind",
+          "trigger",
+          "apply_mode",
+          "stage",
+          "started_at",
+          "updated_at",
+          "ended_at",
+          "end",
+          "accept",
+          "cancel_asked_at",
+          "report"
+        ]
+      },
+      "SyncRunStart": {
+        "type": "object",
+        "description": "What a run is started with.",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "The KG the run writes: its id, its name or main. main is made from the model of the definitions when the server has no KG yet; any other KG that is not there is refused."
+          },
+          "source_id": {
+            "type": "string",
+            "description": "The source to read: one of GET /v1/sources."
+          },
+          "accept": {
+            "type": "array",
+            "description": "The safeguard reasons this run goes on despite. A reason that is not listed stops the run with the end code ingest_guard_stop. The first run of a source into a KG stops at first_apply unless it is accepted here. Default: none.",
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "enum": ["definitions_changed", "first_apply", "incomplete", "mass_loss"]
+            }
+          }
+        },
+        "required": ["kg", "source_id"]
+      },
+      "IngestItemMeta": {
+        "type": "object",
+        "description": "The meta of one run or one source.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "allowed_actions": {
+            "type": "array",
+            "description": "What the caller may do with the run (cancel) or the source (start) now. A hint for screens; the server judges again on every request.",
+            "items": {
+              "$ref": "#/components/schemas/AllowedAction"
+            }
+          }
+        },
+        "required": ["trace_id", "allowed_actions"]
+      },
+      "SyncRunAnswer": {
+        "type": "object",
+        "description": "One run.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SyncRun"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IngestItemMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SyncRunResultComplete": {
+        "type": "object",
+        "description": "How much of the list of runs this answer holds. The list is read newest first by page and has no total.",
+        "properties": {
+          "returned": {
+            "type": "integer",
+            "description": "How many runs this page holds.",
+            "minimum": 0
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Always false: a page is cut by its size only."
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "description": "Always null."
+          },
+          "next_cursor": {
+            "type": ["string", "null"],
+            "description": "The cursor of the next page; null on the last page."
+          }
+        },
+        "required": ["returned", "truncated", "reason", "next_cursor"]
+      },
+      "SyncRunListMeta": {
+        "type": "object",
+        "description": "The meta of a list of runs.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/SyncRunResultComplete"
+          }
+        },
+        "required": ["trace_id", "result_complete"]
+      },
+      "SyncRunList": {
+        "type": "object",
+        "description": "Runs, newest first.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The runs of this page.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRun"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SyncRunListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "IngestSourceDataset": {
+        "type": "object",
+        "description": "A dataset of a source by what it is called and how it is received, without its columns.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the dataset."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name to show; empty when the definition gives none."
+          },
+          "kind": {
+            "type": "string",
+            "description": "What the dataset holds, as the definition says; empty when it says none."
+          },
+          "receive_mode": {
+            "type": "string",
+            "description": "How the dataset is received, as the definition says; empty when it says none."
+          }
+        },
+        "required": ["id", "name", "kind", "receive_mode"]
+      },
+      "IngestSource": {
+        "type": "object",
+        "description": "A source of the definitions that has a mapping, which is what a run can be started for. It names the source and its datasets and never how the source is reached: no address, no database, no name of a secret and no value.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the source."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name to show; empty when the definition gives none."
+          },
+          "adapter": {
+            "type": "string",
+            "description": "How the source is read: file, http or postgres. A server reads http and postgres sources only."
+          },
+          "collector": {
+            "type": "string",
+            "description": "Who collects the source, as the definition says; empty when it says none."
+          },
+          "disabled": {
+            "type": "boolean",
+            "description": "Whether the definition marks the source as stopped."
+          },
+          "datasets": {
+            "type": "array",
+            "description": "The datasets of the source.",
+            "items": {
+              "$ref": "#/components/schemas/IngestSourceDataset"
+            }
+          },
+          "last_run": {
+            "type": ["object", "null"],
+            "description": "The run the source had last, in any KG; null when it has had none. GET /v1/sync-runs/{run_id} gives the whole run.",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "description": "The number of the run.",
+                "minimum": 1
+              },
+              "kg": {
+                "type": "string",
+                "description": "The id of the KG the run writes."
+              },
+              "stage": {
+                "$ref": "#/components/schemas/SyncRunStage"
+              },
+              "started_at": {
+                "type": "string",
+                "description": "When the run was started, UTC.",
+                "format": "date-time"
+              },
+              "ended_at": {
+                "type": ["string", "null"],
+                "description": "When the run ended, UTC; null while it is not over.",
+                "format": "date-time"
+              }
+            },
+            "required": ["id", "kg", "stage", "started_at", "ended_at"]
+          }
+        },
+        "required": ["id", "name", "adapter", "collector", "disabled", "datasets", "last_run"]
+      },
+      "IngestSourceAnswer": {
+        "type": "object",
+        "description": "One source.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/IngestSource"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IngestItemMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "IngestSourceListMeta": {
+        "type": "object",
+        "description": "The meta of a list of sources.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          }
+        },
+        "required": ["trace_id", "result_complete"]
+      },
+      "IngestSourceList": {
+        "type": "object",
+        "description": "Sources.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The sources of this page.",
+            "items": {
+              "$ref": "#/components/schemas/IngestSource"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IngestSourceListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      }
+    },
+    "responses": {
+      "IngestBadAccept": {
+        "description": "The accept list names a reason the safeguards do not give, or has more than 16 entries (invalid_input.accept_invalid; params.allowed lists the reasons). A body that is not JSON, or a query that is wrong, has its own codes.",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "/v1/problems/invalid_input.accept_invalid",
+              "title": "Invalid input",
+              "status": 400,
+              "code": "invalid_input.accept_invalid",
+              "params": {
+                "allowed": ["definitions_changed", "first_apply", "incomplete", "mass_loss"]
+              },
+              "trace_id": "tr-0123456789abcdef"
+            }
+          }
+        }
+      },
+      "IngestRunOpen": {
+        "description": "The source has a run that is not over (conflict.ingest_run_open; params.run_id is that run), or the definitions, the secrets or the key the source is read with cannot be used and an operator has to mend them (conflict.ingest_config_error; the server log holds the words under the trace id), or the request is one of the conflicts every create has (conflict.idempotency_key_reused, conflict.state_not_allowed).",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "/v1/problems/conflict.ingest_run_open",
+              "title": "Conflict",
+              "status": 409,
+              "code": "conflict.ingest_run_open",
+              "params": {
+                "run_id": 7
+              },
+              "trace_id": "tr-0123456789abcdef"
+            }
+          }
+        }
+      },
+      "IngestRunOver": {
+        "description": "The run is over and cannot be canceled (conflict.state_not_allowed; params.stage is where it ended), or the request is one of the conflicts every action has (conflict.idempotency_key_reused).",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "/v1/problems/conflict.state_not_allowed",
+              "title": "Conflict",
+              "status": 409,
+              "code": "conflict.state_not_allowed",
+              "params": {
+                "resource": "sync-run",
+                "id": "7",
+                "stage": "succeeded"
+              },
+              "trace_id": "tr-0123456789abcdef"
+            }
+          }
+        }
+      },
+      "IngestUnavailable": {
+        "description": "The server cannot take part in the runs of sources now: it was not started with -source-ingestion (server.ingest_disabled), it is going down (server.ingest_service_closed), or its record of runs cannot answer (server.unavailable). Only the first needs a person; the others pass.",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "/v1/problems/server.ingest_disabled",
+              "title": "Server error",
+              "status": 503,
+              "code": "server.ingest_disabled",
+              "trace_id": "tr-0123456789abcdef"
+            }
+          }
+        }
+      }
+    }
+  }
+}
