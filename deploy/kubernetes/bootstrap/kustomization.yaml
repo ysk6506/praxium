@@ -1,0 +1,22 @@
+# The first administrator of a server that has none (docs/guides/install-on-kubernetes.md, ADR-0136).
+#
+#   kubectl apply -k deploy/kubernetes/bootstrap
+#   kubectl logs praxium-bootstrap | grep '^pxm_'
+#   kubectl delete -k deploy/kubernetes/bootstrap
+#
+# A server in production mode does not start while its database has no administrator, and a pod that does not start cannot be
+# entered with kubectl exec. So the first administrator is made by this one-off pod, which uses the same image and the
+# same DSN file as the server, and prints the access token once.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: praxium
+
+resources:
+  - pod.yaml
+
+# The image of ../base again (the placeholder name is never a real registry).
+images:
+  - name: registry.example.test/praxium
+    newName: registry.example.test/praxium
+    newTag: 0.0.0

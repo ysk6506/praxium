@@ -1,0 +1,72 @@
+# Makes the first administrator, once, and ends. Run it as the guide says, read the token from its log, and delete it
+# at once: the token is in the log of the pod for as long as the pod exists.
+#
+# To get back in after every administrator token is lost, change bootstrap in args to issue-token and -name=root to
+# -owner=<the administrator> (praxium admin issue-token --help).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: praxium-bootstrap
+  labels:
+    app.kubernetes.io/name: praxium
+    app.kubernetes.io/component: bootstrap
+spec:
+  # Not restarted: a second run would say that an administrator exists, and a failed one made no token.
+  restartPolicy: Never
+  serviceAccountName: praxium
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: bootstrap
+      image: registry.example.test/praxium:0.0.0
+      imagePullPolicy: IfNotPresent
+      args:
+        - admin
+        - bootstrap
+        - -name=root
+        - -store=postgres
+        - -store-dsn-file=/etc/praxium/db/dsn
+      env:
+        - name: SSL_CERT_FILE
+          value: /etc/praxium/ca/ca.crt
+      resources:
+        requests:
+          cpu: 100m
+          memory: 64Mi
+        limits:
+          cpu: 500m
+          memory: 256Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        capabilities:
+          drop:
+            - ALL
+        seccompProfile:
+          type: RuntimeDefault
+      volumeMounts:
+        - name: db
+          mountPath: /etc/praxium/db
+          readOnly: true
+        - name: ca
+          mountPath: /etc/praxium/ca
+          readOnly: true
+  volumes:
+    - name: db
+      secret:
+        secretName: praxium-db
+        defaultMode: 0440
+    - name: ca
+      configMap:
+        name: praxium-ca
+        optional: true

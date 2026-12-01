@@ -1,0 +1,60 @@
+# Praxium with the PostgreSQL 18 it needs, in the same cluster (docs/guides/install-on-kubernetes.md, ADR-0136).
+#
+#   kubectl apply -k deploy/kubernetes/with-postgres
+#
+# It is ../base plus one PostgreSQL pod with its own volume. This is the way to try Praxium in the closed beta; it is not a
+# way to run a database that must not be lost: no copy of the data, no standby server, no backup (the guide says what
+# you need around it). The server's own rule is kept: a database in another pod must prove who it is with a
+# certificate (sslmode=verify-full), so you make a CA and a server certificate before you apply (the guide says how).
+#
+# No secret is in this repository: the generators read the files of the folder secrets/ next to this file, and
+# the files of ../base/secrets/ that the base reads. .gitignore keeps them out of every commit.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: praxium
+
+resources:
+  - ../base
+  - postgres.yaml
+
+# The images. The praxium and tools entries are the ones of ../base again, so that this folder is the only one you change.
+# The names are placeholders (example.test is never a real registry).
+images:
+  - name: registry.example.test/praxium
+    newName: registry.example.test/praxium
+    newTag: 0.0.0
+  - name: registry.example.test/tools
+    newName: registry.example.test/tools
+    newTag: 0.0.0
+  - name: registry.example.test/postgres
+    newName: registry.example.test/postgres
+    newTag: "18"
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+configMapGenerator:
+  # What the PostgreSQL pod reads: who may log in from where, and the one-time script that makes the role the server uses.
+  - name: praxium-postgres-config
+    files:
+      - pg_hba.conf
+      - 10-praxium-role.sh=init/10-praxium-role.sh
+  # The CA that signed the certificate of PostgreSQL: the optional configmap of ../base, here made from your file. It is a
+  # public certificate, but it sits in secrets/ with the others so that one rule keeps them all out of a commit.
+  - name: praxium-ca
+    files:
+      - ca.crt=secrets/ca.crt
+
+secretGenerator:
+  # The password of the PostgreSQL superuser (only for kubectl exec on the pod; no connection from the network can use
+  # it) and the password of the role that the Praxium server logs in as. The same password is in the DSN file of ../base.
+  - name: praxium-postgres-auth
+    files:
+      - superuser-password=secrets/postgres-superuser-password
+      - praxium-password=secrets/postgres-praxium-password
+  # The certificate (with the CA chain, if there is one) and the private key of PostgreSQL.
+  - name: praxium-postgres-tls
+    files:
+      - server.crt=secrets/server.crt
+      - server.key=secrets/server.key

@@ -10737,6 +10737,270 @@
    "added": "2026-12-01",
    "amended_by": null
   },
+  "go:backend/cmd/praxium::TestKmfBootstrapArgsAreFlagsOfAdminBootstrap": {
+   "kind": "test",
+   "hash": "9a477c0d6ca6e84b",
+   "asserts": 9,
+   "literals": [
+    "837695d39ba1e022"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-733"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfBuildImageScriptBuildsFromTheArchive": {
+   "kind": "test",
+   "hash": "4a78a3ce5b1118b6",
+   "asserts": 10,
+   "literals": [
+    "d6d5728490a433de"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-729"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfBuildImageScriptHelp": {
+   "kind": "test",
+   "hash": "dad6a394daba8a3a",
+   "asserts": 3,
+   "literals": [
+    "95aaa3ffc93d2ba1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfBuildImageScriptRefuses": {
+   "kind": "test",
+   "hash": "e3218098d44cf544",
+   "asserts": 9,
+   "literals": [
+    "cde460c628e1609d"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-729"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfContainerfileMatchesTheManifests": {
+   "kind": "test",
+   "hash": "acfd9622daf53832",
+   "asserts": 6,
+   "literals": [
+    "13251d9c6db468c0"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-729"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfGuideDSNPassesTheTLSRule": {
+   "kind": "test",
+   "hash": "f111bd55e61e2404",
+   "asserts": 4,
+   "literals": [
+    "b5dcd400c0698361"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-733"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfImagesAreNamedForTheRegistryOfTheInstaller": {
+   "kind": "test",
+   "hash": "d16dd155f9c40da1",
+   "asserts": 7,
+   "literals": [
+    "7cc0b816ca10953b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-730"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfManifestsReadAndTie": {
+   "kind": "test",
+   "hash": "109867e6fafa1918",
+   "asserts": 11,
+   "literals": [
+    "8151f58f0a7b20c5"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-730"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfMasterKeySecretIsOnlyForTheInitContainer": {
+   "kind": "test",
+   "hash": "ae4203185651ae47",
+   "asserts": 4,
+   "literals": [
+    "61d6e4bdae4dd5f6"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-732"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfNamespaceServiceAndAccount": {
+   "kind": "test",
+   "hash": "23fc3c2c6c0ebaa8",
+   "asserts": 6,
+   "literals": [
+    "029e7616e19b3e26"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-731"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfNoSecretLookingValues": {
+   "kind": "test",
+   "hash": "850ff0ba5b615b36",
+   "asserts": 6,
+   "literals": [
+    "3e99e0d3f2b44365"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-730"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfPostgresOverlay": {
+   "kind": "test",
+   "hash": "9a9398785d9b19af",
+   "asserts": 9,
+   "literals": [
+    "a296862f645cb5f6"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-733"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfProbePathsAreInTheContract": {
+   "kind": "test",
+   "hash": "949d053345c22237",
+   "asserts": 5,
+   "literals": [
+    "cab813849632e524"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-730"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfReaderReadsTheForms": {
+   "kind": "test",
+   "hash": "32dc0a564229f9d9",
+   "asserts": 5,
+   "literals": [
+    "8d369cf3be806d78"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfReaderRefusesWhatItDoesNotRead": {
+   "kind": "test",
+   "hash": "f17cfcb395c27b8a",
+   "asserts": 1,
+   "literals": [
+    "8a48788d36e27f93"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfSecuritySettings": {
+   "kind": "test",
+   "hash": "3453533b945c6f9e",
+   "asserts": 3,
+   "literals": [
+    "6302383f2c138768"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-731"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfServerArgsAreFlagsOfApiServe": {
+   "kind": "test",
+   "hash": "07712a261ce6cfc4",
+   "asserts": 11,
+   "literals": [
+    "2c6489ab9ef19a36"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-730"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfServerFilesAreMounted": {
+   "kind": "test",
+   "hash": "838f68b80572ba1c",
+   "asserts": 7,
+   "literals": [
+    "d462def59591b5b3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-732"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestLocalChecksTheFormOfTheAddressBeforeAnythingElse": {
    "kind": "test",
    "hash": "d54441ce2f133f43",
