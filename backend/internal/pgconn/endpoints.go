@@ -10,9 +10,6 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
-// defaultPort is the port the driver uses when the connection string names none.
-const defaultPort = 5432
-
 // Endpoint is one server a connection string names, as the driver would reach it. Local is a server on this machine:
 // a Unix socket, the name "localhost" (the driver's default host too) or a loopback address. Addr is the IP address the
 // driver connects to when the host is one or hostaddr names one; otherwise Host is a name the driver looks up. The
@@ -39,10 +36,8 @@ func Endpoints(dsn string) ([]Endpoint, error) {
 	return out, nil
 }
 
+// endpointOf is one server. The port is the driver's, which fills in 5432 for a server that names none.
 func endpointOf(host string, addr netip.Addr, port uint16) Endpoint {
-	if port == 0 {
-		port = defaultPort
-	}
 	host = strings.TrimSpace(host)
 	e := Endpoint{Host: host, Port: port}
 	if addr.IsValid() {
