@@ -1,0 +1,330 @@
+package ingest
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+)
+
+// The runner of the new ingestion flow (ADR-0129): it drives one run from the receiving to its end, through the steps of
+// ingestion-at-scale.md 4, from wherever the record of the run says it stands. Every step keeps its own place in the record, so the runner
+// decides only which step comes next (by the stage, the job of the computing and whether the tables of the computation are the run's) and
+// holds the two leases: the run's, which the caller took (OpenRun or AcquireRun), and the KG's, which the apply, the volatile values and the
+// confirmation of the cleaning write under.
+//
+// A server that goes down cancels the context it gave: the run is left where it is, not ended, for the next server to take over. A person
+// who cancels the run closes the channel given to Run: the run ends as canceled where that is allowed, and goes on to its end where it is
+// not (once the apply is complete, from the volatile values on).
+
+// Receiver receives the datasets of the run's source into the receiving partition and moves the run on to computing; a KG whose gate
+// another run holds is CodeKGGateTaken, and the run stays receiving with what it received (pgingest's Store.Receive).
+type Receiver interface {
+	Receive(ctx context.Context, lease RunLease, in Intake) (IntakeReport, error)
+}
+
+// RunKeeper is what the runner writes of the run itself. Every write names the attempt of the lease.
+//
+// FixRunTime writes the time of the run once (counts.run.at) and gives the time the run has, which is the one given only when it had none:
+// every step that counts time, and every server that takes the run over, counts at that time. TallyProblems counts the problems the
+// computation wrote, by kind, once the difference is done, and keeps them in the record (the cleaning empties the table they are in).
+// EndRunEmptied ends a run that does not go on (canceled or failed): it empties the receiving partition of its source and the tables of the
+// computation when they are the run's, and ends the run, in one transaction.
+type RunKeeper interface {
+	FixRunTime(ctx context.Context, lease RunLease, at time.Time) (time.Time, error)
+	TallyProblems(ctx context.Context, lease RunLease) (map[string]int, error)
+	EndRunEmptied(ctx context.Context, lease RunLease, end RunEnd) error
+}
+
+// FlowStore is what the runner needs of the store of the ingestion: the record of runs and the ports of every step.
+type FlowStore interface {
+	RunLedger
+	RunStateReader
+	RunTotalsReader
+	RunKeeper
+	Receiver
+	RawDiffer
+	Identifier
+	Expander
+	Recomputer
+	LinkRecomputer
+	Isolator
+	Differ
+	Settler
+}
+
+// FlowGraph is what the runner needs of the store of the KG: the KG (its generation), the renewal of its lease and the staged apply.
+type FlowGraph interface {
+	GetKG(ctx context.Context, ref string) (graph.KG, error)
+	RenewLease(ctx context.Context, lease graph.Lease, ttl time.Duration, now time.Time) (graph.Lease, error)
+	graph.StagedApplier
+}
+
+// KGApplier is the writer of the KG (a *graph.Applier): its lease, the abandon of an apply that is half done and the seal of a version.
+type KGApplier interface {
+	Acquire(ctx context.Context, kg graph.KGID) (graph.Lease, error)
+	Release(ctx context.Context, lease graph.Lease) error
+	Abandon(ctx context.Context, kg graph.KGID, lease graph.Lease) error
+	Sealer
+}
+
+// GuardVerdict is what the guard says of a run whose difference is done, before its apply: go on, or stop with a reason code.
+type GuardVerdict struct {
+	Stop bool
+	Code string
+}
+
+// Guard is the place before the apply where the safeguards judge a run (ADR-0129 leaves the place, I-7c fills it). It is given the report
+// of the run as its difference left it. A run it stops ends as canceled with its code.
+type Guard interface {
+	Judge(ctx context.Context, report RunReport) (GuardVerdict, error)
+}
+
+// FlowWait is how the runner waits for the gate of the KG and for the lease of the KG: Tries waits of Interval at most, the lease of the run
+// renewed after each. Sleep waits (it returns early with the error of the context); nil is a timer.
+type FlowWait struct {
+	Interval time.Duration
+	Tries    int
+	Sleep    func(ctx context.Context, d time.Duration) error
+}
+
+// The defaults of the wait: every 5 seconds, for an hour.
+const (
+	DefaultFlowWaitInterval = 5 * time.Second
+	DefaultFlowWaitTries    = 720
+)
+
+// Flow is the runner. Plans is the bundle of the plans of every source of the KG; Reader and Pages read the run's source; Keys is the key
+// provider the contents of the KG are hashed with; KGTerm is how long the lease of the KG lasts when it is renewed (0 is
+// graph.DefaultLeaseTTL). Guard may be nil: no run is stopped before its apply.
+type Flow struct {
+	Store  FlowStore
+	Graph  FlowGraph
+	KG     KGApplier
+	Keys   graph.KeyProvider
+	Plans  *PlanBundle
+	Reader PageReader
+	Pages  PageOptions
+	Sizes  FlowSizes
+	Clock  kernel.Clock
+	Guard  Guard
+	Wait   FlowWait
+	KGTerm time.Duration
+}
+
+// FlowResult is how a run came out of Run. A run that ended has its End (succeeded, failed or canceled); a run that was left where it is
+// has no End and Left says why. Report is the report of the run as its record counts it (empty for a run that was left).
+type FlowResult struct {
+	End    RunEnd
+	Left   string
+	Report RunReport
+}
+
+// Why a run was left where it is.
+const (
+	// LeftShutdown: the server goes down (the context of Run was canceled). The next server takes the run over.
+	LeftShutdown = "shutdown"
+	// LeftLeaseLost: another server holds the run now; this one wrote nothing more.
+	LeftLeaseLost = "lease_lost"
+	// LeftOver: the run is over already (another server ended it).
+	LeftOver = "over"
+	// LeftGate: the gate of the KG stayed taken for every wait.
+	LeftGate = "kg_gate_taken"
+	// LeftKGLease: the lease of the KG stayed another writer's for every wait.
+	LeftKGLease = "kg_lease_held"
+	// LeftAwaiting: the run waits for a confirmation, which this runner does not give.
+	LeftAwaiting = "awaiting_confirmation"
+	// LeftStuck: the volatile values or the cleaning failed, which is not undone and does not end the run (the error is given with it).
+	LeftStuck = "stuck"
+)
+
+// The codes the runner ends a run with. A code is never renamed or reused.
+const (
+	// CodeDefinitionsChanged: the definitions of the sources of the KG are not the ones the run was opened with (a run taken over after
+	// they changed ends as failed, config).
+	CodeDefinitionsChanged kernel.Code = "ingest_definitions_changed"
+	// CodeRunCanceled: the person canceled the run.
+	CodeRunCanceled kernel.Code = "ingest_run_canceled"
+)
+
+// errCanceledByRequest is the cause of the context of the work when the person cancels.
+var errCanceledByRequest = errors.New("the run was canceled")
+
+// flowLeft is the error that leaves the run where it is, and why.
+type flowLeft struct {
+	why string
+	err error
+}
+
+func (l flowLeft) Error() string {
+	if l.err != nil {
+		return "the run is left where it is (" + l.why + "): " + l.err.Error()
+	}
+	return "the run is left where it is (" + l.why + ")"
+}
+
+func (l flowLeft) Unwrap() error { return l.err }
+
+// check says whether the runner has what it needs.
+func (f *Flow) check() error {
+	if f.Store == nil || f.Graph == nil || f.KG == nil || f.Keys == nil || f.Plans == nil || f.Reader == nil || f.Clock == nil {
+		return kernel.Errorf(kernel.CodeInvalidValue, "the runner needs the stores, the writer of the KG, the key provider, the plans, the reader and a clock")
+	}
+	return nil
+}
+
+// Run drives the run held by lease from where its record says it stands to its end, or until it is left. cancel is the person's cancel:
+// closing it cancels the run (nil is never closed). The error is the one the run was left with, when there is one, or the one that kept the
+// runner from ending it.
+func (f *Flow) Run(ctx context.Context, lease RunLease, cancel <-chan struct{}) (FlowResult, error) {
+	if err := f.check(); err != nil {
+		return FlowResult{}, err
+	}
+	work, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	if cancel != nil {
+		go func() {
+			select {
+			case <-cancel:
+				stop(errCanceledByRequest)
+			case <-work.Done():
+			}
+		}()
+	}
+	r := &flowRun{f: f, lease: lease, base: ctx, work: flowWork{Context: work, cancel: cancel}, cancel: cancel}
+	defer r.letKGGo()
+	err := r.drive()
+	return r.result(err)
+}
+
+// flowWork is the context of the work: the server's, and the person's cancel, which Err sees at once (Done sees it a moment later), so that
+// a step that looks at the context between its units stops at the next one.
+type flowWork struct {
+	context.Context
+	cancel <-chan struct{}
+}
+
+func (w flowWork) Err() error {
+	select {
+	case <-w.cancel:
+		return context.Canceled
+	default:
+	}
+	return w.Context.Err()
+}
+
+// requested says that the person canceled the run.
+func (r *flowRun) requested() bool {
+	select {
+	case <-r.cancel:
+		return true
+	default:
+		return false
+	}
+}
+
+// flowRun is one call of Run.
+type flowRun struct {
+	f     *Flow
+	lease RunLease
+	// base is the server's context, work the one the person's cancel cancels too. Once the cancel is not taken (the run goes on to its end),
+	// work is base.
+	base, work context.Context
+	cancel     <-chan struct{}
+	goingOn    bool
+	src        int64
+	plan       *Plan
+	kg         graph.KGID
+	at         time.Time
+	// kgLease is the lease of the KG while held is true, of the generation gen.
+	kgLease graph.Lease
+	held    bool
+	gen     int
+	ended   RunEnd
+}
+
+// drive goes from stage to stage until the run ends or is left.
+func (r *flowRun) drive() error {
+	first := true
+	for {
+		st, err := r.f.Store.RunState(r.base, r.lease.No)
+		if err == nil && first {
+			err = r.adopt(st)
+			first = false
+		}
+		var done bool
+		if err == nil {
+			done, err = r.step(st)
+		}
+		if err == nil && (done || r.ended.Stage != "") {
+			return nil // the cleaning ended the run, or the guard stopped it
+		}
+		if err != nil {
+			if err = r.trouble(err); !errors.Is(err, errGoOn) {
+				return err
+			}
+		}
+	}
+}
+
+// adopt learns what the run is of from its record, and holds it to the plans: a run whose definitions changed does not go on.
+func (r *flowRun) adopt(st RunState) error {
+	r.src, r.kg = st.SrcNo, st.KG
+	plan, ok := r.f.Plans.Plan(st.SrcNo)
+	switch {
+	case st.Stage.Over():
+		return flowLeft{why: LeftOver}
+	case !ok:
+		return kernel.Errorf(CodeDefinitionsChanged, "the plans of the run have no plan of its source %d", st.SrcNo)
+	case st.DefinitionSet != r.f.Plans.DefinitionSet() && st.Stage != RunVolatile && st.Stage != RunSettling:
+		// the volatile values and the cleaning read no definition (the cleaning keeps the feeds it began with), so a run that is that far
+		// ends as it began
+		return kernel.Errorf(CodeDefinitionsChanged, "the run %d was opened with other definitions than the ones of its KG now", r.lease.No)
+	}
+	r.plan = plan
+	at, err := r.f.Store.FixRunTime(r.base, r.lease, r.f.Clock.Now())
+	r.at = at
+	return err
+}
+
+// step does the work of the stage the run is in and moves it on; done says the run ended.
+func (r *flowRun) step(st RunState) (bool, error) {
+	switch st.Stage {
+	case RunReceiving:
+		return false, r.receive(st)
+	case RunComputing:
+		return false, r.compute(st)
+	case RunApplying:
+		return false, r.apply()
+	case RunVolatile:
+		return false, r.volatile()
+	case RunSettling:
+		return true, r.settle()
+	case RunAwaitingConfirmation:
+		return false, flowLeft{why: LeftAwaiting}
+	}
+	return false, flowLeft{why: LeftOver}
+}
+
+// result is the result of Run.
+func (r *flowRun) result(err error) (FlowResult, error) {
+	var left flowLeft
+	if errors.As(err, &left) {
+		return FlowResult{Left: left.why}, left.err
+	}
+	if err != nil {
+		return FlowResult{}, err
+	}
+	out := FlowResult{End: r.ended}
+	totals, err := r.f.Store.RunTotals(r.base, r.lease.No)
+	if err != nil {
+		return out, err
+	}
+	out.Report = r.f.Plans.Report(totals)
+	return out, nil
+}
+
+// Report is the report of a run of the bundle's KG, the types named by the model of the bundle.
+func (b *PlanBundle) Report(t RunTotals) RunReport { return RunReportOf(t, b.first().reg) }

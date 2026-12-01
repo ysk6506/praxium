@@ -30,6 +30,8 @@ type DatasetIntake struct {
 	NotRead    string
 	// SeenOnly is the dataset read as what the source showed (Completeness.SeenOnly), with Complete false.
 	SeenOnly bool
+	// Problems is how many problems of each kind the pages of the dataset had (the report of a run counts them, ADR-0129).
+	Problems map[string]int
 }
 
 // Coverage is what the comparison with the raw records may count of the dataset: a dataset whose header lacks a declared column
@@ -66,6 +68,19 @@ func (in Intake) Run(ctx context.Context) (IntakeReport, error) {
 	return rep, nil
 }
 
+// count adds a page that was stored: its records, its lines that could not be read and its problems by kind.
+func (d *DatasetIntake) count(sp StagePage) {
+	d.Pages++
+	d.Records += len(sp.Records)
+	d.Unreadable += sp.Unreadable
+	for _, pr := range sp.Problems {
+		if d.Problems == nil {
+			d.Problems = map[string]int{}
+		}
+		d.Problems[pr.Kind]++
+	}
+}
+
 func (in Intake) receive(ctx context.Context, ds Dataset) (DatasetIntake, error) {
 	line := DatasetIntake{Dataset: ds.ID, Collected: true}
 	pr, err := NewPreparer(in.Plan, ds.ID)
@@ -86,9 +101,7 @@ func (in Intake) receive(ctx context.Context, ds Dataset) (DatasetIntake, error)
 		if err := in.Sink.Stage(ctx, sp); err != nil {
 			return line, err
 		}
-		line.Pages++
-		line.Records += len(sp.Records)
-		line.Unreadable += sp.Unreadable
+		line.count(sp)
 		if page.Shape != nil && len(page.Shape.Missing) > 0 {
 			line.NotRead = shapeReason(Table{Missing: page.Shape.Missing, Header: page.Shape.Header, Hint: page.Shape.Hint})
 		}

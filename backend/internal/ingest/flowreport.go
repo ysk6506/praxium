@@ -1,0 +1,257 @@
+package ingest
+
+import (
+	"context"
+	"sort"
+	"strconv"
+	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/model"
+)
+
+// The report of a run (ADR-0129): one value made of what every step counted, in a shape that a REST answer gives as it is. It holds counts
+// and codes only, never a value of the source (a key, a cell, the words of a problem): the names in it are the ids of the datasets, the
+// names of the types of the model and the closed codes of the problems.
+
+// ReceivedDataset is what the receiving of a run said of a dataset, as the record of the run keeps it.
+type ReceivedDataset struct {
+	Dataset    string
+	Pages      int
+	Records    int
+	Unreadable int
+	Skipped    int
+	Coverage   Coverage
+	Problems   map[string]int
+}
+
+// RunTotals is what the record of a run counts of its steps (the counts the steps wrote to it), as a store reads them: the time of the run,
+// a line for every dataset received, the counts of every step, and the problems the computation wrote, by kind (counted once its
+// difference was done). A step that has not written its counts has zero counts.
+type RunTotals struct {
+	At        time.Time
+	Receive   []ReceivedDataset
+	RawDiff   RawDiffReport
+	Identify  IdentifyCounts
+	Expand    ExpandCounts
+	Recompute RecomputeCounts
+	Links     RecomputeLinksCounts
+	Isolate   IsolateCounts
+	Diff      DiffCounts
+	Problems  map[string]int
+}
+
+// RunTotalsReader reads what the record of a run counts. It holds no lease.
+type RunTotalsReader interface {
+	RunTotals(ctx context.Context, no int64) (RunTotals, error)
+}
+
+// RunReport is the report of a run. The meaning of every field is in ADR-0129; a field is never renamed or given another meaning.
+type RunReport struct {
+	At        string          `json:"at"`
+	Datasets  []ReportDataset `json:"datasets"`
+	Coverage  ReportCoverage  `json:"coverage"`
+	Identify  ReportIdentify  `json:"identify"`
+	Expand    ReportExpand    `json:"expand"`
+	Recompute ReportRecompute `json:"recompute"`
+	Links     ReportLinks     `json:"links"`
+	Isolate   ReportIsolate   `json:"isolate"`
+	Diff      ReportDiff      `json:"diff"`
+	Problems  []ReportCount   `json:"problems"`
+	Warnings  []ReportCount   `json:"warnings"`
+}
+
+// ReportDataset is what the run received of a dataset and what the comparison with the raw records made of it.
+type ReportDataset struct {
+	Dataset    string `json:"dataset"`
+	Pages      int    `json:"pages"`
+	Records    int    `json:"records"`
+	Unreadable int    `json:"unreadable"`
+	Skipped    int    `json:"skipped"`
+	Coverage   string `json:"coverage"`
+	Added      int    `json:"added"`
+	Modified   int    `json:"modified"`
+	Unchanged  int    `json:"unchanged"`
+	Deleted    int    `json:"deleted"`
+	Unseen     int    `json:"unseen"`
+	Returned   int    `json:"returned"`
+	Duplicates int    `json:"duplicates"`
+	Released   int    `json:"released"`
+}
+
+// ReportCoverage is how many datasets were read whole, as what was seen, and not to their end.
+type ReportCoverage struct {
+	Complete   int `json:"complete"`
+	SeenOnly   int `json:"seen_only"`
+	Incomplete int `json:"incomplete"`
+}
+
+// ReportIdentify is what the identification did.
+type ReportIdentify struct {
+	Bound      int `json:"bound"`
+	NewObjects int `json:"new_objects"`
+	NewKeys    int `json:"new_keys"`
+	Dropped    int `json:"dropped"`
+	Unresolved int `json:"unresolved"`
+	LostClaims int `json:"lost_claims"`
+	Left       int `json:"left"`
+	Unsettled  int `json:"unsettled"`
+}
+
+// ReportExpand is what the expansion added. RetiringNew is the candidates for retirement that are not retired yet.
+type ReportExpand struct {
+	Everything  int `json:"everything"`
+	OldObjects  int `json:"old_objects"`
+	RetiringNew int `json:"expand_retiring_new"`
+}
+
+// ReportRecompute is what the computation of the objects did. RetiringAll is every candidate for retirement, the ones retired already too.
+type ReportRecompute struct {
+	Objects     int `json:"objects"`
+	RetiringAll int `json:"recompute_retiring_all"`
+	Empty       int `json:"empty"`
+	Left        int `json:"left"`
+	TooMany     int `json:"too_many"`
+	Unreadable  int `json:"unreadable"`
+	Isolated    int `json:"isolated"`
+}
+
+// ReportLinks is what the computation of the links did.
+type ReportLinks struct {
+	Links     int `json:"links"`
+	Missing   int `json:"missing"`
+	Ambiguous int `json:"ambiguous"`
+	Conflicts int `json:"conflicts"`
+	Lost      int `json:"lost"`
+}
+
+// ReportIsolate is what the isolation took out.
+type ReportIsolate struct {
+	Idents      int `json:"idents"`
+	Missing     int `json:"missing"`
+	Retiring    int `json:"retiring"`
+	Cardinality int `json:"cardinality"`
+}
+
+// ReportDiff is the difference: its rows and chunks, the first 12 hex digits of its fingerprint, the objects it retires (the final number of
+// the objects the run closes) and the rows by kind, type and change.
+type ReportDiff struct {
+	Rows           int           `json:"rows"`
+	Chunks         int           `json:"chunks"`
+	Fingerprint    string        `json:"fingerprint"`
+	RetiredObjects int           `json:"retired_objects"`
+	Tally          []ReportTally `json:"tally"`
+}
+
+// ReportTally is how many rows of the difference a kind, a type (its name in the model) and a change have.
+type ReportTally struct {
+	Kind   string `json:"kind"`
+	Type   string `json:"type"`
+	Change string `json:"change"`
+	Rows   int    `json:"rows"`
+}
+
+// ReportCount is how many there are of a code (a kind of problem, or a warning).
+type ReportCount struct {
+	Code  string `json:"code"`
+	Count int    `json:"count"`
+}
+
+// The warnings of a report: what is not a problem of a record and still asks to be looked at.
+const (
+	// WarnIdentifyUnsettled is the pairs of a record and a feed that the identification did not bind because the search for their groups
+	// stopped at its limit: they are left unresolved, with no problem line (ADR-0129).
+	WarnIdentifyUnsettled = "identify_unsettled"
+	// WarnIdentifyLeft is the records of the unresolved references that were not looked at, because their source had no plan.
+	WarnIdentifyLeft = "identify_left"
+	// WarnRecomputeLeft is the objects the computation left as they are (too many lines, or a record that cannot be read).
+	WarnRecomputeLeft = "recompute_left"
+)
+
+// FingerprintDigits is how many hex digits of the fingerprint of the difference a report shows.
+const FingerprintDigits = 12
+
+// RunReportOf makes the report of a run from what its record counts, with the model the types are named by.
+func RunReportOf(t RunTotals, reg *model.Registry) RunReport {
+	r := RunReport{Datasets: []ReportDataset{}, Problems: []ReportCount{}, Warnings: []ReportCount{}}
+	if !t.At.IsZero() {
+		r.At = t.At.UTC().Format(time.RFC3339Nano)
+	}
+	diffs := map[string]RawDiffCounts{}
+	for _, c := range t.RawDiff.Counts {
+		diffs[c.Dataset] = c
+	}
+	problems := map[string]int{}
+	for _, d := range t.Receive {
+		c := diffs[d.Dataset]
+		r.Datasets = append(r.Datasets, ReportDataset{Dataset: d.Dataset, Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable, Skipped: d.Skipped,
+			Coverage: string(d.Coverage), Added: c.Added, Modified: c.Modified, Unchanged: c.Unchanged, Deleted: c.Deleted, Unseen: c.Unseen, Returned: c.Returned,
+			Duplicates: c.Duplicates, Released: c.Released})
+		switch d.Coverage {
+		case CoverageComplete:
+			r.Coverage.Complete++
+		case CoverageSeenOnly:
+			r.Coverage.SeenOnly++
+		default:
+			r.Coverage.Incomplete++
+		}
+		for kind, n := range d.Problems {
+			problems[kind] += n
+		}
+	}
+	for kind, n := range t.Problems {
+		problems[kind] += n
+	}
+	r.Problems = reportCounts(problems)
+	i := t.Identify
+	r.Identify = ReportIdentify{Bound: i.Bound, NewObjects: i.NewObjects, NewKeys: i.NewKeys, Dropped: i.Dropped, Unresolved: i.Unresolved, LostClaims: i.Lost,
+		Left: i.Left, Unsettled: i.Unsettled}
+	r.Expand = ReportExpand{Everything: t.Expand.Everything, OldObjects: t.Expand.OldObjects, RetiringNew: t.Expand.Retiring}
+	o := t.Recompute
+	r.Recompute = ReportRecompute{Objects: o.Objects, RetiringAll: o.Retiring, Empty: o.Empty, Left: o.Left, TooMany: o.TooMany, Unreadable: o.Unreadable, Isolated: o.Isolated}
+	l := t.Links
+	r.Links = ReportLinks{Links: l.Links, Missing: l.Missing, Ambiguous: l.Ambiguous, Conflicts: l.Conflicts, Lost: l.Lost}
+	s := t.Isolate
+	r.Isolate = ReportIsolate{Idents: s.Idents, Missing: s.Missing, Retiring: s.Retiring, Cardinality: s.Cardinality}
+	r.Diff = reportDiff(t.Diff, reg)
+	r.Warnings = reportCounts(map[string]int{WarnIdentifyUnsettled: i.Unsettled, WarnIdentifyLeft: i.Left, WarnRecomputeLeft: o.Left})
+	return r
+}
+
+// reportDiff is the difference of a report, the types named by the model.
+func reportDiff(d DiffCounts, reg *model.Registry) ReportDiff {
+	out := ReportDiff{Rows: d.Rows, Chunks: d.Chunks, Fingerprint: d.Fingerprint.String()[:FingerprintDigits], RetiredObjects: d.Of(DiffObject, DiffRetired),
+		Tally: []ReportTally{}}
+	tally := append([]DiffTally(nil), d.Tally...)
+	SortTally(tally)
+	for _, x := range tally {
+		out.Tally = append(out.Tally, ReportTally{Kind: x.Kind, Type: reportTypeName(reg, x.Kind, x.TypeNo), Change: x.Change, Rows: x.Rows})
+	}
+	return out
+}
+
+// reportTypeName is the name of the type of a row of the difference: a link type for a link, an object type for the rest. A number the model
+// does not have is written as #n.
+func reportTypeName(reg *model.Registry, kind string, no int) string {
+	if reg != nil && kind == DiffLink {
+		if lt, ok := reg.LinkTypeByNo(no); ok {
+			return lt.Name
+		}
+	} else if reg != nil {
+		if ot, ok := reg.ObjectTypeByNo(no); ok {
+			return ot.Name
+		}
+	}
+	return "#" + strconv.Itoa(no)
+}
+
+// reportCounts is the counts that are not zero, in the order of their codes.
+func reportCounts(by map[string]int) []ReportCount {
+	out := []ReportCount{}
+	for code, n := range by {
+		if n != 0 {
+			out = append(out, ReportCount{Code: code, Count: n})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Code < out[j].Code })
+	return out
+}

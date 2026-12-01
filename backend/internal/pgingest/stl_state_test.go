@@ -53,6 +53,8 @@ func TestStlTheStateOfARunSaysItsStageItsJobsAndWhichStepsAreDoneAsTheRunGoes(t 
 		{"the links", func() { rclDo(s, t, l, plans, 0) }, ingest.RunStepsDone{Receive: true, RawDiff: true, Identify: true, Expand: true, Recompute: true, Links: true}},
 		{"the fifth step", func() { isoDo(s, t, l, plans, 0) },
 			ingest.RunStepsDone{Receive: true, RawDiff: true, Identify: true, Expand: true, Recompute: true, Links: true, Isolate: true}},
+		{"the difference", func() { dfiDo(s, t, l, 0, 0) },
+			ingest.RunStepsDone{Receive: true, RawDiff: true, Identify: true, Expand: true, Recompute: true, Links: true, Isolate: true, Diff: true}},
 	}
 	for _, step := range steps {
 		step.do()

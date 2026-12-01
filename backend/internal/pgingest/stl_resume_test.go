@@ -152,6 +152,10 @@ func TestStlTheCleaningBeginsOnceForARunThatIsSettlingWhoseComputingIsDoneAndWho
 		t.Errorf("a bucket of a cleaning that has not begun: %v", err)
 	}
 	s.e.exec(t, `UPDATE sync_run SET counts = counts || '{"isolate":{"finished":true}}' WHERE run_no = $1`, l.No)
+	if err := s.e.st.BeginSettle(s.e.ctx, l, start); !pgiCodeIs(err, ingest.CodeRunStage) {
+		t.Errorf("a run whose difference is not done begins its cleaning: %v", err)
+	}
+	s.e.exec(t, `UPDATE sync_run SET counts = counts || '{"diff":{"finished":true}}' WHERE run_no = $1`, l.No)
 	s.e.exec(t, fmt.Sprintf(`DELETE FROM "s_%d".calc_owner`, s.ref.KGNo))
 	if err := s.e.st.BeginSettle(s.e.ctx, l, start); !pgiCodeIs(err, ingest.CodeRunStage) {
 		t.Errorf("a run whose tables of the computation are not its own begins its cleaning: %v", err)

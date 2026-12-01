@@ -94,6 +94,7 @@ type stlCounts struct {
 	Settle  *stlState    `json:"settle"`
 	RawDiff rawDiffState `json:"raw_diff"`
 	Isolate *isoState    `json:"isolate"`
+	Diff    *stlFinished `json:"diff"`
 }
 
 func stlCountsOf(counts []byte) (stlCounts, error) {
@@ -129,7 +130,8 @@ func (s *Store) BeginSettle(ctx context.Context, lease ingest.RunLease, start in
 		switch {
 		case run.job != 0:
 			return kernel.Errorf(ingest.CodeRunStage, "the cleaning of the run %d has begun already", lease.No)
-		case in.Isolate == nil || !in.Isolate.Finished:
+		case in.Isolate == nil || !in.Isolate.Finished || in.Diff == nil || !in.Diff.Finished:
+			// the last step of the computing is the difference (ADR-0129): the isolation and the difference are both done
 			return kernel.Errorf(ingest.CodeRunStage, "the computing of the run %d is not done, so it cannot be cleaned", lease.No)
 		}
 		st := stlState{Rows: orInt(start.Rows, ingest.DefaultSettleRows), Feeds: start.Feeds}

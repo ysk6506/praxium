@@ -23923,6 +23923,201 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/internal/ingest::TestFlwACanceledRunEndsBeforeItsApplyAndBetweenItsChunksAndGoesOnToItsEndOnceItsApplyIsComplete": {
+   "kind": "test",
+   "hash": "b81702ba1f20b9e6",
+   "asserts": 4,
+   "literals": [
+    "01017fe360db8a34"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-990"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestFlwACleaningTakenOverConfirmsTheGraphOnlyWhenItsFirstJobIsLeftAndVolatileValuesBeginAgain": {
+   "kind": "test",
+   "hash": "b48ad3d151fbd431",
+   "asserts": 8,
+   "literals": [
+    "3df6c29d3fc43bf8"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-989"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestFlwAFailedRunEndsByTheClassOfItsErrorWithItsApplyAbandonedAndIsNotEndedOnceItsApplyIsComplete": {
+   "kind": "test",
+   "hash": "ed57d0334e5cc8ff",
+   "asserts": 10,
+   "literals": [
+    "a5fb51ff79353644"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-990"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestFlwARunGoesThroughTheStepsAndTheStagesInTheOrderOfTheDesign": {
+   "kind": "test",
+   "hash": "d5f807c80403b3fb",
+   "asserts": 6,
+   "literals": [
+    "e2590b7ffbdae4f3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-989"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestFlwARunTakenOverGoesOnFromTheStepItsRecordSaysAndDoesNotBeginAStepThatIsPastAgain": {
+   "kind": "test",
+   "hash": "b53e8d753f3aa428",
+   "asserts": 4,
+   "literals": [
+    "aff3c6761ee5c9ff"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-989"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestFlwARunWaitsAtTheGateWithoutReceivingAgainAndIsLeftWhenEveryWaitFindsItTaken": {
+   "kind": "test",
+   "hash": "0379f0d793c693e8",
+   "asserts": 8,
+   "literals": [
+    "3be24ad0d4cd196f"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-989"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestFlwAServerThatGoesDownOrLostTheRunLeavesItAndARunThatIsOverOrWaitsIsLeftToo": {
+   "kind": "test",
+   "hash": "7a6951650357481e",
+   "asserts": 4,
+   "literals": [
+    "34254c17350a1899"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-990"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestFlwTheBundleOfThePlansIsOfOneModelAndOneSourceEachAndItsDefinitionSetIsTheDefinitions": {
+   "kind": "test",
+   "hash": "cabb4ed9f6bf11ac",
+   "asserts": 15,
+   "literals": [
+    "0bc0c2f0beda6294"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-989"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestFlwTheClassOfAnErrorIsTheTableOfTheDesignAndTheWordsARunKeepsHoldNoValueOfTheSource": {
+   "kind": "test",
+   "hash": "f2c5e71ce3792023",
+   "asserts": 2,
+   "literals": [
+    "c9a417e2e34bbc7e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-990"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestFlwTheReportOfARunHasTheFieldsOfTheDesignAndCountsTheStepsOfTheRun": {
+   "kind": "test",
+   "hash": "f2c9e3dd9c348ef2",
+   "asserts": 9,
+   "literals": [
+    "0ca042b996a3c491"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-991"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestFlwTheRunnerRefusesWhatItIsNotGivenAndLeavesARunWhoseRecordItCannotReadOrWrite": {
+   "kind": "test",
+   "hash": "1d2bb1f6b47145c4",
+   "asserts": 5,
+   "literals": [
+    "037827693467d559"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-990"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestFlwTheRunnerWaitsForTheLeaseOfTheKGAndHeadsThatMovedAndTheGuardStopsARunBeforeItsApply": {
+   "kind": "test",
+   "hash": "29f234dce6b20262",
+   "asserts": 12,
+   "literals": [
+    "a43b2f2e450ad22a"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-989"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestFlwTheWaitHasDefaultsAndStopsWhenTheServerGoesDown": {
+   "kind": "test",
+   "hash": "e9e7a9470508d6ee",
+   "asserts": 4,
+   "literals": [
+    "cbceb61f622fbdd2"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-989"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
   "go:backend/internal/ingest::TestGatecellAValueTheStoreCannotKeepIsAProblemOfItsCell": {
    "kind": "test",
    "hash": "a0614cd64b17d86c",
@@ -32683,6 +32878,188 @@
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
   },
+  "go:backend/internal/pgingest::TestFlwACanceledRunEndsAsCanceledBeforeItsApplyAndBetweenItsChunksAndGoesOnToItsEndOnceTheApplyIsComplete": {
+   "kind": "test",
+   "hash": "f8ba9fe820a82ee1",
+   "asserts": 14,
+   "literals": [
+    "59359b18683ecaa6"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-990"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFlwAComparisonThatBeginsAgainCountsAtTheTimeOfTheRunAndNotAtTheTimeOfTheServerThatTakesItOver": {
+   "kind": "test",
+   "hash": "efbce8c2d93b257e",
+   "asserts": 19,
+   "literals": [
+    "6523119470a2b596"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-989"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFlwARunCutOffBeforeItsApplyBetweenItsChunksAndInItsCleaningIsTakenOverAndEndsWithTheKGAndTheReportOfARunThatWasNot": {
+   "kind": "test",
+   "hash": "44d262e6ac064552",
+   "asserts": 1,
+   "literals": [
+    "c4ffcf1b51f3135c"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-989",
+    "REQ-990"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFlwARunCutOffInEachStepOfItsComputingIsTakenOverAndEndsWithTheKGAndTheReportOfARunThatWasNot": {
+   "kind": "test",
+   "hash": "08162615426b373f",
+   "asserts": 1,
+   "literals": [
+    "3b0ebf4efe55cbc7"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-989",
+    "REQ-990"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFlwARunCutOffInItsVolatileValuesIsTakenOverAndWritesThemAllOnce": {
+   "kind": "test",
+   "hash": "daa68031a5579976",
+   "asserts": 20,
+   "literals": [
+    "60f55453e9e4998b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-989"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFlwARunTakenOverAfterTheDefinitionsOfItsKGChangedFailsAsConfigWithItsStagedTablesEmptied": {
+   "kind": "test",
+   "hash": "d4b6f5147c4ccb22",
+   "asserts": 13,
+   "literals": [
+    "002d10d8bbc836a6"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-990"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFlwARunThatChangesNothingAppliesNothingAndStillCleans": {
+   "kind": "test",
+   "hash": "0c2c6b88bb5cff73",
+   "asserts": 12,
+   "literals": [
+    "60145e51bdaa2004"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-989"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFlwARunWaitsAtTheGateOfItsKGWithoutReceivingAgainAndIsLeftThereWhenTheGateStaysTaken": {
+   "kind": "test",
+   "hash": "e8b3bf5bb4632c5d",
+   "asserts": 13,
+   "literals": [
+    "13994359269845ae"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-989"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFlwAServerThatLostTheRunWritesNothingAndComesBackQuietlyAndOneThatHoldsItKeepsItFromAnother": {
+   "kind": "test",
+   "hash": "8fc83a30933b3df4",
+   "asserts": 14,
+   "literals": [
+    "081162dbef3720cf"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-989"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFlwTheKGTheRunnerMakesIsTheOneTheOldPipelineMakesFromTheSameCapturesAndIsFrozen": {
+   "kind": "test",
+   "hash": "4ef1368b449676f5",
+   "asserts": 18,
+   "literals": [
+    "a7c8b9ffd1bd7633"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-992"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFlwTheReportOfARunCountsItsStepsAndItsProblemsByKindAndHoldsNoValueOfTheSource": {
+   "kind": "test",
+   "hash": "64ffe85571c765df",
+   "asserts": 13,
+   "literals": [
+    "6040a4806d4fb7ec"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-991"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFlwTheWritesOfTheRunnerAreTheRunsAndTheJobsOfItsRecordAreTheOnesTheRunnerKnows": {
+   "kind": "test",
+   "hash": "f6b2fb44c4f30e08",
+   "asserts": 26,
+   "literals": [
+    "0d3eb14fa36fb81a"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-989"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
   "go:backend/internal/pgingest::TestHkaASignalIsMarkedOnceOnEveryRowOfTheSourceAndNeverTwice": {
    "kind": "test",
    "hash": "6d84931a7e046f2e",
@@ -34940,55 +35317,55 @@
   },
   "go:backend/internal/pgingest::TestStlABucketOfTheCleaningReadsTheLinesOfItsRecordsAndNotTheRestOfTheTablesSoWhatItReadsDoesNotGrowWithTheSource": {
    "kind": "test",
-   "hash": "cf5a5ea801714390",
+   "hash": "0c2fd6469c539910",
    "asserts": 12,
    "literals": [
-    "f9efde3f683000cc"
+    "b4c6ba24bbf24698"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-986"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestStlACleaningCutOffIsTakenOverFromItsBucketAndEndsAsOneThatWasNotAndABucketIsDoneOnce": {
    "kind": "test",
-   "hash": "eba9fcb136046cc6",
+   "hash": "8ed4efd3f34be65d",
    "asserts": 22,
    "literals": [
-    "f3bc653a9ee36b41"
+    "c3fc43bad0308496"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-986"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestStlADatasetLeftOutWholeKeepsItsRawRecordsAndWaitsAndARunThatChangedNothingIsStillCleaned": {
    "kind": "test",
-   "hash": "a5732d0dd52c4ae9",
+   "hash": "c4138ca8f75f3a17",
    "asserts": 12,
    "literals": [
-    "c6b48eab09425cea"
+    "67a57c22739aea2e"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-986"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestStlAfterTheCleaningTheRecordsNotSolvedAreTheStartOfTheNextRunAndNoReferencePointsAtWhatTheKGHasNot": {
    "kind": "test",
-   "hash": "b40bdceb1c0a7497",
+   "hash": "0fb8546af2823b08",
    "asserts": 13,
    "literals": [
-    "d5da5b9d57aa905f"
+    "ffdd1bf8e7a04e11"
    ],
    "precision": [],
    "skips": 0,
@@ -34996,15 +35373,15 @@
     "REQ-984",
     "REQ-986"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestStlARecordOfTheRunThatTheCleaningDidNotWriteIsRefused": {
    "kind": "test",
-   "hash": "11835c2909cd840b",
+   "hash": "ea4afd83e963ae26",
    "asserts": 10,
    "literals": [
-    "026159e2d88ea84d"
+    "8a37cb5987edfc14"
    ],
    "precision": [],
    "skips": 0,
@@ -35012,60 +35389,60 @@
     "REQ-986",
     "REQ-988"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestStlARecordThatOnlyMakesALinkIsUsedAndTheNextRunOfItsSourceDoesNotReadItAgain": {
    "kind": "test",
-   "hash": "535ac784415cf5ad",
+   "hash": "dfb1d42a8ea62fd9",
    "asserts": 15,
    "literals": [
-    "e20b08eb7b26d033"
+    "ad356ee096085f5b"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-985"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestStlARecordUnderTwoObjectsOfWhichOneIsComputedKeepsTheLinesOfTheOtherAndAFeedAndALinkDefinitionOfOneNumberAreApart": {
    "kind": "test",
-   "hash": "787e1f47d3a17eb6",
+   "hash": "baffa16eca12fa5c",
    "asserts": 18,
    "literals": [
-    "1353d32b2ae96d73"
+    "986c55f649b036f7"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-984"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestStlAStatementThatFailsLeavesThePlaceWhereItWasAndTheCleaningGoesOnToWhatOneThatDidNotFailLeaves": {
    "kind": "test",
-   "hash": "d3c2ef598e942a59",
+   "hash": "d30c291baec7a0ea",
    "asserts": 17,
    "literals": [
-    "6603a43ac5787fd4"
+    "fc5562d998a6212c"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-986"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestStlEachKindOfRecordOfTheRunHasTheLinesTheTableOfTheCleaningSaysAndItsFate": {
    "kind": "test",
-   "hash": "0cedf5dc8d93d37d",
+   "hash": "3a8011b3de20e631",
    "asserts": 31,
    "literals": [
-    "799710b50b891f71"
+    "042daa73a91be470"
    ],
    "precision": [],
    "skips": 0,
@@ -35073,113 +35450,113 @@
     "REQ-984",
     "REQ-985"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestStlTheCleaningBeginsOnceForARunThatIsSettlingWhoseComputingIsDoneAndWhoseTablesAreItsOwn": {
    "kind": "test",
-   "hash": "fc453ca9b98bbfb7",
-   "asserts": 21,
+   "hash": "3b1d944545136636",
+   "asserts": 23,
    "literals": [
-    "21e47965f2b2a3b9"
+    "da87cbc28459d9ac"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-986"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestStlTheCleaningLeavesTheRawRecordsTheWaitsAndTheRepeatedKeysTheTestCleaningOfTheComparisonLeft": {
    "kind": "test",
-   "hash": "c628f6c7a8b40950",
+   "hash": "3948fa8599da018a",
    "asserts": 19,
    "literals": [
-    "a54c9545d23681ee"
+    "dbbe9445169bdf16"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-985"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestStlTheProblemsOfALinkDefinitionKeepANumberBelowZeroAndTheOnesOfAFeedOneOfZeroAndUp": {
    "kind": "test",
-   "hash": "e0e2dece2f33f2be",
+   "hash": "8813a7b124322064",
    "asserts": 10,
    "literals": [
-    "cc638920691639dd"
+    "605240b0588ab082"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-984"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestStlTheSizeOfABucketAndTheOrderOfTheRowsDoNotChangeWhatTheCleaningLeaves": {
    "kind": "test",
-   "hash": "ecac93b0b8a8c2ca",
+   "hash": "7e60c64814a0673d",
    "asserts": 7,
    "literals": [
-    "b2235bc7924bf6cb"
+    "69767e2021da150e"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-986"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestStlTheStagedRowsOfAnotherSourceAreNotEmptiedAndItsRunWaitsAtTheGateWhileOneIsCleaned": {
    "kind": "test",
-   "hash": "a30dd5d40c8a8b36",
+   "hash": "f4d23da00b563cc7",
    "asserts": 12,
    "literals": [
-    "95326557a3d50a96"
+    "0bd462ca1536dc22"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-986"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestStlTheStateOfARunSaysItsStageItsJobsAndWhichStepsAreDoneAsTheRunGoes": {
    "kind": "test",
-   "hash": "5829ba8873443dc4",
-   "asserts": 27,
+   "hash": "316228bead460640",
+   "asserts": 28,
    "literals": [
-    "74585f791ba3692b"
+    "6dac0edade4f749e"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-988"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestStlWhatLivesAfterARunCleanedToTheEndIsWhatTheOldPipelineLeavesAndIsFrozen": {
    "kind": "test",
-   "hash": "0a2d847724e8ceb3",
+   "hash": "d3d39334c2051fc4",
    "asserts": 14,
    "literals": [
-    "8a026668f32f9477"
+    "1034806c055ce544"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-985"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
   "go:backend/internal/pgingest::TestTplTheDatabaseATestOfTheReceivingStartsFromIsTheOneOpenCreateKGAndAttachSourceMakeTheSlowWay": {
    "kind": "test",

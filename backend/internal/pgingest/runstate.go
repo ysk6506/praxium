@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
+	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
@@ -29,6 +30,10 @@ type runStateCounts struct {
 	Recompute stlFinished `json:"recompute"`
 	Links     stlFinished `json:"recompute_links"`
 	Isolate   stlFinished `json:"isolate"`
+	Diff      stlFinished `json:"diff"`
+	Run       struct {
+		At string `json:"at"`
+	} `json:"run"`
 }
 
 // stlFinished is the mark of a step that says it is finished.
@@ -44,11 +49,12 @@ func (s *Store) RunState(ctx context.Context, no int64) (ingest.RunState, error)
 		kgID   string
 		counts []byte
 		job    int
+		defSet []byte
 	)
 	err := s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, "SELECT "+pgschema.ColStage+", "+pgschema.ColKGID+", "+pgschema.ColCalcJob+", "+pgschema.ColCalcPart+", "+pgschema.ColSettleJob+", "+
-			pgschema.ColSettlePart+", "+pgschema.ColCounts+" FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1", no).
-			Scan(&stage, &kgID, &out.CalcJob, &out.CalcPart, &job, &out.SettlePart, &counts)
+			pgschema.ColSettlePart+", "+pgschema.ColCounts+", "+pgschema.ColSrcNo+", "+pgschema.ColDefSetHash+" FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1", no).
+			Scan(&stage, &kgID, &out.CalcJob, &out.CalcPart, &job, &out.SettlePart, &counts, &out.SrcNo, &defSet)
 		if err != nil {
 			return err
 		}
@@ -65,9 +71,18 @@ func (s *Store) RunState(ctx context.Context, no int64) (ingest.RunState, error)
 		return out, dbErr(err, "read the state of the run")
 	}
 	out.Stage, out.SettleJob = ingest.RunStage(stage), ingest.SettleJob(job)
+	if out.KG, err = kernel.ParseID[graph.KGKind](kgID); err != nil || len(defSet) != len(out.DefinitionSet) {
+		return out, kernel.Errorf(kernel.CodeInternal, "the record of the run %d names its KG or its definitions in a way this unit did not write", no)
+	}
+	copy(out.DefinitionSet[:], defSet)
 	var in runStateCounts
 	if err := json.Unmarshal(counts, &in); err != nil {
 		return out, kernel.Wrap(kernel.CodeInternal, err, "read the counts of the run")
+	}
+	if in.Run.At != "" {
+		if out.At, err = parseRunTime(in.Run.At); err != nil {
+			return out, err
+		}
 	}
 	out.Done = in.done(out.OwnsCalc)
 	return out, nil
@@ -80,6 +95,6 @@ func (in runStateCounts) done(owns bool) ingest.RunStepsDone {
 		return d
 	}
 	d.RawDiff, d.Identify, d.Expand = in.RawDiff.Done, in.Identify.Phase == phaseDone, in.Expand.Rule == ruleDone
-	d.Recompute, d.Links, d.Isolate = in.Recompute.Finished, in.Links.Finished, in.Isolate.Finished
+	d.Recompute, d.Links, d.Isolate, d.Diff = in.Recompute.Finished, in.Links.Finished, in.Isolate.Finished, in.Diff.Finished
 	return d
 }

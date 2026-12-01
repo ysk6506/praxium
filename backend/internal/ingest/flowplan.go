@@ -1,0 +1,179 @@
+package ingest
+
+import (
+	"encoding/json"
+	"sort"
+	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+)
+
+// The plan of a run of the new ingestion flow (ADR-0129). A run receives one source, but its computation reads the records of every source
+// of the KG, each by the mapping of its own source (the fourth step reads them all), so the plan the runner is given is the bundle of the
+// plans of every source put to the KG, compiled once when the run starts and kept for the whole run. The starts of the steps are made from
+// it here, in one place, so that every step of a run and every server that takes the run over is given the same.
+
+// PlanBundle is the plans of the sources of a KG, by the number of the source (source_state.src_no), compiled for the new flow
+// (CompileScale) with one model. DefinitionSet is the hash a run is opened with and is held to when it is taken over.
+type PlanBundle struct {
+	plans map[int64]*Plan
+	srcs  []int64
+	set   kernel.Hash
+}
+
+// NewPlanBundle makes the bundle of the plans. A bundle has a plan, every plan is compiled for the new flow, the plans are of one model and
+// no two of them are of one source.
+func NewPlanBundle(plans map[int64]*Plan) (*PlanBundle, error) {
+	if len(plans) == 0 {
+		return nil, kernel.Errorf(kernel.CodeInvalidValue, "the plan of a run is the plans of the sources of the KG: it has none")
+	}
+	b := &PlanBundle{plans: make(map[int64]*Plan, len(plans))}
+	for src := range plans {
+		b.srcs = append(b.srcs, src)
+	}
+	sort.Slice(b.srcs, func(i, j int) bool { return b.srcs[i] < b.srcs[j] })
+	ids := map[string]bool{}
+	type entry struct {
+		Src     int64   `json:"src"`
+		Source  Source  `json:"source"`
+		Mapping Mapping `json:"mapping"`
+	}
+	var entries []entry
+	for _, src := range b.srcs {
+		p := plans[src]
+		switch {
+		case p == nil || p.reg == nil || !p.contexts:
+			return nil, kernel.Errorf(kernel.CodeInvalidValue, "the plan of the source %d is not one compiled for the new flow", src)
+		case p.reg.Hash() != plans[b.srcs[0]].reg.Hash():
+			return nil, kernel.Errorf(kernel.CodeInvalidValue, "the plans of the sources of a KG are of two models")
+		case ids[p.Source.ID]:
+			return nil, kernel.Errorf(kernel.CodeInvalidValue, "two plans are of the source %q", p.Source.ID)
+		}
+		ids[p.Source.ID] = true
+		b.plans[src] = p
+		entries = append(entries, entry{Src: src, Source: p.Source, Mapping: p.Mapping})
+	}
+	// definitions that were read from JSON are always written as JSON again
+	text, _ := json.Marshal(struct {
+		Model   string  `json:"model"`
+		Sources []entry `json:"sources"`
+	}{Model: plans[b.srcs[0]].reg.Hash().String(), Sources: entries})
+	b.set = kernel.HashBytes(text)
+	return b, nil
+}
+
+// NewPlanBundleByID makes the bundle of plans compiled by the id of their source (as the definitions of a KG are compiled together), with
+// the number each source was put to the KG with. Every plan has a number and every number a plan. It compiles nothing.
+func NewPlanBundleByID(plans map[string]*Plan, srcNos map[string]int64) (*PlanBundle, error) {
+	if len(plans) != len(srcNos) {
+		return nil, kernel.Errorf(kernel.CodeInvalidValue, "%d plans are given with %d numbers of sources", len(plans), len(srcNos))
+	}
+	bySrc := make(map[int64]*Plan, len(plans))
+	for id, p := range plans {
+		no, ok := srcNos[id]
+		if !ok || bySrc[no] != nil || p == nil || p.Source.ID != id {
+			return nil, kernel.Errorf(kernel.CodeInvalidValue, "the plan of the source %q has no number of its own, or is not of that source", id)
+		}
+		bySrc[no] = p
+	}
+	return NewPlanBundle(bySrc)
+}
+
+// DefinitionSet is the hash of the definitions of the bundle: the model, and for every source its number, its definition and its mapping.
+// A change of any of them is another set, since the computation of every source reads them all.
+func (b *PlanBundle) DefinitionSet() kernel.Hash { return b.set }
+
+// Plan is the plan of a source.
+func (b *PlanBundle) Plan(src int64) (*Plan, bool) {
+	p, ok := b.plans[src]
+	return p, ok
+}
+
+// FlowSizes are the sizes of the units of the steps of a run. A zero value is the step's default.
+type FlowSizes struct {
+	RawDiffRows    int
+	IdentifyRows   int
+	ExpandRows     int
+	RecomputeLines int
+	ObjectMax      int
+	LinkLines      int
+	IsolateLines   int
+	DiffRows       int
+	ChunkRows      int
+	SettleRows     int
+	// VolatileLimit is how many staged volatile values one interval writes.
+	VolatileLimit int
+}
+
+// DefaultVolatileLimit is how many staged volatile values one interval of the eighth step writes.
+const DefaultVolatileLimit = 10_000
+
+// RunTimeText is the time of a run as the fourth step writes it as the time the values were seen: in UTC, to the second, ending in Z.
+func RunTimeText(at time.Time) string { return at.UTC().Truncate(time.Second).Format(time.RFC3339) }
+
+// rawDiffStart is the start of the comparison of the run's source: the time of the run, and for every dataset whether a record that is
+// not shown any more is retired (the deletion rule absent_in_full).
+func (b *PlanBundle) rawDiffStart(src int64, at time.Time, z FlowSizes) RawDiffStart {
+	st := RawDiffStart{Now: at, BucketRows: z.RawDiffRows}
+	for _, d := range b.plans[src].Source.Datasets {
+		st.Datasets = append(st.Datasets, RawDiffDataset{Dataset: d.ID, Retire: d.Deletion == DeletionAbsentInFull})
+	}
+	return st
+}
+
+// identifyStart is the start of the identification: the feeds of every source and the numbers of the schemes.
+func (b *PlanBundle) identifyStart(z FlowSizes) IdentifyStart {
+	return IdentifyStart{Feeds: IdentifyFeedsOf(b.plans), Schemes: b.first().SchemeNumbers(), BucketRows: z.IdentifyRows}
+}
+
+// expandStart is the start of the expansion.
+func (b *PlanBundle) expandStart(z FlowSizes) ExpandStart {
+	return ExpandStart{Rows: z.ExpandRows, Cards: b.first().ExpandCards(), Feeds: ExpandFeedsOf(b.plans)}
+}
+
+// recomputeStart is the start of the computation of the objects, with the time of the run as the time the values were seen.
+func (b *PlanBundle) recomputeStart(at time.Time, z FlowSizes) RecomputeStart {
+	return RecomputeStart{Lines: z.RecomputeLines, ObjectMax: z.ObjectMax, Seen: RunTimeText(at), Schemes: b.first().SchemeNumbers()}
+}
+
+// linksStart is the start of the computation of the links.
+func (b *PlanBundle) linksStart(z FlowSizes) RecomputeLinksStart {
+	return RecomputeLinksStart{Lines: z.LinkLines, Defs: RecomputeLinkDefsOf(b.plans)}
+}
+
+// isolateStart is the start of the fifth step.
+func (b *PlanBundle) isolateStart(z FlowSizes) IsolateStart {
+	return IsolateStart{Lines: z.IsolateLines, Cards: IsolateCardsOf(b.plans)}
+}
+
+// diffStart is the start of the difference.
+func (b *PlanBundle) diffStart(z FlowSizes) DiffStart {
+	return DiffStart{Rows: z.DiffRows, ChunkRows: z.ChunkRows}
+}
+
+// settleStart is the start of the cleaning of the run's source.
+func (b *PlanBundle) settleStart(src int64, z FlowSizes) SettleStart {
+	return SettleStart{Rows: z.SettleRows, Feeds: SettleFeedsOf(b.plans[src])}
+}
+
+// makers are what Go does for the steps, made of the bundle for one run: the keys, the objects, the links and the isolation.
+type flowMakers struct {
+	keys    *PlanKeys
+	objects *ObjectComputer
+	links   *LinkComputer
+	iso     *IsolationMaker
+}
+
+// makers makes them, with the hasher of the contents of the KG and the start of the computation of the objects.
+func (b *PlanBundle) makers(hasher *graph.ContentHasher, start RecomputeStart) flowMakers {
+	return flowMakers{keys: NewPlanKeys(b.plans), objects: NewObjectComputer(b.plans, hasher, start), links: NewLinkComputer(b.plans, hasher),
+		iso: NewIsolationMaker(b.first().reg)}
+}
+
+// hasher is the hasher of the contents of a KG of the model of the bundle.
+func (b *PlanBundle) hasher(keys graph.KeyProvider, kg graph.KGID) *graph.ContentHasher {
+	return graph.NewContentHasher(b.first().reg, keys, kg)
+}
+
+func (b *PlanBundle) first() *Plan { return b.plans[b.srcs[0]] }

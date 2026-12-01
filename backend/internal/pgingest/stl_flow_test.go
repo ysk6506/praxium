@@ -18,6 +18,7 @@ func stlComputeOf(s *rdfSetup, t *testing.T, texts pgiTexts, at time.Time, plans
 	rclObjects(s, t, l, plans, at.UTC().Format(time.RFC3339), 0)
 	rclDo(s, t, l, plans, 0)
 	isoDo(s, t, l, plans, 0)
+	dfiDo(s, t, l, 0, 0)
 	return l
 }
 
