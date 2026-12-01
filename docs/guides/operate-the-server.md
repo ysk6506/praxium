@@ -156,7 +156,22 @@ praxium ingest import -data-dir /var/lib/praxium -source ./cmdb-source.json -map
 - 소스는 종류 `source`의 항목, 매핑은 종류 `mapping`의 항목 하나가 되고 이름은 문서의 id예요. id가 없는 옛 매핑 파일은 소스의 id를 받아요. 같은 파일을 다시 가져오면 아무것도 쓰지 않고 그렇게 말해요(정의 세트 번호가 늘지 않아요).
 - 저장하기 전에 저장소의 모든 소스와 매핑에 새 문서를 얹어 함께 컴파일해요. 매핑은 id가 같은 소스나, 매핑이 읽는 데이터셋을 모두 정의하는 소스 하나와 짝지어요. 피드, 정제, 링크 정의의 id는 매핑 사이에서 겹치면 안 돼요. 틀린 것이 있으면 문서, id, 문서 안의 자리, 이유를 한 줄씩 모두 말하고 아무것도 저장하지 않아요.
 - 정의에 적은 시크릿 값은 거절하고 값을 되풀이하지 않아요: `password=`, `token=`, `api_key=`, `secret=` 꼴의 값, 소스 정의에서 이름이 `password`, `token`, `api_key`, `secret`, `authorization` 같은 필드에 적은 글, 주소 속의 계정(`user:pass@`), 개인 키. 시크릿 참조(`{"secret_id": "…"}`)를 쓰고 값은 `praxium secret put`으로 넣어요. 아직 넣지 않은 시크릿을 가리켜도 저장은 돼요.
-- 지금 가져온 정의를 읽는 곳은 없어요. `praxium ingest run`은 여전히 `-source`와 `-mapping` 파일을 읽어요. 서버가 저장된 정의를 읽는 일은 다음 변경이 해요.
+- `praxium ingest run`은 여전히 `-source`와 `-mapping` 파일을 읽어요. 저장된 정의는 아래의 PostgreSQL 서버가 읽어요.
+
+### PostgreSQL 서버가 정의와 시크릿을 읽기 (ADR-0133)
+
+PostgreSQL 저장소의 서버에 데이터 폴더를 주면 서버는 그 폴더를 **읽기만** 해요. 잠그지도 만들지도 않으므로 서버가 도는 동안 위의 `ingest import`, `secret put`, `secret rotate`, `model apply`를 그대로 할 수 있어요. 아래의 경로는 지어낸 것이에요.
+
+```
+praxium api serve -store postgres -store-dsn-file /etc/praxium/dsn -store-data-dir /var/lib/praxium \
+  -source-ingestion -secrets-key-file /etc/praxium/keys/master.key -source-plaintext-ranges 10.20.0.0/16
+```
+
+- 조직 속성은 서버가 시작할 때 읽어요. 바꾼 조직 속성은 서버를 다시 시작해야 보여요. 폴더가 없으면 시작하지 않아요(폴더는 위의 명령들이 만들어요).
+- `-source-ingestion`은 기본이 꺼짐이에요. 켜면 `-store-data-dir`과 `-secrets-key-file`이 있어야 하고, 끄면 `-secrets-key-file`과 두 범위 플래그를 거절해요. 꺼져 있으면 시크릿 파일도 연결 문자열도 소스를 위해 읽지 않아요.
+- 실행은 시작할 때마다 정의와 시크릿을 그때의 내용으로 읽어요. 서버를 다시 시작하지 않아도 새로 넣은 정의와 바꾼 시크릿이 다음 실행에 쓰여요. 키 파일이 없거나 다른 키이면 그 실행만 설정 실패이고 서버는 그대로예요. 실행을 시작하는 API는 다음 변경이 더해요.
+- 어느 소스도 서버가 듣는 주소와 서버 자신의 PostgreSQL(같은 서버의 다른 데이터베이스도)에 닿지 못해요. 암호화 없는 연결(`http`, `sslmode=disable`)은 루프백과 `-source-plaintext-ranges`의 주소(IP와 CIDR, 쉼표로 구분, 이름은 받지 않아요)에만 가고, `-source-deny-ranges`의 주소는 거절해요. 클라우드 메타데이터 같은 늘 막는 주소는 어느 목록으로도 열리지 않아요.
+- 파일 소스(`adapter: file`)는 서버가 읽지 않아요. `praxium ingest run`으로 읽어요.
 
 ### 받는 웹훅의 키 (ADR-0107)
 

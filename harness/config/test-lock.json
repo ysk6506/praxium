@@ -11167,21 +11167,6 @@
    "added": "2026-11-14",
    "amended_by": null
   },
-  "go:backend/cmd/praxium::TestOnlyTheFileStoreReadsDefinitions": {
-   "kind": "test",
-   "hash": "e6e2a8f585798a83",
-   "asserts": 1,
-   "literals": [
-    "fa68dcfbd68fccec"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-369"
-   ],
-   "added": "2026-11-14",
-   "amended_by": null
-  },
   "go:backend/cmd/praxium::TestOpenStoreClosesWhatItOpened": {
    "kind": "test",
    "hash": "cc4290cda297196b",
@@ -12349,6 +12334,222 @@
    "added": "2026-11-26",
    "amended_by": null
   },
+  "go:backend/cmd/praxium::TestSrkAPostgresServerReadsTheFolderWithoutALockAndEachRunSeesTheNewSecret": {
+   "kind": "test",
+   "hash": "c8375935983b721e",
+   "asserts": 13,
+   "literals": [
+    "53b68ca41a98fb08"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-708",
+    "REQ-709",
+    "REQ-710"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestSrkARunTakesTheWholeDefinitionSetAndItsHash": {
+   "kind": "test",
+   "hash": "02b79449567180ff",
+   "asserts": 14,
+   "literals": [
+    "46c166f82230ba14"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-709"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestSrkASecretOfAnotherScopeOrHostIsNotOpened": {
+   "kind": "test",
+   "hash": "22502b190f837970",
+   "asserts": 4,
+   "literals": [
+    "095b462b3e188b10"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-710"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestSrkASecretStoreOfARunHoldsNoLockNeedsTheKeyAndWritesNothing": {
+   "kind": "test",
+   "hash": "a9c8647725ef9582",
+   "asserts": 12,
+   "literals": [
+    "d45dadd7b379d8e2"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-709"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestSrkEachRunHasOneReaderForASourceAndAFileSourceIsRefused": {
+   "kind": "test",
+   "hash": "dc233a96be27aad2",
+   "asserts": 8,
+   "literals": [
+    "87c6e27cfb132658"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-710"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestSrkEachRunReadsTheSecretsAsTheyAreAndTheKeyMustFit": {
+   "kind": "test",
+   "hash": "950e589dc5c5a1da",
+   "asserts": 13,
+   "literals": [
+    "1d13180fe2debec6"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-709",
+    "REQ-710"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestSrkOnlyTheReadingOfSourcesReachesTheDecryption": {
+   "kind": "test",
+   "hash": "969b80dc535c6e42",
+   "asserts": 4,
+   "literals": [
+    "cffdcaf5ee57051b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-710"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestSrkTheEgressOfARunKeepsTheServerAndItsOwnDatabaseAway": {
+   "kind": "test",
+   "hash": "62ab6e27da32dee2",
+   "asserts": 9,
+   "literals": [
+    "560546e9747d64d1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-711"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestSrkTheFlagsOfTheReadingOfSourcesAreChecked": {
+   "kind": "test",
+   "hash": "d3bd9a536a3e9a30",
+   "asserts": 4,
+   "literals": [
+    "894fbf0698216cdc"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-444",
+    "REQ-708",
+    "REQ-709"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestSrkTheOperatorsRangesOpenAndCloseOnlyWhatTheySay": {
+   "kind": "test",
+   "hash": "2364eb5ee95e6b26",
+   "asserts": 15,
+   "literals": [
+    "3da064b6a2ae8eb3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-711"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestSrkTheRecordOfRunsIsOpenedByTheRulesOfTheStore": {
+   "kind": "test",
+   "hash": "d3391d8c1c68cf94",
+   "asserts": 15,
+   "literals": [
+    "2d2531d92a14adeb"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-709"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestSrkTheSmallRulesOfTheAssembly": {
+   "kind": "test",
+   "hash": "4168334e43e0391c",
+   "asserts": 9,
+   "literals": [
+    "b892c307f76a0a6b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-709",
+    "REQ-711"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestSrkWhatIsWrongInTheFolderFailsTheRunAsConfig": {
+   "kind": "test",
+   "hash": "9fd8c1aa97c39cda",
+   "asserts": 6,
+   "literals": [
+    "ace2450100a566cf"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-709"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestSrkWithoutTheFlagNothingIsPutTogether": {
+   "kind": "test",
+   "hash": "20ceaf54418e36b3",
+   "asserts": 6,
+   "literals": [
+    "ef97be4b2adede0c"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-709"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestStartsWithoutDefinitionsAreAsBeforeAndNothingIsWrittenForThem": {
    "kind": "test",
    "hash": "f355e086e1f8ff34",
@@ -12469,6 +12670,21 @@
    "added": "2026-11-18",
    "amended_by": "0079-remove-demo-mode.md"
   },
+  "go:backend/cmd/praxium::TestTheFileAndPostgresStoresReadDefinitions": {
+   "kind": "test",
+   "hash": "cf47628d2d98f455",
+   "asserts": 2,
+   "literals": [
+    "67bf4d3d57e4c411"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-369"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestTheFileDiskDoesWhatTheJournalAsks": {
    "kind": "test",
    "hash": "889f366b1eea7cf7",
@@ -12486,18 +12702,18 @@
   },
   "go:backend/cmd/praxium::TestTheFileStoreFlagsAreChecked": {
    "kind": "test",
-   "hash": "7d7f804e33151839",
+   "hash": "b97f5cf49dfbbbd6",
    "asserts": 2,
    "literals": [
-    "4fd70ca289432492"
+    "9ff61dd4f57dbd1c"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-271"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-01",
+   "amended_by": "0133-server-reads-definitions-and-secrets-and-assembles-source-readers.md"
   },
   "go:backend/cmd/praxium::TestTheGuideThatInitWritesSpeaksOfTheMessageChanges": {
    "kind": "test",
@@ -31724,6 +31940,21 @@
     "REQ-270"
    ],
    "added": "2026-11-19",
+   "amended_by": null
+  },
+  "go:backend/internal/pgconn::TestEndpointsReadEveryServerOfAConnectionString": {
+   "kind": "test",
+   "hash": "f15a28c928c5696b",
+   "asserts": 3,
+   "literals": [
+    "b075a115252a5896"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-711"
+   ],
+   "added": "2026-12-01",
    "amended_by": null
   },
   "go:backend/internal/pgconn::TestErrorsOfTheDriverAreSortedByWhatTheySayAboutTheConnection": {
@@ -69292,6 +69523,7 @@
   "go:backend/cmd/praxium::TestDemoWithoutTheWebUIExplainsAndKeepsTheAPI": "0079-remove-demo-mode.md",
   "go:backend/cmd/praxium::TestImpactAnswersAreTheSameOnTheMemoryTheFileAndThePostgresStore": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/cmd/praxium::TestIngestDataDirRefusesADemoFolderAndALockedOne": "0079-remove-demo-mode.md",
+  "go:backend/cmd/praxium::TestOnlyTheFileStoreReadsDefinitions": "0133-server-reads-definitions-and-secrets-and-assembles-source-readers.md",
   "go:backend/internal/cli::TestImpactCommandAsksTheRouteAndPrintsSummaryGroupsAndPaths": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/cli::TestImpactCommandPrintsAnUpstreamAnswerWithItsSinglePointsAndHiddenSteps": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/cli::TestImpactCommandSaysWhenNothingChangesAndListsUnfilledChannels": "0078-remove-impact-computation-users-ask-by-query.md",

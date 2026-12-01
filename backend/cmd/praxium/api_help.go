@@ -35,6 +35,16 @@ primary server; -store-write-conns, 8), reads (-store-read-conns, 8, with -store
 string) and free-form queries (-store-query-conns, 4); -store-new-conns-per-second (20) spaces new connections. The
 server refuses to start on PostgreSQL older than 18, and while an environment variable of the driver (PGHOST, ...) is set.
 
+With -store postgres, -store-data-dir is the folder of the definitions and secrets (ADR-0133): the server reads the
+organization properties in it when it starts and never locks, changes or makes it, so praxium ingest import, praxium
+secret put and praxium model apply write to it while the server runs (organization properties are seen at the next start).
+-source-ingestion (off by default) prepares the server to read the sources defined there (starting a run through the API
+is not there yet); it needs -store postgres, -store-data-dir and -secrets-key-file (the master key, outside the folder).
+Each run will read the definitions and the secrets
+as they are when it starts. No source may reach the server's own address or its own PostgreSQL; a source may be reached
+without TLS on the loopback only, unless -source-plaintext-ranges names its addresses, and -source-deny-ranges refuses
+more addresses. A file source is read with praxium ingest run, not by a server.
+
 example:
   praxium admin bootstrap -name root -store file -store-data-dir /var/lib/praxium
   praxium api serve -addr 127.0.0.1:8080 -store file -store-data-dir /var/lib/praxium

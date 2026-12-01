@@ -31,6 +31,8 @@ decision_hash: b697e91f2a167bcc
 amended_by:
   - adr: "0080"
     what: 내장 파일 스토어 전체(PostgreSQL 없이 KG를 저장하는 것)를 걷어낸다. 전체를 뒤집는 것이므로 구현하는 변경이 이 결정 기록을 superseded로 바꾼다
+  - adr: "0133"
+    what: 결정 11의 -store-data-dir은 -store file에만 쓸 수 있다는 부분 — -store postgres에서도 정의와 시크릿의 폴더로 받는다
 ---
 # ADR-0034 내장 파일 스토어
 

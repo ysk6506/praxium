@@ -160,11 +160,14 @@ func TestAnOrgPropertyNamedWithoutItsPrefixIsPointedTo(t *testing.T) {
 }
 
 // [REQ-369]
-func TestOnlyTheFileStoreReadsDefinitions(t *testing.T) {
-	for store, want := range map[string]string{storeMemory: "", storePostgres: "", storeFile: "data"} {
+func TestTheFileAndPostgresStoresReadDefinitions(t *testing.T) {
+	for store, want := range map[string]string{storeMemory: "", storePostgres: "data", storeFile: "data"} {
 		if got := modelFolder(serveOptions{store: store, storeDataDir: "data"}); got != want {
 			t.Errorf("-store %s reads the definitions of %q, want %q", store, got, want)
 		}
+	}
+	if got := modelFolder(serveOptions{store: storePostgres}); got != "" {
+		t.Errorf("a PostgreSQL server without a folder reads the definitions of %q", got)
 	}
 }
 

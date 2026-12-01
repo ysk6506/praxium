@@ -16,27 +16,7 @@ func dbTLSState(o serveOptions, d wiring) (pgstore.TLSState, bool, error) {
 	if o.store != storePostgres || o.storeDSNFile == "" {
 		return pgstore.TLSState{}, false, nil
 	}
-	raw, err := d.env.ReadFile(o.storeDSNFile)
-	if err != nil {
-		return pgstore.TLSState{}, false, nil
-	}
-	st, err := pgstore.InspectTLS(strings.TrimSpace(string(raw)))
-	if err != nil || o.storeReadDSNFile == "" {
-		return st, err == nil, err
-	}
-	readRaw, rerr := d.env.ReadFile(o.storeReadDSNFile)
-	if rerr != nil {
-		return st, true, nil
-	}
-	rt, err := pgstore.InspectTLS(strings.TrimSpace(string(readRaw)))
-	if err != nil {
-		return st, false, err
-	}
-	// The link is as weak as the weaker of the two: a remote read server that does not check the certificate counts.
-	if st.Acceptable() && !rt.Acceptable() {
-		return rt, true, nil
-	}
-	return st, true, nil
+	return o.pgLink().tlsState(d)
 }
 
 // checkDBTLS is the production-mode guard for the link to PostgreSQL: a database on another machine must be reached
@@ -45,7 +25,13 @@ func dbTLSState(o serveOptions, d wiring) (pgstore.TLSState, bool, error) {
 // other guards it runs before the store is opened.
 func checkDBTLS(o serveOptions, d wiring) error {
 	st, ok, err := dbTLSState(o, d)
-	if err != nil || !ok || st.Acceptable() || o.allowUnverifiedDBTLS {
+	return refuseUnverifiedDB(st, ok, err, o.allowUnverifiedDBTLS)
+}
+
+// refuseUnverifiedDB is the refusal of production for a link to PostgreSQL on another machine that does not check the
+// server, unless the operator allowed it; nothing to judge (ok false) and an error of the judging pass through.
+func refuseUnverifiedDB(st pgstore.TLSState, ok bool, err error, allowed bool) error {
+	if err != nil || !ok || st.Acceptable() || allowed {
 		return err
 	}
 	mode := "not set, so the driver uses require"
