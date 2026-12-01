@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "f1604d4c2a08c342"
-date: "2026-11-18"
-note: "plan.md의 10번 항목에 재설계 예정 한 줄이 붙은 것을 확인했고 README의 서술은 바꿀 것이 없다"
-text_changed: true
-doc_hash: "39ef992725e7d6bc"
+hash: "8c696e9d065a4cb2"
+date: "2026-12-01"
+note: "계획의 남은 순서에 문맥 링크 단계(4번)와 미룬 것에 문맥 깊이 한도를 더함. README의 로드맵은 단계만 말하므로 고칠 곳 없음"
+text_changed: false
+doc_hash: "ecc3e6d68a1ca3b7"
