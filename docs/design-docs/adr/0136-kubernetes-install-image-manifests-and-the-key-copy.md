@@ -15,13 +15,13 @@ updates_docs:
   - docs/guides/operate-the-server.md
   - docs/guides/release.md
   - docs/product-specs/requirements-operations.md
-decision_hash: d3ea8613b3cde6ba
+decision_hash: 4292608a0ede58f8
 ---
 # ADR-0136 인터넷이 없는 Kubernetes 설치
 
 ## 맥락
 
-클로즈 베타는 인터넷에 닿지 않는 Kubernetes 클러스터에서 한다. 서버는 한 대이고, 정의와 암호화한 시크릿은 데이터 폴더(PVC)의 파일 저장소에, KG와 수집 기록은 PostgreSQL 18에 있다([ADR-0133](0133-server-reads-definitions-and-secrets-and-assembles-source-readers.md)이 서버가 그 폴더를 읽기만 하게 했다). 이미지, 매니페스트, 설치 안내서는 없었다. 설계 전에 확인한 사실이 구성을 정한다.
+클로즈드 베타는 인터넷에 닿지 않는 Kubernetes 클러스터에서 한다. 서버는 한 대이고, 정의와 암호화한 시크릿은 데이터 폴더(PVC)의 파일 저장소에, KG와 수집 기록은 PostgreSQL 18에 있다([ADR-0133](0133-server-reads-definitions-and-secrets-and-assembles-source-readers.md)이 서버가 그 폴더를 읽기만 하게 했다). 이미지, 매니페스트, 설치 안내서는 없었다. 설계 전에 확인한 사실이 구성을 정한다.
 
 1. 서버는 마스터 키 파일을 **소유자만 읽을 수 있을 때**(`mode & 0077 == 0`) 받는다. 소유자가 누구인지는 보지 않는다([ADR-0132](0132-import-of-definitions-key-generation-and-a-named-key-link.md)).
 2. Secret 볼륨의 파일은 root 소유로 만들어진다. `fsGroup`이 있으면 kubelet이 파일의 그룹을 `fsGroup`으로 바꾸고 모드에 `0440`을 더한다(Secret 볼륨은 읽기 전용이라서). 그래서 `defaultMode: 0400`이어도 `fsGroup`을 주면 파일은 `0440`이 되어 서버가 거절한다. `fsGroup` 없이는 파일이 root의 `0400`이라 비루트 사용자가 읽지 못한다.
@@ -39,7 +39,7 @@ decision_hash: d3ea8613b3cde6ba
 5. **첫 관리자는 일회용 파드가 만든다**(`deploy/kubernetes/bootstrap`). 서버와 같은 이미지와 같은 DSN Secret으로 `admin bootstrap -store postgres`를 한 번 돌리고 토큰을 표준 출력에 한 줄로 낸다. 안내서가 로그에서 읽고 파드를 지우는 순서를 정한다.
 6. **시크릿 값은 저장소에 없다.** `secretGenerator`가 `secrets/` 폴더의 파일(DSN, 마스터 키, 인증서)만 읽고, `.gitignore`가 그 폴더와 저장한 이미지 파일을 막는다. 이름에 해시를 붙이지 않는다(`disableNameSuffixHash`). 정의 파일은 선택 ConfigMap `praxium-import`로 서버 파드에 올리고(`kubectl cp`는 이미지에 `tar`가 없어 안 된다) `kubectl exec`로 `ingest import`와 `secret put`을 한다.
 7. **함께 든 PostgreSQL**(`with-postgres`): 공식 이미지 18, 한 대, PVC. TLS를 켜고(`ssl=on`, 설치하는 사람이 만든 CA와 인증서), `pg_hba.conf`는 컨테이너 안의 소켓과 역할 `praxium`의 `hostssl … scram-sha-256` 한 줄만 둔다(슈퍼유저는 네트워크로 못 들어온다). 첫 시작의 스크립트가 역할을 `LOGIN CREATEROLE NOSUPERUSER`로, 자기 데이터베이스의 소유자로 만든다(KG마다 등급의 역할을 만들기 때문이다, [ADR-0113](0113-query-schema-roles-views-functions-and-the-one-place-grades-are-cut.md)). 비밀번호는 환경에서 읽는다. `max_locks_per_transaction=128`([ADR-0095](0095-ingestion-tables-in-the-schema-plan.md)). 서버는 `sslmode=verify-full`과 `sslrootcert`가 있는 DSN으로 붙는다. `-allow-unverified-db-tls`는 쓰지 않는다.
-8. **막는 시험**이 매니페스트를 읽는다: 인자가 모두 `api serve`와 `admin bootstrap`의 플래그인지, 운영 모드와 소스 읽기의 시작 검사를 통과하는지, 프로브 경로가 계약에 있는지, 보안 설정이 빠지지 않았는지, 시크릿처럼 보이는 값이 없는지, 키 Secret이 init 컨테이너에만 마운트되는지, 안내서의 DSN이 TLS 규칙을 통과하는지. 저장소에 YAML 라이브러리가 없고 새 의존성을 들이지 않으므로 시험 파일 안의 작은 읽기기가 매니페스트가 쓰는 꼴만 읽고 그 밖은 줄 번호와 함께 거절한다.
+8. **막는 테스트**가 매니페스트를 읽는다: 인자가 모두 `api serve`와 `admin bootstrap`의 플래그인지, 운영 모드와 소스 읽기의 시작 검사를 통과하는지, 프로브 경로가 계약에 있는지, 보안 설정이 빠지지 않았는지, 시크릿처럼 보이는 값이 없는지, 키 Secret이 init 컨테이너에만 마운트되는지, 안내서의 DSN이 TLS 규칙을 통과하는지. 저장소에 YAML 라이브러리가 없고 새 의존성을 들이지 않으므로 테스트 파일 안의 작은 읽기기가 매니페스트가 쓰는 꼴만 읽고 그 밖은 줄 번호와 함께 거절한다.
 
 ## 이유
 
@@ -68,12 +68,12 @@ decision_hash: d3ea8613b3cde6ba
 
 ## 결과
 
-- 새 것: `Containerfile`, `scripts/build-image.sh`, `deploy/kubernetes/{base,with-postgres,bootstrap}`, `docs/guides/install-on-kubernetes.md`, 요구사항 REQ-729~733, 시험 `kmf*_test.go`.
+- 새 것: `Containerfile`, `scripts/build-image.sh`, `deploy/kubernetes/{base,with-postgres,bootstrap}`, `docs/guides/install-on-kubernetes.md`, 요구사항 REQ-729~733, 테스트 `kmf*_test.go`.
 - 계약과 스키마는 바뀌지 않는다. 제품 코드(Go)도 바뀌지 않는다.
-- 서버의 인자 `-instance-name=$(POD_NAME)`은 실행 서비스가 들어간 판부터 있는 플래그다. 그 변경이 합쳐지기 전의 판은 그 플래그를 모른다. 시험은 이 플래그 하나만 예외로 두고(플래그가 생기면 예외가 필요 없다는 기록을 남긴다), 안내서가 그 전 판으로 설치하려면 한 줄을 지우라고 적는다.
+- 서버의 인자 `-instance-name=$(POD_NAME)`은 실행 서비스가 들어간 판부터 있는 플래그다. 그 변경이 합쳐지기 전의 판은 그 플래그를 모른다. 테스트는 이 플래그 하나만 예외로 두고(플래그가 생기면 예외가 필요 없다는 기록을 남긴다), 안내서가 그 전 판으로 설치하려면 한 줄을 지우라고 적는다.
 - 한계: 서버가 한 대라서 올리는 동안 서버가 답하지 않는다. 정의와 시크릿(PVC)과 KG(PostgreSQL)의 백업 시점이 다를 수 있다. 도구 이미지가 하나 더 필요하다. `with-postgres`는 복제도 백업도 없다.
 - 이 PR이 하지 않은 일: 릴리스 워크플로(`.github`)에 이미지 단계를 더하는 일(릴리스 작업이 리눅스 두 아카이브를 만든 뒤 `scripts/build-image.sh`를 돌려 `praxium-image_<버전>_linux_<arch>.tar`를 릴리스 파일에 더하는 제안만 한다), Helm, 서버 여러 대, 정의와 시크릿의 PostgreSQL 저장, 실행을 시작하는 API와 CronJob 예.
-- **이 구성을 실제 클러스터에서 확인하지 못했다.** 이 환경에는 클러스터도 `kustomize`도 `kubectl`도 컨테이너 데몬도 없어서, YAML은 읽기기와 PyYAML로만 확인했고 이미지는 짓지 못했다(스크립트는 가짜 도구로 시험했다). 서버, 첫 관리자, 비밀 파일 넣기, 프로브, 종료 신호는 scratch와 같은 chroot에서 사용자 65532로 PostgreSQL 16과 18에 대고 돌려 보았다. 이 환경의 PostgreSQL 18은 TLS를 뺀 빌드라서 TLS와 `pg_hba.conf`는 16에서 확인했고, 서버가 `verify-full`로 TLS 접속하는 끝에서 끝은 해 보지 못했다.
+- **이 구성을 실제 클러스터에서 확인하지 못했다.** 이 환경에는 클러스터도 `kustomize`도 `kubectl`도 컨테이너 데몬도 없어서, YAML은 읽기기와 PyYAML로만 확인했고 이미지는 짓지 못했다(스크립트는 가짜 도구로 테스트했다). 서버, 첫 관리자, 비밀 파일 넣기, 프로브, 종료 신호는 scratch와 같은 chroot에서 사용자 65532로 PostgreSQL 16과 18에 대고 돌려 보았다. 이 환경의 PostgreSQL 18은 TLS를 뺀 빌드라서 TLS와 `pg_hba.conf`는 16에서 확인했고, 서버가 `verify-full`로 TLS 접속하는 끝에서 끝은 해 보지 못했다.
 
 ### 클러스터에서 확인할 것
 
