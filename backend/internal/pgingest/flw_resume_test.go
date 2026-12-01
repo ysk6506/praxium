@@ -3,6 +3,7 @@ package pgingest
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -74,33 +75,36 @@ func flwAtNth(n int, cancel context.CancelFunc) func() {
 	}
 }
 
-// flwCuts are the cases, for a run whose apply has the chunks given: the renewals of the lease of the KG are one after each chunk and then
-// one after each interval of the volatile values.
-func flwCuts(chunks int) []flwCut {
-	watch := func(set func(st *Store, seen identObserver), n int) func(*flwServer, context.CancelFunc) {
-		return func(v *flwServer, cancel context.CancelFunc) { set(v.s.e.st, flwCutAt(n, cancel)) }
-	}
-	renewal := func(n int) func(*flwServer, context.CancelFunc) {
-		return func(v *flwServer, cancel context.CancelFunc) {
-			v.graph = &flwGraph{Store: v.s.e.pst, renewed: flwAtNth(n, cancel)}
-		}
-	}
-	return []flwCut{
-		{"the first statement of the identification", ingest.RunComputing, watch(func(st *Store, o identObserver) { st.identSeen = o }, 1)},
-		{"inside the identification", ingest.RunComputing, watch(func(st *Store, o identObserver) { st.identSeen = o }, 9)},
-		{"inside the objects", ingest.RunComputing, watch(func(st *Store, o identObserver) { st.rcpSeen = o }, 4)},
-		{"inside the links", ingest.RunComputing, watch(func(st *Store, o identObserver) { st.rclSeen = o }, 3)},
-		{"inside the isolation", ingest.RunComputing, watch(func(st *Store, o identObserver) { st.isoSeen = o }, 2)},
-		{"inside the difference", ingest.RunComputing, watch(func(st *Store, o identObserver) { st.diffSeen = o }, 5)},
-		{"before the apply", ingest.RunComputing, func(v *flwServer, cancel context.CancelFunc) {
-			v.guard = &flwGuard{called: func(ingest.RunReport) { cancel() }}
-		}},
-		{"after the first chunk", ingest.RunApplying, renewal(1)},
-		{"after the third chunk", ingest.RunApplying, renewal(3)},
-		{"after the last chunk", ingest.RunApplying, renewal(chunks)},
-		{"inside the cleaning", ingest.RunSettling, watch(func(st *Store, o identObserver) { st.stlSeen = o }, 6)},
+// flwWatch is a cut at the n-th statement of the step whose hook set sets.
+func flwWatch(set func(st *Store, seen identObserver), n int) func(*flwServer, context.CancelFunc) {
+	return func(v *flwServer, cancel context.CancelFunc) { set(v.s.e.st, flwCutAt(n, cancel)) }
+}
+
+// flwRenewal is a cut at the n-th renewal of the lease of the KG of the server: one after each chunk of the apply, and then one after each
+// interval of the volatile values.
+func flwRenewal(n int) func(*flwServer, context.CancelFunc) {
+	return func(v *flwServer, cancel context.CancelFunc) {
+		v.graph = &flwGraph{Store: v.s.e.pst, renewed: flwAtNth(n, cancel)}
 	}
 }
+
+// flwFrozenReport is the report of the first capture of the parity steps run to its end at rdfT0, as a REST answer gives it (ADR-0129): a
+// run that was cut off and taken over has it too.
+const flwFrozenReport = `{"at":"2031-01-01T00:00:00Z","datasets":[` +
+	`{"dataset":"ds_rk","pages":2,"records":3,"unreadable":0,"skipped":0,"coverage":"complete","added":3,"modified":0,"unchanged":0,"deleted":0,"unseen":0,"returned":0,"duplicates":0,"released":0},` +
+	`{"dataset":"ds_sv","pages":2,"records":3,"unreadable":0,"skipped":0,"coverage":"complete","added":3,"modified":0,"unchanged":0,"deleted":0,"unseen":0,"returned":0,"duplicates":0,"released":0},` +
+	`{"dataset":"ds_vm","pages":1,"records":2,"unreadable":0,"skipped":0,"coverage":"complete","added":2,"modified":0,"unchanged":0,"deleted":0,"unseen":0,"returned":0,"duplicates":0,"released":0}],` +
+	`"coverage":{"complete":3,"seen_only":0,"incomplete":0},` +
+	`"identify":{"bound":8,"new_objects":8,"new_keys":8,"dropped":0,"unresolved":0,"lost_claims":0,"left":0,"unsettled":0},` +
+	`"expand":{"everything":0,"old_objects":0,"expand_retiring_new":0},` +
+	`"recompute":{"objects":8,"recompute_retiring_all":0,"empty":0,"left":0,"too_many":0,"unreadable":0,"isolated":0},` +
+	`"links":{"links":3,"missing":0,"ambiguous":0,"conflicts":0,"lost":0},"isolate":{"idents":0,"missing":0,"retiring":0,"cardinality":0},` +
+	`"diff":{"rows":21,"chunks":13,"fingerprint":"c25e03a1e5b8","retired_objects":0,"tally":[` +
+	`{"kind":"object","type":"Rack","change":"added","rows":3},{"kind":"object","type":"PhysicalServer","change":"added","rows":3},` +
+	`{"kind":"object","type":"VirtualMachine","change":"added","rows":2},{"kind":"key","type":"Rack","change":"added","rows":3},` +
+	`{"kind":"key","type":"PhysicalServer","change":"added","rows":3},{"kind":"key","type":"VirtualMachine","change":"added","rows":2},` +
+	`{"kind":"link","type":"MOUNTED_IN","change":"added","rows":3},{"kind":"identifier","type":"VirtualMachine","change":"added","rows":2}]},` +
+	`"problems":[],"warnings":[]}`
 
 // flwReportText is a report as the JSON a REST answer would give.
 func flwReportText(t *testing.T, r ingest.RunReport) string {
@@ -112,47 +116,73 @@ func flwReportText(t *testing.T, r ingest.RunReport) string {
 	return string(b)
 }
 
-// [REQ-989] [REQ-990]
-func TestFlwARunCutOffAnywhereIsLeftAndTheServerThatTakesItOverEndsItWithTheKGAndTheReportOfARunThatWasNot(t *testing.T) {
-	texts, at := dfiParitySteps()[0], rdfT0
-	ref := rdfNew(t, pgiPlan(t, rclSourceA, dfiMappingRetire))
-	whole := flwWhole(flwServerOf(ref, t, "server-a", nil), t, texts, at).Report
-	want := flwReportText(t, whole)
-	if whole.Diff.Chunks < 4 {
-		t.Fatalf("the run has %d chunks, too few to be cut between them", whole.Diff.Chunks)
-	}
-	for _, c := range flwCuts(whole.Diff.Chunks) {
-		t.Run(c.name, func(t *testing.T) {
-			s := rdfNew(t, pgiPlan(t, rclSourceA, dfiMappingRetire))
-			ctx, cancel := context.WithCancel(s.e.ctx)
-			defer cancel()
-			v := flwServerOf(s, t, "server-a", nil)
+// flwChain runs the first capture of the parity steps, cut off by each cut in turn: a server after another takes the run over (each with a
+// later clock: the run keeps its own time), and the last one ends it. The run ends with the KG and the report of a run that was not cut off.
+func flwChain(t *testing.T, cuts []flwCut) {
+	t.Helper()
+	texts := dfiParitySteps()[0]
+	s := rdfNew(t, pgiPlan(t, rclSourceA, dfiMappingRetire))
+	var l ingest.RunLease
+	for i, c := range append(cuts, flwCut{name: "the end"}) {
+		v := flwServerOf(s, t, fmt.Sprintf("server-%d", i), nil)
+		v.clock.Set(rdfT0.Add(time.Duration(i) * 5 * time.Hour))
+		if i == 0 {
+			l = flwOpen(v, t)
+		} else {
+			l = flwTakeOver(v, t, l.No)
+		}
+		ctx, cancel := context.WithCancel(s.e.ctx)
+		if c.arm != nil {
 			c.arm(v, cancel)
-			v.clock.Set(at)
-			l := flwOpen(v, t)
-			res, err := flwFlowOf(v, texts).Run(ctx, l, nil)
-			flwWatchAll(s.e.st, nil)
-			if err != nil || res.Left != ingest.LeftShutdown || res.End.Stage != "" || flwStage(s, t, l.No) != c.stage {
-				t.Fatalf("a run whose server went down came out as %+v (%v), and its record is %s", res, err, flwStage(s, t, l.No))
-			}
-			// the server that takes it over has another time: the run keeps its own
-			w := flwServerOf(s, t, "server-b", nil)
-			w.clock.Set(at.Add(5 * time.Hour))
-			res, err = flwFlowOf(w, texts).Run(s.e.ctx, flwTakeOver(w, t, l.No), nil)
+		}
+		res, err := flwFlowOf(v, texts).Run(ctx, l, nil)
+		cancel()
+		flwWatchAll(s.e.st, nil)
+		if c.arm == nil {
 			if err != nil || res.End.Stage != ingest.RunSucceeded {
 				t.Fatalf("the run taken over came out as %+v: %v", res, err)
 			}
-			if got := flwHashText(flwHead(w, t)); got != flwFrozen[0] {
-				t.Errorf("the KG of the run taken over has the hash %s, and a run that was not cut off %s", got, flwFrozen[0])
+			if got := flwReportText(t, res.Report); got != flwFrozenReport {
+				t.Errorf("the report of the run taken over is\n%s\nand of a run that was not cut off\n%s", got, flwFrozenReport)
 			}
-			if got := flwReportText(t, res.Report); got != want {
-				t.Errorf("the report of the run taken over is\n%s\nand of a run that was not cut off\n%s", got, want)
-			}
-			if n := stlEmpty(s, t); n != 0 {
-				t.Errorf("%d staged rows are left", n)
-			}
-		})
+			break
+		}
+		if err != nil || res.Left != ingest.LeftShutdown || res.End.Stage != "" || flwStage(s, t, l.No) != c.stage {
+			t.Fatalf("%s: a run whose server went down came out as %+v (%v), and its record is %s", c.name, res, err, flwStage(s, t, l.No))
+		}
 	}
+	if got := flwHashText(flwHead(flwServerOf(s, t, "reader", nil), t)); got != flwFrozen[0] {
+		t.Errorf("the KG of the run taken over has the hash %s, and a run that was not cut off %s", got, flwFrozen[0])
+	}
+	if n := stlEmpty(s, t); n != 0 {
+		t.Errorf("%d staged rows are left", n)
+	}
+}
+
+// [REQ-989] [REQ-990]
+func TestFlwARunCutOffInEachStepOfItsComputingIsTakenOverAndEndsWithTheKGAndTheReportOfARunThatWasNot(t *testing.T) {
+	flwChain(t, []flwCut{
+		{"the first statement of the identification", ingest.RunComputing, flwWatch(func(st *Store, o identObserver) { st.identSeen = o }, 1)},
+		{"inside the identification", ingest.RunComputing, flwWatch(func(st *Store, o identObserver) { st.identSeen = o }, 9)},
+		{"inside the objects", ingest.RunComputing, flwWatch(func(st *Store, o identObserver) { st.rcpSeen = o }, 4)},
+		{"inside the links", ingest.RunComputing, flwWatch(func(st *Store, o identObserver) { st.rclSeen = o }, 3)},
+		{"inside the isolation", ingest.RunComputing, flwWatch(func(st *Store, o identObserver) { st.isoSeen = o }, 2)},
+		{"inside the difference", ingest.RunComputing, flwWatch(func(st *Store, o identObserver) { st.diffSeen = o }, 5)},
+	})
+}
+
+// [REQ-989] [REQ-990]
+func TestFlwARunCutOffBeforeItsApplyBetweenItsChunksAndInItsCleaningIsTakenOverAndEndsWithTheKGAndTheReportOfARunThatWasNot(t *testing.T) {
+	// the first capture has 13 chunks: the cuts are before the first, after the first, after the third, after the last
+	flwChain(t, []flwCut{
+		{"before the apply", ingest.RunComputing, func(v *flwServer, cancel context.CancelFunc) {
+			v.guard = &flwGuard{called: func(ingest.RunReport) { cancel() }}
+		}},
+		{"after the first chunk", ingest.RunApplying, flwRenewal(1)},
+		{"after the third chunk", ingest.RunApplying, flwRenewal(2)},
+		{"after the last chunk", ingest.RunApplying, flwRenewal(10)},
+		{"inside the cleaning", ingest.RunSettling, flwWatch(func(st *Store, o identObserver) { st.stlSeen = o }, 6)},
+	})
 }
 
 // [REQ-989]

@@ -33,6 +33,8 @@ var flwSecond = rdfT0.Add(13 * time.Hour)
 
 // [REQ-990]
 func TestFlwACanceledRunEndsAsCanceledBeforeItsApplyAndBetweenItsChunksAndGoesOnToItsEndOnceTheApplyIsComplete(t *testing.T) {
+	// the cases run one after another on one KG: a canceled run leaves the KG as it was, and the ones that go on are the second capture and
+	// the third (which is the second again)
 	cases := []struct {
 		name  string
 		arm   func(v *flwServer) <-chan struct{}
@@ -70,40 +72,38 @@ func TestFlwACanceledRunEndsAsCanceledBeforeItsApplyAndBetweenItsChunksAndGoesOn
 			return ch
 		}, ingest.RunSucceeded},
 	}
+	s, v := flwBefore(t)
+	n := 1
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s, v := flwBefore(t)
-			before := flwHashText(flwHead(v, t))
-			cancel := c.arm(v)
-			v.clock.Set(flwSecond)
-			l := flwOpen(v, t)
-			res, err := flwFlowOf(v, dfiParitySteps()[1]).Run(s.e.ctx, l, cancel)
-			flwWatchAll(s.e.st, nil)
-			if err != nil || res.End.Stage != c.ended || flwStage(s, t, l.No) != c.ended {
-				t.Fatalf("the run came out as %+v (%v), and its record is %s", res, err, flwStage(s, t, l.No))
+		before := flwHashText(flwHead(v, t))
+		v.guard, v.graph = nil, s.e.pst
+		cancel := c.arm(v)
+		v.clock.Set(rdfT0.Add(time.Duration(n) * 13 * time.Hour))
+		l := flwOpen(v, t)
+		res, err := flwFlowOf(v, dfiParitySteps()[n]).Run(s.e.ctx, l, cancel)
+		flwWatchAll(s.e.st, nil)
+		if err != nil || res.End.Stage != c.ended || flwStage(s, t, l.No) != c.ended {
+			t.Fatalf("%s: the run came out as %+v (%v), and its record is %s", c.name, res, err, flwStage(s, t, l.No))
+		}
+		if k := stlEmpty(s, t); k != 0 {
+			t.Errorf("%s: %d staged rows are left", c.name, k)
+		}
+		if c.ended == ingest.RunSucceeded {
+			if got := flwHashText(flwHead(v, t)); got != flwFrozen[n] {
+				t.Errorf("%s: the KG of a run that went on to its end is %s", c.name, got)
 			}
-			if n := stlEmpty(s, t); n != 0 {
-				t.Errorf("%d staged rows are left", n)
-			}
-			if c.ended == ingest.RunSucceeded {
-				if got := flwHashText(flwHead(v, t)); got != flwFrozen[1] {
-					t.Errorf("the KG of a run that went on to its end is %s", got)
-				}
-				return
-			}
-			if res.End.Code != string(ingest.CodeRunCanceled) || res.End.Class != "" {
-				t.Errorf("a canceled run ends with %+v", res.End)
-			}
-			if got := flwHashText(flwHead(v, t)); got != before {
-				t.Errorf("the KG of a canceled run is %s, and it was %s before", got, before)
-			}
-			// the source may run again, and that run is the one that was canceled had it not been
-			v.guard, v.graph = nil, s.e.pst
-			flwWhole(v, t, dfiParitySteps()[1], flwSecond)
-			if got := flwHashText(flwHead(v, t)); got != flwFrozen[1] {
-				t.Errorf("the KG of the run after the canceled one is %s", got)
-			}
-		})
+			n++ // the source runs again: that run is the one that was canceled had it not been
+			continue
+		}
+		if res.End.Code != string(ingest.CodeRunCanceled) || res.End.Class != "" {
+			t.Errorf("%s: a canceled run ends with %+v", c.name, res.End)
+		}
+		if got := flwHashText(flwHead(v, t)); got != before {
+			t.Errorf("%s: the KG of a canceled run is %s, and it was %s before", c.name, got, before)
+		}
+	}
+	if n != 3 {
+		t.Errorf("%d runs went on to their end", n-1)
 	}
 }
 
