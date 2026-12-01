@@ -1,0 +1,212 @@
+# One PostgreSQL 18 for Praxium (ADR-0136). The image is the PostgreSQL image you copied into the registry of your
+# cluster (the Debian-based official image runs the server as user 999; the Alpine-based one runs it as 70: change
+# runAsUser, runAsGroup and fsGroup if you use that one).
+#
+# The first start makes the role and the database of the Praxium server (init/10-praxium-role.sh). pg_hba.conf lets nobody in from
+# the network except that role, and only over TLS. The server demands that a database in another pod proves who it is with
+# a certificate, so this one has a certificate you made (secrets/server.crt, secrets/server.key).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: praxium-postgres
+  labels:
+    app.kubernetes.io/name: praxium-postgres
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: praxium-postgres
+  labels:
+    app.kubernetes.io/name: praxium-postgres
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: praxium-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: praxium-postgres
+  labels:
+    app.kubernetes.io/name: praxium-postgres
+spec:
+  replicas: 1
+  serviceName: praxium-postgres
+  podManagementPolicy: OrderedReady
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: praxium-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: praxium-postgres
+    spec:
+      serviceAccountName: praxium-postgres
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # The image stops PostgreSQL quickly on its stop signal; this is the time it has to close the connections and
+      # write what is left.
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        # Makes the data volume writable for the server, and gives the certificate key (root's file, group readable) to
+        # its group, which is how PostgreSQL accepts a key file it does not own.
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: registry.example.test/postgres:18
+          imagePullPolicy: IfNotPresent
+          args:
+            - -c
+            - ssl=on
+            - -c
+            - ssl_cert_file=/etc/postgres/tls/server.crt
+            - -c
+            - ssl_key_file=/etc/postgres/tls/server.key
+            - -c
+            - hba_file=/etc/postgres/conf/pg_hba.conf
+            - -c
+            - listen_addresses=*
+            - -c
+            - unix_socket_directories=/var/run/postgresql
+            # Making and deleting a KG takes the locks of its tables in one transaction: 128 is the value the design
+            # asks for (ADR-0095).
+            - -c
+            - max_locks_per_transaction=128
+            # A quarter of the memory limit.
+            - -c
+            - shared_buffers=512MB
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: praxium-postgres-auth
+                  key: superuser-password
+            - name: PRAXIUM_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: praxium-postgres-auth
+                  key: praxium-password
+            # A folder inside the volume: the volume may have a lost+found of its own, which initdb refuses.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - name: postgres
+              containerPort: 5432
+              protocol: TCP
+          # The probes ask over TCP: the temporary server of the first start listens on the socket only, and that one must
+          # not count as ready. A refusal by pg_hba.conf still means the server is up (pg_isready says 0).
+          startupProbe:
+            exec:
+              command:
+                - pg_isready
+                - -h
+                - 127.0.0.1
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -h
+                - 127.0.0.1
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -h
+                - 127.0.0.1
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          # Starting values, not measured ones; see the note in the base.
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+            - name: shm
+              mountPath: /dev/shm
+            - name: tls
+              mountPath: /etc/postgres/tls
+              readOnly: true
+            - name: config
+              mountPath: /etc/postgres/conf
+              readOnly: true
+            - name: initdb
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        # The shared memory of PostgreSQL: the 64 MiB a container gets by default is too little for a busy server.
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 256Mi
+        - name: tls
+          secret:
+            secretName: praxium-postgres-tls
+            defaultMode: 0440
+        - name: config
+          configMap:
+            name: praxium-postgres-config
+            items:
+              - key: pg_hba.conf
+                path: pg_hba.conf
+        - name: initdb
+          configMap:
+            name: praxium-postgres-config
+            items:
+              - key: 10-praxium-role.sh
+                path: 10-praxium-role.sh
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          app.kubernetes.io/name: praxium-postgres
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 10Gi
