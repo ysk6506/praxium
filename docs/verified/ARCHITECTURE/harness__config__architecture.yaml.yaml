@@ -1,7 +1,7 @@
 doc: "ARCHITECTURE.md"
 target: "harness/config/architecture.yaml"
-hash: "fbad07dc79bfb3bf"
+hash: "d2cea0c091ed8f74"
 date: "2026-12-01"
-note: "core.ingestsvc 행(경로, 하는 일, may_import·test_may_import)과 pgingest·시작점 행을 architecture.yaml과 대조해 고침(ADR-0134)"
+note: "병합 뒤 단위 표에 core.ingestsvc와 adapter.ingestpgcheck가 모두 있고 architecture.yaml의 may_import·test_may_import와 같음을 대조함"
 text_changed: true
-doc_hash: "fe7b786a12a2e060"
+doc_hash: "23c2762db3bcd193"
