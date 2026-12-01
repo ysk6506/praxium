@@ -89,11 +89,12 @@ func (s *Store) begin(ctx context.Context, sink *Sink, plan *ingest.Plan) error 
 	})
 }
 
-// loadMarks keeps the marks of the source in the run (ADR-0130) and, when the source is to be received whole, reads the revision of the
-// declaration every dataset has now: a row whose record is kept under another one is received whole (sink.go, decide).
+// loadMarks keeps the marks of the source in the run (ADR-0130) and, when the source is to be received whole (it is marked so, or the
+// definitions changed since it applied last, ADR-0086 decision 13), reads the revision of the declaration every dataset has now: a row whose
+// record is kept under another one is received whole (sink.go, whole).
 func loadMarks(ctx context.Context, tx *sql.Tx, sink *Sink) error {
 	m, err := fixMarks(ctx, tx, sink.kgNo, sink.lease)
-	if err != nil || !m.FullReceive {
+	if err != nil || !(m.FullReceive || m.SetChanged) {
 		return err
 	}
 	sink.decl = map[int64]int64{}
