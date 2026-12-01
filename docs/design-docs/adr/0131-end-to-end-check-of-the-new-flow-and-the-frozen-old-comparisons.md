@@ -22,7 +22,7 @@ updates_docs:
 amends:
   - adr: "0086"
     what: 결정 34의 ingestpgcheck에 두는 테스트와 결정 35의 옛 테스트를 지우는 변경의 나눔
-decision_hash: aaa9f7ac1f65478f
+decision_hash: 58edbaa1946b1f37
 ---
 # ADR-0131 새 수집 흐름의 끝에서 끝까지 적합성 테스트(ingestpgcheck)와 옛 대조 테스트의 얼린 기대값
 
@@ -31,7 +31,7 @@ decision_hash: aaa9f7ac1f65478f
 새 흐름의 실행기(ADR-0129)와 안전장치(ADR-0130)가 들어와 수집이 파일에서 PostgreSQL의 KG까지 새 흐름만으로 돈다. 옛 길(`ingest.Runner`, `State`, 파일 상태 저장소)을 지우려면(I-7d2) 두 가지가 먼저 있어야 한다.
 
 - [ADR-0086](0086-redesign-ingestion-for-tens-of-millions-of-objects.md) 결정 34의 테스트만 있는 유닛 `adapter.ingestpgcheck`이 없었다. 수집으로 만든 KG와 개발 적재기(`adapter.devload`)의 KG가 같은지는 옛 길로만 확인했고(`ingestcheck`, `pgcheck`), 옛 길은 문맥 키를 만들지 못해 표준 타입의 일부만 견줬다.
-- `adapter.pgingest`의 테스트 여럿이 같은 캡처를 옛 `Runner`와 새 흐름에 주고 둘을 견준다. 옛 길을 지우면 기준이 사라진다. 설계 책임자의 결정(I-7 결정 5): 지우기 전에 대조 결과를 기대값으로 얼리거나(가) 개발 적재·전체 계산(I2)을 기준으로 바꾼다(나). 테스트 안에 옛 코드를 남기는 안(다)은 기각했다. 단언이 약해지면 멈추고 보고한다.
+- `adapter.pgingest`의 테스트 여럿이 같은 캡처를 옛 `Runner`와 새 흐름에 주고 둘을 견준다. 옛 길을 지우면 기준이 사라진다. 설계 책임자의 결정(I-7 결정 5): 삭제 전에 대조 결과를 기대값으로 얼리거나(가) 개발 적재·전체 계산(I2)을 기준으로 바꾼다(나). 테스트 안에 옛 코드를 남기는 안(다)은 기각했다. 단언이 약해지면 멈추고 보고한다.
 
 나눔에서 이 변경은 I-7d1a다. 명령줄(`ingest run`, `local`)을 새 흐름으로 바꾸는 일(I-7d1b)과 옛 코드·테스트를 지우는 일(I-7d2)은 다른 변경이다. 계약, 스키마, 생성기 세대는 바뀌지 않는다.
 

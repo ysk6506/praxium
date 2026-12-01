@@ -1,7 +1,7 @@
 doc: "AGENTS.md"
 target: "harness/config/architecture.yaml"
-hash: "6f54c4844a801678"
-date: "2026-11-25"
-note: "origin/main 병합 뒤 architecture.yaml과 내용을 다시 대조함"
+hash: "504ec0f94e3adcf1"
+date: "2026-12-01"
+note: "테스트 전용 유닛 adapter.ingestpgcheck 추가: 안내서의 새 유닛 절차와 규칙에 바뀔 내용 없음"
 text_changed: false
 doc_hash: "9b6002b7868d9dd0"
