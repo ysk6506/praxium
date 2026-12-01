@@ -38,13 +38,13 @@ amends:
     what: 결정 1의 열기 방식 넷과 결정 9의 api serve가 뜰 때 저장소를 여는 일 — 다섯째 방식(실행용, 잠금 없음, 키 필요, 읽기 전용)으로 실행마다 연다
   - adr: "0091"
     what: 남는 위험 2·12·13과 뒤로 미룬 일의 조립부 — Self를 듣는 주소와 서버 자신의 PostgreSQL로 채우고 플래그 둘을 조립한다
-decision_hash: 8a7723bc26a46ce3
+decision_hash: 08bb65a91dbeaae6
 ---
 # ADR-0133 PostgreSQL 서버의 정의와 시크릿 읽기
 
 ## 맥락
 
-[ADR-0132](0132-import-of-definitions-key-generation-and-a-named-key-link.md)로 소스·매핑 정의를 정의 저장소에 넣는 명령(`ingest import`)과 마스터 키만 만드는 명령(`secret keygen`)이 생겼다. 그 정의와 시크릿을 서버가 읽는 길은 없었다.
+[ADR-0132](0132-import-of-definitions-key-generation-and-a-named-key-link.md)로 소스·매핑 정의를 정의 저장소에 넣는 명령(`ingest import`)과 마스터 키만 만드는 명령(`secret keygen`)이 생겼다. 그 정의와 시크릿을 서버가 읽는 처리 경로는 없었다.
 
 - `-store-data-dir`은 `-store file`에만 쓸 수 있었고([ADR-0034](0034-built-in-file-store-for-the-first-run.md) 결정 11), PostgreSQL 서버는 조직 속성도 읽지 않았다([ADR-0053](0053-org-properties-command-line-and-start-wiring.md) 결정 3).
 - 시크릿 저장소의 열기 방식은 읽기, 삭제, 바꾸기, 넣기 넷이고 바꾸는 셋은 폴더의 잠금을 잡는다([ADR-0076](0076-secret-store-assembly-key-file-and-command-line.md) 결정 1). 서버가 잠금을 잡으면 서버가 도는 동안 `secret put`을 할 수 없다.
