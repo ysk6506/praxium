@@ -16,7 +16,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/secrets"
 )
 
-// [REQ-708] [REQ-709]
+// [REQ-708] [REQ-709] [REQ-444]
 // The flags of the reading of sources are checked before anything is opened: its flags without -source-ingestion, the
 // flag without the PostgreSQL store, the data folder or the key file, and a range that is not one are refused, and the
 // server does not listen. The data folder belongs to the file store and the PostgreSQL store, not to the memory store, and
