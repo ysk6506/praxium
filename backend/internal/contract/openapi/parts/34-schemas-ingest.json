@@ -630,7 +630,7 @@
           },
           "next_cursor": {
             "type": ["string", "null"],
-            "description": "The cursor of the next page; null on the last page."
+            "description": "The cursor of the next page; null on a page that is not full. A full page has one even when no run follows, and the page it leads to is then empty."
           }
         },
         "required": ["returned", "truncated", "reason", "next_cursor"]

@@ -70,6 +70,21 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	}, nil
 }
 
+// holdService chains the hook of the wiring that is given the service of the runs, so that the server which makes the service also holds
+// it for its routes (ADR-0135). It gives the wiring to serve with and what holds the service once it is made: nil for a server without
+// one. The hook is called in the goroutine that makes the service, before the routes are built.
+func holdService(d wiring) (wiring, func() *ingestsvc.Service) {
+	var held *ingestsvc.Service
+	next := d.ingestReady
+	d.ingestReady = func(s *ingestsvc.Service) {
+		held = s
+		if next != nil {
+			next(s)
+		}
+	}
+	return d, func() *ingestsvc.Service { return held }
+}
+
 // serviceGuards gives each run of the service the safeguards with the policy of the service (ADR-0130, D5): every reason stops the run
 // unless its start accepted it. The service checks what a start accepts against the codes of the safeguards, so the policy is made; a
 // policy that could not be made gives safeguards without one, which fail the run instead of letting it apply unchecked.

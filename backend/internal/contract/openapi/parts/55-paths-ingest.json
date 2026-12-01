@@ -233,7 +233,7 @@
       "get": {
         "operationId": "listSyncRuns",
         "summary": "List the runs of the sources",
-        "description": "The runs, newest first, of every source and KG or of those the filter picks. A page holds at most 100 runs whatever the limit; the cursor goes on from its last run. The list has no total. A run is shown as its record says, with its report of counts and codes; never the server that drives it or its lease. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The runs, newest first, of every source and KG or of those the filter picks. A page holds at most 100 runs whatever the limit; the cursor goes on from its last run, and a full page has one even when no run follows. The list has no total. A run is shown as its record says, with its report of counts and codes; never the server that drives it or its lease. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
         "tags": ["ingest"],
         "x-required-role": ["read"],
         "x-safe": true,

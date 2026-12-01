@@ -4869,7 +4869,7 @@
         "description": "How much of the list of runs this answer holds. The list is read newest first by page and has no total.",
         "properties": {
           "next_cursor": {
-            "description": "The cursor of the next page; null on the last page.",
+            "description": "The cursor of the next page; null on a page that is not full. A full page has one even when no run follows, and the page it leads to is then empty.",
             "type": [
               "string",
               "null"
@@ -10140,7 +10140,7 @@
     },
     "/v1/sync-runs": {
       "get": {
-        "description": "The runs, newest first, of every source and KG or of those the filter picks. A page holds at most 100 runs whatever the limit; the cursor goes on from its last run. The list has no total. A run is shown as its record says, with its report of counts and codes; never the server that drives it or its lease. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The runs, newest first, of every source and KG or of those the filter picks. A page holds at most 100 runs whatever the limit; the cursor goes on from its last run, and a full page has one even when no run follows. The list has no total. A run is shown as its record says, with its report of counts and codes; never the server that drives it or its lease. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
         "operationId": "listSyncRuns",
         "parameters": [
           {
