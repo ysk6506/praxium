@@ -70,9 +70,9 @@ decision_hash: 4292608a0ede58f8
 
 - 새 것: `Containerfile`, `scripts/build-image.sh`, `deploy/kubernetes/{base,with-postgres,bootstrap}`, `docs/guides/install-on-kubernetes.md`, 요구사항 REQ-729~733, 테스트 `kmf*_test.go`.
 - 계약과 스키마는 바뀌지 않는다. 제품 코드(Go)도 바뀌지 않는다.
-- 서버의 인자 `-instance-name=$(POD_NAME)`은 실행 서비스가 들어간 판부터 있는 플래그다. 그 변경이 합쳐지기 전의 판은 그 플래그를 모른다. 테스트는 이 플래그 하나만 예외로 두고(플래그가 생기면 예외가 필요 없다는 기록을 남긴다), 안내서가 그 전 판으로 설치하려면 한 줄을 지우라고 적는다.
+- 서버는 소스의 실행을 파드 이름(`-instance-name=$(POD_NAME)`)으로 쥔다. StatefulSet의 파드는 다시 떠도 같은 이름이라 서버가 멈출 때 하던 실행을 곧바로 이어받는다([ADR-0134](0134-service-of-the-runs-start-read-cancel-take-over-and-shutdown.md)). 테스트는 이 인자가 파드 이름으로 채워져 `api serve`의 검사를 통과하는지 본다. 서버는 멈출 때 요청에 15초, 실행에 15초까지 기다리므로 `terminationGracePeriodSeconds`는 45초다.
 - 한계: 서버가 한 대라서 올리는 동안 서버가 답하지 않는다. 정의와 시크릿(PVC)과 KG(PostgreSQL)의 백업 시점이 다를 수 있다. 도구 이미지가 하나 더 필요하다. `with-postgres`는 복제도 백업도 없다.
-- 이 PR이 하지 않은 일: 릴리스 워크플로(`.github`)에 이미지 단계를 더하는 일(릴리스 작업이 리눅스 두 아카이브를 만든 뒤 `scripts/build-image.sh`를 돌려 `praxium-image_<버전>_linux_<arch>.tar`를 릴리스 파일에 더하는 제안만 한다), Helm, 서버 여러 대, 정의와 시크릿의 PostgreSQL 저장, 실행을 시작하는 API와 CronJob 예.
+- 이 PR이 하지 않은 일: 릴리스 워크플로(`.github`)에 이미지 단계를 더하는 일(릴리스 작업이 리눅스 두 아카이브를 만든 뒤 `scripts/build-image.sh`를 돌려 `praxium-image_<버전>_linux_<arch>.tar`를 릴리스 파일에 더한다. 제품 책임자가 이 변경을 허락했고 다음 변경에서 한다), Helm, 서버 여러 대, 정의와 시크릿의 PostgreSQL 저장, 실행을 시작하는 API와 CronJob 예.
 - **이 구성을 실제 클러스터에서 확인하지 못했다.** 이 환경에는 클러스터도 `kustomize`도 `kubectl`도 컨테이너 데몬도 없어서, YAML은 읽기기와 PyYAML로만 확인했고 이미지는 짓지 못했다(스크립트는 가짜 도구로 테스트했다). 서버, 첫 관리자, 비밀 파일 넣기, 프로브, 종료 신호는 scratch와 같은 chroot에서 사용자 65532로 PostgreSQL 16과 18에 대고 돌려 보았다. 이 환경의 PostgreSQL 18은 TLS를 뺀 빌드라서 TLS와 `pg_hba.conf`는 16에서 확인했고, 서버가 `verify-full`로 TLS 접속하는 끝에서 끝은 해 보지 못했다.
 
 ### 클러스터에서 확인할 것
@@ -81,8 +81,8 @@ decision_hash: 4292608a0ede58f8
 2. 네임스페이스의 Pod Security 라벨이 실제로 강제된다(제어기가 켜져 있다).
 3. init 컨테이너 `stage-master-key`가 끝나고 서버 컨테이너에서 `ls -ln /run/praxium/key`가 `65532 65532`와 `-r--------`를 낸다.
 4. 스토리지 클래스가 PVC에 `fsGroup`을 적용한다(`ls -ln /var/lib/praxium`의 그룹이 65532이고 `ingest import`가 쓴다).
-5. 서버가 `-instance-name`을 받는 판이다.
+5. 서버 파드를 지우면 다시 뜬 `praxium-0`이 하던 실행을 이어받는다(로그의 owner가 파드 이름이다).
 6. 서버가 `sslmode=verify-full`과 `sslrootcert`로 `with-postgres`에 붙고(인증서의 `subjectAltName`, CA 경로), PostgreSQL 18 이미지가 root 소유 `0440`의 키 파일을 받아들인다.
 7. 첫 설치에서 첫 관리자 파드와 되풀이해 시작하는 서버가 같은 빈 데이터베이스를 동시에 연다. 마이그레이션이 하나씩 되는지 본다.
 8. `scripts/build-image.sh`가 podman이나 docker가 있는 기계에서 이미지를 짓고, 올린 이미지가 `praxium version`을 낸다.
-9. 서버 파드가 `readOnlyRootFilesystem` 아래에서 `ingest import`와 `secret put`을 하고(`/tmp`가 없다), 종료 신호에 15초 안에 끝난다.
+9. 서버 파드가 `readOnlyRootFilesystem` 아래에서 `ingest import`와 `secret put`을 하고(`/tmp`가 없다), 종료 신호에 45초 안에 끝난다.

@@ -39,8 +39,10 @@ spec:
       # No environment variables for the services of the namespace: they would add PRAXIUM_* names the program reads
       # for itself.
       enableServiceLinks: false
-      # The server stops taking requests at once and waits 15 seconds for the ones that are running.
-      terminationGracePeriodSeconds: 30
+      # The server stops taking requests at once and waits 15 seconds for the ones that are running; then it waits up to 15
+      # more for the runs of the sources it drives, which stop where they are and are taken over by the next server
+      # (ADR-0134). 45 leaves room above the two.
+      terminationGracePeriodSeconds: 45
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -200,8 +202,10 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 1Mi
-        # Optional: you make them with kubectl create configmap, and they may come after the server (the files show up in
-        # the pod a minute or so after the configmap is made).
+        # Optional: you make them with kubectl create configmap. The CAs are read when the server starts (the connection
+        # to PostgreSQL, the list of trusted authorities of the program), so make praxium-ca before the server and
+        # restart the server after you change it. The definition files are read by each command you run, so
+        # praxium-import may come later (its files show up in the pod a minute or so after the configmap is made).
         - name: ca
           configMap:
             name: praxium-ca

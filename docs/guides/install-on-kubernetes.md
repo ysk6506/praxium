@@ -176,11 +176,10 @@ kubectl -n praxium exec -i praxium-0 -- praxium secret put db_main -kind passwor
 ## 7. 올리기와 설정 바꾸기
 
 - 새 판은 1절로 새 이미지를 만들어 올리고, `images`의 `newTag`를 바꾸고 `kubectl apply -k`를 다시 해요. StatefulSet은 옛 파드를 멈춘 뒤에 새 파드를 띄우므로(둘이 겹치지 않아요) 그동안 서버는 답하지 않아요. 새 판은 시작할 때 저장소를 새 판에 맞게 올리니, 올리기 전에 PostgreSQL을 백업해 둬요.
-- 인증서, DSN, 마스터 키 Secret을 바꿨으면 `kubectl apply -k` 뒤에 `kubectl -n praxium rollout restart statefulset/praxium`이에요. 서버는 시작할 때 읽어요.
+- 인증서, DSN, 마스터 키 Secret이나 CA ConfigMap `praxium-ca`를 바꿨으면 `kubectl apply -k`(또는 ConfigMap을 다시 만든 것) 뒤에 `kubectl -n praxium rollout restart statefulset/praxium`이에요. 서버는 시작할 때 읽어요.
 - 지울 때 `kubectl delete -k`는 데이터 폴더의 PVC를 지우지 않아요(StatefulSet의 규칙). 정의와 시크릿이 거기에 있어요.
 - 백업은 셋이에요: PostgreSQL, 데이터 폴더(PVC), 마스터 키. 마스터 키는 데이터 폴더의 백업과 따로 둬요.
-
-`-instance-name=$(POD_NAME)`은 실행 서비스가 들어간 판부터 있는 플래그예요. 그 전 판으로 설치하면 서버가 모르는 플래그라고 시작하지 않으니 `statefulset.yaml`에서 그 한 줄을 지워요.
+- 서버는 소스의 실행을 파드 이름(`-instance-name=$(POD_NAME)`, `praxium-0`)으로 쥐어요. 다시 뜬 파드는 같은 이름이라 멈출 때 하던 실행을 곧바로 이어받아요(ADR-0134). 멈출 때는 요청에 15초, 실행에 15초까지 기다려서 `terminationGracePeriodSeconds`를 45초로 뒀어요.
 
 ## 8. 문제 해결
 

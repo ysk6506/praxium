@@ -17,11 +17,6 @@ import (
 // routes of the contract (here too), the security settings are all there, no image is a real one, and nothing looks
 // like a secret (kmfsecurity_test.go).
 
-// kmfNotYet are the flags of api serve that the manifests pass before the program has them. -instance-name is the name
-// a server writes on the runs it takes (the pod name); the change that adds it (I-8c) is not in this tree yet. The entry
-// is dropped by the check once the flag is there, and then can be deleted.
-var kmfNotYet = map[string]bool{"instance-name": true}
-
 func kmfRoot(t *testing.T) string { return filepath.Join(repoRoot(t), "deploy", "kubernetes") }
 
 // kmfYAMLFiles are the YAML files of deploy/kubernetes, relative to it. The folders named secrets (what you make and
@@ -220,24 +215,21 @@ func kmfCheckGenerators(t *testing.T, rel, dir string, doc *kmfNode) {
 
 var kmfEnvRef = regexp.MustCompile(`\$\(([A-Za-z_][A-Za-z0-9_]*)\)`)
 
-// kmfServeArgs parses the arguments of the server container with the flags of api serve itself.
+// kmfPodName stands for what Kubernetes puts in place of a $(NAME) reference of the arguments: the only one they use is
+// the pod's name, which for the one pod of the StatefulSet is its name and the number 0.
+const kmfPodName = "praxium-0"
+
+// kmfServeArgs parses the arguments of the server container with the flags of api serve itself, with the references to
+// the container's environment filled in as Kubernetes fills them.
 func kmfServeArgs(t *testing.T, c *kmfNode) serveOptions {
 	t.Helper()
 	args := c.kmfStrs("args")
 	if len(args) < 2 || args[0] != "api" || args[1] != "serve" {
 		t.Fatalf("the args of the server begin %v, want api serve", args)
 	}
-	known := newServeFlags(&serveOptions{})
 	var rest []string
 	for _, a := range args[2:] {
-		name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
-		if kmfNotYet[name] {
-			if known.Lookup(name) != nil {
-				t.Logf("-%s is a flag of api serve now: take it off kmfNotYet", name)
-			} else {
-				continue
-			}
-		}
+		a = kmfEnvRef.ReplaceAllString(a, kmfPodName)
 		if !strings.HasPrefix(a, "-") {
 			t.Fatalf("the argument %q is not a flag: write every flag as -name=value", a)
 		}
@@ -279,6 +271,16 @@ func TestKmfServerArgsAreFlagsOfApiServe(t *testing.T) {
 			if !kmfHasEnv(c, m[1]) {
 				t.Errorf("%s uses $(%s), which the container does not define", a, m[1])
 			}
+		}
+	}
+	// The runs are held under the pod's name, which the pod of the StatefulSet has again when it starts again, so the
+	// server that comes back takes its own runs over at once (ADR-0134).
+	if o.sources.instance != kmfPodName {
+		t.Errorf("the server must hold the runs of the sources as the pod (-instance-name=$(POD_NAME)), not %q", o.sources.instance)
+	}
+	for _, e := range c.kmfSeq("env") {
+		if e.kmfStr("name") == "POD_NAME" && e.kmfStr("valueFrom", "fieldRef", "fieldPath") != "metadata.name" {
+			t.Errorf("POD_NAME is not the pod's name: %q", e.kmfStr("valueFrom", "fieldRef", "fieldPath"))
 		}
 	}
 	_, port, _ := net.SplitHostPort(o.addr)
