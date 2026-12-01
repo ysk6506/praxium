@@ -25,7 +25,6 @@ var _ ingest.Identifier = (*Store)(nil)
 // The phases of the identification, in the order they are done.
 const (
 	phaseSeed    = "seed"    // the records whose references are not solved join the records of the run
-	phaseSeedAll = "seed_all" // the identification of everything: every open record joins them (ADR-0130)
 	phaseKeys    = "keys"    // the keys, ends and claims of the rows received go to the computation
 	phaseRebuild = "rebuild" // Go makes the keys of the records that have none from their cells
 	phaseSlot    = "slot"    // a round: the keys whose parents are found
@@ -40,6 +39,9 @@ const (
 	phaseFinish  = "finish"  // what is left, the references and the objects of the run
 	phaseDone    = "done"
 )
+
+// phaseSeedAll comes after phaseSeed in the identification of everything: every open record joins the records of the run (ADR-0130).
+const phaseSeedAll = "seed_all"
 
 // identState is the place of the identification and what it counts, kept under "identify" in the counts of the run.
 type identState struct {

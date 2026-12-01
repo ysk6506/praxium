@@ -132,7 +132,9 @@ func newGuardPolicy(name string, accept []string, stops func(GuardReason) bool) 
 }
 
 // Stops says whether the policy stops a run for the reason.
-func (p GuardPolicy) Stops(r GuardReason) bool { return p.stops != nil && !p.accept[r.Code] && p.stops(r) }
+func (p GuardPolicy) Stops(r GuardReason) bool {
+	return p.stops != nil && !p.accept[r.Code] && p.stops(r)
+}
 
 // RunGuard is a guard that judges a run by more than its report: the marks it began with and the objects of the types it closes. The runner
 // gives it that when its guard is one.
