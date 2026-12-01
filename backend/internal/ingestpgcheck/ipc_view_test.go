@@ -169,21 +169,29 @@ func (v ipcKGView) diff(w ipcKGView) []string {
 // ipcDeveloped loads the truth with the development loader into a KG of its own, in the environment's store.
 func ipcDeveloped(e *ipcEnv, truth []byte) graph.KG {
 	e.t.Helper()
-	// the KG the files are read into is the production one; the loader's is a test KG beside it
-	ids := kernel.NewRandomIDs(kernel.NewSeededRng(5))
-	id, err := kernel.NewID[graph.KGKind](ids, "kg")
+	kg, err := ipcDevelop(e, truth)
 	if err != nil {
-		e.t.Fatal(err)
-	}
-	kg, err := e.pst.CreateKG(e.ctx, graph.KG{ID: id, Name: "dev", Role: graph.RoleTest, State: graph.StateBuilding, DefinitionSetHash: e.reg.Hash(),
-		CreatedAt: e.clock.Now()})
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	if _, err := (devload.Loader{Store: e.pst, Reg: e.reg, Clock: e.clock, IDs: ids}).Load(e.ctx, kg.ID, bytes.NewReader(truth)); err != nil {
 		e.t.Fatal(err)
 	}
 	return kg
+}
+
+// ipcDevelop is ipcDeveloped for a goroutine of the test: it gives the error. The KG the files are read into is the production one; the
+// loader's is a test KG beside it, with a clock and ids of its own.
+func ipcDevelop(e *ipcEnv, truth []byte) (graph.KG, error) {
+	ids := kernel.NewRandomIDs(kernel.NewSeededRng(5))
+	clock := kernel.NewManualClock(ipcStart)
+	id, err := kernel.NewID[graph.KGKind](ids, "kg")
+	if err != nil {
+		return graph.KG{}, err
+	}
+	kg, err := e.pst.CreateKG(e.ctx, graph.KG{ID: id, Name: "dev", Role: graph.RoleTest, State: graph.StateBuilding, DefinitionSetHash: e.reg.Hash(),
+		CreatedAt: clock.Now()})
+	if err != nil {
+		return graph.KG{}, err
+	}
+	_, err = (devload.Loader{Store: e.pst, Reg: e.reg, Clock: clock, IDs: ids}).Load(e.ctx, kg.ID, bytes.NewReader(truth))
+	return kg, err
 }
 
 // ipcTypes counts the objects of a view by type, and the links by "LINK/source type".
