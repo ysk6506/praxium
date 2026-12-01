@@ -9308,7 +9308,7 @@
   },
   "backend/internal/ingestpgcheck/testdata/mapping.json::<data>": {
    "kind": "data",
-   "hash": "56cd0ac4257265d3",
+   "hash": "0ba361b7ea872e05",
    "asserts": 0,
    "literals": [],
    "precision": [],
@@ -9318,7 +9318,7 @@
   },
   "backend/internal/ingestpgcheck/testdata/source.json::<data>": {
    "kind": "data",
-   "hash": "e4b22e85a6e443b4",
+   "hash": "6b12689b8bfc75dc",
    "asserts": 0,
    "literals": [],
    "precision": [],
@@ -28558,7 +28558,7 @@
   },
   "go:backend/internal/ingestpgcheck::TestIpcAVanishedRowIsRetiredAfterThreeCompleteRunsAndADay": {
    "kind": "test",
-   "hash": "a490814e35fa9cac",
+   "hash": "aec0ed64929cd4ff",
    "asserts": 5,
    "literals": [
     "5d9bf71742ac42df"
@@ -28574,7 +28574,7 @@
   },
   "go:backend/internal/ingestpgcheck::TestIpcBadRowsAreReportedAndTheRestIsApplied": {
    "kind": "test",
-   "hash": "1fdde7d80d7a1f01",
+   "hash": "0a62398e166de1ff",
    "asserts": 6,
    "literals": [
     "ab18713afaa6e981"
@@ -28590,7 +28590,7 @@
   },
   "go:backend/internal/ingestpgcheck::TestIpcChangingOneRowChangesOnlyThatObject": {
    "kind": "test",
-   "hash": "ffc48439ac47dc95",
+   "hash": "ff848e8457131e6f",
    "asserts": 3,
    "literals": [
     "21237cbd011e8bbf"
@@ -28621,7 +28621,7 @@
   },
   "go:backend/internal/ingestpgcheck::TestIpcFlawedFilesStillGiveARunThatAccountsForEveryRow": {
    "kind": "test",
-   "hash": "4c61e1774b8fae1b",
+   "hash": "56819f9f1e9b8882",
    "asserts": 5,
    "literals": [
     "e42a8dd963d92756"
@@ -28637,7 +28637,7 @@
   },
   "go:backend/internal/ingestpgcheck::TestIpcTheFilesOfTheWorldGiveTheGraphHashTheOldPipelineGaveAndASecondRunChangesNothing": {
    "kind": "test",
-   "hash": "9c4a9f3161d2155f",
+   "hash": "ba416a3d6b6b0025",
    "asserts": 7,
    "literals": [
     "e5a4739355dc1331"
@@ -28670,7 +28670,7 @@
   },
   "go:backend/internal/ingestpgcheck::TestIpcTheKGTheFilesMakeIsTheOneTheDevelopmentLoaderMakesFromTheSameWorld": {
    "kind": "test",
-   "hash": "ad1ec60094c112d9",
+   "hash": "89442b96157e4915",
    "asserts": 5,
    "literals": [
     "6dbf30a2dfb0ab93"
