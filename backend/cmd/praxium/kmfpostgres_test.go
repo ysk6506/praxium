@@ -72,6 +72,37 @@ func TestKmfPostgresOverlay(t *testing.T) {
 	kmfCheckRoleScript(t, strings.Join(kmfCode(kmfReadFile(t, "init/10-praxium-role.sh")), "\n"))
 }
 
+var kmfGuideDSN = regexp.MustCompile(`printf '(host=[^']*)'`)
+
+// TestKmfGuideDSNPassesTheTLSRule: the connection string the guide tells the installer to write is one the server accepts in
+// production mode for a database in another pod, and the same string with the TLS check turned off is refused, so the
+// check can tell them apart.
+//
+// [REQ-733]
+func TestKmfGuideDSNPassesTheTLSRule(t *testing.T) {
+	guide, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", "guides", "install-on-kubernetes.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := kmfGuideDSN.FindStringSubmatch(string(guide))
+	if m == nil {
+		t.Fatal("the guide has no printf 'host=...' line that writes the DSN")
+	}
+	dsn := strings.Replace(m[1], "%s", "example-password", 1)
+	o := serveOptions{mode: "production", store: storePostgres, storeDSNFile: "/etc/praxium/db/dsn"}
+	for _, c := range []struct {
+		name, dsn string
+		refused   bool
+	}{{"as written", dsn, false}, {"with sslmode=disable", strings.Replace(dsn, "sslmode=verify-full", "sslmode=disable", 1), true}} {
+		d, _, cancel := apiDeps(map[string]string{o.storeDSNFile: c.dsn}, nil)
+		err := checkDBTLS(o, d)
+		cancel()
+		if (err != nil) != c.refused {
+			t.Errorf("%s: checkDBTLS gave %v, refused should be %v (%s)", c.name, err, c.refused, c.dsn)
+		}
+	}
+}
+
 // kmfCheckHBA: the rules are the socket of the container and one line for the role of the server over TLS.
 func kmfCheckHBA(t *testing.T, rules []string) {
 	t.Helper()

@@ -1,7 +1,7 @@
 # Makes the first administrator, once, and ends. Run it as the guide says, read the token from its log, and delete it
 # at once: the token is in the log of the pod for as long as the pod exists.
 #
-# To get back in after every administrator token is lost, change bootstrap in args to issue-token and add
+# To get back in after every administrator token is lost, change bootstrap in args to issue-token and -name=root to
 # -owner=<the administrator> (praxium admin issue-token --help).
 apiVersion: v1
 kind: Pod

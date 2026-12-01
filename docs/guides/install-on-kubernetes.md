@@ -1,0 +1,241 @@
+---
+title: Kubernetes에 설치하기 — 인터넷이 없는 클러스터에 이미지, 매니페스트, 첫 관리자까지 (클로즈 베타)
+kind: guide
+status: active
+follows:
+  - docs/design-docs/adr/0136-kubernetes-install-image-manifests-and-the-key-copy.md
+covers:
+  - Containerfile
+  - scripts/build-image.sh
+  - deploy/kubernetes/base/kustomization.yaml
+  - deploy/kubernetes/base/statefulset.yaml
+  - deploy/kubernetes/with-postgres/kustomization.yaml
+  - deploy/kubernetes/with-postgres/postgres.yaml
+  - deploy/kubernetes/bootstrap/pod.yaml
+---
+# Kubernetes에 설치하기
+
+인터넷에 닿지 않는 Kubernetes 클러스터에 프락시움 서버 한 대를 설치하는 순서예요. 왜 이렇게 정했는지는 ADR-0136에 있어요. 아래의 이름, 주소, 비밀번호는 모두 지어낸 것이에요(`example.test`).
+
+이 매니페스트는 아직 실제 클러스터에서 시험하지 않았어요. 설치하면서 ADR-0136의 "클러스터에서 확인할 것"을 함께 봐 주세요.
+
+## 0. 무엇이 설치되나
+
+| 구성 | 내용 |
+|---|---|
+| 서버 | StatefulSet 하나, 복제본 1. 데이터 폴더(정의와 암호화한 시크릿)는 PVC 하나예요. 서버가 TLS를 직접 끝내요 |
+| PostgreSQL 18 | KG와 수집 기록, 사용자와 토큰이 있는 곳이에요. 클러스터 바깥의 것을 쓰거나(`base`), 같은 네임스페이스에 하나 띄워요(`with-postgres`) |
+| 첫 관리자 파드 | 일회용이에요(`bootstrap`). 서버는 활성 관리자가 없으면 시작하지 않아서 이 파드가 먼저 한 명을 만들어요 |
+
+서버를 여러 대로 늘리는 일, 정의와 시크릿을 PostgreSQL에 두는 일, Helm 차트는 아직 없어요(오픈 베타). `with-postgres`의 PostgreSQL은 복제도 백업도 없는 한 대라서 잃으면 안 되는 데이터를 맡기지 마세요.
+
+준비물은 아래와 같아요.
+
+| 준비물 | 어디서 |
+|---|---|
+| 릴리스 파일 `praxium_<버전>_linux_<arch>.tar.gz`와 `SHA256SUMS` | GitHub 릴리스, 또는 `scripts/release-build.sh`(릴리스 안내서) |
+| podman이나 docker, `skopeo`(권해요) | 인터넷이 되는 기계와 레지스트리가 있는 망에 각각 |
+| 도구 이미지 | `sh`, `cp`, `chmod`가 있는 작은 이미지(BusyBox 같은 것). 마스터 키를 옮기는 init 컨테이너가 써요 |
+| PostgreSQL 18 이미지 | `with-postgres`만. 공식 이미지를 받아 옮겨 둬요 |
+| `kubectl`(`-k`를 하는 판), `openssl`, 클러스터의 레지스트리 | |
+
+## 1. 이미지 만들고 옮기기
+
+이미지는 `scratch` 위에 프로그램과 라이선스 파일만 담아요. 셸과 CA 인증서와 시간대 파일이 없어서, 비공개 CA는 파일로 마운트하고 `SSL_CERT_FILE`로 알려요(3절).
+
+```
+scripts/build-image.sh --archive praxium_0.1.0_linux_amd64.tar.gz
+```
+
+`SHA256SUMS`가 같은 폴더에 있으면 맞는지 확인하고, 아카이브에 프로그램과 라이선스 파일 셋 말고 다른 것이 있으면 거절해요. 빌드는 네트워크 없이(`--network none`) 해요. 결과는 `praxium-image_0.1.0_linux_amd64.tar` 한 파일이에요(podman이면 OCI 아카이브). podman도 docker도 쓸 수 없는 기계에서는 그렇게 말하고 끝나요. 도구가 있는 기계에서 하세요.
+
+그 파일과 도구 이미지, PostgreSQL 이미지를 인터넷이 없는 망으로 옮기고 레지스트리에 올려요(`registry.example.test`는 지어낸 이름이에요).
+
+```
+skopeo copy oci-archive:praxium-image_0.1.0_linux_amd64.tar docker://registry.example.test/praxium:0.1.0
+skopeo copy oci-archive:tools.tar docker://registry.example.test/tools:1
+skopeo copy oci-archive:postgres.tar docker://registry.example.test/postgres:18
+```
+
+`skopeo`가 없으면 `podman load -i`, `podman tag`, `podman push`로 해요. 도구 이미지와 PostgreSQL 이미지를 파일로 만드는 일은 인터넷이 되는 기계에서 `skopeo copy docker://<이미지> oci-archive:<파일>`로 해요.
+
+올린 이름과 태그를 `deploy/kubernetes/base/kustomization.yaml`의 `images`에 적어요(`with-postgres`를 쓰면 그 폴더의 `kustomization.yaml`에도 같게). 레지스트리가 로그인을 요구하면 서비스 계정 `praxium`과 `praxium-postgres`에 `imagePullSecrets`를 더하는 패치를 직접 만들어요.
+
+## 2. 비밀 파일 만들기
+
+`secretGenerator`는 `secrets/` 폴더의 파일을 읽어요. 이 폴더는 `.gitignore`가 막아서 커밋되지 않아요. 파일은 직접 만들고, 끝나면 안전한 곳에 보관하거나 지워요.
+
+**마스터 키.** 시크릿(소스의 비밀번호와 토큰)을 암호화하는 키예요. 릴리스 파일에서 푼 프로그램으로 만들어요.
+
+```
+mkdir -p deploy/kubernetes/base/secrets
+praxium secret keygen -secrets-key-file deploy/kubernetes/base/secrets/master.key
+```
+
+**잃으면 시크릿을 열 수 없어요.** 클러스터 밖에 따로 백업해 두세요.
+
+**CA와 인증서.** 서버는 다른 기계의 데이터베이스에 인증서를 확인하는 접속(`sslmode=verify-full`이나 `verify-ca`)만 해요. 아니면 시작하지 않아요(ADR-0064). 이미 CA가 있으면 그것으로 아래 두 인증서를 받아도 돼요. 없으면 만들어요(bash에서). 아래의 이름은 `with-postgres`의 서비스 이름이에요.
+
+```
+mkdir -p deploy/kubernetes/with-postgres/secrets
+cd deploy/kubernetes/with-postgres/secrets
+openssl req -x509 -newkey rsa:3072 -nodes -keyout ca.key -out ca.crt -days 365 -subj "/CN=praxium-example-ca"
+# PostgreSQL의 인증서
+openssl req -newkey rsa:3072 -nodes -keyout server.key -out server.csr -subj "/CN=praxium-postgres.praxium.svc"
+openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 365 -out server.crt \
+  -extfile <(printf 'subjectAltName=DNS:praxium-postgres.praxium.svc\n')
+# 서버(HTTPS)의 인증서. 클라이언트가 쓰는 이름을 모두 적어요
+openssl req -newkey rsa:3072 -nodes -keyout ../../base/secrets/tls.key -out tls.csr -subj "/CN=praxium.praxium.svc"
+openssl x509 -req -in tls.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 365 -out ../../base/secrets/tls.crt \
+  -extfile <(printf 'subjectAltName=DNS:praxium.praxium.svc,DNS:localhost,DNS:praxium.example.test\n')
+cd ../../../..   # 저장소의 뿌리로 돌아와요
+```
+
+**비밀번호와 접속 문자열(DSN).** 비밀번호는 줄바꿈 없이 파일에 넣고, 같은 값을 DSN에 적어요. 영문자와 숫자만 있으면 따옴표가 필요 없어요.
+
+```
+K=deploy/kubernetes
+PW="$(openssl rand -hex 24)"
+printf '%s' "$(openssl rand -hex 24)" > $K/with-postgres/secrets/postgres-superuser-password
+printf '%s' "$PW" > $K/with-postgres/secrets/postgres-praxium-password
+printf 'host=praxium-postgres.praxium.svc port=5432 dbname=praxium user=praxium password=%s sslmode=verify-full sslrootcert=/etc/praxium/ca/ca.crt' "$PW" > $K/base/secrets/dsn
+```
+
+`sslrootcert`의 경로는 서버 컨테이너 안의 것이에요(`praxium-ca`가 거기에 놓여요). 클러스터 바깥의 PostgreSQL을 쓰면(`base`만) `host`를 그 주소로 바꾸고 그 서버의 CA를 `praxium-ca`에 넣어요(3절).
+
+## 3. 설치하기
+
+**함께 든 PostgreSQL을 쓸 때**
+
+```
+kubectl apply -k deploy/kubernetes/with-postgres
+kubectl -n praxium rollout status statefulset/praxium-postgres
+```
+
+PostgreSQL이 처음 뜰 때 역할 `praxium`(`CREATEROLE`을 가진 슈퍼유저가 아닌 역할, 아래 "문제 해결"의 표)과 데이터베이스 `praxium`을 만들어요. 서버는 첫 관리자가 생길 때까지 시작을 거절하고 다시 시작을 되풀이해요. 정상이에요.
+
+**클러스터 바깥의 PostgreSQL을 쓸 때**
+
+```
+kubectl apply -f deploy/kubernetes/base/namespace.yaml
+kubectl -n praxium create configmap praxium-ca --from-file=ca.crt=./ca.crt
+kubectl apply -k deploy/kubernetes/base
+```
+
+`praxium-ca`는 PostgreSQL의 CA와, HTTPS로 읽는 소스의 CA를 한 파일에 이어 붙인 것이에요. 서버는 이 파일만 믿어요. 바깥 PostgreSQL은 18이어야 하고, DSN의 역할은 그 데이터베이스의 소유자이면서 `CREATEROLE`을 가져야 해요(슈퍼유저는 필요 없어요, ADR-0113). 아래 "문제 해결"의 표를 봐요.
+
+## 4. 첫 관리자
+
+일회용 파드가 서버와 같은 DSN으로 관리자 한 명(`root`)을 만들고 토큰을 한 번만 보여 줘요.
+
+```
+kubectl apply -k deploy/kubernetes/bootstrap
+kubectl -n praxium wait --for=jsonpath='{.status.phase}'=Succeeded pod/praxium-bootstrap --timeout=120s
+kubectl -n praxium logs praxium-bootstrap | grep '^pxm_'
+kubectl delete -k deploy/kubernetes/bootstrap
+```
+
+토큰은 파드의 로그에 있는 동안 읽을 수 있으니 바로 옮기고 파드를 지워요. 관리자가 이미 있으면 파드가 거절해요. 토큰을 잃었으면 `pod.yaml`의 `bootstrap`을 `issue-token`으로, `-name=root`를 `-owner=root`로 바꿔서 다시 돌려요(운영 안내서 4절).
+
+서버가 다시 시작되면 `kubectl -n praxium get pods`에서 `praxium-0`이 `Running`, `1/1`이 돼요(처음 시작은 저장소를 만들어서 몇 분 걸려요).
+
+## 5. 사용자와 웹 화면
+
+클러스터 안에서만 닿는 서비스(ClusterIP)예요. 밖에서는 포트 포워드로 봐요.
+
+```
+kubectl -n praxium port-forward svc/praxium 8443:443
+export SSL_CERT_FILE=./ca.crt PRAXIUM_ENDPOINT=https://localhost:8443 PRAXIUM_TOKEN=<4절의 토큰>   # 리눅스. 다른 운영체제는 CA를 시스템에 등록해요
+praxium whoami
+praxium admin user create ada --role viewer --display-name "Ada Example"
+```
+
+웹 화면은 `https://localhost:8443/`이에요(프로그램에 들어 있어요). 사용자와 토큰은 운영 안내서 3절과 같아요. 밖에서 늘 쓰려면 ingress나 게이트웨이를 앞에 두는데, 서버가 TLS를 직접 끝내므로 TLS를 그대로 통과시키거나 HTTPS로 다시 암호화해서 넘겨야 해요. 서버의 `-behind-proxy`는 켜지 않았어요.
+
+## 6. 정의와 시크릿 넣기
+
+`kubectl cp`는 안 돼요(이미지에 `tar`가 없어요). 정의 파일은 ConfigMap으로 올리면 서버 파드의 `/etc/praxium/import`에 보여요(1 MiB까지).
+
+```
+kubectl -n praxium create configmap praxium-import --from-file=cmdb-source.json --from-file=cmdb-mapping.json
+```
+
+파일이 파드에 나타나는 데 1분쯤 걸려요. 정의는 서버가 도는 동안 넣어도 돼요(운영 안내서 7절).
+
+```
+kubectl -n praxium exec praxium-0 -- praxium ingest import -data-dir /var/lib/praxium \
+  -source /etc/praxium/import/cmdb-source.json -mapping /etc/praxium/import/cmdb-mapping.json -message "CMDB 소스 추가"
+kubectl -n praxium exec -i praxium-0 -- praxium secret put db_main -kind password -data-dir /var/lib/praxium \
+  -secrets-key-file /run/praxium/key/master.key -scope src_db -host db.example.test:5432 < ./db-credentials.txt
+```
+
+`/run/praxium/key/master.key`는 서버가 읽는 키의 복사본이고(ADR-0136), 클러스터의 Secret에 넣은 키와 같은 키예요. `secret list`와 `delete`는 키 플래그를 받지 않아요. 새로 넣거나 바꾼 정의와 시크릿은 서버를 다시 시작하지 않아도 다음 실행에 쓰여요.
+
+실행을 시작하는 API는 아직 없어요(다음 변경). 생기면 이 절에 "실행 시작"을 더하고, 주기 실행은 CronJob이 그 API를 부르는 예로 적어요.
+
+## 7. 올리기와 설정 바꾸기
+
+- 새 판은 1절로 새 이미지를 만들어 올리고, `images`의 `newTag`를 바꾸고 `kubectl apply -k`를 다시 해요. StatefulSet은 옛 파드를 멈춘 뒤에 새 파드를 띄우므로(둘이 겹치지 않아요) 그동안 서버는 답하지 않아요. 새 판은 시작할 때 저장소를 새 판에 맞게 올리니, 올리기 전에 PostgreSQL을 백업해 둬요.
+- 인증서, DSN, 마스터 키 Secret을 바꿨으면 `kubectl apply -k` 뒤에 `kubectl -n praxium rollout restart statefulset/praxium`이에요. 서버는 시작할 때 읽어요.
+- 지울 때 `kubectl delete -k`는 데이터 폴더의 PVC를 지우지 않아요(StatefulSet의 규칙). 정의와 시크릿이 거기에 있어요.
+- 백업은 셋이에요: PostgreSQL, 데이터 폴더(PVC), 마스터 키. 마스터 키는 데이터 폴더의 백업과 따로 둬요.
+
+`-instance-name=$(POD_NAME)`은 실행 서비스가 들어간 판부터 있는 플래그예요. 그 전 판으로 설치하면 서버가 모르는 플래그라고 시작하지 않으니 `statefulset.yaml`에서 그 한 줄을 지워요.
+
+## 8. 문제 해결
+
+| 증상 | 원인과 할 일 |
+|---|---|
+| 서버가 "there is no administrator in this store"로 시작을 거절한다 | 4절의 첫 관리자 파드를 아직 안 돌렸어요 |
+| 키 파일이 "is readable by other users (mode 0440)"로 거절된다 | `kubectl -n praxium logs praxium-0 -c stage-master-key`를 봐요. 도구 이미지에 `sh`, `cp`, `chmod`가 있어야 해요. 키 Secret을 서버 컨테이너에 직접 마운트하지 마세요. `fsGroup`이 파일에 그룹 읽기 권한을 더해서(0440) 거절돼요. 검사를 풀지 말고 init 컨테이너를 쓰세요 |
+| `/var/lib/praxium`에 쓸 수 없다(`permission denied`) | 스토리지가 `fsGroup`을 지원하는지 `kubectl -n praxium exec praxium-0 -- ls -ln /var/lib/praxium`로 봐요(그룹이 65532여야 해요). 지원하지 않는 스토리지 클래스(일부 NFS 등)는 바꿔요. 루트로 `chown`하는 init 컨테이너는 `restricted` 표준에 어긋나서 쓰지 않아요 |
+| PostgreSQL 접속이 `x509: certificate signed by unknown authority`나 이름 불일치로 실패한다 | `praxium-ca`에 그 CA가 있는지, 인증서의 `subjectAltName`이 DSN의 `host`와 같은지 봐요. DSN에 `sslmode=verify-full`이 없으면 서버가 시작하지 않아요 |
+| KG를 만들 때 PostgreSQL이 `permission denied to create role`로 거절한다 | 서버의 역할에 `CREATEROLE`이 없어요. KG마다 민감도 등급의 역할을 만들기 때문에 필요해요(ADR-0113). `select rolcreaterole, rolsuper from pg_roles where rolname = 'praxium'`로 보고, 없으면 PostgreSQL의 관리자가 `ALTER ROLE praxium CREATEROLE`을 해요. 슈퍼유저는 주지 않아요. `with-postgres`는 처음 뜰 때 한 번만 역할을 만들어요(데이터가 있는 PVC에서는 안 돌아요). 그때는 `kubectl -n praxium exec praxium-postgres-0 -- psql -U postgres -c 'ALTER ROLE praxium CREATEROLE'`이에요 |
+| 바깥 PostgreSQL이 18보다 낮다 | 서버가 이유를 알리고 시작하지 않아요. `max_locks_per_transaction`은 128을 권해요(`with-postgres`는 그렇게 띄워요) |
+| 소스가 평문 HTTP나 `sslmode=disable`이라 거절된다 | 암호화 없는 연결은 루프백과 `-source-plaintext-ranges`의 주소에만 가요. 소스의 대역을 서버 인자에 더하는 패치를 만들어요(아래). 클러스터 안의 주소 대역만 적고, 가능하면 소스를 TLS로 바꿔요 |
+| `ImagePullBackOff` | `images`의 이름과 태그가 레지스트리에 있는지, 레지스트리가 로그인을 요구하는지(1절) 봐요 |
+| 정의 파일이 `/etc/praxium/import`에 없다 | ConfigMap을 만든 뒤 1분쯤 걸려요. 1 MiB가 넘으면 안 올라가요 |
+| 파드가 `restricted` 표준 때문에 거절된다 | 설정을 푸는 대신 어느 항목이 어긋나는지를 `kubectl describe`로 보고 알려 주세요. 네임스페이스의 라벨을 낮추지 마세요 |
+
+평문 소스 대역 패치(`kustomization.yaml`에 더하고, `192.0.2.0/24`는 지어낸 대역이에요).
+
+```
+patches:
+  - target: {kind: StatefulSet, name: praxium}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: -source-plaintext-ranges=192.0.2.0/24
+```
+
+## 9. 보안 설정과 시작값
+
+모든 컨테이너(init 포함)에 아래를 걸었어요. 하나라도 빼면 시험이 실패해요(REQ-731).
+
+| 설정 | 값 |
+|---|---|
+| 사용자 | 숫자 65532(서버), 999(PostgreSQL). `runAsNonRoot` |
+| 파일 시스템 | `readOnlyRootFilesystem`. 쓰는 곳은 마운트한 볼륨뿐이에요(데이터 폴더, 메모리 볼륨) |
+| 권한 | `allowPrivilegeEscalation: false`, capability 모두 버림, `seccompProfile: RuntimeDefault` |
+| 서비스 계정 | 토큰을 붙이지 않아요(`automountServiceAccountToken: false`). 서버는 Kubernetes API를 부르지 않아요 |
+| 네임스페이스 | `pod-security.kubernetes.io/enforce: restricted` |
+| 접근 | Service는 ClusterIP. Secret 볼륨 파일은 0440 이하 |
+
+자원은 시작값이에요(측정하지 않았어요). 서버는 요청 500m과 1Gi, 한도 2 CPU와 2Gi예요. 한도의 90%를 `GOMEMLIMIT`(1800MiB)로 줘서 가비지 컬렉터가 한도 앞에서 더 일해요. PostgreSQL은 같은 값에 `shared_buffers` 512MB예요. 데이터 폴더 PVC는 2Gi, PostgreSQL의 PVC는 10Gi예요. 클로즈 베타에서 사용량을 보고 바꿔요.
+
+서버가 바깥(소스)으로 나가는 주소는 서버의 egress 규칙이 막아요(운영 안내서 7절). NetworkPolicy는 그 위의 선택이에요. CNI가 지원해야 하고, 아래는 서버 파드의 나가는 길을 DNS, PostgreSQL, 소스 대역으로 좁히는 예예요(`192.0.2.0/24`는 지어낸 대역이에요).
+
+```
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: praxium-egress, namespace: praxium}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: praxium, app.kubernetes.io/component: server}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}}]
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: praxium-postgres}}}]
+      ports: [{port: 5432}]
+    - to: [{ipBlock: {cidr: 192.0.2.0/24}}]
+```

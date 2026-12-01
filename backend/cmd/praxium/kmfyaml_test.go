@@ -87,12 +87,12 @@ func kmfParseAll(text string) ([]*kmfNode, error) {
 			continue
 		}
 		p := &kmfParser{lines: lines}
-		n, err := p.block(lines[0].indent)
+		n, err := p.kmfBlock(lines[0].indent)
 		if err != nil {
 			return nil, err
 		}
 		if p.pos != len(lines) {
-			return nil, p.errAt("unexpected indentation")
+			return nil, p.kmfErr("unexpected indentation")
 		}
 		docs = append(docs, n)
 	}
@@ -151,7 +151,7 @@ func kmfStripComment(s string) string {
 	return s
 }
 
-func (p *kmfParser) errAt(msg string) error {
+func (p *kmfParser) kmfErr(msg string) error {
 	at := p.pos
 	if at >= len(p.lines) {
 		at = len(p.lines) - 1
@@ -161,14 +161,14 @@ func (p *kmfParser) errAt(msg string) error {
 
 func kmfIsItem(t string) bool { return t == "-" || strings.HasPrefix(t, "- ") }
 
-func (p *kmfParser) block(indent int) (*kmfNode, error) {
+func (p *kmfParser) kmfBlock(indent int) (*kmfNode, error) {
 	if kmfIsItem(p.lines[p.pos].text) {
-		return p.list(indent)
+		return p.kmfList(indent)
 	}
-	return p.mapping(indent)
+	return p.kmfMapping(indent)
 }
 
-func (p *kmfParser) mapping(indent int) (*kmfNode, error) {
+func (p *kmfParser) kmfMapping(indent int) (*kmfNode, error) {
 	n := &kmfNode{kind: kmfMap, items: map[string]*kmfNode{}}
 	for p.pos < len(p.lines) {
 		ln := p.lines[p.pos]
@@ -176,17 +176,17 @@ func (p *kmfParser) mapping(indent int) (*kmfNode, error) {
 			break
 		}
 		if ln.indent > indent {
-			return nil, p.errAt("unexpected indentation")
+			return nil, p.kmfErr("unexpected indentation")
 		}
 		key, rest, ok := kmfSplitKey(ln.text)
 		if !ok || strings.HasPrefix(key, "<<") {
-			return nil, p.errAt("not a plain key: " + ln.text)
+			return nil, p.kmfErr("not a plain key: " + ln.text)
 		}
 		if _, dup := n.items[key]; dup {
-			return nil, p.errAt("the key " + key + " is there twice")
+			return nil, p.kmfErr("the key " + key + " is there twice")
 		}
 		p.pos++
-		v, err := p.value(rest, indent)
+		v, err := p.kmfValue(rest, indent)
 		if err != nil {
 			return nil, err
 		}
@@ -197,20 +197,20 @@ func (p *kmfParser) mapping(indent int) (*kmfNode, error) {
 }
 
 // value is what follows a key: the text on its line, or the block under it (a list may start at the key's own indent).
-func (p *kmfParser) value(rest string, indent int) (*kmfNode, error) {
+func (p *kmfParser) kmfValue(rest string, indent int) (*kmfNode, error) {
 	if rest != "" {
 		return kmfInline(rest, p.lines[p.pos-1].no)
 	}
 	if p.pos < len(p.lines) {
 		next := p.lines[p.pos]
 		if next.indent > indent || (next.indent == indent && kmfIsItem(next.text)) {
-			return p.block(next.indent)
+			return p.kmfBlock(next.indent)
 		}
 	}
 	return &kmfNode{kind: kmfScalar}, nil
 }
 
-func (p *kmfParser) list(indent int) (*kmfNode, error) {
+func (p *kmfParser) kmfList(indent int) (*kmfNode, error) {
 	n := &kmfNode{kind: kmfList}
 	for p.pos < len(p.lines) {
 		ln := p.lines[p.pos]
@@ -223,11 +223,11 @@ func (p *kmfParser) list(indent int) (*kmfNode, error) {
 		switch _, _, isKey := kmfSplitKey(item); {
 		case item == "":
 			p.pos++
-			v, err = p.nested(indent)
+			v, err = p.kmfNested(indent)
 		case isKey:
 			// "- key: value": the rest of the item lines up with the key, so the line is read as if it started there
 			p.lines[p.pos] = kmfLine{no: ln.no, indent: indent + len(ln.text) - len(item), text: item}
-			v, err = p.mapping(p.lines[p.pos].indent)
+			v, err = p.kmfMapping(p.lines[p.pos].indent)
 		default:
 			p.pos++
 			v, err = kmfInline(item, ln.no)
@@ -241,9 +241,9 @@ func (p *kmfParser) list(indent int) (*kmfNode, error) {
 }
 
 // nested is the block of a list item that has nothing on its own line.
-func (p *kmfParser) nested(indent int) (*kmfNode, error) {
+func (p *kmfParser) kmfNested(indent int) (*kmfNode, error) {
 	if p.pos < len(p.lines) && p.lines[p.pos].indent > indent {
-		return p.block(p.lines[p.pos].indent)
+		return p.kmfBlock(p.lines[p.pos].indent)
 	}
 	return &kmfNode{kind: kmfScalar}, nil
 }

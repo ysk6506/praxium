@@ -1,0 +1,7 @@
+doc: "docs/guides/install-on-kubernetes.md"
+target: "docs/design-docs/adr/0136-kubernetes-install-image-manifests-and-the-key-copy.md"
+hash: "d3ea8613b3cde6ba"
+date: "2026-12-01"
+note: "새 안내서를 Containerfile, build-image.sh, base·with-postgres·bootstrap의 매니페스트(인자, 볼륨 경로, 이미지·시크릿·ConfigMap 이름, 포트, 자원 값)와 ADR-0136 결정과 줄마다 대조해 읽음. 안내서의 비밀 파일 만들기 명령은 임시 폴더에서 실제로 돌려 파일 이름, 인증서 SAN, 비밀번호 줄바꿈 없음, DSN을 확인했고 DSN은 서버의 TLS 검사 시험(kmfpostgres_test.go)이 읽는다"
+text_changed: true
+doc_hash: "f619f115a6fd363d"
