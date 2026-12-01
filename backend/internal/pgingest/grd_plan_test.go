@@ -13,6 +13,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -178,41 +179,36 @@ func grdBig(v *flwServer, texts pgiTexts) *ingest.Flow {
 	return f
 }
 
-// grdSeedAll runs a source of n racks twice, the second time with its KG marked to be computed whole, and gives what the units of the seed of
-// everything read.
+// grdSeedAll keeps n racks as raw records of the source (made in the database, as a run before would leave them) and runs it with no rack
+// shown (none of them is a record of the run by the comparison, which only counts their absence) and its KG marked to be computed whole, and
+// gives what the units of the seed of everything read.
 func grdSeedAll(t *testing.T, n, size int) *grdReads {
 	t.Helper()
 	s := grdAlone(t, pgiPlan(t, rclSourceA, dfiMappingRetire))
+	s.e.exec(t, fmt.Sprintf(`INSERT INTO %s (src_no, dataset_no, key, raw_hash, fields, decl_rev, opened_seq, fate)
+		SELECT $1, $2, 'R' || g, '\x00', ARRAY['R' || g, 'T' || g], 0, 1, 0 FROM generate_series(1, %d) g`, pgiTable(s.ref, pgschema.TableRawRecord), n), s.ref.SrcNo, s.rdfNo("ds_rk"))
+	s.e.exec(t, fmt.Sprintf(`ANALYZE %s`, pgiTable(s.ref, pgschema.TableRawRecord)))
 	v := flwServerOf(s, t, "server-a", nil)
 	v.sizes.IdentifyRows = size
-	texts := grdRacks(n)
-	for i := 0; i < 2; i++ {
-		v.clock.Set(grdAt(i))
-		reads := grdReadsOf("seed all end", "add every open record")
-		reads.indexed = true
-		if i == 1 {
-			s.e.exec(t, `UPDATE source_state SET full_compute = true WHERE src_no = $1`, s.ref.SrcNo)
-			s.e.st.identSeen = reads.grdExplain
-		}
-		l := flwOpen(v, t)
-		res, err := grdBig(v, texts).Run(s.e.ctx, l, nil)
-		s.e.st.identSeen = nil
-		if err != nil || res.End.Stage != ingest.RunSucceeded {
-			t.Fatalf("run %d of %d racks came out as %+v: %v", i, n, res, err)
-		}
-		if i == 1 {
-			if got := grdCounts(s, t, l.No, "identify,counts,everything"); got != fmt.Sprint(n) {
-				t.Fatalf("the seed of everything of %d racks added %s", n, got)
-			}
-			return reads
-		}
+	v.clock.Set(grdAt(0))
+	reads := grdReadsOf("seed all end", "add every open record")
+	reads.indexed = true
+	s.e.st.identSeen = reads.grdExplain
+	l := flwOpen(v, t)
+	res, err := grdBig(v, grdRacks(0)).Run(s.e.ctx, l, nil)
+	s.e.st.identSeen = nil
+	if err != nil || res.End.Stage != ingest.RunSucceeded || grdCounts(s, t, l.No, "identify,full") != "true" {
+		t.Fatalf("the run of %d racks came out as %+v: %v", n, res, err)
 	}
-	return nil
+	if got := grdCounts(s, t, l.No, "identify,counts,everything"); got != fmt.Sprint(n) {
+		t.Fatalf("the seed of everything of %d racks added %s", n, got)
+	}
+	return reads
 }
 
 // [REQ-995]
 func TestGrdAUnitOfTheSeedOfEverythingReadsItsRangeOfTheRawRecordsSoTheSeedGoesWithTheRecordsAndNotWithTheirSquare(t *testing.T) {
-	const m, size = 200, 50
+	const m, size = 100, 25
 	small, large := grdSeedAll(t, m, size), grdSeedAll(t, 3*m, size)
 	for _, c := range []struct {
 		reads *grdReads

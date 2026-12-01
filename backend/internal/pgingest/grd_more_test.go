@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
 // The discard, the marks a restore leaves while a run cleans, and the identification of everything taken over (ADR-0130).
@@ -54,6 +55,7 @@ func TestGrdARunDiscardedInItsCleaningKeepsWhatItAppliedAndTheNextRunComputesEve
 	if flwStage(s, t, l.No) != ingest.RunSettling || flwHashText(flwHead(v, t)) != flwFrozen[1] {
 		t.Fatalf("the run was left %s with the KG %s", flwStage(s, t, l.No), flwHashText(flwHead(v, t)))
 	}
+	applied := grdContent(s, t)
 	w := flwServerOf(s, t, "server-b", nil)
 	held := flwTakeOver(w, t, l.No)
 	end, err := flwFlowOf(w, steps[1]).Discard(s.e.ctx, held)
@@ -67,17 +69,15 @@ func TestGrdARunDiscardedInItsCleaningKeepsWhatItAppliedAndTheNextRunComputesEve
 	if _, err := flwFlowOf(w, steps[1]).Discard(s.e.ctx, held); err == nil {
 		t.Error("a run that is over was discarded again")
 	}
-	// the next run computes everything from what is kept and makes the KG the run applied, not the one before it (the KG of the same runs
-	// with no discard: the objects, the ends of the links and the identifiers)
+	// the next run (the same capture, nothing waited for retires yet) computes everything from what is kept and leaves the KG the run applied
+	// (its objects, the ends of its links and its identifiers), not the one before it
 	l, res := grdGo(w, t, steps[2], grdAt(2), nil)
-	ref := rdfNew(t, pgiPlan(t, rclSourceA, dfiMappingRetire))
-	u := flwServerOf(ref, t, "server-c", nil)
-	for n := range 3 {
-		grdGo(u, t, steps[n], grdAt(n), nil)
+	if res.End.Stage != ingest.RunSucceeded || grdCounts(s, t, l.No, "identify,full") != "true" || grdContent(s, t) != applied || grdMarks(s, t) != "false false" {
+		t.Errorf("the run after the discard came out as %s, computing everything %s, the marks %s, the KG\n%s\nand as the discarded run applied it\n%s", res.End.Stage,
+			grdCounts(s, t, l.No, "identify,full"), grdMarks(s, t), grdContent(s, t), applied)
 	}
-	if res.End.Stage != ingest.RunSucceeded || grdCounts(s, t, l.No, "identify,full") != "true" || grdContent(s, t) != grdContent(ref, t) || grdMarks(s, t) != "false false" {
-		t.Errorf("the run after the discard came out as %s, computing everything %s, the marks %s, the KG\n%s\nand with no discard\n%s", res.End.Stage,
-			grdCounts(s, t, l.No, "identify,full"), grdMarks(s, t), grdContent(s, t), grdContent(ref, t))
+	if grdContent(s, t) == "" || flwHashText(flwHead(w, t)) == flwFrozen[0] {
+		t.Error("the KG after the discard is the one before the run that was discarded")
 	}
 	flwHead(w, t) // the KG is what its head says
 }
@@ -96,6 +96,56 @@ func TestGrdARunDiscardedBeforeItsApplyLeavesWhatIsKeptAndTheMarksAsTheyWere(t *
 	}
 	if after := grdPermanent(s, t); after != before || flwHashText(flwHead(v, t)) != flwFrozen[0] {
 		t.Errorf("the discard before the apply changed what is kept or the KG:\n%s\n%s", before, after)
+	}
+}
+
+// [REQ-995] [REQ-996]
+func TestGrdTheMarksAreKeptOnceForARunAndARunNotHeldOrMarksDamagedAreRefused(t *testing.T) {
+	s := rdfNew(t, pgiPlan(t, rclSourceA, dfiMappingRetire))
+	v := flwServerOf(s, t, "server-a", nil)
+	l := flwOpen(v, t)
+	tx, err := s.e.admin.BeginTx(s.e.ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	first, err := fixMarks(s.e.ctx, tx, s.ref.KGNo, l)
+	if err != nil || !first.First || !first.FullCompute || len(first.Marked) != 1 || first.Generation != 1 {
+		t.Fatalf("the marks of a new source: %+v %v", first, err)
+	}
+	// the marks are kept once: a source marked later is not seen by the run
+	if _, err := tx.Exec(`UPDATE source_state SET full_receive = false, full_compute = false WHERE src_no = $1`, s.ref.SrcNo); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := fixMarks(s.e.ctx, tx, s.ref.KGNo, l); err != nil || !again.FullCompute || !again.FullReceive {
+		t.Errorf("the marks were read again: %+v %v", again, err)
+	}
+	stale := l
+	stale.Attempt++
+	if _, err := fixMarks(s.e.ctx, tx, s.ref.KGNo, stale); !pgiCodeIs(err, ingest.CodeRunLeaseLost) {
+		t.Errorf("the marks of a run another attempt holds: %v", err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{`{"marks": 5}`, `{"marks": {"full_compute": "yes"}}`} {
+		s.e.exec(t, `UPDATE sync_run SET counts = $2::jsonb WHERE run_no = $1`, l.No, bad)
+		if _, err := s.e.st.RunState(s.e.ctx, l.No); !pgiCodeIs(err, kernel.CodeInternal) {
+			t.Errorf("the state of the marks %s: %v", bad, err)
+		}
+		if _, err := marksOf([]byte(bad[10 : len(bad)-1])); !pgiCodeIs(err, kernel.CodeInternal) {
+			t.Errorf("the marks %s were read", bad)
+		}
+	}
+	if m, err := marksOf(nil); err != nil || m.FullCompute {
+		t.Errorf("the marks of a run that did not receive: %+v %v", m, err)
+	}
+	// a run that marks its source is ended with its staged tables emptied, never by EndRun
+	if err := s.e.st.EndRun(s.e.ctx, l, ingest.RunEnd{Stage: ingest.RunDiscarded, Full: true}); !pgiCodeIs(err, kernel.CodeInvalidValue) {
+		t.Errorf("a discard that marks its source through EndRun: %v", err)
+	}
+	if err := s.e.st.EndRunEmptied(s.e.ctx, l, ingest.RunEnd{Stage: ingest.RunSucceeded, Full: true}); !pgiCodeIs(err, kernel.CodeInvalidValue) {
+		t.Errorf("a success that marks its source: %v", err)
 	}
 }
 
