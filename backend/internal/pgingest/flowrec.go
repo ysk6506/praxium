@@ -50,7 +50,7 @@ func parseRunTime(text string) (time.Time, error) {
 // TallyProblems counts the problems the computation of the run wrote, by kind, and keeps them under "problems" in its counts: see
 // ingest.RunKeeper. The difference of the run must be done and the tables of the computation the run's.
 func (s *Store) TallyProblems(ctx context.Context, l ingest.RunLease) (map[string]int, error) {
-	out := map[string]int{}
+	var text []byte
 	err := s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
 		r, err := s.mustDiff(ctx, tx, l, true)
 		if err != nil {
@@ -59,28 +59,21 @@ func (s *Store) TallyProblems(ctx context.Context, l ingest.RunLease) (map[strin
 		if !r.st.Finished {
 			return kernel.Errorf(ingest.CodeRunStage, "the difference of the run %d is not done, so its problems are not counted", l.No)
 		}
-		rows, err := tx.QueryContext(ctx, "SELECT "+pgschema.ColKind+", count(*) FROM "+pgschema.TableRef(r.kgNo, pgschema.TableCalcProblem)+" GROUP BY 1")
-		if err != nil {
-			return dbErr(err, "count the problems of the run")
-		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			var kind string
-			var n int
-			if err := rows.Scan(&kind, &n); err != nil {
-				return dbErr(err, "count the problems of the run")
-			}
-			out[kind] = n
-		}
-		if err := rows.Err(); err != nil {
-			return dbErr(err, "count the problems of the run")
-		}
-		text, _ := json.Marshal(map[string]any{"problems": out}) // a map of words and numbers is always written
-		_, err = tx.ExecContext(ctx, "UPDATE "+pgschema.TableSyncRun+" SET "+pgschema.ColCounts+" = "+pgschema.ColCounts+" || $3::jsonb, "+pgschema.ColLeaseUntil+
-			" = "+lease("$4")+", "+pgschema.ColUpdatedAt+" = now() WHERE "+guard(), l.No, l.Attempt, string(text), l.Term.Seconds())
-		return dbErr(err, "keep the problems of the run")
+		// one statement counts and keeps: the table has a line for each problem of the records of the run (I4: it is read once, by kind)
+		err = tx.QueryRowContext(ctx, "UPDATE "+pgschema.TableSyncRun+" SET "+pgschema.ColCounts+" = "+pgschema.ColCounts+" || jsonb_build_object('problems', "+
+			"(SELECT COALESCE(jsonb_object_agg(k, n), '{}'::jsonb) FROM (SELECT "+pgschema.ColKind+" AS k, count(*) AS n FROM "+
+			pgschema.TableRef(r.kgNo, pgschema.TableCalcProblem)+" GROUP BY 1) x)), "+pgschema.ColLeaseUntil+" = "+lease("$3")+", "+pgschema.ColUpdatedAt+
+			" = now() WHERE "+guard()+" RETURNING "+pgschema.ColCounts+" -> 'problems'", l.No, l.Attempt, l.Term.Seconds()).Scan(&text)
+		return dbErr(err, "count the problems of the run")
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int{}
+	if err := json.Unmarshal(text, &out); err != nil {
+		return nil, kernel.Wrap(kernel.CodeInternal, err, "read the problems of the run")
+	}
+	return out, nil
 }
 
 // EndRunEmptied ends a run that does not go on, with its staged tables emptied: see ingest.RunKeeper. The receiving partition of its
