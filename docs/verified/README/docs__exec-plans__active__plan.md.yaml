@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "b6461667f95781bd"
+hash: "e743e7b3593f70da"
 date: "2026-12-01"
-note: "로드맵을 계획에 맞춤: 알파 1 끝, 클로즈드 베타는 수집에서 KG까지(서버 한 대, Kubernetes), 오픈 베타에 정의 버전 관리, 나머지 기능은 베타 결과를 보고 순서를 정함"
-text_changed: true
+note: "계획의 상태 칸만 바뀜(실행 서비스 끝, Kubernetes 병합 대기, REST 진행 중). README의 로드맵은 단계만 말하므로 고칠 곳 없음"
+text_changed: false
 doc_hash: "ecc3e6d68a1ca3b7"
