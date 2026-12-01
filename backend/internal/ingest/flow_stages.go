@@ -58,10 +58,11 @@ func (r *flowRun) compute(st RunState) error {
 	rec := b.recomputeStart(r.at, z)
 	m := b.makers(b.hasher(r.f.Keys, r.kg), rec)
 	s, ctx, l := r.f.Store, r.work, r.lease
+	full := st.Marks.Full()
 	steps := []func() error{
 		func() error { _, err := RunRawDiff(ctx, s, l, b.rawDiffStart(r.src, r.at, z)); return err },
-		func() error { _, err := RunIdentify(ctx, s, l, b.identifyStart(z), m.keys); return err },
-		func() error { _, err := RunExpand(ctx, s, l, b.expandStart(z)); return err },
+		func() error { _, err := RunIdentify(ctx, s, l, b.identifyStart(z, full), m.keys); return err },
+		func() error { _, err := RunExpand(ctx, s, l, b.expandStart(z, full)); return err },
 		func() error { _, err := RunRecompute(ctx, s, l, rec, m.objects); return err },
 		func() error { _, err := RunRecomputeLinks(ctx, s, l, b.linksStart(z), m.links); return err },
 		func() error { _, err := RunIsolate(ctx, s, l, b.isolateStart(z), m.iso); return err },
@@ -75,14 +76,15 @@ func (r *flowRun) compute(st RunState) error {
 	if _, err := s.TallyProblems(ctx, l); err != nil {
 		return err
 	}
-	if stop, err := r.judge(); err != nil || stop {
+	if stop, err := r.judge(st.Marks); err != nil || stop {
 		return err
 	}
 	return s.AdvanceRun(ctx, l, RunComputing, RunApplying)
 }
 
-// judge lets the guard judge the run before its apply. A run it stops ends as canceled with its code (stop is true then).
-func (r *flowRun) judge() (bool, error) {
+// judge lets the guard judge the run before its apply: a RunGuard by the marks the run began with, the datasets of its source and the objects
+// its difference closes, any other by the report. A run it stops ends as canceled with its code and the reasons it gave (stop is true then).
+func (r *flowRun) judge(marks SourceMarks) (bool, error) {
 	if r.f.Guard == nil {
 		return false, nil
 	}
@@ -90,11 +92,21 @@ func (r *flowRun) judge() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	v, err := r.f.Guard.Judge(r.work, r.f.Plans.Report(totals))
+	report := r.f.Plans.Report(totals)
+	var v GuardVerdict
+	if g, ok := r.f.Guard.(RunGuard); ok {
+		in := GuardInput{KG: r.kg, Received: report.Datasets, Closed: r.f.Plans.closedOf(totals.Diff), Marks: marks}
+		for _, d := range r.plan.Source.Datasets {
+			in.Datasets = append(in.Datasets, d.ID)
+		}
+		v, err = g.JudgeRun(r.work, in)
+	} else {
+		v, err = r.f.Guard.Judge(r.work, report)
+	}
 	if err != nil || !v.Stop {
 		return false, err
 	}
-	return true, r.endEmptied(RunEnd{Stage: RunCanceled, Code: v.Code})
+	return true, r.endEmptied(RunEnd{Stage: RunCanceled, Code: v.Code, Verdict: VerdictText(v.Reasons)})
 }
 
 // applyOf is the staged apply of the run, under the lease of the KG the runner holds. A run whose source has no plan any more (it is being
