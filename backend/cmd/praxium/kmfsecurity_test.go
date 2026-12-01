@@ -18,6 +18,8 @@ const kmfUser = "65532"
 
 // TestKmfSecuritySettings (b): no pod or container of the folder leaves out a setting of the "restricted" Pod Security
 // Standard, and none turns on what that standard forbids.
+//
+// [REQ-731]
 func TestKmfSecuritySettings(t *testing.T) {
 	for _, p := range kmfPods(t) {
 		where := p.file + " " + p.name
@@ -109,6 +111,8 @@ func kmfCheckContainer(t *testing.T, where string, c *kmfNode) {
 
 // TestKmfNamespaceServiceAndAccount: the namespace enforces the standard, the service is reachable inside the cluster
 // only, and no account the folder makes is given a token.
+//
+// [REQ-731]
 func TestKmfNamespaceServiceAndAccount(t *testing.T) {
 	seen := map[string]int{}
 	for _, rel := range kmfYAMLFiles(t) {
@@ -140,6 +144,8 @@ func TestKmfNamespaceServiceAndAccount(t *testing.T) {
 
 // TestKmfMasterKeySecretIsOnlyForTheInitContainer (ADR-0136): no container that stays running is given the secret
 // volume of the master key; the server reads the 0400 copy.
+//
+// [REQ-732]
 func TestKmfMasterKeySecretIsOnlyForTheInitContainer(t *testing.T) {
 	pod, _ := kmfFind(t, "base/statefulset.yaml", "praxium")
 	secretVolumes := map[string]bool{}
@@ -174,6 +180,8 @@ const kmfRegistry = "registry.example.test/"
 // TestKmfImagesAreNamedForTheRegistryOfTheInstaller: every image is a placeholder name on example.test with a tag that is
 // not latest, and the kustomization of the folder the workload is in has an entry for it, so the one place to change is
 // the images list.
+//
+// [REQ-730]
 func TestKmfImagesAreNamedForTheRegistryOfTheInstaller(t *testing.T) {
 	listed := map[string]map[string]bool{}
 	for _, rel := range kmfYAMLFiles(t) {
@@ -212,6 +220,8 @@ func TestKmfImagesAreNamedForTheRegistryOfTheInstaller(t *testing.T) {
 
 // TestKmfContainerfileMatchesTheManifests: the image is built from nothing, runs as the number the manifests run the
 // server as, and starts the program.
+//
+// [REQ-729]
 func TestKmfContainerfileMatchesTheManifests(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(repoRoot(t), "Containerfile"))
 	if err != nil {
@@ -269,6 +279,8 @@ var kmfScanned = []string{"Containerfile", "scripts/build-image.sh", ".gitignore
 
 // TestKmfNoSecretLookingValues (d): nothing that is a secret, or an address of a real place, is in the files that install
 // Praxium on Kubernetes. The values are made by whoever installs, in folders .gitignore keeps out of a commit.
+//
+// [REQ-730]
 func TestKmfNoSecretLookingValues(t *testing.T) {
 	root := repoRoot(t)
 	files := append([]string{}, kmfScanned...)

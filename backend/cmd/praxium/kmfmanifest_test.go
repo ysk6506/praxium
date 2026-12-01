@@ -141,6 +141,10 @@ func kmfVolume(p kmfPod, name string) *kmfNode {
 	return nil
 }
 
+// TestKmfManifestsReadAndTie: the three folders are there, every file a kustomization names is there, a generator gives no
+// value of its own, and a secret is read from the folder that .gitignore keeps out of a commit.
+//
+// [REQ-730]
 func TestKmfManifestsReadAndTie(t *testing.T) {
 	var kustomizations int
 	for _, rel := range kmfYAMLFiles(t) {
@@ -160,6 +164,15 @@ func TestKmfManifestsReadAndTie(t *testing.T) {
 	}
 	if kustomizations != 3 {
 		t.Errorf("found %d kustomizations, want base, with-postgres and bootstrap", kustomizations)
+	}
+	ignore, err := os.ReadFile(filepath.Join(repoRoot(t), ".gitignore"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"deploy/kubernetes/**/secrets/", "praxium-image_*.tar"} {
+		if !strings.Contains("\n"+string(ignore)+"\n", "\n"+want+"\n") {
+			t.Errorf(".gitignore has no line %q: the files of the secrets and the saved image would be committed", want)
+		}
 	}
 	kinds := map[string]bool{}
 	for _, p := range kmfPods(t) {
@@ -239,6 +252,8 @@ func kmfServeArgs(t *testing.T, c *kmfNode) serveOptions {
 
 // TestKmfServerArgsAreFlagsOfApiServe (a): the flags of the server container are the ones the program has, and they pass
 // the checks the program makes before it opens anything.
+//
+// [REQ-730]
 func TestKmfServerArgsAreFlagsOfApiServe(t *testing.T) {
 	_, c := kmfFind(t, "base/statefulset.yaml", "praxium")
 	o := kmfServeArgs(t, c)
@@ -293,6 +308,8 @@ func kmfPort(c *kmfNode, name string) string {
 // TestKmfServerFilesAreMounted: every file or folder a flag names is inside a volume of the container, the data folder
 // can be written (praxium ingest import writes to it from the same container), the master key is a memory copy outside
 // it, and the key's volume is not the secret.
+//
+// [REQ-732]
 func TestKmfServerFilesAreMounted(t *testing.T) {
 	pod, c := kmfFind(t, "base/statefulset.yaml", "praxium")
 	o := kmfServeArgs(t, c)
@@ -326,6 +343,8 @@ func TestKmfServerFilesAreMounted(t *testing.T) {
 
 // TestKmfBootstrapArgsAreFlagsOfAdminBootstrap: the one-off pod runs the real command with the flags it has, on the same
 // DSN file of the same secret as the server.
+//
+// [REQ-733]
 func TestKmfBootstrapArgsAreFlagsOfAdminBootstrap(t *testing.T) {
 	bpod, bc := kmfFind(t, "bootstrap/pod.yaml", "bootstrap")
 	args := bc.kmfStrs("args")
@@ -363,6 +382,8 @@ var kmfProbes = map[string]string{
 
 // TestKmfProbePathsAreInTheContract (c): the three probes ask the three routes of the contract, over HTTPS to the named
 // port, and those routes are the anonymous ones (the kubelet sends no token).
+//
+// [REQ-730]
 func TestKmfProbePathsAreInTheContract(t *testing.T) {
 	_, c := kmfFind(t, "base/statefulset.yaml", "praxium")
 	doc, err := contract.ParseDocument(contract.OpenAPI())
