@@ -53,6 +53,8 @@ type Store struct {
 	diffSeen identObserver
 	// stlSeen is the same for the cleaning (ADR-0128); it is nil in the code that runs.
 	stlSeen identObserver
+	// liveSeen is the same for the count of the objects alive the safeguards ask for (ADR-0130); it is nil in the code that runs.
+	liveSeen identObserver
 }
 
 var _ ingest.RunLedger = (*Store)(nil)

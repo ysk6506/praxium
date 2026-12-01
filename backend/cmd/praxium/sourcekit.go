@@ -89,6 +89,9 @@ type runSetupError struct {
 func (e *runSetupError) Error() string { return e.err.Error() }
 func (e *runSetupError) Unwrap() error { return e.err }
 
+// EndClass is the class the run ends with; the service of the runs reads it (ingestsvc.ClassOf, ADR-0134).
+func (e *runSetupError) EndClass() ingest.EndClass { return e.class }
+
 func configFailure(err error) error { return &runSetupError{class: ingest.EndConfig, err: err} }
 
 // setupClass is the class of a failure to start a run; a failure that says none is the product's.

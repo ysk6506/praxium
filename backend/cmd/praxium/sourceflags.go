@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"regexp"
 
 	"github.com/ysk6506/praxium/backend/internal/egress"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -21,6 +22,8 @@ type sourceOptions struct {
 	keyFile string
 	// plaintextRanges and denyRanges are the lists of the operator, as written (egress.ParseRanges reads them).
 	plaintextRanges, denyRanges string
+	// instance is the name the server holds the runs as (-instance-name, ADR-0134); "" is the host name and the port it listens on.
+	instance string
 }
 
 func addSourceFlags(fs *flag.FlagSet, o *sourceOptions) {
@@ -28,6 +31,8 @@ func addSourceFlags(fs *flag.FlagSet, o *sourceOptions) {
 	fs.StringVar(&o.keyFile, "secrets-key-file", "", "-source-ingestion: the master key file that opens the secrets of the sources, outside the data folder (one link is followed)")
 	fs.StringVar(&o.plaintextRanges, "source-plaintext-ranges", "", "-source-ingestion: IP addresses and ranges (CIDR, comma separated) a source may be reached at without TLS, besides the loopback")
 	fs.StringVar(&o.denyRanges, "source-deny-ranges", "", "-source-ingestion: IP addresses and ranges (CIDR, comma separated) no source may be reached at, besides those always refused")
+	fs.StringVar(&o.instance, "instance-name", "", "-source-ingestion: the name this server holds the runs of the sources as, the same from one start to the next "+
+		"(in Kubernetes the name of the pod); a server takes over at once the runs left under its name (default: the host name and the port it listens on)")
 }
 
 // given is the name of the first flag of the reading of sources that has a value, "" when none has.
@@ -39,6 +44,8 @@ func (o sourceOptions) given() string {
 		return "source-plaintext-ranges"
 	case o.denyRanges != "":
 		return "source-deny-ranges"
+	case o.instance != "":
+		return "instance-name"
 	}
 	return ""
 }
@@ -53,6 +60,9 @@ func (o sourceOptions) ranges() (plain, deny []netip.Prefix, err error) {
 	}
 	return plain, deny, nil
 }
+
+// instanceWord is the form of the name a server holds runs as: a pod name or a host name, and a port.
+var instanceWord = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 
 // checkSourceFlags checks the flags of the reading of sources before anything is opened. Without -source-ingestion its
 // flags are refused (a key file given to a server that reads no source is a mistake worth telling). With it the server
@@ -72,6 +82,8 @@ func checkSourceFlags(o serveOptions) error {
 		return kernel.Errorf(kernel.CodeInvalidValue, "-source-ingestion needs -store-data-dir: the folder of the definitions and secrets of the sources (praxium ingest import, praxium secret put)")
 	case s.keyFile == "":
 		return kernel.Errorf(kernel.CodeInvalidValue, "-source-ingestion needs -secrets-key-file: the master key file that opens the secrets of the sources (praxium secret keygen makes one)")
+	case s.instance != "" && !instanceWord.MatchString(s.instance):
+		return kernel.Errorf(kernel.CodeInvalidValue, "-instance-name %q is not a name: letters, digits and . _ : - only, at most 128", s.instance)
 	}
 	_, _, err := s.ranges()
 	return err
@@ -80,16 +92,22 @@ func checkSourceFlags(o serveOptions) error {
 // startSources puts the reading of sources together once the server listens, so that the address it listens on is the
 // one no source may reach. Without -source-ingestion it does nothing at all.
 func startSources(o serveOptions, d wiring, addr net.Addr, log *slog.Logger) error {
+	_, err := assembleSources(o, d, addr, log)
+	return err
+}
+
+// assembleSources is startSources that gives the kit it put together (nil without -source-ingestion), for the service of the runs.
+func assembleSources(o serveOptions, d wiring, addr net.Addr, log *slog.Logger) (*sourceKit, error) {
 	if !o.sources.enabled {
-		return nil
+		return nil, nil
 	}
 	kit, err := newSourceKit(o, d, addr)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	log.Info("praxium reads the sources of the data folder", slog.String("data_dir", o.storeDataDir), slog.Int("own_database_endpoints", len(kit.ownDB)))
 	if d.sourcesReady != nil {
 		d.sourcesReady(kit)
 	}
-	return nil
+	return kit, nil
 }

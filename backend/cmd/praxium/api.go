@@ -18,11 +18,11 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/cli"
-	"github.com/ysk6506/praxium/backend/internal/contract"
 	"github.com/ysk6506/praxium/backend/internal/devauth"
 	"github.com/ysk6506/praxium/backend/internal/devload"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/query"
@@ -56,6 +56,11 @@ type wiring struct {
 	// sourcesReady is given the assembly of the sources of a server started with -source-ingestion, once it listens
 	// (ADR-0133); nil gives it to no one. The tests take it here.
 	sourcesReady func(*sourceKit)
+	// ingestReady is given the service of the runs of a server started with -source-ingestion, before it takes the runs over
+	// (ADR-0134); nil gives it to no one. The tests take it here.
+	ingestReady func(*ingestsvc.Service)
+	// hostname gives the name of the machine, the default name a server holds the runs of the sources as; nil is the system's.
+	hostname func() (string, error)
 }
 
 // systemWiring is the wiring of the real process.
@@ -364,9 +369,12 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	if err = lease.take(d, p.opts.addr); err != nil {
 		return err
 	}
-	if err = startSources(p.opts, d, lease.ln.Addr(), log); err != nil {
+	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
+	closeSources, err := serveSources(stopCtx, p, d, lease.ln.Addr(), servedStore{store: store, reg: reg, log: log})
+	if err != nil {
 		return err
 	}
+	defer closeSources()
 	srv, err := newServer(p, kit, d, log, store, reg)
 	if err != nil {
 		return err
@@ -473,27 +481,4 @@ func newServer(p serverPlan, kit authKit, d wiring, log *slog.Logger, store grap
 		Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
 		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts),
 	})
-}
-
-// runContract handles `praxium contract assemble|check`: the same assembly the
-// harness repeats to see whether the committed document is current.
-func runContract(args []string, stdout, stderr io.Writer) int {
-	if len(args) != 1 || (args[0] != "assemble" && args[0] != "check") {
-		fmt.Fprint(stderr, "usage: praxium contract assemble|check\n")
-		return exitUsage
-	}
-	data, err := contract.Assemble(contract.Files(), contract.PartsDir)
-	if err != nil {
-		fmt.Fprintf(stderr, "praxium: %s\n", errText(err))
-		return exitFailure
-	}
-	if args[0] == "assemble" {
-		_, _ = stdout.Write(data)
-		return exitOK
-	}
-	if string(data) != string(contract.OpenAPI()) {
-		fmt.Fprint(stderr, "praxium: the committed contract is not what the parts assemble to; run `praxium contract assemble`\n")
-		return exitFailure
-	}
-	return exitOK
 }

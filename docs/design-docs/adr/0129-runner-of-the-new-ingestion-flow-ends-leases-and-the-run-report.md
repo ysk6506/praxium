@@ -42,6 +42,9 @@ amends_tests:
   - go:backend/internal/pgingest::TestStlTheStateOfARunSaysItsStageItsJobsAndWhichStepsAreDoneAsTheRunGoes
 test_change_reason: 정리의 시작 조건에 차이(5단계 뒷부분)의 끝남이 더해졌다(이 결정 6). 정리 테스트의 준비가 격리 뒤에 차이를 하도록(stlCompute, stlComputeOf에 dfiDo 한 줄, 고정 준비의 counts에 diff 끝남과 calc_job 6) 바뀌었고, 실행 상태 테스트에는 차이 단계 한 줄(끝남 Diff 참), 시작 조건 테스트에는 "격리만 끝난 실행은 정리를 시작하지 못한다"는 단언 하나가 더해졌다. 기존 단언은 하나도 빠지거나 느슨해지지 않았다.
 decision_hash: 2476704c649c7749
+amended_by:
+  - adr: "0130"
+    what: 결정 10 멈춤 자리의 입력과 멈춘 실행의 기록
 ---
 # ADR-0129 새 수집 흐름의 실행기(상태 기계), 끝과 멈춤, 실행 보고
 

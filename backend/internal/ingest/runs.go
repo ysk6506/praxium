@@ -149,18 +149,25 @@ type RunPlace struct {
 	Last bool
 }
 
-// RunEnd is how a run ends: the stage it ends in and, for a failure, the class, a code and the words.
+// RunEnd is how a run ends: the stage it ends in and, for a failure, the class, a code and the words. Verdict is the reasons of the
+// safeguards that stopped a run (canceled, JSON, ADR-0130), which its counts keep under "guard". Full marks the source of a run that is
+// discarded after its apply so that its next run receives it whole and the next run of its KG computes everything (ADR-0130).
 type RunEnd struct {
-	Stage  RunStage
-	Class  EndClass
-	Code   string
-	Reason string
+	Stage   RunStage
+	Class   EndClass
+	Code    string
+	Reason  string
+	Verdict string
+	Full    bool
 }
 
 // Validate checks that the end is an end, and that exactly a failure says why it failed by a class.
 func (e RunEnd) Validate() error {
 	if !e.Stage.Over() {
 		return kernel.Errorf(kernel.CodeInvalidValue, "a run ends in succeeded, failed, canceled or discarded, not %q", e.Stage)
+	}
+	if err := e.validateMarks(); err != nil {
+		return err
 	}
 	failed := e.Stage == RunFailed
 	valid := false
@@ -172,6 +179,17 @@ func (e RunEnd) Validate() error {
 		return kernel.Errorf(kernel.CodeInvalidValue, "a run that failed says why by one of the classes config, transient and product, not %q", e.Class)
 	case !failed && e.Class != "":
 		return kernel.Errorf(kernel.CodeInvalidValue, "only a run that failed has a class, and this one is %s", e.Stage)
+	}
+	return nil
+}
+
+// validateMarks checks that only a run the safeguards stopped keeps their reasons and only a discarded run marks its source.
+func (e RunEnd) validateMarks() error {
+	switch {
+	case e.Verdict != "" && e.Stage != RunCanceled:
+		return kernel.Errorf(kernel.CodeInvalidValue, "only a run the safeguards stopped (canceled) keeps their reasons, and this one is %s", e.Stage)
+	case e.Full && e.Stage != RunDiscarded:
+		return kernel.Errorf(kernel.CodeInvalidValue, "only a run that is discarded marks its source to be received and computed whole, and this one is %s", e.Stage)
 	}
 	return nil
 }

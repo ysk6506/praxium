@@ -34,6 +34,7 @@ type runStateCounts struct {
 	Run       struct {
 		At string `json:"at"`
 	} `json:"run"`
+	Marks *runMarks `json:"marks"`
 }
 
 // stlFinished is the mark of a step that says it is finished.
@@ -85,6 +86,9 @@ func (s *Store) RunState(ctx context.Context, no int64) (ingest.RunState, error)
 		}
 	}
 	out.Done = in.done(out.OwnsCalc)
+	if in.Marks != nil {
+		out.Marks = in.Marks.marks()
+	}
 	return out, nil
 }
 

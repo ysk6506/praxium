@@ -32,6 +32,8 @@ type Sink struct {
 	datasets map[string]int64
 	schemes  map[string]int
 	skipped  map[string]map[string]int
+	// decl is the revision of the declaration of every dataset when the source is received whole (ADR-0130), nil otherwise.
+	decl map[int64]int64
 }
 
 var _ ingest.StageSink = (*Sink)(nil)
@@ -122,11 +124,14 @@ func (w *pageWriter) fresh(no int) bool {
 type rawState struct {
 	hash []byte
 	fate int16
+	decl int64
 }
 
 // compare finds what the receiving makes of each record of the page: it is new when the raw records have no record of its key,
 // it changed when the hash of its raw row is another one or when a rule filters it now and did not (or the other way round), and it is
-// the same otherwise. Whether a record that is no longer shown is unseen, and which of two records that have a key is the one
+// the same otherwise. A source that is received whole (ADR-0130) also has a record changed whose cells are kept under another declaration
+// than the dataset has now: what is kept is not read by a declaration it was not made by, so the row goes in whole and the record is kept
+// again under the declaration of now. Whether a record that is no longer shown is unseen, and which of two records that have a key is the one
 // that is used, is not told here: they are for the step that compares the whole source.
 func (w *pageWriter) compare() error {
 	s := w.sink
@@ -134,7 +139,7 @@ func (w *pageWriter) compare() error {
 	for i, r := range w.page.Records {
 		keys[i] = r.Key
 	}
-	rows, err := w.tx.QueryContext(w.ctx, "SELECT "+pgschema.ColKey+", "+pgschema.ColRawHash+", "+pgschema.ColFate+" FROM "+
+	rows, err := w.tx.QueryContext(w.ctx, "SELECT "+pgschema.ColKey+", "+pgschema.ColRawHash+", "+pgschema.ColFate+", "+pgschema.ColDeclRev+" FROM "+
 		pgschema.TableRef(s.kgNo, pgschema.SourcePartition(pgschema.TableRawRecord, s.srcNo))+" WHERE "+pgschema.ColDatasetNo+" = $1 AND "+
 		pgschema.ColKey+" = ANY($2::text[])", w.dataset, textArray(keys))
 	if err != nil {
@@ -145,7 +150,7 @@ func (w *pageWriter) compare() error {
 	for rows.Next() {
 		var key string
 		var st rawState
-		if err := rows.Scan(&key, &st.hash, &st.fate); err != nil {
+		if err := rows.Scan(&key, &st.hash, &st.fate, &st.decl); err != nil {
 			return dbErr(err, "read the raw records of the page")
 		}
 		old[key] = st
@@ -162,9 +167,18 @@ func (w *pageWriter) compare() error {
 		if err != nil {
 			return err
 		}
-		w.change[i] = decide(r, h, old)
+		w.change[i] = w.whole(decide(r, h, old), old[r.Key])
 	}
 	return nil
+}
+
+// whole is the change of a record of a source that is received whole: the same record kept under another declaration than its dataset has
+// now is changed.
+func (w *pageWriter) whole(change int16, kept rawState) int16 {
+	if change == pgschema.ReceiveSame && w.sink.decl != nil && kept.decl != w.sink.decl[w.dataset] {
+		return pgschema.ReceiveChanged
+	}
+	return change
 }
 
 func rawHashBytes(r ingest.StageRecord) ([]byte, error) {

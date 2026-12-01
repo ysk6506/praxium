@@ -10675,12 +10675,74 @@
    "added": "2026-11-14",
    "amended_by": null
   },
-  "go:backend/cmd/praxium::TestKmfBootstrapArgsAreFlagsOfAdminBootstrap": {
+  "go:backend/cmd/praxium::TestIsvAServerStartsARunAndTheNextServerOfItsNameEndsIt": {
    "kind": "test",
-   "hash": "0b70b60b6acfc283",
+   "hash": "1480c93835de05c5",
    "asserts": 9,
    "literals": [
-    "09645b724728f883"
+    "13d1c9b94b835e7b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-712",
+    "REQ-714",
+    "REQ-715"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIsvTheServiceIsNotStartedWhenWhatItNeedsIsMissing": {
+   "kind": "test",
+   "hash": "05b0ea1c20c83acb",
+   "asserts": 6,
+   "literals": [
+    "f31fc08f43a09c9f"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-715"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIsvTheServiceIsOnlyWithTheFlagAndItsNameIsChecked": {
+   "kind": "test",
+   "hash": "4cd80c71b0bc3880",
+   "asserts": 7,
+   "literals": [
+    "2e0f3775e2430c31"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-715"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIsvTheServiceJudgesEachRunByThePolicyOfTheServiceAndWhatItsStartAccepted": {
+   "kind": "test",
+   "hash": "859e123949b30d52",
+   "asserts": 4,
+   "literals": [
+    "46cf9367d6f6aa95"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-714"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfBootstrapArgsAreFlagsOfAdminBootstrap": {
+   "kind": "test",
+   "hash": "9a477c0d6ca6e84b",
+   "asserts": 9,
+   "literals": [
+    "837695d39ba1e022"
    ],
    "precision": [],
    "skips": 0,
@@ -10911,10 +10973,10 @@
   },
   "go:backend/cmd/praxium::TestKmfServerArgsAreFlagsOfApiServe": {
    "kind": "test",
-   "hash": "dbacef4738413404",
-   "asserts": 9,
+   "hash": "07712a261ce6cfc4",
+   "asserts": 11,
    "literals": [
-    "b339401d1134b6e2"
+    "2c6489ab9ef19a36"
    ],
    "precision": [],
    "skips": 0,
@@ -10926,10 +10988,10 @@
   },
   "go:backend/cmd/praxium::TestKmfServerFilesAreMounted": {
    "kind": "test",
-   "hash": "69a30478cd4493db",
+   "hash": "838f68b80572ba1c",
    "asserts": 7,
    "literals": [
-    "35e73708907def30"
+    "d462def59591b5b3"
    ],
    "precision": [],
    "skips": 0,
@@ -24614,6 +24676,81 @@
    "added": "2026-11-24",
    "amended_by": null
   },
+  "go:backend/internal/ingest::TestGrdADiscardEndsTheRunAndMarksItsSourceOnceItsApplyIsCompleteAndTakesBackChunksApplied": {
+   "kind": "test",
+   "hash": "7e8e413003e12fb6",
+   "asserts": 12,
+   "literals": [
+    "cd9aec290d9ef157"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-996"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestGrdAMassLossIsATenthOfTheTypeAndFiveOrFiveHundredAndEachTypeIsCountedUpToTenTimesWhatItCloses": {
+   "kind": "test",
+   "hash": "dd0549c05d5059c8",
+   "asserts": 9,
+   "literals": [
+    "19aa22da17179464"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-993"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestGrdTheCommandLineStopsForAMassLossAndASourceLeftOutWholeTheServiceForEveryReasonAndAnAcceptedReasonDoesNot": {
+   "kind": "test",
+   "hash": "7faaed3046e31019",
+   "asserts": 14,
+   "literals": [
+    "029b046ec2c6f214"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-993"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestGrdTheMarksSayARunComputesEverythingWhenTheKGIsMarkedOrTheDefinitionsChanged": {
+   "kind": "test",
+   "hash": "9a804eeb77a96a85",
+   "asserts": 4,
+   "literals": [
+    "881136b24dd6926c"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-995"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestGrdTheRunnerGivesTheSafeguardsTheDatasetsOfTheSourceAndEndsARunTheyStopWithTheirCodeAndReasons": {
+   "kind": "test",
+   "hash": "54952e2b3c2acd66",
+   "asserts": 10,
+   "literals": [
+    "cc702ff1b5e86f20"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-994"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
   "go:backend/internal/ingest::TestHeaderOfTwoRowsIsJoinedAndMergedGroupsSpanTheirColumns": {
    "kind": "test",
    "hash": "8b967b9679e43d8d",
@@ -27243,6 +27380,21 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/internal/ingest::TestRrdAPageOfRunsHoldsTheLimitAskedOrTheMost": {
+   "kind": "test",
+   "hash": "93da9f92c9feb3c9",
+   "asserts": 1,
+   "literals": [
+    "6c7923952bcb9198"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-713"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
   "go:backend/internal/ingest::TestRunStagesMoveOnlyAlongTheWorkAndAnEndIsOver": {
    "kind": "test",
    "hash": "9ba88b926670f8e6",
@@ -28382,6 +28534,220 @@
     "REQ-286"
    ],
    "added": "2026-11-14",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestSvcACancelAskedOnAnotherServerIsSeenByTheOneThatDrivesTheRun": {
+   "kind": "test",
+   "hash": "586f877bafe54d1c",
+   "asserts": 11,
+   "literals": [
+    "43017a6abcc92a79"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-713"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestSvcARunIsStartedDrivenToItsEndAndRead": {
+   "kind": "test",
+   "hash": "5ef1b6537bfc568d",
+   "asserts": 11,
+   "literals": [
+    "231a523fba925028"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-712",
+    "REQ-713"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestSvcARunLeftInTheMiddleIsTakenOverToTheSameEnd": {
+   "kind": "test",
+   "hash": "655f95e77e483e92",
+   "asserts": 13,
+   "literals": [
+    "64e7a52fa2b59ee7"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-714"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestSvcARunTakenOverThatCannotBeDrivenEndsOrIsLeft": {
+   "kind": "test",
+   "hash": "6300855176ccb938",
+   "asserts": 16,
+   "literals": [
+    "499818ff65a78029"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-714"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestSvcARunThatWaitsAndIsCanceledIsEndedOnlyWhenItsRecordAllows": {
+   "kind": "test",
+   "hash": "9064c2b1fd4a3f99",
+   "asserts": 8,
+   "literals": [
+    "bb7677f68e026d0a"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-713"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestSvcAStartForMainMakesItWhenThereIsNone": {
+   "kind": "test",
+   "hash": "4252ee7bd7aa8fdd",
+   "asserts": 8,
+   "literals": [
+    "2c969c0d33193c9e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-712"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestSvcATakeOverThatTheRecordRefusesSaysWhy": {
+   "kind": "test",
+   "hash": "8c0b49f8f5545e6f",
+   "asserts": 13,
+   "literals": [
+    "c296838b1acb1377"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-713",
+    "REQ-714"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestSvcBeyondFourRunsAStartWaitsForAPlace": {
+   "kind": "test",
+   "hash": "550750992086c49c",
+   "asserts": 15,
+   "literals": [
+    "98c260b27bfb8292"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-713",
+    "REQ-714"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestSvcMainIsMadeOnceAndNotWithoutAnID": {
+   "kind": "test",
+   "hash": "e3d64e2b434cdcba",
+   "asserts": 8,
+   "literals": [
+    "4764776b150a0989"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-712"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestSvcRulesOfARunThatCannotBeDriven": {
+   "kind": "test",
+   "hash": "b0606f4fee7c75f0",
+   "asserts": 6,
+   "literals": [
+    "809454c8b6de2be3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-714"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestSvcTheRunsAreListedAndAClosedServiceStartsNothing": {
+   "kind": "test",
+   "hash": "2547bb1bdcdae7f7",
+   "asserts": 14,
+   "literals": [
+    "75d8d1bdf2f3ed8d"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-713"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestSvcTheSafeguardsAStartAcceptsAreGivenToTheGuardOfItsRun": {
+   "kind": "test",
+   "hash": "b709444e4a8f33a8",
+   "asserts": 6,
+   "literals": [
+    "41fe4d5cf0a442eb"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-712"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestSvcTheSameNameTakesOverAtOnceAndAnotherOnceTheLeaseRanOut": {
+   "kind": "test",
+   "hash": "4573cc2988dfae1b",
+   "asserts": 17,
+   "literals": [
+    "11f30ecc72c93f3b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-714"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestSvcWhatTheRecordRefusesOnTheWayOfAStartIsTheErrorOfTheStart": {
+   "kind": "test",
+   "hash": "42c89fd12eab1d14",
+   "asserts": 6,
+   "literals": [
+    "b599572bd807a5c6"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-712",
+    "REQ-713"
+   ],
+   "added": "2026-12-01",
    "amended_by": null
   },
   "go:backend/internal/kernel::TestCadAddrGroupCountsAnIPv6NetworkAsOne": {
@@ -33555,6 +33921,220 @@
    "added": "2026-12-01",
    "amended_by": null
   },
+  "go:backend/internal/pgingest::TestGrdARestoreMarksTheSourcesAndTheFirstRunAfterItComputesEverythingAndPutsTheMarksOut": {
+   "kind": "test",
+   "hash": "166560f35ab96d4a",
+   "asserts": 33,
+   "literals": [
+    "0e8411bb8f886a21"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-995"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestGrdARunDiscardedBeforeItsApplyLeavesWhatIsKeptAndTheMarksAsTheyWere": {
+   "kind": "test",
+   "hash": "805ec0c796727b18",
+   "asserts": 12,
+   "literals": [
+    "5bd2a94817449b3a"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-996"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestGrdARunDiscardedInItsCleaningKeepsWhatItAppliedAndTheNextRunComputesEverythingWithoutUndoingIt": {
+   "kind": "test",
+   "hash": "bc3489c013483a3f",
+   "asserts": 36,
+   "literals": [
+    "8053cc430da9be3d"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-996"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestGrdARunWithOtherDefinitionsComputesEverythingAndARestoreToTheRunOfTheFormerOnesReceivesTheSourceWhole": {
+   "kind": "test",
+   "hash": "a5bd74498fbc2b9e",
+   "asserts": 25,
+   "literals": [
+    "a82c29ffd9355943"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-993",
+    "REQ-995"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestGrdASourceReceivedWholeTakesAgainTheRecordsKeptUnderAnotherDeclarationAndTheMarkStaysWhileADatasetIsLeftOut": {
+   "kind": "test",
+   "hash": "289c75939f98c222",
+   "asserts": 22,
+   "literals": [
+    "67175fa1f1af8e82"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-995"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestGrdAUnitOfTheSeedOfEverythingReadsItsRangeOfTheRawRecordsSoTheSeedGoesWithTheRecordsAndNotWithTheirSquare": {
+   "kind": "test",
+   "hash": "019eb5ae1b1ea21b",
+   "asserts": 5,
+   "literals": [
+    "ecec3098978b4b55"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-995"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestGrdTheCleaningLeavesTheMarksAloneWhenTheGenerationOfTheKGWentUpAfterTheRunReadThem": {
+   "kind": "test",
+   "hash": "32c2d8dfd792fdff",
+   "asserts": 11,
+   "literals": [
+    "65b9813b6d44cac5"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-995"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestGrdTheCommandLineStopsAMassLossOfATypeWithItsNumbersAndTheSameRunAcceptedRetiresAsARunWithNoGuard": {
+   "kind": "test",
+   "hash": "ec79fdc56215f76b",
+   "asserts": 27,
+   "literals": [
+    "6852f8c8b959de4f"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-993",
+    "REQ-994"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestGrdTheFirstRunOfANewSourceComputesEverythingAndTheCleaningPutsOutTheMarksThatTheNextRunsDoNotSee": {
+   "kind": "test",
+   "hash": "30029663113c3a6d",
+   "asserts": 21,
+   "literals": [
+    "cee850e4ca646ab3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-995"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestGrdTheIdentificationOfEverythingCutOffInItsSeedIsTakenOverToTheRunThatWasNotAndLeavesNothingToAComputationOfEverything": {
+   "kind": "test",
+   "hash": "b135d87a3c5487f6",
+   "asserts": 32,
+   "literals": [
+    "656d2c23fd091760"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-995"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestGrdTheMarksAreKeptOnceForARunAndARunNotHeldOrMarksDamagedAreRefused": {
+   "kind": "test",
+   "hash": "d8f5f7dc5f22ac6d",
+   "asserts": 16,
+   "literals": [
+    "4efa6aa850840513"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-995",
+    "REQ-996"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestGrdTheObjectsAliveAreCountedForTheTypesAskedAndEachReadsNoMoreThanItsBound": {
+   "kind": "test",
+   "hash": "a994225b8c751419",
+   "asserts": 16,
+   "literals": [
+    "9eddc4689860bebb"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-993"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestGrdTheServiceStopsAFirstApplyAndTheRunChangesNothingPermanentAndTheSameInputAcceptedEndsAsARunWithNoGuard": {
+   "kind": "test",
+   "hash": "b522a67cf23a175c",
+   "asserts": 36,
+   "literals": [
+    "1e737a8145b2b723"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-993",
+    "REQ-994"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestGrdTheStoreOfTheKGFindsTheRunOfAnApplyByTheNameTheRunnerGivesIt": {
+   "kind": "test",
+   "hash": "ed6826233f0e7dbc",
+   "asserts": 3,
+   "literals": [
+    "16cdf1e1bc7a837e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-995"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
   "go:backend/internal/pgingest::TestHkaASignalIsMarkedOnceOnEveryRowOfTheSourceAndNeverTwice": {
    "kind": "test",
    "hash": "6d84931a7e046f2e",
@@ -35810,6 +36390,52 @@
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
   },
+  "go:backend/internal/pgingest::TestRrqAListOfRunsIsNewestFirstPickedByKGSourceAndStage": {
+   "kind": "test",
+   "hash": "d5b3629dcff06fab",
+   "asserts": 21,
+   "literals": [
+    "3983038b4217431c"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-713"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestRrqARunKeepsWhatThePersonAskedOfItAndTheCancelOnce": {
+   "kind": "test",
+   "hash": "792e6d7743317aa7",
+   "asserts": 40,
+   "literals": [
+    "dd08881cbc5dfa00"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-713",
+    "REQ-714"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestRrqTheRunsToTakeOverAreTheOwnOnesAndTheOnesWhoseLeaseRanOut": {
+   "kind": "test",
+   "hash": "9b0c79d1735fcc8f",
+   "asserts": 21,
+   "literals": [
+    "4d46e5db6ff28575"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-714"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
   "go:backend/internal/pgingest::TestStlABucketOfTheCleaningReadsTheLinesOfItsRecordsAndNotTheRestOfTheTablesSoWhatItReadsDoesNotGrowWithTheSource": {
    "kind": "test",
    "hash": "0c2fd6469c539910",
@@ -37068,6 +37694,21 @@
    "skips": 0,
    "reqs": [],
    "added": "2026-11-19",
+   "amended_by": null
+  },
+  "go:backend/internal/pgschema::TestSrqTheTableOfWhatWasAskedOfARunIsKeyedByTheRun": {
+   "kind": "test",
+   "hash": "7d2f3efbe6660fec",
+   "asserts": 2,
+   "literals": [
+    "47cf7b60b010e973"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-714"
+   ],
+   "added": "2026-12-01",
    "amended_by": null
   },
   "go:backend/internal/pgschema::TestTheDefaultSearchSetIsTheIdentityKeyProperties": {

@@ -36,7 +36,14 @@ const (
 	ColEndReason  = "end_reason"
 	// ColSignalPending is the time of the first signal of a receiving webhook that has not been taken (migration 0007).
 	ColSignalPending = "signal_pending_at"
+	// ColAccept and ColCancelAsked are the safeguards a run accepted and the time a person asked to cancel it (migration 0011,
+	// TableSyncRunRequest).
+	ColAccept      = "accept"
+	ColCancelAsked = "cancel_requested_at"
 )
+
+// SyncRunRequestColumns lists the columns of sync_run_request in the order the table has them.
+func SyncRunRequestColumns() []string { return []string{ColRunNo, ColAccept, ColCancelAsked} }
 
 // The names of the two partial unique indexes that make the gate of the runs.
 const (
@@ -56,6 +63,23 @@ func SyncRunColumns() []string {
 // SourceStateColumns lists the columns of source_state.
 func SourceStateColumns() []string {
 	return []string{ColSrcNo, ColKGID, ColSourceID, "full_receive", "full_compute", "applied_definition_set", "created_at", ColSignalPending}
+}
+
+// RunOfApplySQL is the expression of the number of the run of the new ingestion flow that an apply id names, or NULL for an apply id that is
+// not a run's: a run applies its difference as the apply "run-<number>" (ingest.ApplyIDOf; a test of adapter.pgingest holds the two to each
+// other). The store of the KG, which does not know the ingestion, finds by it the run whose apply a change number is of (ADR-0130).
+func RunOfApplySQL(applyID string) string {
+	return "(CASE WHEN " + applyID + " ~ '^run-[0-9]{1,18}$' THEN substr(" + applyID + ", 5)::bigint END)"
+}
+
+// MarkRestoredSourcesSQL marks the sources of a KG that is restored to a change number (ADR-0130, decision 8 of I-7): the next run of the KG
+// computes everything (full_compute), and a source whose last applied definition set is not the one the KG had at that change number (the set of
+// the last run applied at or before it; none is known when no run was) is received whole too (full_receive). $1 is the KG and $2 the change
+// number; the change batches are the table of the storage schema of the KG given.
+func MarkRestoredSourcesSQL(changeBatch string) string {
+	return "WITH at AS (SELECT r." + ColDefSetHash + " AS set FROM " + changeBatch + " b JOIN " + TableSyncRun + " r ON r." + ColRunNo + " = " +
+		RunOfApplySQL("b.apply_id") + " WHERE b.change_seq <= $2 AND r." + ColKGID + " = $1 ORDER BY b.change_seq DESC LIMIT 1) UPDATE " + TableSourceState +
+		" s SET full_compute = true, full_receive = s.full_receive OR NOT EXISTS (SELECT 1 FROM at WHERE at.set = s.applied_definition_set) WHERE s." + ColKGID + " = $1"
 }
 
 // SourceDatasetColumns lists the columns of source_dataset.

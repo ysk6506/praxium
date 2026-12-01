@@ -45,6 +45,8 @@ type stlRun struct {
 	cover              []rawDiffDataset
 	st                 *stlState
 	seen               identObserver
+	// marks is what the run read of the marks of its source (ADR-0130), which the cleaning puts out (⑤).
+	marks runMarks
 }
 
 func (r *stlRun) saw(tx *sql.Tx, what, query string, args ...any) {
@@ -95,6 +97,7 @@ type stlCounts struct {
 	RawDiff rawDiffState `json:"raw_diff"`
 	Isolate *isoState    `json:"isolate"`
 	Diff    *stlFinished `json:"diff"`
+	Marks   *runMarks    `json:"marks"`
 }
 
 func stlCountsOf(counts []byte) (stlCounts, error) {
@@ -229,7 +232,11 @@ func (s *Store) loadSettle(ctx context.Context, tx *sql.Tx, lease ingest.RunLeas
 			return nil, err
 		}
 	}
-	return &stlRun{kgNo: kgNo, srcNo: run.srcNo, runNo: lease.No, defSet: run.defSet, at: in.RawDiff.At, cover: in.RawDiff.Datasets, st: in.Settle, seen: s.stlSeen}, nil
+	r := &stlRun{kgNo: kgNo, srcNo: run.srcNo, runNo: lease.No, defSet: run.defSet, at: in.RawDiff.At, cover: in.RawDiff.Datasets, st: in.Settle, seen: s.stlSeen}
+	if in.Marks != nil {
+		r.marks = *in.Marks
+	}
+	return r, nil
 }
 
 // bucket does a bucket of a job and says whether the job is done.

@@ -267,5 +267,9 @@ func beginRestore(ctx context.Context, tx *sql.Tx, a *kgAccess, toSeq int64, hea
 		gen, toSeq, pgTime(now)); err != nil {
 		return dbErr(err, "keep the restore")
 	}
+	// the ingestion state is not restored with the KG: its sources are marked so that the next run computes everything (ADR-0130)
+	if _, err := tx.ExecContext(ctx, pgschema.MarkRestoredSourcesSQL(a.t(pgschema.TableChangeBatch)), a.id.String(), toSeq); err != nil {
+		return dbErr(err, "mark the sources of the KG")
+	}
 	return startWork(ctx, tx, a, kgWorkStart{workRestoring, cur.head.AppliedSeq, toSeq, head})
 }

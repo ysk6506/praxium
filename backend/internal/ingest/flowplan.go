@@ -122,14 +122,25 @@ func (b *PlanBundle) rawDiffStart(src int64, at time.Time, z FlowSizes) RawDiffS
 	return st
 }
 
-// identifyStart is the start of the identification: the feeds of every source and the numbers of the schemes.
-func (b *PlanBundle) identifyStart(z FlowSizes) IdentifyStart {
-	return IdentifyStart{Feeds: IdentifyFeedsOf(b.plans), Schemes: b.first().SchemeNumbers(), BucketRows: z.IdentifyRows}
+// identifyStart is the start of the identification: the feeds of every source and the numbers of the schemes, of everything when full.
+func (b *PlanBundle) identifyStart(z FlowSizes, full bool) IdentifyStart {
+	return IdentifyStart{Full: full, Feeds: IdentifyFeedsOf(b.plans), Schemes: b.first().SchemeNumbers(), BucketRows: z.IdentifyRows}
 }
 
-// expandStart is the start of the expansion.
-func (b *PlanBundle) expandStart(z FlowSizes) ExpandStart {
-	return ExpandStart{Rows: z.ExpandRows, Cards: b.first().ExpandCards(), Feeds: ExpandFeedsOf(b.plans)}
+// expandStart is the start of the expansion, of everything when full.
+func (b *PlanBundle) expandStart(z FlowSizes, full bool) ExpandStart {
+	return ExpandStart{Full: full, Rows: z.ExpandRows, Cards: b.first().ExpandCards(), Feeds: ExpandFeedsOf(b.plans)}
+}
+
+// closedOf is the objects the difference of a run closes, by type, the types named by the model of the bundle.
+func (b *PlanBundle) closedOf(d DiffCounts) []GuardClosed {
+	var out []GuardClosed
+	for _, x := range d.Tally {
+		if x.Kind == DiffObject && x.Change == DiffRetired && x.Rows > 0 {
+			out = append(out, GuardClosed{TypeNo: x.TypeNo, Type: reportTypeName(b.first().reg, x.Kind, x.TypeNo), Rows: x.Rows})
+		}
+	}
+	return out
 }
 
 // recomputeStart is the start of the computation of the objects, with the time of the run as the time the values were seen.
