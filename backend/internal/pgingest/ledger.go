@@ -39,34 +39,37 @@ func (s *Store) OpenRun(ctx context.Context, open ingest.RunOpen) (ingest.RunLea
 		return ingest.RunLease{}, err
 	}
 	out := ingest.RunLease{Attempt: 1, Owner: open.Owner, Term: open.Term}
-	err := s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
-		// a KG that is being deleted (ADR-0125) or made (ADR-0126) starts no run; one that is marked after this run is opened takes it
-		// off with its source.
-		if err := refuseClosed(ctx, tx, open.KG.String()); err != nil {
-			return err
-		}
-		var src int64
-		err := tx.QueryRowContext(ctx, "SELECT "+pgschema.ColSrcNo+" FROM "+pgschema.TableSourceState+
-			" WHERE "+pgschema.ColKGID+" = $1 AND "+pgschema.ColSourceID+" = $2", open.KG.String(), open.Source).Scan(&src)
-		if isNoRows(err) {
-			return kernel.Errorf(kernel.CodeNotFound, "the source %q is not put to the KG %q: put it first", open.Source, open.KG)
-		}
-		if err != nil {
-			return dbErr(err, "find the source")
-		}
-		err = tx.QueryRowContext(ctx, "INSERT INTO "+pgschema.TableSyncRun+" ("+strings.Join([]string{
-			pgschema.ColKGID, pgschema.ColSrcNo, pgschema.ColKind, pgschema.ColTrigger, pgschema.ColApplyMode, pgschema.ColStage,
-			pgschema.ColDefSetHash, pgschema.ColOwner, pgschema.ColAttempt, pgschema.ColLeaseUntil}, ", ")+
-			") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, "+lease("$9")+") RETURNING "+pgschema.ColRunNo,
-			open.KG.String(), src, orDefault(open.Kind, ingest.RunKindFull), orDefault(open.Trigger, ingest.TriggerManual),
-			orDefault(open.ApplyMode, ingest.ApplyAutomatic), string(ingest.RunReceiving), open.DefinitionSet[:], open.Owner,
-			open.Term.Seconds()).Scan(&out.No)
-		if pgconn.IsUniqueViolation(err) {
-			return kernel.Errorf(ingest.CodeRunOpen, "the source %q has a run that is not over", open.Source)
-		}
-		return dbErr(err, "open the run")
-	})
+	err := s.tx(ctx, roleApplier, func(tx *sql.Tx) error { return openIn(ctx, tx, open, &out) })
 	return out, err
+}
+
+// openIn is the work of OpenRun in a transaction of the caller: it gives the lease the number of the run.
+func openIn(ctx context.Context, tx *sql.Tx, open ingest.RunOpen, out *ingest.RunLease) error {
+	// a KG that is being deleted (ADR-0125) or made (ADR-0126) starts no run; one that is marked after this run is opened takes it
+	// off with its source.
+	if err := refuseClosed(ctx, tx, open.KG.String()); err != nil {
+		return err
+	}
+	var src int64
+	err := tx.QueryRowContext(ctx, "SELECT "+pgschema.ColSrcNo+" FROM "+pgschema.TableSourceState+
+		" WHERE "+pgschema.ColKGID+" = $1 AND "+pgschema.ColSourceID+" = $2", open.KG.String(), open.Source).Scan(&src)
+	if isNoRows(err) {
+		return kernel.Errorf(kernel.CodeNotFound, "the source %q is not put to the KG %q: put it first", open.Source, open.KG)
+	}
+	if err != nil {
+		return dbErr(err, "find the source")
+	}
+	err = tx.QueryRowContext(ctx, "INSERT INTO "+pgschema.TableSyncRun+" ("+strings.Join([]string{
+		pgschema.ColKGID, pgschema.ColSrcNo, pgschema.ColKind, pgschema.ColTrigger, pgschema.ColApplyMode, pgschema.ColStage,
+		pgschema.ColDefSetHash, pgschema.ColOwner, pgschema.ColAttempt, pgschema.ColLeaseUntil}, ", ")+
+		") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, "+lease("$9")+") RETURNING "+pgschema.ColRunNo,
+		open.KG.String(), src, orDefault(open.Kind, ingest.RunKindFull), orDefault(open.Trigger, ingest.TriggerManual),
+		orDefault(open.ApplyMode, ingest.ApplyAutomatic), string(ingest.RunReceiving), open.DefinitionSet[:], open.Owner,
+		open.Term.Seconds()).Scan(&out.No)
+	if pgconn.IsUniqueViolation(err) {
+		return kernel.Errorf(ingest.CodeRunOpen, "the source %q has a run that is not over", open.Source)
+	}
+	return dbErr(err, "open the run")
 }
 
 func orDefault(v, def string) string {

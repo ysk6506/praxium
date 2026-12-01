@@ -1,7 +1,7 @@
 doc: "AGENTS.md"
 target: "harness/config/architecture.yaml"
-hash: "6f54c4844a801678"
-date: "2026-11-25"
-note: "origin/main 병합 뒤 architecture.yaml과 내용을 다시 대조함"
+hash: "fbad07dc79bfb3bf"
+date: "2026-12-01"
+note: "새 코어 유닛 core.ingestsvc 등록(ADR-0134)을 대조: 안내서의 지도·규칙은 그대로 맞음, 고칠 곳 없음"
 text_changed: false
 doc_hash: "9b6002b7868d9dd0"
