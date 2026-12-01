@@ -35,11 +35,7 @@ func (k *sourceKit) beginRun(ctx context.Context, obs ingest.Observer) (*sourceR
 	if err != nil {
 		return nil, err
 	}
-	pol, err := k.policy(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if r.dialer, err = egress.New(egress.Config{Policy: pol}); err != nil {
+	if r.dialer, err = k.dialer(ctx); err != nil {
 		return nil, err
 	}
 	if r.secrets, err = openSecretStore(k.w, k.loc, secretServe); err != nil {
@@ -75,11 +71,10 @@ func (k *sourceKit) readDefinitions(ctx context.Context) (*sourceRun, error) {
 	if err != nil {
 		return nil, configFailure(err)
 	}
-	hash, err := kernel.ParseHash(st.head.Hash)
-	if err != nil {
-		return nil, err
-	}
-	return &sourceRun{plans: plans, sources: stored.sources, registry: reg, setNo: st.head.No, setHash: hash}, nil
+	run := &sourceRun{plans: plans, sources: stored.sources, registry: reg, setNo: st.head.No}
+	// the hash of a set that holds items is always one the store made (definitions.SetHash)
+	run.setHash, err = kernel.ParseHash(st.head.Hash)
+	return run, err
 }
 
 func noSources(dir string) error {
@@ -122,12 +117,9 @@ func (r *sourceRun) reader(sourceID string) (ingest.PageReader, error) {
 // newReader makes the reader of the source's adapter. A source that signs in with a secret has the master key checked
 // first, so that a key that is not there, or is not the one the secrets were sealed by, is told before anything is read.
 func (r *sourceRun) newReader(src ingest.Source) (ingest.PageReader, error) {
-	switch src.Adapter {
-	case ingest.AdapterFile:
+	// a stored source is of one of the three adapters (ingest.ParseAdapterSource), and the HTTP reader refuses any other
+	if src.Adapter == ingest.AdapterFile {
 		return nil, kernel.Errorf(codeSourceNotOnServer, "source %s reads files (adapter file), which a server does not read yet; read it with praxium ingest run", src.ID)
-	case ingest.AdapterHTTP, ingest.AdapterPostgres:
-	default:
-		return nil, kernel.Errorf(kernel.CodeUnsupported, "source %s has the adapter %q, which this server does not read", src.ID, src.Adapter)
 	}
 	if usesSecret(src) {
 		if _, err := r.secrets.keys.MasterKey(); err != nil {

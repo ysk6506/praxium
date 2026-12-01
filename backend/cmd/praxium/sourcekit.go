@@ -100,23 +100,24 @@ func setupClass(err error) ingest.EndClass {
 	return ingest.EndProduct
 }
 
-// policy is the egress policy of one run: the address the server listens on and every address of its own database are
-// this server's own (Self, which holds against every other list, port by port), the operator's ranges are added, and a
-// connection without TLS may go to the loopback and the operator's plaintext ranges only. A name of the database is
-// looked up for each run; when it cannot be, the run does not start, so that the database is never left open to a source.
-func (k *sourceKit) policy(ctx context.Context) (egress.Policy, error) {
+// dialer is the dialer of one run, on its egress policy: the address the server listens on and every address of its own
+// database are this server's own (Self, which holds against every other list, port by port), the operator's ranges are
+// added, and a connection without TLS may go to the loopback and the operator's plaintext ranges only. A name of the
+// database is looked up for each run; when it cannot be, the run does not start, so that the database is never left open
+// to a source.
+func (k *sourceKit) dialer(ctx context.Context) (*egress.Dialer, error) {
 	self := []netip.AddrPort{k.self}
 	for _, e := range k.ownDB {
 		addrs, err := k.endpointAddrs(ctx, e)
 		if err != nil {
-			return egress.Policy{}, &runSetupError{class: ingest.EndTransient,
+			return nil, &runSetupError{class: ingest.EndTransient,
 				err: kernel.Errorf(codeOwnDatabaseUnresolved, "cannot look up %s, the host of the server's own PostgreSQL, which no source may reach; the run is not started", e.Host)}
 		}
 		for _, a := range addrs {
 			self = append(self, netip.AddrPortFrom(a, e.Port))
 		}
 	}
-	return egress.Policy{Self: self, Deny: k.deny, PlaintextRanges: k.plain}, nil
+	return egress.New(egress.Config{Policy: egress.Policy{Self: self, Deny: k.deny, PlaintextRanges: k.plain}})
 }
 
 // endpointAddrs are the addresses a server of the product's database is reached at. One on this machine (a socket,

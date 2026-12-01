@@ -124,7 +124,7 @@ func TestTheFileStoreFlagsAreChecked(t *testing.T) {
 	}{
 		{"a file store without a folder", []string{"-store", "file"}, "-store-data-dir"},
 		{"a folder without the file store", []string{"-store-data-dir", dir}, "-store file"},
-		{"a folder with postgres", []string{"-store", "postgres", "-store-data-dir", dir}, "-store file"},
+		{"a folder with postgres", []string{"-store", "postgres", "-store-data-dir", dir}, "-store postgres needs -store-dsn-file"},
 		{"a DSN file with the file store", []string{"-store", "file", "-store-data-dir", dir, "-store-dsn-file", "/x"}, "-store postgres"},
 		{"an unknown store", []string{"-store", "sqlite"}, "memory, postgres or file"},
 	}
