@@ -10677,7 +10677,7 @@
   },
   "go:backend/cmd/praxium::TestIsvAServerStartsARunAndTheNextServerOfItsNameEndsIt": {
    "kind": "test",
-   "hash": "c0fb61c1f650987f",
+   "hash": "1480c93835de05c5",
    "asserts": 9,
    "literals": [
     "13d1c9b94b835e7b"
@@ -10718,6 +10718,21 @@
    "skips": 0,
    "reqs": [
     "REQ-715"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIsvTheServiceJudgesEachRunByThePolicyOfTheServiceAndWhatItsStartAccepted": {
+   "kind": "test",
+   "hash": "859e123949b30d52",
+   "asserts": 4,
+   "literals": [
+    "46cf9367d6f6aa95"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-714"
    ],
    "added": "2026-12-01",
    "amended_by": null
@@ -28274,10 +28289,10 @@
   },
   "go:backend/internal/ingestsvc::TestSvcARunIsStartedDrivenToItsEndAndRead": {
    "kind": "test",
-   "hash": "85dd678f0213c9f0",
+   "hash": "5ef1b6537bfc568d",
    "asserts": 11,
    "literals": [
-    "b349621a78c7199f"
+    "231a523fba925028"
    ],
    "precision": [],
    "skips": 0,
@@ -28397,10 +28412,10 @@
   },
   "go:backend/internal/ingestsvc::TestSvcRulesOfARunThatCannotBeDriven": {
    "kind": "test",
-   "hash": "eefe81edf7c7260a",
-   "asserts": 5,
+   "hash": "b0606f4fee7c75f0",
+   "asserts": 6,
    "literals": [
-    "0995cd6bbb4e04ec"
+    "809454c8b6de2be3"
    ],
    "precision": [],
    "skips": 0,
