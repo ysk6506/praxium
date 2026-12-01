@@ -96,6 +96,12 @@ func (s *Store) EndRunEmptied(ctx context.Context, l ingest.RunLease, end ingest
 		if err := emptyStaged(ctx, tx, kgID, srcNo, l.No); err != nil {
 			return err
 		}
+		if end.Full {
+			// a run discarded after its apply (ADR-0130): its source is received whole, and its KG computed whole, by the next run
+			if _, err := tx.ExecContext(ctx, "UPDATE "+pgschema.TableSourceState+" SET full_receive = true, full_compute = true WHERE "+pgschema.ColSrcNo+" = $1", srcNo); err != nil {
+				return dbErr(err, "mark the source of the run that is discarded")
+			}
+		}
 		return endIn(ctx, tx, l, end)
 	})
 }

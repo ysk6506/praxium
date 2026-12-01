@@ -25,6 +25,7 @@ var _ ingest.Identifier = (*Store)(nil)
 // The phases of the identification, in the order they are done.
 const (
 	phaseSeed    = "seed"    // the records whose references are not solved join the records of the run
+	phaseSeedAll = "seed_all" // the identification of everything: every open record joins them (ADR-0130)
 	phaseKeys    = "keys"    // the keys, ends and claims of the rows received go to the computation
 	phaseRebuild = "rebuild" // Go makes the keys of the records that have none from their cells
 	phaseSlot    = "slot"    // a round: the keys whose parents are found
@@ -42,6 +43,8 @@ const (
 
 // identState is the place of the identification and what it counts, kept under "identify" in the counts of the run.
 type identState struct {
+	// Full is the identification of everything (ingest.IdentifyStart.Full).
+	Full     bool                  `json:"full,omitempty"`
 	Feeds    []ingest.IdentifyFeed `json:"feeds"`
 	Schemes  map[string]int        `json:"schemes"`
 	Size     int                   `json:"size"`
@@ -181,7 +184,7 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		if run.job != pgschema.CalcJobRawDiff || !rd.RawDiff.Done {
 			return kernel.Errorf(ingest.CodeRunStage, "the comparison of the run %d is not done, so its records cannot be identified", lease.No)
 		}
-		st := identState{Feeds: start.Feeds, Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
+		st := identState{Full: start.Full, Feeds: start.Feeds, Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
 			Pages: orInt(start.Pages, ingest.DefaultIdentifyPages), Rounds: orInt(start.Rounds, ingest.DefaultIdentifyRounds),
 			Turns: orInt(start.Turns, ingest.DefaultIdentifyTurns), Phase: phaseSeed, Round: 1}
 		sort.Slice(rd.Receive.Datasets, func(i, j int) bool { return rd.Receive.Datasets[i].DatasetNo < rd.Receive.Datasets[j].DatasetNo })
@@ -338,6 +341,8 @@ func (r *identRun) unit(ctx context.Context, tx *sql.Tx) error {
 	switch r.st.Phase {
 	case phaseSeed:
 		return r.seed(ctx, tx)
+	case phaseSeedAll:
+		return r.seedAll(ctx, tx)
 	case phaseKeys:
 		return r.copyKeys(ctx, tx)
 	case phaseSlot:

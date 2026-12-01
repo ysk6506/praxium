@@ -70,14 +70,16 @@ type KGApplier interface {
 	Sealer
 }
 
-// GuardVerdict is what the guard says of a run whose difference is done, before its apply: go on, or stop with a reason code.
+// GuardVerdict is what the guard says of a run whose difference is done, before its apply: go on, or stop with a reason code. Reasons are
+// the reasons the safeguards found (ADR-0130), which the record of a run they stop keeps.
 type GuardVerdict struct {
-	Stop bool
-	Code string
+	Stop    bool
+	Code    string
+	Reasons []GuardReason
 }
 
-// Guard is the place before the apply where the safeguards judge a run (ADR-0129 leaves the place, I-7c fills it). It is given the report
-// of the run as its difference left it. A run it stops ends as canceled with its code.
+// Guard is the place before the apply where the safeguards judge a run (ADR-0129 leaves the place, ADR-0130 fills it: Safeguard, which
+// is a RunGuard). It is given the report of the run as its difference left it. A run it stops ends as canceled with its code.
 type Guard interface {
 	Judge(ctx context.Context, report RunReport) (GuardVerdict, error)
 }
@@ -147,6 +149,8 @@ const (
 	CodeDefinitionsChanged kernel.Code = "ingest_definitions_changed"
 	// CodeRunCanceled: the person canceled the run.
 	CodeRunCanceled kernel.Code = "ingest_run_canceled"
+	// CodeRunDiscarded: the person discarded the run (ADR-0130).
+	CodeRunDiscarded kernel.Code = "ingest_run_discarded"
 )
 
 // errCanceledByRequest is the cause of the context of the work when the person cancels.

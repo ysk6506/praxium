@@ -63,14 +63,62 @@ func (r *identRun) seed(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	st.Counts.Left += int(left)
+	if last && st.Full {
+		st.Phase, st.Cur, st.Cur2, st.CurKey = phaseSeedAll, -1, -1, ""
+		return nil
+	}
 	if last {
-		st.Phase, st.Cur, st.Cur2, st.CurKey = phaseKeys, 0, 0, ""
-		// the receiving wrote the rows of the run a moment ago and the server has not measured them: a plan made without it joins the
-		// whole of one side with the whole of the other for each unit
-		if err := r.analyze(ctx, tx, pgschema.TableCalcRecord); err != nil {
-			return err
-		}
-		return r.analyzeStage(ctx, tx)
+		return r.endSeed(ctx, tx)
+	}
+	st.Cur, st.Cur2, st.CurKey = end.src.Int64, end.ds.Int64, end.key.String
+	return nil
+}
+
+// endSeed moves on to the keys once the records of the run are all in.
+func (r *identRun) endSeed(ctx context.Context, tx *sql.Tx) error {
+	r.st.Phase, r.st.Cur, r.st.Cur2, r.st.CurKey = phaseKeys, 0, 0, ""
+	// the receiving wrote the rows of the run a moment ago and the server has not measured them: a plan made without it joins the
+	// whole of one side with the whole of the other for each unit
+	if err := r.analyze(ctx, tx, pgschema.TableCalcRecord); err != nil {
+		return err
+	}
+	return r.analyzeStage(ctx, tx)
+}
+
+// seedAll adds every open record of the sources whose plan was given, kept under the declaration its dataset has now, to the records of the
+// run, a range of the raw records at a time (the identification of everything, ADR-0130): they are identified again from their cells as the
+// records whose references are not solved are, and a record that is in the run already stays as the comparison made it. The end of a unit is
+// found by the key of the raw records (Size of them on from the place), so a unit reads its range and the whole step reads the raw records
+// once: what it reads goes with the records and not with their square.
+func (r *identRun) seedAll(ctx context.Context, tx *sql.Tx) error {
+	st := r.st
+	raw := r.t(pgschema.TableRawRecord)
+	var end struct {
+		src, ds sql.NullInt64
+		key     sql.NullString
+	}
+	endQuery := "SELECT src_no, dataset_no, key FROM " + raw + " WHERE (src_no, dataset_no, key) > ($1, $2, $3) ORDER BY src_no, dataset_no, key OFFSET $4 LIMIT 1"
+	r.saw(tx, "seed all end", endQuery, st.Cur, st.Cur2, st.CurKey, st.Size)
+	err := tx.QueryRowContext(ctx, endQuery, st.Cur, st.Cur2, st.CurKey, st.Size).Scan(&end.src, &end.ds, &end.key)
+	last := isNoRows(err)
+	if err != nil && !last {
+		return dbErr(err, "find the end of the unit")
+	}
+	cond, args := "(w.src_no, w.dataset_no, w.key) > ($1, $2, $3)", []any{st.Cur, st.Cur2, st.CurKey}
+	if !last {
+		cond += " AND (w.src_no, w.dataset_no, w.key) <= ($4, $5, $6)"
+		args = append(args, end.src.Int64, end.ds.Int64, end.key.String)
+	}
+	n, err := r.exec(ctx, tx, "add every open record", "INSERT INTO "+r.t(pgschema.TableCalcRecord)+" (src_no, dataset_no, key, fields, raw_hash, decl_rev, opened_seq, fate, why) "+
+		"SELECT w.src_no, w.dataset_no, w.key, w.fields, w.raw_hash, w.decl_rev, w.opened_seq, w.fate, "+strconv.Itoa(int(whyUnresolved))+" FROM "+raw+" w JOIN "+
+		pgschema.TableSourceDataset+" d ON d.dataset_no = w.dataset_no AND d.decl_rev = w.decl_rev WHERE w.src_no = ANY("+r.planSources()+") AND "+cond+
+		" ON CONFLICT (src_no, dataset_no, key) DO NOTHING", args...)
+	if err != nil {
+		return err
+	}
+	st.Counts.Everything += n
+	if last {
+		return r.endSeed(ctx, tx)
 	}
 	st.Cur, st.Cur2, st.CurKey = end.src.Int64, end.ds.Int64, end.key.String
 	return nil
