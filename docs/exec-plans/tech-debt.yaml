@@ -141,3 +141,27 @@ items:
     due: "2027-02-01"
     status: open
     units: [harness]
+  - id: TD-0019
+    title: "수집이 KG의 내용 해시에 쓰는 키가 공개된 고정값(`praxium-ingest`)이다. 명령줄의 수집과 서버의 실행 서비스가 같은 키를 쓴다. 키를 아는 사람은 해시만 보고 제한 등급 값을 추측해 맞춰 볼 수 있다"
+    severity: medium
+    cost: "KG마다 다른 키를 키 제공자에게서 받는다. 키가 바뀐 KG는 해시를 다시 계산해야 하므로 오픈 베타 전에, KG가 적을 때 한다"
+    created: "2026-12-02"
+    due: "2027-02-01"
+    status: open
+    units: [go:core.ingest, go:cmd.praxium]
+  - id: TD-0020
+    title: "복원 뒤의 전체 다시 계산이 참조가 없어진 KG 링크(와 레코드가 없는 객체)를 닫지 못한다. 차이와 격리 단계가 해결된 From 참조가 하나도 없는 링크를 남는 링크로 본다"
+    severity: medium
+    cost: "전체 모드에서 차이와 격리가 그 링크를 닫힐 링크로 보게 한다. 소스가 여럿인 KG에서 다른 소스의 링크는 닫지 않게 소스로 가른다. 단계의 잠긴 시험을 바꾸므로 `amends_tests`가 든다"
+    created: "2026-12-02"
+    due: "2027-02-01"
+    status: open
+    units: [go:adapter.pgingest]
+  - id: TD-0021
+    title: "실행기가 끝내지 못하고 남긴 실행(관문 대기 초과, 정리 중 실패)이 그 소스의 다음 시작을 막는다. 서버가 다시 뜰 때 이어받기 전까지 같은 소스의 시작은 `ingest_run_open`으로 거절된다"
+    severity: low
+    cost: "남은 실행을 사람이 끝내는 길(취소를 남은 실행에도 받기)이나, 실행 서비스가 남은 실행을 주기적으로 다시 이어받는 길을 더한다"
+    created: "2026-12-02"
+    due: "2027-02-01"
+    status: open
+    units: [go:core.ingestsvc]

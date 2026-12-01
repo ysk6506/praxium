@@ -1,7 +1,7 @@
 doc: "docs/exec-plans/active/plan.md"
 target: "docs/design-docs/product-design.md"
 hash: "6b7072fb07140e7c"
-date: "2026-11-19"
-note: "product-design.md에 새 문서 링크만 더해졌다. 계획은 바뀔 곳이 없다"
+date: "2026-12-01"
+note: "클로즈드 베타 범위(수집→KG 확인, 서버 한 대, 실행 화면 하나)와 남은 순서 8단계, 베타 뒤로 미룬 것으로 다시 씀. product-design.md와 어긋나는 결정은 없음"
 text_changed: true
-doc_hash: "f1604d4c2a08c342"
+doc_hash: "fb82f7c892bd9371"
