@@ -1,0 +1,7 @@
+doc: "docs/guides/install-on-kubernetes.md"
+target: "docs/design-docs/adr/0137-release-files-with-the-container-images-of-the-linux-archives.md"
+hash: "40f6344e9d1b665c"
+date: "2026-12-01"
+note: "ADR-0137과 대조해 준비물 표와 1절을 릴리스에서 이미지 파일을 받아 SHA256SUMS로 확인하는 길 먼저, build-image.sh로 직접 만드는 길 그다음으로 고쳤다. 나머지 절은 바뀌지 않았다"
+text_changed: true
+doc_hash: "0a7e9d735fe8a933"

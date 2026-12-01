@@ -16,6 +16,9 @@ updates_docs:
   - docs/guides/release.md
   - docs/product-specs/requirements-operations.md
 decision_hash: ea85dc76a5ed8239
+amended_by:
+  - adr: "0137"
+    what: 하지 않은 일 첫 항목인 릴리스의 이미지 단계
 ---
 # ADR-0136 인터넷이 없는 Kubernetes 설치
 

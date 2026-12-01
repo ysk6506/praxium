@@ -4,6 +4,7 @@ kind: guide
 status: active
 follows:
   - docs/design-docs/adr/0136-kubernetes-install-image-manifests-and-the-key-copy.md
+  - docs/design-docs/adr/0137-release-files-with-the-container-images-of-the-linux-archives.md
 covers:
   - Containerfile
   - scripts/build-image.sh
@@ -33,15 +34,26 @@ covers:
 
 | 준비물 | 어디서 |
 |---|---|
-| 릴리스 파일 `praxium_<버전>_linux_<arch>.tar.gz`와 `SHA256SUMS` | GitHub 릴리스, 또는 `scripts/release-build.sh`(릴리스 안내서) |
-| podman이나 docker, `skopeo`(권해요) | 인터넷이 되는 기계와 레지스트리가 있는 망에 각각 |
+| 릴리스 파일: 이미지 파일 `praxium-image_<버전>_linux_<arch>.tar`, 압축 파일 `praxium_<버전>_linux_<arch>.tar.gz`(마스터 키를 만들 때 프로그램을 써요), `SHA256SUMS` | GitHub 릴리스, 또는 `scripts/release-build.sh`와 `scripts/release-images.sh`(릴리스 안내서) |
+| `skopeo`(권해요)나 podman | 레지스트리가 있는 망에 |
+| podman이나 docker | 이미지를 직접 지을 때만. 인터넷이 되는 쪽에 |
 | 도구 이미지 | `sh`, `cp`, `chmod`가 있는 작은 이미지(BusyBox 같은 것). 마스터 키를 옮기는 init 컨테이너가 써요 |
 | PostgreSQL 18 이미지 | `with-postgres`만. 공식 이미지를 받아 옮겨 둬요 |
 | `kubectl`(`-k`를 하는 판), `openssl`, 클러스터의 레지스트리 | |
 
-## 1. 이미지 만들고 옮기기
+## 1. 이미지 받고 옮기기
 
 이미지는 `scratch` 위에 프로그램과 라이선스 파일만 담아요. 셸과 CA 인증서와 시간대 파일이 없어서, 비공개 CA는 파일로 마운트하고 `SSL_CERT_FILE`로 알려요(3절).
+
+**릴리스에서 받아요(먼저 권해요).** GitHub 릴리스에 이미지 파일 `praxium-image_<버전>_linux_amd64.tar`과 `praxium-image_<버전>_linux_arm64.tar`이 있어요(OCI 아카이브, ADR-0137). 클러스터 노드의 CPU에 맞는 것을 `SHA256SUMS`와 같은 폴더에 받아 확인해요.
+
+```
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+릴리스 작업은 amd64 이미지를 한 번 돌려 `praxium version`이 아카이브와 같은 버전을 내는지 보고 올려요. arm64 이미지는 러너에서 돌릴 수 없어서 만들기만 하고 돌려 보지 않아요. 이미지 파일이 없는 옛 릴리스는 아래 "직접 만들어요"로 해요.
+
+**직접 만들어요.** 같은 릴리스의 리눅스 압축 파일로 podman이나 docker가 있는 기계에서 이미지 파일을 만들어요.
 
 ```
 scripts/build-image.sh --archive praxium_0.1.0_linux_amd64.tar.gz
@@ -49,7 +61,7 @@ scripts/build-image.sh --archive praxium_0.1.0_linux_amd64.tar.gz
 
 `SHA256SUMS`가 같은 폴더에 있으면 맞는지 확인하고, 아카이브에 프로그램과 라이선스 파일 셋 말고 다른 것이 있으면 거절해요. 빌드는 네트워크 없이(`--network none`) 해요. 결과는 `praxium-image_0.1.0_linux_amd64.tar` 한 파일이에요(podman이면 OCI 아카이브). podman도 docker도 쓸 수 없는 기계에서는 그렇게 말하고 끝나요. 도구가 있는 기계에서 하세요.
 
-그 파일과 도구 이미지, PostgreSQL 이미지를 인터넷이 없는 망으로 옮기고 레지스트리에 올려요(`registry.example.test`는 지어낸 이름이에요).
+**옮겨요.** 그 파일과 도구 이미지, PostgreSQL 이미지를 인터넷이 없는 망으로 옮기고 레지스트리에 올려요(`registry.example.test`는 지어낸 이름이에요).
 
 ```
 skopeo copy oci-archive:praxium-image_0.1.0_linux_amd64.tar docker://registry.example.test/praxium:0.1.0

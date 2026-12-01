@@ -2,8 +2,8 @@
 # web UI inside, packs one archive per target with SHA256SUMS, and makes the GitHub release. A manual run
 # (workflow_dispatch) with a `version` does the same and makes the tag too, at the `commit` (a commit of main); with no
 # version it builds a snapshot and makes no release: the files stay a workflow artifact, so the whole path can be
-# tried first. The work is in scripts/release-plan.sh, scripts/release-build.sh, scripts/release-smoke.sh and
-# scripts/release-publish.sh; this file only calls them. A tag with a `-` in it is marked as a pre-release. Only the
+# tried first. The work is in scripts/release-plan.sh, scripts/release-build.sh, scripts/release-smoke.sh,
+# scripts/release-images.sh and scripts/release-publish.sh; this file only calls them. A tag with a `-` in it is marked as a pre-release. Only the
 # GITHUB_TOKEN is used, and it may write only in the `release` job. Inputs and github.* values go in through `env:`,
 # never into a script body.
 name: release
@@ -83,6 +83,10 @@ jobs:
         run: scripts/release-build.sh --version "$TAG" --out "$RUNNER_TEMP/release"
       - name: Try the Linux amd64 archive as a person who downloaded it would
         run: scripts/release-smoke.sh "$RUNNER_TEMP"/release/praxium_*_linux_amd64.tar.gz
+      # The container images of the two Linux archives (ADR-0137): saved as files, with their lines added to SHA256SUMS.
+      # The amd64 image is run once to ask its version; the arm64 image is only built. Without podman this step fails.
+      - name: Build the container images of the Linux archives
+        run: scripts/release-images.sh "$RUNNER_TEMP/release"
       - name: List the files
         run: |
           {
