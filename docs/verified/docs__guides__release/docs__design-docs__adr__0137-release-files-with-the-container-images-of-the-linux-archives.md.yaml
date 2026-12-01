@@ -1,7 +1,7 @@
 doc: "docs/guides/release.md"
 target: "docs/design-docs/adr/0137-release-files-with-the-container-images-of-the-linux-archives.md"
-hash: "40f6344e9d1b665c"
+hash: "9122bceaf4307e85"
 date: "2026-12-01"
-note: "release.yml의 새 이미지 단계(이름, 위치, 인자), scripts/release-images.sh의 머리 주석과 동작(amd64만 실행, 실패 시 파일 삭제와 SHA256SUMS 유지, podman 필수), ADR-0137과 대조해 1절 표와 설명, 3절 로컬 실행, 4절 스냅숏, 5절 파일 목록, 6절 이미지 단계 실패, 7절을 고쳤다"
-text_changed: true
+note: "ADR-0137의 용어 고침(시험을 테스트로, 받기와 쓰는 길을 풀어 씀)을 다시 읽고 안내서의 1절, 6절 설명과 맞는지 대조했다. 고칠 것 없음"
+text_changed: false
 doc_hash: "aa7739a711f797f5"
