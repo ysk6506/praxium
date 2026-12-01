@@ -1,7 +1,7 @@
 doc: "AGENTS.md"
 target: "harness/config/architecture.yaml"
-hash: "504ec0f94e3adcf1"
+hash: "d2cea0c091ed8f74"
 date: "2026-12-01"
-note: "테스트 전용 유닛 adapter.ingestpgcheck 추가: 안내서의 새 유닛 절차와 규칙에 바뀔 내용 없음"
+note: "architecture.yaml에 core.ingestsvc(#128)와 adapter.ingestpgcheck(ADR-0131)가 함께 들어온 병합. AGENTS.md의 유닛 안내는 그대로 맞음"
 text_changed: false
 doc_hash: "9b6002b7868d9dd0"
