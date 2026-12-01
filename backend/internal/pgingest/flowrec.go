@@ -156,8 +156,14 @@ func (s *Store) RunTotals(ctx context.Context, no int64) (ingest.RunTotals, erro
 	if err != nil {
 		return ingest.RunTotals{}, dbErr(err, "read the counts of the run")
 	}
+	return totalsOf(counts)
+}
+
+// totalsOf is what the counts of a run say of its steps.
+func totalsOf(counts []byte) (ingest.RunTotals, error) {
 	var in runTotalsCounts
-	if err := json.Unmarshal(counts, &in); err != nil {
+	err := json.Unmarshal(counts, &in)
+	if err != nil {
 		return ingest.RunTotals{}, kernel.Wrap(kernel.CodeInternal, err, "read the counts of the run")
 	}
 	out := ingest.RunTotals{Identify: in.Identify.Counts, Expand: in.Expand.Counts, Recompute: in.Recompute.Counts, Links: in.Links.Counts,

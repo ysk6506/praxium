@@ -1,0 +1,145 @@
+package ingestsvc
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+)
+
+// The take-over of the runs when a server starts (ADR-0134): every run that is not over and that this server may take now, by AcquireRun's
+// rule (its own owner at once, another's once its lease has run out), is driven again from where its record says it stands. A run whose
+// definitions changed is ended by the runner (D11); the service gives it the definitions as they are now.
+
+// Resume takes the runs over in the background, so that the server answers while it does. It does nothing once the service is closed.
+func (s *Service) Resume() {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.wg.Add(1)
+	s.mu.Unlock()
+	go func() {
+		defer s.wg.Done()
+		taken, err := s.TakeOver(s.ctx)
+		if err != nil && s.ctx.Err() == nil {
+			s.cfg.Log.Warn("praxium could not take over every run it may", slog.Int("taken", len(taken)), slog.String("error", err.Error()))
+			return
+		}
+		s.cfg.Log.Info("praxium took over the runs it may", slog.Int("taken", len(taken)), slog.String("owner", s.cfg.Owner))
+	}()
+}
+
+// TakeOver takes over every run this server may take now and drives each, and gives the ones it took. A run another server took in the
+// meantime, or that ended, is passed over. A run that cannot be driven by the definitions as they are now (none of its source, none that
+// compiles, no reader) ends as failed when it has not been applied (receiving or computing); a later one is left for the next try, since
+// what it applied is not undone (ADR-0129 decision 9).
+func (s *Service) TakeOver(ctx context.Context) ([]RunID, error) {
+	nos, err := s.cfg.Store.RunsToTakeOver(ctx, s.cfg.Owner)
+	if err != nil {
+		return nil, err
+	}
+	taken := []RunID{}
+	for _, no := range nos {
+		if s.isDriven(no) {
+			continue
+		}
+		ok, err := s.takeOne(ctx, no)
+		if err != nil {
+			return taken, err
+		}
+		if ok {
+			taken = append(taken, no)
+		}
+	}
+	return taken, nil
+}
+
+func (s *Service) isDriven(no int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.driven[no] != nil
+}
+
+// takeOne takes a run over and drives it; ok says it is driven.
+func (s *Service) takeOne(ctx context.Context, no int64) (bool, error) {
+	rec, err := s.cfg.Store.ReadRun(ctx, no)
+	if err != nil {
+		return false, passOver(err)
+	}
+	lease, err := s.cfg.Store.AcquireRun(ctx, no, s.cfg.Owner, RunTerm)
+	if err != nil {
+		return false, passOver(err)
+	}
+	j, err := s.resumeJob(ctx, rec)
+	if err != nil {
+		return false, s.notResumed(ctx, lease, rec, err)
+	}
+	j.lease, j.accept = lease, rec.Accept
+	s.cfg.Log.Info("praxium took over a run", slog.Int64("run", no), slog.String("stage", string(rec.Stage)), slog.String("source", rec.Source))
+	return true, s.launch(j)
+}
+
+// passOver is nil for a run that is not this server's to take any more (another server holds it or took it since, it ended, it is gone).
+func passOver(err error) error {
+	switch kernel.CodeOf(err) {
+	case ingest.CodeRunHeld, ingest.CodeRunLeaseLost, ingest.CodeRunStage, kernel.CodeNotFound:
+		return nil
+	}
+	return err
+}
+
+// resumeJob makes the job of a run that is taken over, by the definitions as they are now.
+func (s *Service) resumeJob(ctx context.Context, rec ingest.RunRecord) (*job, error) {
+	setup, err := s.cfg.Sources.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	j, err := s.resumeWith(ctx, setup, rec)
+	if err != nil {
+		_ = setup.Close()
+	}
+	return j, err
+}
+
+func (s *Service) resumeWith(ctx context.Context, setup Setup, rec ingest.RunRecord) (*job, error) {
+	if planOf(setup.Plans(), rec.Source) == nil {
+		return nil, kernel.Errorf(ingest.CodeDefinitionsChanged, "the definitions have no source %q any more", rec.Source)
+	}
+	reader, err := setup.Reader(rec.Source)
+	if err != nil {
+		return nil, err
+	}
+	return s.jobFor(ctx, setup, rec.KG, reader)
+}
+
+// notResumed ends a run that cannot be driven, when nothing of it is applied; a later one is left where it is.
+func (s *Service) notResumed(ctx context.Context, lease ingest.RunLease, rec ingest.RunRecord, cause error) error {
+	s.cfg.Log.Warn("praxium cannot drive a run it took over", slog.Int64("run", rec.No), slog.String("stage", string(rec.Stage)), slog.String("error", cause.Error()))
+	if rec.Stage != ingest.RunReceiving && rec.Stage != ingest.RunComputing {
+		s.report(rec.No, ingest.FlowResult{Left: ingest.LeftStuck}, cause)
+		return nil
+	}
+	class := ClassOf(cause)
+	_, code := ingest.ClassifyRunError(cause)
+	end := ingest.RunEnd{Stage: ingest.RunFailed, Class: class, Code: code, Reason: reasonOf(class)}
+	if err := s.cfg.Store.EndRunEmptied(ctx, lease, end); err != nil {
+		return passOver(err)
+	}
+	s.report(rec.No, ingest.FlowResult{End: end}, cause)
+	return nil
+}
+
+// reasonOf is the words a run that could not be driven keeps: the meaning of its class, since the words of the error may name a file or
+// a value of a source.
+func reasonOf(class ingest.EndClass) string {
+	switch class {
+	case ingest.EndConfig:
+		return "a definition or a setting is not one the run can go on with: fix it and run again"
+	case ingest.EndTransient:
+		return "the trouble may pass: run again"
+	}
+	return "the product met a state it cannot be in"
+}

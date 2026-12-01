@@ -1,0 +1,108 @@
+package ingestsvc
+
+import (
+	"context"
+	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+)
+
+// What the service gives a reader of the runs (ADR-0134): a run as its record says it, without the server that holds it and its lease,
+// and the report of ADR-0129 as it is. The types are this unit's, so that a reader (adapter.http) needs no other unit.
+
+// Report is the report of a run (ADR-0129 decision 11), as the runner makes it.
+type Report = ingest.RunReport
+
+// Run is a run as a reader sees it. EndedAt is zero, and End empty, while the run is not over; CancelAskedAt is zero when no one asked to
+// cancel it.
+type Run struct {
+	ID            RunID
+	KG            string
+	Source        string
+	Kind          string
+	Trigger       string
+	ApplyMode     string
+	Stage         string
+	StartedAt     time.Time
+	UpdatedAt     time.Time
+	EndedAt       time.Time
+	End           End
+	Accept        []string
+	CancelAskedAt time.Time
+	Report        Report
+}
+
+// End is how a run ended: the class only for a failure, the code and the words.
+type End struct {
+	Class  string
+	Code   string
+	Reason string
+}
+
+// Filter picks the runs of a list: the KG (its id, its name or main; empty is every KG), the source (empty is every source), the stages
+// (none is every stage), the run a page goes on from (only runs with a smaller number; 0 is the first page) and how many a page holds
+// (at most ingest.MaxRunListLimit).
+type Filter struct {
+	KG     string
+	Source string
+	Stages []string
+	Before RunID
+	Limit  int
+}
+
+// Page is a page of runs, newest first. Next is the Before of the next page, 0 when there is none.
+type Page struct {
+	Runs []Run
+	Next RunID
+}
+
+// Get reads a run. A run that is not there is not found.
+func (s *Service) Get(ctx context.Context, no RunID) (Run, error) {
+	rec, err := s.cfg.Store.ReadRun(ctx, no)
+	if err != nil {
+		return Run{}, err
+	}
+	return s.view(rec), nil
+}
+
+// List reads a page of the runs the filter picks. A KG that is not there is graph.CodeKGNotFound and a stage that is not one is
+// kernel.CodeInvalidValue.
+func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
+	rf := ingest.RunFilter{Source: f.Source, Before: f.Before, Limit: f.Limit}
+	if f.KG != "" {
+		kg, err := s.cfg.KGs.GetKG(ctx, f.KG)
+		if err != nil {
+			return Page{}, err
+		}
+		rf.KG = kg.ID
+	}
+	for _, st := range f.Stages {
+		if !ingest.RunStage(st).Valid() {
+			return Page{}, kernel.Errorf(kernel.CodeInvalidValue, "%q is not a stage of a run", st)
+		}
+		rf.Stages = append(rf.Stages, ingest.RunStage(st))
+	}
+	recs, err := s.cfg.Store.ListRuns(ctx, rf)
+	if err != nil {
+		return Page{}, err
+	}
+	page := Page{Runs: make([]Run, 0, len(recs))}
+	for _, r := range recs {
+		page.Runs = append(page.Runs, s.view(r))
+	}
+	if len(recs) == rf.PageLimit() {
+		page.Next = recs[len(recs)-1].No
+	}
+	return page, nil
+}
+
+// view is the run as a reader sees it, the types of its report named by the model the server serves.
+func (s *Service) view(r ingest.RunRecord) Run {
+	return Run{ID: r.No, KG: kgText(r.KG), Source: r.Source, Kind: r.Kind, Trigger: r.Trigger, ApplyMode: r.ApplyMode, Stage: string(r.Stage),
+		StartedAt: r.StartedAt, UpdatedAt: r.UpdatedAt, EndedAt: r.EndedAt, End: End{Class: string(r.EndClass), Code: r.EndCode, Reason: r.EndReason},
+		Accept: r.Accept, CancelAskedAt: r.CancelAskedAt, Report: ingest.RunReportOf(r.Totals, s.cfg.Registry)}
+}
+
+func kgText(id graph.KGID) string { return id.String() }

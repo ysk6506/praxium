@@ -36,7 +36,14 @@ const (
 	ColEndReason  = "end_reason"
 	// ColSignalPending is the time of the first signal of a receiving webhook that has not been taken (migration 0007).
 	ColSignalPending = "signal_pending_at"
+	// ColAccept and ColCancelAsked are the safeguards a run accepted and the time a person asked to cancel it (migration 0011,
+	// TableSyncRunRequest).
+	ColAccept      = "accept"
+	ColCancelAsked = "cancel_requested_at"
 )
+
+// SyncRunRequestColumns lists the columns of sync_run_request in the order the table has them.
+func SyncRunRequestColumns() []string { return []string{ColRunNo, ColAccept, ColCancelAsked} }
 
 // The names of the two partial unique indexes that make the gate of the runs.
 const (

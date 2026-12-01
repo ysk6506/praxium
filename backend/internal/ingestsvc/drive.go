@@ -1,0 +1,175 @@
+package ingestsvc
+
+import (
+	"context"
+	"log/slog"
+	"sync/atomic"
+	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+)
+
+// How the service drives a run (ADR-0134): a goroutine for each run, a place among MaxRunning, the runner with the server's context and the
+// person's cancel, and a watcher that reads the cancel any server asked for and renews the lease of a run while it waits for its place.
+
+// launch drives the job on a goroutine of its own. A closed service drives nothing: the run is left for the next server.
+func (s *Service) launch(j *job) error {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		_ = j.setup.Close()
+		return kernel.Errorf(CodeServiceClosed, "the server is going down: the run %d is left for the next server", j.lease.No)
+	}
+	d := &driven{cancel: make(chan struct{})}
+	s.driven[j.lease.No] = d
+	s.wg.Add(1)
+	s.mu.Unlock()
+	go s.drive(j, d)
+	return nil
+}
+
+// drive waits for a place and runs the job to its end, or until it is left.
+func (s *Service) drive(j *job, d *driven) {
+	defer s.wg.Done()
+	defer s.forget(j)
+	watch, stopWatch := context.WithCancel(s.ctx)
+	waiting := &atomic.Bool{}
+	waiting.Store(true)
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		s.watch(watch, j.lease, d, waiting)
+	}()
+	defer func() {
+		stopWatch()
+		<-watched
+	}()
+	if !s.take(j, d) {
+		return
+	}
+	defer func() { <-s.slots }()
+	waiting.Store(false)
+	res, err := s.flow(j).Run(s.ctx, j.lease, d.cancel)
+	s.report(j.lease.No, res, err)
+}
+
+// forget lets go of what the run read by, once it is not driven any more.
+func (s *Service) forget(j *job) {
+	s.mu.Lock()
+	delete(s.driven, j.lease.No)
+	s.mu.Unlock()
+	if err := j.setup.Close(); err != nil {
+		s.cfg.Log.Warn("praxium did not close what a run read by", slog.Int64("run", j.lease.No), slog.String("error", err.Error()))
+	}
+}
+
+// take waits for a place among MaxRunning. A run that is canceled while it waits and has not computed anything ends as canceled without
+// a place (as the runner would end it); any other is left to the runner, which takes the cancel where it may. A server that goes down
+// leaves the waiting run where it is.
+func (s *Service) take(j *job, d *driven) bool {
+	select {
+	case s.slots <- struct{}{}:
+		return true
+	default:
+	}
+	s.cfg.Log.Info("praxium holds a run until fewer runs are driven", slog.Int64("run", j.lease.No), slog.Int("max_running", MaxRunning))
+	canceled := d.cancel
+	for {
+		select {
+		case s.slots <- struct{}{}:
+			return true
+		case <-s.ctx.Done():
+			s.report(j.lease.No, ingest.FlowResult{Left: ingest.LeftShutdown}, nil)
+			return false
+		case <-canceled:
+			if done := s.cancelWaiting(j); done {
+				return false
+			}
+			canceled = nil // the runner takes the cancel once the run has a place
+		}
+	}
+}
+
+// cancelWaiting ends a run that waits for a place and was canceled, when it is receiving or computing; done says it ended (or another
+// server holds it now).
+func (s *Service) cancelWaiting(j *job) bool {
+	st, err := s.cfg.Store.RunState(s.ctx, j.lease.No)
+	if err != nil || (st.Stage != ingest.RunReceiving && st.Stage != ingest.RunComputing) {
+		return false
+	}
+	end := ingest.RunEnd{Stage: ingest.RunCanceled, Code: string(ingest.CodeRunCanceled)}
+	err = s.cfg.Store.EndRunEmptied(s.ctx, j.lease, end)
+	switch kernel.CodeOf(err) {
+	case "":
+		s.report(j.lease.No, ingest.FlowResult{End: end}, nil)
+		return true
+	case ingest.CodeRunLeaseLost, ingest.CodeRunHeld:
+		s.report(j.lease.No, ingest.FlowResult{Left: ingest.LeftLeaseLost}, nil)
+		return true
+	}
+	return false
+}
+
+// watch reads, at once and then every Poll, whether a cancel was asked for the run, and tells the runner; while the run waits for a place
+// it renews its lease too.
+func (s *Service) watch(ctx context.Context, l ingest.RunLease, d *driven, waiting *atomic.Bool) {
+	t := time.NewTicker(s.cfg.Poll)
+	defer t.Stop()
+	for {
+		if asked, err := s.cfg.Store.CancelAsked(ctx, l.No); err == nil && asked {
+			d.close()
+		}
+		if waiting.Load() {
+			if err := s.cfg.Store.RenewRun(ctx, l); err != nil && ctx.Err() == nil {
+				s.cfg.Log.Warn("praxium could not renew the lease of a waiting run", slog.Int64("run", l.No), slog.String("error", err.Error()))
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// flow is the runner of the job.
+func (s *Service) flow(j *job) *ingest.Flow {
+	var guard ingest.Guard
+	if s.cfg.Guards != nil {
+		guard = s.cfg.Guards(j.accept)
+	}
+	return &ingest.Flow{Store: s.cfg.Store, Graph: s.cfg.KGs, KG: j.app, Keys: s.cfg.Keys, Plans: j.plans, Reader: j.reader, Pages: s.cfg.Pages,
+		Sizes: s.cfg.Sizes, Clock: s.cfg.Clock, Guard: guard, Wait: s.cfg.Wait}
+}
+
+// report says how a run came out.
+func (s *Service) report(no int64, res ingest.FlowResult, err error) {
+	attrs := []any{slog.Int64("run", no)}
+	switch {
+	case res.End.Stage != "":
+		attrs = append(attrs, slog.String("end", string(res.End.Stage)), slog.String("code", res.End.Code))
+	case res.Left != "":
+		attrs = append(attrs, slog.String("left", res.Left))
+	}
+	if err != nil {
+		attrs = append(attrs, slog.String("error", err.Error()))
+	}
+	s.cfg.Log.Info("praxium is done with a run for now", attrs...)
+	if s.cfg.Done != nil {
+		s.cfg.Done(no, res, err)
+	}
+}
+
+// jobFor makes the part of a job that a start and a take-over share: the bundle of the plans of the sources of the KG and the writer of
+// the KG, by the model of the definitions.
+func (s *Service) jobFor(ctx context.Context, setup Setup, kg graph.KGID, reader ingest.PageReader) (*job, error) {
+	j := &job{setup: setup, kg: kg, reader: reader}
+	var err error
+	if j.plans, err = s.bundle(ctx, kg, setup.Plans()); err != nil {
+		return nil, err
+	}
+	j.app, err = graph.NewApplier(s.cfg.KGs, setup.Registry(), s.cfg.Keys, s.cfg.Clock, s.cfg.IDs, graph.Options{Semantic: Semantic})
+	return j, err
+}

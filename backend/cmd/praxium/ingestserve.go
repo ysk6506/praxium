@@ -1,0 +1,108 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"net"
+	"os"
+	"strconv"
+
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/httpapi"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
+)
+
+// The service of the runs of the sources of a server started with -source-ingestion (ADR-0134): it is made of the kit of the sources
+// (ADR-0133), the record of runs on its own pools (openIngestStore) and the store of the KGs, takes over the runs it may in the
+// background once the server listens, and is closed before the pools and the store.
+
+// ingestHashKey is the key the contents of the KGs the runs write are hashed with: the fixed key the ingestion of the command line has
+// always used (ingest.Runner), until each KG has a key of its own (ingestion-service.md 9).
+const ingestHashKey = "praxium-ingest"
+
+// servedStore is what the server opened that the service of the runs is made over.
+type servedStore struct {
+	store graph.Store
+	reg   *model.Registry
+	log   *slog.Logger
+}
+
+// serveSources puts the reading of sources together (assembleSources) and, with -source-ingestion, starts the service of the runs over
+// it and takes the runs over in the background. The function it gives closes the service and then the record of runs; it does nothing
+// without -source-ingestion.
+func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on servedStore) (func(), error) {
+	kit, err := assembleSources(p.opts, d, addr, on.log)
+	if err != nil || kit == nil {
+		return func() {}, err
+	}
+	owner, err := instanceName(p.opts.sources.instance, d, addr)
+	if err != nil {
+		return func() {}, err
+	}
+	kgs, ok := on.store.(ingestsvc.KGs)
+	if !ok {
+		return func() {}, kernel.Errorf(kernel.CodeInternal, "the store of the KGs has no staged apply, which the runs of the sources need")
+	}
+	runs, closeRuns, err := openIngestStore(ctx, p.opts.pgLink(), d)
+	if err != nil {
+		return func() {}, err
+	}
+	service, err := ingestsvc.New(ctx, ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
+		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log})
+	if err != nil {
+		_ = closeRuns()
+		return func() {}, err
+	}
+	on.log.Info("praxium drives the runs of the sources", slog.String("owner", owner), slog.Int("max_running", ingestsvc.MaxRunning))
+	if d.ingestReady != nil {
+		d.ingestReady(service)
+	}
+	service.Resume()
+	return func() {
+		if err := service.Close(httpapi.DefaultGrace); err != nil {
+			on.log.Warn("praxium left runs of the sources that did not stop in time", slog.String("error", err.Error()))
+		}
+		closeLogged(closeRuns, on.log)
+	}, nil
+}
+
+// instanceName is the name the server holds runs as: -instance-name, or the host name and the port the server listens on, which a
+// server that starts again on the same machine and port has again (in Kubernetes the host name of a pod is its name).
+func instanceName(given string, d wiring, addr net.Addr) (string, error) {
+	if given != "" {
+		return given, nil
+	}
+	hostname := d.hostname
+	if hostname == nil {
+		hostname = os.Hostname
+	}
+	host, err := hostname()
+	if err != nil || host == "" {
+		return "", kernel.Errorf(kernel.CodeInvalidValue, "cannot tell the name of this machine, which the server holds the runs of the sources as: give -instance-name")
+	}
+	name := host
+	if tcp, ok := addr.(*net.TCPAddr); ok {
+		name += ":" + strconv.Itoa(tcp.Port)
+	}
+	if !instanceWord.MatchString(name) {
+		return "", kernel.Errorf(kernel.CodeInvalidValue, "the name of this machine %q is not one the server can hold runs as: give -instance-name", host)
+	}
+	return name, nil
+}
+
+// Begin is what one run reads by, as the definitions and the secrets are now (ingestsvc.Sources).
+func (k *sourceKit) Begin(ctx context.Context) (ingestsvc.Setup, error) {
+	run, err := k.beginRun(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	return run, nil
+}
+
+// Plans, Registry and Reader are what the service of the runs reads of one run (ingestsvc.Setup).
+func (r *sourceRun) Plans() []*ingest.Plan                             { return r.plans }
+func (r *sourceRun) Registry() *model.Registry                         { return r.registry }
+func (r *sourceRun) Reader(sourceID string) (ingest.PageReader, error) { return r.reader(sourceID) }

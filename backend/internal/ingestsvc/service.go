@@ -1,0 +1,304 @@
+package ingestsvc
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"regexp"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
+)
+
+// Service is the service of the runs of a server. Make it with New and close it with Close when the server goes down.
+type Service struct {
+	cfg Config
+	// ctx is the life of the service: the server's, until Close. A run is driven with it, so a server that goes down leaves its runs
+	// where they are (ADR-0129 decision 8).
+	ctx  context.Context
+	stop context.CancelFunc
+	// slots holds a token for each run that is driven now (MaxRunning).
+	slots chan struct{}
+	// making keeps two starts of this server from making the KG main twice.
+	making sync.Mutex
+	mu     sync.Mutex
+	closed bool
+	// driven are the runs this service drives now, by number.
+	driven map[int64]*driven
+	wg     sync.WaitGroup
+}
+
+// driven is a run this service drives: the person's cancel, closed once.
+type driven struct {
+	cancel chan struct{}
+	once   sync.Once
+}
+
+func (d *driven) close() { d.once.Do(func() { close(d.cancel) }) }
+
+// New makes the service. ctx is the life of the server: when it ends, every run the service drives is left where it is for the next
+// server to take over.
+func New(ctx context.Context, cfg Config) (*Service, error) {
+	if err := cfg.check(); err != nil {
+		return nil, err
+	}
+	if cfg.Poll <= 0 {
+		cfg.Poll = DefaultPoll
+	}
+	if cfg.Log == nil {
+		cfg.Log = slog.New(slog.DiscardHandler)
+	}
+	life, stop := context.WithCancel(ctx)
+	return &Service{cfg: cfg, ctx: life, stop: stop, slots: make(chan struct{}, MaxRunning), driven: map[int64]*driven{}}, nil
+}
+
+// RunID is the number of a run. It is never given to another run.
+type RunID = int64
+
+// The codes of the service. A code is never renamed or reused.
+const (
+	// CodeServiceClosed is a call to a service whose server is going down.
+	CodeServiceClosed kernel.Code = "ingest_service_closed"
+)
+
+// OpenRunError is a start of a source that has a run that is not over (ingest.CodeRunOpen): Existing is that run.
+type OpenRunError struct {
+	Existing RunID
+	err      error
+}
+
+func (e *OpenRunError) Error() string { return e.err.Error() }
+func (e *OpenRunError) Unwrap() error { return e.err }
+
+// ExistingRun is the run a refused start met, when the start was refused because the source has a run that is not over.
+func ExistingRun(err error) (RunID, bool) {
+	var o *OpenRunError
+	if errors.As(err, &o) {
+		return o.Existing, true
+	}
+	return 0, false
+}
+
+// acceptWord is the form of the reason code of a safeguard.
+var acceptWord = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+
+// MaxAccept is how many safeguards a start may accept.
+const MaxAccept = 16
+
+// checkAccept checks the safeguards a start accepts and gives them sorted, each once.
+func checkAccept(accept []string) ([]string, error) {
+	if len(accept) > MaxAccept {
+		return nil, kernel.Errorf(kernel.CodeInvalidValue, "a start accepts at most %d safeguards, not %d", MaxAccept, len(accept))
+	}
+	seen := map[string]bool{}
+	out := []string{}
+	for _, a := range accept {
+		if !acceptWord.MatchString(a) {
+			return nil, kernel.Errorf(kernel.CodeInvalidValue, "%q is not the reason code of a safeguard (lowercase letters, digits and _)", a)
+		}
+		if !seen[a] {
+			seen[a] = true
+			out = append(out, a)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// Start starts a run of the source in the KG (its id, its name or main) and gives its number. The definitions, the secrets and the model
+// are read as they are now; a source that is not in them, that a server does not read, or whose reader cannot be made is refused before
+// any run is opened. The KG main is made when there is none (D6); another KG that is not there is graph.CodeKGNotFound. The source is put
+// to the KG. A source that has a run that is not over is refused with ingest.CodeRunOpen and that run (ExistingRun). The run is driven in
+// the background; beyond MaxRunning it waits for a place.
+func (s *Service) Start(ctx context.Context, kg, source string, accept []string) (RunID, error) {
+	if err := s.open(); err != nil {
+		return 0, err
+	}
+	accepted, err := checkAccept(accept)
+	if err != nil {
+		return 0, err
+	}
+	setup, err := s.cfg.Sources.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	j, err := s.prepare(ctx, setup, kg, source)
+	if err != nil {
+		_ = setup.Close()
+		return 0, err
+	}
+	lease, err := s.cfg.Store.OpenRunAsked(ctx, ingest.RunOpen{KG: j.kg, Source: source, DefinitionSet: j.plans.DefinitionSet(), Owner: s.cfg.Owner, Term: RunTerm},
+		accepted)
+	if err != nil {
+		_ = setup.Close()
+		return 0, s.openRefused(ctx, err, j.kg, source)
+	}
+	j.lease, j.accept = lease, accepted
+	s.cfg.Log.Info("praxium started a run of a source", slog.Int64("run", lease.No), slog.String("kg", j.kg.String()), slog.String("source", source))
+	return lease.No, s.launch(j)
+}
+
+// job is a run the service is about to drive: what it reads by and the lease it holds.
+type job struct {
+	setup  Setup
+	kg     graph.KGID
+	plans  *ingest.PlanBundle
+	reader ingest.PageReader
+	app    *graph.Applier
+	lease  ingest.RunLease
+	accept []string
+}
+
+// prepare makes what a start drives the run with: the plan of the source, its reader, the KG, the source put to it, the bundle of the
+// plans of the sources of the KG and the writer of the KG.
+func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string) (*job, error) {
+	plan := planOf(setup.Plans(), source)
+	if plan == nil {
+		return nil, kernel.Errorf(kernel.CodeNotFound, "the definitions have no source %q with a mapping; import it with praxium ingest import", source)
+	}
+	reader, err := setup.Reader(source)
+	if err != nil {
+		return nil, err
+	}
+	kg, err := s.kgFor(ctx, kgRef, setup.Registry())
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.cfg.Store.PutSource(ctx, kg, source, datasetsOf(plan)); err != nil {
+		return nil, err
+	}
+	return s.jobFor(ctx, setup, kg, reader)
+}
+
+// openRefused is the error of a start whose run was not opened: a source with a run that is not over names that run.
+func (s *Service) openRefused(ctx context.Context, err error, kg graph.KGID, source string) error {
+	if kernel.CodeOf(err) != ingest.CodeRunOpen {
+		return err
+	}
+	open := []ingest.RunStage{}
+	for _, st := range ingest.RunStages() {
+		if !st.Over() {
+			open = append(open, st)
+		}
+	}
+	runs, lerr := s.cfg.Store.ListRuns(ctx, ingest.RunFilter{KG: kg, Source: source, Stages: open, Limit: 1})
+	if lerr != nil || len(runs) == 0 {
+		// the run ended in the meantime: the start is refused all the same, and may be made again
+		return err
+	}
+	return &OpenRunError{Existing: runs[0].No, err: kernel.Errorf(ingest.CodeRunOpen, "the source %q has the run %d, which is not over", source, runs[0].No)}
+}
+
+// planOf is the plan of the source, or nil.
+func planOf(plans []*ingest.Plan, source string) *ingest.Plan {
+	for _, p := range plans {
+		if p.Source.ID == source {
+			return p
+		}
+	}
+	return nil
+}
+
+func datasetsOf(p *ingest.Plan) []string {
+	out := make([]string, 0, len(p.Source.Datasets))
+	for _, d := range p.Source.Datasets {
+		out = append(out, d.ID)
+	}
+	return out
+}
+
+// kgFor is the KG a start names: the one there is, or main made now when there is none (D6) from the model of the definitions.
+func (s *Service) kgFor(ctx context.Context, ref string, reg *model.Registry) (graph.KGID, error) {
+	if ref == "" {
+		return graph.KGID{}, kernel.Errorf(kernel.CodeInvalidValue, "a run is the run of a source of a KG: name the KG")
+	}
+	kg, err := s.cfg.KGs.GetKG(ctx, ref)
+	if err == nil || kernel.CodeOf(err) != graph.CodeKGNotFound || ref != graph.MainAlias {
+		return kg.ID, err
+	}
+	s.making.Lock()
+	defer s.making.Unlock()
+	if kg, err = s.cfg.KGs.GetKG(ctx, ref); err == nil || kernel.CodeOf(err) != graph.CodeKGNotFound {
+		return kg.ID, err
+	}
+	id, err := kernel.NewID[graph.KGKind](s.cfg.IDs, "kg")
+	if err != nil {
+		return graph.KGID{}, err
+	}
+	kg, err = s.cfg.KGs.CreateKG(ctx, graph.KG{ID: id, Name: graph.MainAlias, Role: graph.RoleProduction, State: graph.StateBuilding,
+		DefinitionSetHash: reg.Hash(), CreatedAt: s.cfg.Clock.Now()})
+	if err == nil {
+		s.cfg.Log.Info("praxium made the KG main for a run", slog.String("kg", kg.ID.String()))
+	}
+	return kg.ID, err
+}
+
+// bundle is the bundle of the plans of the sources put to the KG that the definitions have (D3): the computation of a run reads the records
+// of every source of its KG, each by the mapping of its own source.
+func (s *Service) bundle(ctx context.Context, kg graph.KGID, plans []*ingest.Plan) (*ingest.PlanBundle, error) {
+	nos, err := s.cfg.Store.SourcesOf(ctx, kg)
+	if err != nil {
+		return nil, err
+	}
+	byID, kept := map[string]*ingest.Plan{}, map[string]int64{}
+	for _, p := range plans {
+		if no, ok := nos[p.Source.ID]; ok {
+			byID[p.Source.ID], kept[p.Source.ID] = p, no
+		}
+	}
+	return ingest.NewPlanBundleByID(byID, kept)
+}
+
+// open refuses a call to a service that is closed.
+func (s *Service) open() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return kernel.Errorf(CodeServiceClosed, "the server is going down: the run is not started")
+	}
+	return nil
+}
+
+// Cancel asks the run to cancel. The ask is kept in the record of runs, so that the server that drives the run sees it at its next read
+// (Poll); when it is this server, the run is told at once. A run that is not there is not found, and one that is over is
+// ingest.CodeRunStage. Where the cancel is taken is the runner's rule (ADR-0129 decision 8): once the apply is complete, the run goes on to
+// its end.
+func (s *Service) Cancel(ctx context.Context, no RunID) error {
+	if err := s.cfg.Store.AskCancel(ctx, no); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	d := s.driven[no]
+	s.mu.Unlock()
+	if d != nil {
+		d.close()
+	}
+	return nil
+}
+
+// Close leaves every run the service drives where it is and waits for them to come back, at most wait. A run left this way is taken over
+// by the next server (Resume).
+func (s *Service) Close(wait time.Duration) error {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+	s.stop()
+	done := make(chan struct{})
+	go func() {
+		s.wg.Wait()
+		close(done)
+	}()
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case <-done:
+		return nil
+	case <-t.C:
+		return kernel.Errorf(kernel.CodeInternal, "the runs did not come back within %s; they are left where they are", wait)
+	}
+}
