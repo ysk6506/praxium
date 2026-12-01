@@ -53,6 +53,9 @@ type wiring struct {
 	// configDir gives the user's configuration folder, where the master key file of a data folder is kept by default;
 	// nil means the operating system's (os.UserConfigDir). The tests give a temporary folder.
 	configDir func() (string, error)
+	// sourcesReady is given the assembly of the sources of a server started with -source-ingestion, once it listens
+	// (ADR-0133); nil gives it to no one. The tests take it here.
+	sourcesReady func(*sourceKit)
 }
 
 // systemWiring is the wiring of the real process.
@@ -178,6 +181,8 @@ type serveOptions struct {
 	allowUnverifiedDBTLS bool // production may use a PostgreSQL link to another machine that does not check the server (ADR-0064)
 	// mcp are the flags of the MCP interface (mcp.go).
 	mcp mcpOptions
+	// sources are the flags of the reading of sources (sourceflags.go, ADR-0133).
+	sources sourceOptions
 	// devFlag is the first development-only flag that was given (without its dash), "" when none was.
 	devFlag string
 	// modeSet is whether -mode was on the command line: a start with no -mode at all is told how to get going.
@@ -202,11 +207,13 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	fs.StringVar(&o.storeDSNFile, "store-dsn-file", "", "-store postgres: the file that holds the connection string")
 	addPoolFlags(fs, o)
 	fs.BoolVar(&o.web, "web", true, "serve the web UI at / (false: the API only)")
-	fs.StringVar(&o.storeDataDir, "store-data-dir", "", "-store file: the data folder that keeps the KG (and, in production, the users and tokens)")
+	fs.StringVar(&o.storeDataDir, "store-data-dir", "", "-store file: the data folder that keeps the KG (and, in production, the users and tokens); "+
+		"-store postgres: the data folder of the definitions and secrets, which the server only reads, without a lock")
 	fs.StringVar(&o.tlsCert, "tls-cert", "", "the PEM file of the TLS certificate; with -tls-key the server speaks HTTPS")
 	fs.StringVar(&o.tlsKey, "tls-key", "", "the PEM file of the TLS private key")
 	fs.BoolVar(&o.behindProxy, "behind-proxy", false, "a reverse proxy in front ends TLS and sets X-Forwarded-For; allows plain HTTP on a non-loopback address")
 	addMCPFlags(fs, &o.mcp, false)
+	addSourceFlags(fs, &o.sources)
 	fs.BoolVar(&o.allowUnverifiedDBTLS, "allow-unverified-db-tls", false, "production mode: allow a PostgreSQL connection to another machine that does not check the server certificate (the start log warns)")
 	return fs
 }
@@ -266,6 +273,9 @@ func serveAPI(args []string, stderr io.Writer, d wiring) error {
 		return err
 	}
 	if err := checkMode(o, d); err != nil {
+		return err
+	}
+	if err := checkSourceFlags(o); err != nil {
 		return err
 	}
 	plan := serverPlan{opts: o}
@@ -328,8 +338,9 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 		return err
 	}
 	defer closeLogged(closeStore, log)
-	// The model is read once the store is open, so the folder is ours (its lock is held) and no change of the
-	// definitions can come between the read and the start. A PostgreSQL store has no definitions yet: standard only.
+	// The model is read once the store is open, so the folder of a file store is ours (its lock is held) and no change of
+	// the definitions can come between the read and the start. A PostgreSQL server reads its folder without a lock: a
+	// change written later is seen at the next start (ADR-0133).
 	reg, err := loadModel(modelFolder(p.opts), d.deps)
 	if err != nil {
 		return err
@@ -353,6 +364,9 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	if err = lease.take(d, p.opts.addr); err != nil {
 		return err
 	}
+	if err = startSources(p.opts, d, lease.ln.Addr(), log); err != nil {
+		return err
+	}
 	srv, err := newServer(p, kit, d, log, store, reg)
 	if err != nil {
 		return err
@@ -364,17 +378,23 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	log.Info("praxium api listening", slog.String("addr", ln.Addr().String()), slog.String("mode", p.opts.mode),
 		slog.Bool("dev_auth", p.authn != nil), slog.String("auth", kit.name), slog.Bool("tls", tlsCfg != nil),
 		slog.String("store", p.opts.store), slog.Bool("mcp", p.opts.mcp.enabledFor(p.opts.mode)), slog.String("web_ui", uiState(p.opts)), slog.String("version", version))
-	if p.ready != nil {
-		p.ready(ln.Addr(), rep)
-	}
+	p.announce(ln.Addr(), rep)
 	lease.serving = true
 	return srv.Serve(stopCtx, ln)
 }
 
-// modelFolder is the data folder whose definitions the server reads: that of the file store. The memory store and the
-// PostgreSQL store have none (ADR-0053), so they serve the standard model.
+// announce calls the plan's ready, when it has one.
+func (p serverPlan) announce(addr net.Addr, loaded *devload.Report) {
+	if p.ready != nil {
+		p.ready(addr, loaded)
+	}
+}
+
+// modelFolder is the data folder whose definitions the server reads: that of the file store, or the folder of the
+// definitions and secrets of a PostgreSQL server (ADR-0133). The memory store has none (ADR-0053), so it serves the
+// standard model, and so does a PostgreSQL server started without a folder.
 func modelFolder(o serveOptions) string {
-	if o.store == storeFile {
+	if o.store == storeFile || o.store == storePostgres {
 		return o.storeDataDir
 	}
 	return ""

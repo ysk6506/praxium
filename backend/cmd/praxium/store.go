@@ -31,8 +31,8 @@ func openStore(ctx context.Context, o serveOptions, d wiring) (graph.Store, func
 
 // openStoreLogged is openStore with a log for what the recovery of a file store did.
 func openStoreLogged(ctx context.Context, o serveOptions, d wiring, log *slog.Logger) (graph.Store, func() error, error) {
-	if o.storeDataDir != "" && o.store != storeFile {
-		return nil, nil, kernel.Errorf(kernel.CodeInvalidValue, "-store-data-dir belongs to -store file")
+	if err := checkDataDir(o); err != nil {
+		return nil, nil, err
 	}
 	if o.storeReadDSNFile != "" && o.store != storePostgres {
 		return nil, nil, kernel.Errorf(kernel.CodeInvalidValue, "-store-read-dsn-file belongs to -store postgres")
@@ -56,6 +56,24 @@ func openStoreLogged(ctx context.Context, o serveOptions, d wiring, log *slog.Lo
 		return openFile(o, log)
 	}
 	return nil, nil, kernel.Errorf(kernel.CodeInvalidValue, "unknown -store %q: use memory, postgres or file", o.store)
+}
+
+// checkDataDir checks -store-data-dir for the store (ADR-0133). With -store file it is the folder that keeps the KG, which
+// openFile makes and locks. With -store postgres it is the folder of the definitions and the secrets, which the server
+// only reads and never locks or makes, so it has to be there: praxium ingest import, secret put and model apply make it
+// and write to it while the server runs. The memory store has no folder.
+func checkDataDir(o serveOptions) error {
+	switch {
+	case o.storeDataDir == "" || o.store == storeFile:
+		return nil
+	case o.store != storePostgres:
+		return kernel.Errorf(kernel.CodeInvalidValue, "-store-data-dir belongs to -store file (the folder of the KG) or -store postgres (the folder of the definitions and secrets the server reads)")
+	}
+	if err := requireFolder(o.storeDataDir); err != nil {
+		return kernel.Errorf(kernel.CodeNotFound, "-store-data-dir %s is not a folder: with -store postgres the server only reads the data folder of the definitions and secrets "+
+			"and does not make it; praxium ingest import, praxium secret put or praxium model apply makes it", o.storeDataDir)
+	}
+	return nil
 }
 
 // openFile opens the built-in file store: the in-memory store with the file journal of the data folder under it.
@@ -103,19 +121,12 @@ func openPostgres(ctx context.Context, o serveOptions, d wiring) (graph.Store, f
 	if o.storeDSNFile == "" {
 		return nil, nil, kernel.Errorf(kernel.CodeInvalidValue, "-store postgres needs -store-dsn-file: the file that holds the connection string")
 	}
-	raw, err := d.env.ReadFile(o.storeDSNFile)
+	dsn, readDSN, err := o.pgLink().dsns(d)
 	if err != nil {
-		return nil, nil, kernel.Wrap(kernel.CodeInvalidValue, err, "cannot read the DSN file")
+		return nil, nil, err
 	}
-	cfg := pgstore.Config{DSN: strings.TrimSpace(string(raw)), MaxOpenConns: o.storeWriteConns, ReadConns: o.storeReadConns,
+	cfg := pgstore.Config{DSN: dsn, ReadDSN: readDSN, MaxOpenConns: o.storeWriteConns, ReadConns: o.storeReadConns,
 		QueryConns: o.storeQueryConns, NewConnsPerSecond: o.storeNewConns}
-	if o.storeReadDSNFile != "" {
-		readRaw, err := d.env.ReadFile(o.storeReadDSNFile)
-		if err != nil {
-			return nil, nil, kernel.Wrap(kernel.CodeInvalidValue, err, "cannot read the read DSN file")
-		}
-		cfg.ReadDSN = strings.TrimSpace(string(readRaw))
-	}
 	st, err := pgstore.Open(ctx, cfg)
 	if err != nil {
 		return nil, nil, err
