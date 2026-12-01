@@ -1,5 +1,5 @@
 ---
-title: ADR-0133 PostgreSQL 서버가 정의와 시크릿을 읽는 길 — 잠금 없는 데이터 폴더, 실행마다의 시크릿, 계획 묶음, 소스 읽기기와 연결 정책의 조립
+title: ADR-0133 PostgreSQL 서버의 정의와 시크릿 읽기 — 잠금 없는 데이터 폴더, 실행마다의 시크릿, 계획 묶음, 소스 읽기기와 연결 정책의 조립
 kind: decision
 status: active
 enforced_by:
@@ -38,9 +38,9 @@ amends:
     what: 결정 1의 열기 방식 넷과 결정 9의 api serve가 뜰 때 저장소를 여는 일 — 다섯째 방식(실행용, 잠금 없음, 키 필요, 읽기 전용)으로 실행마다 연다
   - adr: "0091"
     what: 남는 위험 2·12·13과 뒤로 미룬 일의 조립부 — Self를 듣는 주소와 서버 자신의 PostgreSQL로 채우고 플래그 둘을 조립한다
-decision_hash: f9737238898d2bce
+decision_hash: 8a7723bc26a46ce3
 ---
-# ADR-0133 PostgreSQL 서버가 정의와 시크릿을 읽는 길
+# ADR-0133 PostgreSQL 서버의 정의와 시크릿 읽기
 
 ## 맥락
 
@@ -58,10 +58,10 @@ decision_hash: f9737238898d2bce
 1. **PostgreSQL 서버의 데이터 폴더(D2).** `-store postgres`에서 `-store-data-dir`은 "정의와 시크릿의 데이터 폴더"다. 서버는 이 폴더를 잠그지도 만들지도 바꾸지도 않는다. 폴더가 없으면 시작을 거절하고(폴더는 `ingest import`, `secret put`, `model apply`가 만든다) 메모리 스토어에 준 폴더는 거절한다. `modelFolder`는 PostgreSQL 서버에도 그 폴더를 주어 시작할 때 조직 속성을 잠금 없이 읽는다(바꾼 것은 다시 시작해야 보인다는 REQ-373은 그대로). `-store file`의 동작(폴더가 KG를 담고, 잠그고, 없으면 만든다)은 그대로다.
 2. **시크릿의 다섯째 열기 방식 `secretServe`.** 잠금 없음, 쓰지 않는 디스크(중단된 쓰기의 임시 파일도 지우지 않음), 키는 있어야 하고 만들지 않음. 키는 `-secrets-key-file`로 명시한 파일이고 ADR-0132의 링크 하나 규칙과 데이터 폴더 밖, `mode & 0077` 기준이 그대로다. `secrets.json`은 열 때 읽으므로 **실행마다 새로 연다**: 서버를 다시 시작하지 않아도 다음 실행이 새로 넣거나 바꾼 시크릿을 쓰고, 이미 시작한 실행은 시작할 때의 것을 쓴다. 시크릿의 열기 포트(`Opener`)를 받는 곳과 이 방식을 이름으로 쓰는 곳은 조립 파일 하나(`sourcerun.go`)뿐이고 구조 테스트가 소스를 읽어 지킨다.
 3. **실행의 계획 묶음(D3).** 실행이 시작할 때 정의 저장소의 머리를 잠금 없이 읽고 그 모든 소스와 매핑을 `CompileSet`으로 함께 컴파일한다(정의 저장소가 아직 KG별로 나뉘지 않으므로 저장소 전체가 그 KG의 묶음이다). 결과는 계획들, 소스들, 컴파일에 쓴 레지스트리(조직 속성 포함), 정의 세트의 번호와 해시(`kernel.Hash`, D11의 비교용)다. I-7b의 실행기가 아직 main에 없으므로 `CompileSet`의 결과를 그대로 두고 I-8c가 잇는다.
-4. **소스 읽기기 공장.** 어댑터 `http`는 `httpsource.New`(연결은 `ViaDialer`), `postgres`는 `pgsource.New`, `file`은 코드 `ingest_source_not_on_server`와 "`praxium ingest run`으로 읽으라"는 문장으로 거절한다(D12). 읽기기는 **실행 하나에 소스마다 하나**다: 같은 실행에서 다시 달라면 같은 것을 주고 다음 실행은 새로 만든다. HTTP 읽기기가 실행 전체의 한도(요청 수, 시간)를 쥐기 때문이다([ADR-0111](0111-http-source-child-datasets-values-of-a-parent-in-the-request.md)). 시크릿으로 접속하는 소스는 읽기기를 만들 때 마스터 키를 먼저 읽어 본다: 없거나 시크릿을 봉인한 키가 아니면 그 실행이 설정 실패이고 문장에는 키 파일 경로나 두 키 id뿐이다. 시크릿의 범위와 허용 주소는 열 때 코어의 `authorize` 한 곳이 본다(값은 오류에도 소스에도 가지 않는다).
+4. **소스 읽기기 공장.** 어댑터 `http`는 `httpsource.New`(연결은 `ViaDialer`), `postgres`는 `pgsource.New`, `file`은 코드 `ingest_source_not_on_server`와 "`praxium ingest run`으로 읽으라"는 문장으로 거절한다(D12). 읽기기는 **실행 하나에 소스마다 하나**다: 같은 실행에서 다시 달라면 같은 것을 주고 다음 실행은 새로 만든다. HTTP 읽기기가 실행 전체의 한도(요청 수, 시간)를 쥐기 때문이다([ADR-0111](0111-http-source-child-datasets-values-of-a-parent-in-the-request.md)). 시크릿으로 접속하는 소스는 읽기기를 만들 때 마스터 키를 먼저 읽어 본다: 없거나 시크릿을 암호화한 키가 아니면 그 실행이 설정 실패이고 문장에는 키 파일 경로나 두 키 id뿐이다. 시크릿의 범위와 허용 주소는 열 때 코어의 `authorize` 한 곳이 본다(값은 오류에도 소스에도 가지 않는다).
 5. **연결 정책의 조립(ADR-0091 결정 13).** 실행마다 다이얼러를 새로 만든다.
    - `Self`: 서버가 **실제로 듣는** 주소와 포트(`ln.Addr()`, 남는 위험 12), 그리고 서버 자신의 PostgreSQL(D14). 쓰기와 읽기 연결 문자열이 가리키는 모든 서버를 드라이버의 파서로 읽고(`pgconn.Endpoints`), 소켓·`localhost`·루프백 주소는 이 기계의 모든 주소를 뜻하는 지정되지 않은 주소에 그 포트로, IP 주소는 그 주소와 포트로, 이름은 실행마다 풀어 나온 주소와 포트로 넣는다. 이름이 풀리지 않으면 데이터베이스를 열어 둔 채 실행하지 않도록 그 실행을 일시 실패(`transient`, 코드 `ingest_own_database_unresolved`)로 시작하지 않는다.
-   - **`Deny`가 아니라 `Self`인 이유.** 지시는 "`Deny`에 서버 자신의 PG 호스트·포트"였지만 `Deny`는 포트가 없는 IP 범위다. 호스트 전체를 막으면 데이터베이스가 소켓이나 루프백에 있을 때 루프백의 모든 소스가 막히고, 소켓 연결 문자열에서는 TCP로 같은 서버에 닿는 길을 막지 못한다. `Self`는 주소와 포트를 함께 보고 다른 모든 목록보다 앞서므로(어느 허용 목록도 열지 못한다) 결정 D14를 포트까지 정확히 지킨다. 같은 주소의 다른 포트는 막지 않는다. 거절의 자세한 이유(`Detail`, 운영자의 로그에만 쓴다)는 "this server's own API"로 나온다.
+   - **`Deny`가 아니라 `Self`인 이유.** 처음 계획은 "`Deny`에 서버 자신의 PostgreSQL 호스트와 포트"였지만 `Deny`는 포트가 없는 IP 범위다. 호스트 전체를 막으면 데이터베이스가 소켓이나 루프백에 있을 때 루프백의 모든 소스가 막히고, 소켓 연결 문자열에서는 TCP로 같은 서버에 닿는 경로를 막지 못한다. `Self`는 주소와 포트를 함께 보고 다른 모든 목록보다 앞서므로(어느 허용 목록도 열지 못한다) 결정 D14를 포트까지 정확히 지킨다. 같은 주소의 다른 포트는 막지 않는다. 거절의 자세한 이유(`Detail`, 운영자의 로그에만 쓴다)는 "this server's own API"로 나온다.
    - `Deny`: 운영자의 `-source-deny-ranges`. `PlaintextRanges`: `-source-plaintext-ranges`. 둘 다 `egress.ParseRanges`로 읽는다(이름은 받지 않고, 호스트 비트가 있는 범위는 거절). 이름은 [정의의 쓰기](../source-editing.md) 5.3의 예정 이름 그대로다. 평문의 기본은 루프백뿐이고 늘 막는 범위는 어느 목록으로도 열리지 않는다(ADR-0091의 규칙 그대로).
 6. **켜는 플래그 `-source-ingestion`.** 모든 모드에서 기본 꺼짐이다(운영 모드 꺼짐은 결정대로. 개발 모드와 `local`의 켜짐은 PostgreSQL 저장소가 필요해 그 서버들이 PostgreSQL로 뜰 때 정한다, REQ-444는 일부 구현). 꺼져 있으면 1~5의 어느 것도 조립하지 않는다(시크릿 파일도 연결 문자열도 소스를 위해 읽지 않는다). 그 플래그들(`-secrets-key-file`, `-source-plaintext-ranges`, `-source-deny-ranges`)만 주면 거절한다. 켜면 `-store postgres`(실행 기록이 PostgreSQL에 있다), `-store-data-dir`, `-secrets-key-file`이 있어야 하고 범위가 읽혀야 시작한다. 조립은 주소를 잡은 뒤 한 번 하고(`startSources`), 조립한 것(`sourceKit`)은 지금은 테스트가 받는 자리(`wiring.sourcesReady`)로만 나간다. I-8c의 서비스가 이것을 받는다.
 7. **PostgreSQL 접속 도우미(D13).** `pgLink`(연결 문자열 파일 둘, 풀 크기, 운영 모드의 TLS 규칙)를 KG 저장소의 열기와 수집 실행 기록의 열기(`openIngestStore` → `pgingest.Store`)가 함께 쓴다. 실행 기록은 자기 풀을 열되 같은 연결 문자열, 같은 풀 규칙(크기, 새 연결 한도, 버전 관문, 마이그레이션, 드라이버 환경 변수 거절), 운영 모드의 같은 TLS 거절(ADR-0064, `-allow-unverified-db-tls`)을 따른다. I-7d(`ingest run`)와 I-8c가 쓴다.

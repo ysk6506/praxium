@@ -36,10 +36,14 @@ const (
 )
 
 // locks says whether the access changes the store, and so holds the lock of the data folder.
-func (a secretAccess) locks() bool { return a == secretDelete || a == secretChange || a == secretCreate }
+func (a secretAccess) locks() bool {
+	return a == secretDelete || a == secretChange || a == secretCreate
+}
 
 // usesKey says whether the access needs the master key.
-func (a secretAccess) usesKey() bool { return a == secretChange || a == secretCreate || a == secretServe }
+func (a secretAccess) usesKey() bool {
+	return a == secretChange || a == secretCreate || a == secretServe
+}
 
 // secretStore is an open store with what has to be let go of.
 type secretStore struct {

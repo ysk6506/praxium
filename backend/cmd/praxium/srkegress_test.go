@@ -68,7 +68,7 @@ func TestSrkTheEgressOfARunKeepsTheServerAndItsOwnDatabaseAway(t *testing.T) {
 		want egress.Kind
 	}{
 		{"127.0.0.1:" + strconv.Itoa(api.srkPort()), egress.KindPolicy}, // the server itself
-		{"127.0.0.1:5544", egress.KindPolicy},                            // its database on a socket, reached over the loopback
+		{"127.0.0.1:5544", egress.KindPolicy},                           // its database on a socket, reached over the loopback
 		{"[::1]:5544", egress.KindPolicy},
 		{"192.0.2.20:5432", egress.KindPolicy}, // its database at an IP address
 		{"192.0.2.30:6543", egress.KindPolicy}, // its database by a name
