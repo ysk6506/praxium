@@ -9306,6 +9306,26 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "backend/internal/ingestpgcheck/testdata/mapping.json::<data>": {
+   "kind": "data",
+   "hash": "56cd0ac4257265d3",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "backend/internal/ingestpgcheck/testdata/source.json::<data>": {
+   "kind": "data",
+   "hash": "e4b22e85a6e443b4",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-01",
+   "amended_by": null
+  },
   "backend/internal/model/testdata/binding_answers.txt::<data>": {
    "kind": "data",
    "hash": "99263de39f3c1279",
@@ -28195,6 +28215,134 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/internal/ingestpgcheck::TestIpcAVanishedRowIsRetiredAfterThreeCompleteRunsAndADay": {
+   "kind": "test",
+   "hash": "a490814e35fa9cac",
+   "asserts": 5,
+   "literals": [
+    "5d9bf71742ac42df"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-267",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIpcBadRowsAreReportedAndTheRestIsApplied": {
+   "kind": "test",
+   "hash": "1fdde7d80d7a1f01",
+   "asserts": 6,
+   "literals": [
+    "ab18713afaa6e981"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-268",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIpcChangingOneRowChangesOnlyThatObject": {
+   "kind": "test",
+   "hash": "ffc48439ac47dc95",
+   "asserts": 3,
+   "literals": [
+    "21237cbd011e8bbf"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-266",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectAndTheLinksOfTheContextsAreNotMadeYet": {
+   "kind": "test",
+   "hash": "7de94e232962607c",
+   "asserts": 5,
+   "literals": [
+    "f288fe85638ea1ca"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIpcFlawedFilesStillGiveARunThatAccountsForEveryRow": {
+   "kind": "test",
+   "hash": "4c61e1774b8fae1b",
+   "asserts": 5,
+   "literals": [
+    "e42a8dd963d92756"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-268",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIpcTheFilesOfTheWorldGiveTheGraphHashTheOldPipelineGaveAndASecondRunChangesNothing": {
+   "kind": "test",
+   "hash": "9c4a9f3161d2155f",
+   "asserts": 7,
+   "literals": [
+    "e5a4739355dc1331"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-265",
+    "REQ-266",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIpcTheFirstRunOfTheSliceMakesSixObjectsAndTwoLinksAndTheSecondChangesNothing": {
+   "kind": "test",
+   "hash": "bcb78055937f45f5",
+   "asserts": 3,
+   "literals": [
+    "6ee9b7a1bd62c36f"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-263",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIpcTheKGTheFilesMakeIsTheOneTheDevelopmentLoaderMakesFromTheSameWorld": {
+   "kind": "test",
+   "hash": "ad1ec60094c112d9",
+   "asserts": 5,
+   "literals": [
+    "6dbf30a2dfb0ab93"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-265",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
   "go:backend/internal/kernel::TestCadAddrGroupCountsAnIPv6NetworkAsOne": {
    "kind": "test",
    "hash": "14ef24e05693cd5b",
@@ -33362,6 +33510,157 @@
    "skips": 0,
    "reqs": [
     "REQ-989"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzExpAnObjectIsRetiredAsTheOldPipelineRetiredItWhenTheRecordOfAFeedThatAddsValuesChangesInEveryRunAsFrozen": {
+   "kind": "test",
+   "hash": "6e2eb5ce052ac306",
+   "asserts": 1,
+   "literals": [
+    "40211e0bd062313c"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-892",
+    "REQ-897",
+    "REQ-980",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzExpAnObjectThatOnlyARecordOfAFeedThatAddsValuesStandsUnderIsRetiredAsTheOldPipelineRetiredItAsFrozen": {
+   "kind": "test",
+   "hash": "8a03f29177d3b479",
+   "asserts": 1,
+   "literals": [
+    "272d2e663ce782ab"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-892",
+    "REQ-897",
+    "REQ-950",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzExpAnObjectTwoFeedsMakeOfWhichOneRetiresIsRetiredAsTheOldPipelineRetiredItWhicheverFeedLetsGoFirstAsFrozen": {
+   "kind": "test",
+   "hash": "89f0c4db69e9edd5",
+   "asserts": 2,
+   "literals": [
+    "dd4b3ceb082880d5"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-892",
+    "REQ-897",
+    "REQ-951",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzExpTheCandidatesForRetirementAreTheObjectsTheOldPipelineRetiredInTheSameCapturesAsFrozen": {
+   "kind": "test",
+   "hash": "79114b6113713741",
+   "asserts": 6,
+   "literals": [
+    "d5f8e667081739cc"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-891",
+    "REQ-897",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzIdnTheObjectsTheIdentificationMakesAreTheOnesTheOldPipelineMadeFromTheSameCapturesAsFrozen": {
+   "kind": "test",
+   "hash": "8bb58dc59e406df2",
+   "asserts": 6,
+   "literals": [
+    "82b9e1a732478de1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-885",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzIdnTwoDatasetsThreeKindsOfKeyARepeatedKeyAndARecordThatIsClosedMakeTheObjectsTheOldPipelineMadeAsFrozen": {
+   "kind": "test",
+   "hash": "9fd199b78df9bd30",
+   "asserts": 6,
+   "literals": [
+    "e81fde5f69b8ab93"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-885",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzRclTheStagedLinksAreTheOnesTheOldPipelineMadeFromTheSameCapturesAsFrozen": {
+   "kind": "test",
+   "hash": "c0d016f6e7893776",
+   "asserts": 8,
+   "literals": [
+    "ca35aef6d594d8bc"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-864",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzRcpTheStagedObjectsAreTheOnesTheOldPipelineMadeFromTheSameCapturesAsFrozen": {
+   "kind": "test",
+   "hash": "a09bbe0c8aada66b",
+   "asserts": 6,
+   "literals": [
+    "13652a3a8cf19155"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-934",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzRdfTheComparisonGivesTheRawRecordsTheWaitsTheCountsAndTheLiveObjectsTheOldPipelineGaveAsFrozen": {
+   "kind": "test",
+   "hash": "8b576a39cebd5c38",
+   "asserts": 5,
+   "literals": [
+    "ec91b6358f81eeb2"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-784",
+    "REQ-997"
    ],
    "added": "2026-12-01",
    "amended_by": null
