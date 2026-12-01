@@ -1,7 +1,7 @@
 doc: "docs/guides/install-on-kubernetes.md"
 target: "deploy/kubernetes/base/statefulset.yaml"
-hash: "f4c9d8fbb6209cef"
+hash: "6cb28a09d276a03c"
 date: "2026-12-01"
-note: "새 안내서를 Containerfile, build-image.sh, base·with-postgres·bootstrap의 매니페스트(인자, 볼륨 경로, 이미지·시크릿·ConfigMap 이름, 포트, 자원 값)와 ADR-0136 결정과 줄마다 대조해 읽음. 안내서의 비밀 파일 만들기 명령은 임시 폴더에서 실제로 돌려 파일 이름, 인증서 SAN, 비밀번호 줄바꿈 없음, DSN을 확인했고 DSN은 서버의 TLS 검사 시험(kmfpostgres_test.go)이 읽는다"
+note: "검토 반영을 대조함: 종료 대기 45초와 이유(요청 15초+실행 15초), CA ConfigMap은 서버보다 먼저 만들고 바꾸면 다시 시작, 실행은 파드 이름으로 쥐고 다시 뜬 파드가 이어받음(ADR-0134). 옛 판용 -instance-name 안내는 지움"
 text_changed: true
-doc_hash: "f619f115a6fd363d"
+doc_hash: "e50c8a4897590bc8"

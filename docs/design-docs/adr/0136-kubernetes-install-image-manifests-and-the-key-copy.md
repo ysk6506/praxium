@@ -15,7 +15,7 @@ updates_docs:
   - docs/guides/operate-the-server.md
   - docs/guides/release.md
   - docs/product-specs/requirements-operations.md
-decision_hash: 4292608a0ede58f8
+decision_hash: ea85dc76a5ed8239
 ---
 # ADR-0136 인터넷이 없는 Kubernetes 설치
 

@@ -1,7 +1,7 @@
 doc: "docs/guides/install-on-kubernetes.md"
 target: "docs/design-docs/adr/0136-kubernetes-install-image-manifests-and-the-key-copy.md"
-hash: "4292608a0ede58f8"
+hash: "ea85dc76a5ed8239"
 date: "2026-12-01"
-note: "ADR-0136은 용어(시험은 테스트, 클로즈 베타는 클로즈드 베타)만 고쳐 다시 확정했다. 결정 내용과 안내서의 대응(init 컨테이너 복사, 첫 관리자 파드, 함께 든 PostgreSQL의 TLS, 클러스터에서 확인할 것)을 다시 대조했고 안내서도 같은 용어로 맞췄다"
+note: "검토 반영을 대조함: 종료 대기 45초와 이유(요청 15초+실행 15초), CA ConfigMap은 서버보다 먼저 만들고 바꾸면 다시 시작, 실행은 파드 이름으로 쥐고 다시 뜬 파드가 이어받음(ADR-0134). 옛 판용 -instance-name 안내는 지움"
 text_changed: true
-doc_hash: "a6b0f903cce5322b"
+doc_hash: "e50c8a4897590bc8"
