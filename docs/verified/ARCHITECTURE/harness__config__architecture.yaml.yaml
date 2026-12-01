@@ -1,7 +1,7 @@
 doc: "ARCHITECTURE.md"
 target: "harness/config/architecture.yaml"
-hash: "6f54c4844a801678"
-date: "2026-11-25"
-note: "origin/main 병합 뒤 architecture.yaml과 내용을 다시 대조함"
+hash: "fbad07dc79bfb3bf"
+date: "2026-12-01"
+note: "core.ingestsvc 행(경로, 하는 일, may_import·test_may_import)과 pgingest·시작점 행을 architecture.yaml과 대조해 고침(ADR-0134)"
 text_changed: true
-doc_hash: "2b5058b226851c61"
+doc_hash: "fe7b786a12a2e060"

@@ -86,6 +86,9 @@ const (
 	TableSyncRun       = "sync_run"
 	TableSourceState   = "source_state"
 	TableSourceDataset = "source_dataset"
+	// TableSyncRunRequest has a row for each run: what the person asked of it, the safeguards accepted and the time a cancel was asked
+	// (migration 0011, ADR-0134).
+	TableSyncRunRequest = "sync_run_request"
 	// The sequences of the shared tables.
 	SeqSyncRun = "sync_run_no_seq"
 	SeqSource  = "source_no_seq"

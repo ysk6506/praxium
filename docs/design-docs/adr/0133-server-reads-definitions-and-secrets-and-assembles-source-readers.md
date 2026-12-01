@@ -39,6 +39,9 @@ amends:
   - adr: "0091"
     what: 남는 위험 2·12·13과 뒤로 미룬 일의 조립부 — Self를 듣는 주소와 서버 자신의 PostgreSQL로 채우고 플래그 둘을 조립한다
 decision_hash: 08bb65a91dbeaae6
+amended_by:
+  - adr: "0134"
+    what: 결정 6의 조립한 것이 테스트 자리로만 나간다는 부분 — 수집 실행 서비스가 받는다
 ---
 # ADR-0133 PostgreSQL 서버의 정의와 시크릿 읽기
 

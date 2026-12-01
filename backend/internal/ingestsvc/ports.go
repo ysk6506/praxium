@@ -1,0 +1,118 @@
+package ingestsvc
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
+)
+
+// Store is the record of runs: the ports of the runner, and what the service asks besides (adapter.pgingest's Store).
+//
+// OpenRunAsked opens a run as OpenRun does and keeps the safeguards the person accepted with it. AskCancel keeps that a person asked to
+// cancel a run, so that every server sees it, and CancelAsked reads it. RunsToTakeOver lists the runs that are not over and that the owner
+// may take over now (AcquireRun's rule). ReadRun and ListRuns read runs as a reader sees them. PutSource puts a source to a KG and gives
+// its number there, and SourcesOf gives the number of every source of a KG by its id.
+type Store interface {
+	ingest.FlowStore
+	OpenRunAsked(ctx context.Context, open ingest.RunOpen, accept []string) (ingest.RunLease, error)
+	AskCancel(ctx context.Context, no int64) error
+	CancelAsked(ctx context.Context, no int64) (bool, error)
+	RunsToTakeOver(ctx context.Context, owner string) ([]int64, error)
+	ReadRun(ctx context.Context, no int64) (ingest.RunRecord, error)
+	ListRuns(ctx context.Context, f ingest.RunFilter) ([]ingest.RunRecord, error)
+	PutSource(ctx context.Context, kg graph.KGID, source string, datasets []string) (int64, error)
+	SourcesOf(ctx context.Context, kg graph.KGID) (map[string]int64, error)
+}
+
+// KGs is the store of the KGs with its staged apply (adapter.pgstore's Store).
+type KGs interface {
+	graph.Store
+	graph.StagedApplier
+}
+
+// Sources gives what one run reads by, as the definitions, the secrets and the model are when it starts (ADR-0133): each run begins its
+// own, and closes it when it ends.
+type Sources interface {
+	Begin(ctx context.Context) (Setup, error)
+}
+
+// Setup is what one run reads by. Plans are the plans of every mapping of the definitions, compiled together for the new flow (the
+// computation of a source reads the records of the others, D3); Registry is the model they were compiled with; Reader is the reader of a
+// source for this run (one for each source, as it holds the limits of the whole run). An error of Begin or Reader may say the class a run
+// it keeps from going on ends with (ClassOf).
+type Setup interface {
+	Plans() []*ingest.Plan
+	Registry() *model.Registry
+	Reader(sourceID string) (ingest.PageReader, error)
+	Close() error
+}
+
+// Config is what the service is made of.
+type Config struct {
+	Store   Store
+	KGs     KGs
+	Sources Sources
+	// Registry is the model the reports of the runs name the types by (the model the server serves).
+	Registry *model.Registry
+	// Keys is the key provider the contents of the KGs are hashed with.
+	Keys  graph.KeyProvider
+	Clock kernel.Clock
+	IDs   kernel.IDGenerator
+	// Owner is the name the server holds runs as (-instance-name): a server that starts again with the same name takes its runs over at
+	// once, and another waits until their lease has run out.
+	Owner string
+	// Guards gives the guard of a run from the safeguards its start accepted (ADR-0134, D5); nil gives none, and no run is stopped before
+	// its apply.
+	Guards func(accept []string) ingest.Guard
+	// Log is told what happens to the runs; nil tells nobody.
+	Log *slog.Logger
+	// Done is told how each run that this service drove came out of the runner (nil tells nobody). The tests wait on it.
+	Done func(no int64, res ingest.FlowResult, err error)
+	// Poll is how often the service reads whether a cancel was asked for a run it drives (0 is DefaultPoll).
+	Poll time.Duration
+	// Wait, Sizes and Pages are given to the runner as they are (zero values are the runner's defaults).
+	Wait  ingest.FlowWait
+	Sizes ingest.FlowSizes
+	Pages ingest.PageOptions
+}
+
+// The rules of the service.
+const (
+	// MaxRunning is how many runs a server drives at once (D9). A start beyond it opens the run, which waits for a place.
+	MaxRunning = 4
+	// RunTerm is how long the lease of a run lasts (ingestion-at-scale.md 4): the runner renews it as it goes, and a run that waits for a
+	// place has it renewed by the service.
+	RunTerm = 60 * time.Second
+	// DefaultPoll is how often the service reads whether a cancel was asked for a run it drives, and renews the lease of a run that waits.
+	DefaultPoll = 5 * time.Second
+	// Semantic is the semantic version of the engine the service applies with.
+	Semantic = 1
+)
+
+// check says whether the configuration has what the service needs.
+func (c Config) check() error {
+	if c.Store == nil || c.KGs == nil || c.Sources == nil || c.Registry == nil || c.Keys == nil || c.Clock == nil || c.IDs == nil {
+		return kernel.Errorf(kernel.CodeInvalidValue, "the service of the runs needs the record of runs, the store of the KGs, the sources, a model, a key provider, a clock and ids")
+	}
+	if c.Owner == "" {
+		return kernel.Errorf(kernel.CodeInvalidValue, "the service of the runs needs the name the server holds runs as")
+	}
+	return nil
+}
+
+// ClassOf is the class a run that an error kept from going on ends with: the one the error says (an error of the assembly of a run says
+// it with an EndClass method), else the runner's class of it.
+func ClassOf(err error) ingest.EndClass {
+	var c interface{ EndClass() ingest.EndClass }
+	if errors.As(err, &c) {
+		return c.EndClass()
+	}
+	class, _ := ingest.ClassifyRunError(err)
+	return class
+}
