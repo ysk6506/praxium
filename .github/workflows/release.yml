@@ -3,9 +3,9 @@
 # (workflow_dispatch) with a `version` does the same and makes the tag too, at the `commit` (a commit of main); with no
 # version it builds a snapshot and makes no release: the files stay a workflow artifact, so the whole path can be
 # tried first. The work is in scripts/release-plan.sh, scripts/release-build.sh, scripts/release-smoke.sh,
-# scripts/release-images.sh and scripts/release-publish.sh; this file only calls them. A tag with a `-` in it is marked as a pre-release. Only the
-# GITHUB_TOKEN is used, and it may write only in the `release` job. Inputs and github.* values go in through `env:`,
-# never into a script body.
+# scripts/release-images.sh and scripts/release-publish.sh; this file only calls them. A tag with a `-` in it is
+# marked as a pre-release. Only the GITHUB_TOKEN is used, and it may write only in the `release` job. Inputs and
+# github.* values go in through `env:`, never into a script body.
 name: release
 on:
   push:

@@ -1,7 +1,7 @@
 doc: "docs/guides/release.md"
 target: ".github/workflows/release.yml"
-hash: "93d7fbbb5e74e72e"
+hash: "8defc9ccd2575ce4"
 date: "2026-12-01"
-note: "release.yml의 새 이미지 단계(이름, 위치, 인자), scripts/release-images.sh의 머리 주석과 동작(amd64만 실행, 실패 시 파일 삭제와 SHA256SUMS 유지, podman 필수), ADR-0137과 대조해 1절 표와 설명, 3절 로컬 실행, 4절 스냅숏, 5절 파일 목록, 6절 이미지 단계 실패, 7절을 고쳤다"
-text_changed: true
+note: "release.yml 맨 위 주석의 줄바꿈만 다시 했다(내용 변화 없음). 안내서의 이미지 단계 설명과 단계 이름을 다시 대조했고 고칠 것 없음"
+text_changed: false
 doc_hash: "aa7739a711f797f5"
