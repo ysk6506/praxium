@@ -1,0 +1,50 @@
+# Praxium on one server in a cluster that has no internet (docs/guides/install-on-kubernetes.md, ADR-0136).
+#
+#   kubectl apply -k deploy/kubernetes/base
+#
+# This is the server alone: the PostgreSQL 18 it needs is somewhere you run (the DSN file says where). To run PostgreSQL
+# in the same cluster, apply ../with-postgres instead of this folder.
+#
+# No secret is in this repository. The secretGenerator below reads the files of the folder secrets/, which you make
+# before you apply (the guide says how); .gitignore keeps them out of every commit.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: praxium
+
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - service.yaml
+  - statefulset.yaml
+
+# The images, as the registry of your cluster has them. The names here are placeholders (example.test is never a
+# real registry): put the name and the version (or a digest) of the images you pushed.
+images:
+  - name: registry.example.test/praxium
+    newName: registry.example.test/praxium
+    newTag: 0.0.0
+  - name: registry.example.test/tools
+    newName: registry.example.test/tools
+    newTag: 0.0.0
+
+# The names stay as they are (no hash is added), because the one-off pod of ../bootstrap and the commands of the guide
+# name them. A changed secret reaches the server at its next start: kubectl rollout restart statefulset/praxium.
+generatorOptions:
+  disableNameSuffixHash: true
+
+secretGenerator:
+  # The connection string of PostgreSQL (one line: a file, never an argument, so that no process list shows it).
+  - name: praxium-db
+    files:
+      - dsn=secrets/dsn
+  # The master key that seals the secrets of the sources (praxium secret keygen). Only the init container reads it.
+  - name: praxium-master-key
+    files:
+      - master.key=secrets/master.key
+  # The certificate and key the server speaks HTTPS with.
+  - name: praxium-tls
+    type: kubernetes.io/tls
+    files:
+      - tls.crt=secrets/tls.crt
+      - tls.key=secrets/tls.key

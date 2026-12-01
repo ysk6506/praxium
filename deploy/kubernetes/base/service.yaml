@@ -1,0 +1,19 @@
+# Inside the cluster only. To reach it from outside, use what your cluster has (an ingress, a gateway, a load balancer
+# in front of this service, or kubectl port-forward); the guide says what to watch for.
+apiVersion: v1
+kind: Service
+metadata:
+  name: praxium
+  labels:
+    app.kubernetes.io/name: praxium
+    app.kubernetes.io/component: server
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: praxium
+    app.kubernetes.io/component: server
+  ports:
+    - name: https
+      port: 443
+      targetPort: https
+      protocol: TCP
