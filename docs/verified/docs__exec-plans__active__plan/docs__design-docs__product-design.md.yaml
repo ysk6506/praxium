@@ -1,7 +1,7 @@
 doc: "docs/exec-plans/active/plan.md"
 target: "docs/design-docs/product-design.md"
-hash: "6b7072fb07140e7c"
+hash: "d2870e19af8a517f"
 date: "2026-12-01"
-note: "클로즈드 베타 범위(수집→KG 확인, 서버 한 대, 실행 화면 하나)와 남은 순서 8단계, 베타 뒤로 미룬 것으로 다시 씀. product-design.md와 어긋나는 결정은 없음"
+note: "제품 설계 개요 5절의 새 순서(8 재설계, 9 클로즈드 베타: 수집에서 KG까지, 10 오픈 베타, 알파 2 기능은 순서 미정)와 계획의 표가 같음을 대조함"
 text_changed: true
-doc_hash: "fb82f7c892bd9371"
+doc_hash: "b6461667f95781bd"
