@@ -51,7 +51,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		return func() {}, err
 	}
 	service, err := ingestsvc.New(ctx, ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
-		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log})
+		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs)})
 	if err != nil {
 		_ = closeRuns()
 		return func() {}, err
@@ -67,6 +67,19 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		}
 		closeLogged(closeRuns, on.log)
 	}, nil
+}
+
+// serviceGuards gives each run of the service the safeguards with the policy of the service (ADR-0130, D5): every reason stops the run
+// unless its start accepted it. The service checks what a start accepts against the codes of the safeguards, so the policy is made; a
+// policy that could not be made gives safeguards without one, which fail the run instead of letting it apply unchecked.
+func serviceGuards(live ingest.LiveCounter) func(accept []string) ingest.Guard {
+	return func(accept []string) ingest.Guard {
+		policy, err := ingest.ServicePolicy(accept)
+		if err != nil {
+			return &ingest.Safeguard{Live: live}
+		}
+		return &ingest.Safeguard{Policy: policy, Live: live}
+	}
 }
 
 // instanceName is the name the server holds runs as: -instance-name, or the host name and the port the server listens on, which a

@@ -95,11 +95,18 @@ func checkAccept(accept []string) ([]string, error) {
 	if len(accept) > MaxAccept {
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "a start accepts at most %d safeguards, not %d", MaxAccept, len(accept))
 	}
+	known := map[string]bool{}
+	for _, c := range ingest.GuardCodes() {
+		known[c] = true
+	}
 	seen := map[string]bool{}
 	out := []string{}
 	for _, a := range accept {
 		if !acceptWord.MatchString(a) {
 			return nil, kernel.Errorf(kernel.CodeInvalidValue, "%q is not the reason code of a safeguard (lowercase letters, digits and _)", a)
+		}
+		if !known[a] {
+			return nil, kernel.Errorf(kernel.CodeInvalidValue, "%q is not a reason the safeguards give: they are %v", a, ingest.GuardCodes())
 		}
 		if !seen[a] {
 			seen[a] = true

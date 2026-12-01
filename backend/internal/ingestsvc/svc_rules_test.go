@@ -30,8 +30,11 @@ func TestSvcRulesOfARunThatCannotBeDriven(t *testing.T) {
 	if passOver(broken) != broken {
 		t.Error("an error of the database is passed over")
 	}
-	if out, err := checkAccept([]string{"b_2", "a", "b_2"}); err != nil || len(out) != 2 || out[0] != "a" {
+	if out, err := checkAccept([]string{ingest.GuardMassLoss, ingest.GuardFirstApply, ingest.GuardMassLoss}); err != nil || len(out) != 2 || out[0] != ingest.GuardFirstApply {
 		t.Errorf("the safeguards accepted: %v %v", out, err)
+	}
+	if _, err := checkAccept([]string{"not_a_reason"}); kernel.CodeOf(err) != kernel.CodeInvalidValue {
+		t.Errorf("a reason the safeguards do not give is accepted: %v", err)
 	}
 	if e := (&OpenRunError{Existing: 7, err: kernel.Errorf(ingest.CodeRunOpen, "the run 7")}); !strings.Contains(e.Error(), "the run 7") || kernel.CodeOf(e) != ingest.CodeRunOpen {
 		t.Errorf("the error of a source with a run: %q %s", e.Error(), kernel.CodeOf(e))

@@ -143,7 +143,8 @@ func TestIsvAServerStartsARunAndTheNextServerOfItsNameEndsIt(t *testing.T) {
 	dsn := pgstore.NewTestDatabase(t)
 	flags := []string{"-store-data-dir", r.e.dataDir, "-source-ingestion", "-secrets-key-file", r.keyFile, "-instance-name", "praxium-0"}
 	first := isvServe(t, dsn, flags...)
-	no, err := first.svc.Start(context.Background(), graph.MainAlias, "src_api", nil)
+	// the first apply of a source stops a run of the service unless its start accepts it (ADR-0130, D5)
+	no, err := first.svc.Start(context.Background(), graph.MainAlias, "src_api", []string{ingest.GuardFirstApply})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,6 +163,26 @@ func TestIsvAServerStartsARunAndTheNextServerOfItsNameEndsIt(t *testing.T) {
 	}
 	if strings.Contains(next.errs(), srkTok1) || strings.Contains(first.errs(), srkTok1) {
 		t.Error("a log holds the token of the source")
+	}
+}
+
+// [REQ-714]
+// Each run of the service is judged by the policy of the service and what its start accepted (ADR-0130, D5), and a policy that cannot be
+// made gives safeguards that fail the run, never none.
+func TestIsvTheServiceJudgesEachRunByThePolicyOfTheServiceAndWhatItsStartAccepted(t *testing.T) {
+	first := ingest.GuardReason{Code: ingest.GuardFirstApply}
+	if g, ok := serviceGuards(nil)(nil).(*ingest.Safeguard); !ok || !g.Policy.Stops(first) {
+		t.Errorf("a run of the service that accepted nothing is not stopped by its first apply: %#v", g)
+	}
+	if g, ok := serviceGuards(nil)([]string{ingest.GuardFirstApply}).(*ingest.Safeguard); !ok || g.Policy.Stops(first) {
+		t.Errorf("a run of the service that accepted its first apply is stopped by it: %#v", g)
+	}
+	g, ok := serviceGuards(nil)([]string{"not_a_reason"}).(*ingest.Safeguard)
+	if !ok {
+		t.Fatal("no safeguards for a policy that cannot be made")
+	}
+	if _, err := g.JudgeRun(context.Background(), ingest.GuardInput{}); err == nil {
+		t.Error("the safeguards without a policy let the run go on")
 	}
 }
 

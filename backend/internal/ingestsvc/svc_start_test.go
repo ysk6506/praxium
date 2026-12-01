@@ -55,6 +55,7 @@ func TestSvcARunIsStartedDrivenToItsEndAndRead(t *testing.T) {
 		{"no KG", "kg-other", "src_inv", nil, graph.CodeKGNotFound},
 		{"no KG named", "", "src_inv", nil, kernel.CodeInvalidValue},
 		{"a bad word", "svc", "src_inv", []string{"Mass Loss"}, kernel.CodeInvalidValue},
+		{"a reason the safeguards do not give", "svc", "src_inv", []string{"not_a_reason"}, kernel.CodeInvalidValue},
 		{"too many", "svc", "src_inv", make([]string, ingestsvc.MaxAccept+1), kernel.CodeInvalidValue},
 	} {
 		if _, err := s.Start(e.ctx, c.kg, c.source, c.accept); !svcCodeIs(err, c.code) {
