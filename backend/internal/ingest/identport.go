@@ -59,6 +59,10 @@ type IdentifyFeed struct {
 // ones of every source whose plan is given, the source of the run first of them: a record that was left unresolved by another run is
 // identified by the feeds of its own source, and a source whose plan is not given is not touched.
 type IdentifyStart struct {
+	// Full makes every open record of the sources whose plan is given, kept under the declaration its dataset has now, a record of the run
+	// that is identified again from its cells (the identification of everything, ADR-0130): after a restore, a discard or a change of the
+	// definitions the identification index and the references are not trusted as they are. It goes with ExpandStart.Full.
+	Full  bool
 	Feeds []IdentifyFeed
 	// Schemes are the numbers the rows received name the identifier schemes by, and the names the identifiers are kept by.
 	Schemes    map[string]int
@@ -199,7 +203,9 @@ type SettleEnd struct {
 
 // IdentifyCounts is what the identification did, in the numbers a report shows.
 type IdentifyCounts struct {
-	Seeded     int `json:"seeded"`
+	Seeded int `json:"seeded"`
+	// Everything is the records the identification of everything made records of the run (the ones that were not already).
+	Everything int `json:"everything,omitempty"`
 	Rebuilt    int `json:"rebuilt"`
 	Skipped    int `json:"skipped"`
 	Rounds     int `json:"rounds"`

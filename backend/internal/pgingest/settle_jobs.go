@@ -143,11 +143,15 @@ func (r *stlRun) waitsBucket(ctx context.Context, tx *sql.Tx) (bool, error) {
 	return false, nil
 }
 
-// source writes what the source keeps of the run (⑤): the definition set it applied, and the time of the run for every dataset the run
-// read whole. The capture hash stays as it is: the receiving reads a source by pages and makes none.
+// source writes what the source keeps of the run (⑤): the definition set it applied, the marks the run did the work of put out (ADR-0130),
+// and the time of the run for every dataset the run read whole. The capture hash stays as it is: the receiving reads a source by pages and
+// makes none.
 func (r *stlRun) source(ctx context.Context, tx *sql.Tx) error {
 	if _, err := r.exec(ctx, tx, "write the definition set the source applied", "UPDATE "+pgschema.TableSourceState+" AS s SET applied_definition_set = $2 WHERE s."+
 		pgschema.ColSrcNo+" = $1", r.srcNo, r.defSet); err != nil {
+		return err
+	}
+	if _, err := putOutMarks(ctx, tx, r); err != nil {
 		return err
 	}
 	var complete []string

@@ -82,8 +82,35 @@ func (s *Store) begin(ctx context.Context, sink *Sink, plan *ingest.Plan) error 
 		if err := s.loadSource(ctx, tx, sink, kgID, plan); err != nil {
 			return err
 		}
+		if err := loadMarks(ctx, tx, sink); err != nil {
+			return err
+		}
 		return restart(ctx, tx, sink)
 	})
+}
+
+// loadMarks keeps the marks of the source in the run (ADR-0130) and, when the source is to be received whole (it is marked so, or the
+// definitions changed since it applied last, ADR-0086 decision 13), reads the revision of the declaration every dataset has now: a row whose
+// record is kept under another one is received whole (sink.go, whole).
+func loadMarks(ctx context.Context, tx *sql.Tx, sink *Sink) error {
+	m, err := fixMarks(ctx, tx, sink.kgNo, sink.lease)
+	if err != nil || !(m.FullReceive || m.SetChanged) {
+		return err
+	}
+	sink.decl = map[int64]int64{}
+	rows, err := tx.QueryContext(ctx, "SELECT "+pgschema.ColDatasetNo+", "+pgschema.ColDeclRev+" FROM "+pgschema.TableSourceDataset+" WHERE "+pgschema.ColSrcNo+" = $1", sink.srcNo)
+	if err != nil {
+		return dbErr(err, "read the declarations of the datasets")
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var no, rev int64
+		if err := rows.Scan(&no, &rev); err != nil {
+			return dbErr(err, "read the declarations of the datasets")
+		}
+		sink.decl[no] = rev
+	}
+	return dbErr(rows.Err(), "read the declarations of the datasets")
 }
 
 // loadSource reads the number of the KG and the numbers of the datasets of the source, and checks that every dataset of the plan

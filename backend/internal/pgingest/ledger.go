@@ -229,6 +229,9 @@ func (s *Store) EndRun(ctx context.Context, l ingest.RunLease, end ingest.RunEnd
 	if err := end.Validate(); err != nil {
 		return err
 	}
+	if end.Full {
+		return kernel.Errorf(kernel.CodeInvalidValue, "a run that marks its source is discarded with its staged tables emptied (EndRunEmptied)")
+	}
 	return s.tx(ctx, roleApplier, func(tx *sql.Tx) error { return endIn(ctx, tx, l, end) })
 }
 
@@ -238,9 +241,12 @@ func endIn(ctx context.Context, tx *sql.Tx, l ingest.RunLease, end ingest.RunEnd
 	if end.Class != "" {
 		class = string(end.Class)
 	}
+	// the reasons of the safeguards that stopped a run are kept in its counts, under "guard" (ADR-0130)
 	res, err := tx.ExecContext(ctx, "UPDATE "+pgschema.TableSyncRun+" SET "+pgschema.ColStage+" = $3, "+pgschema.ColEndedAt+" = now(), "+
 		pgschema.ColUpdatedAt+" = now(), "+pgschema.ColLeaseUntil+" = NULL, "+pgschema.ColEndClass+" = $4, "+pgschema.ColEndCode+" = $5, "+
-		pgschema.ColEndReason+" = $6 WHERE "+guard(), l.No, l.Attempt, string(end.Stage), class, nullIfEmpty(end.Code), nullIfEmpty(end.Reason))
+		pgschema.ColEndReason+" = $6, "+pgschema.ColCounts+" = CASE WHEN $7::jsonb IS NULL THEN "+pgschema.ColCounts+" ELSE "+pgschema.ColCounts+
+		" || jsonb_build_object('guard', $7::jsonb) END WHERE "+guard(), l.No, l.Attempt, string(end.Stage), class, nullIfEmpty(end.Code), nullIfEmpty(end.Reason),
+		nullIfEmpty(end.Verdict))
 	if err != nil {
 		return dbErr(err, "end the run")
 	}

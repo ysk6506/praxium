@@ -210,6 +210,8 @@ type RunState struct {
 	SettleJob     SettleJob
 	SettlePart    int
 	Done          RunStepsDone
+	// Marks is what the marks of the source said when the run began to receive (ADR-0130); zero until then.
+	Marks SourceMarks
 }
 
 // RunStepsDone says which steps of a run are done, as the counts of the run keep them. A step of the computing is done only while the
