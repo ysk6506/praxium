@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"os"
@@ -113,6 +114,25 @@ func (k *sourceKit) Begin(ctx context.Context) (ingestsvc.Setup, error) {
 		return nil, err
 	}
 	return run, nil
+}
+
+// Defined is the sources of the definitions as they are now that have a mapping (ingestsvc.Catalog). The definitions are read and
+// compiled as a run reads them, and nothing else is opened: a read of the sources needs no secret, no key and no name looked up. A
+// definition store that holds no source has none.
+func (k *sourceKit) Defined(ctx context.Context) ([]ingest.Source, error) {
+	run, err := k.readDefinitions(ctx)
+	var none *noSourcesError
+	if errors.As(err, &none) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ingest.Source, 0, len(run.plans))
+	for _, p := range run.plans {
+		out = append(out, p.Source)
+	}
+	return out, nil
 }
 
 // Plans, Registry and Reader are what the service of the runs reads of one run (ingestsvc.Setup).

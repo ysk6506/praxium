@@ -8,6 +8,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/egress"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 )
@@ -68,14 +69,15 @@ func systemLookup(ctx context.Context, host string) ([]netip.Addr, error) {
 	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 }
 
-// The codes of a run that cannot start for a reason of this assembly (the REST step lists them with the problems).
+// The codes of a run that cannot start for a reason of this assembly. The service names them (ingestsvc), so that the REST routes
+// answer each with a code of their own (ADR-0135).
 const (
 	// codeSourceNotOnServer is a source of an adapter a server does not read yet: the file adapter, whose files a server
 	// has no input folder for (D12).
-	codeSourceNotOnServer kernel.Code = "ingest_source_not_on_server"
+	codeSourceNotOnServer = ingestsvc.CodeSourceNotOnServer
 	// codeOwnDatabaseUnresolved is a host of the product's own PostgreSQL that cannot be looked up now, so the run cannot
 	// be kept away from it and does not start.
-	codeOwnDatabaseUnresolved kernel.Code = "ingest_own_database_unresolved"
+	codeOwnDatabaseUnresolved = ingestsvc.CodeOwnDatabaseUnresolved
 )
 
 // runSetupError is why a run cannot start, with the class its record ends with: a definition, a secret or a key the
