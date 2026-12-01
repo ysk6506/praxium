@@ -93,29 +93,37 @@ func (s *Store) EndRunEmptied(ctx context.Context, l ingest.RunLease, end ingest
 			}
 			return miss(ctx, tx, l)
 		}
-		kgNo, err := kgNoOfRun(ctx, tx, kgID)
-		if err != nil {
+		if err := emptyStaged(ctx, tx, kgID, srcNo, l.No); err != nil {
 			return err
-		}
-		var owns bool
-		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+pgschema.TableRef(kgNo, pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", l.No).Scan(&owns); err != nil {
-			return dbErr(err, "read whose the tables of the computation are")
-		}
-		statements := []func(int64) (string, error){func(k int64) (string, error) { return pgschema.TruncateReceiveSQL(k, srcNo) }}
-		if owns {
-			statements = append(statements, pgschema.TruncateComputeSQL)
-		}
-		for _, stmt := range statements {
-			q, err := stmt(kgNo)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, q); err != nil {
-				return dbErr(err, "empty the staged tables of the run")
-			}
 		}
 		return endIn(ctx, tx, l, end)
 	})
+}
+
+// emptyStaged empties the receiving partition of the source of a run and, when they are the run's, the tables of the computation.
+func emptyStaged(ctx context.Context, tx *sql.Tx, kgID string, srcNo, runNo int64) error {
+	kgNo, err := kgNoOfRun(ctx, tx, kgID)
+	if err != nil {
+		return err
+	}
+	var owns bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+pgschema.TableRef(kgNo, pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", runNo).Scan(&owns); err != nil {
+		return dbErr(err, "read whose the tables of the computation are")
+	}
+	statements := []func(int64) (string, error){func(k int64) (string, error) { return pgschema.TruncateReceiveSQL(k, srcNo) }}
+	if owns {
+		statements = append(statements, pgschema.TruncateComputeSQL)
+	}
+	for _, stmt := range statements {
+		q, err := stmt(kgNo)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return dbErr(err, "empty the staged tables of the run")
+		}
+	}
+	return nil
 }
 
 // runTotalsCounts is what the totals read of the counts of a run: the state every step keeps there.

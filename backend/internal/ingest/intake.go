@@ -68,6 +68,19 @@ func (in Intake) Run(ctx context.Context) (IntakeReport, error) {
 	return rep, nil
 }
 
+// count adds a page that was stored: its records, its lines that could not be read and its problems by kind.
+func (d *DatasetIntake) count(sp StagePage) {
+	d.Pages++
+	d.Records += len(sp.Records)
+	d.Unreadable += sp.Unreadable
+	for _, pr := range sp.Problems {
+		if d.Problems == nil {
+			d.Problems = map[string]int{}
+		}
+		d.Problems[pr.Kind]++
+	}
+}
+
 func (in Intake) receive(ctx context.Context, ds Dataset) (DatasetIntake, error) {
 	line := DatasetIntake{Dataset: ds.ID, Collected: true}
 	pr, err := NewPreparer(in.Plan, ds.ID)
@@ -88,15 +101,7 @@ func (in Intake) receive(ctx context.Context, ds Dataset) (DatasetIntake, error)
 		if err := in.Sink.Stage(ctx, sp); err != nil {
 			return line, err
 		}
-		line.Pages++
-		line.Records += len(sp.Records)
-		line.Unreadable += sp.Unreadable
-		for _, pr := range sp.Problems {
-			if line.Problems == nil {
-				line.Problems = map[string]int{}
-			}
-			line.Problems[pr.Kind]++
-		}
+		line.count(sp)
 		if page.Shape != nil && len(page.Shape.Missing) > 0 {
 			line.NotRead = shapeReason(Table{Missing: page.Shape.Missing, Header: page.Shape.Header, Hint: page.Shape.Hint})
 		}

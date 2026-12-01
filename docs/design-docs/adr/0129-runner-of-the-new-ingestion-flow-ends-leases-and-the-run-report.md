@@ -41,7 +41,7 @@ amends_tests:
   - go:backend/internal/pgingest::TestStlABucketOfTheCleaningReadsTheLinesOfItsRecordsAndNotTheRestOfTheTablesSoWhatItReadsDoesNotGrowWithTheSource
   - go:backend/internal/pgingest::TestStlTheStateOfARunSaysItsStageItsJobsAndWhichStepsAreDoneAsTheRunGoes
 test_change_reason: 정리의 시작 조건에 차이(5단계 뒷부분)의 끝남이 더해졌다(이 결정 6). 정리 테스트의 준비가 격리 뒤에 차이를 하도록(stlCompute, stlComputeOf에 dfiDo 한 줄, 고정 준비의 counts에 diff 끝남과 calc_job 6) 바뀌었고, 실행 상태 테스트에는 차이 단계 한 줄(끝남 Diff 참), 시작 조건 테스트에는 "격리만 끝난 실행은 정리를 시작하지 못한다"는 단언 하나가 더해졌다. 기존 단언은 하나도 빠지거나 느슨해지지 않았다.
-decision_hash: a55b5d6c07ae11fc
+decision_hash: 2476704c649c7749
 ---
 # ADR-0129 새 수집 흐름의 실행기(상태 기계), 끝과 멈춤, 실행 보고
 
@@ -144,6 +144,6 @@ decision_hash: a55b5d6c07ae11fc
 
 ## 결과
 
-- 같은 캡처를 옛 `Runner`와 실행기에 주면 다섯 실행(새로 옴, 바뀜·옮김, 안 보임, 퇴역) 뒤마다 상태 해시가 같고 `Verify`가 통과하며, 해시를 테스트에 얼렸다(`TestFlwTheKGTheRunnerMakesIsTheOneTheOldPipelineMakesFromTheSameCapturesAndIsFrozen`). I-7d에서 옛 길이 없어져도 기대값이 남는다.
+- 같은 캡처를 옛 `Runner`와 실행기에 주면 다섯 실행(새로 옴, 바뀜과 다른 랙으로 감, 안 보임, 퇴역) 뒤마다 상태 해시가 같고 `Verify`가 통과하며, 해시를 테스트에 얼렸다(`TestFlwTheKGTheRunnerMakesIsTheOneTheOldPipelineMakesFromTheSameCapturesAndIsFrozen`). I-7d에서 옛 길이 없어져도 기대값이 남는다.
 - 계산의 각 단계 안, 적용 직전, 청크 사이, 마지막 청크 뒤, 변동 값, 정리에서 서버가 내려가고 다른 서버가 다른 시계로 이어받아도 같은 KG 해시와 같은 보고(얼린 JSON)로 끝난다.
 - 요구사항 REQ-989~992.
