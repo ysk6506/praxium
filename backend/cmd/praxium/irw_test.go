@@ -16,6 +16,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -346,6 +347,10 @@ func TestIrwTheSourcesOfTheDefinitionsAreReadWithoutASecret(t *testing.T) {
 	r := srkNewRig(t)
 	if got, err := r.kit.Defined(context.Background()); err != nil || got != nil {
 		t.Fatalf("a folder with no definitions: %v %v", got, err)
+	}
+	// a run of such a folder is a failure of config that still says it is not found
+	if _, err := r.kit.beginRun(context.Background(), nil); setupClass(err) != ingest.EndConfig || kernel.CodeOf(err) != kernel.CodeNotFound {
+		t.Errorf("a run of a folder with no definitions: %v", err)
 	}
 	r.srkDefine(srkHTTPSource("src_a", "http://127.0.0.1:1/v1", "sec_missing"), "src_a")
 	if code, out, errOut := impImport(t, r.e.w, r.e.dataDir, impSource("src_b", "ds_files_b"), impMapping("src_b", impFeed("f_src_b", "ds_files_b"))); code != exitOK {

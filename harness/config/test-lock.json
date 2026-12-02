@@ -10731,10 +10731,10 @@
   },
   "go:backend/cmd/praxium::TestIrwTheSourcesOfTheDefinitionsAreReadWithoutASecret": {
    "kind": "test",
-   "hash": "a4720f29c799a55d",
-   "asserts": 8,
+   "hash": "f35a92421c5b63c6",
+   "asserts": 9,
    "literals": [
-    "6cdcfe4d32cf43b6"
+    "409803d34b31a168"
    ],
    "precision": [],
    "skips": 0,
