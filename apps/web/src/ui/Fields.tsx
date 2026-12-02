@@ -100,6 +100,60 @@ export function NumberInput({
   );
 }
 
+export interface SelectFieldProps extends FieldTexts {
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  /** An option that is `disabled` stays in the list and cannot be picked; its label says why. */
+  readonly options: readonly {
+    readonly value: string;
+    readonly label: string;
+    readonly disabled?: boolean;
+  }[];
+  readonly required?: boolean;
+  readonly disabled?: boolean;
+}
+
+/**
+ * A labelled choice of one among a few, with the label always on the page. It is the browser's own `<select>`: it
+ * takes the keyboard and the phone's picker as they are, and its list is the only one that reads well to a screen
+ * reader. `Select` (a drop-down with a name only for screen readers) fits a toolbar; this one fits a form.
+ */
+export function SelectField({
+  label,
+  description,
+  error,
+  value,
+  onChange,
+  options,
+  required,
+  disabled,
+}: SelectFieldProps) {
+  return (
+    <FieldFrame
+      label={label}
+      description={description}
+      error={error}
+      required={required}
+      disabled={disabled}
+    >
+      <Field.Control
+        render={<select />}
+        value={value}
+        required={required}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        className={INPUT_CLASS}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value} disabled={option.disabled}>
+            {option.label}
+          </option>
+        ))}
+      </Field.Control>
+    </FieldFrame>
+  );
+}
+
 export type SecretFieldProps = Omit<
   TextFieldProps,
   "type" | "autoComplete" | "mono" | "name" | "spellCheck"
