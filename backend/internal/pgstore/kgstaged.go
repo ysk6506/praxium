@@ -80,11 +80,8 @@ func stagedEnter(h graph.Head, applyID string) (graph.StagedState, error) {
 // StagedProgress implements graph.StagedApplier: where the apply of a.ApplyID stands. It reads the primary (the
 // head it reads is the one a write would find).
 func (s *Store) StagedProgress(ctx context.Context, ap graph.StagedApply) (graph.StagedProgress, error) {
-	a, err := s.access(ctx, ap.KG)
+	a, err := s.opened(ctx, ap.KG, forWrite)
 	if err != nil {
-		return graph.StagedProgress{}, err
-	}
-	if err := a.checked(); err != nil {
 		return graph.StagedProgress{}, err
 	}
 	var p graph.StagedProgress
@@ -177,11 +174,8 @@ func chainBefore(ctx context.Context, tx *sql.Tx, a *kgAccess, n int) (kernel.Ha
 // and the chunk it is at), writes the chunk and moves the head. When the COMMIT gets no answer the head is read
 // again and decides (resolve).
 func (s *Store) ApplyStagedChunk(ctx context.Context, ap graph.StagedApply, from graph.StagedProgress) (graph.StagedProgress, error) {
-	a, err := s.access(ctx, ap.KG)
+	a, err := s.opened(ctx, ap.KG, forWrite)
 	if err != nil {
-		return graph.StagedProgress{}, err
-	}
-	if err := a.checked(); err != nil {
 		return graph.StagedProgress{}, err
 	}
 	if from.State != graph.StagedPending && from.State != graph.StagedOpen {

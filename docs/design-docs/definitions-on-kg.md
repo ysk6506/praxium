@@ -7,7 +7,7 @@ follows:
 ---
 # KG가 정의 세트를 따라간다
 
-[정의의 버전과 브랜치](definitions.md)가 정의를 어떻게 쌓는지를 말한다면, 이 문서는 **쌓인 정의 세트 `D-n`을 PostgreSQL의 KG가 어떻게 따라가는지**를 말해요. 결정은 [ADR-0142](adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md)에 있고 **대부분 구현 전이에요**. 단계 1(한 번에 끝나는 제안과 병합의 검사, [ADR-0143](adr/0143-one-shot-proposals-and-the-check-of-the-merge.md), REQ-786·787)과 단계 2(KG가 쓰는 정의의 기록과 리스, [ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md), REQ-788·789), 단계 3(PostgreSQL 저장소의 물리 더하기, KG 만들기의 검사, 쓰기의 값 관문, [ADR-0145](adr/0145-physical-addition-the-check-of-making-a-kg-the-value-gate-and-the-access-cache.md), REQ-790)만 있고 나머지 요구사항(REQ-791~799, REQ-811~818)은 예정이에요. 예시의 이름과 번호는 지어낸 값이에요.
+[정의의 버전과 브랜치](definitions.md)가 정의를 어떻게 쌓는지를 말한다면, 이 문서는 **쌓인 정의 세트 `D-n`을 PostgreSQL의 KG가 어떻게 따라가는지**를 말해요. 결정은 [ADR-0142](adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md)에 있고 **대부분 구현 전이에요**. 단계 1(한 번에 끝나는 제안과 병합의 검사, [ADR-0143](adr/0143-one-shot-proposals-and-the-check-of-the-merge.md), REQ-786·787)과 단계 2(KG가 쓰는 정의의 기록과 리스, [ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md), REQ-788·789), 단계 3(PostgreSQL 저장소의 물리 더하기, KG 만들기의 검사, 쓰기의 값 관문, [ADR-0145](adr/0145-physical-addition-the-check-of-making-a-kg-the-value-gate-and-the-access-cache.md), REQ-790), 단계 4(여는 조건, 어긋남의 이유, 시작할 때 모델 차이, [ADR-0149](adr/0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md), REQ-791·792)만 있고 나머지 요구사항(REQ-793~799, REQ-811~818)은 예정이에요. 예시의 이름과 번호는 지어낸 값이에요.
 
 ## 1. 개요
 
@@ -115,12 +115,16 @@ D-14의 해시는 D-11과 같지 않아요(폐기 표시된 속성이 남아서)
 
 | | 조건 | 아니면 |
 |---|---|---|
-| 읽기 | 생성기 버전이 서버가 아는 것이고, 물리 모양과 서버 모델의 계획이 한쪽이 다른 쪽을 포함해요 | `not_additive`, `generator_ahead` |
-| 쓰기 | 물리 모양이 쓰는 쪽의 모델을 포함하고, KG가 쓰는 정의가 쓰는 쪽의 실효 해시와 같아요(리스가 확인해요) | `server_behind`, `follow_pending` |
+| 읽기 | 저장 스키마가 이 빌드의 생성기의 것이고, 물리 모양과 서버 모델의 계획이 충돌하지 않아요(어느 쪽이 더 많아도 돼요) | `not_additive`, `generator_ahead`, `generator_behind` |
+| 쓰기 | 읽기의 조건에 더해, 물리 모양이 쓰는 쪽의 모델을 포함하고 쓰는 쪽의 모델이 KG가 쓰는 정의의 모델과 같아요. 실효 해시의 같음은 리스가 확인해요 | `server_behind`, `follow_pending` |
+
+- 비교하는 것은 값이 놓이는 자리뿐이에요: 타입, 속성 번호와 값 종류와 자리(문서, 변동 값), 모든 타입의 변동 속성. 검색 집합은 인덱스일 뿐이라 세지 않아요.
+- 옛 생성기의 모양은 읽지도 않아요(`generator_behind`). 이 빌드의 읽기는 자기 생성기의 표만 읽어요. 서버가 시작할 때 맞춰요.
+- 저장소는 KG가 쓰는 정의 세트의 해시로 모델을 찾아요(목록 행의 만들 때 값이 아니에요). 쓰는 정의는 물리 모양이 그 모델을 포함할 때만 옮겨져요.
 
 ### 5.3 앞과 뒤
 
-- 앞뒤는 세트 번호로 정하고, 번호가 같으면(프로그램의 판만 다르면) 모델의 포함 관계로 정해요.
+- 앞뒤는 세트 번호로 정하고, 번호가 같으면(프로그램의 판만 다르면) 모델의 포함 관계로 정해요. KG가 쓰는 모델은 해시만 알므로 서버 모델의 계획을 물리 모양과 견줘요: 모양에 없는 것이 있으면 앞이고, 모양이 다 가진 모델은 모양이 마지막으로 그 모델로 더해졌을 때만 앞이에요(뒤인 서버는 모양에 더하지 않으므로 레코드의 모델 해시가 그것을 말해요).
 - 서버의 것이 앞이면 자동으로 옮겨요. 뒤이면 옮기지 않고, 질의 스키마도 다시 만들지 않아요. 뒤로 가는 것은 `kg definitions accept`예요.
 - 정의의 리버트는 새 번호를 만들므로 언제나 앞이에요.
 
@@ -142,6 +146,7 @@ kg_definition_event (kg_id, ordinal, definition_set_no, definition_set_hash, mod
 - PostgreSQL 저장소의 `ExtendStorageSchema`예요. 생성기 맞추기와 같은 단계(첫 트랜잭션, 트랜잭션 밖의 인덱스, 이름마다 한 트랜잭션의 질의 스키마)로 더하고, 만드는 중·지우는 중·복원 중인 KG는 거절해요. 리스는 잡지 않아요.
 - 조직 속성은 변동 속성이 될 수 없어서 첫 트랜잭션은 레코드만 써요. 조직 속성 1,000개의 모델로 더할 때 트랜잭션마다 잠금은 20개와 2,410개였고(한도 5,120개), 질의 스키마는 이름마다 1.4~2.5초 걸렸어요([ADR-0145](adr/0145-physical-addition-the-check-of-making-a-kg-the-value-gate-and-the-access-cache.md)).
 - 쓰기는 물리 모양에 자리가 없는 속성의 값을 거절해요(값 관문). 서버가 읽어 둔 KG의 접근은 레코드가 바뀌면 다시 읽어요.
+- 모양은 줄지 않아요: 새 모델에서 빠진 조직 속성(삭제, 리버트)과 검색 인덱스는 칸과 값과 인덱스가 남아요. 계획은 "물리 모양 ∪ 새 모델"이고 레코드의 해시는 새 모델의 것이에요. 충돌(같은 번호, 다른 값 종류나 자리)만 더하기가 아니에요. 뒤인 서버는 더하지 않아요([ADR-0149](adr/0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md)).
 - KG는 제공자가 그 정의 세트로 주는 모델에서 만들어요. 모델이 그 세트의 것이어야 하고, 조직 속성이 든 세트의 KG는 조직 속성이 든 모양으로 만들어져요.
 
 ## 6. 예외 상황
@@ -168,7 +173,7 @@ kg_definition_event (kg_id, ordinal, definition_set_no, definition_set_hash, mod
 | 1 | 한 번에 끝나는 제안과 병합의 검사 | 2~6과 |
 | 2 | 마이그레이션 0012, 포트와 메모리·파일·PostgreSQL 구현(쓰는 정의 옮기기, 리스 확인), 적합성 사례. 끝남(ADR-0144) | |
 | 3 | `pgstore`: 물리 더하기, KG 만들기의 검사, 쓰기의 값 관문. 끝남(ADR-0145) | |
-| 4 | `pgstore`: 여는 조건, 어긋남의 이유, 시작할 때 모델 차이 | |
+| 4 | `pgstore`: 여는 조건, 어긋남의 이유, 시작할 때 모델 차이, 물러나도 남는 물리 더하기. 끝남(ADR-0149) | |
 | 5 | 든 것의 보관, 머리 따라가기(시작 때), 읽기 쪽 연결 | |
 | 6 | 실행 서비스 연결, 조직 속성의 거절을 걷음 | |
 | 7 | 주기와 반영 요청, `definitions status`, 헬스 | 8, 9와 |

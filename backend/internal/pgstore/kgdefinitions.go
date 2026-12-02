@@ -6,6 +6,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
 // The record of the definitions a KG writes with is the shared table kg_definition_event (migration 0012, ADR-0142
@@ -89,19 +90,53 @@ func (s *Store) AdoptDefinitions(ctx context.Context, req graph.AdoptRequest) (g
 		if req.Lease.Semantic < cur.head.AppliedSemanticVersion {
 			return kernel.Errorf(graph.CodeSemanticTooLow, "engine %d is below the applied %d", req.Lease.Semantic, cur.head.AppliedSemanticVersion)
 		}
-		last, has, err := lastDefinition(ctx, tx, req.KG)
-		if err != nil || !req.Changes(last, has, a.cat.definition) {
-			return err
-		}
-		ev := req.Event(last.Ordinal+1, cur.generation, cur.head.AppliedSeq)
-		_, err = tx.ExecContext(ctx, `INSERT INTO kg_definition_event (kg_id, `+definitionColumns+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-			req.KG.String(), ev.Ordinal, ev.SetNo, hashBytes(ev.SetHash), hashBytes(ev.ModelHash), ev.FromSeq, ev.Generation, string(ev.Cause), pgTime(ev.At))
-		return dbErr(err, "write the definitions of the KG")
+		return s.writeAdopt(ctx, tx, req, a.cat.definition, cur)
 	})
+	s.forget(req.KG)
 	if err != nil {
 		return graph.KG{}, err
 	}
 	return s.kgOf(ctx, a)
+}
+
+// writeAdopt is the last part of a move, after the checks of the head and the lease: a row when the request changes what the KG
+// writes with (made is what it was made with) and the shape has a place for the model (adoptFits), nothing otherwise.
+func (s *Store) writeAdopt(ctx context.Context, tx *sql.Tx, req graph.AdoptRequest, made kernel.Hash, cur kgHeadRow) error {
+	last, has, err := lastDefinition(ctx, tx, req.KG)
+	if err != nil || !req.Changes(last, has, made) {
+		return err
+	}
+	if err := s.adoptFits(ctx, tx, req); err != nil {
+		return err
+	}
+	ev := req.Event(last.Ordinal+1, cur.generation, cur.head.AppliedSeq)
+	_, err = tx.ExecContext(ctx, `INSERT INTO kg_definition_event (kg_id, `+definitionColumns+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		req.KG.String(), ev.Ordinal, ev.SetNo, hashBytes(ev.SetHash), hashBytes(ev.ModelHash), ev.FromSeq, ev.Generation, string(ev.Cause), pgTime(ev.At))
+	return dbErr(err, "write the definitions of the KG")
+}
+
+// adoptFits refuses a move to definitions whose model the physical shape of the KG has no place for (ADR-0145 decision 7,
+// ADR-0149): the physical addition comes first (ADR-0142 decision 10), so writes under the new definitions find a place for every
+// value. The model is known when the provider gives, for the requested set, a model whose registry has the requested model hash; a
+// move to a model this server does not hold is not judged here (the server that holds it judges its writes).
+func (s *Store) adoptFits(ctx context.Context, tx *sql.Tx, req graph.AdoptRequest) error {
+	m, err := s.models(req.SetHash)
+	if err != nil || m.Registry == nil || m.Registry.Hash() != req.ModelHash {
+		return nil
+	}
+	rec, ok, err := readRecord(ctx, tx, req.KG)
+	if err != nil || !ok {
+		return err
+	}
+	plan, err := modelManifest(rec, m)
+	if err != nil {
+		return err
+	}
+	if err := pgschema.Covers(rec.Manifest, plan); err != nil {
+		return mismatch(ReasonFollowPending, "the storage schema of the KG %s has no place yet for the model of the definitions D-%d (%s); "+
+			"add the model to the schema first (the physical addition), then move the KG", req.KG, req.SetNo, plainOf(err))
+	}
+	return nil
 }
 
 // DefinitionEvents implements graph.DefinitionCatalog. A KG that is being deleted or made is not found (ADR-0125, ADR-0126).

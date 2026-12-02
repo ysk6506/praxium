@@ -140,11 +140,12 @@ type schemaAdjuster interface {
 	AdjustOldSchemas(ctx context.Context) ([]pgstore.SchemaStartup, error)
 }
 
-// adjustSchemas brings the KGs that an older build made up to this build before the server answers (ADR-0095), so
-// that a new generator of the schema plan does not close the KGs made before it. A KG it cannot adjust, because the
-// difference is not an addition or because another server is adjusting it, is a log line; one that failed is a
-// warning, not a reason to stay down (the same rule as resumeWork). Such a KG stays refused as D19 says until it is
-// adjusted.
+// adjustSchemas brings the KGs that an older build made, or that were made from another model, up to this build and the
+// model the server holds before the server answers (ADR-0095, ADR-0149), so that a new generator of the schema plan or a
+// model that adds to the one before does not close the KGs made before it. A KG it cannot adjust, because the difference is
+// not an addition, because another server is adjusting it or because the KG writes with definitions ahead of this server,
+// is a log line with the reason; one that failed is a warning, not a reason to stay down (the same rule as resumeWork).
+// Such a KG stays refused, with the reason, until it is adjusted.
 func adjustSchemas(ctx context.Context, st graph.Store, log *slog.Logger) {
 	a, ok := st.(schemaAdjuster)
 	if !ok {
@@ -153,10 +154,10 @@ func adjustSchemas(ctx context.Context, st graph.Store, log *slog.Logger) {
 	done, err := a.AdjustOldSchemas(ctx)
 	for _, d := range done {
 		if d.Adjusted {
-			log.Info("praxium brought the storage schema of a KG up to this build", slog.String("kg", d.KG.String()))
+			log.Info("praxium brought the storage schema of a KG up to this build and the model it holds", slog.String("kg", d.KG.String()))
 			continue
 		}
-		log.Info("praxium left the storage schema of a KG made by an older build as it is", slog.String("kg", d.KG.String()),
+		log.Info("praxium left the storage schema of a KG as it is", slog.String("kg", d.KG.String()),
 			slog.String("reason", d.Reason))
 	}
 	if err != nil {

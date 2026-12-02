@@ -15,11 +15,8 @@ import (
 // moves only because the head the applier computed says so. When the COMMIT gets no answer the head is read again
 // and decides (resolve).
 func (s *Store) ApplyChunk(ctx context.Context, w graph.ChunkWrite) error {
-	a, err := s.access(ctx, w.KG)
+	a, err := s.opened(ctx, w.KG, forWrite)
 	if err != nil {
-		return err
-	}
-	if err := a.checked(); err != nil {
 		return err
 	}
 	err = a.sh.tx(ctx, RoleApplier, false, func(tx *sql.Tx) error { return s.applyChunk(ctx, tx, a, w) })

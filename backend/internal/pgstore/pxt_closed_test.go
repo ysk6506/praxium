@@ -2,6 +2,7 @@ package pgstore
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,8 @@ import (
 // An extension is refused, and changes nothing, for a KG that is being made, deleted or restored, one whose statistics are still to
 // be made, one whose indexes another run is building, and a model whose difference from the shape is not an addition. Each case
 // leaves the relations of the storage schema and the record as they were; the same extension goes through once the case is over.
+// A model that left the organisation properties (back to the standard model) is an addition (ADR-0149): no table changes, the
+// shape keeps their places, and the record has the hashes of the model.
 //
 // [REQ-790]
 func TestPxtAnExtensionOfAClosedKGOrOfAModelThatIsNotAnAdditionChangesNothing(t *testing.T) {
@@ -47,12 +50,20 @@ func TestPxtAnExtensionOfAClosedKGOrOfAModelThatIsNotAnAdditionChangesNothing(t 
 	noErr(t, "the extension once the cases are over", err)
 	before := sxSnapshot(t, admin, pgschema.SchemaName(1))
 	marks := pxtShape(t, admin, kg, org)
-	for name, m := range map[string]SchemaModel{"back to the standard model": sxStandard(t, true), "another value kind": pxtOtherKind(t)} {
+	for name, m := range map[string]SchemaModel{"a standard attribute of another value kind": oiaRetypedModel(t, sxStandard(t, true)), "another value kind": pxtOtherKind(t)} {
 		_, err := st.ExtendStorageSchema(ctx, kg, m)
 		wantCode(t, name, err, pgschema.CodeNotAdditive)
 		if sxSnapshot(t, admin, pgschema.SchemaName(1)) != before || pxtShape(t, admin, kg, org) != marks {
 			t.Fatalf("%s: the extension that is not an addition changed something", name)
 		}
+	}
+	// back to the standard model (a set that left the organisation properties) is an addition since ADR-0149: the shape keeps them
+	back, err := st.ExtendStorageSchema(ctx, kg, sxStandard(t, true))
+	noErr(t, "back to the standard model", err)
+	tables := func(s string) string { return strings.SplitN(s, "|", 2)[0] }
+	if tables(sxSnapshot(t, admin, pgschema.SchemaName(1))) != tables(before) || pgschema.Covers(back.Manifest, oiaManifestOf(t, org)) != nil ||
+		back.RegistryHash != sxStandard(t, true).Registry.Hash().String() {
+		t.Fatalf("back to the standard model changed a table or lost a place: %+v", back)
 	}
 	_, err = st.ExtendStorageSchema(ctx, graph.KGID{}, org)
 	wantCode(t, "no KG", err, kernel.CodeInvalidValue)

@@ -258,11 +258,11 @@ func TestV2wAWriteIsRefusedWhenTheSchemaWasMadeFromAnotherModel(t *testing.T) {
 	r.v2wApply(t, r.fx.World(1, 1, 1))
 	std, err := StandardModels(false)
 	noErr(t, "models", err)
-	other, err := Open(r.ctx, Config{DSN: r.dsn, Models: func(h kernel.Hash) (SchemaModel, error) {
-		m, err := std(h)
-		m.Search = pgschema.NewSearchSet()
-		return m, err
-	}})
+	base, err := std(kernel.Hash{})
+	noErr(t, "the standard model", err)
+	// a model that conflicts with the shape (ADR-0149: a search set alone no longer closes a KG)
+	retyped := oiaRetypedModel(t, base)
+	other, err := Open(r.ctx, Config{DSN: r.dsn, Models: func(kernel.Hash) (SchemaModel, error) { return retyped, nil }})
 	noErr(t, "open", err)
 	defer other.Close()
 	head, _ := r.st.Head(r.ctx, r.kg.ID)
