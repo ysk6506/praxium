@@ -146,7 +146,7 @@ kg_definition_event (kg_id, ordinal, definition_set_no, definition_set_hash, mod
 - PostgreSQL 저장소의 `ExtendStorageSchema`예요. 생성기 맞추기와 같은 단계(첫 트랜잭션, 트랜잭션 밖의 인덱스, 이름마다 한 트랜잭션의 질의 스키마)로 더하고, 만드는 중·지우는 중·복원 중인 KG는 거절해요. 리스는 잡지 않아요.
 - 조직 속성은 변동 속성이 될 수 없어서 첫 트랜잭션은 레코드만 써요. 조직 속성 1,000개의 모델로 더할 때 트랜잭션마다 잠금은 20개와 2,410개였고(한도 5,120개), 질의 스키마는 이름마다 1.4~2.5초 걸렸어요([ADR-0145](adr/0145-physical-addition-the-check-of-making-a-kg-the-value-gate-and-the-access-cache.md)).
 - 쓰기는 물리 모양에 자리가 없는 속성의 값을 거절해요(값 관문). 서버가 읽어 둔 KG의 접근은 레코드가 바뀌면 다시 읽어요.
-- 모양은 줄지 않아요: 새 모델에서 빠진 조직 속성(지움, 리버트)과 검색 인덱스는 칸과 값과 인덱스가 남아요. 계획은 "물리 모양 ∪ 새 모델"이고 레코드의 해시는 새 모델의 것이에요. 충돌(같은 번호, 다른 값 종류나 자리)만 더하기가 아니에요. 뒤인 서버는 더하지 않아요([ADR-0149](adr/0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md)).
+- 모양은 줄지 않아요: 새 모델에서 빠진 조직 속성(삭제, 리버트)과 검색 인덱스는 칸과 값과 인덱스가 남아요. 계획은 "물리 모양 ∪ 새 모델"이고 레코드의 해시는 새 모델의 것이에요. 충돌(같은 번호, 다른 값 종류나 자리)만 더하기가 아니에요. 뒤인 서버는 더하지 않아요([ADR-0149](adr/0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md)).
 - KG는 제공자가 그 정의 세트로 주는 모델에서 만들어요. 모델이 그 세트의 것이어야 하고, 조직 속성이 든 세트의 KG는 조직 속성이 든 모양으로 만들어져요.
 
 ## 6. 예외 상황
