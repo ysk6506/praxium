@@ -9394,7 +9394,7 @@
   },
   "apps/web/src/runs-screen.test.tsx::[REQ-736] the list of runs > puts a chosen stage in the address and asks again for the open ones": {
    "kind": "test",
-   "hash": "91d3201519834941",
+   "hash": "6a473f1246e96178",
    "asserts": 2,
    "literals": [
     "\"#/runs?stage=open\"",
@@ -9406,7 +9406,7 @@
     "\"open\"",
     "\"operator\"",
     "\"puts a chosen stage in the address and asks again for the open ones\"",
-    "\"단계로 거르기\""
+    "\"단계로 필터링\""
    ],
    "precision": [],
    "skips": 0,
@@ -9415,7 +9415,7 @@
   },
   "apps/web/src/runs-screen.test.tsx::[REQ-736] the list of runs > reads the filter from the address, asks the server for it, and can clear it": {
    "kind": "test",
-   "hash": "e843012a40670216",
+   "hash": "e6428fe151c65fdf",
    "asserts": 3,
    "literals": [
     "\"#/runs\"",
@@ -9428,9 +9428,9 @@
     "\"main\"",
     "\"operator\"",
     "\"reads the filter from the address, asks the server for it, and can clear it\"",
-    "\"거르기 지우기\"",
     "\"조건에 맞는 실행이 없어요\"",
-    "\"조건에 맞는 실행이 없어요\""
+    "\"조건에 맞는 실행이 없어요\"",
+    "\"필터링 지우기\""
    ],
    "precision": [],
    "skips": 0,
@@ -10242,7 +10242,7 @@
   },
   "apps/web/src/runs-screen.test.tsx::=stubApi": {
    "kind": "support",
-   "hash": "ab1a16ff2f88766e",
+   "hash": "54e9fb8789bedc47",
    "asserts": 0,
    "literals": [],
    "precision": [],

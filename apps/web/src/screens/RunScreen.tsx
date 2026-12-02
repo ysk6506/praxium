@@ -2,29 +2,21 @@ import { type ReactNode, useState } from "react";
 import {
   ACCEPT_REASONS,
   actionAllowed,
-  DATASET_COLUMNS,
-  datasetRows,
   describeEnd,
   describeRunError,
   EMPTY_CELL,
-  formatCount,
   formatTimestamp,
-  hasReported,
   isRunOver,
-  reportGroups,
   routeHash,
   runDuration,
   type StartPermission,
   type SyncRun,
-  type SyncRunReport,
-  tallyRows,
   titleOf,
   useCancelRun,
   useRun,
   useScreenTitle,
   useStageAnnouncement,
   useStartPermission,
-  warningName,
 } from "../data";
 import {
   Badge,
@@ -36,139 +28,13 @@ import {
   PageHeader,
   ResultNotice,
   Section,
-  Table,
-  TBody,
-  Td,
-  THead,
-  Th,
-  Tr,
 } from "../ui";
 import { Async } from "./Async";
-import { CellCode, StageBadge } from "./RunParts";
+import { StageBadge } from "./RunParts";
+import { Report } from "./RunReport";
 
 const reasonName = (code: string): string =>
   ACCEPT_REASONS.find((reason) => reason.code === code)?.name ?? code;
-
-function CountList({
-  counts,
-  name,
-}: {
-  readonly counts: SyncRunReport["warnings"];
-  readonly name: (code: string) => ReactNode;
-}) {
-  return (
-    <ul className="flex flex-col gap-1 text-sm">
-      {counts.map((item) => (
-        <li key={item.code}>
-          {name(item.code)} <span className="text-muted">({formatCount(item.count)}건)</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** What the run reported: counts and codes of each step, never a value of the source. */
-function Report({ report }: { readonly report: SyncRunReport }) {
-  if (!hasReported(report)) {
-    return (
-      <p className="text-sm text-muted">
-        아직 보고가 없어요. 소스에서 받기 시작하면 이 보고가 채워져요.
-      </p>
-    );
-  }
-  const datasets = datasetRows(report);
-  const tally = tallyRows(report);
-  return (
-    <div className="flex flex-col gap-5">
-      <p className="text-xs text-muted">마지막 보고: {formatTimestamp(report.at)}</p>
-      <div className="grid gap-6 md:grid-cols-2">
-        {reportGroups(report).map((group) => (
-          <div key={group.id}>
-            <h3 className="mb-1 text-sm font-semibold">{group.title}</h3>
-            <KeyValues items={group.rows.map((row) => [row.label, formatCount(row.value)])} />
-          </div>
-        ))}
-      </div>
-      <div>
-        <h3 className="mb-1 text-sm font-semibold">데이터셋</h3>
-        {datasets.length === 0 ? (
-          <p className="text-sm text-muted">아직 받은 데이터셋이 없어요.</p>
-        ) : (
-          <Table aria-label="데이터셋별 보고">
-            <THead>
-              <tr>
-                <Th>데이터셋</Th>
-                <Th>읽은 범위</Th>
-                {DATASET_COLUMNS.map(([key, label]) => (
-                  <Th key={key} className="text-right">
-                    {label}
-                  </Th>
-                ))}
-              </tr>
-            </THead>
-            <TBody>
-              {datasets.map((row) => (
-                <Tr key={row.dataset}>
-                  <Td>
-                    <CellCode>{row.dataset}</CellCode>
-                  </Td>
-                  <Td className="whitespace-nowrap">{row.coverage}</Td>
-                  {row.counts.map((count, index) => (
-                    <Td key={DATASET_COLUMNS[index]?.[0]} className="text-right tabular-nums">
-                      {formatCount(count)}
-                    </Td>
-                  ))}
-                </Tr>
-              ))}
-            </TBody>
-          </Table>
-        )}
-      </div>
-      {tally.length > 0 ? (
-        <div>
-          <h3 className="mb-1 text-sm font-semibold">차이의 종류별 줄 수</h3>
-          <Table aria-label="차이 집계">
-            <THead>
-              <tr>
-                <Th>종류</Th>
-                <Th>타입</Th>
-                <Th>변화</Th>
-                <Th className="text-right">줄 수</Th>
-              </tr>
-            </THead>
-            <TBody>
-              {tally.map((row) => (
-                <Tr key={`${row.kind}/${row.type}/${row.change}`}>
-                  <Td>{row.kindName}</Td>
-                  <Td>
-                    <CellCode>{row.type}</CellCode>
-                  </Td>
-                  <Td>{row.changeName}</Td>
-                  <Td className="text-right tabular-nums">{formatCount(row.rows)}</Td>
-                </Tr>
-              ))}
-            </TBody>
-          </Table>
-        </div>
-      ) : null}
-      <div>
-        <h3 className="mb-1 text-sm font-semibold">문제와 경고</h3>
-        {report.problems.length === 0 && report.warnings.length === 0 ? (
-          <p className="text-sm text-muted">보고된 문제나 경고가 없어요.</p>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {report.problems.length > 0 ? (
-              <CountList counts={report.problems} name={(code) => <Mono>{code}</Mono>} />
-            ) : null}
-            {report.warnings.length > 0 ? (
-              <CountList counts={report.warnings} name={warningName} />
-            ) : null}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
 
 /** The cancel button, the question before it is sent, and what the server answered. */
 function CancelRun(props: {

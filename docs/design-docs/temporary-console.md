@@ -59,7 +59,7 @@ follows:
 | 객체 테이블 | 타입별 객체, 식별자, 고른 속성 컬럼, 페이지 크기와 이전·다음. 하위 타입(이 타입을 상속해 더 구체적으로 정의한 타입)의 객체는 이 테이블에 없고 그 타입을 선택해서 봐요 | `POST /v1/kgs/{kg}/queries:find`, `GET /v1/object-types/{type_id}`, `POST /v1/kgs/{kg}/queries:get` |
 | 객체 상세 | 속성, 식별자, 근거 등급(사실, 가정, 알 수 없음)과 출처 | `POST /v1/kgs/{kg}/queries:get` |
 | 이웃 | 링크 타입과 방향별 목록, 이웃으로 이동 | `POST /v1/kgs/{kg}/queries:neighbors` |
-| 수집 실행(`#/runs`) | 소스 표(마지막 실행 포함), 실행 시작 폼(`operator` 역할만), 실행 목록(소스, KG, 단계로 거르기와 쪽 넘기기). 열려 있는 실행이 있으면 몇 초마다 새로 읽어요 | `GET /v1/sources`, `GET /v1/sync-runs`, `POST /v1/sync-runs`, `GET /v1/tokens/current`, `GET /v1/kgs` |
+| 수집 실행(`#/runs`) | 소스 표(마지막 실행 포함), 실행 시작 폼(`operator` 역할만), 실행 목록(소스, KG, 단계로 필터링과 쪽 넘기기). 열려 있는 실행이 있으면 몇 초마다 새로 읽어요 | `GET /v1/sources`, `GET /v1/sync-runs`, `POST /v1/sync-runs`, `GET /v1/tokens/current`, `GET /v1/kgs` |
 | 실행 하나(`#/runs/<번호>`) | 단계, 시각, 끝난 뜻과 다음에 할 일, 실행 보고서, 취소(확인 창을 거쳐요, 202는 "요청했어요"로만 말해요). 끝나면 읽기를 멈추고 단계가 바뀌면 화면 낭독기에 알려요 | `GET /v1/sync-runs/{run_id}`, `POST /v1/sync-runs/{run_id}:cancel`, `GET /v1/tokens/current` |
 
 로딩, 빈 상태, 오류 상태를 모두 보여 줘요. 오류는 API가 준 `code`를 한국어 문장과 해야 할 일로 바꾸고, 서버가 `params`에 싣는 원인(필드, 메시지)과 찾지 못한 대상(KG, 객체, 객체 타입)을 바로 보여 줘요. 코드, 상태, 추적 ID는 "자세히" 안에 접어 둬요. 모르는 주소는 "페이지를 찾을 수 없습니다"와 돌아갈 링크를 보여 줘요. 경로는 [REST API의 자원 문서](rest-api-resources-data.md)와 OpenAPI 문서의 것이에요.

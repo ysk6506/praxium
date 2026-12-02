@@ -29,18 +29,20 @@ let calls: Call[] = [];
 function stubApi(routes: Record<string, Handler>): void {
   calls = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input), "http://fake");
+    // The client asks for a path with its query, as written ("/v1/sync-runs?limit=25").
+    const [pathname = "", ...rest] = String(input).split("?");
+    const search = rest.length === 0 ? "" : `?${rest.join("?")}`;
     const method = init?.method ?? "GET";
     const headers = new Headers(init?.headers);
     const call: Call = {
       method,
-      path: url.pathname,
-      search: decodeURIComponent(url.search),
+      path: pathname,
+      search: decodeURIComponent(search),
       body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
       headers: Object.fromEntries([...headers.entries()].map(([k, v]) => [k.toLowerCase(), v])),
     };
     calls.push(call);
-    let reply = routes[`${method} ${url.pathname}`];
+    let reply = routes[`${method} ${pathname}`];
     if (typeof reply === "function") reply = reply(call);
     reply ??= problem(404, "not_found.resource", { resource: "route" });
     return new Response(JSON.stringify(reply.body), {
@@ -501,14 +503,14 @@ describe("[REQ-736] the list of runs", () => {
       "?limit=25&filter[kg][equals]=main&filter[source_id][equals]=src_a&filter[stage][equals]=failed",
     );
     expect(text()).toContain("조건에 맞는 실행이 없어요");
-    await click(button("거르기 지우기", host.querySelector("main") ?? host));
+    await click(button("필터링 지우기", host.querySelector("main") ?? host));
     expect(globalThis.location.hash).toBe("#/runs");
   });
 
   it("puts a chosen stage in the address and asks again for the open ones", async () => {
     api(["operator"]);
     await show(<RunsScreen onOpenRun={() => {}} />);
-    await choose("단계로 거르기", "open");
+    await choose("단계로 필터링", "open");
     expect(globalThis.location.hash).toBe("#/runs?stage=open");
     await settle();
     const last = calls.filter((c) => c.path === "/v1/sync-runs").at(-1);

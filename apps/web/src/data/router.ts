@@ -110,13 +110,15 @@ export function withParams(
   return `#${pathOf(hash)}${query === "" ? "" : `?${query}`}`;
 }
 
+/** Whether the parts after `runs` name a screen: none (the list), or the number of one run. */
+const isRunsPath = (rest: readonly string[]): boolean =>
+  rest.length === 0 || (rest.length === 1 && runNumber(rest[0]) !== undefined);
+
 /** Whether the parts of a path name a screen. */
 function isKnownPath(parts: readonly string[]): boolean {
   const [head, kg, section, third, extra] = parts;
   if (parts.length === 0) return true;
-  if (head === "runs") {
-    return parts.length === 1 || (parts.length === 2 && runNumber(kg) !== undefined);
-  }
+  if (head === "runs") return isRunsPath(parts.slice(1));
   if (head === "kgs" || head === "settings") return parts.length === 1;
   if (head !== "kg" || kg === undefined || extra !== undefined) return false;
   return (

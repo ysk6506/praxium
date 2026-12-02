@@ -17,7 +17,7 @@ updates_docs:
   - docs/design-docs/temporary-console.md
   - docs/guides/operate-the-server.md
   - docs/product-specs/requirements-web-cli-release.md
-decision_hash: b6d9360f72eaa113
+decision_hash: a6e8371d84f3b18a
 ---
 # ADR-0140 수집 실행 화면 하나
 
@@ -31,10 +31,10 @@ ADR-0135가 수집 실행의 REST 경로(소스 목록, 실행의 시작·읽기
 2. 시작 폼과 취소 단추는 `operator` 역할에게만 보인다. 시작은 `GET /v1/tokens/current`의 역할로, 취소는 실행의 `meta.allowed_actions`로 정한다(서버의 판단을 그대로 따른다). 시작과 취소는 시도마다 새 `Idempotency-Key`를 쓰고, 실패한 같은 시도의 재시도는 같은 키를 쓴다(`useMutation`, ADR-0072).
 3. 끝나지 않은 실행(소스 표의 마지막 실행, 실행 목록, 실행 하나)은 3초마다 다시 읽고, 숨은 탭에서는 쉬며, 끝난 단계(`succeeded`, `failed`, `canceled`, `discarded`)와 읽기 실패에서 멈춘다(`useAsync`의 `poll`). 단계가 바뀌면 화면 낭독기에 한 문장으로 알린다.
 4. 취소의 202는 "취소를 요청했다"로만 말한다. 실행이 안전한 지점에서 멈추기 전까지 단계는 서버가 준 그대로 보인다.
-5. 문제 코드는 `errors.ts`에서 쉬운 한국어와 다음에 할 일로 바꾼다: `conflict.ingest_run_open`(그 실행으로 가는 링크), `invalid_input.accept_invalid`(`params.allowed`), `server.ingest_disabled`, `server.ingest_service_closed`, `conflict.ingest_config_error`(`params.code`와 `trace_id`), 403(필요한 역할). `conflict.state_not_allowed`는 자원이 `sync-run`일 때만 "이미 끝난 실행이에요"로 말하고, 다른 자원은 묶음 문구를 그대로 쓴다(이미 잠긴 시험이 그 모양을 지킨다).
+5. 문제 코드는 `errors.ts`에서 쉬운 한국어와 다음에 할 일로 바꾼다: `conflict.ingest_run_open`(그 실행으로 가는 링크), `invalid_input.accept_invalid`(`params.allowed`), `server.ingest_disabled`, `server.ingest_service_closed`, `conflict.ingest_config_error`(`params.code`와 `trace_id`), 403(필요한 역할). `conflict.state_not_allowed`는 자원이 `sync-run`일 때만 "이미 끝난 실행이에요"로 말하고, 다른 자원은 묶음 문구를 그대로 쓴다(이미 잠긴 테스트가 그 모양을 지킨다).
 6. 새 소스(마지막 실행이 없는 소스)의 첫 실행에는 `first_apply`가 필요하다는 안내를 보인다. 안전장치가 멈춘 이유(`counts.guard`)는 REST가 주지 않아 보여 주지 않고, 확인과 버리기는 경로가 없어서 화면에도 없다.
 7. 모양은 임시다. 색과 간격은 토큰과 `src/ui` 부품에만 있다. 새 부품은 `Checkbox`의 설명, `SelectField`(라벨이 늘 보이는 기본 선택 상자), `Notice`(안내와 주의를 글자로 말하는 고정 문구)이고 새 색 쌍이나 새 npm 패키지는 없다.
-8. 시험: 순수 논리는 `src/data`와 `src/ui`의 시험(`[REQ-736]`, 잠금 대상)이, 화면의 동작은 `apps/web/src/runs-screen.test.tsx`가 맡는다. `src/screens` 안의 시험은 `react-dom`과 `test-support`를 가져올 수 없어서(`ARCH020`, `ARCH010`) 기존 `*-screen.test.tsx`와 같은 자리에 둔다.
+8. 테스트: 순수 논리는 `src/data`와 `src/ui`의 테스트(`[REQ-736]`, 잠금 대상)가, 화면의 동작은 `apps/web/src/runs-screen.test.tsx`가 맡는다. `src/screens` 안의 테스트는 `react-dom`과 `test-support`를 가져올 수 없어서(`ARCH020`, `ARCH010`) 기존 `*-screen.test.tsx`와 같은 자리에 둔다.
 
 ## 이유
 
