@@ -1,6 +1,7 @@
 package ingestsvc_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -66,6 +67,13 @@ func TestCfvTheServiceGivesTheReasonsOfARunItLetGoOnAndTheRecordProblemsOfASourc
 		if _, err := s.RecordProblems(e.ctx, c.kg, c.source, c.q); !svcCodeIs(err, c.code) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	// the definitions that cannot be read are the service's error for a source the KG does not have
+	e.src.mu.Lock()
+	e.src.beginErr = errors.New("the definitions cannot be read")
+	e.src.mu.Unlock()
+	if _, err := s.RecordProblems(e.ctx, "svc", "src_two", ingestsvc.ProblemQuery{Limit: 5}); err == nil {
+		t.Error("the definitions that cannot be read were not told")
 	}
 	if kinds := ingestsvc.ProblemKinds(); len(kinds) == 0 || ingestsvc.KeyText("a\x1fb") != "a|b" {
 		t.Errorf("the kinds %v and the text of a key", kinds)

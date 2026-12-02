@@ -34,6 +34,7 @@ test_change_reason: ADR-0148 결정 10이 실행 보고에 두 소스 이상이 
 updates_docs:
   - docs/design-docs/ingestion-service.md
   - docs/design-docs/rest-api-feature-routes.md
+  - docs/design-docs/rest-api-resources-data.md
   - docs/guides/ingest-definitions.md
   - docs/guides/operate-the-server.md
   - docs/product-specs/requirements-ingestion.md
@@ -87,7 +88,7 @@ amends:
 ## 이유
 
 - 순서와 판정을 한 함수에서 꺼내면, 순서에 단계가 더해지거나 바뀔 때 문장이 다른 것을 말할 수 없다.
-- 커서에 이유를 담지 않은 것은 값이 주소와 로그에 실리지 않게 하고 길이를 키의 길이로 묶기 위해서다. 같은 (데이터셋, 키, 필드, 종류)의 문제는 한 레코드 한 필드의 것이라 몇 개 되지 않아 건너뛰는 비용이 작다.
+- 커서에 이유를 담지 않은 것은 이유에 든 값(두 칸의 글)이 주소에 실리지 않게 하고 커서의 길이를 키의 길이로 묶기 위해서다. 키는 응답의 줄에도 있는 값이다. 같은 (데이터셋, 키, 필드, 종류)의 문제는 한 레코드 한 필드의 것이라 몇 개 되지 않아 건너뛰는 비용이 작다.
 - 권한을 객체 읽기와 같게 두면 레코드 문제가 KG의 내용을 우회하는 길이 되지 않는다.
 - 넘어간 실행의 이유를 남기면 "왜 이 실행이 KG 전체를 다시 계산했나"를 실행 기록만으로 답할 수 있다. 멈춘 실행과 같은 자리에 같은 모양으로 두어 읽는 곳이 하나다.
 
@@ -112,6 +113,6 @@ amends:
 | 웹 `runReport.test.ts`의 `report` 샘플 | `recompute`에 7개 | 두 필드 0을 더함(계약의 필수 필드) | 같음(샘플만, 단언은 그대로) | 결정 2 |
 
 - 바뀌지 않은 것: 값과 식별자의 순서(`valueBefore`의 결과)와 그것을 고정한 테스트, 묶음의 해시, 얼린 그래프 해시, 계산 규칙의 번호, 문장의 앞부분을 보는 테스트(`rcp_make_test.go`, `rcp_left_make_test.go`, `rcp_conflict_parity_test.go`의 (데이터셋, 키) 비교).
-- 새 테스트: 문장 다섯과 순서·판정의 일치, 두 수, 동점(`cfv_decide_test.go`), 페이지와 커서, 바뀐 뒤의 이어 읽기, 거절, 읽는 줄 수, 남기는 이유(`pgingest`의 `cfv_problems_test.go`, `cfv_guard_test.go`), 경로와 권한과 실행 응답의 `guard`(`httpapi`의 `cfv_problems_test.go`), 서비스(`cfv_service_test.go`), 알림과 명령줄의 `note` 줄(`cfv_import_test.go`), 끝에서 끝까지 사례(`ipr_rank_test.go`).
+- 새 테스트: 문장 다섯과 순서·판정의 일치, 두 수, 동점(`cfv_decide_test.go`), 질의의 검사와 문제의 순서, 실행기가 이유를 남기는 길(`ingest`의 `cfv_records_test.go`), 페이지와 커서, 바뀐 뒤의 이어 읽기, 거절, 읽는 줄 수, 남기는 이유(`pgingest`의 `cfv_problems_test.go`, `cfv_guard_test.go`), 경로와 권한과 실행 응답의 `guard`(`httpapi`의 `cfv_problems_test.go`), 서비스(`cfv_service_test.go`), 알림과 명령줄의 `note` 줄(`cfv_import_test.go`), 끝에서 끝까지 사례(`ipr_rank_test.go`).
 - 알려진 한계: 실행 화면은 아직 레코드 문제와 이유를 보이지 않는다(7-5). 같은 링크의 속성과 `:1` 끝의 문장은 7-2와 7-4가 정한다. 알림은 정의를 넣는 명령줄에만 있고 REST로 정의를 넣는 경로가 생기면 그 응답에도 실어야 한다. 커서의 건너뛰기는 그 사이에 같은 (데이터셋, 키, 필드, 종류)의 문제가 바뀌면 그 안에서 줄 하나를 겹치거나 빠뜨릴 수 있다(같은 순간의 목록이라는 보장이 없는 것의 한 경우).
 - 릴리스 노트(순서 9)에 적을 것을 계획에 남겼다: 판을 올린 뒤 첫 실행의 전체 계산과 `computation_rules_changed`, 실행 응답의 `guard`, 레코드 문제의 경로.
