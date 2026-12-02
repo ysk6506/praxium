@@ -167,10 +167,11 @@ describe("[REQ-736] the body of a start and what is checked before it is sent", 
     { id: "src_file", disabled: false, adapter: "file" },
   ];
 
-  it("lists the four reasons of the safeguards, each with its words", () => {
+  it("lists the five reasons of the safeguards, each with its words", () => {
     expect(ACCEPT_REASONS.map((r) => r.code)).toEqual([
       "first_apply",
       "definitions_changed",
+      "computation_rules_changed",
       "incomplete",
       "mass_loss",
     ]);
@@ -179,6 +180,7 @@ describe("[REQ-736] the body of a start and what is checked before it is sent", 
       expect(reason.help).not.toBe("");
     }
     expect(ACCEPT_REASONS[0]?.help).toContain("첫 실행");
+    expect(ACCEPT_REASONS[2]?.help).toContain("정의는 바뀌지 않았습니다");
   });
 
   it("puts the chosen reasons in the fixed order whatever order they were chosen in", () => {

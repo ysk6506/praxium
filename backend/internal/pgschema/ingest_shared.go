@@ -40,6 +40,8 @@ const (
 	// TableSyncRunRequest).
 	ColAccept      = "accept"
 	ColCancelAsked = "cancel_requested_at"
+	// ColAppliedRules is the number of the rules of the computation a source applied last by, 0 for none known (migration 0013).
+	ColAppliedRules = "applied_computation_rules"
 )
 
 // SyncRunRequestColumns lists the columns of sync_run_request in the order the table has them.
@@ -62,7 +64,7 @@ func SyncRunColumns() []string {
 
 // SourceStateColumns lists the columns of source_state.
 func SourceStateColumns() []string {
-	return []string{ColSrcNo, ColKGID, ColSourceID, "full_receive", "full_compute", "applied_definition_set", "created_at", ColSignalPending}
+	return []string{ColSrcNo, ColKGID, ColSourceID, "full_receive", "full_compute", "applied_definition_set", "created_at", ColSignalPending, ColAppliedRules}
 }
 
 // RunOfApplySQL is the expression of the number of the run of the new ingestion flow that an apply id names, or NULL for an apply id that is

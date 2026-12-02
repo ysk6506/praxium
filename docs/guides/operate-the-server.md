@@ -205,7 +205,7 @@ curl -sS -X POST "$BASE/v1/sync-runs/7:cancel" \
 - 실행 목록은 `meta.result_complete.next_cursor`로 다음 쪽을 이어 읽어요. 총 개수는 없고, 꽉 찬 쪽은 뒤에 실행이 없어도 `next_cursor`가 있어서 그 쪽이 빈 쪽으로 끝나요.
 - `Idempotency-Key`는 8자에서 128자예요. 같은 키와 같은 본문으로 다시 시작하면 같은 실행이 돌아오고(`Idempotent-Replayed: true`) 새 실행을 시작하지 않아요. 키는 서버 프로세스의 메모리에 10분 동안만 있어서 서버를 다시 띄우면 잊어요.
 - 같은 소스에 끝나지 않은 실행이 있으면 409 `conflict.ingest_run_open`이고 `params.run_id`가 그 실행의 번호예요. 그 실행을 읽거나 취소한 뒤에 다시 시작해요.
-- `accept`는 `first_apply`, `definitions_changed`, `incomplete`, `mass_loss`만 받아요(안전장치의 이유 코드예요). 다른 값은 400 `invalid_input.accept_invalid`이고 받는 값의 목록이 `params.allowed`에 있어요. 주지 않은 이유로 안전장치가 멈춘 실행은 `canceled`로 끝나고 `end.code`가 `ingest_guard_stop`이에요. **새 소스의 첫 실행은 `first_apply`를 주지 않으면 이렇게 멈춰요.** 멈춘 이유(`counts.guard`)는 이 경로가 아직 주지 않아요(알려진 한계예요).
+- `accept`는 `first_apply`, `definitions_changed`, `computation_rules_changed`, `incomplete`, `mass_loss`만 받아요(안전장치의 이유 코드예요). `computation_rules_changed`는 프로그램을 새 버전으로 올린 뒤 소스 사이에서 값을 고르는 계산 규칙이 바뀌어 KG 전체를 다시 계산하는 첫 실행이에요(정의는 바뀌지 않았어요). 다른 값은 400 `invalid_input.accept_invalid`이고 받는 값의 목록이 `params.allowed`에 있어요. 주지 않은 이유로 안전장치가 멈춘 실행은 `canceled`로 끝나고 `end.code`가 `ingest_guard_stop`이에요. **새 소스의 첫 실행은 `first_apply`를 주지 않으면 이렇게 멈춰요.** 멈춘 이유(`counts.guard`)는 이 경로가 아직 주지 않아요(알려진 한계예요).
 - 취소는 202이고 실행은 곧 끝나지 않을 수 있어요(취소를 받는 단계가 따로 있어요, ADR-0129). 이미 끝난 실행은 409 `conflict.state_not_allowed`예요. 없는 실행이나 소스는 404예요.
 - 서버를 내리는 중에는 새 시작이 503 `server.ingest_service_closed`이고, 실행이 설정(정의, 시크릿)이나 일시적인 이유로 시작하지 못하면 409 `conflict.ingest_config_error`(`params.code`만 있어요)나 503 `server.unavailable`이에요. 글은 응답에 싣지 않고 서버 로그에 응답의 `trace_id`와 함께 남아요.
 - 응답에는 실행을 쥔 서버의 이름, 임대 시각, 소스의 값, 소스에 닿는 주소, 시크릿의 이름이 없어요. 시작과 취소는 감사 로그에 한 줄씩 남아요(누가, 실행 번호, KG, 소스).

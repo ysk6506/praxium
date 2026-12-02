@@ -21,6 +21,9 @@ const (
 	GuardFirstApply = "first_apply"
 	// GuardDefinitionsChanged: the definition set of the run is not the one the source applied last.
 	GuardDefinitionsChanged = "definitions_changed"
+	// GuardRulesChanged: the rules of the computation of this program (ComputationRules) are not the ones the source applied last by, so
+	// the run computes everything again, whether or not the definitions changed (ADR-0148 decision 12, ADR-0150).
+	GuardRulesChanged = "computation_rules_changed"
 	// GuardIncomplete: a dataset of the source was not read whole (left out whole, not given, or read as what was seen).
 	GuardIncomplete = "incomplete"
 	// GuardMassLoss: the run closes many of the objects of a type.
@@ -29,7 +32,7 @@ const (
 
 // GuardCodes lists the codes of the reasons, sorted.
 func GuardCodes() []string {
-	return []string{GuardDefinitionsChanged, GuardFirstApply, GuardIncomplete, GuardMassLoss}
+	return []string{GuardRulesChanged, GuardDefinitionsChanged, GuardFirstApply, GuardIncomplete, GuardMassLoss}
 }
 
 // CodeGuardStop is the code a run the safeguards stopped ends with (canceled).
@@ -47,17 +50,20 @@ const (
 // SourceMarks is what the marks of the source and of its KG said when the run began to receive (the record of the run keeps it, so every step
 // and every server that takes the run over sees the same). FullReceive: the source is received whole. FullCompute: a source of the KG is
 // marked so that the next run computes everything (a restore, a run discarded after its apply, a new source). First: the source never
-// applied a definition set. SetChanged: it applied one that is not the run's.
+// applied a definition set. SetChanged: it applied one that is not the run's. RulesChanged: it applied by other rules of the computation than
+// this program's (ComputationRules); the hash of the definitions does not hold them, so that the two are told apart (ADR-0150).
 type SourceMarks struct {
-	FullReceive bool
-	FullCompute bool
-	First       bool
-	SetChanged  bool
+	FullReceive  bool
+	FullCompute  bool
+	First        bool
+	SetChanged   bool
+	RulesChanged bool
 }
 
-// Full says that the run computes everything: the KG is marked so, or the definitions changed since the source applied last (a mapping that
-// changed may change any object, not only the ones of the records the run reads).
-func (m SourceMarks) Full() bool { return m.FullCompute || m.SetChanged }
+// Full says that the run computes everything: the KG is marked so, the definitions changed since the source applied last (a mapping that
+// changed may change any object, not only the ones of the records the run reads), or the rules of the computation did (a value chosen by
+// the former rules is not left beside the ones the new rules chose for the objects the run reads).
+func (m SourceMarks) Full() bool { return m.FullCompute || m.SetChanged || m.RulesChanged }
 
 // Recheck says that the run makes the problems of the definitions again for every record of its source (ADR-0146): the definitions changed
 // since the source applied last, so the problems its records got by the former ones are not the definitions' any more. A run that only
@@ -184,6 +190,9 @@ func (g *Safeguard) JudgeRun(ctx context.Context, in GuardInput) (GuardVerdict, 
 // GuardReasons finds the reasons of a run, in the order of GuardCodes and then of the types.
 func GuardReasons(ctx context.Context, in GuardInput, live LiveCounter) ([]GuardReason, error) {
 	out := []GuardReason{}
+	if in.Marks.RulesChanged && !in.Marks.First {
+		out = append(out, GuardReason{Code: GuardRulesChanged})
+	}
 	if in.Marks.SetChanged && !in.Marks.First {
 		out = append(out, GuardReason{Code: GuardDefinitionsChanged})
 	}

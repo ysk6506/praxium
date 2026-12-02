@@ -11,21 +11,23 @@ import (
 // The tests of the order the computation of the objects chooses by (ADR-0115 decision 5). Every helper and type they add starts with rcp.
 
 // rcpLines is every combination of the fields the order looks at, two values of each: where two lines tie on a field, the next field
-// decides, and two lines that are the same in all of them are the same line.
+// decides, and two lines that are the same in all of them are the same line. A source has one place and the number of a source goes the
+// other way round from its place (the source put to the KG first is the second in the order of the sources).
 func rcpLines() []*valueLine {
 	var out []*valueLine
 	for mask := 0; mask < 1<<8; mask++ {
 		pick := func(bit int) int { return (mask >> bit) & 1 }
 		keys := []string{"a", "b"}
 		cols := []string{"x", "y"}
-		out = append(out, &valueLine{rank: pick(0), openedSeq: int64(pick(1)), srcNo: int64(pick(2)), feed: pick(3), datasetNo: int64(pick(4)),
+		out = append(out, &valueLine{rank: pick(0), openedSeq: int64(pick(1)), place: pick(2), srcNo: int64(2 - pick(2)), feed: pick(3), datasetNo: int64(pick(4)),
 			key: keys[pick(5)], column: cols[pick(6)], text: map[int]string{0: "p", 1: "q"}[pick(7)]})
 	}
 	return out
 }
 
 func rcpSame(a, b *valueLine) bool {
-	return a.rank == b.rank && a.openedSeq == b.openedSeq && a.srcNo == b.srcNo && a.feed == b.feed && a.datasetNo == b.datasetNo && a.key == b.key && a.column == b.column
+	return a.rank == b.rank && a.openedSeq == b.openedSeq && a.place == b.place && a.srcNo == b.srcNo && a.feed == b.feed && a.datasetNo == b.datasetNo &&
+		a.key == b.key && a.column == b.column
 }
 
 // [REQ-930]
@@ -113,7 +115,7 @@ func rcpPermute(n int, f func([]int)) {
 func TestRcpTheIdentifierOfAnObjectIsTheFirstOfAStrictTotalOrder(t *testing.T) {
 	var lines []identLine
 	for mask := 0; mask < 1<<5; mask++ {
-		lines = append(lines, identLine{openedSeq: int64(mask & 1), key: []string{"a", "b"}[(mask>>1)&1], srcNo: int64((mask >> 2) & 1), feed: (mask >> 3) & 1, value: []string{"v", "w"}[(mask>>4)&1]})
+		lines = append(lines, identLine{openedSeq: int64(mask & 1), key: []string{"a", "b"}[(mask>>1)&1], place: (mask >> 2) & 1, feed: (mask >> 3) & 1, value: []string{"v", "w"}[(mask>>4)&1]})
 	}
 	for i, a := range lines {
 		if identBefore(a, a) {

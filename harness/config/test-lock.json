@@ -6321,10 +6321,10 @@
    "added": "2026-12-02",
    "amended_by": null
   },
-  "apps/web/src/data/runs.test.ts::[REQ-736] the body of a start and what is checked before it is sent > lists the four reasons of the safeguards, each with its words": {
+  "apps/web/src/data/runs.test.ts::[REQ-736] the body of a start and what is checked before it is sent > lists the five reasons of the safeguards, each with its words": {
    "kind": "test",
-   "hash": "02df1625a3de13ce",
-   "asserts": 4,
+   "hash": "558d78a06dc1737d",
+   "asserts": 5,
    "literals": [
     "\"\"",
     "\"\"",
@@ -6332,15 +6332,21 @@
     "\"\"",
     "\"0\"",
     "\"0\"",
+    "\"2\"",
+    "\"2\"",
+    "\"computation_rules_changed\"",
+    "\"computation_rules_changed\"",
     "\"definitions_changed\"",
     "\"definitions_changed\"",
     "\"first_apply\"",
     "\"first_apply\"",
     "\"incomplete\"",
     "\"incomplete\"",
-    "\"lists the four reasons of the safeguards, each with its words\"",
+    "\"lists the five reasons of the safeguards, each with its words\"",
     "\"mass_loss\"",
     "\"mass_loss\"",
+    "\"정의는 바뀌지 않았습니다\"",
+    "\"정의는 바뀌지 않았습니다\"",
     "\"첫 실행\"",
     "\"첫 실행\""
    ],
@@ -9711,15 +9717,15 @@
   },
   "apps/web/src/runs-screen.test.tsx::[REQ-736] the sources and the form to start a run > explains each reason in easy words next to its box": {
    "kind": "test",
-   "hash": "6c56e39bfbd4a5b6",
+   "hash": "5419ae78e86f5dee",
    "asserts": 2,
    "literals": [
     "\"0\"",
     "\"0\"",
     "\"10\"",
     "\"10\"",
-    "\"4\"",
-    "\"4\"",
+    "\"5\"",
+    "\"5\"",
     "\"[role=\\\"checkbox\\\"]\"",
     "\"aria-describedby\"",
     "\"explains each reason in easy words next to its box\"",
@@ -9729,7 +9735,7 @@
    "precision": [],
    "skips": 0,
    "added": "2026-12-02",
-   "amended_by": null
+   "amended_by": "0150-source-rank-order-of-sources-and-computation-rules.md"
   },
   "apps/web/src/runs-screen.test.tsx::[REQ-736] the sources and the form to start a run > has the source chosen when there is only one, and not when there are several": {
    "kind": "test",
@@ -29090,18 +29096,18 @@
   },
   "go:backend/internal/ingest::TestEveryCodeOfTheTableIsGivenByACaseAtItsPlace": {
    "kind": "test",
-   "hash": "59b2cd1e3d687dbb",
+   "hash": "c97f04d822fd4c7d",
    "asserts": 9,
    "literals": [
-    "673b757f83a999e7"
+    "1b313298a31410bf"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-400"
    ],
-   "added": "2026-11-16",
-   "amended_by": "0075-definition-id-grammar-and-schema-version.md"
+   "added": "2026-12-02",
+   "amended_by": "0150-source-rank-order-of-sources-and-computation-rules.md"
   },
   "go:backend/internal/ingest::TestExpAnExpansionOfTheRecordsOfTheRunIsRefusedWithoutTheFeedsAsTheExpansionOfEverythingIs": {
    "kind": "test",
@@ -31806,7 +31812,7 @@
   },
   "go:backend/internal/ingest::TestRcpTheIdentifierOfAnObjectIsTheFirstOfAStrictTotalOrder": {
    "kind": "test",
-   "hash": "c5bb7959899283ee",
+   "hash": "c03aee76468b9b99",
    "asserts": 2,
    "literals": [
     "e4cc85fd2ea28280"
@@ -31816,8 +31822,8 @@
    "reqs": [
     "REQ-931"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0150-source-rank-order-of-sources-and-computation-rules.md"
   },
   "go:backend/internal/ingest::TestRcpTheIdentifierOfAnObjectIsTheOneOfTheRecordOpenedLastAndThenTheOneOfTheSmallerKey": {
    "kind": "test",
@@ -31866,18 +31872,18 @@
   },
   "go:backend/internal/ingest::TestRcpTheOrderOfTheValuesIsAStrictTotalOrder": {
    "kind": "test",
-   "hash": "cdc1cc15a0797899",
+   "hash": "fe013c690dc1f54b",
    "asserts": 4,
    "literals": [
-    "932a846b96de6950"
+    "9ae9780aae3e600c"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-930"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0150-source-rank-order-of-sources-and-computation-rules.md"
   },
   "go:backend/internal/ingest::TestRcpTheReasonALineCannotBeReadNamesTheRecordAndWhatIsWrongWithItAndNeverItsCells": {
    "kind": "test",
@@ -31941,18 +31947,18 @@
   },
   "go:backend/internal/ingest::TestRcpTheValueChosenDoesNotDependOnTheOrderTheLinesAreRead": {
    "kind": "test",
-   "hash": "bbc75d44803b125d",
+   "hash": "c415a4ab2d8eac5f",
    "asserts": 1,
    "literals": [
-    "5cd3f7ebe42ae8f1"
+    "9009a2ac4375e5b3"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-930"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0150-source-rank-order-of-sources-and-computation-rules.md"
   },
   "go:backend/internal/ingest::TestRcpTheValueTwoFeedsGiveOfOneRecordIsTheOneOfTheFeedWithTheSmallerNumber": {
    "kind": "test",
@@ -32442,6 +32448,145 @@
     "REQ-263"
    ],
    "added": "2026-11-14",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestSrkARankThatChangesIsAChangeOfTheMappingAndAnotherDefinitionSet": {
+   "kind": "test",
+   "hash": "41f163fb9119537c",
+   "asserts": 6,
+   "literals": [
+    "85b23fe57c56fe69"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-765"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestSrkOtherRulesOfTheComputationComputeEverythingAndAreAReasonOfTheirOwn": {
+   "kind": "test",
+   "hash": "de112c5b5fcffe52",
+   "asserts": 14,
+   "literals": [
+    "697f68fde623ab72"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-773"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestSrkSourcesOfOneRankAreOrderedByTheirIdsAndTheNumbersDoNotMatter": {
+   "kind": "test",
+   "hash": "1276f8147850785e",
+   "asserts": 6,
+   "literals": [
+    "64b37ea241a48cb1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-766",
+    "REQ-767"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestSrkTheIdentifierOfAnObjectIsTheOneOfTheSourceFirstInOrderAndNotOfTheRecordOpenedLast": {
+   "kind": "test",
+   "hash": "79387b5329659348",
+   "asserts": 8,
+   "literals": [
+    "a8236b991e46c143"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-766",
+    "REQ-768"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestSrkTheOrderOfTheSourcesIsTheRankAndThenTheIdAndNeverTheNumberOfTheSource": {
+   "kind": "test",
+   "hash": "2d024d997e14cbdc",
+   "asserts": 10,
+   "literals": [
+    "599bc50c5f7f1674"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-766"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestSrkTheRankOfAnAttributeComesBeforeTheOrderOfTheSourcesAndMayBeBelowZero": {
+   "kind": "test",
+   "hash": "a2f7dcd32bb176eb",
+   "asserts": 8,
+   "literals": [
+    "b4feabdfecffb766"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-765",
+    "REQ-767"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestSrkTheRankOfASourceIsAnIntegerOfZeroOrMoreAndLeftOutIsZero": {
+   "kind": "test",
+   "hash": "41950ed1ab95f914",
+   "asserts": 3,
+   "literals": [
+    "91cbf2b1efb40137"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-765"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestSrkTheValueOfTheSourceFirstInOrderWinsOverARecordOfAnotherSourceOpenedLaterWhateverTheNumbers": {
+   "kind": "test",
+   "hash": "9d9e0daad1c0a338",
+   "asserts": 11,
+   "literals": [
+    "178162042cda0aa1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-766",
+    "REQ-767"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestSrkWithinOneSourceTheRecordOpenedLastStillWinsAndARecordOfASourceLaterInOrderDoesNot": {
+   "kind": "test",
+   "hash": "b49cd331de5e69b0",
+   "asserts": 6,
+   "literals": [
+    "b4d57691a4a99204"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-767"
+   ],
+   "added": "2026-12-02",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestStlTheFeedsOfAPlanAreGivenToTheCleaningAndTheConfirmationSealsTheKGOnce": {
@@ -33566,10 +33711,10 @@
   },
   "go:backend/internal/ingestsvc::TestIsrARefusedAcceptIsToldApartFromOtherInvalidValues": {
    "kind": "test",
-   "hash": "643dd6e62e129081",
+   "hash": "4dbcc4d91e591176",
    "asserts": 11,
    "literals": [
-    "7a8de5019dffaaba"
+    "7a824af27d8bd9e0"
    ],
    "precision": [],
    "skips": 0,
@@ -33577,7 +33722,7 @@
     "REQ-716"
    ],
    "added": "2026-12-02",
-   "amended_by": null
+   "amended_by": "0150-source-rank-order-of-sources-and-computation-rules.md"
   },
   "go:backend/internal/ingestsvc::TestIsrTheSourcesOfTheDefinitionsAreReadWithTheirLastRun": {
    "kind": "test",
@@ -39406,18 +39551,18 @@
   },
   "go:backend/internal/pgingest::TestGrdTheFirstRunOfANewSourceComputesEverythingAndTheCleaningPutsOutTheMarksThatTheNextRunsDoNotSee": {
    "kind": "test",
-   "hash": "30029663113c3a6d",
+   "hash": "d6264134d3241ba1",
    "asserts": 21,
    "literals": [
-    "cee850e4ca646ab3"
+    "1e452a84b1fbcf44"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-995"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0150-source-rank-order-of-sources-and-computation-rules.md"
   },
   "go:backend/internal/pgingest::TestGrdTheIdentificationOfEverythingCutOffInItsSeedIsTakenOverToTheRunThatWasNotAndLeavesNothingToAComputationOfEverything": {
    "kind": "test",
@@ -40916,6 +41061,98 @@
    "skips": 0,
    "reqs": [
     "REQ-998"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestPrkARankThatChangesIsADefinitionsChangedRunThatComputesWhatAKGMadeWithTheNewRanksHasAndKeepsTheObjects": {
+   "kind": "test",
+   "hash": "9cd5c2e6a00c63f6",
+   "asserts": 45,
+   "literals": [
+    "54fbb5d1dd1d91b6"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-770",
+    "REQ-772"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestPrkARecordOfASourceTheDefinitionsNoLongerHaveLeavesTheObjectsItStandsUnderAsTheyAre": {
+   "kind": "test",
+   "hash": "ab9353f6da48dcb7",
+   "asserts": 23,
+   "literals": [
+    "d2793ca411aa7e7f"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-770"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestPrkOtherRulesAndOtherDefinitionsGiveBothReasonsAndTheCommandLineLetsOtherRulesGo": {
+   "kind": "test",
+   "hash": "10802cc7bfdeb171",
+   "asserts": 24,
+   "literals": [
+    "ee6d8b7f9ec92506"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-773"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestPrkOtherRulesOfTheComputationStopTheServiceForAReasonOfTheirOwnAndTheRunAcceptedComputesEverythingAndChangesNothing": {
+   "kind": "test",
+   "hash": "6ab510f42ba4a45a",
+   "asserts": 43,
+   "literals": [
+    "34392440130d383d"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-773"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestPrkTheSourceFirstInOrderWinsWhicheverSourceWasPutToTheKGOrReceivedFirstAndWhicheverRecordChangedLast": {
+   "kind": "test",
+   "hash": "b22b22f74b0e80c0",
+   "asserts": 26,
+   "literals": [
+    "080874094b0592b3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-766",
+    "REQ-767"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestPrkTheValueOfASourceThatWasStoppedOrReadInPartOrIsDisabledStillWinsWhenAnotherSourceComputesEverything": {
+   "kind": "test",
+   "hash": "91c6db474bc76cab",
+   "asserts": 23,
+   "literals": [
+    "561f530acbb726c9"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-771"
    ],
    "added": "2026-12-02",
    "amended_by": null
@@ -76381,6 +76618,7 @@
   "apps/web/src/data/impact-view.test.ts::=lnk": "0077-remove-the-impact-screen-users-ask-by-query.md",
   "apps/web/src/data/impact-view.test.ts::=obj": "0077-remove-the-impact-screen-users-ask-by-query.md",
   "apps/web/src/data/impact-view.test.ts::=read": "0077-remove-the-impact-screen-users-ask-by-query.md",
+  "apps/web/src/data/runs.test.ts::[REQ-736] the body of a start and what is checked before it is sent > lists the four reasons of the safeguards, each with its words": "0150-source-rank-order-of-sources-and-computation-rules.md",
   "apps/web/src/data/useImpact.test.tsx::[REQ-374] the question and the view are in the address and come back from it > <suite>": "0077-remove-the-impact-screen-users-ask-by-query.md",
   "apps/web/src/data/useImpact.test.tsx::[REQ-374] the question and the view are in the address and come back from it > writes the address of the screen and reads the same view back": "0077-remove-the-impact-screen-users-ask-by-query.md",
   "apps/web/src/data/useImpact.test.tsx::[REQ-375] the answer is put together from the summary and the items > <suite>": "0077-remove-the-impact-screen-users-ask-by-query.md",

@@ -188,7 +188,8 @@ func TestGrdTheFirstRunOfANewSourceComputesEverythingAndTheCleaningPutsOutTheMar
 	s := rdfNew(t, pgiPlan(t, rclSourceA, dfiMappingRetire))
 	v := flwServerOf(s, t, "server-a", nil)
 	l, res := grdGo(v, t, steps[0], grdAt(0), nil)
-	marks := fmt.Sprintf(`{"first": true, "marked": [%d], "generation": 1, "set_changed": false, "full_compute": true, "full_receive": true}`, s.ref.SrcNo)
+	marks := fmt.Sprintf(`{"first": true, "rules": %d, "marked": [%d], "generation": 1, "set_changed": false, "full_compute": true, "full_receive": true, "rules_changed": false}`,
+		ingest.ComputationRules, s.ref.SrcNo)
 	if res.End.Stage != ingest.RunSucceeded || grdCounts(s, t, l.No, "marks") != marks || grdCounts(s, t, l.No, "identify,full") != "true" ||
 		grdCounts(s, t, l.No, "expand,full") != "true" {
 		t.Fatalf("the first run of a new source read %s and computed everything %s", grdCounts(s, t, l.No, "marks"), grdCounts(s, t, l.No, "identify,full"))

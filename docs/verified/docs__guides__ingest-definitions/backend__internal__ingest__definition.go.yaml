@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/internal/ingest/definition.go"
-hash: "4e2b623432be042b"
-date: "2026-11-25"
-note: "main 합치기: definition.go에 Source.Webhooks(ADR-0107)가 더해졌고 가이드의 최상위 표에 webhooks 행이 이미 있다. 이 가이드는 파일 소스의 데이터셋 필드 표를 다루고, HTTP 전용 필드(collect, parent, on_not_found, ADR-0111)는 소스와 어댑터 2.6과 요구사항 REQ-910~919에 있어 가이드와 어긋나지 않는다"
+hash: "9479572f455a3ef3"
+date: "2026-12-02"
+note: "소스 정의의 rank 필드(0 이상, 음수는 source.rank.negative)를 2.1 표에 더하고 3.2의 겹친 값 순서를 속성 rank, 소스의 순서, 같은 소스 안의 나중 레코드, 매핑에서 앞선 피드로 고친 것을 definition.go와 errcodes.go에 대조"
 text_changed: true
-doc_hash: "36fbebf41adaa5b5"
+doc_hash: "29d83394d1f6e869"

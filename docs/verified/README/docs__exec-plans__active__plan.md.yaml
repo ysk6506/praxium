@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "17ee34748084aa13"
+hash: "4484b5853bc8e732"
 date: "2026-12-02"
-note: "main(#145)과 합친 plan.md와 대조: 순서 7(순위 규칙 7-1~7-5)과 순서 8(8-3 끝). README 로드맵과 맞음"
+note: "main(#144, #146)과 합친 plan.md(순서 7은 7-1 구현, 순서 8은 8-1~8-3 끝)와 대조. README의 로드맵은 순서 단위로만 말해 고칠 것이 없다"
 text_changed: false
 doc_hash: "c13d17b328c05c2b"
