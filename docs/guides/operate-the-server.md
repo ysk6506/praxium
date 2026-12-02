@@ -76,7 +76,7 @@ praxium admin issue-token -owner root -store file -store-data-dir /var/lib/praxi
 - 같은 주소에서 거절된 토큰이 10번 쌓이면 5분 동안 그 주소의 거절된 토큰에 429를 줘요. 유효한 토큰은 막히지 않아서 프록시 뒤의 다른 사람에게 영향이 없어요. 이 기록은 프로세스 메모리에 있어서 재시작하면 지워져요.
 - 인증 저장소가 응답하지 못하면 401이 아니라 503이에요. 클라이언트는 토큰을 버리지 말고 다시 시도해요.
 - `identity.json`(또는 `identity_record` 테이블)에 쓸 수 있는 사람은 전권을 가져요. 데이터 폴더의 소유권을 서버 계정으로 한정해요. 다른 사용자가 읽을 수 있는 `identity.json`은 서버가 열기를 거절해요.
-- `praxium local`은 이 절차와 상관없이 그대로예요.
+- `praxium local`은 이 절차와 상관없이 그대로예요. `local`은 `-store-dsn-file`의 PostgreSQL에 `ingest run`이 만든 KG `main`을 읽기만 하며 내고 소스를 실행하지 않아요(ADR-0139).
 
 ## 5. PostgreSQL 접속의 TLS
 
@@ -156,7 +156,7 @@ praxium ingest import -data-dir /var/lib/praxium -source ./cmdb-source.json -map
 - 소스는 종류 `source`의 항목, 매핑은 종류 `mapping`의 항목 하나가 되고 이름은 문서의 id예요. id가 없는 옛 매핑 파일은 소스의 id를 받아요. 같은 파일을 다시 가져오면 아무것도 쓰지 않고 그렇게 말해요(정의 세트 번호가 늘지 않아요).
 - 저장하기 전에 저장소의 모든 소스와 매핑에 새 문서를 얹어 함께 컴파일해요. 매핑은 id가 같은 소스나, 매핑이 읽는 데이터셋을 모두 정의하는 소스 하나와 짝지어요. 피드, 정제, 링크 정의의 id는 매핑 사이에서 겹치면 안 돼요. 틀린 것이 있으면 문서, id, 문서 안의 자리, 이유를 한 줄씩 모두 말하고 아무것도 저장하지 않아요.
 - 정의에 적은 시크릿 값은 거절하고 값을 되풀이하지 않아요: `password=`, `token=`, `api_key=`, `secret=` 꼴의 값, 소스 정의에서 이름이 `password`, `token`, `api_key`, `secret`, `authorization` 같은 필드에 적은 글, 주소 속의 계정(`user:pass@`), 개인 키. 시크릿 참조(`{"secret_id": "…"}`)를 쓰고 값은 `praxium secret put`으로 넣어요. 아직 넣지 않은 시크릿을 가리켜도 저장은 돼요.
-- `praxium ingest run`은 여전히 `-source`와 `-mapping` 파일을 읽어요. 저장된 정의는 아래의 PostgreSQL 서버가 읽어요.
+- `praxium ingest run`은 여전히 `-source`와 `-mapping` 파일을 읽어요. `-data-dir`을 주면 두 문서를 먼저 이렇게 저장한 뒤 저장된 모든 소스로 수집하고(ADR-0139), 저장된 정의는 아래의 PostgreSQL 서버도 읽어요.
 
 ### PostgreSQL 서버가 정의와 시크릿을 읽기 (ADR-0133)
 

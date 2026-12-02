@@ -18,7 +18,7 @@ follows:
 
 ## 무엇을 할 수 있나요
 
-- 엑셀, CSV, JSON Lines 파일을 읽어 자기 데이터로 KG를 만들 수 있습니다(`praxium ingest`). 예제 파일은 `praxium ingest init`이 써 줍니다.
+- CSV, JSON Lines 파일을 읽어 PostgreSQL에 자기 데이터로 KG를 만들 수 있습니다(`praxium ingest`). 엑셀 파일은 살펴보기만 하고, 수집하려면 시트를 "CSV UTF-8"로 저장합니다. 예제 파일은 `praxium ingest init`이 써 줍니다.
 - 만든 KG를 브라우저에서 둘러볼 수 있습니다(`praxium local`). 서버, 스위치, VM과 그 연결을 봅니다.
 - 만든 KG를 명령줄(`praxium kg`, `types`, `query`)과 REST API로 조회할 수 있습니다.
 
@@ -38,7 +38,7 @@ IT 인프라 정보는 여러 시스템에 나뉘어 있습니다. 자산 대장
 - 합성 데이터센터 생성기. 같은 시드이면 같은 세계가 나옵니다.
 - 실행 파일에 포함된 웹 UI(제품 화면이 따로 생길 때까지 쓰는 임시 화면). 타입, 객체 테이블, 객체 상세(근거 등급 포함), 이웃을 읽기 전용으로 보여 줍니다.
 - 로컬 모드(`praxium local`).
-- 엑셀, CSV, JSON Lines 소스의 수집(`praxium ingest`). CSV는 쉼표 말고 탭, 세미콜론, 세로선 구분도 읽습니다. UTF-8이 아닌 CSV(EUC-KR, CP949, UTF-16)는 이유와 해결 방법을 알려 주고 멈춥니다. 엑셀에서 "CSV UTF-8"로 저장하거나 `.xlsx`를 그대로 쓰세요.
+- CSV, JSON Lines 소스의 수집(`praxium ingest run`, PostgreSQL 18 이상 필요). CSV는 쉼표 말고 탭, 세미콜론, 세로선 구분도 읽습니다. UTF-8이 아닌 CSV(EUC-KR, CP949, UTF-16)는 이유와 해결 방법을 알려 주고 멈춥니다. 엑셀에서 "CSV UTF-8"로 저장하세요. 1차 클로즈드 베타는 엑셀 워크북을 수집하지 않고(`ingest inspect`로 살펴보기만 합니다) 표준 모델만 씁니다(조직 속성이 든 모델로는 KG를 만들지 않습니다).
 - 내장 파일 스토어와 PostgreSQL 스토리지.
 - 조회 세 가지(객체 찾기 `find`, 하나 읽기 `get`, 이웃 보기 `neighbors`)를 REST API와 명령줄로 실행.
 
@@ -107,45 +107,46 @@ web ui:  included
 
 ### 2. 내 파일로 해 보기
 
-예제 파일을 만들고, 파일을 살펴보고, 엑셀 예제와 CSV 예제를 하나의 KG로 읽어 들이고, 결과를 브라우저로 봅니다. `ingest init`이 출력하는 안내와 같은 순서입니다. 엑셀, CSV, JSON Lines 파일을 읽습니다.
+예제 파일을 만들고, 파일을 살펴보고, CSV 예제를 PostgreSQL의 KG로 읽어 들이고, 결과를 브라우저로 봅니다. `ingest init`이 출력하는 안내와 같은 순서입니다.
+
+먼저 PostgreSQL 18 이상의 빈 데이터베이스가 하나 있어야 합니다. 그 접속 문자열을 파일(`db.dsn`) 한 줄에 적습니다. 비밀번호는 이 파일이 아니라 `~/.pgpass`에 두는 것이 좋습니다. 아래의 값은 지어낸 것입니다.
+
+```
+printf 'host=127.0.0.1 dbname=praxium user=praxium\n' > db.dsn
+chmod 600 db.dsn
+```
 
 ```
 ./praxium ingest init -out ex
 ./praxium ingest inspect -input ex/excel/datacenter.xlsx
-./praxium ingest run -data-dir data -source ex/excel/source.json -mapping ex/excel/mapping.json \
-  -input ds_racks=ex/excel/datacenter.xlsx -input ds_servers=ex/excel/datacenter.xlsx
-./praxium ingest run -data-dir data -source ex/csv/source.json -mapping ex/csv/mapping.json \
+./praxium ingest run -store-dsn-file db.dsn -source ex/csv/source.json -mapping ex/csv/mapping.json \
   -input ds_racks=ex/csv/racks.csv -input ds_servers=ex/csv/servers.csv -input ds_hosts=ex/csv/hosts.jsonl \
   -input ds_vms=ex/csv/vms.jsonl -input ds_vm_power=ex/csv/vm-power.csv
-./praxium local -data-dir data
+./praxium local -store-dsn-file db.dsn
 ```
 
-윈도우(PowerShell)에서는 `ingest run` 두 줄을 이렇게 한 줄씩 씁니다.
+윈도우(PowerShell)에서는 `ingest run`을 이렇게 한 줄로 씁니다.
 
 ```
-.\praxium.exe ingest run -data-dir data -source ex/excel/source.json -mapping ex/excel/mapping.json -input ds_racks=ex/excel/datacenter.xlsx -input ds_servers=ex/excel/datacenter.xlsx
-.\praxium.exe ingest run -data-dir data -source ex/csv/source.json -mapping ex/csv/mapping.json -input ds_racks=ex/csv/racks.csv -input ds_servers=ex/csv/servers.csv -input ds_hosts=ex/csv/hosts.jsonl -input ds_vms=ex/csv/vms.jsonl -input ds_vm_power=ex/csv/vm-power.csv
+.\praxium.exe ingest run -store-dsn-file db.dsn -source ex/csv/source.json -mapping ex/csv/mapping.json -input ds_racks=ex/csv/racks.csv -input ds_servers=ex/csv/servers.csv -input ds_hosts=ex/csv/hosts.jsonl -input ds_vms=ex/csv/vms.jsonl -input ds_vm_power=ex/csv/vm-power.csv
 ```
 
 - `ingest init`은 예제 소스 정의, 매핑 정의, 샘플 파일(합성한 값)과 정의의 형식 문서(`ingest-definitions.md`)를 씁니다. 다음에 실행할 명령도 알려 줍니다.
-- `ingest inspect`는 매핑을 쓰기 전에 파일의 시트, 컬럼, 값의 모양을 보여 줍니다.
-- `ingest run`은 파일을 읽어 `data` 폴더에 KG로 남깁니다. 파일은 읽기만 합니다. 엑셀과 CSV는 소스가 달라도 같은 `data` 폴더의 KG 하나(`main`)로 합쳐집니다.
-- `local`은 그 KG를 웹 UI와 API로 보여 주고, 접속 주소를 출력합니다. 서버가 `data` 폴더를 열고 있는 동안에는 `ingest run`을 하지 않습니다.
+- `ingest inspect`는 매핑을 쓰기 전에 파일의 시트, 컬럼, 값의 모양을 보여 줍니다. 엑셀 예제는 살펴보기만 합니다. 이 버전은 워크북을 수집하지 않으므로 시트를 "CSV UTF-8"로 저장해 CSV로 읽습니다.
+- `ingest run`은 파일을 읽어 데이터베이스의 KG `main`에 남깁니다(없으면 만듭니다). 파일은 읽기만 합니다. 같은 명령을 다시 하면 바뀐 것만 반영합니다. 대량 소실처럼 안전장치가 멈춘 실행은 종료 코드 1이고, 확인한 뒤 `-accept <코드>`로 넘깁니다. Ctrl-C로 멈춘 실행은 같은 컴퓨터에서 같은 명령을 다시 하면 이어서 합니다.
+- `local`은 그 KG를 웹 UI와 API로 읽기만 하며 보여 주고, 접속 주소를 출력합니다. `local`이 도는 동안에도 `ingest run`을 할 수 있고, 다음 요청이 새 버전을 봅니다.
 
 ```
-ingest source=src_example_workbook run=1 objects=5 links=3 ... changed=true new_version=true version=kv_...
+ingest run=1 source=src_example_files kg=main end=succeeded at=...
+  dataset ds_racks coverage=complete pages=1 records=2 unreadable=0 skipped=0 added=2 ...
 ...
 completed without problems
-The result is kept in data (KG main). Look at it with: praxium local -data-dir data
-ingest source=src_example_files run=1 objects=10 links=8 ... changed=true new_version=true version=kv_...
-...
-completed without problems
-The result is kept in data (KG main). Look at it with: praxium local -data-dir data
+The result is in the KG main of the PostgreSQL database. Look at it with: praxium local -store-dsn-file db.dsn
 ```
 
-`local`이 출력한 주소를 브라우저로 엽니다. KG 목록에서 시작하므로 `main`을 골라 타입 목록으로 들어갑니다. 서버(PhysicalServer)는 엑셀 3대와 CSV 3대, 모두 6대가 보입니다.
+`local`이 출력한 주소를 브라우저로 엽니다. KG 목록에서 시작하므로 `main`을 골라 타입 목록으로 들어갑니다. 서버(PhysicalServer) 3대가 보입니다.
 
-자기 데이터에는 소스 정의와 매핑 정의 JSON을 직접 써야 합니다. 예제 파일이 출발점입니다. 자기 엑셀이나 CSV는 `./praxium ingest inspect -input <파일> -emit-source`로 소스 정의 초안을 만든 뒤, `ex/ingest-definitions.md`의 "따라 하기"(엑셀 한 시트에서 정의 두 파일까지)를 보며 매핑 정의를 씁니다. 모든 필드와 문제 코드는 같은 내용의 [수집 정의 형식](docs/guides/ingest-definitions.md)에 있습니다.
+자기 데이터에는 소스 정의와 매핑 정의 JSON을 직접 써야 합니다. 예제 파일이 출발점입니다. 자기 CSV(엑셀은 시트를 CSV UTF-8로 저장한 것)는 `./praxium ingest inspect -input <파일> -emit-source`로 소스 정의 초안을 만든 뒤, `ex/ingest-definitions.md`의 "따라 하기"를 보며 매핑 정의를 씁니다. 모든 필드와 문제 코드는 같은 내용의 [수집 정의 형식](docs/guides/ingest-definitions.md)에 있습니다.
 
 ### 3. 명령 개요
 
@@ -168,20 +169,18 @@ The result is kept in data (KG main). Look at it with: praxium local -data-dir d
 
 ```
 OBJECT_TYPE     COUNT
-PhysicalServer  6
+PhysicalServer  3
 
 OBJECT_ID                             OBJECT_TYPE     DISPLAY_NAME
 obj_2c5803dfabbf12d5fa85aa5b8731fb2b  PhysicalServer  SV-2003
 obj_87366b3a5f92cbee9f0012df38d2674d  PhysicalServer  SV-2001
-obj_b49a31d3475f13a6ae1aa062e02adca8  PhysicalServer  XS-4002
-
-3 shown of 6; --all reads every page
+obj_b49a31d3475f13a6ae1aa062e02adca8  PhysicalServer  SV-2002
 ```
 
 ### 스토리지
 
-- **내장 파일 스토어**가 기본입니다. `-data-dir` 폴더 하나에 KG를 저장하고 다른 프로그램이 필요 없습니다. 권장 범위는 객체 수십만 개 이하, 서버 한 대입니다(한 번의 측정에 근거한 값이고 기준선이 아닙니다. 자세한 것은 [결정 기록](docs/design-docs/adr/0034-built-in-file-store-for-the-first-run.md)).
-- **PostgreSQL**은 그보다 큰 규모에 씁니다. `api serve`에 `-store postgres -store-dsn-file <파일>`을 줍니다. 파일에는 연결 문자열 한 줄을 넣습니다. 운영 수준의 설정은 [스토리지의 운영 수준](docs/design-docs/postgres-operations.md)에 있습니다.
+- **PostgreSQL**(18 이상)에 KG와 수집 상태를 둡니다. `ingest run`과 `local`은 `-store-dsn-file <파일>`, `api serve`는 `-store postgres -store-dsn-file <파일>`을 줍니다. 파일에는 연결 문자열 한 줄을 넣습니다. 운영 수준의 설정은 [스토리지의 운영 수준](docs/design-docs/postgres-operations.md)에 있습니다.
+- **내장 파일 스토어**(`api serve -store file -store-data-dir`)는 아직 남아 있지만 수집은 쓰지 않습니다([결정 기록](docs/design-docs/adr/0034-built-in-file-store-for-the-first-run.md)).
 
 ## 핵심 개념
 

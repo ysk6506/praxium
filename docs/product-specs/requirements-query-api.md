@@ -41,7 +41,7 @@ follows:
 | ID | 요구사항 | 근거·테스트 |
 |---|---|---|
 | REQ-290 | 서버의 오류 응답은 대상과 이유를 `params`에 싣는다: `not_found.resource`에 `resource`와 `id`, 질문의 값 오류(`invalid_input.field`)에 사람이 읽는 `message`와, 아는 경우 `field`. CLI는 이것을 오류 한 줄에 보여 준다(`field "object_type" (--type): no object type "X"`). 운영 모드 오류는 내부 부채 번호 없이 `praxium local`, `-mode development` 중 무엇을 하면 되는지 말한다. `local`은 `-addr`의 형식 오류를 가장 먼저 말한다 | ADR-0041, `backend/internal/httpapi/errordetail_test.go`, `backend/internal/cli/cause_test.go`, `backend/cmd/praxium/help_test.go` |
-| REQ-295 | `/v1`의 응답은 `X-Content-Type-Options: nosniff`와 `Referrer-Policy: no-referrer`를 가진다(JSON 응답이라 CSP는 두지 않는다). 릴리스의 `SHA256SUMS`는 파일 이름순으로 정렬하고, 릴리스 확인 스크립트는 `local`과 `ingest init → ingest run -data-dir → local` 흐름을 확인한다 | ADR-0041, `backend/internal/httpapi/errordetail_test.go` |
+| REQ-295 | `/v1`의 응답은 `X-Content-Type-Options: nosniff`와 `Referrer-Policy: no-referrer`를 가진다(JSON 응답이라 CSP는 두지 않는다). 릴리스의 `SHA256SUMS`는 파일 이름순으로 정렬하고, 릴리스 확인 스크립트는 `local`과 `ingest init → ingest run -store-dsn-file → local -store-dsn-file` 흐름을 버리는 PostgreSQL에서 확인한다(ADR-0139. 처음에는 `ingest run -data-dir`이었다) | ADR-0041, `backend/internal/httpapi/errordetail_test.go` |
 
 ## KG의 읽기 전용 MCP 인터페이스 (500~519, 예정)
 

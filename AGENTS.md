@@ -41,7 +41,7 @@ printf 'dev-token-not-a-secret' > /tmp/dev.tok
 릴리스 실행 파일을 받은 사람(소스 없이)이 가장 먼저 치는 명령. `praxium --help`가 모든 명령을 묶음별로 보여 준다. `local`은 토큰을 실행마다 새로 만들어 출력 주소의 `#` 뒤에 넣는다([ADR-0041](docs/design-docs/adr/0041-cli-usability-local-mode-and-keeping-ingestion-results.md)). 소스에서는 `pnpm web:build /tmp/praxium`으로 같은 실행 파일을 만든다:
 
 ```
-praxium local -data-dir <폴더>   # 자기 파일로 만든 KG와 웹 UI. 출력된 주소를 브라우저로 연다
+praxium local -store-dsn-file <파일>   # 자기 파일로 PostgreSQL에 만든 KG와 웹 UI. 출력된 주소를 브라우저로 연다
 ```
 
 같은 서버를 브라우저로 보려면 웹 화면을 담아 빌드한다([ADR-0035](docs/design-docs/adr/0035-web-ui-in-apps-web-embedded-in-the-program.md)). `api serve`는 `/v1` 밖에서 화면을 내고 `-web=false`면 API만 낸다.
@@ -55,14 +55,15 @@ printf 'dev-token-not-a-secret' > /tmp/dev.tok
 pnpm --filter @praxium/web dev   # 화면을 고칠 때: 개발 서버가 /v1을 127.0.0.1:8080으로 넘긴다
 ```
 
-자기 파일(CSV, JSON Lines, 엑셀)을 수집해 웹 UI로 보는 가장 짧은 경로. 릴리스 사용자도 그대로 따라 한다. `ingest init`이 예제를 쓰고 다음에 칠 명령을 출력한다. `ingest run -data-dir`은 KG와 수집 상태를 폴더에 남겨 다음 실행이 이어받게 하고, `local`이 그 폴더를 웹 UI로 낸다([ADR-0033](docs/design-docs/adr/0033-ingestion-vertical-slice-from-a-file-source.md), [ADR-0040](docs/design-docs/adr/0040-excel-workbook-source-read-with-the-standard-library.md), [ADR-0041](docs/design-docs/adr/0041-cli-usability-local-mode-and-keeping-ingestion-results.md)). 종료 코드는 0(끝남, 문제가 있어도 마지막 줄에 요약), 1(실패), 2(명령줄 오류), 20(`-fail-on-problem`이고 문제가 있음)이고, 출력의 항목은 `praxium ingest run --help`가 설명한다:
+자기 파일(CSV, JSON Lines)을 수집해 웹 UI로 보는 가장 짧은 경로. 릴리스 사용자도 그대로 따라 한다. PostgreSQL 18 이상의 빈 데이터베이스와 그 연결 문자열 한 줄을 담은 파일(`db.dsn`)이 있어야 한다. `ingest init`이 예제를 쓰고 다음에 칠 명령을 출력한다. `ingest run -store-dsn-file`은 KG(`main`)와 수집 상태를 데이터베이스에 남겨 다음 실행이 이어받게 하고, `local -store-dsn-file`이 그 KG를 웹 UI로 읽기만 하며 낸다. 1차 클로즈드 베타는 엑셀 워크북을 수집하지 않고(살펴보기만) 표준 모델만 쓴다([ADR-0041](docs/design-docs/adr/0041-cli-usability-local-mode-and-keeping-ingestion-results.md), [ADR-0139](docs/design-docs/adr/0139-command-line-ingestion-and-local-on-postgresql.md)). 종료 코드는 0(끝남, 문제가 있어도 마지막 줄에 요약), 1(실패, 안전장치의 멈춤), 2(명령줄 오류), 20(`-fail-on-problem`이고 문제가 있음)이고, 출력의 줄은 `praxium ingest run --help`가 설명한다:
 
 ```
 praxium ingest init -out example
 praxium ingest inspect -input example/excel/datacenter.xlsx
-B=example/excel/datacenter.xlsx; E=example/excel   # 소스 체크아웃에서는 praxium 대신 go run ./cmd/praxium
-praxium ingest run -data-dir data -source $E/source.json -mapping $E/mapping.json -input ds_racks=$B -input ds_servers=$B
-praxium local -data-dir data   # 출력된 주소를 연다. 폴더를 연 서버를 멈춘 뒤에 ingest run을 다시 한다
+E=example/csv   # 소스 체크아웃에서는 praxium 대신 go run ./cmd/praxium
+praxium ingest run -store-dsn-file db.dsn -source $E/source.json -mapping $E/mapping.json -input ds_racks=$E/racks.csv -input ds_servers=$E/servers.csv \
+  -input ds_hosts=$E/hosts.jsonl -input ds_vms=$E/vms.jsonl -input ds_vm_power=$E/vm-power.csv
+praxium local -store-dsn-file db.dsn   # 출력된 주소를 연다. 도는 동안에도 ingest run을 할 수 있다
 ```
 
 CI가 병합 관문이다: main에는 풀 리퀘스트로만 반영되고, 필수 검사 `gate`가 통과할 때만 병합한다. 문서(`*.md`)만 변경한 풀 리퀘스트는 경량 경로를 거쳐 구조 검사만 실행된다([ADR-0002](docs/design-docs/adr/0002-harness-and-working-rules-from-terrarium.md)).

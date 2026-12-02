@@ -17,7 +17,7 @@ covers:
 ---
 # 수집 정의 형식
 
-내 파일(엑셀, CSV, JSON Lines)로 KG를 만들려면 JSON 파일 두 개를 쓴다. 이 문서는 두 파일의 모든 필드, 실행 결과로 나오는 문제 코드, 처음부터 끝까지 따라 하는 예를 적는다. 적힌 내용은 이 버전의 실행 파일로 직접 돌려 확인했다. 설계의 이유는 [현실 데이터 수집 설계](../design-docs/ingestion.md)에 있다.
+내 파일(CSV, JSON Lines)로 PostgreSQL에 KG를 만들려면 JSON 파일 두 개를 쓴다. 엑셀은 1차 클로즈드 베타에서 수집하지 않는다. 시트를 "CSV UTF-8"로 저장해 CSV로 읽는다(`ingest inspect`는 워크북도 보여 준다). 이 문서는 두 파일의 모든 필드, 실행 결과로 나오는 문제 코드, 처음부터 끝까지 따라 하는 예를 적는다. 적힌 내용은 이 버전의 실행 파일로 직접 돌려 확인했다. 설계의 이유는 [현실 데이터 수집 설계](../design-docs/ingestion.md)에 있다.
 
 ## 1. 전체 흐름
 
@@ -26,9 +26,11 @@ covers:
 ```
 praxium ingest inspect -input 파일          # 파일에 무엇이 있는지 본다(쓰기 전)
 praxium ingest inspect -input 파일 -emit-source   # 소스 정의 초안을 표준 출력으로 낸다(2.6)
-praxium ingest run -data-dir data -source source.json -mapping mapping.json -input 데이터셋=파일 ...
-praxium local -data-dir data                # 결과를 웹 UI와 API로 본다
+praxium ingest run -store-dsn-file db.dsn -source source.json -mapping mapping.json -input 데이터셋=파일 ...
+praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 ```
+
+`db.dsn`은 PostgreSQL 18 이상의 데이터베이스의 연결 문자열 한 줄을 담은 파일이다(예: `host=127.0.0.1 dbname=praxium user=praxium`. 비밀번호는 `~/.pgpass`에 둔다). 결과(KG `main`)와 다음 실행이 이어 갈 수집 상태가 그 데이터베이스에 남는다. 조직 속성이 든 모델은 1차 클로즈드 베타에서 거절한다([조직 속성](org-model.md) 1절).
 
 정의 파일에 모르는 필드를 쓰면 `unknown field "…"`로 거절한다(철자 오류를 조용히 넘기지 않는다). 거절할 때 그 자리에서 허용되는 필드를 함께 알려 준다. 값의 종류가 틀려도(`"ignore_undeclared_columns": "yes"`) 거절하며, 필드 경로와 받아야 하는 값의 종류, 줄 번호를 말한다(`the field "datasets[0].ignore_undeclared_columns" must be true or false (no quotes), but the value given is text (line 5)`). 대괄호 안의 수는 목록의 몇 번째인지이고 첫째가 0이다.
 
@@ -64,7 +66,7 @@ praxium local -data-dir data                # 결과를 웹 UI와 API로 본다
 | `name` | 아니오 | | 설명. 동작에 영향이 없다 |
 | `delimiter` | 아니오 | 쉼표 | CSV의 구분자. 쉼표(`comma`), 탭(`tab`), 세미콜론(`semicolon`), 세로선(`pipe`)만 되고, 이름 대신 글자(`,` `\t` `;` `\|`)도 된다. `csv`가 아닌 파서에 쓰면 거절한다 |
 | `ignore_undeclared_columns` | 아니오 | `false` | `true`면 선언하지 않은 컬럼을 무시하고 `undeclared_column`을 보고하지 않는다 |
-| `ignore_rows_without_key` | 아니오 | `false` | `true`면 자연 키 컬럼이 모두 빈 행(표 아래의 소계·합계 줄)을 문제로 알리지 않고 건너뛴다. 건너뛴 행 수는 결과 줄의 `skipped_no_key`에 나오고 `received`에 들어가지 않는다. 키 컬럼 일부만 빈 행은 계속 `unreadable_line`이다 |
+| `ignore_rows_without_key` | 아니오 | `false` | `true`면 자연 키 컬럼이 모두 빈 행(표 아래의 소계·합계 줄)을 문제로 알리지 않고 건너뛴다. 건너뛴 행 수는 데이터셋 줄의 `skipped`에 나오고(옛 버전의 `skipped_no_key`) 레코드에 들어가지 않는다. 키 컬럼 일부만 빈 행은 계속 `unreadable_line`이다 |
 | `kind`, `receive_mode` | 아니오 | `raw`, `snapshot` | 지금은 이 값만 된다. 다른 값은 거절한다 |
 
 자연 키가 비어 있는 행은 읽을 수 없는 줄(`unreadable_line`, `missing_natural_key`)이다. 키 컬럼이 모두 빈 행이 소계·합계 줄이면 `ignore_rows_without_key`를 쓴다(그런 행의 첫 문제 줄이 옵션 이름을 알려 준다). 자연 키가 같은 행이 둘이면 나중 행을 쓰고 앞의 행은 `duplicate_key` 문제로 남는다.
@@ -78,15 +80,15 @@ praxium local -data-dir data                # 결과를 웹 UI와 API로 본다
 | `optional` | 아니오 | `false` | `true`면 파일에 없어도 된다(값은 빈 칸). 아니면 없을 때 데이터셋 전체를 쓰지 않는다(`shape_changed`). 메시지에 실제로 읽은 머리글 컬럼이 나온다 |
 | `note` | 아니오 | | 정의를 읽는 사람을 위한 메모. 동작에 영향이 없다 |
 
-선언하지 않은 컬럼이 파일 머리글에 있으면 `undeclared_column` 문제가 한 번씩 나오고, 첫 줄이 `ignore_undeclared_columns` 옵션을 알려 준다. 목록이 잘리면 "N more undeclared_column problems are not listed (M in all)" 줄이 전체 개수를 보여 준다. 쓰지 않을 컬럼도 선언해 두면 문제가 나오지 않는다. 컬럼이 많은 대장에서 일부만 쓸 때는 데이터셋에 `ignore_undeclared_columns: true`를 쓴다. 선언한 컬럼이 파일에서 사라진 것은 이 옵션과 상관없이 `shape_changed`로 계속 보고한다.
+선언하지 않은 컬럼이 파일 머리글에 있으면 `undeclared_column` 문제로 센다. 이 문제는 줄로 보이지 않고 수만 나온다("N undeclared_column problems are counted and not listed" 줄이 `ignore_undeclared_columns` 옵션을 알려 준다. 옛 버전은 "N more undeclared_column problems are not listed (M in all)"였다). 쓰지 않을 컬럼도 선언해 두면 문제가 나오지 않는다. 컬럼이 많은 대장에서 일부만 쓸 때는 데이터셋에 `ignore_undeclared_columns: true`를 쓴다. 선언한 컬럼이 파일에서 사라진 것은 이 옵션과 상관없이 `shape_changed`로 계속 보고한다.
 
 ### 2.4 파일 종류별 읽는 규칙
 
 - **CSV**: UTF-8만 읽고, 구분자는 `delimiter`로 정한다(기본 쉼표). 앞의 BOM은 있어도 된다. 첫 줄이 머리글이다. 머리글 이름은 글자 그대로(대소문자, 공백 포함) 맞아야 한다. 빈 줄은 건너뛴다. 필드 수가 머리글과 다른 줄은 `wrong_field_count`, 따옴표가 깨진 줄은 `malformed_csv`로 읽을 수 없는 줄이 된다.
 - **JSON Lines**: 한 줄에 JSON 객체 하나. 빈 줄은 건너뛰고, 객체가 아니거나 한 줄에 둘 이상이면 `invalid_json`이다. `paths`는 점으로 이은 경로이고(`hardware.serial`) 숫자는 배열의 위치다(`tags.0`). 값은 비어 있지 않은 문자열, 숫자, 불리언만 된다. `null`, 객체, 배열, 빈 문자열은 값이 없는 것으로 본다. 이름에 점이 든 키는 경로 안에서 따옴표로 적는다(정의 파일 안에서는 `"paths": ["labels[\"app.name\"]"]`). 대괄호가 있는 경로는 이 문법으로 읽고, 문법에 맞지 않으면 옛 방식 그대로 점으로 나눠 읽는다.
-- **엑셀(`.xlsx`)**: 2.5. 머리글 이름은 앞뒤 공백을 없애고 연속한 공백을 하나로 줄여 맞춘다(대소문자는 구분한다). 수식은 파일에 저장된 계산 값을 읽는다. 날짜 칸은 `2026-03-14`, 날짜와 시각 칸은 `2026-03-14T09:30:00Z`, 정수는 `16`(`16.0` 아님), 불리언은 `true`와 `false` 글자로 바뀐다. 숫자 칸을 서식으로 `00123`처럼 보이게 한 경우 값은 `123`으로 읽으므로, 앞자리 0이 필요한 값은 칸을 텍스트로 저장한다.
-- **한 파일의 한도**: 20MB. 넘으면 그 데이터셋은 쓰지 않고 `incomplete_capture`가 나온다. CSV와 JSON Lines는 데이터셋당 행 수에도 한도가 있다(기본 200,000행, 2.7). 읽을 수 없는 줄도 센다. 넘으면 20MB를 넘었을 때와 같이 `incomplete_capture`이고 이유에 한도가 나온다. 행이 많은 파일은 메모리를 많이 쓴다(2.7).
-- **읽지 못하는 것**: `.xls`("old binary Excel format"), 깨진 파일, 이름만 `.xlsx`인 CSV는 실행이 오류로 멈춘다. UTF-8이 아닌 CSV(EUC-KR, UTF-16)는 `ingest inspect`와 `ingest run` 모두 원인과 해결 방법을 말하고 멈춘다. 바이트 순서 표시(BOM)가 없는 UTF-16도 NUL 바이트가 하나 걸러 하나씩 있는 규칙으로 알아보고 UTF-16이라고 말한다(EUC-KR로 추정하지 않는다). 글자를 바꿔 읽지는 않는다(ADR-0046). 구분자가 다른 파일은 `delimiter`를 쓰고, `inspect`에는 `-delimiter`를 준다. 쉼표로 읽었더니 컬럼이 하나뿐이고 탭이나 세미콜론이 반복되면 `inspect`가 구분자를 확인하라고 알려 준다. 엑셀에서 "CSV UTF-8"로 저장하거나 `.xlsx`를 그대로 쓴다.
+- **엑셀(`.xlsx`)**: 1차 클로즈드 베타의 `ingest run`은 `parser: xlsx` 데이터셋이 있는 소스를 아무것도 읽기 전에 거절한다(`ingest_workbook_not_read`). 시트를 "CSV UTF-8"로 저장해 CSV로 읽는다. 아래와 2.5는 워크북을 다시 수집할 때와 `ingest inspect`가 워크북을 읽는 규칙이다. 머리글 이름은 앞뒤 공백을 없애고 연속한 공백을 하나로 줄여 맞춘다(대소문자는 구분한다). 수식은 파일에 저장된 계산 값을 읽는다. 날짜 칸은 `2026-03-14`, 날짜와 시각 칸은 `2026-03-14T09:30:00Z`, 정수는 `16`(`16.0` 아님), 불리언은 `true`와 `false` 글자로 바뀐다. 숫자 칸을 서식으로 `00123`처럼 보이게 한 경우 값은 `123`으로 읽으므로, 앞자리 0이 필요한 값은 칸을 텍스트로 저장한다.
+- **한도**: `ingest run`은 파일을 쪽(1만 행) 단위로 흘려 읽으므로 파일 크기의 한도는 없고, 데이터셋 하나는 5천만 데이터 행까지다(2.7). 넘으면 그 데이터셋은 완전하지 않은 것(`coverage=incomplete`)이고 이유에 한도가 나온다.
+- **읽지 못하는 것**: 실행 전에 `-input`의 파일마다 첫 쪽을 읽어 본다. 정의의 컬럼이 머리글에 없으면 그 데이터셋은 이번 실행에서 읽지 않는다고 알리고(`shape_changed`), 읽을 수 없는 파일은 데이터베이스에 닿기 전에 데이터셋 이름과 이유를 말하고 멈춘다. UTF-8이 아닌 CSV(EUC-KR, UTF-16)는 `ingest inspect`와 `ingest run` 모두 원인과 해결 방법을 말하고 멈춘다. 바이트 순서 표시(BOM)가 없는 UTF-16도 NUL 바이트가 하나 걸러 하나씩 있는 규칙으로 알아보고 UTF-16이라고 말한다(EUC-KR로 추정하지 않는다). 글자를 바꿔 읽지는 않는다(ADR-0046). 구분자가 다른 파일은 `delimiter`를 쓰고, `inspect`에는 `-delimiter`를 준다. 쉼표로 읽었더니 컬럼이 하나뿐이고 탭이나 세미콜론이 반복되면 `inspect`와 `run`이 구분자를 확인하라고 알려 준다. 엑셀에서 "CSV UTF-8"로 저장한다.
 
 ### 2.5 엑셀 시트 옵션 (`sheet`)
 
@@ -94,7 +96,7 @@ praxium local -data-dir data                # 결과를 웹 UI와 API로 본다
 
 | 필드 | 기본값 | 뜻 |
 |---|---|---|
-| `name` | | 시트 이름. 없는 이름이면 `shape_changed`로 보고하고 파일에 있는 시트 이름을 알려 준다(`ingest run` 요약 줄에는 `not_read`가 붙는다) |
+| `name` | | 시트 이름. 없는 이름이면 `shape_changed`로 보고하고 파일에 있는 시트 이름을 알려 준다 |
 | `index` | | 시트 번호(1부터). `name`과 함께 쓸 수 없다 |
 | `header_row` | `1` | 머리글이 있는 행 |
 | `header_rows` | `1` | 머리글의 행 수. 둘 이상이면 위에서 아래로 공백으로 이어 컬럼 이름을 만든다(`속성`과 `이름` → `속성 이름`) |
@@ -117,15 +119,7 @@ praxium local -data-dir data                # 결과를 웹 UI와 API로 본다
 
 엑셀 파일이 이 한도를 넘으면 실행이 오류로 멈추고 어느 한도인지 알려 준다. 필드 이름과 기본값은 `max_uncompressed_bytes`(268435456), `max_rows_per_sheet`(200000), `max_columns_per_sheet`(1024), `max_cell_chars`(32767), `max_shared_strings`(2000000)이다. 0보다 작으면 거절한다. 이 밖에 소스 정의로 바꿀 수 없는 고정 한도가 있다. 파트 안의 XML 태그, 글, 주석, CDATA 하나는 1 MiB, 중첩은 64단계까지이고, 시트는 4,096개, 관계는 10,000개, 숫자 서식은 4,096개, 셀 스타일은 65,536개, 시트의 열 항목은 16,384개, 병합 범위는 100,000개까지이다. 넘으면 한도 이름을 말하는 오류가 난다. 행 번호나 한 행 안의 열 순서가 어긋난 시트는 어느 행인지 밝히고 오류로 멈춘다.
 
-CSV와 JSON Lines에는 `max_rows_per_dataset`(기본 200000, 엑셀의 시트와 같다)이 있다. 데이터 행(읽은 행과 읽을 수 없는 줄)이 이보다 많으면 그 데이터셋은 쓰지 않고(`incomplete_capture`), 이전 실행의 데이터는 그대로 두며 사라진 행으로 세지도 않는다. 이유에 한도와 필드 이름이 나온다. 큰 파일은 메모리를 많이 쓴다. 컬럼 10개의 CSV를 `ingest run`(`-data-dir` 없이)으로 읽을 때 잰 최대 메모리는 다음과 같다(ADR-0052). 행 1,000개에 약 12~13MB이고 행 수에 거의 비례한다.
-
-| 행 수 | 최대 메모리 |
-|---|---|
-| 50,000 | 586MB |
-| 100,000 | 1,178MB |
-| 200,000 | 2,637MB |
-
-메모리가 모자라면 `limits.max_rows_per_dataset`을 낮추거나 파일을 나눈다. 한도를 올리기 전에도 이 표를 본다.
+CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 옛 `ingest run`의 한도이고, 1차 클로즈드 베타의 `ingest run`(새 흐름, ADR-0139)은 이 값을 쓰지 않는다. 새 흐름은 파일을 쪽 단위로 흘려 읽어 데이터베이스에 넣으므로 메모리가 행 수에 비례해 늘지 않게 설계했고(ADR-0086. 큰 파일로 잰 값은 아직 없다), 데이터셋 하나는 5천만 데이터 행(읽은 행과 읽을 수 없는 줄)까지다. 넘으면 그 데이터셋은 완전하지 않은 것(`coverage=incomplete`)이고, 이전 실행의 데이터는 그대로 두며 사라진 행으로 세지도 않는다. 옛 `ingest run`이 메모리에서 읽을 때 잰 표(ADR-0052. 컬럼 10개의 CSV에서 행 5만 개에 586MB, 20만 개에 2,637MB)는 새 흐름에 맞지 않는다.
 
 ## 3. 매핑 정의 (mapping.json)
 
@@ -241,7 +235,7 @@ CSV와 JSON Lines에는 `max_rows_per_dataset`(기본 200000, 엑셀의 시트�
 
 ### 4.3 타입에 허용되는 것 찾기
 
-모델을 묻는 명령은 서버가 필요하다. `praxium local -data-dir <폴더>`를 띄우고 출력된 주소와 토큰을 `--endpoint`, `--token`으로 준다.
+모델을 묻는 명령은 서버가 필요하다. `praxium local -store-dsn-file db.dsn`을 띄우고 출력된 주소와 토큰을 `--endpoint`, `--token`으로 준다(데이터베이스에 KG가 한 번은 만들어져 있어야 뜬다. 처음이면 예제를 한 번 수집한다).
 
 ```
 praxium types list --kind object            # 객체 타입(--kind link, scheme, trait)
@@ -257,20 +251,33 @@ praxium catalog value-types                 # 값 타입과 다듬는 규칙
 
 ## 5. 실행 결과와 문제 코드
 
+7절의 첫 실행이 낸 출력이다(시각은 줄였다).
+
 ```
-ingest source=… run=1 objects=4 links=0 volatile=3 retired_objects=0 retired_links=0 waiting_objects=0 changed=true … graph_hash=…
-  dataset ds_servers collected=true received=4 unreadable=0 read=4 used=4 filtered=0 problem=0 unused=0 used_with_problem=1 cells_left_out=1 raw_added=4 … sheet="서버 현황" … skipped_after_end=1 skipped_blank_row=1
+ingest run=1 source=src_my_servers kg=main end=succeeded at=…
+  dataset ds_servers coverage=complete pages=1 records=4 unreadable=0 skipped=1 added=4 modified=0 unchanged=0 deleted=0 unseen=0 returned=0 duplicates=0 released=0
+  identify bound=4 new_objects=4 new_keys=4 dropped=0 unresolved=0 lost_claims=0 left=0 unsettled=0
+  expand everything=0 old_objects=0 expand_retiring_new=0
+  recompute objects=4 recompute_retiring_all=0 empty=0 left=0 too_many=0 unreadable=0 isolated=0
+  links links=0 missing=0 ambiguous=0 conflicts=0 lost=0
+  isolate idents=0 missing=0 retiring=0 cardinality=0
+  diff rows=12 chunks=3 fingerprint=97d7c499893a retired_objects=0
+  diff object PhysicalServer added=4
+  diff key PhysicalServer added=4
+  diff identifier PhysicalServer added=4
   problems invalid_value=1
-  problem invalid_value dataset=ds_servers key=S-0004 line=8 where='서버 현황'!A8:G8: attribute power_state: …
+  problem invalid_value dataset=ds_servers key=S-0004 field=status: attribute power_state: "점검" is none of the values [on off powering_on powering_off unknown] of power_state; the object is made without this value (the attribute is empty)
 completed with 1 problem (see "problem" lines above)
+The result is in the KG main of the PostgreSQL database. Look at it with: praxium local -store-dsn-file db.dsn
 ```
 
-- `received`는 읽은 행(`read`)과 읽을 수 없는 줄(`unreadable`)의 합이고, `read`는 `used`(객체나 값이 된 행), `filtered`(정제가 거른 행), `problem`(문제로 빠진 행), `unused`(쓰는 피드가 없는 행)의 합이다.
-- **행이 빠진 문제와 속성만 빠진 문제는 다르게 센다.** `problem`은 행이 빠진 것이다(`missing_identity` 등. 그 행에서는 객체가 만들어지지 않았다). 틀린 칸 때문에 속성만 비운 행은 `used`이고 `used_with_problem`(문제가 있었던 `used`의 행 수, 합에 더하지 않는다)과 `cells_left_out`(비운 칸의 수)에 나온다.
-- `ingest` 줄의 `waiting_objects`는 닫히기를 기다리는 객체의 수이다. 파일에서 사라졌거나 정제로 걸러진 행만 남아 있는 객체이고, 연속 3번의 실행과 24시간이 지나면 닫혀서 `retired_objects`에 나온다(6절).
-- `skipped_no_key`(`ignore_rows_without_key`로 건너뛴 키 없는 행), `skipped_blank_row`(빈 행), `skipped_hidden_row`(`skip_hidden_rows`로 뺀 숨은 행), `skipped_after_end`(`stop_after_blank_rows` 뒤라서 읽지 않은 행)은 문제가 아니고 `received`에 들어가지 않는다.
-- 정제(`filter`)로 걸러진 행의 칸에서 나온 `cell_error`, `formula_without_value`, `invalid_value` 같은 칸 문제는 세지 않는다. 걸러진 행은 아무도 쓰지 않으므로 그 칸은 알릴 일이 아니다. 다른 피드가 쓰는 행이거나 걸러지지 않은 행의 칸 문제는 그대로 나오고, 
-- 문제는 코드별로 세고 앞의 20개를 줄마다 보여 준다(그 뒤는 "… N more listed in the report" 한 줄이고, 보고서에는 앞의 200개가 있다). 문제가 있어도 실행은 끝나고 종료 코드는 0이다. 코드로 막으려면 `-fail-on-problem`(종료 코드 20)을 쓴다.
+- 첫 줄은 실행 번호와 끝난 모양이다(`succeeded`, 안전장치가 멈춘 `canceled`, `failed`. Ctrl-C로 멈추면 `left (shutdown)`). `-json`을 주면 같은 내용이 실행마다 JSON 하나로 나온다.
+- `dataset` 줄: `records`는 읽은 레코드(자연 키가 있는 행), `unreadable`은 읽을 수 없는 줄, `skipped`는 문제가 아니라 건너뛴 행(`ignore_rows_without_key`의 키 없는 행)이다. `coverage`는 데이터셋을 끝까지 읽었는지(`complete`, `incomplete`)다. 그 뒤는 지난 실행과 견준 수다: `added`(처음 본 레코드), `modified`(내용이 바뀜), `unchanged`, `deleted`(닫힘), `unseen`(이번 파일에 없고 아직 닫지 않음, 6절), `returned`(다시 나타남), `duplicates`(같은 자연 키가 또 나옴), `released`.
+- `identify`부터 `isolate`까지는 계산이 객체와 키와 링크를 어떻게 만들었는지의 수이고, `diff` 줄은 KG에 적용한 차이다. `diff rows`는 차이의 줄 수, `retired_objects`는 이번에 닫은 객체 수이고, 아래의 `diff` 줄들이 종류(객체, 링크, 키, 식별자)와 타입과 변경(added, changed, retired)별로 나눈다. `power_state`처럼 자주 바뀌는 값은 차이의 줄에 들지 않는다.
+- `problems kind=N`은 이번 실행에서 생긴 문제를 종류별로 센 것이다. `problem` 줄은 그 소스의 레코드가 지금 가진 문제의 앞 20개(종류, 데이터셋, 키, 필드, 이유)이고, 더 있으면 "... N more problems the records of the source have (M in all)" 한 줄이 남은 수를 말한다. `undeclared_column`은 세기만 하고 줄로 보이지 않는다(2.3).
+- **행이 빠진 문제와 속성만 빠진 문제는 다르다.** `missing_identity`처럼 그 행에서 객체를 만들지 못한 문제와, `invalid_value`처럼 객체는 만들고 그 칸의 속성만 비운 문제가 있다. 문장이 어느 쪽인지 말한다("the object is made without this value").
+- 안전장치가 멈춘 실행에는 `guard mass_loss stop=true type=… closed=… live=…` 같은 줄이 있다(6절).
+- 문제가 있어도 실행은 끝나고 종료 코드는 0이다. 코드로 막으려면 `-fail-on-problem`(종료 코드 20)을 쓴다. 안전장치의 멈춤, 실패, Ctrl-C는 종료 코드 1이다.
 
 | 코드 | 뜻 | 해결 |
 |---|---|---|
@@ -278,7 +285,7 @@ completed with 1 problem (see "problem" lines above)
 | `undeclared_column` | 머리글에 있는데 선언하지 않은 컬럼 | 쓰지 않아도 `columns`에 선언하거나 `ignore_undeclared_columns`를 쓴다(첫 줄이 안내한다) |
 | `unreadable_line` | 행으로 읽지 못한 줄. 이유는 `missing_natural_key`(자연 키 칸이 빔, 메시지가 빈 컬럼 이름을 준다), `wrong_field_count`, `malformed_csv`, `invalid_json`, `unreadable_header` | 이유대로 파일을 고치거나 자연 키를 바꾼다. `where`가 칸 주소를 준다. 키 컬럼이 모두 빈 줄이면 `ignore_rows_without_key`(2.2) |
 | `duplicate_key` | 같은 자연 키가 앞에도 있다. 나중 행을 썼다 | 키가 정말 유일한 컬럼을 `natural_key`로 쓴다 |
-| `incomplete_capture` | 파일이 20MB를 넘거나, CSV와 JSON Lines가 행 수 한도(`max_rows_per_dataset`)를 넘거나, 끝까지 읽지 못해 쓰지 않았다 | 파일을 나눈다. 행 수는 `limits`로 올릴 수 있다(2.7) |
+| `incomplete_capture` | 데이터셋이 행 수 한도(5천만 행)를 넘거나 끝까지 읽지 못했다. 그 데이터셋은 완전하지 않은 것(`coverage=incomplete`)이고 사라진 행으로 세지 않는다 | 파일을 나눈다(2.7) |
 | `invalid_value` | 칸의 값이 속성 타입에 맞지 않아 그 속성만 비웠다(객체나 링크는 만들었다). 메시지에 허용 값이 있다 | 값을 `replace`의 `map`으로 바꾸거나 파일을 고친다 |
 | `missing_identity` | 어떤 식별 키도 만들 수 없다. 키의 일부인 칸이 비었거나 값이 틀려서 이 행의 객체를 만들지 못했다 | 칸을 고치거나 채우거나 `identity`에 다른 키를 더한다 |
 | `value_without_object` | 값만 더하는 피드의 행인데 같은 식별 키의 객체가 없다 | 만드는 피드의 키(속성과 순서)와 값을 맞춘다 |
@@ -293,24 +300,28 @@ completed with 1 problem (see "problem" lines above)
 
 ## 6. 다시 실행하면
 
-`-data-dir`을 같은 폴더로 주면 이어서 실행한다. 행은 자연 키로 알아보고 내용이 같으면 `raw_unchanged`, 다르면 `raw_modified`로 세며, 달라진 객체의 속성만 바뀐다. 바뀐 것이 없으면 `changed=false`이고 새 버전은 만들지 않는다. `-input`을 주지 않은 데이터셋은 이전 그대로 둔다. 서버(`local`)가 폴더를 열고 있으면 `ingest run`은 거절한다. 소스가 다르면(다른 `id`) 한 폴더에 여럿을 넣어도 된다.
+같은 `-store-dsn-file`로 다시 실행하면 데이터베이스에 남은 상태에서 이어서 실행한다. 행은 자연 키로 알아보고 내용이 같으면 `unchanged`, 다르면 `modified`로 세며, 달라진 객체의 속성만 바뀐다. 바뀐 것이 없으면 `diff rows=0`이다. `-input`을 주지 않은 데이터셋은 이전 그대로 둔다. `local`이 도는 동안에도 `ingest run`을 할 수 있다. 한 KG에 소스를 여럿(다른 `id`) 넣으려면 `-data-dir <정의 폴더>`를 준다. 두 문서가 그 폴더의 정의 저장소에 저장되고, 실행은 저장된 모든 소스로 계산한다. 폴더 없이는 다른 소스가 붙은 KG를 거절한다(그 소스의 정의가 없어 계산이 틀린다). Ctrl-C로 멈춘 실행은 끝나지 않고 남고, 같은 컴퓨터에서 같은 명령을 다시 하면 이어서 한다.
 
-파일에서 사라진 행은 바로 닫지 않는다. `raw_unseen`으로 세다가 **3번의 실행 연속으로, 첫 실종에서 24시간이 지나서도** 없으면 원본 레코드를 닫는다(`deletion: none`이면 세지도 않는다). 닫힌 뒤에 그 행의 객체는 그 피드가 `retires_objects`일 때만 같이 닫힌다. 정제가 거른 행도 같은 규칙이다. 걸러진 채 연속 3번의 실행과 24시간이 지나야 그 객체를 닫는다(그 전에 필터를 고치면 센 횟수는 지워진다). `deletion: none`인 데이터셋은 사라진 행도 걸러진 행도 닫지 않는다. 두 경우의 기다리는 객체 수는 `waiting_objects`에 나온다. 위 시간 조건은 테스트에서 시계를 움직여 확인했다.
+**안전장치.** 한 타입의 객체를 많이 닫게 되는 실행(`mass_loss`: 살아 있는 것의 10%이면서 5개 이상, 또는 500개 이상)과 어느 데이터셋도 읽지 못한 실행(`incomplete`)은 적용하기 전에 멈추고(`guard … stop=true` 줄, 종료 코드 1) 이유와 수를 보인다. 확인한 뒤 `-accept mass_loss`(또는 `incomplete`)를 붙여 다시 실행하면 적용한다.
+
+파일에서 사라진 행은 바로 닫지 않는다. `unseen`으로 세다가 **3번의 실행 연속으로, 첫 실종에서 24시간이 지나서도** 없으면 원본 레코드를 닫는다(`deletion: none`이면 세지도 않는다). 닫힌 뒤에 그 행의 객체는 그 피드가 `retires_objects`일 때만 같이 닫힌다. 정제가 거른 행도 같은 규칙이다. 걸러진 채 연속 3번의 실행과 24시간이 지나야 그 객체를 닫는다(그 전에 필터를 고치면 센 횟수는 지워진다). `deletion: none`인 데이터셋은 사라진 행도 걸러진 행도 닫지 않는다. 닫힌 객체 수는 `diff` 줄의 `retired_objects`에 나온다. 위 시간 조건은 테스트에서 시계를 움직여 확인했다.
 
 ## 7. 따라 하기: 엑셀 한 시트에서 정의 두 파일까지
 
-지어낸 `servers.xlsx`가 있다고 하자. 시트 이름은 `서버 현황`이고 1행은 제목, 2행은 설명, 3행은 빈 행, 4행이 머리글이다.
+지어낸 `servers.xlsx`가 있다고 하자. 시트 이름은 `서버 현황`이다. 먼저 `praxium ingest inspect -input servers.xlsx`로 시트와 머리글을 본다. 1차 클로즈드 베타는 워크북을 수집하지 않으므로, 머리글 위의 제목 줄을 지우고 시트를 "CSV UTF-8"로 저장해 `servers.csv`를 만든다. 첫 줄이 머리글이고 마지막 줄은 관리번호가 빈 합계 줄이다.
 
-| 관리번호 | 서버명 | 제조사 | 시리얼 | 상태 | BMC MAC | 랙 |
-|---|---|---|---|---|---|---|
-| S-0001 | web-01 | Zorvane | SN-A100 | 운영 | 02:00:5e:00:00:01 | R-01 |
-| S-0002 | web-02 | Zorvane | SN-A200 | 유휴 | 02:00:5e:00:00:02 | R-01 |
-| S-0003 | db-01 | Kelmar | SN-B100 | 운영 | 02:00:5e:00:00:03 | R-02 |
-| S-0004 | db-02 | Kelmar | SN-B200 | 점검 | 02:00:5e:00:00:04 | R-02 |
+```
+관리번호,서버명,제조사,시리얼,상태,BMC MAC,랙
+S-0001,web-01,Zorvane,SN-A100,운영,02:00:5e:00:00:01,R-01
+S-0002,web-02,Zorvane,SN-A200,유휴,02:00:5e:00:00:02,R-01
+S-0003,db-01,Kelmar,SN-B100,운영,02:00:5e:00:00:03,R-02
+S-0004,db-02,Kelmar,SN-B200,점검,02:00:5e:00:00:04,R-02
+,합계 4대,,,,,
+```
 
-표 아래에 빈 행과 `합계` 행이 있다. 먼저 `praxium ingest inspect -input servers.xlsx`로 본다. 머리글 행을 4로 맞게 짚는다(`header in row 4 (guessed…)`).
+`praxium ingest inspect -input servers.csv`로 컬럼과 값의 모양을 다시 본다.
 
-**1단계, 소스 정의.** 머리글이 4행이므로 `header_row`를 쓰고, 빈 행 뒤의 `합계`를 읽지 않게 `stop_after_blank_rows`를 쓴다. 컬럼 이름은 영어로 붙이고 `paths`에 엑셀 머리글을 둔다.
+**1단계, 소스 정의.** 컬럼 이름은 영어로 붙이고 `paths`에 머리글을 둔다. 관리번호가 빈 합계 줄을 문제로 세지 않게 `ignore_rows_without_key`를 쓴다.
 
 ```json
 {
@@ -318,9 +329,9 @@ completed with 1 problem (see "problem" lines above)
   "adapter": "file",
   "datasets": [{
     "id": "ds_servers",
-    "parser": "xlsx",
-    "sheet": { "name": "서버 현황", "header_row": 4, "stop_after_blank_rows": 1 },
+    "parser": "csv",
     "natural_key": ["asset_no"],
+    "ignore_rows_without_key": true,
     "columns": [
       { "name": "asset_no", "paths": ["관리번호"] },
       { "name": "name", "paths": ["서버명"] },
@@ -360,25 +371,27 @@ completed with 1 problem (see "problem" lines above)
 }
 ```
 
-**3단계, 실행.** `-data-dir`을 빼면 결과를 남기지 않고 확인만 한다.
+**3단계, 실행.** 결과는 `db.dsn`의 데이터베이스에 남는다(1절).
 
 ```
-praxium ingest run -source source.json -mapping mapping.json -input ds_servers=servers.xlsx
+praxium ingest run -store-dsn-file db.dsn -source source.json -mapping mapping.json -input ds_servers=servers.csv
 ```
 
-```
-ingest source=src_my_servers run=1 objects=4 links=0 volatile=3 retired_objects=0 retired_links=0 waiting_objects=0 changed=true new_version=true version=… graph_hash=…
-  dataset ds_servers collected=true received=4 unreadable=0 read=4 used=4 filtered=0 problem=0 unused=0 used_with_problem=1 cells_left_out=1 raw_added=4 … sheet="서버 현황" sheet_state=visible skipped_after_end=1 skipped_blank_row=1
-  problems invalid_value=1
-  problem invalid_value dataset=ds_servers key=S-0004 line=8 where='서버 현황'!A8:G8: attribute power_state: "점검" is none of the values [on off powering_on powering_off unknown] of power_state; the object is made without this value (the attribute is empty)
-completed with 1 problem (see "problem" lines above)
-The result was not kept: the KG lived in memory only while this command ran. Pass -data-dir <folder> to keep it, then look at it with praxium local -data-dir <folder>.
-```
-
-`S-0004`의 상태 `점검`이 허용 값에 없다. 상태는 식별 키가 아니므로 서버 `db-02`는 만들어지고(`objects=4`, `used=4`) `power_state`만 비었다(`volatile=3`, `cells_left_out=1`). `skipped_*`는 빈 행과 `합계` 행이다. `map`에 `"점검": "unknown"`을 더하고 `-data-dir data`를 붙여 다시 실행하면 `completed without problems`가 나오고 `volatile=4`가 된다. 객체 4개가 `data`에 남는다. 서버 4대가 보이는지, 식별자가 붙었는지는 `local`을 띄워 본다.
+출력은 5절의 것이다. `S-0004`의 상태 `점검`이 허용 값에 없다. 상태는 식별 키가 아니므로 서버 `db-02`는 만들어지고(`diff object PhysicalServer added=4`) `power_state`만 비었다. `skipped=1`은 합계 줄이다. `map`에 `"점검": "unknown"`을 더하고 같은 명령을 다시 실행하면 이번 실행에는 문제가 없고(`completed without problems`), 레코드는 그대로(`unchanged=4`)이며 `db-02`의 `power_state`가 `unknown`이 된다. 이 버전에서는 바뀌지 않은 행의 받기 단계 문제(`invalid_value`)의 `problem` 줄이, 그 행이 다시 바뀌어 들어올 때까지 남아 보인다. 이번 실행의 문제 수는 `problems` 줄과 마지막 줄이 말한다.
 
 ```
-praxium local -data-dir data
+ingest run=2 source=src_my_servers kg=main end=succeeded at=…
+  dataset ds_servers coverage=complete pages=1 records=4 unreadable=0 skipped=1 added=0 modified=0 unchanged=4 deleted=0 unseen=0 returned=0 duplicates=0 released=0
+  …
+  diff rows=0 chunks=0 fingerprint=000000000000 retired_objects=0
+  problem invalid_value dataset=ds_servers key=S-0004 field=status: attribute power_state: "점검" is none of the values [on off powering_on powering_off unknown] of power_state; the object is made without this value (the attribute is empty)
+completed without problems
+```
+
+서버 4대가 보이는지, 식별자가 붙었는지는 `local`을 띄워 본다.
+
+```
+praxium local -store-dsn-file db.dsn
 praxium --endpoint <주소> --token <토큰> query find --type PhysicalServer
 praxium --endpoint <주소> --token <토큰> query get --include identifiers --identifier bmc_mac:02005e000001
 ```
@@ -387,8 +400,9 @@ praxium --endpoint <주소> --token <토큰> query get --include identifiers --i
 
 ## 8. 지금의 한계
 
-- 소스는 파일(`.xlsx`, CSV, JSON Lines)뿐이다. CSV는 UTF-8만(구분자는 `delimiter`), `.xls`는 읽지 못한다.
+- 명령줄의 소스는 파일(CSV, JSON Lines)뿐이다. CSV는 UTF-8만(구분자는 `delimiter`). 워크북(`.xlsx`)은 1차 클로즈드 베타에서 수집하지 않고(살펴보기만), `.xls`는 읽지 못한다.
+- 1차 클로즈드 베타는 표준 모델만 쓴다. 조직 속성이 든 모델은 거절한다.
 - 정제 연산은 `filter`, `fill_empty`, `replace`뿐이고 컬럼을 새로 만들거나 합치지 못한다. 링크 조건은 `same_key`뿐이다.
-- 파일 하나는 20MB까지이고, CSV와 JSON Lines는 20만 행까지이다(2.7).
+- 데이터셋 하나는 5천만 행까지이다(2.7).
 - 파일 수집에서 쓸 수 있는 식별 키는 속성이나 식별자 방식으로만 된 것이다.
 - 정의를 편집하는 화면은 없다. JSON을 직접 쓴다.
