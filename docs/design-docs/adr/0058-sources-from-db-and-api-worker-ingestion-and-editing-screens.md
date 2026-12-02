@@ -66,6 +66,8 @@ amended_by:
     what: 결정 3의 adapter 값을 받는 자리(file, http, postgres. 파일 흐름의 ParseSource는 파일만 받고 ParseAdapterSource가 셋을 받는다)와 미결 표의 종류별 HTTP 본문의 필드 이름
   - adr: "0091"
     what: 결정 9의 TLS 확인을 낮추는 정의 필드와 서버 플래그(-allow-unverified-source-tls)
+  - adr: "0148"
+    what: 값이 겹칠 때의 나중이 KG 순번이라는 것(소스 사이에서는 순번을 견주지 않는다)
 ---
 # ADR-0058 DB와 API를 소스로 붙이고, 수집을 워커가 돌리고, 소스와 매핑을 화면에서 편집한다
 

@@ -30,6 +30,9 @@ amends_tests:
   - go:backend/internal/pgschema::TestControlReservesThePartitionPrefix
 test_change_reason: 단언을 줄이거나 임계값을 넓힌 것은 없다. TestControlReservesThePartitionPrefix는 생성기 버전의 숫자를 단언하므로 12에서 13으로 바꾼다(이 결정 8). 파티션 접두어를 예약한다는 단언은 그대로다.
 decision_hash: e04c430a06913b12
+amended_by:
+  - adr: "0148"
+    what: 결정 4의 :1 끝을 지키는 링크(소스 사이에서는 소스의 순서가 KG에 있던 링크보다 먼저다)
 ---
 # ADR-0123 새 수집 흐름 5단계의 앞부분 — 격리
 
