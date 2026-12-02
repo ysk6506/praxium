@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,86 +9,78 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/ysk6506/praxium/backend/internal/filesource"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
-	"github.com/ysk6506/praxium/backend/internal/model"
-	"github.com/ysk6506/praxium/backend/internal/xlsx"
 )
 
 // exitProblems is the exit code of `ingest run -fail-on-problem` when the run set problems aside (ADR-0041).
 const exitProblems = 20
 
-const ingestRunUsage = "usage: praxium ingest run -source <source.json> -mapping <mapping.json> -input <dataset>=<file> [-input ...] [-data-dir <folder>] [-fail-on-problem] [-times N]"
+const ingestRunUsage = "usage: praxium ingest run -store-dsn-file <file> -source <source.json> -mapping <mapping.json> -input <dataset>=<file> [-input ...] " +
+	"[-kg main] [-data-dir <folder>] [-accept <reason>,...] [-json] [-fail-on-problem] [-times N]"
 
-const ingestRunBody = `Reads files into a KG: capture, parse, raw record changes, refinement, feeds, identification, links and apply
-(ADR-0033). The files are only read. The source definition says which datasets there are and how each file is parsed
-(CSV, JSON Lines, or a sheet of an Excel workbook); the mapping definition says which objects and links they make.
-Both are JSON files. The format of both, field by field, is in docs/guides/ingest-definitions.md of the Praxium
-repository; "praxium ingest init" writes a copy of it as ingest-definitions.md. "praxium ingest inspect -input <file> -emit-source" drafts the source definition of a file.
+const ingestRunBody = `Reads files into a KG of the PostgreSQL store with the ingestion flow of the server (ADR-0139): receiving, the comparison with the
+raw records, identification, the computation of the objects and links, the difference, the safeguards, the apply and the cleaning.
+The files are only read. The source definition says which datasets there are and how each file is parsed (CSV or JSON Lines); the
+mapping definition says which objects and links they make. The format of both, field by field, is in docs/guides/ingest-definitions.md
+of the Praxium repository; "praxium ingest init" writes a copy of it as ingest-definitions.md. "praxium ingest inspect -input <file>
+-emit-source" drafts the source definition of a file. A dataset of an Excel workbook (parser xlsx) is refused before anything is read:
+this version does not ingest workbooks; save the sheet as CSV UTF-8.
 
-Without -data-dir the KG lives in memory only while this command runs. With -data-dir <folder> the KG is built in
-that folder (the built-in file store) and what the run learned (which rows it saw, how often a row was missing) is
-kept next to it, so the next run goes on from here: a row that stays away from complete runs is retired only after
-several of them. Look at the result with: praxium local -data-dir <folder>. A folder that a server has open is locked:
-stop the server and run again.
+-store-dsn-file is the file with the connection string of the PostgreSQL database (as for "praxium api serve -store postgres"); the
+string is read from the file only and never printed. The KG is -kg (default main, which is made when there is none). The record of
+what earlier runs saw (the raw records, how often a row was missing) is in the database, so the next run goes on from there: a row
+that stays away from complete runs is retired only after 3 of them and 24 hours.
 
-A dataset with no -input is not collected in this run and keeps what it had. A -input that names a dataset the source
-does not define is an error.
+Without -data-dir the run computes with the two files only, and refuses a KG that has other sources (their definitions would be
+missing). With -data-dir <folder> the two documents are first stored in the definition store of the folder, as "praxium ingest
+import" does, and the run computes with every source and mapping stored there (the folder of "praxium api serve -store-data-dir").
 
-When the definitions have mistakes, every mistake that does not come of another is told, one to a line (the source
-definition first), and the last line says how many there are. A definition that is not valid JSON, or has a field it does
-not know, is told on its own, since nothing after it can be checked.
+A dataset with no -input is not collected in this run and keeps what it had. A -input that names a dataset the source does not define
+is an error. When the definitions have mistakes, every mistake is told, one to a line (the source definition first), and the last
+line says how many there are.
 
-Reading the output:
-  ingest ...            one line per run. objects, links: what the run made or kept alive. volatile: values of
-                        attributes that change all the time and keep no history. retired_objects, retired_links:
-                        closed in this run. waiting_objects: objects that no row shows any
-                        more, or that only rows a filter of the mapping sets aside show: they wait to be closed, since
-                        a row that is gone or filtered out closes its object only after 3 complete runs in a row and
-                        24 hours. changed: whether the KG changed; new_version: whether a version was
-                        sealed. version, graph_hash: the sealed version and a hash of the whole graph; the same
-                        files give the same hash.
-  dataset ...           one line per dataset: the rows of the file. received = read + unreadable. read = used +
-                        filtered (by a rule of the mapping) + problem + unused (no feed uses the row).
-                        used_with_problem: used rows that also had a problem. cells_left_out: wrong cells
-                        (invalid_value) that were left out: a wrong cell that is no part of an identity key does not
-                        drop the row, its object is made without that value, so the row stays used. The same holds
-                        for a wrong cell that gives an attribute of a link (the "attributes" of a link definition):
-                        the link is made without that value. A row dropped for a problem is counted in problem.
-                        raw_added, raw_modified, raw_unchanged, raw_deleted, raw_unseen: what changed against the
-                        previous run (unseen: not in the file this time, not yet retired).
-                        not_read="...": the file of this dataset was not read at all, and why (the workbook has no
-                        such sheet, or a column the dataset declares is not in the header); every count is then 0,
-                        and the same text is a shape_changed problem.
-                        skipped_<reason>=N: rows that were passed over and are no part of the counts above:
-                          skipped_no_key       every natural key column of the row is empty and the dataset says
-                                               ignore_rows_without_key (a total line under a table, say)
-                          skipped_blank_row    (workbook) the row has nothing in the columns that are read
-                          skipped_hidden_row   (workbook) the row is hidden and the sheet says skip_hidden_rows
-                          skipped_after_end    (workbook) the row is after the end of the data: stop_after_blank_rows
-                                               blank rows came first, so what follows is not read
-                        For a workbook: sheet and sheet_state (visible, hidden, very_hidden); hidden_rows_read and
-                        hidden_columns_read: hidden rows and columns the mapping read.
-  problems kind=N       how many problems of each kind; problem ... lines list the first 20 with the row and why.
-                        Kinds: shape_changed (see not_read), unreadable_line, duplicate_key, undeclared_column (a
-                        column of the file no dataset column reads; ignore_undeclared_columns turns it off),
-                        cell_error, formula_without_value (the cell has an error, or a formula never calculated),
-                        invalid_value, missing_identity, link_target_missing, link_target_ambiguous, cardinality,
-                        source_conflict, identity_conflict, link_conflict (a link made again, by another row or
-                        another definition, with other attributes: the later one is used, they are not merged),
-                        incomplete_capture.
-  last line             completed without problems, or completed with N problems (see "problem" lines above).
+Safeguards: a run that would close many objects of a type (mass_loss: 10 % and at least 5, or 500 or more) or for which no dataset
+was read (incomplete, every dataset left out) is stopped before it applies anything. Read the reasons it prints, then run again with
+-accept mass_loss (or incomplete) to let it apply.
+
+Stopping: Ctrl-C leaves the run where it is; the same command run again on this computer goes on with it. A run that a server or
+another computer holds is taken over only once its lease has run out (about a minute after its holder stopped).
+
+Reading the output (one block for each run; with -json the same as one JSON object a line):
+  ingest run=N source=... kg=... end=...   the run, and how it ended (succeeded, canceled, failed) or why it stopped for now
+  dataset ...           a line for each dataset received: pages, records, unreadable lines, skipped rows, coverage (complete,
+                        seen_only, incomplete), and what the comparison made of the records: added, modified, unchanged, deleted
+                        (closed), unseen (not in the file this time, not yet retired), returned, duplicates, released
+  identify ...          the objects found or made: bound, new_objects, new_keys, dropped, unresolved, lost_claims, left, unsettled
+  expand, recompute, links, isolate
+                        what the computation read and wrote; recompute_retiring_all and expand_retiring_new count the objects
+                        that are to be closed
+  diff rows=N ...       the rows of the difference and the objects it closes (retired_objects); a diff line for each kind,
+                        type and change (object, link, key, identifier; added, changed, retired)
+                        skipped: rows passed over that are no records, such as a row whose natural key columns are all
+                        empty when the dataset says ignore_rows_without_key (skipped_no_key in the output of older versions)
+  problems kind=N       the problems of this run by kind. Kinds: shape_changed (a dataset not read at all: a column it
+                        declares is not in the header, or the file cannot be read as the dataset says), unreadable_line,
+                        duplicate_key, undeclared_column (a column of the file no dataset column reads; counted, not listed;
+                        ignore_undeclared_columns turns it off), invalid_value (the object is made without that value),
+                        missing_identity, value_without_object, link_target_missing, link_target_ambiguous, cardinality,
+                        source_conflict (two rows give one value, or one link, differently), identity_conflict,
+                        context_parent_missing, missing_name, incomplete_capture
+  warning code=N        what asks to be looked at that is no problem of a record
+  guard code ...        a reason of the safeguards, and whether it stopped the run
+  problem ...           the problems the records of the source have now (the first 20): kind, dataset, key, field and why
+  last line             completed without problems, or completed with N problems
 
 Exit codes:
-  0    the run finished (also when it set problems aside; the problems are listed and counted on the last line)
-  1    the run failed (a file or definition could not be read, the data folder is locked or does not fit, ...)
-  2    the command line is wrong (including a -input for a dataset the source does not define)
+  0    the run finished (also when it set problems aside; they are counted on the last line)
+  1    the run failed, was stopped by a safeguard, or was left (Ctrl-C); the database cannot be reached; a definition or file is wrong
+  2    the command line is wrong (including a -input for a dataset the source does not define, and no -store-dsn-file)
   20   the run finished with problems and -fail-on-problem was given
 
 example:
   praxium ingest init -out example
-  praxium ingest run -data-dir data -source example/csv/source.json -mapping example/csv/mapping.json \
+  praxium ingest run -store-dsn-file db.dsn -source example/csv/source.json -mapping example/csv/mapping.json \
     -input ds_racks=example/csv/racks.csv -input ds_servers=example/csv/servers.csv
 `
 
@@ -113,6 +104,8 @@ type ingestFlags struct {
 	inputs                   inputList
 	times                    int
 	failOnProblem            bool
+	dsnFile, kg, accept      string
+	jsonOut                  bool
 }
 
 func newIngestRunFlags(f *ingestFlags) *flag.FlagSet {
@@ -121,7 +114,11 @@ func newIngestRunFlags(f *ingestFlags) *flag.FlagSet {
 	fs.StringVar(&f.source, "source", "", "the source definition (JSON): the datasets and how each file is parsed")
 	fs.StringVar(&f.mapping, "mapping", "", "the mapping definition (JSON): which objects and links the datasets make")
 	fs.Var(f.inputs, "input", "the file of a dataset, <dataset>=<file>; repeat it for every dataset")
-	fs.StringVar(&f.dataDir, "data-dir", "", "keep the KG and the ingestion state in this folder (default: in memory, gone when the command ends)")
+	fs.StringVar(&f.dsnFile, "store-dsn-file", "", "the file with the connection string of the PostgreSQL database the KG is in (required)")
+	fs.StringVar(&f.kg, "kg", "main", "the KG to read into, by id or name (main is made when there is none)")
+	fs.StringVar(&f.dataDir, "data-dir", "", "store the two documents in the definition store of this folder first and compute with every source stored there (default: the two files only)")
+	fs.StringVar(&f.accept, "accept", "", "let the run apply although these reasons of the safeguards were found, comma separated (mass_loss, incomplete, first_apply, definitions_changed)")
+	fs.BoolVar(&f.jsonOut, "json", false, "print each run as one JSON object a line instead of the lines for a person")
 	fs.IntVar(&f.times, "times", 1, "run N times on the same files, to show that a second run changes nothing (1 to 20)")
 	fs.BoolVar(&f.failOnProblem, "fail-on-problem", false, "exit with code 20 when the run set problems aside (default: exit 0)")
 	return fs
@@ -132,7 +129,7 @@ func ingestHelpEntries(out map[string]helpEntry) {
 	out["ingest"] = helpEntry{usage: "usage: praxium ingest init|inspect|run|import ...", body: `Bring in your data: files in, a KG out.
   init      write example definitions and sample files, to try the steps
   inspect   look at a file before writing a mapping for it (-emit-source drafts its source definition)
-  run       read files into a KG (-data-dir keeps the result)
+  run       read files into a KG of the PostgreSQL store (-store-dsn-file)
   import    store a source definition and its mapping in the definition store of a data folder
 The two definition files (source.json: the datasets and how each file is read; mapping.json: the objects and links they
 make) are described field by field in docs/guides/ingest-definitions.md of the Praxium repository
@@ -158,15 +155,29 @@ func parseIngestRun(args []string) (ingestFlags, error) {
 	if f.source == "" || f.mapping == "" || len(f.inputs) == 0 {
 		return f, kernel.Errorf(kernel.CodeInvalidValue, "ingest run needs -source, -mapping and at least one -input")
 	}
+	if _, err := ingest.CommandLinePolicy(acceptList(f.accept)); err != nil {
+		return f, kernel.Errorf(kernel.CodeInvalidValue, "-accept: %s", errText(err))
+	}
 	return f, nil
 }
 
-// inputProblem is a -input the source does not fit: a usage error, found before anything is read.
+// acceptList is the reasons -accept names.
+func acceptList(text string) []string {
+	var out []string
+	for _, c := range strings.Split(text, ",") {
+		if c = strings.TrimSpace(c); c != "" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// inputProblem is a -input the source does not fit, or a command line that lacks what the run needs: a usage error.
 type inputProblem struct{ msg string }
 
 func (e inputProblem) Error() string { return e.msg }
 
-// runIngest is `praxium ingest ...`: run, inspect and init.
+// runIngest is `praxium ingest ...`: run, inspect, init and import.
 func runIngest(args []string, stdout, stderr io.Writer, w wiring) int {
 	if len(args) >= 1 {
 		switch args[0] {
@@ -209,15 +220,20 @@ func readDefinition(w wiring, path string) (io.ReadCloser, error) {
 	return in, nil
 }
 
-func loadPlan(reg *model.Registry, f ingestFlags, w wiring) (*ingest.Plan, error) {
+// codeWorkbookNotRead is a source with a dataset of an Excel workbook, which the ingestion of this version does not read (ADR-0139).
+const codeWorkbookNotRead kernel.Code = "ingest_workbook_not_read"
+
+// loadDefinitions reads and checks the two files: the source (a file source, whose datasets are no workbooks) and the mapping, whose
+// id is the source's when it has none. Every mistake of both is told, the source's first.
+func loadDefinitions(f ingestFlags, w wiring) (ingest.Source, ingest.Mapping, error) {
 	sin, err := readDefinition(w, f.source)
 	if err != nil {
-		return nil, err
+		return ingest.Source{}, ingest.Mapping{}, err
 	}
 	defer sin.Close()
 	text, err := io.ReadAll(sin)
 	if err != nil {
-		return nil, kernel.Wrap(kernel.CodeInvalidValue, err, "cannot read "+f.source)
+		return ingest.Source{}, ingest.Mapping{}, kernel.Wrap(kernel.CodeInvalidValue, err, "cannot read "+f.source)
 	}
 	src, srcErr := ingest.ParseSource(bytes.NewReader(text))
 	if srcErr != nil {
@@ -226,21 +242,48 @@ func loadPlan(reg *model.Registry, f ingestFlags, w wiring) (*ingest.Plan, error
 	min, err := readDefinition(w, f.mapping)
 	if err != nil {
 		if srcErr != nil {
-			return nil, srcErr
+			return ingest.Source{}, ingest.Mapping{}, srcErr
 		}
-		return nil, err
+		return ingest.Source{}, ingest.Mapping{}, err
 	}
 	defer min.Close()
 	mp, mapErr := ingest.ParseMapping(min)
 	if srcErr != nil || mapErr != nil {
-		return nil, ingest.JoinDefinitionErrors(srcErr, mapErr)
+		return ingest.Source{}, ingest.Mapping{}, ingest.JoinDefinitionErrors(srcErr, mapErr)
 	}
-	return ingest.Compile(reg, src, mp)
+	if mp.ID == "" {
+		mp.ID = src.ID
+	}
+	return src, mp, refuseWorkbooks(src)
 }
 
-// printFailure writes the error that ended a command. The errors of a definition come one to a line, each as its
-// sentence says it, and the line after the last tells how many there are; any other error is one line.
+// refuseWorkbooks refuses a source with a dataset of an Excel workbook before anything is read: this version does not ingest
+// workbooks (the decision of the beta, ADR-0139).
+func refuseWorkbooks(src ingest.Source) error {
+	var books []string
+	for _, d := range src.Datasets {
+		if d.Parser == ingest.ParserXLSX {
+			books = append(books, d.ID)
+		}
+	}
+	if len(books) == 0 {
+		return nil
+	}
+	return kernel.Errorf(codeWorkbookNotRead, "source %s reads an Excel workbook (dataset %s, parser xlsx), which this version does not ingest: "+
+		"save the sheet as CSV UTF-8 and read it with parser csv (praxium ingest inspect -input <workbook> shows the sheets and their columns)",
+		src.ID, strings.Join(books, ", "))
+}
+
+// printFailure writes the error that ended a command. The errors of the definitions come one to a line (those of the set of a data
+// folder with the document and its id), and the line after the last tells how many there are; any other error is one line.
 func printFailure(stderr io.Writer, err error) {
+	if se, ok := ingest.SetErrorsOf(err); ok {
+		for _, e := range se.List {
+			fmt.Fprintf(stderr, "praxium: %s\n", e.Line())
+		}
+		fmt.Fprintf(stderr, "praxium: %d problems found in the definitions\n", len(se.List)+se.Omitted)
+		return
+	}
 	de, ok := ingest.DefinitionErrorsOf(err)
 	if !ok || len(de.List)+de.Omitted < 2 {
 		fmt.Fprintf(stderr, "praxium: %s\n", errText(err))
@@ -258,10 +301,10 @@ func printFailure(stderr io.Writer, err error) {
 
 // checkInputs compares the -input datasets with the datasets the source defines: a name the source does not define
 // is an error that lists the names it does; a dataset without a file is a note, since it is simply not collected.
-func checkInputs(plan *ingest.Plan, inputs inputList) (notes []string, err error) {
+func checkInputs(src ingest.Source, inputs inputList) (notes []string, err error) {
 	defined := map[string]bool{}
 	var names []string
-	for _, ds := range plan.Source.Datasets {
+	for _, ds := range src.Datasets {
 		defined[ds.ID] = true
 		names = append(names, ds.ID)
 	}
@@ -274,7 +317,7 @@ func checkInputs(plan *ingest.Plan, inputs inputList) (notes []string, err error
 	sort.Strings(unknown)
 	if len(unknown) > 0 {
 		return nil, inputProblem{fmt.Sprintf("-input names %s, which source %s does not define; the datasets it defines are: %s",
-			quoteAll(unknown), plan.Source.ID, strings.Join(names, ", "))}
+			quoteAll(unknown), src.ID, strings.Join(names, ", "))}
 	}
 	for _, name := range names {
 		if _, ok := inputs[name]; !ok {
@@ -290,58 +333,4 @@ func quoteAll(names []string) string {
 		quoted[i] = fmt.Sprintf("dataset %q", n)
 	}
 	return strings.Join(quoted, ", ")
-}
-
-// ingestRun runs the pipeline as many times as asked and prints each run, then the last lines: whether there were
-// problems and whether the result is kept. It returns the problems of the last run.
-func ingestRun(f ingestFlags, stdout, stderr io.Writer, w wiring) (int, error) {
-	ctx := context.Background()
-	reg, err := loadModel(f.dataDir, w.deps)
-	if err != nil {
-		return 0, err
-	}
-	plan, err := loadPlan(reg, f, w)
-	if err != nil {
-		return 0, err
-	}
-	notes, err := checkInputs(plan, f.inputs)
-	if err != nil {
-		return 0, err
-	}
-	for _, n := range notes {
-		fmt.Fprintln(stdout, n)
-	}
-	target, err := openIngestTarget(ctx, reg, w, f.dataDir, stderr)
-	if err != nil {
-		return 0, err
-	}
-	target.reg = reg
-	problems, runErr := runPlan(ctx, f, plan, target, stdout, w)
-	if err := target.close(); err != nil && runErr == nil {
-		runErr = err
-	}
-	if runErr != nil {
-		return 0, runErr
-	}
-	printEnd(stdout, problems, f.dataDir)
-	return problems, nil
-}
-
-func runPlan(ctx context.Context, f ingestFlags, plan *ingest.Plan, t ingestTarget, stdout io.Writer, w wiring) (int, error) {
-	opener := w.open
-	if opener == nil {
-		opener = func(p string) (io.ReadCloser, error) { return openTruth(w, p) }
-	}
-	runner := ingest.Runner{Store: t.store, Reg: t.reg, Clock: w.clock, IDs: w.ids, States: t.states,
-		Fetcher: filesource.Source{Open: opener, Files: f.inputs}, Workbooks: xlsx.Reader{}}
-	problems := 0
-	for i := 0; i < f.times; i++ {
-		rep, err := runner.Run(ctx, plan, t.kg.ID)
-		if err != nil {
-			return 0, err
-		}
-		printReport(stdout, rep)
-		problems = countProblems(rep)
-	}
-	return problems, nil
 }

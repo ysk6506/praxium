@@ -30,6 +30,8 @@ decision_hash: 922a8e8230c76c3b
 amended_by:
   - adr: "0135"
     what: 결정 1의 서비스 API에 소스를 읽는 둘(Sources, Source)과 거절한 accept를 가리는 AcceptRefused를 더하고, 결정 10의 서버 배선이 서비스를 경로에도 넘긴다
+  - adr: "0139"
+    what: 결정 2의 시작 순서 — KG를 고르거나 만들기 전에 조직 속성이 든 모델을 거절한다(1차 클로즈드 베타)
   - adr: "0142"
     what: 결과의 조직 속성이 든 모델은 main을 만들지 못한다는 한계(만들고 따라간다)
 ---

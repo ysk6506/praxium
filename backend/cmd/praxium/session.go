@@ -36,8 +36,9 @@ func checkAddr(addr string) error {
 // session is a development server on this computer with a token made for the run, and the address to open that
 // carries it (ADR-0041). `praxium local` is its one user; what it loads and what it says are the parts it is given.
 type session struct {
-	addr, dataDir string
-	mcp           mcpOptions
+	// dsnFile is the file of the connection string of the PostgreSQL store it serves; dataDir the folder of its definitions, or "".
+	addr, dataDir, dsnFile string
+	mcp                    mcpOptions
 	// load fills the store before the server answers; announce says where to go once it listens.
 	load     func(ctx context.Context, store graph.Store, reg *model.Registry) (*devload.Report, error)
 	announce func(out io.Writer, addr net.Addr, token string, loaded *devload.Report, webBuilt bool)
@@ -56,10 +57,8 @@ func serveSession(s session, stdout, stderr io.Writer, w wiring) error {
 	if err != nil {
 		return err
 	}
-	so := serveOptions{addr: s.addr, mode: devauth.ModeDevelopment, store: storeMemory, web: true, mcp: s.mcp}
-	if s.dataDir != "" {
-		so.store, so.storeDataDir = storeFile, s.dataDir
-	}
+	// the PostgreSQL store, which the server only reads (ADR-0139); the folder of the definitions as with -store postgres
+	so := serveOptions{addr: s.addr, mode: devauth.ModeDevelopment, store: storePostgres, storeDSNFile: s.dsnFile, storeDataDir: s.dataDir, web: true, mcp: s.mcp}
 	if !isLoopbackAddr(s.addr) {
 		fmt.Fprintf(stderr, "warning: %s is not a loopback address. The %s token is weak protection: it is printed to a terminal "+
 			"and travels over plain HTTP. Anyone who can reach this address and learns the token can read the data.\n", s.addr, s.warnAbout)

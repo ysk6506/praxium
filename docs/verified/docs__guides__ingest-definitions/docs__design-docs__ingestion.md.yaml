@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "docs/design-docs/ingestion.md"
-hash: "6156b8e71b2cde65"
-date: "2026-11-24"
-note: "엑셀 한도 문단에 고정 한도와 행 순서 거절을 ADR-0104에 맞춰 더했고, ingestion.md의 안전 한도와 구현 문장과 대조해 확인함"
+hash: "185c747fa83273e6"
+date: "2026-12-02"
+note: "ingestout.go의 새 출력(실행 줄, 데이터셋 줄, diff, problems, problem 20줄, undeclared 알림, 마지막 줄)과 ingestion.md의 PostgreSQL 수집 상태를 대조해 1·2.3·2.4·2.7·4.3·5·6·7·8절을 새 흐름의 실제 출력(PostgreSQL에서 돌린 따라 하기)으로 고쳤다. 엑셀은 inspect만"
 text_changed: true
-doc_hash: "06592884ef5fe37a"
+doc_hash: "dd8fcb82fd75c89a"

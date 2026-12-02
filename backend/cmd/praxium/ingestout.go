@@ -1,138 +1,178 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
-	"sort"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/pgingest"
 )
 
-// printReport prints one run: a line for the run, a line for each dataset and the problems it set aside.
-func printReport(out io.Writer, r ingest.Report) {
-	fmt.Fprintf(out, "ingest source=%s run=%d objects=%d links=%d volatile=%d retired_objects=%d retired_links=%d waiting_objects=%d changed=%t new_version=%t version=%s graph_hash=%s\n",
-		r.SourceID, r.Run, r.Objects, r.Links, r.VolatileValues, r.RetiredObjects, r.RetiredLinks, r.WaitingObjects, r.Changed, r.NewVersion, r.VersionID, r.GraphHash)
-	for _, d := range r.Datasets {
-		fmt.Fprintf(out, "  dataset %s collected=%t received=%d unreadable=%d read=%d used=%d filtered=%d problem=%d unused=%d used_with_problem=%d cells_left_out=%d raw_added=%d raw_modified=%d raw_unchanged=%d raw_deleted=%d raw_unseen=%d%s\n",
-			d.Dataset, d.Collected, d.Received, d.Unreadable, d.Read, d.Used, d.Filtered, d.Problem, d.Unused, d.UsedWithProblem, d.CellsLeftOut,
-			d.Raw.Added, d.Raw.Modified, d.Raw.Unchanged, d.Raw.Deleted, d.Raw.Unseen, notReadField(d)+sheetFields(d)+skippedFields(d))
-	}
-	kinds := make([]string, 0, len(r.ProblemCounts))
-	for k := range r.ProblemCounts {
-		kinds = append(kinds, k)
-	}
-	sort.Strings(kinds)
-	for _, k := range kinds {
-		fmt.Fprintf(out, "  problems %s=%d\n", k, r.ProblemCounts[k])
-	}
-	printed := map[string]int{}
-	for i, p := range undeclaredLast(r.Problems) {
-		if i == 20 {
-			fmt.Fprintf(out, "  ... %d more listed in the report\n", len(r.Problems)-i)
-			break
+// The output of `praxium ingest run` (ADR-0139): for each run its report (ingest.RunReport, the fields of ADR-0129 under their names),
+// the reasons of the safeguards, and the first problems the records of the source have, with their key and why. With -json the same is
+// one JSON object a line.
+
+// writeLine writes a line.
+func writeLine(out io.Writer, format string, args ...any) {
+	_, _ = fmt.Fprintf(out, format+"\n", args...)
+}
+
+// cliShown is what is shown of a run.
+type cliShown struct {
+	no       int64
+	source   string
+	kg       string
+	res      ingest.FlowResult
+	problems []pgingest.RecordProblem
+	total    int
+}
+
+// endText is how a run came out: its end, or why it was left.
+func (s cliShown) endText() string {
+	if s.res.End.Stage != "" {
+		text := string(s.res.End.Stage)
+		if s.res.End.Code != "" {
+			text += " code=" + s.res.End.Code
 		}
-		printed[p.Kind]++
-		fmt.Fprintf(out, "  problem %s dataset=%s key=%s line=%d%s: %s\n", p.Kind, p.Dataset, p.Key, p.Line, whereField(p), p.Reason)
+		return text
 	}
-	printCut(out, r, printed)
+	return "left (" + s.res.Left + ")"
 }
 
-// undeclaredLast puts the undeclared_column problems after the others, so that a header with many columns the mapping
-// does not read does not push the problems about the data out of the 20 lines that are shown.
-func undeclaredLast(problems []ingest.Problem) []ingest.Problem {
-	out := make([]ingest.Problem, 0, len(problems))
-	var extra []ingest.Problem
-	for _, p := range problems {
-		if p.Kind == ingest.ProblemExtraColumn {
-			extra = append(extra, p)
-			continue
-		}
-		out = append(out, p)
-	}
-	return append(out, extra...)
-}
-
-// printCut says what the list above left out when it was cut, for the kinds the person can do something about at
-// once: the columns of the file that no dataset column reads are counted in all and the option that ends them is
-// named again, so that a cut list does not hide how many there are. A report that holds only its first problems says so.
-func printCut(out io.Writer, r ingest.Report, printed map[string]int) {
-	if more := r.ProblemCounts[ingest.ProblemExtraColumn] - printed[ingest.ProblemExtraColumn]; more > 0 {
-		fmt.Fprintf(out, "  ... %d more undeclared_column problems are not listed (%d in all): columns of the file that no dataset column reads; ignore_undeclared_columns on the dataset leaves them all out\n",
-			more, r.ProblemCounts[ingest.ProblemExtraColumn])
-	}
-	if total := countProblems(r); total > len(r.Problems) {
-		fmt.Fprintf(out, "  ... %d problems in all; the report holds only the first %d (problems kind=N above counts them all)\n", total, len(r.Problems))
-	}
-}
-
-// whereField is the place of a problem in a workbook, when it has one.
-func whereField(p ingest.Problem) string {
-	if p.Where == "" {
-		return ""
-	}
-	return " where=" + p.Where
-}
-
-// notReadField marks a dataset whose file was not read at all, with the reason: its counts are 0 because nothing was
-// read, not because the file was empty.
-func notReadField(d ingest.DatasetReport) string {
-	if d.NotRead == "" {
-		return ""
-	}
-	return fmt.Sprintf(" not_read=%q", d.NotRead)
-}
-
-// sheetFields is what a dataset read from a workbook adds to its line: the sheet and whether it is hidden, the
-// hidden rows and columns that were read, and the rows that were passed over with their reasons.
-func sheetFields(d ingest.DatasetReport) string {
-	if d.Sheet == "" {
-		return ""
-	}
-	out := fmt.Sprintf(" sheet=%q sheet_state=%s", d.Sheet, d.SheetState)
-	if d.HiddenRowsRead > 0 || d.HiddenColsRead > 0 {
-		out += fmt.Sprintf(" hidden_rows_read=%d hidden_columns_read=%d", d.HiddenRowsRead, d.HiddenColsRead)
-	}
-	return out
-}
-
-// skippedFields is the rows that were passed over with their reasons (skipped_blank_row, skipped_no_key, ...). They
-// are no part of the rows received.
-func skippedFields(d ingest.DatasetReport) string {
-	reasons := make([]string, 0, len(d.Skipped))
-	for k := range d.Skipped {
-		reasons = append(reasons, k)
-	}
-	sort.Strings(reasons)
-	out := ""
-	for _, k := range reasons {
-		out += fmt.Sprintf(" skipped_%s=%d", k, d.Skipped[k])
-	}
-	return out
-}
-
-// countProblems is every problem of a run, also those the list left out.
-func countProblems(r ingest.Report) int {
-	n := 0
-	for _, c := range r.ProblemCounts {
-		n += c
-	}
-	return n
-}
-
-// printEnd is the last lines of a run: the verdict, and whether the result was kept.
-func printEnd(out io.Writer, problems int, dataDir string) {
-	if problems == 0 {
-		fmt.Fprintln(out, "completed without problems")
-	} else {
-		noun := "problems"
-		if problems == 1 {
-			noun = "problem"
-		}
-		fmt.Fprintf(out, "completed with %d %s (see \"problem\" lines above)\n", problems, noun)
-	}
-	if dataDir == "" {
-		fmt.Fprintln(out, "The result was not kept: the KG lived in memory only while this command ran. Pass -data-dir <folder> to keep it, then look at it with praxium local -data-dir <folder>.")
+// printRun prints a run for a person.
+func printRun(out io.Writer, s cliShown) {
+	r := s.res.Report
+	writeLine(out, "ingest run=%d source=%s kg=%s end=%s at=%s", s.no, s.source, s.kg, s.endText(), r.At)
+	if s.res.End.Stage == "" {
 		return
 	}
-	fmt.Fprintf(out, "The result is kept in %s (KG main). Look at it with: praxium local -data-dir %s\n", dataDir, dataDir)
+	for _, d := range r.Datasets {
+		writeLine(out, "  dataset %s coverage=%s pages=%d records=%d unreadable=%d skipped=%d added=%d modified=%d unchanged=%d deleted=%d unseen=%d returned=%d duplicates=%d released=%d",
+			d.Dataset, d.Coverage, d.Pages, d.Records, d.Unreadable, d.Skipped, d.Added, d.Modified, d.Unchanged, d.Deleted, d.Unseen, d.Returned, d.Duplicates, d.Released)
+	}
+	i := r.Identify
+	writeLine(out, "  identify bound=%d new_objects=%d new_keys=%d dropped=%d unresolved=%d lost_claims=%d left=%d unsettled=%d",
+		i.Bound, i.NewObjects, i.NewKeys, i.Dropped, i.Unresolved, i.LostClaims, i.Left, i.Unsettled)
+	writeLine(out, "  expand everything=%d old_objects=%d expand_retiring_new=%d", r.Expand.Everything, r.Expand.OldObjects, r.Expand.RetiringNew)
+	o := r.Recompute
+	writeLine(out, "  recompute objects=%d recompute_retiring_all=%d empty=%d left=%d too_many=%d unreadable=%d isolated=%d",
+		o.Objects, o.RetiringAll, o.Empty, o.Left, o.TooMany, o.Unreadable, o.Isolated)
+	writeLine(out, "  links links=%d missing=%d ambiguous=%d conflicts=%d lost=%d", r.Links.Links, r.Links.Missing, r.Links.Ambiguous, r.Links.Conflicts, r.Links.Lost)
+	writeLine(out, "  isolate idents=%d missing=%d retiring=%d cardinality=%d", r.Isolate.Idents, r.Isolate.Missing, r.Isolate.Retiring, r.Isolate.Cardinality)
+	writeLine(out, "  diff rows=%d chunks=%d fingerprint=%s retired_objects=%d", r.Diff.Rows, r.Diff.Chunks, r.Diff.Fingerprint, r.Diff.RetiredObjects)
+	for _, x := range r.Diff.Tally {
+		writeLine(out, "  diff %s %s %s=%d", x.Kind, x.Type, x.Change, x.Rows)
+	}
+	for _, p := range r.Problems {
+		writeLine(out, "  problems %s=%d", p.Code, p.Count)
+		if p.Code == ingest.ProblemExtraColumn {
+			// the columns no dataset column reads are counted, not listed below, so that they do not push the problems of the data out
+			writeLine(out, "  note: %d undeclared_column problems are counted and not listed: columns of the file that no dataset column reads; "+
+				"ignore_undeclared_columns on the dataset leaves them all out", p.Count)
+		}
+	}
+	for _, w := range r.Warnings {
+		writeLine(out, "  warning %s=%d", w.Code, w.Count)
+	}
+	for _, g := range guardReasons(s.res.End.Verdict) {
+		writeLine(out, "  guard %s stop=%t%s", g.Code, g.Stop, guardNumbers(g))
+	}
+	printProblems(out, s.problems, s.total)
+}
+
+// printProblems prints the first problems of the source, and how many more there are.
+func printProblems(out io.Writer, list []pgingest.RecordProblem, total int) {
+	for _, p := range list {
+		field := ""
+		if p.Field != "" {
+			field = " field=" + p.Field
+		}
+		writeLine(out, "  problem %s dataset=%s key=%s%s: %s", p.Kind, p.Dataset, p.Key, field, p.Reason)
+	}
+	if more := total - len(list); more > 0 {
+		writeLine(out, "  ... %d more problems the records of the source have (%d in all)", more, total)
+	}
+}
+
+// guardReasons reads the reasons of the safeguards a run's end keeps (ingest.VerdictText).
+func guardReasons(verdict string) []ingest.GuardReason {
+	var out []ingest.GuardReason
+	if verdict != "" && json.Unmarshal([]byte(verdict), &out) != nil {
+		return nil
+	}
+	return out
+}
+
+// guardNumbers is the numbers of a reason that has them.
+func guardNumbers(g ingest.GuardReason) string {
+	switch g.Code {
+	case ingest.GuardMassLoss:
+		return fmt.Sprintf(" type=%s closed=%d live=%d", g.Type, g.Closed, g.Live)
+	case ingest.GuardIncomplete:
+		return fmt.Sprintf(" datasets=%d left_out=%d seen_only=%d", g.Datasets, g.LeftOut, g.SeenOnly)
+	}
+	return ""
+}
+
+// stoppedBy is the codes of the reasons that stopped a run, each once.
+func stoppedBy(verdict string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, g := range guardReasons(verdict) {
+		if g.Stop && !seen[g.Code] {
+			seen[g.Code] = true
+			out = append(out, g.Code)
+		}
+	}
+	return out
+}
+
+// cliJSONProblem is a problem of the source as -json gives it.
+type cliJSONProblem struct {
+	Kind    string `json:"kind"`
+	Dataset string `json:"dataset"`
+	Key     string `json:"key"`
+	Field   string `json:"field,omitempty"`
+	Reason  string `json:"reason"`
+}
+
+// printRunJSON prints a run as one JSON object.
+func printRunJSON(out io.Writer, s cliShown) {
+	problems := []cliJSONProblem{}
+	for _, p := range s.problems {
+		problems = append(problems, cliJSONProblem{Kind: p.Kind, Dataset: p.Dataset, Key: p.Key, Field: p.Field, Reason: p.Reason})
+	}
+	guard := guardReasons(s.res.End.Verdict)
+	if guard == nil {
+		guard = []ingest.GuardReason{}
+	}
+	text, _ := json.Marshal(struct {
+		Run           int64                `json:"run"`
+		Source        string               `json:"source"`
+		KG            string               `json:"kg"`
+		Stage         string               `json:"stage,omitempty"`
+		Code          string               `json:"code,omitempty"`
+		Reason        string               `json:"reason,omitempty"`
+		Left          string               `json:"left,omitempty"`
+		Report        ingest.RunReport     `json:"report"`
+		Guard         []ingest.GuardReason `json:"guard"`
+		Problems      []cliJSONProblem     `json:"problems"`
+		ProblemsTotal int                  `json:"problems_total"`
+	}{Run: s.no, Source: s.source, KG: s.kg, Stage: string(s.res.End.Stage), Code: s.res.End.Code, Reason: s.res.End.Reason, Left: s.res.Left,
+		Report: s.res.Report, Guard: guard, Problems: problems, ProblemsTotal: s.total})
+	writeLine(out, "%s", text)
+}
+
+// printEnd is the last lines of the runs: the verdict, and where the result is.
+func printEnd(out io.Writer, problems int, f ingestFlags) {
+	switch problems {
+	case 0:
+		writeLine(out, "completed without problems")
+	case 1:
+		writeLine(out, "completed with 1 problem (see \"problem\" lines above)")
+	default:
+		writeLine(out, "completed with %d problems (see \"problem\" lines above)", problems)
+	}
+	writeLine(out, "The result is in the KG %s of the PostgreSQL database. Look at it with: praxium local -store-dsn-file %s", f.kg, f.dsnFile)
 }

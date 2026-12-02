@@ -81,8 +81,11 @@ jobs:
         env:
           TAG: ${{ needs.plan.outputs.tag }}
         run: scripts/release-build.sh --version "$TAG" --out "$RUNNER_TEMP/release"
+      # ingest run and local read and serve a PostgreSQL database (ADR-0139): the smoke test gets a throwaway one, as the tests do.
+      - name: Install PostgreSQL 18 (the server programs, for scripts/with-postgres.sh)
+        run: scripts/ci-install-postgres.sh
       - name: Try the Linux amd64 archive as a person who downloaded it would
-        run: scripts/release-smoke.sh "$RUNNER_TEMP"/release/praxium_*_linux_amd64.tar.gz
+        run: scripts/with-postgres.sh scripts/release-smoke.sh "$RUNNER_TEMP"/release/praxium_*_linux_amd64.tar.gz
       # The container images of the two Linux archives (ADR-0137): saved as files, with their lines added to SHA256SUMS.
       # The amd64 image is run once to ask its version; the arm64 image is only built. Without podman this step fails.
       - name: Build the container images of the Linux archives

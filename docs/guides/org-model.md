@@ -24,7 +24,14 @@ covers:
 4. 수집 매핑(`mapping.json`)의 `attribute`에 `org.이름`을 쓰고 `praxium ingest run -data-dir`로 수집한다.
 5. `praxium local`, `praxium api serve -store file`이 폴더의 속성을 읽어 보여 준다.
 
-조직 속성은 데이터 폴더의 `definitions.json`에 저장되고, 수집과 서버는 시작할 때 이 파일을 한 번 읽는다. **속성을 바꾼 뒤에는 서버를 다시 시작해야 반영된다**(7절). 데이터 폴더가 없는 실행(메모리)과 PostgreSQL 스토어의 서버는 표준 모델만 쓴다.
+조직 속성은 데이터 폴더의 `definitions.json`에 저장되고, 수집과 서버는 시작할 때 이 파일을 한 번 읽는다. **속성을 바꾼 뒤에는 서버를 다시 시작해야 반영된다**(7절). 데이터 폴더가 없는 실행(메모리)은 표준 모델만 쓴다.
+
+> **1차 클로즈드 베타에서는 1~3단계까지만 된다(ADR-0139).** 수집은 PostgreSQL의 KG에 하고, PostgreSQL의 KG는 아직 표준 모델로만 만든다. 그래서 정의 폴더에 조직 속성이 있으면 `praxium ingest run`과 `praxium local`이 아무것도 읽거나 저장하기 전에 거절하고(코드 `ingest_model_not_standard`), 서버의 수집 실행도 같은 코드로 거절한다. 매핑이 조직 속성을 쓸 수 있는지는 거절 전에 컴파일로 확인된다(4.3의 이름 안내와 6절의 물러난 속성 오류는 그대로 나온다). 아래 4.3의 수집과 4.4의 조회는 PostgreSQL의 KG가 조직 속성을 받는 변경(베타 뒤) 뒤의 모습이다.
+>
+> ```
+> $ praxium ingest run -store-dsn-file db.dsn -data-dir data -source source.json -mapping mapping.json -input ds_ledger=ledger.csv
+> praxium: the model of the definitions has organization properties, and a KG in the database cannot be made from such a model yet: the first closed beta uses the standard model only (praxium model show lists the organization properties)
+> ```
 
 ## 2. 파일 형식
 
@@ -248,9 +255,11 @@ ingest source=src_asset_ledger run=1 objects=3 links=0 volatile=3 retired_object
 completed without problems
 ```
 
-`ingest run`은 폴더의 조직 속성을 시작할 때 읽는다. 속성 이름을 `org.` 없이 쓰면 "type PhysicalServer has no attribute "management_department"; the organization property of that name is org.management_department, write that"라고 알려 준다.
+위의 출력은 옛 `ingest run`(데이터 폴더에 KG를 둔 길)의 것이다. 1차 클로즈드 베타의 `ingest run`은 1절의 상자처럼 거절한다. `ingest run`은 폴더의 조직 속성을 시작할 때 읽는다. 속성 이름을 `org.` 없이 쓰면 "type PhysicalServer has no attribute "management_department"; the organization property of that name is org.management_department, write that"라고 알려 준다.
 
 ### 4.4 조회한다
+
+베타 뒤의 모습이다(1절의 상자). 지금의 `local`은 `-store-dsn-file`로 PostgreSQL을 읽고, 조직 속성이 든 정의 폴더는 거절한다.
 
 ```
 $ praxium local -data-dir data

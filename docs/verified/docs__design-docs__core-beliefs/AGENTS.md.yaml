@@ -1,7 +1,7 @@
 doc: "docs/design-docs/core-beliefs.md"
 target: "AGENTS.md"
-hash: "35608c18a7c70f42"
+hash: "953272da883f1dd6"
 date: "2026-12-02"
-note: "AGENTS.md의 바뀐 설계 원칙(현실은 읽기만, 바꾸는 일은 다른 제품)과 대조해 11번 믿음을 고침"
-text_changed: true
+note: "main(#138)과 합친 AGENTS.md와 대조: 설계 원칙(현실은 읽기만, 다른 제품)은 #138이 반영했고, 이 변경은 수집 경로 예시(PostgreSQL, CSV)만 바꿔 핵심 믿음에 고칠 것 없음"
+text_changed: false
 doc_hash: "f5a59436bdf0bf80"

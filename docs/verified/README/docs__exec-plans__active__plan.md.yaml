@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "5dc5fe391da79b78"
+hash: "3c61a250fc1508cf"
 date: "2026-12-02"
-note: "main(#137)과 합친 plan.md와 대조: 클로즈드 베타 순서 8(ADR-0142)과 이 변경의 그 뒤 표 한 줄(범위 밖으로 옮김). 로드맵과 그 아래 문단이 둘 다와 맞아 더 고칠 곳 없음"
+note: "main(#138)과 합친 plan.md와 대조: 이 변경의 순서 3·5 끝, 미룬 것의 조직 속성 줄 빼기와 #138의 그 뒤 표 한 줄. README 로드맵과 맞음"
 text_changed: true
-doc_hash: "c3e0fd8e7e2ecfc3"
+doc_hash: "c13d17b328c05c2b"

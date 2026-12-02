@@ -9,37 +9,39 @@ import (
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/pgingest"
 )
 
 // [REQ-384]
 func TestACutListOfUndeclaredColumnsSaysHowManyThereAre(t *testing.T) {
-	rep := ingest.Report{SourceID: "s", ProblemCounts: map[string]int{ingest.ProblemExtraColumn: 30}}
-	for i := 0; i < 30; i++ {
-		rep.Problems = append(rep.Problems, ingest.Problem{Kind: ingest.ProblemExtraColumn, Dataset: "d", Reason: fmt.Sprintf("column %d", i)})
-	}
+	shown := msgShown(ingest.RunReport{Problems: []ingest.ReportCount{{Code: ingest.ProblemExtraColumn, Count: 30}}})
 	var out bytes.Buffer
-	printReport(&out, rep)
+	printRun(&out, shown)
 	text := out.String()
-	for _, want := range []string{"10 more listed in the report", "10 more undeclared_column problems are not listed (30 in all)", "ignore_undeclared_columns"} {
+	for _, want := range []string{"problems undeclared_column=30", "30 undeclared_column problems are counted and not listed", "ignore_undeclared_columns"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q is not in:\n%s", want, text)
 		}
 	}
-	few := ingest.Report{SourceID: "s", ProblemCounts: map[string]int{ingest.ProblemExtraColumn: 1},
-		Problems: []ingest.Problem{{Kind: ingest.ProblemExtraColumn, Dataset: "d", Reason: "column"}}}
+	few := msgShown(ingest.RunReport{Problems: []ingest.ReportCount{{Code: ingest.ProblemLinkTarget, Count: 1}}})
 	out.Reset()
-	printReport(&out, few)
-	if strings.Contains(out.String(), "more undeclared_column") {
-		t.Fatalf("nothing was cut:\n%s", out.String())
+	printRun(&out, few)
+	if strings.Contains(out.String(), "undeclared_column") {
+		t.Fatalf("no column was undeclared:\n%s", out.String())
 	}
+}
+
+// msgShown is a run that succeeded with the report given.
+func msgShown(r ingest.RunReport) cliShown {
+	return cliShown{no: 1, source: "s", kg: "main", res: ingest.FlowResult{End: ingest.RunEnd{Stage: ingest.RunSucceeded}, Report: r}}
 }
 
 // [REQ-382]
 func TestTheSummaryLineCountsTheRowsSkippedForHavingNoKey(t *testing.T) {
-	rep := ingest.Report{SourceID: "s", Datasets: []ingest.DatasetReport{{Dataset: "d", Skipped: map[string]int{ingest.SkipNoKey: 3}}}}
+	shown := msgShown(ingest.RunReport{Datasets: []ingest.ReportDataset{{Dataset: "d", Records: 2, Skipped: 3, Coverage: "complete"}}})
 	var out bytes.Buffer
-	printReport(&out, rep)
-	if !strings.Contains(out.String(), " skipped_no_key=3") {
+	printRun(&out, shown)
+	if !strings.Contains(out.String(), "dataset d coverage=complete pages=0 records=2 unreadable=0 skipped=3 ") {
 		t.Fatalf("%s", out.String())
 	}
 }
@@ -68,15 +70,12 @@ func TestARunOfTheDraftAsItIsNamesTheCandidatesOfTheKeyBeforeEveryColumn(t *test
 
 // [REQ-384]
 func TestUndeclaredColumnsComeAfterTheProblemsAboutTheData(t *testing.T) {
-	rep := ingest.Report{SourceID: "s", ProblemCounts: map[string]int{ingest.ProblemExtraColumn: 25, ingest.ProblemLinkTarget: 1}}
-	for i := 0; i < 25; i++ {
-		rep.Problems = append(rep.Problems, ingest.Problem{Kind: ingest.ProblemExtraColumn, Dataset: "d", Reason: fmt.Sprintf("column %d", i)})
-	}
-	rep.Problems = append(rep.Problems, ingest.Problem{Kind: ingest.ProblemLinkTarget, Dataset: "d", Reason: "no row"})
+	shown := msgShown(ingest.RunReport{Problems: []ingest.ReportCount{{Code: ingest.ProblemExtraColumn, Count: 25}, {Code: ingest.ProblemLinkTarget, Count: 1}}})
+	shown.problems, shown.total = []pgingest.RecordProblem{{Kind: ingest.ProblemLinkTarget, Dataset: "d", Key: "k1", Reason: "no row"}}, 1
 	var out bytes.Buffer
-	printReport(&out, rep)
-	if !strings.Contains(out.String(), "problem link_target_missing") {
-		t.Fatalf("the problem about the data is shown first:\n%s", out.String())
+	printRun(&out, shown)
+	if !strings.Contains(out.String(), "problem link_target_missing dataset=d key=k1: no row") || strings.Contains(out.String(), "problem undeclared_column") {
+		t.Fatalf("the problem about the data is shown and the undeclared columns are only counted:\n%s", out.String())
 	}
 }
 
@@ -125,13 +124,13 @@ func TestTheCandidatesAreLeftOutWhenTheFileCannotTellOrTheErrorIsAnother(t *test
 
 // [REQ-384]
 func TestAReportThatHoldsOnlyItsFirstProblemsSaysSo(t *testing.T) {
-	rep := ingest.Report{SourceID: "s", ProblemCounts: map[string]int{ingest.ProblemUnreadable: 500}}
-	for i := 0; i < 200; i++ {
-		rep.Problems = append(rep.Problems, ingest.Problem{Kind: ingest.ProblemUnreadable, Dataset: "d", Reason: "r"})
+	var list []pgingest.RecordProblem
+	for i := 0; i < 20; i++ {
+		list = append(list, pgingest.RecordProblem{Kind: ingest.ProblemMissingIdentity, Dataset: "d", Key: fmt.Sprintf("k%02d", i), Reason: "r"})
 	}
 	var out bytes.Buffer
-	printReport(&out, rep)
-	if !strings.Contains(out.String(), "500 problems in all; the report holds only the first 200") {
+	printProblems(&out, list, 500)
+	if !strings.Contains(out.String(), "... 480 more problems the records of the source have (500 in all)") || strings.Count(out.String(), "  problem ") != 20 {
 		t.Fatalf("%s", out.String())
 	}
 }
@@ -147,15 +146,5 @@ func TestTheCandidatesAreGivenForTheDatasetThatStillHasThePlaceholder(t *testing
 	_, _, se := cmdRun(t, "ingest", "run", "-source", source, "-mapping", mapping, "-input", "ds_servers="+servers)
 	if !strings.Contains(se, "dataset ds_servers the columns filled in every row and different in each are: asset_id") && !strings.Contains(se, "given for dataset ds_servers the columns filled in every row") {
 		t.Fatalf("%s", se)
-	}
-}
-
-// [REQ-382]
-func TestTheSummaryLineSaysHowManyHiddenRowsAndColumnsWereRead(t *testing.T) {
-	rep := ingest.Report{SourceID: "s", Datasets: []ingest.DatasetReport{{Dataset: "d", Sheet: "S", SheetState: "visible", HiddenRowsRead: 2, HiddenColsRead: 1}}}
-	var out bytes.Buffer
-	printReport(&out, rep)
-	if !strings.Contains(out.String(), "hidden_rows_read=2 hidden_columns_read=1") {
-		t.Fatalf("%s", out.String())
 	}
 }

@@ -1,7 +1,7 @@
 doc: "docs/guides/release.md"
 target: "scripts/release-smoke.sh"
-hash: "51d6397f8baa87a9"
-date: "2026-11-18"
-note: "ADR-0079: release-smoke.sh에서 데모 블록을 지우고 합성 세계를 올린 개발 서버 확인으로 바꿨다. 가이드의 스모크 설명과 첫 단계 안내를 같은 변경에서 고쳤다"
+hash: "4e12f7b57ecfbe48"
+date: "2026-12-02"
+note: "release.yml의 PostgreSQL 설치 단계와 with-postgres.sh로 감싼 release-smoke.sh(CSV 예제를 ingest run -store-dsn-file로, local -store-dsn-file로 확인)에 맞춰 명령과 설명을 고쳤다"
 text_changed: true
-doc_hash: "e29f6adf0939e7dc"
+doc_hash: "b3ba9b597c5d43b5"
