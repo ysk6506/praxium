@@ -336,12 +336,20 @@ func (st *kgState) loadPart(p snapPart) error {
 		st.versions = append(st.versions, cloneVersion(d.versionRow(v)))
 	}
 	st.gens = append(st.gens, p.Gens...)
-	for _, ev := range p.Defs {
+	if err := st.loadDefs(p.Defs); err != nil {
+		return err
+	}
+	return d.err
+}
+
+// loadDefs appends rows of the record of definitions; each must be the next of the KG.
+func (st *kgState) loadDefs(defs []graph.DefinitionEvent) error {
+	for _, ev := range defs {
 		if ev.Ordinal != len(st.defs)+1 || !ev.Cause.Valid() {
 			return kernel.Errorf(kernel.CodeInvalidValue, "the snapshot has the definitions of KG %s as row %d (cause %q), wanted row %d",
 				st.kg.ID, ev.Ordinal, ev.Cause, len(st.defs)+1)
 		}
 		st.defs = append(st.defs, ev)
 	}
-	return d.err
+	return nil
 }
