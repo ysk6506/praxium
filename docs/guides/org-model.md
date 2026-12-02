@@ -379,7 +379,7 @@ praxium: cannot start: the organization properties stored in data do not fit the
 
 - 속성만 더한다. 새 객체 타입, 링크 타입, 식별 키, 열거 값 더하기(표준 속성에)는 아직 없다.
 - 조직 속성은 식별 키에 쓸 수 없고, 흐름으로 들어오는 값(`dynamic`)과 필수(`required`)도 아직 못 쓴다.
-- 정의는 데이터 폴더(내장 파일 스토어)에만 저장한다. PostgreSQL 저장은 아직 없다. PostgreSQL 스토어의 서버는 표준 모델만 쓴다.
+- 정의는 데이터 폴더에만 저장한다. 정의의 PostgreSQL 저장은 아직 없다. PostgreSQL 스토어의 서버(`api serve -store postgres -store-data-dir`, `local -data-dir`)도 시작할 때 폴더의 정의를 읽어 KG를 그 모델로 읽고, KG의 저장 구조를 그 모델에 맞춘다(ADR-0152). 조직 속성의 값을 PostgreSQL의 KG에 수집하는 일은 아직 없다(`local`과 `ingest run`은 표준 모델만 받는다).
 - 쓰기는 이 명령 하나뿐이다. API로 쓰거나 제안과 승인을 거치는 흐름은 없다.
 - 응답의 속성에는 아직 표시 이름과 출처(조직 속성인지)가 없고, 웹 화면은 이름(`org.management_department`)을 그대로 보인다.
 - 서버를 다시 시작해야 반영된다(7절).
