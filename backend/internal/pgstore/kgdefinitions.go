@@ -90,23 +90,29 @@ func (s *Store) AdoptDefinitions(ctx context.Context, req graph.AdoptRequest) (g
 		if req.Lease.Semantic < cur.head.AppliedSemanticVersion {
 			return kernel.Errorf(graph.CodeSemanticTooLow, "engine %d is below the applied %d", req.Lease.Semantic, cur.head.AppliedSemanticVersion)
 		}
-		last, has, err := lastDefinition(ctx, tx, req.KG)
-		if err != nil || !req.Changes(last, has, a.cat.definition) {
-			return err
-		}
-		if err := s.adoptFits(ctx, tx, req); err != nil {
-			return err
-		}
-		ev := req.Event(last.Ordinal+1, cur.generation, cur.head.AppliedSeq)
-		_, err = tx.ExecContext(ctx, `INSERT INTO kg_definition_event (kg_id, `+definitionColumns+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-			req.KG.String(), ev.Ordinal, ev.SetNo, hashBytes(ev.SetHash), hashBytes(ev.ModelHash), ev.FromSeq, ev.Generation, string(ev.Cause), pgTime(ev.At))
-		return dbErr(err, "write the definitions of the KG")
+		return s.writeAdopt(ctx, tx, req, a.cat.definition, cur)
 	})
 	s.forget(req.KG)
 	if err != nil {
 		return graph.KG{}, err
 	}
 	return s.kgOf(ctx, a)
+}
+
+// writeAdopt is the last part of a move, after the checks of the head and the lease: a row when the request changes what the KG
+// writes with (made is what it was made with) and the shape has a place for the model (adoptFits), nothing otherwise.
+func (s *Store) writeAdopt(ctx context.Context, tx *sql.Tx, req graph.AdoptRequest, made kernel.Hash, cur kgHeadRow) error {
+	last, has, err := lastDefinition(ctx, tx, req.KG)
+	if err != nil || !req.Changes(last, has, made) {
+		return err
+	}
+	if err := s.adoptFits(ctx, tx, req); err != nil {
+		return err
+	}
+	ev := req.Event(last.Ordinal+1, cur.generation, cur.head.AppliedSeq)
+	_, err = tx.ExecContext(ctx, `INSERT INTO kg_definition_event (kg_id, `+definitionColumns+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		req.KG.String(), ev.Ordinal, ev.SetNo, hashBytes(ev.SetHash), hashBytes(ev.ModelHash), ev.FromSeq, ev.Generation, string(ev.Cause), pgTime(ev.At))
+	return dbErr(err, "write the definitions of the KG")
 }
 
 // adoptFits refuses a move to definitions whose model the physical shape of the KG has no place for (ADR-0145 decision 7,
