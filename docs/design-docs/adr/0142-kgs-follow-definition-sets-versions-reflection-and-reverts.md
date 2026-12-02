@@ -59,6 +59,9 @@ amends:
     what: 결과의 조직 속성이 든 모델은 main을 만들지 못한다는 한계(만들고 따라간다)
 amends_tests: []
 decision_hash: c9b9150bfff20b34
+amended_by:
+  - adr: "0143"
+    what: 결정 4의 승인 정책이 설정이라는 것(정의 저장소에 설정 자리가 없어 첫 구현은 명령의 플래그 -solo-approval)
 ---
 # ADR-0142 KG가 정의 세트를 따라간다
 

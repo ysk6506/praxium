@@ -51,12 +51,14 @@ type oneShotResult struct {
 // branchName is the name of the branches the command opens: it is the mark by which the command finds the ones it
 // left. A branch left in review on purpose has another name, so that it is not closed as left behind.
 func (o oneShot) branchName() string {
-	word := strings.ReplaceAll(o.command, " ", "-")
 	if o.review {
-		return "review/" + word
+		return "review/" + strings.ReplaceAll(o.command, " ", "-")
 	}
-	return "one-shot/" + word
+	return o.sweptName()
 }
+
+// sweptName is the name of the branches of the command that a later run closes when they are left over an hour.
+func (o oneShot) sweptName() string { return "one-shot/" + strings.ReplaceAll(o.command, " ", "-") }
 
 // title is the title of the proposal, which the merged set keeps as its message: the message of the command, cut to
 // what a title may be (the whole message stays in the summary of the proposal), or the command.
@@ -228,7 +230,7 @@ func sweepBranches(ctx context.Context, svc *definitions.Service, clock kernel.C
 	var closed []string
 	left, recent := 0, 0
 	for _, b := range open {
-		if b.Name != o.branchName() || o.review {
+		if b.Name != o.sweptName() {
 			left++
 			continue
 		}
