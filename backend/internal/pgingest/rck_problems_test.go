@@ -210,6 +210,23 @@ func TestRckAUnitThatWritesTheProblemsMadeAgainReadsWhatGoesWithItsRecordsSoTheR
 	}
 }
 
+// [REQ-996] [REQ-995]
+func TestRckARunWhoseDefinitionsChangedDiscardedInItsCleaningLeavesTheNextRunToMakeTheProblemsAgain(t *testing.T) {
+	s := rckNew(t)
+	rckRun(s, t, rckM1, rckTexts(true), 0)
+	// the cleaning took the problems of its first bucket away and was cut in the second: half of the records have their lines of before
+	l := grdLeave(rckServer(s, t, "server-a", rckM2), t, rckTexts(true), grdAt(1), grdStlSeen, "take away the problems of what the run computed", 2)
+	w := rckServer(s, t, "server-b", rckM2)
+	if end, err := flwFlowOf(w, rckTexts(true)).Discard(s.e.ctx, flwTakeOver(w, t, l.No)); err != nil || end.Stage != ingest.RunDiscarded || !end.Full {
+		t.Fatalf("the discard came out as %+v: %v", end, err)
+	}
+	// the source did not apply the definitions (the cleaning did not get to it), so the next run makes the problems again
+	l, res := grdGo(w, t, rckTexts(true), grdAt(2), nil)
+	if res.End.Stage != ingest.RunSucceeded || grdCounts(s, t, l.No, "identify,recheck") != "true" || rckLines(s, t) != "duplicate_key ds_pw P3" {
+		t.Errorf("the run after the discard came out as %s, made the problems again %s, and left\n%s", res.End.Stage, grdCounts(s, t, l.No, "identify,recheck"), rckLines(s, t))
+	}
+}
+
 // rckGoOn takes the run over by the server and runs it until the hook cuts it at the n-th statement of the name given.
 func rckGoOn(v *flwServer, t *testing.T, texts pgiTexts, no int64, set func(*Store, identObserver), what string, n int) {
 	t.Helper()

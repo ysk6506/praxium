@@ -11794,6 +11794,22 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/cmd/praxium::TestRckTheWalkThroughOfTheGuideMendsTheMapAndTheNextRunShowsNoProblemLeft": {
+   "kind": "test",
+   "hash": "764a6977d0fffaaa",
+   "asserts": 9,
+   "literals": [
+    "10f55be1d0efbe12"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-984",
+    "REQ-998"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestReleaseBuildRefusesWhatIsNotSemanticVersioning": {
    "kind": "test",
    "hash": "aad1e202a655f500",
@@ -27120,6 +27136,53 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/internal/ingest::TestRckAWrongCellOfAFeedThatOnlyAttachesValuesIsToldOfARecordReadAgainOnlyForTheSourceWhoseProblemsAreMadeAgain": {
+   "kind": "test",
+   "hash": "8440d96607921eca",
+   "asserts": 7,
+   "literals": [
+    "344bf032c617ef12"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-984",
+    "REQ-995"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestRckTheKeysMadeAgainOfARecordCarryTheProblemsTheReceivingFindsOfTheSameCells": {
+   "kind": "test",
+   "hash": "d22a9905de72c05c",
+   "asserts": 8,
+   "literals": [
+    "2a92fc6be0a4c705"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-984",
+    "REQ-995"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestRckTheProblemsOfTheDefinitionsAreMadeAgainOnlyWhenTheDefinitionsChangedAndWithAnIdentificationOfEverything": {
+   "kind": "test",
+   "hash": "f0ee70aaa79d701b",
+   "asserts": 3,
+   "literals": [
+    "6dabfd3555a7709a"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-995"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "go:backend/internal/ingest::TestRclALinkWithNoAttributesIsSaidSoAnEmptyCellGivesNoValueAndAWrongOneIsSaid": {
    "kind": "test",
    "hash": "79a0e4fd1151e11e",
@@ -36515,6 +36578,85 @@
    "skips": 0,
    "reqs": [
     "REQ-998"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestRckARunTheSafeguardStopsLeavesTheProblemsAsTheyWereAndTheRunThatGoesOnMakesThemAgain": {
+   "kind": "test",
+   "hash": "bd4212681cf5b355",
+   "asserts": 17,
+   "literals": [
+    "4c1f9ca5ddafc151"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-984",
+    "REQ-994"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestRckARunWhoseDefinitionsChangedCutInItsKeysAndInItsCleaningEndsAsTheRunThatWasNot": {
+   "kind": "test",
+   "hash": "11fc63cd3e9b3310",
+   "asserts": 28,
+   "literals": [
+    "079566fe3caf60d4"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-986",
+    "REQ-995"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestRckARunWhoseDefinitionsChangedDiscardedInItsCleaningLeavesTheNextRunToMakeTheProblemsAgain": {
+   "kind": "test",
+   "hash": "5ac83b67b10db377",
+   "asserts": 13,
+   "literals": [
+    "ded57344e98c9848"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-995",
+    "REQ-996"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestRckARunWhoseDefinitionsChangedMakesTheProblemsOfTheDefinitionsAgainForEveryRecordAndKeepsTheOnesOfTheSource": {
+   "kind": "test",
+   "hash": "37c4fbfca8bb66f5",
+   "asserts": 30,
+   "literals": [
+    "4f90bd72d87c5a37"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-984",
+    "REQ-995"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestRckAUnitThatWritesTheProblemsMadeAgainReadsWhatGoesWithItsRecordsSoTheRunGoesWithTheRecordsAndNotWithTheirSquare": {
+   "kind": "test",
+   "hash": "b314cc821c30585b",
+   "asserts": 4,
+   "literals": [
+    "228e0883ddf71c63"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-995"
    ],
    "added": "2026-12-02",
    "amended_by": null
