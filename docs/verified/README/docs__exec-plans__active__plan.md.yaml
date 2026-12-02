@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "220f8c1c7077d37b"
+hash: "714ef3c79a717e6c"
 date: "2026-12-02"
-note: "main(#136)과 합친 plan.md와 대조: 순서 3·5 끝, 순서 8 구현 중(8-2 끝). README 로드맵과 맞음"
+note: "plan.md 순서 8의 상태가 구현 중(8-1·8-2 끝)으로 바뀜. README 로드맵은 단계만 말해 고칠 곳 없음"
 text_changed: false
 doc_hash: "c13d17b328c05c2b"
