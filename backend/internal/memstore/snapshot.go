@@ -28,8 +28,11 @@ const (
 	partOrder    byte = 'O'
 	partVersions byte = 'V'
 	partGens     byte = 'G'
-	partEndKG    byte = 'Z'
-	partEnd      byte = 'X'
+	// partDefs came with ADR-0144. A build before it decodes the part with its rows left out (gob drops a field it does
+	// not know) and so reads the KG with the hash of the last row and without the record.
+	partDefs  byte = 'D'
+	partEndKG byte = 'Z'
+	partEnd   byte = 'X'
 )
 
 type snapHeader struct{ Format, KGs int }
@@ -55,6 +58,7 @@ type snapPart struct {
 	Order    []graph.OrderEvent
 	Versions []wVersion
 	Gens     []graph.GenerationEvent
+	Defs     []graph.DefinitionEvent
 }
 
 func mapSlice[A, B any](in []A, f func(A) B) []B {
@@ -157,6 +161,9 @@ func (st *kgState) writeRows(enc *gob.Encoder) error {
 		},
 		func() error {
 			return emit(enc, partGens, st.gens, func(p *snapPart, x []graph.GenerationEvent) { p.Gens = x })
+		},
+		func() error {
+			return emit(enc, partDefs, st.defs, func(p *snapPart, x []graph.DefinitionEvent) { p.Defs = x })
 		},
 	}
 	for _, step := range steps {
@@ -290,6 +297,35 @@ func (l *snapLoader) startKG(w *snapKG) error {
 
 func (st *kgState) loadPart(p snapPart) error {
 	d := &ids{}
+	if err := st.loadRows(d, p); err != nil {
+		return err
+	}
+	for _, l := range p.Light {
+		st.light = append(st.light, d.light(l))
+	}
+	st.batches = append(st.batches, p.Batches...)
+	for _, e := range p.Entries {
+		st.entries[e.Seq] = append(st.entries[e.Seq], e)
+	}
+	for _, r := range p.Idents {
+		st.idents = append(st.idents, d.ident(r))
+	}
+	for _, e := range p.Events {
+		st.events = append(st.events, d.event(e))
+	}
+	st.order = append(st.order, p.Order...)
+	for _, v := range p.Versions {
+		st.versions = append(st.versions, cloneVersion(d.versionRow(v)))
+	}
+	st.gens = append(st.gens, p.Gens...)
+	if err := st.loadDefs(p.Defs); err != nil {
+		return err
+	}
+	return d.err
+}
+
+// loadRows appends the object, link and volatile rows of a part of the snapshot.
+func (st *kgState) loadRows(d *ids, p snapPart) error {
 	for i := range p.Objects {
 		row, err := d.objectRow(&p.Objects[i])
 		if err != nil {
@@ -311,23 +347,17 @@ func (st *kgState) loadPart(p snapPart) error {
 		}
 		st.volatile[volKey{v.Object, v.AttrNo}] = v
 	}
-	for _, l := range p.Light {
-		st.light = append(st.light, d.light(l))
+	return nil
+}
+
+// loadDefs appends rows of the record of definitions; each must be the next of the KG.
+func (st *kgState) loadDefs(defs []graph.DefinitionEvent) error {
+	for _, ev := range defs {
+		if ev.Ordinal != len(st.defs)+1 || !ev.Cause.Valid() {
+			return kernel.Errorf(kernel.CodeInvalidValue, "the snapshot has the definitions of KG %s as row %d (cause %q), wanted row %d",
+				st.kg.ID, ev.Ordinal, ev.Cause, len(st.defs)+1)
+		}
+		st.defs = append(st.defs, ev)
 	}
-	st.batches = append(st.batches, p.Batches...)
-	for _, e := range p.Entries {
-		st.entries[e.Seq] = append(st.entries[e.Seq], e)
-	}
-	for _, r := range p.Idents {
-		st.idents = append(st.idents, d.ident(r))
-	}
-	for _, e := range p.Events {
-		st.events = append(st.events, d.event(e))
-	}
-	st.order = append(st.order, p.Order...)
-	for _, v := range p.Versions {
-		st.versions = append(st.versions, cloneVersion(d.versionRow(v)))
-	}
-	st.gens = append(st.gens, p.Gens...)
-	return d.err
+	return nil
 }

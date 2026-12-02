@@ -38,11 +38,13 @@ const (
 
 // KG is the identity of a KG (table kg).
 type KG struct {
-	ID                KGID
-	Name              string
-	Role              Role
-	State             State
-	BaseKGID          KGID
+	ID       KGID
+	Name     string
+	Role     Role
+	State    State
+	BaseKGID KGID
+	// DefinitionSetHash is the hash of the definition set the KG writes with now: the last row of its record of
+	// definitions (DefinitionCatalog), or what it was made with when there is none. Sealed versions carry it.
 	DefinitionSetHash kernel.Hash
 	Generation        int
 	CreatedAt         time.Time
@@ -110,6 +112,9 @@ type LeaseRequest struct {
 	Semantic int
 	TTL      time.Duration
 	Now      time.Time
+	// DefinitionSetHash is the hash of the definition set the asker writes with. When it is set, the store refuses the
+	// lease (CodeLeaseDefinitionsDiffer) while the KG writes with another one; zero is not checked.
+	DefinitionSetHash kernel.Hash
 }
 
 // SealKind is why a version was sealed.
