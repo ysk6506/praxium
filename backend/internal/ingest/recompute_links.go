@@ -171,7 +171,7 @@ func (p RecomputeLinksPlace) Done() bool { return p.Begun && p.Finished }
 // records whose end made a link that another record made as well, and that was not used.
 type RecomputeLinksCounts struct {
 	Carried   int `json:"carried"`
-	Contexts  int `json:"contexts"`
+	Contexts  int `json:"contexts,omitempty"`
 	Ends      int `json:"ends"`
 	Skipped   int `json:"skipped"`
 	Keys      int `json:"keys"`

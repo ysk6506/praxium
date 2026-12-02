@@ -111,11 +111,12 @@ func ipcRead(e *ipcEnv, kg graph.KGID, props map[string]map[string]bool, context
 }
 
 // ipcWhole is how the comparison came out: the types of the world, the ones whose every object the files carry, the ones of those whose
-// keys have a context, and what differs, by type.
+// keys have a context, what differs, by type, and how many links of a context the loader's KG has.
 type ipcWhole struct {
 	world, carried, withContext []string
 	left                        map[string]string
 	differ                      map[string][]string
+	links                       int
 }
 
 // ipcCompare runs the files of every object of the world and holds the KG to the loader's.
@@ -186,6 +187,7 @@ func ipcCompare(t *testing.T, seed uint64, scale int64) ipcWhole {
 	sort.Strings(out.withContext)
 	got, want := ipcReadBoth(e, e.kg.ID, dev.ID, props, contexts)
 	ipcDiffer(got, want, out.differ)
+	out.links = len(want.links)
 	return out
 }
 
@@ -219,31 +221,29 @@ const (
 	ipcFilesLinks  = "links only the KG of the files has"
 )
 
-// What the comparison of the world of seed 7 and scale 500 (the smallest the generator makes) measured, frozen (ADR-0131): the types of
-// its objects, the ones whose every object a mapping of the new flow can write the key of, as the loader keys it, the ones of those keyed
-// through a context (a parent, up to the depth a mapping writes), and why the objects of the other types are left out.
+// What the comparison of the world of seed 7 and scale 500 (the smallest the generator makes) measured, frozen (ADR-0131, ADR-0138): the
+// types of its objects, the ones whose every object a mapping of the new flow can write the key of, as the loader keys it, the ones of those
+// keyed through a context (a parent, up to the depth a mapping writes), how many links of a context the loader's KG has (the KG of the files
+// has the same ones), and why the objects of the other types are left out.
 const (
 	ipcFrozenWorldTypes   = 67
-	ipcFrozenCarried      = 63
+	ipcFrozenCarried      = 65
 	ipcFrozenWithContext  = 32
-	ipcFrozenContextLinks = 310
+	ipcFrozenContextLinks = 0
 )
 
 var ipcFrozenLeft = map[string]string{
-	"ot.bmc":            "map[a key of properties that also names a scheme:9]",
-	"ot.mlag_domain":    "map[a key with a set component:1]",
-	"ot.rack":           "map[its parents nest deeper than a mapping may write:1]",
-	"ot.storage_volume": "map[a key of properties that also names a scheme:4]",
+	"ot.mlag_domain": "map[a key with a set component:1]",
+	"ot.rack":        "map[its parents nest deeper than a mapping may write:1]",
 }
 
-// Every object of a generated world, of every type a mapping can write the key of (the types keyed through a context too), read from files
-// by the new flow, is the object the development loader makes: the same id (the same key), the same name and the same values. A type is
-// left out only for a reason that is a limit of a mapping of this build, and the reasons are frozen. The links that a context declares
-// (from the object to its parent) are not made by the new flow yet: the KG of the files has none of them and no link the loader's lacks
-// (ADR-0131, a known limit).
+// Every object of a generated world, of every type a mapping can write the key of (the types keyed through a context, and the ones keyed by
+// properties that also name a scheme, too), read from files by the new flow, is the object the development loader makes: the same id (the
+// same key), the same name and the same values; and the links the contexts declare (from the object to its parent) are the loader's, no
+// more and no fewer (ADR-0138). A type is left out only for a reason that is a limit of a mapping of this build, and the reasons are frozen.
 //
-// [REQ-997]
-func TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectAndTheLinksOfTheContextsAreNotMadeYet(t *testing.T) {
+// [REQ-997] [REQ-735]
+func TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectWithTheLinksOfItsContext(t *testing.T) {
 	out := ipcCompare(t, 7, 500)
 	if len(out.world) != ipcFrozenWorldTypes || len(out.carried) != ipcFrozenCarried || len(out.withContext) != ipcFrozenWithContext {
 		t.Errorf("the world has %d types, %d of them carried, %d keyed through a context; %d, %d and %d were frozen", len(out.world), len(out.carried),
@@ -258,14 +258,11 @@ func TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectAndTheL
 	}
 	sort.Strings(kinds)
 	for _, k := range kinds {
-		if k == ipcLoaderLinks {
-			continue
-		}
 		v := out.differ[k]
 		sort.Strings(v)
 		t.Errorf("%s: %d differ, first %v", k, len(v), v[:min(3, len(v))])
 	}
-	if n := len(out.differ[ipcLoaderLinks]); n != ipcFrozenContextLinks {
-		t.Errorf("%d links of a context are not in the KG of the files; %d were frozen", n, ipcFrozenContextLinks)
+	if out.links != ipcFrozenContextLinks {
+		t.Errorf("the loader's KG has %d links of a context; %d were frozen", out.links, ipcFrozenContextLinks)
 	}
 }

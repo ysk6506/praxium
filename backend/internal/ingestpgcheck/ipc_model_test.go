@@ -98,7 +98,6 @@ func ipcText(raw json.RawMessage) string {
 // The reasons an object the loader keys is left out of the files: a mapping of the new flow cannot write the key it is keyed by.
 const (
 	ipcWhySet    = "a key with a set component"
-	ipcWhyScheme = "a key of properties that also names a scheme"
 	ipcWhyDeep   = "its parents nest deeper than a mapping may write"
 	ipcWhyParent = "its parent is left out"
 )
@@ -139,11 +138,7 @@ func (w *ipcWorldModel) form(o *ipcObj, typ model.ObjectType, i int, k model.Ide
 	if w.hasSet(k) {
 		return "", w.setFormed(o, k), ipcWhySet
 	}
-	if len(k.Components) > 0 && !k.Scheme.IsZero() {
-		// a mapping writes the components of a key only for a key that names no scheme
-		_, formed, _ := w.form(o, typ, i, model.IdentityKey{Components: k.Components, Strength: k.Strength})
-		return "", formed, ipcWhyScheme
-	}
+	// a key of properties that also names a scheme is formed of its properties, as the loader forms it (ADR-0138)
 	if len(k.Components) == 0 {
 		sch, ok := w.reg.IdentifierScheme(k.Scheme)
 		text, has := o.rec.Identifiers[k.Scheme.String()]
@@ -380,7 +375,13 @@ func (w *ipcWorldModel) identity(path, prefix string) (map[string]any, []string)
 		comps = append(comps, map[string]any{"context": lt.Name, "parent": map[string]any{"object_type": pkp.typ.Name, "identity": pid}})
 		cols = append(cols, pcols...)
 	}
-	return map[string]any{"components": comps}, cols
+	ident := map[string]any{"components": comps}
+	if !kp.key.Scheme.IsZero() {
+		// the key of the model also names a scheme: the mapping names it with the components (ADR-0138)
+		sch, _ := w.reg.IdentifierScheme(kp.key.Scheme)
+		ident["scheme"] = sch.Name
+	}
+	return ident, cols
 }
 
 // keyValues fills the columns of the key of an object under the prefix.
