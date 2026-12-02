@@ -21,11 +21,8 @@ import (
 
 // AbandonApply implements graph.Writer: the chunks past readable_through go and what they closed is open again.
 func (s *Store) AbandonApply(ctx context.Context, w graph.AbandonWrite) error {
-	a, err := s.access(ctx, w.KG)
+	a, err := s.opened(ctx, w.KG, forWrite)
 	if err != nil {
-		return err
-	}
-	if err := a.checked(); err != nil {
 		return err
 	}
 	err = a.sh.tx(ctx, RoleApplier, false, func(tx *sql.Tx) error {
@@ -225,11 +222,8 @@ func dropLaterKG(ctx context.Context, tx *sql.Tx, a *kgAccess, seq int64) error 
 // restore is kept as an event. The first transaction raises the generation and closes the KG; the rest take the
 // change numbers back out one by one; the last puts the head in place and opens the KG.
 func (s *Store) Restore(ctx context.Context, id graph.KGID, toSeq int64, head graph.Head, now time.Time) (graph.KG, error) {
-	a, err := s.access(ctx, id)
+	a, err := s.opened(ctx, id, forWrite)
 	if err != nil {
-		return graph.KG{}, err
-	}
-	if err := a.checked(); err != nil {
 		return graph.KG{}, err
 	}
 	err = a.sh.tx(ctx, RoleApplier, false, func(tx *sql.Tx) error {

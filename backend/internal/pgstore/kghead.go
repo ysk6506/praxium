@@ -1,6 +1,7 @@
 package pgstore
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -238,26 +239,48 @@ func (s *Store) kgGuard(ctx context.Context, tx *sql.Tx, a *kgAccess, p planned)
 // after the server is restarted on the same build (ADR-0101).
 //
 // The same goes for a record that another server extended or adjusted to another model, numbering or search set since this
-// one cached it (ADR-0145): the server forgets what it cached and judges the record that is there, as an access made now would.
-// The write never runs on a record the server no longer has.
+// one cached it (ADR-0145), and for definitions that another server moved the KG to (ADR-0149): the server forgets what it cached
+// and judges the record and the definitions that are there, as an access made now would (CheckSchemaWrite). The write never runs on
+// a record or definitions the server no longer has.
 func (s *Store) generatorStill(ctx context.Context, tx *sql.Tx, a *kgAccess) error {
 	var gen int
 	var registry, numbering, search string
-	err := tx.QueryRowContext(ctx, `SELECT generator_version, registry_hash, numbering_hash, search_hash FROM kg_schema_state WHERE kg_id = $1`,
-		a.id.String()).Scan(&gen, &registry, &numbering, &search)
+	var setNo sql.NullInt64
+	var set, model []byte
+	err := tx.QueryRowContext(ctx, `SELECT s.generator_version, s.registry_hash, s.numbering_hash, s.search_hash, d.definition_set_no,
+		d.definition_set_hash, d.model_hash FROM kg_schema_state s LEFT JOIN LATERAL (SELECT definition_set_no, definition_set_hash, model_hash
+		FROM kg_definition_event WHERE kg_id = s.kg_id ORDER BY ordinal DESC LIMIT 1) d ON true WHERE s.kg_id = $1`,
+		a.id.String()).Scan(&gen, &registry, &numbering, &search, &setNo, &set, &model)
 	if err != nil {
 		return dbErr(err, "read the generator of the storage schema")
 	}
-	if gen == pgschema.GeneratorVersion && registry == a.rec.RegistryHash && numbering == a.rec.NumberingHash && search == a.rec.SearchHash {
+	if gen == pgschema.GeneratorVersion && registry == a.rec.RegistryHash && numbering == a.rec.NumberingHash && search == a.rec.SearchHash &&
+		sameWrites(a.writes, setNo, set, model) {
 		return nil
 	}
 	s.forget(a.id)
-	rec := a.rec
-	rec.GeneratorVersion, rec.RegistryHash, rec.NumberingHash, rec.SearchHash = gen, registry, numbering, search
-	if err := CheckSchemaMatch(rec, a.model); err != nil {
+	rec, _, err := readRecord(ctx, tx, a.id)
+	if err != nil {
 		return err
 	}
-	return kernel.Errorf(graph.CodeHeadMoved, "the storage schema of the KG %s changed since this server read it; plan the write again", a.id)
+	last, has, err := lastDefinition(ctx, tx, a.id)
+	if err != nil {
+		return err
+	}
+	if err := CheckSchemaWrite(rec, a.model, writingOf(last, has, a.cat.definition, a.model)); err != nil {
+		return err
+	}
+	return kernel.Errorf(graph.CodeHeadMoved, "the storage schema of the KG %s or the definitions it writes with changed since this server read them; "+
+		"plan the write again", a.id)
+}
+
+// sameWrites says whether the last row of the record of definitions (null when there is none) is what the access judged by. A KG
+// without a row is judged by what it was made with, which an access read without a row too.
+func sameWrites(w graph.DefinitionEvent, setNo sql.NullInt64, set, model []byte) bool {
+	if !setNo.Valid {
+		return w.SetNo == 0 && w.Ordinal == 0
+	}
+	return w.Ordinal != 0 && w.SetNo == setNo.Int64 && bytes.Equal(w.SetHash[:], set) && bytes.Equal(w.ModelHash[:], model)
 }
 
 // hashStateOf reads the three columns of a hash state.

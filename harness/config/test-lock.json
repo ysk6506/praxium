@@ -15711,6 +15711,22 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/cmd/praxium::TestOiaAServerBehindTheKGReadsItThroughRESTSkippingWhatItDoesNotKnow": {
+   "kind": "test",
+   "hash": "2fe40bbf2b9e2caf",
+   "asserts": 11,
+   "literals": [
+    "92b40218a45639ae"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-685",
+    "REQ-791"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestOpenStoreClosesWhatItOpened": {
    "kind": "test",
    "hash": "cc4290cda297196b",
@@ -42464,6 +42480,66 @@
    "added": "2026-11-19",
    "amended_by": null
   },
+  "go:backend/internal/pgschema::TestCvrCoversIsWhatAnAdditionSaysOfTheShapeLessTheSearchSet": {
+   "kind": "test",
+   "hash": "7778e03b2798c41b",
+   "asserts": 22,
+   "literals": [
+    "89c5d199c7eec077"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-791"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgschema::TestCvrKeepingHoldsWhatOnlyTheShapeHasSoAModelThatLeftAnAttributeIsAnAddition": {
+   "kind": "test",
+   "hash": "9d1bcec7be57ca00",
+   "asserts": 17,
+   "literals": [
+    "5ec96ffa35cbd941"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-792"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgschema::TestCvrManifestOfIsTheManifestOfThePlan": {
+   "kind": "test",
+   "hash": "894fcc22cc343c09",
+   "asserts": 7,
+   "literals": [
+    "56162312a58a387e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-791"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgschema::TestCvrRelateTellsHowAShapeAndAModelHoldOneAnother": {
+   "kind": "test",
+   "hash": "3216bd1a97ad6ae5",
+   "asserts": 18,
+   "literals": [
+    "dfc97d856009ca47"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-791"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "go:backend/internal/pgschema::TestDfiDiffFromGeneratorThirteenToFourteenAddsTheTwoTablesOfTheDifferenceAndNothingElse": {
    "kind": "test",
    "hash": "1fcb32180e01da95",
@@ -45398,6 +45474,162 @@
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
   },
+  "go:backend/internal/pgstore::TestOiaAModelThatConflictsWithTheShapeIsRefusedItsReadsAndItsWrites": {
+   "kind": "test",
+   "hash": "4e10c62b7aeb2609",
+   "asserts": 14,
+   "literals": [
+    "8867932238b359d1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-791"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestOiaASearchSetAloneNeverClosesAKGAndNoIndexIsDropped": {
+   "kind": "test",
+   "hash": "8b1a7d3f4d70d952",
+   "asserts": 18,
+   "literals": [
+    "90c170c2b8298420"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-791",
+    "REQ-792"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestOiaAServerAheadOfTheShapeReadsItAndWritesOnceTheShapeAndTheDefinitionsFollow": {
+   "kind": "test",
+   "hash": "4d5d2f7adb1b0978",
+   "asserts": 16,
+   "literals": [
+    "8838a103359e144c"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-791",
+    "REQ-792"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestOiaAServerBehindReadsTheKGSkippingWhatItDoesNotKnowAndIsRefusedItsWrites": {
+   "kind": "test",
+   "hash": "94261c4865a9fbb7",
+   "asserts": 21,
+   "literals": [
+    "c582e298a4f44888"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-791",
+    "REQ-792"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestOiaAServerBehindThatStartsLeavesTheKGAndItsQuerySchemas": {
+   "kind": "test",
+   "hash": "817ad69ba9b3f056",
+   "asserts": 19,
+   "literals": [
+    "2b055e045c302ad6"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-792"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestOiaAShapeOfAnotherGeneratorIsRefusedWithTheReasonOfItsSide": {
+   "kind": "test",
+   "hash": "948131e0d7bdcb4a",
+   "asserts": 6,
+   "literals": [
+    "3fc79f176a0e339b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-791"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestOiaFollowingASetThatLeftAPropertyKeepsItsPlaceAndItsValues": {
+   "kind": "test",
+   "hash": "bade052c4c902bc9",
+   "asserts": 26,
+   "literals": [
+    "7add0f617c26af5e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-792"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestOiaTheOrderOfAServerAgainstAKGAndTheReasonsOfTheJudgements": {
+   "kind": "test",
+   "hash": "3a64d8a87a4b713c",
+   "asserts": 15,
+   "literals": [
+    "68e781f949456bb3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-791",
+    "REQ-792"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestOiaTheStartOfAServerAheadAddsItsModelToTheShape": {
+   "kind": "test",
+   "hash": "d20bfa394c4424bb",
+   "asserts": 9,
+   "literals": [
+    "6177178a6d1245b1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-685",
+    "REQ-792"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestOiaTheStartSaysWhyItLeftAKGAndAModelWithoutAPlanIsRefused": {
+   "kind": "test",
+   "hash": "f582ca037bab453c",
+   "asserts": 9,
+   "literals": [
+    "ae6135fdad3ee3d8"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-685",
+    "REQ-791"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "go:backend/internal/pgstore::TestOpenFailuresDoNotShowThePassword": {
    "kind": "test",
    "hash": "1e84d27064600bc6",
@@ -45498,10 +45730,10 @@
   },
   "go:backend/internal/pgstore::TestPxtAnExtensionOfAClosedKGOrOfAModelThatIsNotAnAdditionChangesNothing": {
    "kind": "test",
-   "hash": "4a309f98fecc128e",
-   "asserts": 26,
+   "hash": "f65a52e0b920fc1c",
+   "asserts": 33,
    "literals": [
-    "030e61a7afd51bd8"
+    "70840fea69b1c186"
    ],
    "precision": [],
    "skips": 0,
@@ -45509,7 +45741,7 @@
     "REQ-790"
    ],
    "added": "2026-12-02",
-   "amended_by": null
+   "amended_by": "0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md"
   },
   "go:backend/internal/pgstore::TestPxtAnExtensionStoppedAtAnyStepEndsInTheSameShapeWhenItIsCalledAgain": {
    "kind": "test",
@@ -45558,10 +45790,10 @@
   },
   "go:backend/internal/pgstore::TestPxtTheAccessAServerKeepsOfAKGFollowsTheRecordOfItsShape": {
    "kind": "test",
-   "hash": "7e74b78dc7db260e",
-   "asserts": 29,
+   "hash": "238ec14859c07b62",
+   "asserts": 33,
    "literals": [
-    "664e1dda81b4f529"
+    "1aacf44402d2f637"
    ],
    "precision": [],
    "skips": 0,
@@ -45569,7 +45801,7 @@
     "REQ-790"
    ],
    "added": "2026-12-02",
-   "amended_by": null
+   "amended_by": "0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md"
   },
   "go:backend/internal/pgstore::TestPxtTheAdditionTakesNoLeaseAndASetOfTheSameModelIsARowOfTheRecordOnly": {
    "kind": "test",
@@ -46493,18 +46725,18 @@
   },
   "go:backend/internal/pgstore::TestSchemaStartupLeavesAKGThatDiffersInMoreThanTheGeneratorRefused": {
    "kind": "test",
-   "hash": "b1b640d75eb70172",
+   "hash": "3adf50839c44204d",
    "asserts": 10,
    "literals": [
-    "93b23e633fc59568"
+    "88dce2939dafab56"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-685"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-02",
+   "amended_by": "0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md"
   },
   "go:backend/internal/pgstore::TestSchemaStartupReportsAFailureAndLeavesANewerKGAlone": {
    "kind": "test",
@@ -46994,16 +47226,16 @@
   },
   "go:backend/internal/pgstore::TestV2eAServerThatHoldsAnotherModelRefusesTheKG": {
    "kind": "test",
-   "hash": "568d594270a3d915",
-   "asserts": 5,
+   "hash": "65c623141f28dc5f",
+   "asserts": 7,
    "literals": [
-    "e886722090242919"
+    "4607384a563ae5af"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-02",
+   "amended_by": "0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md"
   },
   "go:backend/internal/pgstore::TestV2eReadPointsAndVersions": {
    "kind": "test",
@@ -47266,16 +47498,16 @@
   },
   "go:backend/internal/pgstore::TestV2wAWriteIsRefusedWhenTheSchemaWasMadeFromAnotherModel": {
    "kind": "test",
-   "hash": "49a3cb1431721619",
-   "asserts": 5,
+   "hash": "35095e0f08b9937e",
+   "asserts": 7,
    "literals": [
-    "2ea5bda225bd7ff5"
+    "3e97d7c30ab055ee"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-02",
+   "amended_by": "0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md"
   },
   "go:backend/internal/pgstore::TestV2wBulkReadsGiveWhatReadsOneAtATimeGive": {
    "kind": "test",

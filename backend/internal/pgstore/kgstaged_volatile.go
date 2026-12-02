@@ -30,11 +30,8 @@ type stagedValue struct {
 
 // ApplyStagedVolatile implements graph.StagedApplier.
 func (s *Store) ApplyStagedVolatile(ctx context.Context, v graph.StagedVolatile) (graph.StagedVolatileStep, error) {
-	a, err := s.access(ctx, v.KG)
+	a, err := s.opened(ctx, v.KG, forWrite)
 	if err != nil {
-		return graph.StagedVolatileStep{}, err
-	}
-	if err := a.checked(); err != nil {
 		return graph.StagedVolatileStep{}, err
 	}
 	if v.Limit <= 0 {
