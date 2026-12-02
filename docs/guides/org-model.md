@@ -121,7 +121,7 @@ covers:
 | 명령 | 하는 일 |
 |---|---|
 | `praxium model check -file f [-data-dir d]` | 저장하지 않고 검사한다. 오류는 전부 모아 한 번에, 그다음 경고와 저장된 것과의 차이(추가, 호환되는 변경, 호환성을 깨는 변경)를 보인다 |
-| `praxium model apply -file f -data-dir d [-m 메시지]` | 검사에 통과하면 저장한다. 바뀐 것이 없으면 아무것도 쓰지 않는다 |
+| `praxium model apply -file f -data-dir d [-m 메시지] [-solo-approval=false]` | 검사에 통과하면 제안 하나로 저장한다. 바뀐 것이 없으면 아무것도 쓰지 않는다 |
 | `praxium model show -data-dir d [-set N]` | 저장된 조직 속성을 본다 |
 | `praxium model export -data-dir d [-set N]` | 저장된 것을 `id`와 `attr_no`가 채워진 파일로 낸다. 다시 `apply`해도 바뀌는 것이 없다 |
 | `praxium model history -data-dir d [-limit N]` | 정의 세트(`D-N`)를 새것부터 본다: 시각, 해시 앞 8자, 추가와 바뀐 속성 수, 메시지 |
@@ -131,6 +131,9 @@ covers:
 - `-store postgres`를 주면 "정의의 PostgreSQL 저장은 아직 없다"고 말하고 종료 코드 2로 끝난다.
 - `apply`는 데이터 폴더의 잠금을 잡는다. 서버(`local`, `api serve`)나 `ingest run`이 폴더를 열고 있으면 이유를 말하고 거절한다. 서버를 멈추고 `apply`한 뒤 다시 시작한다. `check`, `show`, `export`, `history`는 잠금을 잡지 않아 서버가 도는 중에도 된다.
 - 번호는 저장소의 번호 원장에서 받고, 번호 올리기와 새 정의 세트와 머리 쓰기는 한 번의 쓰기다. 도중에 멈춰도 옛 상태나 새 상태 하나만 보인다. 거절된 `apply`는 아무것도 쓰지 않는다.
+- `apply`는 정의 세트를 제안으로 만든다([ADR-0143](../design-docs/adr/0143-one-shot-proposals-and-the-check-of-the-merge.md)). 가장 새 세트에 브랜치를 열고, 파일의 내용을 넣고, 단독 승인하고(기록에 `solo`가 남는다), 병합한다. 병합은 합친 세트 전체를 한 번 더 검사한다: 표준 모델과 합친 모델이 서는지, 호환성을 깨는 변경이 없는지, 저장된 모든 소스와 매핑이 그 모델로 컴파일되는지. 그래서 매핑이 쓰는 속성은 폐기 표시하지 못하고, 매핑에서 먼저 뺀 뒤 폐기 표시한다. 출력에 제안 ID가 나온다(`stored D-1 (…) by proposal P-…`). 어느 걸음에서든 실패하면 제안을 닫고 이유(`rejected`, `abandoned`)를 남기며 아무것도 병합하지 않는다.
+- 도중에 멈춘 `apply`가 남긴 브랜치는 1시간이 지나면 다음 `apply`가 닫는다(`abandoned`). 1시간 안의 것은 다른 실행이 쓰는 중일 수 있어 두고, 열린 브랜치 수를 한 줄로 알린다. 열린 브랜치가 한도(100개)의 80%를 넘으면 경고한다.
+- `-solo-approval=false`는 제안을 검토 중(`in_review`)으로 두고 종료 코드 1로 끝난다. 다른 주체가 승인하고 병합하는 명령은 아직 없으므로(오픈 베타) 지금은 끌 이유가 없다.
 
 ## 4. 따라 하기: 자산 대장에 관리 부서와 도입 연도가 있을 때
 
@@ -176,12 +179,12 @@ ok: apply would store 2 properties added and 0 changed
 
 ```
 $ praxium model apply -file org-model.json -data-dir data -m "관리 부서와 도입 연도 추가"
-stored D-1 (13b6ec31): 2 properties added, 0 changed
+stored D-1 (effd7c6b) by proposal P-ec456e877f665184: 2 properties added, 0 changed
 A running praxium reads the definitions when it starts: start praxium local or api serve again for the change to show.
 $ praxium model apply -file org-model.json -data-dir data
 nothing changed: the stored definitions (D-1) already say this
 $ praxium model show -data-dir data
-organization properties of D-1 (13b6ec31)
+organization properties of D-1 (effd7c6b)
 PhysicalServer
   org.introduced_year                integer   active     attr_no 100001  ko=도입 연도
   org.management_department          string    active     attr_no 100000  ko=관리 부서

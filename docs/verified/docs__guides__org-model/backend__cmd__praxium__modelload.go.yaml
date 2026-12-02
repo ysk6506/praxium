@@ -1,7 +1,7 @@
 doc: "docs/guides/org-model.md"
 target: "backend/cmd/praxium/modelload.go"
-hash: "df67c5efb53042d2"
-date: "2026-11-14"
-note: "모델 명령의 상태 읽기를 하나로 합친 뒤 안내서의 명령과 출력을 다시 대조했다. 동작 변화 없음"
+hash: "ed6e786558d02636"
+date: "2026-12-02"
+note: "ADR-0143: apply가 한 번에 끝나는 제안으로 저장하는 것, -solo-approval, 남은 브랜치 정리, 합친 세트의 매핑 컴파일 검사를 3절에 더하고 4.2의 출력(by proposal)을 이 판의 실행 결과로 바꿈. modelload/modelplan은 함수 나눔만이라 문서 내용 그대로"
 text_changed: true
-doc_hash: "e8519c8786fbaaa2"
+doc_hash: "beaff06341c154f3"

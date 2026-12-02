@@ -68,7 +68,7 @@ func planModel(st *modelState, data []byte) (*modelPlan, error) {
 		return n
 	})
 	p.final = append([]model.Overlay(nil), p.wanted...)
-	p.classify(st, storedBy)
+	p.classify(st)
 	_, p.errs = model.ComposeRegistry(st.base, p.final)
 	p.warnings = model.OverlayWarnings(st.base, p.final)
 	return p, nil
@@ -107,26 +107,41 @@ func withoutEmptyNew(wanted []model.Overlay, storedBy map[string]model.Overlay) 
 
 // classify compares every wanted overlay with the stored one and every stored overlay the file leaves out with an
 // empty one: the file says the whole state, so a property it does not mention is a property gone.
-func (p *modelPlan) classify(st *modelState, storedBy map[string]model.Overlay) {
-	seen := map[string]bool{}
-	for _, o := range p.wanted {
-		seen[o.ItemID()] = true
-		prev, had := storedBy[o.ItemID()]
-		p.note(o, prev, model.ClassifyOverlay(prev, o))
-		if !had || !sameBody(prev, o) {
+func (p *modelPlan) classify(st *modelState) {
+	compareOverlays(st.stored, p.wanted, func(o, prev model.Overlay, had, left bool, changes []model.Change) {
+		p.note(o, prev, changes)
+		switch {
+		case left:
+			p.final = append(p.final, prev)
+		case !had || !sameBody(prev, o):
 			p.changed = append(p.changed, o)
 		}
+	})
+	sort.SliceStable(p.final, func(i, j int) bool { return p.final[i].ItemID() < p.final[j].ItemID() })
+}
+
+// compareOverlays compares every overlay of next with the stored one of its item (had says there is one) and every
+// stored overlay that next leaves out (left) with an empty one, and gives each to visit with its changes. "model
+// check", "model apply" and the check of a merged set (defcheck.go) judge with this one comparison.
+func compareOverlays(stored, next []model.Overlay, visit func(o, prev model.Overlay, had, left bool, changes []model.Change)) {
+	storedBy := map[string]model.Overlay{}
+	for _, o := range stored {
+		storedBy[o.ItemID()] = o
 	}
-	for _, prev := range st.stored {
+	seen := map[string]bool{}
+	for _, o := range next {
+		seen[o.ItemID()] = true
+		prev, had := storedBy[o.ItemID()]
+		visit(o, prev, had, false, model.ClassifyOverlay(prev, o))
+	}
+	for _, prev := range stored {
 		if seen[prev.ItemID()] {
 			continue
 		}
 		gone := prev.Clone()
 		gone.Properties = nil
-		p.note(prev, prev, model.ClassifyOverlay(prev, gone))
-		p.final = append(p.final, prev)
+		visit(prev, prev, true, true, model.ClassifyOverlay(prev, gone))
 	}
-	sort.SliceStable(p.final, func(i, j int) bool { return p.final[i].ItemID() < p.final[j].ItemID() })
 }
 
 // note records the changes of an overlay, naming each property by its new name, or its old one when it is gone.

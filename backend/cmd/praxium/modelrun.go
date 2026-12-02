@@ -123,14 +123,18 @@ func checkState(dir string, d deps) (*modelState, error) {
 	return standardState(d)
 }
 
-// applyReport is what "model apply" says.
+// applyReport is what "model apply" says. Proposal is the proposal that made the set (or waits in review), and
+// ProposalState its state; Notes are the lines about the open branches.
 type applyReport struct {
-	Applied  bool   `json:"applied"`
-	Set      int64  `json:"set"`
-	Hash     string `json:"hash"`
-	Added    int    `json:"added"`
-	Modified int    `json:"changed"`
-	Message  string `json:"message"`
+	Applied       bool     `json:"applied"`
+	Set           int64    `json:"set"`
+	Hash          string   `json:"hash"`
+	Added         int      `json:"added"`
+	Modified      int      `json:"changed"`
+	Message       string   `json:"message"`
+	Proposal      string   `json:"proposal_id,omitempty"`
+	ProposalState string   `json:"proposal_state,omitempty"`
+	Notes         []string `json:"notes,omitempty"`
 }
 
 // modelApply is `praxium model apply`: the checks of "model check", then one atomic write to the definitions.
@@ -183,32 +187,48 @@ func refuseApply(out io.Writer, rep checkReport, asJSON bool) error {
 	return kernel.Errorf(kernel.CodeInvalidValue, "nothing was stored: the file has %d errors and %d breaking changes", len(rep.Errors), rep.Breaking)
 }
 
-// writeApply stores the changed overlays, with the numbers they were given, in one write.
+// writeApply stores the changed overlays, with the numbers they were given, as a new set made by a one-shot proposal
+// (ADR-0143): the numbers, the revisions, the set and the head are still one write, the merge.
 func writeApply(f modelFlags, out io.Writer, st *modelState, p *modelPlan, w wiring) error {
 	if len(p.changed) == 0 {
 		return printApplied(out, f.asJSON, applyReport{Applied: false, Set: st.head.No, Hash: st.head.Hash,
 			Message: fmt.Sprintf("nothing changed: the stored definitions (D-%d) already say this", st.head.No)})
 	}
-	in := definitions.ApplyInput{ExpectHead: st.head.No, Origin: definitions.OriginChange, Baseline: st.std.Hash().String(),
-		Actor: definitions.Actor{ID: applyActor(w)}, Message: f.message}
-	for _, o := range p.changed {
-		body, err := o.Body()
+	o := oneShot{command: "model apply", origin: definitions.OriginChange, actor: definitions.Actor{ID: applyActor(w)}, message: f.message,
+		review: f.review, check: setCheck{st: st}}
+	for _, ov := range p.changed {
+		body, err := ov.Body()
 		if err != nil {
 			return err
 		}
-		in.Changes = append(in.Changes, definitions.Change{ItemID: o.ItemID(), Kind: model.OverlayKind,
-			Name: targetNameOf(st.base, o.Target), SchemaVersion: model.OverlaySchemaVersion, Body: body})
+		o.changes = append(o.changes, definitions.Change{ItemID: ov.ItemID(), Kind: model.OverlayKind,
+			Name: targetNameOf(st.base, ov.Target), SchemaVersion: model.OverlaySchemaVersion, Body: body})
 	}
 	if p.issued > 0 {
-		in.Counters = map[string]int64{attrCounter: int64(p.nextNo)}
+		o.counters = map[string]int64{attrCounter: int64(p.nextNo)}
 	}
-	res, err := st.svc.Apply(context.Background(), in)
+	res, err := proposeOnce(context.Background(), st, w.clock, o)
 	if err != nil {
-		return applyFailed(err)
+		return applyFailed(setErrorsInOne(err))
 	}
 	added, modified := p.count()
-	return printApplied(out, f.asJSON, applyReport{Applied: res.Changed, Set: res.Set.No, Hash: res.Set.Hash, Added: added, Modified: modified,
-		Message: fmt.Sprintf("stored D-%d (%s): %d properties added, %d changed", res.Set.No, short(res.Set.Hash), added, modified)})
+	rep := applyReport{Applied: res.changed, Set: res.set.No, Hash: res.set.Hash, Added: added, Modified: modified,
+		Proposal: res.proposal.ID, ProposalState: string(res.proposal.State), Notes: res.notes}
+	switch {
+	case res.inReview:
+		rep.Set, rep.Hash, rep.Added, rep.Modified = st.head.No, st.head.Hash, 0, 0
+		rep.Message = fmt.Sprintf("the proposal %s waits in review; nothing was merged", res.proposal.ID)
+		if err := printApplied(out, f.asJSON, rep); err != nil {
+			return err
+		}
+		return inReviewError(o.command, res.proposal.ID)
+	case !res.changed:
+		rep.Added, rep.Modified = 0, 0
+		rep.Message = fmt.Sprintf("nothing changed: the stored definitions (D-%d) already say this", res.set.No)
+	default:
+		rep.Message = fmt.Sprintf("stored D-%d (%s) by proposal %s: %d properties added, %d changed", res.set.No, short(res.set.Hash), res.proposal.ID, added, modified)
+	}
+	return printApplied(out, f.asJSON, rep)
 }
 
 // applyFailed names what to do about a head that moved under the apply.
@@ -241,6 +261,9 @@ func short(hash string) string {
 func printApplied(out io.Writer, asJSON bool, rep applyReport) error {
 	if asJSON {
 		return printJSON(out, rep)
+	}
+	for _, n := range rep.Notes {
+		fmt.Fprintln(out, n)
 	}
 	fmt.Fprintln(out, rep.Message)
 	if rep.Applied {
