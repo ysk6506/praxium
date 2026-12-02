@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "1bcba92764f2d04c"
+hash: "f6fb8bb1cda6d446"
 date: "2026-12-02"
-note: "계획의 순서 7(여러 소스의 순위 규칙)이 설계 끝, 구현 대기로 바뀌고 단계 7-1~7-3이 더해진 것과 대조했다. README의 지금 되는 것과 순서 절은 순위 규칙을 말하지 않아 고칠 곳이 없다(ADR-0148)"
+note: "계획의 순서 7이 다섯 단계(7-1~7-5)가 되고 7-1이 첫 버전 태그 전이라는 것이 더해진 것과 대조했다. README의 순서 절은 클로즈드 베타의 범위만 말하고 단계와 순위 규칙을 말하지 않아 고칠 곳이 없다(ADR-0148, 설계 책임자의 결정 반영)"
 text_changed: false
 doc_hash: "c13d17b328c05c2b"
