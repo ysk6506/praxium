@@ -7,7 +7,7 @@ follows:
 ---
 # KG가 정의 세트를 따라간다
 
-[정의의 버전과 브랜치](definitions.md)가 정의를 어떻게 쌓는지를 말한다면, 이 문서는 **쌓인 정의 세트 `D-n`을 PostgreSQL의 KG가 어떻게 따라가는지**를 말해요. 결정은 [ADR-0142](adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md)에 있고 **단계 1(한 번에 끝나는 제안과 병합의 검사, [ADR-0143](adr/0143-one-shot-proposals-and-the-check-of-the-merge.md), REQ-786·787)만 구현됐어요**(REQ-788~799, REQ-811~818은 예정). 예시의 이름과 번호는 지어낸 값이에요.
+[정의의 버전과 브랜치](definitions.md)가 정의를 어떻게 쌓는지를 말한다면, 이 문서는 **쌓인 정의 세트 `D-n`을 PostgreSQL의 KG가 어떻게 따라가는지**를 말해요. 결정은 [ADR-0142](adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md)에 있고 **대부분 구현 전이에요**. 단계 1(한 번에 끝나는 제안과 병합의 검사, [ADR-0143](adr/0143-one-shot-proposals-and-the-check-of-the-merge.md), REQ-786·787)과 단계 2(KG가 쓰는 정의의 기록과 리스, [ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md), REQ-788·789)만 있고 나머지 요구사항(REQ-790~799, REQ-811~818)은 예정이에요. 예시의 이름과 번호는 지어낸 값이에요.
 
 ## 1. 개요
 
@@ -132,9 +132,10 @@ kg_definition_event (kg_id, ordinal, definition_set_no, definition_set_hash, mod
 ```
 
 - 마지막 행이 지금 쓰는 것이에요. 행이 없는 KG는 만들 때의 값(`kg_catalog.definition_set_hash`)을 써요.
-- `from_seq`는 그 정의로 쓰이기 시작한 변경 번호예요. 그 뒤에 확정한 버전의 ID에 그 실효 해시가 들어가요.
-- KG의 시점 복원과 포기는 이 기록을 되감지 않아요.
-- 공용 표예요. KG의 스키마에 표를 더하지 않아서 생성기 버전이 그대로예요.
+- `from_seq`는 그 정의로 쓰이기 시작한 변경 번호예요(머리의 적용 번호 + 1). 그 뒤에 확정한 버전의 ID에 그 실효 해시가 들어가요.
+- KG의 시점 복원과 포기는 이 기록을 되감지 않아요. 복원 뒤에 옮기면 새 세대로 적혀요.
+- 공용 표예요. KG의 스키마에 표를 더하지 않아서 생성기 버전이 그대로예요. KG를 지우면 목록의 행과 함께 지워져요.
+- 포트는 `graph.DefinitionCatalog`(옮기기와 기록 읽기)예요. 옮기기는 KG의 리스를 쥔 쪽만 할 수 있고, 세트 번호, 실효 해시, 모델 해시가 모두 같으면 아무것도 쓰지 않아요. 나눠 적용하던 일이 반쯤이면 거절해요. 리스 요청이 실효 해시를 가지면 KG가 쓰는 것과 다를 때 `graph_lease_definitions_differ`로 거절해요. 메모리와 파일 저장소는 같은 연산을 저널의 기록 한 종류와 스냅숏의 한 부분으로 구현해요([ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md)).
 
 ## 6. 예외 상황
 
@@ -158,8 +159,8 @@ kg_definition_event (kg_id, ordinal, definition_set_no, definition_set_hash, mod
 | 단계 | 내용 | 나란히 |
 |---|---|---|
 | 1 | 한 번에 끝나는 제안과 병합의 검사 | 2~6과 |
-| 2 | 마이그레이션 0012, 포트와 메모리·파일 구현 | |
-| 3 | `pgstore`: 물리 더하기, 쓰는 정의 옮기기, 리스 확인 | |
+| 2 | 마이그레이션 0012, 포트와 메모리·파일·PostgreSQL 구현(쓰는 정의 옮기기, 리스 확인), 적합성 사례. 끝남(ADR-0144) | |
+| 3 | `pgstore`: 물리 더하기, KG 만들기의 검사 | |
 | 4 | `pgstore`: 여는 조건, 어긋남의 이유, 시작할 때 모델 차이 | |
 | 5 | 든 것의 보관, 머리 따라가기(시작 때), 읽기 쪽 연결 | |
 | 6 | 실행 서비스 연결, 조직 속성의 거절을 걷음 | |

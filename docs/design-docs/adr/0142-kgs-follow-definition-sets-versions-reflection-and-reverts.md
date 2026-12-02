@@ -62,6 +62,8 @@ decision_hash: c9b9150bfff20b34
 amended_by:
   - adr: "0143"
     what: 결정 4의 승인 정책이 설정이라는 것(정의 저장소에 설정 자리가 없어 첫 구현은 명령의 플래그 -solo-approval)
+  - adr: "0144"
+    what: 결과 표의 단계 2와 3의 경계(PostgreSQL의 쓰는 정의 옮기기와 리스 확인을 단계 2로 당긴다)
 ---
 # ADR-0142 KG가 정의 세트를 따라간다
 
