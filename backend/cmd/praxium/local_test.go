@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,6 +16,8 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/memstore"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
 // demoRun is one server of `praxium local` in this process: how to reach it and how to stop it. It, tokenOf, demoGet,
@@ -81,16 +84,18 @@ type localRun struct {
 	demoRun
 }
 
-// startLocal runs `praxium local` on a free port and waits until it says it is ready. More flags go after -data-dir.
-func startLocal(t *testing.T, webBuilt bool, dir string, flags ...string) *localRun {
+// startLocal runs `praxium local` on a free port over the database of the connection string file dsn and waits until it says it is
+// ready. More flags go after -store-dsn-file.
+func startLocal(t *testing.T, webBuilt bool, dsn string, flags ...string) *localRun {
 	t.Helper()
 	d, listeners, stop := apiDeps(nil, nil)
 	d.webBuilt = func() bool { return webBuilt }
+	localReads(t, &d)
 	stderr, stderrText := logFile(t)
 	stdout, stdoutText := logFile(t)
 	r := &localRun{demoRun{t: t, d: d, out: stdoutText, stderr: stderrText, stop: stop, done: make(chan int, 1)}}
 	go func() {
-		r.done <- execute(append([]string{"local", "-addr", "127.0.0.1:0", "-data-dir", dir}, flags...), stdout, stderr, d)
+		r.done <- execute(append([]string{"local", "-addr", "127.0.0.1:0", "-store-dsn-file", dsn}, flags...), stdout, stderr, d)
 	}()
 	select {
 	case ln := <-listeners:
@@ -111,16 +116,26 @@ func startLocal(t *testing.T, webBuilt bool, dir string, flags ...string) *local
 	return r
 }
 
-// keepSample builds a data folder with the sample files through the command, as a person would.
+// localReads makes a wiring read the connection string files from the disk and open the store as the tests make their databases (without
+// the query schema).
+func localReads(t *testing.T, d *wiring) {
+	t.Helper()
+	models, err := pgstore.TestOnlyModelsWithoutQuerySchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.env.ReadFile, d.pgModels = os.ReadFile, models
+}
+
+// keepSample reads the sample files into the KG main of a database of its own through the command, as a person would, and gives the
+// file of its connection string.
 func keepSample(t *testing.T) string {
 	t.Helper()
-	dir := filepath.Join(t.TempDir(), "data")
-	d, _, stop := apiDeps(nil, nil)
-	defer stop()
-	if code, out, errText := keepRun(t, d, dir, keepRacks); code != exitOK {
+	r := irpNew(t)
+	if code, out, errText := r.irpExec(r.irpArgs()...); code != exitOK {
 		t.Fatalf("setup: %d %s%s", code, out, errText)
 	}
-	return dir
+	return r.dsn
 }
 
 // [REQ-294]
@@ -155,18 +170,28 @@ func TestLocalServesTheKGOfAFolderWithoutMakingUpData(t *testing.T) {
 
 // [REQ-294]
 func TestLocalSaysWhatToDoWhenThereIsNothingToServe(t *testing.T) {
-	d, _, stop := apiDeps(nil, nil)
-	defer stop()
-	empty := t.TempDir()
-	for name, c := range map[string]struct{ dir, want string }{
-		"a folder that is not there": {filepath.Join(t.TempDir(), "none"), "does not exist"},
-		"a folder with no KG":        {empty, "holds no KG"},
+	pgconn.TestInParallel(t)
+	empty := dsnFile(t, pgconn.NewMigratedTestDatabase(t))
+	gone := dsnFile(t, "host=127.0.0.1 port=1 dbname=local user=local password=local-not-a-real-password sslmode=disable connect_timeout=2")
+	for name, c := range map[string]struct{ dsn, want string }{
+		"a file that is not there":       {filepath.Join(t.TempDir(), "none"), "cannot read the DSN file"},
+		"a database that is not reached": {gone, "praxium: "},
+		"a database with no KG":          {empty, "holds no KG main; first build one with: praxium ingest run -store-dsn-file " + empty},
 	} {
+		// a server ends the context of its stop signal when it ends, so each start has a wiring of its own
+		d, _, stop := apiDeps(nil, nil)
+		defer stop()
+		localReads(t, &d)
 		var out, errOut bytes.Buffer
-		code := execute([]string{"local", "-data-dir", c.dir, "-addr", "127.0.0.1:0"}, &out, &errOut, d)
-		if code != exitFailure || !strings.Contains(errOut.String(), c.want) || !strings.Contains(errOut.String(), "praxium ingest run -data-dir") {
+		code := execute([]string{"local", "-store-dsn-file", c.dsn, "-addr", "127.0.0.1:0"}, &out, &errOut, d)
+		if code != exitFailure || !strings.Contains(errOut.String(), c.want) || strings.Contains(errOut.String(), "local-not-a-real-password") {
 			t.Errorf("%s: %d %s", name, code, errOut.String())
 		}
+	}
+	var errOut bytes.Buffer
+	if code := execute([]string{"local", "-data-dir", t.TempDir()}, &bytes.Buffer{}, &errOut, wiring{deps: fixedDeps()}); code != exitUsage ||
+		!strings.Contains(errOut.String(), "local needs -store-dsn-file") || !strings.Contains(errOut.String(), "no longer holds a KG") {
+		t.Errorf("a data folder alone: %d %s", code, errOut.String())
 	}
 }
 
@@ -180,12 +205,13 @@ func TestLocalChecksThePortBeforeAnythingAndRefusesBadArguments(t *testing.T) {
 	defer taken.Close()
 	d, _, stop := apiDeps(nil, nil)
 	defer stop()
+	localReads(t, &d)
 	var errOut bytes.Buffer
-	if code := execute([]string{"local", "-data-dir", dir, "-addr", taken.Addr().String()}, &bytes.Buffer{}, &errOut, d); code != exitFailure ||
+	if code := execute([]string{"local", "-store-dsn-file", dir, "-addr", taken.Addr().String()}, &bytes.Buffer{}, &errOut, d); code != exitFailure ||
 		!strings.Contains(errOut.String(), "already in use") || !strings.Contains(errOut.String(), "-addr") {
 		t.Fatalf("a taken port: %d %s", code, errOut.String())
 	}
-	for _, args := range [][]string{{"local"}, {"local", "-data-dir", dir, "extra"}, {"local", "-data-dir", dir, "-addr", "nonsense"}, {"local", "-nope"}} {
+	for _, args := range [][]string{{"local"}, {"local", "-store-dsn-file", dir, "extra"}, {"local", "-store-dsn-file", dir, "-addr", "nonsense"}, {"local", "-nope"}} {
 		errOut.Reset()
 		if code := execute(args, &bytes.Buffer{}, &errOut, d); code != exitUsage || !strings.Contains(errOut.String(), "usage: praxium local") || strings.Count(errOut.String(), "\n") > 4 {
 			t.Errorf("%v: %d %s", args, code, errOut.String())
@@ -222,10 +248,11 @@ func TestLocalWarnsForANonLoopbackAddress(t *testing.T) {
 	dir := keepSample(t)
 	d, listeners, stop := apiDeps(nil, nil)
 	d.webBuilt = func() bool { return true }
+	localReads(t, &d)
 	stderr, stderrText := logFile(t)
 	stdout, stdoutText := logFile(t)
 	done := make(chan int, 1)
-	go func() { done <- execute([]string{"local", "-data-dir", dir, "-addr", "0.0.0.0:0"}, stdout, stderr, d) }()
+	go func() { done <- execute([]string{"local", "-store-dsn-file", dir, "-addr", "0.0.0.0:0"}, stdout, stderr, d) }()
 	select {
 	case <-listeners:
 	case <-time.After(20 * time.Second):
