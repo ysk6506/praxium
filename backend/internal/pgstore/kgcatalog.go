@@ -57,12 +57,9 @@ func (s *Store) CreateKG(ctx context.Context, kg graph.KG) (graph.KG, error) {
 		return graph.KG{}, kernel.Errorf(kernel.CodeInvalidValue, "a KG needs an id, a name and a role")
 	}
 	kg = madeKG(kg)
-	m, err := s.models(kg.DefinitionSetHash)
+	m, err := s.madeFrom(kg.DefinitionSetHash)
 	if err != nil {
 		return graph.KG{}, err
-	}
-	if m.Registry == nil || m.Registry.Hash() != kg.DefinitionSetHash {
-		return graph.KG{}, kernel.Errorf(kernel.CodeInvalidValue, "the definition set of the KG is not the model the server holds")
 	}
 	sh, err := s.rt.locate(kg.ID)
 	if err != nil {
@@ -86,6 +83,24 @@ func (s *Store) CreateKG(ctx context.Context, kg graph.KG) (graph.KG, error) {
 		return graph.KG{}, err
 	}
 	return kg, nil
+}
+
+// madeFrom is the model a new KG of the definition set is made from (ADR-0145): the one the provider gives for the set, when it
+// stands (it has a registry whose numbering and search set can be planned) and it is the model of that set. With the standard
+// model alone, the set of a KG is the hash of the standard registry, as it was before; a provider of a set that has
+// organisation properties says which set its model is of (SchemaModel.DefinitionSet).
+func (s *Store) madeFrom(set kernel.Hash) (SchemaModel, error) {
+	m, err := s.models(set)
+	if err != nil {
+		return SchemaModel{}, err
+	}
+	if m.Registry == nil || m.definitionSet() != set {
+		return SchemaModel{}, kernel.Errorf(kernel.CodeInvalidValue, "the definition set of the KG is not the model the server holds")
+	}
+	if _, err := hashesOfModel(m); err != nil {
+		return SchemaModel{}, err
+	}
+	return m, nil
 }
 
 // endClashing ends what a new KG would clash with and is not there for the caller: the deletes that stopped (ADR-0125) and the
