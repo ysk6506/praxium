@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -26,7 +27,7 @@ alone is used. Run "praxium model <command> --help" for the flags.
 
 const (
 	modelCheckUsage   = "usage: praxium model check -file <org-model.json> [-data-dir <folder>] [--json]"
-	modelApplyUsage   = "usage: praxium model apply -file <org-model.json> -data-dir <folder> [-m <message>] [--json]"
+	modelApplyUsage   = "usage: praxium model apply -file <org-model.json> -data-dir <folder> [-m <message>] [-solo-approval=false] [--json]"
 	modelShowUsage    = "usage: praxium model show -data-dir <folder> [-set N] [--json]"
 	modelExportUsage  = "usage: praxium model export -data-dir <folder> [-set N]"
 	modelHistoryUsage = "usage: praxium model history -data-dir <folder> [-limit N] [--json]"
@@ -44,10 +45,16 @@ example:
 `
 
 const modelApplyBody = `Checks the file as "model check" does and, when it has no errors and no breaking change, stores it in the data folder
-as a new definition set, in one atomic write: the revisions, the set, the numbers given to new properties and the head.
+as a new definition set made by a proposal: apply opens a branch on the newest set, puts the file in it, approves it
+(the record says the approval was solo) and merges it. The merge checks the whole set it makes once more (the model,
+no breaking change, every stored source and mapping compiles with it) and is one atomic write: the revisions, the set,
+the numbers given to new properties and the head. When a step fails, the proposal is closed with the reason and nothing
+is merged. The output names the proposal: "stored D-2 (1a2b3c4d) by proposal P-...". A branch an earlier apply left open
+for over an hour (it stopped half way) is closed as abandoned; younger ones are left alone and counted.
 Nothing is written when nothing changed, and apply says so. Breaking changes are refused with what to do instead; there is
 no flag that forces them. The file says the whole state: a stored property the file leaves out is a breaking change (to
-retire a property, set its status to deprecated).
+retire a property, set its status to deprecated). -solo-approval=false leaves the proposal in review for another party;
+there is no command to approve it yet, so apply ends with exit code 1.
 
 The folder must not be open in another praxium (a server, local or an ingest run): a server reads the definitions only
 when it starts, so apply does not change them under it. Stop it, apply, and start it again.
@@ -85,6 +92,20 @@ type modelFlags struct {
 	set                                    int64
 	limit                                  int
 	asJSON                                 bool
+	// review is -solo-approval=false: the proposal of apply waits for the approval of another party.
+	review bool
+}
+
+// soloApprovalFlag is -solo-approval, the approval policy of the one-shot proposal of a command that changes the
+// definitions (ADR-0143). It is on unless the command line turns it off, and it is kept as its opposite so that a
+// command that passes on its flags without it (ingest run) keeps the default.
+func soloApprovalFlag(fs *flag.FlagSet, review *bool) {
+	fs.BoolFunc("solo-approval", "the author approves their own proposal, which the record marks solo (default true); "+
+		"false leaves the proposal in review for the approval of another party, for which there is no command yet", func(v string) error {
+		on, err := strconv.ParseBool(v)
+		*review = !on
+		return err
+	})
 }
 
 func newModelFlags(command string, f *modelFlags) *flag.FlagSet {
@@ -98,6 +119,7 @@ func newModelFlags(command string, f *modelFlags) *flag.FlagSet {
 	fs.StringVar(&f.dsnFile, "store-dsn-file", "", "with -store postgres, the file that holds the connection string")
 	if command == "apply" {
 		fs.StringVar(&f.message, "m", "", "the message of this change, kept in the history")
+		soloApprovalFlag(fs, &f.review)
 	}
 	if command == "show" || command == "export" {
 		fs.Int64Var(&f.set, "set", 0, "the definition set to read, as a number (default: the newest)")

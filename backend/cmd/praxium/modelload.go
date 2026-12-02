@@ -67,6 +67,11 @@ func (st *modelState) overlaysOf(ctx context.Context, setNo int64) ([]model.Over
 	if err != nil {
 		return nil, err
 	}
+	return overlaysOfItems(items)
+}
+
+// overlaysOfItems reads the overlays among items, in their order: those of a stored set or of a set a merge would make.
+func overlaysOfItems(items []definitions.ResolvedItem) ([]model.Overlay, error) {
 	var out []model.Overlay
 	for _, it := range items {
 		if it.Kind != model.OverlayKind {
@@ -86,10 +91,15 @@ func (st *modelState) overlaysOf(ctx context.Context, setNo int64) ([]model.Over
 
 // registry is the standard model with the stored organization properties added.
 func (st *modelState) registry() (*model.Registry, []*kernel.Error) {
-	if len(st.stored) == 0 {
+	return st.composed(st.stored)
+}
+
+// composed is the standard model with the overlays added; with none it is the standard model itself.
+func (st *modelState) composed(overlays []model.Overlay) (*model.Registry, []*kernel.Error) {
+	if len(overlays) == 0 {
 		return st.std, nil
 	}
-	return model.ComposeRegistry(st.base, st.stored)
+	return model.ComposeRegistry(st.base, overlays)
 }
 
 // loadModel is the model a command starts with (ADR-0053). A command with no data folder, and a folder with no

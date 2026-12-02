@@ -19,7 +19,7 @@ import (
 // `praxium ingest import` (ADR-0132): a source definition and its mapping definition go into the definition store of
 // the data folder, one document to one item (REQ-438), after the whole set they would make is compiled.
 
-const ingestImportUsage = "usage: praxium ingest import -data-dir <folder> -source <source.json> -mapping <mapping.json> [-message <text>]"
+const ingestImportUsage = "usage: praxium ingest import -data-dir <folder> -source <source.json> -mapping <mapping.json> [-message <text>] [-solo-approval=false]"
 
 const ingestImportBody = `Stores a source definition and its mapping definition in the definition store of the data folder (the store of
 "praxium model apply"): the source as an item of the kind source named by its id, the mapping as an item of the kind
@@ -38,6 +38,12 @@ that is referred to but not put in yet does not stop the import.
 Importing what is stored already writes nothing and says so. Organization properties (praxium model apply) and the
 definitions of ingestion share the store and do not touch each other.
 
+The new definition set is made by a proposal, as "praxium model apply" makes its own: a branch on the newest set, the
+two documents in it, a solo approval that the record marks, and the merge, which checks the whole set once more and is
+one atomic write. When a step fails, the proposal is closed with the reason and nothing is merged. The output names the
+proposal ("stored D-3 (1a2b3c4d) by proposal P-..."). -solo-approval=false leaves the proposal in review for another
+party; there is no command to approve it yet, so the import ends with exit code 1.
+
 ingest import only stores the definitions: praxium ingest run still reads its -source and -mapping files. The folder
 must not be open in another praxium (a server, local or an ingest run): stop it, import, and start it again.
 Exit codes: 0 stored, or nothing to store; 1 refused or failed; 2 the command line is wrong.
@@ -51,6 +57,8 @@ type importFlags struct {
 	dataDir, source, mapping, message string
 	// fromRun says that praxium ingest run -data-dir stores the documents before its run (ADR-0139), which says nothing more about it.
 	fromRun bool
+	// review is -solo-approval=false: the proposal waits for the approval of another party (ADR-0143).
+	review bool
 }
 
 func newIngestImportFlags(f *importFlags) *flag.FlagSet {
@@ -61,6 +69,7 @@ func newIngestImportFlags(f *importFlags) *flag.FlagSet {
 	fs.StringVar(&f.mapping, "mapping", "", "the mapping definition (JSON) that reads the datasets of that source")
 	fs.StringVar(&f.message, "message", "", "what the change is, kept in the history of the definitions")
 	fs.StringVar(&f.message, "m", "", "the same as -message")
+	soloApprovalFlag(fs, &f.review)
 	return fs
 }
 
@@ -102,9 +111,10 @@ type importDoc struct {
 	body     json.RawMessage
 }
 
-// ingestImport checks the two files, then the set they make with what is stored, and stores them in one write.
+// ingestImport checks the two files, then stores them by a one-shot proposal whose merge checks the whole set they make
+// with what is stored (the same check runs before anything is written, so a set that does not compile writes nothing).
 func ingestImport(f importFlags, out io.Writer, w wiring) error {
-	src, mp, docs, err := readImportFiles(f, w)
+	_, _, docs, err := readImportFiles(f, w)
 	if err != nil {
 		return err
 	}
@@ -121,19 +131,7 @@ func ingestImport(f importFlags, out io.Writer, w wiring) error {
 	if err != nil {
 		return err
 	}
-	reg, errs := st.registry()
-	if len(errs) > 0 {
-		return kernel.Errorf(kernel.CodeInvalidValue, "the organization properties stored in %s do not fit the model (%s); mend them with praxium model apply first",
-			f.dataDir, errText(joinErrors(errs)))
-	}
-	stored, err := readStoredIngestion(context.Background(), st)
-	if err != nil {
-		return err
-	}
-	if _, err := ingest.CompileSet(reg, stored.with(src, mp)); err != nil {
-		return err
-	}
-	return writeImport(f, out, st, stored, docs, w)
+	return writeImport(f, out, st, docs, w)
 }
 
 // readImportFiles reads the two files: first what is certainly a secret's value (so that no other sentence can repeat
@@ -206,35 +204,77 @@ func importLocked(dir string, err error) error {
 		"Stop it, run praxium ingest import again, and start it again", dir)
 }
 
-// writeImport stores the documents that are new or changed in one write, or says that nothing changed.
-func writeImport(f importFlags, out io.Writer, st *modelState, stored *storedIngestion, docs []importDoc, w wiring) error {
-	in := definitions.ApplyInput{ExpectHead: st.head.No, Origin: definitions.OriginImport, Actor: definitions.Actor{ID: applyActor(w)}, Message: f.message}
+// writeImport stores the documents that are new or changed as a new set made by a one-shot proposal (ADR-0143), or
+// says that nothing changed.
+func writeImport(f importFlags, out io.Writer, st *modelState, docs []importDoc, w wiring) error {
+	command := "ingest import"
+	if f.fromRun {
+		command = "ingest run"
+	}
+	o := oneShot{command: command, origin: definitions.OriginImport, actor: definitions.Actor{ID: applyActor(w)}, message: f.message,
+		review: f.review, check: setCheck{st: st}}
+	byName, err := headItemsByName(st)
+	if err != nil {
+		return err
+	}
 	var said []string
 	for _, d := range docs {
 		ch := definitions.Change{Kind: d.kind, Name: d.id, SchemaVersion: ingest.ItemSchemaVersion, Body: d.body}
 		word := "added"
-		if it, ok := stored.items[d.kind][d.id]; ok {
+		if it, ok := byName[d.kind+"/"+d.id]; ok {
 			ch.ItemID, word = it.ItemID, "changed"
 			if bytes.Equal(it.Body, d.body) {
 				word = "unchanged"
 			}
 		}
-		in.Changes = append(in.Changes, ch)
+		o.changes = append(o.changes, ch)
 		said = append(said, d.kind+" "+d.id+" "+word)
 	}
-	res, err := st.svc.Apply(context.Background(), in)
-	if err != nil {
-		return err
+	res, err := proposeOnce(context.Background(), st, w.clock, o)
+	for _, n := range res.notes {
+		fmt.Fprintln(out, n)
 	}
-	if !res.Changed {
-		fmt.Fprintf(out, "nothing changed: the stored definitions (D-%d) already hold %s as they are\n", res.Set.No, strings.Join(docIDs(docs), " and "))
+	switch {
+	case err != nil:
+		return importFailed(err)
+	case res.inReview:
+		return inReviewError(command, res.proposal.ID)
+	case !res.changed:
+		fmt.Fprintf(out, "nothing changed: the stored definitions (D-%d) already hold %s as they are\n", res.set.No, strings.Join(docIDs(docs), " and "))
 		return nil
 	}
-	fmt.Fprintf(out, "stored D-%d (%s): %s\n", res.Set.No, short(res.Set.Hash), strings.Join(said, ", "))
+	fmt.Fprintf(out, "stored D-%d (%s) by proposal %s: %s\n", res.set.No, short(res.set.Hash), res.proposal.ID, strings.Join(said, ", "))
 	if !f.fromRun {
 		fmt.Fprintln(out, "ingest import only stores the definitions; praxium ingest run still reads its -source and -mapping files.")
 	}
 	return nil
+}
+
+// headItemsByName are the items of the head of the kinds of ingestion, by kind and name. Of two items of one name the
+// last is kept; the check refuses such a store before anything is written.
+func headItemsByName(st *modelState) (map[string]definitions.ResolvedItem, error) {
+	out := map[string]definitions.ResolvedItem{}
+	if !st.hasHead {
+		return out, nil
+	}
+	items, err := st.svc.SetItems(context.Background(), st.head.No)
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range items {
+		if it.Kind == ingest.ItemKindSource || it.Kind == ingest.ItemKindMapping {
+			out[it.Kind+"/"+it.Name] = it
+		}
+	}
+	return out, nil
+}
+
+// importFailed names what to do about definitions that changed under the import.
+func importFailed(err error) error {
+	if kernel.CodeOf(err) == kernel.CodeConflict {
+		return kernel.Wrap(kernel.CodeConflict, err, "the definitions changed while the files were being checked; run praxium ingest import again")
+	}
+	return err
 }
 
 func docIDs(docs []importDoc) []string {
@@ -278,26 +318,31 @@ func printImportFailure(stderr io.Writer, err error, f importFlags) {
 	fmt.Fprintf(stderr, "praxium: nothing was stored: %d problems found in the definitions\n", len(lines)+omitted)
 }
 
-// storedIngestion is what the head of the store holds of ingestion: the items by kind and name, and the documents.
+// storedIngestion is what a set holds of ingestion: the items by kind and name, and the documents.
 type storedIngestion struct {
 	items    map[string]map[string]definitions.ResolvedItem
 	sources  map[string]ingest.Source
 	mappings map[string]ingest.Mapping
 }
 
-// readStoredIngestion reads the sources and mappings of the head. Items of another kind are not looked at. A kind with
-// two items of one name, an item whose document has another id, and a document this build cannot read are refused
-// with the item they are in: the store is not changed on top of them.
+// readStoredIngestion reads the sources and mappings of the head, as ingestionOf reads them.
 func readStoredIngestion(ctx context.Context, st *modelState) (*storedIngestion, error) {
-	out := &storedIngestion{items: map[string]map[string]definitions.ResolvedItem{ingest.ItemKindSource: {}, ingest.ItemKindMapping: {}},
-		sources: map[string]ingest.Source{}, mappings: map[string]ingest.Mapping{}}
 	if !st.hasHead {
-		return out, nil
+		return ingestionOf(nil)
 	}
 	items, err := st.svc.SetItems(ctx, st.head.No)
 	if err != nil {
 		return nil, err
 	}
+	return ingestionOf(items)
+}
+
+// ingestionOf reads the sources and mappings among items: those of a stored set or of a set a merge would make. Items
+// of another kind are not looked at. A kind with two items of one name, an item whose document has another id, and a
+// document this build cannot read are refused with the item they are in: the store is not changed on top of them.
+func ingestionOf(items []definitions.ResolvedItem) (*storedIngestion, error) {
+	out := &storedIngestion{items: map[string]map[string]definitions.ResolvedItem{ingest.ItemKindSource: {}, ingest.ItemKindMapping: {}},
+		sources: map[string]ingest.Source{}, mappings: map[string]ingest.Mapping{}}
 	var bad []error
 	for _, it := range items {
 		byName, ours := out.items[it.Kind]
@@ -389,12 +434,17 @@ func (s *storedIngestion) with(src ingest.Source, mp ingest.Mapping) ingest.Defi
 			mappings[name] = d
 		}
 	}
+	return (&storedIngestion{sources: sources, mappings: mappings}).set()
+}
+
+// set is every document read, in the order of their names.
+func (s *storedIngestion) set() ingest.DefinitionSet {
 	var set ingest.DefinitionSet
-	for _, name := range sortedKeys(sources) {
-		set.Sources = append(set.Sources, sources[name])
+	for _, name := range sortedKeys(s.sources) {
+		set.Sources = append(set.Sources, s.sources[name])
 	}
-	for _, name := range sortedKeys(mappings) {
-		set.Mappings = append(set.Mappings, mappings[name])
+	for _, name := range sortedKeys(s.mappings) {
+		set.Mappings = append(set.Mappings, s.mappings[name])
 	}
 	return set
 }

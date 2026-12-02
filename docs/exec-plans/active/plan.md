@@ -30,7 +30,7 @@ follows:
 | 5 | **수집 실행의 REST 경로**: 계약과 서버, 실행 서비스의 시작·조회·취소 | 끝 (ADR-0135) |
 | 6 | **실행 화면 하나** | 대기 |
 | 7 | **여러 소스의 순위 규칙**: 한 KG에 소스가 여럿일 때 값과 링크가 어느 소스를 따르는지. 지금은 소스 번호가 작은 쪽을 잠정으로 따른다 | 대기 |
-| 8 | **KG가 정의 세트를 따라간다**(조직 속성을 PostgreSQL에서, 다시 시작 없는 반영, 리버트, 판 내리기. [ADR-0142](../../design-docs/adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md), [설계](../../design-docs/definitions-on-kg.md)). 아래 표의 열 단계 | 구현 중(8-2 끝, ADR-0144) |
+| 8 | **KG가 정의 세트를 따라간다**(조직 속성을 PostgreSQL에서, 다시 시작 없는 반영, 리버트, 판 내리기. [ADR-0142](../../design-docs/adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md), [설계](../../design-docs/definitions-on-kg.md)). 아래 표의 열 단계 | 구현 중(8-1·8-2 끝, ADR-0143·ADR-0144) |
 | 9 | **베타 준비**: 측정 도구(합성한 대량 데이터로 수집 시간과 자원), 공개 저장소의 커뮤니티 파일과 릴리스 노트, 첫 버전의 릴리스. 릴리스에 컨테이너 이미지를 붙이는 일은 끝났다(ADR-0137) | 대기 |
 
 8의 단계. 위에서 아래가 순서이고 "나란히"에 적은 것끼리는 함께 갈 수 있다. 3(명령줄 수집을 새 흐름으로)이 병합된 뒤에 6을 한다(그 변경이 넣은 조직 속성의 거절을 6이 걷는다).

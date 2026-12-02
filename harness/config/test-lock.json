@@ -15736,6 +15736,217 @@
    "added": "2026-12-02",
    "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
+  "go:backend/cmd/praxium::TestOspABranchWithNothingLeftAndACloseThatFails": {
+   "kind": "test",
+   "hash": "2725f2a8430955d2",
+   "asserts": 12,
+   "literals": [
+    "f3d87086aa171e75"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-786"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestOspAHeadThatMovesUnderTheProposalClosesItAndSaysRunAgain": {
+   "kind": "test",
+   "hash": "14ffde463dd46a71",
+   "asserts": 30,
+   "literals": [
+    "4ff258db989f9de6"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-786",
+    "REQ-787"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestOspARunClosesWhatItsCommandLeftForOverAnHourAndOnlyThat": {
+   "kind": "test",
+   "hash": "1fe8efa2943758c3",
+   "asserts": 23,
+   "literals": [
+    "4a9526328c001882"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-786"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestOspARunWarnsWhenOpenBranchesComeNearTheLimit": {
+   "kind": "test",
+   "hash": "5cdfc1196d30da24",
+   "asserts": 9,
+   "literals": [
+    "bdb1a7f89ecd2a50"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-786"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestOspDeprecatingAPropertyAStoredMappingUsesIsRefusedByTheCompile": {
+   "kind": "test",
+   "hash": "a7564eded75b2134",
+   "asserts": 11,
+   "literals": [
+    "aae5bf2fe6fd266f"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-787"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestOspIngestImportMakesTheSetByAProposalWithTheBaseline": {
+   "kind": "test",
+   "hash": "c547817a0955bceb",
+   "asserts": 7,
+   "literals": [
+    "681515a6ae3957a9"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-786"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestOspModelApplyMakesTheSetByASoloApprovedProposal": {
+   "kind": "test",
+   "hash": "4cc6e22194ae4e09",
+   "asserts": 13,
+   "literals": [
+    "2db6559e262a46e7"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-786"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestOspNoProductCodeAppliesDirectly": {
+   "kind": "test",
+   "hash": "4193723f3d6a6da0",
+   "asserts": 4,
+   "literals": [
+    "6576891c790432e2"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-786"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestOspTheCheckAndTheLayingOnOfChanges": {
+   "kind": "test",
+   "hash": "e53abb62293a3915",
+   "asserts": 12,
+   "literals": [
+    "7693439da9ed15be"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-787"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestOspTheMergeCheckRefusesANumberGivenTwice": {
+   "kind": "test",
+   "hash": "041aa0d7becc62a8",
+   "asserts": 8,
+   "literals": [
+    "03d31ffe90833de9"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-787"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestOspTheMergeCheckRefusesTheMergedSetAndGivesNoNumberAway": {
+   "kind": "test",
+   "hash": "bb78663edbe4e225",
+   "asserts": 19,
+   "literals": [
+    "581168c014ef354e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-787"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestOspTheSameFileTwiceOpensNoBranch": {
+   "kind": "test",
+   "hash": "6f881d5a16f38e4e",
+   "asserts": 10,
+   "literals": [
+    "59e4c676ccabb75b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-786"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestOspTheTitleOfTheProposal": {
+   "kind": "test",
+   "hash": "b4915fb1ab38be04",
+   "asserts": 9,
+   "literals": [
+    "644993da33ccb81f"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-786"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestOspWithoutSoloApprovalTheProposalWaitsInReview": {
+   "kind": "test",
+   "hash": "38570349bd88bc10",
+   "asserts": 11,
+   "literals": [
+    "a4aca29a8b78e8ce"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-786"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestParseRole": {
    "kind": "test",
    "hash": "eb295c8f5181f3c2",
