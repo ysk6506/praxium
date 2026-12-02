@@ -15,7 +15,9 @@ import (
 // by the plan of the record's own source (the same functions the receiving and the old flow use for the same things: the refinements,
 // cellValue, the claims), so a record is read the way it was when its keys were made. It is not safe for use by several goroutines.
 type ObjectComputer struct {
-	plans   map[int64]*Plan
+	plans map[int64]*Plan
+	// places is the order of the sources (sourcePlaces): a value and an identifier of a source that is before another's wins.
+	places  map[int64]int
 	hasher  *graph.ContentHasher
 	schemes map[string]int
 	seen    string
@@ -28,7 +30,8 @@ var _ ObjectMaker = (*ObjectComputer)(nil)
 // NewObjectComputer makes the computer of the objects: the plans of the sources, the hasher of the KG, and the start of the step (the
 // time seen, the numbers of the schemes and the source whose problems of the definitions are made again).
 func NewObjectComputer(plans map[int64]*Plan, hasher *graph.ContentHasher, start RecomputeStart) *ObjectComputer {
-	return &ObjectComputer{plans: plans, hasher: hasher, schemes: start.Schemes, seen: start.Seen, preps: map[prepKey]*Preparer{}, recheck: start.Recheck}
+	return &ObjectComputer{plans: plans, places: sourcePlaces(plans), hasher: hasher, schemes: start.Schemes, seen: start.Seen, preps: map[prepKey]*Preparer{},
+		recheck: start.Recheck}
 }
 
 func (c *ObjectComputer) preparer(src int64, dataset string) (*Preparer, bool) {
@@ -46,7 +49,9 @@ func (c *ObjectComputer) preparer(src int64, dataset string) (*Preparer, bool) {
 
 // valueLine is one value that a record gives an attribute of an object, with what orders it among the others.
 type valueLine struct {
-	rank      int
+	rank int
+	// place is the place of the line's source in the order of the sources; one source has one place, and two sources two.
+	place     int
 	openedSeq int64
 	srcNo     int64
 	feed      int
@@ -64,18 +69,20 @@ type valueLine struct {
 	line      *RecomputeLine
 }
 
-// valueBefore is the order in which the values of one attribute of an object are chosen from (the first one wins): the lowest rank, then
-// the record that was opened last (the larger opened_seq), then the source, the feed and the dataset by their numbers, then the natural
-// key by its bytes, then the column. Two values are the same only when they are of the same record, feed and column, so the order is
-// total and the value chosen does not depend on the order the lines were read in (ADR-0115 decision 5).
+// valueBefore is the order in which the values of one attribute of an object are chosen from (the first one wins): the lowest rank of the
+// attribute, then the source that is first in the order of the sources (its place: the rank of the source, then its id), and within one
+// source the record that was opened last (the larger opened_seq), then the feed and the dataset by their numbers, then the natural key by
+// its bytes, then the column (ADR-0148 decision 3). The number of a source and the time a record was opened never order two sources. Two
+// values are the same only when they are of the same record, feed and column, so the order is total and the value chosen does not depend
+// on the order the lines were read in.
 func valueBefore(a, b *valueLine) bool {
 	switch {
 	case a.rank != b.rank:
 		return a.rank < b.rank
+	case a.place != b.place:
+		return a.place < b.place
 	case a.openedSeq != b.openedSeq:
 		return a.openedSeq > b.openedSeq
-	case a.srcNo != b.srcNo:
-		return a.srcNo < b.srcNo
 	case a.feed != b.feed:
 		return a.feed < b.feed
 	case a.datasetNo != b.datasetNo:
@@ -89,20 +96,23 @@ func valueBefore(a, b *valueLine) bool {
 // identLine is a value an object has for an identifier scheme, with what orders it among the others (the first one is the object's).
 type identLine struct {
 	value     string
+	place     int
 	openedSeq int64
-	srcNo     int64
 	feed      int
 	key       string
 }
 
+// identBefore is the order of the values of one scheme an object's lines claim (the first one is the object's): the source that is first in
+// the order of the sources, and within one source the record that was opened last, then the natural key, the feed and the value
+// (ADR-0148 decision 4).
 func identBefore(a, b identLine) bool {
 	switch {
+	case a.place != b.place:
+		return a.place < b.place
 	case a.openedSeq != b.openedSeq:
 		return a.openedSeq > b.openedSeq
 	case a.key != b.key:
 		return strings.Compare(a.key, b.key) < 0
-	case a.srcNo != b.srcNo:
-		return a.srcNo < b.srcNo
 	case a.feed != b.feed:
 		return a.feed < b.feed
 	}
@@ -205,7 +215,7 @@ func (c *ObjectComputer) valuesOf(r *lineRead, probs *[]RecomputedProblem) {
 		if !has {
 			continue
 		}
-		r.values = append(r.values, &valueLine{rank: a.rank, openedSeq: ln.OpenedSeq, srcNo: ln.SrcNo, feed: ln.Feed, datasetNo: ln.DatasetNo, key: ln.Key,
+		r.values = append(r.values, &valueLine{rank: a.rank, place: c.places[ln.SrcNo], openedSeq: ln.OpenedSeq, srcNo: ln.SrcNo, feed: ln.Feed, datasetNo: ln.DatasetNo, key: ln.Key,
 			column: a.column, attr: a, feedID: fp.feed.ID, value: v, text: r.row.Fields[a.column], grade: fp.grade, basis: fp.basis, ref: ref, dataset: ln.Dataset, line: ln})
 	}
 }
@@ -231,7 +241,7 @@ func (c *ObjectComputer) claimsOf(r *lineRead, into map[string][]identLine) {
 	_ = r.pr.claims(&sp, 0, r.pf, formed, rowView{row: r.row, held: r.held}) // a claim's hash is of a text: it cannot fail
 	for _, cl := range sp.Claims {
 		if won[RecomputeClaim{Scheme: c.schemes[cl.Scheme], Hash: cl.ValueHash}] {
-			into[cl.Scheme] = append(into[cl.Scheme], identLine{value: cl.Value, openedSeq: r.ln.OpenedSeq, srcNo: r.ln.SrcNo, feed: r.ln.Feed, key: r.ln.Key})
+			into[cl.Scheme] = append(into[cl.Scheme], identLine{value: cl.Value, place: c.places[r.ln.SrcNo], openedSeq: r.ln.OpenedSeq, feed: r.ln.Feed, key: r.ln.Key})
 		}
 	}
 }

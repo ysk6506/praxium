@@ -419,7 +419,7 @@ describe("[REQ-736] the sources and the form to start a run", () => {
     api(["operator"]);
     await show(<RunsScreen onOpenRun={() => {}} />);
     const boxes = [...host.querySelectorAll('[role="checkbox"]')];
-    expect(boxes).toHaveLength(4);
+    expect(boxes).toHaveLength(5);
     for (const box of boxes) {
       const help = host.querySelector(
         `#${CSS.escape(box.getAttribute("aria-describedby") ?? "none")}`,

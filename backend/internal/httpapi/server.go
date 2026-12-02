@@ -145,8 +145,10 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		ErrorLog:          slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
 	}
 	done := make(chan error, 1)
-	go func() { done <- srv.Serve(ln) }()
+	// started is set before the first request can be served: a request that waited in the listener's queue (one sent right
+	// after the program said it was ready) is answered 200, not "starting".
 	s.started.Store(true)
+	go func() { done <- srv.Serve(ln) }()
 	select {
 	case err := <-done:
 		return err

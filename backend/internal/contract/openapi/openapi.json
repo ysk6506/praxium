@@ -172,6 +172,7 @@
               "code": "invalid_input.accept_invalid",
               "params": {
                 "allowed": [
+                  "computation_rules_changed",
                   "definitions_changed",
                   "first_apply",
                   "incomplete",
@@ -4920,9 +4921,10 @@
         "description": "What a run is started with.",
         "properties": {
           "accept": {
-            "description": "The safeguard reasons this run goes on despite. A reason that is not listed stops the run with the end code ingest_guard_stop. The first run of a source into a KG stops at first_apply unless it is accepted here. Default: none.",
+            "description": "The safeguard reasons this run goes on despite. A reason that is not listed stops the run with the end code ingest_guard_stop. The first run of a source into a KG stops at first_apply unless it is accepted here. definitions_changed: the definitions changed since the source applied last, so the run computes the whole KG again by them. computation_rules_changed: the rules by which the computation chooses between the values of the sources changed with the version of the program, so the run computes the whole KG again although the definitions did not change. Default: none.",
             "items": {
               "enum": [
+                "computation_rules_changed",
                 "definitions_changed",
                 "first_apply",
                 "incomplete",

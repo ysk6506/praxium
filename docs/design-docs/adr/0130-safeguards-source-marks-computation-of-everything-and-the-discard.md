@@ -30,6 +30,8 @@ decision_hash: 7fd82e3b4ceeb778
 amended_by:
   - adr: "0148"
     what: 결정 3과 5의 멈추는 이유(계산 규칙이 바뀐 뒤의 첫 적용이 정의 변경과 다른 이유로 더해진다)
+  - adr: "0150"
+    what: 결정 1의 이유 코드 표(계산 규칙이 바뀐 첫 적용 computation_rules_changed를 더한다)
 ---
 # ADR-0130 안전장치, 소스 표시와 전체 계산, 버림, 멈춘 실행의 기록
 

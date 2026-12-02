@@ -17,9 +17,52 @@ import (
 // PlanBundle is the plans of the sources of a KG, by the number of the source (source_state.src_no), compiled for the new flow
 // (CompileScale) with one model. DefinitionSet is the hash a run is opened with and is held to when it is taken over.
 type PlanBundle struct {
-	plans map[int64]*Plan
-	srcs  []int64
-	set   kernel.Hash
+	plans  map[int64]*Plan
+	srcs   []int64
+	set    kernel.Hash
+	places map[int64]int
+}
+
+// ComputationRules is the number of the rules by which the computation of the new flow chooses what wins between the records (ADR-0148
+// decision 12, ADR-0150). It is raised by a change that changes those rules. The marks of a source keep the number of the run it applied
+// last apart from the hash of the definitions, and a run whose number is another one computes everything and is stopped by the service for
+// a reason of its own (GuardRulesChanged), not for definitions_changed. 1 was the record opened last first and then the number of the
+// source (ADR-0115); 2 is the order of the sources first (SourcePlaces). A source that has applied none is at 0.
+const ComputationRules = 2
+
+// sourcePlaces is the order of the sources of a KG (ADR-0148 decision 2), the one place it is made: the place of each source, by its number,
+// from 0, by the rank of the source and then the bytes of its id. The numbers of the sources (the order they were put to the KG in) and
+// the times their records were opened are not in it, so the same definitions give the same order. Every source has a place of its own: a
+// bundle has no two sources of one id, and only for plans that have (none in a bundle) does the number decide.
+func sourcePlaces(plans map[int64]*Plan) map[int64]int {
+	type src struct {
+		no   int64
+		rank int
+		id   string
+	}
+	all := make([]src, 0, len(plans))
+	for no, p := range plans {
+		s := src{no: no}
+		if p != nil {
+			s.rank, s.id = p.Source.Rank, p.Source.ID
+		}
+		all = append(all, s)
+	}
+	sort.Slice(all, func(i, j int) bool {
+		a, b := all[i], all[j]
+		switch {
+		case a.rank != b.rank:
+			return a.rank < b.rank
+		case a.id != b.id:
+			return a.id < b.id
+		}
+		return a.no < b.no
+	})
+	out := make(map[int64]int, len(all))
+	for i, s := range all {
+		out[s.no] = i
+	}
+	return out
 }
 
 // NewPlanBundle makes the bundle of the plans. A bundle has a plan, every plan is compiled for the new flow, the plans are of one model and
@@ -60,7 +103,18 @@ func NewPlanBundle(plans map[int64]*Plan) (*PlanBundle, error) {
 		Sources []entry `json:"sources"`
 	}{Model: plans[b.srcs[0]].reg.Hash().String(), Sources: entries})
 	b.set = kernel.HashBytes(text)
+	b.places = sourcePlaces(b.plans)
 	return b, nil
+}
+
+// SourcePlaces is the order of the sources of the bundle: the place of each source by its number, from 0 (the first wins). The values, the
+// identifiers and the links of the computation are ordered by it (ADR-0148 decision 2). The map is a copy.
+func (b *PlanBundle) SourcePlaces() map[int64]int {
+	out := make(map[int64]int, len(b.places))
+	for no, at := range b.places {
+		out[no] = at
+	}
+	return out
 }
 
 // NewPlanBundleByID makes the bundle of plans compiled by the id of their source (as the definitions of a KG are compiled together), with

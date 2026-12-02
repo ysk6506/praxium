@@ -297,6 +297,9 @@ func TestIngestMakingAndDroppingAKGOfTheStandardModelFitsInTheDefaultLockTable(t
 	igrDeleteFits(t, st, admin, limit, 2, 9)
 	// What the product does to make a KG and to adjust it when a server starts (ADR-0126), every transaction counted at its end.
 	igrMakeAndAdjustFits(t, st, admin, limit, 3)
+	// What the product does to follow a definition set (ADR-0142 decision 25, ADR-0145): the physical addition of the model with
+	// the organisation properties at their limits, and the making of its query schemas again, every transaction counted at its end.
+	pxtExtendFits(t, st, admin, limit, 4)
 }
 
 // igrMakeAndAdjustFits makes the KG of number no with CreateKG, and adjusts it with AdjustStorageSchema as a KG of the generator 9
