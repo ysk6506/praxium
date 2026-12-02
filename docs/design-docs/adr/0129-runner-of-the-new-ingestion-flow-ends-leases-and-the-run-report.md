@@ -47,6 +47,8 @@ amended_by:
     what: 결정 10 멈춤 자리의 입력과 멈춘 실행의 기록
   - adr: "0148"
     what: 결정 2의 전체 계산의 계기(묶음의 해시와 함께, 소스 상태에 따로 적은 계산 규칙의 번호도 견준다)
+  - adr: "0154"
+    what: 결정 11의 실행 보고 필드(recompute에 multi_source_attributes와 decided_by_source_id를 더한다)
 ---
 # ADR-0129 새 수집 흐름의 실행기(상태 기계), 끝과 멈춤, 실행 보고
 

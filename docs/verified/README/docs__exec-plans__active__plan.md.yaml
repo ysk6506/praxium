@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "4484b5853bc8e732"
+hash: "231e65730c0bb4ec"
 date: "2026-12-02"
-note: "main(#144, #146)과 합친 plan.md(순서 7은 7-1 구현, 순서 8은 8-1~8-3 끝)와 대조. README의 로드맵은 순서 단위로만 말해 고칠 것이 없다"
+note: "계획의 순서 7에 7-3(진 값의 문장, 보고의 수, 레코드 문제의 REST, 실행마다의 안전장치 이유)을 구현으로 적은 것과 대조: 로드맵은 단계만 말하고 세부 순서는 계획을 가리키므로 고칠 것 없음"
 text_changed: false
 doc_hash: "c13d17b328c05c2b"
