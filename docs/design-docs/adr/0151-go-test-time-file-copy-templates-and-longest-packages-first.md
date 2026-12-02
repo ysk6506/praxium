@@ -19,7 +19,7 @@ updates_docs:
 amends:
   - adr: "0120"
     what: 결정 1의 복제 방식(WAL_LOG에서 FILE_COPY로)
-decision_hash: edf8a7e6ccb5804a
+decision_hash: 43fc96af81a7532f
 ---
 # ADR-0151 Go 테스트 시간을 줄인다 - 템플릿을 파일 복사로 복제하고 오래 걸리는 패키지를 먼저 시작한다
 
@@ -66,7 +66,7 @@ decision_hash: edf8a7e6ccb5804a
 
 전의 `cmd.praxium`에서 테스트 하나(`TestReleasePlanRefusesAReleaseWhenAReleaseRelationIsStale`)가 측정용 작업 폴더에 `node_modules`가 없어 0.05초 만에 실패했다(보통 10초 남짓). 전체 시간에는 거의 영향이 없다(`cmd.praxium`은 맨 먼저 157초에 끝났다).
 
-`adapter.pgstore`만 혼자 돌린 비교(파일 복사만 다름): 벽시계 307초 → 297초, 서버 백엔드의 CPU 346초 → 271초, 테스트 프로세스의 CPU 102초 → 81초, WAL 4.2GB → 3.1GB, 체크포인트가 쓴 버퍼 33만 개 → 20만 개. 복제 한 번의 평균 0.17초 → 0.13초, 지우기 0.19초 → 0.11초.
+`adapter.pgstore`만 혼자 돌린 비교(파일 복사만 다름): 벽시계 307초 → 297초, 서버 백엔드의 CPU 346초 → 271초, 테스트 프로세스의 CPU 102초 → 81초, WAL 4.2GB → 3.1GB, 체크포인트가 쓴 버퍼 33만 개 → 20만 개. 이 비교는 한 번씩 잰 것이고 벽시계 시간은 같은 기계에서 도는 다른 작업의 영향을 받으므로, 벽시계보다 CPU 시간을 근거로 삼는다.
 
 이 기계(CPU 2개, `-p 2`)에서 후의 781초는 패키지 시간의 합을 2로 나눈 값(770초)에 붙어 있다. 순서로는 더 줄지 않고, 테스트가 쓰는 CPU를 줄여야 더 준다. CI 러너(CPU 4개, `-p 4`)에서는 `adapter.pgingest`가 처음부터 돌고 나머지가 다른 세 자리에서 돌므로, 전체 시간은 대략 컴파일과 `adapter.pgingest`의 시간이다.
 
