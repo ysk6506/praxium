@@ -1,7 +1,7 @@
 doc: "docs/design-docs/access-control.md"
 target: "docs/design-docs/adr/0012-access-control.md"
 hash: "78153c955042b1fc"
-date: "2026-11-14"
-note: "main 대비 절 번호와 순서, REQ·ADR 참조, 인라인 코드 식별자, 숫자를 대조해 표기 외 변경이 없고 문서 용어 검사 0건임을 확인했다. 권한 부여를 발급하고 회수한 것으로 문구를 정정했고 접근 제어 링크 텍스트를 권한 설계로 통일했다."
+date: "2026-12-02"
+note: "ADR-0012와 대조: 위임 수준과 게이트웨이 판정 호출자 문장을 ADR-0141의 범위 밖으로 고침. 역할 8종과 범위 한정 위임은 그대로"
 text_changed: true
-doc_hash: "67446d3b14c555ba"
+doc_hash: "505839cde73def0e"

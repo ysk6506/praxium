@@ -1,7 +1,7 @@
 doc: "docs/design-docs/definitions.md"
 target: "docs/design-docs/adr/0014-definitions-branches-revert.md"
 hash: "8d067e124059ef12"
-date: "2026-11-14"
-note: "용어를 표준 용어로 고친 뒤 다시 확인"
-text_changed: false
-doc_hash: "02739b466325b98e"
+date: "2026-12-02"
+note: "ADR-0014와 대조: 12절 계보의 MCP 문장에서 게이트웨이 언급만 빼고 영구히 읽기 전용으로 적음"
+text_changed: true
+doc_hash: "1774ce8b1921a04f"

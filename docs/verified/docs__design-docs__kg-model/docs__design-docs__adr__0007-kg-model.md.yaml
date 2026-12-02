@@ -1,7 +1,7 @@
 doc: "docs/design-docs/kg-model.md"
 target: "docs/design-docs/adr/0007-kg-model.md"
 hash: "8401e824b9e38ded"
-date: "2026-11-25"
-note: "ADR-0007과 ADR-0025 3번, graph/hash.go, 표준 모델 데이터 파일과 대조했다. 10.5의 해시를 번호에서 불변 id로, 7.1과 8.2의 그룹 임계 방식을 threshold_kind(count, capacity_sum)로, 12절 replace_component의 disruption을 none으로 고쳤고, 10.7에 fqdn의 도메인 꼬리 정규화가 아직 없음을 적었다"
+date: "2026-12-02"
+note: "ADR-0007과 대조: 액션 타입의 실행·툴 매핑·승인 기본값을 E2E 때 정한다는 두 문장을 ADR-0141에 맞춰 프락시움 밖으로 고침"
 text_changed: true
-doc_hash: "27251a605f48218a"
+doc_hash: "5120f452d0fecd4c"
