@@ -17,7 +17,7 @@ updates_docs:
   - docs/design-docs/temporary-console.md
   - docs/guides/operate-the-server.md
   - docs/product-specs/requirements-web-cli-release.md
-decision_hash: a6e8371d84f3b18a
+decision_hash: c42d828a5d5b2ad9
 ---
 # ADR-0140 수집 실행 화면 하나
 
@@ -31,10 +31,13 @@ ADR-0135가 수집 실행의 REST 경로(소스 목록, 실행의 시작·읽기
 2. 시작 폼과 취소 단추는 `operator` 역할에게만 보인다. 시작은 `GET /v1/tokens/current`의 역할로, 취소는 실행의 `meta.allowed_actions`로 정한다(서버의 판단을 그대로 따른다). 시작과 취소는 시도마다 새 `Idempotency-Key`를 쓰고, 실패한 같은 시도의 재시도는 같은 키를 쓴다(`useMutation`, ADR-0072).
 3. 끝나지 않은 실행(소스 표의 마지막 실행, 실행 목록, 실행 하나)은 3초마다 다시 읽고, 숨은 탭에서는 쉬며, 끝난 단계(`succeeded`, `failed`, `canceled`, `discarded`)와 읽기 실패에서 멈춘다(`useAsync`의 `poll`). 단계가 바뀌면 화면 낭독기에 한 문장으로 알린다.
 4. 취소의 202는 "취소를 요청했다"로만 말한다. 실행이 안전한 지점에서 멈추기 전까지 단계는 서버가 준 그대로 보인다.
-5. 문제 코드는 `errors.ts`에서 쉬운 한국어와 다음에 할 일로 바꾼다: `conflict.ingest_run_open`(그 실행으로 가는 링크), `invalid_input.accept_invalid`(`params.allowed`), `server.ingest_disabled`, `server.ingest_service_closed`, `conflict.ingest_config_error`(`params.code`와 `trace_id`), 403(필요한 역할). `conflict.state_not_allowed`는 자원이 `sync-run`일 때만 "이미 끝난 실행이에요"로 말하고, 다른 자원은 묶음 문구를 그대로 쓴다(이미 잠긴 테스트가 그 모양을 지킨다).
+5. 문제 코드는 `errors.ts`에서 쉬운 한국어와 다음에 할 일로 바꾼다: `conflict.ingest_run_open`(그 실행으로 가는 링크), `invalid_input.accept_invalid`(`params.allowed`), `server.ingest_disabled`, `server.ingest_service_closed`, `conflict.ingest_config_error`(`params.code`와 `trace_id`), 403(필요한 역할). `conflict.state_not_allowed`는 자원이 `sync-run`일 때만 "이미 끝난 실행입니다"로 말하고, 다른 자원은 묶음 문구를 그대로 쓴다(이미 잠긴 테스트가 그 모양을 지킨다).
 6. 새 소스(마지막 실행이 없는 소스)의 첫 실행에는 `first_apply`가 필요하다는 안내를 보인다. 안전장치가 멈춘 이유(`counts.guard`)는 REST가 주지 않아 보여 주지 않고, 확인과 버리기는 경로가 없어서 화면에도 없다.
 7. 모양은 임시다. 색과 간격은 토큰과 `src/ui` 부품에만 있다. 새 부품은 `Checkbox`의 설명, `SelectField`(라벨이 늘 보이는 기본 선택 상자), `Notice`(안내와 주의를 글자로 말하는 고정 문구)이고 새 색 쌍이나 새 npm 패키지는 없다.
-8. 테스트: 순수 논리는 `src/data`와 `src/ui`의 테스트(`[REQ-736]`, 잠금 대상)가, 화면의 동작은 `apps/web/src/runs-screen.test.tsx`가 맡는다. `src/screens` 안의 테스트는 `react-dom`과 `test-support`를 가져올 수 없어서(`ARCH020`, `ARCH010`) 기존 `*-screen.test.tsx`와 같은 자리에 둔다.
+8. 어댑터가 `file`인 소스는 서버가 읽지 않으므로(REQ-710, `ingest_source_not_on_server`) 시작 폼의 목록에서 고를 수 없다(꺼진 소스도 같다). 목록 아래에 "파일 소스는 명령줄의 `praxium ingest run`으로 수집합니다"를 한 번 보이고, 서버가 그래도 이 코드로 거절하면(`conflict.ingest_config_error`의 `params.code`) 같은 안내를 오류 문구로 말한다.
+9. 실행 하나의 종류(`kind`), 시작 방식(`trigger`), 적용 방식(`apply_mode`), 끝 분류(`end.class`)는 서버의 값 대신 쉬운 한국어 이름(전체 읽기, 직접 시작, 자동 적용, 일시적 문제 등)을 보인다. 이름이 없는 값은 서버가 준 그대로 보여 새 값이 숨지 않게 한다. 끝 코드는 지원 문의에 쓰므로 코드 그대로 둔다.
+10. 화면의 문구는 기존 화면과 같은 합니다체로 쓴다(권유는 "하십시오").
+11. 테스트: 순수 논리는 `src/data`와 `src/ui`의 테스트(`[REQ-736]`, 잠금 대상)가, 화면의 동작은 `apps/web/src/runs-screen.test.tsx`가 맡는다. `src/screens` 안의 테스트는 `react-dom`과 `test-support`를 가져올 수 없어서(`ARCH020`, `ARCH010`) 기존 `*-screen.test.tsx`와 같은 자리에 둔다.
 
 ## 이유
 
@@ -52,7 +55,7 @@ ADR-0135가 수집 실행의 REST 경로(소스 목록, 실행의 시작·읽기
 
 ## 결과
 
-- 새 문구는 해요체이고 기존 화면은 합니다체다. 화면의 말투를 하나로 맞추는 일은 디자인을 정할 때 한다.
+- 문구의 말투는 기존 화면과 하나로 같다(합니다체). 값의 이름 표는 계약이 값을 늘리면 함께 늘려야 하고, 모르는 값은 그대로 보이므로 늘리기 전에도 화면은 깨지지 않는다.
 - 시작 폼의 KG는 글자 입력이고 처음 값은 `main`이다(첫 시작 전에는 KG 목록에 없을 수 있다).
-- 꺼진 소스는 화면이 시작하지 않는다(서버의 판단을 기다리지 않고 미리 안내한다).
+- 꺼진 소스와 파일 소스는 화면이 시작하지 않는다(서버의 판단을 기다리지 않고 미리 안내한다).
 - 안전장치가 멈춘 이유는 REST가 주게 되면 화면에 더한다.

@@ -2,16 +2,20 @@ import { type ReactNode, useState } from "react";
 import {
   ACCEPT_REASONS,
   actionAllowed,
+  applyModeName,
   describeEnd,
   describeRunError,
   EMPTY_CELL,
+  endClassName,
   formatTimestamp,
   isRunOver,
+  kindName,
   routeHash,
   runDuration,
   type StartPermission,
   type SyncRun,
   titleOf,
+  triggerName,
   useCancelRun,
   useRun,
   useScreenTitle,
@@ -60,10 +64,10 @@ function CancelRun(props: {
   } else if (cancel.state.status === "success") {
     result = {
       tone: "success",
-      title: "취소를 요청했어요",
+      title: "취소를 요청했습니다",
       message:
-        "아직 취소된 것은 아니에요. 서버가 안전한 지점에서 멈추면 단계가 ‘취소됨’으로 바뀌어요.",
-      hint: "이 화면은 몇 초마다 자동으로 새로 읽어요.",
+        "아직 취소된 것은 아닙니다. 서버가 안전한 지점에서 멈추면 단계가 ‘취소됨’으로 바뀝니다.",
+      hint: "이 화면은 몇 초마다 자동으로 새로 읽습니다.",
     };
   }
   return (
@@ -82,7 +86,7 @@ function CancelRun(props: {
         pending={cancel.isPending}
         danger
         title={`실행 ${id}을 취소할까요?`}
-        description="취소를 요청하면 서버가 안전한 지점에서 실행을 멈춰요. 취소한 실행은 이어서 할 수 없어요. 필요하면 새 실행을 시작해야 해요."
+        description="취소를 요청하면 서버가 안전한 지점에서 실행을 멈춥니다. 취소한 실행은 이어서 할 수 없습니다. 필요하면 새 실행을 시작해야 합니다."
         confirmLabel="취소 요청 보내기"
         cancelLabel="닫기"
       />
@@ -96,17 +100,17 @@ function RunFacts({ run }: { readonly run: SyncRun }) {
   const items: (readonly [string, ReactNode])[] = [
     ["소스", <Mono key="source">{run.source_id}</Mono>],
     ["KG", run.kg],
-    ["종류", <Mono key="kind">{run.kind}</Mono>],
-    ["시작 방식", <Mono key="trigger">{run.trigger}</Mono>],
-    ["적용 방식", <Mono key="mode">{run.apply_mode}</Mono>],
+    ["종류", kindName(run.kind)],
+    ["시작 방식", triggerName(run.trigger)],
+    ["적용 방식", applyModeName(run.apply_mode)],
     ["받아들인 이유", run.accept.length === 0 ? "없음" : run.accept.map(reasonName).join(", ")],
     ["시작", formatTimestamp(run.started_at)],
-    ["끝", run.ended_at === null ? "아직 진행 중이에요" : formatTimestamp(run.ended_at)],
+    ["끝", run.ended_at === null ? "아직 진행 중입니다" : formatTimestamp(run.ended_at)],
     ["걸린 시간", runDuration(run) ?? EMPTY_CELL],
     ["마지막 갱신", formatTimestamp(run.updated_at)],
   ];
   if (run.cancel_asked_at !== null) {
-    items.push(["취소 요청", `${formatTimestamp(run.cancel_asked_at)}에 요청했어요`]);
+    items.push(["취소 요청", `${formatTimestamp(run.cancel_asked_at)}에 요청했습니다`]);
   }
   if (end) {
     items.push(
@@ -118,8 +122,9 @@ function RunFacts({ run }: { readonly run: SyncRun }) {
       ],
       ["다음에 할 일", end.next],
     );
+    // The code is kept as it came: it is what a person gives the support to look the run up.
     if (run.end?.code) items.push(["끝 코드", <Mono key="code">{run.end.code}</Mono>]);
-    if (run.end?.class) items.push(["끝 분류", <Mono key="class">{run.end.class}</Mono>]);
+    if (run.end?.class) items.push(["끝 분류", endClassName(run.end.class)]);
     if (run.end?.reason) items.push(["끝 이유", run.end.reason]);
   }
   return <KeyValues items={items} />;
@@ -137,7 +142,7 @@ function RunBody(props: {
     <>
       <Section
         title="진행 상황"
-        aside={over ? undefined : "끝나기 전까지 몇 초마다 자동으로 새로 읽어요"}
+        aside={over ? undefined : "끝나기 전까지 몇 초마다 자동으로 새로 읽습니다"}
       >
         <div className="mb-3">
           <StageBadge stage={run.stage} />
@@ -145,7 +150,7 @@ function RunBody(props: {
         {run.stage === "awaiting_confirmation" ? (
           <div className="mb-3">
             <Notice>
-              이 실행은 확인을 기다려요. 이 화면에서는 아직 확인하거나 버릴 수 없어요.
+              이 실행은 확인을 기다립니다. 이 화면에서는 아직 확인하거나 버릴 수 없습니다.
             </Notice>
           </div>
         ) : null}
@@ -153,8 +158,8 @@ function RunBody(props: {
         {!over && permission === "denied" && !cancelAllowed ? (
           <div className="mt-3">
             <Notice tone="warn">
-              실행을 취소하려면 operator 역할이 있어야 해요. operator 역할이 있는 토큰으로
-              접속하세요.
+              실행을 취소하려면 operator 역할이 있어야 합니다. operator 역할이 있는 토큰으로
+              접속하십시오.
             </Notice>
           </div>
         ) : null}
@@ -166,7 +171,7 @@ function RunBody(props: {
       </Section>
       <Section
         title="실행 보고서"
-        note="이 실행이 한 일을 단계별로 센 것이에요. 소스의 값은 들어 있지 않아요."
+        note="이 실행이 한 일을 단계별로 센 것입니다. 소스의 값은 들어 있지 않습니다."
       >
         <Report report={run.report} />
       </Section>

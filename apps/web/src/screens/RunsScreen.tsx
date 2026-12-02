@@ -76,12 +76,12 @@ function SourcesSection({ sources }: { readonly sources: readonly IngestSource[]
   return (
     <Section
       title="소스"
-      note="정의에 있는 소스예요. 열려 있는 실행이 있으면 이 표를 몇 초마다 자동으로 새로 읽어요."
+      note="정의에 있는 소스입니다. 열려 있는 실행이 있으면 이 표를 몇 초마다 자동으로 새로 읽습니다."
     >
       {sources.length === 0 ? (
-        <EmptyState title="소스가 없어요">
-          정의에 소스와 매핑이 있어야 수집을 시작할 수 있어요. 정의를 올린 뒤에 이 화면을 다시 열어
-          주세요.
+        <EmptyState title="소스가 없습니다">
+          정의에 소스와 매핑이 있어야 수집을 시작할 수 있습니다. 정의를 올린 뒤에 이 화면을 다시
+          여십시오.
         </EmptyState>
       ) : (
         <Table aria-label="소스 목록">
@@ -169,16 +169,16 @@ function NoRuns(props: { readonly view: RunsView; readonly permission: StartPerm
   const { set } = useHashParams();
   if (!isFiltered(props.view)) {
     return (
-      <EmptyState title="아직 실행이 없어요">
+      <EmptyState title="아직 실행이 없습니다">
         {props.permission === "allowed"
-          ? "위에서 소스를 골라 실행을 시작하세요."
-          : "operator 역할이 있는 사람이 실행을 시작하면 여기에 나타나요."}
+          ? "위에서 소스를 골라 실행을 시작하십시오."
+          : "operator 역할이 있는 사람이 실행을 시작하면 여기에 나타납니다."}
       </EmptyState>
     );
   }
   return (
     <EmptyState
-      title="조건에 맞는 실행이 없어요"
+      title="조건에 맞는 실행이 없습니다"
       action={
         <Button
           onClick={() =>
@@ -189,7 +189,7 @@ function NoRuns(props: { readonly view: RunsView; readonly permission: StartPerm
         </Button>
       }
     >
-      필터링 조건을 바꾸거나 지워 보세요.
+      필터링 조건을 바꾸거나 지우십시오.
     </EmptyState>
   );
 }
@@ -279,7 +279,7 @@ function RunsSection(props: {
   return (
     <Section
       title="실행 목록"
-      note="가장 최근 실행이 맨 위에 있어요. 끝나지 않은 실행이 있으면 몇 초마다 자동으로 새로 읽어요."
+      note="가장 최근 실행이 맨 위에 있습니다. 끝나지 않은 실행이 있으면 몇 초마다 자동으로 새로 읽습니다."
     >
       <RunFilters view={view} sources={props.sources} />
       {/* A new filter is a new list: it starts at the first page. */}
@@ -312,7 +312,7 @@ export function RunsScreen({ onOpenRun, newKey }: RunsScreenProps) {
     <>
       <PageHeader
         title="수집 실행"
-        subtitle="소스에서 데이터를 읽어 KG에 반영하는 실행을 시작하고, 진행을 지켜봐요."
+        subtitle="소스에서 데이터를 읽어 KG에 반영하는 실행을 시작하고, 진행을 확인합니다."
       />
       <Async result={sources} loadingLabel="소스를 불러오는 중" names={{}}>
         {(list) => (

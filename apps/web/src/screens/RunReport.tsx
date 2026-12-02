@@ -37,7 +37,8 @@ function CountList({
 
 function DatasetTable({ report }: { readonly report: SyncRunReport }) {
   const rows = datasetRows(report);
-  if (rows.length === 0) return <p className="text-sm text-muted">아직 받은 데이터셋이 없어요.</p>;
+  if (rows.length === 0)
+    return <p className="text-sm text-muted">아직 받은 데이터셋이 없습니다.</p>;
   return (
     <Table aria-label="데이터셋별 보고">
       <THead>
@@ -108,7 +109,7 @@ function ProblemsAndWarnings({ report }: { readonly report: SyncRunReport }) {
     <div>
       <Heading>문제와 경고</Heading>
       {problems.length === 0 && warnings.length === 0 ? (
-        <p className="text-sm text-muted">보고된 문제나 경고가 없어요.</p>
+        <p className="text-sm text-muted">보고된 문제나 경고가 없습니다.</p>
       ) : (
         <div className="flex flex-col gap-3">
           {problems.length > 0 ? (
@@ -126,7 +127,7 @@ export function Report({ report }: { readonly report: SyncRunReport }) {
   if (!hasReported(report)) {
     return (
       <p className="text-sm text-muted">
-        아직 보고가 없어요. 소스에서 받기 시작하면 이 보고가 채워져요.
+        아직 보고가 없습니다. 소스에서 받기 시작하면 이 보고가 채워집니다.
       </p>
     );
   }

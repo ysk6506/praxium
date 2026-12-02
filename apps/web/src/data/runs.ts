@@ -66,12 +66,49 @@ export function stageTone(stage: string): StageTone {
   }
 }
 
+const KIND_NAMES: Readonly<Record<string, string>> = {
+  full: "전체 읽기",
+  incremental: "증분 읽기",
+  stream: "스트림 읽기",
+};
+
+const TRIGGER_NAMES: Readonly<Record<string, string>> = {
+  manual: "직접 시작",
+};
+
+const APPLY_MODE_NAMES: Readonly<Record<string, string>> = {
+  automatic: "자동 적용",
+  after_confirmation: "확인 뒤 적용",
+};
+
+const END_CLASS_NAMES: Readonly<Record<string, string>> = {
+  config: "설정 문제",
+  transient: "일시적 문제",
+  product: "프락시움 안의 문제",
+};
+
+/** A name from a table; a value the table does not know is shown as it came, so a new value of the server is not hidden. */
+const nameOf = (names: Readonly<Record<string, string>>, value: string): string =>
+  Object.hasOwn(names, value) ? (names[value] ?? value) : value;
+
+/** What a run does (`kind`): `full` is the whole read of a source. */
+export const kindName = (kind: string): string => nameOf(KIND_NAMES, kind);
+
+/** What started a run (`trigger`): `manual` is a person's call of the API or of the command line. */
+export const triggerName = (trigger: string): string => nameOf(TRIGGER_NAMES, trigger);
+
+/** How a run goes on to the apply (`apply_mode`). */
+export const applyModeName = (mode: string): string => nameOf(APPLY_MODE_NAMES, mode);
+
+/** Why a run failed (`end.class`): a setting a person mends, trouble that passes, or a fault of the product. */
+export const endClassName = (endClass: string): string => nameOf(END_CLASS_NAMES, endClass);
+
 /** How often a run that is not over is read again, in milliseconds. */
 export const RUN_POLL_MS = 3000;
 
 /** What a screen reader is told when the stage of a run changes. */
 export const stageChangeMessage = (id: number, from: string, to: string): string =>
-  `실행 ${id}의 단계가 바뀌었어요. 이전: ${stageName(from)}, 지금: ${stageName(to)}.`;
+  `실행 ${id}의 단계가 바뀌었습니다. 이전: ${stageName(from)}, 지금: ${stageName(to)}.`;
 
 /** The safeguard reasons a start may accept (`accept`), in the order the form lists them. */
 export type AcceptCode = NonNullable<SyncRunStart["accept"]>[number];
@@ -87,22 +124,22 @@ export const ACCEPT_REASONS: readonly AcceptReason[] = [
   {
     code: "first_apply",
     name: "처음 적용",
-    help: "이 소스를 처음 적용해요. 새 소스의 첫 실행은 이 이유를 받아들여야 KG에 적용돼요. 받아들이지 않으면 안전장치가 멈춰서 실행이 취소로 끝나요.",
+    help: "이 소스를 처음 적용합니다. 새 소스의 첫 실행은 이 이유를 받아들여야 KG에 적용됩니다. 받아들이지 않으면 안전장치가 멈춰서 실행이 취소로 끝납니다.",
   },
   {
     code: "definitions_changed",
     name: "정의가 바뀜",
-    help: "마지막으로 적용한 뒤에 정의가 바뀌었어요. 바뀐 정의로 KG를 다시 계산해 적용해도 되는지 확인한 뒤에 받아들이세요.",
+    help: "마지막으로 적용한 뒤에 정의가 바뀌었습니다. 바뀐 정의로 KG를 다시 계산해 적용해도 되는지 확인한 뒤에 받아들이십시오.",
   },
   {
     code: "incomplete",
     name: "읽기가 불완전함",
-    help: "소스의 데이터셋 가운데 끝까지 읽지 못했거나 보인 것만 읽은 것이 있어요. 소스가 정상인지 확인한 뒤에 받아들이세요.",
+    help: "소스의 데이터셋 가운데 끝까지 읽지 못했거나 보인 것만 읽은 것이 있습니다. 소스가 정상인지 확인한 뒤에 받아들이십시오.",
   },
   {
     code: "mass_loss",
     name: "객체가 많이 사라짐",
-    help: "한 객체 타입에서 한꺼번에 많은 객체가 사라져요. 소스의 데이터가 정말 줄었는지 확인한 뒤에 받아들이세요.",
+    help: "한 객체 타입에서 한꺼번에 많은 객체가 사라집니다. 소스의 데이터가 정말 줄었는지 확인한 뒤에 받아들이십시오.",
   },
 ];
 
@@ -135,18 +172,39 @@ export interface StartProblems {
   readonly source?: string;
 }
 
-/** What is wrong with the form before it is sent. A source that is turned off is not started from here. */
+/** The adapter of a source that reads files. A server does not read files; the command line does (REQ-710). */
+export const FILE_ADAPTER = "file";
+
+/** The part of a source that decides whether this screen can start it. */
+export interface StartableSource {
+  readonly id: string;
+  readonly disabled: boolean;
+  readonly adapter: string;
+}
+
+/** Whether a source is read from files, which only `praxium ingest run` on the command line does. */
+export const isFileSource = (source: Pick<StartableSource, "adapter">): boolean =>
+  source.adapter === FILE_ADAPTER;
+
+/** Why a source is not started from this screen: it is turned off, or it reads files. Nothing when it can be. */
+export function startBlock(source: Omit<StartableSource, "id">): string | undefined {
+  if (source.disabled) return "꺼진 소스입니다. 정의에서 소스를 켠 뒤에 시작하십시오.";
+  if (isFileSource(source)) {
+    return "파일 소스는 서버에서 실행하지 않습니다. 명령줄의 praxium ingest run으로 수집하십시오.";
+  }
+  return undefined;
+}
+
+/** What is wrong with the form before it is sent. A source that is turned off or reads files is not started from here. */
 export function startProblems(
   form: Pick<StartForm, "kg" | "sourceId">,
-  sources: readonly { readonly id: string; readonly disabled: boolean }[],
+  sources: readonly StartableSource[],
 ): StartProblems {
   const problems: { kg?: string; source?: string } = {};
-  if (form.kg.trim() === "") problems.kg = "KG의 이름이나 별칭을 입력하세요.";
+  if (form.kg.trim() === "") problems.kg = "KG의 이름이나 별칭을 입력하십시오.";
   const source = sources.find((s) => s.id === form.sourceId);
-  if (source === undefined) problems.source = "실행할 소스를 고르세요.";
-  else if (source.disabled) {
-    problems.source = "꺼진 소스예요. 정의에서 소스를 켠 뒤에 시작하세요.";
-  }
+  const block = source === undefined ? "실행할 소스를 고르십시오." : startBlock(source);
+  if (block !== undefined) problems.source = block;
   return problems;
 }
 
@@ -157,12 +215,13 @@ export function startBody(form: StartForm): SyncRunStart {
   return accept.length === 0 ? body : { ...body, accept };
 }
 
-/** The label of a source in the list the person picks from. */
-export const sourceLabel = (source: {
-  readonly id: string;
-  readonly name: string;
-  readonly disabled: boolean;
-}): string => `${source.name} (${source.id})${source.disabled ? " · 꺼짐" : ""}`;
+/** The label of a source in the list the person picks from; it says why a source cannot be picked. */
+export function sourceLabel(source: StartableSource & { readonly name: string }): string {
+  let why = "";
+  if (source.disabled) why = " · 꺼짐";
+  else if (isFileSource(source)) why = " · 파일 소스";
+  return `${source.name} (${source.id})${why}`;
+}
 
 /** Whether a source has not run yet in any KG: its first run stops at the safeguard unless it accepts `first_apply`. */
 export const neverRan = (source: { readonly last_run: unknown }): boolean =>
@@ -178,25 +237,25 @@ export interface EndView {
 const FAILURES: Readonly<Record<string, EndView>> = {
   config: {
     tone: "danger",
-    title: "정의나 설정 때문에 실패했어요",
-    next: "정의, 시크릿, 소스 설정을 고친 뒤에 다시 시작하세요. 서버 로그에 자세한 이유가 있어요.",
+    title: "정의나 설정 때문에 실패했습니다",
+    next: "정의, 시크릿, 소스 설정을 고친 뒤에 다시 시작하십시오. 서버 로그에 자세한 이유가 있습니다.",
   },
   transient: {
     tone: "danger",
-    title: "일시적인 문제로 실패했어요",
-    next: "잠시 뒤에 같은 설정으로 다시 시작해 보세요. 되풀이되면 소스나 서버의 상태를 확인하세요.",
+    title: "일시적인 문제로 실패했습니다",
+    next: "잠시 뒤에 같은 설정으로 다시 시작해 보십시오. 되풀이되면 소스나 서버의 상태를 확인하십시오.",
   },
   product: {
     tone: "danger",
-    title: "프락시움 안의 문제로 실패했어요",
-    next: "다시 시작해도 같으면 서버 로그를 확인하고 서버 운영자에게 알려 주세요.",
+    title: "프락시움 안의 문제로 실패했습니다",
+    next: "다시 시작해도 같으면 서버 로그를 확인하고 서버 운영자에게 알리십시오.",
   },
 };
 
 const FAILED_UNKNOWN: EndView = {
   tone: "danger",
-  title: "실패했어요",
-  next: "다시 시작해 보고, 같으면 서버 로그를 확인하세요.",
+  title: "실패했습니다",
+  next: "다시 시작해 보고, 같으면 서버 로그를 확인하십시오.",
 };
 
 /** What the end of a run means and what to do next; nothing while the run is not over. */
@@ -206,26 +265,26 @@ export function describeEnd(run: Pick<SyncRun, "stage" | "end">): EndView | unde
     case "succeeded":
       return {
         tone: "ok",
-        title: "성공했어요",
-        next: "KG에 반영됐어요. KG 목록에서 객체를 확인할 수 있어요.",
+        title: "성공했습니다",
+        next: "KG에 반영되었습니다. KG 목록에서 객체를 확인할 수 있습니다.",
       };
     case "canceled":
       return run.end?.code === "ingest_guard_stop"
         ? {
             tone: "warn",
-            title: "안전장치가 멈췄어요",
-            next: "멈춘 이유는 아직 이 화면에서 볼 수 없어요. 소스와 정의를 확인해서 이유를 짐작하고, 받아들일 이유만 골라 다시 시작하세요. 새 소스의 첫 실행이면 '처음 적용'이 필요해요.",
+            title: "안전장치가 멈췄습니다",
+            next: "멈춘 이유는 아직 이 화면에서 볼 수 없습니다. 소스와 정의를 확인해서 이유를 짐작하고, 받아들일 이유만 골라 다시 시작하십시오. 새 소스의 첫 실행이면 '처음 적용'이 필요합니다.",
           }
         : {
             tone: "warn",
-            title: "취소됐어요",
-            next: "필요하면 새 실행을 시작하세요. 취소한 실행은 이어서 할 수 없어요.",
+            title: "취소되었습니다",
+            next: "필요하면 새 실행을 시작하십시오. 취소한 실행은 이어서 할 수 없습니다.",
           };
     case "discarded":
       return {
         tone: "neutral",
-        title: "버려졌어요",
-        next: "이 실행은 더 진행하지 않아요. 필요하면 새 실행을 시작하세요.",
+        title: "버려졌습니다",
+        next: "이 실행은 더 진행하지 않습니다. 필요하면 새 실행을 시작하십시오.",
       };
     default:
       return Object.hasOwn(FAILURES, run.end?.class ?? "")
@@ -348,8 +407,8 @@ export function describeRunError(error: ErrorView, action: RunAction): ErrorView
   if (error.kind !== "permission" || action === "read") return error;
   return {
     ...error,
-    title: "권한이 없어요",
-    message: `수집 실행을 ${ROLE_VERB[action]}려면 operator 역할이 있어야 해요.`,
-    hint: "operator 역할이 있는 토큰으로 접속하세요. 역할은 서버 관리자가 정해요.",
+    title: "권한이 없습니다",
+    message: `수집 실행을 ${ROLE_VERB[action]}려면 operator 역할이 있어야 합니다.`,
+    hint: "operator 역할이 있는 토큰으로 접속하십시오. 역할은 서버 관리자가 정합니다.",
   };
 }

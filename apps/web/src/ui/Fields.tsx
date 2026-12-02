@@ -103,7 +103,12 @@ export function NumberInput({
 export interface SelectFieldProps extends FieldTexts {
   readonly value: string;
   readonly onChange: (value: string) => void;
-  readonly options: readonly { readonly value: string; readonly label: string }[];
+  /** An option that is `disabled` stays in the list and cannot be picked; its label says why. */
+  readonly options: readonly {
+    readonly value: string;
+    readonly label: string;
+    readonly disabled?: boolean;
+  }[];
   readonly required?: boolean;
   readonly disabled?: boolean;
 }
@@ -140,7 +145,7 @@ export function SelectField({
         className={INPUT_CLASS}
       >
         {options.map((option) => (
-          <option key={option.value} value={option.value}>
+          <option key={option.value} value={option.value} disabled={option.disabled}>
             {option.label}
           </option>
         ))}

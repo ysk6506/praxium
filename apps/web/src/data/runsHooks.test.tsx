@@ -361,7 +361,7 @@ describe("[REQ-736] a change of the stage is said once, for the screen reader", 
     stage = "computing";
     await hook.rerender();
     expect(hook.result.current).toBe(
-      "실행 7의 단계가 바뀌었어요. 이전: 소스에서 받는 중, 지금: 계산하는 중.",
+      "실행 7의 단계가 바뀌었습니다. 이전: 소스에서 받는 중, 지금: 계산하는 중.",
     );
     await hook.rerender();
     expect(hook.result.current).toContain("계산하는 중");

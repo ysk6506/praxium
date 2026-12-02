@@ -166,9 +166,9 @@ export function tallyRows(report: SyncRunReport): TallyRow[] {
 }
 
 const WARNING_NAMES: Readonly<Record<string, string>> = {
-  identify_unsettled: "찾기가 한도에서 멈춰 정하지 못한 쌍이 있어요",
-  identify_left: "계획이 없는 소스의 참조를 살펴보지 못했어요",
-  recompute_left: "줄이 너무 많거나 읽을 수 없어 계산하지 않고 둔 객체가 있어요",
+  identify_unsettled: "찾기가 한도에서 멈춰 정하지 못한 쌍이 있습니다",
+  identify_left: "계획이 없는 소스의 참조를 살펴보지 못했습니다",
+  recompute_left: "줄이 너무 많거나 읽을 수 없어 계산하지 않고 둔 객체가 있습니다",
 };
 
 /** A warning code in words when the table knows it; the code itself otherwise. */

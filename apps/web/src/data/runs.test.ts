@@ -6,15 +6,19 @@ import {
   ACCEPT_REASONS,
   acceptedReasons,
   actionAllowed,
+  applyModeName,
   canStartRuns,
   DEFAULT_KG,
   describeEnd,
   describeRunError,
   ENDED_STAGES,
+  endClassName,
   formatDuration,
   hasOpenRun,
+  isFileSource,
   isFiltered,
   isRunOver,
+  kindName,
   neverRan,
   openRunOf,
   readRunsView,
@@ -26,9 +30,11 @@ import {
   stageFilterName,
   stageName,
   stageTone,
+  startBlock,
   startBody,
   startProblems,
   toggleReason,
+  triggerName,
   WORKING_STAGES,
 } from "./runs";
 import { fallbackTitle } from "./screen";
@@ -100,7 +106,7 @@ describe("[REQ-736] the stages of a run", () => {
 
   it("says what changed when the stage does", () => {
     expect(stageChangeMessage(7, "computing", "applying")).toBe(
-      "실행 7의 단계가 바뀌었어요. 이전: 계산하는 중, 지금: KG에 적용하는 중.",
+      "실행 7의 단계가 바뀌었습니다. 이전: 계산하는 중, 지금: KG에 적용하는 중.",
     );
   });
 });
@@ -118,21 +124,21 @@ describe("[REQ-736] what the end of a run says and what to do next", () => {
 
   it("tells a safeguard stop apart from a cancel and says to pick the reasons to accept", () => {
     const stop = ended("canceled", { code: "ingest_guard_stop" });
-    expect(stop?.title).toBe("안전장치가 멈췄어요");
+    expect(stop?.title).toBe("안전장치가 멈췄습니다");
     expect(stop?.next).toContain("받아들일 이유");
     expect(stop?.next).toContain("처음 적용");
     const cancel = ended("canceled", { code: "ingest_run_canceled" });
-    expect(cancel?.title).toBe("취소됐어요");
-    expect(ended("canceled", null)?.title).toBe("취소됐어요");
+    expect(cancel?.title).toBe("취소되었습니다");
+    expect(ended("canceled", null)?.title).toBe("취소되었습니다");
   });
 
   it("says by its class why a run failed and what to do", () => {
     expect(ended("failed", { class: "config" })?.title).toContain("정의나 설정");
     expect(ended("failed", { class: "transient" })?.next).toContain("다시 시작");
     expect(ended("failed", { class: "product" })?.title).toContain("프락시움 안의 문제");
-    expect(ended("failed", { class: "other" })?.title).toBe("실패했어요");
-    expect(ended("failed", null)?.title).toBe("실패했어요");
-    expect(ended("failed", { class: "constructor" })?.title).toBe("실패했어요");
+    expect(ended("failed", { class: "other" })?.title).toBe("실패했습니다");
+    expect(ended("failed", null)?.title).toBe("실패했습니다");
+    expect(ended("failed", { class: "constructor" })?.title).toBe("실패했습니다");
   });
 
   it("says a run succeeded or was discarded", () => {
@@ -156,8 +162,9 @@ describe("[REQ-736] what the end of a run says and what to do next", () => {
 
 describe("[REQ-736] the body of a start and what is checked before it is sent", () => {
   const sources = [
-    { id: "src_a", disabled: false },
-    { id: "src_off", disabled: true },
+    { id: "src_a", disabled: false, adapter: "http" },
+    { id: "src_off", disabled: true, adapter: "http" },
+    { id: "src_file", disabled: false, adapter: "file" },
   ];
 
   it("lists the four reasons of the safeguards, each with its words", () => {
@@ -206,20 +213,50 @@ describe("[REQ-736] the body of a start and what is checked before it is sent", 
   it("asks for the KG and a source that is on, in words", () => {
     expect(startProblems({ kg: "main", sourceId: "src_a" }, sources)).toEqual({});
     expect(startProblems({ kg: "  ", sourceId: "src_a" }, sources).kg).toContain("KG");
-    expect(startProblems({ kg: "main", sourceId: "" }, sources).source).toContain("고르세요");
+    expect(startProblems({ kg: "main", sourceId: "" }, sources).source).toContain("고르십시오");
     expect(startProblems({ kg: "main", sourceId: "src_gone" }, sources).source).toContain(
-      "고르세요",
+      "고르십시오",
     );
     expect(startProblems({ kg: "main", sourceId: "src_off" }, sources).source).toContain(
       "꺼진 소스",
     );
   });
 
-  it("labels a source by its name and id, and says when it is off", () => {
-    expect(sourceLabel({ id: "src_a", name: "Inventory", disabled: false })).toBe(
-      "Inventory (src_a)",
-    );
-    expect(sourceLabel({ id: "src_a", name: "Inventory", disabled: true })).toContain("꺼짐");
+  it("does not start a source of files from here and says where to collect it", () => {
+    const problems = startProblems({ kg: "main", sourceId: "src_file" }, sources);
+    expect(problems.source).toContain("파일 소스는 서버에서 실행하지 않습니다");
+    expect(problems.source).toContain("praxium ingest run");
+    expect(startBlock({ disabled: false, adapter: "file" })).toBe(problems.source);
+    expect(startBlock({ disabled: false, adapter: "http" })).toBeUndefined();
+    // A source that is off is told as off, whatever it reads.
+    expect(startBlock({ disabled: true, adapter: "file" })).toContain("꺼진 소스");
+    expect(isFileSource({ adapter: "file" })).toBe(true);
+    expect(isFileSource({ adapter: "postgres" })).toBe(false);
+  });
+
+  it("labels a source by its name and id, and says why it cannot be picked", () => {
+    const base = { id: "src_a", name: "Inventory", disabled: false, adapter: "http" };
+    expect(sourceLabel(base)).toBe("Inventory (src_a)");
+    expect(sourceLabel({ ...base, disabled: true })).toContain("꺼짐");
+    expect(sourceLabel({ ...base, adapter: "file" })).toBe("Inventory (src_a) · 파일 소스");
+    expect(sourceLabel({ ...base, disabled: true, adapter: "file" })).toContain("꺼짐");
+  });
+
+  it("names the kind, the trigger, the apply mode and the end class, and shows an unknown value as it came", () => {
+    expect(kindName("full")).toBe("전체 읽기");
+    expect(kindName("incremental")).toBe("증분 읽기");
+    expect(kindName("stream")).toBe("스트림 읽기");
+    expect(triggerName("manual")).toBe("직접 시작");
+    expect(applyModeName("automatic")).toBe("자동 적용");
+    expect(applyModeName("after_confirmation")).toBe("확인 뒤 적용");
+    expect(endClassName("config")).toBe("설정 문제");
+    expect(endClassName("transient")).toBe("일시적 문제");
+    expect(endClassName("product")).toBe("프락시움 안의 문제");
+    for (const name of [kindName, triggerName, applyModeName, endClassName]) {
+      expect(name("somewhere_new")).toBe("somewhere_new");
+      expect(name("constructor")).toBe("constructor");
+      expect(name("")).toBe("");
+    }
   });
 
   it("knows a source that has not run yet", () => {
@@ -312,16 +349,23 @@ describe("[REQ-736] the errors of the routes of the runs, in words that say what
 
   it("says a definition or a setting kept the start, and where the reason is", () => {
     const view = problem("conflict.ingest_config_error", { code: "org_property_refused" });
-    expect(view.message).toContain("정의나 설정 때문에 시작할 수 없어요");
+    expect(view.message).toContain("정의나 설정 때문에 시작할 수 없습니다");
     expect(view.message).toContain("org_property_refused");
     expect(view.hint).toContain("trace_id tr-abc");
     const bare = problem("conflict.ingest_config_error");
-    expect(bare.message).toBe("정의나 설정 때문에 시작할 수 없어요.");
+    expect(bare.message).toBe("정의나 설정 때문에 시작할 수 없습니다.");
     expect(bare.hint).toContain("trace_id");
     const untraced = describeError(
       new ApiError({ status: 409, code: "conflict.ingest_config_error", title: "T" }),
     );
     expect(untraced.hint).toContain("trace_id");
+  });
+
+  it("says a source of files is not run by a server, when the server refuses it so", () => {
+    const view = problem("conflict.ingest_config_error", { code: "ingest_source_not_on_server" });
+    expect(view.title).toBe("파일 소스는 서버에서 실행하지 않습니다");
+    expect(view.hint).toContain("praxium ingest run");
+    expect(view.message).not.toContain("trace_id");
   });
 
   it("lists the reasons the server takes when it refuses the accept", () => {
@@ -330,14 +374,14 @@ describe("[REQ-736] the errors of the routes of the runs, in words that say what
       { allowed: ["first_apply", "mass_loss"] },
       400,
     );
-    expect(view.message).toBe("서버가 받는 이유는 first_apply, mass_loss뿐이에요.");
+    expect(view.message).toBe("서버가 받는 이유는 first_apply, mass_loss뿐입니다.");
     expect(problem("invalid_input.accept_invalid", {}, 400).message).toContain("모르는 값");
   });
 
   it("says a server without the ingestion does not collect, and one that closes does not start", () => {
     const off = problem("server.ingest_disabled", {}, 503);
     expect(off.message).toContain("-source-ingestion");
-    expect(off.message).toContain("수집을 하지 않아요");
+    expect(off.message).toContain("수집을 하지 않습니다");
     expect(problem("server.ingest_service_closed", {}, 503).title).toContain("내려가는 중");
   });
 
@@ -346,17 +390,17 @@ describe("[REQ-736] the errors of the routes of the runs, in words that say what
       resource: "sync-run",
       stage: "succeeded",
     });
-    expect(view.title).toBe("이미 끝난 실행이에요");
+    expect(view.title).toBe("이미 끝난 실행입니다");
     expect(view.message).toContain("성공");
     const bare = problem("conflict.state_not_allowed", { resource: "sync-run" });
-    expect(bare.message).toBe("이 실행은 이미 끝났어요. 끝난 실행은 취소할 수 없어요.");
+    expect(bare.message).toBe("이 실행은 이미 끝났습니다. 끝난 실행은 취소할 수 없습니다.");
     expect(problem("conflict.state_not_allowed", { resource: "kg" }).title).toBe("충돌했습니다");
   });
 
   it("says by the action that the operator role is needed", () => {
     const refused = problem("permission.role_missing", {}, 403);
     expect(describeRunError(refused, "start").message).toBe(
-      "수집 실행을 시작하려면 operator 역할이 있어야 해요.",
+      "수집 실행을 시작하려면 operator 역할이 있어야 합니다.",
     );
     expect(describeRunError(refused, "cancel").message).toContain("취소하려면");
     expect(describeRunError(refused, "read")).toBe(refused);
