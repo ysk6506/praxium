@@ -28,7 +28,9 @@ func (s *Store) RecomputeLinksPage(ctx context.Context, lease ingest.RunLease) (
 		page = ingest.RecomputeLinksPage{Unit: r.st.Unit, Phase: r.st.Phase}
 		switch r.st.Phase {
 		case ingest.LinksPhaseEnds:
-			page.Through, page.Last, err = r.extentOfRecords(ctx, tx)
+			page.Through, page.Last, err = r.extentOfRecords(ctx, tx, rclRecordsExtentSQL)
+		case ingest.LinksPhaseContext:
+			page.Through, page.Last, err = r.extentOfRecords(ctx, tx, rclCtxExtentSQL)
 		case ingest.LinksPhaseTo:
 			page.Through, page.Last, err = r.extentOfEnds(ctx, tx, pgschema.RefRoleLinkTo)
 		case ingest.LinksPhaseFrom:
@@ -45,10 +47,11 @@ func (s *Store) RecomputeLinksPage(ctx context.Context, lease ingest.RunLease) (
 	return page, err
 }
 
-// extentOfRecords finds where a page of the records that the run only reads again ends: the last of the next ones by their number.
-func (r *rclRun) extentOfRecords(ctx context.Context, tx *sql.Tx) (ingest.LinkCursor, bool, error) {
+// extentOfRecords finds where a page of the records a phase reads by their number ends (the records that the run only reads again, or the
+// keys of the records that have a context): the last of the next ones by their number.
+func (r *rclRun) extentOfRecords(ctx context.Context, tx *sql.Tx, extent string) (ingest.LinkCursor, bool, error) {
 	cur := r.st.Cur
-	query := r.q(rclRecordsExtentSQL)
+	query := r.q(extent)
 	r.saw(tx, "find the end of the page of the records that are read again", query, cur.Rid, r.st.Size)
 	rows, err := tx.QueryContext(ctx, query, cur.Rid, r.st.Size)
 	if err != nil {

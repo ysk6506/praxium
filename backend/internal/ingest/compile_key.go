@@ -30,6 +30,9 @@ func (p *Plan) compileKeys(fp *feedPlan, at string) {
 }
 
 func (p *Plan) keyFor(fp *feedPlan, im IdentityMap, at string, registry []model.IdentityKey, props map[string]model.Property) (keyPlan, bool) {
+	if p.contexts && im.Scheme != "" && len(im.Components) > 0 {
+		return p.schemePropertyKey(fp, im, at, registry, props)
+	}
 	if (im.Scheme == "") == (len(im.Components) == 0) {
 		p.errs.add(ecMapIdentForm, at, Params{"feed": fp.feed.ID}, "feed %s: an identity key names a scheme or lists components, one of the two", fp.feed.ID)
 		return keyPlan{}, false
