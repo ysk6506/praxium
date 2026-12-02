@@ -19,8 +19,13 @@ updates_docs:
 amends:
   - adr: "0142"
     what: 결정 9의 읽기 조건(이 빌드의 생성기, 충돌이 없으면 열림)과 결정 24의 이유(generator_behind를 더함)
-amends_tests: []
-test_change_reason: ""
+amends_tests:
+  - go:backend/internal/pgstore::TestSchemaStartupLeavesAKGThatDiffersInMoreThanTheGeneratorRefused
+  - go:backend/internal/pgstore::TestV2wAWriteIsRefusedWhenTheSchemaWasMadeFromAnotherModel
+  - go:backend/internal/pgstore::TestV2eAServerThatHoldsAnotherModelRefusesTheKG
+  - go:backend/internal/pgstore::TestPxtTheAccessAServerKeepsOfAKGFollowsTheRecordOfItsShape
+  - go:backend/internal/pgstore::TestPxtAnExtensionOfAClosedKGOrOfAModelThatIsNotAnAdditionChangesNothing
+test_change_reason: ADR-0142 결정 8·9·10·12와 REQ-791·792가 KG를 같음이 아니라 포함으로 열고, 검색 집합만으로는 닫지 않으며, 물리 더하기가 모양을 줄이지 않고, 쓰는 정의를 물리 더하기 뒤에 옮기라고 요구한다. 그래서 해시나 검색 집합만 바꿔 어긋남을 만든 사례는 매니페스트가 정말 다르거나 충돌하는 사례로 바꿔 같은 단언을 지키고, 더한 뒤 쓰는 사례에는 옮기는 걸음과 그 전의 거절을 더하며, 표준 모델로 돌아가는 사례는 더하기가 된 동작을 단언한다. 단언의 수는 줄지 않았다.
 ---
 # ADR-0149 포함으로 여는 KG, 어긋남의 이유, 물러나도 남는 모양
 
@@ -77,7 +82,15 @@ test_change_reason: ""
 
 11. **서버 시작(REQ-685).** `AdjustOldSchemas`는 레코드의 세 해시가 서버 모델의 것과 같으면 전과 같다(생성기 맞추기, 또는 질의 스키마만 다시 만들기). 다르면 물리 더하기를 부른다: 생성기의 단계도 함께 하고, 모양은 줄지 않으며, 뒤인 서버는 결정 9로 거절된다. 결과는 맞춤, 또는 이유와 함께 둠(`not_additive`, 다른 실행이 짓는 중, `server_behind`, 복원 중)이다. 로그 문구는 "이 빌드와 든 모델로 맞췄다", "그대로 두었다(이유)"로 고쳤다.
 
-12. **잠긴 테스트.** (아래 표, 작성 중)
+12. **잠긴 테스트.** 먼저 고치지 않은 테스트를 전부 돌려 실제로 결과가 달라진 것만 골랐다(`pgstore` 전체에서 다섯, 지문 검사도 이 다섯만 바뀌었다). `CodeSchemaMismatch`를 단언하는 나머지(`schema_values_test.go`, `schema_exec_test.go`, `ingest_tables_test.go`, `kgmake_test.go`, `kgmake_query_test.go`, `qsc_gaps_test.go`)는 생성기 차이이거나 "바로 그 모델"의 검사(`CheckStorageSchema`, `FinishStorageStats`)라 그대로 통과한다. 해시 글자나 검색 집합만 바꿔 어긋남을 만든 사례는 매니페스트가 정말 다른 사례로 바꿔 단언을 지켰다.
+
+   | 테스트 | 옛 기대 | 새 기대 | 성격 |
+   |---|---|---|---|
+   | `pgstore::TestSchemaStartupLeavesAKGThatDiffersInMoreThanTheGeneratorRefused` | 사례 "the model differs"(레코드의 해시만 `other`): 맞추지 않고 이유와 함께 둠, 생성기 2 그대로, 표를 만들지 않음, 거절 | 그 사례를 "모델이 정말 다르고(모양에 서버가 모르는 속성) KG가 더 새 정의(D-1)로 씀"으로 바꿈: 같은 네 단언(두고 이유, 생성기 2, 표 없음, 거절). 해시만 다른 KG는 이제 차이가 없어 맞춰지므로(결정 11) 그 사례는 단언을 지킬 수 없다 | 같음 |
+   | `pgstore::TestV2wAWriteIsRefusedWhenTheSchemaWasMadeFromAnotherModel` | 검색 집합만 다른 모델의 서버: 쓰기 넷과 읽기 넷이 모두 `pgstore_schema_mismatch` | 표준 속성의 값 종류가 다른(충돌하는) 모델의 서버: 같은 여덟이 모두 `pgstore_schema_mismatch`. 검색 집합만으로는 KG가 닫히지 않는다(결정 8) | 같음 |
+   | `pgstore::TestV2eAServerThatHoldsAnotherModelRefusesTheKG` | 검색 집합만 다른 모델: 스냅숏이 거절됨, 없는 KG는 `graph_kg_not_found` | 충돌하는 모델: 같은 두 단언 | 같음 |
+   | `pgstore::TestPxtTheAccessAServerKeepsOfAKGFollowsTheRecordOfItsShape` | 더한 서버가 더한 뒤 곧바로 새 속성의 값을 씀 | 더한 뒤 쓰는 정의를 옮기기 전의 쓰기가 거절됨을 더하고, 옮긴 뒤 씀(결정 10의 두 걸음). 나머지 단언(옛 레코드를 가진 서버가 두 번 거절되고 쓰지 않음, 앞선 서버가 더한 뒤 씀, 값이 둘)은 그대로 | 강함 |
+   | `pgstore::TestPxtAnExtensionOfAClosedKGOrOfAModelThatIsNotAnAdditionChangesNothing` | "표준 모델로 돌아감"과 "다른 값 종류"가 `pgschema_not_additive`이고 아무것도 바꾸지 않음 | "다른 값 종류"는 그대로, "표준 속성의 다른 값 종류"를 더해 더하기가 아닌 사례가 둘. "표준 모델로 돌아감"은 결정 7로 더하기가 되어: 표가 바뀌지 않고, 모양이 조직 속성의 자리를 가지며, 레코드가 표준 모델의 해시를 가짐 | 결정 |
 
 ## 이유
 
