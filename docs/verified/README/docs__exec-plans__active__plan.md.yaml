@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "714ef3c79a717e6c"
+hash: "1bcba92764f2d04c"
 date: "2026-12-02"
-note: "plan.md 순서 8의 상태가 구현 중(8-1·8-2 끝)으로 바뀜. README 로드맵은 단계만 말해 고칠 곳 없음"
+note: "계획의 순서 7(여러 소스의 순위 규칙)이 설계 끝, 구현 대기로 바뀌고 단계 7-1~7-3이 더해진 것과 대조했다. README의 지금 되는 것과 순서 절은 순위 규칙을 말하지 않아 고칠 곳이 없다(ADR-0148)"
 text_changed: false
 doc_hash: "c13d17b328c05c2b"
