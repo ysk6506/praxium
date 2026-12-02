@@ -54,57 +54,27 @@ func ingestLedger(t *testing.T, d wiring, dir string, l ledgerFiles) (code int, 
 
 // [REQ-373] [REQ-371]
 func TestOrgPropertiesGoFromTheFileThroughIngestionToQueriesAndSurviveARestart(t *testing.T) {
+	// The first closed beta takes the standard model only (ADR-0139): the organization properties are stored and their mapping compiles, and
+	// then the run and local refuse the model before a file is read, and nothing is stored in the database. The way through ingestion to
+	// queries and a restart comes back when a KG in the database takes organization properties.
 	d := modelWiring(t)
 	dir, _ := appliedFolder(t, d)
+	if code, out, errOut := modelCmd(t, d, "show", "-data-dir", dir); code != exitOK || !strings.Contains(out, "org.management_department") || !strings.Contains(out, "org.introduced_year") {
+		t.Fatalf("the organization properties are stored: %d\n%s%s", code, out, errOut)
+	}
 	ledger := writeLedger(t, "org.management_department")
 	db := irpNew(t).dsn
-	code, out, errOut := ingestLedgerInto(t, d, db, dir, ledger)
-	if code != exitOK || !strings.Contains(out, "recompute objects=3 ") || !strings.Contains(out, "completed without problems") {
-		t.Fatalf("the ledger with its own columns: %d\n%s%s", code, out, errOut)
-	}
 	for round := 1; round <= 2; round++ {
-		r := startLocal(t, true, db, "-data-dir", dir)
-		for name, c := range map[string]struct {
-			args       []string
-			have, lack string
-		}{
-			"equals": {[]string{"--attr", "org.management_department.equals=Infra Team 1"}, "SV-3001", "SV-3002"},
-			"in":     {[]string{"--attr", "org.management_department.in=Infra Team 2,Infra Team 9"}, "SV-3002", "SV-3001"},
-			"prefix": {[]string{"--attr", "org.management_department.prefix=Infra"}, "SV-3003", "nothing"},
-			"range":  {[]string{"--attr", "org.introduced_year.range=2020..2023"}, "SV-3002", "SV-3003"},
-			"two":    {[]string{"--attr", "org.management_department.equals=Infra Team 1", "--attr", "org.introduced_year.range=2020.."}, "SV-3001", "SV-3003"},
-		} {
-			code, got := demoCLI(&r.demoRun, append([]string{"query", "find", "--type", "PhysicalServer"}, c.args...)...)
-			if code != 0 || !strings.Contains(got, c.have) || strings.Contains(got, c.lack) {
-				t.Errorf("round %d, %s: %d\n%s", round, name, code, got)
-			}
-		}
-		_, shown := demoCLI(&r.demoRun, "query", "find", "--type", "PhysicalServer", "--attr", "org.introduced_year.equals=2019", "--json")
-		id := firstObjectID(t, shown)
-		if code, got := demoCLI(&r.demoRun, "object", "get", id); code != 0 || !strings.Contains(got, "org.management_department") || !strings.Contains(got, "Infra Team 1") || !strings.Contains(got, "2019") {
-			t.Errorf("round %d: the object shows the organization attributes like the standard ones: %d\n%s", round, code, got)
-		}
-		if code, got := demoCLI(&r.demoRun, "types", "get", "PhysicalServer", "--json"); code != 0 || !strings.Contains(got, `"org.management_department"`) || !strings.Contains(got, `"org.introduced_year"`) {
-			t.Errorf("round %d: the type lists its organization properties: %d\n%s", round, code, got)
-		}
-		if code := demoStop(&r.demoRun); code != 0 {
-			t.Fatalf("round %d: exit %d", round, code)
+		if code, out, errOut := ingestLedgerInto(t, d, db, dir, ledger); !irpNotStandard(code, out, errOut) {
+			t.Fatalf("round %d: the ledger with its own columns is refused for the model: %d\n%s%s", round, code, out, errOut)
 		}
 	}
-	if code, out, errOut = ingestLedgerInto(t, d, db, dir, ledger); code != exitOK || !strings.Contains(out, "diff rows=0 ") {
-		t.Fatalf("the same files again change nothing: %d\n%s%s", code, out, errOut)
+	if code, out, errOut := irpLocalOn(t, d, "-store-dsn-file", db, "-data-dir", dir); !irpNotStandard(code, out, errOut) {
+		t.Fatalf("local on the folder is refused for the model: %d\n%s%s", code, out, errOut)
 	}
-}
-
-// firstObjectID finds the first object id in the JSON of a find.
-func firstObjectID(t *testing.T, body string) string {
-	t.Helper()
-	_, rest, ok := strings.Cut(body, `"object_id": "`)
-	if !ok {
-		t.Fatalf("no object in %s", body)
+	if code, out, errOut := irpLocalOn(t, d, "-store-dsn-file", db); code != exitFailure || !strings.Contains(errOut, "holds no KG main") {
+		t.Fatalf("the refused runs stored no KG: %d\n%s%s", code, out, errOut)
 	}
-	id, _, _ := strings.Cut(rest, `"`)
-	return id
 }
 
 // [REQ-370]
@@ -116,12 +86,14 @@ func TestARenamedOrgPropertyKeepsItsOldNameInMappingsAndADeprecatedOneIsRefused(
 	if code, out, errOut := modelCmd(t, d, "apply", "-file", writeModelFile(t, renamed), "-data-dir", dir); code != exitOK {
 		t.Fatalf("rename: %d %s%s", code, out, errOut)
 	}
+	// The mappings compile with either name; the run is then refused for the model alone, as the first closed beta takes the standard model
+	// only (ADR-0139). A mapping that did not compile would be refused with a definition error first.
 	db := irpNew(t).dsn
-	if code, out, errOut := ingestLedgerInto(t, d, db, dir, writeLedger(t, "org.management_department")); code != exitOK || !strings.Contains(out, "recompute objects=3 ") {
-		t.Fatalf("a mapping that still has the old name goes on working: %d %s%s", code, out, errOut)
+	if code, out, errOut := ingestLedgerInto(t, d, db, dir, writeLedger(t, "org.management_department")); !irpNotStandard(code, out, errOut) || strings.Contains(errOut, "no attribute") {
+		t.Fatalf("a mapping that still has the old name goes on compiling: %d %s%s", code, out, errOut)
 	}
-	if code, out, errOut := ingestLedgerInto(t, d, db, dir, writeLedger(t, "org.owning_department")); code != exitOK {
-		t.Fatalf("and the new name works: %d %s%s", code, out, errOut)
+	if code, out, errOut := ingestLedgerInto(t, d, db, dir, writeLedger(t, "org.owning_department")); !irpNotStandard(code, out, errOut) || strings.Contains(errOut, "no attribute") {
+		t.Fatalf("and the new name compiles: %d %s%s", code, out, errOut)
 	}
 	retired := strings.Replace(renamed, `"value_type": "integer"`, `"value_type": "integer", "status": "deprecated"`, 1)
 	if code, out, errOut := modelCmd(t, d, "apply", "-file", writeModelFile(t, retired), "-data-dir", dir); code != exitOK {

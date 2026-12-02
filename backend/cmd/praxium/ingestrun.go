@@ -194,8 +194,11 @@ func (r *cliRun) compile(mp ingest.Mapping) error {
 		}
 		set = stored.with(r.src, mp)
 	}
-	r.srcs.plans, err = ingest.CompileSet(reg, set)
-	return err
+	if r.srcs.plans, err = ingest.CompileSet(reg, set); err != nil {
+		return err
+	}
+	// The definitions are right; a model with organization properties is still refused before a file is read or anything stored.
+	return ingest.RequireStandardModel(reg)
 }
 
 // fileReader is the file adapter of the new flow over the -input files, opened by the root.

@@ -224,6 +224,9 @@ func (s *Service) kgFor(ctx context.Context, ref string, reg *model.Registry) (g
 	if ref == "" {
 		return graph.KGID{}, kernel.Errorf(kernel.CodeInvalidValue, "a run is the run of a source of a KG: name the KG")
 	}
+	if err := ingest.RequireStandardModel(reg); err != nil { // the first closed beta: the standard model only (ADR-0139)
+		return graph.KGID{}, err
+	}
 	kg, err := s.cfg.KGs.GetKG(ctx, ref)
 	if err == nil || kernel.CodeOf(err) != graph.CodeKGNotFound || ref != graph.MainAlias {
 		return kg.ID, err

@@ -9,6 +9,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/devload"
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
@@ -103,7 +104,10 @@ func ingestHint(dsnFile string) string {
 func serveLocal(o localOptions, stdout, stderr io.Writer, w wiring) error {
 	return serveSession(session{
 		addr: o.addr, dataDir: o.dataDir, dsnFile: o.dsnFile, warnAbout: "local-mode", mcp: o.mcp,
-		load: func(ctx context.Context, store graph.Store, _ *model.Registry) (*devload.Report, error) {
+		load: func(ctx context.Context, store graph.Store, reg *model.Registry) (*devload.Report, error) {
+			if err := ingest.RequireStandardModel(reg); err != nil {
+				return nil, err
+			}
 			return nil, requireKG(ctx, store, o.dsnFile)
 		},
 		announce: func(out io.Writer, addr net.Addr, token string, _ *devload.Report, built bool) {

@@ -306,6 +306,25 @@ func ingestLedgerInto(t *testing.T, d wiring, dsn, dir string, l ledgerFiles) (c
 	return code, stdout.String(), stderr.String()
 }
 
+// irpNotStandard says whether a command was refused for the organization properties of its model in the words of ADR-0139 (the first
+// closed beta takes the standard model only), and not with the words of the store, and showed no run.
+func irpNotStandard(code int, out, errOut string) bool {
+	return code == exitFailure && strings.Contains(errOut, "the model of the definitions has organization properties") &&
+		strings.Contains(errOut, "the first closed beta uses the standard model only") && !strings.Contains(errOut, "is not the model the server holds") &&
+		!strings.Contains(out, "ingest run=")
+}
+
+// irpLocalOn runs praxium local with the flags on 127.0.0.1:0, in a context of its own that ends in a while, so that a server that starts
+// does not hold the test.
+func irpLocalOn(t *testing.T, d wiring, flags ...string) (int, string, string) {
+	t.Helper()
+	localReads(t, &d)
+	d.signals = func() (context.Context, context.CancelFunc) { return context.WithTimeout(context.Background(), 30*time.Second) }
+	var out, errOut bytes.Buffer
+	code := execute(append(append([]string{"local"}, flags...), "-addr", "127.0.0.1:0"), &out, &errOut, d)
+	return code, out.String(), errOut.String()
+}
+
 // irpOtherSource is a source of its own id with the racks of the example.
 const irpOtherSource = `{"id":"src_irp_other","name":"other","adapter":"file","datasets":[
  {"id":"ds_racks","parser":"csv","natural_key":["asset_id"],"columns":[{"name":"asset_id"},{"name":"rack_name"},{"name":"total_u"}]}]}`
