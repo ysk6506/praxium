@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "3c61a250fc1508cf"
+hash: "220f8c1c7077d37b"
 date: "2026-12-02"
-note: "main(#138)과 합친 plan.md와 대조: 이 변경의 순서 3·5 끝, 미룬 것의 조직 속성 줄 빼기와 #138의 그 뒤 표 한 줄. README 로드맵과 맞음"
-text_changed: true
+note: "main(#136)과 합친 plan.md와 대조: 순서 3·5 끝, 순서 8 구현 중(8-2 끝). README 로드맵과 맞음"
+text_changed: false
 doc_hash: "c13d17b328c05c2b"

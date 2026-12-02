@@ -1,0 +1,137 @@
+package pgstore
+
+import (
+	"context"
+	"database/sql"
+
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+)
+
+// The record of the definitions a KG writes with is the shared table kg_definition_event (migration 0012, ADR-0142
+// decision 7, ADR-0144): the last row of a KG is what it writes with, and a KG without a row writes with the hash of its
+// row of the list. The rows are moved under the KG's lease only, so AcquireLease, which compares them with the asker's
+// hash, and AdoptDefinitions take the lease row in modes that exclude each other.
+
+var _ graph.DefinitionCatalog = (*Store)(nil)
+
+const definitionColumns = `ordinal, definition_set_no, definition_set_hash, model_hash, from_seq, generation, cause, at`
+
+// lastDefinition reads the last row of the record of a KG; has is false when there is none.
+func lastDefinition(ctx context.Context, tx *sql.Tx, kg graph.KGID) (ev graph.DefinitionEvent, has bool, err error) {
+	row := tx.QueryRowContext(ctx, `SELECT `+definitionColumns+` FROM kg_definition_event WHERE kg_id = $1 ORDER BY ordinal DESC LIMIT 1`, kg.String())
+	ev, err = scanDefinition(row)
+	if isNoRows(err) {
+		return graph.DefinitionEvent{}, false, nil
+	}
+	return ev, err == nil, err
+}
+
+// currentDefinition is the hash a KG writes with: that of its last row, or made, what it was made with.
+func currentDefinition(ctx context.Context, tx *sql.Tx, kg graph.KGID, made kernel.Hash) (kernel.Hash, error) {
+	ev, has, err := lastDefinition(ctx, tx, kg)
+	if err != nil || !has {
+		return made, err
+	}
+	return ev.SetHash, nil
+}
+
+// scanDefinition reads a row of definitionColumns; "no rows" passes unchanged.
+func scanDefinition(sc scanner) (graph.DefinitionEvent, error) {
+	var (
+		ev         graph.DefinitionEvent
+		set, model []byte
+		cause      string
+	)
+	if err := sc.Scan(&ev.Ordinal, &ev.SetNo, &set, &model, &ev.FromSeq, &ev.Generation, &cause, &ev.At); err != nil {
+		if isNoRows(err) {
+			return ev, err
+		}
+		return ev, dbErr(err, "read the definitions of a KG")
+	}
+	ev.Cause, ev.At = graph.DefinitionCause(cause), ev.At.UTC()
+	var err error
+	if ev.SetHash, err = hashOf(set); err != nil {
+		return ev, err
+	}
+	ev.ModelHash, err = hashOf(model)
+	return ev, err
+}
+
+// AdoptDefinitions implements graph.DefinitionCatalog. In one transaction of the applier: the head row is locked as by every
+// write (a KG that is being restored, deleted or made is refused there), no abandon or chunked apply may be half done, the
+// lease must be the request's and alive at its Now with an engine not older than the applied one, and then a row is
+// written when the request changes what the KG writes with. A request that is sent again after its COMMIT got no answer
+// finds its row and writes nothing, so it needs no resolve.
+func (s *Store) AdoptDefinitions(ctx context.Context, req graph.AdoptRequest) (graph.KG, error) {
+	if err := req.Check(); err != nil {
+		return graph.KG{}, err
+	}
+	a, err := s.access(ctx, req.KG)
+	if err != nil {
+		return graph.KG{}, err
+	}
+	err = a.sh.tx(ctx, RoleApplier, false, func(tx *sql.Tx) error {
+		cur, err := loadKGHead(ctx, tx, a, true)
+		if err != nil {
+			return err
+		}
+		if cur.work == workAbandoning || cur.head.Open() {
+			return kernel.Errorf(graph.CodeApplyInProgress, "an apply of KG %s is half done: end it before the definitions move", req.KG)
+		}
+		lease, err := s.loadLease(ctx, tx, a, lockShare, req.Now)
+		if err != nil {
+			return err
+		}
+		if err := lease.holds(req.Lease); err != nil {
+			return err
+		}
+		if req.Lease.Semantic < cur.head.AppliedSemanticVersion {
+			return kernel.Errorf(graph.CodeSemanticTooLow, "engine %d is below the applied %d", req.Lease.Semantic, cur.head.AppliedSemanticVersion)
+		}
+		last, has, err := lastDefinition(ctx, tx, req.KG)
+		if err != nil || !req.Changes(last, has, a.cat.definition) {
+			return err
+		}
+		ev := req.Event(last.Ordinal+1, cur.generation, cur.head.AppliedSeq)
+		_, err = tx.ExecContext(ctx, `INSERT INTO kg_definition_event (kg_id, `+definitionColumns+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			req.KG.String(), ev.Ordinal, ev.SetNo, hashBytes(ev.SetHash), hashBytes(ev.ModelHash), ev.FromSeq, ev.Generation, string(ev.Cause), pgTime(ev.At))
+		return dbErr(err, "write the definitions of the KG")
+	})
+	if err != nil {
+		return graph.KG{}, err
+	}
+	return s.kgOf(ctx, a)
+}
+
+// DefinitionEvents implements graph.DefinitionCatalog. A KG that is being deleted or made is not found (ADR-0125, ADR-0126).
+func (s *Store) DefinitionEvents(ctx context.Context, id graph.KGID) ([]graph.DefinitionEvent, error) {
+	a, err := s.access(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var out []graph.DefinitionEvent
+	err = a.sh.tx(ctx, RoleAPIRead, true, func(tx *sql.Tx) error {
+		var closed bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM `+closedKGs+` d WHERE d.kg_id = $1)`, id.String()).Scan(&closed); err != nil {
+			return dbErr(err, "look for the mark of a KG being made or deleted")
+		}
+		if closed {
+			return errKGClosed(id)
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT `+definitionColumns+` FROM kg_definition_event WHERE kg_id = $1 ORDER BY ordinal`, id.String())
+		if err != nil {
+			return dbErr(err, "list the definitions of a KG")
+		}
+		defer rows.Close()
+		for rows.Next() {
+			ev, err := scanDefinition(rows)
+			if err != nil {
+				return err
+			}
+			out = append(out, ev)
+		}
+		return dbErr(rows.Err(), "list the definitions of a KG")
+	})
+	return out, err
+}

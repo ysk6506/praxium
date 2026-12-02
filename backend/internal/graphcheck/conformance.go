@@ -37,7 +37,7 @@ type Case struct {
 // Cases returns the whole suite in a fixed order.
 func Cases() []Case {
 	var all []Case
-	for _, group := range [][]Case{applyCases(), chunkCases(), leaseCases(), identityCases(), readCases(), feedCases(), sealCases()} {
+	for _, group := range [][]Case{applyCases(), chunkCases(), leaseCases(), identityCases(), readCases(), feedCases(), sealCases(), definitionCases()} {
 		all = append(all, group...)
 	}
 	return all

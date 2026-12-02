@@ -95,6 +95,9 @@ func (s *Store) tryLease(ctx context.Context, a *kgAccess, req graph.LeaseReques
 		if err := mayAcquire(cur, head.head.AppliedSemanticVersion, req); err != nil {
 			return err
 		}
+		if err := leaseDefinitions(ctx, tx, a, req); err != nil {
+			return err
+		}
 		var until time.Time
 		err = tx.QueryRowContext(ctx, a.sub(`UPDATE @ SET lease_owner = $1, lease_until = `+s.leaseUntil("$2")+`, attempt = $3,
 			semantic_version = $4 WHERE id = 1 RETURNING lease_until`, pgschema.TableLease), req.Owner, s.untilArg(req.Now, req.TTL), cur.attempt+1, req.Semantic).Scan(&until)
@@ -119,6 +122,20 @@ func mayAcquire(cur kgLease, applied int, req graph.LeaseRequest) error {
 		return kernel.Errorf(graph.CodeSemanticTooLow, "engine %d is older than the applied %d", req.Semantic, applied)
 	}
 	return nil
+}
+
+// leaseDefinitions refuses a lease request whose definition set is not the one the KG writes with (ADR-0142 decision 11);
+// a request without one is not checked. The lease row is locked, so the definitions cannot move before the lease is the
+// asker's: they move under the lease only (AdoptDefinitions).
+func leaseDefinitions(ctx context.Context, tx *sql.Tx, a *kgAccess, req graph.LeaseRequest) error {
+	if req.DefinitionSetHash == (kernel.Hash{}) {
+		return nil
+	}
+	definition, err := currentDefinition(ctx, tx, a.id, a.cat.definition)
+	if err != nil {
+		return err
+	}
+	return graph.LeaseDefinitionsDiffer(req, definition)
 }
 
 // RenewLease implements graph.Writer: it moves lease_until of the lease the caller still holds.

@@ -14,15 +14,23 @@ import (
 // A record is: the format version of the records (1 byte), the kind (1 byte) and the gob of the wire type.
 const recordVersion byte = 1
 
-// The kinds of record: the five writes that change what is stored. A lease is not stored (it is the state of a
-// running process), and a read stores nothing.
+// The kinds of record: the six writes that change what is stored. A lease is not stored (it is the state of a
+// running process), and a read stores nothing. kindAdopt came last (ADR-0144): a build before it stops at such a
+// record with CodeUnsupported.
 const (
 	kindCreateKG byte = iota + 1
 	kindChunk
 	kindAbandon
 	kindSeal
 	kindRestore
+	kindAdopt
 )
+
+// wAdopt is the record of a move of the definitions a KG writes with.
+type wAdopt struct {
+	KG    string
+	Event graph.DefinitionEvent
+}
 
 type wAttr struct {
 	Value      []byte

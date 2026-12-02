@@ -151,11 +151,16 @@ func createKGInTx(ctx context.Context, tx *sql.Tx, kg graph.KG, m SchemaModel) (
 	return out, nil
 }
 
-// kgOf is the KG of a row of the list with the state and the generation of its head.
+// kgOf is the KG of a row of the list with the state and the generation of its head and the definitions it writes with
+// (the last row of its record, kg_definition_event, or what it was made with).
 func (s *Store) kgOf(ctx context.Context, a *kgAccess) (graph.KG, error) {
 	var h kgHeadRow
+	definition := a.cat.definition
 	err := a.sh.tx(ctx, RoleAPIRead, true, func(tx *sql.Tx) error {
 		var err error
+		if definition, err = currentDefinition(ctx, tx, a.id, a.cat.definition); err != nil {
+			return err
+		}
 		h, err = loadKGHead(ctx, tx, a, false)
 		return err
 	})
@@ -163,7 +168,7 @@ func (s *Store) kgOf(ctx context.Context, a *kgAccess) (graph.KG, error) {
 		return graph.KG{}, err
 	}
 	return graph.KG{ID: a.id, Name: a.cat.name, Role: a.cat.role, State: h.state, BaseKGID: a.cat.base,
-		DefinitionSetHash: a.cat.definition, Generation: h.generation, CreatedAt: a.cat.created}, nil
+		DefinitionSetHash: definition, Generation: h.generation, CreatedAt: a.cat.created}, nil
 }
 
 // GetKG implements graph.Catalog: by id, by name, or "main" for the production KG, the first match by creation.

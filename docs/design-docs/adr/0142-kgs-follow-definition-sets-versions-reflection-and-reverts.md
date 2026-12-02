@@ -59,6 +59,9 @@ amends:
     what: 결과의 조직 속성이 든 모델은 main을 만들지 못한다는 한계(만들고 따라간다)
 amends_tests: []
 decision_hash: c9b9150bfff20b34
+amended_by:
+  - adr: "0144"
+    what: 결과 표의 단계 2와 3의 경계(PostgreSQL의 쓰는 정의 옮기기와 리스 확인을 단계 2로 당긴다)
 ---
 # ADR-0142 KG가 정의 세트를 따라간다
 
