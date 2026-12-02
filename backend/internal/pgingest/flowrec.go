@@ -59,10 +59,12 @@ func (s *Store) TallyProblems(ctx context.Context, l ingest.RunLease) (map[strin
 		if !r.st.Finished {
 			return kernel.Errorf(ingest.CodeRunStage, "the difference of the run %d is not done, so its problems are not counted", l.No)
 		}
-		// one statement counts and keeps: the table has a line for each problem of the records of the run (I4: it is read once, by kind)
+		// one statement counts and keeps: the table has a line for each problem of the records of the run (I4: it is read once, by kind). The
+		// problems of the definitions made again of records whose rows the run received are left out: the receiving counted them (ADR-0146)
 		err = tx.QueryRowContext(ctx, "UPDATE "+pgschema.TableSyncRun+" SET "+pgschema.ColCounts+" = "+pgschema.ColCounts+" || jsonb_build_object('problems', "+
-			"(SELECT COALESCE(jsonb_object_agg(k, n), '{}'::jsonb) FROM (SELECT "+pgschema.ColKind+" AS k, count(*) AS n FROM "+
-			pgschema.TableRef(r.kgNo, pgschema.TableCalcProblem)+" GROUP BY 1) x)), "+pgschema.ColLeaseUntil+" = "+lease("$3")+", "+pgschema.ColUpdatedAt+
+			"(SELECT COALESCE(jsonb_object_agg(k, n), '{}'::jsonb) FROM (SELECT "+pgschema.ColKind+" AS k, count(*) - COALESCE(("+pgschema.TableSyncRun+"."+
+			pgschema.ColCounts+" #>> ARRAY['identify', 'reread', "+pgschema.ColKind+"])::int, 0) AS n FROM "+
+			pgschema.TableRef(r.kgNo, pgschema.TableCalcProblem)+" GROUP BY 1) x WHERE n > 0)), "+pgschema.ColLeaseUntil+" = "+lease("$3")+", "+pgschema.ColUpdatedAt+
 			" = now() WHERE "+guard()+" RETURNING "+pgschema.ColCounts+" -> 'problems'", l.No, l.Attempt, l.Term.Seconds()).Scan(&text)
 		return dbErr(err, "count the problems of the run")
 	})

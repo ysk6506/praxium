@@ -43,6 +43,9 @@ type RecomputeStart struct {
 	Seen string
 	// Schemes is the number the rows received name the identifier schemes by (Plan.SchemeNumbers).
 	Schemes map[string]int
+	// Recheck is the number of the source whose records the run makes the problems of the definitions again for (ADR-0146), 0 for none:
+	// a wrong cell of a feed that only attaches values is told of every record of it the step reads, not only of the ones received now.
+	Recheck int64
 }
 
 // SchemesText is the numbers of the schemes as one text in the order of the names, to compare two starts and to keep in a place.
