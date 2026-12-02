@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/ysk6506/praxium/backend/internal/filesource"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/pgingest"
 )
@@ -13,11 +12,6 @@ import (
 // The output of `praxium ingest run` (ADR-0139): for each run its report (ingest.RunReport, the fields of ADR-0129 under their names),
 // the reasons of the safeguards, and the first problems the records of the source have, with their key and why. With -json the same is
 // one JSON object a line.
-
-// filePages is the file adapter of the new flow over the -input files.
-func filePages(open filesource.Opener, inputs inputList) ingest.PageReader {
-	return filesource.PageSource{Open: open, Files: inputs}
-}
 
 // writeLine writes a line.
 func writeLine(out io.Writer, format string, args ...any) {

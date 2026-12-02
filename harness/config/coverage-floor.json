@@ -31,7 +31,7 @@
   "go:core.graph": 91.5,
   "go:core.identity": 91.5,
   "go:core.ingest": 96,
-  "go:core.ingestsvc": 98,
+  "go:core.ingestsvc": 100,
   "go:core.kernel": 98,
   "go:core.kgread": 94.5,
   "go:core.model": 98,

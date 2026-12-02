@@ -13298,18 +13298,18 @@
   },
   "go:backend/cmd/praxium::TestTheGuideThatInitWritesSpeaksOfTheNewBehaviour": {
    "kind": "test",
-   "hash": "bb23ed22f2ba3c6f",
+   "hash": "721662bf3aaac5f5",
    "asserts": 3,
    "literals": [
-    "65cd243227bfa546"
+    "8f2aebb9cb55f1a9"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-364"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestTheIdentityFileIsForItsOwnerOnlyAndALooseOneIsRefused": {
    "kind": "test",

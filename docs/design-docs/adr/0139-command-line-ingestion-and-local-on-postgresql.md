@@ -82,6 +82,7 @@ amends_tests:
   - go:backend/cmd/praxium::TestLocalWithMCPOffAnswersJSON404
   - go:backend/cmd/praxium::TestOrgPropertiesGoFromTheFileThroughIngestionToQueriesAndSurviveARestart
   - go:backend/cmd/praxium::TestTheExamplesGiveTheirServersAnIdentifierThatFindsThem
+  - go:backend/cmd/praxium::TestTheGuideThatInitWritesSpeaksOfTheNewBehaviour
   - go:backend/cmd/praxium::TestTheSummaryLineCountsTheRowsSkippedForHavingNoKey
   - go:backend/cmd/praxium::TestTheSummaryLineSaysHowManyHiddenRowsAndColumnsWereRead
   - go:backend/cmd/praxium::TestTheTableFormShowsNestedValuesAndTheJSONFormIsUnchanged
@@ -94,7 +95,7 @@ amends:
     what: 결과의 ingest run이 parser xlsx 데이터셋을 읽는다는 부분 — 1차 클로즈드 베타는 읽기 전에 거절하고 inspect만 남는다
   - adr: "0134"
     what: 결정 2의 시작 순서 — KG를 고르거나 만들기 전에 조직 속성이 든 모델을 거절한다(1차 클로즈드 베타)
-decision_hash: c2e5e1a39a169a07
+decision_hash: e8704fad8c1d3485
 ---
 # ADR-0139 명령줄 수집과 local을 PostgreSQL 위의 새 흐름으로 — 플래그, 실행의 주인, 출력, 엑셀과 조직 속성의 거절, 표준 모델 고정
 
@@ -149,6 +150,7 @@ decision_hash: c2e5e1a39a169a07
 | `TestFilesThatAreNoWorkbookGiveAClearErrorWhateverTheyAreNamed` | `inspect`의 다섯 사례 그대로, `run`은 읽기 전에 엑셀 거절 | 결정(엑셀) |
 | `TestTheSummaryLineSaysHowManyHiddenRowsAndColumnsWereRead` | 삭제. 숨은 행과 열은 워크북의 것이다 | 결정(엑셀) |
 | `TestTheSummaryLineCountsTheRowsSkippedForHavingNoKey` | 건너뛴 행 수가 데이터셋 줄에 있다. 새 보고는 이유별로 나누지 않는다(`skipped`) | 결정(새 보고의 모양) |
+| `TestTheGuideThatInitWritesSpeaksOfTheNewBehaviour` | `ingest init`이 쓰는 안내서가 말해야 하는 낱말 여섯 가운데 옛 보고의 `waiting_objects`(닫히기를 기다리는 객체 수)를 새 보고에서 그 자리의 낱말인 데이터셋 줄의 `unseen`(사라진 채 세는 레코드 수, 6절)으로 바꿨다. 나머지 다섯은 그대로 | 같음 |
 | `TestACutListOfUndeclaredColumnsSaysHowManyThereAre`, `TestUndeclaredColumnsComeAfterTheProblemsAboutTheData` | `undeclared_column`은 수와 `ignore_undeclared_columns` 안내만 있고 줄이 없으며, 데이터의 문제 줄은 키와 함께 나온다 | 같음 |
 | `TestAReportThatHoldsOnlyItsFirstProblemsSaysSo` | 20줄과 "480개 더(모두 500)" | 같음 |
 | `TestOrgPropertiesGoFromTheFileThroughIngestionToQueriesAndSurviveARestart` | 제품 책임자의 결정(2026-12-02, 1차 클로즈드 베타는 표준 모델만)으로 단언이 바뀜: 조직 속성이 파일→수집→질의→다시 시작까지 이어지는 확인은 PostgreSQL KG가 조직 속성을 받을 때 되살린다. 지금은 속성이 저장되고, 두 번의 `ingest run`과 `local`이 같은 코드로 거절되며, 데이터베이스에 KG가 생기지 않았음을 단언한다 | 결정 |

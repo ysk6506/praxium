@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/ysk6506/praxium/backend/internal/egress"
+	"github.com/ysk6506/praxium/backend/internal/filesource"
 	"github.com/ysk6506/praxium/backend/internal/httpsource"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -147,4 +148,10 @@ func usesSecret(src ingest.Source) bool {
 		return false
 	}
 	return c.Credential != nil || (c.Auth != nil && c.Auth.Credential != nil)
+}
+
+// filePages is the file adapter of the new flow over the -input files of `praxium ingest run` (ADR-0139). It is the reading of
+// sources of the command line, so it is here with the reading of the sources of a server; it opens files and no secret.
+func filePages(open filesource.Opener, inputs inputList) ingest.PageReader {
+	return filesource.PageSource{Open: open, Files: inputs}
 }
