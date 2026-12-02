@@ -33,9 +33,26 @@ func (p *Plan) schemePropertyKey(fp *feedPlan, im IdentityMap, at string, regist
 				"feed %s: %q is no identifier scheme of the model. %s", fp.feed.ID, im.Scheme, p.schemesHint(fp))
 		}
 	}
+	names, parts, propsOK, columnsOK := p.propertyParts(fp, im, at, props)
+	if !found || !propsOK {
+		return keyPlan{}, false
+	}
+	for ord, k := range registry {
+		if k.Scheme == sch.ID && p.sameProperties(k, names) {
+			return keyPlan{name: keyName(im, im.Scheme+" "+fmt.Sprint(names)), priority: im.Priority, parts: parts, modelOrd: ord}, columnsOK
+		}
+	}
+	p.errs.add(ecMapIdentNotKey, at+ptr("scheme"), Params{"feed": fp.feed.ID, "scheme": im.Scheme, "type": fp.typ.Name},
+		"feed %s: type %s has no identity key of the scheme %s and the properties %s, in that order. %s", fp.feed.ID, fp.typ.Name, im.Scheme, strings.Join(names, ", "), p.keysHint(fp))
+	return keyPlan{}, false
+}
+
+// propertyParts reads the components of a key as properties of the type read from columns: their names and parts, whether every property
+// was found, and whether every column is the dataset's. Each mistake is told.
+func (p *Plan) propertyParts(fp *feedPlan, im IdentityMap, at string, props map[string]model.Property) ([]string, []keyPart, bool, bool) {
 	names := make([]string, len(im.Components))
 	parts := make([]keyPart, len(im.Components))
-	columnsOK := true
+	found, columnsOK := true, true
 	for i, c := range im.Components {
 		cat := at + ptr("components", i)
 		pr, ok := p.componentProperty(fp, c, cat, props)
@@ -48,15 +65,5 @@ func (p *Plan) schemePropertyKey(fp *feedPlan, im IdentityMap, at string, regist
 		names[i] = c.Property
 		parts[i] = keyPart{kind: graph.PartProperty, ref: pr.ID.String(), vt: pr.ValueType, column: c.Column}
 	}
-	if !found {
-		return keyPlan{}, false
-	}
-	for ord, k := range registry {
-		if k.Scheme == sch.ID && p.sameProperties(k, names) {
-			return keyPlan{name: keyName(im, im.Scheme+" "+fmt.Sprint(names)), priority: im.Priority, parts: parts, modelOrd: ord}, columnsOK
-		}
-	}
-	p.errs.add(ecMapIdentNotKey, at+ptr("scheme"), Params{"feed": fp.feed.ID, "scheme": im.Scheme, "type": fp.typ.Name},
-		"feed %s: type %s has no identity key of the scheme %s and the properties %s, in that order. %s", fp.feed.ID, fp.typ.Name, im.Scheme, strings.Join(names, ", "), p.keysHint(fp))
-	return keyPlan{}, false
+	return names, parts, found, columnsOK
 }
