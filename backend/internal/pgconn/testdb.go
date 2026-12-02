@@ -65,7 +65,8 @@ func makeTestDatabase(tb TB, base string, admin *sql.DB, template string) string
 	db := "praxium_t_" + kernel.NewToken(8)
 	create := `CREATE DATABASE "` + db + `"`
 	if template != "" {
-		create += ` TEMPLATE "` + template + `"`
+		// a copy of the files, not of the pages through the shared buffers with the write-ahead log of each (ADR-0151)
+		create += ` TEMPLATE "` + template + `" STRATEGY FILE_COPY`
 	}
 	_, err := admin.ExecContext(context.Background(), create)
 	if err == nil {

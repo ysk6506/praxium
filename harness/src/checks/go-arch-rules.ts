@@ -28,7 +28,7 @@ const GOARCH = new Set(
 );
 const CONSTRAINT_LINE = /^\/\/\s*(go:build\b|\+build\b)/;
 
-/** Units and files that `restricted_stdlib` and `locked_support` name must exist. */
+/** Units and files that `restricted_stdlib`, `locked_support` and `test_first` name must exist. */
 export function checkNamedScopes(
   root: string,
   config: GoConfig,
@@ -58,6 +58,13 @@ export function checkNamedScopes(
       missing(
         `locked_support names ${entry}, which does not exist`,
         "Fix the path or remove the entry.",
+      );
+  }
+  for (const entry of config.testFirst) {
+    if (!names.has(entry))
+      missing(
+        `test_first names '${entry}', which is not a Go unit`,
+        "Fix the name or remove the entry.",
       );
   }
   return out;
