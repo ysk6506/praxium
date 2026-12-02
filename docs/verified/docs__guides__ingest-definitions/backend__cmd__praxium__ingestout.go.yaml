@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/cmd/praxium/ingestout.go"
-hash: "8ad0c59a81bb2224"
+hash: "d2de440250f3b10a"
 date: "2026-12-02"
-note: "ingestout.go는 gofmt로 writeLine의 줄 바꿈만 바뀌었다. 출력과 안내서의 5절이 그대로 맞다"
-text_changed: true
+note: "ingestout.go에서 파일 어댑터(filePages)만 sourcerun.go로 옮김. 출력 형식과 안내서의 예는 그대로"
+text_changed: false
 doc_hash: "3624b6ab29840c12"

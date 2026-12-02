@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "cfefc9f58d1767d8"
+hash: "de722ab7ca183685"
 date: "2026-12-02"
-note: "계획의 상태 칸과 순서만 바뀜(옛 수집 코드 삭제를 1차 클로즈드 베타 뒤로, Kubernetes·적합성 테스트 끝). README의 로드맵은 단계만 말하므로 고칠 곳 없음"
-text_changed: false
-doc_hash: "ecc3e6d68a1ca3b7"
+note: "main(#134)과 이 변경의 plan.md를 합침(베타 뒤로 미룬 것 두 줄). README의 로드맵은 단계만 말하므로 고칠 곳 없음"
+text_changed: true
+doc_hash: "5cf510d9f9a73cd3"
