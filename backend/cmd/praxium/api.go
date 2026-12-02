@@ -25,6 +25,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgstore"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
@@ -61,6 +62,9 @@ type wiring struct {
 	ingestReady func(*ingestsvc.Service)
 	// hostname gives the name of the machine, the default name a server holds the runs of the sources as; nil is the system's.
 	hostname func() (string, error)
+	// pgModels is the model provider the PostgreSQL store is opened with; nil is the store's own (the standard model with its query
+	// schema). The tests give one without the query schema, which saves the two seconds a KG costs for it.
+	pgModels pgstore.ModelProvider
 }
 
 // systemWiring is the wiring of the real process.

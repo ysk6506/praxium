@@ -217,9 +217,9 @@ func TestIngestRunHelpExplainsTheOutputAndTheExitCodes(t *testing.T) {
 // [REQ-292]
 func TestIngestVerdictLineIsGrammatical(t *testing.T) {
 	var out bytes.Buffer
-	printEnd(&out, 1, "")
-	printEnd(&out, 0, "data")
-	for _, want := range []string{`completed with 1 problem (see "problem" lines above)`, "completed without problems", "kept in data (KG main)"} {
+	printEnd(&out, 1, ingestFlags{kg: "main", dsnFile: "db.dsn"})
+	printEnd(&out, 0, ingestFlags{kg: "main", dsnFile: "db.dsn"})
+	for _, want := range []string{`completed with 1 problem (see "problem" lines above)`, "completed without problems", "in the KG main of the PostgreSQL database. Look at it with: praxium local -store-dsn-file db.dsn"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q:\n%s", want, out.String())
 		}
