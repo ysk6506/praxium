@@ -21,6 +21,7 @@ amends_tests:
   - go:backend/internal/pgingest::TestGrdTheFirstRunOfANewSourceComputesEverythingAndTheCleaningPutsOutTheMarksThatTheNextRunsDoNotSee
   - go:backend/internal/ingestsvc::TestIsrARefusedAcceptIsToldApartFromOtherInvalidValues
   - apps/web/src/data/runs.test.ts::[REQ-736] the body of a start and what is checked before it is sent > lists the four reasons of the safeguards, each with its words
+  - apps/web/src/runs-screen.test.tsx::[REQ-736] the sources and the form to start a run > explains each reason in easy words next to its box
 test_change_reason: ADR-0148이 소스 사이의 순서를 opened_seq와 소스 번호에서 소스의 순서(소스 rank, 소스 id)로 바꾸고, 계산 규칙의 번호를 소스 상태에 따로 적어 그 번호가 다르면 따로 된 안전장치 이유로 멈추게 정했다. 값과 식별자의 전순서를 고정한 성질 테스트는 같은 수의 줄(256과 32)과 같은 단언으로 새 순서를 본다. 오류 코드 표, 표시의 JSON, 받는 이유의 목록은 새 항목 하나씩을 더해 기대가 늘었다. 사례 수와 단언은 줄지 않았다.
 updates_docs:
   - docs/design-docs/ingestion-service.md
@@ -35,7 +36,7 @@ amends:
     what: 결정 1의 이유 코드 표(계산 규칙이 바뀐 첫 적용 computation_rules_changed를 더한다)
   - adr: "0135"
     what: 결정 5의 accept가 받는 코드(computation_rules_changed가 더해진다)
-decision_hash: cbcbcf826550ed6b
+decision_hash: 276f767449bd43e5
 ---
 # ADR-0150 소스의 rank와 소스의 순서, 값·식별자의 순서, 계산 규칙의 번호와 따로 된 멈춤의 이유
 
@@ -84,6 +85,7 @@ decision_hash: cbcbcf826550ed6b
 | `pgingest::TestGrdTheFirstRunOfANewSourceComputesEverythingAndTheCleaningPutsOutTheMarksThatTheNextRunsDoNotSee` | 표시의 JSON에 6개 키 | `rules`(=`ComputationRules`)와 `rules_changed`(false)를 더한 8개 키 | 강함 | 결정 4 |
 | `ingestsvc::TestIsrARefusedAcceptIsToldApartFromOtherInvalidValues` | 받는 이유 4개 | `computation_rules_changed`를 더한 5개 | 같음(목록 전체를 같게 봄) | 결정 5 |
 | 웹 `runs.test.ts`의 "lists the four reasons …" → "lists the five reasons …" | 이유 4개와 각 글 | 이유 5개와 각 글, 새 이유의 안내가 "정의는 바뀌지 않았습니다"를 말함 | 강함(단언 하나 더함, 이름이 바뀌어 새 키로 잠근다) | 결정 5 |
+| 웹 `runs-screen.test.tsx`의 "explains each reason in easy words next to its box" | 받아들일 이유의 체크박스 4개, 체크박스마다 10자 넘는 안내 | 체크박스 5개, 체크박스마다 10자 넘는 안내 | 같음(같은 단언, 이유 하나가 늘어 체크박스 수만 바뀜) | 결정 5 |
 
 - 바뀌지 않은 것: 묶음의 해시를 기대값으로 가진 테스트(`rank`가 0이면 JSON이 그대로이고 규칙의 번호는 해시에 없다), 얼린 그래프 해시(소스 하나), `rcp_conflict_parity_test.go`(소스 하나), `TestRcpAnObjectsLinesThatAreTheLaterRecordWinTheLowerRankFirst`(한 소스 안의 순서는 그대로).
 - 새 테스트: 소스의 순서와 번호 무관(`TestSrkTheOrderOfTheSourcesIsTheRankAndThenTheIdAndNeverTheNumberOfTheSource`), 값과 식별자(`srk_order_test.go`), `rank`의 검사와 변경의 분류와 해시, 규칙 번호의 이유와 정책(`srk_rules_test.go`), 실제 서버의 흐름(`prk_flow_test.go`: 수집 순서와 나중에 바뀐 레코드, 순위 변경과 되돌림과 다른 소스의 차이 0줄, 멈춘·일부만 읽힌·`disabled` 소스, 규칙 번호의 멈춤과 받아들임과 차이 0줄, 두 이유, 명령줄, 정의에서 지운 소스).

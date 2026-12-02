@@ -9717,15 +9717,15 @@
   },
   "apps/web/src/runs-screen.test.tsx::[REQ-736] the sources and the form to start a run > explains each reason in easy words next to its box": {
    "kind": "test",
-   "hash": "6c56e39bfbd4a5b6",
+   "hash": "5419ae78e86f5dee",
    "asserts": 2,
    "literals": [
     "\"0\"",
     "\"0\"",
     "\"10\"",
     "\"10\"",
-    "\"4\"",
-    "\"4\"",
+    "\"5\"",
+    "\"5\"",
     "\"[role=\\\"checkbox\\\"]\"",
     "\"aria-describedby\"",
     "\"explains each reason in easy words next to its box\"",
@@ -9735,7 +9735,7 @@
    "precision": [],
    "skips": 0,
    "added": "2026-12-02",
-   "amended_by": null
+   "amended_by": "0150-source-rank-order-of-sources-and-computation-rules.md"
   },
   "apps/web/src/runs-screen.test.tsx::[REQ-736] the sources and the form to start a run > has the source chosen when there is only one, and not when there are several": {
    "kind": "test",
