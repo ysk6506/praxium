@@ -41,6 +41,10 @@ type SchemaModel struct {
 	Registry  *model.Registry
 	Search    pgschema.SearchSet
 	WithStats bool
+	// DefinitionSet is the effective hash of the definition set this is the model of (ADR-0142 decision 2): what a KG made from it
+	// is made with. Zero is a set with no items, whose effective hash is the hash of the registry (the standard model of this
+	// build). It does not change the storage schema; CreateKG makes a KG only from the model of the KG's set (ADR-0145).
+	DefinitionSet kernel.Hash
 	// token is the token of the installation that the executor reads from the database before it plans, for the names of the roles of
 	// the query schema (ADR-0113). A caller does not give it.
 	token string
@@ -49,6 +53,15 @@ type SchemaModel struct {
 	// about the query schema (it costs about two seconds for each KG); a server never holds such a model (a test locks that no file of a
 	// server calls either of them with anything that makes it, or sets this field).
 	noQuery bool
+}
+
+// definitionSet is the effective hash of the definition set of the model: DefinitionSet, or the hash of the registry for a set
+// with no items. A model without a registry has none.
+func (m SchemaModel) definitionSet() kernel.Hash {
+	if m.DefinitionSet != (kernel.Hash{}) || m.Registry == nil {
+		return m.DefinitionSet
+	}
+	return m.Registry.Hash()
 }
 
 // SchemaRecord is the row of kg_schema_state of one KG: what its storage schema was made from and how far it has

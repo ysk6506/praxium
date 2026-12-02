@@ -2,6 +2,7 @@ package pgstore
 
 import (
 	"sort"
+	"strconv"
 
 	"github.com/lib/pq"
 
@@ -182,6 +183,10 @@ func (c *kgChunk) closeObjects(typeNo int, rows []objectPut) {
 }
 
 func (c *kgChunk) openObjects(typeNo int, rows []objectPut) {
+	if err := c.placed(typeNo, rows); err != nil {
+		c.fail(err)
+		return
+	}
 	slices(len(rows), func(lo, hi int) {
 		var a struct {
 			refs, names, docs, srcs []string
@@ -209,6 +214,25 @@ func (c *kgChunk) openObjects(typeNo int, rows []objectPut) {
 			pq.Array(a.nos), pq.Array(a.refs), pq.Array(a.names), pq.Array(a.grades), pq.Array(a.docs), pq.Array(a.srcs),
 			pq.ByteaArray(a.content), pq.ByteaArray(a.sums), pq.Array(a.from))
 	})
+}
+
+// placed is the value gate of the rows (ADR-0145): every attribute of a row is one the document of its type has in the storage
+// schema of the KG. The check of the graph knows the model of the writer only; this is the place that knows the shape. The error
+// names the lowest number that has no place, so it does not depend on the order of a map.
+func (c *kgChunk) placed(typeNo int, rows []objectPut) error {
+	have := c.a.docs[typeNo]
+	lowest, found := 0, false
+	for _, p := range rows {
+		for no := range p.row.Attrs {
+			if !have[no] && (!found || no < lowest) {
+				lowest, found = no, true
+			}
+		}
+	}
+	if !found {
+		return nil
+	}
+	return unplacedDoc(c.a.id, typeNo, strconv.Itoa(lowest))
 }
 
 // keys binds the identity keys of the objects that are new to their numbers (the identification index). A key that

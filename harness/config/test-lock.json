@@ -23205,6 +23205,21 @@
    "added": "2026-12-02",
    "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
+  "go:backend/internal/httpapi::TestHssTheFirstRequestServeAcceptsFindsTheServerStarted": {
+   "kind": "test",
+   "hash": "f43720aa8afcaa99",
+   "asserts": 6,
+   "literals": [
+    "443bcd9827ef6ca4"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-148"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "go:backend/internal/httpapi::TestIngestRestABodyThatCannotBeAStartIsRefusedAsItsFields": {
    "kind": "test",
    "hash": "8e45e1bb91b42095",
@@ -44991,18 +45006,18 @@
   },
   "go:backend/internal/pgstore::TestIngestMakingAndDroppingAKGOfTheStandardModelFitsInTheDefaultLockTable": {
    "kind": "test",
-   "hash": "dff8fd8342d204fe",
-   "asserts": 19,
+   "hash": "f023ad3b64b41bda",
+   "asserts": 20,
    "literals": [
-    "9c5e38158e2832eb"
+    "69bf2ecd70038048"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-683"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0126-make-and-adjust-a-kg-in-steps-one-query-schema-to-a-transaction.md"
+   "added": "2026-12-02",
+   "amended_by": "0145-physical-addition-the-check-of-making-a-kg-the-value-gate-and-the-access-cache.md"
   },
   "go:backend/internal/pgstore::TestIngestPuttingASourceToAKGDoesNotWaitForAnotherSourceThatIsBeingReceived": {
    "kind": "test",
@@ -45450,6 +45465,141 @@
    ],
    "added": "2026-12-02",
    "amended_by": "0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md"
+  },
+  "go:backend/internal/pgstore::TestPxtAKGIsExtendedToAModelWithOrganisationPropertiesAndAgainIsNothing": {
+   "kind": "test",
+   "hash": "3cb603de96dabb33",
+   "asserts": 16,
+   "literals": [
+    "9fd9252918be6ab0"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-790"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestPxtAKGIsMadeFromTheModelOfItsDefinitionSetWhenItStands": {
+   "kind": "test",
+   "hash": "4c1a0b84b2c9e9f2",
+   "asserts": 21,
+   "literals": [
+    "9e81b8a630c60ae3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-790"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestPxtAnExtensionOfAClosedKGOrOfAModelThatIsNotAnAdditionChangesNothing": {
+   "kind": "test",
+   "hash": "4a309f98fecc128e",
+   "asserts": 26,
+   "literals": [
+    "030e61a7afd51bd8"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-790"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestPxtAnExtensionStoppedAtAnyStepEndsInTheSameShapeWhenItIsCalledAgain": {
+   "kind": "test",
+   "hash": "275e6fbf611aeb37",
+   "asserts": 12,
+   "literals": [
+    "014fd5aa57134cd3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-790"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestPxtAStagedObjectWithAValueThatTheShapeHasNoPlaceForIsRefusedWithItsChunk": {
+   "kind": "test",
+   "hash": "e82f2808e7f21752",
+   "asserts": 10,
+   "literals": [
+    "838e95fde7a92fe9"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-790"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestPxtAWriteOfAValueThatTheShapeOfTheKGHasNoPlaceForIsRefused": {
+   "kind": "test",
+   "hash": "3851532526bf80fe",
+   "asserts": 14,
+   "literals": [
+    "0c14bd97d37b8f5a"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-790"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestPxtTheAccessAServerKeepsOfAKGFollowsTheRecordOfItsShape": {
+   "kind": "test",
+   "hash": "7e74b78dc7db260e",
+   "asserts": 29,
+   "literals": [
+    "664e1dda81b4f529"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-790"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestPxtTheAdditionTakesNoLeaseAndASetOfTheSameModelIsARowOfTheRecordOnly": {
+   "kind": "test",
+   "hash": "badac37247e00be5",
+   "asserts": 16,
+   "literals": [
+    "9ee595ab21490390"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-790"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestPxtTwoServersThatExtendAtOnceTakeTurnsAndEachQuerySchemaIsMadeOnce": {
+   "kind": "test",
+   "hash": "53e6f5f1892d0dd3",
+   "asserts": 12,
+   "literals": [
+    "aa6658f56f07e235"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-790"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
   },
   "go:backend/internal/pgstore::TestQscACustomAttributeIsAColumnNamedLikeItIsAndTheModelViewsDescribeOnlyWhatTheGradeSees": {
    "kind": "test",

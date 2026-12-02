@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/lib/pq"
+
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
@@ -238,20 +240,44 @@ func (c *stagedChunk) closeObjects(typeNo int) {
 }
 
 // openObjects opens the new rows of a type, in the order of the numbers, from the staged objects whose content hash is
-// the one the difference names.
+// the one the difference names. A staged document with an attribute that the document of the type has no place for in the
+// storage schema is not opened (the value gate, ADR-0145): when rows are missing, the gate is asked first, so such a chunk is
+// refused for its value and not taken for a head that moved.
 func (c *stagedChunk) openObjects(typeNo int) {
 	want := c.nIn(pgschema.DiffKindObject, int16(typeNo), pgschema.ChangeKindAdded) + c.nIn(pgschema.DiffKindObject, int16(typeNo), pgschema.ChangeKindChanged)
 	if want == 0 {
 		return
 	}
+	keys := pq.Array(c.a.docKeys(typeNo))
 	rows := c.hashRows("open objects", c.q(strings.ReplaceAll(`INSERT INTO {T} (obj_no, ref, name, min_grade, doc, source_refs, content_hash, row_hash, seq_from)
 		SELECT so.{obj_no}, so.{ref}, so.{name}, so.{min_grade}, so.{doc}, so.{source_refs}, so.{content_hash}, so.{row_hash}, $3
 		FROM {ingest_diff} d JOIN {stage_object} so ON so.{obj_no} = d.{entity_no} AND so.{content_hash} = d.{new_hash}
 		WHERE d.{chunk_no} = $1 AND d.{kind} = {KO} AND d.{type_no} = $2 AND d.{change_kind} IN ({CA}, {CC})
+			AND NOT EXISTS (SELECT 1 FROM jsonb_object_keys(so.{doc}) k WHERE NOT k = ANY($4::text[]))
 		ORDER BY so.{obj_no}
-		RETURNING $2::smallint, row_hash`, "{T}", c.a.typeTable(typeNo))), c.from.NextChunk, typeNo, c.seq)
+		RETURNING $2::smallint, row_hash`, "{T}", c.a.typeTable(typeNo))), c.from.NextChunk, typeNo, c.seq, keys)
+	if c.err == nil && len(rows) != want {
+		c.unplaced(typeNo, keys)
+	}
 	c.expect("the objects to open", len(rows), want)
 	c.move(entityNameObject, rows, false)
+}
+
+// unplaced fails the chunk with the value gate when a staged object of the type has an attribute that the document of the type
+// has no place for; the first such key in the order of the text is named.
+func (c *stagedChunk) unplaced(typeNo int, keys any) {
+	var lowest sql.NullString
+	err := c.tx.QueryRowContext(c.ctx, c.q(`SELECT min(k) FROM {ingest_diff} d JOIN {stage_object} so ON so.{obj_no} = d.{entity_no} AND so.{content_hash} = d.{new_hash}
+		CROSS JOIN LATERAL jsonb_object_keys(so.{doc}) k
+		WHERE d.{chunk_no} = $1 AND d.{kind} = {KO} AND d.{type_no} = $2 AND d.{change_kind} IN ({CA}, {CC}) AND NOT k = ANY($3::text[])`),
+		c.from.NextChunk, typeNo, keys).Scan(&lowest)
+	if err != nil {
+		c.fail(dbErr(err, "look for the attributes that have no place"))
+		return
+	}
+	if lowest.Valid {
+		c.fail(unplacedDoc(c.a.id, typeNo, lowest.String))
+	}
 }
 
 // objectEntries writes the entries of the objects of the chunk, in the order of the difference. The entry of a row
