@@ -87,8 +87,8 @@ func (s IdentifyStart) Validate() error {
 		src  int64
 		feed int
 	}
-	if s.Recheck && !s.Full {
-		return kernel.Errorf(kernel.CodeInvalidValue, "the problems of the definitions are made again only by an identification of everything")
+	if err := s.validRecheck(); err != nil {
+		return err
 	}
 	seen := map[feedAt]bool{}
 	for _, f := range s.Feeds {
@@ -101,6 +101,15 @@ func (s IdentifyStart) Validate() error {
 			return kernel.Errorf(kernel.CodeInvalidValue, "the sizes and the limits of the identification are not negative")
 		}
 		seen[feedAt{f.SrcNo, f.Feed}] = true
+	}
+	return nil
+}
+
+// validRecheck refuses to make the problems of the definitions again in an identification that is not of everything: the records it does not
+// read again would keep the problems of the former definitions.
+func (s IdentifyStart) validRecheck() error {
+	if s.Recheck && !s.Full {
+		return kernel.Errorf(kernel.CodeInvalidValue, "the problems of the definitions are made again only by an identification of everything")
 	}
 	return nil
 }

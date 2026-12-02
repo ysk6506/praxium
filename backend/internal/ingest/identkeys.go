@@ -136,17 +136,22 @@ func (k *PlanKeys) Rebuild(src int64, dataset string, rows []RebuildRow) ([]Rebu
 	for _, c := range sp.Claims {
 		out[c.No].Claims = append(out[c.No].Claims, c)
 	}
+	pr.rebuiltProblems(sp.Problems, out)
+	return out, nil
+}
+
+// rebuiltProblems gives the records the problems the preparation found of them, each with the number of its feed. A page of records has no
+// problem of the page (no header, no line that was not read): every problem is of a record and a feed.
+func (pr *Preparer) rebuiltProblems(problems []StageProblem, out []RebuiltRow) {
 	feedNo := make(map[string]int, len(pr.feeds))
 	for _, pf := range pr.feeds {
 		feedNo[pf.fp.feed.ID] = pf.fp.index
 	}
-	for _, p := range sp.Problems {
-		// a page of records has no problem of the page (no header, no line that was not read): every problem is of a record and a feed
+	for _, p := range problems {
 		if p.No >= 0 {
 			out[p.No].Problems = append(out[p.No].Problems, RebuiltProblem{Feed: feedNo[p.Feed], Kind: p.Kind, Field: p.Field, Reason: p.Reason})
 		}
 	}
-	return out, nil
 }
 
 // Answer makes the id of a new object that has a parent: the key of its feed, the parent's id in the place of the context, and the
