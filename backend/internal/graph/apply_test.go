@@ -333,7 +333,7 @@ func TestApplierConstructionAndRefusals(t *testing.T) {
 
 func TestCodesAreListedAndExplained(t *testing.T) {
 	codes := Codes()
-	if len(codes) != 18 {
+	if len(codes) != 19 {
 		t.Errorf("%d codes: the list is part of the contract and a change needs a decision", len(codes))
 	}
 	for i, c := range codes {

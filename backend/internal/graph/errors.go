@@ -28,6 +28,8 @@ const (
 	CodeLeaseHeld kernel.Code = "graph_lease_held"
 	// CodeLeaseLost is a write by an owner whose lease expired or was taken over.
 	CodeLeaseLost kernel.Code = "graph_lease_lost"
+	// CodeLeaseDefinitionsDiffer is a lease request with the hash of a definition set the KG does not write with.
+	CodeLeaseDefinitionsDiffer kernel.Code = "graph_lease_definitions_differ"
 	// CodeSemanticTooLow is a lease request by an engine older than the one that applied last.
 	CodeSemanticTooLow kernel.Code = "graph_semantic_too_low"
 	// CodeApplyInProgress is a batch started while another apply of the KG is half done.
@@ -65,6 +67,9 @@ var codeMeanings = map[kernel.Code]string{
 	CodeSealNotReady:      "a seal needs applied_seq to equal readable_through",
 	CodeHashMismatch:      "the kept graph hash differs from the full recomputation",
 	CodeKGNotFound:        "no such KG or version",
+
+	// ADR-0144
+	CodeLeaseDefinitionsDiffer: "the KG writes with another definition set than the one the lease asks for",
 }
 
 // Codes lists the codes of this unit, sorted.

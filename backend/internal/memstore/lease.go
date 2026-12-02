@@ -26,6 +26,9 @@ func (s *Store) AcquireLease(_ context.Context, req graph.LeaseRequest) (graph.L
 	if req.Semantic < st.head.AppliedSemanticVersion || (alive && req.Semantic < st.lease.Semantic) {
 		return graph.Lease{}, kernel.Errorf(graph.CodeSemanticTooLow, "engine %d is older than the applied %d", req.Semantic, st.head.AppliedSemanticVersion)
 	}
+	if err := graph.LeaseDefinitionsDiffer(req, st.kg.DefinitionSetHash); err != nil {
+		return graph.Lease{}, err
+	}
 	st.attempt++
 	l := graph.Lease{KG: req.KG, Owner: req.Owner, Until: req.Now.Add(req.TTL), Attempt: st.attempt, Semantic: req.Semantic}
 	st.lease = &l

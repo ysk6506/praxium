@@ -28,8 +28,11 @@ const (
 	partOrder    byte = 'O'
 	partVersions byte = 'V'
 	partGens     byte = 'G'
-	partEndKG    byte = 'Z'
-	partEnd      byte = 'X'
+	// partDefs came with ADR-0144. A build before it decodes the part with its rows left out (gob drops a field it does
+	// not know) and so reads the KG with the hash of the last row and without the record.
+	partDefs  byte = 'D'
+	partEndKG byte = 'Z'
+	partEnd   byte = 'X'
 )
 
 type snapHeader struct{ Format, KGs int }
@@ -55,6 +58,7 @@ type snapPart struct {
 	Order    []graph.OrderEvent
 	Versions []wVersion
 	Gens     []graph.GenerationEvent
+	Defs     []graph.DefinitionEvent
 }
 
 func mapSlice[A, B any](in []A, f func(A) B) []B {
@@ -157,6 +161,9 @@ func (st *kgState) writeRows(enc *gob.Encoder) error {
 		},
 		func() error {
 			return emit(enc, partGens, st.gens, func(p *snapPart, x []graph.GenerationEvent) { p.Gens = x })
+		},
+		func() error {
+			return emit(enc, partDefs, st.defs, func(p *snapPart, x []graph.DefinitionEvent) { p.Defs = x })
 		},
 	}
 	for _, step := range steps {
@@ -329,5 +336,12 @@ func (st *kgState) loadPart(p snapPart) error {
 		st.versions = append(st.versions, cloneVersion(d.versionRow(v)))
 	}
 	st.gens = append(st.gens, p.Gens...)
+	for _, ev := range p.Defs {
+		if ev.Ordinal != len(st.defs)+1 || !ev.Cause.Valid() {
+			return kernel.Errorf(kernel.CodeInvalidValue, "the snapshot has the definitions of KG %s as row %d (cause %q), wanted row %d",
+				st.kg.ID, ev.Ordinal, ev.Cause, len(st.defs)+1)
+		}
+		st.defs = append(st.defs, ev)
+	}
 	return d.err
 }

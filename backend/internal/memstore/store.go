@@ -37,6 +37,8 @@ type kgState struct {
 	order         []graph.OrderEvent
 	versions      []graph.Version
 	gens          []graph.GenerationEvent
+	// defs is the record of the definitions the KG writes with; kg.DefinitionSetHash is the hash of its last row.
+	defs []graph.DefinitionEvent
 
 	objIDs []graph.ObjectID
 	lnkIDs []graph.LinkID
@@ -53,7 +55,10 @@ type Store struct {
 	journal
 }
 
-var _ graph.Store = (*Store)(nil)
+var (
+	_ graph.Store             = (*Store)(nil)
+	_ graph.DefinitionCatalog = (*Store)(nil)
+)
 
 // New returns an empty store.
 func New() *Store {

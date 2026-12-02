@@ -45,6 +45,12 @@ func TestReferenceStorePassesTheSuite(t *testing.T) {
 		{"seal_makes_a_version_only_when_the_hash_changed", "[REQ-135]"},
 		{"a_sealed_version_reads_its_own_state", "[REQ-135]"},
 		{"a_version_carries_the_closed_input_list", "[REQ-246]"},
+		{"versions_sealed_after_a_move_of_the_definitions_carry_the_new_set", "[REQ-788]"},
+		{"lease_is_refused_to_other_definitions_than_the_kg_writes_with", "[REQ-789]"},
+		{"definitions_move_only_under_the_lease_and_with_a_whole_request", "[REQ-789]"},
+		{"moving_to_the_definitions_the_kg_has_writes_nothing", "[REQ-788]"},
+		{"definition_record_is_not_rewound_by_a_restore", "[REQ-788]"},
+		{"same_moves_in_the_same_order_give_the_same_versions", "[REQ-788]"},
 	}
 	cases := graphcheck.Cases()
 	if len(cases) != len(tagged) {
@@ -80,7 +86,10 @@ func TestSuiteCaseNamesAreFixed(t *testing.T) {
 		"one_applier_and_many_readers_see_whole_states,applied_change_feed_follows_from_a_position," +
 		"light_change_feed_carries_volatile_changes_only,wait_readable_waits_for_the_change_number," +
 		"seal_makes_a_version_only_when_the_hash_changed,a_sealed_version_reads_its_own_state," +
-		"a_version_carries_the_closed_input_list"
+		"a_version_carries_the_closed_input_list," +
+		"versions_sealed_after_a_move_of_the_definitions_carry_the_new_set,lease_is_refused_to_other_definitions_than_the_kg_writes_with," +
+		"definitions_move_only_under_the_lease_and_with_a_whole_request,moving_to_the_definitions_the_kg_has_writes_nothing," +
+		"definition_record_is_not_rewound_by_a_restore,same_moves_in_the_same_order_give_the_same_versions"
 	got := ""
 	for i, c := range graphcheck.Cases() {
 		if i > 0 {

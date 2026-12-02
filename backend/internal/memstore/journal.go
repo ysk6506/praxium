@@ -143,6 +143,8 @@ func (s *Store) replay(rec []byte) error {
 		return s.replaySeal(rec)
 	case kindRestore:
 		return s.replayRestore(rec)
+	case kindAdopt:
+		return s.replayAdopt(rec)
 	}
 	return kernel.Errorf(kernel.CodeUnsupported, "a journal record has kind %d, which this build does not know", rec[1])
 }
