@@ -12,7 +12,8 @@ import (
 )
 
 // SchemaStartup says what the adjustment at the start of a server did with one KG whose schema was made by an
-// older generator (ADR-0095): it was brought up to this build (Adjusted), or it was left as it is, for the reason.
+// older generator (ADR-0095) or from another model (ADR-0149): it was brought up to this build and the model the server holds
+// (Adjusted), or it was left as it is, for the reason.
 type SchemaStartup struct {
 	KG       graph.KGID
 	Adjusted bool
@@ -23,12 +24,14 @@ type SchemaStartup struct {
 // format: every KG whose storage schema was made by an older generator of the plan is brought up to this build
 // with AdjustStorageSchema, so that a new build does not refuse the KGs that the build before made (D19).
 //
-// Only an addition is followed. A KG whose schema differs from the model in anything but the generator (the
-// model, its numbering or the search set), and one whose difference is not an addition, is left as it is, and
-// stays refused by D19; so is one that another run is already adjusting (servers that start together take
-// turns: the state "building" of ADR-0087 is the claim). A KG made by a newer generator than this build is not
-// touched. A KG that could not be adjusted because of a failure does not stop the others: the failures are
-// joined in the error returned, and the KG stays refused until it is adjusted.
+// Only an addition is followed. A KG whose schema differs from the model the server holds (the model, its numbering or the
+// search set) is brought up to it by the physical addition (ExtendStorageSchema, ADR-0149), which also takes it to this build's
+// generator: the shape keeps what only it has, and a server that is behind the definitions the KG writes with leaves it as it is
+// (the reason server_behind) and makes no query schema. A KG whose difference is not an addition is left as it is and stays
+// refused; so is one that another run is already adjusting (servers that start together take turns: the state "building" of
+// ADR-0087 is the claim), and one that is being restored. A KG made by a newer generator than this build is not touched. A KG that
+// could not be adjusted because of a failure does not stop the others: the failures are joined in the error returned, and the KG
+// stays refused until it is adjusted.
 //
 // A KG of this generator whose query schemas are missing or stale (made by another plan, or left by an adjustment that
 // stopped) gets them made again, one to a transaction, and only those (ADR-0126); it is said as adjusted. Servers that
@@ -60,30 +63,43 @@ func (s *Store) adjustOldOne(ctx context.Context, kg graph.KGID) (*SchemaStartup
 	if err != nil {
 		return nil, err
 	}
-	if !needsAdjusting(rec) {
-		return s.remakeQuery(ctx, kg, rec)
+	if rec.GeneratorVersion > pgschema.GeneratorVersion {
+		return nil, nil
 	}
 	defer s.forget(kg)
 	a, err := s.access(ctx, kg)
 	if err != nil {
 		return nil, err
 	}
-	left := func(reason string) (*SchemaStartup, error) { return &SchemaStartup{KG: kg, Reason: reason}, nil }
 	want, err := hashesOfModel(a.model)
 	if err != nil {
 		return nil, err
 	}
-	if a.rec.RegistryHash != want.registry || a.rec.NumberingHash != want.numbering || a.rec.SearchHash != want.search {
-		return left("the schema differs from the model in more than the generator")
+	if a.rec.RegistryHash == want.registry && a.rec.NumberingHash == want.numbering && a.rec.SearchHash == want.search {
+		if !needsAdjusting(rec) {
+			return s.remakeQuery(ctx, kg, rec)
+		}
+		_, err = s.AdjustStorageSchema(ctx, kg, a.model)
+		return startupOf(kg, err)
 	}
-	_, err = s.AdjustStorageSchema(ctx, kg, a.model)
-	switch {
+	_, err = s.ExtendStorageSchema(ctx, kg, a.model)
+	return startupOf(kg, err)
+}
+
+// startupOf is what the start says of a KG whose adjustment or extension ended with err: adjusted, left for a reason, or a failure.
+func startupOf(kg graph.KGID, err error) (*SchemaStartup, error) {
+	left := func(reason string) (*SchemaStartup, error) { return &SchemaStartup{KG: kg, Reason: reason}, nil }
+	switch code := kernel.CodeOf(err); {
 	case err == nil:
 		return &SchemaStartup{KG: kg, Adjusted: true}, nil
-	case kernel.CodeOf(err) == pgschema.CodeNotAdditive:
+	case code == pgschema.CodeNotAdditive:
 		return left(fmt.Sprintf("the difference is not an addition: %v", err))
-	case kernel.CodeOf(err) == kernel.CodeConflict:
+	case code == kernel.CodeConflict:
 		return left(fmt.Sprintf("another run holds the schema: %v", err))
+	case code == CodeSchemaMismatch:
+		return left(fmt.Sprintf("%s: %v", MismatchReason(err), err))
+	case code == CodeKGRestoring || code == graph.CodeKGNotFound:
+		return left(fmt.Sprintf("the KG is closed for now (its next start or following tries again): %v", err))
 	}
 	return nil, err
 }

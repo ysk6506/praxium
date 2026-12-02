@@ -20,8 +20,9 @@ import (
 // applier never leaves the schema. What is shared is the list of KGs (kg_catalog), the numbers of objects and
 // links, the state of the schemas (kg_schema_state), the identity records and the number of the storage format.
 
-// ModelProvider gives the model a KG is made from, by the hash of its definition set. A server holds the
-// model it was built with; a KG whose storage schema was made from another model is refused (CodeSchemaMismatch).
+// ModelProvider gives the model of a definition set by its hash: a new KG is made from the model of its set, and an access to a
+// KG asks for the set the KG writes with (ADR-0149). A server holds one model (the standard one, until it holds the head of the
+// definitions); a KG whose shape and definitions do not fit it is refused (CodeSchemaMismatch with a reason).
 type ModelProvider func(definitionSetHash kernel.Hash) (SchemaModel, error)
 
 // StandardModels is the provider of the standard model: every hash gets it, so a KG is made from it when its
@@ -124,6 +125,11 @@ type kgAccess struct {
 	common map[int]model.BaseKind
 	state  map[int]map[int]model.BaseKind // type number -> the attributes of its own table of values
 	docs   map[int]map[int]bool           // type number -> the attributes of its document (the value gate, ADR-0145)
+	// writes is what the KG writes with (writingOf: the last row of kg_definition_event, or what it was made with); the model is
+	// found by its set (ADR-0149).
+	writes graph.DefinitionEvent
+	// readErr and writeErr are the judgements of a read and of a write (ADR-0149) on the record and the definitions read with it.
+	readErr, writeErr error
 }
 
 // t is the name of a table of the storage schema of the KG, quoted and qualified.
@@ -135,11 +141,15 @@ func (a *kgAccess) sub(query, table string) string { return strings.Replace(quer
 
 func (a *kgAccess) typeTable(typeNo int) string { return a.t(pgschema.TypeTable(typeNo)) }
 
-// access resolves a KG to its shard, schema and model. The result is kept: a KG's number and the model it was
-// made from do not change. The record can (ADR-0145): an adjustment or an extension of this store drops what was kept when it
-// ends, and a write that finds that the record of the database is not the one kept drops it (generatorStill). An access whose
-// record the judgement of D19 refuses (checked) is not kept at all: it is read again by the next call, so a KG that another
-// server brings up to the model this server holds is opened without a restart.
+// access resolves a KG to its shard, schema and model, and judges it for a read and a write (ADR-0149). The model is the one the
+// provider gives for the definition set the KG writes with (the last row of its record of definitions, or what it was made with):
+// not the hash of the row of the list, which says what the KG was made with, nor the hash of the record of the shape, which is a
+// registry and, once a model left an attribute, the model of no set. The result is kept: a KG's number does not change. The record
+// and the definitions can (ADR-0145, ADR-0149): an adjustment or an extension of this store, and a move of the definitions, drop what
+// was kept when they end, and a write that finds that the record or the definitions of the database are not the ones kept drops it
+// (generatorStill). An access that a read is refused on is not kept at all: it is read again by the next call, so a KG that another
+// server brings up to the model this server holds is opened without a restart; a write that the kept access refuses reads it again
+// once (opened).
 func (s *Store) access(ctx context.Context, kg graph.KGID) (*kgAccess, error) {
 	if kg.IsZero() {
 		return nil, kernel.Errorf(graph.CodeKGNotFound, "no KG %q", kg)
@@ -152,6 +162,10 @@ func (s *Store) access(ctx context.Context, kg graph.KGID) (*kgAccess, error) {
 		return nil, err
 	}
 	a := &kgAccess{sh: sh, id: kg}
+	var (
+		last graph.DefinitionEvent
+		has  bool
+	)
 	err = sh.tx(ctx, RoleAPIRead, true, func(tx *sql.Tx) error {
 		row := tx.QueryRowContext(ctx, `SELECT `+catalogColumns+` FROM kg_catalog WHERE kg_id = $1`, kg.String())
 		var err error
@@ -165,25 +179,43 @@ func (s *Store) access(ctx context.Context, kg graph.KGID) (*kgAccess, error) {
 		if !ok {
 			return kernel.Errorf(kernel.CodeNotFound, "the KG %s has no storage schema", kg)
 		}
-		return nil
+		last, has, err = lastDefinition(ctx, tx, kg)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	if a.model, err = s.models(a.cat.definition); err != nil {
+	set := a.cat.definition
+	if has {
+		set = last.SetHash
+	}
+	if a.model, err = s.models(set); err != nil {
 		return nil, err
 	}
+	a.writes = writingOf(last, has, a.cat.definition, a.model)
 	a.common, a.state = valueKinds(a.rec.Manifest)
 	a.docs = docAttrs(a.rec.Manifest)
-	if a.checked() == nil {
+	a.judge()
+	if a.readErr == nil {
 		s.cache.Store(kg.String(), a)
 	}
 	return a, nil
 }
 
-// checked is the judgement of D19 for the KG: nil when its storage schema was made from the model the server
-// holds. The paths of the apply and of the reads ask it before they work on the KG.
-func (a *kgAccess) checked() error { return CheckSchemaMatch(a.rec, a.model) }
+// judge makes the judgements of a read and of a write of the access on its record, model and definitions. A model whose plan
+// cannot be made refuses both.
+func (a *kgAccess) judge() {
+	plan, err := modelManifest(a.rec, a.model)
+	if err != nil {
+		a.readErr, a.writeErr = err, err
+		return
+	}
+	_, a.readErr = judge(a.rec, plan)
+	a.writeErr = a.readErr
+	if a.readErr == nil {
+		a.writeErr = judgeWrite(a.rec, plan, a.model, a.writes)
+	}
+}
 
 // docAttrs reads the attributes of the documents of each type out of a manifest: the ones a row of the type may carry.
 func docAttrs(m pgschema.Manifest) map[int]map[int]bool {
