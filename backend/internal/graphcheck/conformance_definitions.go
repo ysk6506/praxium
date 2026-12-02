@@ -213,24 +213,30 @@ func caseDefsSame(tb TB, f Factory) {
 }
 
 func caseDefsRestore(tb TB, f Factory) {
-	e := newEnv(tb, f, graph.Options{})
+	e := newEnv(tb, f, graph.Options{ChunkRows: 3})
 	e.apply(e.fx.World(1, 1, 1))
 	defSeal(e, "seal 1")
+	first := e.head().AppliedSeq
 	e.apply(graph.Batch{Objects: []graph.ObjectUpsert{e.fx.Site("S00", "Other Road")}})
 	defAdopt(e, 2)
+	run := e.begin(e.fx.World(1, 2, 2))
+	e.step(run)
+	fatalIf(tb, e.a.Abandon(e.ctx, e.kg.ID, e.lease), "abandon")
+	evs := defEvents(e)
+	check(tb, len(evs) == 1 && evs[0].FromSeq == first+2 && evs[0].Generation == 1, "the record after the abandon: %+v", evs)
 	e.apply(graph.Batch{Objects: []graph.ObjectUpsert{e.fx.Site("S00", "Third Road")}})
-	kg, err := e.a.Restore(e.ctx, e.kg.ID, 1)
+	kg, err := e.a.Restore(e.ctx, e.kg.ID, first)
 	fatalIf(tb, err, "restore")
 	check(tb, kg.Generation == 2 && kg.DefinitionSetHash == defSetHash(2), "the KG after the restore: %+v", kg)
 	defCurrent(e, defSetHash(2), "after the restore")
-	evs := defEvents(e)
-	check(tb, len(evs) == 1 && evs[0].FromSeq == 3 && evs[0].Generation == 1, "the record after the restore: %+v", evs)
+	after := defEvents(e)
+	check(tb, len(after) == 1 && defSame(after[0], evs[0]), "the restore changed the record: %+v", after)
 	e.apply(graph.Batch{Objects: []graph.ObjectUpsert{e.fx.Site("S00", "Fourth Road")}})
 	sealed := defSeal(e, "seal after the restore")
 	check(tb, sealed.Version.DefinitionSetHash == defSetHash(2) && sealed.Version.Generation == 2, "version after the restore %+v", sealed.Version)
 	defAdopt(e, 3)
-	evs = defEvents(e)
-	check(tb, len(evs) == 2 && evs[1].Generation == 2 && evs[1].FromSeq == 3, "a move after the restore: %+v", evs)
+	after = defEvents(e)
+	check(tb, len(after) == 2 && after[1].Generation == 2 && after[1].FromSeq == first+2, "a move after the restore: %+v", after)
 }
 
 // defPlay applies, seals and moves the definitions in one fixed order and returns the versions and the record.

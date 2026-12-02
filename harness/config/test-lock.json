@@ -16885,18 +16885,18 @@
   },
   "go:backend/internal/filejournal::TestFileStorePassesTheSuite": {
    "kind": "test",
-   "hash": "2e7c9b6a9a9fa1dd",
+   "hash": "52a48c5bb7a2be5c",
    "asserts": 1,
    "literals": [
-    "f73f52aab85a899a"
+    "8fa882964b7eac13"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-271"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md"
   },
   "go:backend/internal/filejournal::TestJournalRefusesWritesAfterAFailure": {
    "kind": "test",
@@ -17173,6 +17173,22 @@
    "added": "2026-11-13",
    "amended_by": "0028-close-the-gaps-the-audit-found-in-the-checks.md"
   },
+  "go:backend/internal/graph::TestAMoveOfTheDefinitionsIsWholeAndComparedByWhatItWritesWith": {
+   "kind": "test",
+   "hash": "8c1420176b49ba6d",
+   "asserts": 8,
+   "literals": [
+    "4aa2054c100cbfa0"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-788",
+    "REQ-789"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "go:backend/internal/graph::TestApplierConstructionAndRefusals": {
    "kind": "test",
    "hash": "fc459e51c5c2820f",
@@ -17294,16 +17310,16 @@
   },
   "go:backend/internal/graph::TestCodesAreListedAndExplained": {
    "kind": "test",
-   "hash": "8fddfd796d4c70be",
+   "hash": "e60f64a545ce63dc",
    "asserts": 4,
    "literals": [
-    "1be294a9aed0e2fb"
+    "fed4e7ca357aeacb"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [],
-   "added": "2026-11-13",
-   "amended_by": "0028-close-the-gaps-the-audit-found-in-the-checks.md"
+   "added": "2026-12-02",
+   "amended_by": "0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md"
   },
   "go:backend/internal/graph::TestContentHashSeesWhatMattersOnly": {
    "kind": "test",
@@ -17849,10 +17865,10 @@
   },
   "go:backend/internal/graphcheck::TestReferenceStorePassesTheSuite": {
    "kind": "test",
-   "hash": "e3108224bba751bf",
+   "hash": "580491a66a473f22",
    "asserts": 2,
    "literals": [
-    "9918c98432292384"
+    "48fecc48f1aa2006"
    ],
    "precision": [],
    "skips": 0,
@@ -17862,25 +17878,27 @@
     "REQ-246",
     "REQ-247",
     "REQ-248",
-    "REQ-249"
+    "REQ-249",
+    "REQ-788",
+    "REQ-789"
    ],
-   "added": "2026-11-13",
-   "amended_by": "0028-close-the-gaps-the-audit-found-in-the-checks.md"
+   "added": "2026-12-02",
+   "amended_by": "0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md"
   },
   "go:backend/internal/graphcheck::TestSuiteCaseNamesAreFixed": {
    "kind": "test",
-   "hash": "e18fc9be05ead731",
+   "hash": "059e988bb3e46efb",
    "asserts": 1,
    "literals": [
-    "dc875f864f1cdd3b"
+    "a7f139a7b5e21569"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-249"
    ],
-   "added": "2026-11-13",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md"
   },
   "go:backend/internal/hookin::TestHkaABodyThatArrivesTooSlowlyIsGivenUpAtTheDeadline": {
    "kind": "test",
@@ -31106,6 +31124,37 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/internal/memstore::TestAJournalWithoutTheRecordOfDefinitionsOpensAsBefore": {
+   "kind": "test",
+   "hash": "8e79caac85cc608a",
+   "asserts": 6,
+   "literals": [
+    "1342d9e3ff3f8c59"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-788"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/memstore::TestAMoveOfTheDefinitionsIsCheckedBeforeItIsWritten": {
+   "kind": "test",
+   "hash": "fafb7caaf5bb1974",
+   "asserts": 12,
+   "literals": [
+    "1838dfc490df156d"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-788",
+    "REQ-789"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "go:backend/internal/memstore::TestAnAbandonedApplyGoesAndItsNumbersComeBack": {
    "kind": "test",
    "hash": "b89350ee63da9043",
@@ -31242,6 +31291,21 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/internal/memstore::TestRecordsOfDefinitionsThatMakeNoSenseAreRefused": {
+   "kind": "test",
+   "hash": "a99adc65a171ff80",
+   "asserts": 11,
+   "literals": [
+    "217c36428f15b91b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-788"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "go:backend/internal/memstore::TestTheCatalogAndLeaseRefuseBadInput": {
    "kind": "test",
    "hash": "4c1e7440fed2b3b6",
@@ -31257,6 +31321,22 @@
    ],
    "added": "2026-11-13",
    "amended_by": "0028-close-the-gaps-the-audit-found-in-the-checks.md"
+  },
+  "go:backend/internal/memstore::TestTheRecordOfDefinitionsComesBackFromTheJournal": {
+   "kind": "test",
+   "hash": "94d246060f89500c",
+   "asserts": 11,
+   "literals": [
+    "60433ef17e6b4079"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-788",
+    "REQ-789"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
   },
   "go:backend/internal/memstore::TestValuesRoundTripInTheirOwnForm": {
    "kind": "test",
@@ -40482,10 +40562,10 @@
   },
   "go:backend/internal/pgstore::TestPostgresStorePassesTheSuite": {
    "kind": "test",
-   "hash": "7f8ce2030e89c9f2",
+   "hash": "49b652da41fb3e63",
    "asserts": 3,
    "literals": [
-    "0426dbd802b2e5a6"
+    "25dad2cc9d508947"
    ],
    "precision": [],
    "skips": 0,
@@ -40496,10 +40576,12 @@
     "REQ-247",
     "REQ-248",
     "REQ-249",
-    "REQ-270"
+    "REQ-270",
+    "REQ-788",
+    "REQ-789"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-02",
+   "amended_by": "0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md"
   },
   "go:backend/internal/pgstore::TestQscACustomAttributeIsAColumnNamedLikeItIsAndTheModelViewsDescribeOnlyWhatTheGradeSees": {
    "kind": "test",
@@ -41494,18 +41576,18 @@
   },
   "go:backend/internal/pgstore::TestSuiteCaseNamesAreFixed": {
    "kind": "test",
-   "hash": "ca3cc3a40a2c6be1",
+   "hash": "7a021ebcc17c8429",
    "asserts": 2,
    "literals": [
-    "583578ca1ad33e33"
+    "4a0ebd18a10754cb"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-249"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md"
   },
   "go:backend/internal/pgstore::TestSvmAKGThatKeptItsValuesInProvHasThemMovedIntoTheColumnsAndTheNameIndexesBuilt": {
    "kind": "test",
@@ -42093,10 +42175,10 @@
   },
   "go:backend/internal/pgstore::TestV2StorePassesTheSuite": {
    "kind": "test",
-   "hash": "9c6079dd07c1c2dc",
+   "hash": "adcdc33d81e92db4",
    "asserts": 1,
    "literals": [
-    "b0683ad31d32e641"
+    "6200e159d39de519"
    ],
    "precision": [],
    "skips": 0,
@@ -42109,8 +42191,8 @@
     "REQ-249",
     "REQ-270"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-02",
+   "amended_by": "0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md"
   },
   "go:backend/internal/pgstore::TestV2wAbandonTakesTheChunksOutOneNumberAtATimeAndLeavesNoTraceAndAnInterruptedOneIsEnded": {
    "kind": "test",
