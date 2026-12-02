@@ -1,0 +1,10 @@
+# The namespace, which the cluster is asked to keep to the "restricted" Pod Security Standard: everything here meets it,
+# so a pod that does not is refused at once. Use a namespace your cluster already has? Take this file out of
+# kustomization.yaml and set namespace there to its name.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: praxium
+  labels:
+    app.kubernetes.io/name: praxium
+    pod-security.kubernetes.io/enforce: restricted

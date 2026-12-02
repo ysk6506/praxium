@@ -15,3 +15,8 @@ backend/**/*.exe
 !backend/internal/webui/dist/
 backend/internal/webui/dist/*
 !backend/internal/webui/dist/placeholder.html
+
+# The files of the secrets that the Kubernetes kustomizations read: whoever installs makes them, nobody commits them
+# (docs/guides/install-on-kubernetes.md). The image file that scripts/build-image.sh saves is a build product.
+deploy/kubernetes/**/secrets/
+praxium-image_*.tar

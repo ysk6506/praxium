@@ -1,0 +1,230 @@
+# One Praxium server. Why it is built like this is in ADR-0136; how to install it is in
+# docs/guides/install-on-kubernetes.md.
+#
+# One server only (replicas stays 1): the data folder is one volume that one server holds. A StatefulSet never runs two
+# pods of one name, and the volume is ReadWriteOnce, so an update stops the old server before the new one starts.
+#
+# The master key is the one thing that is not mounted into the server. The server takes a key file only when just its
+# owner can read it, and a Kubernetes secret volume with fsGroup (which the data volume needs) gives the file to
+# a group as well. So the init container copies the key into a memory volume as a file of the user the server runs as
+# (mode 0400), and only that copy is mounted into the server.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: praxium
+  labels:
+    app.kubernetes.io/name: praxium
+    app.kubernetes.io/component: server
+spec:
+  replicas: 1
+  # The one service of this folder. A pod needs no name of its own in DNS, so this is not a headless service.
+  serviceName: praxium
+  podManagementPolicy: OrderedReady
+  updateStrategy:
+    type: RollingUpdate
+  # Deleting the StatefulSet keeps the data volume (the claims of a StatefulSet are never deleted with it, unless a
+  # persistentVolumeClaimRetentionPolicy says so): the definitions and the sealed secrets are on it.
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: praxium
+      app.kubernetes.io/component: server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: praxium
+        app.kubernetes.io/component: server
+    spec:
+      serviceAccountName: praxium
+      automountServiceAccountToken: false
+      # No environment variables for the services of the namespace: they would add PRAXIUM_* names the program reads
+      # for itself.
+      enableServiceLinks: false
+      # The server stops taking requests at once and waits 15 seconds for the ones that are running; then it waits up to 15
+      # more for the runs of the sources it drives, which stop where they are and are taken over by the next server
+      # (ADR-0134). 45 leaves room above the two.
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        # Makes the data volume writable for that user. It also gives the files of the secret volumes below to this
+        # group, which is why the master key goes through the init container.
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Needs sh, cp and chmod, which the praxium image does not have: the image is the one of your registry that
+        # has them (BusyBox, for one). It reads the secret volume through the group of fsGroup.
+        - name: stage-master-key
+          image: registry.example.test/tools:0.0.0
+          command:
+            - sh
+            - -ec
+            - umask 077 && rm -f /key/master.key && cp /secret/master.key /key/master.key && chmod 0400 /key/master.key
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+          volumeMounts:
+            - name: master-key
+              mountPath: /secret
+              readOnly: true
+            - name: key
+              mountPath: /key
+      containers:
+        - name: praxium
+          image: registry.example.test/praxium:0.0.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - api
+            - serve
+            - -mode=production
+            - -addr=0.0.0.0:8443
+            - -tls-cert=/etc/praxium/tls/tls.crt
+            - -tls-key=/etc/praxium/tls/tls.key
+            - -store=postgres
+            - -store-dsn-file=/etc/praxium/db/dsn
+            - -store-data-dir=/var/lib/praxium
+            - -source-ingestion
+            - -secrets-key-file=/run/praxium/key/master.key
+            - -instance-name=$(POD_NAME)
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            # The trusted CAs, as one file of the optional configmap praxium-ca (the image has none). Put in it the CA
+            # of PostgreSQL and the CAs of the HTTPS sources; the DSN names the same file in sslrootcert.
+            - name: SSL_CERT_FILE
+              value: /etc/praxium/ca/ca.crt
+            # 90 percent of the memory limit: the garbage collector works harder before the limit is hit.
+            - name: GOMEMLIMIT
+              value: 1800MiB
+          ports:
+            - name: https
+              containerPort: 8443
+              protocol: TCP
+          # A start brings the storage of old KGs up to date and ends work a stopped server left half done before it
+          # listens, so it may take a while: 5 minutes.
+          startupProbe:
+            httpGet:
+              path: /v1/health/started
+              port: https
+              scheme: HTTPS
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /v1/health/live
+              port: https
+              scheme: HTTPS
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /v1/health/ready
+              port: https
+              scheme: HTTPS
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          # Starting values, not measured ones: the program, its three pools of at most 20 database connections and the
+          # pages that a source read holds in memory. Look at the use during the closed beta and change them.
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/praxium
+            - name: db
+              mountPath: /etc/praxium/db
+              readOnly: true
+            - name: tls
+              mountPath: /etc/praxium/tls
+              readOnly: true
+            - name: key
+              mountPath: /run/praxium/key
+              readOnly: true
+            - name: ca
+              mountPath: /etc/praxium/ca
+              readOnly: true
+            - name: import
+              mountPath: /etc/praxium/import
+              readOnly: true
+      volumes:
+        - name: db
+          secret:
+            secretName: praxium-db
+            defaultMode: 0440
+        - name: tls
+          secret:
+            secretName: praxium-tls
+            defaultMode: 0440
+        # Mounted only into the init container.
+        - name: master-key
+          secret:
+            secretName: praxium-master-key
+            defaultMode: 0440
+        # The copy of the master key, in memory and never on a disk; it is gone with the pod.
+        - name: key
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        # Optional: you make them with kubectl create configmap. The CAs are read when the server starts (the connection
+        # to PostgreSQL, the list of trusted authorities of the program), so make praxium-ca before the server and
+        # restart the server after you change it. The definition files are read by each command you run, so
+        # praxium-import may come later (its files show up in the pod a minute or so after the configmap is made).
+        - name: ca
+          configMap:
+            name: praxium-ca
+            optional: true
+        # The definition files that kubectl exec praxium ingest import reads: the image has no tar, so kubectl cp cannot
+        # bring files in.
+        - name: import
+          configMap:
+            name: praxium-import
+            optional: true
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          app.kubernetes.io/name: praxium
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        # The storage class of the cluster is the default one; add storageClassName here to pick another.
+        resources:
+          requests:
+            storage: 2Gi

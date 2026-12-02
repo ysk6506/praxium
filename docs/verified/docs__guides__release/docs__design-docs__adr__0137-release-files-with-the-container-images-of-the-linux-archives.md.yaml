@@ -1,0 +1,7 @@
+doc: "docs/guides/release.md"
+target: "docs/design-docs/adr/0137-release-files-with-the-container-images-of-the-linux-archives.md"
+hash: "9122bceaf4307e85"
+date: "2026-12-01"
+note: "ADR-0137의 용어 고침(시험을 테스트로, 받기와 쓰는 길을 풀어 씀)을 다시 읽고 안내서의 1절, 6절 설명과 맞는지 대조했다. 고칠 것 없음"
+text_changed: false
+doc_hash: "aa7739a711f797f5"

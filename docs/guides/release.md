@@ -1,13 +1,15 @@
 ---
-title: 릴리스 만들기 — 태그를 푸시하거나 Actions 화면에서 수동 실행하면 다섯 대상의 실행 파일이 GitHub 릴리스로 나가요
+title: 릴리스 만들기 — 태그를 푸시하거나 Actions 화면에서 수동 실행하면 다섯 대상의 실행 파일과 리눅스 컨테이너 이미지 파일이 GitHub 릴리스로 나가요
 kind: guide
 status: active
 follows:
   - docs/design-docs/adr/0039-release-build-for-five-targets-with-a-reproducible-program.md
   - docs/design-docs/adr/0047-release-by-manual-run-with-version-and-commit.md
+  - docs/design-docs/adr/0137-release-files-with-the-container-images-of-the-linux-archives.md
 covers:
   - scripts/release-build.sh
   - scripts/release-smoke.sh
+  - scripts/release-images.sh
   - scripts/release-plan.sh
   - scripts/release-publish.sh
   - .github/workflows/release.yml
@@ -18,15 +20,23 @@ covers:
 
 ## 1. 무엇이 나가요
 
-태그 하나가 릴리스 하나예요. 릴리스에는 대상마다 압축 파일 하나와 `SHA256SUMS`(파일 이름 순서로 정렬)가 붙어요.
+태그 하나가 릴리스 하나예요. 릴리스에는 대상마다 압축 파일 하나, 리눅스 컨테이너 이미지 파일 둘, `SHA256SUMS`(파일 이름 순서로 정렬)가 붙어요.
 
 | 대상 | 파일 | 안에 든 것 |
 |---|---|---|
 | 리눅스 amd64, arm64 | `praxium_<버전>_linux_<arch>.tar.gz` | `praxium`, `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md` |
 | 맥 arm64, amd64 | `praxium_<버전>_darwin_<arch>.tar.gz` | 같음 |
 | 윈도우 amd64 | `praxium_<버전>_windows_amd64.zip` | `praxium.exe`와 같은 문서 |
+| 리눅스 컨테이너 이미지 amd64, arm64 | `praxium-image_<버전>_linux_<arch>.tar` | 같은 버전의 리눅스 압축 파일에서 만든 이미지 하나(OCI 아카이브) |
 
 실행 파일에는 웹 UI가 들어 있어요. 받은 사람은 압축을 풀고 `praxium version`으로 버전을 보고 `praxium api serve ...`로 서버를 띄워요(ADR-0035, ADR-0034).
+
+리눅스 아카이브는 컨테이너 이미지의 재료이기도 해요. 릴리스 작업이 `scripts/release-images.sh`로 두 리눅스 아카이브마다 `scripts/build-image.sh`를 돌려 이미지를 만들고 파일 하나로 저장한 뒤, 그 파일의 합계를 `SHA256SUMS`에 더해요(ADR-0137).
+
+- amd64 이미지는 한 번 돌려 `praxium version`이 아카이브와 같은 버전을 내는지 봐요. arm64 이미지는 러너에서 돌릴 수 없어서 만들기만 해요.
+- podman이 없거나 동작하지 않거나 이미지를 만들지 못하면 릴리스가 실패해요. 이미지 없이 조용히 나가지 않아요.
+- 레지스트리에 올리지 않고 이미지에 서명하지도 않아요. 받은 사람이 `SHA256SUMS`로 확인하고 인터넷이 없는 클러스터의 레지스트리에 올려요. 순서는 [Kubernetes에 설치하기](install-on-kubernetes.md)에 있어요(ADR-0136).
+- 같은 커밋에서 이미지를 다시 만들어도 같은 바이트가 나온다고 약속하지 않아요. 같은 바이트를 약속하는 것은 압축 파일이에요(3절).
 
 ## 2. 버전 이름
 
@@ -44,12 +54,13 @@ scripts/release-smoke.sh /tmp/praxium-release/praxium_0.1.0-alpha.1_linux_amd64.
 
 - `--out`의 폴더는 비어 있거나 없어야 해요. 기본은 `dist/release`예요(커밋되지 않아요).
 - `release-smoke.sh`는 압축을 풀어 `praxium version`과 `--help`를 확인하고, `ingest init`으로 만든 예제를 `ingest inspect`와 `ingest run`(엑셀과 CSV)으로 수집한 뒤 `praxium local`로 띄워 API가 수집한 객체를 주는지 보고, 합성 세계(`praxium worldgen`)를 올린 개발 서버를 띄워 `/`가 웹 UI로 200을 주고 KG가 보이는지 봐요. 이 컴퓨터의 운영체제에 맞는 파일만 테스트할 수 있어요.
-- 같은 커밋을 다시 빌드하면 같은 해시가 나와요(같은 Go 버전일 때). 두 번 만들어 `SHA256SUMS`를 비교해 보세요.
+- 같은 커밋을 다시 빌드하면 같은 해시가 나와요(같은 Go 버전일 때). 두 번 만들어 `SHA256SUMS`를 비교해 보세요. 이 약속은 압축 파일에 대한 것이고 이미지 파일은 아니에요.
+- 이미지 파일까지 만들어 보려면 podman이 있는 amd64 컴퓨터에서 이어서 `scripts/release-images.sh /tmp/praxium-release`를 돌려요. 이미지 파일이 두 개 생기고 그 줄이 `SHA256SUMS`에 더해져요. 폴더에 같은 이름의 이미지 파일이나 `SHA256SUMS` 줄이 이미 있으면 거절하니, 다시 해 보려면 비운 폴더에서 `release-build.sh`부터 해요. 실패하면 만든 이미지 파일을 지우고 `SHA256SUMS`를 그대로 둬요. 만든 이미지는 podman의 로컬 저장소에 `praxium:<버전>-amd64`, `praxium:<버전>-arm64`로 남아요.
 - 컴파일만 확인하려면 `scripts/release-build.sh --compile-only`예요. 웹도 압축도 하지 않고 평소 CI가 같은 명령을 돌려요.
 
 ## 4. 릴리스를 내는 두 방법
 
-어느 쪽이든 같은 워크플로(`release`)가 돌고, 같은 다섯 파일과 `SHA256SUMS`가 릴리스에 올라가요. 릴리스할 수 있는 사람은 저장소에 쓰기 권한이 있는 사람이에요.
+어느 쪽이든 같은 워크플로(`release`)가 돌고, 같은 다섯 압축 파일과 리눅스 이미지 파일 둘과 `SHA256SUMS`가 릴리스에 올라가요. 릴리스할 수 있는 사람은 저장소에 쓰기 권한이 있는 사람이에요.
 
 - **태그 푸시.** 터미널에서 `v*` 태그를 만들어 푸시해요(5절).
 - **수동 실행.** GitHub의 Actions 화면에서 `release` 워크플로를 골라 "Run workflow"를 눌러요. 태그를 푸시할 수 없는 환경에서도, 터미널 없이도 돼요. 워크플로 파일이 기본 브랜치에 있어야 보여요.
@@ -70,7 +81,7 @@ scripts/release-smoke.sh /tmp/praxium-release/praxium_0.1.0-alpha.1_linux_amd64.
 - 그 태그가 아직 없어요. 이미 있으면 다음 버전을 써요.
 - 릴리스 전에 다시 확인해야 하는 문서가 모두 최신이에요(5절 1번, ADR-0056). 태그 푸시와 수동 릴리스는 같은 확인을 하고, 스냅숏은 하지 않아요.
 
-빌드는 릴리스할 커밋의 스크립트로 하고, 릴리스 노트와 게시 스크립트는 워크플로를 실행한 메인 브랜치의 것을 써요(ADR-0047). 그래서 이미 검증한 옛 커밋을 그대로 릴리스할 수 있어요. 처음에는 `version`을 비우고 한 번 실행해 전체 경로(빌드, 압축, 실행 확인)가 러너에서 도는지 봐요.
+빌드는 릴리스할 커밋의 스크립트로 하고, 릴리스 노트와 게시 스크립트는 워크플로를 실행한 메인 브랜치의 것을 써요(ADR-0047). 그래서 이미 검증한 옛 커밋을 그대로 릴리스할 수 있어요. 처음에는 `version`을 비우고 한 번 실행해 전체 경로(빌드, 압축, 실행 확인, 이미지)가 러너에서 도는지 봐요. 이미지 단계는 러너의 podman을 쓰고, 러너에 podman이 없거나 동작하지 않으면 실패해요. 스냅숏의 아티팩트에도 이미지 파일이 들어 있어요.
 
 ```
 gh workflow run release.yml --ref main
@@ -108,7 +119,7 @@ git tag -a v0.1.0-alpha.1 -m "v0.1.0-alpha.1"
 git push origin v0.1.0-alpha.1
 ```
 
-6. `release` 워크플로가 도는 것을 지켜봐요(`gh run watch`). 끝나면 릴리스 페이지에 다섯 파일과 `SHA256SUMS`가 있어요. 수동 실행이면 GitHub가 그 커밋에 태그도 만들었어요. 수동 실행이 만든 태그는 태그 푸시 워크플로를 다시 일으키지 않으니 릴리스가 두 번 만들어지지 않아요.
+6. `release` 워크플로가 도는 것을 지켜봐요(`gh run watch`). 끝나면 릴리스 페이지에 다섯 압축 파일과 이미지 파일 둘과 `SHA256SUMS`가 있어요. 수동 실행이면 GitHub가 그 커밋에 태그도 만들었어요. 수동 실행이 만든 태그는 태그 푸시 워크플로를 다시 일으키지 않으니 릴리스가 두 번 만들어지지 않아요.
 
 받은 사람은 이렇게 확인해요.
 
@@ -118,12 +129,15 @@ tar -xzf praxium_0.1.0-alpha.1_linux_amd64.tar.gz
 ./praxium_0.1.0-alpha.1_linux_amd64/praxium version
 ```
 
+이미지 파일(`praxium-image_<버전>_linux_<arch>.tar`)도 같은 `SHA256SUMS`로 확인해요. 클러스터에 올리는 순서는 [Kubernetes에 설치하기](install-on-kubernetes.md)에 있어요.
+
 내려받은 뒤 가장 쉬운 첫 단계는 `praxium --help`로 명령을 둘러보는 거예요. 그다음 `praxium ingest init -out ex`로 예제를 만들고, `praxium ingest run -data-dir data ...`로 수집한 뒤 `praxium local -data-dir data`로 열어요(ADR-0041).
 
 ## 6. 잘못됐을 때
 
 - **`plan` 작업이 실패했어요.** 로그의 `release-plan:` 줄이 이유예요. 버전 형식, 커밋이 메인에 없음, 태그가 이미 있음, 릴리스 전에 다시 확인해야 하는 문서가 낡았음(`DOC013`) 중 하나예요. 마지막이면 로그가 어느 문서를 무엇에 대해 다시 확인해야 하는지와 명령을 말해요. 5절 1번대로 확인하고 고친 것을 메인에 병합한 뒤 다시 실행해요. 입력을 고쳐 다시 실행해요.
 - **빌드 작업이 실패했어요.** 릴리스는 만들어지지 않아요. 원인을 고친 뒤 메인 브랜치에서 새 커밋에 새 태그를 만들거나, 같은 태그를 지우고 다시 만들어요(아래).
+- **이미지 단계가 실패했어요.** 빌드 작업의 "Build the container images of the Linux archives" 단계 로그에서 `release-images:` 줄이 이유예요. podman이 동작하지 않음, 리눅스 아카이브가 없거나 둘이거나 버전이 다름, 이미지 파일이나 `SHA256SUMS` 줄이 이미 있음, 이미지 빌드(`build-image:` 줄)의 오류, amd64 이미지가 돌지 않거나 아카이브와 다른 버전을 냄 중 하나예요. 이 단계는 실패하면 만든 이미지 파일을 지우고 `SHA256SUMS`를 그대로 두며, 릴리스는 만들어지지 않아요. 원인을 고치고 다시 실행해요(빌드 작업이 실패했을 때와 같아요).
 - **`release` 작업이 "태그가 있는지 확인하지 못했다"고 해요.** 네트워크나 GitHub 오류예요. 아무것도 게시되지 않으니 다시 실행해요.
 - **`release` 작업이 "릴리스가 빌드한 커밋이 아니라 다른 커밋에 있다"고 해요.** 게시 직전에 같은 이름의 태그가 만들어진 경우예요. 안내된 대로 릴리스와 태그를 지우고(`gh release delete <태그> --cleanup-tag`) 다시 실행해요.
 - **`release` 작업이 파일이 `SHA256SUMS`와 맞지 않는다고 해요.** 아무것도 게시되지 않아요. 빌드를 다시 실행해요.
@@ -132,7 +146,7 @@ tar -xzf praxium_0.1.0-alpha.1_linux_amd64.tar.gz
 
 ## 7. 아직 하지 않는 것
 
-서명, SBOM, 컨테이너 이미지, 빌드 출처 증명, 맥 공증과 윈도우 코드 서명, 패키지 관리자 배포는 오픈 베타 전에 해요(ADR-0039).
+서명(이미지 서명 포함), SBOM, 레지스트리에 이미지 올리기, 빌드 출처 증명, 맥 공증과 윈도우 코드 서명, 패키지 관리자 배포는 오픈 베타 전에 해요(ADR-0039, ADR-0137). 컨테이너 이미지 파일은 릴리스에 붙어요(1절).
 
 ## 8. 고정한 액션 올리기
 

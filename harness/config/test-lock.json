@@ -9306,6 +9306,26 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "backend/internal/ingestpgcheck/testdata/mapping.json::<data>": {
+   "kind": "data",
+   "hash": "0ba361b7ea872e05",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "backend/internal/ingestpgcheck/testdata/source.json::<data>": {
+   "kind": "data",
+   "hash": "6b12689b8bfc75dc",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-01",
+   "amended_by": null
+  },
   "backend/internal/model/testdata/binding_answers.txt::<data>": {
    "kind": "data",
    "hash": "99263de39f3c1279",
@@ -10737,6 +10757,270 @@
    "added": "2026-12-01",
    "amended_by": null
   },
+  "go:backend/cmd/praxium::TestKmfBootstrapArgsAreFlagsOfAdminBootstrap": {
+   "kind": "test",
+   "hash": "9a477c0d6ca6e84b",
+   "asserts": 9,
+   "literals": [
+    "837695d39ba1e022"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-733"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfBuildImageScriptBuildsFromTheArchive": {
+   "kind": "test",
+   "hash": "4a78a3ce5b1118b6",
+   "asserts": 10,
+   "literals": [
+    "d6d5728490a433de"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-729"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfBuildImageScriptHelp": {
+   "kind": "test",
+   "hash": "dad6a394daba8a3a",
+   "asserts": 3,
+   "literals": [
+    "95aaa3ffc93d2ba1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfBuildImageScriptRefuses": {
+   "kind": "test",
+   "hash": "e3218098d44cf544",
+   "asserts": 9,
+   "literals": [
+    "cde460c628e1609d"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-729"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfContainerfileMatchesTheManifests": {
+   "kind": "test",
+   "hash": "acfd9622daf53832",
+   "asserts": 6,
+   "literals": [
+    "13251d9c6db468c0"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-729"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfGuideDSNPassesTheTLSRule": {
+   "kind": "test",
+   "hash": "f111bd55e61e2404",
+   "asserts": 4,
+   "literals": [
+    "b5dcd400c0698361"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-733"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfImagesAreNamedForTheRegistryOfTheInstaller": {
+   "kind": "test",
+   "hash": "d16dd155f9c40da1",
+   "asserts": 7,
+   "literals": [
+    "7cc0b816ca10953b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-730"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfManifestsReadAndTie": {
+   "kind": "test",
+   "hash": "109867e6fafa1918",
+   "asserts": 11,
+   "literals": [
+    "8151f58f0a7b20c5"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-730"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfMasterKeySecretIsOnlyForTheInitContainer": {
+   "kind": "test",
+   "hash": "ae4203185651ae47",
+   "asserts": 4,
+   "literals": [
+    "61d6e4bdae4dd5f6"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-732"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfNamespaceServiceAndAccount": {
+   "kind": "test",
+   "hash": "23fc3c2c6c0ebaa8",
+   "asserts": 6,
+   "literals": [
+    "029e7616e19b3e26"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-731"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfNoSecretLookingValues": {
+   "kind": "test",
+   "hash": "850ff0ba5b615b36",
+   "asserts": 6,
+   "literals": [
+    "3e99e0d3f2b44365"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-730"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfPostgresOverlay": {
+   "kind": "test",
+   "hash": "9a9398785d9b19af",
+   "asserts": 9,
+   "literals": [
+    "a296862f645cb5f6"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-733"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfProbePathsAreInTheContract": {
+   "kind": "test",
+   "hash": "949d053345c22237",
+   "asserts": 5,
+   "literals": [
+    "cab813849632e524"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-730"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfReaderReadsTheForms": {
+   "kind": "test",
+   "hash": "32dc0a564229f9d9",
+   "asserts": 5,
+   "literals": [
+    "8d369cf3be806d78"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfReaderRefusesWhatItDoesNotRead": {
+   "kind": "test",
+   "hash": "f17cfcb395c27b8a",
+   "asserts": 1,
+   "literals": [
+    "8a48788d36e27f93"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfSecuritySettings": {
+   "kind": "test",
+   "hash": "3453533b945c6f9e",
+   "asserts": 3,
+   "literals": [
+    "6302383f2c138768"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-731"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfServerArgsAreFlagsOfApiServe": {
+   "kind": "test",
+   "hash": "07712a261ce6cfc4",
+   "asserts": 11,
+   "literals": [
+    "2c6489ab9ef19a36"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-730"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestKmfServerFilesAreMounted": {
+   "kind": "test",
+   "hash": "838f68b80572ba1c",
+   "asserts": 7,
+   "literals": [
+    "d462def59591b5b3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-732"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestLocalChecksTheFormOfTheAddressBeforeAnythingElse": {
    "kind": "test",
    "hash": "d54441ce2f133f43",
@@ -11513,6 +11797,66 @@
     "REQ-283"
    ],
    "added": "2026-11-14",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRimgScriptAddsTheTwoImagesAndTheirSums": {
+   "kind": "test",
+   "hash": "f7d28241e8a1ac0a",
+   "asserts": 11,
+   "literals": [
+    "a1f03b144869273b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-734"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRimgScriptCommandLine": {
+   "kind": "test",
+   "hash": "5738ba4dd7850511",
+   "asserts": 8,
+   "literals": [
+    "1baf38416fde3cd2"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-734"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRimgScriptRefusesAndLeavesTheFolderAsItWas": {
+   "kind": "test",
+   "hash": "cd9c58d9a41830d5",
+   "asserts": 11,
+   "literals": [
+    "7433c89b78a55551"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-734"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRimgScriptRunsOnlyTheAmd64ImageAndSavesBothByName": {
+   "kind": "test",
+   "hash": "fa21ca604bfa768f",
+   "asserts": 7,
+   "literals": [
+    "af617da9bb50a6b9"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-734"
+   ],
+   "added": "2026-12-01",
    "amended_by": null
   },
   "go:backend/cmd/praxium::TestRolesThatDoNothingSayTheyAreNotImplemented": {
@@ -28272,6 +28616,134 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/internal/ingestpgcheck::TestIpcAVanishedRowIsRetiredAfterThreeCompleteRunsAndADay": {
+   "kind": "test",
+   "hash": "aec0ed64929cd4ff",
+   "asserts": 5,
+   "literals": [
+    "5d9bf71742ac42df"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-267",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIpcBadRowsAreReportedAndTheRestIsApplied": {
+   "kind": "test",
+   "hash": "0a62398e166de1ff",
+   "asserts": 6,
+   "literals": [
+    "ab18713afaa6e981"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-268",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIpcChangingOneRowChangesOnlyThatObject": {
+   "kind": "test",
+   "hash": "ff848e8457131e6f",
+   "asserts": 3,
+   "literals": [
+    "21237cbd011e8bbf"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-266",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectAndTheLinksOfTheContextsAreNotMadeYet": {
+   "kind": "test",
+   "hash": "7de94e232962607c",
+   "asserts": 5,
+   "literals": [
+    "f288fe85638ea1ca"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIpcFlawedFilesStillGiveARunThatAccountsForEveryRow": {
+   "kind": "test",
+   "hash": "56819f9f1e9b8882",
+   "asserts": 5,
+   "literals": [
+    "e42a8dd963d92756"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-268",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIpcTheFilesOfTheWorldGiveTheGraphHashTheOldPipelineGaveAndASecondRunChangesNothing": {
+   "kind": "test",
+   "hash": "ba416a3d6b6b0025",
+   "asserts": 7,
+   "literals": [
+    "e5a4739355dc1331"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-265",
+    "REQ-266",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIpcTheFirstRunOfTheSliceMakesSixObjectsAndTwoLinksAndTheSecondChangesNothing": {
+   "kind": "test",
+   "hash": "bcb78055937f45f5",
+   "asserts": 3,
+   "literals": [
+    "6ee9b7a1bd62c36f"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-263",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIpcTheKGTheFilesMakeIsTheOneTheDevelopmentLoaderMakesFromTheSameWorld": {
+   "kind": "test",
+   "hash": "89442b96157e4915",
+   "asserts": 5,
+   "literals": [
+    "6dbf30a2dfb0ab93"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-265",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
   "go:backend/internal/ingestsvc::TestSvcACancelAskedOnAnotherServerIsSeenByTheOneThatDrivesTheRun": {
    "kind": "test",
    "hash": "586f877bafe54d1c",
@@ -33653,6 +34125,157 @@
    "skips": 0,
    "reqs": [
     "REQ-989"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzExpAnObjectIsRetiredAsTheOldPipelineRetiredItWhenTheRecordOfAFeedThatAddsValuesChangesInEveryRunAsFrozen": {
+   "kind": "test",
+   "hash": "6e2eb5ce052ac306",
+   "asserts": 1,
+   "literals": [
+    "40211e0bd062313c"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-892",
+    "REQ-897",
+    "REQ-980",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzExpAnObjectThatOnlyARecordOfAFeedThatAddsValuesStandsUnderIsRetiredAsTheOldPipelineRetiredItAsFrozen": {
+   "kind": "test",
+   "hash": "8a03f29177d3b479",
+   "asserts": 1,
+   "literals": [
+    "272d2e663ce782ab"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-892",
+    "REQ-897",
+    "REQ-950",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzExpAnObjectTwoFeedsMakeOfWhichOneRetiresIsRetiredAsTheOldPipelineRetiredItWhicheverFeedLetsGoFirstAsFrozen": {
+   "kind": "test",
+   "hash": "89f0c4db69e9edd5",
+   "asserts": 2,
+   "literals": [
+    "dd4b3ceb082880d5"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-892",
+    "REQ-897",
+    "REQ-951",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzExpTheCandidatesForRetirementAreTheObjectsTheOldPipelineRetiredInTheSameCapturesAsFrozen": {
+   "kind": "test",
+   "hash": "79114b6113713741",
+   "asserts": 6,
+   "literals": [
+    "d5f8e667081739cc"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-891",
+    "REQ-897",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzIdnTheObjectsTheIdentificationMakesAreTheOnesTheOldPipelineMadeFromTheSameCapturesAsFrozen": {
+   "kind": "test",
+   "hash": "8bb58dc59e406df2",
+   "asserts": 6,
+   "literals": [
+    "82b9e1a732478de1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-885",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzIdnTwoDatasetsThreeKindsOfKeyARepeatedKeyAndARecordThatIsClosedMakeTheObjectsTheOldPipelineMadeAsFrozen": {
+   "kind": "test",
+   "hash": "9fd199b78df9bd30",
+   "asserts": 6,
+   "literals": [
+    "e81fde5f69b8ab93"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-885",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzRclTheStagedLinksAreTheOnesTheOldPipelineMadeFromTheSameCapturesAsFrozen": {
+   "kind": "test",
+   "hash": "c0d016f6e7893776",
+   "asserts": 8,
+   "literals": [
+    "ca35aef6d594d8bc"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-864",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzRcpTheStagedObjectsAreTheOnesTheOldPipelineMadeFromTheSameCapturesAsFrozen": {
+   "kind": "test",
+   "hash": "a09bbe0c8aada66b",
+   "asserts": 6,
+   "literals": [
+    "13652a3a8cf19155"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-934",
+    "REQ-997"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestFrzRdfTheComparisonGivesTheRawRecordsTheWaitsTheCountsAndTheLiveObjectsTheOldPipelineGaveAsFrozen": {
+   "kind": "test",
+   "hash": "8b576a39cebd5c38",
+   "asserts": 5,
+   "literals": [
+    "ec91b6358f81eeb2"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-784",
+    "REQ-997"
    ],
    "added": "2026-12-01",
    "amended_by": null
