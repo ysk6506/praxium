@@ -24,11 +24,11 @@ const irStartBody = `{"kg":"main","source_id":"src_inventory","accept":["first_a
 func TestIngestRestEveryRouteAnswersWhatTheContractSays(t *testing.T) {
 	fake := irNewFake()
 	fake.sources = irSources()
-	fake.put(irRun(7, "src_inventory", "succeeded"))
+	fake.irPut(irRun(7, "src_inventory", "succeeded"))
 	e := irServer(t, fake, access.RoleOperator)
 
-	r := e.post("/v1/sync-runs", irStartBody, "key-00000001")
-	e.fits("POST", "/v1/sync-runs", r)
+	r := e.irPost("/v1/sync-runs", irStartBody, "key-00000001")
+	e.irFits("POST", "/v1/sync-runs", r)
 	data := irData(t, r)
 	if r.status != http.StatusAccepted || r.header.Get("Location") != "/v1/sync-runs/8" || data["id"] != 8.0 || data["stage"] != "receiving" ||
 		data["ended_at"] != nil || data["end"] != nil || data["source_id"] != "src_inventory" || r.header.Get("X-Trace-Id") == "" {
@@ -44,33 +44,33 @@ func TestIngestRestEveryRouteAnswersWhatTheContractSays(t *testing.T) {
 	}
 
 	r = e.get("/v1/sync-runs/8")
-	e.fits("GET", "/v1/sync-runs/{run_id}", r)
+	e.irFits("GET", "/v1/sync-runs/{run_id}", r)
 	if r.status != http.StatusOK || irData(t, r)["id"] != 8.0 {
 		t.Errorf("a read of the run: %d %s", r.status, r.body)
 	}
 
-	r = e.post("/v1/sync-runs/8:cancel", "", "key-00000002")
-	e.fits("POST", "/v1/sync-runs/{run_id}:cancel", r)
+	r = e.irPost("/v1/sync-runs/8:cancel", "", "key-00000002")
+	e.irFits("POST", "/v1/sync-runs/{run_id}:cancel", r)
 	if r.status != http.StatusAccepted || irData(t, r)["cancel_asked_at"] == nil || irData(t, r)["stage"] != "receiving" || len(fake.cancels) != 1 || fake.cancels[0] != 8 {
 		t.Errorf("a cancel: %d %s %v", r.status, r.body, fake.cancels)
 	}
-	if lines := e.audits(); len(lines) != 2 || lines[0]["event"] != "sync_run_started" || lines[0]["run_id"] != 8.0 || lines[0]["actor"] != "test-user" ||
+	if lines := e.irAudits(); len(lines) != 2 || lines[0]["event"] != "sync_run_started" || lines[0]["run_id"] != 8.0 || lines[0]["actor"] != "test-user" ||
 		lines[0]["source_id"] != "src_inventory" || lines[1]["event"] != "sync_run_cancel_asked" || lines[1]["run_id"] != 8.0 || lines[1]["trace_id"] != r.header.Get("X-Trace-Id") {
 		t.Errorf("the audit lines of a start and a cancel: %v", lines)
 	}
 
 	r = e.get("/v1/sync-runs")
-	e.fits("GET", "/v1/sync-runs", r)
+	e.irFits("GET", "/v1/sync-runs", r)
 	if r.status != http.StatusOK || len(r.json(t)["data"].([]any)) != 2 {
 		t.Errorf("the list of runs: %d %s", r.status, r.body)
 	}
 	r = e.get("/v1/sources")
-	e.fits("GET", "/v1/sources", r)
+	e.irFits("GET", "/v1/sources", r)
 	if r.status != http.StatusOK || len(r.json(t)["data"].([]any)) != 2 {
 		t.Errorf("the list of sources: %d %s", r.status, r.body)
 	}
 	r = e.get("/v1/sources/src_inventory")
-	e.fits("GET", "/v1/sources/{source_id}", r)
+	e.irFits("GET", "/v1/sources/{source_id}", r)
 	if r.status != http.StatusOK || irData(t, r)["id"] != "src_inventory" {
 		t.Errorf("a read of the source: %d %s", r.status, r.body)
 	}
@@ -84,7 +84,7 @@ func TestIngestRestEachRoleMayDoWhatTheRoleTableSays(t *testing.T) {
 	for _, role := range access.Roles() {
 		fake := irNewFake()
 		fake.sources = irSources()
-		fake.put(irRun(7, "src_inventory", "receiving"))
+		fake.irPut(irRun(7, "src_inventory", "receiving"))
 		e := irServer(t, fake, role)
 		reads, runs := http.StatusOK, http.StatusForbidden
 		if !role.IncludesRead() {
@@ -98,13 +98,13 @@ func TestIngestRestEachRoleMayDoWhatTheRoleTableSays(t *testing.T) {
 				t.Errorf("%s reads %s with %d, want %d", role, target, r.status, reads)
 			}
 		}
-		if r := e.post("/v1/sync-runs", irStartBody, "key-00000001"); r.status != runs {
+		if r := e.irPost("/v1/sync-runs", irStartBody, "key-00000001"); r.status != runs {
 			t.Errorf("%s starts a run with %d, want %d", role, r.status, runs)
 		}
-		if r := e.post("/v1/sync-runs/7:cancel", "", "key-00000002"); r.status != runs {
+		if r := e.irPost("/v1/sync-runs/7:cancel", "", "key-00000002"); r.status != runs {
 			t.Errorf("%s cancels a run with %d, want %d", role, r.status, runs)
 		}
-		if runs == http.StatusForbidden && (len(fake.starts) != 0 || len(fake.cancels) != 0 || len(e.audits()) != 0) {
+		if runs == http.StatusForbidden && (len(fake.starts) != 0 || len(fake.cancels) != 0 || len(e.irAudits()) != 0) {
 			t.Errorf("%s was refused and still reached the service: %v %v", role, fake.starts, fake.cancels)
 		}
 	}
@@ -124,29 +124,29 @@ func TestIngestRestEachRoleMayDoWhatTheRoleTableSays(t *testing.T) {
 func TestIngestRestAStartTakenTwiceWithOneKeyIsOneRun(t *testing.T) {
 	fake := irNewFake()
 	e := irServer(t, fake, access.RoleOperator)
-	first := e.post("/v1/sync-runs", irStartBody, "key-00000001")
-	second := e.post("/v1/sync-runs", irStartBody, "key-00000001")
+	first := e.irPost("/v1/sync-runs", irStartBody, "key-00000001")
+	second := e.irPost("/v1/sync-runs", irStartBody, "key-00000001")
 	if first.status != http.StatusAccepted || second.status != http.StatusAccepted || irData(t, first)["id"] != irData(t, second)["id"] ||
-		second.header.Get("Idempotent-Replayed") != "true" || len(fake.starts) != 1 || len(e.audits()) != 1 {
-		t.Errorf("one key twice: %d %d %s %s starts=%d audits=%d", first.status, second.status, first.body, second.body, len(fake.starts), len(e.audits()))
+		second.header.Get("Idempotent-Replayed") != "true" || len(fake.starts) != 1 || len(e.irAudits()) != 1 {
+		t.Errorf("one key twice: %d %d %s %s starts=%d audits=%d", first.status, second.status, first.body, second.body, len(fake.starts), len(e.irAudits()))
 	}
-	e.fits("POST", "/v1/sync-runs", second)
-	other := e.post("/v1/sync-runs", `{"kg":"main","source_id":"src_inventory"}`, "key-00000001")
+	e.irFits("POST", "/v1/sync-runs", second)
+	other := e.irPost("/v1/sync-runs", `{"kg":"main","source_id":"src_inventory"}`, "key-00000001")
 	if other.status != http.StatusConflict || other.code(t) != "conflict.idempotency_key_reused" || len(fake.starts) != 1 {
 		t.Errorf("the key with another body: %d %s", other.status, other.body)
 	}
-	if r := e.post("/v1/sync-runs", irStartBody, ""); r.status != http.StatusBadRequest || r.code(t) != "invalid_input.idempotency_key_required" {
+	if r := e.irPost("/v1/sync-runs", irStartBody, ""); r.status != http.StatusBadRequest || r.code(t) != "invalid_input.idempotency_key_required" {
 		t.Errorf("a start with no key: %d %s", r.status, r.body)
 	}
-	if r := e.post("/v1/sync-runs", irStartBody, "short"); r.status != http.StatusBadRequest || r.code(t) != "invalid_input.idempotency_key_required" {
+	if r := e.irPost("/v1/sync-runs", irStartBody, "short"); r.status != http.StatusBadRequest || r.code(t) != "invalid_input.idempotency_key_required" {
 		t.Errorf("a start with a key that is too short: %d %s", r.status, r.body)
 	}
-	fake.failing("Start", 0, &ingestsvc.OpenRunError{Existing: 7})
-	if r := e.post("/v1/sync-runs", irStartBody, "key-00000009"); r.status != http.StatusConflict {
+	fake.irFailing("Start", 0, &ingestsvc.OpenRunError{Existing: 7})
+	if r := e.irPost("/v1/sync-runs", irStartBody, "key-00000009"); r.status != http.StatusConflict {
 		t.Fatalf("a start refused: %d %s", r.status, r.body)
 	}
-	fake.failing("Start", 0, nil)
-	if r := e.post("/v1/sync-runs", irStartBody, "key-00000009"); r.status != http.StatusAccepted || len(fake.starts) != 3 {
+	fake.irFailing("Start", 0, nil)
+	if r := e.irPost("/v1/sync-runs", irStartBody, "key-00000009"); r.status != http.StatusAccepted || len(fake.starts) != 3 {
 		t.Errorf("the key of a refused start used again: %d %s", r.status, r.body)
 	}
 }
@@ -156,21 +156,21 @@ func TestIngestRestAStartTakenTwiceWithOneKeyIsOneRun(t *testing.T) {
 // ended in), and the service is not asked; a run that ends between the read and the cancel is refused the same way.
 func TestIngestRestACancelIsKeptOnceAndRefusedForARunThatIsOver(t *testing.T) {
 	fake := irNewFake()
-	fake.put(irRun(7, "src_inventory", "receiving"))
-	fake.put(irRun(8, "src_inventory", "succeeded"))
+	fake.irPut(irRun(7, "src_inventory", "receiving"))
+	fake.irPut(irRun(8, "src_inventory", "succeeded"))
 	e := irServer(t, fake, access.RoleOperator)
-	first := e.post("/v1/sync-runs/7:cancel", "", "key-00000001")
-	second := e.post("/v1/sync-runs/7:cancel", "", "key-00000001")
-	if first.status != http.StatusAccepted || second.status != http.StatusAccepted || second.header.Get("Idempotent-Replayed") != "true" || len(fake.cancels) != 1 || len(e.audits()) != 1 {
-		t.Errorf("a cancel twice with one key: %d %d cancels=%v audits=%d", first.status, second.status, fake.cancels, len(e.audits()))
+	first := e.irPost("/v1/sync-runs/7:cancel", "", "key-00000001")
+	second := e.irPost("/v1/sync-runs/7:cancel", "", "key-00000001")
+	if first.status != http.StatusAccepted || second.status != http.StatusAccepted || second.header.Get("Idempotent-Replayed") != "true" || len(fake.cancels) != 1 || len(e.irAudits()) != 1 {
+		t.Errorf("a cancel twice with one key: %d %d cancels=%v audits=%d", first.status, second.status, fake.cancels, len(e.irAudits()))
 	}
-	over := e.post("/v1/sync-runs/8:cancel", "", "key-00000002")
-	e.fits("POST", "/v1/sync-runs/{run_id}:cancel", over)
+	over := e.irPost("/v1/sync-runs/8:cancel", "", "key-00000002")
+	e.irFits("POST", "/v1/sync-runs/{run_id}:cancel", over)
 	if over.status != http.StatusConflict || over.code(t) != "conflict.state_not_allowed" || irParams(t, over)["stage"] != "succeeded" || len(fake.cancels) != 1 {
 		t.Errorf("a cancel of a run that is over: %d %s", over.status, over.body)
 	}
-	fake.failing("Cancel", 0, kernel.Errorf(ingestsvc.CodeRunStage, "the run ended in the meantime"))
-	race := e.post("/v1/sync-runs/7:cancel", "", "key-00000003")
+	fake.irFailing("Cancel", 0, kernel.Errorf(ingestsvc.CodeRunStage, "the run ended in the meantime"))
+	race := e.irPost("/v1/sync-runs/7:cancel", "", "key-00000003")
 	if race.status != http.StatusConflict || race.code(t) != "conflict.state_not_allowed" || irParams(t, race)["id"] != "7" {
 		t.Errorf("a run that ended between the read and the cancel: %d %s", race.status, race.body)
 	}
@@ -182,8 +182,8 @@ func TestIngestRestACancelIsKeptOnceAndRefusedForARunThatIsOver(t *testing.T) {
 func TestIngestRestTheMetaSaysWhatTheCallerMayDo(t *testing.T) {
 	fake := irNewFake()
 	fake.sources = irSources()
-	fake.put(irRun(7, "src_inventory", "receiving"))
-	fake.put(irRun(8, "src_inventory", "failed"))
+	fake.irPut(irRun(7, "src_inventory", "receiving"))
+	fake.irPut(irRun(8, "src_inventory", "failed"))
 	action := func(e *irEnv, target string) map[string]any {
 		t.Helper()
 		r := e.get(target)
@@ -218,7 +218,7 @@ func TestIngestRestTheMetaSaysWhatTheCallerMayDo(t *testing.T) {
 func TestIngestRestTheListOfRunsIsCutAndContinuedByACursor(t *testing.T) {
 	fake := irNewFake()
 	for no := int64(1); no <= 5; no++ {
-		fake.put(irRun(no, []string{"src_a", "src_b"}[no%2], []string{"succeeded", "receiving"}[no%2]))
+		fake.irPut(irRun(no, []string{"src_a", "src_b"}[no%2], []string{"succeeded", "receiving"}[no%2]))
 	}
 	e := irServer(t, fake, access.RoleViewer)
 	ids := func(r reply) []float64 {
@@ -232,7 +232,7 @@ func TestIngestRestTheListOfRunsIsCutAndContinuedByACursor(t *testing.T) {
 	page := func(target string) (reply, string) {
 		t.Helper()
 		r := e.get(target)
-		e.fits("GET", "/v1/sync-runs", r)
+		e.irFits("GET", "/v1/sync-runs", r)
 		meta := r.json(t)["meta"].(map[string]any)["result_complete"].(map[string]any)
 		next, _ := meta["next_cursor"].(string)
 		if _, has := meta["total"]; has || meta["truncated"] != false || meta["reason"] != nil || meta["returned"] != float64(len(ids(r))) {
@@ -276,7 +276,7 @@ func TestIngestRestTheListOfRunsIsCutAndContinuedByACursor(t *testing.T) {
 // field list that the list does not have, and a cursor that is not one of this list, forged or cut.
 func TestIngestRestTheListOfRunsRefusesWhatItCannotRead(t *testing.T) {
 	fake := irNewFake()
-	fake.put(irRun(7, "src_a", "succeeded"))
+	fake.irPut(irRun(7, "src_a", "succeeded"))
 	e := irServer(t, fake, access.RoleViewer)
 	_, cursor := func() (reply, string) {
 		r := e.get("/v1/sync-runs?limit=1")
@@ -314,7 +314,7 @@ func TestIngestRestTheListOfRunsRefusesWhatItCannotRead(t *testing.T) {
 		"/v1/sync-runs?limit=1&cursor=" + forge("0"):        "invalid_input.cursor_invalid",
 	} {
 		r := e.get(target)
-		e.fits("GET", "/v1/sync-runs", r)
+		e.irFits("GET", "/v1/sync-runs", r)
 		if r.status != http.StatusBadRequest || r.code(t) != code {
 			t.Errorf("%s: %d %s, want %s", target, r.status, r.body, code)
 		}
@@ -337,7 +337,7 @@ func TestIngestRestTheSourcesAreListedAndReadWithoutHowTheyAreReached(t *testing
 	names := func(target string) []string {
 		t.Helper()
 		r := e.get(target)
-		e.fits("GET", "/v1/sources", r)
+		e.irFits("GET", "/v1/sources", r)
 		var out []string
 		for _, item := range r.json(t)["data"].([]any) {
 			out = append(out, item.(map[string]any)["id"].(string))
@@ -404,15 +404,15 @@ func TestIngestRestARunThatIsOverSaysHowItEnded(t *testing.T) {
 	stopped := irRun(2, "src_a", "canceled")
 	stopped.End = ingestsvc.End{Code: "ingest_guard_stop"}
 	stopped.Accept = nil
-	fake.put(failed)
-	fake.put(stopped)
-	fake.put(irRun(3, "src_a", "succeeded"))
-	fake.put(irRun(4, "src_a", "applying"))
+	fake.irPut(failed)
+	fake.irPut(stopped)
+	fake.irPut(irRun(3, "src_a", "succeeded"))
+	fake.irPut(irRun(4, "src_a", "applying"))
 	e := irServer(t, fake, access.RoleViewer)
 	end := func(no string) any {
 		t.Helper()
 		r := e.get("/v1/sync-runs/" + no)
-		e.fits("GET", "/v1/sync-runs/{run_id}", r)
+		e.irFits("GET", "/v1/sync-runs/{run_id}", r)
 		return irData(t, r)["end"]
 	}
 	if got := end("1").(map[string]any); got["class"] != "config" || got["code"] != "ingest_definitions_changed" || got["reason"] == nil {

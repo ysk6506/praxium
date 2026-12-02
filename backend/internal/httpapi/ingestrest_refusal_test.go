@@ -66,7 +66,7 @@ func TestIngestRestAServerWithoutTheServiceSaysSo(t *testing.T) {
 		"/v1/sync-runs?list":            {method: "GET", target: "/v1/sync-runs"},
 	} {
 		r := operator.send(smp, true, "Idempotency-Key", "key-00000001")
-		operator.fits(smp.method, strings.TrimSuffix(template, "?list"), r)
+		operator.irFits(smp.method, strings.TrimSuffix(template, "?list"), r)
 		if r.status != http.StatusServiceUnavailable || r.code(t) != "server.ingest_disabled" {
 			t.Errorf("%s %s without the service: %d %s", smp.method, smp.target, r.status, r.body)
 		}
@@ -98,8 +98,8 @@ func TestIngestRestABodyThatCannotBeAStartIsRefusedAsItsFields(t *testing.T) {
 		`{"kg":"main","source_id":"a","accept":"first_apply"}`: {"/accept"},
 		`nope`: {""},
 	} {
-		r := e.post("/v1/sync-runs", body, "key-00000001")
-		e.fits("POST", "/v1/sync-runs", r)
+		r := e.irPost("/v1/sync-runs", body, "key-00000001")
+		e.irFits("POST", "/v1/sync-runs", r)
 		var pointers []string
 		for _, f := range r.json(t)["errors"].([]any) {
 			pointers = append(pointers, f.(map[string]any)["pointer"].(string))
@@ -122,8 +122,8 @@ func TestIngestRestAnAcceptThatIsNoReasonIsRefusedAndAClosedServiceStartsNothing
 	e := irServer(t, svc, access.RoleOperator)
 	many := `"first_apply"` + strings.Repeat(`,"first_apply"`, ingestsvc.MaxAccept)
 	for name, accept := range map[string]string{"unknown": `["not_a_reason"]`, "a word": `["Mass Loss"]`, "too many": `[` + many + `]`} {
-		r := e.post("/v1/sync-runs", `{"kg":"main","source_id":"src_inventory","accept":`+accept+`}`, "key-0000000"+name[:1])
-		e.fits("POST", "/v1/sync-runs", r)
+		r := e.irPost("/v1/sync-runs", `{"kg":"main","source_id":"src_inventory","accept":`+accept+`}`, "key-0000000"+name[:1])
+		e.irFits("POST", "/v1/sync-runs", r)
 		allowed, _ := irParams(t, r)["allowed"].([]any)
 		if r.status != http.StatusBadRequest || r.code(t) != "invalid_input.accept_invalid" || len(allowed) != len(ingestsvc.AcceptCodes()) || allowed[0] != ingestsvc.AcceptCodes()[0] {
 			t.Errorf("an accept of %s: %d %s", name, r.status, r.body)
@@ -132,9 +132,9 @@ func TestIngestRestAnAcceptThatIsNoReasonIsRefusedAndAClosedServiceStartsNothing
 	if err := svc.Close(time.Second); err != nil {
 		t.Fatal(err)
 	}
-	r := e.post("/v1/sync-runs", irStartBody, "key-00000001")
-	e.fits("POST", "/v1/sync-runs", r)
-	if r.status != http.StatusServiceUnavailable || r.code(t) != "server.ingest_service_closed" || len(e.audits()) != 0 {
+	r := e.irPost("/v1/sync-runs", irStartBody, "key-00000001")
+	e.irFits("POST", "/v1/sync-runs", r)
+	if r.status != http.StatusServiceUnavailable || r.code(t) != "server.ingest_service_closed" || len(e.irAudits()) != 0 {
 		t.Errorf("a start on a service that is closed: %d %s", r.status, r.body)
 	}
 }
@@ -170,10 +170,10 @@ func TestIngestRestWhatTheServiceRefusesIsAnsweredWithItsOwnCode(t *testing.T) {
 			"not_found.resource", map[string]any{"resource": "source", "id": "src_inventory"}, false},
 	} {
 		fake := irNewFake()
-		fake.failing("Start", 0, c.err)
+		fake.irFailing("Start", 0, c.err)
 		e := irServer(t, fake, access.RoleOperator)
-		r := e.post("/v1/sync-runs", irStartBody, "key-00000001")
-		e.fits("POST", "/v1/sync-runs", r)
+		r := e.irPost("/v1/sync-runs", irStartBody, "key-00000001")
+		e.irFits("POST", "/v1/sync-runs", r)
 		if r.status != c.status || r.code(t) != c.code || strings.Contains(string(r.body), text) {
 			t.Errorf("%s: %d %s", c.name, r.status, r.body)
 		}
@@ -190,7 +190,7 @@ func TestIngestRestWhatTheServiceRefusesIsAnsweredWithItsOwnCode(t *testing.T) {
 		if logged != c.logged {
 			t.Errorf("%s: the words of the error are in the log: %v, want %v", c.name, logged, c.logged)
 		}
-		if len(e.audits()) != 0 {
+		if len(e.irAudits()) != 0 {
 			t.Errorf("%s: a start that was refused has an audit line", c.name)
 		}
 	}
@@ -202,7 +202,7 @@ func TestIngestRestWhatTheServiceRefusesIsAnsweredWithItsOwnCode(t *testing.T) {
 func TestIngestRestWhatIsNotThereIsNotFound(t *testing.T) {
 	fake := irNewFake()
 	fake.sources = irSources()
-	fake.put(irRun(7, "src_inventory", "receiving"))
+	fake.irPut(irRun(7, "src_inventory", "receiving"))
 	e := irServer(t, fake, access.RoleOperator)
 	for _, c := range []struct {
 		method, target, template string
@@ -218,7 +218,7 @@ func TestIngestRestWhatIsNotThereIsNotFound(t *testing.T) {
 		{"GET", "/v1/sync-runs?filter[kg][equals]=other", "/v1/sync-runs", "kg", "other"},
 	} {
 		r := e.send(sample{method: c.method, target: c.target}, true, "Idempotency-Key", "key-00000001")
-		e.fits(c.method, c.template, r)
+		e.irFits(c.method, c.template, r)
 		params := irParams(t, r)
 		if r.status != http.StatusNotFound || r.code(t) != "not_found.resource" || params["resource"] != c.resource || params["id"] != c.id {
 			t.Errorf("%s %s: %d %s", c.method, c.target, r.status, r.body)
@@ -233,8 +233,8 @@ func TestIngestRestWhatIsNotThereIsNotFound(t *testing.T) {
 	if r := e.get("/v1/sync-runs/7?colour=red"); r.status != http.StatusBadRequest || r.code(t) != "invalid_input.param_unknown" {
 		t.Errorf("a read of a run with a parameter: %d %s", r.status, r.body)
 	}
-	if len(fake.cancels) != 0 || len(e.audits()) != 0 {
-		t.Errorf("a cancel of what is not there reached the service: %v %v", fake.cancels, e.audits())
+	if len(fake.cancels) != 0 || len(e.irAudits()) != 0 {
+		t.Errorf("a cancel of what is not there reached the service: %v %v", fake.cancels, e.irAudits())
 	}
 }
 
@@ -259,8 +259,8 @@ func TestIngestRestAFailureOfTheServiceIsTheServersAndNotTheCallers(t *testing.T
 	} {
 		fake := irNewFake()
 		fake.sources = irSources()
-		fake.put(irRun(7, "src_inventory", "receiving"))
-		fake.failing(c.call, c.skip, broken)
+		fake.irPut(irRun(7, "src_inventory", "receiving"))
+		fake.irFailing(c.call, c.skip, broken)
 		e := irServer(t, fake, access.RoleOperator)
 		smp := sample{method: c.method, target: c.target}
 		if c.target == "/v1/sync-runs" && c.method == "POST" {
@@ -268,8 +268,8 @@ func TestIngestRestAFailureOfTheServiceIsTheServersAndNotTheCallers(t *testing.T
 		}
 		r := e.send(smp, true, "Idempotency-Key", "key-00000001")
 		if r.status != http.StatusInternalServerError || r.code(t) != "server.internal" || strings.Contains(string(r.body), "/srv/x") ||
-			!strings.Contains(e.logs.String(), "/srv/x") || len(e.audits()) != c.audits {
-			t.Errorf("%s %s with a failing %s: %d %s audits=%d", c.method, c.target, c.call, r.status, r.body, len(e.audits()))
+			!strings.Contains(e.logs.String(), "/srv/x") || len(e.irAudits()) != c.audits {
+			t.Errorf("%s %s with a failing %s: %d %s audits=%d", c.method, c.target, c.call, r.status, r.body, len(e.irAudits()))
 		}
 	}
 }

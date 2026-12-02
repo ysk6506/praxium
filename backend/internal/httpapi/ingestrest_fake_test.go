@@ -57,13 +57,13 @@ func irNewFake() *irFake {
 }
 
 // failing makes the calls of the name, after skip of them went through, answer with err.
-func (f *irFake) failing(call string, skip int, err error) {
+func (f *irFake) irFailing(call string, skip int, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.fail[call], f.skip[call], f.n[call] = err, skip, 0
 }
 
-func (f *irFake) err(call string) error {
+func (f *irFake) irErr(call string) error {
 	f.n[call]++
 	if err := f.fail[call]; err != nil && f.n[call] > f.skip[call] {
 		return err
@@ -92,7 +92,7 @@ func irRun(no int64, source, stage string) ingestsvc.Run {
 	return r
 }
 
-func (f *irFake) put(r ingestsvc.Run) {
+func (f *irFake) irPut(r ingestsvc.Run) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.runs[r.ID] = r
@@ -103,7 +103,7 @@ func (f *irFake) Start(_ context.Context, kg, source string, accept []string) (i
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.starts = append(f.starts, irStartCall{KG: kg, Source: source, Accept: accept})
-	if err := f.err("Start"); err != nil {
+	if err := f.irErr("Start"); err != nil {
 		return 0, err
 	}
 	f.next++
@@ -116,7 +116,7 @@ func (f *irFake) Start(_ context.Context, kg, source string, accept []string) (i
 func (f *irFake) Get(_ context.Context, no ingestsvc.RunID) (ingestsvc.Run, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.err("Get"); err != nil {
+	if err := f.irErr("Get"); err != nil {
 		return ingestsvc.Run{}, err
 	}
 	r, ok := f.runs[no]
@@ -130,7 +130,7 @@ func (f *irFake) List(_ context.Context, fl ingestsvc.Filter) (ingestsvc.Page, e
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.lists = append(f.lists, fl)
-	if err := f.err("List"); err != nil {
+	if err := f.irErr("List"); err != nil {
 		return ingestsvc.Page{}, err
 	}
 	if fl.KG != "" && fl.KG != "main" && fl.KG != irKG {
@@ -170,7 +170,7 @@ func (f *irFake) Cancel(_ context.Context, no ingestsvc.RunID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cancels = append(f.cancels, no)
-	if err := f.err("Cancel"); err != nil {
+	if err := f.irErr("Cancel"); err != nil {
 		return err
 	}
 	r, ok := f.runs[no]
@@ -188,7 +188,7 @@ func (f *irFake) Cancel(_ context.Context, no ingestsvc.RunID) error {
 func (f *irFake) Sources(context.Context) ([]ingestsvc.SourceInfo, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.err("Sources"); err != nil {
+	if err := f.irErr("Sources"); err != nil {
 		return nil, err
 	}
 	return append([]ingestsvc.SourceInfo{}, f.sources...), nil
@@ -197,7 +197,7 @@ func (f *irFake) Sources(context.Context) ([]ingestsvc.SourceInfo, error) {
 func (f *irFake) Source(_ context.Context, id string) (ingestsvc.SourceInfo, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.err("Source"); err != nil {
+	if err := f.irErr("Source"); err != nil {
 		return ingestsvc.SourceInfo{}, err
 	}
 	for _, s := range f.sources {
@@ -242,8 +242,8 @@ func irServer(t *testing.T, svc httpapi.IngestService, roles ...access.Role) *ir
 	return &irEnv{harness: &harness{t: t, server: srv, handler: srv.Handler(), logs: logs}, v: contractValidator(t)}
 }
 
-// post sends a POST with a body and an Idempotency-Key ("" sends none).
-func (e *irEnv) post(target, body, key string) reply {
+// irPost sends a POST with a body and an Idempotency-Key ("" sends none).
+func (e *irEnv) irPost(target, body, key string) reply {
 	e.t.Helper()
 	headers := []string{}
 	if key != "" {
@@ -252,16 +252,16 @@ func (e *irEnv) post(target, body, key string) reply {
 	return e.send(sample{method: http.MethodPost, target: target, body: body}, true, headers...)
 }
 
-// fits fails the test unless the answer is one the contract declares for the operation, with a body that fits its schema.
-func (e *irEnv) fits(method, template string, r reply) {
+// irFits fails the test unless the answer is one the contract declares for the operation, with a body that fits its schema.
+func (e *irEnv) irFits(method, template string, r reply) {
 	e.t.Helper()
 	if err := e.v.ValidateResponse(method, template, r.status, r.header.Get("Content-Type"), r.headers, r.body); err != nil {
 		e.t.Errorf("%s %s: %v: %s", method, template, err, r.body)
 	}
 }
 
-// audits are the audit lines the server wrote.
-func (e *irEnv) audits() []map[string]any {
+// irAudits are the audit lines the server wrote.
+func (e *irEnv) irAudits() []map[string]any {
 	var out []map[string]any
 	for _, line := range strings.Split(strings.TrimSpace(e.logs.String()), "\n") {
 		var m map[string]any
