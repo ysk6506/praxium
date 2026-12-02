@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/cmd/praxium/ingestout.go"
-hash: "625ae3cc212b3bc3"
+hash: "8ad0c59a81bb2224"
 date: "2026-12-02"
-note: "ingestout.go의 새 출력(실행 줄, 데이터셋 줄, diff, problems, problem 20줄, undeclared 알림, 마지막 줄)과 ingestion.md의 PostgreSQL 수집 상태를 대조해 1·2.3·2.4·2.7·4.3·5·6·7·8절을 새 흐름의 실제 출력(PostgreSQL에서 돌린 따라 하기)으로 고쳤다. 엑셀은 inspect만"
+note: "ingestout.go는 gofmt로 writeLine의 줄 바꿈만 바뀌었다. 출력과 안내서의 5절이 그대로 맞다"
 text_changed: true
-doc_hash: "dd8fcb82fd75c89a"
+doc_hash: "3624b6ab29840c12"
