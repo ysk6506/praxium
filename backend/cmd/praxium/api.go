@@ -371,12 +371,13 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	}
 	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
 	d, runs := holdService(d)
-	closeSources, err := serveSources(stopCtx, p, d, lease.ln.Addr(), servedStore{store: store, reg: reg, log: log})
+	served := servedStore{store: store, reg: reg, log: log}
+	closeSources, err := serveSources(stopCtx, p, d, lease.ln.Addr(), served)
 	if err != nil {
 		return err
 	}
 	defer closeSources()
-	srv, err := newServer(p, kit, d, log, store, reg, runs())
+	srv, err := newServer(p, kit, d, served, runs())
 	if err != nil {
 		return err
 	}
@@ -470,7 +471,8 @@ func loadFor(ctx context.Context, p serverPlan, store graph.Store, reg *model.Re
 // newServer wires the API server over the store. runs is the service of the runs of the sources, which the routes of the runs are the
 // transport of (ADR-0135), or nil when the server was not started with -source-ingestion: it then has no such service, which the routes
 // say by their own problem code.
-func newServer(p serverPlan, kit authKit, d wiring, log *slog.Logger, store graph.Store, reg *model.Registry, runs *ingestsvc.Service) (*httpapi.Server, error) {
+func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingestsvc.Service) (*httpapi.Server, error) {
+	store, reg, log := on.store, on.reg, on.log
 	queries, err := query.New(store, reg, d.clock)
 	if err != nil {
 		return nil, err

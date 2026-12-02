@@ -24,7 +24,7 @@ import (
 // always used (ingest.Runner), until each KG has a key of its own (ingestion-service.md 9).
 const ingestHashKey = "praxium-ingest"
 
-// servedStore is what the server opened that the service of the runs is made over.
+// servedStore is what the server opened that the service of the runs and the API server are made over.
 type servedStore struct {
 	store graph.Store
 	reg   *model.Registry

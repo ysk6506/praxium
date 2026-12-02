@@ -69,8 +69,8 @@ amends_tests:
   - go:backend/internal/ingestsvc::TestSvcTheSafeguardsAStartAcceptsAreGivenToTheGuardOfItsRun
   - go:backend/internal/ingestsvc::TestSvcTheSameNameTakesOverAtOnceAndAnotherOnceTheLeaseRanOut
   - go:backend/internal/ingestsvc::TestSvcWhatTheRecordRefusesOnTheWayOfAStartIsTheErrorOfTheStart
-test_change_reason: 고친 시험은 하나뿐이다. TestEveryOperationAsksForTheRoleItDeclares는 operator 역할을 요구하는 경로(새 시작과 취소)의 사례를 더했다(익명 401, 수집 전용 계정과 읽기 역할 403). 기존 사례와 단언은 그대로이고 단언이 하나 늘었다. 나머지 39개는 본문과 단언을 한 줄도 고치지 않았다. 그 가운데 httpapi의 시험들은 사례 표(pathSamples, requestSamples)가 새 경로 여섯의 사례를 더했고(기존 항목은 그대로) 새 시험 파일이 더한 시험용 선언(서비스의 가짜가 가진 Start, Get, List, Cancel, Sources, Source)이 같은 이름의 호출로 닿으며, ingestsvc의 시험들은 새 시험 파일의 Begin, Close, Defined 메서드가 같은 이름으로 닿아서 지문의 기대값 목록이 바뀌었다(지문은 이름으로 따라가며 넓게 잡는다). 줄어든 기대값이나 단언은 없고 사례만 늘었다. 새 시험의 도우미 메서드는 접두(ir, isr)를 붙여 닿는 범위를 줄였고, 서비스의 인터페이스가 정한 이름만 남았다.
-decision_hash: dde1d08632e9b003
+test_change_reason: 본문을 고친 테스트는 하나뿐이다. TestEveryOperationAsksForTheRoleItDeclares는 operator 역할을 요구하는 경로(새 시작과 취소)의 사례를 더했다(익명 401, 수집 전용 계정과 읽기 역할 403). 기존 사례와 단언은 그대로이고 단언이 하나 늘었다(9개에서 10개). 나머지 39개는 본문과 단언을 한 줄도 고치지 않았다. 그 가운데 httpapi의 테스트들은 사례 표(pathSamples, requestSamples)가 새 경로 여섯의 사례를 더했고(기존 항목은 그대로) 새 테스트 파일이 더한 선언(서비스의 가짜가 가진 Start, Get, List, Cancel, Sources, Source)이 같은 이름의 호출로 닿으며, ingestsvc의 테스트들은 새 테스트 파일의 Begin, Close, Defined 메서드가 같은 이름으로 닿아서 지문의 기대값 목록이 바뀌었다(지문은 이름으로 따라가며 넓게 잡는다). 줄어든 기대값이나 단언은 없고 사례만 늘었다. 새 테스트의 도우미 메서드는 접두(ir, isr)를 붙여 닿는 범위를 줄였고, 서비스의 인터페이스가 정한 이름만 남았다.
+decision_hash: 61893aa0771644fc
 ---
 # ADR-0135 수집 실행과 소스의 REST 경로
 
@@ -97,7 +97,7 @@ decision_hash: dde1d08632e9b003
 4. **시작.** 본문은 `kg`, `source_id`, `accept`이다. 순서: 역할 → 서비스가 있는지 → 본문과 `Idempotency-Key` → 필드(`kg`, `source_id`가 있고 소스 id의 꼴이 맞는가) → 서비스의 `Start` → 감사 한 줄(`sync_run_started`: 누가, 번호, KG, 소스, `accept`) → 실행을 읽어 202. 같은 키와 같은 본문은 같은 202를 `Location`까지 다시 준다(`Idempotent-Replayed: true`). 키는 서버 프로세스 메모리에 10분 있다.
 5. **`accept`(D5).** 서비스는 안전장치의 이유 코드(`ingest.GuardCodes()`: `first_apply`, `definitions_changed`, `incomplete`, `mass_loss`)가 아닌 값을 `invalid_value`로 거절하고 `AcceptRefused(err)`가 그 거절만 알아본다. REST는 그것을 400 `invalid_input.accept_invalid`(`params.allowed`: 받는 코드)로 답한다. 시작의 다른 `invalid_value`는 `accept` 탓이 아니므로 이 코드가 아니다. **새 소스의 첫 실행은 `accept: ["first_apply"]`가 없으면 안전장치가 멈춰** `canceled`와 `end.code` `ingest_guard_stop`으로 끝난다(`ingest_guard_stop`은 문제 코드가 아니라 실행이 끝난 코드다). 안내서의 예가 그것을 보인다.
 6. **취소.** 없는 실행은 404, 끝난 실행은 409 `conflict.state_not_allowed`(`params.stage`), 아니면 서비스의 `Cancel`(기록에 처음 요청한 시각을 한 번 남긴다. ADR-0134 결정 5) 뒤 감사 한 줄(`sync_run_cancel_asked`)과 202로 실행을 준다. 202는 실행이 끝났다는 뜻이 아니라 요청을 받았다는 뜻이다. 읽는 쪽은 `stage`가 끝난 단계가 될 때까지 읽는다.
-7. **문제 코드 다섯.** 계약의 닫힌 목록과 `contract/problems.go`에 함께 더한다.
+7. **문제 코드 다섯.** 계약의 고정 목록과 `contract/problems.go`에 함께 더한다.
 
    | 코드 | 상태 | 뜻 |
    |---|---|---|
@@ -110,15 +110,15 @@ decision_hash: dde1d08632e9b003
    서비스의 다른 거절은 이미 있는 코드로 옮긴다: 없는 실행·소스·KG는 `not_found.resource`, 끝난 실행의 취소는 `conflict.state_not_allowed`, 일시적인 이유는 `server.unavailable`, 그 밖은 `server.internal`. 설정·일시·제품 실패의 글에는 파일 경로나 이름이 들 수 있어 응답에 싣지 않고 서버 로그에 응답의 `trace_id`와 함께 남긴다.
 8. **권한과 `meta.allowed_actions`.** 실행의 응답은 취소가, 소스의 응답은 시작이 가능한지를 준다. 이유 코드는 기존 규칙이다(`forbidden.role`: 역할이 모자란다, `conflict.state`: 끝난 실행). 시작과 취소는 감사 로그에 한 줄씩 남는다.
 9. **서비스 연결.** `adapter.http`는 서비스 하나를 포트(`httpapi.IngestService`)로 받아(`Config.Ingest`) `core.ingestsvc`만 새로 가져온다. 코어 `ingest`를 직접 가져오지 않으려고 서비스가 필요한 상수와 타입(`MaxPage`, `EndClass`, `StageNames`, `AcceptCodes`, 코드들)을 다시 내놓는다. 이를 위해 `harness/config/architecture.yaml`의 `adapter.http`의 `may_import`에 `core.ingestsvc`를 더한다(이 ADR의 `touches_protected`). 서버는 서비스를 `-source-ingestion`일 때만 만든다(ADR-0134 결정 10). 서비스가 만들어질 때 부르는 `ingestReady`를 이어 붙여(`holdService`) `runServer`가 서비스를 붙들고, 있을 때만 `Config.Ingest`에 넣는다(비어 있는 포인터를 인터페이스에 넣지 않는다). 잠긴 `serveSources`의 시그니처는 그대로다.
-10. **서비스의 읽기 둘.** `Sources(ctx)`와 `Source(ctx, id)`는 정의의 소스와 마지막 실행 참조를 준다. 정의를 가볍게 읽는 길(`Catalog.Defined`, cmd의 `sourceKit`이 준다)이 있으면 그것을 쓰고 없으면 `Begin`과 계획을 쓴다.
+10. **서비스의 읽기 둘.** `Sources(ctx)`와 `Source(ctx, id)`는 정의의 소스와 마지막 실행 참조를 준다. 정의를 가볍게 읽는 방법(`Catalog.Defined`, cmd의 `sourceKit`이 준다)이 있으면 그것을 쓰고 없으면 `Begin`과 계획을 쓴다.
 11. **서비스가 없는 서버의 답을 정한다.** 여섯 경로 모두 503 `server.ingest_disabled`(역할이 맞는 호출자에게). 계약의 사례 표는 보는 사람(viewer) 역할로 부르므로 읽기 넷은 503, 시작과 취소는 403이다.
 12. **웹 호출 코드.** `pnpm web:gen-api`로 다시 만들어 커밋한다. 화면은 만들지 않는다.
 
 ## 이유
 
-- 경로의 낱말이 기록에 저장된 값 그대로이면 두 가지 이름을 오가는 변환이 없고, 서비스와 계약이 어긋나는 일은 적합성 시험(계약 ↔ 서비스의 코드 목록)이 막는다.
+- 경로의 낱말이 기록에 저장된 값 그대로이면 두 가지 이름을 오가는 변환이 없고, 서비스와 계약이 어긋나는 일은 적합성 테스트(계약 ↔ 서비스의 코드 목록)가 막는다.
 - 오류의 글을 응답에 싣지 않는 것은 정의와 시크릿을 읽는 오류의 글에 경로와 이름이 들 수 있어서다. 응답은 코드와 `trace_id`로 충분하고 운영자는 서버 로그를 본다.
-- `server.ingest_disabled`를 404가 아닌 503으로 둔 것은 "경로가 없다"와 "이 서버가 그 일을 하지 않는다"를 가르기 위해서다. 스케줄러는 후자일 때 재시도하지 않고 사람이 서버의 플래그를 고쳐야 한다.
+- `server.ingest_disabled`를 404가 아닌 503으로 둔 것은 "경로가 없다"와 "이 서버가 그 일을 하지 않는다"를 구분하기 위해서다. 스케줄러는 후자일 때 재시도하지 않고 사람이 서버의 플래그를 고쳐야 한다.
 - `adapter.http`의 가져오기를 하나만 넓히고 서비스가 필요한 이름을 다시 내놓으면 `core.ingest`의 내부(`RunReport`의 구현, 안전장치)가 `adapter.http`에 새지 않는다.
 
 ## 대안과 기각 사유
@@ -126,7 +126,7 @@ decision_hash: dde1d08632e9b003
 - **시작을 `POST /v1/sources/{id}:run`으로 한다.** 실행은 자원이고 목록과 읽기와 취소가 `sync-runs` 아래에 있다. 설계 문서가 이미 `POST /v1/sync-runs`를 정했다.
 - **응답에 안전장치가 멈춘 이유(`counts.guard`)를 싣는다.** 서비스가 읽는 쪽에 그 이유를 아직 주지 않고, 값이 아닌 코드지만 응답의 모양을 새로 정해야 해서 이 변경에 넣지 않았다. 알려진 한계에 적는다.
 - **서비스가 꺼진 서버에서 경로를 등록하지 않는다(404).** 스케줄러가 설정 오류와 경로 오류를 가르지 못한다. 기각.
-- **`accept`의 이름 목록을 계약에 적지 않고 서비스에만 둔다.** 화면과 스크립트가 입력을 미리 고르려면 목록이 계약에 있어야 한다. 계약에 적고 서비스의 목록과 같은지를 시험이 견준다.
+- **`accept`의 이름 목록을 계약에 적지 않고 서비스에만 둔다.** 화면과 스크립트가 입력을 미리 고르려면 목록이 계약에 있어야 한다. 계약에 적고 서비스의 목록과 같은지를 테스트가 견준다.
 - **총 개수를 준다.** 서비스에 개수를 세는 읽기가 없고 이 변경은 서비스에 읽기를 둘만 더한다. 기각(알려진 한계).
 
 ## 알려진 한계
@@ -142,5 +142,5 @@ decision_hash: dde1d08632e9b003
 ## 결과
 
 - 요구사항 REQ-716~719. 고친 문서: [수집 서비스와 실행](../ingestion-service.md) 8·9·12절, [서버 운영하기](../../guides/operate-the-server.md)(curl 시작·읽기·취소와 쿠버네티스 CronJob 주기 실행 예), [REST API](../rest-api.md)의 문제 코드 표, 기능별 경로와 자원의 표, ARCHITECTURE.md(`adapter.http`의 경로 수와 가져오기, 서비스 포트). 계약은 조각 `34-schemas-ingest`, `55-paths-ingest`와 `contract assemble`한 병합본이고 예정 경로 목록에서 여섯을 뺐다.
-- 시험: 세 적합성(서버가 내는 경로 = 계약, 답이 계약에 맞다, 역할이 선언대로다), 역할별 거절, 같은 키의 같은 실행, 같은 소스의 409와 열린 실행의 번호, 응답에 값과 시크릿과 소유자가 없음, 서비스가 꺼진 서버, 닫히는 서버(`ingest_service_closed`), 없는 실행과 소스, 알 수 없는 `accept`의 400, 실제 서버(PostgreSQL)에서 시작·재생·충돌·읽기·목록·취소·안전장치 정지와 첫 실행의 `first_apply`.
+- 테스트: 세 적합성(서버가 내는 경로 = 계약, 답이 계약에 맞다, 역할이 선언대로다), 역할별 거절, 같은 키의 같은 실행, 같은 소스의 409와 열린 실행의 번호, 응답에 값과 시크릿과 소유자가 없음, 서비스가 꺼진 서버, 닫히는 서버(`ingest_service_closed`), 없는 실행과 소스, 알 수 없는 `accept`의 400, 실제 서버(PostgreSQL)에서 시작·재생·충돌·읽기·목록·취소·안전장치 정지와 첫 실행의 `first_apply`.
 - 스키마와 마이그레이션은 바꾸지 않았다.

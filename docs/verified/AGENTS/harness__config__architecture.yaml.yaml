@@ -1,7 +1,7 @@
 doc: "AGENTS.md"
 target: "harness/config/architecture.yaml"
-hash: "d2cea0c091ed8f74"
-date: "2026-12-01"
-note: "architecture.yaml에 core.ingestsvc(#128)와 adapter.ingestpgcheck(ADR-0131)가 함께 들어온 병합. AGENTS.md의 유닛 안내는 그대로 맞음"
+hash: "56d1355fba6534b8"
+date: "2026-12-02"
+note: "architecture.yaml의 adapter.http가 core.ingestsvc를 가져오게 넓힌 것(ADR-0135)을 읽고, 이 안내서의 규칙(새 유닛 등록, 의존 방향 검사 ID)에는 바뀔 내용이 없음을 확인"
 text_changed: false
 doc_hash: "9b6002b7868d9dd0"

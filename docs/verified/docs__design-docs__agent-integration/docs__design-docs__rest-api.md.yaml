@@ -1,7 +1,7 @@
 doc: "docs/design-docs/agent-integration.md"
 target: "docs/design-docs/rest-api.md"
-hash: "6df6d6aaca7ebdb4"
-date: "2026-11-25"
-note: "rest-api.md의 변경은 문제 코드 표에 웹훅 코드 넷을 더한 것뿐이라 에이전트 연동 설명과 무관함"
-text_changed: true
+hash: "376548f5363cb8e3"
+date: "2026-12-02"
+note: "rest-api.md의 문제 코드 표와 실행 자원 문장이 바뀐 것(ADR-0135)을 읽고, 이 문서의 동기화 실행·수집 서비스 서술은 그대로 맞음을 확인"
+text_changed: false
 doc_hash: "f960ec969a4deb8a"
