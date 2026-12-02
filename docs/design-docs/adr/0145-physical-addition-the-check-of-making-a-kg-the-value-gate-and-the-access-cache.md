@@ -16,6 +16,7 @@ updates_docs:
   - docs/design-docs/definitions-on-kg.md
   - docs/product-specs/requirements-definitions.md
   - docs/product-specs/requirements-ingestion.md
+  - docs/exec-plans/active/plan.md
 amends_tests:
   - go:backend/internal/pgstore::TestIngestMakingAndDroppingAKGOfTheStandardModelFitsInTheDefaultLockTable
 test_change_reason: ADR-0142 결정 25와 REQ-790이 정의를 따라가는 물리 더하기의 트랜잭션도 REQ-683의 잠금 한도를 지키라고 요구한다. 그래서 REQ-683의 잠금 수 테스트에 조직 속성 1,000개의 모델로 더하는 사례 하나를 더한다. 한도의 숫자(기본 잠금 테이블의 80%, 5,120개)와 기존 사례와 단언은 그대로다.
@@ -98,6 +99,6 @@ test_change_reason: ADR-0142 결정 25와 REQ-790이 정의를 따라가는 물�
 ## 결과
 
 - REQ-790의 예정 표시를 떼고 KG 만들기의 검사와 값 관문을 더한다. REQ-683에 물리 더하기의 측정을 적는다.
-- [KG가 정의 세트를 따라간다](../definitions-on-kg.md)의 구현 단계 3을 끝남으로 적고 물리 더하기의 동작을 5절에 더한다.
+- [KG가 정의 세트를 따라간다](../definitions-on-kg.md)의 구현 단계 3을 끝남으로 적고 물리 더하기의 동작을 5절에 더한다. [지금의 순서](../../exec-plans/active/plan.md)의 8-3도 끝남으로 적는다.
 - **판단을 남긴 것.** (가) `pgschema.Diff`는 모델에서 빠진 속성을 더하기가 아니라고 본다. ADR-0142 결정 6이 쓰인 적 없는 조직 속성을 지우면 그 정의를 따라가는 물리 더하기가 모든 KG에서 `pgschema_not_additive`로 멈춘다. 결정 8("한 번 더한 것은 모델에서 물러나도 남는다")에 맞추려면 물리 더하기의 `Diff`가 모양에만 있는 속성을 남겨 둬야 한다. (나) `Diff`는 새 모델의 검색 집합에 없는 인덱스를 지운다. 이것도 모양에서 빼는 일이다. 둘 다 여는 조건(포함)을 정하는 단계 4에서 함께 정한다.
 - 남는 것: 단계 4(여는 조건과 어긋남의 이유, 옮기기의 모델 검사, 시작할 때 모델 차이를 따라감), 단계 5(서버가 든 묶음, 제공자, 실효 해시, 따라가기가 이 경로를 부름).

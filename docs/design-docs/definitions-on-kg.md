@@ -7,7 +7,7 @@ follows:
 ---
 # KG가 정의 세트를 따라간다
 
-[정의의 버전과 브랜치](definitions.md)가 정의를 어떻게 쌓는지를 말한다면, 이 문서는 **쌓인 정의 세트 `D-n`을 PostgreSQL의 KG가 어떻게 따라가는지**를 말해요. 결정은 [ADR-0142](adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md)에 있고 **대부분 구현 전이에요**. 단계 1(한 번에 끝나는 제안과 병합의 검사, [ADR-0143](adr/0143-one-shot-proposals-and-the-check-of-the-merge.md), REQ-786·787)과 단계 2(KG가 쓰는 정의의 기록과 리스, [ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md), REQ-788·789)만 있고 나머지 요구사항(REQ-790~799, REQ-811~818)은 예정이에요. 예시의 이름과 번호는 지어낸 값이에요.
+[정의의 버전과 브랜치](definitions.md)가 정의를 어떻게 쌓는지를 말한다면, 이 문서는 **쌓인 정의 세트 `D-n`을 PostgreSQL의 KG가 어떻게 따라가는지**를 말해요. 결정은 [ADR-0142](adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md)에 있고 **대부분 구현 전이에요**. 단계 1(한 번에 끝나는 제안과 병합의 검사, [ADR-0143](adr/0143-one-shot-proposals-and-the-check-of-the-merge.md), REQ-786·787)과 단계 2(KG가 쓰는 정의의 기록과 리스, [ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md), REQ-788·789), 단계 3(PostgreSQL 저장소의 물리 더하기, KG 만들기의 검사, 쓰기의 값 관문, [ADR-0145](adr/0145-physical-addition-the-check-of-making-a-kg-the-value-gate-and-the-access-cache.md), REQ-790)만 있고 나머지 요구사항(REQ-791~799, REQ-811~818)은 예정이에요. 예시의 이름과 번호는 지어낸 값이에요.
 
 ## 1. 개요
 
