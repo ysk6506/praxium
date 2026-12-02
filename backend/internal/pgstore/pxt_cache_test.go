@@ -68,7 +68,8 @@ func (w pxtWriter) pxtWrite(t *testing.T, kg graph.KGID, b graph.Batch) error {
 }
 
 // The access a server keeps of a KG follows the record of its shape: the server that extends the KG drops it, so the values of
-// the new attributes are written at once; a server that kept the record from before the extension made by another refuses its
+// the new attributes are written as soon as the KG writes with the extended model (ADR-0149: the definitions move after the
+// physical addition); a server that kept the record from before the extension made by another refuses its
 // write on the record that is there (D19) instead of writing on the old one; a server that was refused the KG before (it holds
 // the new model) opens it once another server has extended it, without a restart.
 //
@@ -101,6 +102,8 @@ func TestPxtTheAccessAServerKeepsOfAKGFollowsTheRecordOfItsShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	extender.app = pxtApplierOf(t, extender.st, org.Registry)
+	wantCode(t, "a write of a new attribute before the definitions moved", extender.pxtWrite(t, kg.ID, withOrg("SN-000000")), CodeSchemaMismatch)
+	noErr(t, "the move of the definitions to the extended model (ADR-0149)", oiaAdopt(t, extender, kg.ID, org))
 	noErr(t, "a write of a new attribute by the server that extended", extender.pxtWrite(t, kg.ID, withOrg("SN-000000")))
 	wantCode(t, "a write of the server that kept the old record", behind.pxtWrite(t, kg.ID, graph.Batch{Objects: []graph.ObjectUpsert{fx.Server("SN-000002", "M7")}}), CodeSchemaMismatch)
 	wantCode(t, "the next write of that server", behind.pxtWrite(t, kg.ID, graph.Batch{Objects: []graph.ObjectUpsert{fx.Server("SN-000002", "M7")}}), CodeSchemaMismatch)

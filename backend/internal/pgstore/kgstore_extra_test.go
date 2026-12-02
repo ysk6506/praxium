@@ -143,11 +143,11 @@ func TestV2eAServerThatHoldsAnotherModelRefusesTheKG(t *testing.T) {
 	ctx := context.Background()
 	std, err := StandardModels(false)
 	noErr(t, "models", err)
-	other := func(h kernel.Hash) (SchemaModel, error) {
-		m, err := std(h)
-		m.Search = pgschema.NewSearchSet()
-		return m, err
-	}
+	base, err := std(kernel.Hash{})
+	noErr(t, "the standard model", err)
+	// a model that conflicts with the shape (ADR-0149: a search set alone no longer closes a KG)
+	retyped := oiaRetypedModel(t, base)
+	other := func(kernel.Hash) (SchemaModel, error) { return retyped, nil }
 	st, err := Open(ctx, Config{DSN: w.dsn, Models: other})
 	noErr(t, "open", err)
 	defer st.Close()

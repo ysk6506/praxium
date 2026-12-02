@@ -75,7 +75,10 @@ func TestSchemaStartupLeavesAKGThatDiffersInMoreThanTheGeneratorRefused(t *testi
 	ctx := context.Background()
 	m := sxStandard(t, true)
 	for name, change := range map[string]string{
-		"the model differs":              `UPDATE kg_schema_state SET registry_hash = 'other' WHERE kg_id = $1`,
+		"the model differs and the KG writes with newer definitions": `WITH d AS (INSERT INTO kg_definition_event (kg_id, ordinal, definition_set_no,
+			definition_set_hash, model_hash, from_seq, generation, cause, at) VALUES ($1, 1, 1, decode(repeat('ab', 32), 'hex'), decode(repeat('cd', 32), 'hex'),
+			1, 1, 'follow', now())) UPDATE kg_schema_state SET registry_hash = 'other', manifest = jsonb_set(manifest, '{types,0,docs}',
+			(manifest->'types'->0->'docs') || '[{"attr_no": 100041, "kind": "string"}]'::jsonb) WHERE kg_id = $1`,
 		"the difference is not additive": `UPDATE kg_schema_state SET manifest = jsonb_set(manifest, '{kg_no}', '777') WHERE kg_id = $1`,
 	} {
 		st, admin := igtOpenStandard(t)
