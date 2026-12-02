@@ -128,7 +128,7 @@ func (s *Service) Start(ctx context.Context, kg, source string, accept []string)
 	}
 	accepted, err := checkAccept(accept)
 	if err != nil {
-		return 0, err
+		return 0, &acceptError{err}
 	}
 	setup, err := s.cfg.Sources.Begin(ctx)
 	if err != nil {

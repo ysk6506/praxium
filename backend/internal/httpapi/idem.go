@@ -28,6 +28,8 @@ type idemEntry struct {
 	secret   bool
 	status   int
 	body     []byte
+	// location is the Location of the answer (a call that is taken, ADR-0135), said again with it.
+	location string
 	expires  time.Time
 }
 
@@ -75,7 +77,7 @@ func (ic *idemCache) begin(key, bodyHash string) *idemEntry {
 	return nil
 }
 
-func (ic *idemCache) finish(key string, status int, body []byte, secret bool) {
+func (ic *idemCache) finish(key string, status int, body []byte, secret bool, location string) {
 	ic.mu.Lock()
 	defer ic.mu.Unlock()
 	e, ok := ic.entries[key]
@@ -86,7 +88,7 @@ func (ic *idemCache) finish(key string, status int, body []byte, secret bool) {
 		delete(ic.entries, key)
 		return
 	}
-	e.done, e.status, e.secret = true, status, secret
+	e.done, e.status, e.secret, e.location = true, status, secret, location
 	if !secret {
 		e.body = body
 	}
@@ -127,6 +129,9 @@ func (c *call) replay(e *idemEntry, bodyHash string) {
 	default:
 		c.w.Header().Set("Idempotent-Replayed", "true")
 		c.w.Header().Set("Content-Type", jsonMediaType)
+		if e.location != "" {
+			c.w.Header().Set("Location", e.location)
+		}
 		c.w.WriteHeader(e.status)
 		_, _ = c.w.Write(e.body)
 	}
@@ -135,7 +140,7 @@ func (c *call) replay(e *idemEntry, bodyHash string) {
 // remember keeps the answer of a call that holds a key.
 func (c *call) remember(status int, body []byte) {
 	if c.idem != nil {
-		c.idem.cache.finish(c.idem.key, status, body, c.idem.secret)
+		c.idem.cache.finish(c.idem.key, status, body, c.idem.secret, c.w.Header().Get("Location"))
 		c.idem = nil
 	}
 }

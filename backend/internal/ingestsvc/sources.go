@@ -1,0 +1,131 @@
+package ingestsvc
+
+import (
+	"context"
+	"sort"
+	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+)
+
+// What the service gives a reader of the sources (ADR-0135): the sources of the definitions that have a mapping (the ones a run can be
+// started for), by what their definition says of them and the run each had last. A reader is never given what a source is reached by (its
+// address, its database, the names of its secrets) or a value of it: the summary names the source, its adapter and its datasets, and
+// that is all.
+
+// SourceInfo is a source of the definitions as a reader sees it. LastRun is nil when the source has had no run in any KG.
+type SourceInfo struct {
+	ID        string
+	Name      string
+	Adapter   string
+	Collector string
+	Disabled  bool
+	Datasets  []SourceDataset
+	LastRun   *RunRef
+}
+
+// SourceDataset is a dataset of a source by what it is called and how it is received, without its columns.
+type SourceDataset struct {
+	ID          string
+	Name        string
+	Kind        string
+	ReceiveMode string
+}
+
+// RunRef is a run another record points at: the newest run of a source, in any KG. EndedAt is zero while the run is not over.
+type RunRef struct {
+	ID        RunID
+	KG        string
+	Stage     string
+	StartedAt time.Time
+	EndedAt   time.Time
+}
+
+// Catalog is what a Sources may also give: the sources of the definitions, read without opening the secrets or looking up a name. A
+// Sources without it is asked for a whole Begin and its plans, which does more than a read of the sources needs.
+type Catalog interface {
+	Defined(ctx context.Context) ([]ingest.Source, error)
+}
+
+// Sources reads the sources of the definitions as they are now, by their ids, each with the run it had last. A server whose definitions
+// hold no source gives none.
+func (s *Service) Sources(ctx context.Context) ([]SourceInfo, error) {
+	defined, err := s.defined(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SourceInfo, 0, len(defined))
+	for _, src := range defined {
+		info, err := s.infoOf(ctx, src)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, info)
+	}
+	return out, nil
+}
+
+// Source reads one source of the definitions. A source that is not in them, or has no mapping, is not found.
+func (s *Service) Source(ctx context.Context, id string) (SourceInfo, error) {
+	defined, err := s.defined(ctx)
+	if err != nil {
+		return SourceInfo{}, err
+	}
+	for _, src := range defined {
+		if src.ID == id {
+			return s.infoOf(ctx, src)
+		}
+	}
+	return SourceInfo{}, kernel.Errorf(kernel.CodeNotFound, "the definitions have no source %q with a mapping", id)
+}
+
+// defined is the sources of the definitions that have a mapping, each once, sorted by their ids.
+func (s *Service) defined(ctx context.Context) ([]ingest.Source, error) {
+	var all []ingest.Source
+	if c, ok := s.cfg.Sources.(Catalog); ok {
+		var err error
+		if all, err = c.Defined(ctx); err != nil {
+			return nil, err
+		}
+	} else {
+		setup, err := s.cfg.Sources.Begin(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range setup.Plans() {
+			all = append(all, p.Source)
+		}
+		if err := setup.Close(); err != nil {
+			return nil, err
+		}
+	}
+	seen := map[string]bool{}
+	out := make([]ingest.Source, 0, len(all))
+	for _, src := range all {
+		if !seen[src.ID] {
+			seen[src.ID] = true
+			out = append(out, src)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
+// infoOf is what a reader sees of a source: the summary of its definition and its newest run.
+func (s *Service) infoOf(ctx context.Context, src ingest.Source) (SourceInfo, error) {
+	info := SourceInfo{ID: src.ID, Name: src.Name, Adapter: src.Adapter, Collector: src.Collector, Disabled: src.Disabled,
+		Datasets: make([]SourceDataset, 0, len(src.Datasets))}
+	for _, d := range src.Datasets {
+		info.Datasets = append(info.Datasets, SourceDataset{ID: d.ID, Name: d.Name, Kind: d.Kind, ReceiveMode: d.ReceiveMode})
+	}
+	last, err := s.cfg.Store.ListRuns(ctx, ingest.RunFilter{Source: src.ID, Limit: 1})
+	if err != nil {
+		return SourceInfo{}, err
+	}
+	if len(last) > 0 {
+		r := last[0]
+		info.LastRun = &RunRef{ID: r.No, KG: kgText(r.KG), Stage: string(r.Stage), StartedAt: r.StartedAt, EndedAt: r.EndedAt}
+	}
+	return info, nil
+}

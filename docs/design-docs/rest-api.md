@@ -126,7 +126,7 @@ Content-Type: application/merge-patch+json
 `ETag`가 일치하지 않으면 412, 없으면 428로 정했어요(AIP는 409를 쓰지만 이 설계는 HTTP의 일반 규칙을 따라요).
 
 ### 3-7. 오래 걸리는 작업: 202와 작업 자원
-**규칙.** 드라이 런, 트라이얼 수집, 내보내기, 대량 읽기, 리플레이, 지정 재수집은 접수했다고 응답하고(202, `Location: /v1/jobs/{job_id}`) 작업 자원을 줘요. 작업은 상태, 진행률, 결과 위치, 취소를 가져요. 예정(ADR-0058): 소스의 수집은 작업 자원이 아니라 실행 자원(`/v1/sync-runs`)이 진행과 취소와 확인을 겸하고, 점검, 소스 탐색, 미리 보기는 시간 한도가 있는 동기 요청이라 이번에는 작업 자원을 열지 않아요.
+**규칙.** 드라이 런, 트라이얼 수집, 내보내기, 대량 읽기, 리플레이, 지정 재수집은 접수했다고 응답하고(202, `Location: /v1/jobs/{job_id}`) 작업 자원을 줘요. 작업은 상태, 진행률, 결과 위치, 취소를 가져요. 소스의 수집은 작업 자원이 아니라 실행 자원(`/v1/sync-runs`)이 진행과 취소와 확인을 겸해요(ADR-0058. 시작·읽기·취소는 ADR-0135로 구현됐고 확인은 예정이에요). 점검, 소스 탐색, 미리 보기는 시간 한도가 있는 동기 요청이라 이번에는 작업 자원을 열지 않아요.
 
 | 필드 (`job`) | 의미 |
 |---|---|
@@ -175,12 +175,12 @@ queued ─▶ running ─▶ succeeded
 | `auth` | 401 | 신원을 신뢰할 수 없어요 | `auth.token_missing`, `auth.token_expired`, `auth.token_invalid`, `auth.webhook_invalid` |
 | `permission` | 403 | 보이는 대상이지만 그 작업은 할 수 없어요 | `permission.role_missing`, `permission.not_in_scope`, `permission.self_approval` |
 | `not_found` | 404 | 없거나 보이지 않아요 | `not_found.resource` |
-| `invalid_input` | 400, 422, 428 | 입력이 틀려요 | `invalid_input.field`, `invalid_input.filter_field_unknown`, `invalid_input.precondition_required`, `invalid_input.webhook_body` |
-| `conflict` | 409, 412 | 현재 상태와 일치하지 않아요 | `conflict.version_mismatch`, `conflict.state_not_allowed`, `conflict.request_in_progress`, `conflict.generation_changed` |
+| `invalid_input` | 400, 422, 428 | 입력이 틀려요 | `invalid_input.field`, `invalid_input.filter_field_unknown`, `invalid_input.precondition_required`, `invalid_input.webhook_body`, `invalid_input.accept_invalid` |
+| `conflict` | 409, 412 | 현재 상태와 일치하지 않아요 | `conflict.version_mismatch`, `conflict.state_not_allowed`, `conflict.request_in_progress`, `conflict.generation_changed`, `conflict.ingest_run_open`, `conflict.ingest_config_error` |
 | `rate_limited` | 429 | 한도를 초과했어요 | `rate_limited.requests`, `rate_limited.concurrency`, `rate_limited.compute_budget`, `rate_limited.webhook_rate` |
 | `blocked` | 409 | 차단 사유가 있어요(`blockers`에 사유 목록) | `blocked.proposal` |
 | `stale` | 409, 410, 503 | 기준 데이터가 오래됐거나 아직 준비되지 않았어요 | `stale.branch_behind_trunk`, `stale.since_too_old`, `stale.projection_not_ready`, `stale.min_seq_not_reached`, `stale.source_not_receiving` |
-| `server` | 500, 503 | 서버 내부 문제 | `server.internal`, `server.unavailable` |
+| `server` | 500, 503 | 서버 내부 문제 | `server.internal`, `server.unavailable`, `server.ingest_disabled`, `server.ingest_service_closed` |
 
 **필드별 오류.** 입력이 잘못되면 `errors`에 필드마다 하나씩 줘요. `pointer`는 JSON 포인터(표준)예요.
 

@@ -169,11 +169,84 @@ praxium api serve -store postgres -store-dsn-file /etc/praxium/dsn -store-data-d
 
 - 조직 속성은 서버가 시작할 때 읽어요. 바꾼 조직 속성은 서버를 다시 시작해야 보여요. 폴더가 없으면 시작하지 않아요(폴더는 위의 명령들이 만들어요).
 - `-source-ingestion`은 기본이 꺼짐이에요. 켜면 `-store-data-dir`과 `-secrets-key-file`이 있어야 하고, 끄면 `-secrets-key-file`과 두 범위 플래그를 거절해요. 꺼져 있으면 시크릿 파일도 연결 문자열도 소스를 위해 읽지 않아요.
-- 실행은 시작할 때마다 정의와 시크릿을 그때의 내용으로 읽어요. 서버를 다시 시작하지 않아도 새로 넣은 정의와 바꾼 시크릿이 다음 실행에 쓰여요. 키 파일이 없거나 다른 키이면 그 실행만 설정 실패이고 서버는 그대로예요. 실행을 시작하는 REST 경로는 다음 변경이 더해요.
+- 실행은 시작할 때마다 정의와 시크릿을 그때의 내용으로 읽어요. 서버를 다시 시작하지 않아도 새로 넣은 정의와 바꾼 시크릿이 다음 실행에 쓰여요. 키 파일이 없거나 다른 키이면 그 실행만 설정 실패이고 서버는 그대로예요. 실행을 시작하고 보고 취소하는 REST 경로는 아래 절이에요.
 - 켜진 서버는 실행을 서버 전체에서 4개까지 함께 돌리고, 넘친 실행은 자리가 날 때까지 기다려요. 서버를 멈추면(종료 신호) 도는 실행은 끝나지 않고 그 자리에 남아요(ADR-0134).
 - 서버는 실행을 `-instance-name`의 이름으로 쥐어요. 같은 이름으로 다시 뜬 서버는 남은 실행을 곧바로 이어받고, 다른 이름의 서버는 그 실행의 임대(60초)가 끝난 뒤에 이어받아요. 인계는 서버가 듣기 시작한 뒤 뒤에서 하므로 준비 상태를 막지 않아요. 기본 이름은 이 기계의 호스트 이름과 듣는 포트예요. 쿠버네티스에서는 파드 이름을 넘겨요(예: `-instance-name=$(POD_NAME)`, 파드의 `metadata.name`을 환경 변수로). 한 기계에 서버 둘을 같은 포트로 띄우지는 않지만, 이름을 직접 줄 때는 서버마다 다르게 줘요. 같은 이름의 두 서버는 서로의 실행을 가져가요.
 - 어느 소스도 서버가 듣는 주소와 서버 자신의 PostgreSQL(같은 서버의 다른 데이터베이스도)에 닿지 못해요. 암호화 없는 연결(`http`, `sslmode=disable`)은 루프백과 `-source-plaintext-ranges`의 주소(IP와 CIDR, 쉼표로 구분, 이름은 받지 않아요)에만 가고, `-source-deny-ranges`의 주소는 거절해요. 클라우드 메타데이터 같은 늘 막는 주소는 어느 목록으로도 열리지 않아요.
 - 파일 소스(`adapter: file`)는 서버가 읽지 않아요. `praxium ingest run`으로 읽어요.
+
+### 수집 실행을 REST로 시작하고 보고 취소하기, 주기 실행 (ADR-0135)
+
+`-source-ingestion`으로 뜬 서버는 소스와 실행의 REST 경로를 열어요. 시작과 취소는 `operator` 역할의 토큰이, 읽기는 읽을 수 있는 역할의 토큰이 해요. 켜지 않은 서버는 경로가 없는 것이 아니라 503 `server.ingest_disabled`로 말해요. 아래의 주소와 토큰은 지어낸 것이에요.
+
+```bash
+BASE=https://praxium.example.test
+TOKEN=pxm_example_token_not_real
+
+# 정의에 있는 소스와 마지막 실행(소스의 값, 접속 정보, 시크릿 이름은 나오지 않아요)
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/sources"
+
+# 실행 시작. 새 소스의 첫 실행은 accept에 first_apply를 줘야 해요
+curl -sS -X POST "$BASE/v1/sync-runs" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: src_inventory-first-run-0001" \
+  -d '{"kg":"main","source_id":"src_inventory","accept":["first_apply"]}'
+
+# 실행 읽기와 목록(최신순, 쪽마다 100개까지)
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/sync-runs/7"
+curl -sSg -H "Authorization: Bearer $TOKEN" "$BASE/v1/sync-runs?filter[source_id][equals]=src_inventory&limit=20"
+
+# 취소 요청
+curl -sS -X POST "$BASE/v1/sync-runs/7:cancel" \
+  -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: cancel-run-7-0001"
+```
+
+- 시작은 202이고 `Location`이 `/v1/sync-runs/7` 같은 주소예요. 실행은 뒤에서 돌아요. `GET`으로 `stage`가 `succeeded`, `failed`, `canceled`, `discarded` 중 하나가 될 때까지 읽어요. 끝난 실행은 `end`에 분류(`class`), 코드, 이유가 있고 `report`에 건수와 코드가 있어요(값은 없어요).
+- 실행 목록은 `meta.result_complete.next_cursor`로 다음 쪽을 이어 읽어요. 총 개수는 없고, 꽉 찬 쪽은 뒤에 실행이 없어도 `next_cursor`가 있어서 그 쪽이 빈 쪽으로 끝나요.
+- `Idempotency-Key`는 8자에서 128자예요. 같은 키와 같은 본문으로 다시 시작하면 같은 실행이 돌아오고(`Idempotent-Replayed: true`) 새 실행을 시작하지 않아요. 키는 서버 프로세스의 메모리에 10분 동안만 있어서 서버를 다시 띄우면 잊어요.
+- 같은 소스에 끝나지 않은 실행이 있으면 409 `conflict.ingest_run_open`이고 `params.run_id`가 그 실행의 번호예요. 그 실행을 읽거나 취소한 뒤에 다시 시작해요.
+- `accept`는 `first_apply`, `definitions_changed`, `incomplete`, `mass_loss`만 받아요(안전장치의 이유 코드예요). 다른 값은 400 `invalid_input.accept_invalid`이고 받는 값의 목록이 `params.allowed`에 있어요. 주지 않은 이유로 안전장치가 멈춘 실행은 `canceled`로 끝나고 `end.code`가 `ingest_guard_stop`이에요. **새 소스의 첫 실행은 `first_apply`를 주지 않으면 이렇게 멈춰요.** 멈춘 이유(`counts.guard`)는 이 경로가 아직 주지 않아요(알려진 한계예요).
+- 취소는 202이고 실행은 곧 끝나지 않을 수 있어요(취소를 받는 단계가 따로 있어요, ADR-0129). 이미 끝난 실행은 409 `conflict.state_not_allowed`예요. 없는 실행이나 소스는 404예요.
+- 서버를 내리는 중에는 새 시작이 503 `server.ingest_service_closed`이고, 실행이 설정(정의, 시크릿)이나 일시적인 이유로 시작하지 못하면 409 `conflict.ingest_config_error`(`params.code`만 있어요)나 503 `server.unavailable`이에요. 글은 응답에 싣지 않고 서버 로그에 응답의 `trace_id`와 함께 남아요.
+- 응답에는 실행을 쥔 서버의 이름, 임대 시각, 소스의 값, 소스에 닿는 주소, 시크릿의 이름이 없어요. 시작과 취소는 감사 로그에 한 줄씩 남아요(누가, 실행 번호, KG, 소스).
+
+**주기 실행.** 서버 안에는 일정이 없어요. 바깥의 스케줄러가 위의 시작을 불러요. 쿠버네티스의 CronJob 예예요. 이름, 이미지 주소, 토큰은 지어낸 것이에요. `Idempotency-Key`에 날짜를 넣으면 같은 날 Job을 다시 시도해도 실행이 둘 생기지 않아요. 주기 실행에는 `accept`를 주지 않아요. 안전장치가 멈춘 실행은 사람이 보고 같은 시작을 `accept`와 함께 다시 해요.
+
+```yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: praxium-run-src-inventory
+spec:
+  schedule: "17 3 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: start-run
+              image: registry.example.test/tools/curl:8
+              env:
+                - name: PRAXIUM_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: praxium-operator-token
+                      key: token
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  curl -sS --fail-with-body -X POST https://praxium.example.test/v1/sync-runs \
+                    -H "Authorization: Bearer ${PRAXIUM_TOKEN}" \
+                    -H "Content-Type: application/json" \
+                    -H "Idempotency-Key: src_inventory-$(date -u +%Y%m%d)" \
+                    -d '{"kg":"main","source_id":"src_inventory"}'
+```
+
+- 시작이 409 `conflict.ingest_run_open`이면 앞의 실행이 아직 도는 것이에요. Job은 실패로 남고 로그에 그 번호가 있어요. 그 실행이 끝나면 다음 일정이 시작해요. 시작이 202이면 Job은 끝나고 실행은 서버가 돌려요. 서버가 내려가면 실행은 끝나지 않고 남았다가 같은 `-instance-name`으로 뜬 서버가 이어받아요(위 ADR-0134).
+- 토큰은 `operator` 역할이어야 해요. 값은 Secret에 두고 매니페스트에 적지 않아요. 읽기 경로는 읽을 수 있는 역할이면 돼요.
 
 ### 받는 웹훅의 키 (ADR-0107)
 
