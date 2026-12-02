@@ -136,6 +136,16 @@ func (k *PlanKeys) Rebuild(src int64, dataset string, rows []RebuildRow) ([]Rebu
 	for _, c := range sp.Claims {
 		out[c.No].Claims = append(out[c.No].Claims, c)
 	}
+	feedNo := make(map[string]int, len(pr.feeds))
+	for _, pf := range pr.feeds {
+		feedNo[pf.fp.feed.ID] = pf.fp.index
+	}
+	for _, p := range sp.Problems {
+		// a page of records has no problem of the page (no header, no line that was not read): every problem is of a record and a feed
+		if p.No >= 0 {
+			out[p.No].Problems = append(out[p.No].Problems, RebuiltProblem{Feed: feedNo[p.Feed], Kind: p.Kind, Field: p.Field, Reason: p.Reason})
+		}
+	}
 	return out, nil
 }
 

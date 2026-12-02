@@ -56,12 +56,17 @@ func (r *flowRun) compute(st RunState) error {
 	z := r.f.Sizes
 	b := r.f.Plans
 	rec := b.recomputeStart(r.at, z)
+	ident := b.identifyStart(z, st.Marks.Full())
+	if st.Marks.Recheck() {
+		// the definitions changed: the problems they give the records of the run's source are made again (ADR-0146)
+		rec.Recheck, ident.Recheck = r.src, true
+	}
 	m := b.makers(b.hasher(r.f.Keys, r.kg), rec)
 	s, ctx, l := r.f.Store, r.work, r.lease
 	full := st.Marks.Full()
 	steps := []func() error{
 		func() error { _, err := RunRawDiff(ctx, s, l, b.rawDiffStart(r.src, r.at, z)); return err },
-		func() error { _, err := RunIdentify(ctx, s, l, b.identifyStart(z, full), m.keys); return err },
+		func() error { _, err := RunIdentify(ctx, s, l, ident, m.keys); return err },
 		func() error { _, err := RunExpand(ctx, s, l, b.expandStart(z, full)); return err },
 		func() error { _, err := RunRecompute(ctx, s, l, rec, m.objects); return err },
 		func() error { _, err := RunRecomputeLinks(ctx, s, l, b.linksStart(z), m.links); return err },

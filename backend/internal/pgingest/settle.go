@@ -47,6 +47,9 @@ type stlRun struct {
 	seen               identObserver
 	// marks is what the run read of the marks of its source (ADR-0130), which the cleaning puts out (⑤).
 	marks runMarks
+	// recheck says that the identification made the problems of the definitions again for the records of the source it read again from
+	// their cells, which take the place of the ones the records had (④, ADR-0146).
+	recheck bool
 }
 
 func (r *stlRun) saw(tx *sql.Tx, what, query string, args ...any) {
@@ -98,6 +101,10 @@ type stlCounts struct {
 	Isolate *isoState    `json:"isolate"`
 	Diff    *stlFinished `json:"diff"`
 	Marks   *runMarks    `json:"marks"`
+	// Identify says whether the identification made the problems of the definitions again (ADR-0146).
+	Identify struct {
+		Recheck bool `json:"recheck"`
+	} `json:"identify"`
 }
 
 func stlCountsOf(counts []byte) (stlCounts, error) {
@@ -232,7 +239,8 @@ func (s *Store) loadSettle(ctx context.Context, tx *sql.Tx, lease ingest.RunLeas
 			return nil, err
 		}
 	}
-	r := &stlRun{kgNo: kgNo, srcNo: run.srcNo, runNo: lease.No, defSet: run.defSet, at: in.RawDiff.At, cover: in.RawDiff.Datasets, st: in.Settle, seen: s.stlSeen}
+	r := &stlRun{kgNo: kgNo, srcNo: run.srcNo, runNo: lease.No, defSet: run.defSet, at: in.RawDiff.At, cover: in.RawDiff.Datasets, st: in.Settle, seen: s.stlSeen,
+		recheck: in.Identify.Recheck}
 	if in.Marks != nil {
 		r.marks = *in.Marks
 	}

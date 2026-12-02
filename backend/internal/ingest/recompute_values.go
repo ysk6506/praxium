@@ -20,14 +20,15 @@ type ObjectComputer struct {
 	schemes map[string]int
 	seen    string
 	preps   map[prepKey]*Preparer
+	recheck int64
 }
 
 var _ ObjectMaker = (*ObjectComputer)(nil)
 
 // NewObjectComputer makes the computer of the objects: the plans of the sources, the hasher of the KG, and the start of the step (the
-// time seen and the numbers of the schemes).
+// time seen, the numbers of the schemes and the source whose problems of the definitions are made again).
 func NewObjectComputer(plans map[int64]*Plan, hasher *graph.ContentHasher, start RecomputeStart) *ObjectComputer {
-	return &ObjectComputer{plans: plans, hasher: hasher, schemes: start.Schemes, seen: start.Seen, preps: map[prepKey]*Preparer{}}
+	return &ObjectComputer{plans: plans, hasher: hasher, schemes: start.Schemes, seen: start.Seen, preps: map[prepKey]*Preparer{}, recheck: start.Recheck}
 }
 
 func (c *ObjectComputer) preparer(src int64, dataset string) (*Preparer, bool) {
@@ -187,12 +188,13 @@ func (c *ObjectComputer) readLineWhy(ln *RecomputeLine) (lineRead, string) {
 }
 
 // valuesOf converts the cells the feed of a line maps. A cell that is wrong gives no value and, for a feed that only attaches values
-// (the receiving reports the cells of the feeds that make objects) and a record that was received now, a problem of the record.
+// (the receiving reports the cells of the feeds that make objects) and a record that was received now, a problem of the record. A run
+// that makes the problems of the definitions again tells it of the records of its source that were read again from their cells as well.
 func (c *ObjectComputer) valuesOf(r *lineRead, probs *[]RecomputedProblem) {
 	fp, ln := r.pf.fp, r.ln
 	plan := c.plans[ln.SrcNo]
 	ref := plan.Source.ID + "/" + ln.Dataset + "/" + strings.ReplaceAll(ln.Key, keySep, "|")
-	received := ln.Why == 0 || ln.Why == 3 || ln.Why == 4 // changed, new, returned (pgschema.CalcWhy*)
+	received := ln.Why == 0 || ln.Why == 3 || ln.Why == 4 || c.rechecks(ln) // changed, new, returned (pgschema.CalcWhy*)
 	for i := range fp.attrs {
 		a := &fp.attrs[i]
 		v, has, reason := cellValue(a.valueSpec, r.row.Fields[a.column])
@@ -206,6 +208,13 @@ func (c *ObjectComputer) valuesOf(r *lineRead, probs *[]RecomputedProblem) {
 		r.values = append(r.values, &valueLine{rank: a.rank, openedSeq: ln.OpenedSeq, srcNo: ln.SrcNo, feed: ln.Feed, datasetNo: ln.DatasetNo, key: ln.Key,
 			column: a.column, attr: a, feedID: fp.feed.ID, value: v, text: r.row.Fields[a.column], grade: fp.grade, basis: fp.basis, ref: ref, dataset: ln.Dataset, line: ln})
 	}
+}
+
+// rechecks says that the run makes the problems of the definitions again for the record of a line (ADR-0146): it is of the source the start
+// names, and the identification read it again from its cells (a record whose references were not solved, or the identification of
+// everything put it in the run, or its repeating began or ended).
+func (c *ObjectComputer) rechecks(ln *RecomputeLine) bool {
+	return c.recheck != 0 && ln.SrcNo == c.recheck && (ln.Why == 1 || ln.Why == 7) // unresolved, duplicates (pgschema.CalcWhy*)
 }
 
 // claimsOf gives the identifier values a line claims that the object has (the claims that are solved, by scheme and hash).

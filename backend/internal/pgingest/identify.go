@@ -46,7 +46,11 @@ const phaseSeedAll = "seed_all"
 // identState is the place of the identification and what it counts, kept under "identify" in the counts of the run.
 type identState struct {
 	// Full is the identification of everything (ingest.IdentifyStart.Full).
-	Full     bool                  `json:"full,omitempty"`
+	Full bool `json:"full,omitempty"`
+	// Recheck keeps the problems of the definitions Go made again of the records of the run's source (ingest.IdentifyStart.Recheck), and
+	// Reread counts, by kind, the ones of records whose rows the run received (the receiving counted those already, ADR-0146).
+	Recheck  bool                  `json:"recheck,omitempty"`
+	Reread   map[string]int        `json:"reread,omitempty"`
 	Feeds    []ingest.IdentifyFeed `json:"feeds"`
 	Schemes  map[string]int        `json:"schemes"`
 	Size     int                   `json:"size"`
@@ -186,7 +190,7 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		if run.job != pgschema.CalcJobRawDiff || !rd.RawDiff.Done {
 			return kernel.Errorf(ingest.CodeRunStage, "the comparison of the run %d is not done, so its records cannot be identified", lease.No)
 		}
-		st := identState{Full: start.Full, Feeds: start.Feeds, Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
+		st := identState{Full: start.Full, Recheck: start.Recheck, Feeds: start.Feeds, Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
 			Pages: orInt(start.Pages, ingest.DefaultIdentifyPages), Rounds: orInt(start.Rounds, ingest.DefaultIdentifyRounds),
 			Turns: orInt(start.Turns, ingest.DefaultIdentifyTurns), Phase: phaseSeed, Round: 1}
 		sort.Slice(rd.Receive.Datasets, func(i, j int) bool { return rd.Receive.Datasets[i].DatasetNo < rd.Receive.Datasets[j].DatasetNo })

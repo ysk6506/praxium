@@ -234,6 +234,9 @@ func (s *Store) PutRebuilt(ctx context.Context, lease ingest.RunLease, unit int,
 		if err := r.putKeys(ctx, tx, rows); err != nil {
 			return err
 		}
+		if err := r.putRechecked(ctx, tx, rows); err != nil {
+			return err
+		}
 		skipped, err := r.scanInt(ctx, tx, "count the records left out", "SELECT count(*) FROM "+r.t(pgschema.TableCalcRecord)+" c JOIN "+pgschema.TableSourceDataset+
 			" d ON d.dataset_no = c.dataset_no WHERE c.rid > $1 AND c.rid <= $2 AND c.fields IS NOT NULL AND ("+notIdentified("c")+" OR (d.decl_rev <> c.decl_rev AND c.why <> "+
 			strconv.Itoa(int(pgschema.CalcWhyNew))+" AND c.why <> "+strconv.Itoa(int(pgschema.CalcWhyChanged))+"))", st.Cur, st.Cur+int64(st.Size))

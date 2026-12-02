@@ -38,7 +38,7 @@ func (r *stlRun) refsBucket(ctx context.Context, tx *sql.Tx) (bool, error) {
 		count       *int
 		args        []any
 	}{
-		{"take away the problems of what the run computed", stlProblemsGoneSQL, &st.Counts.ProblemsGone, []any{lo, hi, nos, creates}},
+		{"take away the problems of what the run computed", stlProblemsGoneSQL, &st.Counts.ProblemsGone, []any{lo, hi, nos, creates, r.recheck, r.srcNo}},
 		{"write the problems the receiving found", stlReceivedSQL, &st.Counts.Received, []any{lo, hi, nos, ids, r.srcNo}},
 		{"take away the references the run wrote again", stlRefsGoneSQL, &st.Counts.RefsDeleted, []any{lo, hi}},
 		{"write the references the run computed", stlRefsSQL, &st.Counts.Refs, []any{lo, hi}},
