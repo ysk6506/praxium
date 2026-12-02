@@ -11799,6 +11799,66 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/cmd/praxium::TestRimgScriptAddsTheTwoImagesAndTheirSums": {
+   "kind": "test",
+   "hash": "f7d28241e8a1ac0a",
+   "asserts": 11,
+   "literals": [
+    "a1f03b144869273b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-734"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRimgScriptCommandLine": {
+   "kind": "test",
+   "hash": "5738ba4dd7850511",
+   "asserts": 8,
+   "literals": [
+    "1baf38416fde3cd2"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-734"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRimgScriptRefusesAndLeavesTheFolderAsItWas": {
+   "kind": "test",
+   "hash": "cd9c58d9a41830d5",
+   "asserts": 11,
+   "literals": [
+    "7433c89b78a55551"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-734"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRimgScriptRunsOnlyTheAmd64ImageAndSavesBothByName": {
+   "kind": "test",
+   "hash": "fa21ca604bfa768f",
+   "asserts": 7,
+   "literals": [
+    "af617da9bb50a6b9"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-734"
+   ],
+   "added": "2026-12-01",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestRolesThatDoNothingSayTheyAreNotImplemented": {
    "kind": "test",
    "hash": "db5ffb1c531901d3",
