@@ -23215,6 +23215,21 @@
    "added": "2026-12-02",
    "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
+  "go:backend/internal/httpapi::TestHssTheFirstRequestServeAcceptsFindsTheServerStarted": {
+   "kind": "test",
+   "hash": "f43720aa8afcaa99",
+   "asserts": 6,
+   "literals": [
+    "443bcd9827ef6ca4"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-148"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "go:backend/internal/httpapi::TestIngestRestABodyThatCannotBeAStartIsRefusedAsItsFields": {
    "kind": "test",
    "hash": "8e45e1bb91b42095",
