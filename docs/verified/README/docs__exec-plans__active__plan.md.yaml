@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "8c696e9d065a4cb2"
-date: "2026-12-01"
-note: "계획의 남은 순서에 문맥 링크 단계(4번)와 미룬 것에 문맥 깊이 한도를 더함. README의 로드맵은 단계만 말하므로 고칠 곳 없음"
-text_changed: false
-doc_hash: "ecc3e6d68a1ca3b7"
+hash: "4c8fa29ada019f5b"
+date: "2026-12-02"
+note: "plan.md에 더한 베타 뒤의 일(조직 속성 모델, 엑셀 수집)과 README의 지금 되는 것·빠른 시작(PostgreSQL, CSV, 표준 모델만)을 대조했다. 어긋남 없음"
+text_changed: true
+doc_hash: "5cf510d9f9a73cd3"

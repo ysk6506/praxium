@@ -94,6 +94,7 @@ amends:
     what: 결과의 ingest run이 parser xlsx 데이터셋을 읽는다는 부분 — 1차 클로즈드 베타는 읽기 전에 거절하고 inspect만 남는다
   - adr: "0134"
     what: 결정 2의 시작 순서 — KG를 고르거나 만들기 전에 조직 속성이 든 모델을 거절한다(1차 클로즈드 베타)
+decision_hash: f641fe7c8bf309f4
 ---
 # ADR-0139 명령줄 수집과 local을 PostgreSQL 위의 새 흐름으로 — 플래그, 실행의 주인, 출력, 엑셀과 조직 속성의 거절, 표준 모델 고정
 

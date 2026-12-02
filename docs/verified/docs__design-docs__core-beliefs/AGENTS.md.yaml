@@ -1,7 +1,7 @@
 doc: "docs/design-docs/core-beliefs.md"
 target: "AGENTS.md"
-hash: "9b6002b7868d9dd0"
-date: "2026-11-18"
-note: "ADR-0079: AGENTS.md에서 praxium demo 명령과 ADR-0038 링크를 local 기준으로 바꿨다. 핵심 신념 문서는 데모를 언급하지 않아 고칠 곳이 없다"
+hash: "379f9a34add2e7de"
+date: "2026-12-02"
+note: "AGENTS.md는 수집 경로의 예시(PostgreSQL, CSV)만 바뀌었다. 핵심 신념의 원칙과 무관해 고칠 것이 없다"
 text_changed: false
 doc_hash: "fa6d560a34c76e15"

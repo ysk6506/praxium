@@ -257,10 +257,7 @@ praxium catalog value-types                 # 값 타입과 다듬는 규칙
 ingest run=1 source=src_my_servers kg=main end=succeeded at=…
   dataset ds_servers coverage=complete pages=1 records=4 unreadable=0 skipped=1 added=4 modified=0 unchanged=0 deleted=0 unseen=0 returned=0 duplicates=0 released=0
   identify bound=4 new_objects=4 new_keys=4 dropped=0 unresolved=0 lost_claims=0 left=0 unsettled=0
-  expand everything=0 old_objects=0 expand_retiring_new=0
-  recompute objects=4 recompute_retiring_all=0 empty=0 left=0 too_many=0 unreadable=0 isolated=0
-  links links=0 missing=0 ambiguous=0 conflicts=0 lost=0
-  isolate idents=0 missing=0 retiring=0 cardinality=0
+  … (expand, recompute, links, isolate의 줄)
   diff rows=12 chunks=3 fingerprint=97d7c499893a retired_objects=0
   diff object PhysicalServer added=4
   diff key PhysicalServer added=4
@@ -276,8 +273,7 @@ The result is in the KG main of the PostgreSQL database. Look at it with: praxiu
 - `identify`부터 `isolate`까지는 계산이 객체와 키와 링크를 어떻게 만들었는지의 수이고, `diff` 줄은 KG에 적용한 차이다. `diff rows`는 차이의 줄 수, `retired_objects`는 이번에 닫은 객체 수이고, 아래의 `diff` 줄들이 종류(객체, 링크, 키, 식별자)와 타입과 변경(added, changed, retired)별로 나눈다. `power_state`처럼 자주 바뀌는 값은 차이의 줄에 들지 않는다.
 - `problems kind=N`은 이번 실행에서 생긴 문제를 종류별로 센 것이다. `problem` 줄은 그 소스의 레코드가 지금 가진 문제의 앞 20개(종류, 데이터셋, 키, 필드, 이유)이고, 더 있으면 "... N more problems the records of the source have (M in all)" 한 줄이 남은 수를 말한다. `undeclared_column`은 세기만 하고 줄로 보이지 않는다(2.3).
 - **행이 빠진 문제와 속성만 빠진 문제는 다르다.** `missing_identity`처럼 그 행에서 객체를 만들지 못한 문제와, `invalid_value`처럼 객체는 만들고 그 칸의 속성만 비운 문제가 있다. 문장이 어느 쪽인지 말한다("the object is made without this value").
-- 안전장치가 멈춘 실행에는 `guard mass_loss stop=true type=… closed=… live=…` 같은 줄이 있다(6절).
-- 문제가 있어도 실행은 끝나고 종료 코드는 0이다. 코드로 막으려면 `-fail-on-problem`(종료 코드 20)을 쓴다. 안전장치의 멈춤, 실패, Ctrl-C는 종료 코드 1이다.
+- 안전장치가 멈춘 실행에는 `guard mass_loss stop=true type=… closed=… live=…` 같은 줄이 있다(6절). 문제가 있어도 실행은 끝나고 종료 코드는 0이다. 코드로 막으려면 `-fail-on-problem`(종료 코드 20)을 쓴다. 안전장치의 멈춤, 실패, Ctrl-C는 종료 코드 1이다.
 
 | 코드 | 뜻 | 해결 |
 |---|---|---|
@@ -300,9 +296,7 @@ The result is in the KG main of the PostgreSQL database. Look at it with: praxiu
 
 ## 6. 다시 실행하면
 
-같은 `-store-dsn-file`로 다시 실행하면 데이터베이스에 남은 상태에서 이어서 실행한다. 행은 자연 키로 알아보고 내용이 같으면 `unchanged`, 다르면 `modified`로 세며, 달라진 객체의 속성만 바뀐다. 바뀐 것이 없으면 `diff rows=0`이다. `-input`을 주지 않은 데이터셋은 이전 그대로 둔다. `local`이 도는 동안에도 `ingest run`을 할 수 있다. 한 KG에 소스를 여럿(다른 `id`) 넣으려면 `-data-dir <정의 폴더>`를 준다. 두 문서가 그 폴더의 정의 저장소에 저장되고, 실행은 저장된 모든 소스로 계산한다. 폴더 없이는 다른 소스가 붙은 KG를 거절한다(그 소스의 정의가 없어 계산이 틀린다). Ctrl-C로 멈춘 실행은 끝나지 않고 남고, 같은 컴퓨터에서 같은 명령을 다시 하면 이어서 한다.
-
-**안전장치.** 한 타입의 객체를 많이 닫게 되는 실행(`mass_loss`: 살아 있는 것의 10%이면서 5개 이상, 또는 500개 이상)과 어느 데이터셋도 읽지 못한 실행(`incomplete`)은 적용하기 전에 멈추고(`guard … stop=true` 줄, 종료 코드 1) 이유와 수를 보인다. 확인한 뒤 `-accept mass_loss`(또는 `incomplete`)를 붙여 다시 실행하면 적용한다.
+같은 `-store-dsn-file`로 다시 실행하면 데이터베이스에 남은 상태에서 이어서 실행한다. 행은 자연 키로 알아보고 내용이 같으면 `unchanged`, 다르면 `modified`로 세며, 달라진 객체의 속성만 바뀐다. 바뀐 것이 없으면 `diff rows=0`이다. `-input`을 주지 않은 데이터셋은 이전 그대로 둔다. `local`이 도는 동안에도 `ingest run`을 할 수 있다. 한 KG에 소스를 여럿(다른 `id`) 넣으려면 `-data-dir <정의 폴더>`를 준다. 두 문서가 그 폴더의 정의 저장소에 저장되고, 실행은 저장된 모든 소스로 계산한다. 폴더 없이는 다른 소스가 붙은 KG를 거절한다(그 소스의 정의가 없어 계산이 틀린다). Ctrl-C로 멈춘 실행은 끝나지 않고 남고, 같은 컴퓨터에서 같은 명령을 다시 하면 이어서 한다. **안전장치.** 한 타입의 객체를 많이 닫게 되는 실행(`mass_loss`: 살아 있는 것의 10%이면서 5개 이상, 또는 500개 이상)과 어느 데이터셋도 읽지 못한 실행(`incomplete`)은 적용하기 전에 멈추고(`guard … stop=true` 줄, 종료 코드 1) 이유와 수를 보인다. 확인한 뒤 `-accept mass_loss`(또는 `incomplete`)를 붙여 다시 실행하면 적용한다.
 
 파일에서 사라진 행은 바로 닫지 않는다. `unseen`으로 세다가 **3번의 실행 연속으로, 첫 실종에서 24시간이 지나서도** 없으면 원본 레코드를 닫는다(`deletion: none`이면 세지도 않는다). 닫힌 뒤에 그 행의 객체는 그 피드가 `retires_objects`일 때만 같이 닫힌다. 정제가 거른 행도 같은 규칙이다. 걸러진 채 연속 3번의 실행과 24시간이 지나야 그 객체를 닫는다(그 전에 필터를 고치면 센 횟수는 지워진다). `deletion: none`인 데이터셋은 사라진 행도 걸러진 행도 닫지 않는다. 닫힌 객체 수는 `diff` 줄의 `retired_objects`에 나온다. 위 시간 조건은 테스트에서 시계를 움직여 확인했다.
 
@@ -319,9 +313,7 @@ S-0004,db-02,Kelmar,SN-B200,점검,02:00:5e:00:00:04,R-02
 ,합계 4대,,,,,
 ```
 
-`praxium ingest inspect -input servers.csv`로 컬럼과 값의 모양을 다시 본다.
-
-**1단계, 소스 정의.** 컬럼 이름은 영어로 붙이고 `paths`에 머리글을 둔다. 관리번호가 빈 합계 줄을 문제로 세지 않게 `ignore_rows_without_key`를 쓴다.
+**1단계, 소스 정의.** `praxium ingest inspect -input servers.csv`로 컬럼과 값의 모양을 다시 본다. 컬럼 이름은 영어로 붙이고 `paths`에 머리글을 둔다. 관리번호가 빈 합계 줄을 문제로 세지 않게 `ignore_rows_without_key`를 쓴다.
 
 ```json
 {
