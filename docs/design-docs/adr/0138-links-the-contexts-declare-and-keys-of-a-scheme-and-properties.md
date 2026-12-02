@@ -23,8 +23,10 @@ amends:
     what: 링크 정의 목록에 문맥의 숨은 정의와 context 국면을 더함
   - adr: "0131"
     what: 알려진 한계 가운데 문맥 링크와 스킴을 이름 짓는 속성 키
-amends_tests: []
-test_change_reason: ""
+amends_tests:
+  - go:backend/internal/ingestpgcheck::TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectAndTheLinksOfTheContextsAreNotMadeYet
+test_change_reason: 문맥이 선언한 링크를 새 흐름이 만들고 스킴과 속성을 함께 가진 키를 매핑이 쓰게 되어 세계 전체 비교의 얼린 한계가 풀린다. 테스트 이름이 "링크를 아직 만들지 않는다"를 말하므로 바꾸고, 문맥 링크의 차이를 건너뛰던 것을 없애 객체와 문맥 링크의 모든 차이가 0이어야 한다고 단언한다(더 강해진다). 얼린 값은 바뀌는 이유를 표로 적었다. 단언을 줄이거나 넓힌 것은 없다.
+decision_hash: 85fb3fa313e57208
 ---
 # ADR-0138 문맥이 선언한 링크를 새 흐름이 만든다
 
@@ -73,6 +75,19 @@ test_change_reason: ""
 
 `recompute_links`의 정의 목록(`defs`)에 `Context`와 `Keys`가 더해지고(값이 없으면 쓰지 않음), 국면에 `context`, 수에 `contexts`(0이면 쓰지 않음)가 더해진다. 문맥이 없는 실행의 실행 기록은 글자까지 전과 같다. 이어받은 서버가 다른 정의를 주면 정의의 글(`DefsText`, 문맥 정의는 `소스/번호=피드<키들;`)이 달라 전처럼 `CodeConflict`다.
 
+## 잠긴 테스트의 변경
+
+`ingestpgcheck`의 세계 전체 비교(옛 이름 `TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectAndTheLinksOfTheContextsAreNotMadeYet`, 새 이름 `TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectWithTheLinksOfItsContext`)만 바뀐다. 다른 잠긴 테스트는 바뀌지 않는다: 그 테스트들의 매핑은 문맥 키가 없거나(국면을 지나지 않음) 부모를 만드는 피드가 없다(부모를 찾지 못해 끝이 없음).
+
+| 얼린 값 | 옛 값 | 새 값 | 이유 |
+|---|---|---|---|
+| `ipcFrozenCarried` | 63 | 65 | `bmc`(객체 9개)와 `storage_volume`(4개)의 키를 매핑이 스킴과 속성으로 함께 쓴다(결정 6). 두 타입의 객체가 개발 적재기와 같은 id, 이름, 값이다 |
+| `ipcFrozenLeft` | `bmc`, `mlag_domain`, `rack`, `storage_volume` | `mlag_domain`, `rack` | 위와 같다. 남은 둘은 집합 키와 깊이 한도 4(그대로)다 |
+| `ipcFrozenContextLinks` | 310(수집한 KG에 없는 문맥 링크의 수) | 310(개발 적재기의 문맥 링크의 수) | 없던 310개가 모두 같은 타입, 같은 방향, 같은 두 끝으로 생겼다. 차이는 문맥 링크를 포함해 어느 쪽으로도 0이어야 한다(옛 테스트는 개발 적재기 쪽의 문맥 링크 차이를 건너뛰었다) |
+| `ipcFrozenWorldTypes`, `ipcFrozenWithContext` | 67, 32 | 67, 32 | 그대로 |
+
+도우미의 변경: `ipc_model_test.go`의 `form`이 스킴과 속성을 함께 가진 키를 남기던 갈래(`ipcWhyScheme`)를 지우고 그 키를 속성으로 만들며(개발 적재기와 같다), `identity`가 그 키에 `scheme`을 함께 적는다. `ipcWhole`에 개발 적재기의 문맥 링크 수(`links`)를 더했다.
+
 ## 알려진 한계
 
 - **같은 링크를 많은 레코드가 만들면 진 레코드가 실행마다 다시 읽힌다.** 건물, 층, 방이 랙마다 한 줄에 되풀이되는 파일에서는 부모 쪽 피드의 행 대부분이 같은 문맥 링크를 만들고 진다(ADR-0122 결정 7). 진 레코드의 참조는 미해결이라 다음 실행의 출발 레코드가 된다. KG는 바뀌지 않고(두 번째 실행의 차이 0줄) 비용만 든다. 링크 정의에도 있던 성질이지만 문맥 링크에서 흔하다. 바꾸려면 승자와 격리의 규칙을 바꿔야 해서 따로 정한다.
@@ -81,5 +96,5 @@ test_change_reason: ""
 
 ## 결과
 
-- 새 흐름의 KG가 개발 적재기의 KG와 문맥 링크까지 같다. 세계 전체 비교에서 차이 0, 견준 문맥 링크 N개(`ipcFrozenContextLinks`).
+- 새 흐름의 KG가 개발 적재기의 KG와 문맥 링크까지 같다. 세계 전체 비교(시드 7, 규모 500)에서 객체, 값, 문맥 링크의 차이가 어느 쪽으로도 0이고, 개발 적재기의 문맥 링크 310개가 모두 수집한 KG에 있다. 매핑이 키를 쓸 수 있는 타입이 63개에서 65개가 되고(`bmc`, `storage_volume`), 빠지는 타입은 집합 키(`mlag_domain`)와 깊이(`rack` 하나)뿐이다.
 - 요구사항 REQ-735. 고친 문서: [식별의 설계](../ingestion-at-scale-identity.md) 2.5절과 6절, [수집 정의 안내](../../guides/ingest-definitions.md) 4.1절.

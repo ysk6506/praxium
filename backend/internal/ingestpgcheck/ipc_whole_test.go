@@ -229,7 +229,7 @@ const (
 	ipcFrozenWorldTypes   = 67
 	ipcFrozenCarried      = 65
 	ipcFrozenWithContext  = 32
-	ipcFrozenContextLinks = 0
+	ipcFrozenContextLinks = 310
 )
 
 var ipcFrozenLeft = map[string]string{
