@@ -15,6 +15,8 @@ import {
   NotFoundScreen,
   ObjectScreen,
   ObjectsScreen,
+  RunScreen,
+  RunsScreen,
   SettingsScreen,
   TypesScreen,
 } from "./screens";
@@ -52,6 +54,10 @@ function Screen({ route, go }: { readonly route: Route; readonly go: (route: Rou
           onTab={(tab) => go({ ...route, tab })}
         />
       );
+    case "runs":
+      return <RunsScreen onOpenRun={(id) => go({ page: "run", id })} />;
+    case "run":
+      return <RunScreen key={route.id} id={route.id} />;
     case "notFound":
       return <NotFoundScreen path={route.path} />;
   }
@@ -79,6 +85,14 @@ export function App() {
             객체 타입 ({kg})
           </NavLink>
         ) : null}
+      </NavSection>
+      <NavSection title="수집">
+        <NavLink
+          href={routeHash({ page: "runs" })}
+          current={route.page === "runs" || route.page === "run"}
+        >
+          수집 실행
+        </NavLink>
       </NavSection>
       <NavSection title="설정">
         <NavLink href={routeHash({ page: "settings" })} current={route.page === "settings"}>

@@ -23,6 +23,10 @@ export function fallbackTitle(route: Route): string {
       return titleOf("접속 설정");
     case "kgs":
       return titleOf("KG 목록");
+    case "runs":
+      return titleOf("수집 실행");
+    case "run":
+      return titleOf(`실행 ${route.id}`, "수집 실행");
     case "types":
       return titleOf("객체 타입", route.kg);
     case "objects":
