@@ -1,7 +1,7 @@
 doc: "docs/design-docs/glossary.md"
 target: "docs/design-docs/adr/0007-kg-model.md"
 hash: "8401e824b9e38ded"
-date: "2026-11-21"
-note: "청크의 뜻이 옛 설계(프로젝션과 엔진의 단위)였다. kg-storage-apply.md 2·4절과 ADR-0099에 맞춰 큰 적용을 자른 단위(청크 하나 = 트랜잭션 하나 = change_seq 하나)로 고치고, 변경 배치의 change_seq가 청크마다 오른다고 고쳤다"
+date: "2026-12-02"
+note: "ADR-0141에 맞춰 실행 항목에서 게이트웨이의 뜻을 빼고 E2E 프로세스 항목에 범위 밖을 적음. 다른 표준 용어는 그대로"
 text_changed: true
-doc_hash: "1a6ee0a66a7aa2fb"
+doc_hash: "3ee364a15ca8544e"

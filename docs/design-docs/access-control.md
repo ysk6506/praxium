@@ -19,7 +19,7 @@ follows:
 - 수정은 누가 승인하나요? 그 항목을 범위에 가진 다른 `approver`예요(9절). 단독 테스트 배포는 9-4, 시크릿 복호화는 10-3이에요.
 - 판정을 경로마다 다르지 않게 하는 방법, 스토리지가 중단됐을 때의 동작, 감사 로그에 기록하는 것은 각각 6절, 3-4, 12절이에요.
 
-테라리움에서 인계받은 자료의 6절 쟁점 나(위임하는 범위와 검증한 범위가 같아야 한다)에 대한 프락시움 측 기반이에요. 위임의 수준은 엔드투엔드(E2E) 프로세스를 구체화할 때 정해요.
+이 권한은 KG와 정의와 프락시움 자신에 대한 권한이에요. 에이전트에게 업무를 위임하는 수준과 현실을 바꾸는 호출의 권한은 프락시움의 범위 밖이고 다른 제품의 일이에요(ADR-0141).
 
 ## 2. 개요
 
@@ -161,7 +161,7 @@ SSO에서 그룹이 바뀌거나 사용자가 삭제되면 프락시움은 그 �
 
 ### 6-2. 판정은 한 곳에서 해요
 
-HTTP API, MCP, 워커가 모두 같은 판정을 호출해요. 게이트웨이도 같은 판정을 쓰는 호출자가 돼요(ADR-0061, [게이트웨이 설계](gateway.md)). 실행의 권한과 시작한 사람의 역할의 관계, 새 역할이 필요한지는 아직 정하지 않았어요(ADR-0012는 새 역할을 결정 기록으로만 더해요). 판정은 코어의 한 단위가 맡고 그 단위는 기반 단위만 import해요(ADR-0006). 같은 판정이 화면을 위한 **허용 작업 힌트**(`GET /v1/me`, 응답의 `meta.allowed_actions`)도 제공해요. 힌트는 `[{action, allowed, reason_code}]`이고 차단 사유 코드는 고정 목록이에요: `forbidden.role`, `forbidden.scope`, `conflict.state`, `blocked.approval_required`, `blocked.limit`, `unavailable.degraded`([REST API 설계](rest-api.md) 4절). 힌트일 뿐이고 판정은 요청마다 다시 해요. 정책은 **제품에 내장된 데이터**예요. 규칙 테이블로 두고 한 곳에서 해석해요. 관리자는 정책을 수정할 수 없고 권한 부여만 수정해요. 허용하는 규칙이 하나도 없으면 거절해요.
+HTTP API, MCP, 워커가 모두 같은 판정을 호출해요. 새 역할은 결정 기록으로만 더해요(ADR-0012). 판정은 코어의 한 단위가 맡고 그 단위는 기반 단위만 import해요(ADR-0006). 같은 판정이 화면을 위한 **허용 작업 힌트**(`GET /v1/me`, 응답의 `meta.allowed_actions`)도 제공해요. 힌트는 `[{action, allowed, reason_code}]`이고 차단 사유 코드는 고정 목록이에요: `forbidden.role`, `forbidden.scope`, `conflict.state`, `blocked.approval_required`, `blocked.limit`, `unavailable.degraded`([REST API 설계](rest-api.md) 4절). 힌트일 뿐이고 판정은 요청마다 다시 해요. 정책은 **제품에 내장된 데이터**예요. 규칙 테이블로 두고 한 곳에서 해석해요. 관리자는 정책을 수정할 수 없고 권한 부여만 수정해요. 허용하는 규칙이 하나도 없으면 거절해요.
 
 규칙의 필드: `action`과 `required_role`(4절의 행과 필요한 역할), `scope_check`(범위에 포함되어야 하는 대상: `object_type`, `source`, `item`, `none`), `conditions`(추가 조건. 예: `actor_is_not_author`, `grade_within_limit`).
 

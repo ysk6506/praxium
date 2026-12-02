@@ -1,0 +1,7 @@
+doc: "docs/design-docs/gateway-actions.md"
+target: "docs/design-docs/adr/0141-scope-without-e2e-process-management-and-the-mcp-gateway.md"
+hash: "0217a9b0d75f56fd"
+date: "2026-12-02"
+note: "ADR-0141 용어 수정과 대조. 자리 문서의 지움, 지우기를 표준 용어 삭제로 고침(gateway-actions)"
+text_changed: true
+doc_hash: "059ecdd92d217980"

@@ -19,6 +19,9 @@ touches_protected:
   - docs/design-docs/adr/0004-goal-confirmed-and-handover-from-terrarium.md
 amends_tests: []
 decision_hash: 289bff9e6d99607a
+amended_by:
+  - adr: "0141"
+    what: 결정 1의 목표 문장 둘째 문장
 ---
 # ADR-0037 목표 문장을 쉬운 말로 다시 쓰고, README를 제품의 첫 화면으로 다룬다
 

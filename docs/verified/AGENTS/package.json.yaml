@@ -1,7 +1,7 @@
 doc: "AGENTS.md"
 target: "package.json"
 hash: "558ed68d0415c15b"
-date: "2026-11-15"
-note: "package.json에 개발 의존성 하나(@modelcontextprotocol/conformance)와 스크립트 mcp:conformance가 추가됨. AGENTS.md의 명령과 규칙은 그대로 유효"
-text_changed: false
-doc_hash: "8c057e5315c7a8b7"
+date: "2026-12-02"
+note: "ADR-0141: 첫 단락의 목표 문장과 설계 원칙의 게이트웨이 줄을 고침. covers 대상(package.json, architecture.yaml, protected-paths)은 바뀌지 않음"
+text_changed: true
+doc_hash: "35608c18a7c70f42"

@@ -2,6 +2,6 @@ doc: "ARCHITECTURE.md"
 target: "harness/config/architecture.yaml"
 hash: "56d1355fba6534b8"
 date: "2026-12-02"
-note: "adapter.http 행(경로와 가져오기, 서비스 포트), core.ingestsvc 행(Sources/Source), cmd.praxium 행이 architecture.yaml과 같게 고쳐져 있음을 확인(ADR-0135)"
+note: "ADR-0141: E2E 단위 예고 줄을 빼고 읽기만 한다는 줄을 영구 원칙으로 고침. 구조 계약과 go.mod는 바뀌지 않음"
 text_changed: true
-doc_hash: "1468161dabde2277"
+doc_hash: "f9c7db97a7fb2a9e"

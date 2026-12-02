@@ -9,7 +9,7 @@ follows:
 
 > **예정이에요. 이 기능은 일부만 구현됐어요.** 지금 서버의 `/mcp`는 전송과 판 처리가 되어 있고 툴은 `kg_whoami` 하나예요. KG를 읽는 툴은 아직 없어요. 이 문서는 뼈대이고, 아래 절만 먼저 적었어요. 하네스별 설정 예는 구현하면서 써요. 무엇을 정했는지는 ADR-0062, 세부는 [KG의 읽기 전용 MCP 인터페이스](../design-docs/kg-mcp.md)에 있어요.
 
-프락시움의 KG를 에이전트가 읽도록 `POST /mcp`로 툴 다섯 개(`kg_whoami`, `kg_catalog`, `kg_find`, `kg_get`, `kg_neighbors`)를 내줄 예정이에요. 이 인터페이스는 읽기만 해요. 현실을 바꾸는 툴은 없어요. KG 조회는 MCP 규격의 세 판(2026-07-28, 2025-11-25, 2025-06-18)을 받아요. 게이트웨이(ADR-0061)는 하네스 쪽에서 2026-07-28판부터 받아요(gateway.md). 옛 판만 말하는 하네스는 KG 조회에는 붙고 게이트웨이에는 붙지 못해요.
+프락시움의 KG를 에이전트가 읽도록 `POST /mcp`로 툴 다섯 개(`kg_whoami`, `kg_catalog`, `kg_find`, `kg_get`, `kg_neighbors`)를 내줄 예정이에요. 이 인터페이스는 영구히 읽기만 해요. 현실을 바꾸는 툴은 없고 앞으로도 두지 않아요. 에이전트가 실제 툴을 부르는 관문은 다른 제품의 일이에요(ADR-0141, [보장 범위](what-praxium-guarantees.md)). KG 조회는 MCP 규격의 세 판(2026-07-28, 2025-11-25, 2025-06-18)을 받아요.
 
 켜는 방법: `praxium local`, `api serve -mode development`는 `/mcp`가 기본으로 켜져 있어요(`-mcp=false`로 꺼요). 운영 모드(`api serve`)는 `-mcp`를 줘야 켜져요. 브라우저에서 부를 출처가 있으면 `-mcp-allowed-origins`에 적어요(기본은 없음). 주소는 서버와 같은 주소의 `/mcp`이고 토큰은 `Authorization: Bearer` 헤더로만 받아요.
 

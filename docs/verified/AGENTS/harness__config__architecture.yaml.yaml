@@ -2,6 +2,6 @@ doc: "AGENTS.md"
 target: "harness/config/architecture.yaml"
 hash: "56d1355fba6534b8"
 date: "2026-12-02"
-note: "architecture.yaml의 adapter.http가 core.ingestsvc를 가져오게 넓힌 것(ADR-0135)을 읽고, 이 안내서의 규칙(새 유닛 등록, 의존 방향 검사 ID)에는 바뀔 내용이 없음을 확인"
-text_changed: false
-doc_hash: "9b6002b7868d9dd0"
+note: "ADR-0141: 첫 단락의 목표 문장과 설계 원칙의 게이트웨이 줄을 고침. covers 대상(package.json, architecture.yaml, protected-paths)은 바뀌지 않음"
+text_changed: true
+doc_hash: "35608c18a7c70f42"

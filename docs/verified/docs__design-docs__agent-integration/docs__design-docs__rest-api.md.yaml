@@ -1,7 +1,7 @@
 doc: "docs/design-docs/agent-integration.md"
 target: "docs/design-docs/rest-api.md"
-hash: "376548f5363cb8e3"
+hash: "57638b77d4e450f8"
 date: "2026-12-02"
-note: "rest-api.md의 문제 코드 표와 실행 자원 문장이 바뀐 것(ADR-0135)을 읽고, 이 문서의 동기화 실행·수집 서비스 서술은 그대로 맞음을 확인"
-text_changed: false
-doc_hash: "f960ec969a4deb8a"
+note: "ADR-0141에 맞춰 다시 씀: 게이트웨이·이어 가기·승인 대기·툴 정의 고정을 걷어 내고 이벤트 계약, KG를 읽는 길, 참조 약속, 다른 제품과의 경계, 토큰 배치만 남김. REST API 3-10의 이벤트 문단과 대조함"
+text_changed: true
+doc_hash: "e3d30cd753ec002c"
