@@ -27,7 +27,7 @@ follows:
 | `adapter` | `file`, `http`, `postgres` |
 | `connection` | 어댑터마다 달라요(2.2부터 2.4. 구현됨, ADR-0090). 파일 소스는 적지 않아요 |
 | `datasets` | 데이터셋의 목록. 데이터셋의 `id`는 소스 안에서 하나뿐이에요 |
-| `disabled` | (구현됨, ADR-0090) `true`이면 이 소스의 실행을 막아요. 소스의 삭제는 이번에 없어요. 삭제의 뜻(객체를 닫는 마지막 실행, 상태의 정리)은 뒤에 정해요 |
+| `disabled`, `rank` | `disabled`(구현됨, ADR-0090)가 `true`이면 이 소스의 실행을 막아요. 소스의 삭제는 이번에 없어요. 삭제의 뜻(객체를 닫는 마지막 실행, 상태의 정리)은 뒤에 정해요. `rank`(구현됨, [ADR-0150](adr/0150-source-rank-order-of-sources-and-computation-rules.md))는 한 KG에 소스가 여럿일 때 이 소스의 순위예요. 0 이상의 정수이고 낮을수록 먼저이고 생략하면 0이에요. 규칙은 [수집 서비스](ingestion-service.md) 3.4와 [안내서](../guides/ingest-definitions.md) 3.2예요 |
 
 **id의 문법**(구현됨, [ADR-0075](adr/0075-definition-id-grammar-and-schema-version.md)). 영문 소문자로 시작하고 영문 소문자, 숫자, `_`, `-`만 쓰고 64자까지예요. 소스, 데이터셋, 매핑, 정제, 피드, 링크 정의의 id에 모두 적용해요. 비어 있거나 어긋나면 정의 오류예요. 손으로 쓴 id에 흔한 하이픈(`src-cmdb`)은 허용해요. 도구가 만드는 id(`-emit-source`)는 이미 이 꼴이에요. 어긋나는 옛 id를 고치면 상태는 소스 id와 데이터셋 id를 키로 하므로 옛 상태와 이어지지 않아요(객체가 다시 만들어지고 옛 객체는 아무도 닫지 않아요). 안내서에 적었어요.
 

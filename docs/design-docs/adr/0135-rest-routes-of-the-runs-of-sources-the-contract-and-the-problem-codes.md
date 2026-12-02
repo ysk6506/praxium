@@ -71,6 +71,9 @@ amends_tests:
   - go:backend/internal/ingestsvc::TestSvcWhatTheRecordRefusesOnTheWayOfAStartIsTheErrorOfTheStart
 test_change_reason: 본문을 고친 테스트는 하나뿐이다. TestEveryOperationAsksForTheRoleItDeclares는 operator 역할을 요구하는 경로(새 시작과 취소)의 사례를 더했다(익명 401, 수집 전용 계정과 읽기 역할 403). 기존 사례와 단언은 그대로이고 단언이 하나 늘었다(9개에서 10개). 나머지 39개는 본문과 단언을 한 줄도 고치지 않았다. 그 가운데 httpapi의 테스트들은 사례 표(pathSamples, requestSamples)가 새 경로 여섯의 사례를 더했고(기존 항목은 그대로) 새 테스트 파일이 더한 선언(서비스의 가짜가 가진 Start, Get, List, Cancel, Sources, Source)이 같은 이름의 호출로 닿으며, ingestsvc의 테스트들은 새 테스트 파일의 Begin, Close, Defined 메서드가 같은 이름으로 닿아서 지문의 기대값 목록이 바뀌었다(지문은 이름으로 따라가며 넓게 잡는다). 줄어든 기대값이나 단언은 없고 사례만 늘었다. 새 테스트의 도우미 메서드는 접두(ir, isr)를 붙여 닿는 범위를 줄였고, 서비스의 인터페이스가 정한 이름만 남았다.
 decision_hash: 61893aa0771644fc
+amended_by:
+  - adr: "0150"
+    what: 결정 5의 accept가 받는 코드(computation_rules_changed가 더해진다)
 ---
 # ADR-0135 수집 실행과 소스의 REST 경로
 

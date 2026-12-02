@@ -1,0 +1,11 @@
+-- praxium:lock_timeout=3s
+-- praxium:statement_timeout=60s
+--
+-- 0013: the number of the rules of the computation a source applied last by (ADR-0148 decision 12, ADR-0150).
+--
+-- The rules by which the computation chooses what wins between the records of the sources of a KG have a number in the program
+-- (ingest.ComputationRules). A source keeps the number of the run it applied last apart from the hash of the definitions
+-- (applied_definition_set), so that a run of a program whose rules are other ones computes everything and the safeguards can say
+-- that the rules changed and not the definitions. This is an expand step: it only adds a column, and a row that was there is a
+-- source that applied by no known number (0), so that its next run computes everything by the rules of the program that runs it.
+ALTER TABLE source_state ADD COLUMN applied_computation_rules integer NOT NULL DEFAULT 0 CHECK (applied_computation_rules >= 0);

@@ -165,7 +165,7 @@ func TestIsrARefusedAcceptIsToldApartFromOtherInvalidValues(t *testing.T) {
 	if ingestsvc.AcceptRefused(nil) || ingestsvc.AcceptRefused(errors.New("plain")) {
 		t.Error("an error that is not a refusal of the accepting is one")
 	}
-	if got := ingestsvc.AcceptCodes(); !slices.Equal(got, []string{"definitions_changed", "first_apply", "incomplete", "mass_loss"}) {
+	if got := ingestsvc.AcceptCodes(); !slices.Equal(got, []string{"computation_rules_changed", "definitions_changed", "first_apply", "incomplete", "mass_loss"}) {
 		t.Errorf("the reasons a start may accept: %v", got)
 	}
 	stages := ingestsvc.StageNames()

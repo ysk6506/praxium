@@ -42,7 +42,9 @@ line says how many there are.
 
 Safeguards: a run that would close many objects of a type (mass_loss: 10 % and at least 5, or 500 or more) or for which no dataset
 was read (incomplete, every dataset left out) is stopped before it applies anything. Read the reasons it prints, then run again with
--accept mass_loss (or incomplete) to let it apply.
+-accept mass_loss (or incomplete) to let it apply. A run after the definitions changed (definitions_changed) or after a version of
+the program whose rules for choosing between the values of the sources are other ones (computation_rules_changed: the definitions did
+not change) is not stopped here: it computes the whole KG again.
 
 Stopping: Ctrl-C leaves the run where it is; the same command run again on this computer goes on with it. A run that a server or
 another computer holds is taken over only once its lease has run out (about a minute after its holder stopped).
@@ -117,7 +119,7 @@ func newIngestRunFlags(f *ingestFlags) *flag.FlagSet {
 	fs.StringVar(&f.dsnFile, "store-dsn-file", "", "the file with the connection string of the PostgreSQL database the KG is in (required)")
 	fs.StringVar(&f.kg, "kg", "main", "the KG to read into, by id or name (main is made when there is none)")
 	fs.StringVar(&f.dataDir, "data-dir", "", "store the two documents in the definition store of this folder first and compute with every source stored there (default: the two files only)")
-	fs.StringVar(&f.accept, "accept", "", "let the run apply although these reasons of the safeguards were found, comma separated (mass_loss, incomplete, first_apply, definitions_changed)")
+	fs.StringVar(&f.accept, "accept", "", "let the run apply although these reasons of the safeguards were found, comma separated (mass_loss, incomplete, first_apply, definitions_changed, computation_rules_changed)")
 	fs.BoolVar(&f.jsonOut, "json", false, "print each run as one JSON object a line instead of the lines for a person")
 	fs.IntVar(&f.times, "times", 1, "run N times on the same files, to show that a second run changes nothing (1 to 20)")
 	fs.BoolVar(&f.failOnProblem, "fail-on-problem", false, "exit with code 20 when the run set problems aside (default: exit 0)")
