@@ -297,26 +297,8 @@ func (l *snapLoader) startKG(w *snapKG) error {
 
 func (st *kgState) loadPart(p snapPart) error {
 	d := &ids{}
-	for i := range p.Objects {
-		row, err := d.objectRow(&p.Objects[i])
-		if err != nil {
-			return err
-		}
-		st.objects[row.ID] = append(st.objects[row.ID], *row)
-	}
-	for i := range p.Links {
-		row, err := d.linkRow(&p.Links[i])
-		if err != nil {
-			return err
-		}
-		st.addLink(*row)
-	}
-	for _, w := range p.Volatile {
-		v, err := d.volatileRow(w)
-		if err != nil {
-			return err
-		}
-		st.volatile[volKey{v.Object, v.AttrNo}] = v
+	if err := st.loadRows(d, p); err != nil {
+		return err
 	}
 	for _, l := range p.Light {
 		st.light = append(st.light, d.light(l))
@@ -340,6 +322,32 @@ func (st *kgState) loadPart(p snapPart) error {
 		return err
 	}
 	return d.err
+}
+
+// loadRows appends the object, link and volatile rows of a part of the snapshot.
+func (st *kgState) loadRows(d *ids, p snapPart) error {
+	for i := range p.Objects {
+		row, err := d.objectRow(&p.Objects[i])
+		if err != nil {
+			return err
+		}
+		st.objects[row.ID] = append(st.objects[row.ID], *row)
+	}
+	for i := range p.Links {
+		row, err := d.linkRow(&p.Links[i])
+		if err != nil {
+			return err
+		}
+		st.addLink(*row)
+	}
+	for _, w := range p.Volatile {
+		v, err := d.volatileRow(w)
+		if err != nil {
+			return err
+		}
+		st.volatile[volKey{v.Object, v.AttrNo}] = v
+	}
+	return nil
 }
 
 // loadDefs appends rows of the record of definitions; each must be the next of the KG.
