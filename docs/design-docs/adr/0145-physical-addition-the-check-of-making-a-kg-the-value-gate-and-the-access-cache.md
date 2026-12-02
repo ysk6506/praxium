@@ -20,6 +20,7 @@ updates_docs:
 amends_tests:
   - go:backend/internal/pgstore::TestIngestMakingAndDroppingAKGOfTheStandardModelFitsInTheDefaultLockTable
 test_change_reason: ADR-0142 결정 25와 REQ-790이 정의를 따라가는 물리 더하기의 트랜잭션도 REQ-683의 잠금 한도를 지키라고 요구한다. 그래서 REQ-683의 잠금 수 테스트에 조직 속성 1,000개의 모델로 더하는 사례 하나를 더한다. 한도의 숫자(기본 잠금 테이블의 80%, 5,120개)와 기존 사례와 단언은 그대로다.
+decision_hash: dd6fffe6d9e9934b
 ---
 # ADR-0145 물리 더하기, KG 만들기의 검사, 쓰기의 값 관문, 접근 캐시
 
