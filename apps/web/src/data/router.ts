@@ -19,6 +19,8 @@ export type Route =
   | { readonly page: "settings" }
   | { readonly page: "notFound"; readonly path: string }
   | { readonly page: "kgs" }
+  | { readonly page: "runs" }
+  | { readonly page: "run"; readonly id: number }
   | { readonly page: "types"; readonly kg: string }
   | { readonly page: "objects"; readonly kg: string; readonly type: string }
   | { readonly page: "object"; readonly kg: string; readonly id: string; readonly tab: ObjectTab };
@@ -47,6 +49,11 @@ function kgRoute(
   return { page: "types", kg };
 }
 
+/** The number of a run in an address (`runs/7`): a whole number from 1, or nothing when the text is no such number. */
+export function runNumber(text: string | undefined): number | undefined {
+  return text !== undefined && /^[1-9]\d{0,14}$/.test(text) ? Number(text) : undefined;
+}
+
 /** The route of an address hash. With no token yet, the way in is the connection settings. */
 export function parseRoute(hash: string, hasToken: boolean): Route {
   const [path = "", query = ""] = hash.replace(/^#/, "").split("?");
@@ -54,6 +61,10 @@ export function parseRoute(hash: string, hasToken: boolean): Route {
   const [head, kg, section, third] = parts;
   if (head === "settings" || !hasToken) return { page: "settings" };
   if (head === "kg" && kg !== undefined) return kgRoute(kg, section, third, query);
+  if (head === "runs") {
+    const id = runNumber(kg);
+    return id === undefined ? { page: "runs" } : { page: "run", id };
+  }
   return { page: "kgs" };
 }
 
@@ -67,6 +78,10 @@ export function routeHash(route: Route): string {
       return "#/settings";
     case "kgs":
       return "#/kgs";
+    case "runs":
+      return "#/runs";
+    case "run":
+      return `#/runs/${route.id}`;
     case "types":
       return `#/kg/${enc(route.kg)}/types`;
     case "objects":
@@ -99,6 +114,9 @@ export function withParams(
 function isKnownPath(parts: readonly string[]): boolean {
   const [head, kg, section, third, extra] = parts;
   if (parts.length === 0) return true;
+  if (head === "runs") {
+    return parts.length === 1 || (parts.length === 2 && runNumber(kg) !== undefined);
+  }
   if (head === "kgs" || head === "settings") return parts.length === 1;
   if (head !== "kg" || kg === undefined || extra !== undefined) return false;
   return (
