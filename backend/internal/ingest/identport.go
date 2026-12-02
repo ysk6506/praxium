@@ -62,8 +62,12 @@ type IdentifyStart struct {
 	// Full makes every open record of the sources whose plan is given, kept under the declaration its dataset has now, a record of the run
 	// that is identified again from its cells (the identification of everything, ADR-0130): after a restore, a discard or a change of the
 	// definitions the identification index and the references are not trusted as they are. It goes with ExpandStart.Full.
-	Full  bool
-	Feeds []IdentifyFeed
+	Full bool
+	// Recheck makes the problems the definitions give the cells of a record (a key that cannot be formed, a wrong cell of a feed that makes
+	// objects) again for the records of the run's source whose keys Go makes again (ADR-0146): the definitions changed since the source
+	// applied last, so the ones the records got when they were received are not the definitions' any more. It goes with Full.
+	Recheck bool
+	Feeds   []IdentifyFeed
 	// Schemes are the numbers the rows received name the identifier schemes by, and the names the identifiers are kept by.
 	Schemes    map[string]int
 	BucketRows int
@@ -83,6 +87,9 @@ func (s IdentifyStart) Validate() error {
 		src  int64
 		feed int
 	}
+	if err := s.validRecheck(); err != nil {
+		return err
+	}
 	seen := map[feedAt]bool{}
 	for _, f := range s.Feeds {
 		switch {
@@ -94,6 +101,15 @@ func (s IdentifyStart) Validate() error {
 			return kernel.Errorf(kernel.CodeInvalidValue, "the sizes and the limits of the identification are not negative")
 		}
 		seen[feedAt{f.SrcNo, f.Feed}] = true
+	}
+	return nil
+}
+
+// validRecheck refuses to make the problems of the definitions again in an identification that is not of everything: the records it does not
+// read again would keep the problems of the former definitions.
+func (s IdentifyStart) validRecheck() error {
+	if s.Recheck && !s.Full {
+		return kernel.Errorf(kernel.CodeInvalidValue, "the problems of the definitions are made again only by an identification of everything")
 	}
 	return nil
 }
@@ -149,6 +165,17 @@ type RebuiltRow struct {
 	Parents []StageParent
 	Ends    []StageEnd
 	Claims  []StageClaim
+	// Problems are the problems the receiving finds of the same cells by the definitions of now: a feed that forms no key, a wrong cell of
+	// a feed that makes objects. The store keeps them only in an identification that makes them again (IdentifyStart.Recheck).
+	Problems []RebuiltProblem
+}
+
+// RebuiltProblem is a problem of a record Go read again: the feed it is of (its number in the mapping), the kind, the field and why.
+type RebuiltProblem struct {
+	Feed   int
+	Kind   string
+	Field  string
+	Reason string
 }
 
 // AskRow is a new object whose key has a context: its parent is found, and Go makes its id and says whether it has a name.

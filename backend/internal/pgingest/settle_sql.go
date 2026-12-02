@@ -27,6 +27,7 @@ func (r *stlRun) q(query string) string {
 		"{UNSEEN}", stlNum(pgschema.WaitUnseen), "{ISLINK}", isLink, "{ISFEED}", isFeed, "{ENDDEF}", pgschema.ProblemDefLinkSQL("e.def_no"),
 		"{FEEDDEF}", pgschema.ProblemDefFeedSQL("f.feed_no"), "{REPLACEDKINDS}", stlReplacedKinds, "{OBJKINDS}", stlObjectKinds,
 		"{DUPKIND}", pgschema.ProblemDuplicateKey, "{VALUEKIND}", pgschema.ProblemInvalidValue,
+		"{UNR}", stlNum(pgschema.CalcWhyUnresolved), "{RECHECKKINDS}", stlRecheckKinds,
 	).Replace(query)
 }
 
@@ -47,6 +48,10 @@ var (
 	// stlObjectKinds are the kinds of problem of a feed that the fourth step (the conflicts of the values) and the fifth (the claims) give
 	// again for a record only because it stands under an object the run computed.
 	stlObjectKinds = stlKinds(pgschema.ProblemSourceConflict, pgschema.ProblemIdentityConflict)
+	// stlRecheckKinds are the kinds of problem of a feed that the definitions give the cells of a record and that a run whose definitions
+	// changed makes again for every record of its source (ADR-0146): a key the feed cannot form, and a wrong cell (of a feed that makes
+	// objects, which the receiving reads, and of one that only attaches values, which the fourth step reads).
+	stlRecheckKinds = stlKinds(pgschema.ProblemMissingIdentity, pgschema.ProblemInvalidValue)
 )
 
 // stlRecs is the records of a bucket: whether the run read the record again and wrote its references anew (replaced: what the expansion
@@ -67,12 +72,17 @@ func stlLinesOf(table, cols string) string {
 //   - a line of a link definition of a record the run read again whole (replaced), or of a link definition the record has an end of in
 //     the run (the computation of the links reads every end of the records of the run);
 //   - a line of a feed: of the kinds the later steps give for every feed of a record they read again whole (replaced); a cell of a feed
-//     that only adds values of a record shown again; and a conflict of a value or a claim of a feed whose object the run computed.
+//     that only adds values of a record shown again; and a conflict of a value or a claim of a feed whose object the run computed;
+//   - in a run that made the problems of the definitions again ($5, ADR-0146), a line of a feed of the kinds the definitions give the cells
+//     (missing_identity, invalid_value) of a record of the run's source ($6) that Go read again from its cells (not received, shown again,
+//     repeating changed; kept under the declaration of now): the run computed them again.
 //
-// The lines of the receiving (missing_identity, the cells of a feed that makes objects) of a record that was not received now stay.
+// The lines of the receiving (missing_identity, the cells of a feed that makes objects) of a record that was not received now stay, but
+// in a run that made them again.
 var (
 	stlProblemsGoneSQL = "WITH " + stlRecs + " DELETE FROM {rprob} WHERE ctid = ANY(ARRAY(SELECT p.at FROM r" + stlLinesOf("{rprob}", "x.def_no, x.kind") +
 		" WHERE r.received OR r.why = {CLOSED}" +
+		" OR ($5::bool AND r.src_no = $6 AND r.replaced AND r.why IN ({UNR}, {RET}, {DUP}) AND {ISFEED} AND p.kind IN ({RECHECKKINDS}))" +
 		" OR (p.def_no IS NULL AND p.kind = '{DUPKIND}' AND r.why IN ({RET}, {REL}, {DUP}))" +
 		" OR ({ISLINK} AND (r.replaced OR " + stlHas("{cend} e", "e.rid = r.rid AND "+"{ENDDEF} = p.def_no") + "))" +
 		" OR ({ISFEED} AND ((r.replaced AND p.kind IN ({REPLACEDKINDS}))" +

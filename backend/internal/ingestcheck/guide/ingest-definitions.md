@@ -295,7 +295,7 @@ The result is in the KG main of the PostgreSQL database. Look at it with: praxiu
 
 ## 6. 다시 실행하면
 
-같은 `-store-dsn-file`로 다시 실행하면 데이터베이스에 남은 상태에서 이어서 실행한다. 행은 자연 키로 알아보고 내용이 같으면 `unchanged`, 다르면 `modified`로 세며, 달라진 객체의 속성만 바뀐다. 바뀐 것이 없으면 `diff rows=0`이다. `-input`을 주지 않은 데이터셋은 이전 그대로 둔다. `local`이 도는 동안에도 `ingest run`을 할 수 있다. 한 KG에 소스를 여럿(다른 `id`) 넣으려면 `-data-dir <정의 폴더>`를 준다. 두 문서가 그 폴더의 정의 저장소에 저장되고, 실행은 저장된 모든 소스로 계산한다. 폴더 없이는 다른 소스가 붙은 KG를 거절한다(그 소스의 정의가 없어 계산이 틀린다). Ctrl-C로 멈춘 실행은 끝나지 않고 남고, 같은 컴퓨터에서 같은 명령을 다시 하면 이어서 한다. **안전장치.** 한 타입의 객체를 많이 닫게 되는 실행(`mass_loss`: 살아 있는 것의 10%이면서 5개 이상, 또는 500개 이상)과 어느 데이터셋도 읽지 못한 실행(`incomplete`)은 적용하기 전에 멈추고(`guard … stop=true` 줄, 종료 코드 1) 이유와 수를 보인다. 확인한 뒤 `-accept mass_loss`(또는 `incomplete`)를 붙여 다시 실행하면 적용한다.
+같은 `-store-dsn-file`로 다시 실행하면 데이터베이스에 남은 상태에서 이어서 실행한다. 행은 자연 키로 알아보고 내용이 같으면 `unchanged`, 다르면 `modified`로 세며, 달라진 객체의 속성만 바뀐다. 바뀐 것이 없으면 `diff rows=0`이다. `-input`을 주지 않은 데이터셋은 이전 그대로 둔다. `local`이 도는 동안에도 `ingest run`을 할 수 있다. 한 KG에 소스를 여럿(다른 `id`) 넣으려면 `-data-dir <정의 폴더>`를 준다. 두 문서가 그 폴더의 정의 저장소에 저장되고, 실행은 저장된 모든 소스로 계산한다. 폴더 없이는 다른 소스가 붙은 KG를 거절한다(그 소스의 정의가 없어 계산이 틀린다). Ctrl-C로 멈춘 실행은 끝나지 않고 남고, 같은 컴퓨터에서 같은 명령을 다시 하면 이어서 한다. **안전장치.** 한 타입의 객체를 많이 닫게 되는 실행(`mass_loss`: 살아 있는 것의 10%이면서 5개 이상, 또는 500개 이상)과 어느 데이터셋도 읽지 못한 실행(`incomplete`)은 적용하기 전에 멈추고(`guard … stop=true` 줄, 종료 코드 1) 이유와 수를 보인다. 확인한 뒤 `-accept mass_loss`(또는 `incomplete`)를 붙여 다시 실행하면 적용한다. **정의를 바꾸면.** 매핑이나 소스 정의를 바꾼 뒤의 첫 실행은 모든 레코드를 지금 정의로 다시 계산한다. 정의에 기대는 문제(`missing_identity`, `invalid_value`, 식별과 링크의 문제)는 그 소스의 모든 레코드에서 새로 정해져 옛 정의의 문제가 남지 않고, 원본에만 기대는 문제(`duplicate_key`, 읽을 수 없는 줄)는 그 행이 바뀔 때만 바뀐다. 그래서 이 실행의 `problems`에는 이번에 `-input`을 주지 않은 데이터셋이나 파일에서 빠진 행의 문제도 들어간다.
 
 파일에서 사라진 행은 바로 닫지 않는다. `unseen`으로 세다가 **3번의 실행 연속으로, 첫 실종에서 24시간이 지나서도** 없으면 원본 레코드를 닫는다(`deletion: none`이면 세지도 않는다). 닫힌 뒤에 그 행의 객체는 그 피드가 `retires_objects`일 때만 같이 닫힌다. 정제가 거른 행도 같은 규칙이다. 걸러진 채 연속 3번의 실행과 24시간이 지나야 그 객체를 닫는다(그 전에 필터를 고치면 센 횟수는 지워진다). `deletion: none`인 데이터셋은 사라진 행도 걸러진 행도 닫지 않는다. 닫힌 객체 수는 `diff` 줄의 `retired_objects`에 나온다. 위 시간 조건은 테스트에서 시계를 움직여 확인했다.
 
@@ -368,14 +368,13 @@ S-0004,db-02,Kelmar,SN-B200,점검,02:00:5e:00:00:04,R-02
 praxium ingest run -store-dsn-file db.dsn -source source.json -mapping mapping.json -input ds_servers=servers.csv
 ```
 
-출력은 5절의 것이다. `S-0004`의 상태 `점검`이 허용 값에 없다. 상태는 식별 키가 아니므로 서버 `db-02`는 만들어지고(`diff object PhysicalServer added=4`) `power_state`만 비었다. `skipped=1`은 합계 줄이다. `map`에 `"점검": "unknown"`을 더하고 같은 명령을 다시 실행하면 이번 실행에는 문제가 없고(`completed without problems`), 레코드는 그대로(`unchanged=4`)이며 `db-02`의 `power_state`가 `unknown`이 된다. 이 버전에서는 바뀌지 않은 행의 수신 단계 문제(`invalid_value`)의 `problem` 줄이, 그 행이 다시 바뀌어 들어올 때까지 남아 보인다. 이번 실행의 문제 수는 `problems` 줄과 마지막 줄이 말한다.
+출력은 5절의 것이다. `S-0004`의 상태 `점검`이 허용 값에 없다. 상태는 식별 키가 아니므로 서버 `db-02`는 만들어지고(`diff object PhysicalServer added=4`) `power_state`만 비었다. `skipped=1`은 합계 줄이다. `map`에 `"점검": "unknown"`을 더하고 같은 명령을 다시 실행하면 레코드는 그대로(`unchanged=4`)이고 `db-02`의 `power_state`가 `unknown`이 되며, `problem` 줄 없이 `completed without problems`로 끝난다. 매핑을 바꾼 뒤의 첫 실행은 바뀌지 않은 행의 문제도 지금 매핑으로 다시 계산하기 때문이다(6절).
 
 ```
 ingest run=2 source=src_my_servers kg=main end=succeeded at=…
   dataset ds_servers coverage=complete pages=1 records=4 unreadable=0 skipped=1 added=0 modified=0 unchanged=4 deleted=0 unseen=0 returned=0 duplicates=0 released=0
   …
   diff rows=0 chunks=0 fingerprint=000000000000 retired_objects=0
-  problem invalid_value dataset=ds_servers key=S-0004 field=status: attribute power_state: "점검" is none of the values [on off powering_on powering_off unknown] of power_state; the object is made without this value (the attribute is empty)
 completed without problems
 ```
 

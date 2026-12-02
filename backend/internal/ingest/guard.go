@@ -59,6 +59,11 @@ type SourceMarks struct {
 // changed may change any object, not only the ones of the records the run reads).
 func (m SourceMarks) Full() bool { return m.FullCompute || m.SetChanged }
 
+// Recheck says that the run makes the problems of the definitions again for every record of its source (ADR-0146): the definitions changed
+// since the source applied last, so the problems its records got by the former ones are not the definitions' any more. A run that only
+// computes everything (a restore, a discard, a new source) has the definitions the problems were made by.
+func (m SourceMarks) Recheck() bool { return m.SetChanged }
+
 // GuardClosed is how many objects of a type the difference of a run closes.
 type GuardClosed struct {
 	TypeNo int
