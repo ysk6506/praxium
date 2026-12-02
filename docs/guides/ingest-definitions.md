@@ -21,7 +21,7 @@ covers:
 
 ## 1. 전체 흐름
 
-파일은 **소스 정의**(`source.json`)가 읽는 방법을 정하고, **매핑 정의**(`mapping.json`)가 읽은 행으로 만들 객체와 링크를 정한다. 소스 정의는 파일마다 데이터셋(행과 컬럼으로 본 표)을 선언한다. 매핑 정의는 데이터셋을 정제하고(`refinements`), 데이터셋마다 객체 타입 하나로 잇고(`feeds`), 객체 사이의 링크를 만든다(`links`). 마지막에 `praxium ingest run`이 두 정의와 파일을 받아 KG를 만든다. 파일은 읽기만 한다. 예제는 `praxium ingest init -out ex`가 쓴다. 이 문서의 사본(`ingest-definitions.md`)도 같은 폴더에 쓴다.
+파일은 **소스 정의**(`source.json`)가 읽는 방법을 정하고, **매핑 정의**(`mapping.json`)가 읽은 행으로 만들 객체와 링크를 정한다. 소스 정의는 파일마다 데이터셋(행과 컬럼으로 본 표)을 선언한다. 매핑 정의는 데이터셋을 정제하고(`refinements`), 데이터셋마다 객체 타입 하나로 잇고(`feeds`), 객체 사이의 링크를 만든다(`links`). 마지막에 `praxium ingest run`이 두 정의와 파일을 받아 KG를 만든다. 파일은 읽기만 한다. 예제는 `praxium ingest init -out ex`가 쓴다. 이 문서의 사본(`ingest-definitions.md`)도 같은 폴더에 쓴다. 아래 명령의 `db.dsn`은 PostgreSQL 18 이상의 데이터베이스의 연결 문자열 한 줄을 담은 파일이다(예: `host=127.0.0.1 dbname=praxium user=praxium`. 비밀번호는 `~/.pgpass`에 둔다). 결과(KG `main`)와 다음 실행이 이어 갈 수집 상태가 그 데이터베이스에 남는다. 조직 속성이 든 모델은 1차 클로즈드 베타에서 거절한다([조직 속성](org-model.md) 1절).
 
 ```
 praxium ingest inspect -input 파일          # 파일에 무엇이 있는지 본다(쓰기 전)
@@ -29,8 +29,6 @@ praxium ingest inspect -input 파일 -emit-source   # 소스 정의 초안을 �
 praxium ingest run -store-dsn-file db.dsn -source source.json -mapping mapping.json -input 데이터셋=파일 ...
 praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 ```
-
-`db.dsn`은 PostgreSQL 18 이상의 데이터베이스의 연결 문자열 한 줄을 담은 파일이다(예: `host=127.0.0.1 dbname=praxium user=praxium`. 비밀번호는 `~/.pgpass`에 둔다). 결과(KG `main`)와 다음 실행이 이어 갈 수집 상태가 그 데이터베이스에 남는다. 조직 속성이 든 모델은 1차 클로즈드 베타에서 거절한다([조직 속성](org-model.md) 1절).
 
 정의 파일에 모르는 필드를 쓰면 `unknown field "…"`로 거절한다(철자 오류를 조용히 넘기지 않는다). 거절할 때 그 자리에서 허용되는 필드를 함께 알려 준다. 값의 종류가 틀려도(`"ignore_undeclared_columns": "yes"`) 거절하며, 필드 경로와 받아야 하는 값의 종류, 줄 번호를 말한다(`the field "datasets[0].ignore_undeclared_columns" must be true or false (no quotes), but the value given is text (line 5)`). 대괄호 안의 수는 목록의 몇 번째인지이고 첫째가 0이다.
 
