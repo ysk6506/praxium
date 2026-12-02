@@ -1,5 +1,6 @@
 /** Turns what went wrong into words a person can act on. The API sends codes; this is where they become Korean. */
 import { ApiError, CLIENT_CODES } from "../api";
+import { stageName } from "./runs";
 
 export type ErrorKind =
   | "auth"
@@ -98,6 +99,37 @@ const BY_CODE: Readonly<Record<string, Pick<ErrorView, "kind" | "title" | "messa
     message: "서버가 이 데이터를 아직 준비하지 못했습니다.",
     hint: "잠시 후에 다시 시도하십시오.",
   },
+  // The routes of the runs of the sources (ADR-0135, ADR-0140). They are told in the words of the run screen.
+  "invalid_input.accept_invalid": {
+    kind: "input",
+    title: "받아들일 수 없는 안전장치 이유가 있습니다",
+    message: "시작 요청의 '받아들일 이유'에 서버가 모르는 값이 들어 있습니다.",
+    hint: "화면을 다시 읽은 뒤에 시작하십시오. 같은 일이 되풀이되면 화면의 오류로 알리십시오.",
+  },
+  "conflict.ingest_run_open": {
+    kind: "conflict",
+    title: "이 소스는 이미 실행 중입니다",
+    message: "이 소스에 끝나지 않은 실행이 있어서 새로 시작할 수 없습니다.",
+    hint: "그 실행이 끝나기를 기다리거나, 필요하면 취소한 뒤에 다시 시작하십시오.",
+  },
+  "conflict.ingest_config_error": {
+    kind: "conflict",
+    title: "시작할 수 없습니다",
+    message: "정의나 설정 때문에 시작할 수 없습니다.",
+    hint: "서버 로그에서 trace_id(추적 ID)로 이유를 볼 수 있습니다. 정의나 시크릿을 고친 뒤에 다시 시작하십시오.",
+  },
+  "server.ingest_disabled": {
+    kind: "server",
+    title: "이 서버는 수집을 하지 않습니다",
+    message: "이 서버는 -source-ingestion 없이 시작되어 수집을 하지 않습니다.",
+    hint: "서버를 -source-ingestion과 함께 다시 시작해야 합니다. 방법은 '서버 운영하기' 안내서에 있습니다.",
+  },
+  "server.ingest_service_closed": {
+    kind: "server",
+    title: "서버가 내려가는 중입니다",
+    message: "서버가 곧 멈춰서 새 실행을 시작하지 않습니다.",
+    hint: "서버가 다시 뜬 뒤에 시작하십시오.",
+  },
 };
 
 const BY_GROUP: Readonly<Record<string, Pick<ErrorView, "kind" | "title" | "message">>> = {
@@ -139,9 +171,59 @@ const BY_GROUP: Readonly<Record<string, Pick<ErrorView, "kind" | "title" | "mess
   },
 };
 
+/** The text of a param, when the server sent one. */
+const textParam = (view: ErrorView, name: string): string | undefined => {
+  const value = view.params?.[name];
+  return typeof value === "string" && value !== "" ? value : undefined;
+};
+
+/** The start of a source refused for its definition, a secret or a setting; a source of files is told on its own. */
+function refinedConfigError(view: ErrorView): ErrorView {
+  const code = textParam(view, "code");
+  if (code === "ingest_source_not_on_server") {
+    return {
+      ...view,
+      title: "파일 소스는 서버에서 실행하지 않습니다",
+      message: "이 소스는 파일을 읽는 소스라서 서버가 읽지 않습니다.",
+      hint: "명령줄의 praxium ingest run으로 수집하십시오.",
+    };
+  }
+  const trace = view.traceId
+    ? `서버 로그에서 trace_id ${view.traceId}로 이유를 볼 수 있습니다.`
+    : undefined;
+  return {
+    ...view,
+    message: code ? `정의나 설정 때문에 시작할 수 없습니다(서버의 코드: ${code}).` : view.message,
+    hint: trace ? `${trace} 정의나 시크릿을 고친 뒤에 다시 시작하십시오.` : view.hint,
+  };
+}
+
+/** What the server said about a run that could not start or be cancelled, when it changes what a person should do. */
+function refinedRun(view: ErrorView): ErrorView {
+  if (view.code === "conflict.ingest_config_error") return refinedConfigError(view);
+  if (view.code === "invalid_input.accept_invalid" && Array.isArray(view.params?.allowed)) {
+    return {
+      ...view,
+      message: `서버가 받는 이유는 ${view.params.allowed.join(", ")}뿐입니다.`,
+    };
+  }
+  if (view.code === "conflict.state_not_allowed" && view.params?.resource === "sync-run") {
+    const stage = textParam(view, "stage");
+    return {
+      ...view,
+      title: "이미 끝난 실행입니다",
+      message: stage
+        ? `이 실행은 이미 끝났습니다(단계: ${stageName(stage)}). 끝난 실행은 취소할 수 없습니다.`
+        : "이 실행은 이미 끝났습니다. 끝난 실행은 취소할 수 없습니다.",
+      hint: "화면을 다시 읽어 실행의 지금 상태를 확인하십시오.",
+    };
+  }
+  return view;
+}
+
 /** What the server said, when its reason changes what a person should do. */
 function refined(view: ErrorView): ErrorView {
-  if (view.code !== "conflict.idempotency_key_reused") return view;
+  if (view.code !== "conflict.idempotency_key_reused") return refinedRun(view);
   switch (view.params?.reason) {
     case "in_progress":
       return {
@@ -208,7 +290,7 @@ export function describeError(error: unknown): ErrorView {
   const known = BY_CODE[error.code];
   if (known) return refined({ ...base, ...known });
   const group = BY_GROUP[error.code.split(".")[0] ?? ""];
-  if (group) return { ...base, ...group };
+  if (group) return refinedRun({ ...base, ...group });
   return { ...base, kind: "other", title: error.title, message: error.code };
 }
 
@@ -254,6 +336,15 @@ const RESOURCES: Readonly<Record<string, { object: string; subject: string }>> =
   identifier_scheme: { object: "식별자 체계를", subject: "식별자 체계가" },
   problem: { object: "오류 코드를", subject: "오류 코드가" },
   route: { object: "경로를", subject: "경로가" },
+  source: { object: "소스를", subject: "소스가" },
+  "sync-run": { object: "실행을", subject: "실행이" },
+};
+
+/** What to do next when something was not found; a resource that has none takes the one for a KG's items. */
+const NOT_FOUND_HINTS: Readonly<Record<string, string>> = {
+  kg: "KG 목록에서 읽을 수 있는 KG를 선택하십시오.",
+  source: "수집 실행 화면의 소스 목록에서 소스를 고르십시오.",
+  "sync-run": "수집 실행 화면의 실행 목록에서 실행을 고르십시오.",
 };
 
 /**
@@ -281,9 +372,9 @@ export function withNames(view: ErrorView, names: Names): ErrorView {
     title: `${known.object} 찾을 수 없습니다`,
     message: `‘${name}’라는 ${known.subject} 없거나, 이 토큰으로는 볼 수 없습니다.`,
     hint:
-      resource === "kg"
-        ? "KG 목록에서 읽을 수 있는 KG를 선택하십시오."
-        : "주소를 잘못 입력했거나, 다른 KG의 항목은 아닌지 확인하십시오.",
+      (resource !== undefined && Object.hasOwn(NOT_FOUND_HINTS, resource)
+        ? NOT_FOUND_HINTS[resource]
+        : undefined) ?? "주소를 잘못 입력했거나, 다른 KG의 항목은 아닌지 확인하십시오.",
   };
 }
 
