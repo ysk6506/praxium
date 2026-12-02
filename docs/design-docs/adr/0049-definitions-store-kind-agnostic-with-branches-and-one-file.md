@@ -27,6 +27,9 @@ touches_protected:
   - harness/config/test-lock.json
   - docs/product-specs/requirements.md
 decision_hash: d552e46117bca431
+amended_by:
+  - adr: "0142"
+    what: 결정 2의 복원이 항목을 그대로 되돌린다는 것(호출자가 준 조정 함수를 거친다)과 결정 5의 파일 어댑터(머리의 변경 표시를 싸게 읽는 방법)
 ---
 # ADR-0049 정의 저장소 — 종류를 모르는 저장, 브랜치와 제안, 파일 하나로 보관
 

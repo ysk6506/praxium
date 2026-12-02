@@ -1,0 +1,7 @@
+doc: "docs/design-docs/definitions-on-kg.md"
+target: "docs/design-docs/adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md"
+hash: "c9b9150bfff20b34"
+date: "2026-12-02"
+note: "ADR-0142의 결정 1~27과 대조해 새로 썼다. 운영자 순서 스무 걸음, 여는 조건, 앞뒤 규칙, 기록의 컬럼, 단계 표가 결정과 같다."
+text_changed: true
+doc_hash: "d24cf89804e7b8c9"
