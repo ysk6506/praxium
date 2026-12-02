@@ -136,6 +136,13 @@ kg_definition_event (kg_id, ordinal, definition_set_no, definition_set_hash, mod
 - 공용 표예요. KG의 스키마에 표를 더하지 않아서 생성기 버전이 그대로예요. KG를 지우면 목록의 행과 함께 지워져요.
 - 포트는 `graph.DefinitionCatalog`(옮기기와 기록 읽기)예요. 옮기기는 KG의 리스를 쥔 쪽만 할 수 있고, 세트 번호, 실효 해시, 모델 해시가 모두 같으면 아무것도 쓰지 않아요. 나눠 적용하던 일이 반쯤이면 거절해요. 리스 요청이 실효 해시를 가지면 KG가 쓰는 것과 다를 때 `graph_lease_definitions_differ`로 거절해요. 메모리와 파일 저장소는 같은 연산을 저널의 기록 한 종류와 스냅숏의 한 부분으로 구현해요([ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md)).
 
+### 5.5 물리 더하기
+
+- PostgreSQL 저장소의 `ExtendStorageSchema`예요. 생성기 맞추기와 같은 단계(첫 트랜잭션, 트랜잭션 밖의 인덱스, 이름마다 한 트랜잭션의 질의 스키마)로 더하고, 만드는 중·지우는 중·복원 중인 KG는 거절해요. 리스는 잡지 않아요.
+- 조직 속성은 변동 속성이 될 수 없어서 첫 트랜잭션은 레코드만 써요. 조직 속성 1,000개의 모델로 더할 때 트랜잭션마다 잠금은 20개와 2,410개였고(한도 5,120개), 질의 스키마는 이름마다 1.4~2.5초 걸렸어요([ADR-0145](adr/0145-physical-addition-the-check-of-making-a-kg-the-value-gate-and-the-access-cache.md)).
+- 쓰기는 물리 모양에 자리가 없는 속성의 값을 거절해요(값 관문). 서버가 읽어 둔 KG의 접근은 레코드가 바뀌면 다시 읽어요.
+- KG는 제공자가 그 정의 세트로 주는 모델에서 만들어요. 모델이 그 세트의 것이어야 하고, 조직 속성이 든 세트의 KG는 조직 속성이 든 모양으로 만들어져요.
+
 ## 6. 예외 상황
 
 | 상황 | 동작 |
@@ -159,7 +166,7 @@ kg_definition_event (kg_id, ordinal, definition_set_no, definition_set_hash, mod
 |---|---|---|
 | 1 | 한 번에 끝나는 제안과 병합의 검사 | 2~6과 |
 | 2 | 마이그레이션 0012, 포트와 메모리·파일·PostgreSQL 구현(쓰는 정의 옮기기, 리스 확인), 적합성 사례. 끝남(ADR-0144) | |
-| 3 | `pgstore`: 물리 더하기, KG 만들기의 검사 | |
+| 3 | `pgstore`: 물리 더하기, KG 만들기의 검사, 쓰기의 값 관문. 끝남(ADR-0145) | |
 | 4 | `pgstore`: 여는 조건, 어긋남의 이유, 시작할 때 모델 차이 | |
 | 5 | 든 것의 보관, 머리 따라가기(시작 때), 읽기 쪽 연결 | |
 | 6 | 실행 서비스 연결, 조직 속성의 거절을 걷음 | |

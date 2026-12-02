@@ -58,6 +58,15 @@ func TestPxtAnExtensionOfAClosedKGOrOfAModelThatIsNotAnAdditionChangesNothing(t 
 	wantCode(t, "no KG", err, kernel.CodeInvalidValue)
 	_, err = st.ExtendStorageSchema(ctx, sxKG(t, 77), org)
 	wantCode(t, "a KG without a storage schema", err, kernel.CodeNotFound)
+	// a storage schema alone (no row of the list, no head row) is not closed by anything and is extended
+	alone := sxKG(t, 78)
+	_, err = st.CreateStorageSchema(ctx, alone, pxtLight(sxStandard(t, true)))
+	noErr(t, "a storage schema alone", err)
+	rec, err := st.ExtendStorageSchema(ctx, alone, pxtLight(org))
+	noErr(t, "the extension of a storage schema alone", err)
+	if rec.RegistryHash != org.Registry.Hash().String() {
+		t.Fatalf("the storage schema alone after the extension: %+v", rec)
+	}
 }
 
 // pxtOtherKind is the model of pxtOrgOf(t, 1, 2) with the value kind of its first organisation property changed.
