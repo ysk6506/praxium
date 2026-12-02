@@ -370,12 +370,14 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 		return err
 	}
 	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
-	closeSources, err := serveSources(stopCtx, p, d, lease.ln.Addr(), servedStore{store: store, reg: reg, log: log})
+	d, runs := holdService(d)
+	served := servedStore{store: store, reg: reg, log: log}
+	closeSources, err := serveSources(stopCtx, p, d, lease.ln.Addr(), served)
 	if err != nil {
 		return err
 	}
 	defer closeSources()
-	srv, err := newServer(p, kit, d, log, store, reg)
+	srv, err := newServer(p, kit, d, served, runs())
 	if err != nil {
 		return err
 	}
@@ -466,8 +468,11 @@ func loadFor(ctx context.Context, p serverPlan, store graph.Store, reg *model.Re
 	return rep, err
 }
 
-// newServer wires the API server over the store.
-func newServer(p serverPlan, kit authKit, d wiring, log *slog.Logger, store graph.Store, reg *model.Registry) (*httpapi.Server, error) {
+// newServer wires the API server over the store. runs is the service of the runs of the sources, which the routes of the runs are the
+// transport of (ADR-0135), or nil when the server was not started with -source-ingestion: it then has no such service, which the routes
+// say by their own problem code.
+func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingestsvc.Service) (*httpapi.Server, error) {
+	store, reg, log := on.store, on.reg, on.log
 	queries, err := query.New(store, reg, d.clock)
 	if err != nil {
 		return nil, err
@@ -476,9 +481,13 @@ func newServer(p serverPlan, kit authKit, d wiring, log *slog.Logger, store grap
 	if err != nil {
 		return nil, err
 	}
-	return httpapi.New(httpapi.Config{
+	cfg := httpapi.Config{
 		Mounts:   mounts,
 		Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
 		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts),
-	})
+	}
+	if runs != nil { // never a typed nil in the interface: a server without the service must say so
+		cfg.Ingest = runs
+	}
+	return httpapi.New(cfg)
 }

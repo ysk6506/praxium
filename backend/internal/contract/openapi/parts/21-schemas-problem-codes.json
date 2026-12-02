@@ -12,9 +12,12 @@
           "blocked.proposal",
           "conflict.generation_changed",
           "conflict.idempotency_key_reused",
+          "conflict.ingest_config_error",
+          "conflict.ingest_run_open",
           "conflict.request_in_progress",
           "conflict.state_not_allowed",
           "conflict.version_mismatch",
+          "invalid_input.accept_invalid",
           "invalid_input.body_too_large",
           "invalid_input.cursor_invalid",
           "invalid_input.envelope_too_large",
@@ -46,6 +49,8 @@
           "rate_limited.concurrency",
           "rate_limited.requests",
           "rate_limited.webhook_rate",
+          "server.ingest_disabled",
+          "server.ingest_service_closed",
           "server.internal",
           "server.unavailable",
           "stale.branch_behind_trunk",
@@ -83,6 +88,14 @@
             "group": "conflict",
             "status": 409
           },
+          "conflict.ingest_config_error": {
+            "group": "conflict",
+            "status": 409
+          },
+          "conflict.ingest_run_open": {
+            "group": "conflict",
+            "status": 409
+          },
           "conflict.request_in_progress": {
             "group": "conflict",
             "status": 409
@@ -94,6 +107,10 @@
           "conflict.version_mismatch": {
             "group": "conflict",
             "status": 412
+          },
+          "invalid_input.accept_invalid": {
+            "group": "invalid_input",
+            "status": 400
           },
           "invalid_input.body_too_large": {
             "group": "invalid_input",
@@ -218,6 +235,14 @@
           "rate_limited.webhook_rate": {
             "group": "rate_limited",
             "status": 429
+          },
+          "server.ingest_disabled": {
+            "group": "server",
+            "status": 503
+          },
+          "server.ingest_service_closed": {
+            "group": "server",
+            "status": 503
           },
           "server.internal": {
             "group": "server",

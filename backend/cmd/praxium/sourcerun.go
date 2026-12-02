@@ -78,8 +78,14 @@ func (k *sourceKit) readDefinitions(ctx context.Context) (*sourceRun, error) {
 }
 
 func noSources(dir string) error {
-	return kernel.Errorf(kernel.CodeNotFound, "the definition store of %s holds no source; import one with praxium ingest import", dir)
+	return &noSourcesError{kernel.Errorf(kernel.CodeNotFound, "the definition store of %s holds no source; import one with praxium ingest import", dir)}
 }
+
+// noSourcesError is a definition store that holds no source, which a run cannot start from and a read of the sources answers with none.
+type noSourcesError struct{ err error }
+
+func (e *noSourcesError) Error() string { return e.err.Error() }
+func (e *noSourcesError) Unwrap() error { return e.err }
 
 // whole is the set of every stored document, in the order of their ids.
 func (s *storedIngestion) whole() ingest.DefinitionSet {

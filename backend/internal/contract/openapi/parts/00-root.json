@@ -40,6 +40,10 @@
     {
       "name": "identity",
       "description": "Users, service accounts and access tokens: who may call the API."
+    },
+    {
+      "name": "ingest",
+      "description": "The sources of the definitions and the runs that read them into a KG, on a server started with -source-ingestion."
     }
   ]
 }

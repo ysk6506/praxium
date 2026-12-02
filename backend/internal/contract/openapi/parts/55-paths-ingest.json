@@ -1,0 +1,866 @@
+{
+  "paths": {
+    "/v1/sources": {
+      "get": {
+        "operationId": "listSources",
+        "summary": "List the sources of the definitions",
+        "description": "The sources of the definitions that have a mapping, which is what a run can be started for, each with the run it had last. A source is shown by its id, its name, its adapter and its datasets, never by how it is reached: no address, no database, no name of a secret and no value. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["ingest"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "adapter": {
+                  "type": "object",
+                  "description": "Filter on adapter.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: adapter, collector, datasets, disabled, id, last_run, name.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestSourceList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "src_inventory",
+                      "name": "Inventory",
+                      "adapter": "http",
+                      "collector": "",
+                      "disabled": false,
+                      "datasets": [
+                        {
+                          "id": "ds_servers",
+                          "name": "Servers",
+                          "kind": "",
+                          "receive_mode": ""
+                        }
+                      ],
+                      "last_run": {
+                        "id": 7,
+                        "kg": "kg-63033b0ca389c35a",
+                        "stage": "succeeded",
+                        "started_at": "2030-01-02T03:04:05Z",
+                        "ended_at": "2030-01-02T03:06:10Z"
+                      }
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/sources/{source_id}": {
+      "get": {
+        "operationId": "getSource",
+        "summary": "Read one source of the definitions",
+        "description": "One source of the definitions that has a mapping, with the run it had last in any KG. The meta says whether the caller may start a run of it. Never how the source is reached: no address, no database, no name of a secret and no value. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["ingest"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the source.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The source.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestSourceAnswer"
+                },
+                "example": {
+                  "data": {
+                    "id": "src_inventory",
+                    "name": "Inventory",
+                    "adapter": "http",
+                    "collector": "",
+                    "disabled": false,
+                    "datasets": [
+                      {
+                        "id": "ds_servers",
+                        "name": "Servers",
+                        "kind": "",
+                        "receive_mode": ""
+                      }
+                    ],
+                    "last_run": null
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "start",
+                        "allowed": false,
+                        "reason_code": "forbidden.role"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/sync-runs": {
+      "get": {
+        "operationId": "listSyncRuns",
+        "summary": "List the runs of the sources",
+        "description": "The runs, newest first, of every source and KG or of those the filter picks. A page holds at most 100 runs whatever the limit; the cursor goes on from its last run, and a full page has one even when no run follows. The list has no total. A run is shown as its record says, with its report of counts and codes; never the server that drives it or its lease. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["ingest"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown). A KG that is not there is not_found.resource; a value that is no source id or no stage is invalid_input.param_invalid.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "kg": {
+                  "type": "object",
+                  "description": "Filter on the KG: its id, its name or main.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this KG."
+                    }
+                  }
+                },
+                "source_id": {
+                  "type": "object",
+                  "description": "Filter on source_id.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this source."
+                    }
+                  }
+                },
+                "stage": {
+                  "type": "object",
+                  "description": "Filter on stage.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this stage."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these stages, separated by commas."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": 7,
+                      "kg": "kg-63033b0ca389c35a",
+                      "source_id": "src_inventory",
+                      "kind": "full",
+                      "trigger": "manual",
+                      "apply_mode": "automatic",
+                      "stage": "receiving",
+                      "started_at": "2030-01-02T03:04:05Z",
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "ended_at": null,
+                      "end": null,
+                      "accept": ["first_apply"],
+                      "cancel_asked_at": null,
+                      "report": {
+                        "at": "",
+                        "datasets": [],
+                        "coverage": { "complete": 0, "seen_only": 0, "incomplete": 0 },
+                        "identify": {
+                          "bound": 0,
+                          "new_objects": 0,
+                          "new_keys": 0,
+                          "dropped": 0,
+                          "unresolved": 0,
+                          "lost_claims": 0,
+                          "left": 0,
+                          "unsettled": 0
+                        },
+                        "expand": { "everything": 0, "old_objects": 0, "expand_retiring_new": 0 },
+                        "recompute": {
+                          "objects": 0,
+                          "recompute_retiring_all": 0,
+                          "empty": 0,
+                          "left": 0,
+                          "too_many": 0,
+                          "unreadable": 0,
+                          "isolated": 0
+                        },
+                        "links": {
+                          "links": 0,
+                          "missing": 0,
+                          "ambiguous": 0,
+                          "conflicts": 0,
+                          "lost": 0
+                        },
+                        "isolate": { "idents": 0, "missing": 0, "retiring": 0, "cardinality": 0 },
+                        "diff": {
+                          "rows": 0,
+                          "chunks": 0,
+                          "fingerprint": "000000000000",
+                          "retired_objects": 0,
+                          "tally": []
+                        },
+                        "problems": [],
+                        "warnings": []
+                      }
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "truncated": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "startSyncRun",
+        "summary": "Start a run of a source",
+        "description": "Starts a run of the source into the KG and answers at once with the run (202); the run goes on in the background, and GET /v1/sync-runs/{run_id} says where it stands. The Idempotency-Key is needed: the same key and body within ten minutes give the same run again. A source that has a run that is not over is refused with conflict.ingest_run_open and the number of that run. The first run of a source into a KG stops at the safeguard first_apply unless the start accepts it. Start does not read the source: what cannot be read ends the run as failed. For operators only.",
+        "tags": ["ingest"],
+        "x-required-role": ["operator"],
+        "x-safe": false,
+        "x-long-running": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The KG, the source and the safeguard reasons to accept.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRunStart"
+              },
+              "example": {
+                "kg": "main",
+                "source_id": "src_inventory",
+                "accept": ["first_apply"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The run, started. Location is its address.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Location": {
+                "description": "The address of the run: /v1/sync-runs/{run_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunAnswer"
+                },
+                "example": {
+                  "data": {
+                    "id": 7,
+                    "kg": "kg-63033b0ca389c35a",
+                    "source_id": "src_inventory",
+                    "kind": "full",
+                    "trigger": "manual",
+                    "apply_mode": "automatic",
+                    "stage": "receiving",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "ended_at": null,
+                    "end": null,
+                    "accept": ["first_apply"],
+                    "cancel_asked_at": null,
+                    "report": {
+                      "at": "",
+                      "datasets": [],
+                      "coverage": { "complete": 0, "seen_only": 0, "incomplete": 0 },
+                      "identify": {
+                        "bound": 0,
+                        "new_objects": 0,
+                        "new_keys": 0,
+                        "dropped": 0,
+                        "unresolved": 0,
+                        "lost_claims": 0,
+                        "left": 0,
+                        "unsettled": 0
+                      },
+                      "expand": { "everything": 0, "old_objects": 0, "expand_retiring_new": 0 },
+                      "recompute": {
+                        "objects": 0,
+                        "recompute_retiring_all": 0,
+                        "empty": 0,
+                        "left": 0,
+                        "too_many": 0,
+                        "unreadable": 0,
+                        "isolated": 0
+                      },
+                      "links": {
+                        "links": 0,
+                        "missing": 0,
+                        "ambiguous": 0,
+                        "conflicts": 0,
+                        "lost": 0
+                      },
+                      "isolate": { "idents": 0, "missing": 0, "retiring": 0, "cardinality": 0 },
+                      "diff": {
+                        "rows": 0,
+                        "chunks": 0,
+                        "fingerprint": "000000000000",
+                        "retired_objects": 0,
+                        "tally": []
+                      },
+                      "problems": [],
+                      "warnings": []
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/IngestBadAccept"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/IngestRunOpen"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/sync-runs/{run_id}": {
+      "get": {
+        "operationId": "getSyncRun",
+        "summary": "Read one run",
+        "description": "One run as its record says, with its report of counts and codes; the report grows while the run goes on. A run that ended other than by succeeding says why in end.code (ingest_guard_stop is a safeguard that stopped it) and, for a failure, in end.class. Never the server that drives the run, its lease or a value of the source. The meta says whether the caller may cancel it now. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["ingest"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "description": "The number of the run.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The run.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunAnswer"
+                },
+                "example": {
+                  "data": {
+                    "id": 7,
+                    "kg": "kg-63033b0ca389c35a",
+                    "source_id": "src_inventory",
+                    "kind": "full",
+                    "trigger": "manual",
+                    "apply_mode": "automatic",
+                    "stage": "succeeded",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "updated_at": "2030-01-02T03:06:10Z",
+                    "ended_at": "2030-01-02T03:06:10Z",
+                    "end": { "class": null, "code": null, "reason": null },
+                    "accept": ["first_apply"],
+                    "cancel_asked_at": null,
+                    "report": {
+                      "at": "2030-01-02T03:06:09.5Z",
+                      "datasets": [
+                        {
+                          "dataset": "ds_servers",
+                          "pages": 1,
+                          "records": 120,
+                          "unreadable": 0,
+                          "skipped": 0,
+                          "coverage": "complete",
+                          "added": 120,
+                          "modified": 0,
+                          "unchanged": 0,
+                          "deleted": 0,
+                          "unseen": 0,
+                          "returned": 0,
+                          "duplicates": 0,
+                          "released": 0
+                        }
+                      ],
+                      "coverage": { "complete": 1, "seen_only": 0, "incomplete": 0 },
+                      "identify": {
+                        "bound": 0,
+                        "new_objects": 120,
+                        "new_keys": 120,
+                        "dropped": 0,
+                        "unresolved": 0,
+                        "lost_claims": 0,
+                        "left": 0,
+                        "unsettled": 0
+                      },
+                      "expand": { "everything": 120, "old_objects": 0, "expand_retiring_new": 0 },
+                      "recompute": {
+                        "objects": 120,
+                        "recompute_retiring_all": 0,
+                        "empty": 0,
+                        "left": 0,
+                        "too_many": 0,
+                        "unreadable": 0,
+                        "isolated": 0
+                      },
+                      "links": {
+                        "links": 0,
+                        "missing": 0,
+                        "ambiguous": 0,
+                        "conflicts": 0,
+                        "lost": 0
+                      },
+                      "isolate": { "idents": 0, "missing": 0, "retiring": 0, "cardinality": 0 },
+                      "diff": {
+                        "rows": 120,
+                        "chunks": 1,
+                        "fingerprint": "0123456789ab",
+                        "retired_objects": 0,
+                        "tally": [
+                          { "kind": "object", "type": "Server", "change": "added", "rows": 120 }
+                        ]
+                      },
+                      "problems": [],
+                      "warnings": []
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/sync-runs/{run_id}:cancel": {
+      "post": {
+        "operationId": "cancelSyncRun",
+        "summary": "Cancel a run",
+        "description": "Asks the run to cancel and answers with the run (202). The ask is kept in the record, so the server that drives the run sees it at its next read; where the run is taken is the runner's rule, and once the apply is complete the run goes on to its end. A run that is over is refused with conflict.state_not_allowed. The Idempotency-Key is needed. For operators only.",
+        "tags": ["ingest"],
+        "x-required-role": ["operator"],
+        "x-safe": false,
+        "x-long-running": true,
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "description": "The number of the run.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The run, with the ask to cancel it kept.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunAnswer"
+                },
+                "example": {
+                  "data": {
+                    "id": 7,
+                    "kg": "kg-63033b0ca389c35a",
+                    "source_id": "src_inventory",
+                    "kind": "full",
+                    "trigger": "manual",
+                    "apply_mode": "automatic",
+                    "stage": "receiving",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "updated_at": "2030-01-02T03:04:07Z",
+                    "ended_at": null,
+                    "end": null,
+                    "accept": ["first_apply"],
+                    "cancel_asked_at": "2030-01-02T03:04:07Z",
+                    "report": {
+                      "at": "",
+                      "datasets": [],
+                      "coverage": { "complete": 0, "seen_only": 0, "incomplete": 0 },
+                      "identify": {
+                        "bound": 0,
+                        "new_objects": 0,
+                        "new_keys": 0,
+                        "dropped": 0,
+                        "unresolved": 0,
+                        "lost_claims": 0,
+                        "left": 0,
+                        "unsettled": 0
+                      },
+                      "expand": { "everything": 0, "old_objects": 0, "expand_retiring_new": 0 },
+                      "recompute": {
+                        "objects": 0,
+                        "recompute_retiring_all": 0,
+                        "empty": 0,
+                        "left": 0,
+                        "too_many": 0,
+                        "unreadable": 0,
+                        "isolated": 0
+                      },
+                      "links": {
+                        "links": 0,
+                        "missing": 0,
+                        "ambiguous": 0,
+                        "conflicts": 0,
+                        "lost": 0
+                      },
+                      "isolate": { "idents": 0, "missing": 0, "retiring": 0, "cardinality": 0 },
+                      "diff": {
+                        "rows": 0,
+                        "chunks": 0,
+                        "fingerprint": "000000000000",
+                        "retired_objects": 0,
+                        "tally": []
+                      },
+                      "problems": [],
+                      "warnings": []
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/IngestRunOver"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    }
+  }
+}

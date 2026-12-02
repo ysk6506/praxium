@@ -1,0 +1,75 @@
+package ingestsvc
+
+import (
+	"errors"
+
+	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+)
+
+// What a transport (adapter.http) needs to tell why a call was refused and to name what the service takes, without importing the
+// runner's unit (ADR-0135): the codes the service's errors carry, the classes of a failure, the stages of a run, the reasons a start may
+// accept and the grammar of the id of a source. They are the runner's own values, not copies of them.
+
+// The codes of the record of runs that a call of the service can end with.
+const (
+	// CodeRunOpen is a start of a source that has a run that is not over (ExistingRun says which).
+	CodeRunOpen = ingest.CodeRunOpen
+	// CodeRunStage is a cancel of a run that is over.
+	CodeRunStage = ingest.CodeRunStage
+)
+
+// The codes of a run that cannot start for a reason of the assembly of a server (the composition root gives the error).
+const (
+	// CodeSourceNotOnServer is a source of an adapter a server does not read yet: the file adapter, whose files a server has no input
+	// folder for (I-8, D12).
+	CodeSourceNotOnServer kernel.Code = "ingest_source_not_on_server"
+	// CodeOwnDatabaseUnresolved is a host of the product's own PostgreSQL that cannot be looked up now, so the run cannot be kept away
+	// from it and does not start.
+	CodeOwnDatabaseUnresolved kernel.Code = "ingest_own_database_unresolved"
+)
+
+// MaxPage is how many runs a page of a list holds at most, whatever limit is asked.
+const MaxPage = ingest.MaxRunListLimit
+
+// EndClass is the class a run that failed ends with.
+type EndClass = ingest.EndClass
+
+// The classes a failure of a start says (ClassOf).
+const (
+	EndConfig    = ingest.EndConfig
+	EndTransient = ingest.EndTransient
+	EndProduct   = ingest.EndProduct
+)
+
+// AcceptCodes are the reasons of the safeguards a start may accept, sorted.
+func AcceptCodes() []string { return ingest.GuardCodes() }
+
+// acceptError is a start refused for what it accepts: a reason the safeguards do not give, a word that is not a reason code, or too many.
+// It is the invalid_value of checkAccept and tells so, which another invalid_value of a start does not.
+type acceptError struct{ err error }
+
+func (e *acceptError) Error() string { return e.err.Error() }
+func (e *acceptError) Unwrap() error { return e.err }
+
+// AcceptRefused says whether a start was refused for the safeguards it accepts.
+func AcceptRefused(err error) bool {
+	var a *acceptError
+	return errors.As(err, &a)
+}
+
+// StageNames are the stages a run has, the work first and then the ends.
+func StageNames() []string {
+	stages := ingest.RunStages()
+	out := make([]string, 0, len(stages))
+	for _, s := range stages {
+		out = append(out, string(s))
+	}
+	return out
+}
+
+// StageOver says whether a run in the stage has ended; a word that is no stage has not.
+func StageOver(stage string) bool { return ingest.RunStage(stage).Over() }
+
+// ValidID says whether the text follows the grammar of the id of a source (a dataset, a feed).
+func ValidID(id string) bool { return ingest.ValidID(id) }
