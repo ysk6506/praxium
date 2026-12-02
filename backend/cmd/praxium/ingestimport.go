@@ -234,6 +234,9 @@ func writeImport(f importFlags, out io.Writer, st *modelState, docs []importDoc,
 	for _, n := range res.notes {
 		fmt.Fprintln(out, n)
 	}
+	if err == nil {
+		printRankTies(out, res.ties)
+	}
 	switch {
 	case err != nil:
 		return importFailed(err)
@@ -248,6 +251,15 @@ func writeImport(f importFlags, out io.Writer, st *modelState, docs []importDoc,
 		fmt.Fprintln(out, "ingest import only stores the definitions; praxium ingest run still reads its -source and -mapping files.")
 	}
 	return nil
+}
+
+// printRankTies warns of the ties of the ranks of the set (ADR-0154), a line each: the value of the attribute is then decided by the ids of
+// the two sources. It does not stop the import.
+func printRankTies(out io.Writer, ties []ingest.RankTie) {
+	for _, t := range ties {
+		fmt.Fprintf(out, "warning: the sources %s and %s both give %s.%s with the rank %d of the attribute and the rank %d of the source, so the order of the source ids decides it (%s first); give the sources ranks, or the attribute a rank in one mapping\n",
+			t.First, t.Second, t.Type, t.Attribute, t.AttrRank, t.SourceRank, t.First)
+	}
 }
 
 // headItemsByName are the items of the head of the kinds of ingestion, by kind and name. Of two items of one name the

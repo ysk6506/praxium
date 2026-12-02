@@ -117,11 +117,13 @@ type Flow struct {
 }
 
 // FlowResult is how a run came out of Run. A run that ended has its End (succeeded, failed or canceled); a run that was left where it is
-// has no End and Left says why. Report is the report of the run as its record counts it (empty for a run that was left).
+// has no End and Left says why. Report is the report of the run as its record counts it (empty for a run that was left), and Guard the
+// reasons of the safeguards its record keeps, whether they stopped it or not (ADR-0154).
 type FlowResult struct {
 	End    RunEnd
 	Left   string
 	Report RunReport
+	Guard  []GuardReason
 }
 
 // Why a run was left where it is.
@@ -326,7 +328,7 @@ func (r *flowRun) result(err error) (FlowResult, error) {
 	if err != nil {
 		return out, err
 	}
-	out.Report = r.f.Plans.Report(totals)
+	out.Report, out.Guard = r.f.Plans.Report(totals), totals.Guard
 	return out, nil
 }
 

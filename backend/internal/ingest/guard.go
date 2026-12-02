@@ -265,6 +265,15 @@ func massLoss(ctx context.Context, in GuardInput, live LiveCounter) ([]GuardReas
 	return out, nil
 }
 
+// GuardKeeper keeps the reasons the safeguards found for a run they let go on (ADR-0154): the record of the run has them under "guard", as
+// it has the reasons of a run they stopped (RunEnd.Verdict), each with whether it stopped the run, so that a reader of the run sees why it
+// computed everything or what it was let go on with. The write names the attempt of the lease and is made while the run is computing, so
+// a server that takes the run over and judges it again writes the same reasons again. A store of the runner that is not one (the fakes
+// of the tests of the runner) keeps nothing; the store of the service is one (ingestsvc.Store).
+type GuardKeeper interface {
+	KeepGuard(ctx context.Context, lease RunLease, verdict string) error
+}
+
 // VerdictText is the reasons of a verdict as the record of a run keeps them (JSON), or "" when there are none.
 func VerdictText(reasons []GuardReason) string {
 	if len(reasons) == 0 {
@@ -272,4 +281,13 @@ func VerdictText(reasons []GuardReason) string {
 	}
 	text, _ := json.Marshal(reasons) // codes, names and numbers are always written as JSON
 	return string(text)
+}
+
+// GuardReasonsOf reads the reasons a record of a run keeps (VerdictText); a text that is not one gives none.
+func GuardReasonsOf(verdict []byte) []GuardReason {
+	var out []GuardReason
+	if len(verdict) == 0 || json.Unmarshal(verdict, &out) != nil {
+		return nil
+	}
+	return out
 }

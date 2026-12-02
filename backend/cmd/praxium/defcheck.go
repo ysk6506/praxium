@@ -27,27 +27,33 @@ type setCheck struct {
 // standard one, the changes of the overlays against the head, the documents of ingestion and their compiling. It
 // returns the first thing that is wrong, with every mistake of that kind in it.
 func (c setCheck) judge(ctx context.Context, items []definitions.ResolvedItem) error {
+	_, err := c.compiled(ctx, items)
+	return err
+}
+
+// compiled is judge that gives the plans the set compiles to (none for a set without sources and mappings), for what is told of a set that
+// passes: the ties of the ranks (ADR-0154).
+func (c setCheck) compiled(ctx context.Context, items []definitions.ResolvedItem) ([]*ingest.Plan, error) {
 	overlays, err := overlaysOfItems(items)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	reg, errs := c.st.composed(overlays)
 	if len(errs) > 0 {
-		return kernel.Errorf(kernel.CodeInvalidValue, "the organization properties stored in %s do not fit the model (%s); mend them with praxium model apply first",
+		return nil, kernel.Errorf(kernel.CodeInvalidValue, "the organization properties stored in %s do not fit the model (%s); mend them with praxium model apply first",
 			c.st.dir, errText(joinErrors(errs)))
 	}
 	if err := c.noBreaking(ctx, overlays); err != nil {
-		return err
+		return nil, err
 	}
 	docs, err := ingestionOf(items)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(docs.sources)+len(docs.mappings) == 0 {
-		return nil
+		return nil, nil
 	}
-	_, err = ingest.CompileSet(reg, docs.set())
-	return err
+	return ingest.CompileSet(reg, docs.set())
 }
 
 // noBreaking refuses overlays that change the ones of the head in a way that breaks: the head is read now, so a merge

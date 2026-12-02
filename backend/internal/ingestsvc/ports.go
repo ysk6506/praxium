@@ -17,9 +17,12 @@ import (
 // OpenRunAsked opens a run as OpenRun does and keeps the safeguards the person accepted with it. AskCancel keeps that a person asked to
 // cancel a run, so that every server sees it, and CancelAsked reads it. RunsToTakeOver lists the runs that are not over and that the owner
 // may take over now (AcquireRun's rule). ReadRun and ListRuns read runs as a reader sees them. PutSource puts a source to a KG and gives
-// its number there, and SourcesOf gives the number of every source of a KG by its id.
+// its number there, and SourcesOf gives the number of every source of a KG by its id. KeepGuard keeps the reasons of the safeguards of a
+// run they let go on (ADR-0154), and ReadSourceProblems reads a page of the problems the records of a source of a KG have now.
 type Store interface {
 	ingest.FlowStore
+	ingest.GuardKeeper
+	ReadSourceProblems(ctx context.Context, kg graph.KGID, source string, q ingest.ProblemQuery) (ingest.ProblemPage, error)
 	OpenRunAsked(ctx context.Context, open ingest.RunOpen, accept []string) (ingest.RunLease, error)
 	AskCancel(ctx context.Context, no int64) error
 	CancelAsked(ctx context.Context, no int64) (bool, error)

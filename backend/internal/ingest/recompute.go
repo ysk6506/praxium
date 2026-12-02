@@ -100,20 +100,24 @@ func (p RecomputePlace) Done() bool { return p.Begun && p.Finished }
 // were not computed and are left as they are: TooMany of them have more lines than the limit, Unreadable have a record that cannot be
 // read (its source has no plan, or its cells are not the ones the dataset declares now); the run says so, and does not make an object of
 // part of its records. Isolated is the objects the run would have made that were not made (a calc_left row each, ADR-0119): the ones that
-// are in Left and are new, and the ones that stand under a parent that was left.
+// are in Left and are new, and the ones that stand under a parent that was left. MultiSource is the attributes of the objects computed that
+// two sources or more gave a value, and BySourceID the ones of them that the ids of the sources decided between the sources, their ranks
+// being the same (ADR-0148 decision 10): counts of the objects this run computed, not of the whole KG.
 type RecomputeCounts struct {
-	Objects    int `json:"objects"`
-	Volatile   int `json:"volatile"`
-	Idents     int `json:"idents"`
-	Problems   int `json:"problems"`
-	Lines      int `json:"lines"`
-	Added      int `json:"added"`
-	Retiring   int `json:"retiring"`
-	Empty      int `json:"empty"`
-	Left       int `json:"left"`
-	TooMany    int `json:"too_many"`
-	Unreadable int `json:"unreadable"`
-	Isolated   int `json:"isolated"`
+	Objects     int `json:"objects"`
+	Volatile    int `json:"volatile"`
+	Idents      int `json:"idents"`
+	Problems    int `json:"problems"`
+	Lines       int `json:"lines"`
+	Added       int `json:"added"`
+	Retiring    int `json:"retiring"`
+	Empty       int `json:"empty"`
+	Left        int `json:"left"`
+	TooMany     int `json:"too_many"`
+	Unreadable  int `json:"unreadable"`
+	Isolated    int `json:"isolated"`
+	MultiSource int `json:"multi_source"`
+	BySourceID  int `json:"by_source_id"`
 }
 
 // RecomputeClaim is an identifier claim of a line that was decided for the object: the scheme (its number), by the hash of the value.
@@ -248,6 +252,9 @@ type RecomputedPage struct {
 	// Lines is how many lines the page read and TooMany how many objects it left out for having too many.
 	Lines   int
 	TooMany int
+	// MultiSource and BySourceID count the attributes of the objects made (RecomputeCounts).
+	MultiSource int
+	BySourceID  int
 }
 
 // Recomputer is the port of the step. Every call names the attempt of the lease, and a call whose attempt is not the run's any more is

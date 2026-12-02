@@ -26,7 +26,8 @@ type ReceivedDataset struct {
 
 // RunTotals is what the record of a run counts of its steps (the counts the steps wrote to it), as a store reads them: the time of the run,
 // a line for every dataset received, the counts of every step, and the problems the computation wrote, by kind (counted once its
-// difference was done). A step that has not written its counts has zero counts.
+// difference was done). A step that has not written its counts has zero counts. Guard is the reasons the safeguards found, each with
+// whether it stopped the run (none before they judged it, and none for a run they found none for: ADR-0154).
 type RunTotals struct {
 	At        time.Time
 	Receive   []ReceivedDataset
@@ -38,6 +39,7 @@ type RunTotals struct {
 	Isolate   IsolateCounts
 	Diff      DiffCounts
 	Problems  map[string]int
+	Guard     []GuardReason
 }
 
 // RunTotalsReader reads what the record of a run counts. It holds no lease.
@@ -105,6 +107,8 @@ type ReportExpand struct {
 }
 
 // ReportRecompute is what the computation of the objects did. RetiringAll is every candidate for retirement, the ones retired already too.
+// MultiSource is the attributes of the objects computed that two sources or more gave, and BySourceID the ones of them the ids of the
+// sources decided, their ranks being the same (ADR-0148 decision 10, ADR-0154): of the objects the run computed, not of the whole KG.
 type ReportRecompute struct {
 	Objects     int `json:"objects"`
 	RetiringAll int `json:"recompute_retiring_all"`
@@ -113,6 +117,8 @@ type ReportRecompute struct {
 	TooMany     int `json:"too_many"`
 	Unreadable  int `json:"unreadable"`
 	Isolated    int `json:"isolated"`
+	MultiSource int `json:"multi_source_attributes"`
+	BySourceID  int `json:"decided_by_source_id"`
 }
 
 // ReportLinks is what the computation of the links did.
@@ -207,7 +213,8 @@ func RunReportOf(t RunTotals, reg *model.Registry) RunReport {
 		Left: i.Left, Unsettled: i.Unsettled}
 	r.Expand = ReportExpand{Everything: t.Expand.Everything, OldObjects: t.Expand.OldObjects, RetiringNew: t.Expand.Retiring}
 	o := t.Recompute
-	r.Recompute = ReportRecompute{Objects: o.Objects, RetiringAll: o.Retiring, Empty: o.Empty, Left: o.Left, TooMany: o.TooMany, Unreadable: o.Unreadable, Isolated: o.Isolated}
+	r.Recompute = ReportRecompute{Objects: o.Objects, RetiringAll: o.Retiring, Empty: o.Empty, Left: o.Left, TooMany: o.TooMany, Unreadable: o.Unreadable, Isolated: o.Isolated,
+		MultiSource: o.MultiSource, BySourceID: o.BySourceID}
 	l := t.Links
 	r.Links = ReportLinks{Links: l.Links, Missing: l.Missing, Ambiguous: l.Ambiguous, Conflicts: l.Conflicts, Lost: l.Lost}
 	s := t.Isolate
