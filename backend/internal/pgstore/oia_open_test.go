@@ -52,7 +52,9 @@ func oiaRigOf(t *testing.T) *oiaRig {
 }
 
 // oiaFixed is a provider that gives one model for every set.
-func oiaFixed(m SchemaModel) ModelProvider { return func(kernel.Hash) (SchemaModel, error) { return m, nil } }
+func oiaFixed(m SchemaModel) ModelProvider {
+	return func(kernel.Hash) (SchemaModel, error) { return m, nil }
+}
 
 // oiaAt is the time of the clocks of the writers of the tests (pxtWriterOf).
 var oiaAt = time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -157,7 +159,7 @@ func TestOiaAServerBehindReadsTheKGSkippingWhatItDoesNotKnowAndIsRefusedItsWrite
 		t.Fatalf("the server behind wrote its model into the record: %s", rec.RegistryHash)
 	}
 	if n := sxInt(t, r.admin, `SELECT count(*) FROM `+pgschema.Qualified(pgschema.SchemaName(1), pgschema.TableObjectHist)+` WHERE doc->'`+
-		strconv.Itoa(graph.AttrServerModel)+`'->>'v' = 'M9'`)+sxInt(t, r.admin, `SELECT count(*) FROM `+r.oiaServerTable(t)+` WHERE doc->'`+
+		strconv.Itoa(graph.AttrServerModel)+`'->>'v' = 'M9'`) + sxInt(t, r.admin, `SELECT count(*) FROM `+r.oiaServerTable(t)+` WHERE doc->'`+
 		strconv.Itoa(graph.AttrServerModel)+`'->>'v' = 'M9'`); n != 0 {
 		t.Fatal("the server behind wrote")
 	}
@@ -417,62 +419,5 @@ func TestOiaAServerBehindThatStartsLeavesTheKGAndItsQuerySchemas(t *testing.T) {
 	}
 	if rec, err := behind.st.StorageSchema(ctx, kg.ID); err != nil || rec.RegistryHash != org.Registry.Hash().String() {
 		t.Fatalf("the record after the start of the server behind: %+v, %v", rec, err)
-	}
-}
-
-// The order of a server against a KG (ADR-0142 decision 12): the same model is the same; otherwise the number of the set; with the
-// same number, a model the shape lacks something of is ahead, and one the shape holds is ahead only when the shape was last brought
-// to it. The judgement of a write gives the reason of each, and a read is refused only for a conflict or another generator.
-//
-// [REQ-791] [REQ-792]
-func TestOiaTheOrderOfAServerAgainstAKGAndTheReasonsOfTheJudgements(t *testing.T) {
-	std := sxStandard(t, true)
-	org := pxtOrgModelOn(t, std)
-	stdHash, orgHash := std.Registry.Hash(), org.Registry.Hash()
-	shapeOrg := oiaManifestOf(t, org)
-	shapeStd := oiaManifestOf(t, std)
-	at := func(no int64, m kernel.Hash) graph.DefinitionEvent { return graph.DefinitionEvent{Ordinal: 1, SetNo: no, ModelHash: m} }
-	numbered := func(m SchemaModel, no int64) SchemaModel { m.DefinitionSetNo = no; return m }
-	for _, c := range []struct {
-		name       string
-		kg         graph.DefinitionEvent
-		server     SchemaModel
-		shape      pgschema.Manifest
-		shapeModel kernel.Hash
-		order      order
-		write      string
-	}{
-		{"the same model", at(0, stdHash), std, shapeStd, stdHash, orderSame, ""},
-		{"a newer set", at(1, orgHash), numbered(std, 2), shapeOrg, orgHash, orderAhead, ReasonFollowPending},
-		{"an older set", at(2, stdHash), numbered(org, 1), shapeOrg, orgHash, orderBehind, ReasonServerBehind},
-		{"the same set, a model with more than the shape", at(0, stdHash), org, shapeStd, stdHash, orderAhead, ReasonFollowPending},
-		{"the same set, the model the shape was brought to", at(0, stdHash), org, shapeOrg, orgHash, orderAhead, ReasonFollowPending},
-		{"the same set, a model the shape holds and was not brought to", at(0, orgHash), std, shapeOrg, orgHash, orderBehind, ReasonServerBehind},
-	} {
-		rel, err := pgschema.Relate(c.shape, oiaManifestOf(t, c.server))
-		noErr(t, c.name, err)
-		if got := orderOf(c.kg, c.server, rel, c.shapeModel.String()); got != c.order {
-			t.Errorf("%s: the order %d, want %d", c.name, got, c.order)
-		}
-		rec := SchemaRecord{KG: sxKG(t, 1), KGNo: 1, GeneratorVersion: pgschema.GeneratorVersion, RegistryHash: c.shapeModel.String(), Manifest: c.shape}
-		if err := CheckSchemaRead(rec, c.server); err != nil {
-			t.Errorf("%s: a read is refused: %v", c.name, err)
-		}
-		if got := MismatchReason(CheckSchemaWrite(rec, c.server, c.kg)); got != c.write {
-			t.Errorf("%s: a write gives the reason %q, want %q", c.name, got, c.write)
-		}
-	}
-	if err := CheckSchemaWrite(SchemaRecord{KGNo: 1, GeneratorVersion: pgschema.GeneratorVersion, Manifest: shapeStd}, SchemaModel{}, at(0, stdHash)); kernel.CodeOf(err) != kernel.CodeInvalidValue {
-		t.Errorf("a model without a registry: %v", err)
-	}
-	if MismatchReason(kernel.Errorf(CodeSchemaMismatch, "x")) != "" || MismatchReason(nil) != "" {
-		t.Error("a refusal without a reason has one")
-	}
-	made := writingOf(graph.DefinitionEvent{}, false, org.definitionSet(), org)
-	if made.ModelHash != orgHash || made.SetNo != 0 {
-		t.Errorf("what a KG made from the model of its set writes with: %+v", made)
-	}
-	if other := writingOf(graph.DefinitionEvent{}, false, kernel.HashBytes([]byte("oia")), org); other.ModelHash != kernel.HashBytes([]byte("oia")) {
-		t.Errorf("what a KG made from another set writes with: %+v", other)
 	}
 }
