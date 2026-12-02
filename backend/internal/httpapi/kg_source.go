@@ -19,11 +19,11 @@ func (c *call) request() kgread.Request {
 }
 
 // failErr maps an error of the storage or of the queries to a code of the catalogue.
-func (c *call) failErr(err error) { c.failProblem(c.s.read.Refuse(c.request(), err)) }
+func (c *call) failErr(err error) { c.failProblem(c.v().read.Refuse(c.request(), err)) }
 
 // graphReady says whether the server has a store; without one the KG routes answer 503.
 func (c *call) graphReady() bool {
-	if p := c.s.read.Ready(); p != nil {
+	if p := c.v().read.Ready(); p != nil {
 		c.failProblem(p)
 		return false
 	}

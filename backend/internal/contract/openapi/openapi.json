@@ -131,7 +131,7 @@
             }
           }
         },
-        "description": "The cursor belongs to another generation of the model; read the list again from the start.",
+        "description": "The cursor belongs to another generation of the model; read the list again from the start. Or the storage of the KG does not fit the definitions this server holds (conflict.kg_schema_mismatch: params.reason says why, params.message what to do next).",
         "headers": {
           "X-Trace-Id": {
             "$ref": "#/components/headers/TraceId"
@@ -3619,6 +3619,7 @@
           "conflict.idempotency_key_reused",
           "conflict.ingest_config_error",
           "conflict.ingest_run_open",
+          "conflict.kg_schema_mismatch",
           "conflict.request_in_progress",
           "conflict.state_not_allowed",
           "conflict.version_mismatch",
@@ -3699,6 +3700,10 @@
             "status": 409
           },
           "conflict.ingest_run_open": {
+            "group": "conflict",
+            "status": 409
+          },
+          "conflict.kg_schema_mismatch": {
             "group": "conflict",
             "status": 409
           },
@@ -7653,6 +7658,9 @@
           },
           "406": {
             "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"

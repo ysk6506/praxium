@@ -78,6 +78,9 @@ var problemCodes = []ProblemCode{
 	{"invalid_input.accept_invalid", "invalid_input", 400, "The accept list of a start names a reason the safeguards do not give, or has too many entries; params.allowed lists the reasons."},
 	{"server.ingest_disabled", "server", 503, "This server was not started with -source-ingestion, so it takes no part in the runs of sources."},
 	{"server.ingest_service_closed", "server", 503, "The server is going down and starts no run; start it again on the next server."},
+	// The definitions a server holds (ADR-0152): a KG whose storage does not fit them is not read; params.reason says why
+	// (generator_ahead, generator_behind or not_additive) and params.message what to do next.
+	{"conflict.kg_schema_mismatch", "conflict", 409, "The storage of the KG does not fit the definitions this server holds; params.reason says why and params.message what to do next."},
 	{"server.internal", "server", 500, "A bug or a broken dependency; retrying does not help."},
 	{"server.unavailable", "server", 503, "The server cannot answer now; retry later."},
 }

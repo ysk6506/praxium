@@ -24,6 +24,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/mcpapi"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 	"github.com/ysk6506/praxium/backend/internal/query"
@@ -313,6 +314,8 @@ type serverPlan struct {
 	listenFirst bool
 	// ready is called once the server listens and the load is done, with where it listens and what was loaded.
 	ready func(addr net.Addr, loaded *devload.Report)
+	// admit refuses a model the server does not serve, before the KGs follow it; nil serves every model.
+	admit func(reg *model.Registry) error
 }
 
 // listenError says why the address cannot be used; the common case, a port in use, names the way out.
@@ -342,18 +345,21 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	log := logger(stderr)
 	stopCtx, stop := d.signals()
 	defer stop()
-	store, closeStore, err := openStoreLogged(stopCtx, p.opts, d, log)
+	h := &holder{}
+	store, closeStore, err := openStoreWith(stopCtx, p.opts, d, log, h.models)
 	if err != nil {
 		return err
 	}
 	defer closeLogged(closeStore, log)
-	// The model is read once the store is open, so the folder of a file store is ours (its lock is held) and no change of
-	// the definitions can come between the read and the start. A PostgreSQL server reads its folder without a lock: a
-	// change written later is seen at the next start (ADR-0133).
-	reg, err := loadModel(modelFolder(p.opts), d.deps)
-	if err != nil {
+	// The definitions are read once the store is open, so the folder of a file store is ours (its lock is held) and no change of
+	// the definitions can come between the read and the start. A PostgreSQL server reads its folder without a lock and follows its
+	// head when it starts: the KGs are brought to the set it holds before it answers (ADR-0133, ADR-0152). A change written later is
+	// seen at the next start.
+	if err := followAtStart(stopCtx, p, d, h, store, log); err != nil {
 		return err
 	}
+	resumeWork(stopCtx, store, log)
+	reg := h.registry()
 	kit, err := authFor(stopCtx, p, store, log)
 	if err != nil {
 		return err
@@ -375,7 +381,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	}
 	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
 	d, runs := holdService(d)
-	served := servedStore{store: store, reg: reg, log: log}
+	served := servedStore{store: store, reg: reg, log: log, held: h}
 	closeSources, err := serveSources(stopCtx, p, d, lease.ln.Addr(), served)
 	if err != nil {
 		return err
@@ -481,7 +487,11 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if err != nil {
 		return nil, err
 	}
-	mounts, err := mcpMounts(p, kit, d, log, reg, store)
+	var info func() mcpapi.Info
+	if on.held != nil {
+		info = on.held.mcpInfo
+	}
+	mounts, err := mcpMounts(p, kit, d, log, reg, info)
 	if err != nil {
 		return nil, err
 	}
@@ -489,6 +499,9 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		Mounts:   mounts,
 		Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
 		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts),
+	}
+	if on.held != nil {
+		cfg.Model = on.held.registry
 	}
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so
 		cfg.Ingest = runs

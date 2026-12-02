@@ -14,6 +14,7 @@
           "conflict.idempotency_key_reused",
           "conflict.ingest_config_error",
           "conflict.ingest_run_open",
+          "conflict.kg_schema_mismatch",
           "conflict.request_in_progress",
           "conflict.state_not_allowed",
           "conflict.version_mismatch",
@@ -93,6 +94,10 @@
             "status": 409
           },
           "conflict.ingest_run_open": {
+            "group": "conflict",
+            "status": 409
+          },
+          "conflict.kg_schema_mismatch": {
             "group": "conflict",
             "status": 409
           },
