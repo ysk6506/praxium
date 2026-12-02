@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "8c696e9d065a4cb2"
-date: "2026-12-01"
-note: "계획의 남은 순서에 문맥 링크 단계(4번)와 미룬 것에 문맥 깊이 한도를 더함. README의 로드맵은 단계만 말하므로 고칠 곳 없음"
+hash: "cfefc9f58d1767d8"
+date: "2026-12-02"
+note: "계획의 상태 칸과 순서만 바뀜(옛 수집 코드 삭제를 1차 클로즈드 베타 뒤로, Kubernetes·적합성 테스트 끝). README의 로드맵은 단계만 말하므로 고칠 곳 없음"
 text_changed: false
 doc_hash: "ecc3e6d68a1ca3b7"
