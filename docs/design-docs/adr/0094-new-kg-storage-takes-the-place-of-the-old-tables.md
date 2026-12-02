@@ -33,6 +33,9 @@ amends_tests:
   - go:backend/internal/pgstore::TestAnApplyWhoseCommitGotNoAnswerIsCheckedAgainstTheHeadAndCanBeRepeated
 test_change_reason: 옛 테이블이 지워지고 저장 형식 번호가 2가 되어, 옛 표 이름과 옛 번호를 단언하던 세 테스트가 새 표와 새 번호로 같은 것을 확인한다. 단언은 줄지 않았다. 표 이름의 대응과 옛 값, 새 값은 아래 표에 있다.
 decision_hash: c24e2084f70e35e8
+amended_by:
+  - adr: "0142"
+    what: 결정 1의 모델을 주지 않으면 표준 모델을 쓴다는 것(서버는 든 정의 세트의 모델을 넘긴다)
 ---
 # ADR-0094 새 KG 저장이 옛 테이블의 저장을 대신한다
 

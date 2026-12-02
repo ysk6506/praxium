@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "e753a768e76121b9"
+hash: "738bd4732049bb7e"
 date: "2026-12-02"
-note: "계획의 그 뒤 표 변경과 대조. 목표 문장, 아직 안 되는 것의 E2E·게이트웨이 두 줄, 로드맵의 E2E 문장을 ADR-0141에 맞춤"
+note: "계획의 클로즈드 베타 순서에 KG가 정의 세트를 따라가는 묶음(ADR-0142)이 들어간 것과 대조했다. 로드맵의 클로즈드 베타 줄에 조직 속성, 다시 시작 없는 반영, 정의의 리버트를 더했다."
 text_changed: true
-doc_hash: "feace85151e80229"
+doc_hash: "b98899d3b0597b14"
