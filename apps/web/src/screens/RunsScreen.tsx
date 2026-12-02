@@ -44,7 +44,6 @@ import {
   EmptyState,
   Form,
   LoadingState,
-  Mono,
   Notice,
   PageHeader,
   Pagination,
@@ -61,18 +60,18 @@ import {
   Tr,
 } from "../ui";
 import { Async } from "./Async";
-import { RunLink, StageBadge } from "./RunParts";
+import { CellCode, RunLink, StageBadge } from "./RunParts";
 
 function SourceRow({ source }: { readonly source: IngestSource }) {
   const last = source.last_run;
   return (
     <Tr>
       <Td>
-        <Mono>{source.id}</Mono>
+        <CellCode>{source.id}</CellCode>
       </Td>
       <Td>{source.name}</Td>
       <Td>
-        <Mono>{source.adapter}</Mono>
+        <CellCode>{source.adapter}</CellCode>
       </Td>
       <Td className="text-right tabular-nums">{source.datasets.length}</Td>
       <Td>{source.disabled ? <Badge tone="warn">꺼짐</Badge> : <Badge tone="ok">켜짐</Badge>}</Td>
@@ -387,7 +386,7 @@ function RunsList(props: { readonly view: RunsView; readonly permission: StartPe
                       <RunLink id={run.id} />
                     </Td>
                     <Td>
-                      <Mono>{run.source_id}</Mono>
+                      <CellCode>{run.source_id}</CellCode>
                     </Td>
                     <Td>{run.kg}</Td>
                     <Td>

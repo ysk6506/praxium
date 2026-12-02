@@ -44,7 +44,7 @@ import {
   Tr,
 } from "../ui";
 import { Async } from "./Async";
-import { StageBadge } from "./RunParts";
+import { CellCode, StageBadge } from "./RunParts";
 
 const reasonName = (code: string): string =>
   ACCEPT_REASONS.find((reason) => reason.code === code)?.name ?? code;
@@ -110,7 +110,7 @@ function Report({ report }: { readonly report: SyncRunReport }) {
               {datasets.map((row) => (
                 <Tr key={row.dataset}>
                   <Td>
-                    <Mono>{row.dataset}</Mono>
+                    <CellCode>{row.dataset}</CellCode>
                   </Td>
                   <Td className="whitespace-nowrap">{row.coverage}</Td>
                   {row.counts.map((count, index) => (
@@ -126,7 +126,7 @@ function Report({ report }: { readonly report: SyncRunReport }) {
       </div>
       {tally.length > 0 ? (
         <div>
-          <h3 className="mb-1 text-sm font-semibold">KG에 낼 차이(종류별)</h3>
+          <h3 className="mb-1 text-sm font-semibold">차이의 종류별 줄 수</h3>
           <Table aria-label="차이 집계">
             <THead>
               <tr>
@@ -141,7 +141,7 @@ function Report({ report }: { readonly report: SyncRunReport }) {
                 <Tr key={`${row.kind}/${row.type}/${row.change}`}>
                   <Td>{row.kindName}</Td>
                   <Td>
-                    <Mono>{row.type}</Mono>
+                    <CellCode>{row.type}</CellCode>
                   </Td>
                   <Td>{row.changeName}</Td>
                   <Td className="text-right tabular-nums">{formatCount(row.rows)}</Td>
