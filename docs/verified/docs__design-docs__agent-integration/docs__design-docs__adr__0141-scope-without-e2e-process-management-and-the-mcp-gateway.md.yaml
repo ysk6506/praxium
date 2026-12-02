@@ -1,0 +1,7 @@
+doc: "docs/design-docs/agent-integration.md"
+target: "docs/design-docs/adr/0141-scope-without-e2e-process-management-and-the-mcp-gateway.md"
+hash: "0217a9b0d75f56fd"
+date: "2026-12-02"
+note: "ADR-0141 용어 수정(바꾸는 길을 처리 경로로, 지우기를 삭제로)과 대조. 5절 제목을 KG를 읽는 경로로 고침"
+text_changed: true
+doc_hash: "dade006d4d9c8fdf"

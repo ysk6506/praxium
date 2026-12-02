@@ -1,7 +1,7 @@
 doc: "docs/design-docs/self-observability.md"
 target: "docs/design-docs/adr/0017-self-observability-and-operability.md"
 hash: "9f617af4352fa59d"
-date: "2026-11-14"
-note: "main 대비 절 번호와 순서, REQ·ADR 참조, 인라인 코드 식별자, 숫자를 대조해 표기 외 변경이 없고 문서 용어 검사 0건임을 확인했다. 롤백 액션과 속도 제한 표기를 ADR-0017과 맞췄고 링크 텍스트를 맞췄다."
+date: "2026-12-02"
+note: "ADR-0017과 대조: 운영 MCP와 게이트웨이의 정렬, E2E 단계의 위임 틀 문장을 ADR-0141에 맞춰 고침. 운영 액션의 위임 단계는 그대로"
 text_changed: true
-doc_hash: "5b4d1b61ae260751"
+doc_hash: "74c585233cec9f71"

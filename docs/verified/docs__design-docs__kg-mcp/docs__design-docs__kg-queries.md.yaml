@@ -1,7 +1,7 @@
 doc: "docs/design-docs/kg-mcp.md"
 target: "docs/design-docs/kg-queries.md"
-hash: "daa45fdcf468715c"
-date: "2026-11-18"
-note: "kg-queries.md의 변경은 맨 위의 예정(ADR-0080) 안내뿐이다. kg-mcp.md가 따르는 사전 정의 질의와 엔벨로프의 설명은 그대로이고, kg-mcp.md에는 툴 목록이 바뀐다는 안내(kg_schema, kg_reachable, 저장한 질의의 툴)를 더했다"
+hash: "76a3c69896f207d8"
+date: "2026-12-02"
+note: "kg-queries.md의 바뀐 문장(게이트웨이 대신 범위 밖)과 대조하고 1절의 게이트웨이 문장을 ADR-0141의 범위 밖으로 고침"
 text_changed: true
-doc_hash: "291f210a318b987c"
+doc_hash: "72ed201aec63d8ed"

@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "e05a720c91b07263"
+hash: "5dc5fe391da79b78"
 date: "2026-12-02"
-note: "main(#137)과 합친 plan.md와 대조: 순서 3·5의 상태를 끝으로, 미룬 것에서 조직 속성 줄을 뺌(순서 8로 당겨짐). 로드맵의 클로즈드 베타 줄은 #137이 이미 고쳐 더 고칠 곳 없음"
+note: "main(#137)과 합친 plan.md와 대조: 클로즈드 베타 순서 8(ADR-0142)과 이 변경의 그 뒤 표 한 줄(범위 밖으로 옮김). 로드맵과 그 아래 문단이 둘 다와 맞아 더 고칠 곳 없음"
 text_changed: true
-doc_hash: "9b6a762b122757bb"
+doc_hash: "c3e0fd8e7e2ecfc3"

@@ -1,0 +1,7 @@
+doc: "docs/guides/what-praxium-guarantees.md"
+target: "docs/design-docs/adr/0062-kg-read-only-mcp-surface.md"
+hash: "567d639de4b19d60"
+date: "2026-12-02"
+note: "ADR-0141과 ADR-0062에 맞춰 게이트웨이의 보장 대신 읽기만 하는 KG 플랫폼의 보장과 경계로 다시 씀. ADR-0061 추종을 뺌"
+text_changed: true
+doc_hash: "5f1669ac6533c6ae"

@@ -1,7 +1,7 @@
 doc: "docs/design-docs/data-observability.md"
 target: "docs/design-docs/adr/0013-data-observability.md"
 hash: "f93eb5367ac45128"
-date: "2026-11-14"
-note: "main 대비 절 번호와 순서, REQ·ADR 참조, 인라인 코드 식별자, 숫자를 대조해 표기 외 변경이 없고 문서 용어 검사 0건임을 확인했다. 링크 텍스트를 KG 질의로 정정했고 건수 대조 표기를 확인했다."
+date: "2026-12-02"
+note: "ADR-0013과 대조: 액션 실행 측정을 E2E 때 채운다는 두 문장과 게이트웨이 승인 요청을 ADR-0141에 맞춰 고침"
 text_changed: true
-doc_hash: "1272e855b97b1dc9"
+doc_hash: "825e88593cf43371"
