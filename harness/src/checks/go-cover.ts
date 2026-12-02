@@ -12,7 +12,7 @@ import { type Violation, violation } from "../common";
 import { openScratch } from "../scratch";
 import { type GoConfig, goFiles, unitOfPath } from "./go-config";
 import { funcsOf } from "./go-lex";
-import { runTool, tail } from "./go-run";
+import { failureLines, runTool } from "./go-run";
 
 export interface UnitCoverage {
   readonly percent: number;
@@ -61,7 +61,10 @@ export interface GoTestRun {
   readonly units: Map<string, UnitCoverage>;
 }
 
-/** Run every Go test once and read the coverage profile. A failing test is GOTEST001 and yields no coverage. */
+/**
+ * Run every Go test once and read the coverage profile. A failing test is GOTEST001 and yields no coverage; its
+ * message names what failed (`failureLines`, ADR-0147).
+ */
 export function runTests(root: string, config: GoConfig): GoTestRun {
   const cwd = path.join(root, config.root);
   const scratch = openScratch();
@@ -83,7 +86,7 @@ export function runTests(root: string, config: GoConfig): GoTestRun {
       };
     }
     if (!result.ok) {
-      const message = `go test failed:\n${tail(`${result.stdout}\n${result.stderr}`, 15)}`;
+      const message = `go test failed:\n${failureLines(`${result.stdout}\n${result.stderr}`)}`;
       return {
         violations: [
           violation(

@@ -34,6 +34,7 @@ covers:
 
 하네스는 TypeScript 도구로 남고 Go 코드를 읽는다. Go 검사는 이미 있는 검사 이름 안에서 실행된다(검사 이름의 목록은 `common.test.ts`가 잠그고 있다): `architecture`에서 `GOARCH*`(단위, import, 공개 인터페이스, 시계·난수·환경, 금지 구문, 빌드 제약, 컴파일된 실행 파일), `GODEP*`(`go.mod`와 ARCHITECTURE.md의 모듈 표), `GOTOOL*`(`gofmt`, `go vet`), `debt`에서 `GODEBT*`, `ignores`에서 `GOIGN*`, `test-integrity`에서 `GOTEST002`(테스트 없는 단위), `GOTEST003`~`GOTEST006`(테스트의 정적 규칙), `coverage`에서 `GOTEST001`(`go test` 실패)과 `GOCOV*`(단위의 문장 커버리지 하한)다. 구조 계약은 `harness/config/architecture.yaml`의 `go:` 절이고, 한도와 대장은 TypeScript와 같은 `debt.yaml`과 대장을 쓴다.
 
+- `GOTEST001`(`go test` 실패)의 메시지는 실패한 테스트와 그 테스트가 남긴 줄, 실패한 패키지, `panic:`과 시간 초과 때 돌던 테스트 목록, 빌드 오류를 출력에 나온 순서대로 먼저 담고(최대 60줄), 그 뒤에 출력의 마지막 5줄을 붙인다. 실패의 줄이 없으면 마지막 15줄이다. 줄마다 500자에서 자른다. 이 규칙은 `go-run.ts`의 `failureLines` 하나이고 `quality.ts record`도 같은 메시지를 낸다. 판정은 메시지가 아니라 `go test`의 종료 코드로 한다(ADR-0147).
 - import는 `go list`가 아니라 소스에서 읽는다(`go-lex.ts`). 테스트 파일, 빌드 태그가 붙은 파일, 별칭, 행 번호를 한 번에 확인하려는 것이다. 컴파일러가 아는 것(타입 오류, 없는 패키지)은 `go vet`이 본다.
 - Go가 설치돼 있어야 한다(`GOTOOL000`). 하네스는 `GOTOOLCHAIN=local`로 다른 Go를 내려받지 않고, 모듈 파일을 수정하지 않는다.
 - 커버리지 하한은 `harness/config/coverage-floor.json`에 `go:<단위>`로 있고, `pnpm ratchet`이 올린다. 하한이 `ratchet`이 정할 값보다 1점 넘게 낮으면 `COV006`(TypeScript)과 `GOCOV003`(Go)로 실패한다: 높인 커버리지는 곧바로 고정한다.
