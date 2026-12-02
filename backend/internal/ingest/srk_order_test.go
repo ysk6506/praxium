@@ -104,6 +104,11 @@ func TestSrkTheOrderOfTheSourcesIsTheRankAndThenTheIdAndNeverTheNumberOfTheSourc
 	if b.SourcePlaces()[3] == 99 {
 		t.Error("the order of the bundle is not a copy")
 	}
+	// plans no bundle has (none, or two of one id) still give every source a place of its own: the number decides between them
+	odd := sourcePlaces(map[int64]*Plan{4: plans[5], 2: plans[5], 7: nil})
+	if odd[7] != 0 || odd[2] != 1 || odd[4] != 2 {
+		t.Errorf("the places of plans that are not a bundle's: %v", odd)
+	}
 }
 
 // [REQ-767] [REQ-766]

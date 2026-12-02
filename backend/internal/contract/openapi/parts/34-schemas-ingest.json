@@ -574,7 +574,13 @@
             "maxItems": 16,
             "items": {
               "type": "string",
-              "enum": ["computation_rules_changed", "definitions_changed", "first_apply", "incomplete", "mass_loss"]
+              "enum": [
+                "computation_rules_changed",
+                "definitions_changed",
+                "first_apply",
+                "incomplete",
+                "mass_loss"
+              ]
             }
           }
         },
@@ -816,7 +822,13 @@
               "status": 400,
               "code": "invalid_input.accept_invalid",
               "params": {
-                "allowed": ["computation_rules_changed", "definitions_changed", "first_apply", "incomplete", "mass_loss"]
+                "allowed": [
+                  "computation_rules_changed",
+                  "definitions_changed",
+                  "first_apply",
+                  "incomplete",
+                  "mass_loss"
+                ]
               },
               "trace_id": "tr-0123456789abcdef"
             }

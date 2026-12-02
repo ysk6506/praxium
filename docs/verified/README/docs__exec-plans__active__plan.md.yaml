@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "f6fb8bb1cda6d446"
+hash: "fb0b82f0056d8210"
 date: "2026-12-02"
-note: "계획의 순서 7이 다섯 단계(7-1~7-5)가 되고 7-1이 첫 버전 태그 전이라는 것이 더해진 것과 대조했다. README의 순서 절은 클로즈드 베타의 범위만 말하고 단계와 순위 규칙을 말하지 않아 고칠 곳이 없다(ADR-0148, 설계 책임자의 결정 반영)"
+note: "계획의 순서 7에 7-1 구현 표시를 더한 변경과 대조. README의 로드맵은 순서 단위로만 말하고 7의 단계를 적지 않아 고칠 것이 없다"
 text_changed: false
 doc_hash: "c13d17b328c05c2b"
