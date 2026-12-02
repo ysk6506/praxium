@@ -171,7 +171,7 @@ func TestCfvAPageAfterARunChangedTheProblemsGoesOnFromItsPlaceAndAWrongQueryIsRe
 		source string
 	}{{s.kg.ID, "src_not_put"}, {other, s.plan.Source.ID}} {
 		got, err := s.e.st.ReadSourceProblems(s.e.ctx, c.kg, c.source, ingest.ProblemQuery{Limit: 5, Count: true})
-		if err != nil || got.Attached || len(got.Problems) != 0 || got.Next != nil {
+		if err != nil || got.Attached || len(got.Problems) != 0 || got.Next != nil || got.Total != 0 {
 			t.Errorf("%s of %s: %+v %v", c.source, c.kg, got, err)
 		}
 	}

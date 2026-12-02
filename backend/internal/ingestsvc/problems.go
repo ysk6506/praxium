@@ -53,8 +53,5 @@ func (s *Service) RecordProblems(ctx context.Context, kgRef, source string, q Pr
 	if !slices.ContainsFunc(defined, func(src ingest.Source) bool { return src.ID == source }) {
 		return ProblemPage{}, kernel.Errorf(kernel.CodeNotFound, "the definitions have no source %q with a mapping and the KG has none put to it", source)
 	}
-	if q.Count {
-		page.Total = 0
-	}
 	return page, nil
 }

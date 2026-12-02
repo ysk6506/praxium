@@ -51,6 +51,9 @@ func (s *Store) ReadSourceProblems(ctx context.Context, kg graph.KGID, source st
 		return ingest.ProblemPage{}, err
 	}
 	out := ingest.ProblemPage{Total: -1}
+	if q.Count {
+		out.Total = 0 // a source that is not put to the KG has none
+	}
 	err := s.read(ctx, func(tx *sql.Tx) error {
 		kgNo, srcNo, ok, err := sourceNumbers(ctx, tx, kg, source)
 		if err != nil || !ok {

@@ -216,8 +216,8 @@ func TestIprTwoSourcesOfOneServerMakeOneObjectAndEachValueFollowsTheRanksThrough
 	}
 	// ④ the file of the asset register is not given: the dataset is incomplete and its records stay open
 	inc := iprRun(k, k.asset, map[string]string{}, ingest.GuardIncomplete)
-	if got := iprServers(k); got != first || inc.Report.Coverage.Incomplete != 1 {
-		t.Errorf("④: after an incomplete run of the asset register (%+v) the servers are\n%s", inc.Report.Coverage, got)
+	if got := iprServers(k); got != first || len(inc.Guard) != 1 || inc.Guard[0].Code != ingest.GuardIncomplete || inc.Guard[0].Stop || inc.Guard[0].LeftOut != 1 {
+		t.Errorf("④: after an incomplete run of the asset register (%+v) the servers are\n%s", inc.Guard, got)
 	}
 	// ⑤ three complete runs over a day without A-0002 close its record
 	for i := 0; i < ingest.UnseenRuns; i++ {
