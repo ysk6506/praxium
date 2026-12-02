@@ -20,8 +20,8 @@ amends_tests:
   - go:backend/internal/ingest::TestEveryCodeOfTheTableIsGivenByACaseAtItsPlace
   - go:backend/internal/pgingest::TestGrdTheFirstRunOfANewSourceComputesEverythingAndTheCleaningPutsOutTheMarksThatTheNextRunsDoNotSee
   - go:backend/internal/ingestsvc::TestIsrARefusedAcceptIsToldApartFromOtherInvalidValues
-  - "apps/web/src/data/runs.test.ts::[REQ-736] the body of a start and what is checked before it is sent > lists the four reasons of the safeguards, each with its words"
-test_change_reason: "ADR-0148이 소스 사이의 순서를 opened_seq와 소스 번호에서 소스의 순서(소스 rank, 소스 id)로 바꾸고, 계산 규칙의 번호를 소스 상태에 따로 적어 그 번호가 다르면 따로 된 안전장치 이유로 멈추게 정했다. 값과 식별자의 전순서를 고정한 성질 테스트는 같은 수의 줄(256과 32)과 같은 단언으로 새 순서를 본다. 오류 코드 표, 표시의 JSON, 받는 이유의 목록은 새 항목 하나씩을 더해 기대가 늘었다. 사례 수와 단언은 줄지 않았다."
+  - apps/web/src/data/runs.test.ts::[REQ-736] the body of a start and what is checked before it is sent > lists the four reasons of the safeguards, each with its words
+test_change_reason: ADR-0148이 소스 사이의 순서를 opened_seq와 소스 번호에서 소스의 순서(소스 rank, 소스 id)로 바꾸고, 계산 규칙의 번호를 소스 상태에 따로 적어 그 번호가 다르면 따로 된 안전장치 이유로 멈추게 정했다. 값과 식별자의 전순서를 고정한 성질 테스트는 같은 수의 줄(256과 32)과 같은 단언으로 새 순서를 본다. 오류 코드 표, 표시의 JSON, 받는 이유의 목록은 새 항목 하나씩을 더해 기대가 늘었다. 사례 수와 단언은 줄지 않았다.
 updates_docs:
   - docs/design-docs/ingestion-service.md
   - docs/design-docs/sources-and-adapters.md
@@ -35,6 +35,7 @@ amends:
     what: 결정 1의 이유 코드 표(계산 규칙이 바뀐 첫 적용 computation_rules_changed를 더한다)
   - adr: "0135"
     what: 결정 5의 accept가 받는 코드(computation_rules_changed가 더해진다)
+decision_hash: cbcbcf826550ed6b
 ---
 # ADR-0150 소스의 rank와 소스의 순서, 값·식별자의 순서, 계산 규칙의 번호와 따로 된 멈춤의 이유
 
