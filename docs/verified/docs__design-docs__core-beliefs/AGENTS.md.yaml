@@ -1,7 +1,7 @@
 doc: "docs/design-docs/core-beliefs.md"
 target: "AGENTS.md"
-hash: "9b6002b7868d9dd0"
-date: "2026-11-18"
-note: "ADR-0079: AGENTS.md에서 praxium demo 명령과 ADR-0038 링크를 local 기준으로 바꿨다. 핵심 신념 문서는 데모를 언급하지 않아 고칠 곳이 없다"
-text_changed: false
-doc_hash: "fa6d560a34c76e15"
+hash: "35608c18a7c70f42"
+date: "2026-12-02"
+note: "AGENTS.md의 바뀐 설계 원칙(현실은 읽기만, 바꾸는 일은 다른 제품)과 대조해 11번 믿음을 고침"
+text_changed: true
+doc_hash: "f5a59436bdf0bf80"

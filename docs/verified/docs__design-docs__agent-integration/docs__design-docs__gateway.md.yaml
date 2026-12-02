@@ -1,7 +1,0 @@
-doc: "docs/design-docs/agent-integration.md"
-target: "docs/design-docs/gateway.md"
-hash: "14e56ab9d2429f9f"
-date: "2026-11-18"
-note: "영향 범위 삭제(ADR-0078)에 따른 변경 뒤 다시 읽고 맞는지 확인함"
-text_changed: false
-doc_hash: "3cdd37f8b0111a25"

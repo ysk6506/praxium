@@ -21,6 +21,9 @@ touches_protected:
   - AGENTS.md
 amends_tests: []
 decision_hash: 266ca1ec5f1a56b5
+amended_by:
+  - adr: "0141"
+    what: 결정 1·5·6의 위임 뒤 측정과 E2E 프로세스의 방향 메모, 기둥 둘째·셋째
 ---
 # ADR-0005 프락시움은 별도 제품이다 — 모델은 프락시움이 소유하고, 위임 전의 검증은 제품 밖에 둔다
 

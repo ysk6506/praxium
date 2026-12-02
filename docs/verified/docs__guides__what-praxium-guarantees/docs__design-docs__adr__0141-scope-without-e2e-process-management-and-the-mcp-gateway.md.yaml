@@ -1,0 +1,7 @@
+doc: "docs/guides/what-praxium-guarantees.md"
+target: "docs/design-docs/adr/0141-scope-without-e2e-process-management-and-the-mcp-gateway.md"
+hash: "0217a9b0d75f56fd"
+date: "2026-12-02"
+note: "ADR-0141 용어 수정과 대조. 바꾸는 길, 닿는 길을 경로로 고침(WORD003)"
+text_changed: true
+doc_hash: "f5d316b4e7680fcb"
