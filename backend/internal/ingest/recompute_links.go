@@ -22,9 +22,11 @@ import (
 // From ends are resolved and the links made (from), the records that made a link that another record made as well, and were not used,
 // are said to have made it with other attributes (conflicts), and the cells that gave no value to a link that was made are said (cells).
 
-// The phases of the step.
+// The phases of the step. The phase context comes after ends and only when a definition is a context's (ADR-0138): it gives the records the
+// run read the ends of the links their contexts declare.
 const (
 	LinksPhaseEnds      = "ends"
+	LinksPhaseContext   = "context"
 	LinksPhaseTo        = "to"
 	LinksPhaseFrom      = "from"
 	LinksPhaseConflicts = "conflicts"
@@ -38,14 +40,21 @@ const DefaultRecomputeLinkLines = DefaultRecomputeLines
 // RecomputeLinkDef says which feeds the ends of a link definition of the plan of a source are the objects of: the number of the
 // definition (its place in the mapping) and the numbers of the feeds of its From and To side. The database finds the object of an end by
 // the feed.
+//
+// A definition with Context is the link the contexts of one link type of a feed declare (ADR-0138): it has no To side (ToFeed is -1), its
+// number comes after the link definitions of the plan, and Keys are the places, in the feed's keys, of the keys whose context is of that link
+// type. The parent the identification found for those keys is the other end.
 type RecomputeLinkDef struct {
 	SrcNo    int64
 	Def      int
 	FromFeed int
 	ToFeed   int
+	Context  bool  `json:",omitempty"`
+	Keys     []int `json:",omitempty"`
 }
 
-// RecomputeLinkDefsOf is the link definitions of the plans of the sources, by the number of the source and of the definition.
+// RecomputeLinkDefsOf is the link definitions of the plans of the sources, by the number of the source and of the definition: the ones of
+// the mapping, then the ones the contexts declare.
 func RecomputeLinkDefsOf(plans map[int64]*Plan) []RecomputeLinkDef {
 	srcs := make([]int64, 0, len(plans))
 	for src := range plans {
@@ -54,11 +63,25 @@ func RecomputeLinkDefsOf(plans map[int64]*Plan) []RecomputeLinkDef {
 	sort.Slice(srcs, func(i, j int) bool { return srcs[i] < srcs[j] })
 	var out []RecomputeLinkDef
 	for _, src := range srcs {
-		for def, lp := range plans[src].links {
+		p := plans[src]
+		for def, lp := range p.links {
 			out = append(out, RecomputeLinkDef{SrcNo: src, Def: def, FromFeed: lp.from.index, ToFeed: lp.to.index})
+		}
+		for i, cl := range p.contextLinks() {
+			out = append(out, RecomputeLinkDef{SrcNo: src, Def: len(p.links) + i, FromFeed: cl.feed.index, ToFeed: -1, Context: true, Keys: cl.keys})
 		}
 	}
 	return out
+}
+
+// HasContext says whether a definition of the start is a context's.
+func (s RecomputeLinksStart) HasContext() bool {
+	for _, d := range s.Defs {
+		if d.Context {
+			return true
+		}
+	}
+	return false
 }
 
 // RecomputeLinksStart is what begins the step: the number of ends of a page (0 is the default) and the link definitions of the sources whose
@@ -79,7 +102,17 @@ func (s RecomputeLinksStart) DefsText() string {
 	})
 	var b strings.Builder
 	for _, d := range defs {
-		b.WriteString(strconv.FormatInt(d.SrcNo, 10) + "/" + strconv.Itoa(d.Def) + "=" + strconv.Itoa(d.FromFeed) + ">" + strconv.Itoa(d.ToFeed) + ";")
+		b.WriteString(strconv.FormatInt(d.SrcNo, 10) + "/" + strconv.Itoa(d.Def) + "=" + strconv.Itoa(d.FromFeed))
+		if d.Context {
+			keys := make([]string, len(d.Keys))
+			for i, k := range d.Keys {
+				keys[i] = strconv.Itoa(k)
+			}
+			b.WriteString("<" + strings.Join(keys, ","))
+		} else {
+			b.WriteString(">" + strconv.Itoa(d.ToFeed))
+		}
+		b.WriteString(";")
 	}
 	return b.String()
 }
@@ -99,6 +132,9 @@ func (s RecomputeLinksStart) Validate() error {
 			return kernel.Errorf(kernel.CodeInvalidValue, "the link definition %d of the source %d is given twice to the computation of the links", d.Def, d.SrcNo)
 		}
 		seen[at{d.SrcNo, d.Def}] = true
+		if d.Context != (len(d.Keys) > 0) {
+			return kernel.Errorf(kernel.CodeInvalidValue, "the link definition %d of the source %d is a context's and has no keys, or has keys and is not", d.Def, d.SrcNo)
+		}
 	}
 	return nil
 }
@@ -129,11 +165,13 @@ func (p RecomputeLinksPlace) Done() bool { return p.Begun && p.Finished }
 
 // RecomputeLinksCounts is what the step did, in the numbers a report shows. They are the rows the statements wrote (counted from what the
 // statement gave back): Links the rows of stage_link, Refs the references (calc_ref) of the ends, Problems the rows of calc_problem, Keys
-// the keys the To side was counted for (calc_tokey). Ends is the ends of the From side that were read and Skipped the ones that made no
+// the keys the To side was counted for (calc_tokey), Contexts the ends of the links the contexts of the records the run read declare (the
+// phase context; Carried is the ends the phase ends gave the records that are read again). Ends is the ends of the From side that were read and Skipped the ones that made no
 // reference (a record that has no object, or whose cells are not the ones the dataset declares now, or whose end key is not one), Lost the
 // records whose end made a link that another record made as well, and that was not used.
 type RecomputeLinksCounts struct {
 	Carried   int `json:"carried"`
+	Contexts  int `json:"contexts,omitempty"`
 	Ends      int `json:"ends"`
 	Skipped   int `json:"skipped"`
 	Keys      int `json:"keys"`

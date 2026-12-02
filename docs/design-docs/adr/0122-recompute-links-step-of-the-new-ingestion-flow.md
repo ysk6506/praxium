@@ -31,6 +31,8 @@ decision_hash: bac7ee57e748a7ec
 amended_by:
   - adr: "0128"
     what: 링크 쪽 문제가 남기는 정의 번호(링크 정의는 -(n+1))
+  - adr: "0138"
+    what: 링크 정의 목록에 문맥의 숨은 정의와 context 국면을 더함
 ---
 # ADR-0122 새 수집 흐름 4단계의 링크 쪽
 
