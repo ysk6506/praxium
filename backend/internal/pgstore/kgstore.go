@@ -3,6 +3,7 @@ package pgstore
 import (
 	"context"
 	"database/sql"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -122,6 +123,9 @@ type kgAccess struct {
 	model  SchemaModel
 	common map[int]model.BaseKind
 	state  map[int]map[int]model.BaseKind // type number -> the attributes of its own table of values
+	docs   map[int]map[int]bool           // type number -> the attributes of its document (the value gate, ADR-0145)
+	// drop forgets this access in the store that made it, so the next access reads the record again.
+	drop func()
 }
 
 // t is the name of a table of the storage schema of the KG, quoted and qualified.
@@ -134,7 +138,9 @@ func (a *kgAccess) sub(query, table string) string { return strings.Replace(quer
 func (a *kgAccess) typeTable(typeNo int) string { return a.t(pgschema.TypeTable(typeNo)) }
 
 // access resolves a KG to its shard, schema and model. The result is kept: a KG's number and the model it was
-// made from do not change.
+// made from do not change. The record can (ADR-0145): an adjustment or an extension of this store drops what was kept when it
+// ends, a write that finds the record of the database is not the one kept drops it (recordStill), and so does a judgement of
+// D19 that refuses the KG (checked), so a KG that another server brought up to the model is opened again.
 func (s *Store) access(ctx context.Context, kg graph.KGID) (*kgAccess, error) {
 	if kg.IsZero() {
 		return nil, kernel.Errorf(graph.CodeKGNotFound, "no KG %q", kg)
@@ -146,7 +152,7 @@ func (s *Store) access(ctx context.Context, kg graph.KGID) (*kgAccess, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &kgAccess{sh: sh, id: kg}
+	a := &kgAccess{sh: sh, id: kg, drop: func() { s.forget(kg) }}
 	err = sh.tx(ctx, RoleAPIRead, true, func(tx *sql.Tx) error {
 		row := tx.QueryRowContext(ctx, `SELECT `+catalogColumns+` FROM kg_catalog WHERE kg_id = $1`, kg.String())
 		var err error
@@ -169,13 +175,56 @@ func (s *Store) access(ctx context.Context, kg graph.KGID) (*kgAccess, error) {
 		return nil, err
 	}
 	a.common, a.state = valueKinds(a.rec.Manifest)
+	a.docs = docAttrs(a.rec.Manifest)
 	s.cache.Store(kg.String(), a)
 	return a, nil
 }
 
 // checked is the judgement of D19 for the KG: nil when its storage schema was made from the model the server
-// holds. The paths of the apply and of the reads ask it before they work on the KG.
-func (a *kgAccess) checked() error { return CheckSchemaMatch(a.rec, a.model) }
+// holds. The paths of the apply and of the reads ask it before they work on the KG. A refusal drops what the store kept of
+// the KG: the record may be one that another server has changed since.
+func (a *kgAccess) checked() error {
+	err := CheckSchemaMatch(a.rec, a.model)
+	if err != nil && a.drop != nil {
+		a.drop()
+	}
+	return err
+}
+
+// docAttrs reads the attributes of the documents of each type out of a manifest: the ones a row of the type may carry.
+func docAttrs(m pgschema.Manifest) map[int]map[int]bool {
+	out := make(map[int]map[int]bool, len(m.Types))
+	for _, t := range m.Types {
+		have := make(map[int]bool, len(t.Docs))
+		for _, c := range t.Docs {
+			have[c.AttrNo] = true
+		}
+		out[t.TypeNo] = have
+	}
+	return out
+}
+
+// docKeys is the keys a document of the type may have, as the stored documents write them (graph.EncodeAttrs), in the order
+// of the numbers.
+func (a *kgAccess) docKeys(typeNo int) []string {
+	keys := make([]string, 0, len(a.docs[typeNo]))
+	for _, t := range a.rec.Manifest.Types {
+		if t.TypeNo != typeNo {
+			continue
+		}
+		for _, c := range t.Docs {
+			keys = append(keys, strconv.Itoa(c.AttrNo))
+		}
+	}
+	return keys
+}
+
+// unplacedDoc is the refusal of a value of an attribute that the document of the type has no place for in the storage schema
+// of the KG (the value gate of ADR-0145): the physical shape does not hold the model of the writer.
+func unplacedDoc(kg graph.KGID, typeNo int, attrNo string) error {
+	return kernel.Errorf(kernel.CodeInvalidValue, "the attribute %s of the type %d has no place in the storage schema of the KG %s; "+
+		"extend the schema to the model of the writer first", attrNo, typeNo, kg)
+}
 
 // valueKinds reads the tables of values out of a manifest: the common ones and those of each type.
 func valueKinds(m pgschema.Manifest) (map[int]model.BaseKind, map[int]map[int]model.BaseKind) {

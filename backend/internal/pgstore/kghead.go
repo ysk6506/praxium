@@ -236,19 +236,28 @@ func (s *Store) kgGuard(ctx context.Context, tx *sql.Tx, a *kgAccess, p planned)
 // run of another build adjusted it after this server cached what it knew, and a write in the form of the other generator would
 // put values where the readers of the schema do not look. The server forgets what it cached and the write is retried
 // after the server is restarted on the same build (ADR-0101).
+//
+// The same goes for a record that another server extended or adjusted to another model, numbering or search set since this
+// one cached it (ADR-0145): the server forgets what it cached and judges the record that is there, as an access made now would.
+// The write never runs on a record the server no longer has.
 func (s *Store) generatorStill(ctx context.Context, tx *sql.Tx, a *kgAccess) error {
 	var gen int
-	err := tx.QueryRowContext(ctx, `SELECT generator_version FROM kg_schema_state WHERE kg_id = $1`, a.id.String()).Scan(&gen)
+	var registry, numbering, search string
+	err := tx.QueryRowContext(ctx, `SELECT generator_version, registry_hash, numbering_hash, search_hash FROM kg_schema_state WHERE kg_id = $1`,
+		a.id.String()).Scan(&gen, &registry, &numbering, &search)
 	if err != nil {
 		return dbErr(err, "read the generator of the storage schema")
 	}
-	if gen == pgschema.GeneratorVersion {
+	if gen == pgschema.GeneratorVersion && registry == a.rec.RegistryHash && numbering == a.rec.NumberingHash && search == a.rec.SearchHash {
 		return nil
 	}
 	s.forget(a.id)
 	rec := a.rec
-	rec.GeneratorVersion = gen
-	return CheckSchemaMatch(rec, a.model)
+	rec.GeneratorVersion, rec.RegistryHash, rec.NumberingHash, rec.SearchHash = gen, registry, numbering, search
+	if err := CheckSchemaMatch(rec, a.model); err != nil {
+		return err
+	}
+	return kernel.Errorf(graph.CodeHeadMoved, "the storage schema of the KG %s changed since this server read it; plan the write again", a.id)
 }
 
 // hashStateOf reads the three columns of a hash state.

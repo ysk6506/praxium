@@ -33,11 +33,22 @@ type adjustment struct {
 // manifest does not know is dropped; the state is ok when no index is left to do. A KG whose statistics are
 // still to be made is not adjusted (FinishStorageStats first). A run that finds another one building indexes
 // of the same KG is a conflict, unless that run has said nothing for longer than buildingStale.
+//
+// What the server keeps of the KG (its access, with the record) is dropped when the adjustment ends or fails, so the next access
+// reads the record that is there (ADR-0145).
 func (s *Store) AdjustStorageSchema(ctx context.Context, kg graph.KGID, m SchemaModel) (SchemaRecord, error) {
 	return s.adjustStorageSchema(ctx, kg, m, buildPlan)
 }
 
 func (s *Store) adjustStorageSchema(ctx context.Context, kg graph.KGID, m SchemaModel, plan planner) (SchemaRecord, error) {
+	return s.adjustWith(ctx, kg, m, plan, nil)
+}
+
+// recordGuard is a check of the first transaction of an adjustment, on the record it read; nil is none.
+type recordGuard func(ctx context.Context, tx *sql.Tx, rec SchemaRecord) error
+
+// adjustWith is an adjustment whose first transaction runs guard on the record before it changes anything (ExtendStorageSchema).
+func (s *Store) adjustWith(ctx context.Context, kg graph.KGID, m SchemaModel, plan planner, guard recordGuard) (SchemaRecord, error) {
 	if _, err := hashesOfModel(m); err != nil {
 		return SchemaRecord{}, err
 	}
@@ -45,14 +56,16 @@ func (s *Store) adjustStorageSchema(ctx context.Context, kg graph.KGID, m Schema
 	if err != nil {
 		return SchemaRecord{}, err
 	}
+	defer s.forget(kg)
 	var adj adjustment
 	err = locked(ctx, sh, kg, func(tx *sql.Tx) error {
 		var err error
-		if adj, err = adjustInTx(ctx, tx, kg, m, plan); err != nil {
+		if adj, err = adjustInTx(ctx, tx, kg, m, plan, guard); err != nil {
 			return err
 		}
 		return s.schemaStep(ctx, schemaStepAdjust, tx)
 	})
+	s.forget(kg)
 	if err != nil {
 		return adj.rec, err
 	}
@@ -80,10 +93,15 @@ func settledRecord(ctx context.Context, sh *shard, kg graph.KGID) (SchemaRecord,
 
 // adjustInTx is the first part: the checks, the steps that run in the transaction and the record. The record
 // is left alone when there is nothing to do; the plan is there for the query schemas either way.
-func adjustInTx(ctx context.Context, tx *sql.Tx, kg graph.KGID, m SchemaModel, plan planner) (adjustment, error) {
+func adjustInTx(ctx context.Context, tx *sql.Tx, kg graph.KGID, m SchemaModel, plan planner, guard recordGuard) (adjustment, error) {
 	rec, found, err := readRecord(ctx, tx, kg)
 	if err := adjustable(rec, found, err, kg); err != nil {
 		return adjustment{}, err
+	}
+	if guard != nil {
+		if err := guard(ctx, tx, rec); err != nil {
+			return adjustment{}, err
+		}
 	}
 	next, delta, err := adjustPlan(ctx, tx, rec, m, plan)
 	if err != nil {
@@ -164,6 +182,7 @@ func (s *Store) FinishStorageStats(ctx context.Context, kg graph.KGID, m SchemaM
 		out, err = finishStatsInTx(ctx, tx, kg, m)
 		return err
 	})
+	s.forget(kg)
 	return out, err
 }
 
