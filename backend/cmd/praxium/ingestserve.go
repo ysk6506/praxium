@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"os"
@@ -23,7 +24,7 @@ import (
 // always used (ingest.Runner), until each KG has a key of its own (ingestion-service.md 9).
 const ingestHashKey = "praxium-ingest"
 
-// servedStore is what the server opened that the service of the runs is made over.
+// servedStore is what the server opened that the service of the runs and the API server are made over.
 type servedStore struct {
 	store graph.Store
 	reg   *model.Registry
@@ -67,6 +68,21 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		}
 		closeLogged(closeRuns, on.log)
 	}, nil
+}
+
+// holdService chains the hook of the wiring that is given the service of the runs, so that the server which makes the service also holds
+// it for its routes (ADR-0135). It gives the wiring to serve with and what holds the service once it is made: nil for a server without
+// one. The hook is called in the goroutine that makes the service, before the routes are built.
+func holdService(d wiring) (wiring, func() *ingestsvc.Service) {
+	var held *ingestsvc.Service
+	next := d.ingestReady
+	d.ingestReady = func(s *ingestsvc.Service) {
+		held = s
+		if next != nil {
+			next(s)
+		}
+	}
+	return d, func() *ingestsvc.Service { return held }
 }
 
 // serviceGuards gives each run of the service the safeguards with the policy of the service (ADR-0130, D5): every reason stops the run
@@ -113,6 +129,25 @@ func (k *sourceKit) Begin(ctx context.Context) (ingestsvc.Setup, error) {
 		return nil, err
 	}
 	return run, nil
+}
+
+// Defined is the sources of the definitions as they are now that have a mapping (ingestsvc.Catalog). The definitions are read and
+// compiled as a run reads them, and nothing else is opened: a read of the sources needs no secret, no key and no name looked up. A
+// definition store that holds no source has none.
+func (k *sourceKit) Defined(ctx context.Context) ([]ingest.Source, error) {
+	run, err := k.readDefinitions(ctx)
+	var none *noSourcesError
+	if errors.As(err, &none) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ingest.Source, 0, len(run.plans))
+	for _, p := range run.plans {
+		out = append(out, p.Source)
+	}
+	return out, nil
 }
 
 // Plans, Registry and Reader are what the service of the runs reads of one run (ingestsvc.Setup).

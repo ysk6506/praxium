@@ -72,6 +72,12 @@ var problemCodes = []ProblemCode{
 	{"stale.source_not_receiving", "stale", 503, "The source is stopped or does not receive now; send the call again later."},
 	{"rate_limited.webhook_rate", "rate_limited", 429, "The webhook gets more calls than its limit allows; see Retry-After."},
 	{"invalid_input.webhook_body", "invalid_input", 400, "The body of a webhook call is not JSON, or it is deeper or longer than the limits of the entrance."},
+	// The runs of the sources (ADR-0135): what a start or a cancel of a run says besides the codes above.
+	{"conflict.ingest_run_open", "conflict", 409, "The source has a run that is not over; params.run_id is that run."},
+	{"conflict.ingest_config_error", "conflict", 409, "The definitions, the secrets or the key the source is read with cannot be used now; an operator mends them and starts again."},
+	{"invalid_input.accept_invalid", "invalid_input", 400, "The accept list of a start names a reason the safeguards do not give, or has too many entries; params.allowed lists the reasons."},
+	{"server.ingest_disabled", "server", 503, "This server was not started with -source-ingestion, so it takes no part in the runs of sources."},
+	{"server.ingest_service_closed", "server", 503, "The server is going down and starts no run; start it again on the next server."},
 	{"server.internal", "server", 500, "A bug or a broken dependency; retrying does not help."},
 	{"server.unavailable", "server", 503, "The server cannot answer now; retry later."},
 }

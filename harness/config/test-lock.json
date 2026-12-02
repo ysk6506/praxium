@@ -10664,6 +10664,86 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/cmd/praxium::TestIrwARunIsStartedReadAndCanceledOverTheRoutesOfARealServer": {
+   "kind": "test",
+   "hash": "6328cd37970d6d61",
+   "asserts": 34,
+   "literals": [
+    "79bef8cd40e7769e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-716",
+    "REQ-717",
+    "REQ-718",
+    "REQ-719"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIrwAServerWithoutTheFlagAnswersTheRoutesOfTheRunsThatItHasNoService": {
+   "kind": "test",
+   "hash": "a311255c67a6fa28",
+   "asserts": 3,
+   "literals": [
+    "f1966956fb40c8bd"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-716",
+    "REQ-718"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIrwTheFirstRunOfASourceNeedsItsFirstApplyAcceptedAndTheRunsArePaged": {
+   "kind": "test",
+   "hash": "f4ddc3f79ab3f132",
+   "asserts": 20,
+   "literals": [
+    "0d35038b0e78bb76"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-716",
+    "REQ-717"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIrwTheServerHoldsTheServiceItIsGiven": {
+   "kind": "test",
+   "hash": "fde6cf67711b3a9b",
+   "asserts": 3,
+   "literals": [
+    "ff85840a1b9b57df"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-715"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIrwTheSourcesOfTheDefinitionsAreReadWithoutASecret": {
+   "kind": "test",
+   "hash": "f35a92421c5b63c6",
+   "asserts": 9,
+   "literals": [
+    "409803d34b31a168"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-716"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestIsLoopbackAddr": {
    "kind": "test",
    "hash": "20c4e022069527c0",
@@ -18419,18 +18499,18 @@
   },
   "go:backend/internal/httpapi::TestAnAdministratorManagesUsersAndTheAnswersFitTheContract": {
    "kind": "test",
-   "hash": "4c2248a3380b07fb",
+   "hash": "9e85fa324ed508c5",
    "asserts": 19,
    "literals": [
-    "2cb0ef92078d925b"
+    "5f086e38468f168a"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-313"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestAnAuthenticatorThatCannotAnswerIsAnOutageNotARefusal": {
    "kind": "test",
@@ -18449,18 +18529,18 @@
   },
   "go:backend/internal/httpapi::TestANewTokenIsInOneAnswerOnlyAndItsKeyCannotBeUsedAgain": {
    "kind": "test",
-   "hash": "57588d710397760b",
+   "hash": "76b4482262f61374",
    "asserts": 10,
    "literals": [
-    "f1cf808b96fd0a68"
+    "ae4e9f97ef97685a"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-308"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestANotFoundAnswerSaysWhatWasNotFound": {
    "kind": "test",
@@ -18479,48 +18559,48 @@
   },
   "go:backend/internal/httpapi::TestAnotherTokenIsShownToItsOwnerAndToAnAdministratorOnly": {
    "kind": "test",
-   "hash": "2a6bb8e519667b59",
+   "hash": "eb4128bb9444f517",
    "asserts": 7,
    "literals": [
-    "7c3b5e93c226c253"
+    "17561753b43e11ac"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-312"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestAnOwnerSeesAndRevokesOnlyItsOwnTokensAndARevokedTokenIsRefusedAtOnce": {
    "kind": "test",
-   "hash": "4e372fba8a21ee2b",
+   "hash": "394a9aa6a7832951",
    "asserts": 10,
    "literals": [
-    "c36aabde055f4cd0"
+    "477c6f79ca65e823"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-309"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestARefusedTokenIsLoggedWithoutItAndAFailingCallerIsBlocked": {
    "kind": "test",
-   "hash": "cecaf45de1175a56",
+   "hash": "df95c1fe6ab8cbec",
    "asserts": 10,
    "literals": [
-    "7eccb1a139978858"
+    "dcd878ae4c25fb8a"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-314"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestARefusedValueNamesTheFieldAndSaysWhy": {
    "kind": "test",
@@ -18614,18 +18694,18 @@
   },
   "go:backend/internal/httpapi::TestConditionalReadsAnswerNotModified": {
    "kind": "test",
-   "hash": "5215c9b14264692e",
+   "hash": "0a63ab51dbde03ef",
    "asserts": 8,
    "literals": [
-    "b49c8cbaa9289aaa"
+    "b96c116a3f777f3d"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-11-13",
-   "amended_by": "0027-reading-the-kg-through-the-api-and-the-command-line.md"
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestCreatingAndActingCallsNeedAWellFormedIdempotencyKey": {
    "kind": "test",
@@ -18704,33 +18784,33 @@
   },
   "go:backend/internal/httpapi::TestEveryAnswerFitsTheContract": {
    "kind": "test",
-   "hash": "586e90b7c37a0857",
+   "hash": "58e11782b047f514",
    "asserts": 13,
    "literals": [
-    "9fcea7530e79fc59"
+    "9318d627225145c3"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-11-14",
-   "amended_by": "0044-built-in-authentication-with-access-tokens.md"
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestEveryOperationAsksForTheRoleItDeclares": {
    "kind": "test",
-   "hash": "270c26b6a7d60cec",
-   "asserts": 9,
+   "hash": "f02653d3b582d03f",
+   "asserts": 10,
    "literals": [
-    "8617ad55ed8810ba"
+    "5c046b8f06f1964e"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-11-14",
-   "amended_by": "0044-built-in-authentication-with-access-tokens.md"
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestFiltersSelectWhatTheModelHolds": {
    "kind": "test",
@@ -18764,7 +18844,7 @@
   },
   "go:backend/internal/httpapi::TestGetObjectAndItsLinks": {
    "kind": "test",
-   "hash": "de9b55185939738f",
+   "hash": "f811c969698a48bc",
    "asserts": 16,
    "literals": [
     "62855a50407a1eb7"
@@ -18774,23 +18854,268 @@
    "reqs": [
     "REQ-255"
    ],
-   "added": "2026-11-13",
-   "amended_by": "0028-close-the-gaps-the-audit-found-in-the-checks.md"
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
+  },
+  "go:backend/internal/httpapi::TestIngestRestABodyThatCannotBeAStartIsRefusedAsItsFields": {
+   "kind": "test",
+   "hash": "8e45e1bb91b42095",
+   "asserts": 4,
+   "literals": [
+    "a2819969955b0abc"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-716"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestIngestRestACancelIsKeptOnceAndRefusedForARunThatIsOver": {
+   "kind": "test",
+   "hash": "f348581ff5bc10d7",
+   "asserts": 12,
+   "literals": [
+    "0313e4352df25a12"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-716"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestIngestRestAFailureOfTheServiceIsTheServersAndNotTheCallers": {
+   "kind": "test",
+   "hash": "36fea110faca2f98",
+   "asserts": 6,
+   "literals": [
+    "72df12ea5a3fbcfa"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-717"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestIngestRestAnAcceptThatIsNoReasonIsRefusedAndAClosedServiceStartsNothing": {
+   "kind": "test",
+   "hash": "7fc51787f96c45e4",
+   "asserts": 9,
+   "literals": [
+    "7c66f8bb0b8767d9"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-716"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestIngestRestARunThatIsOverSaysHowItEnded": {
+   "kind": "test",
+   "hash": "8e6c68a13e7dc978",
+   "asserts": 12,
+   "literals": [
+    "be3fb51fbced8a98"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-717"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestIngestRestAServerWithoutTheServiceSaysSo": {
+   "kind": "test",
+   "hash": "7e46cbde18cc5bf5",
+   "asserts": 8,
+   "literals": [
+    "120f3104fa0597a8"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-719"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestIngestRestAStartTakenTwiceWithOneKeyIsOneRun": {
+   "kind": "test",
+   "hash": "e46d8b1be27eb884",
+   "asserts": 14,
+   "literals": [
+    "0ab2657d796d7458"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-716"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestIngestRestEachRoleMayDoWhatTheRoleTableSays": {
+   "kind": "test",
+   "hash": "b66ffc3266911a31",
+   "asserts": 9,
+   "literals": [
+    "ae11b4fb86f20e65"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-718"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestIngestRestEveryRouteAnswersWhatTheContractSays": {
+   "kind": "test",
+   "hash": "828595dcae1a275a",
+   "asserts": 19,
+   "literals": [
+    "ca6ead9ca228ee41"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-716",
+    "REQ-717",
+    "REQ-719"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestIngestRestTheContractNamesTheReasonsAndStagesOfTheService": {
+   "kind": "test",
+   "hash": "adb460170c8558cd",
+   "asserts": 2,
+   "literals": [
+    "2384eb68025d0cf7"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-716",
+    "REQ-717"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestIngestRestTheListOfRunsIsCutAndContinuedByACursor": {
+   "kind": "test",
+   "hash": "12e32e62e9f39e8c",
+   "asserts": 23,
+   "literals": [
+    "6f97520f26b28ebc"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-717"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestIngestRestTheListOfRunsRefusesWhatItCannotRead": {
+   "kind": "test",
+   "hash": "00e2a469ac2b62c1",
+   "asserts": 14,
+   "literals": [
+    "2b1c6982f813f3b0"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-717"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestIngestRestTheMetaSaysWhatTheCallerMayDo": {
+   "kind": "test",
+   "hash": "8cbcc67c5dabb299",
+   "asserts": 11,
+   "literals": [
+    "94799236f2a6c303"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-717",
+    "REQ-718"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestIngestRestTheSourcesAreListedAndReadWithoutHowTheyAreReached": {
+   "kind": "test",
+   "hash": "90caa3709f389306",
+   "asserts": 15,
+   "literals": [
+    "80ce29dcc47fb8e7"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-717"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestIngestRestWhatIsNotThereIsNotFound": {
+   "kind": "test",
+   "hash": "3d12de24b68e059f",
+   "asserts": 12,
+   "literals": [
+    "dad90ebd7b355f98"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-717"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestIngestRestWhatTheServiceRefusesIsAnsweredWithItsOwnCode": {
+   "kind": "test",
+   "hash": "799926651cf10827",
+   "asserts": 11,
+   "literals": [
+    "f3ea842da6698de7"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-716",
+    "REQ-717"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
   },
   "go:backend/internal/httpapi::TestKGAnswersFitTheContract": {
    "kind": "test",
-   "hash": "cceb54756f048cda",
+   "hash": "c139eeaf4500cbfb",
    "asserts": 6,
    "literals": [
-    "85863aed1442f50f"
+    "3970a54638ac90ff"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-255"
    ],
-   "added": "2026-11-13",
-   "amended_by": "0028-close-the-gaps-the-audit-found-in-the-checks.md"
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestKGListAndOne": {
    "kind": "test",
@@ -18809,18 +19134,18 @@
   },
   "go:backend/internal/httpapi::TestKGReadsKeepTimeAndConditions": {
    "kind": "test",
-   "hash": "47b786cedbe42fd7",
+   "hash": "23d2a87d4575a038",
    "asserts": 10,
    "literals": [
-    "ab5eec51d8e39cd7"
+    "78fc5b16968078dd"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-255"
    ],
-   "added": "2026-11-13",
-   "amended_by": "0028-close-the-gaps-the-audit-found-in-the-checks.md"
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestKGRoutesWantReadAndAStore": {
    "kind": "test",
@@ -18854,18 +19179,18 @@
   },
   "go:backend/internal/httpapi::TestMethodsAndPathsOutsideTheContractAreProblems": {
    "kind": "test",
-   "hash": "8033eeb9aec97c77",
+   "hash": "de8eb74483f02c55",
    "asserts": 7,
    "literals": [
-    "483663a759a740df"
+    "90ac3e1906285cce"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-11-13",
-   "amended_by": "0027-reading-the-kg-through-the-api-and-the-command-line.md"
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestObjectTypeDetailCarriesWhatWasAskedFor": {
    "kind": "test",
@@ -18884,48 +19209,48 @@
   },
   "go:backend/internal/httpapi::TestOldNamesAnswerAsAliases": {
    "kind": "test",
-   "hash": "1ddd8fa42143c039",
+   "hash": "49f97370a63b8615",
    "asserts": 8,
    "literals": [
-    "7b562e69f867ed6e"
+    "b49cdf44b4336cb6"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-241"
    ],
-   "added": "2026-11-13",
-   "amended_by": "0027-reading-the-kg-through-the-api-and-the-command-line.md"
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestPanicInAHandlerBecomesAProblemAndIsLogged": {
    "kind": "test",
-   "hash": "665199dabecf2564",
+   "hash": "2989cd06bee80e17",
    "asserts": 5,
    "literals": [
-    "4182e9ca5c8c6ae5"
+    "3c4e6821d156e9ee"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-11-13",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestProblemsKeepTheirShapeAndCatalogue": {
    "kind": "test",
-   "hash": "bd7612e32178cb0c",
+   "hash": "1ad05fa9de19695f",
    "asserts": 18,
    "literals": [
-    "84d7a57b52f301b0"
+    "4ec00ad40376f0d6"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-11-14",
-   "amended_by": "0044-built-in-authentication-with-access-tokens.md"
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestQuestionBodiesAreRefusedWithAProblem": {
    "kind": "test",
@@ -18944,18 +19269,18 @@
   },
   "go:backend/internal/httpapi::TestQuestionsAnswerLikeTheirShortForm": {
    "kind": "test",
-   "hash": "fc0237bafa8622ad",
+   "hash": "c49b60310bff7629",
    "asserts": 12,
    "literals": [
-    "b9161b0efdf391c4"
+    "4a4863fc6dcca83f"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-256"
    ],
-   "added": "2026-11-13",
-   "amended_by": "0028-close-the-gaps-the-audit-found-in-the-checks.md"
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestRangeFilterReadsOpenEnds": {
    "kind": "test",
@@ -19004,18 +19329,18 @@
   },
   "go:backend/internal/httpapi::TestServeIsGracefulAndReadyFollowsLife": {
    "kind": "test",
-   "hash": "d8bc018374f192e6",
+   "hash": "84a19547b8a71be8",
    "asserts": 7,
    "literals": [
-    "f1b62a42559a9108"
+    "93cd33f2510b539c"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-11-13",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestServerNeedsItsParts": {
    "kind": "test",
@@ -19049,33 +19374,33 @@
   },
   "go:backend/internal/httpapi::TestTheCurrentTokenSaysWhoIsCalling": {
    "kind": "test",
-   "hash": "52adfa34f1cf57c4",
+   "hash": "9c960d0747019aff",
    "asserts": 5,
    "literals": [
-    "b2377d2f4fac82ac"
+    "9db537b3ef93347f"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-313"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestTraceIDComesFromTraceparentOrIsMade": {
    "kind": "test",
-   "hash": "24f9bf87f5643ae1",
+   "hash": "7a5a759d3176a75a",
    "asserts": 3,
    "literals": [
-    "eb2b83c87da14140"
+    "d00146c73be6fca4"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-11-13",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestUIAnswersAnAddressOfThePagesRouterWithThePage": {
    "kind": "test",
@@ -19094,18 +19419,18 @@
   },
   "go:backend/internal/httpapi::TestUIContentSecurityPolicyNamesEachKindOfLoadAndAllowsNoOtherOrigin": {
    "kind": "test",
-   "hash": "7ddc7e81a6f5d888",
+   "hash": "c7b8229c156d0054",
    "asserts": 3,
    "literals": [
-    "4ad7e98735790ea8"
+    "26b46a183f627dc7"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-318"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestUIHeadAnswersWithoutABodyAndOtherMethodsAreNotThePages": {
    "kind": "test",
@@ -19124,78 +19449,78 @@
   },
   "go:backend/internal/httpapi::TestUILeavesTheAPIToTheAPI": {
    "kind": "test",
-   "hash": "30b901ccd1695e66",
+   "hash": "603239ac5dff563e",
    "asserts": 4,
    "literals": [
-    "d3c80ee1057c7976"
+    "3d2b7277d4a628a2"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-275"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestUIPageIsNotStoredButBfcacheStaysPossible": {
    "kind": "test",
-   "hash": "9c5917bdfc0e13f5",
+   "hash": "0c89ed8ef10663f7",
    "asserts": 2,
    "literals": [
-    "4aad374e0fc2f757"
+    "9b0a18e06d36f669"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-318"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestUIPagesCannotBeFramedOrLoadOutsideTheirOrigin": {
    "kind": "test",
-   "hash": "760a3c8cf9819ea2",
+   "hash": "dc924163313e3538",
    "asserts": 3,
    "literals": [
-    "d570cc1dc4cdf3b2"
+    "a9fa4fafe34f95f0"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-275"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestUIServesThePageAndItsFiles": {
    "kind": "test",
-   "hash": "e086a774731eedee",
+   "hash": "044517a109c0aefc",
    "asserts": 11,
    "literals": [
-    "fd375f382dac7a02"
+    "210f522368ad7113"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-275"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestUITurnsOffBrowserFeaturesItDoesNotUseAndKeepsItsOwnWindowGroup": {
    "kind": "test",
-   "hash": "2295b36fed2289ca",
+   "hash": "105e4f7401785f06",
    "asserts": 4,
    "literals": [
-    "51c3b5c6c181f946"
+    "aca515f1c250817d"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-318"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestUIWithoutABuiltPageAnswersWithThePlaceholder": {
    "kind": "test",
@@ -19229,33 +19554,33 @@
   },
   "go:backend/internal/httpapi::TestWithoutAnAuthenticatorOnlyTheOpenRoutesAnswer": {
    "kind": "test",
-   "hash": "39f012a992ccab5a",
+   "hash": "0dc5ac03699fdd6c",
    "asserts": 14,
    "literals": [
-    "2384ef17fa830135"
+    "59952102212f54d1"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-11-14",
-   "amended_by": "0044-built-in-authentication-with-access-tokens.md"
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestWithoutUIConfiguredTheServerIsTheAPIOnly": {
    "kind": "test",
-   "hash": "df187dc62e2ddbb9",
+   "hash": "498a7918b10b5b54",
    "asserts": 2,
    "literals": [
-    "224f6900d3aa5210"
+    "dbef242feff1d93f"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-275"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/httpapi::TestXffRESTTwoLinesTheKeyIsTheLastItemOfTheProxyLine": {
    "kind": "test",
@@ -28744,27 +29069,72 @@
    "added": "2026-12-01",
    "amended_by": null
   },
-  "go:backend/internal/ingestsvc::TestSvcACancelAskedOnAnotherServerIsSeenByTheOneThatDrivesTheRun": {
+  "go:backend/internal/ingestsvc::TestIsrAReadOfTheSourcesThatCannotReadTheDefinitionsSaysWhy": {
    "kind": "test",
-   "hash": "586f877bafe54d1c",
+   "hash": "1d4203ec85ac43b8",
+   "asserts": 9,
+   "literals": [
+    "82a5805f746f0840"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-717"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestIsrARefusedAcceptIsToldApartFromOtherInvalidValues": {
+   "kind": "test",
+   "hash": "643dd6e62e129081",
    "asserts": 11,
    "literals": [
-    "43017a6abcc92a79"
+    "7a8de5019dffaaba"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-716"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestIsrTheSourcesOfTheDefinitionsAreReadWithTheirLastRun": {
+   "kind": "test",
+   "hash": "c7c6eca934356da6",
+   "asserts": 13,
+   "literals": [
+    "6ea035e49024c9c3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-717"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestSvcACancelAskedOnAnotherServerIsSeenByTheOneThatDrivesTheRun": {
+   "kind": "test",
+   "hash": "d9d26b0a003cd19a",
+   "asserts": 11,
+   "literals": [
+    "08133223056db69f"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-713"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/ingestsvc::TestSvcARunIsStartedDrivenToItsEndAndRead": {
    "kind": "test",
-   "hash": "5ef1b6537bfc568d",
+   "hash": "a18b7febef85df3f",
    "asserts": 11,
    "literals": [
-    "231a523fba925028"
+    "87dd6b2456607a46"
    ],
    "precision": [],
    "skips": 0,
@@ -28772,75 +29142,75 @@
     "REQ-712",
     "REQ-713"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/ingestsvc::TestSvcARunLeftInTheMiddleIsTakenOverToTheSameEnd": {
    "kind": "test",
-   "hash": "655f95e77e483e92",
+   "hash": "d5a81f4c1b932ff1",
    "asserts": 13,
    "literals": [
-    "64e7a52fa2b59ee7"
+    "083d31c8b700a4fd"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-714"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/ingestsvc::TestSvcARunTakenOverThatCannotBeDrivenEndsOrIsLeft": {
    "kind": "test",
-   "hash": "6300855176ccb938",
+   "hash": "8ad16911e92f411c",
    "asserts": 16,
    "literals": [
-    "499818ff65a78029"
+    "d830a80268154a00"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-714"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/ingestsvc::TestSvcARunThatWaitsAndIsCanceledIsEndedOnlyWhenItsRecordAllows": {
    "kind": "test",
-   "hash": "9064c2b1fd4a3f99",
+   "hash": "a4887d19afebf2c3",
    "asserts": 8,
    "literals": [
-    "bb7677f68e026d0a"
+    "6a0488a52ef85360"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-713"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/ingestsvc::TestSvcAStartForMainMakesItWhenThereIsNone": {
    "kind": "test",
-   "hash": "4252ee7bd7aa8fdd",
+   "hash": "b18857e8cd65c873",
    "asserts": 8,
    "literals": [
-    "2c969c0d33193c9e"
+    "461c3a431ea422a9"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-712"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/ingestsvc::TestSvcATakeOverThatTheRecordRefusesSaysWhy": {
    "kind": "test",
-   "hash": "8c0b49f8f5545e6f",
+   "hash": "6f8dd8bc354d3fab",
    "asserts": 13,
    "literals": [
-    "c296838b1acb1377"
+    "7893cb7cc9f096f8"
    ],
    "precision": [],
    "skips": 0,
@@ -28848,15 +29218,15 @@
     "REQ-713",
     "REQ-714"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/ingestsvc::TestSvcBeyondFourRunsAStartWaitsForAPlace": {
    "kind": "test",
-   "hash": "550750992086c49c",
+   "hash": "17d56e1a78f9ba72",
    "asserts": 15,
    "literals": [
-    "98c260b27bfb8292"
+    "67d9547a801c2076"
    ],
    "precision": [],
    "skips": 0,
@@ -28864,23 +29234,23 @@
     "REQ-713",
     "REQ-714"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/ingestsvc::TestSvcMainIsMadeOnceAndNotWithoutAnID": {
    "kind": "test",
-   "hash": "e3d64e2b434cdcba",
+   "hash": "83e0077c85bdfcec",
    "asserts": 8,
    "literals": [
-    "4764776b150a0989"
+    "a2a61a3acaafcc79"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-712"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/ingestsvc::TestSvcRulesOfARunThatCannotBeDriven": {
    "kind": "test",
@@ -28899,55 +29269,55 @@
   },
   "go:backend/internal/ingestsvc::TestSvcTheRunsAreListedAndAClosedServiceStartsNothing": {
    "kind": "test",
-   "hash": "2547bb1bdcdae7f7",
+   "hash": "982df86c61a2821f",
    "asserts": 14,
    "literals": [
-    "75d8d1bdf2f3ed8d"
+    "91db0d238990f321"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-713"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/ingestsvc::TestSvcTheSafeguardsAStartAcceptsAreGivenToTheGuardOfItsRun": {
    "kind": "test",
-   "hash": "b709444e4a8f33a8",
+   "hash": "cb7aaf4905d8aecf",
    "asserts": 6,
    "literals": [
-    "41fe4d5cf0a442eb"
+    "84014c25a50c2b0f"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-712"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/ingestsvc::TestSvcTheSameNameTakesOverAtOnceAndAnotherOnceTheLeaseRanOut": {
    "kind": "test",
-   "hash": "4573cc2988dfae1b",
+   "hash": "c8c10c77e8164fbe",
    "asserts": 17,
    "literals": [
-    "11f30ecc72c93f3b"
+    "3b7c378d0c1874df"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-714"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/ingestsvc::TestSvcWhatTheRecordRefusesOnTheWayOfAStartIsTheErrorOfTheStart": {
    "kind": "test",
-   "hash": "42c89fd12eab1d14",
+   "hash": "4461fc168e59477a",
    "asserts": 6,
    "literals": [
-    "b599572bd807a5c6"
+    "312b017e84f3f9b4"
    ],
    "precision": [],
    "skips": 0,
@@ -28955,8 +29325,8 @@
     "REQ-712",
     "REQ-713"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
   },
   "go:backend/internal/kernel::TestCadAddrGroupCountsAnIPv6NetworkAsOne": {
    "kind": "test",

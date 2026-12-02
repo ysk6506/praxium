@@ -1235,22 +1235,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/sources",
-      "feature": "메시지 기록 저장소 어댑터(수집, 내보내기)의 연결",
-      "adr": "ADR-0009",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/sources/{source_id}",
-      "feature": "소스 하나의 상세와 능력",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
       "path": "/v1/sources/{source_id}/upload-template",
       "feature": "엑셀·CSV 올리기와 칸 샘플",
       "adr": "ADR-0008",
@@ -1330,30 +1314,6 @@
       "status": "planned"
     },
     {
-      "method": "GET",
-      "path": "/v1/sync-runs",
-      "feature": "실행, 단계별 수, 샘플, 다시 돌리기",
-      "adr": "ADR-0008",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/sync-runs",
-      "feature": "수집 실행의 시작",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/sync-runs/{run_id}",
-      "feature": "수집 실행 하나의 상태",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
       "method": "POST",
       "path": "/v1/sync-runs/{run_id}/replays",
       "feature": "실행, 단계별 수, 샘플, 다시 돌리기",
@@ -1375,14 +1335,6 @@
       "feature": "실행, 단계별 수, 샘플, 다시 돌리기",
       "adr": "ADR-0008",
       "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/sync-runs/{run_id}:cancel",
-      "feature": "수집 실행의 취소",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
       "status": "planned"
     },
     {
