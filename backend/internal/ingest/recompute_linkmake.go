@@ -7,6 +7,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // LinkComputer is the LinkMaker of the plans of the sources of a KG, by the number of the source: it reads the cells of a record by the plan
@@ -17,6 +18,7 @@ type LinkComputer struct {
 	plans  map[int64]*Plan
 	hasher *graph.ContentHasher
 	preps  map[prepKey]*Preparer
+	ctxs   map[int64][]ctxLinkPlan
 }
 
 var _ LinkMaker = (*LinkComputer)(nil)
@@ -67,8 +69,11 @@ func (c *LinkComputer) MakeLinks(page RecomputeLinksPage) (RecomputedLinksPage, 
 func (c *LinkComputer) end(e *RecomputeEnd) (*LinkEndResult, *LinkCandidate, []RecomputedProblem, error) {
 	plan := c.plans[e.SrcNo]
 	pr, ok := c.preparer(e.SrcNo, e.Dataset)
-	if plan == nil || !ok || e.Def < 0 || e.Def >= len(plan.links) || len(e.Fields) != len(pr.dataset.Columns) {
+	if plan == nil || !ok || e.Def < 0 || len(e.Fields) != len(pr.dataset.Columns) {
 		return nil, nil, nil, nil
+	}
+	if e.Def >= len(plan.links) {
+		return c.contextEnd(plan, pr, e)
 	}
 	lp := plan.links[e.Def]
 	row, err := pr.rowOf(e.Key, e.Fields)
@@ -106,6 +111,22 @@ func (c *LinkComputer) end(e *RecomputeEnd) (*LinkEndResult, *LinkCandidate, []R
 // candidate makes the link the end of a record makes: the id, the attributes of the row, the grade (the lowest of the two feeds), the
 // reference of the source and the hashes (graph, the meaning the row by row path has for them).
 func (c *LinkComputer) candidate(plan *Plan, lp *linkPlan, e *RecomputeEnd, v rowView) (*LinkCandidate, error) {
+	return c.made(plan, linkMade{lt: lp.lt, grade: lp.grade(), basis: lp.basis, dataset: lp.from.feed.Dataset, defID: lp.def.ID, attrs: lp.attrValues}, e, v)
+}
+
+// linkMade is what the link of an end is made of: its type, grade and basis, the dataset of its From side, the id of what declared it, and
+// how its attributes are read of the row (and which cells gave no value).
+type linkMade struct {
+	lt      model.LinkType
+	grade   model.Grade
+	basis   model.Basis
+	dataset string
+	defID   string
+	attrs   func(row Row, ref string) (map[int]graph.Attr, []string)
+}
+
+// made makes the link the end of a record makes, as candidate says.
+func (c *LinkComputer) made(plan *Plan, lm linkMade, e *RecomputeEnd, v rowView) (*LinkCandidate, error) {
 	src, err := parseObject(e.FromRef)
 	if err != nil {
 		return nil, err
@@ -114,13 +135,13 @@ func (c *LinkComputer) candidate(plan *Plan, lp *linkPlan, e *RecomputeEnd, v ro
 	if err != nil {
 		return nil, err
 	}
-	id, err := graph.NewLinkID(lp.lt.ID, src, dst, "")
+	id, err := graph.NewLinkID(lm.lt.ID, src, dst, "")
 	if err != nil {
 		return nil, err
 	}
-	ref := plan.Source.ID + "/" + plan.roots[lp.from.feed.Dataset] + "/" + strings.ReplaceAll(v.row.Key, keySep, "|")
-	attrs, left := lp.attrValues(v.row, ref)
-	content, err := c.hasher.Link(graph.LinkRow{ID: id, TypeNo: lp.lt.LinkTypeNo, Src: src, Dst: dst, Grade: lp.grade(), Basis: lp.basis, Attrs: attrs, SourceRefs: []string{ref}})
+	ref := plan.Source.ID + "/" + plan.roots[lm.dataset] + "/" + strings.ReplaceAll(v.row.Key, keySep, "|")
+	attrs, left := lm.attrs(v.row, ref)
+	content, err := c.hasher.Link(graph.LinkRow{ID: id, TypeNo: lm.lt.LinkTypeNo, Src: src, Dst: dst, Grade: lm.grade, Basis: lm.basis, Attrs: attrs, SourceRefs: []string{ref}})
 	if err != nil {
 		return nil, err
 	}
@@ -137,12 +158,12 @@ func (c *LinkComputer) candidate(plan *Plan, lp *linkPlan, e *RecomputeEnd, v ro
 		return nil, err
 	}
 	who := LinkWho{Rid: e.Rid, Order: LinkOrder{SrcNo: e.SrcNo, Def: e.Def, Held: v.held, DatasetNo: e.DatasetNo, Key: e.Key},
-		Sig: attrsSignature(attrs), Shown: plan.attrsShown(attrs), LinkName: lp.lt.Name, DefID: lp.def.ID, Dataset: e.Dataset}
+		Sig: attrsSignature(attrs), Shown: plan.attrsShown(attrs), LinkName: lm.lt.Name, DefID: lm.defID, Dataset: e.Dataset}
 	if !v.held {
 		who.Left = left
 	}
-	return &LinkCandidate{Who: who, Row: LinkRow{Ref: id.String(), TypeNo: lp.lt.LinkTypeNo, Def: e.Def, Src: e.FromObj, Dst: e.ToObj, Grade: string(lp.grade()),
-		Basis: string(lp.basis), Doc: doc, SourceRefs: refs, ContentHash: content, RowHash: kernel.Hash(sum)}}, nil
+	return &LinkCandidate{Who: who, Row: LinkRow{Ref: id.String(), TypeNo: lm.lt.LinkTypeNo, Def: e.Def, Src: e.FromObj, Dst: e.ToObj, Grade: string(lm.grade),
+		Basis: string(lm.basis), Doc: doc, SourceRefs: refs, ContentHash: content, RowHash: kernel.Hash(sum)}}, nil
 }
 
 // attrsSignature is what two sets of attributes of a link are the same by: the number, the value, the grade and the basis of each (the

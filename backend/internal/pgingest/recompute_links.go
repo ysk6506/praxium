@@ -160,10 +160,16 @@ func (s *Store) RecomputeLinksReport(ctx context.Context, lease ingest.RunLease)
 	return out, err
 }
 
-// nextPhase is the phase after one, and where it begins.
-func nextPhase(phase string) string {
+// nextPhase is the phase after one: the phase context only when a definition of the run is a context's (a run without one goes through the
+// phases it went through before, ADR-0138).
+func (st *rclState) nextPhase(phase string) string {
 	switch phase {
 	case ingest.LinksPhaseEnds:
+		if (ingest.RecomputeLinksStart{Defs: st.Defs}).HasContext() {
+			return ingest.LinksPhaseContext
+		}
+		return ingest.LinksPhaseTo
+	case ingest.LinksPhaseContext:
 		return ingest.LinksPhaseTo
 	case ingest.LinksPhaseTo:
 		return ingest.LinksPhaseFrom
@@ -183,7 +189,7 @@ func (st *rclState) advance(page ingest.RecomputedLinksPage) {
 		st.Cur = page.Through
 		return
 	}
-	st.Phase = nextPhase(st.Phase)
+	st.Phase = st.nextPhase(st.Phase)
 	st.Cur = rclFirst()
 	if st.Phase == ingest.LinksPhaseDone {
 		st.Finished = true
@@ -233,6 +239,8 @@ func (r *rclRun) put(ctx context.Context, tx *sql.Tx, page ingest.RecomputedLink
 	switch r.st.Phase {
 	case ingest.LinksPhaseEnds:
 		return r.putEnds(ctx, tx, page)
+	case ingest.LinksPhaseContext:
+		return r.putContext(ctx, tx, page)
 	case ingest.LinksPhaseTo:
 		return r.putTo(ctx, tx, page)
 	case ingest.LinksPhaseFrom:
@@ -243,16 +251,19 @@ func (r *rclRun) put(ctx context.Context, tx *sql.Tx, page ingest.RecomputedLink
 	return r.putCells(ctx, tx, page)
 }
 
-// rclDefs is the link definitions of the run, as the CTE defs.
+// defs is the link definitions of the run, as the CTE defs: ctx says that a definition is a context's (ADR-0138).
 func (r *rclRun) defs() string {
-	var srcs, defs, from, to []string
+	var srcs, defs, from, to, ctxs []string
 	for _, d := range r.st.Defs {
 		srcs, defs = append(srcs, strconv.FormatInt(d.SrcNo, 10)), append(defs, strconv.Itoa(d.Def))
-		from, to = append(from, strconv.Itoa(d.FromFeed)), append(to, strconv.Itoa(d.ToFeed))
+		from, to, ctxs = append(from, strconv.Itoa(d.FromFeed)), append(to, strconv.Itoa(d.ToFeed)), append(ctxs, strconv.FormatBool(d.Context))
 	}
-	arr := func(items []string) string { return "'{" + strings.Join(items, ",") + "}'::int[]" }
-	return "defs AS (SELECT src_no, def_no, from_feed, to_feed FROM unnest(" + arr(srcs) + ", " + arr(defs) + ", " + arr(from) + ", " + arr(to) + ") AS d(src_no, def_no, from_feed, to_feed))"
+	return "defs AS (SELECT src_no, def_no, from_feed, to_feed, ctx FROM unnest(" + rclInts(srcs) + ", " + rclInts(defs) + ", " + rclInts(from) + ", " + rclInts(to) +
+		", '{" + strings.Join(ctxs, ",") + "}'::boolean[]) AS d(src_no, def_no, from_feed, to_feed, ctx))"
 }
+
+// rclInts is a list of numbers as an SQL array.
+func rclInts(items []string) string { return "'{" + strings.Join(items, ",") + "}'::int[]" }
 
 func (r *rclRun) t(table string) string { return pgschema.TableRef(r.kgNo, table) }
 
@@ -263,6 +274,7 @@ func (r *rclRun) q(query string) string {
 		"{rref}", r.t(pgschema.TableRecordRef), "{obj}", r.t(pgschema.TableObject), "{newobj}", r.t(pgschema.TableCalcNewObj), "{link}", r.t(pgschema.TableLink),
 		"{tokey}", r.t(pgschema.TableCalcToKey), "{win}", r.t(pgschema.TableCalcLinkWin), "{lost}", r.t(pgschema.TableCalcLinkLost), "{stlink}", r.t(pgschema.TableStageLink),
 		"{stobj}", r.t(pgschema.TableStageObject), "{prob}", r.t(pgschema.TableCalcProblem), "{ds}", pgschema.TableSourceDataset, "{defs}", r.defs(),
+		"{key}", r.t(pgschema.TableCalcKey), "{okey}", r.t(pgschema.TableObjectKey), "{newkey}", r.t(pgschema.TableCalcNewKey), "{ckeys}", r.ctxKeys(),
 		"{WHY}", strconv.Itoa(int(pgschema.CalcWhyExpanded)), "{FROM}", strconv.Itoa(int(pgschema.RefRoleLinkFrom)), "{TO}", strconv.Itoa(int(pgschema.RefRoleLinkTo)), "{IDENT}", roleIdent,
 		"{RES}", strconv.Itoa(int(pgschema.RefResolved)), "{UNRES}", strconv.Itoa(int(pgschema.RefUnresolved)), "{HELD}", strconv.Itoa(int(pgschema.RefHeld)),
 		// a problem of a link keeps the number of its definition as a link definition's (ADR-0128)
