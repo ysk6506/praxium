@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "738bd4732049bb7e"
+hash: "5dc5fe391da79b78"
 date: "2026-12-02"
-note: "계획의 클로즈드 베타 순서에 KG가 정의 세트를 따라가는 묶음(ADR-0142)이 들어간 것과 대조했다. 로드맵의 클로즈드 베타 줄에 조직 속성, 다시 시작 없는 반영, 정의의 리버트를 더했다."
+note: "main(#137)과 합친 plan.md와 대조: 클로즈드 베타 순서 8(ADR-0142)과 이 변경의 그 뒤 표 한 줄(범위 밖으로 옮김). 로드맵과 그 아래 문단이 둘 다와 맞아 더 고칠 곳 없음"
 text_changed: true
-doc_hash: "b98899d3b0597b14"
+doc_hash: "c3e0fd8e7e2ecfc3"

@@ -24537,6 +24537,21 @@
    "added": "2026-11-19",
    "amended_by": null
   },
+  "go:backend/internal/ingest::TestCompileScaleReadsAKeyThatNamesASchemeAndItsPropertiesAndKeysTheObjectAsTheLoaderDoes": {
+   "kind": "test",
+   "hash": "678b5a2443abe703",
+   "asserts": 9,
+   "literals": [
+    "db5d22d2d269473a"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-735"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "go:backend/internal/ingest::TestCompileScaleReadsAKeyWithContextsFiveLevelsDeepAndTheCurrentCompileRefusesIt": {
    "kind": "test",
    "hash": "60a7c0ce3d83c96f",
@@ -24550,6 +24565,21 @@
     "REQ-639"
    ],
    "added": "2026-11-19",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestCompileScaleRefusesAKeyOfASchemeAndPropertiesThatTheModelDoesNotHave": {
+   "kind": "test",
+   "hash": "a37fb87785298e98",
+   "asserts": 2,
+   "literals": [
+    "3132dc0768d2c23c"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-735"
+   ],
+   "added": "2026-12-02",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestCompileScaleRefusesALinkDefinitionThatMakesTheLinkOfTheContext": {
@@ -27568,6 +27598,36 @@
    "added": "2026-11-26",
    "amended_by": null
   },
+  "go:backend/internal/ingest::TestRcxTheContextsOfAFeedAreOneDefinitionForEachLinkTypeAfterTheLinkDefinitionsAndTheStartSaysThem": {
+   "kind": "test",
+   "hash": "6341b47b8276810e",
+   "asserts": 5,
+   "literals": [
+    "dbe438c7d36c79ab"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-735"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestRcxTheEndOfAContextMakesTheLinkToTheParentItIsGivenWithTheBasisAndTheGradeOfTheFeedAndNoAttributes": {
+   "kind": "test",
+   "hash": "12b9088595c81af4",
+   "asserts": 11,
+   "literals": [
+    "9699ad03a134ca0a"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-735"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "go:backend/internal/ingest::TestRdfRunRawDiffBeginsOnceDoesTheBucketsInOrderAndGoesOnFromTheBucketTheRunIsAt": {
    "kind": "test",
    "hash": "0ac2e1e8c0cb1d8f",
@@ -29007,19 +29067,20 @@
    "added": "2026-12-01",
    "amended_by": null
   },
-  "go:backend/internal/ingestpgcheck::TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectAndTheLinksOfTheContextsAreNotMadeYet": {
+  "go:backend/internal/ingestpgcheck::TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectWithTheLinksOfItsContext": {
    "kind": "test",
-   "hash": "7de94e232962607c",
+   "hash": "61da210b0bfd9958",
    "asserts": 5,
    "literals": [
-    "f288fe85638ea1ca"
+    "d0c32fc6bca1fec7"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
+    "REQ-735",
     "REQ-997"
    ],
-   "added": "2026-12-01",
+   "added": "2026-12-02",
    "amended_by": null
   },
   "go:backend/internal/ingestpgcheck::TestIpcFlawedFilesStillGiveARunThatAccountsForEveryRow": {
@@ -33705,6 +33766,51 @@
     "REQ-559"
    ],
    "added": "2026-11-19",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestCtlARunCutOffWhileItGivesTheEndsOfTheContextsOrMakesTheirLinksIsTakenOverAndEndsAsARunThatWasNot": {
+   "kind": "test",
+   "hash": "626a81da2fc4269f",
+   "asserts": 21,
+   "literals": [
+    "9c15cf40c984f936"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-735"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestCtlTheContextOfAKeyMakesTheLinkToTheNearestParentOfItsTypeWithTheBasisAndTheRecordOfTheFeed": {
+   "kind": "test",
+   "hash": "80909df0c53ee9d8",
+   "asserts": 10,
+   "literals": [
+    "ca0ec7d1d5a45f59"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-735"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestCtlTheLinkOfAContextFollowsItsObjectAndItsParentAndTheSameCaptureAgainChangesNothing": {
+   "kind": "test",
+   "hash": "0ceb05531f879083",
+   "asserts": 8,
+   "literals": [
+    "875c77dc1f600fbc"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-735"
+   ],
+   "added": "2026-12-02",
    "amended_by": null
   },
   "go:backend/internal/pgingest::TestDfiAFirstRunAddsWhatItStagedAndTheApplyMakesTheKGTheHeadSays": {
@@ -71246,6 +71352,7 @@
   "go:backend/internal/cli::TestImpactCommandUpstreamTakesATargetAndRefusesAMixedOrEmptyQuestion": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/httpapi::TestImpactOverHTTPAnswersASiteFailureAndAnUpstreamQuestion": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/httpapi::TestImpactOverHTTPRefusesWhatItCannotAnswerWithAProblem": "0078-remove-impact-computation-users-ask-by-query.md",
+  "go:backend/internal/ingestpgcheck::TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectAndTheLinksOfTheContextsAreNotMadeYet": "0138-links-the-contexts-declare-and-keys-of-a-scheme-and-properties.md",
   "go:backend/internal/kgread::TestAskNeighborsAndImpact": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/pgstore::TestConfigDefaultsAndRoleOrder": "0083-split-the-postgresql-adapter-into-connection-base-and-port-implementations.md",
   "go:backend/internal/pgstore::TestConfigFillsDefaultsAndRefusesWhatIsWrong": "0083-split-the-postgresql-adapter-into-connection-base-and-port-implementations.md",

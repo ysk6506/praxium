@@ -23,6 +23,9 @@ amends:
   - adr: "0086"
     what: 결정 34의 ingestpgcheck에 두는 테스트와 결정 35의 옛 테스트를 지우는 변경의 나눔
 decision_hash: 58edbaa1946b1f37
+amended_by:
+  - adr: "0138"
+    what: 알려진 한계 가운데 문맥 링크와 스킴을 이름 짓는 속성 키
 ---
 # ADR-0131 새 수집 흐름의 끝에서 끝까지 적합성 테스트(ingestpgcheck)와 옛 대조 테스트의 얼린 기대값
 

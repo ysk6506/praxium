@@ -35,23 +35,29 @@ const rclExtentSQL = "SELECT e.def_no, e.lookup_hash, e.rid FROM {end} e WHERE e
 
 // rclEndsSQL is the ends of the From side of a page whose records have an object (an end of a record without one makes nothing, and the
 // identification said why), with the cells of the record (NULL when they were kept under another declaration than the dataset has now), the
-// object and, when the key was counted before, what the To side has for it.
+// object and, when the key was counted before, what the To side has for it. The end of a link a context declares has no To side: its key is
+// the parent (rclCtxParent), which is the one object found, or none when no table knows it, or the keys of the record gave more than one
+// (ADR-0138).
 var rclEndsSQL = "WITH {defs}, pg AS (SELECT e.rid, e.def_no, e.lookup_hash, e.held FROM {end} e WHERE " + rclRange + ") " +
 	"SELECT pg.rid, c.src_no, c.dataset_no, ds.dataset_id, c.key, CASE WHEN c.decl_rev = ds.decl_rev THEN c.fields END, pg.def_no, pg.lookup_hash, pg.held, " +
-	"b.obj_no, COALESCE(fo.ref, fn.ref), t.targets, t.obj_no, COALESCE(tx.ref, tn.ref) " +
+	"b.obj_no, COALESCE(fo.ref, fn.ref), CASE WHEN d.ctx THEN (CASE WHEN COALESCE(px.ref, pn.ref) IS NULL THEN 0 WHEN " + rclCtxSeveral("pg.lookup_hash") +
+	" THEN 2 ELSE 1 END) ELSE t.targets END, COALESCE(p.par, t.obj_no), CASE WHEN d.ctx THEN COALESCE(px.ref, pn.ref) ELSE COALESCE(tx.ref, tn.ref) END " +
 	"FROM pg JOIN {rec} c ON c.rid = pg.rid JOIN defs d ON d.src_no = c.src_no AND d.def_no = pg.def_no JOIN {ds} ds ON ds.dataset_no = c.dataset_no " +
 	"CROSS JOIN LATERAL (SELECT " + rclObjOf("c", "d.from_feed") + " AS obj_no) b " +
 	"LEFT JOIN {obj} fo ON fo.obj_no = b.obj_no LEFT JOIN {newobj} fn ON fn.obj_no = b.obj_no " +
 	"LEFT JOIN {tokey} t ON t.src_no = c.src_no AND t.def_no = pg.def_no AND t.lookup_hash = pg.lookup_hash " +
 	"LEFT JOIN {obj} tx ON tx.obj_no = t.obj_no LEFT JOIN {newobj} tn ON tn.obj_no = t.obj_no " +
+	"CROSS JOIN LATERAL (SELECT CASE WHEN d.ctx THEN " + rclCtxParent("pg.lookup_hash") + " END AS par) p " +
+	"LEFT JOIN {obj} px ON px.obj_no = p.par LEFT JOIN {newobj} pn ON pn.obj_no = p.par " +
 	"WHERE COALESCE(fo.ref, fn.ref) IS NOT NULL ORDER BY pg.def_no, pg.lookup_hash, pg.rid"
 
 // rclCountSQL counts what the To side has for the keys of the ends of a page that no page counted: the objects of the records that are kept
 // (the references of the To side that point at an object, except the ones of the records the run read again) and of the ends of the run
 // (by the object their record is bound to). A key that has none has the count 0; the count is 0, 1 or 2 for more than one, and the first
-// of the objects is given with its id. The rows a key has are read once, whatever the number of the ends that look for it.
+// of the objects is given with its id. The rows a key has are read once, whatever the number of the ends that look for it. The key of a link
+// a context declares is its parent and has no To side to count.
 var rclCountSQL = "WITH {defs}, pg AS (SELECT e.rid, e.def_no, e.lookup_hash FROM {end} e WHERE " + rclRange + "), " +
-	"k AS (SELECT DISTINCT c.src_no, pg.def_no, pg.lookup_hash FROM pg JOIN {rec} c ON c.rid = pg.rid JOIN defs d ON d.src_no = c.src_no AND d.def_no = pg.def_no " +
+	"k AS (SELECT DISTINCT c.src_no, pg.def_no, pg.lookup_hash FROM pg JOIN {rec} c ON c.rid = pg.rid JOIN defs d ON d.src_no = c.src_no AND d.def_no = pg.def_no AND NOT d.ctx " +
 	"CROSS JOIN LATERAL (SELECT " + rclObjOf("c", "d.from_feed") + " AS obj_no) b " +
 	"WHERE b.obj_no IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {tokey} t WHERE t.src_no = c.src_no AND t.def_no = pg.def_no AND t.lookup_hash = pg.lookup_hash)), " +
 	"a AS (SELECT k.src_no, k.def_no, k.lookup_hash, CASE WHEN count(x.obj) = 0 THEN 0 WHEN min(x.obj) = max(x.obj) THEN 1 ELSE 2 END AS targets, min(x.obj) AS obj FROM k " +

@@ -1,7 +1,7 @@
 doc: "AGENTS.md"
 target: "harness/config/protected-paths.txt"
 hash: "0e4fd00c329b7496"
-date: "2026-11-14"
-note: "보호 경로에 requirements-*.md가 더해짐. AGENTS.md의 설명(보호 경로 목록은 파일을 가리킴)은 그대로 맞고 요구사항 줄만 새 구조에 맞춤"
+date: "2026-12-02"
+note: "ADR-0141: 첫 단락의 목표 문장과 설계 원칙의 게이트웨이 줄을 고침. covers 대상(package.json, architecture.yaml, protected-paths)은 바뀌지 않음"
 text_changed: true
-doc_hash: "82b66997d6ebfdb5"
+doc_hash: "35608c18a7c70f42"
