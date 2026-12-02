@@ -14,9 +14,9 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
-// CodeSchemaMismatch is a storage schema that was made from another model than the one the server holds
-// (ADR-0085 decision 6). A KG in that state is not written to or queried until the schema is brought up to the
-// model by AdjustStorageSchema, or the server holds the model the schema was made from.
+// CodeSchemaMismatch is a KG that the server does not open for a read or a write because of its storage schema or the
+// definitions it writes with (ADR-0085 decision 6, ADR-0142 decisions 9 and 24, ADR-0149). The refusals of the reads and the
+// writes say why (MismatchReason) and what comes next.
 const CodeSchemaMismatch kernel.Code = "pgstore_schema_mismatch"
 
 // The states of a row of kg_schema_state. They are the states of the manifest (pgschema.State) and one more that
@@ -45,6 +45,9 @@ type SchemaModel struct {
 	// is made with. Zero is a set with no items, whose effective hash is the hash of the registry (the standard model of this
 	// build). It does not change the storage schema; CreateKG makes a KG only from the model of the KG's set (ADR-0145).
 	DefinitionSet kernel.Hash
+	// DefinitionSetNo is the number of that set (D-n; 0 is the head with no items). With the definitions a KG writes with it says
+	// whether the server is ahead of the KG or behind it (ADR-0142 decision 12, ADR-0149).
+	DefinitionSetNo int64
 	// token is the token of the installation that the executor reads from the database before it plans, for the names of the roles of
 	// the query schema (ADR-0113). A caller does not give it.
 	token string
@@ -185,9 +188,11 @@ func hashesOfModel(m SchemaModel) (hashesOf, error) {
 	return hashesOf{pgschema.GeneratorVersion, m.Registry.Hash().String(), numbering.String(), search.String()}, nil
 }
 
-// CheckSchemaMatch is the judgement of D19: nil when the schema of the record was made from the model, otherwise
-// CodeSchemaMismatch with what differs. It is a pure function of the record and the model, so the writers and
-// the readers of a KG can all ask it.
+// CheckSchemaMatch says whether the schema of the record was made from (or last brought to) this very model: nil when the
+// generator and the three hashes are the model's, otherwise CodeSchemaMismatch with what differs and no reason. It was the
+// judgement of D19; the readers and the writers now open a KG by inclusion (CheckSchemaRead, CheckSchemaWrite, ADR-0149). It stays
+// the test of the work that needs the very model: making a schema again, the statistics, the query schemas of the plan of the
+// model, and the adjustment that has nothing to do. It is a pure function of the record and the model.
 func CheckSchemaMatch(rec SchemaRecord, m SchemaModel) error {
 	want, err := hashesOfModel(m)
 	if err != nil {
@@ -232,8 +237,8 @@ func (s *Store) StorageSchema(ctx context.Context, kg graph.KGID) (SchemaRecord,
 	return rec, err
 }
 
-// CheckStorageSchema reads the record of a KG and judges it against the model (CheckSchemaMatch). The paths of
-// the apply and of the queries call it before they work on a KG (a later change hangs them on it).
+// CheckStorageSchema reads the record of a KG and says whether it was made from (or last brought to) this very model
+// (CheckSchemaMatch). The paths of the apply and of the reads judge a KG by inclusion instead (ADR-0149).
 func (s *Store) CheckStorageSchema(ctx context.Context, kg graph.KGID, m SchemaModel) error {
 	rec, err := s.StorageSchema(ctx, kg)
 	if err != nil {

@@ -41,14 +41,22 @@ func (s *Store) AdjustStorageSchema(ctx context.Context, kg graph.KGID, m Schema
 }
 
 func (s *Store) adjustStorageSchema(ctx context.Context, kg graph.KGID, m SchemaModel, plan planner) (SchemaRecord, error) {
-	return s.adjustWith(ctx, kg, m, plan, nil)
+	return s.adjustWith(ctx, kg, m, plan, adjustRule{})
 }
 
 // recordGuard is a check of the first transaction of an adjustment, on the record it read; nil is none.
 type recordGuard func(ctx context.Context, tx *sql.Tx, rec SchemaRecord) error
 
-// adjustWith is an adjustment whose first transaction runs guard on the record before it changes anything (ExtendStorageSchema).
-func (s *Store) adjustWith(ctx context.Context, kg graph.KGID, m SchemaModel, plan planner, guard recordGuard) (SchemaRecord, error) {
+// adjustRule is what an extension (ExtendStorageSchema) adds to an adjustment: a check of the record in the first transaction
+// before anything changes, and keep, which plans to the model with what only the shape has kept (pgschema.Keeping, ADR-0149). The
+// zero rule is the adjustment of AdjustStorageSchema, which plans to the model as it is.
+type adjustRule struct {
+	guard recordGuard
+	keep  bool
+}
+
+// adjustWith is an adjustment with the rule of an extension, or none.
+func (s *Store) adjustWith(ctx context.Context, kg graph.KGID, m SchemaModel, plan planner, rule adjustRule) (SchemaRecord, error) {
 	if _, err := hashesOfModel(m); err != nil {
 		return SchemaRecord{}, err
 	}
@@ -60,7 +68,7 @@ func (s *Store) adjustWith(ctx context.Context, kg graph.KGID, m SchemaModel, pl
 	var adj adjustment
 	err = locked(ctx, sh, kg, func(tx *sql.Tx) error {
 		var err error
-		if adj, err = adjustInTx(ctx, tx, kg, m, plan, guard); err != nil {
+		if adj, err = adjustInTx(ctx, tx, kg, m, plan, rule); err != nil {
 			return err
 		}
 		return s.schemaStep(ctx, schemaStepAdjust, tx)
@@ -93,17 +101,17 @@ func settledRecord(ctx context.Context, sh *shard, kg graph.KGID) (SchemaRecord,
 
 // adjustInTx is the first part: the checks, the steps that run in the transaction and the record. The record
 // is left alone when there is nothing to do; the plan is there for the query schemas either way.
-func adjustInTx(ctx context.Context, tx *sql.Tx, kg graph.KGID, m SchemaModel, plan planner, guard recordGuard) (adjustment, error) {
+func adjustInTx(ctx context.Context, tx *sql.Tx, kg graph.KGID, m SchemaModel, plan planner, rule adjustRule) (adjustment, error) {
 	rec, found, err := readRecord(ctx, tx, kg)
 	if err := adjustable(rec, found, err, kg); err != nil {
 		return adjustment{}, err
 	}
-	if guard != nil {
-		if err := guard(ctx, tx, rec); err != nil {
+	if rule.guard != nil {
+		if err := rule.guard(ctx, tx, rec); err != nil {
 			return adjustment{}, err
 		}
 	}
-	next, delta, err := adjustPlan(ctx, tx, rec, m, plan)
+	next, delta, err := adjustPlan(ctx, tx, rec, m, plan, rule.keep)
 	if err != nil {
 		return adjustment{}, err
 	}
@@ -127,8 +135,8 @@ func adjustInTx(ctx context.Context, tx *sql.Tx, kg graph.KGID, m SchemaModel, p
 }
 
 // adjustPlan is the plan of the model as it is now (with the token of the installation, for the query schema) and the steps that take the
-// schema of the record to it.
-func adjustPlan(ctx context.Context, tx *sql.Tx, rec SchemaRecord, m SchemaModel, plan planner) (pgschema.Plan, pgschema.Delta, error) {
+// schema of the record to it; with keep, to it with what only the shape has (an extension: the shape does not get smaller).
+func adjustPlan(ctx context.Context, tx *sql.Tx, rec SchemaRecord, m SchemaModel, plan planner, keep bool) (pgschema.Plan, pgschema.Delta, error) {
 	var err error
 	if m, err = readToken(ctx, tx, m); err != nil {
 		return pgschema.Plan{}, pgschema.Delta{}, err
@@ -137,7 +145,13 @@ func adjustPlan(ctx context.Context, tx *sql.Tx, rec SchemaRecord, m SchemaModel
 	if err != nil {
 		return pgschema.Plan{}, pgschema.Delta{}, err
 	}
-	delta, err := pgschema.Diff(rec.Manifest, next.Manifest)
+	target := next.Manifest
+	if keep {
+		if target, err = pgschema.Keeping(rec.Manifest, next.Manifest); err != nil {
+			return pgschema.Plan{}, pgschema.Delta{}, err
+		}
+	}
+	delta, err := pgschema.Diff(rec.Manifest, target)
 	return next, delta, err
 }
 

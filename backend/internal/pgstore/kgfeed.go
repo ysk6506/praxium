@@ -12,11 +12,8 @@ import (
 
 // feed runs a read of the feed in a reading transaction with the readable_through it saw.
 func (s *Store) feed(ctx context.Context, kg graph.KGID, fn func(tx *sql.Tx, a *kgAccess, readable int64) error) error {
-	a, err := s.access(ctx, kg)
+	a, err := s.opened(ctx, kg, forRead)
 	if err != nil {
-		return err
-	}
-	if err := a.checked(); err != nil {
 		return err
 	}
 	return a.sh.tx(ctx, RoleAPIRead, true, func(tx *sql.Tx) error {
