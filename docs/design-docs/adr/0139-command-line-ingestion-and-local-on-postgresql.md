@@ -94,7 +94,7 @@ amends:
     what: 결과의 ingest run이 parser xlsx 데이터셋을 읽는다는 부분 — 1차 클로즈드 베타는 읽기 전에 거절하고 inspect만 남는다
   - adr: "0134"
     what: 결정 2의 시작 순서 — KG를 고르거나 만들기 전에 조직 속성이 든 모델을 거절한다(1차 클로즈드 베타)
-decision_hash: f641fe7c8bf309f4
+decision_hash: c2e5e1a39a169a07
 ---
 # ADR-0139 명령줄 수집과 local을 PostgreSQL 위의 새 흐름으로 — 플래그, 실행의 주인, 출력, 엑셀과 조직 속성의 거절, 표준 모델 고정
 
@@ -112,7 +112,7 @@ decision_hash: f641fe7c8bf309f4
 
 1. **`ingest run`의 플래그.** `-store-dsn-file <파일>`(필수. 연결 문자열은 파일에서만 읽고 어디에도 출력하지 않는다. `api serve -store postgres`와 같은 도우미), `-source`, `-mapping`, `-input <데이터셋>=<파일>`(여럿), `-kg`(기본 `main`, 없으면 만든다), `-data-dir`(정의의 폴더, 2), `-accept <코드,…>`(4), `-json`, `-times N`, `-fail-on-problem`. 없는 `-store-dsn-file`은 명령줄 오류(종료 코드 2)이고 "데이터 폴더는 이제 KG를 담지 않는다"고 말한다. 조립은 `ingestpgcheck`의 것과 같다: 파일 어댑터(`filesource.PageSource`), 실행 서비스(`ingestsvc`), 실행 기록(`pgingest.Store`), KG 저장소(`pgstore`), 명령줄 정책(`CommandLinePolicy`).
 2. **`-data-dir`의 뜻.** 이제 KG가 아니라 정의(소스, 매핑, 조직 속성)의 폴더다. 주면 두 문서를 먼저 그 폴더의 정의 저장소에 저장하고(`ingest import`와 같은 길, REQ-476) 저장된 모든 소스와 매핑을 `CompileSet`으로 함께 컴파일해 묶음을 만든다. 없으면 두 파일만으로 묶음을 만들고, 정의에 없는 소스가 붙은 KG는 거절한다(그 소스의 정의가 없어 계산이 틀린다). 옛 `ingest run`이 남긴 `ingest-state.json`이 있는 폴더는 그 파일을 읽지 않는다고 한 줄로 알린다(옮기는 길은 두지 않는다. 같은 파일을 다시 수집하면 된다).
-3. **실행의 주인과 이어받기.** 명령줄의 주인은 `praxium-cli@<컴퓨터 이름>`이다. Ctrl-C는 실행을 끝내지 않고 남긴다(종료 코드 1, "같은 컴퓨터에서 같은 명령을 다시 하면 이어서 한다"). 같은 소스에 끝나지 않은 실행이 있으면 그 주인이 자기 이름이면 곧바로 이어받고, 서버나 다른 컴퓨터의 것이면 거절하고 임대가 끝나면 이어받을 수 있다고 말한다.
+3. **실행의 주인과 이어 하기.** 명령줄의 주인은 `praxium-cli@<컴퓨터 이름>`이다. Ctrl-C는 실행을 끝내지 않고 남긴다(종료 코드 1, "같은 컴퓨터에서 같은 명령을 다시 하면 이어서 한다"). 같은 소스에 끝나지 않은 실행이 있으면 그 주인이 자기 이름이면 곧바로 이어받고, 서버나 다른 컴퓨터의 것이면 거절하고 임대가 끝나면 이어받을 수 있다고 말한다.
 4. **안전장치.** 명령줄 정책대로 대량 소실과 "데이터셋이 모두 빠짐"(불완전)만 멈추고, 첫 적용과 정의가 바뀐 뒤의 첫 적용은 멈추지 않는다. 멈춘 실행은 이유와 수(`guard mass_loss stop=true type=… closed=… live=…`)를 보이고 종료 코드 1이며, 확인한 사람이 `-accept mass_loss`(쉼표로 여럿)로 넘긴다. 이름은 정책의 이유 코드 그대로다. 모르는 코드는 명령줄 오류다.
 5. **출력(설계 책임자의 결정 (가)).** 사람이 읽는 줄은 실행 보고(`RunReport`)를 그대로 옮긴다: 실행 줄(`ingest run=N source=… kg=… end=… at=…`), 데이터셋마다의 줄(coverage, 쪽, 레코드, 읽지 못함, 건너뜀, 비교의 수), 식별·확장·재계산·링크·격리의 수, 차이의 줄, 문제의 수, 경고, 안전장치의 이유. 그 뒤에 그 소스의 레코드 문제 앞 20줄(종류, 데이터셋, 키, 필드, 이유)을 읽기 포트 하나(`pgingest.Store.SourceProblems`, 한 번에 1000개까지)로 읽어 보이고, 남은 수를 한 줄로 말한다. `undeclared_column`은 세기만 하고 줄로 보이지 않는다. `-json`이면 같은 내용이 실행마다 JSON 하나다. 마지막 줄은 문제 수의 요약과 결과를 보는 명령(`praxium local -store-dsn-file …`)이다. 종료 코드는 0·1·2·20 그대로다.
 6. **파일의 첫 쪽 확인.** 실행 전에 `-input`의 파일마다 첫 쪽을 읽어 본다. 정의의 컬럼이 머리글에 없으면 그 데이터셋은 이번에 읽지 않는다고 알리고(`shape_changed`), 읽을 수 없는 파일(UTF-8이 아님, 구분자)은 데이터베이스에 닿기 전에 무엇을 하면 되는지와 함께 실패한다. 새 흐름은 그런 실패를 실행의 분류 문장으로만 남기므로, 사람에게 하던 안내를 잃지 않으려는 것이다.
@@ -137,7 +137,7 @@ decision_hash: f641fe7c8bf309f4
 | `TestIngestRunSaysWhatItDidNotCollectAndWhetherItKeptTheResult` | `-input` 없는 데이터셋 알림 그대로, "결과를 남기지 않았다" 대신 데이터베이스의 KG와 `local` 명령 | 결정(결과는 늘 남는다) |
 | `TestIngestDataDirKeepsTheKGAndTheStateAcrossRuns` | 같은 단언(두 번째 실행 차이 0, 한 시간 간격 세 번은 닫지 않고 25시간 뒤 닫음)을 데이터베이스에서. 상태 파일이 있는지 보던 줄은 뺐다 | 결정(상태는 데이터베이스) |
 | `TestIngestDataDirRefusesALockedOne` | 다른 프로세스가 잠근 정의 폴더를 알리고 실행을 하지 않는다 | 같음 |
-| `TestIngestDataDirRefusesAFolderThatDoesNotFitItsState` | 지움. 데이터 폴더에 KG와 상태가 함께 있지 않아 어긋날 일이 없다 | 결정 |
+| `TestIngestDataDirRefusesAFolderThatDoesNotFitItsState` | 삭제. 데이터 폴더에 KG와 상태가 함께 있지 않아 어긋날 일이 없다 | 결정 |
 | `TestIngestRunShowsTheRowsThatOnlyLostACellAndTheObjectsThatWait` | 틀린 값 하나가 객체를 막지 않고(객체 2, 링크 2) 문제 줄에 키와 필드가 있다 | 강함 |
 | `TestIngestInitWritesExamplesThatRunAndSaysWhatToTypeNext` | CSV 예제가 문제 없이 돌고(객체 10, 링크 8), 엑셀 예제는 읽기 전에 거절되고 살펴보기는 된다 | 결정(엑셀) |
 | `TestTheExamplesGiveTheirServersAnIdentifierThatFindsThem` | 식별자의 세 표기(콜론, 하이픈, 붙여 씀)로 찾기를 CSV 서버로. 엑셀 서버의 둘은 CSV 서버로 바꿨다 | 결정(엑셀) |
@@ -145,22 +145,22 @@ decision_hash: f641fe7c8bf309f4
 | `TestATabSeparatedFileIsSaidToNeedTheDelimiterAndReadWithIt` | 쉼표로는 구분자 안내와 `shape_changed` 알림, 탭으로는 두 행 | 강함 |
 | `TestInspectDraftsASourceThatRunsOnceTheNaturalKeyIsChosen` | 초안이 키를 고르면 돌아 객체 3 | 같음 |
 | `TestIngestHelpPointsToTheGuideAndExplainsTheSummaryLines` | 안내서 경로와 새 항목, 엑셀을 수집하지 않는다는 말과 CSV로 저장하는 길 | 결정(엑셀) |
-| `TestAWorkbookWithoutTheSheetFailsTheRunAndSaysWhichSheetsItHas`, `TestIngestRunReadsAWorkbookAndShowsWhereWhatWentWrongIs`, `TestIngestRunStopsAtALimitOfTheSourceAndNamesIt` | 지움. 워크북을 수집하지 않는다(시트, 셀 주소, 시트 한도의 안내는 `inspect`와 `xlsx` 유닛의 테스트에 남는다) | 결정(엑셀) |
+| `TestAWorkbookWithoutTheSheetFailsTheRunAndSaysWhichSheetsItHas`, `TestIngestRunReadsAWorkbookAndShowsWhereWhatWentWrongIs`, `TestIngestRunStopsAtALimitOfTheSourceAndNamesIt` | 삭제. 워크북을 수집하지 않는다(시트, 셀 주소, 시트 한도의 안내는 `inspect`와 `xlsx` 유닛의 테스트에 남는다) | 결정(엑셀) |
 | `TestFilesThatAreNoWorkbookGiveAClearErrorWhateverTheyAreNamed` | `inspect`의 다섯 사례 그대로, `run`은 읽기 전에 엑셀 거절 | 결정(엑셀) |
-| `TestTheSummaryLineSaysHowManyHiddenRowsAndColumnsWereRead` | 지움. 숨은 행과 열은 워크북의 것이다 | 결정(엑셀) |
+| `TestTheSummaryLineSaysHowManyHiddenRowsAndColumnsWereRead` | 삭제. 숨은 행과 열은 워크북의 것이다 | 결정(엑셀) |
 | `TestTheSummaryLineCountsTheRowsSkippedForHavingNoKey` | 건너뛴 행 수가 데이터셋 줄에 있다. 새 보고는 이유별로 나누지 않는다(`skipped`) | 결정(새 보고의 모양) |
 | `TestACutListOfUndeclaredColumnsSaysHowManyThereAre`, `TestUndeclaredColumnsComeAfterTheProblemsAboutTheData` | `undeclared_column`은 수와 `ignore_undeclared_columns` 안내만 있고 줄이 없으며, 데이터의 문제 줄은 키와 함께 나온다 | 같음 |
 | `TestAReportThatHoldsOnlyItsFirstProblemsSaysSo` | 20줄과 "480개 더(모두 500)" | 같음 |
 | `TestOrgPropertiesGoFromTheFileThroughIngestionToQueriesAndSurviveARestart` | 제품 책임자의 결정(2026-12-02, 1차 클로즈드 베타는 표준 모델만)으로 단언이 바뀜: 조직 속성이 파일→수집→질의→다시 시작까지 이어지는 확인은 PostgreSQL KG가 조직 속성을 받을 때 되살린다. 지금은 속성이 저장되고, 두 번의 `ingest run`과 `local`이 같은 코드로 거절되며, 데이터베이스에 KG가 생기지 않았음을 단언한다 | 결정 |
 | `TestARenamedOrgPropertyKeepsItsOldNameInMappingsAndADeprecatedOneIsRefused` | 같은 결정으로 단언이 바뀜(위와 같은 문장). 옛 이름과 새 이름의 매핑이 컴파일되어 모델 거절까지 가고(정의 오류가 아님), 물러난 속성은 정의 오류로 거절되는 단언은 그대로다 | 결정 |
 | `TestImpStoresTheDocumentsBesideTheOrgPropertiesAndAgainChangesNothing` | 같은 결정으로 단언이 바뀜(위와 같은 문장). 가져오기와 그 뒤의 단언은 그대로이고, 폴더의 `ingest run`은 모델 거절이다 | 결정 |
-| `TestAllThreeStartsRefuseDefinitionsThatCannotBeUsedAndSayHowToGoOn` | 세 시작(`ingest run`, `local`, `api serve`)이 깨진 정의를 같은 안내로 거절하는 단언 그대로. `ingest run`과 `local`에 시험 데이터베이스를 준다 | 같음 |
+| `TestAllThreeStartsRefuseDefinitionsThatCannotBeUsedAndSayHowToGoOn` | 세 시작(`ingest run`, `local`, `api serve`)이 깨진 정의를 같은 안내로 거절하는 단언 그대로. `ingest run`과 `local`에 테스트 데이터베이스를 준다 | 같음 |
 | `TestLocalServesTheKGOfAFolderWithoutMakingUpData`, `TestLocalTokenIsNewEveryRunAndOnlyInTheAddress`, `TestLocalExplainsABuildWithoutTheWebUI`, `TestLocalWarnsForANonLoopbackAddress` | 단언 그대로, `local`이 데이터베이스를 연다(`-store-dsn-file`) | 같음 |
 | `TestLocalSaysWhatToDoWhenThereIsNothingToServe` | 없는 파일, 닿지 않는 데이터베이스(연결 문자열의 비밀번호가 출력에 없음), KG 없는 데이터베이스, 폴더만 준 명령줄의 넷 | 강함 |
 | `TestLocalChecksThePortBeforeAnythingAndRefusesBadArguments` | 사례 그대로, 플래그 이름만 | 같음 |
 | `TestLocalServesMCPWithTheTokenOfTheRun`, `TestLocalWithMCPOffAnswersJSON404`, `TestGlobalFlagsMayFollowTheCommand`, `TestTheTableFormShowsNestedValuesAndTheJSONFormIsUnchanged` | 테스트의 본문은 그대로이고, 부르는 도우미(`startLocal`, `keepSample`)가 데이터베이스를 쓰게 되어 지문이 바뀌었다 | 같음 |
 
-새 테스트: `irp_run_test.go`(9개: 두 번의 실행, `-json`, 문제 20줄, 대량 소실과 `-accept`, 모두 빠진 실행, 엑셀 거절, 닿지 않는 데이터베이스, Ctrl-C와 이어받기, `-data-dir`), `prb_read_test.go`(문제 읽기 포트), `osm_standard_test.go`·`svc_standard_test.go`(조직 속성 모델의 거절), `smf_frozen_test.go`(표준 모델 고정).
+새 테스트: `irp_run_test.go`(9개: 두 번의 실행, `-json`, 문제 20줄, 대량 소실과 `-accept`, 모두 빠진 실행, 엑셀 거절, 닿지 않는 데이터베이스, Ctrl-C와 이어 하기, `-data-dir`), `prb_read_test.go`(문제 읽기 포트), `osm_standard_test.go`·`svc_standard_test.go`(조직 속성 모델의 거절), `smf_frozen_test.go`(표준 모델 고정).
 
 ## 이유
 
@@ -174,7 +174,7 @@ decision_hash: f641fe7c8bf309f4
 
 - **명령줄은 옛 길로 두고 서버만 새 흐름으로**: 두 길의 결과가 갈라지고 옛 코드를 지울 수 없다. 기각.
 - **`-data-dir`이 여전히 KG를 담게(내장 파일 스토어 위의 새 흐름)**: 새 흐름은 PostgreSQL의 표에 기대고 파일 스토어는 걷어 낼 대상이다(ADR-0080). 기각.
-- **조직 속성 모델을 시험에서만 다른 모델 공급자로 통과시키기**: 제품에서는 실패하는데 테스트만 통과한다. 기각.
+- **조직 속성 모델을 테스트에서만 다른 `ModelProvider`로 통과시키기**: 제품에서는 실패하는데 테스트만 통과한다. 기각.
 - **명령줄의 주인을 실행마다 무작위로**: Ctrl-C 뒤에 같은 사람이 1분을 기다려야 한다. 기각.
 - **안전장치를 넘기는 플래그를 하나(`-force`)로**: 무엇을 넘기는지 사람이 고르지 않는다. 정책의 이유 코드를 그대로 받는다.
 
@@ -186,4 +186,4 @@ decision_hash: f641fe7c8bf309f4
 - 표준 모델을 바꾸는 변경은 `smf_frozen_test.go`를 `amends_tests`에 적는 새 결정이 있어야 들어온다.
 - 옛 `Runner`와 상태 파일의 코드는 남아 있다(삭제는 베타 뒤). 명령줄은 더 이상 그 코드를 부르지 않는다.
 - 릴리스 작업은 PostgreSQL을 설치하는 단계 하나만큼 길어진다.
-- 알려진 한계(이 결정이 만든 것은 아니고 명령줄이 보이게 했다): 매핑(정제)을 고쳐 다시 실행하면 값은 고쳐지지만, 바뀌지 않은 레코드가 받기 단계에서 얻은 문제 줄(`invalid_value` 등)은 그 레코드가 다시 받아질 때까지 그 소스의 문제로 남는다(ADR-0128의 정리 규칙). 그래서 `problem` 줄이 "completed without problems" 위에 보일 수 있다. 안내서(7절)에 적었고, 정의가 바뀐 실행에서 받기 단계 문제를 다시 계산할지는 따로 정한다.
+- 알려진 한계(이 결정이 만든 것은 아니고 명령줄이 보이게 했다): 매핑(정제)을 고쳐 다시 실행하면 값은 고쳐지지만, 바뀌지 않은 레코드가 수신 단계에서 얻은 문제 줄(`invalid_value` 등)은 그 레코드가 바뀌어 다시 들어올 때까지 그 소스의 문제로 남는다(ADR-0128의 정리 규칙). 그래서 `problem` 줄이 "completed without problems" 위에 보일 수 있다. 안내서(7절)에 적었고, 정의가 바뀐 실행에서 수신 단계의 문제를 다시 계산할지는 따로 정한다.

@@ -38,7 +38,7 @@ func checkAddr(addr string) error {
 type session struct {
 	// dsnFile is the file of the connection string of the PostgreSQL store it serves; dataDir the folder of its definitions, or "".
 	addr, dataDir, dsnFile string
-	mcp           mcpOptions
+	mcp                    mcpOptions
 	// load fills the store before the server answers; announce says where to go once it listens.
 	load     func(ctx context.Context, store graph.Store, reg *model.Registry) (*devload.Report, error)
 	announce func(out io.Writer, addr net.Addr, token string, loaded *devload.Report, webBuilt bool)

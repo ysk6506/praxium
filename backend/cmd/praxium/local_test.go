@@ -252,7 +252,9 @@ func TestLocalWarnsForANonLoopbackAddress(t *testing.T) {
 	stderr, stderrText := logFile(t)
 	stdout, stdoutText := logFile(t)
 	done := make(chan int, 1)
-	go func() { done <- execute([]string{"local", "-store-dsn-file", dir, "-addr", "0.0.0.0:0"}, stdout, stderr, d) }()
+	go func() {
+		done <- execute([]string{"local", "-store-dsn-file", dir, "-addr", "0.0.0.0:0"}, stdout, stderr, d)
+	}()
 	select {
 	case <-listeners:
 	case <-time.After(20 * time.Second):

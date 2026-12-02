@@ -119,7 +119,7 @@ praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 
 엑셀 파일이 이 한도를 넘으면 실행이 오류로 멈추고 어느 한도인지 알려 준다. 필드 이름과 기본값은 `max_uncompressed_bytes`(268435456), `max_rows_per_sheet`(200000), `max_columns_per_sheet`(1024), `max_cell_chars`(32767), `max_shared_strings`(2000000)이다. 0보다 작으면 거절한다. 이 밖에 소스 정의로 바꿀 수 없는 고정 한도가 있다. 파트 안의 XML 태그, 글, 주석, CDATA 하나는 1 MiB, 중첩은 64단계까지이고, 시트는 4,096개, 관계는 10,000개, 숫자 서식은 4,096개, 셀 스타일은 65,536개, 시트의 열 항목은 16,384개, 병합 범위는 100,000개까지이다. 넘으면 한도 이름을 말하는 오류가 난다. 행 번호나 한 행 안의 열 순서가 어긋난 시트는 어느 행인지 밝히고 오류로 멈춘다.
 
-CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 옛 `ingest run`의 한도이고, 1차 클로즈드 베타의 `ingest run`(새 흐름, ADR-0139)은 이 값을 쓰지 않는다. 새 흐름은 파일을 쪽 단위로 흘려 읽어 데이터베이스에 넣으므로 메모리가 행 수에 비례해 늘지 않게 설계했고(ADR-0086. 큰 파일로 잰 값은 아직 없다), 데이터셋 하나는 5천만 데이터 행(읽은 행과 읽을 수 없는 줄)까지다. 넘으면 그 데이터셋은 완전하지 않은 것(`coverage=incomplete`)이고, 이전 실행의 데이터는 그대로 두며 사라진 행으로 세지도 않는다. 옛 `ingest run`이 메모리에서 읽을 때 잰 표(ADR-0052. 컬럼 10개의 CSV에서 행 5만 개에 586MB, 20만 개에 2,637MB)는 새 흐름에 맞지 않는다.
+CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 옛 `ingest run`의 한도이고, 1차 클로즈드 베타의 `ingest run`(새 흐름, ADR-0139)은 이 값을 쓰지 않는다. 새 흐름은 파일을 쪽 단위로 흘려 읽어 데이터베이스에 넣으므로 메모리가 행 수에 비례해 늘지 않게 설계했고(ADR-0086. 큰 파일의 측정값은 아직 없다), 데이터셋 하나는 5천만 데이터 행(읽은 행과 읽을 수 없는 줄)까지다. 넘으면 그 데이터셋은 완전하지 않은 것(`coverage=incomplete`)이고, 이전 실행의 데이터는 그대로 두며 사라진 행으로 세지도 않는다. 옛 `ingest run`이 메모리에서 읽을 때 잰 표(ADR-0052. 컬럼 10개의 CSV에서 행 5만 개에 586MB, 20만 개에 2,637MB)는 새 흐름에 맞지 않는다.
 
 ## 3. 매핑 정의 (mapping.json)
 
@@ -369,7 +369,7 @@ S-0004,db-02,Kelmar,SN-B200,점검,02:00:5e:00:00:04,R-02
 praxium ingest run -store-dsn-file db.dsn -source source.json -mapping mapping.json -input ds_servers=servers.csv
 ```
 
-출력은 5절의 것이다. `S-0004`의 상태 `점검`이 허용 값에 없다. 상태는 식별 키가 아니므로 서버 `db-02`는 만들어지고(`diff object PhysicalServer added=4`) `power_state`만 비었다. `skipped=1`은 합계 줄이다. `map`에 `"점검": "unknown"`을 더하고 같은 명령을 다시 실행하면 이번 실행에는 문제가 없고(`completed without problems`), 레코드는 그대로(`unchanged=4`)이며 `db-02`의 `power_state`가 `unknown`이 된다. 이 버전에서는 바뀌지 않은 행의 받기 단계 문제(`invalid_value`)의 `problem` 줄이, 그 행이 다시 바뀌어 들어올 때까지 남아 보인다. 이번 실행의 문제 수는 `problems` 줄과 마지막 줄이 말한다.
+출력은 5절의 것이다. `S-0004`의 상태 `점검`이 허용 값에 없다. 상태는 식별 키가 아니므로 서버 `db-02`는 만들어지고(`diff object PhysicalServer added=4`) `power_state`만 비었다. `skipped=1`은 합계 줄이다. `map`에 `"점검": "unknown"`을 더하고 같은 명령을 다시 실행하면 이번 실행에는 문제가 없고(`completed without problems`), 레코드는 그대로(`unchanged=4`)이며 `db-02`의 `power_state`가 `unknown`이 된다. 이 버전에서는 바뀌지 않은 행의 수신 단계 문제(`invalid_value`)의 `problem` 줄이, 그 행이 다시 바뀌어 들어올 때까지 남아 보인다. 이번 실행의 문제 수는 `problems` 줄과 마지막 줄이 말한다.
 
 ```
 ingest run=2 source=src_my_servers kg=main end=succeeded at=…

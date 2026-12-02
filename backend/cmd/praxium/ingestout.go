@@ -20,7 +20,9 @@ func filePages(open filesource.Opener, inputs inputList) ingest.PageReader {
 }
 
 // writeLine writes a line.
-func writeLine(out io.Writer, format string, args ...any) { _, _ = fmt.Fprintf(out, format+"\n", args...) }
+func writeLine(out io.Writer, format string, args ...any) {
+	_, _ = fmt.Fprintf(out, format+"\n", args...)
+}
 
 // cliShown is what is shown of a run.
 type cliShown struct {

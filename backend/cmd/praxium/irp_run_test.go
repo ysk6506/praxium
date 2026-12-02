@@ -320,7 +320,9 @@ func irpNotStandard(code int, out, errOut string) bool {
 func irpLocalOn(t *testing.T, d wiring, flags ...string) (int, string, string) {
 	t.Helper()
 	localReads(t, &d)
-	d.signals = func() (context.Context, context.CancelFunc) { return context.WithTimeout(context.Background(), 30*time.Second) }
+	d.signals = func() (context.Context, context.CancelFunc) {
+		return context.WithTimeout(context.Background(), 30*time.Second)
+	}
 	d.listen = func(addr string) (net.Listener, error) { return net.Listen("tcp", addr) } // nobody takes the listeners of the wiring here
 	var out, errOut bytes.Buffer
 	code := execute(append(append([]string{"local"}, flags...), "-addr", "127.0.0.1:0"), &out, &errOut, d)
