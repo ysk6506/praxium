@@ -1,7 +1,7 @@
 doc: "docs/guides/release.md"
 target: ".github/workflows/release.yml"
-hash: "8defc9ccd2575ce4"
-date: "2026-12-01"
-note: "release.yml 맨 위 주석의 줄바꿈만 다시 했다(내용 변화 없음). 안내서의 이미지 단계 설명과 단계 이름을 다시 대조했고 고칠 것 없음"
-text_changed: false
-doc_hash: "aa7739a711f797f5"
+hash: "f44cb376bf637c70"
+date: "2026-12-02"
+note: "release.yml의 PostgreSQL 설치 단계와 with-postgres.sh로 감싼 release-smoke.sh(CSV 예제를 ingest run -store-dsn-file로, local -store-dsn-file로 확인)에 맞춰 명령과 설명을 고쳤다"
+text_changed: true
+doc_hash: "b3ba9b597c5d43b5"

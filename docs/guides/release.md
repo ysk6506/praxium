@@ -49,11 +49,11 @@ covers:
 ```
 scripts/release-build.sh --version 0.1.0-alpha.1 --out /tmp/praxium-release
 (cd /tmp/praxium-release && sha256sum -c SHA256SUMS)
-scripts/release-smoke.sh /tmp/praxium-release/praxium_0.1.0-alpha.1_linux_amd64.tar.gz
+scripts/with-postgres.sh scripts/release-smoke.sh /tmp/praxium-release/praxium_0.1.0-alpha.1_linux_amd64.tar.gz
 ```
 
 - `--out`의 폴더는 비어 있거나 없어야 해요. 기본은 `dist/release`예요(커밋되지 않아요).
-- `release-smoke.sh`는 압축을 풀어 `praxium version`과 `--help`를 확인하고, `ingest init`으로 만든 예제를 `ingest inspect`와 `ingest run`(엑셀과 CSV)으로 수집한 뒤 `praxium local`로 띄워 API가 수집한 객체를 주는지 보고, 합성 세계(`praxium worldgen`)를 올린 개발 서버를 띄워 `/`가 웹 UI로 200을 주고 KG가 보이는지 봐요. 이 컴퓨터의 운영체제에 맞는 파일만 테스트할 수 있어요.
+- `release-smoke.sh`는 압축을 풀어 `praxium version`과 `--help`를 확인하고, `ingest init`으로 만든 예제의 워크북을 `ingest inspect`로 보고 CSV 예제를 `ingest run -store-dsn-file`로 PostgreSQL에 수집한 뒤 `praxium local -store-dsn-file`로 띄워 API가 수집한 객체를 주는지 보고, 합성 세계(`praxium worldgen`)를 올린 개발 서버를 띄워 `/`가 웹 UI로 200을 주고 KG가 보이는지 봐요. PostgreSQL 18이 있어야 해서 `scripts/with-postgres.sh scripts/release-smoke.sh <파일>`로 돌려요(버리는 서버를 띄워 줘요. 릴리스 작업도 같고, 그 앞 단계에서 `scripts/ci-install-postgres.sh`로 PostgreSQL을 설치해요. ADR-0139). 이 컴퓨터의 운영체제에 맞는 파일만 테스트할 수 있어요.
 - 같은 커밋을 다시 빌드하면 같은 해시가 나와요(같은 Go 버전일 때). 두 번 만들어 `SHA256SUMS`를 비교해 보세요. 이 약속은 압축 파일에 대한 것이고 이미지 파일은 아니에요.
 - 이미지 파일까지 만들어 보려면 podman이 있는 amd64 컴퓨터에서 이어서 `scripts/release-images.sh /tmp/praxium-release`를 돌려요. 이미지 파일이 두 개 생기고 그 줄이 `SHA256SUMS`에 더해져요. 폴더에 같은 이름의 이미지 파일이나 `SHA256SUMS` 줄이 이미 있으면 거절하니, 다시 해 보려면 비운 폴더에서 `release-build.sh`부터 해요. 실패하면 만든 이미지 파일을 지우고 `SHA256SUMS`를 그대로 둬요. 만든 이미지는 podman의 로컬 저장소에 `praxium:<버전>-amd64`, `praxium:<버전>-arm64`로 남아요.
 - 컴파일만 확인하려면 `scripts/release-build.sh --compile-only`예요. 웹도 압축도 하지 않고 평소 CI가 같은 명령을 돌려요.
@@ -131,7 +131,7 @@ tar -xzf praxium_0.1.0-alpha.1_linux_amd64.tar.gz
 
 이미지 파일(`praxium-image_<버전>_linux_<arch>.tar`)도 같은 `SHA256SUMS`로 확인해요. 클러스터에 올리는 순서는 [Kubernetes에 설치하기](install-on-kubernetes.md)에 있어요.
 
-내려받은 뒤 가장 쉬운 첫 단계는 `praxium --help`로 명령을 둘러보는 거예요. 그다음 `praxium ingest init -out ex`로 예제를 만들고, `praxium ingest run -data-dir data ...`로 수집한 뒤 `praxium local -data-dir data`로 열어요(ADR-0041).
+내려받은 뒤 가장 쉬운 첫 단계는 `praxium --help`로 명령을 둘러보는 거예요. 그다음 `praxium ingest init -out ex`로 예제를 만들고, PostgreSQL 18 이상의 빈 데이터베이스의 연결 문자열을 파일(`db.dsn`)에 적은 뒤 `praxium ingest run -store-dsn-file db.dsn ...`로 수집하고 `praxium local -store-dsn-file db.dsn`으로 열어요(ADR-0041, ADR-0139).
 
 ## 6. 잘못됐을 때
 

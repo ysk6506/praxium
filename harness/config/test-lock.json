@@ -9398,33 +9398,33 @@
   },
   "go:backend/cmd/praxium::TestACSVInALocalCodePageStopsInspectAndRunWithWhatToDo": {
    "kind": "test",
-   "hash": "ad269658e54f17b9",
+   "hash": "5f381c575556b5bf",
    "asserts": 6,
    "literals": [
-    "e2d7207874c54c69"
+    "a03ee91009f1320c"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-323"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestACutListOfUndeclaredColumnsSaysHowManyThereAre": {
    "kind": "test",
-   "hash": "51b3394153de2e6c",
+   "hash": "0875fc63c7a9beb3",
    "asserts": 2,
    "literals": [
-    "b32b14330a882466"
+    "34fb610c5bbc6a05"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-384"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestACutListSaysHowManyThereAreAndAnUnreadableMappingDoesNotHideTheSourceErrors": {
    "kind": "test",
@@ -9593,18 +9593,18 @@
   },
   "go:backend/cmd/praxium::TestAllThreeStartsRefuseDefinitionsThatCannotBeUsedAndSayHowToGoOn": {
    "kind": "test",
-   "hash": "f23940851f2e5827",
-   "asserts": 6,
+   "hash": "8f3c0d258838c125",
+   "asserts": 7,
    "literals": [
-    "63fab26d30f14ec7"
+    "149f3ea09e150ec1"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-369"
    ],
-   "added": "2026-11-18",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestAnOrgPropertyNamedWithoutItsPrefixIsPointedTo": {
    "kind": "test",
@@ -9789,33 +9789,33 @@
   },
   "go:backend/cmd/praxium::TestARenamedOrgPropertyKeepsItsOldNameInMappingsAndADeprecatedOneIsRefused": {
    "kind": "test",
-   "hash": "1cdd4ba3d36ea50e",
-   "asserts": 11,
+   "hash": "6963a4f327795a5f",
+   "asserts": 14,
    "literals": [
-    "f1b162208fd4888d"
+    "8575428b75bf5a59"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-370"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestAReportThatHoldsOnlyItsFirstProblemsSaysSo": {
    "kind": "test",
-   "hash": "90e08cdaaa24c916",
+   "hash": "334b98d5cc23884b",
    "asserts": 1,
    "literals": [
-    "a183dc3463ec0f5c"
+    "7d5630d8a4a25db8"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-384"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestARunOfTheDraftAsItIsNamesTheCandidatesOfTheKeyBeforeEveryColumn": {
    "kind": "test",
@@ -9879,18 +9879,18 @@
   },
   "go:backend/cmd/praxium::TestATabSeparatedFileIsSaidToNeedTheDelimiterAndReadWithIt": {
    "kind": "test",
-   "hash": "9d9e56422968c01a",
-   "asserts": 8,
+   "hash": "f506a45908bd2590",
+   "asserts": 9,
    "literals": [
-    "94fab942e4a6cd12"
+    "306817d963da30b2"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-324"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestATruthFileTheEnvironmentCannotReadStopsTheLoad": {
    "kind": "test",
@@ -9905,21 +9905,6 @@
     "REQ-260"
    ],
    "added": "2026-11-13",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestAWorkbookWithoutTheSheetFailsTheRunAndSaysWhichSheetsItHas": {
-   "kind": "test",
-   "hash": "23eecf7dc189e3b1",
-   "asserts": 7,
-   "literals": [
-    "822a22dc8201f755"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-320"
-   ],
-   "added": "2026-11-14",
    "amended_by": null
   },
   "go:backend/cmd/praxium::TestAWrongCommandLinePrintsOneLineAboutItAndWhereTheHelpIs": {
@@ -10058,10 +10043,10 @@
   },
   "go:backend/cmd/praxium::TestFilesThatAreNoWorkbookGiveAClearErrorWhateverTheyAreNamed": {
    "kind": "test",
-   "hash": "891b02e0b6f20e76",
+   "hash": "b9b76bff5fa7227f",
    "asserts": 4,
    "literals": [
-    "2eefe4c12a85a738"
+    "a604061dbd9dc4d0"
    ],
    "precision": [],
    "skips": 0,
@@ -10069,8 +10054,8 @@
     "REQ-285",
     "REQ-288"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestFormatIsToldByTheContentFirstThenTheNameThenTheFirstCharacter": {
    "kind": "test",
@@ -10104,18 +10089,18 @@
   },
   "go:backend/cmd/praxium::TestGlobalFlagsMayFollowTheCommand": {
    "kind": "test",
-   "hash": "a227e0605a95f8e5",
+   "hash": "869df15e67d80de1",
    "asserts": 5,
    "literals": [
-    "970abe04c1feb291"
+    "9bba699d94f9b9eb"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-289"
    ],
-   "added": "2026-11-18",
-   "amended_by": "0079-remove-demo-mode.md"
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestHkaTheWebhookCommandsAnswerForASecretThatIsNotThereAndForAKeyFileThatIsNotAWebhookKey": {
    "kind": "test",
@@ -10270,10 +10255,10 @@
   },
   "go:backend/cmd/praxium::TestImpStoresTheDocumentsBesideTheOrgPropertiesAndAgainChangesNothing": {
    "kind": "test",
-   "hash": "35a84dfc616c8841",
-   "asserts": 18,
+   "hash": "48de37fe1f799fe9",
+   "asserts": 20,
    "literals": [
-    "8977cda628723226"
+    "83f1e9ca153f2107"
    ],
    "precision": [],
    "skips": 0,
@@ -10282,68 +10267,53 @@
     "REQ-476",
     "REQ-704"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestIngestDataDirKeepsTheKGAndTheStateAcrossRuns": {
    "kind": "test",
-   "hash": "5110c5556164b595",
+   "hash": "a4555b2ec0b59a45",
    "asserts": 6,
    "literals": [
-    "b6a2ffb337fafbe4"
+    "9af6f3e1cd0e6eb8"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-291"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestIngestDataDirRefusesAFolderThatDoesNotFitItsState": {
-   "kind": "test",
-   "hash": "dd9525c7aa7f29ed",
-   "asserts": 5,
-   "literals": [
-    "3957f50dfccbd5cc"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-291"
-   ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestIngestDataDirRefusesALockedOne": {
    "kind": "test",
-   "hash": "f5d65dbbe244374d",
-   "asserts": 3,
+   "hash": "668c6376979eb2df",
+   "asserts": 4,
    "literals": [
-    "9426110769a4b358"
+    "85b5f7218666ca7d"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-291"
    ],
-   "added": "2026-11-18",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestIngestHelpPointsToTheGuideAndExplainsTheSummaryLines": {
    "kind": "test",
-   "hash": "b88ff0e6db790944",
+   "hash": "bffb523ff2e94bd7",
    "asserts": 3,
    "literals": [
-    "0d225b43876e2cb7"
+    "fd7645b4867a44ca"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-329"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestIngestInitNeverOverwritesAndRefusesBadArguments": {
    "kind": "test",
@@ -10362,18 +10332,18 @@
   },
   "go:backend/cmd/praxium::TestIngestInitWritesExamplesThatRunAndSaysWhatToTypeNext": {
    "kind": "test",
-   "hash": "d6b1dfd436a15ee7",
-   "asserts": 5,
+   "hash": "d31a9bc17ada39e6",
+   "asserts": 6,
    "literals": [
-    "ddaaf514548ae589"
+    "95c23517aafc8f41"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-293"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestIngestInspectReadsCSVAndJSONLinesAndSaysWhatItDoesNotUnderstand": {
    "kind": "test",
@@ -10437,40 +10407,40 @@
   },
   "go:backend/cmd/praxium::TestIngestRunExitCodesAndTheLastLine": {
    "kind": "test",
-   "hash": "9cdbbd84a3fc6605",
-   "asserts": 6,
+   "hash": "8bd246d69c7d268f",
+   "asserts": 8,
    "literals": [
-    "67265127e056467c"
+    "af1aa0aa4044ed7c"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-292"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestIngestRunHelpExplainsTheOutputAndTheExitCodes": {
    "kind": "test",
-   "hash": "208e833c7097b79a",
+   "hash": "eee947e921d5cd2e",
    "asserts": 2,
    "literals": [
-    "35c758ffd6c1ffd8"
+    "db22073715202bd5"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-292"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestIngestRunListsAtMostTwentyProblems": {
    "kind": "test",
-   "hash": "5566c902fd5c9d97",
-   "asserts": 3,
+   "hash": "d9cd74d374ed27e4",
+   "asserts": 4,
    "literals": [
-    "b052ddec9323ec94"
+    "650ffcc105f56e82"
    ],
    "precision": [],
    "skips": 0,
@@ -10478,39 +10448,23 @@
     "REQ-268",
     "REQ-269"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestIngestRunReadsAWorkbookAndShowsWhereWhatWentWrongIs": {
-   "kind": "test",
-   "hash": "96cea6312ee9ef4b",
-   "asserts": 3,
-   "literals": [
-    "9ae55d486e340361"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-286",
-    "REQ-287"
-   ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestIngestRunReadsFilesAndSecondRunChangesNothing": {
    "kind": "test",
-   "hash": "58efb7531cfa7d27",
-   "asserts": 3,
+   "hash": "21be8ab5cb058ce7",
+   "asserts": 6,
    "literals": [
-    "d8f2309fccd617d2"
+    "435e82aee5fc8b68"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-269"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestIngestRunRefusesAnInputOfAnUndefinedDataset": {
    "kind": "test",
@@ -10529,25 +10483,25 @@
   },
   "go:backend/cmd/praxium::TestIngestRunRefusesWhatItCannotRun": {
    "kind": "test",
-   "hash": "26e7e12824597f4b",
-   "asserts": 3,
+   "hash": "4aac3ad043d4d00f",
+   "asserts": 4,
    "literals": [
-    "8d85e8bc88926e92"
+    "b7fc09083195adbb"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-269"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestIngestRunReportsBadRows": {
    "kind": "test",
-   "hash": "eda89591893322c7",
-   "asserts": 3,
+   "hash": "788f818764b741d2",
+   "asserts": 4,
    "literals": [
-    "f8fa9d94ff925a40"
+    "73073a5a018b07fd"
    ],
    "precision": [],
    "skips": 0,
@@ -10555,30 +10509,30 @@
     "REQ-268",
     "REQ-269"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestIngestRunSaysWhatItDidNotCollectAndWhetherItKeptTheResult": {
    "kind": "test",
-   "hash": "71c367184f43cbb7",
-   "asserts": 2,
+   "hash": "e9f55757817aba47",
+   "asserts": 3,
    "literals": [
-    "e8cab5d7d3512096"
+    "3ebd90c55a1ab961"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-292"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestIngestRunShowsTheRowsThatOnlyLostACellAndTheObjectsThatWait": {
    "kind": "test",
-   "hash": "4708dc5477e7aa43",
-   "asserts": 4,
+   "hash": "ef727bf2fd5de36f",
+   "asserts": 5,
    "literals": [
-    "4bc93ff81063ef0d"
+    "c4f72dbe84fb2c80"
    ],
    "precision": [],
    "skips": 0,
@@ -10586,23 +10540,8 @@
     "REQ-358",
     "REQ-360"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestIngestRunStopsAtALimitOfTheSourceAndNamesIt": {
-   "kind": "test",
-   "hash": "082816416197f389",
-   "asserts": 4,
-   "literals": [
-    "0b3da4a143b7966b"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-285"
-   ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestIngestRunTellsEveryMistakeOfTheDefinitionsAndCountsThem": {
    "kind": "test",
@@ -10621,18 +10560,18 @@
   },
   "go:backend/cmd/praxium::TestIngestVerdictLineIsGrammatical": {
    "kind": "test",
-   "hash": "afe2546521b13752",
-   "asserts": 1,
+   "hash": "7f06b375c8a0812c",
+   "asserts": 3,
    "literals": [
-    "3138cd4e82e47f31"
+    "9aa052971987ad12"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-292"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestInitWritesTheFormatGuideEqualToTheOriginal": {
    "kind": "test",
@@ -10651,17 +10590,158 @@
   },
   "go:backend/cmd/praxium::TestInspectDraftsASourceThatRunsOnceTheNaturalKeyIsChosen": {
    "kind": "test",
-   "hash": "818404ca1edfa2a0",
-   "asserts": 9,
+   "hash": "0ce6ae3186fb58a0",
+   "asserts": 10,
    "literals": [
-    "4716e0a19df8ac45"
+    "fc70183f6185a1a3"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-326"
    ],
-   "added": "2026-11-14",
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
+  },
+  "go:backend/cmd/praxium::TestIrpADatabaseThatCannotBeReachedIsSaidWithoutTheConnectionString": {
+   "kind": "test",
+   "hash": "f53f07008d851c4a",
+   "asserts": 3,
+   "literals": [
+    "ba33b7348aa90f2e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-998"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIrpAMassLossStopsTheRunAndAcceptLetsItApply": {
+   "kind": "test",
+   "hash": "6d39a60a82849832",
+   "asserts": 7,
+   "literals": [
+    "9f3f32e53131c8cf"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-993",
+    "REQ-998"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIrpARunLeftByCtrlCIsTakenOverByTheSameCommandOnTheSameComputerOnly": {
+   "kind": "test",
+   "hash": "bcd7abc7ca2ebf77",
+   "asserts": 4,
+   "literals": [
+    "9e75e1699bb9d3ee"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-990",
+    "REQ-998"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIrpARunNoneOfWhoseDatasetsWasReadIsStoppedAsIncomplete": {
+   "kind": "test",
+   "hash": "c116171698a8f111",
+   "asserts": 4,
+   "literals": [
+    "e196acdd14cbdc86"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-993",
+    "REQ-998"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIrpAWorkbookIsRefusedBeforeAnythingIsReadAndTheCommandLineNeedsTheDatabase": {
+   "kind": "test",
+   "hash": "0438c3df6ea7190a",
+   "asserts": 3,
+   "literals": [
+    "85e037f88ae61c06"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-998"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIrpProblemsAreCountedAndTheFirstTwentyAreListedWithTheirKeyAndWhy": {
+   "kind": "test",
+   "hash": "f44003bafd36d01d",
+   "asserts": 6,
+   "literals": [
+    "0a3a47b3729c142b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-268",
+    "REQ-998"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIrpTheFilesGoIntoPostgreSQLAndASecondRunOfTheSameFilesChangesNothing": {
+   "kind": "test",
+   "hash": "39efe8a147165e5e",
+   "asserts": 6,
+   "literals": [
+    "5ad00ba5243bdb16"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-269",
+    "REQ-998"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIrpWithADataDirTheDocumentsAreStoredAndAKGOfOtherSourcesNeedsTheFolder": {
+   "kind": "test",
+   "hash": "7149051f5632b6d3",
+   "asserts": 7,
+   "literals": [
+    "42c060411a7fbab9"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-476",
+    "REQ-998"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestIrpWithJSONEachRunIsOneObjectWithTheReport": {
+   "kind": "test",
+   "hash": "151e7ff64c91dcf0",
+   "asserts": 4,
+   "literals": [
+    "30f4af623d322e4b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-998"
+   ],
+   "added": "2026-12-02",
    "amended_by": null
   },
   "go:backend/cmd/praxium::TestIrwARunIsStartedReadAndCanceledOverTheRoutesOfARealServer": {
@@ -11118,33 +11198,33 @@
   },
   "go:backend/cmd/praxium::TestLocalChecksThePortBeforeAnythingAndRefusesBadArguments": {
    "kind": "test",
-   "hash": "59acb2559f41f563",
-   "asserts": 4,
+   "hash": "c8acce4395f48cc7",
+   "asserts": 5,
    "literals": [
-    "d25b56e37ac48bd7"
+    "e7d789cc3281ce36"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-294"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestLocalExplainsABuildWithoutTheWebUI": {
    "kind": "test",
-   "hash": "854247cf29c1f2d4",
+   "hash": "2d18770ec6646578",
    "asserts": 6,
    "literals": [
-    "4abf4571f9ce317f"
+    "08775adbef6c0927"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-294"
    ],
-   "added": "2026-11-18",
-   "amended_by": "0079-remove-demo-mode.md"
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestLocalRefusesAFolderWhoseFirstLoadDidNotFinish": {
    "kind": "test",
@@ -11163,46 +11243,46 @@
   },
   "go:backend/cmd/praxium::TestLocalSaysWhatToDoWhenThereIsNothingToServe": {
    "kind": "test",
-   "hash": "2960998bbbc65e87",
-   "asserts": 1,
+   "hash": "589e94cad20683c8",
+   "asserts": 5,
    "literals": [
-    "f4345305e33f22e8"
+    "9c26f1e16043d0c1"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-294"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestLocalServesMCPWithTheTokenOfTheRun": {
    "kind": "test",
-   "hash": "f1462b23769774b6",
+   "hash": "c4f544626a3dba67",
    "asserts": 12,
    "literals": [
-    "c56678d2718fb540"
+    "6e2699c498aecce7"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [],
-   "added": "2026-11-18",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestLocalServesTheKGOfAFolderWithoutMakingUpData": {
    "kind": "test",
-   "hash": "a0d2d4b3608fdd23",
+   "hash": "75e81814a0342480",
    "asserts": 9,
    "literals": [
-    "ef6215c09b032666"
+    "d0392765beb99e13"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-294"
    ],
-   "added": "2026-11-18",
-   "amended_by": "0079-remove-demo-mode.md"
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestLocalStopsOnAStoreErrorAndDoesNotCallItAnEmptyFolder": {
    "kind": "test",
@@ -11221,48 +11301,48 @@
   },
   "go:backend/cmd/praxium::TestLocalTokenIsNewEveryRunAndOnlyInTheAddress": {
    "kind": "test",
-   "hash": "3aaf5b8915a72d04",
+   "hash": "386ba6b6ae5c9b21",
    "asserts": 12,
    "literals": [
-    "dfe2d51270059744"
+    "e46f5485205ef9d1"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-294"
    ],
-   "added": "2026-11-18",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestLocalWarnsForANonLoopbackAddress": {
    "kind": "test",
-   "hash": "ec04de948859ea1b",
-   "asserts": 5,
+   "hash": "0a2e9e4ab15cd9a6",
+   "asserts": 6,
    "literals": [
-    "69deaf23dabe9d77"
+    "ba083959a0058e03"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-294"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestLocalWithMCPOffAnswersJSON404": {
    "kind": "test",
-   "hash": "efc52e23cda40d41",
+   "hash": "ba88cc326df31f9c",
    "asserts": 6,
    "literals": [
-    "9c9d7efb18816176"
+    "dd3dd0134a1c5eab"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-505"
    ],
-   "added": "2026-11-18",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestMCPAllowedOriginsMustBeOrigins": {
    "kind": "test",
@@ -11610,10 +11690,10 @@
   },
   "go:backend/cmd/praxium::TestOrgPropertiesGoFromTheFileThroughIngestionToQueriesAndSurviveARestart": {
    "kind": "test",
-   "hash": "3d2edad6e849c7ac",
+   "hash": "10c848b77052d697",
    "asserts": 10,
    "literals": [
-    "afd94548945382d2"
+    "f1221ee23375182a"
    ],
    "precision": [],
    "skips": 0,
@@ -11621,8 +11701,8 @@
     "REQ-371",
     "REQ-373"
    ],
-   "added": "2026-11-18",
-   "amended_by": "0079-remove-demo-mode.md"
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestParseRole": {
    "kind": "test",
@@ -13143,18 +13223,18 @@
   },
   "go:backend/cmd/praxium::TestTheExamplesGiveTheirServersAnIdentifierThatFindsThem": {
    "kind": "test",
-   "hash": "82e2e7833d68d446",
+   "hash": "a0fc59d1237150bd",
    "asserts": 7,
    "literals": [
-    "7836e48484d91e11"
+    "6fd418994c34f29f"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-322"
    ],
-   "added": "2026-11-18",
-   "amended_by": "0079-remove-demo-mode.md"
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestTheFileAndPostgresStoresReadDefinitions": {
    "kind": "test",
@@ -13218,18 +13298,18 @@
   },
   "go:backend/cmd/praxium::TestTheGuideThatInitWritesSpeaksOfTheNewBehaviour": {
    "kind": "test",
-   "hash": "bb23ed22f2ba3c6f",
+   "hash": "721662bf3aaac5f5",
    "asserts": 3,
    "literals": [
-    "65cd243227bfa546"
+    "8f2aebb9cb55f1a9"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-364"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestTheIdentityFileIsForItsOwnerOnlyAndALooseOneIsRefused": {
    "kind": "test",
@@ -13414,48 +13494,33 @@
   },
   "go:backend/cmd/praxium::TestTheSummaryLineCountsTheRowsSkippedForHavingNoKey": {
    "kind": "test",
-   "hash": "c9cd147bb40a48a4",
+   "hash": "8bea98564cb64a96",
    "asserts": 1,
    "literals": [
-    "79edb47fdea756c8"
+    "74840ea8eef8c68b"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-382"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestTheSummaryLineSaysHowManyHiddenRowsAndColumnsWereRead": {
-   "kind": "test",
-   "hash": "63ab1766e07a16c4",
-   "asserts": 1,
-   "literals": [
-    "0700179734bf3962"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-382"
-   ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestTheTableFormShowsNestedValuesAndTheJSONFormIsUnchanged": {
    "kind": "test",
-   "hash": "772b1212f3f47270",
+   "hash": "e2518fddf587c3bc",
    "asserts": 8,
    "literals": [
-    "9632fda66a9db541"
+    "43aad132b5adf1ee"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-328"
    ],
-   "added": "2026-11-18",
-   "amended_by": "0079-remove-demo-mode.md"
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestTopLevelHelpListsEveryCommandInGroups": {
    "kind": "test",
@@ -13474,18 +13539,18 @@
   },
   "go:backend/cmd/praxium::TestUndeclaredColumnsComeAfterTheProblemsAboutTheData": {
    "kind": "test",
-   "hash": "d5ced2ef06b253f3",
+   "hash": "378a7057a8ab66a0",
    "asserts": 1,
    "literals": [
-    "de78d40099e343b5"
+    "1415719412756115"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-384"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
+   "added": "2026-12-02",
+   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
   "go:backend/cmd/praxium::TestVersionCommandPrintsWhatTheBuildKnows": {
    "kind": "test",
@@ -26821,6 +26886,21 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/internal/ingest::TestOsmAModelWithOrganizationPropertiesIsRefusedAsASetting": {
+   "kind": "test",
+   "hash": "e7e435bc87eee1ac",
+   "asserts": 6,
+   "literals": [
+    "9ce86fa13bc31ad4"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-998"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "go:backend/internal/ingest::TestPageOptionsDefaultsAreTheStartingValues": {
    "kind": "test",
    "hash": "c534b7d5c2c235e0",
@@ -29283,6 +29363,21 @@
    ],
    "added": "2026-12-02",
    "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
+  },
+  "go:backend/internal/ingestsvc::TestSvcAStartOnAModelWithOrgPropertiesIsRefusedBeforeMainIsMade": {
+   "kind": "test",
+   "hash": "54dac4658be6222e",
+   "asserts": 10,
+   "literals": [
+    "9ba1e6e91eaef3b1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-998"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
   },
   "go:backend/internal/ingestsvc::TestSvcATakeOverThatTheRecordRefusesSaysWhy": {
    "kind": "test",
@@ -32445,6 +32540,36 @@
     "REQ-100"
    ],
    "added": "2026-11-13",
+   "amended_by": null
+  },
+  "go:backend/internal/model::TestSmfALabelOfTheStandardModelMayChangeAndAMeaningMayNot": {
+   "kind": "test",
+   "hash": "968efd9919fcfbe2",
+   "asserts": 5,
+   "literals": [
+    "760fa19f4922c7cb"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-999"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "go:backend/internal/model::TestSmfTheStandardModelKeepsTheVersionHashAndNumbersItHadForTheBeta": {
+   "kind": "test",
+   "hash": "37311f88452e0d66",
+   "asserts": 3,
+   "literals": [
+    "18664d693be164dd"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-999"
+   ],
+   "added": "2026-12-02",
    "amended_by": null
   },
   "go:backend/internal/model::TestStandardBindingAnswersAreKept": {
@@ -36458,6 +36583,21 @@
    "reqs": [],
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
+  },
+  "go:backend/internal/pgingest::TestPrbTheProblemsOfASourceComeInOrderUpToTheLimitWithHowManyThereAre": {
+   "kind": "test",
+   "hash": "3a406d56040a11f9",
+   "asserts": 16,
+   "literals": [
+    "e207e74a28991b30"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-998"
+   ],
+   "added": "2026-12-02",
+   "amended_by": null
   },
   "go:backend/internal/pgingest::TestRclALinkTheRegistryHasKeepsItsNumberAndANewOneGetsANumberNoLinkHas": {
    "kind": "test",
@@ -71330,6 +71470,7 @@
   "apps/web/src/ui/impact-graph.test.tsx::=nodes": "0077-remove-the-impact-screen-users-ask-by-query.md",
   "go:backend/cmd/praxium::TestAllFourStartsRefuseDefinitionsThatCannotBeUsedAndSayHowToGoOn": "0079-remove-demo-mode.md",
   "go:backend/cmd/praxium::TestAStartThatTakesLongSaysItIsStillWorking": "0079-remove-demo-mode.md",
+  "go:backend/cmd/praxium::TestAWorkbookWithoutTheSheetFailsTheRunAndSaysWhichSheetsItHas": "0139-command-line-ingestion-and-local-on-postgresql.md",
   "go:backend/cmd/praxium::TestDemoChecksTheFormOfTheAddressBeforeAnythingElse": "0079-remove-demo-mode.md",
   "go:backend/cmd/praxium::TestDemoFillsTheKGAndTheAPIAnswers": "0079-remove-demo-mode.md",
   "go:backend/cmd/praxium::TestDemoKeepsTheKGInADataFolder": "0079-remove-demo-mode.md",
@@ -71345,7 +71486,11 @@
   "go:backend/cmd/praxium::TestDemoWithoutTheWebUIExplainsAndKeepsTheAPI": "0079-remove-demo-mode.md",
   "go:backend/cmd/praxium::TestImpactAnswersAreTheSameOnTheMemoryTheFileAndThePostgresStore": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/cmd/praxium::TestIngestDataDirRefusesADemoFolderAndALockedOne": "0079-remove-demo-mode.md",
+  "go:backend/cmd/praxium::TestIngestDataDirRefusesAFolderThatDoesNotFitItsState": "0139-command-line-ingestion-and-local-on-postgresql.md",
+  "go:backend/cmd/praxium::TestIngestRunReadsAWorkbookAndShowsWhereWhatWentWrongIs": "0139-command-line-ingestion-and-local-on-postgresql.md",
+  "go:backend/cmd/praxium::TestIngestRunStopsAtALimitOfTheSourceAndNamesIt": "0139-command-line-ingestion-and-local-on-postgresql.md",
   "go:backend/cmd/praxium::TestOnlyTheFileStoreReadsDefinitions": "0133-server-reads-definitions-and-secrets-and-assembles-source-readers.md",
+  "go:backend/cmd/praxium::TestTheSummaryLineSaysHowManyHiddenRowsAndColumnsWereRead": "0139-command-line-ingestion-and-local-on-postgresql.md",
   "go:backend/internal/cli::TestImpactCommandAsksTheRouteAndPrintsSummaryGroupsAndPaths": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/cli::TestImpactCommandPrintsAnUpstreamAnswerWithItsSinglePointsAndHiddenSteps": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/cli::TestImpactCommandSaysWhenNothingChangesAndListsUnfilledChannels": "0078-remove-impact-computation-users-ask-by-query.md",

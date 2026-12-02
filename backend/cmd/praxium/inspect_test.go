@@ -152,46 +152,10 @@ func TestFilesThatAreNoWorkbookGiveAClearErrorWhateverTheyAreNamed(t *testing.T)
 		if code != exitFailure || !strings.Contains(errOut, c.want) {
 			t.Errorf("inspect %s: %d %s", c.name, code, errOut)
 		}
-		code, _, errOut = runCLI(t, "ingest", "run", "-source", bookDir+"source.json", "-mapping", bookDir+"mapping.json", "-input", "ds_racks="+path, "-input", "ds_servers="+path)
-		if code != exitFailure || !strings.Contains(errOut, "dataset ds_racks: ") || !strings.Contains(errOut, c.want) {
-			t.Errorf("run %s: %d %s", c.name, code, errOut)
+		code, out, errOut := runCLI(t, "ingest", "run", "-store-dsn-file", "/not/read", "-source", bookDir+"source.json", "-mapping", bookDir+"mapping.json", "-input", "ds_racks="+path, "-input", "ds_servers="+path)
+		if code != exitFailure || !strings.Contains(errOut, "reads an Excel workbook (dataset ds_racks, ds_servers, parser xlsx)") || !strings.Contains(errOut, "save the sheet as CSV UTF-8") || out != "" {
+			t.Errorf("run %s: a workbook is refused before it is read: %d %s", c.name, code, errOut)
 		}
-	}
-}
-
-// [REQ-286] [REQ-287]
-func TestIngestRunReadsAWorkbookAndShowsWhereWhatWentWrongIs(t *testing.T) {
-	path := sampleWorkbook(t)
-	args := []string{"ingest", "run", "-source", bookDir + "source.json", "-mapping", bookDir + "mapping.json", "-times", "2",
-		"-input", "ds_racks=" + path, "-input", "ds_servers=" + path}
-	code, out, errOut := runCLI(t, args...)
-	if code != exitOK {
-		t.Fatalf("%d: %s", code, errOut)
-	}
-	for _, want := range []string{"run=1 objects=6 links=4", "changed=true new_version=true", "run=2", "changed=false new_version=false",
-		`dataset ds_servers collected=true received=5 unreadable=0 read=5 used=4 filtered=1 problem=0 unused=0`,
-		`sheet="서버 목록" sheet_state=visible skipped_after_end=1 skipped_blank_row=3`,
-		`dataset ds_racks collected=true received=2`, `sheet="랙" sheet_state=hidden`,
-		"problems cell_error=1", "problems formula_without_value=1", "problems undeclared_column=1",
-		"problem cell_error dataset=ds_servers key= line=6 where='서버 목록'!F6: the cell of column power_state shows the error #N/A",
-		"where='서버 목록'!F8"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("the output lacks %q:\n%s", want, out)
-		}
-	}
-}
-
-// [REQ-285]
-func TestIngestRunStopsAtALimitOfTheSourceAndNamesIt(t *testing.T) {
-	path := sampleWorkbook(t)
-	src, err := os.ReadFile(bookDir + "source.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	tight := writeFile(t, "source.json", []byte(strings.Replace(string(src), `"max_rows_per_sheet": 50000`, `"max_rows_per_sheet": 6`, 1)))
-	code, _, errOut := runCLI(t, "ingest", "run", "-source", tight, "-mapping", bookDir+"mapping.json", "-input", "ds_racks="+path, "-input", "ds_servers="+path)
-	if code != exitFailure || !strings.Contains(errOut, "dataset ds_racks: ") || !strings.Contains(errOut, "max_rows_per_sheet (6)") || !strings.Contains(errOut, `sheet "서버 목록"`) || !strings.Contains(errOut, "raise limits.max_rows_per_sheet") {
-		t.Fatalf("%d: %s", code, errOut)
 	}
 }
 

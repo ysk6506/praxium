@@ -126,7 +126,7 @@ func openPostgres(ctx context.Context, o serveOptions, d wiring) (graph.Store, f
 		return nil, nil, err
 	}
 	cfg := pgstore.Config{DSN: dsn, ReadDSN: readDSN, MaxOpenConns: o.storeWriteConns, ReadConns: o.storeReadConns,
-		QueryConns: o.storeQueryConns, NewConnsPerSecond: o.storeNewConns}
+		QueryConns: o.storeQueryConns, NewConnsPerSecond: o.storeNewConns, Models: d.pgModels}
 	st, err := pgstore.Open(ctx, cfg)
 	if err != nil {
 		return nil, nil, err

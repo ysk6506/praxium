@@ -33,9 +33,10 @@ function Ways() {
       <li>
         <strong className="font-semibold">로컬 모드</strong>
         <p className="text-muted">
-          이 컴퓨터에서 혼자 쓰는 용도입니다. <Mono>praxium local -data-dir &lt;폴더&gt;</Mono>가
-          터미널에 출력한 주소를 여십시오. 수집은{" "}
-          <Mono>praxium ingest run -data-dir &lt;폴더&gt;</Mono>로 하고, 예제는{" "}
+          이 컴퓨터에서 혼자 쓰는 용도입니다.{" "}
+          <Mono>praxium local -store-dsn-file &lt;파일&gt;</Mono>이 터미널에 출력한 주소를 여십시오.
+          파일에는 PostgreSQL 연결 문자열을 적습니다. 수집은{" "}
+          <Mono>praxium ingest run -store-dsn-file &lt;파일&gt;</Mono>로 하고, 예제는{" "}
           <Mono>praxium ingest init</Mono>이 만듭니다. 토큰은 주소에 들어 있어 입력할 것이 없고,
           서버를 다시 시작하면 주소가 바뀝니다. 운영용이 아닙니다.
         </p>

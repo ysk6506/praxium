@@ -54,56 +54,27 @@ func ingestLedger(t *testing.T, d wiring, dir string, l ledgerFiles) (code int, 
 
 // [REQ-373] [REQ-371]
 func TestOrgPropertiesGoFromTheFileThroughIngestionToQueriesAndSurviveARestart(t *testing.T) {
+	// The first closed beta takes the standard model only (ADR-0139): the organization properties are stored and their mapping compiles, and
+	// then the run and local refuse the model before a file is read, and nothing is stored in the database. The way through ingestion to
+	// queries and a restart comes back when a KG in the database takes organization properties.
 	d := modelWiring(t)
 	dir, _ := appliedFolder(t, d)
+	if code, out, errOut := modelCmd(t, d, "show", "-data-dir", dir); code != exitOK || !strings.Contains(out, "org.management_department") || !strings.Contains(out, "org.introduced_year") {
+		t.Fatalf("the organization properties are stored: %d\n%s%s", code, out, errOut)
+	}
 	ledger := writeLedger(t, "org.management_department")
-	code, out, errOut := ingestLedger(t, d, dir, ledger)
-	if code != exitOK || !strings.Contains(out, "objects=3") || !strings.Contains(out, "completed without problems") {
-		t.Fatalf("the ledger with its own columns: %d\n%s%s", code, out, errOut)
-	}
+	db := irpNew(t).dsn
 	for round := 1; round <= 2; round++ {
-		r := startLocal(t, true, dir)
-		for name, c := range map[string]struct {
-			args       []string
-			have, lack string
-		}{
-			"equals": {[]string{"--attr", "org.management_department.equals=Infra Team 1"}, "SV-3001", "SV-3002"},
-			"in":     {[]string{"--attr", "org.management_department.in=Infra Team 2,Infra Team 9"}, "SV-3002", "SV-3001"},
-			"prefix": {[]string{"--attr", "org.management_department.prefix=Infra"}, "SV-3003", "nothing"},
-			"range":  {[]string{"--attr", "org.introduced_year.range=2020..2023"}, "SV-3002", "SV-3003"},
-			"two":    {[]string{"--attr", "org.management_department.equals=Infra Team 1", "--attr", "org.introduced_year.range=2020.."}, "SV-3001", "SV-3003"},
-		} {
-			code, got := demoCLI(&r.demoRun, append([]string{"query", "find", "--type", "PhysicalServer"}, c.args...)...)
-			if code != 0 || !strings.Contains(got, c.have) || strings.Contains(got, c.lack) {
-				t.Errorf("round %d, %s: %d\n%s", round, name, code, got)
-			}
-		}
-		_, shown := demoCLI(&r.demoRun, "query", "find", "--type", "PhysicalServer", "--attr", "org.introduced_year.equals=2019", "--json")
-		id := firstObjectID(t, shown)
-		if code, got := demoCLI(&r.demoRun, "object", "get", id); code != 0 || !strings.Contains(got, "org.management_department") || !strings.Contains(got, "Infra Team 1") || !strings.Contains(got, "2019") {
-			t.Errorf("round %d: the object shows the organization attributes like the standard ones: %d\n%s", round, code, got)
-		}
-		if code, got := demoCLI(&r.demoRun, "types", "get", "PhysicalServer", "--json"); code != 0 || !strings.Contains(got, `"org.management_department"`) || !strings.Contains(got, `"org.introduced_year"`) {
-			t.Errorf("round %d: the type lists its organization properties: %d\n%s", round, code, got)
-		}
-		if code := demoStop(&r.demoRun); code != 0 {
-			t.Fatalf("round %d: exit %d", round, code)
+		if code, out, errOut := ingestLedgerInto(t, d, db, dir, ledger); !irpNotStandard(code, out, errOut) {
+			t.Fatalf("round %d: the ledger with its own columns is refused for the model: %d\n%s%s", round, code, out, errOut)
 		}
 	}
-	if code, out, errOut = ingestLedger(t, d, dir, ledger); code != exitOK || !strings.Contains(out, "changed=false new_version=false") {
-		t.Fatalf("the same files again change nothing: %d\n%s%s", code, out, errOut)
+	if code, out, errOut := irpLocalOn(t, d, "-store-dsn-file", db, "-data-dir", dir); !irpNotStandard(code, out, errOut) {
+		t.Fatalf("local on the folder is refused for the model: %d\n%s%s", code, out, errOut)
 	}
-}
-
-// firstObjectID finds the first object id in the JSON of a find.
-func firstObjectID(t *testing.T, body string) string {
-	t.Helper()
-	_, rest, ok := strings.Cut(body, `"object_id": "`)
-	if !ok {
-		t.Fatalf("no object in %s", body)
+	if code, out, errOut := irpLocalOn(t, d, "-store-dsn-file", db); code != exitFailure || !strings.Contains(errOut, "holds no KG main") {
+		t.Fatalf("the refused runs stored no KG: %d\n%s%s", code, out, errOut)
 	}
-	id, _, _ := strings.Cut(rest, `"`)
-	return id
 }
 
 // [REQ-370]
@@ -115,11 +86,14 @@ func TestARenamedOrgPropertyKeepsItsOldNameInMappingsAndADeprecatedOneIsRefused(
 	if code, out, errOut := modelCmd(t, d, "apply", "-file", writeModelFile(t, renamed), "-data-dir", dir); code != exitOK {
 		t.Fatalf("rename: %d %s%s", code, out, errOut)
 	}
-	if code, out, errOut := ingestLedger(t, d, dir, writeLedger(t, "org.management_department")); code != exitOK || !strings.Contains(out, "objects=3") {
-		t.Fatalf("a mapping that still has the old name goes on working: %d %s%s", code, out, errOut)
+	// The mappings compile with either name; the run is then refused for the model alone, as the first closed beta takes the standard model
+	// only (ADR-0139). A mapping that did not compile would be refused with a definition error first.
+	db := irpNew(t).dsn
+	if code, out, errOut := ingestLedgerInto(t, d, db, dir, writeLedger(t, "org.management_department")); !irpNotStandard(code, out, errOut) || strings.Contains(errOut, "no attribute") {
+		t.Fatalf("a mapping that still has the old name goes on compiling: %d %s%s", code, out, errOut)
 	}
-	if code, out, errOut := ingestLedger(t, d, dir, writeLedger(t, "org.owning_department")); code != exitOK {
-		t.Fatalf("and the new name works: %d %s%s", code, out, errOut)
+	if code, out, errOut := ingestLedgerInto(t, d, db, dir, writeLedger(t, "org.owning_department")); !irpNotStandard(code, out, errOut) || strings.Contains(errOut, "no attribute") {
+		t.Fatalf("and the new name compiles: %d %s%s", code, out, errOut)
 	}
 	retired := strings.Replace(renamed, `"value_type": "integer"`, `"value_type": "integer", "status": "deprecated"`, 1)
 	if code, out, errOut := modelCmd(t, d, "apply", "-file", writeModelFile(t, retired), "-data-dir", dir); code != exitOK {
@@ -198,12 +172,12 @@ func putOverlay(t *testing.T, d wiring, dir, target, body string) {
 }
 
 // startAttempts are the three ways to start that read a data folder, as command lines for a folder.
-func startAttempts(t *testing.T, dir string) map[string][]string {
+func startAttempts(t *testing.T, dir, dsn string) map[string][]string {
 	t.Helper()
 	l := writeLedger(t, "org.management_department")
 	return map[string][]string{
-		"ingest run": {"ingest", "run", "-data-dir", dir, "-source", l.source, "-mapping", l.mapping, "-input", "ds_ledger=" + l.csv},
-		"local":      {"local", "-data-dir", dir, "-addr", "127.0.0.1:0"},
+		"ingest run": {"ingest", "run", "-store-dsn-file", dsn, "-data-dir", dir, "-source", l.source, "-mapping", l.mapping, "-input", "ds_ledger=" + l.csv},
+		"local":      {"local", "-store-dsn-file", dsn, "-data-dir", dir, "-addr", "127.0.0.1:0"},
 		"api serve":  {"api", "serve", "-mode", "development", "-dev-token-file", "/dev-token", "-addr", "127.0.0.1:0", "-store", "file", "-store-data-dir", dir},
 	}
 }
@@ -213,6 +187,13 @@ func TestAllThreeStartsRefuseDefinitionsThatCannotBeUsedAndSayHowToGoOn(t *testi
 	d, _, stop := apiDeps(map[string]string{"/dev-token": "dev-token-not-a-secret\n"}, nil)
 	defer stop()
 	d.open = systemOpen
+	db, mapped := irpNew(t), d.env.ReadFile
+	d.env.ReadFile = func(path string) ([]byte, error) {
+		if path == db.dsn {
+			return os.ReadFile(path)
+		}
+		return mapped(path)
+	}
 	const noTarget = `{"schema_version":1,"kind":"type_overlay","target":{"kind":"object_type","id":"ot.no_such_type"},"properties":[
 	  {"id":"pr.org.no_such_type.x","attr_no":100000,"name":"org.x","value_type":"vt.string","change_class":"slow"}]}`
 	for name, prepare := range map[string]func(dir string){
@@ -223,14 +204,16 @@ func TestAllThreeStartsRefuseDefinitionsThatCannotBeUsedAndSayHowToGoOn(t *testi
 		},
 		"an overlay with no target": func(dir string) { putOverlay(t, d, dir, "ot.no_such_type", noTarget) },
 	} {
-		for command := range startAttempts(t, "unused") {
+		for command := range startAttempts(t, "unused", db.dsn) {
 			dir := filepath.Join(t.TempDir(), "data")
 			if err := os.MkdirAll(dir, 0o750); err != nil {
 				t.Fatal(err)
 			}
 			prepare(dir)
 			var stdout, stderr bytes.Buffer
-			code := execute(startAttempts(t, dir)[command], &stdout, &stderr, d)
+			own := d // a context of its own: the last start ended the one of the wiring
+			own.signals = func() (context.Context, context.CancelFunc) { return context.WithCancel(context.Background()) }
+			code := execute(startAttempts(t, dir, db.dsn)[command], &stdout, &stderr, own)
 			if code != exitFailure || !strings.Contains(stderr.String(), "cannot start") || !strings.Contains(stderr.String(), "praxium model show -data-dir "+dir) ||
 				!strings.Contains(stderr.String(), "move definitions.json away") {
 				t.Errorf("%s with %s: %d\n%s%s", command, name, code, stdout.String(), stderr.String())

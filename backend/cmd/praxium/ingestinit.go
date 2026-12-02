@@ -23,7 +23,8 @@ cell and a total row, as real sheets have). The files are made up; open them to 
 copy and change them for your own files. It also writes ingest-definitions.md, the guide to every field of the two
 definitions and every problem code. It never overwrites: if one of the files is there, it stops.
 
-Then it prints the commands to try next: ingest inspect, ingest run -data-dir and local.
+Then it prints the commands to try next: ingest inspect, ingest run -store-dsn-file and local. ingest run reads into a
+PostgreSQL database; this version does not ingest workbooks, so the Excel example is for ingest inspect.
 `
 
 type initOptions struct{ out string }
@@ -155,12 +156,12 @@ func printInitNext(out io.Writer, dir string, files []exampleFile) {
 		fmt.Fprintf(out, "  %s\n", filepath.Join(dir, filepath.FromSlash(f.name)))
 	}
 	csvDir, xlDir := path.Join(dir, "csv"), path.Join(dir, "excel")
-	fmt.Fprintf(out, "\nTry it, one step at a time (the data folder \"data\" is made by the second step):\n\n")
-	fmt.Fprintf(out, "1. Look at a file before you write a mapping for it:\n   praxium ingest inspect -input %s\n\n", path.Join(xlDir, workbookName))
-	fmt.Fprintf(out, "2. Read the Excel workbook and the CSV and JSON Lines files into a KG kept in the folder \"data\":\n")
-	fmt.Fprintf(out, "   praxium ingest run -data-dir data -source %s -mapping %s \\\n     -input ds_racks=%s -input ds_servers=%s\n",
-		path.Join(xlDir, "source.json"), path.Join(xlDir, "mapping.json"), path.Join(xlDir, workbookName), path.Join(xlDir, workbookName))
-	fmt.Fprintf(out, "   praxium ingest run -data-dir data -source %s -mapping %s \\\n", path.Join(csvDir, "source.json"), path.Join(csvDir, "mapping.json"))
+	fmt.Fprintf(out, "\nTry it, one step at a time (db.dsn is a file with the connection string of a PostgreSQL database, such as\n"+
+		"host=127.0.0.1 dbname=praxium user=praxium; keep the password in ~/.pgpass, not in the file):\n\n")
+	fmt.Fprintf(out, "1. Look at a file before you write a mapping for it (this version does not ingest workbooks: save a sheet as CSV UTF-8):\n"+
+		"   praxium ingest inspect -input %s\n\n", path.Join(xlDir, workbookName))
+	fmt.Fprintf(out, "2. Read the CSV and JSON Lines files into the KG main of the database:\n")
+	fmt.Fprintf(out, "   praxium ingest run -store-dsn-file db.dsn -source %s -mapping %s \\\n", path.Join(csvDir, "source.json"), path.Join(csvDir, "mapping.json"))
 	for i, in := range csvExampleInputs {
 		end := " \\\n"
 		if i == len(csvExampleInputs)-1 {
@@ -168,6 +169,6 @@ func printInitNext(out io.Writer, dir string, files []exampleFile) {
 		}
 		fmt.Fprintf(out, "     -input %s=%s%s", in.dataset, path.Join(csvDir, in.file), end)
 	}
-	fmt.Fprintf(out, "\n3. Look at the result in the web UI (open the address it prints):\n   praxium local -data-dir data\n")
+	fmt.Fprintf(out, "\n3. Look at the result in the web UI (open the address it prints):\n   praxium local -store-dsn-file db.dsn\n")
 	fmt.Fprintf(out, "\nThe format of the two definitions, field by field, is in %s.\n", path.Join(dir, "ingest-definitions.md"))
 }

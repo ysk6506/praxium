@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Try a release archive of this machine's kind the way a person who downloaded it would (ADR-0039): unpack it, ask
 # `praxium version`, start the server and ask for the web UI at /, and then the way to one's own data:
-# `praxium ingest init`, `praxium ingest run -data-dir` and `praxium local`.
+# `praxium ingest init`, `praxium ingest run -store-dsn-file` and `praxium local -store-dsn-file` (ADR-0139).
 #
-#   scripts/release-smoke.sh <praxium_<version>_linux_amd64.tar.gz>
+#   scripts/with-postgres.sh scripts/release-smoke.sh <praxium_<version>_linux_amd64.tar.gz>
 #
 # It fails when the version in the file name differs from the one the program reports, when the program says the web
-# UI is not inside, or when / does not answer 200 with the web UI's page. Needs curl. The temporary folder and the
-# server are removed when it ends (ADR-0036).
+# UI is not inside, or when / does not answer 200 with the web UI's page. Needs curl, and a PostgreSQL 18 that
+# scripts/with-postgres.sh starts. The temporary folder and the server are removed when it ends (ADR-0036).
 set -euo pipefail
 
 archive="${1:?usage: release-smoke.sh <archive.tar.gz>}"
@@ -53,20 +53,21 @@ grep -q '<div id="root"' "$work/index.html" || fail "GET / did not answer the we
 curl -s -H "Authorization: Bearer $(cat "$work/token")" "http://$addr/v1/kgs" | grep -q '"dev"' || fail "the development server does not list the KG made from the synthetic world"
 kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; server=""
 
-# The way to one's own data (ADR-0041): the examples are written, read into a data folder, and `praxium local` serves
-# what was read. The address carries the mark of local mode, the web UI is at /, and the API has the objects.
+# The way to one's own data (ADR-0139): the examples are written, the CSV example is read into the KG main of a
+# PostgreSQL database, and `praxium local` serves what was read. The address carries the mark of local mode, the web UI
+# is at /, and the API has the objects. The database is the throwaway one of scripts/with-postgres.sh; its connection
+# string goes into a file of this folder only and is never printed. A workbook is inspected and not ingested.
+[ -n "${PRAXIUM_TEST_PG_DSN:-}" ] || fail "no PostgreSQL to read into: run this script through scripts/with-postgres.sh"
+(umask 077; printf '%s\n' "$PRAXIUM_TEST_PG_DSN" > "$work/db.dsn")
 "$dir/praxium" --help | grep -q 'Fastest start:  praxium ingest init' || fail "the help does not lead with praxium ingest init"
 "$dir/praxium" ingest init -out "$work/ex" > "$work/init.out" || fail "ingest init failed: $(cat "$work/init.out")"
-book="$work/ex/excel/datacenter.xlsx"
-"$dir/praxium" ingest inspect -input "$book" > /dev/null || fail "ingest inspect failed on the example workbook"
-"$dir/praxium" ingest run -data-dir "$work/data" -source "$work/ex/excel/source.json" -mapping "$work/ex/excel/mapping.json" \
-  -input ds_racks="$book" -input ds_servers="$book" > "$work/run-xlsx.out" || fail "ingest run (excel) failed: $(cat "$work/run-xlsx.out")"
+"$dir/praxium" ingest inspect -input "$work/ex/excel/datacenter.xlsx" > /dev/null || fail "ingest inspect failed on the example workbook"
 c="$work/ex/csv"
-"$dir/praxium" ingest run -data-dir "$work/data" -source "$c/source.json" -mapping "$c/mapping.json" -input ds_racks="$c/racks.csv" \
+"$dir/praxium" ingest run -store-dsn-file "$work/db.dsn" -source "$c/source.json" -mapping "$c/mapping.json" -input ds_racks="$c/racks.csv" \
   -input ds_servers="$c/servers.csv" -input ds_hosts="$c/hosts.jsonl" -input ds_vms="$c/vms.jsonl" -input ds_vm_power="$c/vm-power.csv" \
-  > "$work/run-csv.out" || fail "ingest run (csv) failed: $(cat "$work/run-csv.out")"
+  > "$work/run-csv.out" 2> "$work/run-csv.err" || fail "ingest run (csv) failed: $(cat "$work/run-csv.out" "$work/run-csv.err")"
 grep -q 'completed without problems' "$work/run-csv.out" || fail "the example run did not complete without problems"
-"$dir/praxium" local -data-dir "$work/data" -addr 127.0.0.1:0 > "$work/local.out" 2> "$work/local.err" &
+"$dir/praxium" local -store-dsn-file "$work/db.dsn" -addr 127.0.0.1:0 > "$work/local.out" 2> "$work/local.err" &
 server=$!
 url=""
 for _ in $(seq 1 300); do
@@ -81,6 +82,6 @@ status="$(curl -s -o "$work/local.html" -w '%{http_code}' "${url%%#*}")"
 [ "$status" = 200 ] || fail "local: GET / answered $status"
 grep -q '<div id="root"' "$work/local.html" || fail "local: GET / did not answer the web UI's page"
 token="$(sed -n 's/.*token=\([0-9a-f]*\).*/\1/p' <<< "$url")"
-curl -sg -H "Authorization: Bearer $token" "${url%%/#*}/v1/kgs/main/objects?filter[object_type][equals]=Rack" | grep -q 'rack-x1' || fail "local: the API does not serve the objects the ingest runs made"
+curl -sg -H "Authorization: Bearer $token" "${url%%/#*}/v1/kgs/main/objects?filter[object_type][equals]=Rack" | grep -q 'rack-a' || fail "local: the API does not serve the objects the ingest run made"
 
 echo "release-smoke: ok (version $want_version, GET / = 200 with the web UI, also in praxium local over the ingested examples)"

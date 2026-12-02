@@ -21,7 +21,7 @@ func TestTheGuideThatInitWritesSpeaksOfTheNewBehaviour(t *testing.T) {
 	}
 	guide := string(b)
 	for _, want := range []string{
-		"max_rows_per_dataset", "waiting_objects", "used_with_problem", "cells_left_out", "2,637MB", "key_name",
+		"max_rows_per_dataset", "unseen", "used_with_problem", "cells_left_out", "2,637MB", "key_name",
 	} {
 		if !strings.Contains(guide, want) {
 			t.Errorf("the guide does not mention %q", want)
