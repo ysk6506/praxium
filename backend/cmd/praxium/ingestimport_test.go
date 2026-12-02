@@ -151,7 +151,7 @@ func TestImpStoresTheDocumentsBesideTheOrgPropertiesAndAgainChangesNothing(t *te
 	if code, out, errOut = modelCmd(t, d, "show", "-data-dir", dir); code != exitOK || !strings.Contains(out, "org.management_department") || strings.Contains(out, "src_asset_ledger") {
 		t.Errorf("model show: %d %s%s", code, out, errOut)
 	}
-	if code, out, errOut = ingestLedger(t, d, dir, ledger); code != exitOK {
+	if code, out, errOut = ingestLedgerInto(t, d, irpNew(t).dsn, dir, ledger); code != exitOK {
 		t.Errorf("ingest run on the folder: %d %s%s", code, out, errOut)
 	}
 	changed := strings.Replace(impReadText(t, ledger.mapping), `{"attribute":"org.introduced_year","column":"introduced_year"}`, `{"attribute":"org.introduced_year","column":"introduced_year","rank":1}`, 1)

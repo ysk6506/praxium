@@ -46,20 +46,15 @@ func initExamples(t *testing.T) string {
 // [REQ-322]
 func TestTheExamplesGiveTheirServersAnIdentifierThatFindsThem(t *testing.T) {
 	ex := initExamples(t)
-	data := filepath.Join(t.TempDir(), "data")
-	book := ex + "/excel/datacenter.xlsx"
-	if code, so, se := cmdRun(t, "ingest", "run", "-data-dir", data, "-source", ex+"/excel/source.json", "-mapping", ex+"/excel/mapping.json",
-		"-input", "ds_racks="+book, "-input", "ds_servers="+book); code != exitOK || !strings.Contains(so, "completed without problems") {
-		t.Fatalf("the Excel example: %d %s %s", code, so, se)
-	}
+	db := irpNew(t)
 	csv := ex + "/csv/"
-	if code, so, se := cmdRun(t, "ingest", "run", "-data-dir", data, "-source", csv+"source.json", "-mapping", csv+"mapping.json",
+	if code, so, se := db.irpExec("ingest", "run", "-store-dsn-file", db.dsn, "-source", csv+"source.json", "-mapping", csv+"mapping.json",
 		"-input", "ds_racks="+csv+"racks.csv", "-input", "ds_servers="+csv+"servers.csv", "-input", "ds_hosts="+csv+"hosts.jsonl",
 		"-input", "ds_vms="+csv+"vms.jsonl", "-input", "ds_vm_power="+csv+"vm-power.csv"); code != exitOK || !strings.Contains(so, "completed without problems") {
 		t.Fatalf("the CSV example: %d %s %s", code, so, se)
 	}
-	r := startLocal(t, true, data)
-	for scheme, want := range map[string]string{"bmc_mac:02:00:00:00:40:02": "XS-4002", "bmc_mac:02-00-00-00-20-03": "SV-2003", "bmc_mac:020000004003": "XS-4003"} {
+	r := startLocal(t, true, db.dsn)
+	for scheme, want := range map[string]string{"bmc_mac:02-00-00-00-20-03": "SV-2003", "bmc_mac:020000002002": "SV-2002"} {
 		code, out := demoCLI(&r.demoRun, "query", "get", "--identifier", scheme)
 		if code != 0 || !strings.Contains(out, want) {
 			t.Errorf("--identifier %s must find %s: %d %s", scheme, want, code, out)
@@ -74,30 +69,6 @@ func TestTheExamplesGiveTheirServersAnIdentifierThatFindsThem(t *testing.T) {
 	}
 }
 
-// [REQ-320]
-func TestAWorkbookWithoutTheSheetFailsTheRunAndSaysWhichSheetsItHas(t *testing.T) {
-	ex := initExamples(t)
-	src, err := os.ReadFile(ex + "/excel/source.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	wrong := putFile(t, t.TempDir(), "source.json", []byte(strings.Replace(string(src), `"name": "랙"`, `"name": "랙 목록"`, 1)))
-	book := ex + "/excel/datacenter.xlsx"
-	args := []string{"ingest", "run", "-source", wrong, "-mapping", ex + "/excel/mapping.json", "-input", "ds_racks=" + book, "-input", "ds_servers=" + book}
-	code, out, _ := cmdRun(t, args...)
-	if code != exitOK || !strings.Contains(out, "not_read=") || !strings.Contains(out, `no sheet "랙 목록"`) || !strings.Contains(out, `it has "랙", "서버 목록"`) || strings.Contains(out, "completed without problems") {
-		t.Fatalf("the missing sheet must be on the dataset line and in the problems: %d\n%s", code, out)
-	}
-	if code, _, _ = cmdRun(t, append(args, "-fail-on-problem")...); code != exitProblems {
-		t.Fatalf("-fail-on-problem: %d", code)
-	}
-	cols := strings.Replace(string(src), `"paths": ["이름"]`, `"paths": ["명칭"]`, 1)
-	_, out, _ = cmdRun(t, append([]string{"ingest", "run", "-source", putFile(t, t.TempDir(), "source.json", []byte(cols))}, args[4:]...)...)
-	if !strings.Contains(out, `the header it read (row 1) has the columns: "자산번호", "이름", "높이(U)"`) {
-		t.Fatalf("a missing column is answered with the header that was read:\n%s", out)
-	}
-}
-
 // [REQ-323]
 func TestACSVInALocalCodePageStopsInspectAndRunWithWhatToDo(t *testing.T) {
 	ex := initExamples(t)
@@ -107,8 +78,8 @@ func TestACSVInALocalCodePageStopsInspectAndRunWithWhatToDo(t *testing.T) {
 		t.Fatalf("inspect: %d %s", code, se)
 	}
 	csv := ex + "/csv/"
-	code, out, se := cmdRun(t, "ingest", "run", "-source", csv+"source.json", "-mapping", csv+"mapping.json", "-input", "ds_racks="+euckr)
-	if code != exitFailure || !strings.Contains(se, "dataset ds_racks") || !strings.Contains(se, "not UTF-8") || strings.Contains(out, "completed") {
+	code, out, se := cmdRun(t, "ingest", "run", "-store-dsn-file", "/not/read/before/the/files", "-source", csv+"source.json", "-mapping", csv+"mapping.json", "-input", "ds_racks="+euckr)
+	if code != exitFailure || !strings.Contains(se, "dataset ds_racks") || !strings.Contains(se, "not UTF-8") || strings.Contains(out, "completed") || strings.Contains(se, "DSN") {
 		t.Fatalf("run must stop: %d %s %s", code, out, se)
 	}
 	bom := putFile(t, t.TempDir(), "bom.csv", []byte("\xef\xbb\xbfasset_id,rack_name,total_u\nRK1,a,42\n"))
@@ -136,14 +107,15 @@ func TestATabSeparatedFileIsSaidToNeedTheDelimiterAndReadWithIt(t *testing.T) {
 	with := func(delimiter string) string {
 		return putFile(t, t.TempDir(), "source.json", []byte(strings.Replace(string(src), `"id": "ds_racks",`, `"id": "ds_racks", `+delimiter, 1)))
 	}
-	run := func(source string) string {
-		_, so, _ := cmdRun(t, "ingest", "run", "-source", source, "-mapping", ex+"/csv/mapping.json", "-input", "ds_racks="+tsv)
+	db := irpNew(t)
+	run := func(source string, extra ...string) string {
+		_, so, _ := db.irpExec(append([]string{"ingest", "run", "-store-dsn-file", db.dsn, "-source", source, "-mapping", ex + "/csv/mapping.json", "-input", "ds_racks=" + tsv}, extra...)...)
 		return so
 	}
-	if so := run(with("")); !strings.Contains(so, `"delimiter": "tab"`) {
+	if so := run(with("")); !strings.Contains(so, `"delimiter": "tab"`) || !strings.Contains(so, "note: dataset ds_racks is not read in this run (shape_changed)") {
 		t.Fatalf("a run with the comma says the file may use tabs:\n%s", so)
 	}
-	if so := run(with(`"delimiter": "tab",`)); !strings.Contains(so, "dataset ds_racks collected=true received=2 unreadable=0 read=2") {
+	if so := run(with(`"delimiter": "tab",`)); !strings.Contains(so, "dataset ds_racks coverage=complete pages=1 records=2 unreadable=0") {
 		t.Fatalf("a run with the delimiter reads both rows:\n%s", so)
 	}
 }
@@ -166,8 +138,9 @@ func TestInspectDraftsASourceThatRunsOnceTheNaturalKeyIsChosen(t *testing.T) {
 		t.Fatalf("the draft as it is tells what to fill in: %d %s %s", code, so, se)
 	}
 	edited := putFile(t, t.TempDir(), "source.json", []byte(strings.Replace(out, "FILL IN: the column that tells one row from another", "asset_id", 1)))
-	code, so, se = cmdRun(t, "ingest", "run", "-source", edited, "-mapping", mapping, "-input", "ds_servers="+servers)
-	if code != exitOK || !strings.Contains(so, "objects=3 ") || !strings.Contains(so, "completed without problems") {
+	db := irpNew(t)
+	code, so, se = db.irpExec("ingest", "run", "-store-dsn-file", db.dsn, "-source", edited, "-mapping", mapping, "-input", "ds_servers="+servers)
+	if code != exitOK || !strings.Contains(so, "recompute objects=3 ") || !strings.Contains(so, "completed without problems") {
 		t.Fatalf("the edited draft collects the file: %d %s %s", code, so, se)
 	}
 	if code, _, se = cmdRun(t, "ingest", "inspect", "-input", servers, "-emit-source", "-o", "json"); code != exitUsage || !strings.Contains(se, "-emit-source") {
@@ -222,7 +195,8 @@ func TestTheTableFormShowsNestedValuesAndTheJSONFormIsUnchanged(t *testing.T) {
 // [REQ-329]
 func TestIngestHelpPointsToTheGuideAndExplainsTheSummaryLines(t *testing.T) {
 	_, run, _ := cmdRun(t, "ingest", "run", "--help")
-	for _, want := range []string{"docs/guides/ingest-definitions.md", "skipped_blank_row", "skipped_hidden_row", "skipped_after_end", "not_read=", "undeclared_column", "ignore_undeclared_columns", "formula_without_value"} {
+	for _, want := range []string{"docs/guides/ingest-definitions.md", "skipped", "ignore_rows_without_key", "shape_changed", "undeclared_column", "ignore_undeclared_columns",
+		"invalid_value", "does not ingest workbooks", "save the sheet as CSV UTF-8"} {
 		if !strings.Contains(run, want) {
 			t.Errorf("ingest run --help must say %q:\n%s", want, run)
 		}

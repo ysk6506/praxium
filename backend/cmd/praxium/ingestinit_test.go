@@ -17,29 +17,27 @@ func TestIngestInitWritesExamplesThatRunAndSaysWhatToTypeNext(t *testing.T) {
 	if code := execute([]string{"ingest", "init", "-out", out}, &stdout, &stderr, d); code != exitOK {
 		t.Fatalf("%d %s", code, stderr.String())
 	}
-	for _, want := range []string{"ingest inspect -input " + filepath.ToSlash(out) + "/excel/datacenter.xlsx", "ingest run -data-dir data", "praxium local -data-dir data", "-input ds_vm_power="} {
+	for _, want := range []string{"ingest inspect -input " + filepath.ToSlash(out) + "/excel/datacenter.xlsx", "ingest run -store-dsn-file db.dsn", "praxium local -store-dsn-file db.dsn",
+		"-input ds_vm_power=", "does not ingest workbooks"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("the next steps must say %q:\n%s", want, stdout.String())
 		}
 	}
-	d.open = systemOpen
-	data := filepath.Join(t.TempDir(), "data")
-	csvRun := []string{"ingest", "run", "-data-dir", data, "-source", out + "/csv/source.json", "-mapping", out + "/csv/mapping.json",
+	r := irpNew(t)
+	csvRun := []string{"ingest", "run", "-store-dsn-file", r.dsn, "-source", out + "/csv/source.json", "-mapping", out + "/csv/mapping.json",
 		"-input", "ds_racks=" + out + "/csv/racks.csv", "-input", "ds_servers=" + out + "/csv/servers.csv", "-input", "ds_hosts=" + out + "/csv/hosts.jsonl",
 		"-input", "ds_vms=" + out + "/csv/vms.jsonl", "-input", "ds_vm_power=" + out + "/csv/vm-power.csv"}
-	stdout.Reset()
-	if code := execute(csvRun, &stdout, &stderr, d); code != exitOK || !strings.Contains(stdout.String(), "objects=10 links=8") || !strings.Contains(stdout.String(), "completed without problems") {
-		t.Fatalf("the CSV example must run clean: %d\n%s%s", code, stdout.String(), stderr.String())
+	if code, got, gotErr := r.irpExec(csvRun...); code != exitOK || !strings.Contains(got, "recompute objects=10 ") || !strings.Contains(got, "links links=8 ") ||
+		!strings.Contains(got, "completed without problems") {
+		t.Fatalf("the CSV example must run clean: %d\n%s%s", code, got, gotErr)
 	}
 	book := out + "/excel/datacenter.xlsx"
-	xlRun := []string{"ingest", "run", "-data-dir", data, "-source", out + "/excel/source.json", "-mapping", out + "/excel/mapping.json", "-input", "ds_racks=" + book, "-input", "ds_servers=" + book}
-	stdout.Reset()
-	if code := execute(xlRun, &stdout, &stderr, d); code != exitOK || !strings.Contains(stdout.String(), "objects=5 links=3") || !strings.Contains(stdout.String(), "completed without problems") {
-		t.Fatalf("the Excel example must run clean into the same KG: %d\n%s%s", code, stdout.String(), stderr.String())
+	xlRun := []string{"ingest", "run", "-store-dsn-file", r.dsn, "-source", out + "/excel/source.json", "-mapping", out + "/excel/mapping.json", "-input", "ds_racks=" + book, "-input", "ds_servers=" + book}
+	if code, got, gotErr := r.irpExec(xlRun...); code != exitFailure || !strings.Contains(gotErr, "which this version does not ingest") || strings.Contains(got, "ingest run=") {
+		t.Fatalf("the Excel example is refused before anything is read: %d\n%s%s", code, got, gotErr)
 	}
-	stdout.Reset()
-	if code := execute([]string{"ingest", "inspect", "-input", book}, &stdout, &stderr, d); code != exitOK || !strings.Contains(stdout.String(), "서버 목록") {
-		t.Fatalf("the workbook must be inspectable: %d %s", code, stdout.String())
+	if code, got, gotErr := r.irpExec("ingest", "inspect", "-input", book); code != exitOK || !strings.Contains(got, "서버 목록") {
+		t.Fatalf("the workbook must be inspectable: %d %s%s", code, got, gotErr)
 	}
 }
 

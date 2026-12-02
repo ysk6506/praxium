@@ -58,7 +58,15 @@ Reading the output (one block for each run; with -json the same as one JSON obje
                         that are to be closed
   diff rows=N ...       the rows of the difference and the objects it closes (retired_objects); a diff line for each kind,
                         type and change (object, link, key, identifier; added, changed, retired)
-  problems kind=N       the problems of this run by kind
+                        skipped: rows passed over that are no records, such as a row whose natural key columns are all
+                        empty when the dataset says ignore_rows_without_key (skipped_no_key in the output of older versions)
+  problems kind=N       the problems of this run by kind. Kinds: shape_changed (a dataset not read at all: a column it
+                        declares is not in the header, or the file cannot be read as the dataset says), unreadable_line,
+                        duplicate_key, undeclared_column (a column of the file no dataset column reads; counted, not listed;
+                        ignore_undeclared_columns turns it off), invalid_value (the object is made without that value),
+                        missing_identity, value_without_object, link_target_missing, link_target_ambiguous, cardinality,
+                        source_conflict (two rows give one value, or one link, differently), identity_conflict,
+                        context_parent_missing, missing_name, incomplete_capture
   warning code=N        what asks to be looked at that is no problem of a record
   guard code ...        a reason of the safeguards, and whether it stopped the run
   problem ...           the problems the records of the source have now (the first 20): kind, dataset, key, field and why

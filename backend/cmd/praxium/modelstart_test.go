@@ -57,12 +57,13 @@ func TestOrgPropertiesGoFromTheFileThroughIngestionToQueriesAndSurviveARestart(t
 	d := modelWiring(t)
 	dir, _ := appliedFolder(t, d)
 	ledger := writeLedger(t, "org.management_department")
-	code, out, errOut := ingestLedger(t, d, dir, ledger)
-	if code != exitOK || !strings.Contains(out, "objects=3") || !strings.Contains(out, "completed without problems") {
+	db := irpNew(t).dsn
+	code, out, errOut := ingestLedgerInto(t, d, db, dir, ledger)
+	if code != exitOK || !strings.Contains(out, "recompute objects=3 ") || !strings.Contains(out, "completed without problems") {
 		t.Fatalf("the ledger with its own columns: %d\n%s%s", code, out, errOut)
 	}
 	for round := 1; round <= 2; round++ {
-		r := startLocal(t, true, dir)
+		r := startLocal(t, true, db, "-data-dir", dir)
 		for name, c := range map[string]struct {
 			args       []string
 			have, lack string
@@ -90,7 +91,7 @@ func TestOrgPropertiesGoFromTheFileThroughIngestionToQueriesAndSurviveARestart(t
 			t.Fatalf("round %d: exit %d", round, code)
 		}
 	}
-	if code, out, errOut = ingestLedger(t, d, dir, ledger); code != exitOK || !strings.Contains(out, "changed=false new_version=false") {
+	if code, out, errOut = ingestLedgerInto(t, d, db, dir, ledger); code != exitOK || !strings.Contains(out, "diff rows=0 ") {
 		t.Fatalf("the same files again change nothing: %d\n%s%s", code, out, errOut)
 	}
 }
@@ -115,10 +116,11 @@ func TestARenamedOrgPropertyKeepsItsOldNameInMappingsAndADeprecatedOneIsRefused(
 	if code, out, errOut := modelCmd(t, d, "apply", "-file", writeModelFile(t, renamed), "-data-dir", dir); code != exitOK {
 		t.Fatalf("rename: %d %s%s", code, out, errOut)
 	}
-	if code, out, errOut := ingestLedger(t, d, dir, writeLedger(t, "org.management_department")); code != exitOK || !strings.Contains(out, "objects=3") {
+	db := irpNew(t).dsn
+	if code, out, errOut := ingestLedgerInto(t, d, db, dir, writeLedger(t, "org.management_department")); code != exitOK || !strings.Contains(out, "recompute objects=3 ") {
 		t.Fatalf("a mapping that still has the old name goes on working: %d %s%s", code, out, errOut)
 	}
-	if code, out, errOut := ingestLedger(t, d, dir, writeLedger(t, "org.owning_department")); code != exitOK {
+	if code, out, errOut := ingestLedgerInto(t, d, db, dir, writeLedger(t, "org.owning_department")); code != exitOK {
 		t.Fatalf("and the new name works: %d %s%s", code, out, errOut)
 	}
 	retired := strings.Replace(renamed, `"value_type": "integer"`, `"value_type": "integer", "status": "deprecated"`, 1)
@@ -198,12 +200,12 @@ func putOverlay(t *testing.T, d wiring, dir, target, body string) {
 }
 
 // startAttempts are the three ways to start that read a data folder, as command lines for a folder.
-func startAttempts(t *testing.T, dir string) map[string][]string {
+func startAttempts(t *testing.T, dir, dsn string) map[string][]string {
 	t.Helper()
 	l := writeLedger(t, "org.management_department")
 	return map[string][]string{
-		"ingest run": {"ingest", "run", "-data-dir", dir, "-source", l.source, "-mapping", l.mapping, "-input", "ds_ledger=" + l.csv},
-		"local":      {"local", "-data-dir", dir, "-addr", "127.0.0.1:0"},
+		"ingest run": {"ingest", "run", "-store-dsn-file", dsn, "-data-dir", dir, "-source", l.source, "-mapping", l.mapping, "-input", "ds_ledger=" + l.csv},
+		"local":      {"local", "-store-dsn-file", dsn, "-data-dir", dir, "-addr", "127.0.0.1:0"},
 		"api serve":  {"api", "serve", "-mode", "development", "-dev-token-file", "/dev-token", "-addr", "127.0.0.1:0", "-store", "file", "-store-data-dir", dir},
 	}
 }
@@ -213,6 +215,13 @@ func TestAllThreeStartsRefuseDefinitionsThatCannotBeUsedAndSayHowToGoOn(t *testi
 	d, _, stop := apiDeps(map[string]string{"/dev-token": "dev-token-not-a-secret\n"}, nil)
 	defer stop()
 	d.open = systemOpen
+	db, mapped := irpNew(t), d.env.ReadFile
+	d.env.ReadFile = func(path string) ([]byte, error) {
+		if path == db.dsn {
+			return os.ReadFile(path)
+		}
+		return mapped(path)
+	}
 	const noTarget = `{"schema_version":1,"kind":"type_overlay","target":{"kind":"object_type","id":"ot.no_such_type"},"properties":[
 	  {"id":"pr.org.no_such_type.x","attr_no":100000,"name":"org.x","value_type":"vt.string","change_class":"slow"}]}`
 	for name, prepare := range map[string]func(dir string){
@@ -223,14 +232,16 @@ func TestAllThreeStartsRefuseDefinitionsThatCannotBeUsedAndSayHowToGoOn(t *testi
 		},
 		"an overlay with no target": func(dir string) { putOverlay(t, d, dir, "ot.no_such_type", noTarget) },
 	} {
-		for command := range startAttempts(t, "unused") {
+		for command := range startAttempts(t, "unused", db.dsn) {
 			dir := filepath.Join(t.TempDir(), "data")
 			if err := os.MkdirAll(dir, 0o750); err != nil {
 				t.Fatal(err)
 			}
 			prepare(dir)
 			var stdout, stderr bytes.Buffer
-			code := execute(startAttempts(t, dir)[command], &stdout, &stderr, d)
+			own := d // a context of its own: the last start ended the one of the wiring
+			own.signals = func() (context.Context, context.CancelFunc) { return context.WithCancel(context.Background()) }
+			code := execute(startAttempts(t, dir, db.dsn)[command], &stdout, &stderr, own)
 			if code != exitFailure || !strings.Contains(stderr.String(), "cannot start") || !strings.Contains(stderr.String(), "praxium model show -data-dir "+dir) ||
 				!strings.Contains(stderr.String(), "move definitions.json away") {
 				t.Errorf("%s with %s: %d\n%s%s", command, name, code, stdout.String(), stderr.String())

@@ -47,7 +47,11 @@ example:
 `
 
 // importFlags is what the command line of an import says.
-type importFlags struct{ dataDir, source, mapping, message string }
+type importFlags struct {
+	dataDir, source, mapping, message string
+	// fromRun says that praxium ingest run -data-dir stores the documents before its run (ADR-0139), which says nothing more about it.
+	fromRun bool
+}
 
 func newIngestImportFlags(f *importFlags) *flag.FlagSet {
 	fs := flag.NewFlagSet("ingest import", flag.ContinueOnError)
@@ -227,7 +231,9 @@ func writeImport(f importFlags, out io.Writer, st *modelState, stored *storedIng
 		return nil
 	}
 	fmt.Fprintf(out, "stored D-%d (%s): %s\n", res.Set.No, short(res.Set.Hash), strings.Join(said, ", "))
-	fmt.Fprintln(out, "ingest import only stores the definitions; praxium ingest run still reads its -source and -mapping files.")
+	if !f.fromRun {
+		fmt.Fprintln(out, "ingest import only stores the definitions; praxium ingest run still reads its -source and -mapping files.")
+	}
 	return nil
 }
 

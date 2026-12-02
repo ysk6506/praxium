@@ -90,6 +90,17 @@ func ingestRun(f ingestFlags, stdout, stderr io.Writer, w wiring) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	r := &cliRun{f: f, w: w, src: src, done: make(chan cliDone, 4)}
+	defer r.close()
+	// every mistake of the definitions is told before anything is opened or stored
+	if err := r.compile(mp); err != nil {
+		return 0, err
+	}
+	looked, err := checkFiles(context.Background(), src, r.srcs.reader, f.inputs)
+	if err != nil {
+		return 0, err
+	}
+	notes = append(notes, looked...)
 	if f.dsnFile == "" {
 		return 0, inputProblem{"ingest run needs -store-dsn-file <file>: the file with the connection string of the PostgreSQL database the KG is in " +
 			"(a data folder no longer holds a KG)"}
@@ -101,17 +112,42 @@ func ingestRun(f ingestFlags, stdout, stderr io.Writer, w wiring) (int, error) {
 	for _, n := range append(notes, oldFolderNote(f.dataDir)...) {
 		_, _ = io.WriteString(notesOut, n+"\n")
 	}
+	if f.dataDir != "" {
+		// the two documents go into the definition store as praxium ingest import puts them, which compiles the set again under the lock
+		if err := ingestImport(importFlags{dataDir: f.dataDir, source: f.source, mapping: f.mapping, message: "praxium ingest run", fromRun: true}, notesOut, w); err != nil {
+			return 0, err
+		}
+	}
 	ctx, stop := commandContext(w)
 	defer stop()
-	r := &cliRun{f: f, w: w, src: src, done: make(chan cliDone, 4)}
-	defer r.close()
-	if err := r.compile(mp, notesOut); err != nil {
-		return 0, err
-	}
 	if err := r.open(ctx); err != nil {
 		return 0, err
 	}
 	return r.loop(ctx, stdout)
+}
+
+// codeFileNotRead is a file of a dataset that cannot be read as the dataset says (it cannot be opened, or is not UTF-8).
+const codeFileNotRead kernel.Code = "ingest_file_not_read"
+
+// checkFiles reads the first page of the file of every dataset given, before anything is opened or stored: a file that cannot be read
+// stops the command with what the reader says (the encoding and what to do about it), and a file whose header lacks a column the dataset
+// declares is a note with the columns the header has (and a delimiter it seems to use): the run leaves that dataset out.
+func checkFiles(ctx context.Context, src ingest.Source, reader ingest.PageReader, inputs inputList) ([]string, error) {
+	var notes []string
+	for _, ds := range src.Datasets {
+		if _, given := inputs[ds.ID]; !given {
+			continue
+		}
+		res := ingest.CheckFirstPage(ctx, reader, src.ID, ds)
+		switch {
+		case res.Kind == ingest.CheckOK:
+		case res.Kind == ingest.CheckConfig && strings.HasPrefix(res.Message, "the file lacks the columns"):
+			notes = append(notes, "note: dataset "+ds.ID+" is not read in this run (shape_changed): "+res.Message)
+		default:
+			return nil, kernel.Errorf(codeFileNotRead, "dataset %s: %s", ds.ID, strings.TrimPrefix(res.Message, "dataset "+ds.ID+": "))
+		}
+	}
+	return notes, nil
 }
 
 // commandContext is the context of the command: it ends on Ctrl-C (and the stop signal), which leaves the run where it is. The
@@ -136,36 +172,29 @@ func oldFolderNote(dir string) []string {
 		"neither reads nor changes; the run reads into PostgreSQL, and the folder keeps only its definitions and secrets"}
 }
 
-// compile makes the plans the runs compute with: of the two files alone, or, with -data-dir, of every source and mapping of the
-// definition store after the two files were stored in it as praxium ingest import stores them.
-func (r *cliRun) compile(mp ingest.Mapping, out io.Writer) error {
+// compile makes the plans the runs compute with, reading and changing nothing: of the two files alone with the standard model, or, with
+// -data-dir, of every source and mapping of the definition store with the two files in place of the items of their ids, with the model of
+// the folder (its organization properties). That is the set the folder holds once the two are stored.
+func (r *cliRun) compile(mp ingest.Mapping) error {
 	r.srcs = &cliSources{source: r.src.ID, reader: fileReader(r.f, r.w)}
-	if r.f.dataDir == "" {
-		reg, err := model.LoadStandard()
-		if err != nil {
-			return err
-		}
-		r.srcs.reg = reg
-		r.srcs.plans, err = ingest.CompileSet(reg, ingest.DefinitionSet{Sources: []ingest.Source{r.src}, Mappings: []ingest.Mapping{mp}})
-		return err
-	}
-	if err := ingestImport(importFlags{dataDir: r.f.dataDir, source: r.f.source, mapping: r.f.mapping, message: "praxium ingest run"}, out, r.w); err != nil {
-		return err
-	}
-	st, err := openModelState(r.f.dataDir, true, r.w.deps)
-	if err != nil {
-		return err
-	}
-	reg, errs := st.registry()
-	if len(errs) > 0 {
-		return joinErrors(errs)
-	}
-	stored, err := readStoredIngestion(context.Background(), st)
+	reg, err := loadModel(r.f.dataDir, r.w.deps)
 	if err != nil {
 		return err
 	}
 	r.srcs.reg = reg
-	r.srcs.plans, err = ingest.CompileSet(reg, stored.whole())
+	set := ingest.DefinitionSet{Sources: []ingest.Source{r.src}, Mappings: []ingest.Mapping{mp}}
+	if r.f.dataDir != "" && definitionsExist(r.f.dataDir) {
+		st, err := openModelState(r.f.dataDir, true, r.w.deps)
+		if err != nil {
+			return err
+		}
+		stored, err := readStoredIngestion(context.Background(), st)
+		if err != nil {
+			return err
+		}
+		set = stored.with(r.src, mp)
+	}
+	r.srcs.plans, err = ingest.CompileSet(reg, set)
 	return err
 }
 

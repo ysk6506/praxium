@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -247,11 +248,17 @@ func TestIrpADatabaseThatCannotBeReachedIsSaidWithoutTheConnectionString(t *test
 	}
 }
 
-// irpCutOpen is an opener of the files that ends the context of the command when the first file of a dataset (not a definition) is
-// opened, as Ctrl-C does while the run receives.
+// irpCutOpen is an opener of the files that ends the context of the command when a file of a dataset (not a definition) is opened the
+// second time, by the run after the check of its first page, as Ctrl-C does while the run receives.
 func irpCutOpen(cancel context.CancelFunc) func(string) (io.ReadCloser, error) {
+	var mu sync.Mutex
+	opened := map[string]bool{}
 	return func(p string) (io.ReadCloser, error) {
-		if !strings.HasSuffix(p, ".json") {
+		mu.Lock()
+		again := opened[p]
+		opened[p] = true
+		mu.Unlock()
+		if again && !strings.HasSuffix(p, ".json") {
 			cancel()
 		}
 		return systemOpen(p)
@@ -286,6 +293,17 @@ func TestIrpARunLeftByCtrlCIsTakenOverByTheSameCommandOnTheSameComputerOnly(t *t
 		!strings.Contains(got, "recompute objects=10 ") {
 		t.Fatalf("the same command again: %d %s\n%s", code, gotErr, got)
 	}
+}
+
+// ingestLedgerInto is `praxium ingest run -data-dir` of the ledger into the database of the connection string file dsn, with a wiring
+// that reads that file and opens the store as the tests make their databases.
+func ingestLedgerInto(t *testing.T, d wiring, dsn, dir string, l ledgerFiles) (code int, out, errOut string) {
+	t.Helper()
+	localReads(t, &d)
+	var stdout, stderr bytes.Buffer
+	code = execute([]string{"ingest", "run", "-store-dsn-file", dsn, "-data-dir", dir, "-source", l.source, "-mapping", l.mapping, "-input", "ds_ledger=" + l.csv},
+		&stdout, &stderr, d)
+	return code, stdout.String(), stderr.String()
 }
 
 // irpOtherSource is a source of its own id with the racks of the example.
