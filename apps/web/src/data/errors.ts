@@ -1,5 +1,6 @@
 /** Turns what went wrong into words a person can act on. The API sends codes; this is where they become Korean. */
 import { ApiError, CLIENT_CODES } from "../api";
+import { stageName } from "./runs";
 
 export type ErrorKind =
   | "auth"
@@ -117,12 +118,6 @@ const BY_CODE: Readonly<Record<string, Pick<ErrorView, "kind" | "title" | "messa
     message: "정의나 설정 때문에 시작할 수 없어요.",
     hint: "서버 로그에서 trace_id(추적 ID)로 이유를 볼 수 있어요. 정의나 시크릿을 고친 뒤에 다시 시작하세요.",
   },
-  "conflict.state_not_allowed": {
-    kind: "conflict",
-    title: "지금 상태에서는 할 수 없어요",
-    message: "이 항목의 지금 상태에서는 요청한 일을 할 수 없어요.",
-    hint: "화면을 다시 읽어 지금 상태를 확인하세요.",
-  },
   "server.ingest_disabled": {
     kind: "server",
     title: "이 서버는 수집을 하지 않아요",
@@ -207,7 +202,7 @@ function refinedRun(view: ErrorView): ErrorView {
       ...view,
       title: "이미 끝난 실행이에요",
       message: stage
-        ? `이 실행은 이미 끝났어요(단계: ${stage}). 끝난 실행은 취소할 수 없어요.`
+        ? `이 실행은 이미 끝났어요(단계: ${stageName(stage)}). 끝난 실행은 취소할 수 없어요.`
         : "이 실행은 이미 끝났어요. 끝난 실행은 취소할 수 없어요.",
       hint: "화면을 다시 읽어 실행의 지금 상태를 확인하세요.",
     };
@@ -284,7 +279,7 @@ export function describeError(error: unknown): ErrorView {
   const known = BY_CODE[error.code];
   if (known) return refined({ ...base, ...known });
   const group = BY_GROUP[error.code.split(".")[0] ?? ""];
-  if (group) return { ...base, ...group };
+  if (group) return refinedRun({ ...base, ...group });
   return { ...base, kind: "other", title: error.title, message: error.code };
 }
 

@@ -347,12 +347,10 @@ describe("[REQ-736] the errors of the routes of the runs, in words that say what
       stage: "succeeded",
     });
     expect(view.title).toBe("이미 끝난 실행이에요");
-    expect(view.message).toContain("succeeded");
+    expect(view.message).toContain("성공");
     const bare = problem("conflict.state_not_allowed", { resource: "sync-run" });
     expect(bare.message).toBe("이 실행은 이미 끝났어요. 끝난 실행은 취소할 수 없어요.");
-    expect(problem("conflict.state_not_allowed", { resource: "kg" }).title).toContain(
-      "지금 상태에서는",
-    );
+    expect(problem("conflict.state_not_allowed", { resource: "kg" }).title).toBe("충돌했습니다");
   });
 
   it("says by the action that the operator role is needed", () => {
