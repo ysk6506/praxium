@@ -67,6 +67,7 @@ func deSourceCases() []deCase {
 		deSrcCase("source version", deSub(deSrcOK, `{"id":"s"`, `{"version":2,"id":"s"`), "definition.unsupported_version", "/version"),
 		deSrcCase("adapter", deSub(deSrcOK, `"adapter":"file"`, `"adapter":"ftp"`), "source.adapter.unsupported", "/adapter"),
 		deSrcCase("limit", deSub(deSrcOK, `"adapter":"file",`, `"adapter":"file","limits":{"max_rows_per_sheet":-1},`), "source.limits.negative", "/limits/max_rows_per_sheet"),
+		deSrcCase("rank", deSub(deSrcOK, `"adapter":"file",`, `"adapter":"file","rank":-1,`), "source.rank.negative", "/rank"),
 		deSrcCase("no datasets", `{"id":"s","adapter":"file","datasets":[]}`, "source.datasets.empty", "/datasets"),
 		deSrcCase("dataset without id", deSub(deSrcOK, `"id":"d"`, `"id":""`), "source.dataset.id_missing", "/datasets/0/id"),
 		deSrcCase("dataset twice", deSub(deSrcOK, `"columns":[{"name":"a"},{"name":"b"}]}]`, `"columns":[{"name":"a"}]},{"id":"d","parser":"csv","natural_key":["a"],"columns":[{"name":"a"}]}]`), "source.dataset.id_duplicate", "/datasets/1/id"),

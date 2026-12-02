@@ -47,6 +47,8 @@ const (
 var changeClasses = map[string]string{
 	"Source.Version": classKept, "Source.ID": classKept, "Source.Name": classMapping, "Source.Adapter": classKept, "Source.Collector": classKept,
 	"Source.Connection": classKept, "Source.Disabled": classMapping, "Source.Datasets": classMapping, "Source.Limits": classLimit,
+	// The rank orders the values of the sources of a KG (ADR-0148): it asks nothing of the source.
+	"Source.Rank": classMapping,
 	// The webhooks have their own comparison (webhookReasons) and their own table (webhookClasses): a webhook is the place
 	// a call is let in, so every change of one is a change of the connection but a limit that is lowered.
 	"Source.Webhooks": classKept,
@@ -122,7 +124,7 @@ func changeClassOf(key string) string {
 //
 // A change of the mapping is a change of the names, the columns, the keys and the rules of deletion of the datasets, of the
 // place of the records, of the request and the pages of a dataset that reads with GET, of what a PostgreSQL dataset reads, a
-// limit that is lowered, and a source that is stopped. Any other difference is a change of the connection: among them a
+// limit that is lowered, the rank of the source, and a source that is stopped. Any other difference is a change of the connection: among them a
 // source that is new or has another id, the adapter, the collector, every field of the connection, a limit that is raised
 // (a size of a page of a new dataset over pageSizeWithoutAsk included), the request and the pages of a dataset that reads
 // with POST, a body that has a placeholder, and a source that is started again.

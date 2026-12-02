@@ -96,7 +96,10 @@ type Source struct {
 	// Connection is where an http or postgres source is reached; a file source has none.
 	Connection *Connection `json:"connection,omitempty"`
 	// Disabled stops the runs of the source (sources-and-adapters.md 2.1).
-	Disabled bool      `json:"disabled,omitempty"`
+	Disabled bool `json:"disabled,omitempty"`
+	// Rank orders the sources of a KG where they give the same value (ADR-0148 decision 1): 0 or more, the lower first, 0 when it
+	// is left out. Sources of one rank are ordered by their ids (SourcePlaces).
+	Rank     int       `json:"rank,omitempty"`
 	Datasets []Dataset `json:"datasets"`
 	// Limits are the safety limits of the readers of workbook files; an unset one is the default.
 	Limits *Limits `json:"limits,omitempty"`
@@ -224,6 +227,9 @@ func (s Source) normalize(c *collector, adapters []string, adapterFlow bool) Sou
 		datasetAdapter = s.Adapter
 	}
 	s.Limits.check(c, s.ID)
+	if s.Rank < 0 {
+		c.add(ecSrcRank, ptr("rank"), Params{"source": s.ID, "value": s.Rank}, "source %s: rank is 0 or more (the lower first), not %d", s.ID, s.Rank)
+	}
 	if len(s.Datasets) == 0 {
 		c.add(ecSrcNoDatasets, ptr("datasets"), Params{"source": s.ID}, "source %s has no dataset", s.ID)
 	}
