@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "cfefc9f58d1767d8"
+hash: "738bd4732049bb7e"
 date: "2026-12-02"
-note: "계획의 상태 칸과 순서만 바뀜(옛 수집 코드 삭제를 1차 클로즈드 베타 뒤로, Kubernetes·적합성 테스트 끝). README의 로드맵은 단계만 말하므로 고칠 곳 없음"
-text_changed: false
-doc_hash: "ecc3e6d68a1ca3b7"
+note: "계획의 클로즈드 베타 순서에 KG가 정의 세트를 따라가는 묶음(ADR-0142)이 들어간 것과 대조했다. 로드맵의 클로즈드 베타 줄에 조직 속성, 다시 시작 없는 반영, 정의의 리버트를 더했다."
+text_changed: true
+doc_hash: "b98899d3b0597b14"

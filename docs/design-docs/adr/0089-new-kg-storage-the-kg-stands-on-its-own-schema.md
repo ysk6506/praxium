@@ -32,6 +32,8 @@ amended_by:
     what: 결과의 "제품의 길은 아직 옛 구현을 쓴다"와 `OpenV2`, `StoreV2`, `NewTestStoreV2`의 이름(제품의 이름은 `Open`, `Store`, `NewTestStore`가 된다)
   - adr: "0101"
     what: 구현 규칙의 변동 값의 정확한 값이 `prov`에 있고 타입 있는 컬럼은 복사본이라는 것
+  - adr: "0142"
+    what: 목록의 행이 KG가 무엇으로 만들어졌는지를 말하고 바뀌지 않는다는 것(지금 쓰는 정의는 옆 표가 말한다)
 ---
 # ADR-0089 새 KG 저장: KG는 자기 스키마에서 스스로 선다
 
