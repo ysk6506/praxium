@@ -15,7 +15,8 @@ import (
 
 // The marks of the sources and what the safeguards count (ADR-0130). source_state keeps for each source whether its next run receives it
 // whole (full_receive), whether the next run of its KG computes everything (full_compute: a source of the KG that is marked marks the KG) and
-// the definition set it applied last (applied_definition_set, none before its first apply). A run reads them once, when its receiving
+// the definition set it applied last (applied_definition_set, none before its first apply) with the number of the rules of the computation
+// it applied by (applied_computation_rules, ADR-0150). A run reads them once, when its receiving
 // begins, and keeps what it read under "marks" in its counts with the generation of its KG, so that every step and every server that takes
 // the run over sees the same; the cleaning (⑤) puts out the marks the run did the work of, unless the KG was restored meanwhile.
 
@@ -30,10 +31,15 @@ type runMarks struct {
 	First      bool    `json:"first"`
 	SetChanged bool    `json:"set_changed"`
 	Generation int64   `json:"generation"`
+	// Rules is the number of the rules of the computation of the program that read the marks (ingest.ComputationRules), and RulesChanged
+	// says that the source applied last by another number (ADR-0150). The cleaning writes Rules as the number the source applied by: a run
+	// that began before the marks kept a number writes 0, so that the next run computes everything.
+	Rules        int  `json:"rules"`
+	RulesChanged bool `json:"rules_changed"`
 }
 
 func (m runMarks) marks() ingest.SourceMarks {
-	return ingest.SourceMarks{FullReceive: m.FullReceive, FullCompute: m.FullCompute, First: m.First, SetChanged: m.SetChanged}
+	return ingest.SourceMarks{FullReceive: m.FullReceive, FullCompute: m.FullCompute, First: m.First, SetChanged: m.SetChanged, RulesChanged: m.RulesChanged}
 }
 
 // fixMarks writes the marks to the counts of the run when they are not there, and gives what the counts have. The source's own row says
@@ -48,8 +54,9 @@ func fixMarks(ctx context.Context, tx *sql.Tx, kgNo int64, l ingest.RunLease) (r
 		"'marked', COALESCE((SELECT jsonb_agg(o.src_no ORDER BY o.src_no) FROM "+state+" o WHERE "+marked+"), '[]'::jsonb), "+
 		"'first', s.applied_definition_set IS NULL, "+
 		"'set_changed', s.applied_definition_set IS NOT NULL AND s.applied_definition_set IS DISTINCT FROM r.definition_set_hash, "+
+		"'rules', $3::int, 'rules_changed', s.applied_definition_set IS NOT NULL AND s."+pgschema.ColAppliedRules+" <> $3::int, "+
 		"'generation', (SELECT h.generation FROM "+pgschema.TableRef(kgNo, pgschema.TableHead)+" h WHERE h.id = 1))) FROM "+state+
-		" s WHERE s.src_no = r.src_no AND r.run_no = $1 AND r.attempt = $2 AND NOT r.counts ? 'marks'", l.No, l.Attempt)
+		" s WHERE s.src_no = r.src_no AND r.run_no = $1 AND r.attempt = $2 AND NOT r.counts ? 'marks'", l.No, l.Attempt, ingest.ComputationRules)
 	if err != nil {
 		return runMarks{}, dbErr(err, "keep the marks of the source")
 	}
