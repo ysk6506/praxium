@@ -404,6 +404,16 @@ describe("[REQ-736] the sources and the form to start a run", () => {
     await show(<RunsScreen onOpenRun={() => {}} />);
     expect(alerts()).toContain("수집을 하지 않아요");
     expect(host.querySelector("form")).toBeNull();
+    // Said once: the list of runs is left out, since it would only say it again.
+    expect(host.querySelectorAll('[role="alert"]').length).toBe(1);
+    expect(host.querySelector('table[aria-label="실행 목록"]')).toBeNull();
+  });
+
+  it("says another failure of the sources and still lists the runs", async () => {
+    api(["operator"], { "GET /v1/sources": problem(503, "server.unavailable") });
+    await show(<RunsScreen onOpenRun={() => {}} />);
+    expect(alerts()).toContain("서버가");
+    expect(host.querySelector('table[aria-label="실행 목록"]')).not.toBeNull();
   });
 
   it("shows the trace id for a definition or setting that stops the start", async () => {

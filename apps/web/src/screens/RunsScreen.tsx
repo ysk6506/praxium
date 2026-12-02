@@ -454,6 +454,9 @@ export function RunsScreen({ onOpenRun, newKey }: RunsScreenProps) {
   const sources = useSources();
   const permission = useStartPermission();
   const known = sources.state.data ?? [];
+  // A server that does not ingest says so once, above: the list of runs would only say it again.
+  const notIngesting =
+    sources.state.status === "error" && sources.state.error.code === "server.ingest_disabled";
   return (
     <>
       <PageHeader
@@ -473,7 +476,7 @@ export function RunsScreen({ onOpenRun, newKey }: RunsScreenProps) {
           </>
         )}
       </Async>
-      <RunsSection sources={known} permission={permission} />
+      {notIngesting ? null : <RunsSection sources={known} permission={permission} />}
     </>
   );
 }
