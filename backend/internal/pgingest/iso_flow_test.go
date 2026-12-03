@@ -110,7 +110,7 @@ func TestIsoTheStepBeginsAfterTheFourthStepOncePutsAPageOnceAndRefusesAServerTha
 		}
 	}
 	// the links are not done
-	f.s.e.exec(t, `UPDATE sync_run SET counts = counts || '{"recompute_links":{"finished":false}}'::jsonb WHERE run_no = $1`, l.No)
+	f.s.e.exec(t, `UPDATE sync_run SET counts = jsonb_set(counts, '{recompute_links,finished}', 'false') WHERE run_no = $1`, l.No)
 	stage("begin before the links are done", st.BeginIsolate(ctx, l, start))
 	place, err := st.IsolatePlace(ctx, l)
 	if err != nil || place.Begun {
@@ -121,7 +121,7 @@ func TestIsoTheStepBeginsAfterTheFourthStepOncePutsAPageOnceAndRefusesAServerTha
 	_, err = st.IsolateReport(ctx, l)
 	stage("a report before the step begins", err)
 	stage("a page put before the step begins", st.PutIsolated(ctx, l, ingest.IsolatedPage{}))
-	f.s.e.exec(t, `UPDATE sync_run SET counts = counts || '{"recompute_links":{"finished":true}}'::jsonb WHERE run_no = $1`, l.No)
+	f.s.e.exec(t, `UPDATE sync_run SET counts = jsonb_set(counts, '{recompute_links,finished}', 'true') WHERE run_no = $1`, l.No)
 	if err := st.BeginIsolate(ctx, l, start); err != nil {
 		t.Fatal(err)
 	}

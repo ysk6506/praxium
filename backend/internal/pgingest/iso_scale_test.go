@@ -131,6 +131,7 @@ func TestIsoAStartManyLinksHaveIsReadOnceForAPageSoTheRowsReadGoWithTheLinks(t *
 			t.Errorf("%d links of the server are staged", n)
 		}
 	}
-	// a unit reads a page of 50 links, at m and at 3m alike
-	isoLinear(t, small, big, 50, 50, "read the links of a page", "read the places earlier pages took", "take the links out")
+	// a unit reads a page of 50 links, at m and at 3m alike; the phase of the ends writes the order of the check a page of links at a time
+	isoLinear(t, small, big, 50, 50, "read the links of a page", "read the places earlier pages took", "take the links out",
+		"write the order of the links of the check of the cardinality")
 }

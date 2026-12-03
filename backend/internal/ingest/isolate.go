@@ -49,14 +49,31 @@ func (s IsolateStart) Validate() error {
 	return nil
 }
 
-// IsolateCursor is where a phase stands: the last identifier (scheme, value, scope), the last link number, or the last link id.
+// IsolateCursor is where a phase stands: the last identifier (scheme, value, scope), the last link number, or the last link in the order
+// the check of the cardinality goes through the links (the place of its source, whether the KG does not have it, its id).
 type IsolateCursor struct {
 	Scheme string `json:"scheme,omitempty"`
 	Value  string `json:"value,omitempty"`
 	Scope  string `json:"scope,omitempty"`
 	No     int64  `json:"no,omitempty"`
+	Place  int    `json:"place,omitempty"`
+	Fresh  bool   `json:"fresh,omitempty"`
 	Ref    string `json:"ref,omitempty"`
 }
+
+// IsolateSource is a source in the order of the sources of a run (ADR-0148 decision 2): its number, its place in the order (0 is the
+// first), its rank and its id. The run's computation of the links was given the places (RecomputeLinkDef), and the fifth step uses the
+// same ones; the rank and the id are the words a link that loses is told by.
+type IsolateSource struct {
+	SrcNo int64  `json:"src_no"`
+	Place int    `json:"place"`
+	Rank  int    `json:"rank"`
+	ID    string `json:"id"`
+}
+
+// SeatNoSource is the place of a link of the KG that no record of an ingestion stands under (a link that was put by another way): it is
+// before every source.
+const SeatNoSource = -1
 
 // IsolatePlace is where the step stands.
 type IsolatePlace struct {
@@ -101,8 +118,11 @@ type IdentKey struct {
 	Claimants            []IdentClaimant
 }
 
-// SeatLink is a link at a place of the cardinality: its number, id, type and ends, with the type and the name of each end object, and
-// whether the KG has it (Kept: the run staged a link the KG has, which keeps its place against a link the KG does not have).
+// SeatLink is a link at a place of the cardinality: its number, id, type and ends, with the type and the name of each end object, whether
+// the KG has it (Kept: the run staged a link the KG has, which comes before a link the KG does not have of the same source), and the place
+// of the source of the record it is used by (ADR-0148 decision 6): for a link the run staged, the record the computation of the links chose
+// (calc_linkwin); for a link of the KG the run does not touch, the source first in the order of the records that stand under it, or
+// SeatNoSource when none does.
 type SeatLink struct {
 	LinkNo           int64
 	Ref              string
@@ -111,6 +131,7 @@ type SeatLink struct {
 	SrcType, DstType int
 	SrcName, DstName string
 	Kept             bool
+	Place            int
 }
 
 // Seat is a place that holds one link (the side of the link: SeatOut is its start, SeatIn its end; the object there; the binding) and the
@@ -129,9 +150,10 @@ const (
 )
 
 // IsolatePage is a page of a phase. In the phase idents it has the identifiers of the page that more than one object has; in the phase
-// seats the links of the page in the order of their ids, the links the KG has at their ends that stay (Fixed: the ones the run does not
-// touch, and the ones it staged again, Kept), and the places at their ends that earlier pages gave (Taken). Schemes are the numbers of the
-// schemes the references of the claims name them by.
+// seats the links of the page in the order the check goes through them (SeatBefore), the links of the KG at their ends that the run does
+// not touch and that stay (Fixed), the places at their ends that earlier pages gave (Taken) with the links that took them (Holders), and the
+// order of the sources of the run (Sources, for the words of a link that loses). Schemes are the numbers of the schemes the references of
+// the claims name them by.
 type IsolatePage struct {
 	Unit    int
 	Phase   string
@@ -142,6 +164,8 @@ type IsolatePage struct {
 	Links   []SeatLink
 	Fixed   []SeatLink
 	Taken   []Seat
+	Holders []SeatLink
+	Sources []IsolateSource
 }
 
 // IdentLoss is an identifier line that lost: the object, the identifier, the number and the hash the references name it by, and why.
