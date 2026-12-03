@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ysk6506/praxium/backend/internal/definitions"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
@@ -46,6 +47,8 @@ type oneShotResult struct {
 	proposal definitions.Proposal
 	// notes are lines about the branches that are open, for the output.
 	notes []string
+	// ties are the ties of the ranks of the set the changes make (ADR-0154): two sources that give an attribute with the same ranks.
+	ties []ingest.RankTie
 }
 
 // branchName is the name of the branches the command opens: it is the mark by which the command finds the ones it
@@ -91,11 +94,13 @@ func proposeOnce(ctx context.Context, st *modelState, clock kernel.Clock, o oneS
 	if err != nil {
 		return oneShotResult{}, err
 	}
-	if err := o.check.judge(ctx, laid); err != nil {
+	plans, err := o.check.compiled(ctx, laid)
+	if err != nil {
 		return oneShotResult{}, err
 	}
+	ties := ingest.RankTies(plans)
 	if !changed {
-		return oneShotResult{set: head}, nil
+		return oneShotResult{set: head, ties: ties}, nil
 	}
 	notes, err := sweepBranches(ctx, st.svc, clock, o)
 	if err != nil {
@@ -104,10 +109,10 @@ func proposeOnce(ctx context.Context, st *modelState, clock kernel.Clock, o oneS
 	b, p, err := st.svc.CreateBranch(ctx, definitions.CreateBranchInput{Name: o.branchName(), Title: o.title(), Summary: o.message,
 		Origin: o.origin, Actor: o.actor})
 	if err != nil {
-		return oneShotResult{notes: notes}, err
+		return oneShotResult{notes: notes, ties: ties}, err
 	}
 	res, err := carry(ctx, st, o, b, p)
-	res.notes = notes
+	res.notes, res.ties = notes, ties
 	if err != nil {
 		return res, closeAfter(ctx, st.svc, p.ID, o.actor, err)
 	}

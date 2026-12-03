@@ -90,8 +90,9 @@ const flwReportFields = `at coverage coverage.complete coverage.incomplete cover
 	`diff.tally diff.tally[].change diff.tally[].kind diff.tally[].rows diff.tally[].type expand expand.everything expand.expand_retiring_new ` +
 	`expand.old_objects identify identify.bound identify.dropped identify.left identify.lost_claims identify.new_keys identify.new_objects ` +
 	`identify.unresolved identify.unsettled isolate isolate.cardinality isolate.idents isolate.missing isolate.retiring links links.ambiguous ` +
-	`links.conflicts links.links links.lost links.missing problems problems[].code problems[].count recompute recompute.empty recompute.isolated ` +
-	`recompute.left recompute.objects recompute.recompute_retiring_all recompute.too_many recompute.unreadable warnings warnings[].code warnings[].count`
+	`links.conflicts links.links links.lost links.missing problems problems[].code problems[].count recompute recompute.decided_by_source_id ` +
+	`recompute.empty recompute.isolated recompute.left recompute.multi_source_attributes recompute.objects recompute.recompute_retiring_all ` +
+	`recompute.too_many recompute.unreadable warnings warnings[].code warnings[].count`
 
 // [REQ-991]
 func TestFlwTheReportOfARunHasTheFieldsOfTheDesignAndCountsTheStepsOfTheRun(t *testing.T) {
@@ -106,7 +107,7 @@ func TestFlwTheReportOfARunHasTheFieldsOfTheDesignAndCountsTheStepsOfTheRun(t *t
 		RawDiff:   RawDiffReport{Counts: []RawDiffCounts{{Dataset: "ds_racks", Added: 4, Duplicates: 1}}},
 		Identify:  IdentifyCounts{NewObjects: 4, Unsettled: 2, Left: 1},
 		Expand:    ExpandCounts{Retiring: 1, OldObjects: 3},
-		Recompute: RecomputeCounts{Objects: 4, Retiring: 2, Left: 1, TooMany: 1},
+		Recompute: RecomputeCounts{Objects: 4, Retiring: 2, Left: 1, TooMany: 1, MultiSource: 5, BySourceID: 2},
 		Diff: DiffCounts{Rows: 3, Chunks: 2, Fingerprint: fp, Tally: []DiffTally{{Kind: DiffLink, TypeNo: mounted.LinkTypeNo, Change: DiffAdded, Rows: 1},
 			{Kind: DiffObject, TypeNo: rack.TypeNo, Change: DiffRetired, Rows: 1}, {Kind: DiffObject, TypeNo: 9999, Change: DiffAdded, Rows: 1}}},
 		Problems: map[string]int{"missing_identity": 1, "invalid_value": 3, "none": 0},
@@ -135,7 +136,8 @@ func TestFlwTheReportOfARunHasTheFieldsOfTheDesignAndCountsTheStepsOfTheRun(t *t
 		t.Errorf("the problems and the warnings: %s", b)
 	}
 	if r.At != "2031-01-01T08:00:00Z" || r.Coverage != (ReportCoverage{Complete: 1, SeenOnly: 1, Incomplete: 1}) || r.Datasets[0].Added != 4 || r.Datasets[2].Skipped != 1 ||
-		r.Diff.Fingerprint != fp.String()[:12] || r.Diff.RetiredObjects != 1 || r.Expand.RetiringNew != 1 || r.Recompute.RetiringAll != 2 {
+		r.Diff.Fingerprint != fp.String()[:12] || r.Diff.RetiredObjects != 1 || r.Expand.RetiringNew != 1 || r.Recompute.RetiringAll != 2 ||
+		r.Recompute.MultiSource != 5 || r.Recompute.BySourceID != 2 {
 		t.Errorf("the report: %s", b)
 	}
 	if tally := r.Diff.Tally; tally[0].Type != "Rack" || tally[1].Type != "#9999" || tally[2].Type != "MOUNTED_IN" || tally[2].Kind != DiffLink {

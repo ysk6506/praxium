@@ -35,6 +35,7 @@ func ingestRoutes() []routeSpec {
 		post("/v1/sync-runs", operators, (*call).startSyncRun),
 		get("/v1/sync-runs/{run_id}", reader, (*call).getSyncRun),
 		{method: "POST", path: "/v1/sync-runs/{run_id}:cancel", roles: operators, handle: (*call).cancelSyncRun, mux: "/v1/sync-runs/{run_action}"},
+		get("/v1/kgs/{kg}/sources/{source_id}/record-problems", reader, (*call).listRecordProblems),
 	}
 }
 

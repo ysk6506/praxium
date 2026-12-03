@@ -6078,13 +6078,13 @@
   },
   "apps/web/src/data/runReport.test.ts::=report": {
    "kind": "support",
-   "hash": "7e0f436975da311f",
+   "hash": "6d798ece35d30ed6",
    "asserts": 0,
    "literals": [],
    "precision": [],
    "skips": 0,
-   "added": "2026-12-02",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "apps/web/src/data/runs.test.ts::[REQ-736] the address of the run screen > <suite>": {
    "kind": "support",
@@ -14084,6 +14084,53 @@
     "REQ-307"
    ],
    "added": "2026-11-14",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestCfvImportWarnsOfTwoSourcesThatGiveAnAttributeWithTheSameRanksAndStoresThemStill": {
+   "kind": "test",
+   "hash": "3a2356a56f730571",
+   "asserts": 9,
+   "literals": [
+    "14bcf012d8e8359f"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-775"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestCfvTheOutputOfARunSaysWhatAReasonThatDidNotStopItDid": {
+   "kind": "test",
+   "hash": "8c9a3afef5d72b84",
+   "asserts": 3,
+   "literals": [
+    "c7f0a3e9d0b544bb"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-994"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestCfvTheValuesOfTheSecretsOfTwoSourcesWhoseValuesLoseAreInNoSentenceAndNoAnswer": {
+   "kind": "test",
+   "hash": "9f2bf670ae052d60",
+   "asserts": 11,
+   "literals": [
+    "8f71190d11325c3d"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-744",
+    "REQ-774",
+    "REQ-776"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/cmd/praxium::TestConnectURLNeedsAnAddressWithAPort": {
@@ -23275,6 +23322,52 @@
    "added": "2026-11-14",
    "amended_by": "0046-ingestion-usability-from-the-first-own-file.md"
   },
+  "go:backend/internal/httpapi::TestCfvARunGivesTheReasonsOfTheSafeguardsWhetherTheyStoppedItOrLetItGoOn": {
+   "kind": "test",
+   "hash": "db92e114b4a3c62e",
+   "asserts": 7,
+   "literals": [
+    "f0b27b22a9942f95"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-736",
+    "REQ-994"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestCfvTheRecordProblemsAreReadByTheRoleThatReadsTheKGAndNotByTheReadOfTheRuns": {
+   "kind": "test",
+   "hash": "bc7720e8e4da49a1",
+   "asserts": 11,
+   "literals": [
+    "2cfbaff183cc26f3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-776"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestCfvTheRecordProblemsOfASourceComeAPageAtATimeAndTheCursorGoesOnWithoutAGapOrATwice": {
+   "kind": "test",
+   "hash": "7f4d92abbecb316b",
+   "asserts": 20,
+   "literals": [
+    "f1a046e57576cbae"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-776"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/httpapi::TestConditionalReadsAnswerNotModified": {
    "kind": "test",
    "hash": "0a63ab51dbde03ef",
@@ -23367,33 +23460,33 @@
   },
   "go:backend/internal/httpapi::TestEveryAnswerFitsTheContract": {
    "kind": "test",
-   "hash": "58e11782b047f514",
+   "hash": "e2e53d6a502ffb9c",
    "asserts": 13,
    "literals": [
-    "9318d627225145c3"
+    "62ce00cf6c3f5cb7"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-12-02",
-   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
+   "added": "2026-12-03",
+   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/httpapi::TestEveryOperationAsksForTheRoleItDeclares": {
    "kind": "test",
-   "hash": "f02653d3b582d03f",
+   "hash": "3b04f6080dbaf41a",
    "asserts": 10,
    "literals": [
-    "5c046b8f06f1964e"
+    "f1fb3c2e77097cc5"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-12-02",
-   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
+   "added": "2026-12-03",
+   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/httpapi::TestFiltersSelectWhatTheModelHolds": {
    "kind": "test",
@@ -23882,18 +23975,18 @@
   },
   "go:backend/internal/httpapi::TestProblemsKeepTheirShapeAndCatalogue": {
    "kind": "test",
-   "hash": "1ad05fa9de19695f",
+   "hash": "ce80395e59e5a7d8",
    "asserts": 18,
    "literals": [
-    "4ec00ad40376f0d6"
+    "d1753bcd3f735080"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-12-02",
-   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
+   "added": "2026-12-03",
+   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/httpapi::TestQuestionBodiesAreRefusedWithAProblem": {
    "kind": "test",
@@ -24197,18 +24290,18 @@
   },
   "go:backend/internal/httpapi::TestWithoutAnAuthenticatorOnlyTheOpenRoutesAnswer": {
    "kind": "test",
-   "hash": "0dc5ac03699fdd6c",
+   "hash": "d5c299eaac07356a",
    "asserts": 14,
    "literals": [
-    "59952102212f54d1"
+    "afad3ab52985e308"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-12-02",
-   "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
+   "added": "2026-12-03",
+   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/httpapi::TestWithoutUIConfiguredTheServerIsTheAPIOnly": {
    "kind": "test",
@@ -29076,6 +29169,96 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/internal/ingest::TestCfvAQueryOfTheRecordProblemsIsHeldToItsLimitItsKindsAndItsPlace": {
+   "kind": "test",
+   "hash": "ec7de4b10c8154c9",
+   "asserts": 6,
+   "literals": [
+    "4e3cbf09c31429ff"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-776"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestCfvTheReportCountsTheAttributesTwoSourcesGaveAndTheOnesTheIdsOfTheSourcesDecided": {
+   "kind": "test",
+   "hash": "23f2e422636bc203",
+   "asserts": 9,
+   "literals": [
+    "c1a32904389cc0fc"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-774"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestCfvTheRunnerKeepsTheReasonsOfARunTheSafeguardsLetGoOnWhenItsStoreKeepsThem": {
+   "kind": "test",
+   "hash": "b34c70032427fcc8",
+   "asserts": 6,
+   "literals": [
+    "723f05cb81ffa1e9"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-994"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestCfvTheSentenceOfAValueThatLostSaysWhatDecidedItForEachOfTheReasons": {
+   "kind": "test",
+   "hash": "42ad6ea5e5bbb519",
+   "asserts": 10,
+   "literals": [
+    "ffa4e14c55f34e5b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-774"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestCfvTheStepThatDecidedIsTheFirstFieldOfTheOrderThatDiffersAndTheOrderReadsTheSameStep": {
+   "kind": "test",
+   "hash": "cd64fb7a75890894",
+   "asserts": 3,
+   "literals": [
+    "2a8065c7240fe9df"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-774"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestCfvTheTiesOfTheRanksAreThePairsOfSourcesThatGiveAnAttributeWithTheSameRanksInTheOrderOfTheIds": {
+   "kind": "test",
+   "hash": "532482765041a774",
+   "asserts": 19,
+   "literals": [
+    "73fd242c43914311"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-775"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/ingest::TestCheckFirstPageReadsThePageAndSaysHowItWentOut": {
    "kind": "test",
    "hash": "0b69ce1e99972878",
@@ -29680,18 +29863,18 @@
   },
   "go:backend/internal/ingest::TestFlwTheReportOfARunHasTheFieldsOfTheDesignAndCountsTheStepsOfTheRun": {
    "kind": "test",
-   "hash": "f2c9e3dd9c348ef2",
+   "hash": "d918fea539992141",
    "asserts": 9,
    "literals": [
-    "0ca042b996a3c491"
+    "2f2a2bf2db99be07"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-991"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/ingest::TestFlwTheRunnerRefusesWhatItIsNotGivenAndLeavesARunWhoseRecordItCannotReadOrWrite": {
    "kind": "test",
@@ -34034,6 +34217,70 @@
     "REQ-997"
    ],
    "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIprRanksTurnedRoundChangeTheValuesAndNotTheObjectsAndTurnedBackGiveThemBack": {
+   "kind": "test",
+   "hash": "923dceb88cf64b84",
+   "asserts": 5,
+   "literals": [
+    "453897201dd0881e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-772",
+    "REQ-777"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIprTheSourcesReceivedInTheOtherOrderMakeTheSameServers": {
+   "kind": "test",
+   "hash": "af8d28a4bdfab607",
+   "asserts": 4,
+   "literals": [
+    "441edc87dfbbf80c"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-766",
+    "REQ-777"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIprTwoSourcesOfOneServerMakeOneObjectAndEachValueFollowsTheRanksThroughChangesAndGaps": {
+   "kind": "test",
+   "hash": "c899fbf7c8a00ab9",
+   "asserts": 8,
+   "literals": [
+    "3731ed031c523e5f"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-774",
+    "REQ-777"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestCfvTheServiceGivesTheReasonsOfARunItLetGoOnAndTheRecordProblemsOfASourceOfAKG": {
+   "kind": "test",
+   "hash": "008af1a9877a4e09",
+   "asserts": 13,
+   "literals": [
+    "19463a8b6287c573"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-776",
+    "REQ-994"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/ingestsvc::TestHldTheServiceMakesMainWithTheSetTheServerHolds": {
@@ -38746,6 +38993,98 @@
    "added": "2026-11-19",
    "amended_by": null
   },
+  "go:backend/internal/pgingest::TestCfvAPageAfterARunChangedTheProblemsGoesOnFromItsPlaceAndAWrongQueryIsRefused": {
+   "kind": "test",
+   "hash": "da4be511c29c47d1",
+   "asserts": 27,
+   "literals": [
+    "a4ee1040c79e9da9"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-776"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestCfvAPageOfTheProblemsReadsItsRowsByTheIndexAndNotThePagesBeforeIt": {
+   "kind": "test",
+   "hash": "7aaef43dce6672d8",
+   "asserts": 7,
+   "literals": [
+    "835d01eb455c772f"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-776"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestCfvARunOfTwoSourcesTakenOverCountsTheAttributesOnceAndKeepsTheReasonsOfARunThatWasNot": {
+   "kind": "test",
+   "hash": "eeccb5f5f1d6af99",
+   "asserts": 27,
+   "literals": [
+    "d00003d2b0fc55a2"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-774",
+    "REQ-990",
+    "REQ-994"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestCfvTheKindsOfTheCoreAreTheClosedListOfTheStore": {
+   "kind": "test",
+   "hash": "59a0e0dc6d4ff6ff",
+   "asserts": 1,
+   "literals": [
+    "31701be5e9ae0b17"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-776"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestCfvThePagesOfTheProblemsOfASourceMakeTheWholeListInItsOrderWithoutAGapOrATwice": {
+   "kind": "test",
+   "hash": "731a20430e3a7512",
+   "asserts": 17,
+   "literals": [
+    "dd0b4d4852423ba3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-776"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestCfvTheReasonsOfTheSafeguardsAreKeptForARunTheyLetGoOnAsForARunTheyStopped": {
+   "kind": "test",
+   "hash": "2926368bc837971e",
+   "asserts": 25,
+   "literals": [
+    "6523035375f27f08"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-994"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/pgingest::TestCtlARunCutOffWhileItGivesTheEndsOfTheContextsOrMakesTheirLinksIsTakenOverAndEndsAsARunThatWasNot": {
    "kind": "test",
    "hash": "626a81da2fc4269f",
@@ -39513,10 +39852,10 @@
   },
   "go:backend/internal/pgingest::TestFlwARunCutOffBeforeItsApplyBetweenItsChunksAndInItsCleaningIsTakenOverAndEndsWithTheKGAndTheReportOfARunThatWasNot": {
    "kind": "test",
-   "hash": "44d262e6ac064552",
+   "hash": "d8f0c3ce19667099",
    "asserts": 1,
    "literals": [
-    "c4ffcf1b51f3135c"
+    "b77998aeabb8941d"
    ],
    "precision": [],
    "skips": 0,
@@ -39524,15 +39863,15 @@
     "REQ-989",
     "REQ-990"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/pgingest::TestFlwARunCutOffInEachStepOfItsComputingIsTakenOverAndEndsWithTheKGAndTheReportOfARunThatWasNot": {
    "kind": "test",
-   "hash": "08162615426b373f",
+   "hash": "5405d8bf03f31fdb",
    "asserts": 1,
    "literals": [
-    "3b0ebf4efe55cbc7"
+    "78af7ac1622d0b1f"
    ],
    "precision": [],
    "skips": 0,
@@ -39540,8 +39879,8 @@
     "REQ-989",
     "REQ-990"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/pgingest::TestFlwARunCutOffInItsVolatileValuesIsTakenOverAndWritesThemAllOnce": {
    "kind": "test",
@@ -39999,10 +40338,10 @@
   },
   "go:backend/internal/pgingest::TestGrdTheServiceStopsAFirstApplyAndTheRunChangesNothingPermanentAndTheSameInputAcceptedEndsAsARunWithNoGuard": {
    "kind": "test",
-   "hash": "b522a67cf23a175c",
+   "hash": "6d0a426fbb4b8c5b",
    "asserts": 36,
    "literals": [
-    "1e737a8145b2b723"
+    "9b61e8699165f908"
    ],
    "precision": [],
    "skips": 0,
@@ -40010,8 +40349,8 @@
     "REQ-993",
     "REQ-994"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/pgingest::TestGrdTheStoreOfTheKGFindsTheRunOfAnApplyByTheNameTheRunnerGivesIt": {
    "kind": "test",

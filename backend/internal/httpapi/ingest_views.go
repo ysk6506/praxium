@@ -16,11 +16,16 @@ func textOrNil(s string) any {
 	return s
 }
 
-// runView is a run as the contract says it. The end is null while the run is not over; the report is the runner's, as it is.
+// runView is a run as the contract says it. The end is null while the run is not over; the report is the runner's, as it is; guard is the
+// reasons of the safeguards, whether they stopped the run or let it go on (empty before they judged it, ADR-0154).
 func runView(r ingestsvc.Run) map[string]any {
 	accept := r.Accept
 	if accept == nil {
 		accept = []string{}
+	}
+	guard := make([]map[string]any, 0, len(r.Guard))
+	for _, g := range r.Guard {
+		guard = append(guard, guardView(g))
 	}
 	var end any
 	if ingestsvc.StageOver(r.Stage) {
@@ -29,8 +34,25 @@ func runView(r ingestsvc.Run) map[string]any {
 	return map[string]any{
 		"id": r.ID, "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "apply_mode": r.ApplyMode, "stage": r.Stage,
 		"started_at": timeText(r.StartedAt), "updated_at": timeText(r.UpdatedAt), "ended_at": timeText(r.EndedAt), "end": end,
-		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": r.Report,
+		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": r.Report, "guard": guard,
 	}
+}
+
+// guardView is a reason of the safeguards as the contract says it: the code, whether it stopped the run, and its numbers, each null when
+// the reason has none (the type and the objects closed and alive of mass_loss, the datasets of incomplete). The objects alive are not
+// counted for a type that closes ingestsvc.MassLossCount or more, and are null then.
+func guardView(g ingestsvc.GuardReason) map[string]any {
+	out := map[string]any{"code": g.Code, "stop": g.Stop, "type": nil, "closed": nil, "live": nil, "datasets": nil, "left_out": nil, "seen_only": nil}
+	switch g.Code {
+	case ingestsvc.GuardMassLoss:
+		out["type"], out["closed"] = g.Type, g.Closed
+		if g.Closed < ingestsvc.MassLossCount {
+			out["live"] = g.Live
+		}
+	case ingestsvc.GuardIncomplete:
+		out["datasets"], out["left_out"], out["seen_only"] = g.Datasets, g.LeftOut, g.SeenOnly
+	}
+	return out
 }
 
 // sourceView is a source as the contract says it: what its definition says of it and the run it had last.
