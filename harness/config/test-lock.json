@@ -31040,6 +31040,68 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/internal/ingest::TestLkoBetweenSourcesTheRecordOfTheSourceFirstInTheOrderComesLastAndWithinASourceTheLaterOneDoesAsAStrictTotalOrder": {
+   "kind": "test",
+   "hash": "da3917791294a127",
+   "asserts": 5,
+   "literals": [
+    "e2c55f58b783bb7c"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-769"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestLkoTheLinkAContextDeclaresInTwoSourcesIsTheRecordOfTheSourceFirstInTheOrderToo": {
+   "kind": "test",
+   "hash": "4924c3b187a289a4",
+   "asserts": 4,
+   "literals": [
+    "47ebbc05429fc36b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-735",
+    "REQ-769"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestLkoTheLinkOfTwoSourcesIsTheRecordOfTheSourceFirstInTheOrderWhateverTheNumbersOfTheSourcesThePagesAndTheOrderOfTheEnds": {
+   "kind": "test",
+   "hash": "e215ae0e2d43b3a2",
+   "asserts": 7,
+   "literals": [
+    "34a4ff52146db8bf"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-766",
+    "REQ-769"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestLkoTheStartOfTheLinksCarriesTheOrderOfTheSourcesOfTheBundleAndRefusesTwoOrdersOfOneSource": {
+   "kind": "test",
+   "hash": "b016029853ec20b6",
+   "asserts": 13,
+   "literals": [
+    "194df0861de33d25"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-769"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/ingest::TestMappingWithoutContextFieldsReadsAndWritesAsBefore": {
    "kind": "test",
    "hash": "b5fb6dd004216d18",
@@ -40650,6 +40712,86 @@
    "added": "2026-11-26",
    "amended_by": null
   },
+  "go:backend/internal/pgingest::TestLkoAfterTheRanksChangeTheLinksAreTheOnesAKGMadeWithTheNewRanksHasAndTheRanksTakenBackGiveTheOldOnes": {
+   "kind": "test",
+   "hash": "5d2cbeaa5f78cef8",
+   "asserts": 33,
+   "literals": [
+    "fe68fbf7b301b5f4"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-769",
+    "REQ-772"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestLkoALinkTheRulesBeforeGaveTheLargerNumberIsTheFirstSourcesInTheRunAcceptedAfterTheStopForTheRules": {
+   "kind": "test",
+   "hash": "b83984b809c0ca99",
+   "asserts": 39,
+   "literals": [
+    "cef18184760e4fd9"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-769",
+    "REQ-773"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestLkoTheLinkOfTwoSourcesIsTheFirstSourcesWhicheverWasReceivedFirstAndWhenItsRecordClosesTheNextOnesAndThenNone": {
+   "kind": "test",
+   "hash": "111b7fd16c692e03",
+   "asserts": 30,
+   "literals": [
+    "372b5b3923199c06"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-766",
+    "REQ-769"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestLkoTheSameLinkOfTwoSourcesIsMadeByTheSourceFirstInTheOrderAndTheOtherRecordIsUnresolvedAndToldWhyWhateverTheNumbersAndPages": {
+   "kind": "test",
+   "hash": "0f82bf896b0f5770",
+   "asserts": 11,
+   "literals": [
+    "e2c12a83be809cce"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-766",
+    "REQ-769",
+    "REQ-870"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestLkoTheWindowOfTheDatabaseOrdersTheRecordsOfALinkAsGoDoesAndItsLastIsTheOneGoChooses": {
+   "kind": "test",
+   "hash": "57176be996384b10",
+   "asserts": 8,
+   "literals": [
+    "27966e5e88cc21f9"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-769"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/pgingest::TestPgiACallThatNeedsATableThatIsDamagedFailsWithAnError": {
    "kind": "test",
    "hash": "a9de2dd397373c58",
@@ -41373,22 +41515,6 @@
    "reqs": [
     "REQ-873",
     "REQ-875"
-   ],
-   "added": "2026-11-26",
-   "amended_by": null
-  },
-  "go:backend/internal/pgingest::TestRclTheSameLinkMadeByTheRecordsOfTwoSourcesIsMadeByTheLaterSourceAndTheOtherIsUnresolvedAndTold": {
-   "kind": "test",
-   "hash": "4cf7e782d95be7a5",
-   "asserts": 17,
-   "literals": [
-    "546da8d90ac330a4"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-869",
-    "REQ-870"
    ],
    "added": "2026-11-26",
    "amended_by": null
@@ -42223,18 +42349,18 @@
   },
   "go:backend/internal/pgingest::TestStlARecordThatOnlyMakesALinkIsUsedAndTheNextRunOfItsSourceDoesNotReadItAgain": {
    "kind": "test",
-   "hash": "dfb1d42a8ea62fd9",
+   "hash": "e461ab08d7a16ab3",
    "asserts": 15,
    "literals": [
-    "ad356ee096085f5b"
+    "b407a7dd68d15c71"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-985"
    ],
-   "added": "2026-12-01",
-   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
+   "added": "2026-12-03",
+   "amended_by": "0153-order-of-the-records-of-one-link-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestStlARecordUnderTwoObjectsOfWhichOneIsComputedKeepsTheLinesOfTheOtherAndAFeedAndALinkDefinitionOfOneNumberAreApart": {
    "kind": "test",
@@ -77032,6 +77158,7 @@
   "go:backend/internal/httpapi::TestImpactOverHTTPRefusesWhatItCannotAnswerWithAProblem": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/ingestpgcheck::TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectAndTheLinksOfTheContextsAreNotMadeYet": "0138-links-the-contexts-declare-and-keys-of-a-scheme-and-properties.md",
   "go:backend/internal/kgread::TestAskNeighborsAndImpact": "0078-remove-impact-computation-users-ask-by-query.md",
+  "go:backend/internal/pgingest::TestRclTheSameLinkMadeByTheRecordsOfTwoSourcesIsMadeByTheLaterSourceAndTheOtherIsUnresolvedAndTold": "0153-order-of-the-records-of-one-link-by-the-order-of-the-sources.md",
   "go:backend/internal/pgstore::TestConfigDefaultsAndRoleOrder": "0083-split-the-postgresql-adapter-into-connection-base-and-port-implementations.md",
   "go:backend/internal/pgstore::TestConfigFillsDefaultsAndRefusesWhatIsWrong": "0083-split-the-postgresql-adapter-into-connection-base-and-port-implementations.md",
   "go:backend/internal/pgstore::TestConfigNeverPrintsItsDSN": "0083-split-the-postgresql-adapter-into-connection-base-and-port-implementations.md",
