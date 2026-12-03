@@ -97,6 +97,7 @@ func kgdClosed(t *testing.T, st *Store, kg graph.KGID, name string) {
 
 // [REQ-684]
 func TestKgdADeleteThatStopsInTheMiddleKeepsTheKGClosedAndEndsWhenCalledAgainOrWhenAServerStarts(t *testing.T) {
+	pgconn.TestInParallel(t) // its stores and KGs are on a database of its own (ADR-0159)
 	ctx := context.Background()
 	st, admin, dsn := kgdOpen(t)
 	all := fmt.Sprintf("listed=1 marked=0 schema=1 compute=%d", len(pgschema.ComputeTables()))
@@ -196,6 +197,7 @@ func TestKgdADeleteThatStopsInItsFirstTransactionLeavesTheKGOpenAndTheDropOfTheS
 
 // [REQ-684]
 func TestKgdANewKGWithTheNameOrTheIDOfOneBeingDeletedEndsThatDeleteFirst(t *testing.T) {
+	pgconn.TestInParallel(t) // its stores and KGs are on a database of its own (ADR-0159)
 	ctx := context.Background()
 	st, admin, _ := kgdOpen(t)
 	reg, err := model.LoadStandard()

@@ -185,6 +185,7 @@ func expTwoSteps(first int) []expStep {
 
 // [REQ-892] [REQ-897] [REQ-951]
 func TestExpAnObjectTwoFeedsMakeOfWhichOneRetiresIsRetiredAsTheOldPipelineRetiresItWhicheverFeedLetsGoOfItFirst(t *testing.T) {
+	pgiParallel(t) // each case runs on a database of its own (ADR-0159)
 	t.Run("the feed that retires lets go first", func(t *testing.T) { expParity(t, expTwoSource, expTwoMapping, expTwoSteps(0)) })
 	t.Run("the feed that retires lets go last", func(t *testing.T) { expParity(t, expTwoSource, expTwoMapping, expTwoSteps(1)) })
 }

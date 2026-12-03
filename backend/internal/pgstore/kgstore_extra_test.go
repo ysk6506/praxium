@@ -13,6 +13,7 @@ import (
 // More tests of the catalog, the read points and the refusals of the new storage. Their names start with v2e.
 
 func TestV2eTheTestStoreMakesKGsAndTheCatalogFindsThemByIdNameAndMain(t *testing.T) {
+	sxParallel(t) // its store is on a database of its own (ADR-0159)
 	st, ctx := NewTestStoreWith(t, LeaseClockDB), context.Background()
 	fx, err := graph.NewFixture()
 	if err != nil {

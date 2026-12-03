@@ -43214,7 +43214,7 @@
   },
   "go:backend/internal/pgingest::TestExpAnObjectThatARecordOfAFeedThatMakesObjectsStandsUnderBesideAChangedRecordOfAFeedThatAddsValuesIsNoCandidate": {
    "kind": "test",
-   "hash": "9fb0a2d403a3211d",
+   "hash": "b8bffe217d2e4d9e",
    "asserts": 4,
    "literals": [
     "fb7fb93add041578"
@@ -43225,8 +43225,8 @@
     "REQ-892",
     "REQ-980"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-03",
+   "amended_by": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md"
   },
   "go:backend/internal/pgingest::TestExpAnObjectThatARecordOfAnotherSourceStandsUnderIsNotACandidateAndOneThatNoRecordStandsUnderIs": {
    "kind": "test",
@@ -43280,7 +43280,7 @@
   },
   "go:backend/internal/pgingest::TestExpAnObjectTwoFeedsMakeOfWhichOneRetiresIsRetiredAsTheOldPipelineRetiresItWhicheverFeedLetsGoOfItFirst": {
    "kind": "test",
-   "hash": "6b7f11d562d2cc0b",
+   "hash": "1560e66d9798488f",
    "asserts": 2,
    "literals": [
     "a530135ddc2c31f6"
@@ -43292,8 +43292,8 @@
     "REQ-897",
     "REQ-951"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-03",
+   "amended_by": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md"
   },
   "go:backend/internal/pgingest::TestExpAReferenceOfAFeedThatOnlyAddsValuesIsNoSupportAndOneOfAFeedThatIsNotKnownIs": {
    "kind": "test",
@@ -43791,7 +43791,7 @@
   },
   "go:backend/internal/pgingest::TestFrzExpAnObjectTwoFeedsMakeOfWhichOneRetiresIsRetiredAsTheOldPipelineRetiredItWhicheverFeedLetsGoFirstAsFrozen": {
    "kind": "test",
-   "hash": "89f0c4db69e9edd5",
+   "hash": "7019e627244a52aa",
    "asserts": 2,
    "literals": [
     "dd4b3ceb082880d5"
@@ -43804,8 +43804,8 @@
     "REQ-951",
     "REQ-997"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md"
   },
   "go:backend/internal/pgingest::TestFrzExpTheCandidatesForRetirementAreTheObjectsTheOldPipelineRetiredInTheSameCapturesAsFrozen": {
    "kind": "test",
@@ -44458,18 +44458,18 @@
   },
   "go:backend/internal/pgingest::TestIdnEveryStatementOfAUnitReadsTheRegistryByItsIndexesAndWhatItReadsOfItDoesNotGrowWithTheSource": {
    "kind": "test",
-   "hash": "074476f14c316092",
-   "asserts": 5,
+   "hash": "1c086a593af25181",
+   "asserts": 6,
    "literals": [
-    "6593ade8f1cb8c71"
+    "095d186d3a59b28e"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-883"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-03",
+   "amended_by": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md"
   },
   "go:backend/internal/pgingest::TestIdnEveryStatementOfAUnitThatFailsLeavesTheRunWhereItWasAndTheRunGoesOnToTheSameEnd": {
    "kind": "test",
@@ -44852,21 +44852,6 @@
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
   },
-  "go:backend/internal/pgingest::TestIdnWhenEveryRecordIsInTheSamePlaceAUnitReadsOfTheRegistryWhatItDidWhenTheyWereInManyAndNoMore": {
-   "kind": "test",
-   "hash": "9c8a2a1fffd2158f",
-   "asserts": 4,
-   "literals": [
-    "3fa402a85f58dd04"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-883"
-   ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
-  },
   "go:backend/internal/pgingest::TestIsoALinkWhoseEndIsNotThereIsTakenOutAndOneWhoseEndRetiresGoesWithItAndIsNoProblem": {
    "kind": "test",
    "hash": "2292a1ffa6c7e8ae",
@@ -45007,7 +44992,7 @@
   },
   "go:backend/internal/pgingest::TestIsoAStepOfTheIdentifiersThatNeedsATableThatIsDamagedFailsWithAnError": {
    "kind": "test",
-   "hash": "91c4d1f83bb0ed87",
+   "hash": "e5a76e0a21a8972a",
    "asserts": 9,
    "literals": [
     "c801416e9f668f2c"
@@ -45018,11 +45003,11 @@
     "REQ-846"
    ],
    "added": "2026-12-03",
-   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
+   "amended_by": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md"
   },
   "go:backend/internal/pgingest::TestIsoAStepOfTheLinksThatNeedsATableThatIsDamagedFailsWithAnError": {
    "kind": "test",
-   "hash": "a42fdd7b37afa6b2",
+   "hash": "c6e758e6a1e5f6a1",
    "asserts": 2,
    "literals": [
     "2db8f51efc0bacff"
@@ -45033,7 +45018,7 @@
     "REQ-846"
    ],
    "added": "2026-12-03",
-   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
+   "amended_by": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md"
   },
   "go:backend/internal/pgingest::TestIsoTheIdentifiersTakenOutHangNeitherOnThePagesNorOnTheNumbersOfTheObjects": {
    "kind": "test",
@@ -45193,7 +45178,7 @@
   },
   "go:backend/internal/pgingest::TestPgiACallThatNeedsATableThatIsDamagedFailsWithAnError": {
    "kind": "test",
-   "hash": "a9de2dd397373c58",
+   "hash": "d527c62ef5d7fd95",
    "asserts": 29,
    "literals": [
     "e381b2c644874349"
@@ -45203,8 +45188,8 @@
    "reqs": [
     "REQ-700"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-03",
+   "amended_by": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md"
   },
   "go:backend/internal/pgingest::TestPgiAKeyAnEndAndAClaimOfARowThatARuleFilteredOutAreHeldAndKeepTheNumberOfTheirFeed": {
    "kind": "test",
@@ -49520,7 +49505,7 @@
   },
   "go:backend/internal/pgstore::TestADamagedSchemaFailsEveryOperationInsteadOfAnsweringWrongly": {
    "kind": "test",
-   "hash": "2cb100bfc310a7fb",
+   "hash": "ea1b3007ffa3e054",
    "asserts": 17,
    "literals": [
     "f1506a513599ffbc"
@@ -49530,8 +49515,8 @@
    "reqs": [
     "REQ-270"
    ],
-   "added": "2026-11-19",
-   "amended_by": "0094-new-kg-storage-takes-the-place-of-the-old-tables.md"
+   "added": "2026-12-03",
+   "amended_by": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md"
   },
   "go:backend/internal/pgstore::TestAMoreCompleteModelIsFollowedByAdditionsAndTheTablesThatHadRowsAreNotRewritten": {
    "kind": "test",
@@ -49762,10 +49747,10 @@
   },
   "go:backend/internal/pgstore::TestHldTheWriteRefusalSaysWhetherTheServerMayWriteAndWhyNot": {
    "kind": "test",
-   "hash": "836d6bb78e68d1ef",
+   "hash": "1afd35fb79225395",
    "asserts": 13,
    "literals": [
-    "92ee48eab8fa63a5"
+    "ffe0b2412ab96863"
    ],
    "precision": [],
    "skips": 0,
@@ -49774,7 +49759,7 @@
     "REQ-793"
    ],
    "added": "2026-12-03",
-   "amended_by": null
+   "amended_by": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md"
   },
   "go:backend/internal/pgstore::TestIdentifiersOfListsTheLiveIdentifiersOfOneObject": {
    "kind": "test",
@@ -50004,7 +49989,7 @@
   },
   "go:backend/internal/pgstore::TestKgdADeleteThatStopsInTheMiddleKeepsTheKGClosedAndEndsWhenCalledAgainOrWhenAServerStarts": {
    "kind": "test",
-   "hash": "2e791c83bcc6b6f6",
+   "hash": "820e429b333d58d6",
    "asserts": 21,
    "literals": [
     "3253369dc793e6fb"
@@ -50014,12 +49999,12 @@
    "reqs": [
     "REQ-684"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md"
   },
   "go:backend/internal/pgstore::TestKgdANewKGWithTheNameOrTheIDOfOneBeingDeletedEndsThatDeleteFirst": {
    "kind": "test",
-   "hash": "65e8607a7a25d72b",
+   "hash": "713b5ef436aa27f1",
    "asserts": 17,
    "literals": [
     "c71e383539b2a5fb"
@@ -50029,8 +50014,8 @@
    "reqs": [
     "REQ-684"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md"
   },
   "go:backend/internal/pgstore::TestKgdATableOfTheComputationThatARunIsWritingIsDroppedOnlyAfterTheTransactionOfTheRunEnds": {
    "kind": "test",
@@ -52097,16 +52082,16 @@
   },
   "go:backend/internal/pgstore::TestV2eTheTestStoreMakesKGsAndTheCatalogFindsThemByIdNameAndMain": {
    "kind": "test",
-   "hash": "6b3c345775a62ff5",
+   "hash": "0add239c09a3ac96",
    "asserts": 13,
    "literals": [
-    "2a477252ce6f352f"
+    "5d2c584b373f0f51"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [],
-   "added": "2026-11-19",
-   "amended_by": "0096-drop-the-old-storage-names-open-is-the-one-way-in.md"
+   "added": "2026-12-03",
+   "amended_by": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md"
   },
   "go:backend/internal/pgstore::TestV2mAChunkWithAValueThatHasNoPlaceIsRefused": {
    "kind": "test",
@@ -83410,6 +83395,7 @@
   "go:backend/internal/ingestsvc::TestSvcAStartOnAModelWithOrgPropertiesIsRefusedBeforeMainIsMade": "0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md",
   "go:backend/internal/kgread::TestAskNeighborsAndImpact": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/pgingest::TestDfiTheLinksTheDifferenceClosesAreTheOnesTheCheckOfTheCardinalityLetsGoAndTheKGKeepsItsPlaces": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md",
+  "go:backend/internal/pgingest::TestIdnWhenEveryRecordIsInTheSamePlaceAUnitReadsOfTheRegistryWhatItDidWhenTheyWereInManyAndNoMore": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md",
   "go:backend/internal/pgingest::TestRclTheSameLinkMadeByTheRecordsOfTwoSourcesIsMadeByTheLaterSourceAndTheOtherIsUnresolvedAndTold": "0153-order-of-the-records-of-one-link-by-the-order-of-the-sources.md",
   "go:backend/internal/pgstore::TestConfigDefaultsAndRoleOrder": "0083-split-the-postgresql-adapter-into-connection-base-and-port-implementations.md",
   "go:backend/internal/pgstore::TestConfigFillsDefaultsAndRefusesWhatIsWrong": "0083-split-the-postgresql-adapter-into-connection-base-and-port-implementations.md",

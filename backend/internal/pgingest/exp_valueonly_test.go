@@ -152,6 +152,7 @@ func TestExpAnObjectThatOnlyAChangedRecordOfAFeedThatAddsValuesIsBoundToIsACandi
 // run as the changed record of the feed that adds values, or one that is not in the run
 // [REQ-892] [REQ-980]
 func TestExpAnObjectThatARecordOfAFeedThatMakesObjectsStandsUnderBesideAChangedRecordOfAFeedThatAddsValuesIsNoCandidate(t *testing.T) {
+	pgiParallel(t) // each case runs on a database of its own (ADR-0159)
 	cases := []struct {
 		name   string
 		second expStep
