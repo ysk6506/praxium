@@ -19,7 +19,7 @@ amends_tests:
   - go:backend/internal/pgsource::TestPgsStatementsNameTheSchemaOfTheirFunctions
   - go:backend/internal/pgsource::TestPgsHxbTheOnlyWayToTheTLSSettingsIsTheRegistrationOfEgress
   - go:backend/internal/pgsource::TestPgsHxbTheScanFailsForTheWaysAround
-test_change_reason: 여섯 테스트는 자기 패키지의 Go 파일 전체(go:embed *.go, 테스트 파일 포함)를 읽어 방어를 우회하는 글자가 없는지 보므로, REQ-746을 위해 가리기를 core.ingest로 옮기고(httpsource의 mask.go, auth.go) PostgreSQL 어댑터에 가리기와 그 시험 파일을 더하면(pgsource의 mask.go, credential.go, pages.go, reader.go, session.go, connect.go, doc.go, psm_unit_test.go, psm_read_test.go) 지문이 바뀐다. 테스트 파일은 한 글자도 바뀌지 않았고 단언과 기대 값도 그대로이며, 새 소스에서도 여섯 테스트가 통과한다
+test_change_reason: 여섯 테스트는 자기 패키지의 Go 파일 전체(go:embed *.go, 테스트 파일 포함)를 읽어 방어를 우회하는 글자가 없는지 보므로, REQ-746을 위해 가리기를 core.ingest로 옮기고(httpsource의 mask.go, auth.go) PostgreSQL 어댑터에 가리기와 그 테스트 파일을 더하면(pgsource의 mask.go, credential.go, pages.go, reader.go, session.go, connect.go, doc.go, psm_unit_test.go, psm_read_test.go) 지문이 바뀐다. 테스트 파일은 한 글자도 바뀌지 않았고 단언과 기대 값도 그대로이며, 새 소스에서도 여섯 테스트가 통과한다
 updates_docs:
   - ARCHITECTURE.md
   - docs/design-docs/sources-and-adapters.md
@@ -27,7 +27,7 @@ updates_docs:
 amends:
   - adr: "0093"
     what: 행과 이어 읽기 토큰과 서버 문장에서 시크릿 값을 가린다(결정 13, 14와 토큰)
-decision_hash: 73a0491d203fee84
+decision_hash: f9b7e6a58a61307c
 ---
 # ADR-0157 PostgreSQL 소스도 읽은 행에서 자기 시크릿을 가린다
 
@@ -58,7 +58,7 @@ PostgreSQL 소스 어댑터(ADR-0093)는 비밀번호를 연결할 때만 쓰고
 
 ## 이유
 
-- 같은 시크릿이 어댑터에 따라 다르게 다뤄지면 운영자가 규칙을 믿을 수 없다. 같은 레코드를 두 어댑터로 읽어 같은 행이 나오는지를 시험이 직접 견준다.
+- 같은 시크릿이 어댑터에 따라 다르게 다뤄지면 운영자가 규칙을 믿을 수 없다. 같은 레코드를 두 어댑터로 읽어 같은 행이 나오는지를 테스트가 직접 견준다.
 - 행을 만들기 전에 가리면 자연 키, 객체의 값, 문장, 문제, 응답이 시크릿으로 만들어지지 않는다. 내보내는 곳마다 따로 가리면 빠뜨리는 곳이 생긴다(ADR-0097의 이유와 같다).
 - 길이 기준(행은 8바이트, 글은 4바이트)의 이유는 ADR-0097과 ADR-0100 그대로다. 짧은 값을 행에서 가리면 시크릿이 아닌 데이터가 바뀌어 가짜 변경이 생긴다.
 - 함수를 하나로 두면 꼴을 더하거나 기준을 바꿀 때 두 어댑터가 함께 바뀐다.
@@ -73,7 +73,7 @@ PostgreSQL 소스 어댑터(ADR-0093)는 비밀번호를 연결할 때만 쓰고
 
 ## 결과
 
-- 확인한 시험:
+- 확인한 테스트:
   - `ingest`의 `smk_mask_test.go`: 두 집합의 길이 기준과 순서, 모든 꼴, 출력(`%v`, `%+v`, `%#v`, JSON)에 값이 없음, 레코드의 깊이와 숫자와 센 수.
   - `pgsource`의 `psm_unit_test.go`: 8바이트보다 짧은 비밀번호와 사용자 이름(행에서는 그대로, 글에서는 가림), 접속 문자열의 두 꼴, 행과 키와 토큰(가린 키가 겹친 두 행, 토큰 없는 페이지와 사건, 다른 페이지의 토큰), 서버 문장.
   - `pgsource`의 `psm_read_test.go`: 진짜 서버에서 읽기(행, 키, 토큰, 사건, 토큰으로 이어 읽기), 미리 보기, 점검, 서버 문장의 세 길(읽는 중의 형 변환 실패 둘, 문장 설명의 실패).
@@ -84,12 +84,12 @@ PostgreSQL 소스 어댑터(ADR-0093)는 비밀번호를 연결할 때만 쓰고
 |---|---|---|
 | `httpsource`의 `TestTheRequestIsMadeInOnePlaceWithTheTwoMethodsAndNoOtherNetworkCodeIsImported` | 읽는 소스(`mask.go`, `auth.go`의 가리기가 `core.ingest`를 부른다) | 같음 |
 | `httpsource`의 `TestTheValuesOfASecretAreTakenOutInOneFileAndNothingIsLoggedOrPrinted` | 같음 | 같음(`Reveal`은 여전히 `auth.go` 한 곳) |
-| `pgsource`의 `TestPgsTheCodeHasNoWayAroundTheDefence` | 읽는 소스(새 `mask.go`, `credential.go`의 `masksOf`, 흐름과 읽기의 가리기, 새 시험 파일 둘) | 같음(`Reveal`은 여전히 `credential.go` 한 곳) |
+| `pgsource`의 `TestPgsTheCodeHasNoWayAroundTheDefence` | 읽는 소스(새 `mask.go`, `credential.go`의 `masksOf`, 흐름과 읽기의 가리기, 새 테스트 파일 둘) | 같음(`Reveal`은 여전히 `credential.go` 한 곳) |
 | `pgsource`의 `TestPgsStatementsNameTheSchemaOfTheirFunctions` | 같음 | 같음 |
 | `pgsource`의 `TestPgsHxbTheOnlyWayToTheTLSSettingsIsTheRegistrationOfEgress` | 같음 | 같음 |
 | `pgsource`의 `TestPgsHxbTheScanFailsForTheWaysAround` | 같음 | 같음 |
 - 알려진 한계:
   - 가리기는 정해진 꼴만 찾는다(ADR-0100의 남는 위험 2와 같다). 해시, 값의 일부, 나뉜 값, 소스가 다른 변환으로 준 값은 못 찾는다. 8바이트보다 짧은 비밀번호는 행에서 가리지 않는다.
-  - 레코드 문제의 REST 경로(ADR-0154)로 읽는 확인은 그 변경이 병합된 뒤 끝에서 끝까지의 시험에 더한다. 지금 시험은 명령줄과 그 경로가 읽는 저장소의 레코드 문제를 읽는다.
+  - 레코드 문제의 REST 경로(ADR-0154)로 읽는 확인은 그 변경이 병합된 뒤 끝에서 끝까지의 테스트에 더한다. 지금 테스트는 명령줄과 그 경로가 읽는 저장소의 레코드 문제를 읽는다.
   - 사용자 이름이 든 키(예: 계정 이름이 키인 테이블)가 마지막 키인 페이지는 토큰이 없어 이어 읽으면 처음부터 읽는다. 지금의 수신은 다시 시작할 때 늘 첫 페이지부터 받으므로(REQ-702) 실행의 결과는 같다.
   - 열어 둔 시크릿이 아닌 비밀(소스의 데이터에 든 다른 계정의 비밀번호)은 가리지 않는다. 열 이름으로 가리는 것은 미리 보기뿐이다.
