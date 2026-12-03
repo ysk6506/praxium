@@ -40,6 +40,7 @@ func pgiStage(e *pgiEnv, plan *ingest.Plan, lease ingest.RunLease, page ingest.S
 
 // [REQ-700]
 func TestPgiACallThatNeedsATableThatIsDamagedFailsWithAnError(t *testing.T) {
+	pgiParallel(t) // each case damages a database of its own (ADR-0159)
 	full := pgiPage("ds_places", 0, "a")
 	full.Keys = []ingest.StageKey{{No: 0, TypeNo: 1}}
 	full.Ends = []ingest.StageEnd{{No: 0, Def: 1, Side: "from"}}
