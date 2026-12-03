@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-definitions.md"
-hash: "00b9ccb8b0484c86"
-date: "2026-11-18"
-note: "재설계의 예정 요구와 바뀜 표시를 개요와 대조해 읽었고 개요에 고칠 것이 없다"
+hash: "fb04099539185a86"
+date: "2026-12-03"
+note: "REQ-816(정의의 끝에서 끝까지)과 REQ-818(안내서)이 끝나고 REQ-817(판의 끝에서 끝까지)이 다음 릴리스 전으로 간 것과 대조. 개요는 정의를 지도(definitions-on-kg.md: 다시 시작 없는 반영, 리버트, 판 올리고 내리기)와 순서(한 번에 끝나는 제안과 리버트는 클로즈드 베타)로만 말해 고칠 곳이 없음"
 text_changed: false
-doc_hash: "dd94480c86f7abc5"
+doc_hash: "a42827ca7f7369f9"

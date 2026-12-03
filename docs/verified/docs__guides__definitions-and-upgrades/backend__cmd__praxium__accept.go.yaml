@@ -1,0 +1,7 @@
+doc: "docs/guides/definitions-and-upgrades.md"
+target: "backend/cmd/praxium/accept.go"
+hash: "6d00d7b722e6ddb9"
+date: "2026-12-03"
+note: "명령(definitions history/revert/status, model apply -endpoint, kg definitions accept, version --compat)을 PostgreSQL 18 아래에서 실제로 돌려 출력을 붙였고, --help의 플래그와 종료 코드, ADR-0162~0164의 결정(주기, 조정 규칙, accept의 조건과 미리 보기, 판정 규칙)과 문장 단위로 대조했다. accept의 출력은 옛 데이터 폴더로 뜬 서버로 만든 상태이고 그렇다고 글에 적었다"
+text_changed: true
+doc_hash: "1707cadc7b61ffae"

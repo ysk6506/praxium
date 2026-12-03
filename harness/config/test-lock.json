@@ -17082,6 +17082,16 @@
    "added": "2026-11-19",
    "amended_by": null
   },
+  "backend/internal/pgschema/testdata/released/0.1.0-beta.1.json::<data>": {
+   "kind": "data",
+   "hash": "225b4698fc09cd9f",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "backend/internal/pgschema/testdata/released/0.json::<data>": {
    "kind": "data",
    "hash": "78653c9dd2b74897",
@@ -17847,6 +17857,21 @@
    "skips": 0,
    "reqs": [],
    "added": "2026-11-13",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestE2eDefinitionsFromAPropertyToTheRevertOfTheRevertWhileOneServerRuns": {
+   "kind": "test",
+   "hash": "da3df7f6c599d877",
+   "asserts": 52,
+   "literals": [
+    "7aeb01c34b7267a1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-816"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/cmd/praxium::TestEveryCommandAnswersHelpWithUsageFlagsAndAnExample": {
@@ -21966,6 +21991,21 @@
    ],
    "added": "2026-12-01",
    "amended_by": "0133-server-reads-definitions-and-secrets-and-assembles-source-readers.md"
+  },
+  "go:backend/cmd/praxium::TestTheGuideOfTheDefinitionsSpeaksOfTheCommandsThisProgramHas": {
+   "kind": "test",
+   "hash": "a9d0f89ed367df8a",
+   "asserts": 6,
+   "literals": [
+    "6b7c6fb66b5ebb07"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-818"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
   },
   "go:backend/cmd/praxium::TestTheGuideThatInitWritesSpeaksOfTheMessageChanges": {
    "kind": "test",

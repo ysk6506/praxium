@@ -21,7 +21,7 @@ covers:
 
 ## 1. 전체 흐름
 
-파일은 **소스 정의**(`source.json`)가 읽는 방법을 정하고, **매핑 정의**(`mapping.json`)가 읽은 행으로 만들 객체와 링크를 정한다. 소스 정의는 파일마다 데이터셋(행과 컬럼으로 본 표)을 선언한다. 매핑 정의는 데이터셋을 정제하고(`refinements`), 데이터셋마다 객체 타입 하나로 잇고(`feeds`), 객체 사이의 링크를 만든다(`links`). 마지막에 `praxium ingest run`이 두 정의와 파일을 받아 KG를 만든다. 파일은 읽기만 한다. 예제는 `praxium ingest init -out ex`가 쓴다. 이 문서의 사본(`ingest-definitions.md`)도 같은 폴더에 쓴다. 아래 명령의 `db.dsn`은 PostgreSQL 18 이상의 데이터베이스의 연결 문자열 한 줄을 담은 파일이다(예: `host=127.0.0.1 dbname=praxium user=praxium`. 비밀번호는 `~/.pgpass`에 둔다). 결과(KG `main`)와 다음 실행이 이어 갈 수집 상태가 그 데이터베이스에 남는다. 조직 속성이 든 모델은 1차 클로즈드 베타에서 거절한다([조직 속성](org-model.md) 1절).
+파일은 **소스 정의**(`source.json`)가 읽는 방법을 정하고, **매핑 정의**(`mapping.json`)가 읽은 행으로 만들 객체와 링크를 정한다. 소스 정의는 파일마다 데이터셋(행과 컬럼으로 본 표)을 선언한다. 매핑 정의는 데이터셋을 정제하고(`refinements`), 데이터셋마다 객체 타입 하나로 잇고(`feeds`), 객체 사이의 링크를 만든다(`links`). 마지막에 `praxium ingest run`이 두 정의와 파일을 받아 KG를 만든다. 파일은 읽기만 한다. 예제는 `praxium ingest init -out ex`가 쓴다. 이 문서의 사본(`ingest-definitions.md`)도 같은 폴더에 쓴다. 아래 명령의 `db.dsn`은 PostgreSQL 18 이상의 데이터베이스의 연결 문자열 한 줄을 담은 파일이다(예: `host=127.0.0.1 dbname=praxium user=praxium`. 비밀번호는 `~/.pgpass`에 둔다). 결과(KG `main`)와 다음 실행이 이어 갈 수집 상태가 그 데이터베이스에 남는다. 조직 속성이 든 정의(`-data-dir`)로도 수집한다([조직 속성](org-model.md)).
 
 ```
 praxium ingest inspect -input 파일          # 파일에 무엇이 있는지 본다(쓰기 전)
@@ -44,7 +44,7 @@ praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 |---|---|---|---|
 | `version` | 아니오 | `1` | 문서 형식의 버전. 지금은 1만 읽는다 |
 | `id` | 예 | | 소스의 이름. 데이터가 어디서 왔는지 보여 줄 때 쓴다. id의 규칙은 1절 |
-| `adapter` | 예 | | 지금은 `file`만 있다 |
+| `adapter` | 예 | | `file`, `http`, `postgres`. 이 문서는 파일 소스(`file`)를 다루고 `praxium ingest run`은 파일 소스만 읽는다. 서버가 읽는 소스는 `http`와 `postgres`이고 정의의 모양은 [소스와 어댑터](../design-docs/sources-and-adapters.md) 2절에 있다 |
 | `datasets` | 예 | | 데이터셋 목록(1개 이상) |
 | `name` | 아니오 | | 사람이 읽는 설명. 동작에 영향이 없다 |
 | `collector` | 아니오 | `in_product` | 지금은 값을 검사하지도 쓰지도 않는다 |

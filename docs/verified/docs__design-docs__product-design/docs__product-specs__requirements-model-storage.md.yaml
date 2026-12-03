@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-model-storage.md"
-hash: "f7a0295b5600bcd8"
-date: "2026-11-18"
-note: "재설계의 예정 요구와 바뀜 표시를 개요와 대조해 읽었고 개요에 고칠 것이 없다"
+hash: "7feeaf783f56ea82"
+date: "2026-12-03"
+note: "PostgreSQL 위의 저장 모양(REQ-270, 561, 564, 760~764, 생성기 버전)과 REQ-999(클로즈드 베타 동안 표준 모델을 고치지 않는다)를 개요의 6절 저장 행(ADR-0009, ADR-0080)과 대조했다. 개요는 세부 번호를 말하지 않고 방향이 같아 고치지 않았다"
 text_changed: false
-doc_hash: "dd94480c86f7abc5"
+doc_hash: "a42827ca7f7369f9"

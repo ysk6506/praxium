@@ -30,8 +30,8 @@ follows:
 | 5 | **수집 실행의 REST 경로**: 계약과 서버, 실행 서비스의 시작·조회·취소 | 끝 (ADR-0135) |
 | 6 | **실행 화면 하나** | 대기 |
 | 7 | **여러 소스의 순위 규칙**: 한 KG에 소스가 여럿일 때 값, 식별자, 링크가 어느 소스를 따르는지([ADR-0148](../../design-docs/adr/0148-precedence-of-sources-in-one-kg.md), [설계](../../design-docs/ingestion-service.md) 3.4절). 값과 식별자는 소스의 순서를 따른다(7-1). 같은 링크도 소스의 순서를 따른다(7-2). 진 값의 문장, 실행 보고의 수, 정의를 넣을 때의 알림, 레코드 문제의 REST, 실행마다 남기는 안전장치의 이유가 있다(7-3). `:1` 끝을 두고 겨루는 링크도 소스의 순서를 따른다(7-4). 실행 화면이 레코드 문제와 안전장치의 이유를 보인다(7-5). 아래 표의 다섯 단계 | 끝 |
-| 8 | **KG가 정의 세트를 따라간다**(조직 속성을 PostgreSQL에서, 다시 시작 없는 반영, 리버트, 판 내리기. [ADR-0142](../../design-docs/adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md), [설계](../../design-docs/definitions-on-kg.md)). 아래 표의 열 단계 | 구현 중(8-1~8-9 끝, ADR-0143·ADR-0144·ADR-0145·ADR-0149·ADR-0152·ADR-0156·ADR-0162·ADR-0163·ADR-0164) |
-| 9 | **베타 준비**: 측정 도구(합성한 대량 데이터로 수집 시간과 자원), 공개 저장소의 커뮤니티 파일과 릴리스 노트, 첫 버전의 릴리스. 릴리스에 컨테이너 이미지를 붙이는 일은 끝났다(ADR-0137) | 대기 |
+| 8 | **KG가 정의 세트를 따라간다**(조직 속성을 PostgreSQL에서, 다시 시작 없는 반영, 리버트, 판 내리기. [ADR-0142](../../design-docs/adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md), [설계](../../design-docs/definitions-on-kg.md)). 아래 표의 열 단계 | 끝(8-1~8-10, ADR-0143·ADR-0144·ADR-0145·ADR-0149·ADR-0152·ADR-0156·ADR-0162·ADR-0163·ADR-0164·ADR-0167). 판의 끝에서 끝까지는 아래 "다음 릴리스 전" |
+| 9 | **베타 준비**: 공개 저장소의 커뮤니티 파일과 릴리스 노트, 첫 버전의 릴리스. 릴리스에 컨테이너 이미지를 붙이는 일은 끝났다(ADR-0137). 측정 도구는 베타 뒤로 미뤘다(아래) | 릴리스 노트와 안내서 끝, 릴리스 대기 |
 
 7의 단계. 7-1이 먼저이고, 7-2와 7-3은 7-1 뒤에 나란히 가고, 7-4는 7-2 뒤, 7-5는 7-3 뒤다. **7-1은 첫 버전의 릴리스 태그(순서 9) 전에 들어간다**: 소스 정의에 필드를 더하면서 정의 형식 버전을 올리지 않기 때문이다.
 
@@ -56,9 +56,13 @@ follows:
 | 8-7 | 주기와 반영 요청, `definitions status`, 헬스, 도는 실행이 잡은 묶음, 옮기기와 실행 열기의 잠금. 끝(ADR-0162) | 8-8, 8-9 |
 | 8-8 | `definitions history`와 `revert`, 쓰인 적 없는 속성의 삭제, 폐기된 속성의 보임. 끝(ADR-0163) | 8-7, 8-9 |
 | 8-9 | `kg definitions accept`, 내보낸 판의 기록과 표준 모델의 더하기 테스트, 판 올림의 앞뒤를 그 기록으로, 내릴 수 있는 판의 판정(`version --compat`). 끝([ADR-0164](../../design-docs/adr/0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md)) | 8-7, 8-8 |
-| 8-10 | 끝에서 끝까지 확인과 안내서 | |
+| 8-10 | 끝에서 끝까지(정의) 확인과 안내서. 끝([ADR-0167](../../design-docs/adr/0167-definitions-end-to-end-test-and-the-release-end-to-end-before-the-next-release.md)). 판의 끝에서 끝까지(REQ-817)는 아래 "다음 릴리스 전" | |
 
 이 순서가 끝나면 제품 책임자가 첫 릴리스를 Kubernetes 클러스터에 설치해 써 본다. 설치하며 확인할 것은 [ADR-0136](../../design-docs/adr/0136-kubernetes-install-image-manifests-and-the-key-copy.md)의 "클러스터에서 확인할 것"에 있다.
+
+### 다음 릴리스 전
+
+- 끝에서 끝까지(판, REQ-817): 앞 판의 KG를 지금 판이 따라가고, 앞 판의 서버가 읽고 `accept` 뒤에 쓰고, 지금 판이 다시 앞으로 옮긴다. 판의 기록이 `v0.1.0-beta.1` 하나뿐이라 다음 판부터 겪는다([ADR-0167](../../design-docs/adr/0167-definitions-end-to-end-test-and-the-release-end-to-end-before-the-next-release.md))
 
 ### 클로즈드 베타 뒤로 미룬 것
 
@@ -74,6 +78,7 @@ follows:
 - 웹훅 수신, 엑셀 소스를 서버에서 읽기
 - 소스마다 허용 호스트와 포트를 묶기, 소스의 스키마 변경 감지
 - 매핑이 적는 문맥의 깊이 한도(4, 모델은 7까지) 다시 보기
+- 측정 도구: 합성한 대량 데이터로 수집 시간과 자원을 재는 도구와 그 값. 그때 설치 안내서의 자원 시작값을 다시 본다
 - 변경 지문이 객체 번호에 기대는 것 다시 보기, 이름 유무 검사를 Go와 SQL의 한 곳으로
 - 엑셀 워크북의 수집(새 흐름). 그때까지 `ingest inspect`로 살펴보기만 한다(ADR-0139)
 

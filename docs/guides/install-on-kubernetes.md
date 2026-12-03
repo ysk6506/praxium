@@ -191,7 +191,15 @@ kubectl -n praxium exec -i praxium-0 -- praxium secret put db_main -kind passwor
 
 `/run/praxium/key/master.key`는 서버가 읽는 키의 복사본이고(ADR-0136), 클러스터의 Secret에 넣은 키와 같은 키예요. `secret list`와 `delete`는 키 플래그를 받지 않아요. 새로 넣거나 바꾼 정의와 시크릿은 서버를 다시 시작하지 않아도 다음 실행에 쓰여요.
 
-**조직 속성은 이 판에서 수집에 쓰이지 않아요.** 데이터 폴더에 조직 속성(`praxium model apply`로 넣은 것)이 있으면 서버의 수집 실행이 `ingest_model_not_standard`로 거절돼요. 수집하려는 폴더에는 조직 속성을 넣지 마세요(자세한 것은 릴리스 노트의 "알려진 한계").
+**조직 속성과 정의의 변경.** 조직 속성(`praxium model apply`로 넣은 것)도 소스와 매핑처럼 데이터 폴더에 두고 수집에 써요. 속성 파일(`org-model.json`)도 `--from-file=org-model.json`을 더해 ConfigMap `praxium-import`로 올려요. 정의를 바꾸면 서버를 다시 시작하지 않아도 10초(`-definitions-poll`) 안에 따라가요. 도는 실행은 시작할 때의 세트로 끝나요.
+
+```
+kubectl -n praxium exec praxium-0 -- praxium model apply -data-dir /var/lib/praxium \
+  -file /etc/praxium/import/org-model.json -m "유지보수 계약 번호 추가"
+praxium definitions status   # 5절의 포트 포워드와 토큰으로, 내 컴퓨터에서
+```
+
+`definitions status`는 서버가 든 정의 세트와 KG가 쓰는 세트를 말해요. 지난 세트로 되돌리는 일은 [정의의 이력과 프로그램 올리기·내리기](definitions-and-upgrades.md)에 있어요.
 
 **실행 시작.** 소스를 읽어 KG에 반영하는 일은 `operator` 토큰으로 REST를 불러서 해요. 5절의 포트 포워드가 열려 있고, 5절에서 받은 `operator` 토큰을 `OPERATOR_TOKEN`에 넣었다고 가정해요. 새 소스의 첫 실행은 `accept`에 `first_apply`를 줘야 하고, 주지 않으면 안전장치가 멈춰서 실행이 `canceled`(`end.code`는 `ingest_guard_stop`)로 끝나요.
 
@@ -208,7 +216,7 @@ curl -sS --cacert deploy/kubernetes/with-postgres/secrets/ca.crt -X POST https:/
 
 ## 7. 올리기와 설정 바꾸기
 
-- 새 판은 1절로 새 이미지를 만들어 올리고, `images`의 `newTag`를 바꾸고 `kubectl apply -k`를 다시 해요. StatefulSet은 옛 파드를 멈춘 뒤에 새 파드를 띄우므로(둘이 겹치지 않아요) 그동안 서버는 답하지 않아요. 새 판은 시작할 때 저장소를 새 판에 맞게 올리니, 올리기 전에 PostgreSQL을 백업해 둬요. 올린 뒤에는 앞 판이 데이터베이스를 열지 못할 수 있어요. 앞 판으로 내릴 수 있는지는 기계가 판정하지 않으므로 릴리스 노트가 판마다 알려 줘요.
+- 새 판은 1절로 새 이미지를 만들어 올리고, `images`의 `newTag`를 바꾸고 `kubectl apply -k`를 다시 해요. StatefulSet은 옛 파드를 멈춘 뒤에 새 파드를 띄우므로(둘이 겹치지 않아요) 그동안 서버는 답하지 않아요. 새 판은 시작할 때 저장소를 새 판에 맞게 올리니, 올리기 전에 PostgreSQL을 백업해 둬요. 올린 뒤에는 앞 판이 데이터베이스를 열지 못할 수 있어요. 앞 판으로 내릴 수 있는지는 새 판의 `praxium version --compat`이 판정하고 릴리스 노트에도 앞 판의 줄이 있어요. 내리는 순서는 [정의의 이력과 프로그램 올리기·내리기](definitions-and-upgrades.md) 4절이에요.
 - 소스 사이에서 값을 고르는 계산 규칙의 번호가 바뀐 판으로 올리면, 소스마다 첫 실행이 KG 전체를 다시 계산하고 서버에서는 안전장치 `computation_rules_changed`로 멈춰요. 확인하고 `accept`에 그 이유를 주어 다시 시작해요. 판마다 해야 하는 일은 릴리스 노트의 "올리는 사람이 할 일"에 있어요.
 - 인증서, DSN, 마스터 키 Secret이나 CA ConfigMap `praxium-ca`를 바꿨으면 `kubectl apply -k`(또는 ConfigMap을 다시 만든 것) 뒤에 `kubectl -n praxium rollout restart statefulset/praxium`이에요. 서버는 시작할 때 읽어요.
 - 지울 때 `kubectl delete -k`는 데이터 폴더의 PVC를 지우지 않아요(StatefulSet의 규칙). 정의와 시크릿이 거기에 있어요.
