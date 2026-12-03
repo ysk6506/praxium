@@ -1,0 +1,4 @@
+doc: "docs/references/owner-requirements-from-terrarium.md"
+date: "2026-12-03"
+note: "문서의 ADR 14개와 REQ 번호 27개를 요구사항 표와 ADR 본문에 대조하고 링크를 확인함. 영향 범위와 ECMP 두 군데가 낡아 고침"
+doc_hash: "f27942e6479201c2"
