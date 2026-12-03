@@ -53,7 +53,7 @@ func (k *sourceKit) beginRun(ctx context.Context, obs ingest.Observer) (*sourceR
 
 // readDefinitions takes the bundle of the definitions of a run (sourceKit.take): its plans, model, set number and effective hash. The
 // head of the definition store is read without a lock and compiled once, where the bundle is put together (heldReader), and not again
-// for the run (ADR-0156). A store that holds no source with a mapping, and one that cannot be put together, fail the run as config.
+// for the run (ADR-0156). A store that holds no source, and one that cannot be put together, fail the run as config.
 func (k *sourceKit) readDefinitions(ctx context.Context) (*sourceRun, error) {
 	dir := k.loc.dataDir
 	if !definitionsExist(dir) {
@@ -63,14 +63,10 @@ func (k *sourceKit) readDefinitions(ctx context.Context) (*sourceRun, error) {
 	if err != nil {
 		return nil, configFailure(err)
 	}
-	if len(b.plans) == 0 {
+	if len(b.sources) == 0 {
 		return nil, configFailure(noSources(dir))
 	}
-	sources := make(map[string]ingest.Source, len(b.plans))
-	for _, p := range b.plans {
-		sources[p.Source.ID] = p.Source
-	}
-	return &sourceRun{plans: b.plans, sources: sources, registry: b.reg, setNo: b.setNo, setHash: b.setHash, bundle: b, bring: k.bring}, nil
+	return &sourceRun{plans: b.plans, sources: b.sources, registry: b.reg, setNo: b.setNo, setHash: b.setHash, bundle: b, bring: k.bring}, nil
 }
 
 // bundleOfRun is the bundle a run takes: the server's (take), or the head of the folder put together for the run alone.
