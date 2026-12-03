@@ -61458,6 +61458,408 @@
    "added": "2026-11-13",
    "amended_by": null
   },
+  "harness/src/checks/go-coverage-summary.test.ts::<import:061b407e>": {
+   "kind": "support",
+   "hash": "061b407e22e80127",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::<import:0adc3a77>": {
+   "kind": "support",
+   "hash": "0adc3a77faaf5a05",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::<import:30102eeb>": {
+   "kind": "support",
+   "hash": "30102eeb700389a0",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::<import:31c2ecba>": {
+   "kind": "support",
+   "hash": "31c2ecba952f37aa",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::<import:3676c869>": {
+   "kind": "support",
+   "hash": "3676c869e3155d2d",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::<import:4ee59be4>": {
+   "kind": "support",
+   "hash": "4ee59be426c931bb",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::<import:736bd8de>": {
+   "kind": "support",
+   "hash": "736bd8de6234b268",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::<import:88cb5cec>": {
+   "kind": "support",
+   "hash": "88cb5cece957502f",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::<import:a21c6430>": {
+   "kind": "support",
+   "hash": "a21c6430b2b7ba94",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::<import:c1f6469e>": {
+   "kind": "support",
+   "hash": "c1f6469e92092295",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::<import:e71fddbd>": {
+   "kind": "support",
+   "hash": "e71fddbddd356cf0",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::<import:f9b74fb4>": {
+   "kind": "support",
+   "hash": "f9b74fb4e3672d71",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::=FAILING": {
+   "kind": "support",
+   "hash": "357ea87294e240ee",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::=FLOORS": {
+   "kind": "support",
+   "hash": "d3f4ed38174d9311",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::=goCheckCodes": {
+   "kind": "support",
+   "hash": "97923e2191651f9b",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::=headIn": {
+   "kind": "support",
+   "hash": "27e91fc9e665f3cb",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::=MISSING": {
+   "kind": "support",
+   "hash": "7fe0918ca22f2938",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::=MODEL": {
+   "kind": "support",
+   "hash": "4434b6f69f8ca71a",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::=NO_TS_UNITS": {
+   "kind": "support",
+   "hash": "5f83313c73edff2d",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::=ONE_IN_THREE": {
+   "kind": "support",
+   "hash": "658d7b4e427539ca",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::=REAL_TESTS": {
+   "kind": "support",
+   "hash": "28d4acc1f29b967f",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::=recordableRepo": {
+   "kind": "support",
+   "hash": "708024dee787b13f",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::=summaryIn": {
+   "kind": "support",
+   "hash": "c1374ed038fc9c5a",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::=writeSummaryIn": {
+   "kind": "support",
+   "hash": "3aad62776a931fa0",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::Go coverage is measured once and recorded from what the check left [REQ-023] [REQ-024] > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::Go coverage is measured once and recorded from what the check left [REQ-023] [REQ-024] > a checkout without a commit leaves no summary, and no summary can match it": {
+   "kind": "test",
+   "hash": "bebe205a6645f72e",
+   "asserts": 3,
+   "literals": [
+    "\"0\"",
+    "\"1\"",
+    "\"40\"",
+    "\"40\"",
+    "\"60000\"",
+    "\"a checkout without a commit leaves no summary, and no summary can match it\"",
+    "\"but HEAD is unknown\"",
+    "\"but HEAD is unknown\"",
+    "\"f\"",
+    "\"go:core.model\"",
+    "false",
+    "false"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::Go coverage is measured once and recorded from what the check left [REQ-023] [REQ-024] > a failed Go run leaves no summary and removes the one an earlier run left": {
+   "kind": "test",
+   "hash": "f14205c61817e2ab",
+   "asserts": 6,
+   "literals": [
+    "\"60000\"",
+    "\"GOTEST001\"",
+    "\"GOTEST001\"",
+    "\"a failed Go run leaves no summary and removes the one an earlier run left\"",
+    "\"model_test.go\"",
+    "false",
+    "false",
+    "false",
+    "false",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::Go coverage is measured once and recorded from what the check left [REQ-023] [REQ-024] > a malformed summary fails instead of being read: %s": {
+   "kind": "test",
+   "hash": "d0e27026b077117d",
+   "asserts": 1,
+   "literals": [
+    "\"a malformed summary fails instead of being read: %s\"",
+    "\"a value that is not a number\"",
+    "\"coverage\"",
+    "\"no commit\"",
+    "\"not JSON\"",
+    "\"null\"",
+    "\"null\"",
+    "\"units that are a list\"",
+    "\"{\"",
+    "\"{\\\"commit\\\": \\\"c\\\", \\\"units\\\": []}\"",
+    "\"{\\\"commit\\\": \\\"c\\\", \\\"units\\\": {\\\"go:core.model\\\": \\\"97\\\"}}\"",
+    "\"{\\\"units\\\": {}}\"",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::Go coverage is measured once and recorded from what the check left [REQ-023] [REQ-024] > the coverage check leaves what it measured on this commit, and the record writes exactly that": {
+   "kind": "test",
+   "hash": "e9e9303c3f566659",
+   "asserts": 4,
+   "literals": [
+    "\"100\"",
+    "\"33.33\"",
+    "\"60000\"",
+    "\"GOCOV001\"",
+    "\"GOCOV001\"",
+    "\"go:core.kernel\"",
+    "\"go:core.model\"",
+    "\"the coverage check leaves what it measured on this commit, and the record writes exactly that\"",
+    "\"utf8\"",
+    "\"utf8\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::Go coverage is measured once and recorded from what the check left [REQ-023] [REQ-024] > the record refuses a summary measured on another commit": {
+   "kind": "test",
+   "hash": "be6d4dfd2139b0e5",
+   "asserts": 4,
+   "literals": [
+    "\"60000\"",
+    "\"a later commit\\n\"",
+    "\"later\"",
+    "\"notes.txt\"",
+    "\"the record refuses a summary measured on another commit\"",
+    "false",
+    "false"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::Go coverage is measured once and recorded from what the check left [REQ-023] [REQ-024] > the record runs no Go test: a `go` on the PATH is never started": {
+   "kind": "test",
+   "hash": "1bed45db5590d6b5",
+   "asserts": 4,
+   "literals": [
+    "\"\"",
+    "\"12.34\"",
+    "\"493\"",
+    "\"56.78\"",
+    "\"fake-bin\"",
+    "\"go\"",
+    "\"go\"",
+    "\"go\"",
+    "\"go\"",
+    "\"go-was-started\"",
+    "\"go:core.kernel\"",
+    "\"go:core.model\"",
+    "\"the record runs no Go test: a `go` on the PATH is never started\"",
+    "\"version\"",
+    "\"version\"",
+    "false",
+    "false",
+    "false",
+    "false",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-coverage-summary.test.ts::Go coverage is measured once and recorded from what the check left [REQ-023] [REQ-024] > without a summary the record fails and names the command that makes it": {
+   "kind": "test",
+   "hash": "7be07e8cf8869a64",
+   "asserts": 2,
+   "literals": [
+    "\"without a summary the record fails and names the command that makes it\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "harness/src/checks/go-debt.test.ts::<import:1173b9b4>": {
    "kind": "support",
    "hash": "1173b9b4eacd9215",

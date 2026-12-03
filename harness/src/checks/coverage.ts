@@ -9,6 +9,7 @@
  * Go code (ADR-0019) is measured per Go unit as statements by `go test`, and its floors sit in the same file under
  * the key `go:<unit>`. GOCOV001 Go unit below its floor   GOCOV002 Go unit without a valid floor
  * GOCOV003 Go floor lagging behind the measured coverage (a lowered Go floor is COV003, a failing Go test is GOTEST001)
+ * The Go run leaves what it measured for `quality.ts record`, which does not run the tests again (ADR-0155).
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -28,6 +29,7 @@ import { comments } from "../ts-ast";
 import { loadArchConfig, unitOf } from "./arch-model";
 import { loadGoConfig } from "./go-config";
 import { runTests } from "./go-cover";
+import { runTestsAndKeep } from "./quality-go";
 import { loadTestsConfig, type TestsConfig } from "./testguard";
 
 interface Counter {
@@ -155,11 +157,14 @@ function candidateFloor(coverage: UnitCoverage, minFloor: number): number {
   return Math.min(Math.floor(coverage.percent * 2) / 2, MAX_FLOOR);
 }
 
-/** Go units: run the tests once, then compare each unit with its floor `go:<unit>`. */
+/**
+ * Go units: run the tests once, then compare each unit with its floor `go:<unit>`. The run leaves its coverage for
+ * the record (`runTestsAndKeep`); what is checked is the same.
+ */
 export function checkGoCoverage(root: string, config: TestsConfig): Violation[] {
   const goConfig = loadGoConfig(root);
   if (!goConfig) return [];
-  const { violations, units } = runTests(root, goConfig);
+  const { violations, units } = runTestsAndKeep(root, goConfig);
   const floors = loadFloors(root, config);
   const out = [...violations];
   for (const [unit, { percent }] of [...units].sort()) {

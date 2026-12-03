@@ -12,6 +12,9 @@ touches_protected:
 updates_docs:
   - docs/design-docs/harness-guide.md
 decision_hash: 4d8d75f14c7d01a0
+amended_by:
+  - adr: "0155"
+    what: 결정 5의 커버리지 기록이 같은 메시지를 내는 부분
 ---
 # ADR-0147 Go 테스트가 실패하면 메시지에 실패한 테스트의 이름과 이유를 먼저 담는다
 

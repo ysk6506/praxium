@@ -6,11 +6,16 @@
  *
  * A measured value that does not exist stays unknown: a unit the coverage record has no `go:<unit>` entry for is
  * "모름", never a guess. Coverage of a Go unit is statements; of a TypeScript unit it is lines plus branches.
+ *
+ * Go coverage is measured once, by the coverage check of `run-all --with-coverage`, which leaves it in
+ * GO_SUMMARY_FILE; the record reads that file and never runs `go test` again (ADR-0155).
  */
-import type { Violation } from "../common";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { git } from "../common";
 import type { Limits } from "./debt-measure";
 import { type GoConfig, type GoFile, goFiles, unitOfPath } from "./go-config";
-import { runTests } from "./go-cover";
+import { type GoTestRun, runTests } from "./go-cover";
 import { collect } from "./go-ignores";
 import { funcsOf, lineCount } from "./go-lex";
 
@@ -87,14 +92,91 @@ export function markerUnits(root: string, config: GoConfig): Array<[string, stri
   return out;
 }
 
-/** Statement coverage per Go unit from one `go test` run, under the label `go:<unit>`. Throws when the run fails. */
-export function coverageRecord(root: string, config: GoConfig): Record<string, number> {
-  const { violations, units } = runTests(root, config);
-  if (violations.length > 0) throw new Error(describe(violations));
+/**
+ * Where the coverage check leaves the Go coverage it measured, next to the summary vitest writes for TypeScript.
+ * `coverage/` is not committed.
+ */
+export const GO_SUMMARY_FILE = "coverage/go-coverage-summary.json";
+
+/** What GO_SUMMARY_FILE holds. */
+export interface GoCoverageSummary {
+  /** The commit the tests ran on (`git rev-parse HEAD` when they started). */
+  readonly commit: string;
+  /** Statement coverage per Go unit, as the record keeps it. */
+  readonly units: Readonly<Record<string, number>>;
+}
+
+/** The record's values for one run: each unit under `go:<unit>`, its percentage rounded to two decimals. */
+function recordValues(units: GoTestRun["units"]): Record<string, number> {
   return Object.fromEntries(
     [...units].map(([unit, c]) => [goLabel(unit), Math.round(c.percent * 100) / 100]),
   );
 }
 
-const describe = (violations: readonly Violation[]): string =>
-  `Go coverage could not be measured: ${violations.map((v) => v.message).join("; ")}`;
+/** The commit checked out at `root`; undefined outside a git checkout or before its first commit. */
+function headOf(root: string): string | undefined {
+  const out = git(root, "rev-parse", "--verify", "HEAD")?.trim();
+  return out && /^[0-9a-f]{40,64}$/.test(out) ? out : undefined;
+}
+
+/**
+ * Run every Go test once, as the coverage check does, and leave what it measured for the record. The summary of an
+ * earlier run is removed before the tests start, so a run that fails, is stopped or has no commit to name leaves
+ * none and no old value can be recorded. The run and its result are those of `runTests`, unchanged.
+ */
+export function runTestsAndKeep(root: string, config: GoConfig): GoTestRun {
+  const file = path.join(root, GO_SUMMARY_FILE);
+  rmSync(file, { force: true });
+  const commit = headOf(root);
+  const run = runTests(root, config);
+  if (run.violations.length === 0 && commit !== undefined) {
+    const summary: GoCoverageSummary = { commit, units: recordValues(run.units) };
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify(summary, null, 2)}\n`);
+  }
+  return run;
+}
+
+const AGAIN = "run `pnpm tsx harness/src/run-all.ts --with-coverage` on this commit first";
+
+function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function parseSummary(text: string): GoCoverageSummary {
+  const raw = jsonOf(text) as Partial<GoCoverageSummary> | null | undefined;
+  const units = raw?.units;
+  const ok =
+    typeof raw?.commit === "string" &&
+    typeof units === "object" &&
+    units !== null &&
+    !Array.isArray(units) &&
+    Object.values(units).every((v) => typeof v === "number" && Number.isFinite(v));
+  if (!ok)
+    throw new Error(
+      `${GO_SUMMARY_FILE} must look like {"commit": "<sha>", "units": {"go:core.model": 97.4}}; ${AGAIN}`,
+    );
+  return raw as GoCoverageSummary;
+}
+
+/**
+ * Statement coverage per Go unit under `go:<unit>`, as the coverage check measured it on this commit. Never runs
+ * `go test`: without a summary, with one measured on another commit, or with a malformed one it throws, the way a
+ * missing TypeScript summary does, so nothing is measured a second time and no old value is used.
+ */
+export function coverageRecord(root: string): Record<string, number> {
+  const file = path.join(root, GO_SUMMARY_FILE);
+  if (!existsSync(file))
+    throw new Error(`Go coverage could not be measured: ${GO_SUMMARY_FILE} is missing; ${AGAIN}`);
+  const summary = parseSummary(readFileSync(file, "utf8"));
+  const head = headOf(root);
+  if (summary.commit !== head)
+    throw new Error(
+      `Go coverage could not be measured: ${GO_SUMMARY_FILE} was measured on ${summary.commit}, but HEAD is ${head ?? "unknown"}; ${AGAIN}`,
+    );
+  return { ...summary.units };
+}
