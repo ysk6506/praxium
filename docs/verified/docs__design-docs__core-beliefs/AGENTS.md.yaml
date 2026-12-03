@@ -1,7 +1,7 @@
 doc: "docs/design-docs/core-beliefs.md"
 target: "AGENTS.md"
-hash: "953272da883f1dd6"
-date: "2026-12-02"
-note: "main(#138)과 합친 AGENTS.md와 대조: 설계 원칙(현실은 읽기만, 다른 제품)은 #138이 반영했고, 이 변경은 수집 경로 예시(PostgreSQL, CSV)만 바꿔 핵심 믿음에 고칠 것 없음"
+hash: "3cc24890e0d907ef"
+date: "2026-12-03"
+note: "AGENTS.md의 한 줄(1차 클로즈드 베타의 조직 속성, ADR-0156)만 바뀜. 핵심 신념의 원칙과 AGENTS.md 120줄 한도에 닿지 않음을 확인"
 text_changed: false
 doc_hash: "f5a59436bdf0bf80"

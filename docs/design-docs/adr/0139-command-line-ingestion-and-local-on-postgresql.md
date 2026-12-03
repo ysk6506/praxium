@@ -10,8 +10,6 @@ enforced_by:
   - backend/cmd/praxium/local_test.go
   - backend/cmd/praxium/modelstart_test.go
   - backend/internal/pgingest/prb_read_test.go
-  - backend/internal/ingest/osm_standard_test.go
-  - backend/internal/ingestsvc/svc_standard_test.go
   - backend/internal/model/smf_frozen_test.go
 touches_protected:
   - harness/config/test-lock.json

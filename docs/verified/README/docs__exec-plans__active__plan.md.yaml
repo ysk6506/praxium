@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "7e9f693452e5bbc3"
-date: "2026-12-02"
-note: "plan.md의 순서 8이 8-1~8-5 끝(ADR-0152)이 된 것과 대조. README의 로드맵은 순서 단위로만 말해 고칠 것이 없다"
-text_changed: false
-doc_hash: "c13d17b328c05c2b"
+hash: "24902869b46bd0a8"
+date: "2026-12-03"
+note: "plan.md의 8-6(실행 서비스 연결, ADR-0156) 끝남과 대조. README의 수집 절에서 표준 모델만 쓴다는 문장을 조직 속성으로도 수집한다로 고침"
+text_changed: true
+doc_hash: "95157b0cec46b813"

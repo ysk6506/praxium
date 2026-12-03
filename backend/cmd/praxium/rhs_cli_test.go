@@ -3,12 +3,16 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"log/slog"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
@@ -220,5 +224,80 @@ func TestRhsARunOfOneSourceOfTwoKeepsTheMarksOfTheOther(t *testing.T) {
 	}
 	if got := rhsText(t, db, `SELECT encode(definition_set_hash, 'hex') FROM sync_run_definitions ORDER BY run_no DESC LIMIT 1`); got != hash.String() {
 		t.Errorf("the record of the last run keeps the set %s, the KG writes with %s", got, hash)
+	}
+}
+
+// [REQ-795]
+// Bringing a KG to the set of a run on the PostgreSQL store (ADR-0156): a KG of the standard model is first given the place of the
+// organization properties of the set (the physical addition of that one KG) and then moved; a KG whose lease another holds cannot move
+// yet (graph_lease_held, the run waits); a KG whose shape conflicts with the model cannot be brought; a KG that is not there is its own
+// error. The sources of a kit say the set of a run they began and nothing for another setup.
+func TestRhsBringingAKGToTheSetOfARunOnThePostgreSQLStore(t *testing.T) {
+	ctx := context.Background()
+	dsn, kg := hldMainKG(t, "rhs-bring")
+	d := modelWiring(t)
+	dir, _ := appliedFolder(t, d)
+	st, next := hldHeldStore(t, d, dsn, dir)
+	runs := &atomic.Pointer[runGuard]{}
+	p := pgFollow{st: st, log: slog.New(slog.DiscardHandler), clock: kernel.NewManualClock(time.Unix(4000, 0)), owner: "follow-rhs", runs: runs}
+
+	lease, err := st.AcquireLease(ctx, graph.LeaseRequest{KG: kg.ID, Owner: "run-elsewhere", Semantic: 1, TTL: time.Hour, Now: time.Unix(4000, 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.bringKG(ctx, next, kg.ID); kernel.CodeOf(err) != graph.CodeLeaseHeld {
+		t.Fatalf("a KG whose lease another holds: %v", err)
+	}
+	if err := st.ReleaseLease(ctx, lease); err != nil {
+		t.Fatal(err)
+	}
+	guard := runGuard(func(context.Context, graph.KGID, kernel.Hash) (int64, error) { return 0, errors.New("the record of runs cannot be read") })
+	runs.Store(&guard)
+	if err := p.bringKG(ctx, next, kg.ID); kernel.CodeOf(err) != ingest.CodeKGDefinitionsNotMoved || !strings.Contains(err.Error(), "cannot be read") {
+		t.Fatalf("a KG whose runs cannot be read: %v", err)
+	}
+	runs.Store(nil)
+	if err := p.bringKG(ctx, next, kg.ID); err != nil {
+		t.Fatalf("a KG of the standard model brought to D-%d: %v", next.setNo, err)
+	}
+	events, err := st.DefinitionEvents(ctx, kg.ID)
+	if err != nil || len(events) != 1 || events[0].SetNo != next.setNo || events[0].ModelHash != next.reg.Hash() {
+		t.Fatalf("the record after the bringing: %+v %v", events, err)
+	}
+	if err := p.bringKG(ctx, next, kg.ID); err != nil {
+		t.Fatalf("a KG that writes with the set: %v", err)
+	}
+	if err := p.bringKG(ctx, next, hldKG(t, "kg-0000000000000eee")); kernel.CodeOf(err) != graph.CodeKGNotFound {
+		t.Fatalf("a KG that is not there: %v", err)
+	}
+
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.Exec(`UPDATE kg_schema_state SET manifest = jsonb_set(manifest, '{types,0,docs,0,kind}',
+		CASE WHEN manifest#>>'{types,0,docs,0,kind}' = 'string' THEN '"integer"'::jsonb ELSE '"string"'::jsonb END)`); err != nil {
+		t.Fatal(err)
+	}
+	other, again := hldHeldStore(t, d, dsn, dir)
+	q := pgFollow{st: other, log: p.log, clock: p.clock, owner: "follow-rhs"}
+	if err := q.bringKG(ctx, again, kg.ID); kernel.CodeOf(err) != ingest.CodeKGDefinitionsNotMoved || !strings.Contains(err.Error(), pgstore.ReasonNotAdditive) {
+		t.Fatalf("a KG whose shape conflicts with the model: %v", err)
+	}
+
+	kit := &sourceKit{}
+	run := &sourceRun{setNo: 4, setHash: next.setHash}
+	if got := kit.DefinitionsOf(run); got.No != 4 || got.Hash != next.setHash {
+		t.Errorf("the set of a run of the kit: %+v", got)
+	}
+	if got := kit.DefinitionsOf(nil); got.No != 0 || got.Hash != (kernel.Hash{}) {
+		t.Errorf("the set of a setup the kit did not begin: %+v", got)
+	}
+	if err := kit.Bring(ctx, run, kg.ID); err != nil {
+		t.Errorf("a run of a kit without a store brings nothing: %v", err)
+	}
+	if err := kit.Bring(ctx, nil, kg.ID); err != nil {
+		t.Errorf("a setup the kit did not begin brings nothing: %v", err)
 	}
 }

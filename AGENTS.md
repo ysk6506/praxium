@@ -55,7 +55,7 @@ printf 'dev-token-not-a-secret' > /tmp/dev.tok
 pnpm --filter @praxium/web dev   # 화면을 고칠 때: 개발 서버가 /v1을 127.0.0.1:8080으로 넘긴다
 ```
 
-자기 파일(CSV, JSON Lines)을 수집해 웹 UI로 보는 가장 짧은 경로. 릴리스 사용자도 그대로 따라 한다. PostgreSQL 18 이상의 빈 데이터베이스와 그 연결 문자열 한 줄을 담은 파일(`db.dsn`)이 있어야 한다. `ingest init`이 예제를 쓰고 다음에 칠 명령을 출력한다. `ingest run -store-dsn-file`은 KG(`main`)와 수집 상태를 데이터베이스에 남겨 다음 실행이 이어받게 하고, `local -store-dsn-file`이 그 KG를 웹 UI로 읽기만 하며 낸다. 1차 클로즈드 베타는 엑셀 워크북을 수집하지 않고(살펴보기만) 표준 모델만 쓴다([ADR-0041](docs/design-docs/adr/0041-cli-usability-local-mode-and-keeping-ingestion-results.md), [ADR-0139](docs/design-docs/adr/0139-command-line-ingestion-and-local-on-postgresql.md)). 종료 코드는 0(끝남, 문제가 있어도 마지막 줄에 요약), 1(실패, 안전장치의 멈춤), 2(명령줄 오류), 20(`-fail-on-problem`이고 문제가 있음)이고, 출력의 줄은 `praxium ingest run --help`가 설명한다:
+자기 파일(CSV, JSON Lines)을 수집해 웹 UI로 보는 가장 짧은 경로. 릴리스 사용자도 그대로 따라 한다. PostgreSQL 18 이상의 빈 데이터베이스와 그 연결 문자열 한 줄을 담은 파일(`db.dsn`)이 있어야 한다. `ingest init`이 예제를 쓰고 다음에 칠 명령을 출력한다. `ingest run -store-dsn-file`은 KG(`main`)와 수집 상태를 데이터베이스에 남겨 다음 실행이 이어받게 하고, `local -store-dsn-file`이 그 KG를 웹 UI로 읽기만 하며 낸다. 1차 클로즈드 베타는 엑셀 워크북을 수집하지 않는다(살펴보기만). 조직 속성이 든 정의(`-data-dir`)로도 수집한다([ADR-0041](docs/design-docs/adr/0041-cli-usability-local-mode-and-keeping-ingestion-results.md), [ADR-0139](docs/design-docs/adr/0139-command-line-ingestion-and-local-on-postgresql.md), [ADR-0156](docs/design-docs/adr/0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md)). 종료 코드는 0(끝남, 문제가 있어도 마지막 줄에 요약), 1(실패, 안전장치의 멈춤), 2(명령줄 오류), 20(`-fail-on-problem`이고 문제가 있음)이고, 출력의 줄은 `praxium ingest run --help`가 설명한다:
 
 ```
 praxium ingest init -out example

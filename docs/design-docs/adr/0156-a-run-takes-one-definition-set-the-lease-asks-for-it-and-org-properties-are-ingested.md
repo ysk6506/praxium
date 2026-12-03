@@ -7,8 +7,12 @@ enforced_by:
   - backend/cmd/praxium/rhs_cli_test.go
   - backend/cmd/praxium/modelstart_test.go
   - backend/cmd/praxium/ingestimport_test.go
+  - backend/internal/pgstore/rhs_made_test.go
+  - backend/internal/pgingest/rhs_runset_test.go
+  - backend/internal/ingest/rhs_codes_test.go
 touches_protected:
   - harness/config/test-lock.json
+  - AGENTS.md
   - docs/product-specs/requirements-definitions.md
   - docs/product-specs/requirements-ingestion.md
   - docs/product-specs/requirements-operations.md
@@ -17,6 +21,9 @@ touches_protected:
   - docs/design-docs/adr/0152-the-definitions-a-server-holds-following-the-head-at-the-start-and-the-reads.md
 updates_docs:
   - ARCHITECTURE.md
+  - AGENTS.md
+  - README.md
+  - docs/guides/ingest-definitions.md
   - docs/design-docs/definitions-on-kg.md
   - docs/design-docs/ingestion-service.md
   - docs/guides/org-model.md
@@ -31,8 +38,13 @@ amends:
     what: 결정 15의 부르는 곳(실행의 시작이 따라가기를 부른다)과 결정 17의 리스가 거절될 때(머리를 따라가지 않고 KG를 실행의 세트로 가져온다)
   - adr: "0152"
     what: 결정 3의 실행 서비스가 main을 서버가 든 해시로 만든다는 것(실행이 잡은 세트로 만들고 기록 줄을 함께 쓴다)
-amends_tests: []
-test_change_reason: ""
+amends_tests:
+  - go:backend/cmd/praxium::TestOrgPropertiesGoFromTheFileThroughIngestionToQueriesAndSurviveARestart
+  - go:backend/cmd/praxium::TestARenamedOrgPropertyKeepsItsOldNameInMappingsAndADeprecatedOneIsRefused
+  - go:backend/cmd/praxium::TestImpStoresTheDocumentsBesideTheOrgPropertiesAndAgainChangesNothing
+  - go:backend/internal/ingestsvc::TestSvcAStartOnAModelWithOrgPropertiesIsRefusedBeforeMainIsMade
+  - go:backend/internal/ingest::TestOsmAModelWithOrganizationPropertiesIsRefusedAsASetting
+test_change_reason: ADR-0142 단계 6(REQ-795)이 PostgreSQL의 KG에 조직 속성이 든 정의 세트로 수집하게 해서, ADR-0139가 1차 클로즈드 베타 동안 넣은 조직 속성 모델의 거절이 없어졌다. 그때 약하게 한 세 테스트는 원래의 단언(조직 속성으로 수집되고 조회에 보인다)으로 되돌리고, 거절을 단언하던 두 테스트는 거절하는 함수와 코드가 없어져 지우며 새 테스트가 반대의 동작을 단언한다. 단언은 줄지 않았다.
 ---
 # ADR-0156 실행이 정의 세트 하나를 잡는다
 
@@ -114,7 +126,8 @@ test_change_reason: ""
 | `ingestsvc::TestSvcAStartOnAModelWithOrgPropertiesIsRefusedBeforeMainIsMade` | 지움. 같은 시작이 이제 `main`을 그 세트로 만들고 조직 속성의 값을 수집한다(`TestRhsAStartOnAModelWithOrgPropertiesMakesMainOfItsSetAndKeepsTheSet`) | 결정 |
 | `ingest::TestOsmAModelWithOrganizationPropertiesIsRefusedAsASetting` | 지움. 함수와 코드가 없어졌다 | 결정 |
 
-- 새 테스트(PostgreSQL, 템플릿 데이터베이스): `ingestsvc`의 `rhs_set_test.go` 넷(조직 속성의 `main`과 기록 줄과 실행의 세트, 리스의 해시와 한 번의 가져오기, 시작 거절과 실행의 끝과 남김, 다른 세트의 실행이 끝나지 않은 KG와 실행 기록의 쪽), `cmd/praxium`의 `rhs_cli_test.go` 셋(실행이 만든 KG를 앞 세트의 서버가 뒤로 판정, 매핑만 바뀐 세트는 물리 일 없이 줄 하나와 새 해시의 버전, 세트가 뒤인 명령줄 실행의 거절, 소스가 둘인 KG의 표시).
+- 새 테스트(PostgreSQL은 템플릿 데이터베이스): `ingest`의 `rhs_codes_test.go` 하나(세 코드의 갈래와 문장), `pgstore`의 `rhs_made_test.go` 하나(만들 때의 기록 줄, 앞 세트의 다른 모델은 `server_behind`, 세트 0은 줄 없음), `pgingest`의 `rhs_runset_test.go` 하나(옆 표의 컬럼, 쓰기와 읽기, 음수 거절, 실행과 함께 지워짐), `ingestsvc`의 `rhs_set_test.go` 넷(조직 속성의 `main`과 기록 줄과 실행의 세트, 리스의 해시와 한 번의 가져오기, 시작 거절과 실행의 끝과 남김, 다른 세트의 실행이 끝나지 않은 KG와 실행 기록의 쪽), `cmd/praxium`의 `rhs_cli_test.go` 셋(실행이 만든 KG를 앞 세트의 서버가 뒤로 판정, 매핑만 바뀐 세트는 물리 일 없이 줄 하나와 새 해시의 버전, 세트가 뒤인 명령줄 실행의 거절, 소스가 둘인 KG의 표시).
+- 결정 6의 줄은 실행 서비스가 `main`을 만든 직후의 가져오기(결정 3)도 같은 값으로 쓴다(줄이 없는 KG는 모델 해시가 "만들 때의 해시"로 읽혀 옮길 것으로 보인다). 그래서 명령줄의 테스트는 두 길 가운데 어느 하나로도 통과하고, 만드는 트랜잭션에서 쓰는 것은 저장소의 테스트(`rhs_made_test.go`)가 잠근다. 그 테스트는 줄을 쓰지 않게 바꾸면 실패하고, 다른 세트의 실행이 끝나지 않은 KG를 옮기지 않는 규칙(결정 4)을 걷으면 `ingestsvc`의 넷째 테스트가 실패함을 확인했다.
 - 예외 상황의 확인: 실행 도중 새 세트가 들어옴(앞 실행은 옛 세트로 끝나고 버전은 옛 해시, 다음 실행이 새 세트와 새 해시)은 서비스 수준에서 확인했다. 서버가 죽고 이어받는 실행의 `ingest_definitions_changed`는 기존 테스트 그대로다. 조직 속성의 값이 질의 스키마의 뷰(`"org.x"`)에 보이는 것은 끝에서 끝까지 확인하지 않았다: 질의 스키마의 컬럼은 저장소의 테스트(`qsc_query_test.go`)가, 값이 문서에 들어가는 것은 이 변경의 테스트가 확인한다.
 - 명령줄 `ingest run`을 `-data-dir` 없이 KG에 할 때, 그 KG가 번호가 있는 세트를 쓰면(서버나 `-data-dir`의 실행이 옮김) 이제 시작이 거절된다. 전에는 모델이 같으면 두 파일의 정의로 그 KG에 썼다. 결정 2의 뜻(한 실행의 쓰기는 KG가 쓰는 세트의 것)대로이고 거절 문장이 `-data-dir`을 안내한다.
 - 웹 화면은 새 코드를 `conflict.ingest_config_error`의 일반 문장(서버의 코드를 보인다)으로 보인다. 코드마다의 문장은 실행 화면을 손볼 때 더한다.
