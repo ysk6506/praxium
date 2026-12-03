@@ -64925,6 +64925,164 @@
    "added": "2026-12-02",
    "amended_by": null
   },
+  "harness/src/checks/go-test-order.test.ts::<import:113f209a>": {
+   "kind": "support",
+   "hash": "113f209a9cc2de60",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "harness/src/checks/go-test-order.test.ts::<import:4f629033>": {
+   "kind": "support",
+   "hash": "4f629033bd582da6",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "harness/src/checks/go-test-order.test.ts::<import:c1f6469e>": {
+   "kind": "support",
+   "hash": "c1f6469e92092295",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "harness/src/checks/go-test-order.test.ts::<import:c4f64884>": {
+   "kind": "support",
+   "hash": "c4f64884a9077743",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "harness/src/checks/go-test-order.test.ts::<import:e71fddbd>": {
+   "kind": "support",
+   "hash": "e71fddbddd356cf0",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "harness/src/checks/go-test-order.test.ts::=ARCH": {
+   "kind": "support",
+   "hash": "a0c7d0287f2c7702",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "harness/src/checks/go-test-order.test.ts::=configOf": {
+   "kind": "support",
+   "hash": "e9b4221b80f1a1f7",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "harness/src/checks/go-test-order.test.ts::=withFirst": {
+   "kind": "support",
+   "hash": "d944811334a3d72f",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "harness/src/checks/go-test-order.test.ts::Go tests: the packages that start first [REQ-023] > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "harness/src/checks/go-test-order.test.ts::Go tests: the packages that start first [REQ-023] > a name of test_first that is no unit is GOARCH006 and is not given to go test": {
+   "kind": "test",
+   "hash": "ad7d62b7ead19008",
+   "asserts": 3,
+   "literals": [
+    "\"./...\"",
+    "\"./...\"",
+    "\"./internal/model\"",
+    "\"./internal/model\"",
+    "\"GOARCH006\"",
+    "\"[core.ghost, core.model]\"",
+    "\"[core.model]\"",
+    "\"a name of test_first that is no unit is GOARCH006 and is not given to go test\"",
+    "\"test_first names 'core.ghost', which is not a Go unit\"",
+    "\"test_first names 'core.ghost', which is not a Go unit\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "harness/src/checks/go-test-order.test.ts::Go tests: the packages that start first [REQ-023] > the order changes nothing of what runs: the same coverage, and a failing test still fails the run": {
+   "kind": "test",
+   "hash": "adbd32c8da7a5143",
+   "asserts": 5,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"2\"",
+    "\"2\"",
+    "\"GOTEST001\"",
+    "\"GOTEST001\"",
+    "\"[core.model, core.kernel]\"",
+    "\"[core.model]\"",
+    "\"backend/internal/kernel/breaks_test.go\"",
+    "\"func TestBreaks(t *testing.T) { t.Fatal(\\\"still run\\\") }\"",
+    "\"import \\\"testing\\\"\"",
+    "\"package kernel\"",
+    "\"still run\"",
+    "\"still run\"",
+    "\"the order changes nothing of what runs: the same coverage, and a failing test still fails the run\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-02",
+   "amended_by": null
+  },
+  "harness/src/checks/go-test-order.test.ts::Go tests: the packages that start first [REQ-023] > the units of test_first come first in their order, and ./... follows them": {
+   "kind": "test",
+   "hash": "f6cdd876e5718d4e",
+   "asserts": 2,
+   "literals": [
+    "\"./...\"",
+    "\"./...\"",
+    "\"./...\"",
+    "\"./...\"",
+    "\"./cmd/app\"",
+    "\"./cmd/app\"",
+    "\"./internal/model\"",
+    "\"./internal/model\"",
+    "\"[core.model, cmd.app]\"",
+    "\"the units of test_first come first in their order, and ./... follows them\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-02",
+   "amended_by": null
+  },
   "harness/src/checks/go-test-rules.test.ts::<import:15aa135c>": {
    "kind": "support",
    "hash": "15aa135c435dde78",
