@@ -31,6 +31,9 @@ type servedStore struct {
 	log   *slog.Logger
 	// held is what the server holds of the definitions (ADR-0152); nil serves reg as it is (the tests that make the parts alone).
 	held *holder
+	// follow is the following of the head of the server, which a run calls before it takes the bundle the server holds (ADR-0156);
+	// nil with held nil.
+	follow *following
 }
 
 // serveSources puts the reading of sources together (assembleSources) and, with -source-ingestion, starts the service of the runs over
@@ -53,15 +56,18 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	if err != nil {
 		return func() {}, err
 	}
+	takeHeld(kit, on)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs)}
-	if on.held != nil {
-		cfg.DefinitionSet = on.held.setHash
-	}
 	service, err := ingestsvc.New(ctx, cfg)
 	if err != nil {
 		_ = closeRuns()
 		return func() {}, err
+	}
+	if on.follow != nil {
+		on.follow.guardRuns(func(ctx context.Context, kg graph.KGID, set kernel.Hash) (int64, error) {
+			return ingestsvc.RunWithOtherSet(ctx, runs, kg, set, 0)
+		})
 	}
 	on.log.Info("praxium drives the runs of the sources", slog.String("owner", owner), slog.Int("max_running", ingestsvc.MaxRunning))
 	if d.ingestReady != nil {
@@ -74,6 +80,24 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		}
 		closeLogged(closeRuns, on.log)
 	}, nil
+}
+
+// takeHeld makes the runs of the kit take the bundle the server holds once it followed the head, and bring their KG to it (ADR-0156):
+// the run of a set imported while the server runs follows it, as the next run always read the head (ADR-0133).
+func takeHeld(kit *sourceKit, on servedStore) {
+	if on.follow == nil || on.held == nil {
+		return
+	}
+	f, h := on.follow, on.held
+	kit.take = func(ctx context.Context) (*held, error) {
+		if _, err := f.follow(ctx, false); err != nil {
+			return nil, err
+		}
+		return h.now(), nil
+	}
+	if f.pg != nil {
+		kit.bring = f.pg.bringKG
+	}
 }
 
 // holdService chains the hook of the wiring that is given the service of the runs, so that the server which makes the service also holds

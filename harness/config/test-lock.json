@@ -5834,6 +5834,2051 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the numbers of a reason are shown where the server gave them > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the numbers of a reason are shown where the server gave them > says the live objects were not counted when the type closes 500 or more, and not known otherwise": {
+   "kind": "test",
+   "hash": "ac752913e90d3c13",
+   "asserts": 3,
+   "literals": [
+    "\"12\"",
+    "\"1500\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"Server\"",
+    "\"Server\"",
+    "\"mass_loss\"",
+    "\"mass_loss\"",
+    "\"mass_loss\"",
+    "\"says the live objects were not counted when the type closes 500 or more, and not known otherwise\"",
+    "\"살아 있는 객체\"",
+    "\"살아 있는 객체\"",
+    "\"살아 있는 객체\"",
+    "\"살아 있는 객체\"",
+    "\"살아 있는 객체\"",
+    "\"살아 있는 객체\"",
+    "\"세지 않았습니다(닫으려는 객체가 500개 이상)\"",
+    "\"세지 않았습니다(닫으려는 객체가 500개 이상)\"",
+    "\"알 수 없습니다\"",
+    "\"알 수 없습니다\"",
+    "\"알 수 없습니다\"",
+    "\"알 수 없습니다\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the numbers of a reason are shown where the server gave them > shows the datasets of an incomplete read, a number the server did not give leaving no line": {
+   "kind": "test",
+   "hash": "ec739a7a061c8631",
+   "asserts": 3,
+   "literals": [
+    "\"1\"",
+    "\"1\"",
+    "\"1개\"",
+    "\"1개\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2개\"",
+    "\"2개\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5개\"",
+    "\"5개\"",
+    "\"5개\"",
+    "\"5개\"",
+    "\"incomplete\"",
+    "\"incomplete\"",
+    "\"incomplete\"",
+    "\"incomplete\"",
+    "\"incomplete\"",
+    "\"incomplete\"",
+    "\"shows the datasets of an incomplete read, a number the server did not give leaving no line\"",
+    "\"보인 것만 읽은 데이터셋\"",
+    "\"보인 것만 읽은 데이터셋\"",
+    "\"소스의 데이터셋\"",
+    "\"소스의 데이터셋\"",
+    "\"소스의 데이터셋\"",
+    "\"소스의 데이터셋\"",
+    "\"읽지 못했거나 받지 못한 데이터셋\"",
+    "\"읽지 못했거나 받지 못한 데이터셋\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the numbers of a reason are shown where the server gave them > shows the type, the objects it would close and the objects alive for a mass loss": {
+   "kind": "test",
+   "hash": "14925100a5066b89",
+   "asserts": 1,
+   "literals": [
+    "\"12\"",
+    "\"12\"",
+    "\"12개\"",
+    "\"12개\"",
+    "\"40\"",
+    "\"40\"",
+    "\"40개\"",
+    "\"40개\"",
+    "\"Server\"",
+    "\"Server\"",
+    "\"Server\"",
+    "\"Server\"",
+    "\"mass_loss\"",
+    "\"mass_loss\"",
+    "\"shows the type, the objects it would close and the objects alive for a mass loss\"",
+    "\"객체 타입\"",
+    "\"객체 타입\"",
+    "\"닫으려는 객체\"",
+    "\"닫으려는 객체\"",
+    "\"살아 있는 객체\"",
+    "\"살아 있는 객체\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the numbers of a reason are shown where the server gave them > writes counts with separators and shows no numbers for a reason that has none": {
+   "kind": "test",
+   "hash": "00bdb0c18a6fa2e5",
+   "asserts": 3,
+   "literals": [
+    "\"1\"",
+    "\"1\"",
+    "\"12,345개\"",
+    "\"12,345개\"",
+    "\"12345\"",
+    "\"12345\"",
+    "\"99999\"",
+    "\"99999\"",
+    "\"T\"",
+    "\"T\"",
+    "\"definitions_changed\"",
+    "\"definitions_changed\"",
+    "\"first_apply\"",
+    "\"first_apply\"",
+    "\"mass_loss\"",
+    "\"mass_loss\"",
+    "\"writes counts with separators and shows no numbers for a reason that has none\"",
+    "\"닫으려는 객체\"",
+    "\"닫으려는 객체\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the reasons of a run > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the reasons of a run > gives no reason to a run an older server answered, which has no `guard` and no `accept`": {
+   "kind": "test",
+   "hash": "55d39214e5abc59a",
+   "asserts": 3,
+   "literals": [
+    "\"gives no reason to a run an older server answered, which has no `guard` and no `accept`\"",
+    "false",
+    "false"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the reasons of a run > reads the reasons of a run in the server's order and marks those the run accepted": {
+   "kind": "test",
+   "hash": "1a5b000c7d15747d",
+   "asserts": 4,
+   "literals": [
+    "\"20\"",
+    "\"6\"",
+    "\"Server\"",
+    "\"definitions_changed\"",
+    "\"definitions_changed\"",
+    "\"definitions_changed\"",
+    "\"mass_loss\"",
+    "\"mass_loss\"",
+    "\"mass_loss\"",
+    "\"mass_loss\"",
+    "\"reads the reasons of a run in the server's order and marks those the run accepted\"",
+    "false",
+    "false",
+    "false",
+    "false",
+    "false",
+    "false",
+    "false",
+    "false",
+    "true",
+    "true",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the reasons of a run > says when there is no reason: none found, not yet judged, or a stop the server gave no reason for": {
+   "kind": "test",
+   "hash": "e4dd6090c2fe1174",
+   "asserts": 4,
+   "literals": [
+    "\"ingest_guard_stop\"",
+    "\"ingest_guard_stop\"",
+    "\"says when there is no reason: none found, not yet judged, or a stop the server gave no reason for\"",
+    "\"아직 찾은 이유가 없습니다\"",
+    "\"아직 찾은 이유가 없습니다\"",
+    "\"안전장치가 찾은 이유가 없습니다.\"",
+    "\"안전장치가 찾은 이유가 없습니다.\"",
+    "\"이유를 주지 않았습니다\"",
+    "\"이유를 주지 않았습니다\"",
+    "false",
+    "false",
+    "false",
+    "false",
+    "false",
+    "false",
+    "true",
+    "true",
+    "true",
+    "true",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the reasons the safeguards found are told in easy words > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the reasons the safeguards found are told in easy words > names a reason as the start form does and shows a code it does not know as it came": {
+   "kind": "test",
+   "hash": "ec96ce51995ee3a2",
+   "asserts": 3,
+   "literals": [
+    "\"brand_new\"",
+    "\"brand_new\"",
+    "\"brand_new\"",
+    "\"brand_new\"",
+    "\"computation_rules_changed\"",
+    "\"computation_rules_changed\"",
+    "\"first_apply\"",
+    "\"first_apply\"",
+    "\"names a reason as the start form does and shows a code it does not know as it came\"",
+    "\"계산 규칙이 바뀜\"",
+    "\"계산 규칙이 바뀜\"",
+    "\"처음 적용\"",
+    "\"처음 적용\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the reasons the safeguards found are told in easy words > says a reason that stopped the run stopped it, left the KG as it was, and how a start accepts it": {
+   "kind": "test",
+   "hash": "b9e4120f92ba09a6",
+   "asserts": 7,
+   "literals": [
+    "\"10\"",
+    "\"10\"",
+    "\"KG는 바뀌지 않았습니다\"",
+    "\"KG는 바뀌지 않았습니다\"",
+    "\"computation_rules_changed\"",
+    "\"definitions_changed\"",
+    "\"first_apply\"",
+    "\"incomplete\"",
+    "\"mass_loss\"",
+    "\"says a reason that stopped the run stopped it, left the KG as it was, and how a start accepts it\"",
+    "\"‘받아들일 이유’\"",
+    "\"‘받아들일 이유’\"",
+    "\"이 이유로 실행이 멈췄습니다\"",
+    "\"이 이유로 실행이 멈췄습니다\"",
+    "false",
+    "true",
+    "true",
+    "true",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the reasons the safeguards found are told in easy words > says in a line what a reason that did not stop the run did instead": {
+   "kind": "test",
+   "hash": "4dab0862f6ec414b",
+   "asserts": 3,
+   "literals": [
+    "\"says in a line what a reason that did not stop the run did instead\"",
+    "\"계산 규칙이 바뀌어서 KG 전체를 다시 계산했습니다\"",
+    "\"닫도록 넘겼습니다\"",
+    "\"멈추지 않았습니다\"",
+    "\"멈추지 않았습니다\"",
+    "\"소스의 모든 레코드로 KG를 계산했습니다\"",
+    "\"읽지 못한 데이터셋의 객체는 그대로 두고\"",
+    "\"정의가 바뀌어서 KG 전체를 다시 계산했습니다\"",
+    "false",
+    "false",
+    "false",
+    "false"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the reasons the safeguards found are told in easy words > says whether the run accepted a reason that did not stop it": {
+   "kind": "test",
+   "hash": "6f8ef20dcca4d3ef",
+   "asserts": 4,
+   "literals": [
+    "\"definitions_changed\"",
+    "\"mass_loss\"",
+    "\"says whether the run accepted a reason that did not stop it\"",
+    "\"받아들이지 않아도 됐습니다\"",
+    "\"받아들이지 않아도 됐습니다\"",
+    "\"이 실행은 이 이유를 받아들이고 시작했습니다.\"",
+    "\"이 실행은 이 이유를 받아들이고 시작했습니다.\"",
+    "false",
+    "false",
+    "false",
+    "false",
+    "false",
+    "true",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the reasons the safeguards found are told in easy words > shows a reason it does not know with its code and does not claim it can be accepted": {
+   "kind": "test",
+   "hash": "7b08bd49e83b246c",
+   "asserts": 6,
+   "literals": [
+    "\"disk_full\"",
+    "\"disk_full\"",
+    "\"disk_full\"",
+    "\"disk_full\"",
+    "\"shows a reason it does not know with its code and does not claim it can be accepted\"",
+    "\"‘disk_full’\"",
+    "\"‘disk_full’\"",
+    "\"멈추지 않고 넘어갔습니다.\"",
+    "\"멈추지 않고 넘어갔습니다.\"",
+    "\"이 이유로 실행이 멈췄습니다.\"",
+    "\"이 이유로 실행이 멈췄습니다.\"",
+    "\"확인하십시오\"",
+    "\"확인하십시오\"",
+    "false",
+    "false",
+    "false",
+    "false",
+    "false",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::[REQ-779] the reasons the safeguards found are told in easy words > tells reasons of one code apart by their type, since mass_loss comes once for each type": {
+   "kind": "test",
+   "hash": "a1fa47ddf45db9b6",
+   "asserts": 1,
+   "literals": [
+    "\"3\"",
+    "\"3\"",
+    "\"Rack\"",
+    "\"Server\"",
+    "\"first_apply\"",
+    "\"mass_loss\"",
+    "\"mass_loss\"",
+    "\"tells reasons of one code apart by their type, since mass_loss comes once for each type\"",
+    "false",
+    "false",
+    "false"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::<import:983e3f78>": {
+   "kind": "support",
+   "hash": "983e3f784d37b419",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::<import:df2124cb>": {
+   "kind": "support",
+   "hash": "df2124cb76f4bd8f",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::<import:e802445c>": {
+   "kind": "support",
+   "hash": "e802445c2968f735",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runGuard.test.ts::=reason": {
+   "kind": "support",
+   "hash": "da442d4f2cc3dd54",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] a long text is folded and opened by the line > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] a long text is folded and opened by the line > does not split a pair of a surrogate": {
+   "kind": "test",
+   "hash": "94f702b088bb20b3",
+   "asserts": 2,
+   "literals": [
+    "\"3\"",
+    "\"ab…\"",
+    "\"ab…\"",
+    "\"does not split a pair of a surrogate\"",
+    "\"😀\"",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] a long text is folded and opened by the line > keeps a short text and cuts a long one with a mark that it was cut": {
+   "kind": "test",
+   "hash": "cd0e689c948d83f0",
+   "asserts": 3,
+   "literals": [
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"abc\"",
+    "\"abc\"",
+    "\"abc\"",
+    "\"abc\"",
+    "\"abcde\"",
+    "\"abcde\"",
+    "\"abcde\"",
+    "\"abcde\"",
+    "\"abcdef\"",
+    "\"abcdef\"",
+    "\"abcde…\"",
+    "\"abcde…\"",
+    "\"keeps a short text and cuts a long one with a mark that it was cut\"",
+    "false",
+    "false",
+    "false",
+    "false",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] a long text is folded and opened by the line > says a line has folded text when any of its fields is longer than its limit once made safe": {
+   "kind": "test",
+   "hash": "726c47061953824f",
+   "asserts": 5,
+   "literals": [
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"2\"",
+    "\"2\"",
+    "\"\\n\"",
+    "\"\\n\"",
+    "\"k\"",
+    "\"k\"",
+    "\"r\"",
+    "\"r\"",
+    "\"r\"",
+    "\"r\"",
+    "\"says a line has folded text when any of its fields is longer than its limit once made safe\"",
+    "false",
+    "false",
+    "false",
+    "false",
+    "true",
+    "true",
+    "true",
+    "true",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] a page adds only the lines not shown yet > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] a page adds only the lines not shown yet > collects the pages in order without a line twice": {
+   "kind": "test",
+   "hash": "da2c8481963c77c4",
+   "asserts": 2,
+   "literals": [
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"B\"",
+    "\"B\"",
+    "\"B\"",
+    "\"B\"",
+    "\"C\"",
+    "\"C\"",
+    "\"C\"",
+    "\"C\"",
+    "\"collects the pages in order without a line twice\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] a page adds only the lines not shown yet > leaves out a line a page repeats and keeps the order the server gave": {
+   "kind": "test",
+   "hash": "7f43279ddce81c03",
+   "asserts": 2,
+   "literals": [
+    "\"A\"",
+    "\"B\"",
+    "\"B\"",
+    "\"C\"",
+    "\"C\"",
+    "\"C\"",
+    "\"C\"",
+    "\"D\"",
+    "\"D\"",
+    "\"D\"",
+    "\"leaves out a line a page repeats and keeps the order the server gave\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] a page adds only the lines not shown yet > tells a line by all five fields, so two lines the same in all five are one": {
+   "kind": "test",
+   "hash": "18dda1cf63e121a6",
+   "asserts": 3,
+   "literals": [
+    "\"SV-2\"",
+    "\"a\"",
+    "\"a\"",
+    "\"a\\\",\\\"b\"",
+    "\"a\\\",\\\"b\"",
+    "\"b\\\"\"",
+    "\"b\\\"\"",
+    "\"cell_error\"",
+    "\"ds_x\"",
+    "\"other\"",
+    "\"power\"",
+    "\"tells a line by all five fields, so two lines the same in all five are one\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] a text of the source is made safe to show > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] a text of the source is made safe to show > leaves what a person can read as it is: Korean, markup, emoji": {
+   "kind": "test",
+   "hash": "3cc2e38265212b48",
+   "asserts": 2,
+   "literals": [
+    "\"\"",
+    "\"\"",
+    "\"\"",
+    "\"\"",
+    "\"leaves what a person can read as it is: Korean, markup, emoji\"",
+    "\"서버-01 <b>x</b> & \\\"y\\\" 😀\"",
+    "\"서버-01 <b>x</b> & \\\"y\\\" 😀\"",
+    "\"서버-01 <b>x</b> & \\\"y\\\" 😀\"",
+    "\"서버-01 <b>x</b> & \\\"y\\\" 😀\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] a text of the source is made safe to show > writes a line break, a tab and other controls as escapes so they show where they are": {
+   "kind": "test",
+   "hash": "3f571627470724a4",
+   "asserts": 3,
+   "literals": [
+    "\"a\\\\nb\\\\tc\\\\rd\"",
+    "\"a\\\\nb\\\\tc\\\\rd\"",
+    "\"a\\\\u0085b\"",
+    "\"a\\\\u0085b\"",
+    "\"a\\nb\\tc\\rd\"",
+    "\"a\\nb\\tc\\rd\"",
+    "\"ab\"",
+    "\"ab\"",
+    "\"writes a line break, a tab and other controls as escapes so they show where they are\"",
+    "\"x\\\\u0000y\\\\u001bz\\\\u007f\"",
+    "\"x\\\\u0000y\\\\u001bz\\\\u007f\"",
+    "\"x\\u0000y\\u001bz\"",
+    "\"x\\u0000y\\u001bz\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] a text of the source is made safe to show > writes the marks that turn text around or hide in it as escapes": {
+   "kind": "test",
+   "hash": "daad2424da4000e8",
+   "asserts": 2,
+   "literals": [
+    "\"a\\\\u200bb\\\\u2066c\\\\ufeffd\\\\u00ade\"",
+    "\"a\\\\u200bb\\\\u2066c\\\\ufeffd\\\\u00ade\"",
+    "\"a​b⁦c﻿d­e\"",
+    "\"a​b⁦c﻿d­e\"",
+    "\"ok\\\\u202eevil\"",
+    "\"ok\\\\u202eevil\"",
+    "\"ok‮evil\"",
+    "\"ok‮evil\"",
+    "\"writes the marks that turn text around or hide in it as escapes\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] an error of the list is told in the words of what was asked > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] an error of the list is told in the words of what was asked > names every role the answer lists, and read when it lists none": {
+   "kind": "test",
+   "hash": "7b034d9b9549ee77",
+   "asserts": 2,
+   "literals": [
+    "\"\"",
+    "\"3\"",
+    "\"403\"",
+    "\"403\"",
+    "\"403\"",
+    "\"admin\"",
+    "\"names every role the answer lists, and read when it lists none\"",
+    "\"permission.role_missing\"",
+    "\"permission.role_missing\"",
+    "\"permission.role_missing\"",
+    "\"read 또는 admin 역할\"",
+    "\"read 또는 admin 역할\"",
+    "\"read 역할\"",
+    "\"read 역할\"",
+    "\"read\"",
+    "\"read\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] an error of the list is told in the words of what was asked > names the role the list needs, from the answer, and says the runs are not enough": {
+   "kind": "test",
+   "hash": "b681659ae023b852",
+   "asserts": 5,
+   "literals": [
+    "\"403\"",
+    "\"names the role the list needs, from the answer, and says the runs are not enough\"",
+    "\"none\"",
+    "\"none\"",
+    "\"permission.role_missing\"",
+    "\"read 역할이 있는 토큰\"",
+    "\"read 역할이 있는 토큰\"",
+    "\"read 역할이 있어야 합니다\"",
+    "\"read 역할이 있어야 합니다\"",
+    "\"read\"",
+    "\"문제 목록을 볼 권한이 없습니다\"",
+    "\"문제 목록을 볼 권한이 없습니다\"",
+    "\"실행을 볼 수 있어도\"",
+    "\"실행을 볼 수 있어도\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] an error of the list is told in the words of what was asked > offers to clear the filter when the server does not know the kind in the address": {
+   "kind": "test",
+   "hash": "63236bf5c65ec367",
+   "asserts": 4,
+   "literals": [
+    "\"400\"",
+    "\"400\"",
+    "\"400\"",
+    "\"400\"",
+    "\"400\"",
+    "\"cell_error\"",
+    "\"cell_error\"",
+    "\"clear-filter\"",
+    "\"clear-filter\"",
+    "\"filter\"",
+    "\"invalid_input.cursor_invalid\"",
+    "\"invalid_input.cursor_invalid\"",
+    "\"invalid_input.param_invalid\"",
+    "\"invalid_input.param_invalid\"",
+    "\"invalid_input.param_invalid\"",
+    "\"no_such\"",
+    "\"offers to clear the filter when the server does not know the kind in the address\"",
+    "\"retry\"",
+    "\"retry\"",
+    "\"retry\"",
+    "\"retry\"",
+    "\"‘no_such’\"",
+    "\"‘no_such’\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] an error of the list is told in the words of what was asked > says a KG that is gone, and a source that is not there, by name": {
+   "kind": "test",
+   "hash": "6be1b99a398be49e",
+   "asserts": 6,
+   "literals": [
+    "\"404\"",
+    "\"404\"",
+    "\"KG를 찾을 수 없습니다\"",
+    "\"KG를 찾을 수 없습니다\"",
+    "\"kg\"",
+    "\"none\"",
+    "\"none\"",
+    "\"not_found.resource\"",
+    "\"not_found.resource\"",
+    "\"says a KG that is gone, and a source that is not there, by name\"",
+    "\"source\"",
+    "\"‘main’\"",
+    "\"‘main’\"",
+    "\"‘src_a’\"",
+    "\"‘src_a’\"",
+    "\"소스를 찾을 수 없습니다\"",
+    "\"소스를 찾을 수 없습니다\"",
+    "\"지워졌을 수 있습니다\"",
+    "\"지워졌을 수 있습니다\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] an error of the list is told in the words of what was asked > says a server that has no such route does not give the list, whether it answers 503 or 404": {
+   "kind": "test",
+   "hash": "75bf7aaf2be0d3a6",
+   "asserts": 3,
+   "literals": [
+    "\"404\"",
+    "\"404\"",
+    "\"503\"",
+    "\"none\"",
+    "\"none\"",
+    "\"not_found.resource\"",
+    "\"not_found.resource\"",
+    "\"route\"",
+    "\"says a server that has no such route does not give the list, whether it answers 503 or 404\"",
+    "\"server.ingest_disabled\"",
+    "\"실행의 다른 내용은 그대로\"",
+    "\"실행의 다른 내용은 그대로\"",
+    "\"이 서버는 문제 목록을 주지 않습니다\"",
+    "\"이 서버는 문제 목록을 주지 않습니다\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] an error of the list is told in the words of what was asked > sends a token that is not accepted to the settings and reads again after any other failure": {
+   "kind": "test",
+   "hash": "4b51dc52ecfbd666",
+   "asserts": 4,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"401\"",
+    "\"401\"",
+    "\"500\"",
+    "\"500\"",
+    "\"auth.token_invalid\"",
+    "\"auth.token_invalid\"",
+    "\"boom\"",
+    "\"client.network\"",
+    "\"client.network\"",
+    "\"main\"",
+    "\"retry\"",
+    "\"retry\"",
+    "\"retry\"",
+    "\"retry\"",
+    "\"retry\"",
+    "\"retry\"",
+    "\"sends a token that is not accepted to the settings and reads again after any other failure\"",
+    "\"server.internal\"",
+    "\"server.internal\"",
+    "\"settings\"",
+    "\"settings\"",
+    "\"src_a\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] an error of the list is told in the words of what was asked > writes a kind from the address as text that cannot turn the sentence around": {
+   "kind": "test",
+   "hash": "8e55238187e710bd",
+   "asserts": 1,
+   "literals": [
+    "\"400\"",
+    "\"a\\\\u202eb\"",
+    "\"a\\\\u202eb\"",
+    "\"a‮b\"",
+    "\"invalid_input.param_invalid\"",
+    "\"writes a kind from the address as text that cannot turn the sentence around\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the filter lives in the address > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the filter lives in the address > asks the server for the kind with equals, a page of the set size, and the cursor": {
+   "kind": "test",
+   "hash": "246af222236d19ba",
+   "asserts": 3,
+   "literals": [
+    "\"1000\"",
+    "\"1000\"",
+    "\"50\"",
+    "\"50\"",
+    "\"50\"",
+    "\"50\"",
+    "\"50\"",
+    "\"50\"",
+    "\"asks the server for the kind with equals, a page of the set size, and the cursor\"",
+    "\"c1\"",
+    "\"c1\"",
+    "\"c1\"",
+    "\"c1\"",
+    "\"cell_error\"",
+    "\"cell_error\"",
+    "\"cell_error\"",
+    "\"cell_error\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the filter lives in the address > reads the kind from the address, and nothing from an empty or missing pair": {
+   "kind": "test",
+   "hash": "feef80963d87c5ad",
+   "asserts": 4,
+   "literals": [
+    "\"cell_error\"",
+    "\"cell_error\"",
+    "\"page=2\"",
+    "\"page=2\"",
+    "\"reads the kind from the address, and nothing from an empty or missing pair\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the filter lives in the address > writes one pair for a kind and no pair for none": {
+   "kind": "test",
+   "hash": "df055ce5ba8de458",
+   "asserts": 2,
+   "literals": [
+    "\"cell_error\"",
+    "\"cell_error\"",
+    "\"cell_error\"",
+    "\"cell_error\"",
+    "\"writes one pair for a kind and no pair for none\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the kinds of problem are named in easy words > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the kinds of problem are named in easy words > names the kinds of the server's closed list and shows a kind it does not know as it came": {
+   "kind": "test",
+   "hash": "8d3af42149475353",
+   "asserts": 4,
+   "literals": [
+    "\"brand_new_kind\"",
+    "\"brand_new_kind\"",
+    "\"brand_new_kind\"",
+    "\"brand_new_kind\"",
+    "\"cardinality\"",
+    "\"cell_error\"",
+    "\"constructor\"",
+    "\"constructor\"",
+    "\"constructor\"",
+    "\"constructor\"",
+    "\"context_parent_missing\"",
+    "\"duplicate_key\"",
+    "\"formula_without_value\"",
+    "\"identity_conflict\"",
+    "\"incomplete_capture\"",
+    "\"invalid_value\"",
+    "\"link_target_ambiguous\"",
+    "\"link_target_missing\"",
+    "\"missing_identity\"",
+    "\"missing_name\"",
+    "\"names the kinds of the server's closed list and shows a kind it does not know as it came\"",
+    "\"shape_changed\"",
+    "\"source_conflict\"",
+    "\"undeclared_column\"",
+    "\"unreadable_line\"",
+    "\"value_without_object\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the kinds the filter offers come from the report of the run > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the kinds the filter offers come from the report of the run > drops a count that is not a number, and keeps the kind a shared link filters by": {
+   "kind": "test",
+   "hash": "c99034d96a2cb1d7",
+   "asserts": 4,
+   "literals": [
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"2\"",
+    "\"2\"",
+    "\"cell_error\"",
+    "\"cell_error\"",
+    "\"cell_error\"",
+    "\"cell_error\"",
+    "\"cell_error\"",
+    "\"cell_error\"",
+    "\"cell_error\"",
+    "\"drops a count that is not a number, and keeps the kind a shared link filters by\"",
+    "\"missing_name\"",
+    "\"missing_name\"",
+    "\"missing_name\"",
+    "\"이름이 없음\"",
+    "\"이름이 없음\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the kinds the filter offers come from the report of the run > lists the kinds the table knows in the server's order, then the others as they came": {
+   "kind": "test",
+   "hash": "b12321b3c6330923",
+   "asserts": 2,
+   "literals": [
+    "\"1\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"4\"",
+    "\"5\"",
+    "\"aa_new\"",
+    "\"aa_new\"",
+    "\"aa_new\"",
+    "\"lists the kinds the table knows in the server's order, then the others as they came\"",
+    "\"missing_name\"",
+    "\"missing_name\"",
+    "\"missing_name\"",
+    "\"source_conflict\"",
+    "\"source_conflict\"",
+    "\"source_conflict\"",
+    "\"zz_new (1건)\"",
+    "\"zz_new (1건)\"",
+    "\"zz_new\"",
+    "\"zz_new\"",
+    "\"zz_new\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the kinds the filter offers come from the report of the run > offers a kind with its count, leaves out a kind with none, and adds the counts of a repeated code": {
+   "kind": "test",
+   "hash": "1c87b74f16daa5b3",
+   "asserts": 1,
+   "literals": [
+    "\"0\"",
+    "\"1200\"",
+    "\"3\"",
+    "\"cardinality\"",
+    "\"duplicate_key\"",
+    "\"duplicate_key\"",
+    "\"duplicate_key\"",
+    "\"duplicate_key\"",
+    "\"offers a kind with its count, leaves out a kind with none, and adds the counts of a repeated code\"",
+    "\"중복된 키 (1,203건)\"",
+    "\"중복된 키 (1,203건)\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the section says what the list is > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the section says what the list is > counts what is shown against the whole, with the kind named under a filter": {
+   "kind": "test",
+   "hash": "372db3609ddf1001",
+   "asserts": 3,
+   "literals": [
+    "\"1234\"",
+    "\"1234\"",
+    "\"3\"",
+    "\"3\"",
+    "\"3\"",
+    "\"3\"",
+    "\"50\"",
+    "\"50\"",
+    "\"7\"",
+    "\"7\"",
+    "\"cell_error\"",
+    "\"cell_error\"",
+    "\"counts what is shown against the whole, with the kind named under a filter\"",
+    "\"‘셀 오류’ 문제는 전체 3건이고, 3건을 보입니다.\"",
+    "\"‘셀 오류’ 문제는 전체 3건이고, 3건을 보입니다.\"",
+    "\"문제 7건을 보입니다.\"",
+    "\"문제 7건을 보입니다.\"",
+    "\"문제는 전체 1,234건이고, 50건을 보입니다.\"",
+    "\"문제는 전체 1,234건이고, 50건을 보입니다.\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the section says what the list is > does not call a list whole when the server cut it or it changed while it was read": {
+   "kind": "test",
+   "hash": "607f45ee80ea6a27",
+   "asserts": 5,
+   "literals": [
+    "\"4\"",
+    "\"4\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"5\"",
+    "\"does not call a list whole when the server cut it or it changed while it was read\"",
+    "\"limit\"",
+    "\"limit\"",
+    "\"끝까지 주지 않았습니다(이유: limit)\"",
+    "\"끝까지 주지 않았습니다(이유: limit)\"",
+    "\"서버가 이 목록을 끝까지 주지 않았습니다.\"",
+    "\"서버가 이 목록을 끝까지 주지 않았습니다.\"",
+    "\"읽는 사이에 문제가 바뀌어\"",
+    "\"읽는 사이에 문제가 바뀌어\"",
+    "false",
+    "false",
+    "false",
+    "false",
+    "false",
+    "false",
+    "true",
+    "true",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the section says what the list is > says a run that is not over reads the list again once, and a newer run may have changed it": {
+   "kind": "test",
+   "hash": "2b9907e4fc96d4bc",
+   "asserts": 7,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"12\"",
+    "\"12\"",
+    "\"12\"",
+    "\"2\"",
+    "\"2\"",
+    "\"says a run that is not over reads the list again once, and a newer run may have changed it\"",
+    "\"실행 12\"",
+    "\"실행 12\"",
+    "\"이 실행 뒤에 바뀌었을 수 있습니다\"",
+    "\"이 실행 뒤에 바뀌었을 수 있습니다\"",
+    "\"한 번 다시 읽습니다\"",
+    "\"한 번 다시 읽습니다\"",
+    "false",
+    "false",
+    "false",
+    "true",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the section says what the list is > says it is the KG's problems now and not the record of the run": {
+   "kind": "test",
+   "hash": "60515314a8ef0a4c",
+   "asserts": 3,
+   "literals": [
+    "\"says it is the KG's problems now and not the record of the run\"",
+    "\"다른 레코드의 문제는 이전 그대로\"",
+    "\"다른 레코드의 문제는 이전 그대로\"",
+    "\"이 실행 때의 기록이 아닙니다\"",
+    "\"이 실행 때의 기록이 아닙니다\"",
+    "\"지금 KG에 남아 있는\"",
+    "\"지금 KG에 남아 있는\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the section says what the list is > says why a run with no KG or no source has no list": {
+   "kind": "test",
+   "hash": "dc79d0e7dc7eb968",
+   "asserts": 3,
+   "literals": [
+    "\" \"",
+    "\" \"",
+    "\"\"",
+    "\"\"",
+    "\"KG가 적혀 있지 않아\"",
+    "\"KG가 적혀 있지 않아\"",
+    "\"main\"",
+    "\"main\"",
+    "\"main\"",
+    "\"main\"",
+    "\"says why a run with no KG or no source has no list\"",
+    "\"src_a\"",
+    "\"src_a\"",
+    "\"src_a\"",
+    "\"src_a\"",
+    "\"소스가 적혀 있지 않아\"",
+    "\"소스가 적혀 있지 않아\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::[REQ-779] the section says what the list is > tells a screen reader how many lines more added and how many there are now": {
+   "kind": "test",
+   "hash": "b86c231366545e3d",
+   "asserts": 2,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"100\"",
+    "\"100\"",
+    "\"100\"",
+    "\"100\"",
+    "\"50\"",
+    "\"50\"",
+    "\"50줄을 더 불러왔습니다. 지금 100줄을 보입니다.\"",
+    "\"50줄을 더 불러왔습니다. 지금 100줄을 보입니다.\"",
+    "\"tells a screen reader how many lines more added and how many there are now\"",
+    "\"새로 더해진 줄이 없습니다\"",
+    "\"새로 더해진 줄이 없습니다\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::<import:464f738b>": {
+   "kind": "support",
+   "hash": "464f738b5db9fa0b",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::<import:983e3f78>": {
+   "kind": "support",
+   "hash": "983e3f784d37b419",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::<import:b7c316f7>": {
+   "kind": "support",
+   "hash": "b7c316f7db1121f9",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::<import:dda7a396>": {
+   "kind": "support",
+   "hash": "dda7a3965726ca5c",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::=failure": {
+   "kind": "support",
+   "hash": "1dbac9f74235d349",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblems.test.ts::=line": {
+   "kind": "support",
+   "hash": "bb2bbbef0e737623",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] a run newer than the one on the screen is looked for > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] a run newer than the one on the screen is looked for > =run": {
+   "kind": "support",
+   "hash": "bcf61c88340eb60a",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] a run newer than the one on the screen is looked for > =runs": {
+   "kind": "support",
+   "hash": "142d58ebf1288adf",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] a run newer than the one on the screen is looked for > asks for the newest run of this KG and source, and gives the number of one that is newer": {
+   "kind": "test",
+   "hash": "91f3ebaefdac7e20",
+   "asserts": 2,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"9\"",
+    "\"9\"",
+    "\"9\"",
+    "\"?limit=1&filter[kg][equals]=main&filter[source_id][equals]=src_a\"",
+    "\"?limit=1&filter[kg][equals]=main&filter[source_id][equals]=src_a\"",
+    "\"GET /v1/sync-runs\"",
+    "\"asks for the newest run of this KG and source, and gives the number of one that is newer\"",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] a run newer than the one on the screen is looked for > gives nothing when this run is the newest, when there is none, and when the read fails": {
+   "kind": "test",
+   "hash": "9a59f883d8cf9f10",
+   "asserts": 1,
+   "literals": [
+    "\"0\"",
+    "\"3\"",
+    "\"500\"",
+    "\"7\"",
+    "\"GET /v1/sync-runs\"",
+    "\"gives nothing when this run is the newest, when there is none, and when the read fails\"",
+    "\"server.internal\"",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] a run newer than the one on the screen is looked for > reads again once when the run turns over, and not at all for a run with no KG or no source": {
+   "kind": "test",
+   "hash": "aed930f429b8022e",
+   "asserts": 5,
+   "literals": [
+    "\"\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"11\"",
+    "\"11\"",
+    "\"11\"",
+    "\"2\"",
+    "\"2\"",
+    "\"3\"",
+    "\"7\"",
+    "\"7\"",
+    "\"GET /v1/sync-runs\"",
+    "\"reads again once when the run turns over, and not at all for a run with no KG or no source\"",
+    "\"src_a\"",
+    "false",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] the list is read when it opens and once more when the run is over > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] the list is read when it opens and once more when the run is over > does not read again every few seconds while the run is not over": {
+   "kind": "test",
+   "hash": "38d629f285796f10",
+   "asserts": 2,
+   "literals": [
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"5\"",
+    "\"A\"",
+    "\"does not read again every few seconds while the run is not over\"",
+    "\"ready\"",
+    "\"ready\"",
+    "false"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] the list is read when it opens and once more when the run is over > drops a page that arrives after the screen left, whether the read ends or is aborted": {
+   "kind": "test",
+   "hash": "a809ffa916ac2a25",
+   "asserts": 1,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"2\"",
+    "\"200\"",
+    "\"A\"",
+    "\"AbortError\"",
+    "\"B\"",
+    "\"Content-Type\"",
+    "\"abort\"",
+    "\"aborted\"",
+    "\"aborts\"",
+    "\"aborts\"",
+    "\"answers\"",
+    "\"answers\"",
+    "\"application/json\"",
+    "\"c1\"",
+    "\"cursor=\"",
+    "\"drops a page that arrives after the screen left, whether the read ends or is aborted\"",
+    "\"fetch\"",
+    "\"late failure\"",
+    "\"loading\"",
+    "\"loading\"",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] the list is read when it opens and once more when the run is over > reads once more, with no loading in between, when the run turns over, and not again after": {
+   "kind": "test",
+   "hash": "21558ff6bb378ebd",
+   "asserts": 4,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"5\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"Z\"",
+    "\"Z\"",
+    "\"Z\"",
+    "\"reads once more, with no loading in between, when the run turns over, and not again after\"",
+    "false",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] the list is read when it opens and once more when the run is over > starts the list over from the first page when it is read again after pages were added": {
+   "kind": "test",
+   "hash": "afeb9f769e02cdc9",
+   "asserts": 3,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"2\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A2\"",
+    "\"A2\"",
+    "\"A2\"",
+    "\"B\"",
+    "\"B\"",
+    "\"B\"",
+    "\"c1\"",
+    "\"cursor=c1\"",
+    "\"starts the list over from the first page when it is read again after pages were added\"",
+    "false",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] the problems of the source are read a page at a time > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] the problems of the source are read a page at a time > adds nothing when a page is only lines already shown": {
+   "kind": "test",
+   "hash": "b82777f14e118629",
+   "asserts": 2,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"1\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"adds nothing when a page is only lines already shown\"",
+    "\"c1\"",
+    "\"cursor=c1\"",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] the problems of the source are read a page at a time > adds the next page with the cursor the last one gave, and keeps the count of the first": {
+   "kind": "test",
+   "hash": "a9931ff0554c5a71",
+   "asserts": 6,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"2\"",
+    "\"2\"",
+    "\"4\"",
+    "\"4\"",
+    "\"4\"",
+    "\"?limit=50&cursor=c1\"",
+    "\"?limit=50&cursor=c1\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"B\"",
+    "\"B\"",
+    "\"B\"",
+    "\"C\"",
+    "\"C\"",
+    "\"C\"",
+    "\"D\"",
+    "\"D\"",
+    "\"D\"",
+    "\"adds the next page with the cursor the last one gave, and keeps the count of the first\"",
+    "\"c1\"",
+    "\"c2\"",
+    "\"c2\"",
+    "\"c2\"",
+    "\"cursor=c1\"",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] the problems of the source are read a page at a time > asks the first page for the size set, with no filter and no cursor, and gives the whole count": {
+   "kind": "test",
+   "hash": "287ab1c44629e025",
+   "asserts": 9,
+   "literals": [
+    "\"/v1/kgs/main/sources/src_a/record-problems\"",
+    "\"/v1/kgs/main/sources/src_a/record-problems\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"1\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"B\"",
+    "\"B\"",
+    "\"B\"",
+    "\"asks the first page for the size set, with no filter and no cursor, and gives the whole count\"",
+    "\"idle\"",
+    "\"idle\"",
+    "\"ready\"",
+    "\"ready\"",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] the problems of the source are read a page at a time > keeps the lines read when the next page fails, says why, and goes on after a retry": {
+   "kind": "test",
+   "hash": "8fd2edb7cef2a2e5",
+   "asserts": 5,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"2\"",
+    "\"503\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"B\"",
+    "\"B\"",
+    "\"B\"",
+    "\"c1\"",
+    "\"cursor=c1\"",
+    "\"error\"",
+    "\"error\"",
+    "\"idle\"",
+    "\"idle\"",
+    "\"keeps the lines read when the next page fails, says why, and goes on after a retry\"",
+    "\"ready\"",
+    "\"ready\"",
+    "\"server.internal\"",
+    "\"server.internal\"",
+    "\"server.internal\"",
+    "false",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] the problems of the source are read a page at a time > puts the kind in the filter, and escapes a KG and a source whose names need it": {
+   "kind": "test",
+   "hash": "7b132091ae91aa5a",
+   "asserts": 2,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"?limit=50&filter[kind][equals]=cell_error\"",
+    "\"?limit=50&filter[kind][equals]=cell_error\"",
+    "\"GET /v1/kgs/a%20b%2Fc/sources/s%3F1/record-problems\"",
+    "\"a b/c\"",
+    "\"cell_error\"",
+    "\"puts the kind in the filter, and escapes a KG and a source whose names need it\"",
+    "\"s?1\"",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] the problems of the source are read a page at a time > reads nothing more when there is no next page, and one page at a time when asked twice": {
+   "kind": "test",
+   "hash": "acafaa46dd7f6cc3",
+   "asserts": 3,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"B\"",
+    "\"B\"",
+    "\"B\"",
+    "\"c1\"",
+    "\"cursor=c1\"",
+    "\"reads nothing more when there is no next page, and one page at a time when asked twice\"",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] the problems of the source are read a page at a time > reads nothing without a place to read": {
+   "kind": "test",
+   "hash": "f968739125357072",
+   "asserts": 4,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"reads nothing without a place to read\"",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] the problems of the source are read a page at a time > says a failed first page and reads it again on a reload": {
+   "kind": "test",
+   "hash": "c5fcfc4af0c5fc9c",
+   "asserts": 3,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"403\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"error\"",
+    "\"error\"",
+    "\"permission.role_missing\"",
+    "\"permission.role_missing\"",
+    "\"permission.role_missing\"",
+    "\"says a failed first page and reads it again on a reload\"",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::[REQ-779] the problems of the source are read a page at a time > shows a line a later page repeats once, and says how many lines it really added": {
+   "kind": "test",
+   "hash": "67235275a6fb5cfd",
+   "asserts": 3,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"3\"",
+    "\"A\"",
+    "\"A\"",
+    "\"A\"",
+    "\"B\"",
+    "\"B\"",
+    "\"B\"",
+    "\"B\"",
+    "\"C\"",
+    "\"C\"",
+    "\"C\"",
+    "\"c1\"",
+    "\"cursor=c1\"",
+    "\"shows a line a later page repeats once, and says how many lines it really added\"",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::<hook:afterEach>": {
+   "kind": "support",
+   "hash": "57c07e74548f021a",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::<hook:beforeEach>": {
+   "kind": "support",
+   "hash": "35eff6af5c330f09",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::<import:1c132a92>": {
+   "kind": "support",
+   "hash": "1c132a9283bd2196",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::<import:1eda311a>": {
+   "kind": "support",
+   "hash": "1eda311aa7b1f70c",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::<import:27a5a55e>": {
+   "kind": "support",
+   "hash": "27a5a55ec4b7f3e1",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::<import:4ea2e978>": {
+   "kind": "support",
+   "hash": "4ea2e978317bc6d4",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::<import:641f9246>": {
+   "kind": "support",
+   "hash": "641f924656ceda5e",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::<import:74f2c377>": {
+   "kind": "support",
+   "hash": "74f2c377c71990d5",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::<import:b919bd80>": {
+   "kind": "support",
+   "hash": "b919bd80f32fd4ea",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::<import:dc80bbe0>": {
+   "kind": "support",
+   "hash": "dc80bbe0f3487f1f",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::=keys": {
+   "kind": "support",
+   "hash": "74d2ff94234d4734",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::=line": {
+   "kind": "support",
+   "hash": "0163143c983d5f68",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::=page": {
+   "kind": "support",
+   "hash": "de43779f536fa2bc",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::=PATH": {
+   "kind": "support",
+   "hash": "97866aa16ce70a26",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::=target": {
+   "kind": "support",
+   "hash": "16b29b3d8e87483f",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/runProblemsHooks.test.tsx::=wait": {
+   "kind": "support",
+   "hash": "9121a32dc2603b3b",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "apps/web/src/data/runReport.test.ts::[REQ-736] the report of a run in words > <suite>": {
    "kind": "support",
    "hash": "edb4bbfe0a867169",
@@ -9049,6 +11094,1431 @@
    "precision": [],
    "skips": 0,
    "added": "2026-11-14",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] a long key, a long reason and a control character are drawn as text > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] a long key, a long reason and a control character are drawn as text > =long": {
+   "kind": "support",
+   "hash": "8578b1f7a5224471",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] a long key, a long reason and a control character are drawn as text > does not let a wide text push the page wider: the long cells break anywhere": {
+   "kind": "test",
+   "hash": "7e719404c58f86bc",
+   "asserts": 2,
+   "literals": [
+    "\"1\"",
+    "\"2\"",
+    "\"2\"",
+    "\"4\"",
+    "\"4\"",
+    "\"400\"",
+    "\"7\"",
+    "\"7\"",
+    "\"break-all\"",
+    "\"break-all\"",
+    "\"code\"",
+    "\"code\"",
+    "\"does not let a wide text push the page wider: the long cells break anywhere\"",
+    "\"r\"",
+    "\"span\"",
+    "\"span\"",
+    "\"succeeded\"",
+    "\"tbody td\"",
+    "\"wrap-anywhere\"",
+    "\"wrap-anywhere\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] a long key, a long reason and a control character are drawn as text > draws markup as text and writes a line break and a mark that turns text around as escapes": {
+   "kind": "test",
+   "hash": "c55bf5eb0f89b28d",
+   "asserts": 6,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"2\"",
+    "\"7\"",
+    "\"7\"",
+    "\"<img src=x onerror=\\\"alert(1)\\\"> and <b>bold</b>\"",
+    "\"SV-0001\"",
+    "\"SV-\\\\n0002\"",
+    "\"SV-\\\\n0002\"",
+    "\"SV-\\n0002\"",
+    "\"b\"",
+    "\"b\"",
+    "\"draws markup as text and writes a line break and a mark that turns text around as escapes\"",
+    "\"end\\\\u202e\"",
+    "\"end\\\\u202e\"",
+    "\"end‮\"",
+    "\"img\"",
+    "\"img\"",
+    "\"succeeded\"",
+    "\"‮\"",
+    "\"‮\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] a long key, a long reason and a control character are drawn as text > folds a long text, opens a line with a button that says which line and whether it is open": {
+   "kind": "test",
+   "hash": "05e85091ff732781",
+   "asserts": 9,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1번째 줄 접기\"",
+    "\"1번째 줄 접기\"",
+    "\"1번째 줄 펼치기\"",
+    "\"1번째 줄 펼치기\"",
+    "\"2\"",
+    "\"7\"",
+    "\"7\"",
+    "\"SV-0002\"",
+    "\"aria-expanded\"",
+    "\"aria-expanded\"",
+    "\"aria-expanded\"",
+    "\"aria-expanded\"",
+    "\"aria-label\"",
+    "\"aria-label\"",
+    "\"aria-label\"",
+    "\"aria-label\"",
+    "\"false\"",
+    "\"false\"",
+    "\"folds a long text, opens a line with a button that says which line and whether it is open\"",
+    "\"succeeded\"",
+    "\"true\"",
+    "\"true\"",
+    "\"…\"",
+    "\"…\"",
+    "\"접기\"",
+    "\"펼치기\"",
+    "\"펼치기\"",
+    "\"펼치기\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] a run that is not over, and a source that has a newer run > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] a run that is not over, and a source that has a newer run > reads the list when the screen opens and once more when the run is over, never every few seconds": {
+   "kind": "test",
+   "hash": "89f1f9070781bf4d",
+   "asserts": 8,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"3\"",
+    "\"3000\"",
+    "\"3000\"",
+    "\"30000\"",
+    "\"7\"",
+    "\"7\"",
+    "\"7\"",
+    "\"GET /v1/sync-runs/7\"",
+    "\"reads the list when the screen opens and once more when the run is over, never every few seconds\"",
+    "\"receiving\"",
+    "\"receiving\"",
+    "\"succeeded\"",
+    "\"성공했습니다\"",
+    "\"성공했습니다\"",
+    "\"이 실행은 아직 끝나지 않았습니다\"",
+    "\"이 실행은 아직 끝나지 않았습니다\"",
+    "\"이 실행은 아직 끝나지 않았습니다\"",
+    "\"이 실행은 아직 끝나지 않았습니다\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] a run that is not over, and a source that has a newer run > says a newer run of the source may have changed the list, and links to it": {
+   "kind": "test",
+   "hash": "7470db2116e94b97",
+   "asserts": 4,
+   "literals": [
+    "\"#/runs/12\"",
+    "\"/v1/sync-runs\"",
+    "\"12\"",
+    "\"7\"",
+    "\"7\"",
+    "\"?limit=1&filter[kg][equals]=main&filter[source_id][equals]=src_a\"",
+    "\"?limit=1&filter[kg][equals]=main&filter[source_id][equals]=src_a\"",
+    "\"GET /v1/sync-runs\"",
+    "\"a\"",
+    "\"href\"",
+    "\"says a newer run of the source may have changed the list, and links to it\"",
+    "\"succeeded\"",
+    "\"더 새 실행(실행 12)이 있어서\"",
+    "\"더 새 실행(실행 12)이 있어서\"",
+    "\"실행 12\"",
+    "\"실행 12\"",
+    "\"이 실행 뒤에 바뀌었을 수 있습니다\"",
+    "\"이 실행 뒤에 바뀌었을 수 있습니다\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] a run that is not over, and a source that has a newer run > says nothing of a newer run when this one is the newest, or when it cannot be known": {
+   "kind": "test",
+   "hash": "f3df4b8dbcffd22e",
+   "asserts": 1,
+   "literals": [
+    "\"500\"",
+    "\"7\"",
+    "\"7\"",
+    "\"7\"",
+    "\"GET /v1/sync-runs\"",
+    "\"says nothing of a newer run when this one is the newest, or when it cannot be known\"",
+    "\"server.internal\"",
+    "\"succeeded\"",
+    "\"더 새 실행\"",
+    "\"더 새 실행\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the list is filtered by kind, and the filter is in the address > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the list is filtered by kind, and the filter is in the address > =filtered": {
+   "kind": "support",
+   "hash": "7cfbe3d769948357",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the list is filtered by kind, and the filter is in the address > keeps the kind of the address in the list when the report did not count it, and mends a kind the server refuses": {
+   "kind": "test",
+   "hash": "ff5f2cb2624cf535",
+   "asserts": 5,
+   "literals": [
+    "\"#/runs/7\"",
+    "\"#/runs/7\"",
+    "\"#/runs/7?problem_kind=no_such_kind\"",
+    "\"1\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"400\"",
+    "\"7\"",
+    "\"7\"",
+    "\"filter\"",
+    "\"filter\"",
+    "\"invalid_input.param_invalid\"",
+    "\"keeps the kind of the address in the list when the report did not count it, and mends a kind the server refuses\"",
+    "\"no_such_kind\"",
+    "\"no_such_kind\"",
+    "\"select\"",
+    "\"select\"",
+    "\"succeeded\"",
+    "\"‘no_such_kind’\"",
+    "\"‘no_such_kind’\"",
+    "\"이 종류의 문제를 찾을 수 없습니다\"",
+    "\"이 종류의 문제를 찾을 수 없습니다\"",
+    "\"필터링 지우기\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the list is filtered by kind, and the filter is in the address > offers the kinds the report counted, leaves out a kind with none, and asks for the one chosen": {
+   "kind": "test",
+   "hash": "260ea936accd7e33",
+   "asserts": 5,
+   "literals": [
+    "\"#/runs/7?problem_kind=cell_error\"",
+    "\"#/runs/7?problem_kind=cell_error\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"7\"",
+    "\"7\"",
+    "\"?limit=50&filter[kind][equals]=cell_error\"",
+    "\"?limit=50&filter[kind][equals]=cell_error\"",
+    "\"cell_error\"",
+    "\"div\"",
+    "\"offers the kinds the report counted, leaves out a kind with none, and asks for the one chosen\"",
+    "\"option\"",
+    "\"select\"",
+    "\"succeeded\"",
+    "\"‘셀 오류’ 문제는 전체 2건이고, 1건을 보입니다\"",
+    "\"‘셀 오류’ 문제는 전체 2건이고, 1건을 보입니다\"",
+    "\"모든 종류\"",
+    "\"모든 종류\"",
+    "\"셀 오류 (2건)\"",
+    "\"셀 오류 (2건)\"",
+    "\"소스 사이의 값 충돌 (3건)\"",
+    "\"소스 사이의 값 충돌 (3건)\"",
+    "\"종류로 필터링\"",
+    "\"종류로 필터링\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the list is filtered by kind, and the filter is in the address > reads the filter from the address, so a new load or a shared link shows the same list": {
+   "kind": "test",
+   "hash": "88a9dbe9cd85436e",
+   "asserts": 2,
+   "literals": [
+    "\"#/runs/7?problem_kind=cell_error\"",
+    "\"7\"",
+    "\"7\"",
+    "\"?limit=50&filter[kind][equals]=cell_error\"",
+    "\"?limit=50&filter[kind][equals]=cell_error\"",
+    "\"cell_error\"",
+    "\"cell_error\"",
+    "\"reads the filter from the address, so a new load or a shared link shows the same list\"",
+    "\"select\"",
+    "\"succeeded\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the list is filtered by kind, and the filter is in the address > says no problem of the kind and offers to clear the filter": {
+   "kind": "test",
+   "hash": "abe7e1a5495d5216",
+   "asserts": 2,
+   "literals": [
+    "\"#/runs/7?problem_kind=cell_error\"",
+    "\"0\"",
+    "\"1\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"7\"",
+    "\"7\"",
+    "\"filter\"",
+    "\"says no problem of the kind and offers to clear the filter\"",
+    "\"succeeded\"",
+    "\"이 종류의 문제가 없습니다\"",
+    "\"이 종류의 문제가 없습니다\"",
+    "\"필터링 지우기\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the list is filtered by kind, and the filter is in the address > starts the list over from the first page when the filter changes, with no cursor of the old list": {
+   "kind": "test",
+   "hash": "d3b1ddd7463f3db7",
+   "asserts": 6,
+   "literals": [
+    "\"#/runs/7\"",
+    "\"#/runs/7\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"3\"",
+    "\"3\"",
+    "\"7\"",
+    "\"7\"",
+    "\"?limit=50\"",
+    "\"?limit=50\"",
+    "\"?limit=50&cursor=c1\"",
+    "\"?limit=50&cursor=c1\"",
+    "\"cell_error\"",
+    "\"cursor\"",
+    "\"cursor\"",
+    "\"starts the list over from the first page when the filter changes, with no cursor of the old list\"",
+    "\"succeeded\"",
+    "\"더 보기\"",
+    "\"종류로 필터링\"",
+    "\"필터링 지우기\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the problems of the record of the source of a run > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the problems of the record of the source of a run > does not call the list whole when the server did not give all of it": {
+   "kind": "test",
+   "hash": "e25f3cac69b89ef5",
+   "asserts": 1,
+   "literals": [
+    "\"1\"",
+    "\"2\"",
+    "\"2\"",
+    "\"7\"",
+    "\"7\"",
+    "\"does not call the list whole when the server did not give all of it\"",
+    "\"succeeded\"",
+    "\"서버가 이 목록을 끝까지 주지 않았습니다\"",
+    "\"서버가 이 목록을 끝까지 주지 않았습니다\"",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the problems of the record of the source of a run > keeps the lines read and says so when the next page cannot be read, and tries again": {
+   "kind": "test",
+   "hash": "d6ac29870e03dc1b",
+   "asserts": 4,
+   "literals": [
+    "\"1\"",
+    "\"3\"",
+    "\"3\"",
+    "\"3\"",
+    "\"3\"",
+    "\"4\"",
+    "\"500\"",
+    "\"6\"",
+    "\"6\"",
+    "\"6\"",
+    "\"7\"",
+    "\"7\"",
+    "\"c1\"",
+    "\"cursor=c1\"",
+    "\"keeps the lines read and says so when the next page cannot be read, and tries again\"",
+    "\"server.internal\"",
+    "\"succeeded\"",
+    "\"더 보기\"",
+    "\"더 보기\"",
+    "\"더 읽지 못했습니다\"",
+    "\"더 읽지 못했습니다\"",
+    "\"더 읽지 못했습니다\"",
+    "\"더 읽지 못했습니다\"",
+    "false",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the problems of the record of the source of a run > lists them with kind, dataset, key, field and reason, and says how many there are": {
+   "kind": "test",
+   "hash": "f7b71c4cfc0cd9bb",
+   "asserts": 11,
+   "literals": [
+    "\"\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"5\"",
+    "\"5\"",
+    "\"7\"",
+    "\"7\"",
+    "\"?limit=50\"",
+    "\"?limit=50\"",
+    "\"SV-0001\"",
+    "\"SV-0001\"",
+    "\"SV-0001\"",
+    "\"SV-0002\"",
+    "\"attribute name of SV-0001 lost to another source\"",
+    "\"attribute name of SV-0001 lost to another source\"",
+    "\"cell_error\"",
+    "\"col\"",
+    "\"col\"",
+    "\"ds_servers\"",
+    "\"ds_servers\"",
+    "\"lists them with kind, dataset, key, field and reason, and says how many there are\"",
+    "\"scope\"",
+    "\"scope\"",
+    "\"succeeded\"",
+    "\"thead th\"",
+    "\"데이터셋\"",
+    "\"데이터셋\"",
+    "\"레코드 전체\"",
+    "\"레코드 전체\"",
+    "\"문제는 전체 2건이고, 2건을 보입니다\"",
+    "\"문제는 전체 2건이고, 2건을 보입니다\"",
+    "\"셀 오류\"",
+    "\"셀 오류\"",
+    "\"소스 사이의 값 충돌\"",
+    "\"소스 사이의 값 충돌\"",
+    "\"이유\"",
+    "\"이유\"",
+    "\"종류\"",
+    "\"종류\"",
+    "\"키\"",
+    "\"키\"",
+    "\"필드\"",
+    "\"필드\"",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the problems of the record of the source of a run > says the list is what the KG holds now and not the record of the run": {
+   "kind": "test",
+   "hash": "ad2833d415eb25ab",
+   "asserts": 3,
+   "literals": [
+    "\"\"",
+    "\"7\"",
+    "\"7\"",
+    "\"says the list is what the KG holds now and not the record of the run\"",
+    "\"succeeded\"",
+    "\"다른 레코드의 문제는 이전 그대로\"",
+    "\"다른 레코드의 문제는 이전 그대로\"",
+    "\"레코드 문제\"",
+    "\"이 실행 때의 기록이 아닙니다\"",
+    "\"이 실행 때의 기록이 아닙니다\"",
+    "\"지금 KG에 남아 있는\"",
+    "\"지금 KG에 남아 있는\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the problems of the record of the source of a run > says there are no problems in words and draws no table": {
+   "kind": "test",
+   "hash": "32475514e7a05fcb",
+   "asserts": 2,
+   "literals": [
+    "\"7\"",
+    "\"7\"",
+    "\"says there are no problems in words and draws no table\"",
+    "\"succeeded\"",
+    "\"문제가 없습니다\"",
+    "\"문제가 없습니다\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the problems of the record of the source of a run > shows a kind it has no name for as the server gave it": {
+   "kind": "test",
+   "hash": "72534cb781066014",
+   "asserts": 1,
+   "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"7\"",
+    "\"7\"",
+    "\"SV-0001\"",
+    "\"brand_new_kind\"",
+    "\"brand_new_kind\"",
+    "\"brand_new_kind\"",
+    "\"shows a kind it has no name for as the server gave it\"",
+    "\"succeeded\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the problems of the record of the source of a run > shows the first lines with the whole count and adds the next page with 'more', no line twice": {
+   "kind": "test",
+   "hash": "646783ac4c149275",
+   "asserts": 8,
+   "literals": [
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"49줄을 더 불러왔습니다. 지금 99줄을 보입니다.\"",
+    "\"49줄을 더 불러왔습니다. 지금 99줄을 보입니다.\"",
+    "\"50\"",
+    "\"50\"",
+    "\"50\"",
+    "\"50\"",
+    "\"50\"",
+    "\"7\"",
+    "\"7\"",
+    "\"99\"",
+    "\"99\"",
+    "\"99\"",
+    "\"?limit=50\"",
+    "\"?limit=50\"",
+    "\"?limit=50&cursor=c1\"",
+    "\"?limit=50&cursor=c1\"",
+    "\"SV-0050\"",
+    "\"SV-0050\"",
+    "\"c1\"",
+    "\"cursor=c1\"",
+    "\"output.sr-only\"",
+    "\"shows the first lines with the whole count and adds the next page with 'more', no line twice\"",
+    "\"succeeded\"",
+    "\"더 보기\"",
+    "\"더 보기\"",
+    "\"더 보기\"",
+    "\"레코드 문제\"",
+    "\"문제는 전체 99건이고, 50건을 보입니다\"",
+    "\"문제는 전체 99건이고, 50건을 보입니다\"",
+    "\"문제는 전체 99건이고, 99건을 보입니다\"",
+    "\"문제는 전체 99건이고, 99건을 보입니다\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the reasons the safeguards found, and whether they stopped the run > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the reasons the safeguards found, and whether they stopped the run > =stopped": {
+   "kind": "support",
+   "hash": "04a306509c393c13",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the reasons the safeguards found, and whether they stopped the run > says a stop the server gave no reason for, and draws a run an older server answered with no guard": {
+   "kind": "test",
+   "hash": "f1075054487aa2ca",
+   "asserts": 3,
+   "literals": [
+    "\"7\"",
+    "\"7\"",
+    "\"7\"",
+    "\"says a stop the server gave no reason for, and draws a run an older server answered with no guard\"",
+    "\"succeeded\"",
+    "\"실행 보고서\"",
+    "\"실행 보고서\"",
+    "\"안전장치\"",
+    "\"안전장치\"",
+    "\"안전장치\"",
+    "\"안전장치\"",
+    "\"안전장치가 찾은 이유가 없습니다.\"",
+    "\"안전장치가 찾은 이유가 없습니다.\"",
+    "\"이유를 주지 않았습니다\"",
+    "\"이유를 주지 않았습니다\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the reasons the safeguards found, and whether they stopped the run > says when there is no reason, for a run that is over and for one that is not judged yet": {
+   "kind": "test",
+   "hash": "a1729b97a4544d22",
+   "asserts": 2,
+   "literals": [
+    "\"7\"",
+    "\"7\"",
+    "\"7\"",
+    "\"7\"",
+    "\"receiving\"",
+    "\"says when there is no reason, for a run that is over and for one that is not judged yet\"",
+    "\"succeeded\"",
+    "\"아직 찾은 이유가 없습니다\"",
+    "\"아직 찾은 이유가 없습니다\"",
+    "\"안전장치\"",
+    "\"안전장치\"",
+    "\"안전장치\"",
+    "\"안전장치\"",
+    "\"안전장치가 찾은 이유가 없습니다.\"",
+    "\"안전장치가 찾은 이유가 없습니다.\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the reasons the safeguards found, and whether they stopped the run > shows a reason it does not know by its code": {
+   "kind": "test",
+   "hash": "d74ece277cb999da",
+   "asserts": 2,
+   "literals": [
+    "\"\"",
+    "\"7\"",
+    "\"7\"",
+    "\"disk_full\"",
+    "\"disk_full\"",
+    "\"disk_full\"",
+    "\"failed\"",
+    "\"li\"",
+    "\"shows a reason it does not know by its code\"",
+    "\"안전장치\"",
+    "\"이 화면이 모르는 이유입니다\"",
+    "\"이 화면이 모르는 이유입니다\"",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the reasons the safeguards found, and whether they stopped the run > tells a reason that did not stop the run in a line, and whether the run accepted it": {
+   "kind": "test",
+   "hash": "47c4129db155f729",
+   "asserts": 5,
+   "literals": [
+    "\"\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"1\"",
+    "\"7\"",
+    "\"7\"",
+    "\"a\"",
+    "\"a\"",
+    "\"computation_rules_changed\"",
+    "\"definitions_changed\"",
+    "\"definitions_changed\"",
+    "\"li\"",
+    "\"succeeded\"",
+    "\"tells a reason that did not stop the run in a line, and whether the run accepted it\"",
+    "\"멈추지 않았습니다. 계산 규칙이 바뀌어서 KG 전체를 다시 계산했습니다.\"",
+    "\"멈추지 않았습니다. 계산 규칙이 바뀌어서 KG 전체를 다시 계산했습니다.\"",
+    "\"멈추지 않음\"",
+    "\"멈추지 않음\"",
+    "\"받아들이지 않아도 됐습니다\"",
+    "\"받아들이지 않아도 됐습니다\"",
+    "\"안전장치\"",
+    "\"안전장치\"",
+    "\"안전장치\"",
+    "\"이 실행은 이 이유를 받아들이고 시작했습니다\"",
+    "\"이 실행은 이 이유를 받아들이고 시작했습니다\"",
+    "false",
+    "false"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] the reasons the safeguards found, and whether they stopped the run > tells each reason that stopped the run with what it found, its numbers and how to accept it": {
+   "kind": "test",
+   "hash": "99ac5b848a9c586b",
+   "asserts": 12,
+   "literals": [
+    "\"\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"1\"",
+    "\"12\"",
+    "\"12개\"",
+    "\"12개\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"3\"",
+    "\"3\"",
+    "\"40\"",
+    "\"40개\"",
+    "\"40개\"",
+    "\"5\"",
+    "\"7\"",
+    "\"Server\"",
+    "\"Server\"",
+    "\"Server\"",
+    "\"a[href=\\\"#/runs\\\"]\"",
+    "\"a[href=\\\"#/runs\\\"]\"",
+    "\"accept: first_apply\"",
+    "\"accept: first_apply\"",
+    "\"first_apply\"",
+    "\"incomplete\"",
+    "\"li\"",
+    "\"mass_loss\"",
+    "\"tells each reason that stopped the run with what it found, its numbers and how to accept it\"",
+    "\"객체가 많이 사라짐\"",
+    "\"객체가 많이 사라짐\"",
+    "\"멈춘 이유는 아래 '안전장치' 구역에 있습니다\"",
+    "\"멈춘 이유는 아래 '안전장치' 구역에 있습니다\"",
+    "\"멈춤\"",
+    "\"멈춤\"",
+    "\"수집 실행\"",
+    "\"수집 실행\"",
+    "\"안전장치\"",
+    "\"이 이유로 실행이 멈췄습니다\"",
+    "\"이 이유로 실행이 멈췄습니다\"",
+    "\"읽지 못했거나 받지 못한 데이터셋2개\"",
+    "\"읽지 못했거나 받지 못한 데이터셋2개\"",
+    "\"처음 적용\"",
+    "\"처음 적용\"",
+    "true",
+    "true",
+    "true"
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] what the list says when it cannot be shown, and the rest of the run stays > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] what the list says when it cannot be shown, and the rest of the run stays > does not ask for the list of a run that names no KG, and says why": {
+   "kind": "test",
+   "hash": "8e91f99afd84ebf8",
+   "asserts": 3,
+   "literals": [
+    "\"\"",
+    "\"/v1/sync-runs\"",
+    "\"/v1/sync-runs\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"0\"",
+    "\"7\"",
+    "\"7\"",
+    "\"KG가 적혀 있지 않아\"",
+    "\"KG가 적혀 있지 않아\"",
+    "\"does not ask for the list of a run that names no KG, and says why\"",
+    "\"succeeded\"",
+    "\"레코드 문제\"",
+    "\"레코드 문제\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] what the list says when it cannot be shown, and the rest of the run stays > says a read that failed inside the section only, and reads again on 'try again'": {
+   "kind": "test",
+   "hash": "550ad06cd674343f",
+   "asserts": 5,
+   "literals": [
+    "\"0\"",
+    "\"1\"",
+    "\"1\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"2\"",
+    "\"500\"",
+    "\"7\"",
+    "\"7\"",
+    "\"[role=\\\"alert\\\"]\"",
+    "\"[role=\\\"alert\\\"]\"",
+    "\"says a read that failed inside the section only, and reads again on 'try again'\"",
+    "\"server.internal\"",
+    "\"succeeded\"",
+    "\"다시 시도\"",
+    "\"레코드 문제\"",
+    "\"실행 보고서\"",
+    "\"실행 보고서\"",
+    "\"진행 상황\"",
+    "\"진행 상황\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] what the list says when it cannot be shown, and the rest of the run stays > says a server without the route does not give the list, for a 404 and for a 503": {
+   "kind": "test",
+   "hash": "fa385960a6540420",
+   "asserts": 3,
+   "literals": [
+    "\"404\"",
+    "\"503\"",
+    "\"7\"",
+    "\"7\"",
+    "\"[role=\\\"alert\\\"]\"",
+    "\"[role=\\\"alert\\\"]\"",
+    "\"not_found.resource\"",
+    "\"route\"",
+    "\"says a server without the route does not give the list, for a 404 and for a 503\"",
+    "\"server.ingest_disabled\"",
+    "\"succeeded\"",
+    "\"레코드 문제\"",
+    "\"레코드 문제\"",
+    "\"실행 보고서\"",
+    "\"실행 보고서\"",
+    "\"이 서버는 문제 목록을 주지 않습니다\"",
+    "\"이 서버는 문제 목록을 주지 않습니다\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] what the list says when it cannot be shown, and the rest of the run stays > says the KG is gone, by its name": {
+   "kind": "test",
+   "hash": "fb1a366aa41239b9",
+   "asserts": 2,
+   "literals": [
+    "\"404\"",
+    "\"7\"",
+    "\"7\"",
+    "\"kg\"",
+    "\"not_found.resource\"",
+    "\"says the KG is gone, by its name\"",
+    "\"succeeded\"",
+    "\"‘main’라는 KG가 없거나\"",
+    "\"‘main’라는 KG가 없거나\"",
+    "\"레코드 문제\"",
+    "\"레코드 문제\"",
+    "\"실행 보고서\"",
+    "\"실행 보고서\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::[REQ-779] what the list says when it cannot be shown, and the rest of the run stays > says the role the list needs when the caller may read the run but not the KG": {
+   "kind": "test",
+   "hash": "d24890aa32c9a38c",
+   "asserts": 5,
+   "literals": [
+    "\"\"",
+    "\"403\"",
+    "\"7\"",
+    "\"7\"",
+    "\"permission.role_missing\"",
+    "\"read 역할이 있어야 합니다\"",
+    "\"read 역할이 있어야 합니다\"",
+    "\"read\"",
+    "\"says the role the list needs when the caller may read the run but not the KG\"",
+    "\"succeeded\"",
+    "\"레코드 문제\"",
+    "\"문제 목록을 볼 권한이 없습니다\"",
+    "\"문제 목록을 볼 권한이 없습니다\"",
+    "\"성공했습니다\"",
+    "\"성공했습니다\"",
+    "\"실행 보고서\"",
+    "\"실행 보고서\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::<hook:afterEach>": {
+   "kind": "support",
+   "hash": "6cb4eb74b185a5a8",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::<hook:beforeEach>": {
+   "kind": "support",
+   "hash": "c1bb2ac30e876340",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::<import:611e549f>": {
+   "kind": "support",
+   "hash": "611e549fc655b358",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::<import:74f2c377>": {
+   "kind": "support",
+   "hash": "74f2c377c71990d5",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::<import:84768cfb>": {
+   "kind": "support",
+   "hash": "84768cfba8215f25",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::<import:8b85f10d>": {
+   "kind": "support",
+   "hash": "8b85f10da8419d82",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::<import:f3b26d04>": {
+   "kind": "support",
+   "hash": "f3b26d049453b16f",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::<stmt:efebe6fc>": {
+   "kind": "support",
+   "hash": "efebe6fc53e35573",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=alerts": {
+   "kind": "support",
+   "hash": "19d65bdef3e1e404",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=api": {
+   "kind": "support",
+   "hash": "487d089e7303d28c",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=button": {
+   "kind": "support",
+   "hash": "6106f4fb99bb2da1",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=Call": {
+   "kind": "support",
+   "hash": "bdac41f8e6dbd924",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=calls": {
+   "kind": "support",
+   "hash": "fa7be136e1e6b7a7",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=choose": {
+   "kind": "support",
+   "hash": "a8eaed1801c6e70a",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=click": {
+   "kind": "support",
+   "hash": "6f3ad6abff49493d",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=Handler": {
+   "kind": "support",
+   "hash": "c017fdfb28e152dd",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=host": {
+   "kind": "support",
+   "hash": "526377792da075bd",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=line": {
+   "kind": "support",
+   "hash": "ec21be481135c8cc",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=many": {
+   "kind": "support",
+   "hash": "b1f5946cb9f3ec04",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=meta": {
+   "kind": "support",
+   "hash": "d613e13fa6920bf9",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=none": {
+   "kind": "support",
+   "hash": "2c3451373af6f87a",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=one": {
+   "kind": "support",
+   "hash": "6595d5e04b28703f",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=page": {
+   "kind": "support",
+   "hash": "8584a7aeaea38cdc",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=problem": {
+   "kind": "support",
+   "hash": "c8dd5cf76514d387",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=problemCalls": {
+   "kind": "support",
+   "hash": "172f92e61ecaa047",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=PROBLEMS": {
+   "kind": "support",
+   "hash": "0d99b648cf99f080",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=Reply": {
+   "kind": "support",
+   "hash": "b29688b6280e39c7",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=report": {
+   "kind": "support",
+   "hash": "9f36507819a366c2",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=root": {
+   "kind": "support",
+   "hash": "c94386b3216850b7",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=rows": {
+   "kind": "support",
+   "hash": "926a201c2dfa2369",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=run": {
+   "kind": "support",
+   "hash": "34e61285f1fb4234",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=runList": {
+   "kind": "support",
+   "hash": "23f6410c4e7b6e91",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=section": {
+   "kind": "support",
+   "hash": "33e3b7efdf13f27f",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=settle": {
+   "kind": "support",
+   "hash": "ec3afd4dcb0855d3",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=show": {
+   "kind": "support",
+   "hash": "4b9b3678a427014e",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=stubApi": {
+   "kind": "support",
+   "hash": "fb58f9b751e64642",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=table": {
+   "kind": "support",
+   "hash": "519a959c4c116a61",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=text": {
+   "kind": "support",
+   "hash": "807f0455a90054fc",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=wait": {
+   "kind": "support",
+   "hash": "c761f544cc1d5b99",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/run-problems-screen.test.tsx::=who": {
+   "kind": "support",
+   "hash": "f17a7b14d44ccd3a",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
    "amended_by": null
   },
   "apps/web/src/runs-screen.test.tsx::[REQ-736] a run that is going on is read again until it is over > <hook:beforeEach>": {
@@ -13923,18 +17393,18 @@
   },
   "go:backend/cmd/praxium::TestARenamedOrgPropertyKeepsItsOldNameInMappingsAndADeprecatedOneIsRefused": {
    "kind": "test",
-   "hash": "6963a4f327795a5f",
-   "asserts": 14,
+   "hash": "694cba05f57210ed",
+   "asserts": 17,
    "literals": [
-    "8575428b75bf5a59"
+    "23bdef65680446b0"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-370"
    ],
-   "added": "2026-12-02",
-   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
+   "added": "2026-12-03",
+   "amended_by": "0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md"
   },
   "go:backend/cmd/praxium::TestAReportThatHoldsOnlyItsFirstProblemsSaysSo": {
    "kind": "test",
@@ -14559,10 +18029,10 @@
   },
   "go:backend/cmd/praxium::TestImpStoresTheDocumentsBesideTheOrgPropertiesAndAgainChangesNothing": {
    "kind": "test",
-   "hash": "48de37fe1f799fe9",
+   "hash": "53aafffe27ead3ef",
    "asserts": 20,
    "literals": [
-    "83f1e9ca153f2107"
+    "f308556be494990e"
    ],
    "precision": [],
    "skips": 0,
@@ -14571,8 +18041,8 @@
     "REQ-476",
     "REQ-704"
    ],
-   "added": "2026-12-02",
-   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
+   "added": "2026-12-03",
+   "amended_by": "0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md"
   },
   "go:backend/cmd/praxium::TestIngestDataDirKeepsTheKGAndTheStateAcrossRuns": {
    "kind": "test",
@@ -16010,19 +19480,20 @@
   },
   "go:backend/cmd/praxium::TestOrgPropertiesGoFromTheFileThroughIngestionToQueriesAndSurviveARestart": {
    "kind": "test",
-   "hash": "10c848b77052d697",
-   "asserts": 10,
+   "hash": "28b2142b565c5852",
+   "asserts": 13,
    "literals": [
-    "f1221ee23375182a"
+    "ef943c479f13c73f"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-371",
-    "REQ-373"
+    "REQ-373",
+    "REQ-795"
    ],
-   "added": "2026-12-02",
-   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
+   "added": "2026-12-03",
+   "amended_by": "0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md"
   },
   "go:backend/cmd/praxium::TestOspABranchWithNothingLeftAndACloseThatFails": {
    "kind": "test",
@@ -16536,6 +20007,97 @@
     "REQ-283"
    ],
    "added": "2026-11-14",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRhsAKGARunMadeTellsAServerOfAnOlderSetThatItIsBehind": {
+   "kind": "test",
+   "hash": "9b69be23a5f75b2f",
+   "asserts": 12,
+   "literals": [
+    "d15f2cfe0394281e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-794",
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRhsAMappingAloneMovesTheKGWithoutPhysicalWorkAndARunBehindIsRefused": {
+   "kind": "test",
+   "hash": "ffe31a66cb41a1eb",
+   "asserts": 18,
+   "literals": [
+    "d42b944cb7975b00"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRhsARunOfOneSourceOfTwoKeepsTheMarksOfTheOther": {
+   "kind": "test",
+   "hash": "fe951544d5eec54d",
+   "asserts": 20,
+   "literals": [
+    "7a2d21368930ded6"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRhsARunTakesTheBundleOfItsFollowingAndTheCommandSaysWhyItDidNotSucceed": {
+   "kind": "test",
+   "hash": "589af115796e578d",
+   "asserts": 7,
+   "literals": [
+    "05ab5afcc51d942f"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRhsBringingAKGToTheSetOfARunOnThePostgreSQLStore": {
+   "kind": "test",
+   "hash": "b4320107dd8a7d7a",
+   "asserts": 21,
+   "literals": [
+    "ac19c9051d6f9a60"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRhsTheCommandLineHoldsTheSetItFollowedOrRefusesTheRun": {
+   "kind": "test",
+   "hash": "08c2abed29e88fd7",
+   "asserts": 11,
+   "literals": [
+    "84702f793f1a1701"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/cmd/praxium::TestRimgScriptAddsTheTwoImagesAndTheirSums": {
@@ -31443,6 +35005,51 @@
    "added": "2026-11-26",
    "amended_by": null
   },
+  "go:backend/internal/ingest::TestIsrAChainOfOneToOneLinksOfSeveralSourcesIsDecidedInOnePassOfTheOrderWhateverThePages": {
+   "kind": "test",
+   "hash": "dd6f944c0cf0e926",
+   "asserts": 7,
+   "literals": [
+    "e7700c4a00e776d1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestIsrTheLinksAtAnEndGoThroughThePlaceOfTheirSourceThenTheLinkTheKGHadThenTheIDAndTheWordsSayWhatDecided": {
+   "kind": "test",
+   "hash": "8d4ffbf3bbb6cef1",
+   "asserts": 6,
+   "literals": [
+    "0e9cceb0f39ab942"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestIsrTheOrderOfTheCheckIsThePlaceOfTheSourceThenTheLinkTheKGHasThenTheIDByItsBytes": {
+   "kind": "test",
+   "hash": "d1f2110fa258f0a9",
+   "asserts": 3,
+   "literals": [
+    "0d837dda006604a7"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/ingest::TestLinkAttributeNamesFollowTheRulesOfObjectAttributes": {
    "kind": "test",
    "hash": "88a29ab0ce6327de",
@@ -31568,10 +35175,10 @@
   },
   "go:backend/internal/ingest::TestLkoTheStartOfTheLinksCarriesTheOrderOfTheSourcesOfTheBundleAndRefusesTwoOrdersOfOneSource": {
    "kind": "test",
-   "hash": "b016029853ec20b6",
+   "hash": "9be260e0a5bc02fb",
    "asserts": 13,
    "literals": [
-    "194df0861de33d25"
+    "160f56a395de2964"
    ],
    "precision": [],
    "skips": 0,
@@ -31579,7 +35186,7 @@
     "REQ-769"
    ],
    "added": "2026-12-03",
-   "amended_by": null
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/ingest::TestMappingWithoutContextFieldsReadsAndWritesAsBefore": {
    "kind": "test",
@@ -31721,21 +35328,6 @@
     "REQ-266"
    ],
    "added": "2026-11-14",
-   "amended_by": null
-  },
-  "go:backend/internal/ingest::TestOsmAModelWithOrganizationPropertiesIsRefusedAsASetting": {
-   "kind": "test",
-   "hash": "e7e435bc87eee1ac",
-   "asserts": 6,
-   "literals": [
-    "9ce86fa13bc31ad4"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-998"
-   ],
-   "added": "2026-12-02",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestPageOptionsDefaultsAreTheStartingValues": {
@@ -32726,6 +36318,21 @@
     "REQ-267"
    ],
    "added": "2026-11-14",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestRhsARunWhoseKGWritesWithOtherDefinitionsEndsAsASettingWithWhatToDo": {
+   "kind": "test",
+   "hash": "5e7cc2f99573123a",
+   "asserts": 2,
+   "literals": [
+    "137131dd3b2aa64b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestRowAccountingBalances": {
@@ -34299,6 +37906,23 @@
    "added": "2026-12-01",
    "amended_by": null
   },
+  "go:backend/internal/ingestpgcheck::TestIplTheLinksTwoSourcesMakeOfOneServerAndOfOneVirtualMachineFollowTheOrderOfTheSourcesWhicheverCameFirstAndTurnWithTheRanks": {
+   "kind": "test",
+   "hash": "41625d69331cfe02",
+   "asserts": 8,
+   "literals": [
+    "112abb5b638eea35"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-769",
+    "REQ-777",
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/ingestpgcheck::TestIprRanksTurnedRoundChangeTheValuesAndNotTheObjectsAndTurnedBackGiveThemBack": {
    "kind": "test",
    "hash": "923dceb88cf64b84",
@@ -34423,6 +38047,67 @@
    "added": "2026-12-02",
    "amended_by": null
   },
+  "go:backend/internal/ingestsvc::TestRhsAStartOnAModelWithOrgPropertiesMakesMainOfItsSetAndKeepsTheSet": {
+   "kind": "test",
+   "hash": "53f6414821c059bf",
+   "asserts": 18,
+   "literals": [
+    "1cc79792ad21ffae"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-794",
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestRhsAStartOrARunWhoseKGCannotBeBroughtIsRefusedOrEnded": {
+   "kind": "test",
+   "hash": "19c6e0458fe370e5",
+   "asserts": 10,
+   "literals": [
+    "2f48a0026fc1b73e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestRhsTheKGDoesNotMoveWhileARunOfAnotherSetIsNotOver": {
+   "kind": "test",
+   "hash": "aa75dd456dbbcbee",
+   "asserts": 17,
+   "literals": [
+    "5f0f0926eccc1b90"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestRhsTheLeaseOfARunAsksForItsSetAndBringsTheKGOnceWhenRefused": {
+   "kind": "test",
+   "hash": "9ac6866dc8a4cb8b",
+   "asserts": 10,
+   "literals": [
+    "20fad91d1a607c58"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/ingestsvc::TestSvcACancelAskedOnAnotherServerIsSeenByTheOneThatDrivesTheRun": {
    "kind": "test",
    "hash": "d9d26b0a003cd19a",
@@ -34513,21 +38198,6 @@
    ],
    "added": "2026-12-02",
    "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
-  },
-  "go:backend/internal/ingestsvc::TestSvcAStartOnAModelWithOrgPropertiesIsRefusedBeforeMainIsMade": {
-   "kind": "test",
-   "hash": "54dac4658be6222e",
-   "asserts": 10,
-   "literals": [
-    "9ba1e6e91eaef3b1"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-998"
-   ],
-   "added": "2026-12-02",
-   "amended_by": null
   },
   "go:backend/internal/ingestsvc::TestSvcATakeOverThatTheRecordRefusesSaysWhy": {
    "kind": "test",
@@ -39431,19 +43101,20 @@
    "added": "2026-11-26",
    "amended_by": null
   },
-  "go:backend/internal/pgingest::TestDfiTheLinksTheDifferenceClosesAreTheOnesTheCheckOfTheCardinalityLetsGoAndTheKGKeepsItsPlaces": {
+  "go:backend/internal/pgingest::TestDfiTheLinksTheDifferenceClosesAreTheOnesTheCheckOfTheCardinalityLetsGoWhateverTheSourceOfTheirRecords": {
    "kind": "test",
-   "hash": "a2bb76bff675e255",
-   "asserts": 17,
+   "hash": "14b659f61c16c984",
+   "asserts": 32,
    "literals": [
-    "8e818c311f9c6635"
+    "8a955d2598b3e37e"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
+    "REQ-778",
     "REQ-962"
    ],
-   "added": "2026-11-26",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/pgingest::TestDfiTheRowsAndTheChunksHangNeitherOnTheNumbersNorOnTheSizeOfAUnitAndTheFingerprintOnTheNumbersAlone": {
@@ -41183,10 +44854,10 @@
   },
   "go:backend/internal/pgingest::TestIsoALinkWhoseEndIsNotThereIsTakenOutAndOneWhoseEndRetiresGoesWithItAndIsNoProblem": {
    "kind": "test",
-   "hash": "a41b24ab30726c14",
+   "hash": "2292a1ffa6c7e8ae",
    "asserts": 13,
    "literals": [
-    "92b0ae2c42b95fce"
+    "13274fc2398551cb"
    ],
    "precision": [],
    "skips": 0,
@@ -41194,15 +44865,15 @@
     "REQ-848",
     "REQ-855"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoAnIdentifierIsKeptByTheObjectTheKGHasItWithElseTheSmallestIDAndTheOthersLoseTheLineOnly": {
    "kind": "test",
-   "hash": "6fcada054d3e3012",
+   "hash": "d9ba34fbe7c0e807",
    "asserts": 13,
    "literals": [
-    "134c790d9495a531"
+    "3d4239b8816aea32"
    ],
    "precision": [],
    "skips": 0,
@@ -41210,30 +44881,30 @@
     "REQ-847",
     "REQ-855"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoAnIdentifierManyObjectsSayIsReadOnceSoTheRowsReadGoWithTheObjects": {
    "kind": "test",
-   "hash": "6f96a330b1bb354a",
+   "hash": "ddb0e47f8e4c9a49",
    "asserts": 7,
    "literals": [
-    "d5beafb2780ea070"
+    "d9b3185f08948556"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-853"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoAPlaceHeldToOneLinkIsKeptByTheLinkTheKGHasElseBySmallestIDAndTheOthersAreTakenOut": {
    "kind": "test",
-   "hash": "28bad89591b8cee8",
+   "hash": "750ba1f745e955fe",
    "asserts": 17,
    "literals": [
-    "a02d9c7f1f726fcb"
+    "6fcb33477cea7a67"
    ],
    "precision": [],
    "skips": 0,
@@ -41241,8 +44912,8 @@
     "REQ-849",
     "REQ-855"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoARecordWhoseLinkWasTakenOutIsReadAgainByTheNextRunAsOneThatIsNotSolved": {
    "kind": "test",
@@ -41261,70 +44932,70 @@
   },
   "go:backend/internal/pgingest::TestIsoAServerThatTakesTheRunOverInThePhaseOfTheEndsEndsWhereOneThatDidNotStopEnds": {
    "kind": "test",
-   "hash": "5118c33def351878",
+   "hash": "5b460ac5f6535a93",
    "asserts": 2,
    "literals": [
-    "d05f05c273a63d2a"
+    "d11292573d5b29e3"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-846"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoAServerThatTakesTheRunOverInThePhaseOfTheIdentifiersEndsWhereOneThatDidNotStopEnds": {
    "kind": "test",
-   "hash": "0a822854dfdd522b",
+   "hash": "6125c6778a37e082",
    "asserts": 2,
    "literals": [
-    "e478f8a33b306d92"
+    "28c940d1f9af7c91"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-846"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoAServerThatTakesTheRunOverInThePhasesOfTheCardinalityEndsWhereOneThatDidNotStopEnds": {
    "kind": "test",
-   "hash": "932e4ab56fcd3941",
+   "hash": "cc3b3cb9dfc91cd2",
    "asserts": 2,
    "literals": [
-    "aa699682377400dd"
+    "f7306a5f2289784d"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-846"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoAStartManyLinksHaveIsReadOnceForAPageSoTheRowsReadGoWithTheLinks": {
    "kind": "test",
-   "hash": "c83df399270c1ce2",
+   "hash": "92bb53c85a05ae59",
    "asserts": 7,
    "literals": [
-    "529867e9be83e87e"
+    "d0f3386302e8f7b5"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-853"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoAStepOfTheIdentifiersThatNeedsATableThatIsDamagedFailsWithAnError": {
    "kind": "test",
-   "hash": "a25e3747b6cda110",
+   "hash": "e5a76e0a21a8972a",
    "asserts": 9,
    "literals": [
-    "e7250d0b2fd12a2e"
+    "c801416e9f668f2c"
    ],
    "precision": [],
    "skips": 0,
@@ -41336,10 +45007,10 @@
   },
   "go:backend/internal/pgingest::TestIsoAStepOfTheLinksThatNeedsATableThatIsDamagedFailsWithAnError": {
    "kind": "test",
-   "hash": "3511b50c5ea62b3a",
+   "hash": "c6e758e6a1e5f6a1",
    "asserts": 2,
    "literals": [
-    "1721b2f973accbe1"
+    "2db8f51efc0bacff"
    ],
    "precision": [],
    "skips": 0,
@@ -41351,18 +45022,18 @@
   },
   "go:backend/internal/pgingest::TestIsoTheIdentifiersTakenOutHangNeitherOnThePagesNorOnTheNumbersOfTheObjects": {
    "kind": "test",
-   "hash": "092cb38bf1257f9c",
+   "hash": "42ff20e3d8b49004",
    "asserts": 3,
    "literals": [
-    "aa448848e1ab66b9"
+    "f2ce4be33da41c8d"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-852"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoTheLinksTheCardinalityTakesOutAreTheOnesTheOldPipelineSetsAsideFromTheSameCaptures": {
    "kind": "test",
@@ -41382,33 +45053,33 @@
   },
   "go:backend/internal/pgingest::TestIsoThePlacesOfTheCardinalityHangNeitherOnThePagesNorOnTheNumbersOfTheLinks": {
    "kind": "test",
-   "hash": "1f384b7cbd6def47",
+   "hash": "4cc35b1fb9a41050",
    "asserts": 3,
    "literals": [
-    "45b5e95c895575d9"
+    "3a6df6a9e914c947"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-852"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoTheStepBeginsAfterTheFourthStepOncePutsAPageOnceAndRefusesAServerThatLostItsLease": {
    "kind": "test",
-   "hash": "49b7d026865a22cd",
+   "hash": "af54e31b360ccbd0",
    "asserts": 19,
    "literals": [
-    "082bfc24cc39f008"
+    "9232cfd642cdf4b1"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-846"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoWhereTheOldPipelineKeptTheLinkOfTheSmallerIDTheNewFlowKeepsTheLinkTheKGHas": {
    "kind": "test",
@@ -42937,6 +46608,36 @@
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
   },
+  "go:backend/internal/pgingest::TestRhsARunKeepsTheDefinitionSetItWasOpenedWith": {
+   "kind": "test",
+   "hash": "4984922b015f4fba",
+   "asserts": 28,
+   "literals": [
+    "a09c81220f2b4675"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestRhsTheGateOfAKGGoesToTheRunsOfOlderSetsFirst": {
+   "kind": "test",
+   "hash": "13fb3e2679df6ef2",
+   "asserts": 19,
+   "literals": [
+    "944db84388a0faa0"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/pgingest::TestRrqAListOfRunsIsNewestFirstPickedByKGSourceAndStage": {
    "kind": "test",
    "hash": "d5b3629dcff06fab",
@@ -42981,6 +46682,130 @@
     "REQ-714"
    ],
    "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestSloAfterRandomChangesOfTwoSourcesEveryServerHasTheRackOfTheSourceFirstInTheOrderAndTheComputationOfEverythingChangesNothing": {
+   "kind": "test",
+   "hash": "f4f40facab1e8675",
+   "asserts": 19,
+   "literals": [
+    "29cbf4093dd38f6a"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778",
+    "REQ-970"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestSloAKGWhereTheLinkTheKGHadKeptTheEndIsStoppedForTheRules3AndTheRunAcceptedTakesTheRackOfTheSourceFirstInTheOrder": {
+   "kind": "test",
+   "hash": "59c9f09d227ef016",
+   "asserts": 37,
+   "literals": [
+    "4ec6bf191bed501c"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-773",
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestSloARecordOfASourceTheOrderOfTheRunDoesNotHaveStopsTheStepWithAnInternalErrorAndChangesNothing": {
+   "kind": "test",
+   "hash": "e704325fca5d3e61",
+   "asserts": 17,
+   "literals": [
+    "53010cb59208b63e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestSloAServerThatTakesTheComputationOfTheLinksOverWithAnotherOrderOfTheSourcesIsRefused": {
+   "kind": "test",
+   "hash": "487f06a6ab012227",
+   "asserts": 10,
+   "literals": [
+    "99791adbd3df4c18"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestSloAServerThatTakesTheRunOverBetweenThePagesOfTheCheckOfTwoSourcesEndsWhereOneThatDidNotStopEnds": {
+   "kind": "test",
+   "hash": "c90028c22905dd15",
+   "asserts": 2,
+   "literals": [
+    "042648fbee793922"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestSloRanksTurnedRoundGiveTheOtherRackAtTheNextRunAndOnceTheWinnersRecordClosesTheOtherRecordIsReadAgainAndItsRackComesIn": {
+   "kind": "test",
+   "hash": "01ae5ad92aa3b2ba",
+   "asserts": 37,
+   "literals": [
+    "196ace670db893ba"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-772",
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestSloTheCheckReadsTheSourceOfALinkOfTheRunFromItsRecordAndOfALinkOfTheKGFromTheRecordsUnderItAndGoesThroughTheirOrder": {
+   "kind": "test",
+   "hash": "6212830efab935e2",
+   "asserts": 16,
+   "literals": [
+    "0a29e95bd9f14ac3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestSloTheRackTwoSourcesSayIsTheOneOfTheSourceFirstInTheOrderWhicheverWasReceivedFirstAndTheOtherRecordIsToldWhy": {
+   "kind": "test",
+   "hash": "231c03357371cd6b",
+   "asserts": 13,
+   "literals": [
+    "cdb7b1d14d1537c5"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-001",
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/pgingest::TestStlABucketOfTheCleaningReadsTheLinesOfItsRecordsAndNotTheRestOfTheTablesSoWhatItReadsDoesNotGrowWithTheSource": {
@@ -43295,16 +47120,16 @@
   },
   "go:backend/internal/pgschema::TestControlReservesThePartitionPrefix": {
    "kind": "test",
-   "hash": "3c133cae0d69268a",
+   "hash": "412448cb2dda7df9",
    "asserts": 2,
    "literals": [
-    "9f988a84588ef8d3"
+    "86a7bd5e231a20d0"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [],
-   "added": "2026-11-26",
-   "amended_by": "0127-difference-of-the-fifth-step-order-chunks-counts-and-fingerprint.md"
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgschema::TestControlTablesAreInTheStorageSchemaOfTheKG": {
    "kind": "test",
@@ -43816,6 +47641,36 @@
     "REQ-850"
    ],
    "added": "2026-11-26",
+   "amended_by": null
+  },
+  "go:backend/internal/pgschema::TestIsrDiffFromGeneratorFourteenToFifteenAddsTheTableOfTheOrderOfTheCheckAndNothingElse": {
+   "kind": "test",
+   "hash": "40ae6fb3dd65634e",
+   "asserts": 7,
+   "literals": [
+    "7db311daeb45bf71"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgschema::TestIsrTheTableOfTheOrderIsACalcTableKeyedByThePlaceTheKGAndTheIDInTheOrderOfItsBytes": {
+   "kind": "test",
+   "hash": "3e062b936e9f99e2",
+   "asserts": 4,
+   "literals": [
+    "ab7ce0027a48c276"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/pgschema::TestManifestHashDoesNotDependOnTheOrderOfTheInput": {
@@ -47315,6 +51170,21 @@
    ],
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
+  },
+  "go:backend/internal/pgstore::TestRhsAKGMadeFromASetWithANumberSaysSoInItsRecord": {
+   "kind": "test",
+   "hash": "05e48dafa8b4f27a",
+   "asserts": 13,
+   "literals": [
+    "3d4a3a67396fceb7"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
   },
   "go:backend/internal/pgstore::TestRowsThatDoNotMatchTheHeadAreRefusedAndLeaveNothingBehind": {
    "kind": "test",
@@ -79520,8 +83390,11 @@
   "go:backend/internal/cli::TestImpactCommandUpstreamTakesATargetAndRefusesAMixedOrEmptyQuestion": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/httpapi::TestImpactOverHTTPAnswersASiteFailureAndAnUpstreamQuestion": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/httpapi::TestImpactOverHTTPRefusesWhatItCannotAnswerWithAProblem": "0078-remove-impact-computation-users-ask-by-query.md",
+  "go:backend/internal/ingest::TestOsmAModelWithOrganizationPropertiesIsRefusedAsASetting": "0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md",
   "go:backend/internal/ingestpgcheck::TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectAndTheLinksOfTheContextsAreNotMadeYet": "0138-links-the-contexts-declare-and-keys-of-a-scheme-and-properties.md",
+  "go:backend/internal/ingestsvc::TestSvcAStartOnAModelWithOrgPropertiesIsRefusedBeforeMainIsMade": "0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md",
   "go:backend/internal/kgread::TestAskNeighborsAndImpact": "0078-remove-impact-computation-users-ask-by-query.md",
+  "go:backend/internal/pgingest::TestDfiTheLinksTheDifferenceClosesAreTheOnesTheCheckOfTheCardinalityLetsGoAndTheKGKeepsItsPlaces": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md",
   "go:backend/internal/pgingest::TestIdnWhenEveryRecordIsInTheSamePlaceAUnitReadsOfTheRegistryWhatItDidWhenTheyWereInManyAndNoMore": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md",
   "go:backend/internal/pgingest::TestRclTheSameLinkMadeByTheRecordsOfTwoSourcesIsMadeByTheLaterSourceAndTheOtherIsUnresolvedAndTold": "0153-order-of-the-records-of-one-link-by-the-order-of-the-sources.md",
   "go:backend/internal/pgstore::TestConfigDefaultsAndRoleOrder": "0083-split-the-postgresql-adapter-into-connection-base-and-port-implementations.md",

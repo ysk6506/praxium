@@ -37,10 +37,12 @@ server refuses to start on PostgreSQL older than 18, and while an environment va
 
 With -store postgres, -store-data-dir is the folder of the definitions and secrets (ADR-0133): the server reads the
 organization properties in it when it starts and never locks, changes or makes it, so praxium ingest import, praxium
-secret put and praxium model apply write to it while the server runs (organization properties are seen at the next start).
+secret put and praxium model apply write to it while the server runs (organization properties are seen at the next start,
+or when a run of a source starts).
 -source-ingestion (off by default) lets the server drive the runs of the sources defined there (the REST routes that start
 them are not there yet); it needs -store postgres, -store-data-dir and -secrets-key-file (the master key, outside the folder).
-Each run reads the definitions and the secrets as they are when it starts; at most four runs go at once, and the others wait.
+Each run makes the server follow the definitions first and reads by the set it then holds, and the secrets as they are;
+at most four runs go at once, and the others wait.
 The server holds its runs under -instance-name (default: the host name and the port; in Kubernetes give the pod's name): when it
 stops, its runs are left where they are, and a server of the same name takes them over at once when it starts, another one
 once their lease (60 seconds) has run out. No source may reach the server's own address or its own PostgreSQL; a source may be reached

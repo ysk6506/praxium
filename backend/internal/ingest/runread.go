@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
 // What a reader of the record of runs is given (ADR-0134): the run as a person sees it, without the server that holds it and its lease,
@@ -33,6 +34,10 @@ type RunRecord struct {
 	// CancelAskedAt is when a person asked to cancel the run; zero when no one did.
 	CancelAskedAt time.Time
 	Totals        RunTotals
+	// SetNo and SetHash are the number D-n and the effective hash of the definition set the run took when it was opened (ADR-0156);
+	// a zero SetHash is a run that keeps none (opened before the runs kept them, or by a caller that holds no set).
+	SetNo   int64
+	SetHash kernel.Hash
 }
 
 // RunFilter picks the runs a list gives, newest first. A zero KG is every KG, an empty Source every source and no Stages every stage;

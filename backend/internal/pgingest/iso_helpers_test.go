@@ -1,6 +1,7 @@
 package pgingest
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -129,8 +130,13 @@ func isoNewFix(t *testing.T) *isoFix {
 	s := rdfNew(t, pgiPlan(t, rclSourceA, rclMappingA))
 	l := s.rdfComputing(t, "server-a", map[string]ingest.Coverage{"ds_sv": ingest.CoverageComplete})
 	s.e.exec(t, fmt.Sprintf(`INSERT INTO "s_%d".calc_owner (run_no) VALUES ($1)`, s.ref.KGNo), l.No)
+	// the computation of the links was given the definitions of the plan (the order of the sources: the one source, ADR-0160)
+	defs, err := json.Marshal(ingest.RecomputeLinkDefsOf(map[int64]*ingest.Plan{s.ref.SrcNo: s.plan}))
+	if err != nil {
+		t.Fatal(err)
+	}
 	s.e.exec(t, `UPDATE sync_run SET calc_job = $2, counts = counts || $3::jsonb WHERE run_no = $1`, l.No, pgschema.CalcJobRecompute,
-		fmt.Sprintf(`{"recompute":{"finished":true,"schemes":{%q:%d}},"recompute_links":{"finished":true}}`, isoScheme, isoSchemeNo))
+		fmt.Sprintf(`{"recompute":{"finished":true,"schemes":{%q:%d}},"recompute_links":{"finished":true,"defs":%s}}`, isoScheme, isoSchemeNo, defs))
 	return &isoFix{s: s, l: l, m: isoModelOf(t), no: map[string]int64{}}
 }
 

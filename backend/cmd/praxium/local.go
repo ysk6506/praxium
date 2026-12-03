@@ -9,7 +9,6 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/devload"
 	"github.com/ysk6506/praxium/backend/internal/graph"
-	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
@@ -104,9 +103,6 @@ func ingestHint(dsnFile string) string {
 func serveLocal(o localOptions, stdout, stderr io.Writer, w wiring) error {
 	return serveSession(session{
 		addr: o.addr, dataDir: o.dataDir, dsnFile: o.dsnFile, warnAbout: "local-mode", mcp: o.mcp,
-		// the first closed beta serves the standard model only (ADR-0139): a model with organization properties is refused before the KGs
-		// follow it (ADR-0152)
-		admit: ingest.RequireStandardModel,
 		load: func(ctx context.Context, store graph.Store, _ *model.Registry) (*devload.Report, error) {
 			return nil, requireKG(ctx, store, o.dsnFile)
 		},

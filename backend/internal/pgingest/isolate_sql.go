@@ -127,18 +127,40 @@ const (
 var isoLinkCols = "l.link_no, l.ref, l.type_no, l.src, l.dst, " + isoOf("type_no", "l.src", "0") + ", " + isoOf("type_no", "l.dst", "0") + ", " +
 	isoOf("name", "l.src", "''") + ", " + isoOf("name", "l.dst", "''")
 
-// isoSeatLinksSQL is the next $2 links after the id $1 of the types $3, with whether the KG has each.
-var isoSeatLinksSQL = "SELECT " + isoLinkCols + ", " + isoHas("{link}", "x.link_no = l.link_no") + " FROM {stlink} l " +
-	"WHERE l.ref > $1 AND l.type_no = ANY($3::text::int[]) ORDER BY l.ref LIMIT $2"
+// isoSeatOrderSQL writes the links of the range ($1, $2] of the types $5 that the phase of the ends left to calc_seatlink, in the order the
+// check of the cardinality goes through them (ADR-0160): the place of the source of the record the computation of the links chose for the
+// link (calc_linkwin by the id; the order of the sources is the numbers $3 and the places $4 the run was given), whether the KG does not
+// have the link, and its id. A link whose record is of a source the order does not have is not written; the statement gives the number of
+// rows it wrote, and the id and the source of the first such link, which the step refuses (ADR-0153: no source is read at a place 0 it was
+// not given).
+var isoSeatOrderSQL = "WITH o AS (SELECT * FROM unnest($3::text::bigint[], $4::text::int[]) AS o(src_no, place)), " +
+	"z AS (SELECT l.link_no, l.ref, w.src_no, (SELECT o.place FROM o WHERE o.src_no = w.src_no) AS place, " + isoHas("{link}", "x.link_no = l.link_no") + " AS kg " +
+	"FROM {stlink} l LEFT JOIN LATERAL (SELECT w.src_no FROM {win} w WHERE w.ref = l.ref OFFSET 0) w ON true " +
+	"WHERE l.link_no > $1 AND l.link_no <= $2 AND l.type_no = ANY($5::text::int[])), " +
+	"i AS (INSERT INTO {seatlink} (place, fresh, ref, link_no) SELECT z.place, NOT z.kg, z.ref, z.link_no FROM z WHERE z.place IS NOT NULL RETURNING 1) " +
+	"SELECT (SELECT count(*) FROM i), (SELECT min(z.ref) FROM z WHERE z.place IS NULL), (SELECT min(z.src_no) FROM z WHERE z.place IS NULL)"
+
+// isoSeatLinksSQL is the next $4 links after the place ($1, $2, $3) in the order of calc_seatlink, read by its key, with whether the KG
+// has each and the place of its source.
+var isoSeatLinksSQL = "SELECT " + isoLinkCols + ", NOT o.fresh, o.place FROM {seatlink} o CROSS JOIN LATERAL (SELECT l.* FROM {stlink} l WHERE l.link_no = o.link_no OFFSET 0) l " +
+	"WHERE (o.place, o.fresh, o.ref) > ($1, $2, $3) ORDER BY o.place, o.fresh, o.ref LIMIT $4"
 
 // isoFixedSQL is the links the KG has at the starts ($1, $2: the types and the objects) and the ends ($3, $4) of the links of a page that
-// stay: the ones the run staged again (kept) and the ones it does not touch (it does not stage them, did not take them out, does not
-// retire an end of them, and a record the run does not read stands under them, or no record of an ingestion does: a link that was put by
-// another way).
+// the run does not touch and that stay: it does not stage them, did not take them out, does not retire an end of them, and a record the
+// run does not read stands under them, or no record of an ingestion does (a link that was put by another way). A link the run staged again
+// is not one of them: it goes through the order of the check itself. With each, the numbers of the sources of the records the run does not
+// read that stand under it (none for a link no ingestion made), from which Go takes the one first in the order (ADR-0153 decision 7).
 var isoFixedSQL = "WITH k AS (SELECT k.* FROM unnest($1::text::int[], $2::text::bigint[]) AS e(typ, obj) CROSS JOIN LATERAL (SELECT k.* FROM {link} k WHERE k.src = e.obj AND k.type_no = e.typ OFFSET 0) k " +
 	"UNION SELECT k.* FROM unnest($3::text::int[], $4::text::bigint[]) AS e(typ, obj) CROSS JOIN LATERAL (SELECT k.* FROM {link} k WHERE k.dst = e.obj AND k.type_no = e.typ OFFSET 0) k), " +
-	"s AS (SELECT k.*, " + isoHas("{stlink}", "x.link_no = k.link_no") + " AS kept FROM k) " +
-	"SELECT " + isoLinkCols + ", l.kept FROM s l WHERE l.kept OR " + isoKGLinkStays("l") + " ORDER BY l.ref"
+	"s AS (SELECT k.* FROM k WHERE NOT " + isoHas("{stlink}", "x.link_no = k.link_no") + ") " +
+	"SELECT " + isoLinkCols + ", false, " + isoStandingSources("l") + " FROM s l WHERE " + isoKGLinkStays("l") + " ORDER BY l.ref"
+
+// isoStandingSources is the numbers of the sources of the records the run does not read that stand under the link l of the KG (resolved
+// From references, read by the index record_ref_link), as a text of an array.
+func isoStandingSources(l string) string {
+	return "COALESCE((SELECT string_agg(DISTINCT f.src_no::text, ',') FROM {rref} f WHERE f.role = {FROM} AND f.target_no = " + l + ".link_no AND f.state = {FOUND} " +
+		"AND (SELECT count(*) FROM {rec} c WHERE c.src_no = f.src_no AND c.dataset_no = f.dataset_no AND c.key = f.key) = 0), '')"
+}
 
 // isoKGLinkStays is the condition that a link l of the KG that the run did not stage stays as it is: the step did not take it out, no end of
 // it retires, and a record the run does not read stands under it (a resolved reference of its From end), or no record of an ingestion does (a
@@ -154,8 +176,12 @@ func isoKGLinkStays(l string) string {
 		isoHas("{rref}", "x.role = {FROM} AND x.target_no = "+l+".link_no AND x.state = {FOUND}") + "))"
 }
 
-// isoTakenSQL is the places the links of earlier pages took at the starts ($1) and the ends ($2) of the links of a page.
-const isoTakenSQL = "SELECT side, end_no, bind_id, link_no FROM {seat} WHERE (side = {OUT} AND end_no = ANY($1::text::bigint[])) OR (side = {IN} AND end_no = ANY($2::text::bigint[]))"
+// isoTakenSQL is the places the links of earlier pages took at the starts ($1) and the ends ($2) of the links of a page, each with the link
+// that took it (whether the KG has it, and the source of the record the computation of the links chose for it), for the words of a link
+// that loses.
+var isoTakenSQL = "SELECT st.side, st.end_no, st.bind_id, st.link_no, " + isoLinkCols + ", " + isoHas("{link}", "x.link_no = l.link_no") + ", " +
+	"COALESCE((SELECT w.src_no FROM {win} w WHERE w.ref = l.ref), 0) FROM {seat} st CROSS JOIN LATERAL (SELECT l.* FROM {stlink} l WHERE l.link_no = st.link_no OFFSET 0) l " +
+	"WHERE (st.side = {OUT} AND st.end_no = ANY($1::text::bigint[])) OR (st.side = {IN} AND st.end_no = ANY($2::text::bigint[]))"
 
 // isoSeatsSQL writes the places the links of a page took (the key of the table is the place: a place a link has already is refused), and
 // isoLostSQL the links that lost (each a link the run staged).

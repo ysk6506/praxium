@@ -314,8 +314,6 @@ type serverPlan struct {
 	listenFirst bool
 	// ready is called once the server listens and the load is done, with where it listens and what was loaded.
 	ready func(addr net.Addr, loaded *devload.Report)
-	// admit refuses a model the server does not serve, before the KGs follow it; nil serves every model.
-	admit func(reg *model.Registry) error
 }
 
 // runServer opens the store, loads, takes the address and serves until the stop signal. A plan with listenFirst takes
@@ -339,7 +337,8 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	// the definitions can come between the read and the start. A PostgreSQL server reads its folder without a lock and follows its
 	// head when it starts: the KGs are brought to the set it holds before it answers (ADR-0133, ADR-0152). A change written later is
 	// seen at the next start.
-	if err := followAtStart(stopCtx, p, d, h, store, log); err != nil {
+	follow, err := followAtStart(stopCtx, p, d, h, store, log)
+	if err != nil {
 		return err
 	}
 	resumeWork(stopCtx, store, log)
@@ -365,7 +364,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	}
 	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
 	d, runs := holdService(d)
-	served := servedStore{store: store, reg: reg, log: log, held: h}
+	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow}
 	closeSources, err := serveSources(stopCtx, p, d, lease.ln.Addr(), served)
 	if err != nil {
 		return err

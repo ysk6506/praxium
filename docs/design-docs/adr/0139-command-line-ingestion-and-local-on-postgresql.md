@@ -10,8 +10,6 @@ enforced_by:
   - backend/cmd/praxium/local_test.go
   - backend/cmd/praxium/modelstart_test.go
   - backend/internal/pgingest/prb_read_test.go
-  - backend/internal/ingest/osm_standard_test.go
-  - backend/internal/ingestsvc/svc_standard_test.go
   - backend/internal/model/smf_frozen_test.go
 touches_protected:
   - harness/config/test-lock.json
@@ -99,6 +97,8 @@ decision_hash: e8704fad8c1d3485
 amended_by:
   - adr: "0146"
     what: 결과의 알려진 한계(정의를 고친 실행에도 수신 단계의 문제 줄이 남는다)
+  - adr: "0156"
+    what: 결정 8의 조직 속성이 든 모델의 거절(걷는다)과 결정 10의 local이 표준 모델만 받는다는 것
 ---
 # ADR-0139 명령줄 수집과 local을 PostgreSQL 위의 새 흐름으로 — 플래그, 실행의 주인, 출력, 엑셀과 조직 속성의 거절, 표준 모델 고정
 
