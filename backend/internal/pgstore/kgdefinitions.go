@@ -20,12 +20,8 @@ const definitionColumns = `ordinal, definition_set_no, definition_set_hash, mode
 
 // lastDefinition reads the last row of the record of a KG; has is false when there is none.
 func lastDefinition(ctx context.Context, tx *sql.Tx, kg graph.KGID) (ev graph.DefinitionEvent, has bool, err error) {
-	row := tx.QueryRowContext(ctx, `SELECT `+definitionColumns+` FROM kg_definition_event WHERE kg_id = $1 ORDER BY ordinal DESC LIMIT 1`, kg.String())
-	ev, err = scanDefinition(row)
-	if isNoRows(err) {
-		return graph.DefinitionEvent{}, false, nil
-	}
-	return ev, err == nil, err
+	ev, _, has, err = lastWriting(ctx, tx, kg)
+	return ev, has, err
 }
 
 // currentDefinition is the hash a KG writes with: that of its last row, or made, what it was made with.
@@ -37,14 +33,14 @@ func currentDefinition(ctx context.Context, tx *sql.Tx, kg graph.KGID, made kern
 	return ev.SetHash, nil
 }
 
-// scanDefinition reads a row of definitionColumns; "no rows" passes unchanged.
-func scanDefinition(sc scanner) (graph.DefinitionEvent, error) {
+// scanDefinition reads a row of definitionColumns and then the columns of extra; "no rows" passes unchanged.
+func scanDefinition(sc scanner, extra ...any) (graph.DefinitionEvent, error) {
 	var (
 		ev         graph.DefinitionEvent
 		set, model []byte
 		cause      string
 	)
-	if err := sc.Scan(&ev.Ordinal, &ev.SetNo, &set, &model, &ev.FromSeq, &ev.Generation, &cause, &ev.At); err != nil {
+	if err := sc.Scan(append([]any{&ev.Ordinal, &ev.SetNo, &set, &model, &ev.FromSeq, &ev.Generation, &cause, &ev.At}, extra...)...); err != nil {
 		if isNoRows(err) {
 			return ev, err
 		}
@@ -109,10 +105,18 @@ func (s *Store) writeAdopt(ctx context.Context, tx *sql.Tx, req graph.AdoptReque
 	if err := s.adoptFits(ctx, tx, req); err != nil {
 		return err
 	}
+	if err := noRunOfOtherSet(ctx, tx, req); err != nil {
+		return err
+	}
 	ev := req.Event(last.Ordinal+1, cur.generation, cur.head.AppliedSeq)
-	_, err = tx.ExecContext(ctx, `INSERT INTO kg_definition_event (kg_id, `+definitionColumns+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-		req.KG.String(), ev.Ordinal, ev.SetNo, hashBytes(ev.SetHash), hashBytes(ev.ModelHash), ev.FromSeq, ev.Generation, string(ev.Cause), pgTime(ev.At))
-	return dbErr(err, "write the definitions of the KG")
+	return insertDefinition(ctx, tx, req.KG, ev, s.standardOf(req.SetHash), "write the definitions of the KG")
+}
+
+// standardOf is the standard model of the rows this store writes: the one of the model the provider gives for the set (the server's), or
+// this build's when it gives none (a provider that fails gives the zero model, whose standard model is this build's).
+func (s *Store) standardOf(set kernel.Hash) kernel.Hash {
+	m, _ := s.models(set)
+	return m.standard()
 }
 
 // adoptFits refuses a move to definitions whose model the physical shape of the KG has no place for (ADR-0145 decision 7,
@@ -137,6 +141,26 @@ func (s *Store) adoptFits(ctx context.Context, tx *sql.Tx, req graph.AdoptReques
 			"add the model to the schema first (the physical addition), then move the KG", req.KG, req.SetNo, plainOf(err))
 	}
 	return nil
+}
+
+// noRunOfOtherSet refuses a move while a run of the KG that is not over reads by another definition set (ADR-0156 decision 4): it applies
+// with its own set to its end, so the KG moves once it is over. The check and the write are one transaction under the lock of the
+// definitions of the KG, which the opening of a run shares (adapter.pgingest), so a run opened by any process, a server that starts
+// included, is seen, and none is opened between the check and the write (ADR-0162).
+func noRunOfOtherSet(ctx context.Context, tx *sql.Tx, req graph.AdoptRequest) error {
+	if _, err := tx.ExecContext(ctx, pgschema.LockKGDefinitionsSQL(true), req.KG.String()); err != nil {
+		return dbErr(err, "lock the definitions of the KG")
+	}
+	var run int64
+	err := tx.QueryRowContext(ctx, pgschema.RunOfOtherSetSQL(), req.KG.String(), hashBytes(req.SetHash)).Scan(&run)
+	if isNoRows(err) {
+		return nil
+	}
+	if err != nil {
+		return dbErr(err, "look for a run of the KG of other definitions")
+	}
+	return mismatch(ReasonFollowPending, "the run %d of the KG %s reads by other definitions and is not over; the KG moves to D-%d once it is",
+		run, req.KG, req.SetNo)
 }
 
 // DefinitionEvents implements graph.DefinitionCatalog. A KG that is being deleted or made is not found (ADR-0125, ADR-0126).

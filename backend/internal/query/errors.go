@@ -20,6 +20,9 @@ const (
 	CodeVolatileFilter kernel.Code = "query_volatile_filter"
 	// CodeScopeUnsupported is a scope_id, which needs stored scopes that do not exist yet (invalid_input.param_invalid).
 	CodeScopeUnsupported kernel.Code = "query_scope_unsupported"
+	// CodeDeprecatedFilter is a filter on a deprecated attribute (invalid_input.filter_field_deprecated): it is no longer
+	// a property to ask by, though its values stay readable (ADR-0142 decision 23, ADR-0163).
+	CodeDeprecatedFilter kernel.Code = "query_deprecated_filter"
 	// CodeFilterField is a filter on a name no attribute of the chosen types has (invalid_input.filter_field_unknown).
 	CodeFilterField kernel.Code = "query_filter_field_unknown"
 	// CodeFilterOp is an operation outside equals, in, prefix and range (invalid_input.filter_op_unknown).
@@ -41,6 +44,7 @@ var codeMeanings = map[kernel.Code]string{
 	CodeHiddenFilter:     "a filter names an attribute the caller may not read",
 	CodeVolatileFilter:   "filters on volatile attributes are not served yet",
 	CodeScopeUnsupported: "scope_id needs stored scopes, which do not exist yet",
+	CodeDeprecatedFilter: "a filter names a deprecated attribute",
 	CodeFilterField:      "no attribute of the chosen types has that name",
 	CodeFilterOp:         "the filter operation is not equals, in, prefix or range",
 	CodeCursorInvalid:    "the cursor was not issued for this query",

@@ -37,6 +37,8 @@ type sourceKit struct {
 	take func(ctx context.Context) (*held, error)
 	// bring brings a KG to the set of a bundle (pgFollow.bringKG); nil brings nothing (a kit without a PostgreSQL store).
 	bring func(ctx context.Context, b *held, kg graph.KGID) error
+	// keep keeps the bundle of a run until the run lets it go (holder.take, ADR-0162); nil keeps nothing.
+	keep func(b *held) func()
 }
 
 // newSourceKit puts the kit together once the server listens on addr.

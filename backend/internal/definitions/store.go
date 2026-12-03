@@ -82,3 +82,11 @@ type Store interface {
 	// Commit makes one atomic write.
 	Commit(ctx context.Context, w Write) error
 }
+
+// HeadMarker is what a Store may do besides (ADR-0142 decision 16, ADR-0162): give, cheaply, a mark of its head as its storage holds it now.
+// The mark stays the same as long as the head does; a write that moves the head changes it, and a write that does not move it may. A
+// reader that keeps the mark it read before the head reads the head again only when the mark is another, so that following the head
+// costs a reading of the mark and not of every set.
+type HeadMarker interface {
+	HeadMark(ctx context.Context) (string, error)
+}

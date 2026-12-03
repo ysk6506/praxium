@@ -39,6 +39,8 @@ Bring in your data
   model check      Check a file of your own properties for the standard types (organization properties)
   model apply      Store them in the data folder, so ingest run, local and api serve use them
   model show       Show the stored properties (also: model export, model history)
+  definitions history   List the definition sets (organization properties, sources and mappings together)
+  definitions revert    Bring an earlier definition set back as a new one (-dry-run shows what would change)
 
 Secrets for sources (passwords and tokens that sources need; a value is never shown)
   secret     Put them in the data folder, add versions, retire, delete, say which sources and addresses may use them;
@@ -47,6 +49,7 @@ Secrets for sources (passwords and tokens that sources need; a value is never sh
 Run a server
   api serve    The REST API server: production with built-in sign-in (access tokens), or development mode
   api routes   List the routes the server registers
+  definitions status   Ask a running server which definition set it holds and the set each KG writes with
 
 Sign-in (access tokens; there are no passwords)
   admin      Make the first administrator (bootstrap), and manage users, service accounts and tokens
@@ -59,7 +62,8 @@ Tools
 
 Use "praxium <command> --help" for the flags and examples of a command.
 
-Global flags of the commands that ask a server (kg, types, query, object, catalog, health, whoami, admin user|account|token), before or after the command:
+Global flags of the commands that ask a server (kg, types, query, object, catalog, health, whoami, admin user|account|token), before or after the command
+(definitions status takes the same flags after it):
   --endpoint URL   the server (default http://127.0.0.1:8080; environment PRAXIUM_ENDPOINT)
   --token TOKEN    the access token (environment PRAXIUM_TOKEN); praxium local prints its own
   --config FILE    a JSON file {"endpoint": "...", "token": "..."} (environment PRAXIUM_CONFIG)
@@ -86,6 +90,7 @@ func commandHelps() map[string]helpEntry {
 	initHelpEntries(out)
 	inspectHelpEntries(out)
 	modelHelpEntries(out)
+	definitionsHelpEntries(out)
 	localHelpEntries(out)
 	adminHelpEntries(out)
 	secretHelpEntries(out)
@@ -93,7 +98,7 @@ func commandHelps() map[string]helpEntry {
 }
 
 func baseHelpEntries(out map[string]helpEntry) {
-	out["version"] = helpEntry{usage: "usage: praxium version", body: "Shows the version, the commit, the build date, the Go version and whether the web UI is inside this program.\n"}
+	out["version"] = helpEntry{usage: "usage: praxium version [--compat [--json] | --record NAME]", body: versionHelp}
 	out["contract"] = helpEntry{usage: "usage: praxium contract assemble|check", body: `The OpenAPI contract of the API (docs/design-docs/rest-api.md).
   assemble   print the document the parts under backend/internal/contract/openapi/parts assemble to
   check      fail when the committed document is not what the parts assemble to
@@ -157,6 +162,21 @@ func usageFail(stderr io.Writer, problem error, command string) int {
 	return exitUsage
 }
 
+// versionHelp is the help of praxium version (ADR-0164).
+const versionHelp = `Shows the version, the commit, the build date, the Go version and whether the web UI is inside this program.
+
+flags:
+  --compat       say for each release this program knows whether it can be taken back to that release: the numbers
+                 of its formats (the generator of the storage schema, the storage, the definitions, secrets and
+                 identity files, the journal) against the release's, and whether the standard model only adds
+  --json         with --compat, the same as JSON
+  --record NAME  print the record of this program as the release NAME, to add under
+                 backend/internal/pgschema/testdata/released when that release is made
+
+example:
+  praxium version --compat
+`
+
 // flagProblem is a flag error of the standard library in the words of this program.
 func flagProblem(err error) error {
 	if name, ok := strings.CutPrefix(err.Error(), "flag provided but not defined: "); ok {
@@ -169,7 +189,7 @@ func flagProblem(err error) error {
 var knownCommands = map[string]bool{
 	"local": true, "dev": true, "ingest": true, "api": true, "contract": true, "worldgen": true, "version": true,
 	"worker": true, "collector": true, "health": true, "types": true, "catalog": true, "kg": true, "object": true, "query": true,
-	"admin": true, "whoami": true, "model": true, "secret": true,
+	"admin": true, "whoami": true, "model": true, "secret": true, "definitions": true,
 }
 
 // runHelp answers the command lines that are about help, and the first words nothing answers. handled is false for

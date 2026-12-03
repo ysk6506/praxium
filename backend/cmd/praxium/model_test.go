@@ -85,6 +85,8 @@ func TestModelCheckSaysEveryErrorAtOnceAndStoresNothing(t *testing.T) {
 func TestModelCheckComparesWithWhatIsStoredAndTakesNoLock(t *testing.T) {
 	d := modelWiring(t)
 	dir, file := appliedFolder(t, d)
+	// A mapping of a merged set has named the properties, so one that is gone is a breaking change (ADR-0163).
+	rvtUseThenDrop(t, d, dir, "PhysicalServer", "org.management_department", "org.introduced_year")
 	disk, err := openDataDir(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -101,12 +103,12 @@ func TestModelCheckComparesWithWhatIsStoredAndTakesNoLock(t *testing.T) {
 		Added     int   `json:"added"`
 		Breaking  int   `json:"breaking"`
 	}
-	if err := json.Unmarshal([]byte(out), &rep); err != nil || code != exitOK || !rep.OK || rep.StoredSet != 1 || rep.Added != 0 || rep.Breaking != 0 {
+	if err := json.Unmarshal([]byte(out), &rep); err != nil || code != exitOK || !rep.OK || rep.StoredSet != 3 || rep.Added != 0 || rep.Breaking != 0 {
 		t.Fatalf("a folder that another process holds can be checked, and the same file adds nothing: %d %v\n%s%s", code, err, out, errOut)
 	}
 	swapped := strings.Replace(orgModel, `{"name": "org.introduced_year", "value_type": "integer"}`, `{"name": "org.contract_no", "value_type": "string"}`, 1)
 	code, out, _ = modelCmd(t, d, "check", "-file", writeModelFile(t, swapped), "-data-dir", dir)
-	if code != exitFailure || !strings.Contains(out, "stored definitions D-1") || !strings.Contains(out, "org.contract_no") || !strings.Contains(out, "Breaking") ||
+	if code != exitFailure || !strings.Contains(out, "stored definitions D-3") || !strings.Contains(out, "org.contract_no") || !strings.Contains(out, "Breaking") ||
 		!strings.Contains(out, "org.introduced_year is gone") {
 		t.Fatalf("a property the file leaves out is gone, and a new one is added:\n%s", out)
 	}
@@ -192,6 +194,8 @@ func TestModelApplyRenamesRetiresAndNeverGivesANumberTwice(t *testing.T) {
 func TestModelApplyRefusesBreakingChangesWithTheWayAroundAndKeepsTheStore(t *testing.T) {
 	d := modelWiring(t)
 	dir, _ := appliedFolder(t, d)
+	// A mapping of a merged set has named the property, so leaving it out is a breaking change (ADR-0163).
+	rvtUseThenDrop(t, d, dir, "PhysicalServer", "org.introduced_year")
 	_, exported, _ := modelCmd(t, d, "export", "-data-dir", dir)
 	raw, err := os.ReadFile(filepath.Join(dir, definitionsfile.FileName))
 	if err != nil {

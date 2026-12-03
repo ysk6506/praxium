@@ -18,7 +18,8 @@ import (
 // cancel a run, so that every server sees it, and CancelAsked reads it. RunsToTakeOver lists the runs that are not over and that the owner
 // may take over now (AcquireRun's rule). ReadRun and ListRuns read runs as a reader sees them. PutSource puts a source to a KG and gives
 // its number there, and SourcesOf gives the number of every source of a KG by its id. KeepGuard keeps the reasons of the safeguards of a
-// run they let go on (ADR-0154), and ReadSourceProblems reads a page of the problems the records of a source of a KG have now.
+// run they let go on (ADR-0154), and ReadSourceProblems reads a page of the problems the records of a source of a KG have now. KeepRunSet
+// keeps the definition set a run that is taken over reads by now (ADR-0162).
 type Store interface {
 	ingest.FlowStore
 	ingest.GuardKeeper
@@ -31,6 +32,7 @@ type Store interface {
 	ListRuns(ctx context.Context, f ingest.RunFilter) ([]ingest.RunRecord, error)
 	PutSource(ctx context.Context, kg graph.KGID, source string, datasets []string) (int64, error)
 	SourcesOf(ctx context.Context, kg graph.KGID) (map[string]int64, error)
+	KeepRunSet(ctx context.Context, l ingest.RunLease, no int64, set kernel.Hash) error
 }
 
 // KGs is the store of the KGs with its staged apply (adapter.pgstore's Store).

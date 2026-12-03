@@ -48,6 +48,10 @@ type SchemaModel struct {
 	// DefinitionSetNo is the number of that set (D-n; 0 is the head with no items). With the definitions a KG writes with it says
 	// whether the server is ahead of the KG or behind it (ADR-0142 decision 12, ADR-0149).
 	DefinitionSetNo int64
+	// Standard is the hash of the standard model the registry is built on: the one of the build that holds the model (ADR-0164). Zero
+	// is this build's, which is what a server holds; a test of the order of two builds sets another. The rows of the record of
+	// definitions this store writes say it, and with the same set it tells which of two builds is ahead.
+	Standard kernel.Hash
 	// token is the token of the installation that the executor reads from the database before it plans, for the names of the roles of
 	// the query schema (ADR-0113). A caller does not give it.
 	token string

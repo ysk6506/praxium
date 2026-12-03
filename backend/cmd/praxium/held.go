@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"sync"
 	"sync/atomic"
 
 	"github.com/ysk6506/praxium/backend/internal/definitions"
@@ -39,8 +40,77 @@ type held struct {
 
 // holder holds the bundle of a server. cur is what the requests take; staged is the bundle a following brings the KGs to while it
 // adds to their shapes (ADR-0142 decision 15 (다)), which the store's model provider gives while it is there. Both are swapped whole.
+// taken are the bundles the runs that are not over read by (ADR-0162), by the effective hash of their set, with how many runs read by
+// each; forget drops what the store kept of the KGs when the model the provider gives for a hash changes (nil for a store that keeps none).
 type holder struct {
 	cur, staged atomic.Pointer[held]
+	mu          sync.Mutex
+	taken       map[kernel.Hash]*heldTaken
+	forget      func()
+}
+
+// heldTaken is a bundle runs read by, and how many.
+type heldTaken struct {
+	b *held
+	n int
+}
+
+// take keeps the bundle a run reads by until the run lets it go (ADR-0162): while it is kept, the provider gives the model of its set for
+// the hash of that set, so the KG that writes with the set (it does not move while the run is not over, ADR-0156) is judged by the model
+// the run writes with, and the run goes to its end with its bundle when the server holds another one (ADR-0142 decision 17). The function
+// it gives lets the bundle go; calling it again does nothing.
+func (h *holder) take(b *held) func() {
+	h.mu.Lock()
+	if h.taken == nil {
+		h.taken = map[kernel.Hash]*heldTaken{}
+	}
+	t := h.taken[b.setHash]
+	if t == nil {
+		t = &heldTaken{b: b}
+		h.taken[b.setHash] = t
+	}
+	t.n++
+	first := t.n == 1
+	h.mu.Unlock()
+	if first {
+		h.changed(b)
+	}
+	var once sync.Once
+	return func() { once.Do(func() { h.release(b) }) }
+}
+
+// release lets go of a bundle a run read by.
+func (h *holder) release(b *held) {
+	h.mu.Lock()
+	t := h.taken[b.setHash]
+	last := t != nil && t.n == 1
+	if t != nil {
+		t.n--
+	}
+	if last {
+		delete(h.taken, b.setHash)
+	}
+	h.mu.Unlock()
+	if last {
+		h.changed(b)
+	}
+}
+
+// changed drops what the store kept of the KGs when the provider now gives another model for the hash of b: b is not the bundle held.
+func (h *holder) changed(b *held) {
+	if cur := h.cur.Load(); h.forget != nil && (cur == nil || cur.setHash != b.setHash) {
+		h.forget()
+	}
+}
+
+// takenOf is the bundle of the hash that runs read by, or nil.
+func (h *holder) takenOf(hash kernel.Hash) *held {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if t := h.taken[hash]; t != nil {
+		return t.b
+	}
+	return nil
 }
 
 // now is the bundle the server holds; nil before the first following.
@@ -60,11 +130,15 @@ func (h *holder) mcpInfo() mcpapi.Info {
 // ADR-0156), so that its plans, its model and its hash are of one set.
 func (h *holder) setHash() kernel.Hash { return h.cur.Load().setHash }
 
-// models is the model provider of the PostgreSQL store (ADR-0152): for every hash, the model of the bundle a following brings the KGs
-// to, or else of the bundle the server holds, with the number and the effective hash of its set. A server holds one model (ADR-0142
-// decision 14); a KG that writes with another set is still read, and whether it opens and which of the two is ahead is the store's
+// models is the model provider of the PostgreSQL store (ADR-0152): for the hash of a set that runs that are not over read by, the model
+// of their bundle (ADR-0162); for every other hash, the model of the bundle a following brings the KGs to, or else of the bundle the
+// server holds, with the number and the effective hash of its set. A server holds one model (ADR-0142 decision 14) besides the ones its
+// runs still read by; a KG that writes with another set is still read, and whether it opens and which of the two is ahead is the store's
 // judgement (ADR-0149). Before anything is held there is no model.
-func (h *holder) models(kernel.Hash) (pgstore.SchemaModel, error) {
+func (h *holder) models(hash kernel.Hash) (pgstore.SchemaModel, error) {
+	if t := h.takenOf(hash); t != nil {
+		return t.store, nil
+	}
 	if s := h.staged.Load(); s != nil {
 		return s.store, nil
 	}
@@ -105,8 +179,19 @@ func (e *heldError) atStart() error {
 		return startRefused(e.dir, e.cause)
 	}
 	return kernel.Errorf(kernel.CodeInvalidValue, "cannot start: the sources and mappings stored in %s do not compile with the model (%s). "+
-		"Import corrected ones with praxium ingest import; or move %s away to start with the standard model alone", e.dir, errText(setErrorsInOne(e.cause)),
-		definitionsfile.FileName)
+		"Import corrected ones with praxium ingest import, or put the definitions back to a set they compile in with praxium definitions revert "+
+		"(a mapping of an attribute that a newer release added, after the program was taken back); or move %s away to start with the "+
+		"standard model alone", e.dir, errText(setErrorsInOne(e.cause)), definitionsfile.FileName)
+}
+
+// runCause is the refusal in the words a run says it with: the cause, and for sources and mappings that do not compile the way out
+// (ADR-0164).
+func (e *heldError) runCause() error {
+	if !e.compile {
+		return e.cause
+	}
+	return kernel.Wrap(kernel.CodeOf(e.cause), e.cause, "the stored sources and mappings do not compile with the model this server holds: "+
+		"put the definitions back to a set they compile in (praxium definitions revert), or import corrected ones (praxium ingest import)")
 }
 
 // read gives the bundle of the head of the folder.

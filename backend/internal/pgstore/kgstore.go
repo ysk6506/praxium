@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -66,6 +67,8 @@ type Store struct {
 	models  ModelProvider
 	clock   LeaseClock
 	cache   sync.Map // KG id text -> *kgAccess
+	// epoch counts the times every kept access was dropped (ForgetAccesses): an access kept in an epoch before is not used.
+	epoch atomic.Int64
 	// hook is called between the transactions of an abandon or a restore. Only the tests of this unit set it, to
 	// stop the work in the middle.
 	hook func(stage string, seq int64) error
@@ -127,9 +130,11 @@ type kgAccess struct {
 	docs   map[int]map[int]bool           // type number -> the attributes of its document (the value gate, ADR-0145)
 	// writes is what the KG writes with (writingOf: the last row of kg_definition_event, or what it was made with); the model is
 	// found by its set (ADR-0149).
-	writes graph.DefinitionEvent
+	writes writing
 	// readErr and writeErr are the judgements of a read and of a write (ADR-0149) on the record and the definitions read with it.
 	readErr, writeErr error
+	// epoch is the epoch of the store the access was made in: the model was asked of the provider in it.
+	epoch int64
 }
 
 // t is the name of a table of the storage schema of the KG, quoted and qualified.
@@ -154,16 +159,18 @@ func (s *Store) access(ctx context.Context, kg graph.KGID) (*kgAccess, error) {
 	if kg.IsZero() {
 		return nil, kernel.Errorf(graph.CodeKGNotFound, "no KG %q", kg)
 	}
-	if v, ok := s.cache.Load(kg.String()); ok {
+	epoch := s.epoch.Load()
+	if v, ok := s.cache.Load(kg.String()); ok && v.(*kgAccess).epoch == epoch {
 		return v.(*kgAccess), nil
 	}
 	sh, err := s.rt.locate(kg)
 	if err != nil {
 		return nil, err
 	}
-	a := &kgAccess{sh: sh, id: kg}
+	a := &kgAccess{sh: sh, id: kg, epoch: epoch}
 	var (
 		last graph.DefinitionEvent
+		std  kernel.Hash
 		has  bool
 	)
 	err = sh.tx(ctx, RoleAPIRead, true, func(tx *sql.Tx) error {
@@ -179,7 +186,7 @@ func (s *Store) access(ctx context.Context, kg graph.KGID) (*kgAccess, error) {
 		if !ok {
 			return kernel.Errorf(kernel.CodeNotFound, "the KG %s has no storage schema", kg)
 		}
-		last, has, err = lastDefinition(ctx, tx, kg)
+		last, std, has, err = lastWriting(ctx, tx, kg)
 		return err
 	})
 	if err != nil {
@@ -192,7 +199,7 @@ func (s *Store) access(ctx context.Context, kg graph.KGID) (*kgAccess, error) {
 	if a.model, err = s.models(set); err != nil {
 		return nil, err
 	}
-	a.writes = writingOf(last, has, a.cat.definition, a.model)
+	a.writes = writingWith(last, std, has, a.cat.definition, a.model)
 	a.common, a.state = valueKinds(a.rec.Manifest)
 	a.docs = docAttrs(a.rec.Manifest)
 	a.judge()
@@ -273,3 +280,12 @@ func valueKinds(m pgschema.Manifest) (map[int]model.BaseKind, map[int]map[int]mo
 
 // forget drops what was kept of a KG (it was deleted).
 func (s *Store) forget(kg graph.KGID) { s.cache.Delete(kg.String()) }
+
+// ForgetAccesses drops what the store kept of every KG (ADR-0162): the provider gives another model now (the server holds another bundle
+// of the definitions, or a run that read by a set ended), so every KG is judged again by the next read or write, with the model the
+// provider gives then. The epoch goes up before the kept accesses go, and an access is made with the epoch it read before it asked the
+// provider, so one that was being made while this ran is not used either.
+func (s *Store) ForgetAccesses() {
+	s.epoch.Add(1)
+	s.cache.Clear()
+}

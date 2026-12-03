@@ -24,7 +24,9 @@ type modelPlan struct {
 	base          model.Definitions
 	wanted, final []model.Overlay
 	// changed are the overlays whose stored content differs from the wanted one (all of the new ones).
-	changed  []model.Overlay
+	changed []model.Overlay
+	// gone are the stored overlay items that leave the definitions: every property of them is removed (ADR-0163).
+	gone     []model.Overlay
 	changes  []planChange
 	errs     []*kernel.Error
 	warnings []model.OverlayWarning
@@ -61,14 +63,18 @@ func planModel(st *modelState, data []byte) (*modelPlan, error) {
 	}
 	wanted = withoutEmptyNew(wanted, storedBy)
 	keepOldNames(wanted, storedBy)
-	p.wanted = model.FillOverlays(st.base, st.stored, wanted, func() int {
+	hist, err := planHistory(st)
+	if err != nil {
+		return nil, err
+	}
+	p.wanted = model.FillOverlaysAfter(st.base, st.stored, wanted, hist.allOverlays(), func() int {
 		n := p.nextNo
 		p.nextNo++
 		p.issued++
 		return n
 	})
 	p.final = append([]model.Overlay(nil), p.wanted...)
-	p.classify(st)
+	p.classify(st, hist)
 	_, p.errs = model.ComposeRegistry(st.base, p.final)
 	p.warnings = model.OverlayWarnings(st.base, p.final)
 	return p, nil
@@ -105,12 +111,43 @@ func withoutEmptyNew(wanted []model.Overlay, storedBy map[string]model.Overlay) 
 	return out
 }
 
+// planHistory reads the history of the definitions for the plan: a property without an id gets one that no revision
+// had, and a stored property the file leaves out is removed when no mapping ever used it. A folder without definitions
+// has no history.
+func planHistory(st *modelState) (*defHistory, error) {
+	if st.svc == nil || !st.hasHead {
+		return nil, nil
+	}
+	return readDefHistory(context.Background(), st)
+}
+
+// anyPropertyGone says whether a property of stored is not in next, by its id.
+func anyPropertyGone(stored, next []model.Overlay) bool {
+	ids := map[string]bool{}
+	for _, o := range next {
+		for _, pr := range o.Properties {
+			ids[pr.ID.String()] = true
+		}
+	}
+	for _, o := range stored {
+		for _, pr := range o.Properties {
+			if !ids[pr.ID.String()] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // classify compares every wanted overlay with the stored one and every stored overlay the file leaves out with an
-// empty one: the file says the whole state, so a property it does not mention is a property gone.
-func (p *modelPlan) classify(st *modelState) {
-	compareOverlays(st.stored, p.wanted, func(o, prev model.Overlay, had, left bool, changes []model.Change) {
+// empty one: the file says the whole state, so a property it does not mention is a property gone. A property gone
+// that no mapping ever used is removed (hist judges); an overlay left out whose properties are all removed leaves.
+func (p *modelPlan) classify(st *modelState, hist *defHistory) {
+	compareOverlays(st.stored, p.wanted, hist.unusedOf, func(o, prev model.Overlay, had, left bool, changes []model.Change) {
 		p.note(o, prev, changes)
 		switch {
+		case left && !model.HasBreaking(changes):
+			p.gone = append(p.gone, prev)
 		case left:
 			p.final = append(p.final, prev)
 		case !had || !sameBody(prev, o):
@@ -121,9 +158,11 @@ func (p *modelPlan) classify(st *modelState) {
 }
 
 // compareOverlays compares every overlay of next with the stored one of its item (had says there is one) and every
-// stored overlay that next leaves out (left) with an empty one, and gives each to visit with its changes. "model
+// stored overlay that next leaves out (left) with an empty one, and gives each to visit with its changes. unusedOf gives
+// the judgement of the properties that are gone of an item (defHistory.unusedOf; a nil history judges none). "model
 // check", "model apply" and the check of a merged set (defcheck.go) judge with this one comparison.
-func compareOverlays(stored, next []model.Overlay, visit func(o, prev model.Overlay, had, left bool, changes []model.Change)) {
+func compareOverlays(stored, next []model.Overlay, unusedOf func(string, model.OverlayTarget) func(model.Property) bool,
+	visit func(o, prev model.Overlay, had, left bool, changes []model.Change)) {
 	storedBy := map[string]model.Overlay{}
 	for _, o := range stored {
 		storedBy[o.ItemID()] = o
@@ -132,7 +171,7 @@ func compareOverlays(stored, next []model.Overlay, visit func(o, prev model.Over
 	for _, o := range next {
 		seen[o.ItemID()] = true
 		prev, had := storedBy[o.ItemID()]
-		visit(o, prev, had, false, model.ClassifyOverlay(prev, o))
+		visit(o, prev, had, false, model.ClassifyOverlayWith(prev, o, unusedOf(prev.ItemID(), prev.Target)))
 	}
 	for _, prev := range stored {
 		if seen[prev.ItemID()] {
@@ -140,7 +179,7 @@ func compareOverlays(stored, next []model.Overlay, visit func(o, prev model.Over
 		}
 		gone := prev.Clone()
 		gone.Properties = nil
-		visit(prev, prev, true, true, model.ClassifyOverlay(prev, gone))
+		visit(prev, prev, true, true, model.ClassifyOverlayWith(prev, gone, unusedOf(prev.ItemID(), prev.Target)))
 	}
 }
 
@@ -189,6 +228,17 @@ func (p *modelPlan) count() (added, modified int) {
 		}
 	}
 	return added, len(touched)
+}
+
+// removed returns how many properties are removed because no mapping ever used them.
+func (p *modelPlan) removed() int {
+	n := 0
+	for _, c := range p.changes {
+		if c.Kind == model.ChangeRemoved {
+			n++
+		}
+	}
+	return n
 }
 
 // nextNumber is the number the next new property gets: the counter of the ledger, and never below the number after

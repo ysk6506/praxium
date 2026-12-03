@@ -90,6 +90,45 @@ func MarkRestoredSourcesSQL(changeBatch string) string {
 		" s SET full_compute = true, full_receive = s.full_receive OR NOT EXISTS (SELECT 1 FROM at WHERE at.set = s.applied_definition_set) WHERE s." + ColKGID + " = $1"
 }
 
+// kgDefinitionsLock is the prefix of the key of the lock of the definitions of a KG (LockKGDefinitionsSQL); the key is the prefix and the
+// id of the KG.
+const kgDefinitionsLock = "praxium-kg-definitions:"
+
+// LockKGDefinitionsSQL takes, until the end of the transaction, the lock of the definitions of the KG $1 (its id) (ADR-0162): exclusive
+// for a move of the definitions the KG writes with (adapter.pgstore), shared for the opening of a run of the KG (adapter.pgingest). A
+// move then sees every run opened before it, and an opening every move before it, so that a run of another set is never opened between
+// the check of a move and its write.
+func LockKGDefinitionsSQL(exclusive bool) string {
+	fn := "pg_advisory_xact_lock_shared"
+	if exclusive {
+		fn = "pg_advisory_xact_lock"
+	}
+	return "SELECT " + fn + "(hashtextextended('" + kgDefinitionsLock + "' || $1, 0))"
+}
+
+// RunOfOtherSetSQL finds a run of the KG $1 that is not over and reads by another definition set than the one of the effective hash $2:
+// the lowest number, or no row. A run that keeps no set (no row of sync_run_definitions) counts as another (ADR-0156).
+func RunOfOtherSetSQL() string {
+	return "SELECT r." + ColRunNo + " FROM " + TableSyncRun + " r LEFT JOIN " + TableSyncRunDefinitions + " d ON d." + ColRunNo + " = r." + ColRunNo +
+		" WHERE r." + ColKGID + " = $1 AND r." + ColStage + " NOT IN " + quotedList(RunOver()) + " AND (d." + ColRunNo + " IS NULL OR d." +
+		ColDefSetHash + " <> $2) ORDER BY r." + ColRunNo + " LIMIT 1"
+}
+
+// KGSetNoSQL reads the number of the definition set the KG $1 writes with: that of the last row of its record of definitions
+// (kg_definition_event, ADR-0144), or no row for a KG that has none (it writes with the set 0, what it was made with).
+func KGSetNoSQL() string {
+	return "SELECT " + ColDefSetNo + " FROM kg_definition_event WHERE " + ColKGID + " = $1 ORDER BY ordinal DESC LIMIT 1"
+}
+
+// quotedList is the words as the text of an SQL list of literals.
+func quotedList(words []string) string {
+	quoted := make([]string, len(words))
+	for i, w := range words {
+		quoted[i] = "'" + w + "'"
+	}
+	return "(" + strings.Join(quoted, ", ") + ")"
+}
+
 // SourceDatasetColumns lists the columns of source_dataset.
 func SourceDatasetColumns() []string {
 	return []string{ColDatasetNo, ColSrcNo, ColDatasetID, "capture_hash", ColDeclRev, "cursor", "captured_at"}

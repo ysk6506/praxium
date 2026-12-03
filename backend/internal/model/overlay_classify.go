@@ -12,7 +12,7 @@ import (
 // fill it, deprecate the old one).
 type ChangeKind string
 
-// The three kinds of change.
+// The kinds of change.
 const (
 	// ChangeAdded is a property the next overlay has and the previous one did not.
 	ChangeAdded ChangeKind = "added"
@@ -20,6 +20,9 @@ const (
 	ChangeCompatible ChangeKind = "compatible"
 	// ChangeBreaking is a change that could make a stored value mean something else or nothing.
 	ChangeBreaking ChangeKind = "breaking"
+	// ChangeRemoved is a property gone that no mapping of any merged set has used (ADR-0142 decision 6): no KG has a
+	// value of its number, so it is deleted. Its name may be given again; its number and its id are not.
+	ChangeRemoved ChangeKind = "removed"
 )
 
 // Change is one change to one property, or to the target.
@@ -54,7 +57,13 @@ const breakingAdvice = "add a new property, fill it and deprecate the old one"
 // The properties are matched by id, so a rename is a change of the name and
 // not a property gone and another added. The result is in the order of the
 // ids and, within one property, of the fields.
-func ClassifyOverlay(prev, next Overlay) []Change {
+func ClassifyOverlay(prev, next Overlay) []Change { return ClassifyOverlayWith(prev, next, nil) }
+
+// ClassifyOverlayWith is ClassifyOverlay with the judgement of the caller on a property that is gone (ADR-0142
+// decision 6): unused says whether no mapping of any merged definition set has named it (UsedInMappings). A property
+// gone that unused says was never used is ChangeRemoved; any other property gone is breaking, as in ClassifyOverlay.
+// A nil unused is ClassifyOverlay.
+func ClassifyOverlayWith(prev, next Overlay, unused func(Property) bool) []Change {
 	if len(prev.Properties) > 0 && prev.Target != next.Target {
 		return []Change{{Kind: ChangeBreaking, Field: "target", Detail: "the target changes from " + prev.Target.ID + " to " + next.Target.ID + ": an overlay keeps its target"}}
 	}
@@ -68,6 +77,9 @@ func ClassifyOverlay(prev, next Overlay) []Change {
 		switch {
 		case !had:
 			out = append(out, Change{ChangeAdded, cur.ID, "property", "adds " + cur.Name})
+		case !has && unused != nil && unused(old):
+			out = append(out, Change{ChangeRemoved, old.ID, "property", old.Name + " is removed: no mapping of any merged definition set has used it, " +
+				"so no KG has a value of it; its name can be given again, its number and id are not"})
 		case !has:
 			out = append(out, Change{ChangeBreaking, old.ID, "property", old.Name + " is gone: deprecate it with status deprecated instead, because rows keep its number"})
 		default:

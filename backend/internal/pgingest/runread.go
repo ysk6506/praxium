@@ -36,6 +36,27 @@ func (s *Store) OpenRunAsked(ctx context.Context, open ingest.RunOpen, accept []
 	return out, err
 }
 
+// KeepRunSet keeps the definition set a run reads by now, under its lease (ADR-0162): a run that is taken over reads by the set the server
+// that took it holds (ADR-0156), so the moves of the definitions of its KG see it as a run of that set and not of the set it was opened
+// with. A lease that is lost or a run that is over changes nothing and says why.
+func (s *Store) KeepRunSet(ctx context.Context, l ingest.RunLease, no int64, set kernel.Hash) error {
+	if no < 0 || set == (kernel.Hash{}) {
+		return kernel.Errorf(kernel.CodeInvalidValue, "a run keeps a definition set with a number of at least 0 and its effective hash")
+	}
+	return s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "INSERT INTO "+pgschema.TableSyncRunDefinitions+" ("+strings.Join(pgschema.SyncRunDefinitionsColumns(), ", ")+
+			") SELECT "+pgschema.ColRunNo+", $3, $4 FROM "+pgschema.TableSyncRun+" WHERE "+guard()+" ON CONFLICT ("+pgschema.ColRunNo+") DO UPDATE SET "+
+			pgschema.ColDefSetNo+" = EXCLUDED."+pgschema.ColDefSetNo+", "+pgschema.ColDefSetHash+" = EXCLUDED."+pgschema.ColDefSetHash, l.No, l.Attempt, no, set[:])
+		if err != nil {
+			return dbErr(err, "keep the definition set of the run")
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return miss(ctx, tx, l)
+		}
+		return nil
+	})
+}
+
 // sortedSet is the values sorted, each once.
 func sortedSet(values []string) []string {
 	out := slices.Clone(values)

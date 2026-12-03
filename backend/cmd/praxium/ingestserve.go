@@ -83,18 +83,20 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 }
 
 // takeHeld makes the runs of the kit take the bundle the server holds once it followed the head, and bring their KG to it (ADR-0156):
-// the run of a set imported while the server runs follows it, as the next run always read the head (ADR-0133).
+// the run of a set imported while the server runs follows it, as the next run always read the head (ADR-0133). The following is one that
+// read the head after the run came, and the holder keeps the bundle of the run until it ends (ADR-0162).
 func takeHeld(kit *sourceKit, on servedStore) {
 	if on.follow == nil || on.held == nil {
 		return
 	}
 	f, h := on.follow, on.held
 	kit.take = func(ctx context.Context) (*held, error) {
-		if _, err := f.follow(ctx, false); err != nil {
+		if _, err := f.followAfter(ctx, false); err != nil {
 			return nil, err
 		}
 		return h.now(), nil
 	}
+	kit.keep = h.take
 	if f.pg != nil {
 		kit.bring = f.pg.bringKG
 	}

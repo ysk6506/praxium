@@ -29,6 +29,9 @@ amends_tests:
   - go:backend/internal/pgstore::TestPxtAnExtensionOfAClosedKGOrOfAModelThatIsNotAnAdditionChangesNothing
 test_change_reason: ADR-0142 결정 8·9·10·12와 REQ-791·792가 KG를 같음이 아니라 포함으로 열고, 검색 집합만으로는 닫지 않으며, 물리 더하기가 모양을 줄이지 않고, 쓰는 정의를 물리 더하기 뒤에 옮기라고 요구한다. 그래서 해시나 검색 집합만 바꿔 어긋남을 만든 사례는 매니페스트가 정말 다르거나 충돌하는 사례로 바꿔 같은 단언을 지키고, 더한 뒤 쓰는 사례에는 옮기는 걸음과 그 전의 거절을 더하며, 표준 모델로 돌아가는 사례는 더하기가 된 동작을 단언한다. 단언의 수는 줄지 않았다.
 decision_hash: e334b981a2b3d318
+amended_by:
+  - adr: "0164"
+    what: 결정 4의 번호가 같을 때의 앞뒤(레코드의 모델 해시로 가리는 일은 표준 모델이 같거나 모를 때만)
 ---
 # ADR-0149 포함으로 여는 KG, 어긋남의 이유, 물러나도 남는 모양
 

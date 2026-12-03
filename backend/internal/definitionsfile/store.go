@@ -2,6 +2,7 @@ package definitionsfile
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,6 +14,10 @@ import (
 
 // FileName is the file of the data folder that holds the definitions.
 const FileName = "definitions.json"
+
+// FormatVersion is the version of the file format this build writes and reads: a build of a newer one cannot be taken back to an
+// older one without the backup of the file from before (ADR-0142 decision 21, ADR-0164).
+const FormatVersion = version
 
 const (
 	format  = "praxium-definitions"
@@ -36,6 +41,10 @@ type Disk interface {
 	Remove(name string) error
 	// SyncDir makes the creations and renames made so far durable.
 	SyncDir() error
+	// Mark is a short text that changes when the file is written or replaced: its size, the time it was last changed and, where the
+	// system gives one, the identity of the file (an atomic rename puts a new one in place). Reading it does not open the file. A file
+	// that is not there is an error that is fs.ErrNotExist.
+	Mark(name string) (string, error)
 }
 
 // File is a file being written.
@@ -52,9 +61,13 @@ type File interface {
 // written until the first write.
 type Store struct {
 	*definitions.MemoryStore
+	disk Disk
 }
 
-var _ definitions.Store = (*Store)(nil)
+var (
+	_ definitions.Store      = (*Store)(nil)
+	_ definitions.HeadMarker = (*Store)(nil)
+)
 
 // Open reads the file of the folder. A file that is not a definitions file of this format, of a version this program
 // does not read, or damaged is an error that says why, and nothing is overwritten.
@@ -71,7 +84,24 @@ func Open(disk Disk) (*Store, error) {
 	if err != nil {
 		return nil, kernel.Wrap(kernel.CodeInvalidValue, err, FileName+" cannot be used; move it away to start over")
 	}
-	return &Store{MemoryStore: mem}, nil
+	return &Store{MemoryStore: mem, disk: disk}, nil
+}
+
+// HeadMark is the mark of the file as it is on the disk now (definitions.HeadMarker, ADR-0162), which another process may have replaced
+// since this store read it: a store that is opened again reads the head the mark says. A folder without the file has the mark "none".
+func (s *Store) HeadMark(context.Context) (string, error) { return HeadMark(s.disk) }
+
+// HeadMark is the mark of the file of the folder without opening it (Disk.Mark): a reader that keeps the mark it read before it opened
+// the file opens it again only when the mark is another (ADR-0142 decision 16). A folder without the file has the mark "none".
+func HeadMark(disk Disk) (string, error) {
+	mark, err := disk.Mark(FileName)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "none", nil
+	}
+	if err != nil {
+		return "", kernel.Wrap(kernel.CodeInternal, err, "cannot read the mark of "+FileName)
+	}
+	return mark, nil
 }
 
 func readFile(disk Disk) (definitions.Data, error) {

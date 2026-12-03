@@ -55,22 +55,6 @@ func scanBatch(sc scanner) (graph.ChangeBatch, error) {
 	return b, err
 }
 
-func scanEntry(sc scanner) (graph.ChangeEntry, error) {
-	var e graph.ChangeEntry
-	var change string
-	var oldHash, newHash []byte
-	if err := sc.Scan(&e.Seq, &e.Entity, &e.ID, &change, &oldHash, &newHash); err != nil {
-		return e, err
-	}
-	var err error
-	e.Change = graph.ChangeKind(change)
-	if e.OldHash, err = hashOf(oldHash); err != nil {
-		return e, err
-	}
-	e.NewHash, err = hashOf(newHash)
-	return e, err
-}
-
 // afterText is the id to scan after; an empty text is below every id.
 func afterText[K any](id kernel.ID[K]) string {
 	if id.IsZero() {

@@ -43,7 +43,7 @@ func (c setCheck) compiled(ctx context.Context, items []definitions.ResolvedItem
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "the organization properties stored in %s do not fit the model (%s); mend them with praxium model apply first",
 			c.st.dir, errText(joinErrors(errs)))
 	}
-	if err := c.noBreaking(ctx, overlays); err != nil {
+	if err := c.noBreaking(ctx, overlays, items); err != nil {
 		return nil, err
 	}
 	docs, err := ingestionOf(items)
@@ -57,8 +57,10 @@ func (c setCheck) compiled(ctx context.Context, items []definitions.ResolvedItem
 }
 
 // noBreaking refuses overlays that change the ones of the head in a way that breaks: the head is read now, so a merge
-// compares with the head it merges onto.
-func (c setCheck) noBreaking(ctx context.Context, overlays []model.Overlay) error {
+// compares with the head it merges onto. A property gone is removed, not breaking, when no mapping of the history, nor
+// one of the set the merge makes (items), ever named it (ADR-0142 decision 6, ADR-0163); the history is read only when
+// a property is gone.
+func (c setCheck) noBreaking(ctx context.Context, overlays []model.Overlay, items []definitions.ResolvedItem) error {
 	head, ok, err := c.st.svc.Head(ctx)
 	if err != nil || !ok {
 		return err
@@ -67,8 +69,15 @@ func (c setCheck) noBreaking(ctx context.Context, overlays []model.Overlay) erro
 	if err != nil {
 		return err
 	}
+	var hist *defHistory
+	if anyPropertyGone(stored, overlays) {
+		if hist, err = readDefHistory(ctx, c.st); err != nil {
+			return err
+		}
+		hist = hist.withSet(items)
+	}
 	var broken []string
-	compareOverlays(stored, overlays, func(o, _ model.Overlay, _, _ bool, changes []model.Change) {
+	compareOverlays(stored, overlays, hist.unusedOf, func(o, _ model.Overlay, _, _ bool, changes []model.Change) {
 		for _, ch := range changes {
 			if ch.Kind == model.ChangeBreaking {
 				broken = append(broken, targetNameOf(c.st.base, o.Target)+": "+ch.Detail)

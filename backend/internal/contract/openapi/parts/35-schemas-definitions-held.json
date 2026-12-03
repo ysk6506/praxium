@@ -1,0 +1,151 @@
+{
+  "components": {
+    "schemas": {
+      "DefinitionSetRef": {
+        "type": "object",
+        "description": "A definition set D-n by its number and its effective hash (the content hash of the set with the standard model of this build as the baseline).",
+        "properties": {
+          "set_no": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The number n of D-n; 0 is no set (the standard model alone)."
+          },
+          "set_hash": {
+            "type": "string",
+            "description": "The effective hash of the set, in hex."
+          }
+        },
+        "required": ["set_no", "set_hash"]
+      },
+      "DefinitionsFailure": {
+        "type": ["object", "null"],
+        "description": "Why the server does not hold the head it read last; null when it does.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": ["definitions_unusable", "kgs_not_added"],
+            "description": "definitions_unusable: the set cannot be read or put together (a damaged file, organization properties that do not fit, sources and mappings that do not compile); kgs_not_added: a KG is not an addition of the set or could not be added to, so the server keeps the set it holds (all or nothing)."
+          },
+          "message": {
+            "type": "string",
+            "description": "What is wrong and what to do next, in words; never a value of a source or a secret."
+          }
+        },
+        "required": ["code", "message"]
+      },
+      "KGDefinitions": {
+        "type": "object",
+        "description": "The definition set one KG writes with, against the set the server holds.",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "The id of the KG."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the KG."
+          },
+          "applied_set_no": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The number of the set the KG writes with; 0 for a KG that writes with what it was made with."
+          },
+          "applied_set_hash": {
+            "type": "string",
+            "description": "The effective hash of the set the KG writes with, in hex."
+          },
+          "from_seq": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The change number the KG writes with that set from; 0 for a KG that writes with what it was made with."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "followed",
+              "follow_pending",
+              "server_behind",
+              "not_additive",
+              "generator_ahead",
+              "generator_behind",
+              "unavailable"
+            ],
+            "description": "followed: the KG writes with the set the server holds. follow_pending: the server is ahead and the KG moves once its lease is free and no run of another set is at work on it (a later following moves it). server_behind: the KG writes with a set ahead of the server's; reads go on and this server does not write. not_additive, generator_ahead, generator_behind: the shape of the KG does not open for this server (the reasons of conflict.kg_schema_mismatch). unavailable: the KG cannot be read now (being made, deleted or restored)."
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "description": "Why the KG does not write with the set the server holds, and what comes next; null when it does."
+          }
+        },
+        "required": [
+          "kg",
+          "name",
+          "applied_set_no",
+          "applied_set_hash",
+          "from_seq",
+          "state",
+          "reason"
+        ]
+      },
+      "DefinitionsStatus": {
+        "type": "object",
+        "description": "What the server holds of the definitions and the set each KG writes with.",
+        "properties": {
+          "definition_store": {
+            "type": "string",
+            "enum": ["file", "none"],
+            "description": "Where the server reads the definitions: file (the file of its data folder, which it follows) or none (it reads none and holds the standard model alone; a reload has nothing to do)."
+          },
+          "held": {
+            "$ref": "#/components/schemas/DefinitionSetRef"
+          },
+          "head": {
+            "type": ["object", "null"],
+            "description": "The head of the definitions the server read last; null when it read none it could put together.",
+            "properties": {
+              "set_no": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number n of D-n."
+              },
+              "set_hash": {
+                "type": "string",
+                "description": "The effective hash, in hex."
+              }
+            },
+            "required": ["set_no", "set_hash"]
+          },
+          "failure": {
+            "$ref": "#/components/schemas/DefinitionsFailure"
+          },
+          "kgs": {
+            "type": "array",
+            "description": "The KGs that follow the set the server holds, by id; empty for a store without a physical shape (memory, file), whose KGs take no step.",
+            "items": {
+              "$ref": "#/components/schemas/KGDefinitions"
+            }
+          },
+          "checked_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the server last followed the head, UTC; null when it never did."
+          }
+        },
+        "required": ["definition_store", "held", "head", "failure", "kgs", "checked_at"]
+      },
+      "DefinitionsStatusAnswer": {
+        "type": "object",
+        "description": "The answer of GET /v1/definitions-status and POST /v1/definitions:reload.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionsStatus"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      }
+    }
+  }
+}

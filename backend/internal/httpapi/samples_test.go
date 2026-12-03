@@ -75,6 +75,10 @@ var requestSamples = map[string]sampleSpec{
 	// The record problems of a source of a KG (ADR-0154): a read of the service of the runs, so the same code without one. Their answers
 	// with a service are in cfv_problems_test.go.
 	"GET /v1/kgs/{kg}/sources/{source_id}/record-problems": {Status: http.StatusServiceUnavailable},
+	// The acceptance that takes a KG back to the definitions of the server (ADR-0164) is for operators. Its answers are in dgr_accept_test.go.
+	"POST /v1/kgs/{kg}/definitions:accept": {Status: http.StatusForbidden},
+	// The reload of the definitions a server holds (ADR-0162) is for operators. Its answers with a following are in rld_definitions_test.go.
+	"POST /v1/definitions:reload": {Status: http.StatusForbidden},
 }
 
 // sample is one request for an operation.
