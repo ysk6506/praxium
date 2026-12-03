@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "8c329afd0db545ea"
+hash: "5d0648a09ffa4e48"
 date: "2026-12-03"
-note: "main(#153 7-3)과 합친 plan.md(순서 7은 7-1~7-3 구현)와 대조. README의 로드맵은 순서 단위로만 말해 고칠 것이 없다"
+note: "plan.md는 7-5 행과 순서 7의 상태만 바뀌었다(웹 실행 화면의 레코드 문제와 안전장치 구역, ADR-0161). README는 실행 화면이나 7단계를 말하지 않아 고칠 것이 없다"
 text_changed: false
 doc_hash: "c13d17b328c05c2b"
