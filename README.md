@@ -42,6 +42,7 @@ IT 인프라 정보는 여러 시스템에 나뉘어 있습니다. 자산 대장
 - 내장 파일 스토어와 PostgreSQL 스토리지.
 - 정의(조직 속성, 소스, 매핑)의 이력과 리버트(`praxium definitions history`, `praxium definitions revert -to D-N`). 리버트는 지난 세트를 지우지 않고 새 정의 세트를 만듭니다.
 - 조회 세 가지(객체 찾기 `find`, 하나 읽기 `get`, 이웃 보기 `neighbors`)를 REST API와 명령줄로 실행.
+- 프로그램을 앞 판으로 내리기(PostgreSQL). 앞 판은 KG를 바로 읽고, `praxium kg definitions accept`로 KG가 쓰는 정의를 내린 뒤 씁니다. `praxium version --compat`이 판마다 앞 판으로 내릴 수 있는지, 올리기 전 백업이 필요한지를 말합니다([KG가 정의 세트를 따라간다](docs/design-docs/definitions-on-kg.md) 3.3절).
 
 아직 안 됩니다.
 

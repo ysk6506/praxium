@@ -821,6 +821,137 @@
           }
         }
       },
+      "KGDefinitionsAccept": {
+        "type": "object",
+        "description": "What an acceptance of the definitions of a KG is asked with.",
+        "properties": {
+          "dry_run": {
+            "type": "boolean",
+            "description": "Say what the acceptance would do and write nothing. Default: false."
+          }
+        }
+      },
+      "KGDefinitionSide": {
+        "type": "object",
+        "description": "A definition set as a KG writes with it or as the server holds it.",
+        "properties": {
+          "definition_set_no": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The number of the definition set D-n; 0 is the standard model alone."
+          },
+          "definition_set_hash": {
+            "type": "string",
+            "description": "The effective hash of the set: what the versions written with it carry."
+          },
+          "model_hash": {
+            "type": "string",
+            "description": "The hash of the model the set builds."
+          },
+          "standard_model_hash": {
+            "type": ["string", "null"],
+            "description": "The hash of the standard model of the program that wrote the row of the record of the KG, or of the server. Null when the record of the KG does not say: a row written before the records kept it, or a KG without a row."
+          }
+        },
+        "required": [
+          "definition_set_no",
+          "definition_set_hash",
+          "model_hash",
+          "standard_model_hash"
+        ]
+      },
+      "KGDefinitionsLeaving": {
+        "type": "object",
+        "description": "What of one type of the physical shape of the KG the model of the server has not: the values of these attributes leave the rows of now at the next run (they stay in the history).",
+        "properties": {
+          "type_no": {
+            "type": "integer",
+            "description": "The number of the type in the shape."
+          },
+          "object_type": {
+            "type": ["string", "null"],
+            "description": "The name of the type in the model of the server; null when the model has not the type (whole_type)."
+          },
+          "attribute_nos": {
+            "type": "array",
+            "description": "The numbers of the attributes the shape has and the model of the server has not; a program before knows them by number only.",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "whole_type": {
+            "type": "boolean",
+            "description": "The model of the server has not the type at all: objects counts every object of it."
+          },
+          "objects": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The objects of the type that have a value of one of the attributes now."
+          },
+          "estimated": {
+            "type": "boolean",
+            "description": "objects is worked out from a sample of the pages of a table of more than two million rows."
+          }
+        },
+        "required": [
+          "type_no",
+          "object_type",
+          "attribute_nos",
+          "whole_type",
+          "objects",
+          "estimated"
+        ]
+      },
+      "KGDefinitionsAcceptance": {
+        "type": "object",
+        "description": "What an acceptance found and did.",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "The id of the KG."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "The request asked to write nothing."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": ["accepted", "would_accept", "nothing_to_do"],
+            "description": "accepted: the KG writes with the definitions of the server from from_change_seq on. would_accept: a dry run of a server behind the KG. nothing_to_do: the server writes with what the KG writes with, or is ahead of it and moves the KG itself when it follows."
+          },
+          "from": {
+            "$ref": "#/components/schemas/KGDefinitionSide"
+          },
+          "to": {
+            "$ref": "#/components/schemas/KGDefinitionSide"
+          },
+          "from_change_seq": {
+            "type": ["integer", "null"],
+            "description": "The first change written with the definitions of the server; null unless accepted."
+          },
+          "leaving": {
+            "type": "array",
+            "description": "What the next run leaves out of the rows of now, type by type; empty when there is nothing to do. The first run after an acceptance computes the whole KG again (the definitions changed).",
+            "items": {
+              "$ref": "#/components/schemas/KGDefinitionsLeaving"
+            }
+          }
+        },
+        "required": ["kg", "dry_run", "outcome", "from", "to", "from_change_seq", "leaving"]
+      },
+      "KGDefinitionsAcceptAnswer": {
+        "type": "object",
+        "description": "What an acceptance of the definitions of a KG answers.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/KGDefinitionsAcceptance"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
       "NeighborsRequest": {
         "type": "object",
         "description": "The input of neighbors.",
@@ -908,6 +1039,34 @@
           }
         },
         "required": ["object_id"]
+      }
+    },
+    "responses": {
+      "KGAcceptRefused": {
+        "description": "The KG cannot be taken back by this server: its storage does not fit (conflict.kg_schema_mismatch; params.reason is generator_ahead, generator_behind or not_additive and params.message says what to do next), or its state does not allow it now (conflict.state_not_allowed; params.reason: lease_held while a run or another server writes, apply_in_progress, restoring, or no_definitions_record for a store that keeps no record of the definitions of its KGs), or the request is one of the conflicts every action has (conflict.idempotency_key_reused).",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "/v1/problems/conflict.kg_schema_mismatch",
+              "title": "Conflict",
+              "status": 409,
+              "code": "conflict.kg_schema_mismatch",
+              "params": {
+                "reason": "generator_ahead",
+                "message": "the storage schema of the KG main was made by a newer build (generator 15, this build has 14), which this build cannot take back; restore the backup made before the upgrade, or use a build of that generator or a newer one"
+              },
+              "trace_id": "tr-0123456789abcdef"
+            }
+          }
+        }
       }
     }
   }

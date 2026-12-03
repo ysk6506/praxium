@@ -109,6 +109,10 @@ pnpm tsx harness/src/checks/docs.ts reverify docs/design-docs/product-design.md 
 3. 처음 한 번은 스냅숏 실행(4절)이 성공했는지 확인해요.
    MCP 인터페이스(`/mcp`)가 바뀐 릴리스에서는 `pnpm mcp:conformance`도 한 번 돌려요. 공식 적합성 도구(`@modelcontextprotocol/conformance`)가 이 컴퓨터에서 합성 세계를 올린 개발 서버를 띄워 테스트하고, 자기가 띄운 프로세스만 끝내요. 이 도구는 `pnpm check`에 들어 있지 않아요. `scripts/mcp-conformance-expected.yaml`에 없는 실패나 낡은 항목이 있으면 실패로 끝나요(ADR-0068, REQ-516).
 4. `docs/releases/<태그>.md`에 릴리스 노트를 써서 메인에 병합해요(없어도 되지만 쓰기를 권해요). 노트에 서명을 아직 하지 않았다는 말을 적어요. 맥과 윈도우는 처음 실행할 때 확인되지 않은 개발자라는 경고가 뜰 수 있고, 내려받은 사람이 확인할 수 있는 것은 `SHA256SUMS`뿐이에요(ADR-0039).
+   같은 풀 리퀘스트에서 앞 판으로 내릴 수 있는지와 이 판의 기록을 다뤄요(ADR-0164).
+   - 릴리스할 커밋에서 `go run ./cmd/praxium version --compat`(`backend/`에서)을 돌려 바로 앞 판의 줄("can go back" 또는 "needs the backup from before the upgrade"와 올린 형식)을 노트에 그대로 옮겨요. 백업이 필요한 판이면 노트에 "내리려면 올리기 전 백업을 복원한다"를 적어요.
+   - 이 판의 기록을 더해요: `go run ./cmd/praxium version --record <버전> > internal/pgschema/testdata/released/<버전>.json`(태그에서 `v`를 뺀 버전) 뒤에 `pnpm format`으로 펼쳐요. 기록은 형식 번호와 표준 모델의 매니페스트이고, 다음 판들이 이 판의 KG를 앞으로 옮길 때와 표준 모델이 더하기만 했는지 테스트할 때 써요. 기록을 더하지 않으면 다음 판은 이 판이 쓴 KG를 모르는 판의 것으로 보아 쓰기가 막혀요.
+   - 표준 모델에서 무엇을 빼거나 바꾸는 변경(더하기가 아닌 변경)은 기록의 테스트가 막아요. 결정 기록과 "KG를 다시 만든다"는 릴리스 노트가 있어야 들어와요.
 5. 둘 중 하나로 릴리스해요.
    - 수동 실행: Actions 화면에서 `version`과 `commit`을 넣어 실행해요. 명령줄로는 `gh workflow run release.yml --ref main -f version=0.1.0-alpha.1 -f commit=<40자리 SHA>`예요.
    - 태그 푸시:

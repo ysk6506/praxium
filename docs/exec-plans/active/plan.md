@@ -55,7 +55,7 @@ follows:
 | 8-6 | 실행 서비스 연결: 실행이 서버가 든 세트 하나를 잡고 리스에 그 실효 해시를 실으며 KG를 그 세트로 가져온다. 조직 속성으로 수집한다. 끝(ADR-0156) | |
 | 8-7 | 주기와 반영 요청, `definitions status`, 헬스 | 8-8, 8-9 |
 | 8-8 | `definitions history`와 `revert`, 쓰인 적 없는 속성의 삭제, 폐기된 속성의 보임. 끝(ADR-0163) | 8-7, 8-9 |
-| 8-9 | `kg definitions accept`, 표준 모델의 더하기 테스트, 내릴 수 있는 판의 판정 | 8-7, 8-8 |
+| 8-9 | `kg definitions accept`, 내보낸 판의 기록과 표준 모델의 더하기 테스트, 판 올림의 앞뒤를 그 기록으로, 내릴 수 있는 판의 판정(`version --compat`). 끝([ADR-0164](../../design-docs/adr/0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md)) | 8-7, 8-8 |
 | 8-10 | 끝에서 끝까지 확인과 안내서 | |
 
 이 순서가 끝나면 제품 책임자가 첫 릴리스를 Kubernetes 클러스터에 설치해 써 본다. 설치하며 확인할 것은 [ADR-0136](../../design-docs/adr/0136-kubernetes-install-image-manifests-and-the-key-copy.md)의 "클러스터에서 확인할 것"에 있다.

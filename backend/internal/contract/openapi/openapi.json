@@ -270,6 +270,32 @@
           }
         }
       },
+      "KGAcceptRefused": {
+        "content": {
+          "application/problem+json": {
+            "example": {
+              "code": "conflict.kg_schema_mismatch",
+              "params": {
+                "message": "the storage schema of the KG main was made by a newer build (generator 15, this build has 14), which this build cannot take back; restore the backup made before the upgrade, or use a build of that generator or a newer one",
+                "reason": "generator_ahead"
+              },
+              "status": 409,
+              "title": "Conflict",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/conflict.kg_schema_mismatch"
+            },
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "description": "The KG cannot be taken back by this server: its storage does not fit (conflict.kg_schema_mismatch; params.reason is generator_ahead, generator_behind or not_additive and params.message says what to do next), or its state does not allow it now (conflict.state_not_allowed; params.reason: lease_held while a run or another server writes, apply_in_progress, restoring, or no_definitions_record for a store that keeps no record of the definitions of its KGs), or the request is one of the conflicts every action has (conflict.idempotency_key_reused).",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
       "MethodNotAllowed": {
         "content": {
           "application/problem+json": {
@@ -2220,6 +2246,161 @@
         "required": [
           "data",
           "meta"
+        ],
+        "type": "object"
+      },
+      "KGDefinitionSide": {
+        "description": "A definition set as a KG writes with it or as the server holds it.",
+        "properties": {
+          "definition_set_hash": {
+            "description": "The effective hash of the set: what the versions written with it carry.",
+            "type": "string"
+          },
+          "definition_set_no": {
+            "description": "The number of the definition set D-n; 0 is the standard model alone.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "model_hash": {
+            "description": "The hash of the model the set builds.",
+            "type": "string"
+          },
+          "standard_model_hash": {
+            "description": "The hash of the standard model of the program that wrote the row of the record of the KG, or of the server. Null when the record of the KG does not say: a row written before the records kept it, or a KG without a row.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "definition_set_no",
+          "definition_set_hash",
+          "model_hash",
+          "standard_model_hash"
+        ],
+        "type": "object"
+      },
+      "KGDefinitionsAccept": {
+        "description": "What an acceptance of the definitions of a KG is asked with.",
+        "properties": {
+          "dry_run": {
+            "description": "Say what the acceptance would do and write nothing. Default: false.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "KGDefinitionsAcceptAnswer": {
+        "description": "What an acceptance of the definitions of a KG answers.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/KGDefinitionsAcceptance"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "KGDefinitionsAcceptance": {
+        "description": "What an acceptance found and did.",
+        "properties": {
+          "dry_run": {
+            "description": "The request asked to write nothing.",
+            "type": "boolean"
+          },
+          "from": {
+            "$ref": "#/components/schemas/KGDefinitionSide"
+          },
+          "from_change_seq": {
+            "description": "The first change written with the definitions of the server; null unless accepted.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kg": {
+            "description": "The id of the KG.",
+            "type": "string"
+          },
+          "leaving": {
+            "description": "What the next run leaves out of the rows of now, type by type; empty when there is nothing to do. The first run after an acceptance computes the whole KG again (the definitions changed).",
+            "items": {
+              "$ref": "#/components/schemas/KGDefinitionsLeaving"
+            },
+            "type": "array"
+          },
+          "outcome": {
+            "description": "accepted: the KG writes with the definitions of the server from from_change_seq on. would_accept: a dry run of a server behind the KG. nothing_to_do: the server writes with what the KG writes with, or is ahead of it and moves the KG itself when it follows.",
+            "enum": [
+              "accepted",
+              "would_accept",
+              "nothing_to_do"
+            ],
+            "type": "string"
+          },
+          "to": {
+            "$ref": "#/components/schemas/KGDefinitionSide"
+          }
+        },
+        "required": [
+          "kg",
+          "dry_run",
+          "outcome",
+          "from",
+          "to",
+          "from_change_seq",
+          "leaving"
+        ],
+        "type": "object"
+      },
+      "KGDefinitionsLeaving": {
+        "description": "What of one type of the physical shape of the KG the model of the server has not: the values of these attributes leave the rows of now at the next run (they stay in the history).",
+        "properties": {
+          "attribute_nos": {
+            "description": "The numbers of the attributes the shape has and the model of the server has not; a program before knows them by number only.",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "estimated": {
+            "description": "objects is worked out from a sample of the pages of a table of more than two million rows.",
+            "type": "boolean"
+          },
+          "object_type": {
+            "description": "The name of the type in the model of the server; null when the model has not the type (whole_type).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "objects": {
+            "description": "The objects of the type that have a value of one of the attributes now.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type_no": {
+            "description": "The number of the type in the shape.",
+            "type": "integer"
+          },
+          "whole_type": {
+            "description": "The model of the server has not the type at all: objects counts every object of it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type_no",
+          "object_type",
+          "attribute_nos",
+          "whole_type",
+          "objects",
+          "estimated"
         ],
         "type": "object"
       },
@@ -7299,6 +7480,137 @@
           "read"
         ],
         "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/definitions:accept": {
+      "post": {
+        "description": "Takes the KG back to the definitions this server holds, when the server is behind the definitions the KG writes with (ADR-0142 decision 20): a program taken back to a release before it reads the KG at once, and its writes are refused (conflict.kg_schema_mismatch, server_behind) until this. With dry_run nothing is written and the answer says what the acceptance would do: the attributes the physical shape of the KG has and the model of the server has not, type by type, and how many objects have a value of them now. The next run leaves those values out of the rows of now (they stay in the history) and computes the whole KG again. Otherwise the server takes the lease of the KG for a moment, writes one row of the record of the definitions of the KG (the cause accept) and makes the query schemas again from its model; the physical shape is not touched. A server that writes with what the KG writes with, or is ahead of it, has nothing to do (nothing_to_do) and moves the KG itself when it follows. A shape made by a newer generator is refused (conflict.kg_schema_mismatch, generator_ahead: the way back is the backup made before the upgrade), and so is a shape that has no place for the model of the server (not_additive). A KG whose lease is held, or that is being restored, is refused with conflict.state_not_allowed and nothing written. The Idempotency-Key is needed. For operators only.",
+        "operationId": "acceptKGDefinitions",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "dry_run": true
+              },
+              "schema": {
+                "$ref": "#/components/schemas/KGDefinitionsAccept"
+              }
+            }
+          },
+          "description": "Whether to write nothing and say what would be done.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "dry_run": true,
+                    "from": {
+                      "definition_set_hash": "5b0e4c7d1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4",
+                      "definition_set_no": 3,
+                      "model_hash": "9c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f809",
+                      "standard_model_hash": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+                    },
+                    "from_change_seq": null,
+                    "kg": "kg-63033b0ca389c35a",
+                    "leaving": [
+                      {
+                        "attribute_nos": [
+                          240
+                        ],
+                        "estimated": false,
+                        "object_type": "PhysicalServer",
+                        "objects": 1250,
+                        "type_no": 45,
+                        "whole_type": false
+                      }
+                    ],
+                    "outcome": "would_accept",
+                    "to": {
+                      "definition_set_hash": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+                      "definition_set_no": 3,
+                      "model_hash": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f80",
+                      "standard_model_hash": "2d42f2f343d9316bd8711733bc54fa0da17512cdd92315f65841568f9d74a6bf"
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGDefinitionsAcceptAnswer"
+                }
+              }
+            },
+            "description": "What the acceptance found, and did unless it was a dry run.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/KGAcceptRefused"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Take a KG back to the definitions of the server",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator"
+        ],
+        "x-safe": false
       }
     },
     "/v1/kgs/{kg}/objects": {

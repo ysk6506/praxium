@@ -255,7 +255,7 @@ func (s *Store) generatorStill(ctx context.Context, tx *sql.Tx, a *kgAccess) err
 		return dbErr(err, "read the generator of the storage schema")
 	}
 	if gen == pgschema.GeneratorVersion && registry == a.rec.RegistryHash && numbering == a.rec.NumberingHash && search == a.rec.SearchHash &&
-		sameWrites(a.writes, setNo, set, model) {
+		sameWrites(a.writes.DefinitionEvent, setNo, set, model) {
 		return nil
 	}
 	s.forget(a.id)
@@ -263,11 +263,15 @@ func (s *Store) generatorStill(ctx context.Context, tx *sql.Tx, a *kgAccess) err
 	if err != nil {
 		return err
 	}
-	last, has, err := lastDefinition(ctx, tx, a.id)
+	w, err := writingNow(ctx, tx, a.id, a.cat.definition, a.model)
 	if err != nil {
 		return err
 	}
-	if err := CheckSchemaWrite(rec, a.model, writingOf(last, has, a.cat.definition, a.model)); err != nil {
+	plan, err := modelManifest(rec, a.model)
+	if err != nil {
+		return err
+	}
+	if err := judgeWrite(rec, plan, a.model, w); err != nil {
 		return err
 	}
 	return kernel.Errorf(graph.CodeHeadMoved, "the storage schema of the KG %s or the definitions it writes with changed since this server read them; "+

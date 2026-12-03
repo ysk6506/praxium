@@ -135,12 +135,19 @@ example:
   praxium catalog layers
 `},
 	"kg": {
-		usage: "usage: praxium kg list|get ...",
+		usage: "usage: praxium kg list|get|definitions ...",
 		body: `The knowledge graphs of the server.
-  list   list KGs (--role, --state, --limit, --all)
-  get    show one KG (default main)
-Run "praxium kg list --help" or "praxium kg get --help".
+  list                 list KGs (--role, --state, --limit, --all)
+  get                  show one KG (default main)
+  definitions accept   take a KG back to the definitions of the server, after a program was taken back to a release before
+Run "praxium kg list --help", "praxium kg get --help" or "praxium kg definitions accept --help".
 `},
+	"kg definitions": {
+		usage: "usage: praxium kg definitions accept [--kg main] [--dry-run]",
+		body:  kgAcceptHelp},
+	"kg definitions accept": {
+		usage: "usage: praxium kg definitions accept [--kg main] [--dry-run]",
+		body:  kgAcceptHelp},
 	"kg list": {
 		usage: "usage: praxium kg list [--role R] [--state S] [--limit N] [--all]",
 		body: `Lists the KGs of the server.
@@ -232,6 +239,25 @@ flags:
 
 ` + readFlagsHelp},
 }
+
+// kgAcceptHelp is the help of kg definitions accept (ADR-0164).
+const kgAcceptHelp = `A program taken back to a release before reads the KGs a newer release wrote at once, and is refused its writes
+(server_behind) until the KG is taken back to the definitions it holds. This does that, for operators: the server
+takes the lease of the KG for a moment and writes one row of the record of its definitions; the storage of the KG is
+not changed. It answers "nothing to do" when the server is not behind the KG.
+
+flags:
+  --kg K      the KG (default main)
+  --dry-run   write nothing: say which attributes of the KG the server's model has not, and how many objects
+              have a value of them now (the next run leaves those values out of the rows of now)
+
+After it, the next run computes the whole KG again. A KG whose storage a newer generator made cannot be taken back:
+restore the backup made before the upgrade.
+
+example:
+  praxium kg definitions accept --dry-run
+  praxium kg definitions accept
+`
 
 // Help is the help text of a client command, found by its words ("kg", "kg list"), or false when there is none.
 func Help(path []string) (string, bool) {

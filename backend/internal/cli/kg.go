@@ -91,6 +91,8 @@ func runKG(ctx context.Context, c *Client, opts options, w io.Writer) error {
 		return usageError{msg: "kg needs list or get"}
 	}
 	switch opts.rest[1] {
+	case "definitions":
+		return runKGDefinitions(ctx, c, opts, w)
 	case "list":
 		fs := flag.NewFlagSet("kg list", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
