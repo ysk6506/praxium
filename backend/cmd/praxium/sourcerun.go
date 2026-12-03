@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 
 	"github.com/ysk6506/praxium/backend/internal/egress"
 	"github.com/ysk6506/praxium/backend/internal/filesource"
@@ -60,6 +61,10 @@ func (k *sourceKit) readDefinitions(ctx context.Context) (*sourceRun, error) {
 		return nil, configFailure(noSources(dir))
 	}
 	b, err := k.bundleOfRun(ctx)
+	var he *heldError
+	if errors.As(err, &he) {
+		err = he.cause // a run says what is wrong in the words of the definitions, as it always did (the start words it with the way out)
+	}
 	if err != nil {
 		return nil, configFailure(err)
 	}
