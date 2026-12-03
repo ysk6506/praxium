@@ -58,15 +58,15 @@ sha256sum -c --ignore-missing SHA256SUMS
 **직접 만들어요.** 같은 릴리스의 리눅스 압축 파일로 podman이나 docker가 있는 기계에서 이미지 파일을 만들어요.
 
 ```
-scripts/build-image.sh --archive praxium_0.1.0-beta.1_linux_amd64.tar.gz
+scripts/build-image.sh --archive praxium_0.1.0-beta.2_linux_amd64.tar.gz
 ```
 
-`SHA256SUMS`가 같은 폴더에 있으면 맞는지 확인하고, 아카이브에 프로그램과 라이선스 파일 셋 말고 다른 것이 있으면 거절해요. 빌드는 네트워크 없이(`--network none`) 해요. 결과는 `praxium-image_0.1.0-beta.1_linux_amd64.tar` 한 파일이에요(podman이면 OCI 아카이브, docker이면 docker 아카이브). podman도 docker도 쓸 수 없는 기계에서는 그렇게 말하고 끝나요. 도구가 있는 기계에서 하세요.
+`SHA256SUMS`가 같은 폴더에 있으면 맞는지 확인하고, 아카이브에 프로그램과 라이선스 파일 셋 말고 다른 것이 있으면 거절해요. 빌드는 네트워크 없이(`--network none`) 해요. 결과는 `praxium-image_0.1.0-beta.2_linux_amd64.tar` 한 파일이에요(podman이면 OCI 아카이브, docker이면 docker 아카이브). podman도 docker도 쓸 수 없는 기계에서는 그렇게 말하고 끝나요. 도구가 있는 기계에서 하세요.
 
 **옮겨요.** 그 파일과 도구 이미지, PostgreSQL 이미지를 인터넷이 없는 망으로 옮기고 레지스트리에 올려요(`registry.example.test`는 지어낸 이름이에요).
 
 ```
-skopeo copy oci-archive:praxium-image_0.1.0-beta.1_linux_amd64.tar docker://registry.example.test/praxium:0.1.0-beta.1
+skopeo copy oci-archive:praxium-image_0.1.0-beta.2_linux_amd64.tar docker://registry.example.test/praxium:0.1.0-beta.2
 skopeo copy oci-archive:tools.tar docker://registry.example.test/tools:1
 skopeo copy oci-archive:postgres.tar docker://registry.example.test/postgres:18
 ```
