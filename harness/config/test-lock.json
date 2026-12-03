@@ -16585,12 +16585,42 @@
    "added": "2026-12-03",
    "amended_by": null
   },
+  "go:backend/cmd/praxium::TestRhsARunTakesTheBundleOfItsFollowingAndTheCommandSaysWhyItDidNotSucceed": {
+   "kind": "test",
+   "hash": "589af115796e578d",
+   "asserts": 7,
+   "literals": [
+    "05ab5afcc51d942f"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestRhsBringingAKGToTheSetOfARunOnThePostgreSQLStore": {
    "kind": "test",
-   "hash": "42b2db81a28a73ac",
-   "asserts": 20,
+   "hash": "b4320107dd8a7d7a",
+   "asserts": 21,
    "literals": [
-    "05114a53b09492e0"
+    "ac19c9051d6f9a60"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRhsTheCommandLineHoldsTheSetItFollowedOrRefusesTheRun": {
+   "kind": "test",
+   "hash": "08c2abed29e88fd7",
+   "asserts": 11,
+   "literals": [
+    "84702f793f1a1701"
    ],
    "precision": [],
    "skips": 0,

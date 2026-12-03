@@ -6,20 +6,23 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/definitionsfile"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/memstore"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
-// The tests of the runs that take one definition set, on PostgreSQL through the commands (ADR-0156). The folders, rows and names are made up,
-// and every helper starts with rhs; none declares a method.
+// The tests of the runs that take one definition set, on PostgreSQL through the commands, and the parts of the command line and the server
+// that need no database (ADR-0156). The folders, rows and names are made up, and every helper starts with rhs; none declares a method.
 
 // rhsDB is a migrated database of the test: its connection string, the file that holds it and a connection of the test.
 func rhsDB(t *testing.T) (string, string, *sql.DB) {
@@ -229,8 +232,8 @@ func TestRhsARunOfOneSourceOfTwoKeepsTheMarksOfTheOther(t *testing.T) {
 
 // [REQ-795]
 // Bringing a KG to the set of a run on the PostgreSQL store (ADR-0156): a KG of the standard model is first given the place of the
-// organization properties of the set (the physical addition of that one KG) and then moved; a KG whose lease another holds cannot move
-// yet (graph_lease_held, the run waits); a KG whose shape conflicts with the model cannot be brought; a KG that is not there is its own
+// organization properties of the set (the physical addition of that one KG) and then moved; a KG whose lease another holds, or that a run
+// of another set reads and is not over, cannot move yet (graph_lease_held, the run waits); a KG whose shape conflicts with the model cannot be brought; a KG that is not there is its own
 // error. The sources of a kit say the set of a run they began and nothing for another setup.
 func TestRhsBringingAKGToTheSetOfARunOnThePostgreSQLStore(t *testing.T) {
 	ctx := context.Background()
@@ -258,8 +261,13 @@ func TestRhsBringingAKGToTheSetOfARunOnThePostgreSQLStore(t *testing.T) {
 	if err := p.bringKG(ctx, next, kg.ID); kernel.CodeOf(err) != ingest.CodeKGDefinitionsNotMoved || !strings.Contains(err.Error(), "cannot be read") {
 		t.Fatalf("a KG whose runs cannot be read: %v", err)
 	}
-	runs.Store(nil)
-	if err := p.bringKG(ctx, next, kg.ID); err != nil {
+	busy := runGuard(func(context.Context, graph.KGID, kernel.Hash) (int64, error) { return 7, nil })
+	runs.Store(&busy)
+	if err := p.bringKG(ctx, next, kg.ID); kernel.CodeOf(err) != graph.CodeLeaseHeld || !strings.Contains(err.Error(), "the run 7 of the KG") {
+		t.Fatalf("a KG that a run of another set reads and is not over: %v", err)
+	}
+	free := pgFollow{st: st, log: p.log, clock: p.clock, owner: "follow-rhs"}
+	if err := free.bringKG(ctx, next, kg.ID); err != nil {
 		t.Fatalf("a KG of the standard model brought to D-%d: %v", next.setNo, err)
 	}
 	events, err := st.DefinitionEvents(ctx, kg.ID)
@@ -301,5 +309,108 @@ func TestRhsBringingAKGToTheSetOfARunOnThePostgreSQLStore(t *testing.T) {
 	}
 	if err := kit.Bring(ctx, nil, kg.ID); err != nil {
 		t.Errorf("a setup the kit did not begin brings nothing: %v", err)
+	}
+}
+
+// [REQ-795]
+// What the command line holds once it followed the definitions, here over a store without a physical shape (ADR-0156): a folder whose
+// definitions cannot be read refuses the run before anything is held; a folder whose head no longer holds the source of the run (another
+// writer changed it) refuses it with what to do. The command holds the set of the head, brings no KG without a PostgreSQL store, and
+// reads the files of its own source alone.
+func TestRhsTheCommandLineHoldsTheSetItFollowedOrRefusesTheRun(t *testing.T) {
+	ctx := context.Background()
+	d := modelWiring(t)
+	log := slog.New(slog.DiscardHandler)
+	broken := filepath.Join(t.TempDir(), "data")
+	if err := os.MkdirAll(broken, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(broken, definitionsfile.FileName), []byte("not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := &cliRun{w: d, f: ingestFlags{dataDir: broken}, srcs: &cliSources{source: "src_rhs_files"}}
+	err := r.follow(ctx, serveOptions{store: storePostgres, storeDataDir: broken}, &holder{}, memstore.New(), log)
+	if kernel.CodeOf(err) != kernel.CodeInvalidValue || !strings.Contains(err.Error(), "cannot start") || !strings.Contains(err.Error(), definitionsfile.FileName) {
+		t.Fatalf("a folder whose definitions cannot be read: %v", err)
+	}
+	if r.srcs.bundle != nil {
+		t.Errorf("the command holds a set it could not read: %+v", r.srcs.bundle)
+	}
+
+	dir, _ := appliedFolder(t, d)
+	h := &holder{}
+	r = &cliRun{w: d, f: ingestFlags{dataDir: dir}, srcs: &cliSources{source: "src_rhs_files"}}
+	err = r.follow(ctx, serveOptions{store: storePostgres, storeDataDir: dir}, h, memstore.New(), log)
+	if kernel.CodeOf(err) != kernel.CodeConflict || !strings.Contains(err.Error(), "no longer holds source src_rhs_files") || !strings.Contains(err.Error(), "run this again") {
+		t.Fatalf("a head without the source of the run: %v", err)
+	}
+	if b := h.now(); b == nil || b.setNo != 1 {
+		t.Fatalf("the set the command followed: %+v", b)
+	}
+	if got := r.srcs.DefinitionsOf(nil); got.No != 1 || got.Hash != h.now().setHash {
+		t.Errorf("the set the runs of the command read by: %+v, want D-1 %s", got, h.now().setHash)
+	}
+	if err := r.srcs.Bring(ctx, nil, hldKG(t, "kg-0000000000000d52")); err != nil {
+		t.Errorf("the command brings a KG without a PostgreSQL store: %v", err)
+	}
+	if _, err := r.srcs.Reader("src_rhs_other"); kernel.CodeOf(err) != kernel.CodeNotFound || !strings.Contains(err.Error(), "src_rhs_files only") {
+		t.Errorf("the reader of another source: %v", err)
+	}
+}
+
+// [REQ-795]
+// The runs of a server take the bundle it holds once it followed the head (ADR-0156): a following that fails fails the run as a setting
+// before anything is read, and a head that holds no source has none to run, in the words that say how to import one. What the command
+// line says of a run that did not succeed: a run that waits for the gate of its KG (a run of an older set works on it first) is left to
+// go on with later; one that could not go on says why; one that failed says its code and reason, or that none was given.
+func TestRhsARunTakesTheBundleOfItsFollowingAndTheCommandSaysWhyItDidNotSucceed(t *testing.T) {
+	ctx := context.Background()
+	d := modelWiring(t)
+	dir, _ := appliedFolder(t, d)
+	h := &holder{}
+	failing := &following{h: h, read: func(context.Context) (*held, error) { return nil, errors.New("the head cannot be put together") }}
+	kit := &sourceKit{w: d, loc: secretLocation{dataDir: dir}}
+	takeHeld(kit, servedStore{held: h, follow: failing})
+	if _, err := kit.Begin(ctx); setupClass(err) != ingest.EndConfig || !strings.Contains(err.Error(), "the head cannot be put together") {
+		t.Errorf("a run whose following fails: %v (%s)", err, setupClass(err))
+	}
+	f, err := newFollowing(serverPlan{opts: serveOptions{store: storePostgres, storeDataDir: dir}}, d, h, memstore.New(), slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kit = &sourceKit{w: d, loc: secretLocation{dataDir: dir}}
+	takeHeld(kit, servedStore{held: h, follow: f})
+	if _, err := kit.Begin(ctx); setupClass(err) != ingest.EndConfig || !strings.Contains(err.Error(), "holds no source") || !strings.Contains(err.Error(), "praxium ingest import") {
+		t.Errorf("a run of a head without a source: %v (%s)", err, setupClass(err))
+	}
+	if b := h.now(); b == nil || b.setNo != 1 {
+		t.Errorf("the set the server holds after the run followed the head: %+v", b)
+	}
+
+	for _, c := range []struct {
+		name  string
+		done  cliDone
+		code  kernel.Code
+		words []string
+	}{
+		{"a run that waits for the gate of its KG", cliDone{no: 7, res: ingest.FlowResult{Left: ingest.LeftGate}}, codeRunLeft,
+			[]string{"the run 7 is left where it is", "it waits (kg_gate_taken)", "run the same command again later"}},
+		{"a run that could not go on", cliDone{no: 8, res: ingest.FlowResult{Left: ingest.LeftStuck}, err: errors.New("the record of runs cannot be written")}, codeRunLeft,
+			[]string{"could not go on", "cannot be written"}},
+		{"a run that failed with its code", cliDone{no: 9, res: ingest.FlowResult{End: ingest.RunEnd{Stage: ingest.RunFailed, Code: string(ingest.CodeKGDefinitionsAhead),
+			Reason: "KG main writes with D-3"}}}, ingest.CodeKGDefinitionsAhead, []string{"the run 9 ended as failed", "KG main writes with D-3"}},
+		{"a run that failed without a code", cliDone{no: 10, res: ingest.FlowResult{End: ingest.RunEnd{Stage: ingest.RunFailed}}}, "ingest_run_failed",
+			[]string{"the run 10 ended as failed", "no reason given"}},
+	} {
+		problems, err := runOutcome(c.done)
+		if problems != 0 || kernel.CodeOf(err) != c.code {
+			t.Errorf("%s: %d %v, want %s", c.name, problems, err, c.code)
+			continue
+		}
+		for _, w := range c.words {
+			if !strings.Contains(err.Error(), w) {
+				t.Errorf("%s: %q does not say %q", c.name, err, w)
+			}
+		}
 	}
 }
