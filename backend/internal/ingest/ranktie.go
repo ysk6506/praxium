@@ -19,17 +19,18 @@ type RankTie struct {
 	AttrRank      int
 }
 
-// RankTies finds the ties of the plans of a set: for each attribute of an object type, every pair of sources that give it with the same rank
-// of the attribute and the same rank of the source. Two feeds of one source are no tie (the same source decides by its records). A pair is
-// told once for an attribute, in the order of the first source, the second, the type, the attribute and the rank of the attribute, so the
-// same plans give the same list whatever their order. A plan with no feeds of a type gives nothing.
-func RankTies(plans []*Plan) []RankTie {
-	type giver struct {
-		source       string
-		srank, arank int
-	}
-	type attrKey struct{ typ, attr string }
-	byAttr := map[attrKey][]giver{}
+// rankGiver is a feed of a source that gives an attribute: the source and the two ranks.
+type rankGiver struct {
+	source       string
+	srank, arank int
+}
+
+// rankAttr is an attribute of an object type, by their names.
+type rankAttr struct{ typ, attr string }
+
+// rankGivers is the feeds of the plans that give each attribute of an object type (a feed whose type is not found gives none).
+func rankGivers(plans []*Plan) map[rankAttr][]rankGiver {
+	out := map[rankAttr][]rankGiver{}
 	for _, p := range plans {
 		if p == nil {
 			continue
@@ -39,21 +40,28 @@ func RankTies(plans []*Plan) []RankTie {
 				continue
 			}
 			for _, a := range fp.attrs {
-				k := attrKey{fp.typ.Name, a.prop.Name}
-				byAttr[k] = append(byAttr[k], giver{p.Source.ID, p.Source.Rank, a.rank})
+				k := rankAttr{fp.typ.Name, a.prop.Name}
+				out[k] = append(out[k], rankGiver{p.Source.ID, p.Source.Rank, a.rank})
 			}
 		}
 	}
+	return out
+}
+
+// RankTies finds the ties of the plans of a set: for each attribute of an object type, every pair of sources that give it with the same rank
+// of the attribute and the same rank of the source. Two feeds of one source are no tie (the same source decides by its records). A pair is
+// told once for an attribute, in the order of the first source, the second, the type, the attribute and the rank of the attribute, so the
+// same plans give the same list whatever their order. A plan with no feeds of a type gives nothing.
+func RankTies(plans []*Plan) []RankTie {
 	seen := map[RankTie]bool{}
 	var out []RankTie
-	for k, gs := range byAttr {
+	for k, gs := range rankGivers(plans) {
 		for i, a := range gs {
 			for _, b := range gs[i+1:] {
 				if a.source == b.source || a.srank != b.srank || a.arank != b.arank {
 					continue
 				}
-				first, second := min(a.source, b.source), max(a.source, b.source)
-				t := RankTie{First: first, Second: second, SourceRank: a.srank, Type: k.typ, Attribute: k.attr, AttrRank: a.arank}
+				t := RankTie{First: min(a.source, b.source), Second: max(a.source, b.source), SourceRank: a.srank, Type: k.typ, Attribute: k.attr, AttrRank: a.arank}
 				if !seen[t] {
 					seen[t] = true
 					out = append(out, t)
