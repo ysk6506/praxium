@@ -73,6 +73,16 @@ func RestoreOverlay(want, head *Overlay, used func(Property) bool) (Overlay, boo
 			notes = append(notes, *note)
 		}
 	}
+	notes = append(notes, reviveDeleted(&out, wantBy, headBy)...)
+	sort.SliceStable(out.Properties, func(i, j int) bool { return out.Properties[i].ID.String() < out.Properties[j].ID.String() })
+	holds := len(out.Properties) > 0 || (want != nil && len(want.Properties) == 0)
+	return out, holds, notes
+}
+
+// reviveDeleted brings back into out the properties only the set has (the head deleted them), each unless a property of
+// out already has its name or one of its aliases.
+func reviveDeleted(out *Overlay, wantBy, headBy map[string]Property) []RestoreNote {
+	var notes []RestoreNote
 	for _, id := range slices.Sorted(maps.Keys(wantBy)) {
 		if _, had := headBy[id]; had {
 			continue
@@ -85,9 +95,7 @@ func RestoreOverlay(want, head *Overlay, used func(Property) bool) (Overlay, boo
 		out.Properties = append(out.Properties, w.clone())
 		notes = append(notes, RestoreNote{w.ID, w.Name, RestoreRevived, "comes back with its id and number " + strconv.Itoa(w.AttrNo)})
 	}
-	sort.SliceStable(out.Properties, func(i, j int) bool { return out.Properties[i].ID.String() < out.Properties[j].ID.String() })
-	holds := len(out.Properties) > 0 || (want != nil && len(want.Properties) == 0)
-	return out, holds, notes
+	return notes
 }
 
 // restoreHeadProperty decides one property the head has.

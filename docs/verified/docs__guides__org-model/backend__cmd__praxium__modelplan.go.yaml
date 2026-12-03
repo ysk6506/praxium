@@ -1,7 +1,7 @@
 doc: "docs/guides/org-model.md"
 target: "backend/cmd/praxium/modelplan.go"
-hash: "84c0b3cdd004c92e"
+hash: "f52d13b0902ef78b"
 date: "2026-12-03"
-note: "삭제(쓰인 적 없는 속성)의 분류와 check·apply 출력, 물러난 속성이 보이는 곳, definitions revert 안내를 코드와 직접 돌린 출력에 맞춰 고침"
+note: "modelplan.go의 compareOverlays가 판정 함수를 늘 받게 정리한 것뿐이라 안내서의 명령, 분류, 출력에 바뀔 것이 없음을 확인"
 text_changed: true
-doc_hash: "99de2ab43b143bf6"
+doc_hash: "b7bec773eab8da59"
