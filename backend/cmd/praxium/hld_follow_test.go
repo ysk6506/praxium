@@ -52,6 +52,29 @@ func hldHeadEntries(t *testing.T, d wiring, dir string) definitions.Set {
 	return st.head
 }
 
+// hldBranchOnly makes definitions in a folder that have a branch and no set: nothing was merged yet.
+func hldBranchOnly(t *testing.T, d wiring, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	disk, err := openDefinitionsDisk(dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := definitionsfile.Open(disk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := definitions.New(definitions.Config{Store: store, Clock: d.clock, IDs: d.ids})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.CreateBranch(context.Background(), definitions.CreateBranchInput{Name: "review/hld", Actor: definitions.Actor{ID: "test"}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // [REQ-794]
 func TestHldTheEffectiveHashOfASetWithoutItemsIsTheHashOfTheStandardModel(t *testing.T) {
 	d := modelWiring(t)
@@ -60,7 +83,9 @@ func TestHldTheEffectiveHashOfASetWithoutItemsIsTheHashOfTheStandardModel(t *tes
 	if err := os.MkdirAll(empty, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	for name, dir := range map[string]string{"no folder": "", "a folder without definitions": empty} {
+	branchOnly := filepath.Join(t.TempDir(), "data")
+	hldBranchOnly(t, d, branchOnly)
+	for name, dir := range map[string]string{"no folder": "", "a folder without definitions": empty, "definitions with no set merged": branchOnly} {
 		got := hldRead(t, heldReader{dir: dir, d: d.deps})
 		if got.setNo != 0 || got.setHash != std.Hash() || got.reg.Hash() != std.Hash() || got.plans != nil || got.store.Registry != nil {
 			t.Errorf("%s: D-%d %s, model %s, %d plans; want D-0 and the hash of the standard model %s", name, got.setNo, got.setHash, got.reg.Hash(),
@@ -109,7 +134,9 @@ func TestHldTheModelOfTheStorageIsTheModelOfTheSetWithTheSettingsOfTheStore(t *t
 		t.Errorf("the model of the storage: registry %t, set %s D-%d, statistics %t, %d searched; want the bundle's %s D-%d and the store's statistics %t",
 			m.Registry == got.reg, m.DefinitionSet, m.DefinitionSetNo, m.WithStats, len(m.Search), got.setHash, got.setNo, std.WithStats)
 	}
-	noModel := func(kernel.Hash) (pgstore.SchemaModel, error) { return pgstore.SchemaModel{}, errors.New("the store has no model") }
+	noModel := func(kernel.Hash) (pgstore.SchemaModel, error) {
+		return pgstore.SchemaModel{}, errors.New("the store has no model")
+	}
 	if _, err := (heldReader{dir: dir, d: d.deps, base: noModel}).read(context.Background()); err == nil {
 		t.Error("a store that gives no model gave a bundle")
 	}
@@ -167,6 +194,9 @@ func TestHldASetThatCannotBePutTogetherRefusesTheStartAndSaysHowToGoOn(t *testin
 	var he *heldError
 	if !errors.As(err, &he) || !he.compile || !strings.Contains(err.Error(), "cannot be used") {
 		t.Fatalf("a mapping that does not compile: %v", err)
+	}
+	if errors.Unwrap(he) == nil {
+		t.Error("the refusal does not give its cause")
 	}
 	start := he.atStart().Error()
 	for _, want := range []string{"cannot start", "do not compile", "org.no_such_attribute", "praxium ingest import", "move definitions.json away"} {
@@ -267,6 +297,12 @@ func TestHldAFollowingKeepsTheBundleItHoldsWhenTheSetFailsOrAKGIsNotAnAddition(t
 	added := shapes.added
 	if out, err := f.follow(ctx, false); err != nil || out.swapped || shapes.added != added || shapes.movedCalls != 1 {
 		t.Fatalf("the head that is held is the end: %+v %v", out, err)
+	}
+	third := hldBundle(t, 3)
+	shapes.kgs = []kgFollowed{{kg: a, adjusted: true}, {kg: b, adjusted: true}}
+	f.read = func(context.Context) (*held, error) { return third, nil }
+	if out, err := f.follow(ctx, false); err != nil || !out.swapped || h.now() != third || shapes.movedCalls != 2 {
+		t.Fatalf("a following whose KGs were all added to holds the set: %+v %v", out, err)
 	}
 
 	plain := &following{h: &holder{}, read: func(context.Context) (*held, error) { return next, nil }}

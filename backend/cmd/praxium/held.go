@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"sync/atomic"
 
@@ -145,10 +146,8 @@ func (r heldReader) read(ctx context.Context) (*held, error) {
 // decision 2), whatever baseline the set was stored with. With no items it is the hash of the standard model.
 func effectiveHash(std *model.Registry, set definitions.Set) (kernel.Hash, error) {
 	text, err := definitions.SetHash(std.Hash().String(), set.Entries)
-	if err != nil {
-		return kernel.Hash{}, err
-	}
-	return kernel.ParseHash(text)
+	hash, perr := kernel.ParseHash(text)
+	return hash, errors.Join(err, perr)
 }
 
 // bundle makes the bundle of a set, with the model of the storage when the store has one.
