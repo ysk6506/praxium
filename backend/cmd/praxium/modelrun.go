@@ -163,7 +163,10 @@ func modelApply(f modelFlags, out io.Writer, w wiring) error {
 	if rep := newCheckReport(f.file, st, p); !rep.OK {
 		return refuseApply(out, rep, f.asJSON)
 	}
-	return writeApply(f, out, st, p, w)
+	if err := writeApply(f, out, st, p, w); err != nil {
+		return err
+	}
+	return askReload(out, w, f.server, f.asJSON)
 }
 
 // applyLocked says why a folder in use cannot be changed, and what to do.

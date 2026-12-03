@@ -33,6 +33,8 @@ type sourceRun struct {
 	kit      *sourceKit
 	observer ingest.Observer
 	readers  map[string]ingest.PageReader
+	// release lets go of the bundle the server keeps for the run (ADR-0162); nil when none is kept.
+	release func()
 }
 
 // beginRun takes what a run reads by. A definition store that has no source or does not compile, a secret store that
@@ -42,14 +44,26 @@ func (k *sourceKit) beginRun(ctx context.Context, obs ingest.Observer) (*sourceR
 	if err != nil {
 		return nil, err
 	}
+	if k.keep != nil {
+		r.release = k.keep(r.bundle)
+	}
 	if r.dialer, err = k.dialer(ctx); err != nil {
+		r.letGo()
 		return nil, err
 	}
 	if r.secrets, err = openSecretStore(k.w, k.loc, secretServe); err != nil {
+		r.letGo()
 		return nil, configFailure(err)
 	}
 	r.kit, r.observer, r.readers = k, obs, map[string]ingest.PageReader{}
 	return r, nil
+}
+
+// letGo lets go of the bundle the server keeps for the run.
+func (r *sourceRun) letGo() {
+	if r.release != nil {
+		r.release()
+	}
 }
 
 // readDefinitions takes the bundle of the definitions of a run (sourceKit.take): its plans, model, set number and effective hash. The
@@ -111,8 +125,11 @@ type noSourcesError struct{ err error }
 func (e *noSourcesError) Error() string { return e.err.Error() }
 func (e *noSourcesError) Unwrap() error { return e.err }
 
-// Close lets go of what the run opened.
-func (r *sourceRun) Close() error { return r.secrets.Close() }
+// Close lets go of what the run opened, and of the bundle the server kept for it.
+func (r *sourceRun) Close() error {
+	r.letGo()
+	return r.secrets.Close()
+}
 
 // reader is the reader of a source for this run. It is made the first time and the same one is given again, because a
 // reader holds what the run has spent against the limits of the whole run (ADR-0111); the next run makes its own.

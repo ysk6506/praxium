@@ -39,6 +39,7 @@ Bring in your data
   model check      Check a file of your own properties for the standard types (organization properties)
   model apply      Store them in the data folder, so ingest run, local and api serve use them
   model show       Show the stored properties (also: model export, model history)
+  definitions status   Ask a running server what it holds of the definitions and the set each KG writes with
 
 Secrets for sources (passwords and tokens that sources need; a value is never shown)
   secret     Put them in the data folder, add versions, retire, delete, say which sources and addresses may use them;
@@ -59,7 +60,8 @@ Tools
 
 Use "praxium <command> --help" for the flags and examples of a command.
 
-Global flags of the commands that ask a server (kg, types, query, object, catalog, health, whoami, admin user|account|token), before or after the command:
+Global flags of the commands that ask a server (kg, types, query, object, catalog, health, whoami, admin user|account|token), before or after the command
+(definitions status takes the same flags after it):
   --endpoint URL   the server (default http://127.0.0.1:8080; environment PRAXIUM_ENDPOINT)
   --token TOKEN    the access token (environment PRAXIUM_TOKEN); praxium local prints its own
   --config FILE    a JSON file {"endpoint": "...", "token": "..."} (environment PRAXIUM_CONFIG)
@@ -86,6 +88,7 @@ func commandHelps() map[string]helpEntry {
 	initHelpEntries(out)
 	inspectHelpEntries(out)
 	modelHelpEntries(out)
+	definitionsHelpEntries(out)
 	localHelpEntries(out)
 	adminHelpEntries(out)
 	secretHelpEntries(out)
@@ -169,7 +172,7 @@ func flagProblem(err error) error {
 var knownCommands = map[string]bool{
 	"local": true, "dev": true, "ingest": true, "api": true, "contract": true, "worldgen": true, "version": true,
 	"worker": true, "collector": true, "health": true, "types": true, "catalog": true, "kg": true, "object": true, "query": true,
-	"admin": true, "whoami": true, "model": true, "secret": true,
+	"admin": true, "whoami": true, "model": true, "secret": true, "definitions": true,
 }
 
 // runHelp answers the command lines that are about help, and the first words nothing answers. handled is false for

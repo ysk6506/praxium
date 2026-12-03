@@ -1106,6 +1106,131 @@
         ],
         "type": "object"
       },
+      "DefinitionSetRef": {
+        "description": "A definition set D-n by its number and its effective hash (the content hash of the set with the standard model of this build as the baseline).",
+        "properties": {
+          "set_hash": {
+            "description": "The effective hash of the set, in hex.",
+            "type": "string"
+          },
+          "set_no": {
+            "description": "The number n of D-n; 0 is no set (the standard model alone).",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "set_no",
+          "set_hash"
+        ],
+        "type": "object"
+      },
+      "DefinitionsFailure": {
+        "description": "Why the server does not hold the head it read last; null when it does.",
+        "properties": {
+          "code": {
+            "description": "definitions_unusable: the set cannot be read or put together (a damaged file, organization properties that do not fit, sources and mappings that do not compile); kgs_not_added: a KG is not an addition of the set or could not be added to, so the server keeps the set it holds (all or nothing).",
+            "enum": [
+              "definitions_unusable",
+              "kgs_not_added"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "description": "What is wrong and what to do next, in words; never a value of a source or a secret.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "DefinitionsStatus": {
+        "description": "What the server holds of the definitions and the set each KG writes with.",
+        "properties": {
+          "checked_at": {
+            "description": "When the server last followed the head, UTC; null when it never did.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "definition_store": {
+            "description": "Where the server reads the definitions: file (the file of its data folder, which it follows) or none (it reads none and holds the standard model alone; a reload has nothing to do).",
+            "enum": [
+              "file",
+              "none"
+            ],
+            "type": "string"
+          },
+          "failure": {
+            "$ref": "#/components/schemas/DefinitionsFailure"
+          },
+          "head": {
+            "description": "The head of the definitions the server read last; null when it read none it could put together.",
+            "properties": {
+              "set_hash": {
+                "description": "The effective hash, in hex.",
+                "type": "string"
+              },
+              "set_no": {
+                "description": "The number n of D-n.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "set_no",
+              "set_hash"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "held": {
+            "$ref": "#/components/schemas/DefinitionSetRef"
+          },
+          "kgs": {
+            "description": "The KGs that follow the set the server holds, by id; empty for a store without a physical shape (memory, file), whose KGs take no step.",
+            "items": {
+              "$ref": "#/components/schemas/KGDefinitions"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "definition_store",
+          "held",
+          "head",
+          "failure",
+          "kgs",
+          "checked_at"
+        ],
+        "type": "object"
+      },
+      "DefinitionsStatusAnswer": {
+        "description": "The answer of GET /v1/definitions-status and POST /v1/definitions:reload.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionsStatus"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "Endpoint": {
         "description": "One end of a binding or one target of an action.",
         "properties": {
@@ -1572,6 +1697,31 @@
       "HealthReady": {
         "description": "The answer of a readiness probe.",
         "properties": {
+          "definitions": {
+            "description": "What the server holds of the definitions, on a server that follows them (ADR-0162): the number of the set it holds, whether it holds the head it read last, and how many KGs the last following left on another set. A head that is not held or a KG left is a warning: the server serves the set it holds. GET /v1/definitions-status says why.",
+            "properties": {
+              "head_followed": {
+                "description": "The server holds the head it read last.",
+                "type": "boolean"
+              },
+              "held_set_no": {
+                "description": "The number of the set the server holds.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kgs_not_followed": {
+                "description": "How many KGs the followings left on another set (they move later, or wait for a person).",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "held_set_no",
+              "head_followed",
+              "kgs_not_followed"
+            ],
+            "type": "object"
+          },
           "model_hash": {
             "description": "The hash of the loaded model.",
             "type": "string"
@@ -2216,6 +2366,63 @@
         "required": [
           "data",
           "meta"
+        ],
+        "type": "object"
+      },
+      "KGDefinitions": {
+        "description": "The definition set one KG writes with, against the set the server holds.",
+        "properties": {
+          "applied_set_hash": {
+            "description": "The effective hash of the set the KG writes with, in hex.",
+            "type": "string"
+          },
+          "applied_set_no": {
+            "description": "The number of the set the KG writes with; 0 for a KG that writes with what it was made with.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "from_seq": {
+            "description": "The change number the KG writes with that set from; 0 for a KG that writes with what it was made with.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kg": {
+            "description": "The id of the KG.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the KG.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the KG does not write with the set the server holds, and what comes next; null when it does.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "followed: the KG writes with the set the server holds. follow_pending: the server is ahead and the KG moves once its lease is free and no run of another set is at work on it (a later following moves it). server_behind: the KG writes with a set ahead of the server's; reads go on and this server does not write. not_additive, generator_ahead, generator_behind: the shape of the KG does not open for this server (the reasons of conflict.kg_schema_mismatch). unavailable: the KG cannot be read now (being made, deleted or restored).",
+            "enum": [
+              "followed",
+              "follow_pending",
+              "server_behind",
+              "not_additive",
+              "generator_ahead",
+              "generator_behind",
+              "unavailable"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kg",
+          "name",
+          "applied_set_no",
+          "applied_set_hash",
+          "from_seq",
+          "state",
+          "reason"
         ],
         "type": "object"
       },
@@ -6619,6 +6826,203 @@
           "authenticated"
         ],
         "x-safe": true
+      }
+    },
+    "/v1/definitions-status": {
+      "get": {
+        "description": "The definition set the server holds, the head of the definitions it read last and why it does not hold it when it does not, and for each KG the set it writes with, the change number it writes with it from and where it stands against the set the server holds. The server follows the head every period (-definitions-poll) and when a reload is asked. Read from the store at each call.",
+        "operationId": "getDefinitionsStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "checked_at": "2030-01-02T03:04:05Z",
+                    "definition_store": "file",
+                    "failure": null,
+                    "head": {
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "set_no": 12
+                    },
+                    "held": {
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "set_no": 12
+                    },
+                    "kgs": [
+                      {
+                        "applied_set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        "applied_set_no": 12,
+                        "from_seq": 41,
+                        "kg": "kg-63033b0ca389c35a",
+                        "name": "main",
+                        "reason": null,
+                        "state": "followed"
+                      },
+                      {
+                        "applied_set_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+                        "applied_set_no": 11,
+                        "from_seq": 7,
+                        "kg": "kg-0000000000000d52",
+                        "name": "lab",
+                        "reason": "follow_pending: the run 31 of the KG reads by other definitions and is not over; the KG moves to D-12 once it is",
+                        "state": "follow_pending"
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionsStatusAnswer"
+                }
+              }
+            },
+            "description": "What the server holds and the set each KG writes with.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "What the server holds of the definitions",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/definitions:reload": {
+      "post": {
+        "description": "The server reads the head of the definitions now, even when its mark did not change, and follows it without a restart: it puts the set together and checks it, adds its model to the shape of every KG, holds it, and moves every KG whose lease is free to it. A set that cannot be put together, or a KG that is not an addition, keeps the set the server holds (failure says why). A run that is at work goes to its end with the set it took; its KG moves once it is over. A reload that comes while a following runs that has not read the head yet takes its result; one that comes later waits for it and takes the next one. A server that reads no definitions has nothing to do and says so (definition_store none). The Idempotency-Key is needed. For operators only.",
+        "operationId": "reloadDefinitions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "checked_at": "2030-01-02T03:04:05Z",
+                    "definition_store": "file",
+                    "failure": null,
+                    "head": {
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "set_no": 12
+                    },
+                    "held": {
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "set_no": 12
+                    },
+                    "kgs": [
+                      {
+                        "applied_set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        "applied_set_no": 12,
+                        "from_seq": 41,
+                        "kg": "kg-63033b0ca389c35a",
+                        "name": "main",
+                        "reason": null,
+                        "state": "followed"
+                      },
+                      {
+                        "applied_set_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+                        "applied_set_no": 11,
+                        "from_seq": 7,
+                        "kg": "kg-0000000000000d52",
+                        "name": "lab",
+                        "reason": "follow_pending: the run 31 of the KG reads by other definitions and is not over; the KG moves to D-12 once it is",
+                        "state": "follow_pending"
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionsStatusAnswer"
+                }
+              }
+            },
+            "description": "What the server holds after the following, and the set each KG writes with.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Follow the head of the definitions now",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator"
+        ],
+        "x-safe": false
       }
     },
     "/v1/health/live": {
@@ -13045,6 +13449,10 @@
     {
       "description": "The sources of the definitions and the runs that read them into a KG, on a server started with -source-ingestion.",
       "name": "ingest"
+    },
+    {
+      "description": "The definitions a server holds: following the head of the definitions without a restart, and the set each KG writes with.",
+      "name": "definitions"
     }
   ]
 }

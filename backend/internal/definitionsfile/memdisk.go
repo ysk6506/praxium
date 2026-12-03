@@ -3,6 +3,7 @@ package definitionsfile
 import (
 	"bytes"
 	"io/fs"
+	"strconv"
 	"sync"
 )
 
@@ -10,14 +11,25 @@ import (
 type MemDisk struct {
 	mu    sync.Mutex
 	files map[string][]byte
-	// Fail names the steps that fail: "create", "write", "sync", "close", "rename", "syncdir", "read" or "remove".
+	// marks are the numbers of the writes that put each file in place (Mark); written counts every write.
+	marks   map[string]int
+	written int
+	// Fail names the steps that fail: "create", "write", "sync", "close", "rename", "syncdir", "read", "remove" or "mark".
 	Fail map[string]error
 }
 
 var _ Disk = (*MemDisk)(nil)
 
 // NewMemDisk makes an empty folder.
-func NewMemDisk() *MemDisk { return &MemDisk{files: map[string][]byte{}, Fail: map[string]error{}} }
+func NewMemDisk() *MemDisk {
+	return &MemDisk{files: map[string][]byte{}, marks: map[string]int{}, Fail: map[string]error{}}
+}
+
+// placed counts a write that put the file of the name in place. The caller holds the lock.
+func (d *MemDisk) placed(name string) {
+	d.written++
+	d.marks[name] = d.written
+}
 
 func (d *MemDisk) failure(step string) error {
 	d.mu.Lock()
@@ -30,6 +42,7 @@ func (d *MemDisk) Put(name string, data []byte) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.files[name] = append([]byte(nil), data...)
+	d.placed(name)
 }
 
 // Bytes returns a file of the folder, and whether it is there.
@@ -90,6 +103,8 @@ func (d *MemDisk) Rename(from, to string) error {
 	}
 	d.files[to] = data
 	delete(d.files, from)
+	d.marks[to] = d.marks[from]
+	delete(d.marks, from)
 	return nil
 }
 
@@ -104,7 +119,22 @@ func (d *MemDisk) Remove(name string) error {
 		return fs.ErrNotExist
 	}
 	delete(d.files, name)
+	delete(d.marks, name)
 	return nil
+}
+
+// Mark is the size of the file and the number of the write that put it in place; "mark" may fail.
+func (d *MemDisk) Mark(name string) (string, error) {
+	if err := d.failure("mark"); err != nil {
+		return "", err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	data, ok := d.files[name]
+	if !ok {
+		return "", fs.ErrNotExist
+	}
+	return strconv.Itoa(len(data)) + ":" + strconv.Itoa(d.marks[name]), nil
 }
 
 // SyncDir does nothing but may fail.
@@ -128,6 +158,7 @@ func (f *memFile) Sync() error { return f.disk.failure("sync") }
 func (f *memFile) Close() error {
 	f.disk.mu.Lock()
 	f.disk.files[f.name] = append([]byte(nil), f.buf.Bytes()...)
+	f.disk.placed(f.name)
 	f.disk.mu.Unlock()
 	return f.disk.failure("close")
 }

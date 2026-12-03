@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/cli"
@@ -66,6 +67,9 @@ type wiring struct {
 	// pgModels is the model provider the PostgreSQL store is opened with; nil is the store's own (the standard model with its query
 	// schema). The tests give one without the query schema, which saves the two seconds a KG costs for it.
 	pgModels pgstore.ModelProvider
+	// ticks gives the ticks a server follows the head of the definitions at, every period (ADR-0162), and the function that stops them;
+	// nil follows only when a reload is asked. The tests give their own channel.
+	ticks func(every time.Duration) (<-chan time.Time, func())
 }
 
 // systemWiring is the wiring of the real process.
@@ -78,6 +82,10 @@ func systemWiring() wiring {
 		listen: func(addr string) (net.Listener, error) { return net.Listen("tcp", addr) },
 		signals: func() (context.Context, context.CancelFunc) {
 			return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		},
+		ticks: func(every time.Duration) (<-chan time.Time, func()) {
+			t := time.NewTicker(every)
+			return t.C, t.Stop
 		},
 	}
 }
@@ -116,6 +124,8 @@ func runCommand(args []string, stdout, stderr io.Writer, w wiring) (code int, ha
 		return runModel(args[1:], stdout, stderr, w), true
 	case args[0] == "secret":
 		return runSecret(args[1:], stdout, stderr, w), true
+	case args[0] == "definitions":
+		return runDefinitions(args[1:], stdout, stderr, w), true
 	case args[0] == "contract":
 		return runContract(args[1:], stdout, stderr), true
 	case cli.IsClientCommand(args[0]) || cli.IsClientFlag(args[0]):
@@ -197,6 +207,9 @@ type serveOptions struct {
 	devFlag string
 	// modeSet is whether -mode was on the command line: a start with no -mode at all is told how to get going.
 	modeSet bool
+	// definitionsPoll is how often a PostgreSQL server with a data folder follows the head of the definitions (ADR-0162); 0 only when a
+	// reload is asked.
+	definitionsPoll time.Duration
 }
 
 // usageProblem is an error of the command line of api serve: the message is followed by the usage line.
@@ -224,6 +237,8 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	fs.BoolVar(&o.behindProxy, "behind-proxy", false, "a reverse proxy in front ends TLS and sets X-Forwarded-For; allows plain HTTP on a non-loopback address")
 	addMCPFlags(fs, &o.mcp, false)
 	addSourceFlags(fs, &o.sources)
+	fs.DurationVar(&o.definitionsPoll, "definitions-poll", defaultDefinitionsPoll, "-store postgres with -store-data-dir: how often the server looks whether the head "+
+		"of the definitions changed and follows it without a restart (0: only when POST /v1/definitions:reload asks)")
 	fs.BoolVar(&o.allowUnverifiedDBTLS, "allow-unverified-db-tls", false, "production mode: allow a PostgreSQL connection to another machine that does not check the server certificate (the start log warns)")
 	return fs
 }
@@ -243,6 +258,9 @@ func parseServe(args []string) (serveOptions, error) {
 	})
 	if fs.NArg() != 0 {
 		return o, usageProblem{kernel.Errorf(kernel.CodeInvalidValue, "api serve takes no arguments")}
+	}
+	if o.definitionsPoll < 0 {
+		return o, usageProblem{kernel.Errorf(kernel.CodeInvalidValue, "-definitions-poll wants a duration of 0 or more")}
 	}
 	return o, nil
 }
@@ -370,6 +388,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 		return err
 	}
 	defer closeSources()
+	defer startPolling(stopCtx, p, d, follow, log)()
 	srv, err := newServer(p, kit, d, served, runs())
 	if err != nil {
 		return err
@@ -459,6 +478,9 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	}
 	if on.held != nil {
 		cfg.Model = on.held.registry
+	}
+	if on.follow != nil {
+		cfg.Definitions = definitionsDesk{f: on.follow, h: on.held, folder: modelFolder(p.opts) != ""}
 	}
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so
 		cfg.Ingest = runs
