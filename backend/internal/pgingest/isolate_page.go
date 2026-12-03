@@ -142,7 +142,6 @@ func (r *isoRun) standing(srcs, link string) (int, error) {
 // seatPage reads a page of the links of the run in the order of the check (calc_seatlink), the links of the KG the run does not touch at
 // their ends that stay, and the places earlier pages took there with the links that took them.
 func (r *isoRun) seatPage(ctx context.Context, tx *sql.Tx, page *ingest.IsolatePage) error {
-	_, out, in := r.cardTypes()
 	cur := r.st.Cur
 	err := r.query(ctx, tx, "read the links of a page", isoSeatLinksSQL, func(rows *sql.Rows) error {
 		var l ingest.SeatLink
@@ -160,6 +159,13 @@ func (r *isoRun) seatPage(ctx context.Context, tx *sql.Tx, page *ingest.IsolateP
 		page.Through = ingest.IsolateCursor{Place: last.Place, Fresh: !last.Kept, Ref: last.Ref}
 	}
 	page.Sources = r.st.Order
+	return r.seatHeld(ctx, tx, page)
+}
+
+// seatHeld reads what holds the places at the ends of the links of a page: the links of the KG the run does not touch that stay, and the
+// places earlier pages took with the links that took them.
+func (r *isoRun) seatHeld(ctx context.Context, tx *sql.Tx, page *ingest.IsolatePage) error {
+	_, out, in := r.cardTypes()
 	var oT, oO, iT, iO, starts, ends []string
 	seen := map[string]bool{}
 	for _, l := range page.Links {
@@ -176,7 +182,7 @@ func (r *isoRun) seatPage(ctx context.Context, tx *sql.Tx, page *ingest.IsolateP
 	if len(starts)+len(ends) == 0 {
 		return nil
 	}
-	err = r.query(ctx, tx, "read the links the KG keeps at the ends", isoFixedSQL, func(rows *sql.Rows) error {
+	err := r.query(ctx, tx, "read the links the KG keeps at the ends", isoFixedSQL, func(rows *sql.Rows) error {
 		var l ingest.SeatLink
 		var srcs string
 		if err := isoScan(rows, &l, &srcs); err != nil {
