@@ -4083,6 +4083,120 @@
         ],
         "type": "object"
       },
+      "RecordProblem": {
+        "description": "A problem a record of the source has now: what the cleaning of the last run of the source that computed the record left. It holds values of the source (the key, the words of the reason).",
+        "properties": {
+          "dataset": {
+            "description": "The id of the dataset of the record.",
+            "type": "string"
+          },
+          "field": {
+            "description": "The column the problem is about; empty for the whole record.",
+            "type": "string"
+          },
+          "key": {
+            "description": "The natural key of the record, its parts joined with |.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of the problem, one of the closed list (source_conflict, invalid_value, missing_identity, ...).",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why, in English words. A source_conflict ends with what decided between the two values: the rank of the attribute, the rank of the source, the ids of sources of one rank, or the later record of the same source.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "dataset",
+          "key",
+          "field",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "RecordProblemList": {
+        "description": "Record problems of a source, in the order of the dataset, the key, the field, the kind and the reason (each by its bytes).",
+        "properties": {
+          "data": {
+            "description": "The problems of this page.",
+            "items": {
+              "$ref": "#/components/schemas/RecordProblem"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/RecordProblemListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "RecordProblemListMeta": {
+        "description": "The meta of a list of record problems.",
+        "properties": {
+          "result_complete": {
+            "$ref": "#/components/schemas/RecordProblemResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
+        ],
+        "type": "object"
+      },
+      "RecordProblemResultComplete": {
+        "description": "How much of the list of the record problems this answer holds.",
+        "properties": {
+          "next_cursor": {
+            "description": "The cursor of the next page; null when no problem follows this page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "Always null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "returned": {
+            "description": "How many problems this page holds.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "description": "How many problems of the kinds the filter names the source has: on the first page (no cursor) only, null on the pages after it, so that reading every page does not count them all again for each.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "truncated": {
+            "description": "Always false: a page is cut by its size only.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "total",
+          "returned",
+          "truncated",
+          "reason",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
       "ResultComplete": {
         "description": "How much of a list this answer holds (rest-api.md 3-2, 3-3).",
         "properties": {
@@ -4257,6 +4371,13 @@
               "null"
             ]
           },
+          "guard": {
+            "description": "The reasons the safeguards found for the run before its apply, each with whether it stopped the run, in the order of their codes and then of the types. Kept for every run they judged, whether they stopped it or let it go on; empty before they judged it and for a run they found no reason for.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunGuardReason"
+            },
+            "type": "array"
+          },
           "id": {
             "description": "The number of the run; never given to another run.",
             "minimum": 1,
@@ -4309,7 +4430,8 @@
           "end",
           "accept",
           "cancel_asked_at",
-          "report"
+          "report",
+          "guard"
         ],
         "type": "object"
       },
@@ -4363,6 +4485,77 @@
           "object",
           "null"
         ]
+      },
+      "SyncRunGuardReason": {
+        "description": "A reason the safeguards found for a run before its apply, and whether it stopped the run. Codes and numbers only, never a value of the source.",
+        "properties": {
+          "closed": {
+            "description": "mass_loss: how many objects of the type the run would close; null for the other reasons.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "code": {
+            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes). A code the reader does not know is shown as it is.",
+            "type": "string"
+          },
+          "datasets": {
+            "description": "incomplete: how many datasets the source has; null for the other reasons.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "left_out": {
+            "description": "incomplete: how many datasets were not read or not given; null for the other reasons.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "live": {
+            "description": "mass_loss: how many objects of the type are alive, counted up to ten times the closed ones and one more; null when the type closes 500 or more (not counted) and for the other reasons.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seen_only": {
+            "description": "incomplete: how many datasets were read as what was seen; null for the other reasons.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stop": {
+            "description": "Whether the reason stopped the run (it ended as canceled with ingest_guard_stop). False for a reason the start accepted or the policy lets go on: a run with definitions_changed, computation_rules_changed or first_apply computed everything.",
+            "type": "boolean"
+          },
+          "type": {
+            "description": "mass_loss: the object type, by its name in the model; null for the other reasons.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "stop",
+          "type",
+          "closed",
+          "live",
+          "datasets",
+          "left_out",
+          "seen_only"
+        ],
+        "type": "object"
       },
       "SyncRunList": {
         "description": "Runs, newest first.",
@@ -4795,6 +4988,11 @@
       "SyncRunReportRecompute": {
         "description": "What the computation of the objects did.",
         "properties": {
+          "decided_by_source_id": {
+            "description": "Of multi_source_attributes, the ones whose value the ids of the sources decided between the sources, because their ranks and the ranks of the attribute are the same: give the sources ranks to decide them.",
+            "minimum": 0,
+            "type": "integer"
+          },
           "empty": {
             "description": "Objects left with no line.",
             "minimum": 0,
@@ -4807,6 +5005,11 @@
           },
           "left": {
             "description": "Objects left as they are (too many lines, or a record that cannot be read).",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "multi_source_attributes": {
+            "description": "Attributes of the objects computed that two sources or more gave a value, whether the values were the same or not. Of the objects this run computed, not of the whole KG: a run that does not compute everything counts only the objects its records changed.",
             "minimum": 0,
             "type": "integer"
           },
@@ -4838,7 +5041,9 @@
           "left",
           "too_many",
           "unreadable",
-          "isolated"
+          "isolated",
+          "multi_source_attributes",
+          "decided_by_source_id"
         ],
         "type": "object"
       },
@@ -8564,6 +8769,136 @@
         "x-safe": true
       }
     },
+    "/v1/kgs/{kg}/sources/{source_id}/record-problems": {
+      "get": {
+        "description": "The problems the records of a source have now in the KG, in the order of the dataset, the key, the field, the kind and the reason (each by its bytes): what the cleaning of the runs of the source left, not a record of one run. They hold values of the source (the keys, the words of the reasons), so the caller needs the role that reads the KG, as for its objects; reading the runs is not enough. A source that the definitions have and that is not put to the KG has no problem (an empty list); one that neither the definitions have nor the KG is not_found.resource, and a KG that is not there too. The first page counts them all (result_complete.total); the pages after it do not. The cursor is a place in the order, not a moment: a run that changes the problems between two pages does not make the cursor fail, and the pages are then not one moment's list. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "listRecordProblems",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the source.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown); a value that is no kind of problem is invalid_input.param_invalid.",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "kind": {
+                  "description": "Filter on the kind of the problem.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this kind.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these kinds, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "dataset": "ds_servers",
+                      "field": "name",
+                      "key": "SV-0001",
+                      "kind": "source_conflict",
+                      "reason": "attribute name of the object web-01 (obj_0123456789abcdef0123456789abcdef): \"web-01-old\" from fd_servers lost to \"web-01\" from fd_assets (dataset ds_assets, key A-0001); decided by the rank of the source (src_asset_register of rank 1 before src_monitoring of rank 2)"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RecordProblemList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "List the record problems of a source of a KG",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
     "/v1/layers": {
       "get": {
         "description": "The layers of the model and how many object types each holds.",
@@ -10221,6 +10556,7 @@
                       "cancel_asked_at": null,
                       "end": null,
                       "ended_at": null,
+                      "guard": [],
                       "id": 7,
                       "kg": "kg-63033b0ca389c35a",
                       "kind": "full",
@@ -10269,9 +10605,11 @@
                         },
                         "problems": [],
                         "recompute": {
+                          "decided_by_source_id": 0,
                           "empty": 0,
                           "isolated": 0,
                           "left": 0,
+                          "multi_source_attributes": 0,
                           "objects": 0,
                           "recompute_retiring_all": 0,
                           "too_many": 0,
@@ -10382,6 +10720,7 @@
                     "cancel_asked_at": null,
                     "end": null,
                     "ended_at": null,
+                    "guard": [],
                     "id": 7,
                     "kg": "kg-63033b0ca389c35a",
                     "kind": "full",
@@ -10430,9 +10769,11 @@
                       },
                       "problems": [],
                       "recompute": {
+                        "decided_by_source_id": 0,
                         "empty": 0,
                         "isolated": 0,
                         "left": 0,
+                        "multi_source_attributes": 0,
                         "objects": 0,
                         "recompute_retiring_all": 0,
                         "too_many": 0,
@@ -10526,7 +10867,7 @@
     },
     "/v1/sync-runs/{run_id}": {
       "get": {
-        "description": "One run as its record says, with its report of counts and codes; the report grows while the run goes on. A run that ended other than by succeeding says why in end.code (ingest_guard_stop is a safeguard that stopped it) and, for a failure, in end.class. Never the server that drives the run, its lease or a value of the source. The meta says whether the caller may cancel it now. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "One run as its record says, with its report of counts and codes; the report grows while the run goes on. A run that ended other than by succeeding says why in end.code (ingest_guard_stop is a safeguard that stopped it) and, for a failure, in end.class. Never the server that drives the run, its lease or a value of the source. guard lists the reasons the safeguards found before the apply, each with whether it stopped the run: kept for a run they let go on too, so a run that computed everything says why (definitions_changed, computation_rules_changed, first_apply). The meta says whether the caller may cancel it now. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
         "operationId": "getSyncRun",
         "parameters": [
           {
@@ -10557,6 +10898,18 @@
                       "reason": null
                     },
                     "ended_at": "2030-01-02T03:06:10Z",
+                    "guard": [
+                      {
+                        "closed": null,
+                        "code": "first_apply",
+                        "datasets": null,
+                        "left_out": null,
+                        "live": null,
+                        "seen_only": null,
+                        "stop": false,
+                        "type": null
+                      }
+                    ],
                     "id": 7,
                     "kg": "kg-63033b0ca389c35a",
                     "kind": "full",
@@ -10629,9 +10982,11 @@
                       },
                       "problems": [],
                       "recompute": {
+                        "decided_by_source_id": 0,
                         "empty": 0,
                         "isolated": 0,
                         "left": 0,
+                        "multi_source_attributes": 0,
                         "objects": 120,
                         "recompute_retiring_all": 0,
                         "too_many": 0,
@@ -10736,6 +11091,7 @@
                     "cancel_asked_at": "2030-01-02T03:04:07Z",
                     "end": null,
                     "ended_at": null,
+                    "guard": [],
                     "id": 7,
                     "kg": "kg-63033b0ca389c35a",
                     "kind": "full",
@@ -10784,9 +11140,11 @@
                       },
                       "problems": [],
                       "recompute": {
+                        "decided_by_source_id": 0,
                         "empty": 0,
                         "isolated": 0,
                         "left": 0,
+                        "multi_source_attributes": 0,
                         "objects": 0,
                         "recompute_retiring_all": 0,
                         "too_many": 0,

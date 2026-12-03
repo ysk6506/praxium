@@ -51,6 +51,8 @@ const RECOMPUTE: Fields = [
   ["too_many", "줄이 너무 많은 객체"],
   ["unreadable", "읽을 수 없는 레코드"],
   ["isolated", "격리된 객체"],
+  ["multi_source_attributes", "두 소스 이상이 값을 준 속성"],
+  ["decided_by_source_id", "순위가 같아 소스 ID로 정한 속성"],
 ];
 
 const LINKS: Fields = [

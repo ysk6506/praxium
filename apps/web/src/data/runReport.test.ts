@@ -50,6 +50,8 @@ const report = (patch: Partial<SyncRunReport> = {}): SyncRunReport => ({
     too_many: 0,
     unreadable: 0,
     isolated: 0,
+    multi_source_attributes: 0,
+    decided_by_source_id: 0,
   },
   links: { links: 3, missing: 0, ambiguous: 0, conflicts: 0, lost: 0 },
   isolate: { idents: 0, missing: 0, retiring: 0, cardinality: 0 },

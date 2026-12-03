@@ -108,10 +108,22 @@ func (r *flowRun) judge(marks SourceMarks) (bool, error) {
 	} else {
 		v, err = r.f.Guard.Judge(r.work, report)
 	}
-	if err != nil || !v.Stop {
+	if err != nil {
 		return false, err
 	}
+	if !v.Stop {
+		return false, r.keepGuard(v.Reasons)
+	}
 	return true, r.endEmptied(RunEnd{Stage: RunCanceled, Code: v.Code, Verdict: VerdictText(v.Reasons)})
+}
+
+// keepGuard keeps the reasons of a run the guard let go on, when there are any and the store keeps them (GuardKeeper).
+func (r *flowRun) keepGuard(reasons []GuardReason) error {
+	k, ok := r.f.Store.(GuardKeeper)
+	if !ok || len(reasons) == 0 {
+		return nil
+	}
+	return k.KeepGuard(r.work, r.lease, VerdictText(reasons))
 }
 
 // applyOf is the staged apply of the run, under the lease of the KG the runner holds. A run whose source has no plan any more (it is being

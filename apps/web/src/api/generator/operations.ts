@@ -146,11 +146,14 @@ export function generateOperations(
   const refs = new Set<string>();
   const code = entries.map((entry) => operationCode(entry, doc, refs));
   const imports = [...refs].sort(compareText).join(", ");
+  const body = code.join("\n");
+  // a file of operations none of which takes a filter does not import its type (an unused import is a lint warning)
+  const client = body.includes("QueryObject") ? "QueryObject, Requester" : "Requester";
   return [
-    'import type { QueryObject, Requester } from "../client";',
+    `import type { ${client} } from "../client";`,
     imports === "" ? "" : `import type { ${imports} } from "./types";`,
     "",
-    code.join("\n"),
+    body,
   ].join("\n");
 }
 

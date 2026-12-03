@@ -204,6 +204,8 @@ func (s *Store) PutRecomputed(ctx context.Context, lease ingest.RunLease, page i
 		c.Empty += len(page.Empty)
 		c.Unreadable += len(page.Unreadable)
 		c.Left += page.TooMany + len(page.Unreadable)
+		c.MultiSource += page.MultiSource
+		c.BySourceID += page.BySourceID
 		st.Unit++
 		if st.Finished = page.Last; page.Last {
 			st.Cursor = math.MaxInt64
