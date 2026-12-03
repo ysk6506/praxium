@@ -177,6 +177,7 @@ func TestE2eDefinitionsFromAPropertyToTheRevertOfTheRevertWhileOneServerRuns(t *
 	if code, out, errOut = rvtIngestInto(t, d, dsn, dir, ledger); code != exitOK || !strings.Contains(out, "end=succeeded") {
 		t.Fatalf("the ingestion: %d %s%s", code, out, errOut)
 	}
+	withMapping := s.rldStatus(t).Held
 	db := rvtDB(t, dsn)
 	if row := e2eTypeRow(t, db, "SV-3002"); string(row["org.management_department"]) != `"Infra Team 2"` || string(row["org.introduced_year"]) != "2022" {
 		t.Fatalf("the type view after the run: %v", row)
@@ -215,7 +216,8 @@ func TestE2eDefinitionsFromAPropertyToTheRevertOfTheRevertWhileOneServerRuns(t *
 	if held := e2eReload(t, s, "e2e-reload-0002"); held != 5 {
 		t.Fatalf("the reload after the run: D-%d", held)
 	}
-	if got := e2eObject(t, s, "SV-3002", ""); strings.Contains(got, "2022") || !strings.Contains(got, "org.rack_owner") {
+	if got := e2eObject(t, s, "SV-3002", ""); strings.Contains(got, "org.introduced_year") || strings.Contains(got, "org.management_department") ||
+		!strings.Contains(got, "org.rack_owner") {
 		t.Errorf("the row of now after the run: %s", got)
 	}
 	if got := e2eObject(t, s, "SV-3002", before); !strings.Contains(got, "2022") || !strings.Contains(got, "Infra Team 2") {
@@ -242,10 +244,13 @@ func TestE2eDefinitionsFromAPropertyToTheRevertOfTheRevertWhileOneServerRuns(t *
 	if got := e2eObject(t, s, "SV-3002", ""); !strings.Contains(got, "2022") || strings.Contains(got, `"deprecated": true`) {
 		t.Errorf("REST after the revert of the revert: %s", got)
 	}
-	if st := s.rldStatus(t); st.Held.SetNo != 6 || st.Failure != nil {
-		t.Errorf("the status at the end: %+v", st)
+	st := s.rldStatus(t)
+	if no, state := rldKG(t, st, "main"); st.Held.SetNo != 6 || st.Held.SetHash != withMapping.SetHash || st.Failure != nil || no != 6 || state != "followed" {
+		t.Errorf("the status at the end: D-%d %s, the KG D-%d %s (the set of the mapping %s)", st.Held.SetNo, st.Held.SetHash, no, state, withMapping.SetHash)
 	}
-	t.Log(s.rldStatus(t))
+	if n := strings.Count(s.logged(), "praxium api listening"); n != 1 {
+		t.Errorf("the server started %d times", n)
+	}
 }
 
 // e2eHeadSeq is the last applied change number of the KG main, as kg get says it.
@@ -253,12 +258,10 @@ func e2eHeadSeq(t *testing.T, s *rldServer) string {
 	t.Helper()
 	code, got := s.rldClient("kg", "get", "main", "--json")
 	var kg struct {
-		Data struct {
-			Head int64 `json:"head_change_seq"`
-		} `json:"data"`
+		Head int64 `json:"head_change_seq"`
 	}
-	if err := json.Unmarshal([]byte(got), &kg); code != 0 || err != nil || kg.Data.Head == 0 {
+	if err := json.Unmarshal([]byte(got), &kg); code != 0 || err != nil || kg.Head == 0 {
 		t.Fatalf("kg get: %d %v %s", code, err, got)
 	}
-	return strconv.FormatInt(kg.Data.Head, 10)
+	return strconv.FormatInt(kg.Head, 10)
 }
