@@ -3571,6 +3571,102 @@
    "added": "2026-11-17",
    "amended_by": null
   },
+  "apps/web/src/data/kgschema.test.ts::[REQ-793] a KG that the definitions of the server do not fit is told by its reason > <suite>": {
+   "kind": "support",
+   "hash": "edb4bbfe0a867169",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/kgschema.test.ts::[REQ-793] a KG that the definitions of the server do not fit is told by its reason > keeps the words of the code for a reason it does not know, or none": {
+   "kind": "test",
+   "hash": "0f96fa14bc2f78ce",
+   "asserts": 2,
+   "literals": [
+    "\"KG의 저장 구조가 서버가 든 정의와 맞지 않습니다.\"",
+    "\"KG의 저장 구조가 서버가 든 정의와 맞지 않습니다.\"",
+    "\"follow_pending\"",
+    "\"keeps the words of the code for a reason it does not know, or none\"",
+    "\"서버 시작 로그에서 이유를 확인하십시오.\"",
+    "\"서버 시작 로그에서 이유를 확인하십시오.\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/kgschema.test.ts::[REQ-793] a KG that the definitions of the server do not fit is told by its reason > says what to do next for each reason the reads give": {
+   "kind": "test",
+   "hash": "0aa17d59fac7706d",
+   "asserts": 6,
+   "literals": [
+    "\"conflict\"",
+    "\"conflict\"",
+    "\"generator_ahead\"",
+    "\"generator_ahead\"",
+    "\"generator_behind\"",
+    "\"not_additive\"",
+    "\"not_additive\"",
+    "\"says what to do next for each reason the reads give\"",
+    "\"그 판 이상\"",
+    "\"그 판 이상\"",
+    "\"다시 시작\"",
+    "\"다시 시작\"",
+    "\"이 KG를 지금 읽을 수 없습니다\"",
+    "\"이 KG를 지금 읽을 수 없습니다\"",
+    "\"이전 판\"",
+    "\"이전 판\"",
+    "\"충돌\"",
+    "\"충돌\""
+   ],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/kgschema.test.ts::<import:983e3f78>": {
+   "kind": "support",
+   "hash": "983e3f784d37b419",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/kgschema.test.ts::<import:b7c316f7>": {
+   "kind": "support",
+   "hash": "b7c316f7db1121f9",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/kgschema.test.ts::<import:f3ac2f58>": {
+   "kind": "support",
+   "hash": "f3ac2f587b8a506a",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "apps/web/src/data/kgschema.test.ts::=refusal": {
+   "kind": "support",
+   "hash": "c62ebcbc3701a8a8",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "apps/web/src/data/leaveGuard.test.tsx::[REQ-409] leaving with changes that are not saved is asked about > <suite>": {
    "kind": "support",
    "hash": "edb4bbfe0a867169",
@@ -14185,6 +14281,129 @@
    "added": "2026-11-25",
    "amended_by": null
   },
+  "go:backend/cmd/praxium::TestHldACallThatComesWhileAFollowingRunsTakesItsResult": {
+   "kind": "test",
+   "hash": "b8cace4d67a6bd31",
+   "asserts": 3,
+   "literals": [
+    "938a69aaa1f0ed35"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-793"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestHldAFollowingKeepsTheBundleItHoldsWhenTheSetFailsOrAKGIsNotAnAddition": {
+   "kind": "test",
+   "hash": "05d68393428efc6f",
+   "asserts": 13,
+   "literals": [
+    "c7721ea05d92189f"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-793"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestHldARefusedReadOfAKGSaysItsReasonInREST": {
+   "kind": "test",
+   "hash": "00a9f13ac91e4bef",
+   "asserts": 10,
+   "literals": [
+    "7a8ea528ab8df568"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-791",
+    "REQ-793"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestHldASetThatCannotBePutTogetherRefusesTheStartAndSaysHowToGoOn": {
+   "kind": "test",
+   "hash": "f331c045340d97e9",
+   "asserts": 9,
+   "literals": [
+    "a781fcfe87e2d132"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-369",
+    "REQ-793"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestHldAtTheStartAKGFollowsTheSetTheServerHoldsAndOpensForWrites": {
+   "kind": "test",
+   "hash": "e52833cf05c0ed07",
+   "asserts": 22,
+   "literals": [
+    "e57eba9184a4383a"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-793",
+    "REQ-794"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestHldTheEffectiveHashOfASetWithoutItemsIsTheHashOfTheStandardModel": {
+   "kind": "test",
+   "hash": "b62103c9bad48039",
+   "asserts": 14,
+   "literals": [
+    "064470576dad44d8"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-794"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestHldTheModelOfTheStorageIsTheModelOfTheSetWithTheSettingsOfTheStore": {
+   "kind": "test",
+   "hash": "c08f891f0879f965",
+   "asserts": 9,
+   "literals": [
+    "3563110d11fe5297"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-794"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestHldTheStoreMakesAKGFromTheSetTheServerHolds": {
+   "kind": "test",
+   "hash": "d574914db480b5be",
+   "asserts": 10,
+   "literals": [
+    "3e91ac89cdac9fed"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-794"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestIdgIngestToolsWriteTheVersionAndIdsOfTheGrammar": {
    "kind": "test",
    "hash": "8c16a71e977297f5",
@@ -23220,6 +23439,51 @@
    ],
    "added": "2026-12-02",
    "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
+  },
+  "go:backend/internal/httpapi::TestHldARequestKeepsTheModelItTookWhenItStarted": {
+   "kind": "test",
+   "hash": "7b6aae6624d79c61",
+   "asserts": 4,
+   "literals": [
+    "5c9e96ce6bbfd6b2"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-793"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestHldAServerNeedsAModel": {
+   "kind": "test",
+   "hash": "3f98a0fcb65ba699",
+   "asserts": 2,
+   "literals": [
+    "6633c5dc8e869172"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-793"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestHldTheRoutesReadTheModelTheServerHoldsWhileItChanges": {
+   "kind": "test",
+   "hash": "92429bf72c26921e",
+   "asserts": 6,
+   "literals": [
+    "b9e82d34af79f833"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-793"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
   },
   "go:backend/internal/httpapi::TestHssTheFirstRequestServeAcceptsFindsTheServerStarted": {
    "kind": "test",
@@ -33772,6 +34036,21 @@
    "added": "2026-12-01",
    "amended_by": null
   },
+  "go:backend/internal/ingestsvc::TestHldTheServiceMakesMainWithTheSetTheServerHolds": {
+   "kind": "test",
+   "hash": "1e6c0f0eb2ee3313",
+   "asserts": 9,
+   "literals": [
+    "b5ee2c4c0c20f01e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-794"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/ingestsvc::TestIsrAReadOfTheSourcesThatCannotReadTheDefinitionsSaysWhy": {
    "kind": "test",
    "hash": "1d4203ec85ac43b8",
@@ -34707,6 +34986,21 @@
    "added": "2026-11-15",
    "amended_by": null
   },
+  "go:backend/internal/kgread::TestHldARefusalOfTheStoreForTheDefinitionsSaysItsReason": {
+   "kind": "test",
+   "hash": "70c1a3488235cc8d",
+   "asserts": 4,
+   "literals": [
+    "78cf4c4398e26837"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-793"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/kgread::TestInputProblems": {
    "kind": "test",
    "hash": "331533a69385547b",
@@ -34905,6 +35199,21 @@
     "REQ-505"
    ],
    "added": "2026-11-16",
+   "amended_by": null
+  },
+  "go:backend/internal/mcpapi::TestHldWhoamiTellsTheModelTheServerHoldsAtTheCall": {
+   "kind": "test",
+   "hash": "a1f32b7e9e2fd223",
+   "asserts": 4,
+   "literals": [
+    "cf831b557d764bf5"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-793"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/mcpapi::TestInitializeNeedsAVersionAndAcceptsNotifications": {
@@ -45085,6 +45394,22 @@
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
   },
+  "go:backend/internal/pgstore::TestHldTheWriteRefusalSaysWhetherTheServerMayWriteAndWhyNot": {
+   "kind": "test",
+   "hash": "836d6bb78e68d1ef",
+   "asserts": 13,
+   "literals": [
+    "92ee48eab8fa63a5"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-791",
+    "REQ-793"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/pgstore::TestIdentifiersOfListsTheLiveIdentifiersOfOneObject": {
    "kind": "test",
    "hash": "ca98c2927f8b4293",
@@ -48111,6 +48436,21 @@
    ],
    "added": "2026-11-13",
    "amended_by": "0028-close-the-gaps-the-audit-found-in-the-checks.md"
+  },
+  "go:backend/internal/query::TestHldAnEngineWithAnotherRegistryReadsTheSameStoreWithIt": {
+   "kind": "test",
+   "hash": "b4b5a4d991af4603",
+   "asserts": 8,
+   "literals": [
+    "0320b5ad43fe8265"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-793"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
   },
   "go:backend/internal/query::TestNeighborsGroupsAndStepsAreReported": {
    "kind": "test",

@@ -104,10 +104,10 @@ func ingestHint(dsnFile string) string {
 func serveLocal(o localOptions, stdout, stderr io.Writer, w wiring) error {
 	return serveSession(session{
 		addr: o.addr, dataDir: o.dataDir, dsnFile: o.dsnFile, warnAbout: "local-mode", mcp: o.mcp,
-		load: func(ctx context.Context, store graph.Store, reg *model.Registry) (*devload.Report, error) {
-			if err := ingest.RequireStandardModel(reg); err != nil {
-				return nil, err
-			}
+		// the first closed beta serves the standard model only (ADR-0139): a model with organization properties is refused before the KGs
+		// follow it (ADR-0152)
+		admit: ingest.RequireStandardModel,
+		load: func(ctx context.Context, store graph.Store, _ *model.Registry) (*devload.Report, error) {
 			return nil, requireKG(ctx, store, o.dsnFile)
 		},
 		announce: func(out io.Writer, addr net.Addr, token string, _ *devload.Report, built bool) {

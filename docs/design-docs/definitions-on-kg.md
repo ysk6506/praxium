@@ -7,7 +7,7 @@ follows:
 ---
 # KG가 정의 세트를 따라간다
 
-[정의의 버전과 브랜치](definitions.md)가 정의를 어떻게 쌓는지를 말한다면, 이 문서는 **쌓인 정의 세트 `D-n`을 PostgreSQL의 KG가 어떻게 따라가는지**를 말해요. 결정은 [ADR-0142](adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md)에 있고 **대부분 구현 전이에요**. 단계 1(한 번에 끝나는 제안과 병합의 검사, [ADR-0143](adr/0143-one-shot-proposals-and-the-check-of-the-merge.md), REQ-786·787)과 단계 2(KG가 쓰는 정의의 기록과 리스, [ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md), REQ-788·789), 단계 3(PostgreSQL 저장소의 물리 더하기, KG 만들기의 검사, 쓰기의 값 관문, [ADR-0145](adr/0145-physical-addition-the-check-of-making-a-kg-the-value-gate-and-the-access-cache.md), REQ-790), 단계 4(여는 조건, 어긋남의 이유, 시작할 때 모델 차이, [ADR-0149](adr/0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md), REQ-791·792)만 있고 나머지 요구사항(REQ-793~799, REQ-811~818)은 예정이에요. 예시의 이름과 번호는 지어낸 값이에요.
+[정의의 버전과 브랜치](definitions.md)가 정의를 어떻게 쌓는지를 말한다면, 이 문서는 **쌓인 정의 세트 `D-n`을 PostgreSQL의 KG가 어떻게 따라가는지**를 말해요. 결정은 [ADR-0142](adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md)에 있고 **대부분 구현 전이에요**. 단계 1(한 번에 끝나는 제안과 병합의 검사, [ADR-0143](adr/0143-one-shot-proposals-and-the-check-of-the-merge.md), REQ-786·787)과 단계 2(KG가 쓰는 정의의 기록과 리스, [ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md), REQ-788·789), 단계 3(PostgreSQL 저장소의 물리 더하기, KG 만들기의 검사, 쓰기의 값 관문, [ADR-0145](adr/0145-physical-addition-the-check-of-making-a-kg-the-value-gate-and-the-access-cache.md), REQ-790), 단계 4(여는 조건, 어긋남의 이유, 시작할 때 모델 차이, [ADR-0149](adr/0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md), REQ-791·792), 단계 5(서버가 든 것, 시작할 때의 머리 따라가기, 든 것에서 읽는 읽기 쪽, REST의 어긋남 이유, [ADR-0152](adr/0152-the-definitions-a-server-holds-following-the-head-at-the-start-and-the-reads.md), REQ-793·794)만 있고 나머지 요구사항(REQ-795~799, REQ-811~818)은 예정이에요. 예시의 이름과 번호는 지어낸 값이에요.
 
 ## 1. 개요
 
@@ -109,7 +109,11 @@ D-14의 해시는 D-11과 같지 않아요(폐기 표시된 속성이 남아서)
 4. 든 것을 바꿔요. 이 뒤의 요청은 새 세트를 써요.
 5. 리스가 빈 KG의 쓰는 정의를 옮겨요.
 
-부르는 곳은 서버 시작, 주기(기본 10초), 반영 요청(REST), 쓰기가 `server_behind`로 거절됐을 때예요. 한 번에 하나만 돌아요. 2나 3이 실패하면 든 것을 바꾸지 않고 앞의 세트로 계속 돌며 헬스에 이유를 내요. 시작할 때만은 시작을 거절해요.
+부르는 곳은 서버 시작, 주기(기본 10초), 반영 요청(REST), 쓰기가 `server_behind`로 거절됐을 때예요. 지금은 서버 시작 때만 불러요(단계 5, 나머지는 단계 6과 7). 한 번에 하나만 돌고, 도는 중에 온 호출은 그 결과를 받아요. 2나 3이 실패하면 든 것을 바꾸지 않고 앞의 세트로 계속 돌며 헬스에 이유를 내요. 시작할 때는 2가 실패하면 시작을 거절하고, 3에서 더하기가 아닌 KG는 이유와 함께 두고 새 세트를 들고 떠요(KG 하나 때문에 모든 KG가 닫히지 않게, [ADR-0152](adr/0152-the-definitions-a-server-holds-following-the-head-at-the-start-and-the-reads.md)).
+
+- 든 것은 한 묶음(세트 번호, 실효 해시, 레지스트리, 저장소용 모델, 컴파일한 소스와 매핑)이고 조립부가 보관해요. REST, MCP, 질의는 함수 하나로 든 것의 모델을 받고, 요청 하나는 들어올 때 받은 모델을 끝까지 써요. 모델 경로의 ETag, 모델 목록 커서의 세대, 헬스와 `kg_whoami`의 모델 해시가 든 것과 함께 바뀌어요.
+- 저장소의 모델 제공자는 어떤 해시에도 든 세트의 모델을 줘요. 그래서 KG는 든 세트의 실효 해시로만 만들어져요(실행 서비스가 `main`을 만들 때도).
+- 5는 KG마다 저장소의 쓰기 판단을 먼저 봐요. 서버가 앞이거나(`follow_pending`) 모델이 같고 세트 번호가 크지 않으면, 서버 자신의 이름으로 리스를 잠깐 잡아 옮기고 돌려줘요. 리스가 잡혀 있으면 다음 기회로 미뤄요.
 
 ### 5.2 KG가 열리는 조건
 
@@ -121,6 +125,7 @@ D-14의 해시는 D-11과 같지 않아요(폐기 표시된 속성이 남아서)
 - 비교하는 것은 값이 놓이는 자리뿐이에요: 타입, 속성 번호와 값 종류와 자리(문서, 변동 값), 모든 타입의 변동 속성. 검색 집합은 인덱스일 뿐이라 세지 않아요.
 - 옛 생성기의 모양은 읽지도 않아요(`generator_behind`). 이 빌드의 읽기는 자기 생성기의 표만 읽어요. 서버가 시작할 때 맞춰요.
 - 저장소는 KG가 쓰는 정의 세트의 해시로 모델을 찾아요(목록 행의 만들 때 값이 아니에요). 쓰는 정의는 물리 모양이 그 모델을 포함할 때만 옮겨져요.
+- REST의 KG 읽기는 거절을 `conflict.kg_schema_mismatch`(409)로 답하고 `params.reason`에 이유를, `params.message`에 다음에 할 일을 실어요. 읽기가 거절되는 이유는 `not_additive`, `generator_ahead`, `generator_behind`예요.
 
 ### 5.3 앞과 뒤
 
@@ -174,7 +179,7 @@ kg_definition_event (kg_id, ordinal, definition_set_no, definition_set_hash, mod
 | 2 | 마이그레이션 0012, 포트와 메모리·파일·PostgreSQL 구현(쓰는 정의 옮기기, 리스 확인), 적합성 사례. 끝남(ADR-0144) | |
 | 3 | `pgstore`: 물리 더하기, KG 만들기의 검사, 쓰기의 값 관문. 끝남(ADR-0145) | |
 | 4 | `pgstore`: 여는 조건, 어긋남의 이유, 시작할 때 모델 차이, 물러나도 남는 물리 더하기. 끝남(ADR-0149) | |
-| 5 | 든 것의 보관, 머리 따라가기(시작 때), 읽기 쪽 연결 | |
+| 5 | 든 것의 보관, 머리 따라가기(시작 때), 읽기 쪽 연결, REST의 어긋남 이유. 끝남(ADR-0152) | |
 | 6 | 실행 서비스 연결, 조직 속성의 거절을 걷음 | |
 | 7 | 주기와 반영 요청, `definitions status`, 헬스 | 8, 9와 |
 | 8 | `definitions history`와 `revert`, 삭제, 폐기된 속성의 보임 | 7, 9와 |

@@ -41,7 +41,9 @@ type Config struct {
 	// MaxBodyBytes limits a request body; zero means DefaultMaxBodyBytes.
 	MaxBodyBytes int64
 	// Info and Directory are for the tools; Tools are further tools of the registry (only the tests add any).
-	Info      Info
+	Info Info
+	// InfoNow gives Info at the moment of a call: the model a server holds changes while it runs (ADR-0152). Nil means Info.
+	InfoNow   func() Info
 	Directory access.Directory
 	Tools     []Tool
 	Clock     kernel.Clock
@@ -70,7 +72,7 @@ func New(cfg Config) (*Handler, error) {
 	for _, o := range cfg.AllowedOrigins {
 		h.origins[strings.TrimSpace(o)] = true
 	}
-	h.reg = DefaultRegistry(ToolDeps{Info: cfg.Info, Directory: cfg.Directory, Counts: h.counts.snapshot})
+	h.reg = DefaultRegistry(ToolDeps{Info: cfg.Info, InfoNow: cfg.InfoNow, Directory: cfg.Directory, Counts: h.counts.snapshot})
 	for _, t := range cfg.Tools {
 		h.reg.Add(t)
 	}

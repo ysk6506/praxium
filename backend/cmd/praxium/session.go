@@ -39,6 +39,8 @@ type session struct {
 	// dsnFile is the file of the connection string of the PostgreSQL store it serves; dataDir the folder of its definitions, or "".
 	addr, dataDir, dsnFile string
 	mcp                    mcpOptions
+	// admit refuses a model the session does not serve, before the KGs follow it (serverPlan.admit).
+	admit func(reg *model.Registry) error
 	// load fills the store before the server answers; announce says where to go once it listens.
 	load     func(ctx context.Context, store graph.Store, reg *model.Registry) (*devload.Report, error)
 	announce func(out io.Writer, addr net.Addr, token string, loaded *devload.Report, webBuilt bool)
@@ -68,7 +70,7 @@ func serveSession(s session, stdout, stderr io.Writer, w wiring) error {
 		built = w.webBuilt()
 	}
 	return runServer(serverPlan{
-		opts: so, authn: authn, listenFirst: true, load: s.load,
+		opts: so, authn: authn, listenFirst: true, load: s.load, admit: s.admit,
 		ready: func(addr net.Addr, loaded *devload.Report) { s.announce(stdout, addr, token, loaded, built) },
 	}, stderr, w)
 }

@@ -4,18 +4,18 @@ package httpapi
 // hash and the query, so the same URL keeps its tag until the model changes
 // (rest-api.md 3-6).
 func (c *call) registryETag() string {
-	return quote(c.s.lists.generation + "." + fingerprint(c.r.URL.Path, c.r.URL.Query().Encode()))
+	return quote(c.v().lists.generation + "." + fingerprint(c.r.URL.Path, c.r.URL.Query().Encode()))
 }
 
 // listHandler serves a list resource: filter, sort, fields and cursor in the
 // closed grammar, the answer as data array and meta.page.
 func listHandler(pick func(*registryLists) *listDef) func(*call) {
-	return func(c *call) { listWith(c, pick(c.s.lists)) }
+	return func(c *call) { listWith(c, pick(c.v().lists)) }
 }
 
 // listWith serves one list definition of the registry.
 func listWith(c *call, def *listDef) {
-	c.serveList(def, c.s.lists.generation, c.registryETag(), map[string]any{"model_hash": c.s.lists.generation})
+	c.serveList(def, c.v().lists.generation, c.registryETag(), map[string]any{"model_hash": c.v().lists.generation})
 }
 
 // serveList filters, sorts and cuts one page of def and writes it. An empty etag means the answer is not cached
@@ -91,6 +91,6 @@ func (c *call) one(kind, canonical, requested string, data map[string]any) {
 	}
 	c.ok(data, map[string]any{
 		"allowed_actions": c.allowedActions(kind, canonical),
-		"model_hash":      c.s.lists.generation,
+		"model_hash":      c.v().lists.generation,
 	})
 }
