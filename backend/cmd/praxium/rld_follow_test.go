@@ -261,9 +261,12 @@ func TestRldTheHolderGivesTheModelOfTheSetOfARunUntilTheRunEnds(t *testing.T) {
 		t.Fatalf("runs that keep the set held dropped what the store kept %d times", forgot)
 	}
 	h.cur.Store(two)
-	for hash, want := range map[kernel.Hash]*held{one.setHash: one, two.setHash: two, {}: two} {
-		if got, err := h.models(hash); err != nil || got.DefinitionSet != want.setHash {
-			t.Errorf("the provider for %s: %s %v, want the model of D-%d", hash, got.DefinitionSet, err, want.setNo)
+	for _, c := range []struct {
+		hash kernel.Hash
+		want *held
+	}{{one.setHash, one}, {two.setHash, two}, {kernel.Hash{}, two}} {
+		if got, err := h.models(c.hash); err != nil || got.DefinitionSet != c.want.setHash {
+			t.Errorf("the provider for %s: %s %v, want the model of D-%d", c.hash, got.DefinitionSet, err, c.want.setNo)
 		}
 	}
 	first()
@@ -448,7 +451,9 @@ func TestRldReadsGoOnWhileAFollowingReadsTheHead(t *testing.T) {
 	head.rldSet("m2", hldBundle(t, 2), nil)
 	inRead, letRead := head.rldHoldReading()
 	reloaded := make(chan *httptest.ResponseRecorder, 1)
-	go func() { reloaded <- call(http.MethodPost, "/v1/definitions:reload", "Idempotency-Key", "rld-reload-0001") }()
+	go func() {
+		reloaded <- call(http.MethodPost, "/v1/definitions:reload", "Idempotency-Key", "rld-reload-0001")
+	}()
 	<-inRead
 	for _, target := range []string{"/v1/health/ready", "/v1/object-types/ot.physical_server"} {
 		if rec := call(http.MethodGet, target); rec.Code != http.StatusOK {

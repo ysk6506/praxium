@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "d69b8f68518ce322"
+hash: "4f5502efc57cb438"
 date: "2026-12-03"
-note: "main(#156 단계 6)과 합친 plan.md(순서 7 끝, 순서 8은 8-1~8-6 끝)와 대조. README의 로드맵은 순서 단위로만 말해 고칠 것이 없다"
-text_changed: false
-doc_hash: "95157b0cec46b813"
+note: "계획의 8-7이 끝남(ADR-0162)으로 바뀐 것과 대조: README의 클로즈드 베타 목표(다시 시작 없는 반영)와 맞고 고칠 곳이 없음"
+text_changed: true
+doc_hash: "46a1401f30b13bab"

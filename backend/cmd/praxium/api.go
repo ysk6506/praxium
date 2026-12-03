@@ -122,10 +122,10 @@ func runCommand(args []string, stdout, stderr io.Writer, w wiring) (code int, ha
 		return runIngest(args[1:], stdout, stderr, w), true
 	case args[0] == "model":
 		return runModel(args[1:], stdout, stderr, w), true
-	case args[0] == "secret":
-		return runSecret(args[1:], stdout, stderr, w), true
 	case args[0] == "definitions":
 		return runDefinitions(args[1:], stdout, stderr, w), true
+	case args[0] == "secret":
+		return runSecret(args[1:], stdout, stderr, w), true
 	case args[0] == "contract":
 		return runContract(args[1:], stdout, stderr), true
 	case cli.IsClientCommand(args[0]) || cli.IsClientFlag(args[0]):

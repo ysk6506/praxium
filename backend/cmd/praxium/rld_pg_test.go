@@ -133,7 +133,8 @@ func rldKG(t *testing.T, st definitionsAnswer, name string) (setNo int64, state 
 // [REQ-796] [REQ-797] [REQ-373]
 // A PostgreSQL server follows what model apply merges without a restart: with -endpoint, apply asks the server to follow and says what it
 // holds and the set each KG writes with, and the new property is in the model the routes read at once. Sets merged one after another and
-// followed once leave the last one only in the record of the KG. definitions status and the readiness probe say what the server holds.
+// followed once leave the last one only in the record of the KG. definitions status and the readiness probe say what the server holds, and
+// the status says a KG that another moved to a set ahead of the server's.
 func TestRldAServerFollowsWhatModelApplyMergesWithoutARestart(t *testing.T) {
 	dsn, kg := hldMainKG(t, "rld-apply")
 	d := modelWiring(t)
@@ -180,6 +181,20 @@ func TestRldAServerFollowsWhatModelApplyMergesWithoutARestart(t *testing.T) {
 	}
 	if ready := rldReady(t, s); ready.HeldSetNo != 5 || !ready.HeadFollowed || ready.KGsNotFollowed != 0 {
 		t.Errorf("the readiness probe: %+v", ready)
+	}
+	lease, err := st.AcquireLease(context.Background(), graph.LeaseRequest{KG: kg.ID, Owner: "rld-elsewhere", Semantic: 1, TTL: time.Minute, Now: time.Unix(4000, 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AdoptDefinitions(context.Background(), graph.AdoptRequest{KG: kg.ID, Lease: lease, SetNo: 9, SetHash: hldBundle(t, 9).setHash,
+		ModelHash: events[2].ModelHash, Cause: graph.DefinitionsFollow, Now: time.Unix(4000, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ReleaseLease(context.Background(), lease); err != nil {
+		t.Fatal(err)
+	}
+	if no, state := rldKG(t, s.rldStatus(t), graph.MainAlias); no != 9 || state != pgstore.ReasonServerBehind {
+		t.Errorf("a KG another moved ahead of the server: D-%d %s", no, state)
 	}
 }
 

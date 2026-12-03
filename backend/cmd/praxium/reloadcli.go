@@ -13,9 +13,10 @@ import (
 )
 
 // The commands that ask a running server about the definitions it holds (ADR-0162): praxium definitions status, and the -endpoint of the
-// commands that change the definitions (model apply, ingest import), which ask the server to follow what they merged.
+// commands that change the definitions (model apply, ingest import), which ask the server to follow what they merged. defcmd.go sends
+// "definitions status" here.
 
-const definitionsUsage = "usage: praxium definitions status [--endpoint URL] [--token TOKEN] [--config FILE] [--json]"
+const definitionsStatusUsage = "usage: praxium definitions status [--endpoint URL] [--token TOKEN] [--config FILE] [--json]"
 
 const definitionsStatusBody = `Asks a running server what it holds of the definitions: the definition set it holds, the head of the definitions it read
 last and why it does not hold it when it does not, and for each KG the set it writes with, the change number it writes with
@@ -42,13 +43,13 @@ func addReloadFlags(fs *flag.FlagSet, f *serverFlags) {
 	fs.StringVar(&f.config, "config", "", `with -endpoint, a JSON file {"endpoint": "...", "token": "..."} (environment PRAXIUM_CONFIG)`)
 }
 
-func definitionsHelpEntries(out map[string]helpEntry) {
-	flags := func() *flag.FlagSet { return newDefinitionsFlags(&serverFlags{}) }
-	out["definitions"] = helpEntry{usage: definitionsUsage, body: definitionsStatusBody, flags: flags}
-	out["definitions status"] = out["definitions"]
+// definitionsStatusHelp is the help entry of definitions status.
+func definitionsStatusHelp(out map[string]helpEntry) {
+	out["definitions status"] = helpEntry{usage: definitionsStatusUsage, body: definitionsStatusBody,
+		flags: func() *flag.FlagSet { return newDefinitionsStatusFlags(&serverFlags{}) }}
 }
 
-func newDefinitionsFlags(f *serverFlags) *flag.FlagSet {
+func newDefinitionsStatusFlags(f *serverFlags) *flag.FlagSet {
 	fs := flag.NewFlagSet("definitions status", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&f.endpoint, "endpoint", "", "the server (default http://127.0.0.1:8080; environment PRAXIUM_ENDPOINT)")
@@ -58,14 +59,11 @@ func newDefinitionsFlags(f *serverFlags) *flag.FlagSet {
 	return fs
 }
 
-// runDefinitions is `praxium definitions status`.
-func runDefinitions(args []string, stdout, stderr io.Writer, w wiring) int {
-	if len(args) == 0 || args[0] != "status" {
-		return usageFail(stderr, kernel.Errorf(kernel.CodeInvalidValue, "definitions needs status"), "definitions")
-	}
+// runDefinitionsStatus is `praxium definitions status`; args are what follows status.
+func runDefinitionsStatus(args []string, stdout, stderr io.Writer, w wiring) int {
 	var f serverFlags
-	fs := newDefinitionsFlags(&f)
-	if err := fs.Parse(args[1:]); err != nil {
+	fs := newDefinitionsStatusFlags(&f)
+	if err := fs.Parse(args); err != nil {
 		return usageFail(stderr, flagProblem(err), "definitions status")
 	}
 	if fs.NArg() > 0 {

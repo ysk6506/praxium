@@ -39,7 +39,6 @@ Bring in your data
   model check      Check a file of your own properties for the standard types (organization properties)
   model apply      Store them in the data folder, so ingest run, local and api serve use them
   model show       Show the stored properties (also: model export, model history)
-  definitions status   Ask a running server what it holds of the definitions and the set each KG writes with
 
 Secrets for sources (passwords and tokens that sources need; a value is never shown)
   secret     Put them in the data folder, add versions, retire, delete, say which sources and addresses may use them;
@@ -48,6 +47,7 @@ Secrets for sources (passwords and tokens that sources need; a value is never sh
 Run a server
   api serve    The REST API server: production with built-in sign-in (access tokens), or development mode
   api routes   List the routes the server registers
+  definitions status   Ask a running server which definition set it holds and the set each KG writes with
 
 Sign-in (access tokens; there are no passwords)
   admin      Make the first administrator (bootstrap), and manage users, service accounts and tokens

@@ -2,6 +2,7 @@ package pgstore
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 
@@ -10,8 +11,9 @@ import (
 )
 
 // The tests of the accesses the store keeps of the KGs when the model the provider gives changes (ADR-0162): a server that holds another
-// bundle of the definitions drops them all, so that no read or write is judged by what was kept before. Every helper and type they add
-// starts with rld, and the type declares no method of a name another test file of this folder declares or calls.
+// bundle of the definitions drops them all, so that no read or write is judged by what was kept before; and of a move of the definitions
+// of a KG while a run reads it by another set. Every helper and type they add starts with rld, and the type declares no method of a name
+// another test file of this folder declares or calls.
 
 // rldSwitch is a provider whose model the test changes, and which holds a call that asks it (once hold is set) until the test lets it go:
 // the call gives the model it read when it came in.
@@ -85,4 +87,34 @@ func TestRldAKGIsJudgedAgainByTheModelOfTheProviderOnceTheAccessesAreDropped(t *
 	close(release)
 	noErr(t, "the write that asked before the change", <-done)
 	oiaReason(t, "the next write after the change", st.WriteRefusal(ctx, r.kg), ReasonFollowPending)
+}
+
+// [REQ-795]
+// A move of the definitions of a KG looks, in its transaction, for a run of the KG that reads by another set and is not over: while there
+// is one the KG does not move (follow_pending, and the message names the run), and once it is over the KG moves.
+func TestRldAKGDoesNotMoveWhileARunReadsItByAnotherSet(t *testing.T) {
+	r := oiaRigOf(t)
+	ctx := context.Background()
+	ahead := pxtWriterOf(t, r.dsn, oiaFixed(r.org), r.org.Registry, 3)
+	_, err := ahead.st.ExtendStorageSchema(ctx, r.kg, r.org)
+	noErr(t, "the physical addition", err)
+	var run int64
+	err = r.admin.QueryRowContext(ctx, `WITH s AS (INSERT INTO source_state (kg_id, source_id) VALUES ($1, 'src_rld') RETURNING src_no)
+		INSERT INTO sync_run (kg_id, src_no, stage, owner, attempt, lease_until) SELECT $1, src_no, 'receiving', 'rld-run', 1, now() + interval '1 hour'
+		FROM s RETURNING run_no`, r.kg.String()).Scan(&run)
+	noErr(t, "a run of the KG", err)
+	_, err = r.admin.ExecContext(ctx, `INSERT INTO sync_run_definitions (run_no, definition_set_no, definition_set_hash) VALUES ($1, 0, $2)`,
+		run, hashBytes(r.std.definitionSet()))
+	noErr(t, "the set the run reads by", err)
+	err = oiaAdopt(t, ahead, r.kg, r.org)
+	oiaReason(t, "a move while a run reads by another set", err, ReasonFollowPending)
+	if !strings.Contains(err.Error(), "the run ") || !strings.Contains(err.Error(), "moves to D-1 once it is") {
+		t.Errorf("the refusal does not name the run: %v", err)
+	}
+	if evs, err := ahead.st.DefinitionEvents(ctx, r.kg); err != nil || len(evs) != 0 {
+		t.Fatalf("the refused move wrote: %+v, %v", evs, err)
+	}
+	_, err = r.admin.ExecContext(ctx, `UPDATE sync_run SET stage = 'succeeded', ended_at = now() WHERE run_no = $1`, run)
+	noErr(t, "the end of the run", err)
+	noErr(t, "the move once the run is over", oiaAdopt(t, ahead, r.kg, r.org))
 }
