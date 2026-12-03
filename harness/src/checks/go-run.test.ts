@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { goLines, goRepo } from "../test-support/go-repo";
+import { commitAll } from "../test-support/mini-repo";
+import { checkGoCoverage } from "./coverage";
 import { loadGoConfig } from "./go-config";
 import { runTests } from "./go-cover";
 import {
@@ -11,6 +13,7 @@ import {
   tail,
 } from "./go-run";
 import { coverageRecord } from "./quality-go";
+import { loadTestsConfig } from "./testguard";
 
 /** `ok` lines of packages that passed, as `go test ./...` prints them after the failures (alphabetical order). */
 const passed = (count: number, from = 0): string[] =>
@@ -218,10 +221,14 @@ describe("go test failures in the message: the checks that report them [REQ-023]
     expect(units.size).toBe(0);
   });
 
-  test("the coverage record fails with the same message", () => {
+  test("the coverage check that measures for the record fails with the same message, and the record then refuses", () => {
     const root = goRepo({ "backend/internal/model/model_test.go": failing });
-    expect(() => coverageRecord(root, configOf(root))).toThrow(
-      /Go coverage could not be measured: go test failed:\n--- FAIL: TestNamedInTheMessage /,
+    commitAll(root);
+    const found = checkGoCoverage(root, loadTestsConfig(root));
+    expect(found.map((v) => v.code)).toEqual(["GOTEST001"]);
+    expect(found[0]?.message).toMatch(/^go test failed:\n--- FAIL: TestNamedInTheMessage /);
+    expect(() => coverageRecord(root)).toThrow(
+      /^Go coverage could not be measured: coverage\/go-coverage-summary\.json is missing; /,
     );
   });
 });

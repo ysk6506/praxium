@@ -64799,6 +64799,16 @@
    "added": "2026-11-26",
    "amended_by": null
   },
+  "harness/src/checks/go-run.test.ts::<import:061b407e>": {
+   "kind": "support",
+   "hash": "061b407e22e80127",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "harness/src/checks/go-run.test.ts::<import:21772238>": {
    "kind": "support",
    "hash": "2177223817cf8079",
@@ -64817,6 +64827,26 @@
    "precision": [],
    "skips": 0,
    "added": "2026-12-02",
+   "amended_by": null
+  },
+  "harness/src/checks/go-run.test.ts::<import:4ee59be4>": {
+   "kind": "support",
+   "hash": "4ee59be426c931bb",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "harness/src/checks/go-run.test.ts::<import:736bd8de>": {
+   "kind": "support",
+   "hash": "736bd8de6234b268",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
    "amended_by": null
   },
   "harness/src/checks/go-run.test.ts::<import:8ce42336>": {
@@ -65093,17 +65123,21 @@
    "added": "2026-12-02",
    "amended_by": null
   },
-  "harness/src/checks/go-run.test.ts::go test failures in the message: the checks that report them [REQ-023] > the coverage record fails with the same message": {
+  "harness/src/checks/go-run.test.ts::go test failures in the message: the checks that report them [REQ-023] > the coverage check that measures for the record fails with the same message, and the record then refuses": {
    "kind": "test",
-   "hash": "9f473ecee31f3a59",
-   "asserts": 1,
+   "hash": "c9cb6caaa918e231",
+   "asserts": 3,
    "literals": [
+    "\"0\"",
+    "\"0\"",
+    "\"GOTEST001\"",
+    "\"GOTEST001\"",
     "\"backend/internal/model/model_test.go\"",
-    "\"the coverage record fails with the same message\""
+    "\"the coverage check that measures for the record fails with the same message, and the record then refuses\""
    ],
    "precision": [],
    "skips": 0,
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "harness/src/checks/go-run.test.ts::go test failures in the message: what is picked [REQ-023] > <suite>": {
@@ -69017,6 +69051,16 @@
    "added": "2026-11-12",
    "amended_by": null
   },
+  "harness/src/checks/quality-go.test.ts::<import:061b407e>": {
+   "kind": "support",
+   "hash": "061b407e22e80127",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "harness/src/checks/quality-go.test.ts::<import:30102eeb>": {
    "kind": "support",
    "hash": "30102eeb700389a0",
@@ -69027,6 +69071,16 @@
    "added": "2026-11-13",
    "amended_by": null
   },
+  "harness/src/checks/quality-go.test.ts::<import:4ee59be4>": {
+   "kind": "support",
+   "hash": "4ee59be426c931bb",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "harness/src/checks/quality-go.test.ts::<import:50321f6c>": {
    "kind": "support",
    "hash": "50321f6c860a7a17",
@@ -69035,6 +69089,16 @@
    "precision": [],
    "skips": 0,
    "added": "2026-11-13",
+   "amended_by": null
+  },
+  "harness/src/checks/quality-go.test.ts::<import:736bd8de>": {
+   "kind": "support",
+   "hash": "736bd8de6234b268",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
    "amended_by": null
   },
   "harness/src/checks/quality-go.test.ts::<import:92f44056>": {
@@ -69339,12 +69403,14 @@
   },
   "harness/src/checks/quality-go.test.ts::recording Go coverage [REQ-024] > a failing Go run is an error, never a guessed number": {
    "kind": "test",
-   "hash": "c7cc4c4e0044453a",
-   "asserts": 1,
+   "hash": "abe16b24268019f0",
+   "asserts": 2,
    "literals": [
     "\"\"",
     "\"\"",
     "\"20000\"",
+    "\"GOTEST001\"",
+    "\"GOTEST001\"",
     "\"Go coverage could not be measured\"",
     "\"Go coverage could not be measured\"",
     "\"\\tt.Fatal(\\\"red\\\")\"",
@@ -69358,13 +69424,13 @@
    ],
    "precision": [],
    "skips": 0,
-   "added": "2026-11-13",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0155-coverage-record-reads-what-the-coverage-check-measured.md"
   },
   "harness/src/checks/quality-go.test.ts::recording Go coverage [REQ-024] > the record carries the statement coverage of each Go unit under its go: label": {
    "kind": "test",
-   "hash": "22860e22aced93a7",
-   "asserts": 3,
+   "hash": "0f3ede3bc289fc82",
+   "asserts": 4,
    "literals": [
     "\"\"",
     "\"\"",
@@ -69373,6 +69439,8 @@
     "\"100\"",
     "\"100\"",
     "\"20000\"",
+    "\"GOTEST001\"",
+    "\"GOTEST001\"",
     "\"\\t\\tt.Fatal(\\\"unexpected\\\")\"",
     "\"\\tif Double() != 84 {\"",
     "\"\\t}\"",
@@ -69392,8 +69460,8 @@
    ],
    "precision": [],
    "skips": 0,
-   "added": "2026-11-13",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0155-coverage-record-reads-what-the-coverage-check-measured.md"
   },
   "harness/src/checks/quality.test.ts::<import:007beb93>": {
    "kind": "support",
@@ -77648,6 +77716,7 @@
   "go:backend/internal/readcheck::TestImpactSaysWhenALimitCutTheAnswer": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/readcheck::TestImpactTheOrderOfTheSeedsDoesNotChangeTheAnswerOnAGeneratedWorld": "0078-remove-impact-computation-users-ask-by-query.md",
   "harness/src/checks/doc-audit.test.ts::test rows [REQ-020] > a table with a 시험 파일 column is judged by that column, with brace paths expanded": "0029-standard-terms-in-documents-and-screens.md",
+  "harness/src/checks/go-run.test.ts::go test failures in the message: the checks that report them [REQ-023] > the coverage record fails with the same message": "0155-coverage-record-reads-what-the-coverage-check-measured.md",
   "harness/src/checks/quality.test.ts::quality grades follow from measured values [REQ-024] > the table prints the rule above the rows, and `모름` for a unit without a record": "0029-standard-terms-in-documents-and-screens.md"
  }
 }

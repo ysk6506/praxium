@@ -9,16 +9,23 @@ touches_protected:
   - harness/src/checks/quality.ts
   - harness/src/checks/quality-go.ts
   - harness/src/checks/go-coverage-summary.test.ts
+  - harness/src/checks/quality-go.test.ts
+  - harness/src/checks/go-run.test.ts
   - harness/config/test-lock.json
   - AGENTS.md
   - docs/design-docs/adr/0147-go-test-failure-message-names-the-failed-tests.md
+amends_tests:
+  - "harness/src/checks/quality-go.test.ts::recording Go coverage [REQ-024] > the record carries the statement coverage of each Go unit under its go: label"
+  - harness/src/checks/quality-go.test.ts::recording Go coverage [REQ-024] > a failing Go run is an error, never a guessed number
+  - "harness/src/checks/go-run.test.ts::go test failures in the message: the checks that report them [REQ-023] > the coverage record fails with the same message"
+test_change_reason: 결정 2로 커버리지 기록은 Go 테스트를 다시 돌리지 않고 커버리지 검사가 남긴 요약만 읽는다. 그래서 기록이 Go 커버리지를 싣는 것은 검사를 돌린 다음 기록하는 실제 흐름으로 확인하고, Go 테스트가 실패했을 때는 검사의 GOTEST001이 같은 실패 메시지를 내고 기록이 요약이 없다며 거절하는 것으로 확인한다. 단언은 없애지 않았다.
 updates_docs:
   - docs/design-docs/harness-guide.md
   - AGENTS.md
 amends:
   - adr: "0147"
     what: 결정 5의 커버리지 기록이 같은 메시지를 내는 부분
-decision_hash: eff4baadb2c2c1bf
+decision_hash: 05e177daa3950ecf
 ---
 # ADR-0155 커버리지 기록은 Go 테스트를 다시 돌리지 않고 커버리지 검사가 남긴 요약을 읽는다
 
@@ -57,10 +64,10 @@ CI의 `test` 잡은 차례로 `pnpm test`(vitest, TypeScript 커버리지 요약
 - 로컬에서는 `pnpm check` 다음에 `quality.ts record`를 돌린다. `pnpm test`는 시작할 때 `coverage/`를 비우므로(vitest의 기본 동작) 그 뒤에 바로 기록하면 Go 요약이 없다고 실패한다. [AGENTS.md](../../../AGENTS.md)의 정비 작업과 [하네스 안내서](../harness-guide.md)에 흐름을 적었다.
 - ADR-0147의 결정 5 가운데 "커버리지 기록은 그 메시지를 그대로 쓴다"는 부분이 바뀐다. 기록은 Go 테스트를 돌리지 않으므로 실패 메시지를 내지 않고, 실패한 테스트의 이름은 커버리지 검사의 `GOTEST001`에 그대로 나온다.
 - `harness/src/checks/go-coverage-summary.test.ts`가 요약을 쓰고 읽는 왕복(반올림 포함), 실패한 실행이 요약을 남기지 않고 있던 요약을 지우는 것, 다른 커밋의 요약을 거부하는 것, 요약이 없을 때와 커밋이 없을 때와 모양이 틀릴 때 실패하는 것, 기록이 `go`를 한 번도 시작하지 않는 것(경로의 맨 앞에 둔 가짜 `go`로 확인)을 확인한다.
-- **잠긴 테스트.** 아래 두 테스트는 옛 동작(기록이 Go 테스트를 직접 돌린다)을 단언하므로 이 결정과 맞지 않는다. 이 결정을 적용하려면 `amends_tests`로 바꿔야 한다. 단언을 없애지 않고, 같은 단언을 실제 흐름(커버리지 검사 다음에 기록)에서 확인하게 바꾼다.
+- **잠긴 테스트.** 아래 세 테스트를 `amends_tests`로 바꿨다. 앞의 두 테스트는 옛 동작(기록이 Go 테스트를 직접 돌린다)을 단언해 이 결정과 맞지 않았다. 세 번째는 바꾸지 않아도 통과하지만, 실패한 실행을 거치지 않고 요약이 없어서 통과하게 되므로 함께 바꿨다. 단언은 없애지 않고, 같은 것을 실제 흐름(커버리지 검사 다음에 기록)에서 확인한다.
 
-| 테스트 | 지금 단언 | 바꾸는 내용 |
+| 테스트 | 전의 단언 | 바꾼 내용 |
 |---|---|---|
-| `quality-go.test.ts` "the record carries the statement coverage of each Go unit under its go: label" | 요약 없이 기록을 불러 `go:core.model`이 100이다 | 리포지토리를 커밋하고 커버리지 검사를 먼저 돌린 뒤(실패 없음을 확인) 같은 값 세 가지를 단언한다 |
-| `go-run.test.ts` "the coverage record fails with the same message" | 기록이 `go test failed:`와 실패한 테스트 이름으로 실패한다 | 커버리지 검사가 같은 메시지의 `GOTEST001`로 실패하고, 그 뒤 기록이 요약이 없다며 실패하는 것을 단언한다(이름도 그에 맞게 바꾼다) |
-| `quality-go.test.ts` "a failing Go run is an error, never a guessed number" | 실패하는 테스트가 있으면 기록이 실패한다 | 바꾸지 않아도 통과하지만, 이제는 실패한 실행을 거치지 않고 요약이 없어서 통과한다. 커버리지 검사를 먼저 돌려 `GOTEST001`을 확인하게 바꾼다 |
+| `quality-go.test.ts` "the record carries the statement coverage of each Go unit under its go: label" | 요약 없이 기록을 불러 `go:core.model`이 100이다 | 리포지토리를 커밋하고 커버리지 검사를 먼저 돌린 뒤(`GOTEST001`이 없음을 확인) 같은 단언 세 개를 둔다 |
+| `go-run.test.ts` "the coverage record fails with the same message" (새 이름 "the coverage check that measures for the record fails with the same message, and the record then refuses") | 기록이 `go test failed:`와 실패한 테스트 이름으로 실패한다 | 커버리지 검사가 같은 메시지의 `GOTEST001` 하나로 실패하고, 그 뒤 기록이 요약이 없다며 실패한다 |
+| `quality-go.test.ts` "a failing Go run is an error, never a guessed number" | 실패하는 테스트가 있으면 기록이 실패한다 | 커버리지 검사를 먼저 돌려 `GOTEST001`을 확인한 뒤, 기록이 같은 문구로 실패한다 |
