@@ -34,7 +34,9 @@ import {
   Section,
 } from "../ui";
 import { Async } from "./Async";
+import { GuardSection } from "./RunGuard";
 import { StageBadge } from "./RunParts";
+import { ProblemsSection } from "./RunProblems";
 import { Report } from "./RunReport";
 
 const reasonName = (code: string): string =>
@@ -169,12 +171,14 @@ function RunBody(props: {
           </div>
         ) : null}
       </Section>
+      <GuardSection run={run} />
       <Section
         title="실행 보고서"
         note="이 실행이 한 일을 단계별로 센 것입니다. 소스의 값은 들어 있지 않습니다."
       >
         <Report report={run.report} />
       </Section>
+      <ProblemsSection key={run.id} run={run} over={over} />
     </>
   );
 }

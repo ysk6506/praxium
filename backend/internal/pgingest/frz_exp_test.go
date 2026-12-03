@@ -146,6 +146,7 @@ func TestFrzExpAnObjectThatOnlyARecordOfAFeedThatAddsValuesStandsUnderIsRetiredA
 
 // [REQ-892] [REQ-897] [REQ-951] [REQ-997]
 func TestFrzExpAnObjectTwoFeedsMakeOfWhichOneRetiresIsRetiredAsTheOldPipelineRetiredItWhicheverFeedLetsGoFirstAsFrozen(t *testing.T) {
+	pgiParallel(t) // each case runs on a database of its own (ADR-0159)
 	t.Run("the feed that retires lets go first", func(t *testing.T) { frzExpSeries(t, expTwoSource, expTwoMapping, expTwoSteps(0), frzExpTwoFirstFrozen) })
 	t.Run("the feed that retires lets go last", func(t *testing.T) { frzExpSeries(t, expTwoSource, expTwoMapping, expTwoSteps(1), frzExpTwoLastFrozen) })
 }

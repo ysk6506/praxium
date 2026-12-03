@@ -75,7 +75,37 @@ func (r *isoRun) putEnds(ctx context.Context, tx *sql.Tx, page ingest.IsolatedPa
 	if err != nil {
 		return err
 	}
-	return r.takeLinks(ctx, tx, nos)
+	if err := r.takeLinks(ctx, tx, nos); err != nil {
+		return err
+	}
+	return r.putOrder(ctx, tx, hi)
+}
+
+// putOrder writes the links of the range the phase of the ends left, of the types that hold an end to one link, to the order of the check of
+// the cardinality (isoSeatOrderSQL), and refuses a link whose record is of a source the order of the sources of the run does not have.
+func (r *isoRun) putOrder(ctx context.Context, tx *sql.Tx, hi int64) error {
+	all, _, _ := r.cardTypes()
+	var srcs, places []string
+	for _, s := range r.st.Order {
+		srcs, places = append(srcs, strconv.FormatInt(s.SrcNo, 10)), append(places, strconv.Itoa(s.Place))
+	}
+	var n int
+	var link sql.NullString
+	var src sql.NullInt64
+	err := r.query(ctx, tx, "write the order of the links of the check of the cardinality", isoSeatOrderSQL, func(rows *sql.Rows) error {
+		return rows.Scan(&n, &link, &src)
+	}, r.st.Cur.No, hi, textArray(srcs), textArray(places), textArray(all))
+	if err != nil {
+		return err
+	}
+	switch {
+	case link.Valid && !src.Valid:
+		return kernel.Errorf(kernel.CodeInternal, "the link %s of the run %d has no record the computation of the links chose for it", link.String, r.runNo)
+	case link.Valid:
+		return kernel.Errorf(kernel.CodeInternal, "the link %s of the run %d is made by a record of the source %d, which the order of the sources of the run does not have",
+			link.String, r.runNo, src.Int64)
+	}
+	return nil
 }
 
 // takeLinks takes the links calc_isolated has (by their numbers) out of the staged ones: the problems, the references, the links.

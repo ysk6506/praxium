@@ -18,6 +18,7 @@ var generatorAdditions = map[int]func(schema string, old Manifest) ([]Step, erro
 	12: func(schema string, _ Manifest) ([]Step, error) { return linkSteps(schema), nil },
 	13: func(schema string, _ Manifest) ([]Step, error) { return isolateSteps(schema), nil },
 	14: func(schema string, _ Manifest) ([]Step, error) { return diffSteps(schema), nil },
+	15: func(schema string, _ Manifest) ([]Step, error) { return seatOrderSteps(schema), nil },
 }
 
 // oldestFollowed is the oldest generator version whose schemas a newer version follows. Version 1 was made by a
@@ -220,6 +221,11 @@ func isolateSteps(schema string) []Step {
 // made beside the others (no table that is there is altered, REQ-680), each step can be run twice, and a schema that has no computation
 // tables is left as it is. They need no index besides their keys.
 func diffSteps(schema string) []Step { return besideSteps(schema, diffTableDefs(), nil) }
+
+// seatOrderSteps is what generator version 15 adds (ADR-0160): the table of the order of the check of the cardinality. As for version 14,
+// it is made beside the others (no table that is there is altered, REQ-680), the step can be run twice, and a schema that has no
+// computation tables is left as it is. It needs no index besides its key.
+func seatOrderSteps(schema string) []Step { return besideSteps(schema, seatOrderTableDefs(), nil) }
 
 // createIfNotExists is the statement of an index made to be run again.
 func createIfNotExists(sql string) string {

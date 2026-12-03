@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
 // The links of the KG the difference closes and the ones the check of the cardinality counts as staying are the two sides of one condition
@@ -26,8 +29,8 @@ func dfiShouldClose(s *rdfSetup, t *testing.T) []string {
 			OR NOT EXISTS (SELECT 1 FROM "s_%[1]d".record_ref f WHERE f.role = 2 AND f.target_no = k.link_no AND f.state = 0))) ORDER BY k.ref COLLATE "C"`, s.ref.KGNo))
 }
 
-// [REQ-962]
-func TestDfiTheLinksTheDifferenceClosesAreTheOnesTheCheckOfTheCardinalityLetsGoAndTheKGKeepsItsPlaces(t *testing.T) {
+// [REQ-962] [REQ-778]
+func TestDfiTheLinksTheDifferenceClosesAreTheOnesTheCheckOfTheCardinalityLetsGoWhateverTheSourceOfTheirRecords(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, rclSourceA, dfiMappingRetire))
 	k := dfiApplierOf(s, t)
 	racks := []string{"RA,RK1", "RB,RK2", "RC,RK3"}
@@ -65,5 +68,25 @@ func TestDfiTheLinksTheDifferenceClosesAreTheOnesTheCheckOfTheCardinalityLetsGoA
 	}
 	if got := dfiKGText(s, t); !strings.Contains(got, "l ") {
 		t.Errorf("the KG has no link:\n%s", got)
+	}
+	// two sources (ADR-0160): the second source's link is in the KG, and the run of the first, first in the order, reads its record again and
+	// stages it again; the check of the cardinality takes it out for the first source's link, and the difference closes it and nothing else
+	planA, planB := prkPlans(t, 0, 1)
+	two := prkNew(t, planA, planB, true)
+	prkOK(t, "the second source", prkRun(t, two.vb, sloTextsB, 0))
+	plans := map[int64]*ingest.Plan{two.a.ref.SrcNo: planA, two.b.ref.SrcNo: planB}
+	at := grdAt(1)
+	l, _ := idnPipeline(two.a, t, sloTextsA, at, 0)
+	rcpExpand(two.a, t, l, false)
+	rclObjects(two.a, t, l, plans, at.UTC().Format(time.RFC3339), 0)
+	rclDo(two.a, t, l, plans, 0)
+	isoDo(two.a, t, l, plans, 0)
+	counts := dfiDo(two.a, t, l, 0, 0)
+	dfiShape(two.a, t, counts, 0)
+	pushed := expList(two.a.e, t, fmt.Sprintf(`SELECT i.ref FROM "s_%[1]d".calc_isolated i JOIN "s_%[1]d".link k ON k.link_no = i.entity_no WHERE i.kind = %[2]d AND i.phase = %[3]d`,
+		two.a.ref.KGNo, pgschema.DiffKindLink, pgschema.IsolatePhaseCard))
+	got := expList(two.a.e, t, fmt.Sprintf(`SELECT ref FROM "s_%d".ingest_diff WHERE kind = 2 AND change_kind = 2 ORDER BY ref COLLATE "C"`, two.a.ref.KGNo))
+	if want := dfiShouldClose(two.a, t); len(pushed) != 1 || !slices.Equal(got, want) || !slices.Equal(got, pushed) {
+		t.Errorf("of two sources the check took out the link of the KG %v, the difference closes %v and the links that do not stay are %v", pushed, got, want)
 	}
 }
