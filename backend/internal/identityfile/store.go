@@ -16,6 +16,10 @@ import (
 // FileName is the file of the data folder that holds the identity data.
 const FileName = "identity.json"
 
+// FormatVersion is the version of the file format this build writes and reads: a build of a newer one cannot be taken back to an
+// older one without the backup of the file from before (ADR-0142 decision 21, ADR-0164).
+const FormatVersion = version
+
 const (
 	format     = "praxium-identity"
 	version    = 1

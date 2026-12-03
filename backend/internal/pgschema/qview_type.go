@@ -26,15 +26,15 @@ func (g qGen) typeView(t qType) qObject {
 // typeBranch is the rows of one table of the union: the table of the type c, with the columns of the view of t.
 func (g qGen) typeBranch(t, c qType) string {
 	sel := []string{"t.obj_no AS " + colID, "t.ref AS " + colRef, "t.name AS " + colName}
-	for _, a := range g.shown(t.Docs) {
+	for _, a := range g.columns(t.Docs) {
 		if a.column() {
 			sel = append(sel, docColumn(a, "t"))
 		}
 	}
-	for _, a := range g.shown(g.qm.Common) {
+	for _, a := range g.columns(g.qm.Common) {
 		sel = append(sel, volatileColumns(a, "os")...)
 	}
-	own := g.shown(t.Own)
+	own := g.columns(t.Own)
 	for _, a := range own {
 		sel = append(sel, volatileColumns(a, "ts")...)
 	}
@@ -61,16 +61,16 @@ func volatileColumns(a qAttr, alias string) []string {
 // past time) the volatile properties are not in it.
 func (g qGen) provenance(t qType, doc, common, own string) string {
 	var pairs []pair
-	for _, a := range g.shown(t.Docs) {
+	for _, a := range g.columns(t.Docs) {
 		pairs = append(pairs, pair{a.Name, "(" + entryOf(a, doc+".doc", "", "") + " - 'v')"})
 	}
 	if common == "" {
 		return objectOf(pairs)
 	}
-	for _, a := range g.shown(g.qm.Common) {
+	for _, a := range g.columns(g.qm.Common) {
 		pairs = append(pairs, pair{a.Name, entryOf(a, "", common, "")})
 	}
-	for _, a := range g.shown(t.Own) {
+	for _, a := range g.columns(t.Own) {
 		pairs = append(pairs, pair{a.Name, entryOf(a, "", "", own)})
 	}
 	return objectOf(pairs)
@@ -99,15 +99,15 @@ func (g qGen) typeColumnComments(t qType) []qComment {
 			out = append(out, qComment{a.timeColumn(), "The time the source saw the value of " + a.Name + " (UTC)."})
 		}
 	}
-	for _, a := range g.shown(t.Docs) {
+	for _, a := range g.columns(t.Docs) {
 		if a.column() {
 			add(a)
 		}
 	}
-	for _, a := range g.shown(g.qm.Common) {
+	for _, a := range g.columns(g.qm.Common) {
 		add(a)
 	}
-	for _, a := range g.shown(t.Own) {
+	for _, a := range g.columns(t.Own) {
 		add(a)
 	}
 	return append(out,

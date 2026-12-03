@@ -24,7 +24,7 @@ covers:
 4. 수집 매핑(`mapping.json`)의 `attribute`에 `org.이름`을 쓰고 `praxium ingest run -store-dsn-file … -data-dir`로 PostgreSQL의 KG에 수집한다.
 5. `praxium local -store-dsn-file … -data-dir`, `praxium api serve`가 폴더의 속성을 읽어 보여 준다.
 
-조직 속성은 데이터 폴더의 `definitions.json`에 저장되고, 수집과 서버는 시작할 때 이 파일을 한 번 읽는다. **속성을 바꾼 뒤에는 서버를 다시 시작해야 반영된다**(7절). 데이터 폴더가 없는 실행(메모리)은 표준 모델만 쓴다.
+조직 속성은 데이터 폴더의 `definitions.json`에 저장된다. PostgreSQL 서버(`api serve -store postgres -store-data-dir`)는 이 파일을 도는 중에도 따라가므로 **다시 시작하지 않아도 반영된다**. `praxium local`과 `api serve -store file`은 시작할 때 한 번 읽으므로 다시 시작해야 반영된다(7절). 데이터 폴더가 없는 실행(메모리)은 표준 모델만 쓴다.
 
 > 조직 속성이 든 정의로 PostgreSQL의 KG를 만들고 수집한다(ADR-0156). 1차 클로즈드 베타의 한때(ADR-0139)는 이것을 거절했다. `ingest run`은 시작할 때 폴더의 정의를 서버처럼 따라가고(KG의 저장 구조를 그 모델로 더하고, KG가 쓰는 정의를 그 세트로 옮긴다) 그 세트로 실행한다.
 
@@ -115,7 +115,7 @@ covers:
 
 | 명령 | 하는 일 |
 |---|---|
-| `praxium model check -file f [-data-dir d]` | 저장하지 않고 검사한다. 오류는 전부 모아 한 번에, 그다음 경고와 저장된 것과의 차이(추가, 호환되는 변경, 호환성을 깨는 변경)를 보인다 |
+| `praxium model check -file f [-data-dir d]` | 저장하지 않고 검사한다. 오류는 전부 모아 한 번에, 그다음 경고와 저장된 것과의 차이(추가, 호환되는 변경, 삭제, 호환성을 깨는 변경)를 보인다 |
 | `praxium model apply -file f -data-dir d [-m 메시지] [-solo-approval=false]` | 검사에 통과하면 제안 하나로 저장한다. 바뀐 것이 없으면 아무것도 쓰지 않는다 |
 | `praxium model show -data-dir d [-set N]` | 저장된 조직 속성을 본다 |
 | `praxium model export -data-dir d [-set N]` | 저장된 것을 `id`와 `attr_no`가 채워진 파일로 낸다. 다시 `apply`해도 바뀌는 것이 없다 |
@@ -278,7 +278,7 @@ obj_3c9c01bf9ccb0c28385bb1562f2edac9  PhysicalServer  SV-3003
 
 ## 6. 바꾸는 규칙
 
-파일은 **완전한 상태**를 말한다. 저장된 속성이 파일에 없으면 "빠진" 것이고 호환성을 깨는 변경이다. 그래서 바꿀 때는 `export`한 파일을 고쳐 `apply`한다.
+파일은 **완전한 상태**를 말한다. 저장된 속성이 파일에 없으면 "빠진" 것이다. 어느 정의 세트의 매핑도 쓴 적이 없는 속성이면 삭제되고, 한 번이라도 쓴 적이 있으면 호환성을 깨는 변경이다. 그래서 바꿀 때는 `export`한 파일을 고쳐 `apply`한다.
 
 ```
 praxium model export -data-dir data > org-model.json    # 고친다
@@ -296,10 +296,21 @@ praxium model apply -file org-model.json -data-dir data -m "이유"
 | **이름을 바꾼다**(`export`한 파일에서 `id`를 그대로 두고 `name`을 고친다) | 호환 | 번호가 그대로라서 값이 따라온다. 옛 이름은 파일에 적지 않아도 `aliases`에 남고, 매핑과 조회에서 계속 통한다 |
 | 값 종류, 단위, `change_class`를 바꾼다 | **호환성을 깨는 변경** | 거절한다 |
 | 열거 값을 뺀다, 민감 등급을 낮춘다 | **호환성을 깨는 변경** | 거절한다 |
-| 속성을 파일에서 뺀다 | **호환성을 깨는 변경** | 거절한다 |
+| 속성을 파일에서 뺀다(병합된 어느 세트의 매핑도 이름이나 별칭으로 쓴 적이 없음) | 삭제 | 지운다. 이름은 다시 쓸 수 있고(값 종류가 달라도 된다), 번호와 `id`는 다시 주지 않는다. 아래 |
+| 속성을 파일에서 뺀다(매핑이 한 번이라도 썼음) | **호환성을 깨는 변경** | 거절한다. 물러나게 한다 |
 | 별칭을 지운다 | 호환 | 옛 이름이 더는 안 통한다. 매핑에서 옛 이름을 쓰고 있으면 먼저 고친다 |
 
-**물러나게 하기.** 조직 속성은 지우지 않는다. 행과 지난 버전이 번호로 속성을 가리키기 때문이다. `status: deprecated`로 바꾸면 새 매핑이 쓸 수 없게 되고, 이름과 번호는 계속 예약된다. 물러난 속성에 잇는 매핑은 정의 오류로 거절한다. 이미 쌓인 값은 읽을 수 있다. 원래대로 되돌리려면 `status`를 `active`로 되돌린다.
+**물러나게 하기.** 매핑이 쓴 조직 속성은 지우지 않는다. 행과 지난 버전이 번호로 속성을 가리키기 때문이다. `status: deprecated`로 바꾸면 새 매핑이 쓸 수 없게 되고, 이름과 번호는 계속 예약된다. 물러난 속성에 잇는 매핑은 정의 오류로 거절한다. 이미 쌓인 값은 지우지 않는다: 객체 상세(REST의 값에 `deprecated: true`, 화면에 "폐기됨"), 질의 스키마의 공통 뷰 `attribute`, 변경 이력에서 읽힌다. 타입 설명에는 `status: deprecated`로 나오고, 타입 화면의 기본 컬럼, `find`의 속성 필터(쓰면 `invalid_input.filter_field_deprecated`로 거절한다), 질의 스키마의 타입 뷰에서는 빠진다. 원래대로 되돌리려면 `status`를 `active`로 되돌린다.
+
+**삭제하기.** 오타로 더한 속성처럼 병합된 어느 정의 세트의 매핑도(옛 이름과 별칭까지, 그 타입과 하위 타입, 특성이면 그 특성을 가진 타입의 매핑에서) 쓴 적이 없는 속성은 파일에서 빼면 지워진다. 값은 컴파일된 매핑으로만 들어오므로 어느 KG에도 그 번호의 값이 없다. 판정은 정의 저장소의 이력만 보고, 읽지 못하는 매핑 리비전이 하나라도 있으면 쓴 것으로 본다. 같은 이름으로 다시 더하면 새 `id`(`_2`가 붙는다)와 새 번호를 받는다.
+
+```
+$ praxium model check -file org-model.json -data-dir data
+org-model.json: 1 overlays, 1 properties, compared with the stored definitions D-1
+PhysicalServer
+  Removed    org.introduced_year: org.introduced_year is removed: no mapping of any merged definition set has used it, so no KG has a value of it; its name can be given again, its number and id are not
+ok: apply would store 0 properties added and 0 changed, and remove 1 that no mapping ever used
+```
 
 ```
 $ praxium ingest run -data-dir data -source source.json -mapping mapping.json -input ds_ledger=ledger.csv
@@ -329,7 +340,7 @@ PhysicalServer
 ok: apply would store 0 properties added and 1 changed
 ```
 
-`history`는 각 세트가 무엇을 바꿨는지 보인다. 지난 세트의 내용은 `show -set N`으로 보고, 되돌리려면 `export -set N`으로 낸 파일을 `apply`한다(새 세트가 하나 더 생기고, 옛 세트는 그대로 남는다. 단, 되돌리는 변경도 위 표의 규칙을 따라서 호환성을 깨는 변경이면 거절된다).
+`history`는 각 세트가 무엇을 바꿨는지 보인다. 지난 세트의 내용은 `show -set N`으로 본다. 정의 전체(조직 속성, 소스, 매핑)를 지난 세트로 되돌리는 길은 `praxium definitions revert -to D-N`이다(`-dry-run`이 먼저 보여 준다, `-scope org`는 조직 속성만). 새 세트가 하나 더 생기고 옛 세트는 그대로 남는다. 조직 속성은 조정을 거친다: `D-N`에 없던 속성은 쓴 적이 없으면 지우고 쓴 적이 있으면 폐기 표시로 남기며, 되돌리는 방향이 호환성을 깨는 변경이면 지금 것을 두고 그렇다고 말한다. 세트 목록은 `praxium definitions history`가 보인다([KG가 정의 세트를 따라간다](../design-docs/definitions-on-kg.md) 3.2절).
 
 ```
 $ praxium model history -data-dir data
@@ -338,14 +349,21 @@ D-2    2026-11-14T19:39:16Z  692e40cc  +0 added, 1 changed  관리 부서를 소
 D-1    2026-11-14T19:39:15Z  13b6ec31  +2 added, 0 changed  관리 부서와 도입 연도 추가
 ```
 
-## 7. 서버를 다시 시작해야 반영된다
+## 7. 서버가 바꾼 속성을 반영하는 때
 
-`praxium local`, `praxium api serve -store file`은 시작할 때 폴더의 조직 속성을 읽고 도는 동안 바꾸지 않는다. 그래서 `apply`는 폴더를 연 프로세스가 있으면 거절한다. 순서는 이렇다.
+PostgreSQL 서버(`api serve -store postgres -store-data-dir`)는 폴더를 잠그지 않고, `-definitions-poll`(기본 10초)마다 정의의 머리가 바뀌었는지 보고 다시 시작하지 않고 따라간다(ADR-0162). `apply`에 `-endpoint`(와 `-token`)를 주면 병합 뒤 서버에 바로 따라가라고 요청하고, 서버가 든 세트와 KG마다 쓰는 세트를 말한다. 언제든 `praxium definitions status --endpoint …`로 볼 수 있다.
 
-1. 서버를 멈춘다(Ctrl+C).
-2. `praxium model apply`.
-3. `praxium ingest run -data-dir`로 새 속성의 값을 수집한다.
-4. 서버를 다시 시작한다.
+```
+praxium model apply -file org-model.json -data-dir data -m "랙 담당 부서" -endpoint http://127.0.0.1:8080 -token $TOKEN
+stored D-4 (1a2b3c4d) by proposal P-000004: 1 properties added, 0 changed
+api serve -store postgres follows the definitions while it runs (within its -definitions-poll, or now with -endpoint); praxium local and api serve -store file read them when they start: start them again for the change to show.
+the server holds D-4 (1a2b3c4d), the head of the definitions
+KG main writes with D-4 from change 128: followed
+```
+
+수집이 도는 중이면 그 실행은 시작할 때의 세트로 끝까지 가고, 그 KG는 실행이 끝난 다음 주기에 새 세트로 옮겨진다(그동안 상태는 `follow_pending`). 저장된 정의를 들 수 없으면(깨진 파일 등) 서버는 앞의 세트로 계속 돌고 상태와 헬스가 이유를 말한다.
+
+`praxium local`, `praxium api serve -store file`은 시작할 때 폴더의 조직 속성을 읽고 도는 동안 바꾸지 않는다. 그래서 `apply`는 폴더를 연 프로세스가 있으면 거절한다. 서버를 멈추고(Ctrl+C) `praxium model apply`, `praxium ingest run -data-dir`로 새 속성의 값을 수집한 뒤 서버를 다시 시작한다.
 
 서버가 옛 정의로 도는 중에 새 번호의 값이 폴더에 들어오는 일(정의를 바꾸기 전에 시작한 서버와 그 뒤의 수집이 겹칠 때)이 있어도 서버는 그 값을 건너뛴다. 이름 없는 속성이 나오거나 서버가 죽지 않는다. 다시 시작하면 값이 보인다.
 
@@ -374,7 +392,7 @@ praxium: cannot start: the organization properties stored in data do not fit the
 
 - 속성만 더한다. 새 객체 타입, 링크 타입, 식별 키, 열거 값 더하기(표준 속성에)는 아직 없다.
 - 조직 속성은 식별 키에 쓸 수 없고, 흐름으로 들어오는 값(`dynamic`)과 필수(`required`)도 아직 못 쓴다.
-- 정의는 데이터 폴더에만 저장한다. 정의의 PostgreSQL 저장은 아직 없다. PostgreSQL 스토어의 서버(`api serve -store postgres -store-data-dir`, `local -data-dir`)도 시작할 때 폴더의 정의를 읽어 KG를 그 모델로 읽고, KG의 저장 구조를 그 모델에 맞춘다(ADR-0152). `-source-ingestion`인 서버는 소스의 실행을 시작할 때 폴더를 다시 따라가므로 그때 바뀐 속성도 보인다(ADR-0156).
+- 정의는 데이터 폴더에만 저장한다. 정의의 PostgreSQL 저장은 아직 없다. PostgreSQL 스토어의 서버(`api serve -store postgres -store-data-dir`, `local -data-dir`)도 시작할 때 폴더의 정의를 읽어 KG를 그 모델로 읽고, KG의 저장 구조를 그 모델에 맞춘다(ADR-0152). `api serve`는 도는 중에도 주기와 반영 요청으로 따라가고(ADR-0162), `-source-ingestion`인 서버는 소스의 실행을 시작할 때도 따라간다(ADR-0156).
 - 쓰기는 이 명령 하나뿐이다. API로 쓰거나 제안과 승인을 거치는 흐름은 없다.
 - 응답의 속성에는 아직 표시 이름과 출처(조직 속성인지)가 없고, 웹 화면은 이름(`org.management_department`)을 그대로 보인다.
-- 서버를 다시 시작해야 반영된다(7절).
+- `local`과 `api serve -store file`은 다시 시작해야 반영된다(7절).

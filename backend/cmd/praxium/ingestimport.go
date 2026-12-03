@@ -19,7 +19,7 @@ import (
 // `praxium ingest import` (ADR-0132): a source definition and its mapping definition go into the definition store of
 // the data folder, one document to one item (REQ-438), after the whole set they would make is compiled.
 
-const ingestImportUsage = "usage: praxium ingest import -data-dir <folder> -source <source.json> -mapping <mapping.json> [-message <text>] [-solo-approval=false]"
+const ingestImportUsage = "usage: praxium ingest import -data-dir <folder> -source <source.json> -mapping <mapping.json> [-message <text>] [-solo-approval=false] [-endpoint URL]"
 
 const ingestImportBody = `Stores a source definition and its mapping definition in the definition store of the data folder (the store of
 "praxium model apply"): the source as an item of the kind source named by its id, the mapping as an item of the kind
@@ -44,8 +44,10 @@ one atomic write. When a step fails, the proposal is closed with the reason and 
 proposal ("stored D-3 (1a2b3c4d) by proposal P-..."). -solo-approval=false leaves the proposal in review for another
 party; there is no command to approve it yet, so the import ends with exit code 1.
 
-ingest import only stores the definitions: praxium ingest run still reads its -source and -mapping files. The folder
-must not be open in another praxium (a server, local or an ingest run): stop it, import, and start it again.
+ingest import only stores the definitions: praxium ingest run still reads its -source and -mapping files. A server on
+PostgreSQL reads the folder without a lock and follows its head while it runs, at once when -endpoint names it. The folder
+must not be open in another praxium that holds it (local, api serve -store file, an ingest run): stop it, import, and
+start it again.
 Exit codes: 0 stored, or nothing to store; 1 refused or failed; 2 the command line is wrong.
 
 example:
@@ -59,6 +61,8 @@ type importFlags struct {
 	fromRun bool
 	// review is -solo-approval=false: the proposal waits for the approval of another party (ADR-0143).
 	review bool
+	// server is the running server the import asks to follow what it merged (-endpoint, ADR-0162).
+	server serverFlags
 }
 
 func newIngestImportFlags(f *importFlags) *flag.FlagSet {
@@ -70,6 +74,7 @@ func newIngestImportFlags(f *importFlags) *flag.FlagSet {
 	fs.StringVar(&f.message, "message", "", "what the change is, kept in the history of the definitions")
 	fs.StringVar(&f.message, "m", "", "the same as -message")
 	soloApprovalFlag(fs, &f.review)
+	addReloadFlags(fs, &f.server)
 	return fs
 }
 
@@ -131,7 +136,10 @@ func ingestImport(f importFlags, out io.Writer, w wiring) error {
 	if err != nil {
 		return err
 	}
-	return writeImport(f, out, st, docs, w)
+	if err := writeImport(f, out, st, docs, w); err != nil {
+		return err
+	}
+	return askReload(out, w, f.server, false)
 }
 
 // readImportFiles reads the two files: first what is certainly a secret's value (so that no other sentence can repeat

@@ -44,6 +44,10 @@
     {
       "name": "ingest",
       "description": "The sources of the definitions and the runs that read them into a KG, on a server started with -source-ingestion."
+    },
+    {
+      "name": "definitions",
+      "description": "The definitions a server holds: following the head of the definitions without a restart, and the set each KG writes with."
     }
   ]
 }

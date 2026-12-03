@@ -273,7 +273,20 @@ func snakeOf(name string) string {
 //
 // issue is called in the order of the item ids, then of the properties.
 func FillOverlays(base Definitions, stored, wanted []Overlay, issue func() int) []Overlay {
+	return FillOverlaysAfter(base, stored, wanted, nil, issue)
+}
+
+// FillOverlaysAfter is FillOverlays that also never gives a new property an id that history has: the overlays of
+// every revision of the overlay items, which the caller reads from the definition store (ADR-0142 decision 6). A
+// property that was removed leaves its id there, so a new property of the same name gets pr.org.<target>.<name>_2,
+// and one id never means two properties anywhere in the history. A nil history is FillOverlays.
+func FillOverlaysAfter(base Definitions, stored, wanted, history []Overlay, issue func() int) []Overlay {
 	taken := takenIDs(base, stored, wanted)
+	for _, o := range history {
+		for _, p := range o.Properties {
+			taken[p.ID.String()] = true
+		}
+	}
 	storedBy := map[string]Overlay{}
 	for _, o := range stored {
 		storedBy[o.ItemID()] = o

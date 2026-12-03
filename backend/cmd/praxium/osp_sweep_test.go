@@ -157,6 +157,8 @@ func TestOspTheCheckAndTheLayingOnOfChanges(t *testing.T) {
 	if _, err := f.ospApplyFile(t, false, orgModel, modelFlags{}); err != nil {
 		t.Fatal(err)
 	}
+	// A mapping of a merged set has named the properties, so they cannot just go (ADR-0163).
+	rvtUseThenDropIn(t, f.ospView(t, true).svc, "PhysicalServer", "org.management_department", "org.introduced_year")
 	st := f.ospView(t, true)
 	items, err := st.svc.SetItems(context.Background(), st.head.No)
 	if err != nil || len(items) != 1 {
@@ -174,7 +176,7 @@ func TestOspTheCheckAndTheLayingOnOfChanges(t *testing.T) {
 		t.Fatalf("laid: %v %v %+v", err, changed, laid)
 	}
 	err = setCheck{st: st}.judge(context.Background(), laid)
-	if err == nil || !strings.Contains(errText(err), "2 breaking change(s) of the organization properties against D-1") ||
+	if err == nil || !strings.Contains(errText(err), "2 breaking change(s) of the organization properties against D-3") ||
 		!strings.Contains(errText(err), "PhysicalServer: org.introduced_year is gone") {
 		t.Errorf("properties gone: %v", err)
 	}

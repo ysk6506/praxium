@@ -17,7 +17,12 @@ func (c *call) healthReady() {
 		c.fail("server.unavailable", map[string]any{"reason": "draining"})
 		return
 	}
-	c.ok(map[string]any{"status": "ready", "model_hash": c.v().lists.generation}, nil)
+	data := map[string]any{"status": "ready", "model_hash": c.v().lists.generation}
+	if c.s.defs != nil {
+		sum := c.s.defs.Summary()
+		data["definitions"] = map[string]any{"held_set_no": sum.HeldNo, "head_followed": sum.HeadFollowed, "kgs_not_followed": sum.KGsNotFollowed}
+	}
+	c.ok(data, nil)
 }
 
 // healthStarted says start-up is finished.

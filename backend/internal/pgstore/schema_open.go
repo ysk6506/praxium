@@ -86,8 +86,9 @@ const (
 	orderBehind
 )
 
-// orderOf is the order of the server against the KG: the same model is the same; otherwise the number of the definition set decides,
-// and with the same number (the programs differ) the inclusion of the models. The model the KG writes with is known by its hash only,
+// orderOf is the order of the server against the KG by the shape: the same model is the same; otherwise the number of the definition set
+// decides, and with the same number (the programs differ) the inclusion of the models. orderBy asks it when the standard model the KG was
+// written with does not tell (ADR-0164). The model the KG writes with is known by its hash only,
 // and the shape holds it, so the server's plan is compared with the shape: a plan that has what the shape lacks is ahead; one that the
 // shape holds is ahead only when the shape was last brought to it (the record has its hash: only a server that is not behind adds to
 // the shape), and behind otherwise.
@@ -157,12 +158,15 @@ func CheckSchemaRead(rec SchemaRecord, m SchemaModel) error {
 // CheckSchemaWrite is the judgement of a write (ADR-0149): the judgement of a read, a shape that holds the plan of the model, and the
 // model of the definitions the KG writes with (kg, writingOf) that is the writer's; otherwise CodeSchemaMismatch with the reason. It
 // is a pure function of the record, the model and the definitions.
+//
+// The definitions kg carry no standard model: a row is judged as a row written before migration 0015, and a KG without a row (Ordinal
+// 0) by the hash it was made with (ADR-0164).
 func CheckSchemaWrite(rec SchemaRecord, m SchemaModel, kg graph.DefinitionEvent) error {
 	plan, err := modelManifest(rec, m)
 	if err != nil {
 		return err
 	}
-	return judgeWrite(rec, plan, m, kg)
+	return judgeWrite(rec, plan, m, legacyWriting(kg))
 }
 
 // judge is the judgement of a read on the plan of the model, and the relation it found.
@@ -179,16 +183,18 @@ func judge(rec SchemaRecord, plan pgschema.Manifest) (pgschema.Relation, error) 
 }
 
 // judgeWrite is the judgement of a write on the plan of the model.
-func judgeWrite(rec SchemaRecord, plan pgschema.Manifest, m SchemaModel, kg graph.DefinitionEvent) error {
+func judgeWrite(rec SchemaRecord, plan pgschema.Manifest, m SchemaModel, kg writing) error {
 	rel, err := judge(rec, plan)
 	if err != nil {
 		return err
 	}
-	if rel == pgschema.RelNarrower || rel == pgschema.RelApart {
+	// a server behind the KG is told so first: it does not add its model to the shape (notBehind), so the shape waits for nothing
+	order := orderBy(kg, m, rel, rec.RegistryHash)
+	if order != orderBehind && (rel == pgschema.RelNarrower || rel == pgschema.RelApart) {
 		return mismatch(ReasonFollowPending, "the storage schema of the KG %s has no place yet for the model the server holds (%s); reads go on, "+
 			"and writes wait until the server adds it to the schema (it does when it follows the definitions)", rec.KG, plainOf(pgschema.Covers(rec.Manifest, plan)))
 	}
-	switch orderOf(kg, m, rel, rec.RegistryHash) {
+	switch order {
 	case orderAhead:
 		return mismatch(ReasonFollowPending, "the KG %s writes with older definitions (D-%d) than the server holds (D-%d, another model); reads go on, "+
 			"and writes wait until the server moves the KG to its definitions (it does when the lease of the KG is free)", rec.KG, kg.SetNo, m.DefinitionSetNo)

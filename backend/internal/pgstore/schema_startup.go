@@ -23,6 +23,27 @@ type SchemaStartup struct {
 	NotAdditive bool
 }
 
+// GeneratorRaise is a KG whose storage schema an older generator (From) made: the start of a server of this build brings it up to its
+// own generator (To, AdjustOldSchemas), after which a build of the older generator no longer opens it.
+type GeneratorRaise struct {
+	KG       graph.KGID
+	From, To int
+}
+
+// GeneratorsBehind lists the KGs whose storage schema an older generator than this build's made, in the order of the list: the start
+// says so before it brings them up, since a build of that generator cannot open them after (ADR-0142 decision 21, ADR-0164). A KG whose
+// record cannot be read is left out (the adjustment says why).
+func (s *Store) GeneratorsBehind(ctx context.Context) ([]GeneratorRaise, error) {
+	kgs, err := s.ListKGs(ctx)
+	var out []GeneratorRaise
+	for _, kg := range kgs {
+		if rec, rerr := s.StorageSchema(ctx, kg.ID); rerr == nil && rec.GeneratorVersion < pgschema.GeneratorVersion {
+			out = append(out, GeneratorRaise{KG: kg.ID, From: rec.GeneratorVersion, To: pgschema.GeneratorVersion})
+		}
+	}
+	return out, err
+}
+
 // AdjustOldSchemas is what a server does when it starts, after the migrations and the check of the storage
 // format: every KG whose storage schema was made by an older generator of the plan is brought up to this build
 // with AdjustStorageSchema, so that a new build does not refuse the KGs that the build before made (D19).

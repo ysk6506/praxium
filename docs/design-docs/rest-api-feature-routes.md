@@ -85,6 +85,7 @@ follows:
 |---|---|
 | 정의 항목의 목록(예정, ADR-0058. `filter[kind][equals]`로 거른다) | `GET /v1/definition-items` |
 | 개요, 정의 세트, 차이, 항목의 이력 | `GET /v1/definitions-overview`, `GET /v1/definition-sets`, `GET /v1/definition-sets/{from}/diff/{to}`, `GET /v1/definition-items/{item_id}` |
+| 서버가 든 정의 세트와 KG마다 쓰는 세트, 머리를 지금 따라가기(다시 시작 없는 반영, ADR-0162) | `GET /v1/definitions-status`, `POST /v1/definitions:reload` |
 | 브랜치 생성, 항목 기록, 일괄 기록 | `GET, POST /v1/branches`, `GET /v1/branches/{branch_id}`, `GET, POST /v1/branches/{branch_id}/items`, `PATCH, DELETE /v1/branches/{branch_id}/items/{item_id}`, `POST /v1/branches/{branch_id}/items:batch` |
 | 작은 변경을 제안 하나로 | `POST /v1/proposals:from-items` |
 | 메인 브랜치 최신화, 충돌 해결 | `POST /v1/branches/{branch_id}:align`, `GET /v1/branches/{branch_id}/conflicts`, `POST /v1/branches/{branch_id}/conflicts/{conflict_id}:resolve` |
@@ -94,6 +95,7 @@ follows:
 | 배치 병합(클로즈드 베타 설계) | 해당 없음(서버의 큐 처리). 배치의 상태는 `merge-queue`에 표시돼요 |
 | 리버트, 리비전으로 복원, 긴급 리버트 | `POST /v1/proposals/{proposal_id}/reverts`, `GET /v1/proposals/{proposal_id}/revert-preview`, `POST /v1/definition-sets/{set_no}/restores` |
 | 에이전트 실행 하나가 만든 병합을 일괄 리버트 | `POST /v1/agent-runs/{agent_run_id}/reverts` |
+| 프로그램을 앞 판으로 내린 뒤 KG가 쓰는 정의를 서버의 것으로 내리기(`dry_run`으로 미리 보기, `operator`, ADR-0164) | `POST /v1/kgs/{kg}/definitions:accept` |
 | 트라이얼 수집(새 소스) | `POST /v1/trial-ingests` |
 | 계보와 참조 관계 | `GET /v1/definitions-lineage`, `POST /v1/definitions-lineage/what-depends` |
 | 정의 내보내기와 가져오기 | `POST /v1/definition-sets/{set_no}/exports`, `POST /v1/definition-imports` |

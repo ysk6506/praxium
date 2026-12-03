@@ -145,6 +145,19 @@ func (g qGen) shown(attrs []qAttr) []qAttr {
 	return out
 }
 
+// columns are the attributes the grade sees that a view of a type has as columns: a deprecated property is left out of
+// the views and the functions of the types and stays in the common views (attribute, value_change) and in the detail of
+// an object (ADR-0142 decision 23, ADR-0163).
+func (g qGen) columns(attrs []qAttr) []qAttr {
+	var out []qAttr
+	for _, a := range g.shown(attrs) {
+		if !a.Deprecated {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
 // pair is a name and the expression of its entry, for a document that has the properties by name.
 type pair struct{ name, expr string }
 

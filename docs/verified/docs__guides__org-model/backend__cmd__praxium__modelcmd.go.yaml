@@ -1,7 +1,7 @@
 doc: "docs/guides/org-model.md"
 target: "backend/cmd/praxium/modelcmd.go"
-hash: "6afe8a97a833fff9"
-date: "2026-12-02"
-note: "ADR-0143: apply가 한 번에 끝나는 제안으로 저장하는 것, -solo-approval, 남은 브랜치 정리, 합친 세트의 매핑 컴파일 검사를 3절에 더하고 4.2의 출력(by proposal)을 이 판의 실행 결과로 바꿈. modelload/modelplan은 함수 나눔만이라 문서 내용 그대로"
+hash: "7864b97fdd263074"
+date: "2026-12-03"
+note: "modelcmd.go와 modelrun.go의 apply 도움말과 출력이 PostgreSQL 서버의 도는 중 반영과 -endpoint를 말하게 바뀐 것과 대조해 1절, 7절, 9절을 고침(ADR-0162)"
 text_changed: true
-doc_hash: "beaff06341c154f3"
+doc_hash: "1d15028c604909bf"

@@ -24,6 +24,10 @@ func printCheck(out io.Writer, r checkReport) {
 		fmt.Fprintf(out, "warning  %s\n", w)
 	}
 	printChanges(out, r.Changes)
+	if r.OK && r.Removed > 0 {
+		fmt.Fprintf(out, "ok: apply would store %d properties added and %d changed, and remove %d that no mapping ever used\n", r.Added, r.Modified, r.Removed)
+		return
+	}
 	if r.OK {
 		fmt.Fprintf(out, "ok: apply would store %d properties added and %d changed\n", r.Added, r.Modified)
 		return

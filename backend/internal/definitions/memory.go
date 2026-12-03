@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sort"
+	"strconv"
 	"sync"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -35,7 +36,10 @@ type MemoryStore struct {
 	persist PersistFunc
 }
 
-var _ Store = (*MemoryStore)(nil)
+var (
+	_ Store      = (*MemoryStore)(nil)
+	_ HeadMarker = (*MemoryStore)(nil)
+)
 
 // NewMemoryStore makes an empty store that keeps nothing outside memory.
 func NewMemoryStore() *MemoryStore { return &MemoryStore{st: newState()} }
@@ -61,6 +65,13 @@ func (m *MemoryStore) Head(context.Context) (int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.st.head, nil
+}
+
+// HeadMark is the number of the head (HeadMarker): sets are never changed and the number of a new head is always higher.
+func (m *MemoryStore) HeadMark(context.Context) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return "D-" + strconv.FormatInt(m.st.head, 10), nil
 }
 
 // Set returns a set with its entries.

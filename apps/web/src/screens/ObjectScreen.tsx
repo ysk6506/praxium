@@ -67,7 +67,14 @@ function AttributesTab({ data }: { readonly data: GetData }) {
       <TBody>
         {attributes.map((a) => (
           <Tr key={a.name}>
-            <Td className="font-mono">{a.name}</Td>
+            <Td>
+              <span className="font-mono">{a.name}</span>
+              {a.deprecated ? (
+                <span className="ml-2">
+                  <Badge>폐기됨</Badge>
+                </span>
+              ) : null}
+            </Td>
             <Td>
               {a.masked ? (
                 <Badge>가려짐</Badge>

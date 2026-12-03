@@ -46,6 +46,9 @@ amends_tests:
   - go:backend/internal/ingest::TestOsmAModelWithOrganizationPropertiesIsRefusedAsASetting
 test_change_reason: ADR-0142 단계 6(REQ-795)이 PostgreSQL의 KG에 조직 속성이 든 정의 세트로 수집하게 해서, ADR-0139가 1차 클로즈드 베타 동안 넣은 조직 속성 모델의 거절이 없어졌다. 그때 약하게 한 세 테스트는 원래의 단언(조직 속성으로 수집되고 조회에 보인다)으로 되돌리고, 거절을 단언하던 두 테스트는 거절하는 함수와 코드가 없어져 지우며 새 테스트가 반대의 동작을 단언한다. 단언은 줄지 않았다.
 decision_hash: 6a0ab48050fc7832
+amended_by:
+  - adr: "0162"
+    what: 결정 4의 다른 세트의 실행을 확인하고 옮기는 일과 서버 시작이 실행을 보지 않는다는 것(한 트랜잭션과 KG의 정의 잠금, 시작도 본다)과 이어받은 실행이 연 세트를 남긴다는 것(이어받은 세트로 고친다)
 ---
 # ADR-0156 실행이 정의 세트 하나를 잡는다
 

@@ -7,7 +7,7 @@ import "strings"
 // that the history no longer keeps, is an error with the code PXNRD and not an answer that looks whole.
 func (g qGen) atFunction(t qType) qObject {
 	cols := []string{colID + " bigint", colRef + " text", colName + " text"}
-	for _, a := range g.shown(t.Docs) {
+	for _, a := range g.columns(t.Docs) {
 		if a.column() {
 			cols = append(cols, QuoteIdent(a.Name)+" "+a.ColType)
 		}
@@ -29,7 +29,7 @@ const CodeNotReadable = "PXNRD"
 
 func (g qGen) atBranch(t qType, c int) string {
 	sel := []string{"t.obj_no", "t.ref", "t.name"}
-	for _, a := range g.shown(t.Docs) {
+	for _, a := range g.columns(t.Docs) {
 		if a.column() {
 			sel = append(sel, a.docExpr("t"))
 		}
