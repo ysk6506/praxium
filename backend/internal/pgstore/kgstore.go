@@ -127,7 +127,7 @@ type kgAccess struct {
 	docs   map[int]map[int]bool           // type number -> the attributes of its document (the value gate, ADR-0145)
 	// writes is what the KG writes with (writingOf: the last row of kg_definition_event, or what it was made with); the model is
 	// found by its set (ADR-0149).
-	writes graph.DefinitionEvent
+	writes writing
 	// readErr and writeErr are the judgements of a read and of a write (ADR-0149) on the record and the definitions read with it.
 	readErr, writeErr error
 }
@@ -164,6 +164,7 @@ func (s *Store) access(ctx context.Context, kg graph.KGID) (*kgAccess, error) {
 	a := &kgAccess{sh: sh, id: kg}
 	var (
 		last graph.DefinitionEvent
+		std  kernel.Hash
 		has  bool
 	)
 	err = sh.tx(ctx, RoleAPIRead, true, func(tx *sql.Tx) error {
@@ -179,7 +180,7 @@ func (s *Store) access(ctx context.Context, kg graph.KGID) (*kgAccess, error) {
 		if !ok {
 			return kernel.Errorf(kernel.CodeNotFound, "the KG %s has no storage schema", kg)
 		}
-		last, has, err = lastDefinition(ctx, tx, kg)
+		last, std, has, err = lastWriting(ctx, tx, kg)
 		return err
 	})
 	if err != nil {
@@ -192,7 +193,7 @@ func (s *Store) access(ctx context.Context, kg graph.KGID) (*kgAccess, error) {
 	if a.model, err = s.models(set); err != nil {
 		return nil, err
 	}
-	a.writes = writingOf(last, has, a.cat.definition, a.model)
+	a.writes = writingWith(last, std, has, a.cat.definition, a.model)
 	a.common, a.state = valueKinds(a.rec.Manifest)
 	a.docs = docAttrs(a.rec.Manifest)
 	a.judge()

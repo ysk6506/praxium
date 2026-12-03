@@ -93,7 +93,7 @@ func commandHelps() map[string]helpEntry {
 }
 
 func baseHelpEntries(out map[string]helpEntry) {
-	out["version"] = helpEntry{usage: "usage: praxium version", body: "Shows the version, the commit, the build date, the Go version and whether the web UI is inside this program.\n"}
+	out["version"] = helpEntry{usage: "usage: praxium version [--compat [--json] | --record NAME]", body: versionHelp}
 	out["contract"] = helpEntry{usage: "usage: praxium contract assemble|check", body: `The OpenAPI contract of the API (docs/design-docs/rest-api.md).
   assemble   print the document the parts under backend/internal/contract/openapi/parts assemble to
   check      fail when the committed document is not what the parts assemble to
@@ -156,6 +156,21 @@ func usageFail(stderr io.Writer, problem error, command string) int {
 	fmt.Fprintf(stderr, "praxium: %s\n%s\nFor details: praxium %s --help\n", errText(problem), entry.usage, command)
 	return exitUsage
 }
+
+// versionHelp is the help of praxium version (ADR-0164).
+const versionHelp = `Shows the version, the commit, the build date, the Go version and whether the web UI is inside this program.
+
+flags:
+  --compat       say for each release this program knows whether it can be taken back to that release: the numbers
+                 of its formats (the generator of the storage schema, the storage, the definitions, secrets and
+                 identity files, the journal) against the release's, and whether the standard model only adds
+  --json         with --compat, the same as JSON
+  --record NAME  print the record of this program as the release NAME, to add under
+                 backend/internal/pgschema/testdata/released when that release is made
+
+example:
+  praxium version --compat
+`
 
 // flagProblem is a flag error of the standard library in the words of this program.
 func flagProblem(err error) error {

@@ -67,11 +67,10 @@ func notBehind(ctx context.Context, tx *sql.Tx, rec SchemaRecord, m SchemaModel)
 	if err != nil {
 		return err
 	}
-	last, has, err := lastDefinition(ctx, tx, rec.KG)
+	kg, err := writingNow(ctx, tx, rec.KG, madeHash, m)
 	if err != nil {
 		return err
 	}
-	kg := writingOf(last, has, madeHash, m)
 	plan, err := modelManifest(rec, m)
 	if err != nil {
 		return err
@@ -80,7 +79,7 @@ func notBehind(ctx context.Context, tx *sql.Tx, rec SchemaRecord, m SchemaModel)
 	if rel == pgschema.RelConflict {
 		return err
 	}
-	if orderOf(kg, m, rel, rec.RegistryHash) == orderBehind {
+	if orderBy(kg, m, rel, rec.RegistryHash) == orderBehind {
 		return mismatch(ReasonServerBehind, "the KG %s writes with definitions ahead of the server (D-%d, another model; the server holds D-%d); "+
 			"a server that is behind does not add its model to the shape of the KG", rec.KG, kg.SetNo, m.DefinitionSetNo)
 	}

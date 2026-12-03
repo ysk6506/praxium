@@ -41,6 +41,7 @@ IT 인프라 정보는 여러 시스템에 나뉘어 있습니다. 자산 대장
 - CSV, JSON Lines 소스의 수집(`praxium ingest run`, PostgreSQL 18 이상 필요). CSV는 쉼표 말고 탭, 세미콜론, 세로선 구분도 읽습니다. UTF-8이 아닌 CSV(EUC-KR, CP949, UTF-16)는 이유와 해결 방법을 알려 주고 멈춥니다. 엑셀에서 "CSV UTF-8"로 저장하세요. 1차 클로즈드 베타는 엑셀 워크북을 수집하지 않습니다(`ingest inspect`로 살펴보기만 합니다). 표준 타입에 조직의 속성을 더해 수집할 수 있습니다([조직 속성](docs/guides/org-model.md)).
 - 내장 파일 스토어와 PostgreSQL 스토리지.
 - 조회 세 가지(객체 찾기 `find`, 하나 읽기 `get`, 이웃 보기 `neighbors`)를 REST API와 명령줄로 실행.
+- 프로그램을 앞 판으로 내리기(PostgreSQL). 앞 판은 KG를 바로 읽고, `praxium kg definitions accept`로 KG가 쓰는 정의를 내린 뒤 씁니다. `praxium version --compat`이 판마다 앞 판으로 내릴 수 있는지, 올리기 전 백업이 필요한지를 말합니다([KG가 정의 세트를 따라간다](docs/design-docs/definitions-on-kg.md) 3.3절).
 
 아직 안 됩니다.
 

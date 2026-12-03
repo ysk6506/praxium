@@ -19,6 +19,10 @@ const FileName = "secrets.json"
 // program that does not know the webhooks does not know this file either, and leaves it alone.
 const WebhookFileName = "webhook-secrets.json"
 
+// FormatVersion is the version of the file format this build writes and reads: a build of a newer one cannot be taken back to an
+// older one without the backup of the file from before (ADR-0142 decision 21, ADR-0164).
+const FormatVersion = version
+
 const (
 	version = 1
 	tmpName = FileName + ".tmp" // the temporary file of a write of secrets.json

@@ -7,7 +7,7 @@ follows:
 ---
 # KG가 정의 세트를 따라간다
 
-[정의의 버전과 브랜치](definitions.md)가 정의를 어떻게 쌓는지를 말한다면, 이 문서는 **쌓인 정의 세트 `D-n`을 PostgreSQL의 KG가 어떻게 따라가는지**를 말해요. 결정은 [ADR-0142](adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md)에 있고 **대부분 구현 전이에요**. 단계 1(한 번에 끝나는 제안과 병합의 검사, [ADR-0143](adr/0143-one-shot-proposals-and-the-check-of-the-merge.md), REQ-786·787)과 단계 2(KG가 쓰는 정의의 기록과 리스, [ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md), REQ-788·789), 단계 3(PostgreSQL 저장소의 물리 더하기, KG 만들기의 검사, 쓰기의 값 관문, [ADR-0145](adr/0145-physical-addition-the-check-of-making-a-kg-the-value-gate-and-the-access-cache.md), REQ-790), 단계 4(여는 조건, 어긋남의 이유, 시작할 때 모델 차이, [ADR-0149](adr/0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md), REQ-791·792), 단계 5(서버가 든 것, 시작할 때의 머리 따라가기, 든 것에서 읽는 읽기 쪽, REST의 어긋남 이유, [ADR-0152](adr/0152-the-definitions-a-server-holds-following-the-head-at-the-start-and-the-reads.md), REQ-793·794), 단계 6(실행이 세트 하나를 잡고 리스에 싣고 KG를 그 세트로 가져옴, 조직 속성으로 수집, [ADR-0156](adr/0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md), REQ-795)만 있고 나머지 요구사항(REQ-796~799, REQ-811~818)은 예정이에요. 예시의 이름과 번호는 지어낸 값이에요.
+[정의의 버전과 브랜치](definitions.md)가 정의를 어떻게 쌓는지를 말한다면, 이 문서는 **쌓인 정의 세트 `D-n`을 PostgreSQL의 KG가 어떻게 따라가는지**를 말해요. 결정은 [ADR-0142](adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md)에 있고 **대부분 구현 전이에요**. 단계 1(한 번에 끝나는 제안과 병합의 검사, [ADR-0143](adr/0143-one-shot-proposals-and-the-check-of-the-merge.md), REQ-786·787)과 단계 2(KG가 쓰는 정의의 기록과 리스, [ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md), REQ-788·789), 단계 3(PostgreSQL 저장소의 물리 더하기, KG 만들기의 검사, 쓰기의 값 관문, [ADR-0145](adr/0145-physical-addition-the-check-of-making-a-kg-the-value-gate-and-the-access-cache.md), REQ-790), 단계 4(여는 조건, 어긋남의 이유, 시작할 때 모델 차이, [ADR-0149](adr/0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md), REQ-791·792), 단계 5(서버가 든 것, 시작할 때의 머리 따라가기, 든 것에서 읽는 읽기 쪽, REST의 어긋남 이유, [ADR-0152](adr/0152-the-definitions-a-server-holds-following-the-head-at-the-start-and-the-reads.md), REQ-793·794), 단계 6(실행이 세트 하나를 잡고 리스에 싣고 KG를 그 세트로 가져옴, 조직 속성으로 수집, [ADR-0156](adr/0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md), REQ-795), 단계 9(판 내리기 `accept`, 내보낸 판의 기록과 판 올림의 앞뒤, 내릴 수 있는 판의 판정, [ADR-0164](adr/0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md), REQ-813~815)만 있고 나머지 요구사항(REQ-796~799, REQ-811·812, REQ-816~818)은 예정이에요. 예시의 이름과 번호는 지어낸 값이에요.
 
 ## 1. 개요
 
@@ -77,14 +77,14 @@ D-14의 해시는 D-11과 같지 않아요(폐기 표시된 속성이 남아서)
 
 | # | 하는 일 | 일어나는 일 |
 |---|---|---|
-| 15 | 릴리스 노트를 본다 | 판마다 한 줄이 있어요: "앞 판으로 내릴 수 있음" 또는 "내리려면 올리기 전 백업이 필요함" |
-| 16 | 새 판으로 교체 | 정의의 번호는 그대로이고 표준 모델(기준)만 바뀌어요. 시작하면서 KG가 표준 모델의 더하기를 따라가요. 사람이 할 일이 없어요 |
+| 15 | 릴리스 노트를 본다 | 판마다 한 줄이 있어요: "앞 판으로 내릴 수 있음" 또는 "내리려면 올리기 전 백업이 필요함". `praxium version --compat`이 빌드에 담긴 판의 기록과 견줘 판정한 줄이에요 |
+| 16 | 새 판으로 교체 | 정의의 번호는 그대로이고 표준 모델(기준)만 바뀌어요. 시작하면서 KG가 표준 모델의 더하기를 따라가요. KG가 쓰는 기록 줄의 표준 모델이 새 판이 아는 앞 판의 것이라 이름만 바뀐 판도 앞으로 가요. 사람이 할 일이 없어요. 옛 생성기의 KG를 맞추기 직전에는 로그에 경고가 한 줄 남아요 |
 | 17 | 문제가 있어 앞 판으로 교체 | 앞 판이 떠요. KG의 물리 모양이 앞 판의 모델을 포함하므로 **읽기는 바로 돼요**(모르는 속성 번호의 값은 건너뛰어요). 쓰기는 `server_behind`로 거절되고 메시지가 다음 명령을 말해요 |
-| 18 | `praxium kg definitions accept --endpoint … -dry-run` 그리고 다시 `-dry-run` 없이 | 미리 보기가 "새 판의 속성 N개에 값이 있는 객체 M개: 다음 수집에서 지금 행에서 빠진다"를 말해요. 실행하면 KG가 쓰는 정의를 이 서버의 것으로 내리고 변경 번호와 함께 적어요 |
-| 19 | 수집 실행 | 전체를 계산해요. 앞 판이 모르는 속성의 값은 지금 행에서 빠지고 이력에 남아요. 매핑이 새 판의 속성을 쓰고 있었다면 컴파일이 실패하므로 `definitions revert`로 매핑을 올리기 전으로 되돌려요(정의의 리버트와 판 내리기는 따로예요) |
-| 20 | 다시 새 판으로 | 물리 모양은 이미 있으므로 KG가 쓰는 정의만 앞으로 가요 |
+| 18 | `praxium kg definitions accept --endpoint … -dry-run` 그리고 다시 `-dry-run` 없이 | 미리 보기가 타입마다 "앞 판이 모르는 속성 번호와 그 값이 있는 객체 수: 다음 수집에서 지금 행에서 빠진다"를 말해요(200만 행이 넘는 표는 표본으로 센 추정). 실행하면 KG가 쓰는 정의를 이 서버의 것으로 내리고 변경 번호와 함께 적어요(`operator`). 리스가 잡혀 있으면 거절되고 아무것도 쓰지 않아요 |
+| 19 | 수집 실행 | 전체를 계산하고 안전장치 `definitions_changed`에서 멈추니 받아들여요. 앞 판이 모르는 속성의 값은 지금 행에서 빠지고 이력에 남아요. 매핑이 새 판의 속성을 쓰고 있었다면 컴파일이 실패해 서버가 뜨지 않거나 실행이 설정 실패로 끝나고, 문장이 `definitions revert`로 매핑을 올리기 전으로 되돌리라고 말해요(정의의 리버트와 판 내리기는 따로예요) |
+| 20 | 다시 새 판으로 | 물리 모양은 이미 있으므로 KG가 쓰는 정의만 앞으로 가요(기록이 한 줄 더) |
 
-17에서 앞 판이 KG를 아예 열지 못하는 경우는 새 판이 생성기 버전, 저장 형식 번호, 정의 파일의 형식 버전을 올렸을 때예요. 이때는 올리기 전 백업으로 복원해요.
+17에서 앞 판이 KG를 아예 열지 못하는 경우는 새 판이 생성기 버전, 저장 형식 번호, 정의·시크릿·인증 파일이나 저널의 형식 버전을 올렸을 때예요. 이때는 올리기 전 백업으로 복원해요. `accept`도 더 새 생성기의 모양은 `generator_ahead`로 거절하고 백업을 말해요. 공용 마이그레이션이 더 적용된 데이터베이스에서는 앞 판이 떠요(공용 단계는 더하기만 해요). 옛 데이터 폴더로 뜬 서버(세트 번호가 더 작음)도 같은 명령으로 KG를 자기 세트로 내릴 수 있어요. 이때는 매핑도 옛 것이 돼요([ADR-0164](adr/0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md)).
 
 ## 4. `D-n`을 만드는 길
 
@@ -138,21 +138,22 @@ D-14의 해시는 D-11과 같지 않아요(폐기 표시된 속성이 남아서)
 
 ### 5.3 앞과 뒤
 
-- 앞뒤는 세트 번호로 정하고, 번호가 같으면(프로그램의 판만 다르면) 모델의 포함 관계로 정해요. KG가 쓰는 모델은 해시만 알므로 서버 모델의 계획을 물리 모양과 견줘요: 모양에 없는 것이 있으면 앞이고, 모양이 다 가진 모델은 모양이 마지막으로 그 모델로 더해졌을 때만 앞이에요(뒤인 서버는 모양에 더하지 않으므로 레코드의 모델 해시가 그것을 말해요).
-- 서버의 것이 앞이면 자동으로 옮겨요. 뒤이면 옮기지 않고, 질의 스키마도 다시 만들지 않아요. 뒤로 가는 것은 `kg definitions accept`예요.
+- 앞뒤는 세트 번호로 정하고, 번호가 같으면(프로그램의 판만 다르면) KG가 쓰는 기록 줄에 적힌 표준 모델로 정해요. 빌드는 내보낸 판마다 그 판의 형식 번호와 표준 모델의 매니페스트를 기록으로 담고 있어요(`backend/internal/pgschema/testdata/released/<판>.json`). 줄의 표준 모델이 이 빌드가 기록을 가진 판의 것이면 서버가 앞이고, 줄이 말하는데 모르는 것이면(더 새 판) 뒤예요. 줄이 말하지 않거나(이 기록 전의 줄) 서버의 표준 모델과 같으면 모델의 포함 관계로 정해요: 모양에 없는 것이 있으면 앞이고, 모양이 다 가진 모델은 모양이 마지막으로 그 모델로 더해졌을 때만 앞이에요(뒤인 서버는 모양에 더하지 않으므로 레코드의 모델 해시가 그것을 말해요). 줄이 없는 KG는 만들 때의 해시가 아는 표준 모델이면 그것을 줄의 표준 모델로 봐요.
+- 서버의 것이 앞이면 자동으로 옮겨요. 뒤이면 옮기지 않고, 질의 스키마도 다시 만들지 않으며 쓰기는 `server_behind`예요(모양에 자리가 없어도 `follow_pending`보다 먼저 말해요). 뒤로 가는 것은 `kg definitions accept`예요.
 - 정의의 리버트는 새 번호를 만들므로 언제나 앞이에요.
 
 ### 5.4 기록
 
 ```
 kg_definition_event (kg_id, ordinal, definition_set_no, definition_set_hash, model_hash,
-                     from_seq, generation, cause[follow|accept], at)
+                     from_seq, generation, cause[follow|accept], at, standard_hash)
 ```
 
 - 마지막 행이 지금 쓰는 것이에요. 행이 없는 KG는 만들 때의 값(`kg_catalog.definition_set_hash`)을 쓰고 세트 0으로 읽혀요. 번호가 있는 세트로 만든 KG는 만들 때 첫 행(`from_seq` 1)을 써서, 더 앞 세트의 서버가 자신을 앞으로 판정하지 않아요.
 - `from_seq`는 그 정의로 쓰이기 시작한 변경 번호예요(머리의 적용 번호 + 1). 그 뒤에 확정한 버전의 ID에 그 실효 해시가 들어가요.
 - KG의 시점 복원과 포기는 이 기록을 되감지 않아요. 복원 뒤에 옮기면 새 세대로 적혀요.
 - 공용 표예요. KG의 스키마에 표를 더하지 않아서 생성기 버전이 그대로예요. KG를 지우면 목록의 행과 함께 지워져요.
+- `standard_hash`는 그 줄을 쓴 빌드의 표준 모델의 해시예요(마이그레이션 0015, 더하기만). 이 컬럼 전에 쓴 줄은 비어 있어요. 포트의 `graph.DefinitionEvent`에는 없고 PostgreSQL 저장소의 앞뒤 판정만 읽어요.
 - 포트는 `graph.DefinitionCatalog`(옮기기와 기록 읽기)예요. 옮기기는 KG의 리스를 쥔 쪽만 할 수 있고, 세트 번호, 실효 해시, 모델 해시가 모두 같으면 아무것도 쓰지 않아요. 나눠 적용하던 일이 반쯤이면 거절해요. 리스 요청이 실효 해시를 가지면 KG가 쓰는 것과 다를 때 `graph_lease_definitions_differ`로 거절해요. 메모리와 파일 저장소는 같은 연산을 저널의 기록 한 종류와 스냅숏의 한 부분으로 구현해요([ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md)).
 
 ### 5.5 물리 더하기
@@ -193,7 +194,7 @@ kg_definition_event (kg_id, ordinal, definition_set_no, definition_set_hash, mod
 | 6 | 실행 서비스 연결, 조직 속성의 거절을 걷음. 끝(ADR-0156) | |
 | 7 | 주기와 반영 요청, `definitions status`, 헬스 | 8, 9와 |
 | 8 | `definitions history`와 `revert`, 삭제, 폐기된 속성의 보임 | 7, 9와 |
-| 9 | `kg definitions accept`, 표준 모델의 더하기 테스트, 내릴 수 있는 판의 판정 | 7, 8과 |
+| 9 | `kg definitions accept`, 내보낸 판의 기록과 표준 모델의 더하기 테스트, 판 올림의 앞뒤, 내릴 수 있는 판의 판정. 끝(ADR-0164) | 7, 8과 |
 | 10 | 끝에서 끝까지 확인(3절 그대로)과 안내서 | |
 
 ## 8. 그 뒤

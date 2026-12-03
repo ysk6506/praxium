@@ -105,8 +105,19 @@ func (e *heldError) atStart() error {
 		return startRefused(e.dir, e.cause)
 	}
 	return kernel.Errorf(kernel.CodeInvalidValue, "cannot start: the sources and mappings stored in %s do not compile with the model (%s). "+
-		"Import corrected ones with praxium ingest import; or move %s away to start with the standard model alone", e.dir, errText(setErrorsInOne(e.cause)),
-		definitionsfile.FileName)
+		"Import corrected ones with praxium ingest import, or put the definitions back to a set they compile in with praxium definitions revert "+
+		"(a mapping of an attribute that a newer release added, after the program was taken back); or move %s away to start with the "+
+		"standard model alone", e.dir, errText(setErrorsInOne(e.cause)), definitionsfile.FileName)
+}
+
+// runCause is the refusal in the words a run says it with: the cause, and for sources and mappings that do not compile the way out
+// (ADR-0164).
+func (e *heldError) runCause() error {
+	if !e.compile {
+		return e.cause
+	}
+	return kernel.Wrap(kernel.CodeOf(e.cause), e.cause, "the stored sources and mappings do not compile with the model this server holds: "+
+		"put the definitions back to a set they compile in (praxium definitions revert), or import corrected ones (praxium ingest import)")
 }
 
 // read gives the bundle of the head of the folder.

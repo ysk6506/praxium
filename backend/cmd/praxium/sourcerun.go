@@ -63,7 +63,7 @@ func (k *sourceKit) readDefinitions(ctx context.Context) (*sourceRun, error) {
 	b, err := k.bundleOfRun(ctx)
 	var he *heldError
 	if errors.As(err, &he) {
-		err = he.cause // a run says what is wrong in the words of the definitions, as it always did (the start words it with the way out)
+		err = he.runCause() // a run says what is wrong in the words of the definitions, as it always did (the start words it with the way out)
 	}
 	if err != nil {
 		return nil, configFailure(err)

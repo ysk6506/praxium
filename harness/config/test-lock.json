@@ -16980,6 +16980,16 @@
    "added": "2026-11-19",
    "amended_by": null
   },
+  "backend/internal/pgschema/testdata/released/0.json::<data>": {
+   "kind": "data",
+   "hash": "78653c9dd2b74897",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "backend/internal/xlsx/testdata/xs_read_hand.json::<data>": {
    "kind": "data",
    "hash": "6cd8229018ad4329",
@@ -17662,6 +17672,66 @@
     "REQ-260"
    ],
    "added": "2026-11-13",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestDgrARefusalForTheStateOfTheKGKeepsItsCause": {
+   "kind": "test",
+   "hash": "d2bd9659428c5e3a",
+   "asserts": 2,
+   "literals": [
+    "4f01a0537806bc38"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-813"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestDgrAServerBehindTakesTheKGBackThroughRESTAndTheServerAheadMovesItForward": {
+   "kind": "test",
+   "hash": "ba68e9c6a0d67813",
+   "asserts": 31,
+   "literals": [
+    "d8e99e6dd2993eac"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-813"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestDgrTheStartSaysBeforeItRaisesTheGeneratorAndARunSaysTheWayBack": {
+   "kind": "test",
+   "hash": "6d3c9aa6c940a19d",
+   "asserts": 7,
+   "literals": [
+    "61856f0c965d13af"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-815"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestDgrTheVersionSaysWhetherTheBuildCanBeTakenBackToEachRelease": {
+   "kind": "test",
+   "hash": "a64603a61216ff59",
+   "asserts": 8,
+   "literals": [
+    "3fff0dc517afbc5d"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-815"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/cmd/praxium::TestDirStoreStaysInside": {
@@ -22011,6 +22081,21 @@
     "REQ-245"
    ],
    "added": "2026-11-13",
+   "amended_by": null
+  },
+  "go:backend/internal/cli::TestDgrKgDefinitionsAcceptAsksTheRouteAndSaysWhatComesNext": {
+   "kind": "test",
+   "hash": "c87f3428d4900af0",
+   "asserts": 10,
+   "literals": [
+    "4c2bd48dcd93b863"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-813"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/cli::TestExitCodesFollowTheProblemGroup": {
@@ -27037,6 +27122,36 @@
    "added": "2026-11-13",
    "amended_by": null
   },
+  "go:backend/internal/httpapi::TestDgrAnAcceptanceAnswersWhatItFoundAndDid": {
+   "kind": "test",
+   "hash": "77a058271167bc13",
+   "asserts": 10,
+   "literals": [
+    "0cbd9cf53d919072"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-813"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestDgrAnAcceptanceIsRefusedWithTheCodeOfItsReason": {
+   "kind": "test",
+   "hash": "7326f01083a9a52d",
+   "asserts": 24,
+   "literals": [
+    "02e04b6b18d4b761"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-813"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/httpapi::TestEntityTagComparisonIsWeakAndListAware": {
    "kind": "test",
    "hash": "25b90966592e0799",
@@ -27054,10 +27169,10 @@
   },
   "go:backend/internal/httpapi::TestEveryAnswerFitsTheContract": {
    "kind": "test",
-   "hash": "e2e53d6a502ffb9c",
+   "hash": "a815f4ad416ee2ad",
    "asserts": 13,
    "literals": [
-    "62ce00cf6c3f5cb7"
+    "a58540eee7f9a7ff"
    ],
    "precision": [],
    "skips": 0,
@@ -27065,14 +27180,14 @@
     "REQ-148"
    ],
    "added": "2026-12-03",
-   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
+   "amended_by": "0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md"
   },
   "go:backend/internal/httpapi::TestEveryOperationAsksForTheRoleItDeclares": {
    "kind": "test",
-   "hash": "3b04f6080dbaf41a",
+   "hash": "3138d94552f32507",
    "asserts": 10,
    "literals": [
-    "f1fb3c2e77097cc5"
+    "87838149e0cf9efd"
    ],
    "precision": [],
    "skips": 0,
@@ -27080,7 +27195,7 @@
     "REQ-148"
    ],
    "added": "2026-12-03",
-   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
+   "amended_by": "0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md"
   },
   "go:backend/internal/httpapi::TestFiltersSelectWhatTheModelHolds": {
    "kind": "test",
@@ -27569,10 +27684,10 @@
   },
   "go:backend/internal/httpapi::TestProblemsKeepTheirShapeAndCatalogue": {
    "kind": "test",
-   "hash": "ce80395e59e5a7d8",
+   "hash": "6cfcf29eeb9be422",
    "asserts": 18,
    "literals": [
-    "d1753bcd3f735080"
+    "72418ad00f804c79"
    ],
    "precision": [],
    "skips": 0,
@@ -27580,7 +27695,7 @@
     "REQ-148"
    ],
    "added": "2026-12-03",
-   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
+   "amended_by": "0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md"
   },
   "go:backend/internal/httpapi::TestQuestionBodiesAreRefusedWithAProblem": {
    "kind": "test",
@@ -27884,10 +27999,10 @@
   },
   "go:backend/internal/httpapi::TestWithoutAnAuthenticatorOnlyTheOpenRoutesAnswer": {
    "kind": "test",
-   "hash": "d5c299eaac07356a",
+   "hash": "03c6aa75602fa2a8",
    "asserts": 14,
    "literals": [
-    "afad3ab52985e308"
+    "519eb659302b32bc"
    ],
    "precision": [],
    "skips": 0,
@@ -27895,7 +28010,7 @@
     "REQ-148"
    ],
    "added": "2026-12-03",
-   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
+   "amended_by": "0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md"
   },
   "go:backend/internal/httpapi::TestWithoutUIConfiguredTheServerIsTheAPIOnly": {
    "kind": "test",
@@ -42266,6 +42381,21 @@
    "added": "2026-11-19",
    "amended_by": null
   },
+  "go:backend/internal/pgconn::TestDgrABuildOpensADatabaseThatANewerBuildMigratedFurther": {
+   "kind": "test",
+   "hash": "17fde3d9986017f1",
+   "asserts": 9,
+   "literals": [
+    "c6eb950fd9732655"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-815"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/pgconn::TestEndpointsReadEveryServerOfAConnectionString": {
    "kind": "test",
    "hash": "f15a28c928c5696b",
@@ -47234,6 +47364,36 @@
    "added": "2026-11-26",
    "amended_by": null
   },
+  "go:backend/internal/pgschema::TestDgrARecordThatCannotBeReadIsRefusedAndTheVersionsAreOrdered": {
+   "kind": "test",
+   "hash": "61d4dbdf75da2b9d",
+   "asserts": 3,
+   "literals": [
+    "6690a29351b78d0a"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-814"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgschema::TestDgrTheStandardModelIsAnAdditionToTheOneOfEveryRelease": {
+   "kind": "test",
+   "hash": "79f6b270ac67b03c",
+   "asserts": 7,
+   "literals": [
+    "e1b146ad7b5fd3eb"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-814"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/pgschema::TestDiffDropsAnIndexWhenTheMarkGoes": {
    "kind": "test",
    "hash": "5168c650ccab942d",
@@ -49684,6 +49844,129 @@
    "reqs": [],
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
+  },
+  "go:backend/internal/pgstore::TestDgrAnAcceptanceIsRefusedForANewerGeneratorAndWithoutTheLease": {
+   "kind": "test",
+   "hash": "002856ad216d00f0",
+   "asserts": 16,
+   "literals": [
+    "d8593241987bc978"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-813"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestDgrAnAcceptanceStoppedBeforeItsQuerySchemasIsMendedByTheNextStart": {
+   "kind": "test",
+   "hash": "3746c13217a1c2c7",
+   "asserts": 25,
+   "literals": [
+    "48424041def61ac7"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-813"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestDgrAnAcceptanceWaitsForTheStateOfTheKGAndRefusesWhatItCannotJudge": {
+   "kind": "test",
+   "hash": "f195546d736f6239",
+   "asserts": 32,
+   "literals": [
+    "1fad2ea01ed10e76"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-813"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestDgrANewerBuildWithARelabelledStandardModelWritesAndThisBuildIsBehindIt": {
+   "kind": "test",
+   "hash": "9a2df59a19476c2d",
+   "asserts": 23,
+   "literals": [
+    "4de9a9328718af6a"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-792",
+    "REQ-813"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestDgrAnOlderSetOfTheSameModelIsTakenBackAndTheStartListsTheOlderGenerators": {
+   "kind": "test",
+   "hash": "b87e77152abfab85",
+   "asserts": 15,
+   "literals": [
+    "9e394c9dd1c1fc3b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-813",
+    "REQ-815"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestDgrThePreviewCountsTheObjectsWithALeavingValueAndSamplesALargeTable": {
+   "kind": "test",
+   "hash": "6bfc989d43ac9f46",
+   "asserts": 13,
+   "literals": [
+    "a58477e71a660a8f"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-813"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestDgrTheStandardModelOfTheRowTellsTheOrderOfTwoBuildsWithOneSet": {
+   "kind": "test",
+   "hash": "fd0f4c066e0c23aa",
+   "asserts": 7,
+   "literals": [
+    "1185288a2401a991"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-792",
+    "REQ-813"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestDgrUpBackByAnAcceptanceAndUpAgainGivesTheSameVersionsTwice": {
+   "kind": "test",
+   "hash": "e2040092211a41a4",
+   "asserts": 5,
+   "literals": [
+    "ae489cba3083177d"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-813"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
   },
   "go:backend/internal/pgstore::TestDriverErrorsGetTheCodesOfThisBackend": {
    "kind": "test",

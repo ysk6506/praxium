@@ -463,5 +463,8 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so
 		cfg.Ingest = runs
 	}
+	if accept := acceptFor(on, d); accept != nil { // the same: a store without the record of definitions must say so (ADR-0164)
+		cfg.Accept = accept
+	}
 	return httpapi.New(cfg)
 }

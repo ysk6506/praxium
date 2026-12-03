@@ -60,6 +60,9 @@ type Config struct {
 	// Ingest is the service of the runs of the sources (ADR-0134, ADR-0135). Nil means the server was not started with
 	// -source-ingestion: the routes of the sources and of the runs answer server.ingest_disabled.
 	Ingest IngestService
+	// Accept takes a KG back to the definitions the server holds (POST /v1/kgs/{kg}/definitions:accept, ADR-0164). Nil means the store keeps
+	// no record of the definitions of its KGs (memory, file): the route answers conflict.state_not_allowed.
+	Accept KGAcceptance
 	// UI is the built web UI, served at / next to the API. Nil means the server serves the API only (ADR-0035).
 	UI fs.FS
 	// Version is the build version, reported by capabilities later and logged now.
@@ -97,6 +100,7 @@ type Server struct {
 	gate       kgread.Gate
 	kgs        KGSource
 	ingest     IngestService
+	accept     KGAcceptance
 	ui         fs.FS
 	started    atomic.Bool
 	draining   atomic.Bool
@@ -116,6 +120,7 @@ func New(cfg Config) (*Server, error) {
 		model: current, queries: cfg.Queries, authz: cfg.Authorizer, clock: cfg.Clock,
 		ids: cfg.IDs, log: cfg.Logger, kgs: cfg.KGs, ui: cfg.UI, maxBody: cfg.MaxBodyBytes, grace: cfg.Grace, version: cfg.Version, mounts: cfg.Mounts,
 		mux: http.NewServeMux(), dir: cfg.Directory, trustProxy: cfg.TrustProxy, idem: newIdemCache(cfg.Clock), ingest: cfg.Ingest,
+		accept: cfg.Accept,
 	}
 	if s.authz == nil {
 		s.authz = access.RoleTable{}

@@ -170,6 +170,7 @@ func adjustSchemas(ctx context.Context, st graph.Store, log *slog.Logger) {
 // adjustSchemasSaid is adjustSchemas on a store that can adjust, which gives what it did: the following of a server's start uses it as
 // its physical addition (ADR-0152).
 func adjustSchemasSaid(ctx context.Context, a schemaAdjuster, log *slog.Logger) ([]pgstore.SchemaStartup, error) {
+	sayRaises(ctx, a, log)
 	done, err := a.AdjustOldSchemas(ctx)
 	for _, d := range done {
 		if d.Adjusted {
@@ -183,6 +184,29 @@ func adjustSchemasSaid(ctx context.Context, a schemaAdjuster, log *slog.Logger) 
 		log.Warn("praxium could not bring the storage schema of a KG up to this build", slog.String("error", err.Error()))
 	}
 	return done, err
+}
+
+// raiseTeller is a store that can list the KGs whose storage schema the start is about to bring up from an older generator.
+type raiseTeller interface {
+	GeneratorsBehind(ctx context.Context) ([]pgstore.GeneratorRaise, error)
+}
+
+// sayRaises says, before the adjustment, each KG whose storage schema it is about to bring up from an older generator: a release of that
+// generator cannot open the KG after it, and the way back to one is the backup made before (ADR-0142 decision 21, ADR-0164).
+func sayRaises(ctx context.Context, a schemaAdjuster, log *slog.Logger) {
+	t, ok := a.(raiseTeller)
+	if !ok {
+		return
+	}
+	raises, err := t.GeneratorsBehind(ctx)
+	if err != nil {
+		log.Warn("praxium could not list the KGs whose storage schema an older build made", slog.String("error", err.Error()))
+	}
+	for _, r := range raises {
+		log.Warn("praxium is about to bring the storage schema of a KG up to the generator of this build; after this a build of the older "+
+			"generator cannot open the KG, and the way back to it is the backup made before", slog.String("kg", r.KG.String()),
+			slog.Int("from_generator", r.From), slog.Int("to_generator", r.To))
+	}
 }
 
 // workResumer is a store that can end the abandon or restore a server left half done (the PostgreSQL store).
