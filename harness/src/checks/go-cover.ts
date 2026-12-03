@@ -2,6 +2,8 @@
  * Go tests and their coverage (REQ-023, ADR-0019). `go test` runs once with a coverage profile; coverage is
  * measured per unit, as statements, from the tests of the unit's own package.
  *
+ * The units named by `test_first` start first (ADR-0151); the tests that run are those of `./...`.
+ *
  * GOTEST001 `go test` failed (a test or the build)
  * GOTEST002 a unit has Go code but no test
  * The floors and their ratchet live in coverage.ts (GOCOV001, GOCOV002, and COV003 for a lowered floor).
@@ -62,6 +64,22 @@ export interface GoTestRun {
 }
 
 /**
+ * The packages `go test` is given: the units of `test_first` in their order, then `./...` (ADR-0151). `go test` starts
+ * the packages in the order of its arguments and runs a package that two arguments name once, so the set of tests is the
+ * set of `./...` and only the order they start in changes. A name that is not a unit is left out here (GOARCH006 reports
+ * it).
+ */
+export function goTestPackages(config: GoConfig): string[] {
+  const first = config.testFirst.flatMap((name) => {
+    const unit = config.units.find((u) => u.name === name);
+    if (!unit) return [];
+    const rel = path.posix.relative(config.root, unit.path);
+    return rel === "" || rel.startsWith("..") ? [] : [`./${rel}`];
+  });
+  return [...first, "./..."];
+}
+
+/**
  * Run every Go test once and read the coverage profile. A failing test is GOTEST001 and yields no coverage; its
  * message names what failed (`failureLines`, ADR-0147).
  */
@@ -70,7 +88,12 @@ export function runTests(root: string, config: GoConfig): GoTestRun {
   const scratch = openScratch();
   try {
     const profile = path.join(scratch.dir, "cover.out");
-    const result = runTool(cwd, "go", ["test", "-count=1", `-coverprofile=${profile}`, "./..."]);
+    const result = runTool(cwd, "go", [
+      "test",
+      "-count=1",
+      `-coverprofile=${profile}`,
+      ...goTestPackages(config),
+    ]);
     if (result.missing) {
       return {
         violations: [
