@@ -21992,6 +21992,21 @@
    "added": "2026-12-01",
    "amended_by": "0133-server-reads-definitions-and-secrets-and-assembles-source-readers.md"
   },
+  "go:backend/cmd/praxium::TestTheGuideOfTheDefinitionsSpeaksOfTheCommandsThisProgramHas": {
+   "kind": "test",
+   "hash": "a9d0f89ed367df8a",
+   "asserts": 6,
+   "literals": [
+    "6b7c6fb66b5ebb07"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-818"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestTheGuideThatInitWritesSpeaksOfTheMessageChanges": {
    "kind": "test",
    "hash": "e07f30cad096545f",

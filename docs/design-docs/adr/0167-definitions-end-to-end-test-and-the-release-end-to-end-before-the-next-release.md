@@ -4,6 +4,7 @@ kind: decision
 status: active
 enforced_by:
   - backend/cmd/praxium/e2e_definitions_pg_test.go
+  - backend/cmd/praxium/guide_definitions_test.go
 touches_protected:
   - harness/config/test-lock.json
   - docs/product-specs/requirements-definitions.md
@@ -15,7 +16,7 @@ updates_docs:
 amends:
   - adr: "0142"
     what: 단계 10의 범위(판의 끝에서 끝까지 REQ-817을 다음 릴리스 전으로 미룸)
-decision_hash: 6fb9178fa7e13075
+decision_hash: ea7ef0f491cffbd0
 ---
 # ADR-0167 정의의 끝에서 끝까지 테스트 하나로 단계 10을 줄이고, 판의 끝에서 끝까지는 다음 릴리스 전으로
 
@@ -34,7 +35,7 @@ decision_hash: 6fb9178fa7e13075
 
    단계마다의 세부(병합 출력, 드라이 런, 거절, 해시, 주기, 상태의 이유)는 이미 있는 테스트(`rld_*`, `rvt_*`, `dgr_*`)가 잠그므로 되풀이하지 않는다. 이 테스트가 잠그는 것은 "한 서버가 도는 동안 처음부터 끝까지 이어진다"는 것이다.
 2. **REQ-817(판의 끝에서 끝까지)은 다음 릴리스 전으로 미룬다.** 판의 기록은 `0.json` 하나뿐이고 `v0.1.0-beta.1`이 첫 판 기록이다. 그래서 "앞 판으로 내리기"를 실제로 겪는 것은 다음 판부터다. 그때까지는 단계 9([ADR-0164](0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md))의 테스트가 앞뒤 판정, `accept`, 표준 모델의 더하기를 단위마다 잠근다. [진행 중 계획](../../exec-plans/active/plan.md)에 "다음 릴리스 전" 항목으로 남긴다.
-3. **REQ-818(안내서)은 같은 PR의 문서 변경이다.**
+3. **REQ-818(안내서)은 새 안내서 `docs/guides/definitions-and-upgrades.md` 하나다.** 조직 속성 더하기는 있던 안내서(`org-model.md`)를 가리킨다. 안내서의 출력 예시는 실제로 돌린 것이다. `guide_definitions_test.go`가 안내서가 운영자의 순서(이력과 리버트, 다시 시작 없는 반영, 판의 판정, `accept`)대로 명령을 보이는지, 보이는 명령과 플래그가 이 프로그램의 도움말에 있는지 확인한다. 그래서 명령이나 플래그가 바뀌면 안내서도 함께 고쳐야 한다.
 
 ### ADR-0142 "구현 전에 잴 것"이 적힌 곳
 
