@@ -17082,6 +17082,16 @@
    "added": "2026-11-19",
    "amended_by": null
   },
+  "backend/internal/pgschema/testdata/released/0.1.0-beta.1.json::<data>": {
+   "kind": "data",
+   "hash": "225b4698fc09cd9f",
+   "asserts": 0,
+   "literals": [],
+   "precision": [],
+   "skips": 0,
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "backend/internal/pgschema/testdata/released/0.json::<data>": {
    "kind": "data",
    "hash": "78653c9dd2b74897",
