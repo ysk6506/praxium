@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -262,6 +263,34 @@ func (r *rclRun) defs() string {
 		", '{" + strings.Join(ctxs, ",") + "}'::boolean[]) AS d(src_no, def_no, from_feed, to_feed, ctx))"
 }
 
+// rclSource is the place of a source in the order of the sources and its rank, as the definitions of the run give them (ADR-0153).
+type rclSource struct{ place, rank int }
+
+// sources is the order of the sources of the run, by the number of the source: the database does not make it again.
+func (r *rclRun) sources() map[int64]rclSource {
+	out := map[int64]rclSource{}
+	for _, d := range r.st.Defs {
+		out[d.SrcNo] = rclSource{place: d.Place, rank: d.Rank}
+	}
+	return out
+}
+
+// sourceArgs is the order of the sources of the run as three lists for a statement: the numbers of the sources, their places and their
+// ranks, by the number.
+func (r *rclRun) sourceArgs() []any {
+	order := r.sources()
+	nos := make([]int64, 0, len(order))
+	for no := range order {
+		nos = append(nos, no)
+	}
+	sort.Slice(nos, func(i, j int) bool { return nos[i] < nos[j] })
+	var srcs, places, ranks []string
+	for _, no := range nos {
+		srcs, places, ranks = append(srcs, strconv.FormatInt(no, 10)), append(places, strconv.Itoa(order[no].place)), append(ranks, strconv.Itoa(order[no].rank))
+	}
+	return []any{textArray(srcs), textArray(places), textArray(ranks)}
+}
+
 // rclInts is a list of numbers as an SQL array.
 func rclInts(items []string) string { return "'{" + strings.Join(items, ",") + "}'::int[]" }
 
@@ -273,7 +302,7 @@ func (r *rclRun) q(query string) string {
 		"{rec}", r.t(pgschema.TableCalcRecord), "{end}", r.t(pgschema.TableCalcEnd), "{bind}", r.t(pgschema.TableCalcBind), "{cref}", r.t(pgschema.TableCalcRef),
 		"{rref}", r.t(pgschema.TableRecordRef), "{obj}", r.t(pgschema.TableObject), "{newobj}", r.t(pgschema.TableCalcNewObj), "{link}", r.t(pgschema.TableLink),
 		"{tokey}", r.t(pgschema.TableCalcToKey), "{win}", r.t(pgschema.TableCalcLinkWin), "{lost}", r.t(pgschema.TableCalcLinkLost), "{stlink}", r.t(pgschema.TableStageLink),
-		"{stobj}", r.t(pgschema.TableStageObject), "{prob}", r.t(pgschema.TableCalcProblem), "{ds}", pgschema.TableSourceDataset, "{defs}", r.defs(),
+		"{stobj}", r.t(pgschema.TableStageObject), "{prob}", r.t(pgschema.TableCalcProblem), "{ds}", pgschema.TableSourceDataset, "{srcst}", pgschema.TableSourceState, "{defs}", r.defs(),
 		"{key}", r.t(pgschema.TableCalcKey), "{okey}", r.t(pgschema.TableObjectKey), "{newkey}", r.t(pgschema.TableCalcNewKey), "{ckeys}", r.ctxKeys(),
 		"{WHY}", strconv.Itoa(int(pgschema.CalcWhyExpanded)), "{FROM}", strconv.Itoa(int(pgschema.RefRoleLinkFrom)), "{TO}", strconv.Itoa(int(pgschema.RefRoleLinkTo)), "{IDENT}", roleIdent,
 		"{RES}", strconv.Itoa(int(pgschema.RefResolved)), "{UNRES}", strconv.Itoa(int(pgschema.RefUnresolved)), "{HELD}", strconv.Itoa(int(pgschema.RefHeld)),

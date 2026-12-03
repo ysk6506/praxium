@@ -32,7 +32,9 @@ func stlCleanOf(s *rdfSetup, t *testing.T, l ingest.RunLease) ingest.SettleCount
 
 // [REQ-985]
 func TestStlARecordThatOnlyMakesALinkIsUsedAndTheNextRunOfItsSourceDoesNotReadItAgain(t *testing.T) {
-	k := rclTwo(t, rclMappingB)
+	// the second source is first in the order of the sources by its rank, so that its mount is the record used for the link both make
+	// (ADR-0153)
+	k := lkoTwo(t, 1, 0, false)
 	stlCleanOf(k.a, t, stlComputeOf(k.a, t, rclTextsA([]string{"RA,RK1"}, []string{"SV7,Zorvane,sn7,RK1,3,on"}, []string{"u1"}), stlAt(0), k.plans))
 	// the mounts of the second source add nothing to the server they find and make the link to the rack: they only make links
 	mounts := rclTextsB([]string{"RA,RK1"}, []string{"M7,Zorvane,sn7,RK1,5"})

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -12,8 +11,8 @@ import (
 )
 
 // The records the run only reads again (ADR-0122, decision 3): their ends are the ones their references say, given to them by the phase
-// ends; a run is taken over in the phases and stages the same; and the records of another source that make the same link are held in the
-// same order. Every helper starts with rcl.
+// ends; and a run is taken over in the phases and stages the same. The records of two sources that make the same link are in
+// lko_flow_test.go (ADR-0153). Every helper starts with rcl.
 
 // rclAgain does a first run of the texts to the end and a second one of the same texts up to the end of the computation of the objects:
 // the records of the second run are ones it only reads again, but the ones that have a reference that is not solved (the run reads them
@@ -282,40 +281,5 @@ func TestRclARunTakenOverInThePhasesStagesWhatOneThatDidNotStopStagesAndAnEndInT
 	}
 	if again, err := ingest.RunRecomputeLinks(ctx, st, l3, rclStart(rclPlans(s), 2), rclMaker(t, s, rclPlans(s))); err != nil || again != counts {
 		t.Errorf("a step that is done is done again: %+v %v", again, err)
-	}
-}
-
-// [REQ-869] [REQ-870]
-func TestRclTheSameLinkMadeByTheRecordsOfTwoSourcesIsMadeByTheLaterSourceAndTheOtherIsUnresolvedAndTold(t *testing.T) {
-	k := rclTwo(t, rclMappingB)
-	la := rclPrepare(k.a, t, rclTextsA([]string{"RA,RK1"}, []string{"SV7,Zorvane,sn7,RK1,3,on"}, []string{"u1"}), rclAt(0), true)
-	if n := rclDo(k.a, t, la, k.plans, 0).Links; n != 1 {
-		t.Fatalf("%d links in the run of the first source", n)
-	}
-	rcpApply(k.a, t)
-	k.a.rdfSettle(t, la)
-	// the second source finds the rack and the server the first one made and says the server is mounted in the rack at another place; the
-	// run of the whole KG reads the records of the first source again, with the plans of both
-	lb, _ := idnPipeline(k.b, t, rclTextsB([]string{"RA,RK1"}, []string{"M7,Zorvane,sn7,RK1,5"}), rclAt(1), 0)
-	rcpExpand(k.b, t, lb, true)
-	rclObjects(k.b, t, lb, k.plans, rclAt(1).UTC().Format(time.RFC3339), 0)
-	counts := rclDo(k.b, t, lb, k.plans, 0)
-	got := rclStaged(k.b, t)
-	if len(got) != 1 || counts.Links != 1 || counts.Lost != 1 || counts.Carried == 0 {
-		t.Fatalf("the links: %s (%+v)", rclText(got), counts)
-	}
-	var link rclLink
-	for _, g := range got {
-		link = g
-	}
-	if !strings.Contains(link.SourceRefs, "src_rcl_b/ds_mt/M7") || strings.Contains(link.SourceRefs, "src_rcl_a") || !strings.Contains(link.Doc, "5") {
-		t.Errorf("the record of the later source does not make the link: %s", link.rclText())
-	}
-	refs := strings.Join(rclRefs(k.b, t), "\n")
-	if !strings.Contains(refs, "ds_sv/SV7/2/1/-") || !strings.Contains(refs, "ds_mt/M7/2/0/"+link.Ref) {
-		t.Errorf("the references:\n%s", refs)
-	}
-	if problems := strings.Join(rclProblems(k.b, t), " "); problems != "link_conflict/ds_sv/SV7" {
-		t.Errorf("the problems are %v: the record of the first source made the link with other attributes", problems)
 	}
 }

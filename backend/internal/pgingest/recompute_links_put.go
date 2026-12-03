@@ -33,9 +33,11 @@ func (r *rclRun) putTo(ctx context.Context, tx *sql.Tx, page ingest.RecomputedLi
 	return err
 }
 
-// putConflicts says the records that made a link with other attributes than the next record that made it, for the links of the range.
+// putConflicts says the records that made a link with other attributes than the next record that made it, for the links of the range. The
+// records are in the order Go chose by (the order of the sources the run was given, ADR-0153).
 func (r *rclRun) putConflicts(ctx context.Context, tx *sql.Tx, page ingest.RecomputedLinksPage) error {
-	n, err := r.exec(ctx, tx, "say which records made a link with other attributes", rclConflictsSQL, r.st.Cur.Ref, page.Through.Ref)
+	args := append([]any{r.st.Cur.Ref, page.Through.Ref}, r.sourceArgs()...)
+	n, err := r.exec(ctx, tx, "say which records made a link with other attributes", rclConflictsSQL, args...)
 	r.st.Counts.Conflicts += n
 	r.st.Counts.Problems += n
 	return err
@@ -149,7 +151,8 @@ func (r *rclRun) putEndProblems(ctx context.Context, tx *sql.Tx, problems []inge
 	return nil
 }
 
-// holders reads the records that are used for the links of a list, as the earlier pages left them.
+// holders reads the records that are used for the links of a list, as the earlier pages left them, each with the place of its source in
+// the order of the sources the run was given (the table keeps the number of the source and not its place).
 func (r *rclRun) holders(ctx context.Context, tx *sql.Tx, refs []string) (map[string]ingest.LinkHolder, error) {
 	out := map[string]ingest.LinkHolder{}
 	if len(refs) == 0 {
@@ -162,6 +165,7 @@ func (r *rclRun) holders(ctx context.Context, tx *sql.Tx, refs []string) (map[st
 		return nil, dbErr(err, "read the records that are used for the links")
 	}
 	defer func() { _ = rows.Close() }()
+	order := r.sources()
 	for rows.Next() {
 		var ref string
 		var h ingest.LinkHolder
@@ -169,6 +173,11 @@ func (r *rclRun) holders(ctx context.Context, tx *sql.Tx, refs []string) (map[st
 		if err := rows.Scan(&ref, &h.Who.Rid, &o.Def, &o.SrcNo, &o.DatasetNo, &o.Key, &o.Held, &h.Who.Sig, &h.Who.Shown, &h.Who.LinkName, &h.Who.DefID, &h.Who.Dataset, &h.No); err != nil {
 			return nil, dbErr(err, "read a record that is used for a link")
 		}
+		src, ok := order[o.SrcNo]
+		if !ok {
+			return nil, kernel.Errorf(kernel.CodeInternal, "the record %d that is used for the link %s is of the source %d, which has no link definition in the run", h.Who.Rid, ref, o.SrcNo)
+		}
+		o.Place = src.place
 		out[ref] = h
 	}
 	return out, dbErr(rows.Err(), "read the records that are used for the links")

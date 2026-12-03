@@ -27,8 +27,10 @@ type PlanBundle struct {
 // decision 12, ADR-0150). It is raised by a change that changes those rules. The marks of a source keep the number of the run it applied
 // last apart from the hash of the definitions, and a run whose number is another one computes everything and is stopped by the service for
 // a reason of its own (GuardRulesChanged), not for definitions_changed. 1 was the record opened last first and then the number of the
-// source (ADR-0115); 2 is the order of the sources first (SourcePlaces). A source that has applied none is at 0.
-const ComputationRules = 2
+// source (ADR-0115); 2 is the order of the sources first (SourcePlaces) for the values and the identifiers (ADR-0150); 3 is the order of
+// the sources for the records that make one link as well, where the source with the larger number was used before (ADR-0153). A source
+// that has applied none is at 0.
+const ComputationRules = 3
 
 // sourcePlaces is the order of the sources of a KG (ADR-0148 decision 2), the one place it is made: the place of each source, by its number,
 // from 0, by the rank of the source and then the bytes of its id. The numbers of the sources (the order they were put to the KG in) and
@@ -202,9 +204,9 @@ func (b *PlanBundle) recomputeStart(at time.Time, z FlowSizes) RecomputeStart {
 	return RecomputeStart{Lines: z.RecomputeLines, ObjectMax: z.ObjectMax, Seen: RunTimeText(at), Schemes: b.first().SchemeNumbers()}
 }
 
-// linksStart is the start of the computation of the links.
+// linksStart is the start of the computation of the links: the definitions carry the order of the sources of the bundle (SourcePlaces).
 func (b *PlanBundle) linksStart(z FlowSizes) RecomputeLinksStart {
-	return RecomputeLinksStart{Lines: z.LinkLines, Defs: RecomputeLinkDefsOf(b.plans)}
+	return RecomputeLinksStart{Lines: z.LinkLines, Defs: recomputeLinkDefs(b.plans, b.places)}
 }
 
 // isolateStart is the start of the fifth step.
@@ -232,7 +234,7 @@ type flowMakers struct {
 
 // makers makes them, with the hasher of the contents of the KG and the start of the computation of the objects.
 func (b *PlanBundle) makers(hasher *graph.ContentHasher, start RecomputeStart) flowMakers {
-	return flowMakers{keys: NewPlanKeys(b.plans), objects: NewObjectComputer(b.plans, hasher, start), links: NewLinkComputer(b.plans, hasher),
+	return flowMakers{keys: NewPlanKeys(b.plans), objects: NewObjectComputer(b.plans, hasher, start), links: newLinkComputer(b.plans, b.places, hasher),
 		iso: NewIsolationMaker(b.first().reg)}
 }
 
