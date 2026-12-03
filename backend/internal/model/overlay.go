@@ -16,10 +16,12 @@ import (
 // Overlays (ADR-0050, kg-model.md 3.7). An organisation adds its own
 // properties to a standard object type or trait without touching the standard
 // files: the properties are an overlay, one definition item per target. An
-// overlay only adds properties. It cannot take one away, rename a standard
-// property or add a type; a property it adds is retired by marking it
-// deprecated, never deleted, because rows and old versions of the graph keep
-// pointing at its number.
+// overlay only adds properties. It cannot take one away from the standard,
+// rename a standard property or add a type. A property it adds is retired by
+// marking it deprecated, because rows and old versions of the graph keep
+// pointing at its number; only one that no mapping of any merged definition
+// set ever named is deleted, as no KG has a value of it (ADR-0142 decision 6,
+// ClassifyOverlayWith), and its number and id are never given again.
 
 // The kind and the schema version of the body of an overlay item.
 const (
