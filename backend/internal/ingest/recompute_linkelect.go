@@ -2,10 +2,11 @@ package ingest
 
 import "sort"
 
-// Which record's link is used when several records make the same link (ADR-0122). The old flow made the links of a source in the order of
-// the link definitions and, in a definition, of the rows (the rows that a rule filtered out after the others), and the later one was used:
-// that order is LinkOrder, with the source in front of it, and the record that comes last is used. The choice is made of the records of a
-// page and the one that was used before, so it is the same whatever the pages are.
+// Which record's link is used when several records make the same link (ADR-0122, ADR-0153). The old flow made the links of a source in the
+// order of the link definitions and, in a definition, of the rows (the rows that a rule filtered out after the others), and the later one
+// was used: that order is LinkOrder within a source, and the record that comes last is used. Between the sources the order of the sources
+// is in front of it, the other way round: the record of the source that is first in the order of the sources is used (it comes last). The
+// choice is made of the records of a page and the one that was used before, so it is the same whatever the pages are.
 
 // LinkHolder is the record that is used for a link the run made so far, with the number the link has.
 type LinkHolder struct {
