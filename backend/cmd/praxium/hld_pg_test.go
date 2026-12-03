@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -20,8 +22,8 @@ import (
 // KGs are copies of a template and the stores have no query schema (TestOnlyModelsWithoutQuerySchema), as nothing here is about it.
 
 // hldServe starts a development server on the PostgreSQL store of dsn with the flags given and returns its client commands, the
-// function that stops it and the text it logged.
-func hldServe(t *testing.T, dsn string, extra ...string) (client func(args ...string) (int, string, string), stop func(), logged func() string) {
+// function that stops it, the text it logged and its address.
+func hldServe(t *testing.T, dsn string, extra ...string) (client func(args ...string) (int, string, string), stop func(), logged func() string, endpoint string) {
 	t.Helper()
 	d, listeners, cancel := apiDeps(map[string]string{"/dev-token": fakeToken}, nil)
 	files := d.env.ReadFile
@@ -64,13 +66,13 @@ func hldServe(t *testing.T, dsn string, extra ...string) (client func(args ...st
 		}
 	}
 	t.Cleanup(stop)
-	endpoint := "http://" + ln.Addr().String()
+	endpoint = "http://" + ln.Addr().String()
 	client = func(args ...string) (int, string, string) {
 		var out, errOut bytes.Buffer
 		code := execute(append([]string{"--endpoint", endpoint, "--token", fakeToken}, args...), &out, &errOut, d)
 		return code, out.String(), errOut.String()
 	}
-	return client, stop, errText
+	return client, stop, errText, endpoint
 }
 
 // hldMainKG is a database with the KG main of the standard model, a copy of a template.
@@ -114,7 +116,7 @@ func TestHldAtTheStartAKGFollowsTheSetTheServerHoldsAndOpensForWrites(t *testing
 		t.Fatal(err)
 	}
 
-	client, stop, logged := hldServe(t, dsn, "-store-data-dir", dir)
+	client, stop, logged, _ := hldServe(t, dsn, "-store-data-dir", dir)
 	if code, out, errOut := client("types", "get", "PhysicalServer", "--json"); code != 0 || !strings.Contains(out, `"org.management_department"`) {
 		t.Fatalf("the routes read the model of the set the server holds: %d %s%s", code, out, errOut)
 	}
@@ -134,7 +136,7 @@ func TestHldAtTheStartAKGFollowsTheSetTheServerHoldsAndOpensForWrites(t *testing
 	if err := st.ReleaseLease(ctx, lease); err != nil {
 		t.Fatal(err)
 	}
-	_, stop, logged = hldServe(t, dsn, "-store-data-dir", dir)
+	_, stop, logged, _ = hldServe(t, dsn, "-store-data-dir", dir)
 	stop()
 	if text := logged(); strings.Count(text, "moved a KG to the definitions it holds") != 1 || !strings.Contains(text, "D-1") {
 		t.Fatalf("the next start moves the KG: %s", text)
@@ -149,6 +151,28 @@ func TestHldAtTheStartAKGFollowsTheSetTheServerHoldsAndOpensForWrites(t *testing
 	}
 	if got, err := st.GetKG(ctx, graph.MainAlias); err != nil || got.DefinitionSetHash != next.setHash {
 		t.Fatalf("the KG writes with %s (%v), want the effective hash %s", got.DefinitionSetHash, err, next.setHash)
+	}
+
+	// A KG that writes with a set of a higher number and the same model (another folder moved it on) is not taken back by a start.
+	lease, err = st.AcquireLease(ctx, graph.LeaseRequest{KG: kg.ID, Owner: "run-elsewhere", Semantic: 1, TTL: time.Minute, Now: time.Unix(3000, 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ahead := graph.AdoptRequest{KG: kg.ID, Lease: lease, SetNo: next.setNo + 8, SetHash: hldBundle(t, 9).setHash, ModelHash: next.reg.Hash(),
+		Cause: graph.DefinitionsFollow, Now: time.Unix(3000, 0)}
+	if _, err := st.AdoptDefinitions(ctx, ahead); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ReleaseLease(ctx, lease); err != nil {
+		t.Fatal(err)
+	}
+	_, stop, logged, _ = hldServe(t, dsn, "-store-data-dir", dir)
+	stop()
+	if text := logged(); !strings.Contains(text, "left the definitions a KG writes with") || !strings.Contains(text, pgstore.ReasonServerBehind) {
+		t.Fatalf("a start behind the set the KG writes with leaves it: %s", text)
+	}
+	if events, err := st.DefinitionEvents(ctx, kg.ID); err != nil || len(events) != 2 || events[1].SetNo != ahead.SetNo {
+		t.Fatalf("the KG was taken back: %+v %v", events, err)
 	}
 }
 
@@ -210,10 +234,29 @@ func TestHldARefusedReadOfAKGSaysItsReasonInREST(t *testing.T) {
 	if n, err := res.RowsAffected(); err != nil || n != 1 {
 		t.Fatalf("the shape of the KG was not changed: %d %v", n, err)
 	}
-	client, _, logged := hldServe(t, dsn)
+	client, _, logged, endpoint := hldServe(t, dsn)
 	code, out, errOut := client("query", "find", "--type", "Rack", "--limit", "1")
-	if code == 0 || !strings.Contains(errOut, "conflict.kg_schema_mismatch") || !strings.Contains(errOut, pgstore.ReasonNotAdditive) {
-		t.Fatalf("the read of a KG that conflicts with the model: %d %s%s", code, out, errOut)
+	if code == 0 || !strings.Contains(errOut, "conflict.kg_schema_mismatch") || !strings.Contains(errOut, "make the KG again from the model") {
+		t.Fatalf("the command line says the code and what to do next: %d %s%s", code, out, errOut)
+	}
+	req, err := http.NewRequest(http.MethodPost, endpoint+"/v1/kgs/main/queries:find", strings.NewReader(`{"object_type":"Rack","limit":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+fakeToken)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var problem struct {
+		Code   string         `json:"code"`
+		Params map[string]any `json:"params"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&problem); err != nil || resp.StatusCode != http.StatusConflict || problem.Code != "conflict.kg_schema_mismatch" ||
+		problem.Params["reason"] != pgstore.ReasonNotAdditive || problem.Params["message"] == "" {
+		t.Fatalf("the answer of REST: %d %+v %v", resp.StatusCode, problem, err)
 	}
 	if text := logged(); !strings.Contains(text, "left the definitions a KG writes with") || !strings.Contains(text, pgstore.ReasonNotAdditive) {
 		t.Errorf("the start does not say it left the KG and why: %s", text)

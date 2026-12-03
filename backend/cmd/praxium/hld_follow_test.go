@@ -109,6 +109,10 @@ func TestHldTheModelOfTheStorageIsTheModelOfTheSetWithTheSettingsOfTheStore(t *t
 		t.Errorf("the model of the storage: registry %t, set %s D-%d, statistics %t, %d searched; want the bundle's %s D-%d and the store's statistics %t",
 			m.Registry == got.reg, m.DefinitionSet, m.DefinitionSetNo, m.WithStats, len(m.Search), got.setHash, got.setNo, std.WithStats)
 	}
+	noModel := func(kernel.Hash) (pgstore.SchemaModel, error) { return pgstore.SchemaModel{}, errors.New("the store has no model") }
+	if _, err := (heldReader{dir: dir, d: d.deps, base: noModel}).read(context.Background()); err == nil {
+		t.Error("a store that gives no model gave a bundle")
+	}
 	h := &holder{}
 	if _, err := h.models(got.setHash); err == nil {
 		t.Error("a holder that holds nothing gives a model")
@@ -169,6 +173,11 @@ func TestHldASetThatCannotBePutTogetherRefusesTheStartAndSaysHowToGoOn(t *testin
 		if !strings.Contains(start, want) {
 			t.Errorf("the refusal of the start lacks %q: %s", want, start)
 		}
+	}
+	unreadable := filepath.Join(t.TempDir(), "data")
+	hldStoreItem(t, d, unreadable, definitions.Change{Kind: ingest.ItemKindSource, Name: "src_broken", SchemaVersion: ingest.ItemSchemaVersion, Body: []byte(`{}`)})
+	if _, err := (heldReader{dir: unreadable, d: d.deps}).read(context.Background()); !errors.As(err, &he) || he.compile {
+		t.Fatalf("a stored source that cannot be read: %v", err)
 	}
 	broken := filepath.Join(t.TempDir(), "data")
 	putOverlay(t, d, broken, "ot.no_such_type", `{"schema_version":1,"kind":"type_overlay","target":{"kind":"object_type","id":"ot.no_such_type"},"properties":[
