@@ -109,6 +109,9 @@ func (s *Store) writeAdopt(ctx context.Context, tx *sql.Tx, req graph.AdoptReque
 	if err := s.adoptFits(ctx, tx, req); err != nil {
 		return err
 	}
+	if err := noRunOfOtherSet(ctx, tx, req); err != nil {
+		return err
+	}
 	ev := req.Event(last.Ordinal+1, cur.generation, cur.head.AppliedSeq)
 	_, err = tx.ExecContext(ctx, `INSERT INTO kg_definition_event (kg_id, `+definitionColumns+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
 		req.KG.String(), ev.Ordinal, ev.SetNo, hashBytes(ev.SetHash), hashBytes(ev.ModelHash), ev.FromSeq, ev.Generation, string(ev.Cause), pgTime(ev.At))
@@ -137,6 +140,26 @@ func (s *Store) adoptFits(ctx context.Context, tx *sql.Tx, req graph.AdoptReques
 			"add the model to the schema first (the physical addition), then move the KG", req.KG, req.SetNo, plainOf(err))
 	}
 	return nil
+}
+
+// noRunOfOtherSet refuses a move while a run of the KG that is not over reads by another definition set (ADR-0156 decision 4): it applies
+// with its own set to its end, so the KG moves once it is over. The check and the write are one transaction under the lock of the
+// definitions of the KG, which the opening of a run shares (adapter.pgingest), so a run opened by any process, a server that starts
+// included, is seen, and none is opened between the check and the write (ADR-0162).
+func noRunOfOtherSet(ctx context.Context, tx *sql.Tx, req graph.AdoptRequest) error {
+	if _, err := tx.ExecContext(ctx, pgschema.LockKGDefinitionsSQL(true), req.KG.String()); err != nil {
+		return dbErr(err, "lock the definitions of the KG")
+	}
+	var run int64
+	err := tx.QueryRowContext(ctx, pgschema.RunOfOtherSetSQL(), req.KG.String(), hashBytes(req.SetHash)).Scan(&run)
+	if isNoRows(err) {
+		return nil
+	}
+	if err != nil {
+		return dbErr(err, "look for a run of the KG of other definitions")
+	}
+	return mismatch(ReasonFollowPending, "the run %d of the KG %s reads by other definitions and is not over; the KG moves to D-%d once it is",
+		run, req.KG, req.SetNo)
 }
 
 // DefinitionEvents implements graph.DefinitionCatalog. A KG that is being deleted or made is not found (ADR-0125, ADR-0126).

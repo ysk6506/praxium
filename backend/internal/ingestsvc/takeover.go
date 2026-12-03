@@ -77,9 +77,23 @@ func (s *Service) takeOne(ctx context.Context, no int64) (bool, error) {
 	if err != nil {
 		return false, s.notResumed(ctx, lease, rec, err)
 	}
+	if err := s.keepSet(ctx, j, lease); err != nil {
+		_ = j.setup.Close()
+		return false, passOver(err)
+	}
 	j.lease, j.accept = lease, rec.Accept
 	s.cfg.Log.Info("praxium took over a run", slog.Int64("run", no), slog.String("stage", string(rec.Stage)), slog.String("source", rec.Source))
 	return true, s.launch(j)
+}
+
+// keepSet keeps the set a run that is taken over reads by now, the one of the setup this server gave it (ADR-0162): the moves of the
+// definitions of its KG then see it as a run of that set, and do not wait for it as for a run of the set it was opened with. Sources that
+// hold no set keep none.
+func (s *Service) keepSet(ctx context.Context, j *job, lease ingest.RunLease) error {
+	if j.held == nil || j.set.Hash == (kernel.Hash{}) {
+		return nil
+	}
+	return s.cfg.Store.KeepRunSet(ctx, lease, j.set.No, j.set.Hash)
 }
 
 // passOver is nil for a run that is not this server's to take any more (another server holds it or took it since, it ended, it is gone).
