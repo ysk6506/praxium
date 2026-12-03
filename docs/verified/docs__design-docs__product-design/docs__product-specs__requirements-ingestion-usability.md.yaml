@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-ingestion-usability.md"
-hash: "a7c6e13169f5589d"
-date: "2026-11-18"
-note: "재설계의 예정 요구와 바뀜 표시를 개요와 대조해 읽었고 개요에 고칠 것이 없다"
+hash: "9322aa5969a8ea7b"
+date: "2026-12-03"
+note: "REQ-291~293(ingest run의 결과를 PostgreSQL에 남김, 없는 데이터셋 이름의 거절, ingest init)을 개요의 5절 순서 7~9와 대조했다. 개요는 알파 1과 클로즈드 베타를 단계로 말하고 명령 수준의 내용은 두지 않아 고칠 것이 없다"
 text_changed: false
-doc_hash: "dd94480c86f7abc5"
+doc_hash: "a42827ca7f7369f9"

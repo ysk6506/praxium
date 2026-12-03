@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements.md"
-hash: "8f8231b7c1e36031"
-date: "2026-11-18"
-note: "번호 범위 문장 변경을 개요와 대조했고 고칠 것이 없다"
+hash: "92c7f9cccd21ab3b"
+date: "2026-12-03"
+note: "제품 목표와 범위 밖(ADR-0141: E2E 프로세스 관리와 MCP 게이트웨이, 현실을 바꾸는 일)을 개요의 1절과 원칙 1·2, 5절 맨 아래 줄과 대조했다. 같은 말이라 고치지 않았다"
 text_changed: false
-doc_hash: "dd94480c86f7abc5"
+doc_hash: "a42827ca7f7369f9"

@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-gateway.md"
-hash: "33217c4d512270a6"
-date: "2026-11-18"
-note: "재설계의 예정 요구와 바뀜 표시를 개요와 대조해 읽었고 개요에 고칠 것이 없다"
+hash: "04b303f58e9a0b75"
+date: "2026-12-03"
+note: "이 문서는 ADR-0141로 요구사항이 모두 삭제되고 보관(archived) 표시만 남았다. 개요가 E2E 프로세스 관리와 MCP 게이트웨이를 범위 밖으로 말하는 것(1절의 기둥 표, 원칙 1·2, 5절 맨 아래 줄)과 같다. 고치지 않았다"
 text_changed: false
-doc_hash: "dd94480c86f7abc5"
+doc_hash: "a42827ca7f7369f9"

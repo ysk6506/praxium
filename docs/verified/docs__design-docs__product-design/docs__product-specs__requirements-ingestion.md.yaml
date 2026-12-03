@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-ingestion.md"
-hash: "89bb3d49f2e092a0"
-date: "2026-11-18"
-note: "재설계의 예정 요구와 바뀜 표시를 개요와 대조해 읽었고 개요에 고칠 것이 없다"
+hash: "d237040ddde7d5be"
+date: "2026-12-03"
+note: "새 수집 흐름(REQ-633 이후, ADR-0086)과 안전장치, 여러 소스의 순위 규칙(REQ-765~778, 계산 규칙 4)을 개요의 5절 순서 8(새 수집 흐름이 HTTP와 PostgreSQL 소스에서 KG를 만들고 고치며 안전장치가 멈춘다)과 대조했다. 순서 8의 완료 기준과 어긋나지 않아 고치지 않았다"
 text_changed: false
-doc_hash: "dd94480c86f7abc5"
+doc_hash: "a42827ca7f7369f9"
