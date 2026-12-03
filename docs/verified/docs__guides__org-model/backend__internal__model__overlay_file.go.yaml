@@ -1,7 +1,7 @@
 doc: "docs/guides/org-model.md"
 target: "backend/internal/model/overlay_file.go"
-hash: "bc41a59b184fcdf4"
-date: "2026-11-14"
-note: "예제 명령과 출력을 빌드한 실행 파일로 돌려 확인"
+hash: "be77b5bc4b03a417"
+date: "2026-12-03"
+note: "삭제(쓰인 적 없는 속성)의 분류와 check·apply 출력, 물러난 속성이 보이는 곳, definitions revert 안내를 코드와 직접 돌린 출력에 맞춰 고침"
 text_changed: true
-doc_hash: "06ca96b874554722"
+doc_hash: "99de2ab43b143bf6"

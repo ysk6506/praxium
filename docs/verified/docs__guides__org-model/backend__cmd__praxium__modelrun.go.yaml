@@ -1,7 +1,7 @@
 doc: "docs/guides/org-model.md"
 target: "backend/cmd/praxium/modelrun.go"
-hash: "5879a745aad7e44c"
-date: "2026-12-02"
-note: "ADR-0143: apply가 한 번에 끝나는 제안으로 저장하는 것, -solo-approval, 남은 브랜치 정리, 합친 세트의 매핑 컴파일 검사를 3절에 더하고 4.2의 출력(by proposal)을 이 판의 실행 결과로 바꿈. modelload/modelplan은 함수 나눔만이라 문서 내용 그대로"
+hash: "c6b161ead0b1a783"
+date: "2026-12-03"
+note: "삭제(쓰인 적 없는 속성)의 분류와 check·apply 출력, 물러난 속성이 보이는 곳, definitions revert 안내를 코드와 직접 돌린 출력에 맞춰 고침"
 text_changed: true
-doc_hash: "beaff06341c154f3"
+doc_hash: "99de2ab43b143bf6"

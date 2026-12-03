@@ -115,7 +115,7 @@ covers:
 
 | 명령 | 하는 일 |
 |---|---|
-| `praxium model check -file f [-data-dir d]` | 저장하지 않고 검사한다. 오류는 전부 모아 한 번에, 그다음 경고와 저장된 것과의 차이(추가, 호환되는 변경, 호환성을 깨는 변경)를 보인다 |
+| `praxium model check -file f [-data-dir d]` | 저장하지 않고 검사한다. 오류는 전부 모아 한 번에, 그다음 경고와 저장된 것과의 차이(추가, 호환되는 변경, 삭제, 호환성을 깨는 변경)를 보인다 |
 | `praxium model apply -file f -data-dir d [-m 메시지] [-solo-approval=false]` | 검사에 통과하면 제안 하나로 저장한다. 바뀐 것이 없으면 아무것도 쓰지 않는다 |
 | `praxium model show -data-dir d [-set N]` | 저장된 조직 속성을 본다 |
 | `praxium model export -data-dir d [-set N]` | 저장된 것을 `id`와 `attr_no`가 채워진 파일로 낸다. 다시 `apply`해도 바뀌는 것이 없다 |
@@ -278,7 +278,7 @@ obj_3c9c01bf9ccb0c28385bb1562f2edac9  PhysicalServer  SV-3003
 
 ## 6. 바꾸는 규칙
 
-파일은 **완전한 상태**를 말한다. 저장된 속성이 파일에 없으면 "빠진" 것이고 호환성을 깨는 변경이다. 그래서 바꿀 때는 `export`한 파일을 고쳐 `apply`한다.
+파일은 **완전한 상태**를 말한다. 저장된 속성이 파일에 없으면 "빠진" 것이다. 어느 정의 세트의 매핑도 쓴 적이 없는 속성이면 삭제되고, 한 번이라도 쓴 적이 있으면 호환성을 깨는 변경이다. 그래서 바꿀 때는 `export`한 파일을 고쳐 `apply`한다.
 
 ```
 praxium model export -data-dir data > org-model.json    # 고친다
@@ -296,10 +296,21 @@ praxium model apply -file org-model.json -data-dir data -m "이유"
 | **이름을 바꾼다**(`export`한 파일에서 `id`를 그대로 두고 `name`을 고친다) | 호환 | 번호가 그대로라서 값이 따라온다. 옛 이름은 파일에 적지 않아도 `aliases`에 남고, 매핑과 조회에서 계속 통한다 |
 | 값 종류, 단위, `change_class`를 바꾼다 | **호환성을 깨는 변경** | 거절한다 |
 | 열거 값을 뺀다, 민감 등급을 낮춘다 | **호환성을 깨는 변경** | 거절한다 |
-| 속성을 파일에서 뺀다 | **호환성을 깨는 변경** | 거절한다 |
+| 속성을 파일에서 뺀다(병합된 어느 세트의 매핑도 이름이나 별칭으로 쓴 적이 없음) | 삭제 | 지운다. 이름은 다시 쓸 수 있고(값 종류가 달라도 된다), 번호와 `id`는 다시 주지 않는다. 아래 |
+| 속성을 파일에서 뺀다(매핑이 한 번이라도 썼음) | **호환성을 깨는 변경** | 거절한다. 물러나게 한다 |
 | 별칭을 지운다 | 호환 | 옛 이름이 더는 안 통한다. 매핑에서 옛 이름을 쓰고 있으면 먼저 고친다 |
 
-**물러나게 하기.** 조직 속성은 지우지 않는다. 행과 지난 버전이 번호로 속성을 가리키기 때문이다. `status: deprecated`로 바꾸면 새 매핑이 쓸 수 없게 되고, 이름과 번호는 계속 예약된다. 물러난 속성에 잇는 매핑은 정의 오류로 거절한다. 이미 쌓인 값은 읽을 수 있다. 원래대로 되돌리려면 `status`를 `active`로 되돌린다.
+**물러나게 하기.** 매핑이 쓴 조직 속성은 지우지 않는다. 행과 지난 버전이 번호로 속성을 가리키기 때문이다. `status: deprecated`로 바꾸면 새 매핑이 쓸 수 없게 되고, 이름과 번호는 계속 예약된다. 물러난 속성에 잇는 매핑은 정의 오류로 거절한다. 이미 쌓인 값은 지우지 않는다: 객체 상세(REST의 값에 `deprecated: true`, 화면에 "폐기됨"), 질의 스키마의 공통 뷰 `attribute`, 변경 이력에서 읽힌다. 타입 설명에는 `status: deprecated`로 나오고, 타입 화면의 기본 컬럼, `find`의 속성 필터(쓰면 `invalid_input.filter_field_deprecated`로 거절한다), 질의 스키마의 타입 뷰에서는 빠진다. 원래대로 되돌리려면 `status`를 `active`로 되돌린다.
+
+**지우기.** 오타로 더한 속성처럼 병합된 어느 정의 세트의 매핑도(옛 이름과 별칭까지, 그 타입과 하위 타입, 특성이면 그 특성을 가진 타입의 매핑에서) 쓴 적이 없는 속성은 파일에서 빼면 지워진다. 값은 컴파일된 매핑으로만 들어오므로 어느 KG에도 그 번호의 값이 없다. 판정은 정의 저장소의 이력만 보고, 읽지 못하는 매핑 리비전이 하나라도 있으면 쓴 것으로 본다. 같은 이름으로 다시 더하면 새 `id`(`_2`가 붙는다)와 새 번호를 받는다.
+
+```
+$ praxium model check -file org-model.json -data-dir data
+org-model.json: 1 overlays, 1 properties, compared with the stored definitions D-1
+PhysicalServer
+  Removed    org.introduced_year: org.introduced_year is removed: no mapping of any merged definition set has used it, so no KG has a value of it; its name can be given again, its number and id are not
+ok: apply would store 0 properties added and 0 changed, and remove 1 that no mapping ever used
+```
 
 ```
 $ praxium ingest run -data-dir data -source source.json -mapping mapping.json -input ds_ledger=ledger.csv
@@ -329,7 +340,7 @@ PhysicalServer
 ok: apply would store 0 properties added and 1 changed
 ```
 
-`history`는 각 세트가 무엇을 바꿨는지 보인다. 지난 세트의 내용은 `show -set N`으로 보고, 되돌리려면 `export -set N`으로 낸 파일을 `apply`한다(새 세트가 하나 더 생기고, 옛 세트는 그대로 남는다. 단, 되돌리는 변경도 위 표의 규칙을 따라서 호환성을 깨는 변경이면 거절된다).
+`history`는 각 세트가 무엇을 바꿨는지 보인다. 지난 세트의 내용은 `show -set N`으로 본다. 정의 전체(조직 속성, 소스, 매핑)를 지난 세트로 되돌리는 길은 `praxium definitions revert -to D-N`이다(`-dry-run`이 먼저 보여 준다, `-scope org`는 조직 속성만). 새 세트가 하나 더 생기고 옛 세트는 그대로 남는다. 조직 속성은 조정을 거친다: `D-N`에 없던 속성은 쓴 적이 없으면 지우고 쓴 적이 있으면 폐기 표시로 남기며, 되돌리는 방향이 호환성을 깨는 변경이면 지금 것을 두고 그렇다고 말한다. 세트 목록은 `praxium definitions history`가 보인다([KG가 정의 세트를 따라간다](../design-docs/definitions-on-kg.md) 3.2절).
 
 ```
 $ praxium model history -data-dir data
