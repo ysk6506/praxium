@@ -29,6 +29,8 @@ type servedStore struct {
 	store graph.Store
 	reg   *model.Registry
 	log   *slog.Logger
+	// held is what the server holds of the definitions (ADR-0152); nil serves reg as it is (the tests that make the parts alone).
+	held *holder
 }
 
 // serveSources puts the reading of sources together (assembleSources) and, with -source-ingestion, starts the service of the runs over
@@ -51,8 +53,12 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	if err != nil {
 		return func() {}, err
 	}
-	service, err := ingestsvc.New(ctx, ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
-		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs)})
+	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
+		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs)}
+	if on.held != nil {
+		cfg.DefinitionSet = on.held.setHash
+	}
+	service, err := ingestsvc.New(ctx, cfg)
 	if err != nil {
 		_ = closeRuns()
 		return func() {}, err

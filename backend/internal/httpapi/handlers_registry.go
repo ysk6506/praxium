@@ -10,7 +10,7 @@ var objectTypeIncludes = []string{"effective_properties", "ancestors", "subtypes
 
 func (c *call) objectTypeDetail() {
 	requested := c.r.PathValue("type_id")
-	reg := c.s.reg
+	reg := c.v().reg
 	t, ok := reg.ObjectTypeByName(requested)
 	if id, err := kernel.ParseID[model.ObjectTypeKind](requested); err == nil {
 		if byID, found := reg.ObjectType(id); found {
@@ -38,7 +38,7 @@ func (c *call) objectTypeDetail() {
 }
 
 func (c *call) objectTypeInclude(t model.ObjectType, name string) any {
-	reg := c.s.reg
+	reg := c.v().reg
 	switch name {
 	case "effective_properties":
 		return kgread.ToAny(kgread.PropertiesOf(reg.EffectiveProperties(t.ID)))
@@ -66,9 +66,9 @@ func (c *call) objectTypeInclude(t model.ObjectType, name string) any {
 func (c *call) bindingsOfType(t model.ObjectType) []kgread.BoundLinkView {
 	out := []kgread.BoundLinkView{}
 	id := t.ID.String()
-	for _, lt := range c.s.reg.LinkTypes() {
+	for _, lt := range c.v().reg.LinkTypes() {
 		for _, b := range lt.Bindings {
-			if contains(kgread.Covered(c.s.reg, c.s.lists.typeIDs, b.From), id) || contains(kgread.Covered(c.s.reg, c.s.lists.typeIDs, b.To), id) {
+			if contains(kgread.Covered(c.v().reg, c.v().lists.typeIDs, b.From), id) || contains(kgread.Covered(c.v().reg, c.v().lists.typeIDs, b.To), id) {
 				out = append(out, kgread.BoundLinkView{LinkType: lt.ID.String(), Binding: kgread.BindingOf(b)})
 			}
 		}
@@ -94,11 +94,11 @@ func (c *call) linkTypeDetail() {
 
 func (c *call) findLinkType(requested string) (model.LinkType, bool) {
 	if id, err := kernel.ParseID[model.LinkTypeKind](requested); err == nil {
-		if lt, ok := c.s.reg.LinkType(id); ok {
+		if lt, ok := c.v().reg.LinkType(id); ok {
 			return lt, true
 		}
 	}
-	return c.s.reg.LinkTypeByName(requested)
+	return c.v().reg.LinkTypeByName(requested)
 }
 
 // linkTypeBindings lists the bindings of one link type as a list resource.
@@ -120,9 +120,9 @@ func (c *call) linkTypeBindings() {
 
 func (c *call) actionTypeDetail() {
 	requested := c.r.PathValue("action_type_id")
-	a, ok := c.s.reg.ActionTypeByName(requested)
+	a, ok := c.v().reg.ActionTypeByName(requested)
 	if id, err := kernel.ParseID[model.ActionTypeKind](requested); err == nil {
-		if byID, found := c.s.reg.ActionType(id); found {
+		if byID, found := c.v().reg.ActionType(id); found {
 			a, ok = byID, true
 		}
 	}
@@ -138,9 +138,9 @@ func (c *call) actionTypeDetail() {
 
 func (c *call) traitDetail() {
 	requested := c.r.PathValue("trait_id")
-	t, ok := c.s.reg.TraitByName(requested)
+	t, ok := c.v().reg.TraitByName(requested)
 	if id, err := kernel.ParseID[model.TraitKind](requested); err == nil {
-		if byID, found := c.s.reg.Trait(id); found {
+		if byID, found := c.v().reg.Trait(id); found {
 			t, ok = byID, true
 		}
 	}
@@ -153,7 +153,7 @@ func (c *call) traitDetail() {
 	}
 	data := kgread.TraitView(t)
 	carriers := []kgread.TypeRef{}
-	for _, ot := range c.s.reg.TypesWithTrait(t.ID) {
+	for _, ot := range c.v().reg.TypesWithTrait(t.ID) {
 		carriers = append(carriers, kgread.TypeRef{ID: ot.ID.String(), Name: ot.Name})
 	}
 	data["carriers"] = kgread.ToAny(carriers)
@@ -162,9 +162,9 @@ func (c *call) traitDetail() {
 
 func (c *call) schemeDetail() {
 	requested := c.r.PathValue("scheme_id")
-	sc, ok := c.s.reg.IdentifierSchemeByName(requested)
+	sc, ok := c.v().reg.IdentifierSchemeByName(requested)
 	if id, err := kernel.ParseID[model.IdentifierSchemeKind](requested); err == nil {
-		if byID, found := c.s.reg.IdentifierScheme(id); found {
+		if byID, found := c.v().reg.IdentifierScheme(id); found {
 			sc, ok = byID, true
 		}
 	}

@@ -8,7 +8,6 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/devauth"
-	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
@@ -65,8 +64,9 @@ func (o mcpOptions) allowedOrigins() ([]string, error) {
 }
 
 // mcpMounts builds the handler of /mcp for a server and says where to mount it. The interface is built even when it is
-// off, so /mcp and /.well-known/ answer a JSON 404 and never the page of the web UI.
-func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model.Registry, _ graph.Store) ([]httpapi.Mount, error) {
+// off, so /mcp and /.well-known/ answer a JSON 404 and never the page of the web UI. info gives what the server tells of itself at a
+// call, with the model it holds then (ADR-0152); nil tells of reg.
+func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model.Registry, info func() mcpapi.Info) ([]httpapi.Mount, error) {
 	origins, err := p.opts.mcp.allowedOrigins()
 	if err != nil {
 		return nil, err
@@ -82,6 +82,7 @@ func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model
 		CheckHost:  isLoopbackAddr(p.opts.addr) && !p.opts.behindProxy,
 		TrustProxy: p.opts.behindProxy,
 		Info:       mcpapi.Info{Name: "praxium", Version: version, ModelVersion: strconv.Itoa(reg.ModelVersion()), ModelHash: reg.Hash().String()},
+		InfoNow:    info,
 		Directory:  kit.dir,
 		Clock:      d.clock, IDs: d.ids, Log: log,
 	})
