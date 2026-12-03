@@ -35,19 +35,19 @@ func (c *call) readBody(dst any) bool {
 
 // askFind serves POST /v1/kgs/{kg}/queries:find.
 func (c *call) askFind() {
-	ans, p := c.s.read.AskFind(c.r.Context(), c.request(), c.body())
+	ans, p := c.v().read.AskFind(c.r.Context(), c.request(), c.body())
 	c.answer(ans.Data, ans.Meta, p)
 }
 
 // askGet serves POST /v1/kgs/{kg}/queries:get.
 func (c *call) askGet() {
-	ans, p := c.s.read.AskGet(c.r.Context(), c.request(), c.body())
+	ans, p := c.v().read.AskGet(c.r.Context(), c.request(), c.body())
 	c.answer(ans.Data, ans.Meta, p)
 }
 
 // askNeighbors serves POST /v1/kgs/{kg}/queries:neighbors.
 func (c *call) askNeighbors() {
-	ans, p := c.s.read.AskNeighbors(c.r.Context(), c.request(), c.body())
+	ans, p := c.v().read.AskNeighbors(c.r.Context(), c.request(), c.body())
 	c.answer(ans.Data, ans.Meta, p)
 }
 

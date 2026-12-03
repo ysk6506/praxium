@@ -19,6 +19,8 @@ type Info struct {
 // ToolDeps is what the tools of the registry need from outside.
 type ToolDeps struct {
 	Info Info
+	// InfoNow gives Info at the moment of a call (the model a server holds changes while it runs, ADR-0152); nil means Info.
+	InfoNow func() Info
 	// Directory is where the expiry of a token is read; nil means the server has none (the development authenticator),
 	// and the expiry is left empty.
 	Directory access.Directory
@@ -124,6 +126,10 @@ func runWhoami(ctx context.Context, deps ToolDeps, c Call) Result {
 	if deps.Counts != nil {
 		counts = deps.Counts()
 	}
+	info := deps.Info
+	if deps.InfoNow != nil {
+		info = deps.InfoNow()
+	}
 	return Result{Structured: whoamiAnswer{
 		Meta: whoamiMeta{ResultComplete: true},
 		Next: whoamiNext,
@@ -132,9 +138,9 @@ func runWhoami(ctx context.Context, deps ToolDeps, c Call) Result {
 			Roles:   roles,
 			Token:   tokenOf(ctx, deps.Directory, s),
 			Limits:  whoamiLimits{Enforced: false, Note: whoamiLimitsNote},
-			Server: whoamiServer{Name: deps.Info.Name, Version: deps.Info.Version, ProtocolVersions: supportedVersions,
+			Server: whoamiServer{Name: info.Name, Version: info.Version, ProtocolVersions: supportedVersions,
 				ReadOnly: true, RequestsByVersion: counts},
-			Model: whoamiModel{Version: deps.Info.ModelVersion, Hash: deps.Info.ModelHash},
+			Model: whoamiModel{Version: info.ModelVersion, Hash: info.ModelHash},
 		},
 	}}
 }

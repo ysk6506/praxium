@@ -106,6 +106,9 @@ func (s *Service) Refuse(req Request, err error) *Problem {
 	if p, ok := queryProblems[code]; ok {
 		return &Problem{Code: p.code, Params: p.params(err)}
 	}
+	if reason := mismatchReason(err); reason != "" {
+		return &Problem{Code: "conflict.kg_schema_mismatch", Params: map[string]any{"reason": reason, "message": PlainMessage(err)}}
+	}
 	switch code {
 	case query.CodeObjectNotFound:
 		return NotFound("object", req.Object)
@@ -122,6 +125,19 @@ func (s *Service) Refuse(req Request, err error) *Problem {
 	}
 	s.Log.Error("a read of the KG failed", "error", err, "trace_id", req.Trace)
 	return &Problem{Code: "server.internal"}
+}
+
+// schemaMismatch is a refusal of a store whose KG does not fit the definitions the server holds (ADR-0149): it says its reason
+// (generator_ahead, generator_behind, not_additive for a read). The store's error has the method; this unit does not import the store.
+type schemaMismatch interface{ MismatchReason() string }
+
+// mismatchReason is the reason of such a refusal, or "" when err is not one (ADR-0152).
+func mismatchReason(err error) string {
+	var m schemaMismatch
+	if errors.As(err, &m) {
+		return m.MismatchReason()
+	}
+	return ""
 }
 
 // NotFound is the answer for a missing or invisible resource (both look alike). id is what the request asked for; it

@@ -50,6 +50,10 @@ func (e *MismatchError) Error() string { return e.err.Error() }
 // Unwrap gives the kernel error that carries the code.
 func (e *MismatchError) Unwrap() error { return e.err }
 
+// MismatchReason gives the reason, for a reader of the error that does not know this unit (the reading of the KGs maps it to the problem
+// of REST by this method, ADR-0152).
+func (e *MismatchError) MismatchReason() string { return e.Reason }
+
 func mismatch(reason, format string, args ...any) error {
 	return &MismatchError{Reason: reason, err: kernel.Errorf(CodeSchemaMismatch, format, args...)}
 }
@@ -202,6 +206,14 @@ const (
 	forRead open = iota
 	forWrite
 )
+
+// WriteRefusal is the judgement of a write of this server to the KG now (ADR-0149): nil when the server may write, otherwise why not
+// (CodeSchemaMismatch with its reason, or the error of a KG that cannot be opened). It writes nothing. A server that follows the head
+// reads it before it moves the definitions of the KG (ADR-0152): follow_pending says the server is ahead, nil that the model is the same.
+func (s *Store) WriteRefusal(ctx context.Context, kg graph.KGID) error {
+	_, err := s.opened(ctx, kg, forWrite)
+	return err
+}
 
 // opened is the access to a KG for a read or a write, judged (ADR-0149). A write that the kept access refuses reads the record and
 // the definitions again once before it is refused: they may have moved since the access was kept (another server added to the
