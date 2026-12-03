@@ -21,7 +21,7 @@ covers:
 
 ## 1. 전체 흐름
 
-파일은 **소스 정의**(`source.json`)가 읽는 방법을 정하고, **매핑 정의**(`mapping.json`)가 읽은 행으로 만들 객체와 링크를 정한다. 소스 정의는 파일마다 데이터셋(행과 컬럼으로 본 표)을 선언한다. 매핑 정의는 데이터셋을 정제하고(`refinements`), 데이터셋마다 객체 타입 하나로 잇고(`feeds`), 객체 사이의 링크를 만든다(`links`). 마지막에 `praxium ingest run`이 두 정의와 파일을 받아 KG를 만든다. 파일은 읽기만 한다. 예제는 `praxium ingest init -out ex`가 쓴다. 이 문서의 사본(`ingest-definitions.md`)도 같은 폴더에 쓴다. 아래 명령의 `db.dsn`은 PostgreSQL 18 이상의 데이터베이스의 연결 문자열 한 줄을 담은 파일이다(예: `host=127.0.0.1 dbname=praxium user=praxium`. 비밀번호는 `~/.pgpass`에 둔다). 결과(KG `main`)와 다음 실행이 이어 갈 수집 상태가 그 데이터베이스에 남는다. 조직 속성이 든 정의(`-data-dir`)로도 수집한다([조직 속성](org-model.md)).
+파일은 **소스 정의**(`source.json`)가 읽는 방법을 정하고, **매핑 정의**(`mapping.json`)가 읽은 행으로 만들 객체와 링크를 정한다. 소스 정의는 파일마다 데이터셋(행과 컬럼으로 본 표)을 선언한다. 매핑 정의는 데이터셋을 정제하고(`refinements`), 데이터셋마다 객체 타입 하나에 연결하고(`feeds`), 객체 사이의 링크를 만든다(`links`). 마지막에 `praxium ingest run`이 두 정의와 파일을 받아 KG를 만든다. 파일은 읽기만 한다. 예제는 `praxium ingest init -out ex`가 쓴다. 이 문서의 사본(`ingest-definitions.md`)도 같은 폴더에 쓴다. 아래 명령의 `db.dsn`은 PostgreSQL 18 이상의 데이터베이스의 연결 문자열 한 줄을 담은 파일이다(예: `host=127.0.0.1 dbname=praxium user=praxium`. 비밀번호는 `~/.pgpass`에 둔다). 결과(KG `main`)와 다음 실행이 이어 갈 수집 상태가 그 데이터베이스에 남는다. 조직 속성이 들어 있는 정의(`-data-dir`)로도 수집한다([조직 속성](org-model.md)).
 
 ```
 praxium ingest inspect -input 파일          # 파일에 무엇이 있는지 본다(쓰기 전)
@@ -30,11 +30,11 @@ praxium ingest run -store-dsn-file db.dsn -source source.json -mapping mapping.j
 praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 ```
 
-정의 파일에 모르는 필드를 쓰면 `unknown field "…"`로 거절한다(철자 오류를 조용히 넘기지 않는다). 거절할 때 그 자리에서 허용되는 필드를 함께 알려 준다. 값의 종류가 틀려도(`"ignore_undeclared_columns": "yes"`) 거절하며, 필드 경로와 받아야 하는 값의 종류, 줄 번호를 말한다(`the field "datasets[0].ignore_undeclared_columns" must be true or false (no quotes), but the value given is text (line 5)`). 대괄호 안의 수는 목록의 몇 번째인지이고 첫째가 0이다.
+정의 파일에 모르는 필드를 쓰면 `unknown field "…"`로 거절한다(철자 오류를 조용히 넘기지 않는다). 거절할 때 그 위치에서 허용되는 필드를 함께 알려 준다. 값의 종류가 틀려도(`"ignore_undeclared_columns": "yes"`) 거절하며, 필드 경로와 받아야 하는 값의 종류, 줄 번호를 말한다(`the field "datasets[0].ignore_undeclared_columns" must be true or false (no quotes), but the value given is text (line 5)`). 대괄호 안의 수는 목록의 몇 번째인지이고 첫째가 0이다.
 
-**id의 규칙과 `version`.** 소스, 데이터셋, 매핑, 정제, 피드, 링크 정의의 `id`는 모두 같은 규칙을 따른다. 영문 소문자로 시작하고, 영문 소문자, 숫자, `_`, `-`만 쓰며, 64자까지다(`[a-z][a-z0-9_-]{0,63}`). 대문자, 점, 공백, 한글, `/`는 쓸 수 없다. 어긋나면 `source.id.invalid`처럼 `….id_invalid` 계열의 코드로 거절하고 허용하는 글자와 길이를 알려 준다. 비어 있으면 `….id_missing`이다. 두 문서의 맨 위에는 `"version": 1`을 쓴다. 없으면 1로 읽고, 1이 아닌 정수는 `definition.unsupported_version`으로 거절한다(이 버전의 실행 파일은 1만 읽는다). 정수가 아닌 값은 값의 종류가 틀렸다는 오류다. `ingest init`의 예제와 `ingest inspect -emit-source`의 초안에는 `version`이 들어 있다. 어긋나는 옛 id를 고치면 수집 상태가 소스 `id`와 데이터셋 `id`를 키로 하므로 옛 상태와 이어지지 않는다(객체가 다시 만들어지고 옛 객체는 아무도 닫지 않는다). 새 폴더에서 다시 시작하는 것이 안전하다.
+**id의 규칙과 `version`.** 소스, 데이터셋, 매핑, 정제, 피드, 링크 정의의 `id`는 모두 같은 규칙을 따른다. 영문 소문자로 시작하고, 영문 소문자, 숫자, `_`, `-`만 쓰며, 64자까지다(`[a-z][a-z0-9_-]{0,63}`). 대문자, 점, 공백, 한글, `/`는 쓸 수 없다. 어긋나면 `source.id.invalid`처럼 `….id_invalid` 계열의 코드로 거절하고 허용하는 글자와 길이를 알려 준다. 비어 있으면 `….id_missing`이다. 두 문서의 맨 위에는 `"version": 1`을 쓴다. 없으면 1로 읽고, 1이 아닌 정수는 `definition.unsupported_version`으로 거절한다(이 버전의 실행 파일은 1만 읽는다). 정수가 아닌 값은 값의 종류가 틀렸다는 오류다. `ingest init`의 예제와 `ingest inspect -emit-source`의 초안에는 `version`이 들어 있다. 규칙에 어긋나는 이전 id를 고치면 수집 상태가 소스 `id`와 데이터셋 `id`를 키로 하므로 이전 상태와 이어지지 않는다(객체가 다시 만들어지고 이전 객체는 아무도 닫지 않는다). 새 폴더에서 다시 시작하는 것이 안전하다.
 
-**정의의 오류는 여럿이면 모두 나온다.** `ingest run`은 소스 정의와 매핑 정의를 검사해 서로 무관한 오류를 한 번에 모두 줄마다 하나씩 출력하고(소스 정의가 먼저), 마지막 줄에 개수를 적는다. 하나이면 개수 줄 없이 그 한 줄만 나온다. 앞의 오류에서 따라 나오는 오류는 내지 않는다(피드가 읽는 데이터셋이 없으면 그 피드의 컬럼 검사는 건너뛴다). 목록은 100개까지이고 넘으면 몇 개를 뺐는지 알린다. 오류마다 문서 안의 위치(JSON 포인터, 예 `/feeds/0/object_type`), 안정된 코드(예 `mapping.feed.unknown_object_type`), 문장을 만든 값, 문장이 있고, 코드의 목록은 코드(`ingest.ErrorCodes`)에 표로 있다. 줄에는 문장만 나온다. JSON이 깨졌거나 모르는 필드가 있는 문서는 그 하나만 알리고 그 문서의 나머지 검사는 하지 않는다.
+**정의의 오류는 여럿이면 모두 나온다.** `ingest run`은 소스 정의와 매핑 정의를 검사해 서로 무관한 오류를 한 번에 모두 줄마다 하나씩 출력하고(소스 정의가 먼저), 마지막 줄에 개수를 적는다. 하나이면 개수 줄 없이 그 한 줄만 나온다. 앞의 오류 때문에 생기는 오류는 출력하지 않는다(피드가 읽는 데이터셋이 없으면 그 피드의 컬럼 검사는 건너뛴다). 목록은 100개까지이고 넘으면 몇 개를 뺐는지 알린다. 오류마다 문서 안의 위치(JSON 포인터, 예 `/feeds/0/object_type`), 안정된 코드(예 `mapping.feed.unknown_object_type`), 메시지에 들어간 값, 메시지가 있고, 코드의 목록은 코드(`ingest.ErrorCodes`)에 표로 있다. 출력 줄에는 메시지만 나온다. JSON이 깨졌거나 모르는 필드가 있는 문서는 그 하나만 알리고 그 문서의 나머지 검사는 하지 않는다.
 
 ## 2. 소스 정의 (source.json)
 
@@ -65,7 +65,7 @@ praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 | `name` | 아니오 | | 설명. 동작에 영향이 없다 |
 | `delimiter` | 아니오 | 쉼표 | CSV의 구분자. 쉼표(`comma`), 탭(`tab`), 세미콜론(`semicolon`), 세로선(`pipe`)만 되고, 이름 대신 글자(`,` `\t` `;` `\|`)도 된다. `csv`가 아닌 파서에 쓰면 거절한다 |
 | `ignore_undeclared_columns` | 아니오 | `false` | `true`면 선언하지 않은 컬럼을 무시하고 `undeclared_column`을 보고하지 않는다 |
-| `ignore_rows_without_key` | 아니오 | `false` | `true`면 자연 키 컬럼이 모두 빈 행(표 아래의 소계·합계 줄)을 문제로 알리지 않고 건너뛴다. 건너뛴 행 수는 데이터셋 줄의 `skipped`에 나오고(옛 버전의 `skipped_no_key`) 레코드에 들어가지 않는다. 키 컬럼 일부만 빈 행은 계속 `unreadable_line`이다 |
+| `ignore_rows_without_key` | 아니오 | `false` | `true`면 자연 키 컬럼이 모두 빈 행(표 아래의 소계·합계 줄)을 문제로 알리지 않고 건너뛴다. 건너뛴 행 수는 데이터셋 줄의 `skipped`에 나오고(이전 버전의 `skipped_no_key`) 레코드에 들어가지 않는다. 키 컬럼 일부만 빈 행은 계속 `unreadable_line`이다 |
 | `kind`, `receive_mode` | 아니오 | `raw`, `snapshot` | 지금은 이 값만 된다. 다른 값은 거절한다 |
 
 자연 키가 비어 있는 행은 읽을 수 없는 줄(`unreadable_line`, `missing_natural_key`)이다. 키 컬럼이 모두 빈 행이 소계·합계 줄이면 `ignore_rows_without_key`를 쓴다(그런 행의 첫 문제 줄이 옵션 이름을 알려 준다). 자연 키가 같은 행이 둘이면 나중 행을 쓰고 앞의 행은 `duplicate_key` 문제로 남는다.
@@ -75,19 +75,19 @@ praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 | 필드 | 필수 | 기본값 | 뜻 |
 |---|---|---|---|
 | `name` | 예 | | 매핑 정의가 쓰는 이름. 파일의 머리글과 같지 않아도 된다 |
-| `paths` | 아니오 | `[name]` | 파일에서 이 컬럼을 찾는 이름의 목록. 앞에서부터 처음 있는 것을 쓴다. 머리글 이름이 바뀐 파일도 옛 이름을 뒤에 두면 읽는다 |
+| `paths` | 아니오 | `[name]` | 파일에서 이 컬럼을 찾는 이름의 목록. 앞에서부터 처음 있는 것을 쓴다. 머리글 이름이 바뀐 파일도 이전 이름을 뒤에 두면 읽는다 |
 | `optional` | 아니오 | `false` | `true`면 파일에 없어도 된다(값은 빈 칸). 아니면 없을 때 데이터셋 전체를 쓰지 않는다(`shape_changed`). 메시지에 실제로 읽은 머리글 컬럼이 나온다 |
 | `note` | 아니오 | | 정의를 읽는 사람을 위한 메모. 동작에 영향이 없다 |
 
-선언하지 않은 컬럼이 파일 머리글에 있으면 `undeclared_column` 문제로 센다. 이 문제는 줄로 보이지 않고 수만 나온다("N undeclared_column problems are counted and not listed" 줄이 `ignore_undeclared_columns` 옵션을 알려 준다. 옛 버전은 "N more undeclared_column problems are not listed (M in all)"였다). 쓰지 않을 컬럼도 선언해 두면 문제가 나오지 않는다. 컬럼이 많은 대장에서 일부만 쓸 때는 데이터셋에 `ignore_undeclared_columns: true`를 쓴다. 선언한 컬럼이 파일에서 사라진 것은 이 옵션과 상관없이 `shape_changed`로 계속 보고한다.
+선언하지 않은 컬럼이 파일 머리글에 있으면 `undeclared_column` 문제로 센다. 이 문제는 줄로 보이지 않고 수만 나온다("N undeclared_column problems are counted and not listed" 줄이 `ignore_undeclared_columns` 옵션을 알려 준다. 이전 버전은 "N more undeclared_column problems are not listed (M in all)"였다). 쓰지 않을 컬럼도 선언해 두면 문제가 나오지 않는다. 컬럼이 많은 대장에서 일부만 쓸 때는 데이터셋에 `ignore_undeclared_columns: true`를 쓴다. 선언한 컬럼이 파일에서 사라진 것은 이 옵션과 상관없이 `shape_changed`로 계속 보고한다.
 
 ### 2.4 파일 종류별 읽는 규칙
 
 - **CSV**: UTF-8만 읽고, 구분자는 `delimiter`로 정한다(기본 쉼표). 앞의 BOM은 있어도 된다. 첫 줄이 머리글이다. 머리글 이름은 글자 그대로(대소문자, 공백 포함) 맞아야 한다. 빈 줄은 건너뛴다. 필드 수가 머리글과 다른 줄은 `wrong_field_count`, 따옴표가 깨진 줄은 `malformed_csv`로 읽을 수 없는 줄이 된다.
-- **JSON Lines**: 한 줄에 JSON 객체 하나. 빈 줄은 건너뛰고, 객체가 아니거나 한 줄에 둘 이상이면 `invalid_json`이다. `paths`는 점으로 이은 경로이고(`hardware.serial`) 숫자는 배열의 위치다(`tags.0`). 값은 비어 있지 않은 문자열, 숫자, 불리언만 된다. `null`, 객체, 배열, 빈 문자열은 값이 없는 것으로 본다. 이름에 점이 든 키는 경로 안에서 따옴표로 적는다(정의 파일 안에서는 `"paths": ["labels[\"app.name\"]"]`). 대괄호가 있는 경로는 이 문법으로 읽고, 문법에 맞지 않으면 옛 방식 그대로 점으로 나눠 읽는다.
+- **JSON Lines**: 한 줄에 JSON 객체 하나. 빈 줄은 건너뛰고, 객체가 아니거나 한 줄에 둘 이상이면 `invalid_json`이다. `paths`는 점으로 이은 경로이고(`hardware.serial`) 숫자는 배열의 위치다(`tags.0`). 값은 비어 있지 않은 문자열, 숫자, 불리언만 된다. `null`, 객체, 배열, 빈 문자열은 값이 없는 것으로 본다. 이름에 점이 들어 있는 키는 경로 안에서 따옴표로 적는다(정의 파일 안에서는 `"paths": ["labels[\"app.name\"]"]`). 대괄호가 있는 경로는 이 문법으로 읽고, 문법에 맞지 않으면 이전 방식 그대로 점으로 나눠 읽는다.
 - **엑셀(`.xlsx`)**: 1차 클로즈드 베타의 `ingest run`은 `parser: xlsx` 데이터셋이 있는 소스를 아무것도 읽기 전에 거절한다(`ingest_workbook_not_read`). 시트를 "CSV UTF-8"로 저장해 CSV로 읽는다. 아래와 2.5는 워크북을 다시 수집할 때와 `ingest inspect`가 워크북을 읽는 규칙이다. 머리글 이름은 앞뒤 공백을 없애고 연속한 공백을 하나로 줄여 맞춘다(대소문자는 구분한다). 수식은 파일에 저장된 계산 값을 읽는다. 날짜 칸은 `2026-03-14`, 날짜와 시각 칸은 `2026-03-14T09:30:00Z`, 정수는 `16`(`16.0` 아님), 불리언은 `true`와 `false` 글자로 바뀐다. 숫자 칸을 서식으로 `00123`처럼 보이게 한 경우 값은 `123`으로 읽으므로, 앞자리 0이 필요한 값은 칸을 텍스트로 저장한다.
-- **한도**: `ingest run`은 파일을 쪽(1만 행) 단위로 흘려 읽으므로 파일 크기의 한도는 없고, 데이터셋 하나는 5천만 데이터 행까지다(2.7). 넘으면 그 데이터셋은 완전하지 않은 것(`coverage=incomplete`)이고 이유에 한도가 나온다.
-- **읽지 못하는 것**: 실행 전에 `-input`의 파일마다 첫 쪽을 읽어 본다. 정의의 컬럼이 머리글에 없으면 그 데이터셋은 이번 실행에서 읽지 않는다고 알리고(`shape_changed`), 읽을 수 없는 파일은 데이터베이스에 닿기 전에 데이터셋 이름과 이유를 말하고 멈춘다. UTF-8이 아닌 CSV(EUC-KR, UTF-16)는 `ingest inspect`와 `ingest run` 모두 원인과 해결 방법을 말하고 멈춘다. 바이트 순서 표시(BOM)가 없는 UTF-16도 NUL 바이트가 하나 걸러 하나씩 있는 규칙으로 알아보고 UTF-16이라고 말한다(EUC-KR로 추정하지 않는다). 글자를 바꿔 읽지는 않는다(ADR-0046). 구분자가 다른 파일은 `delimiter`를 쓰고, `inspect`에는 `-delimiter`를 준다. 쉼표로 읽었더니 컬럼이 하나뿐이고 탭이나 세미콜론이 반복되면 `inspect`와 `run`이 구분자를 확인하라고 알려 준다. 엑셀에서 "CSV UTF-8"로 저장한다.
+- **한도**: `ingest run`은 파일을 페이지(1만 행) 단위로 스트리밍해 읽으므로 파일 크기의 한도는 없고, 데이터셋 하나는 5천만 데이터 행까지다(2.7). 넘으면 그 데이터셋은 완전하지 않은 것(`coverage=incomplete`)이고 이유에 한도가 나온다.
+- **읽지 못하는 것**: 실행 전에 `-input`의 파일마다 첫 페이지를 읽어 본다. 정의의 컬럼이 머리글에 없으면 그 데이터셋은 이번 실행에서 읽지 않는다고 알리고(`shape_changed`), 읽을 수 없는 파일은 데이터베이스에 접속하기 전에 데이터셋 이름과 이유를 말하고 멈춘다. UTF-8이 아닌 CSV(EUC-KR, UTF-16)는 `ingest inspect`와 `ingest run` 모두 원인과 해결 방법을 말하고 멈춘다. 바이트 순서 표시(BOM)가 없는 UTF-16도 NUL 바이트가 한 바이트 걸러 나타나는 패턴으로 알아보고 UTF-16이라고 말한다(EUC-KR로 추정하지 않는다). 글자를 바꿔 읽지는 않는다(ADR-0046). 구분자가 다른 파일은 `delimiter`를 쓰고, `inspect`에는 `-delimiter`를 준다. 쉼표로 읽었더니 컬럼이 하나뿐이고 탭이나 세미콜론이 반복되면 `inspect`와 `run`이 구분자를 확인하라고 알려 준다. 엑셀에서 "CSV UTF-8"로 저장한다.
 
 ### 2.5 엑셀 시트 옵션 (`sheet`)
 
@@ -106,19 +106,19 @@ praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 
 - 읽는 컬럼이 모두 비어 있는 행은 항상 건너뛴다(빈 행). 숨긴 시트와 숨긴 컬럼도 읽는다. 차트 시트는 읽지 않는다.
 - 선언한 컬럼의 칸이 `#N/A` 같은 오류이면 `cell_error`, 계산한 적 없는 수식(프로그램이 만든 파일에 흔하다)이면 `formula_without_value`가 나오고 그 칸은 빈 값이다. 행은 그대로 읽는다. 정제로 걸러지는 행(소계, 합계)의 칸도 문제로 나온다.
-- 같은 엑셀 파일의 여러 시트를 데이터셋마다 `-input`으로 같은 파일에 잇는다.
+- 같은 엑셀 파일의 여러 시트는 데이터셋마다 `-input`으로 같은 파일을 지정한다.
 - 머리글 칸을 병합했으면 그 칸의 글이 병합 범위가 끝나는 열까지 모든 컬럼의 이름이다. 아래 행에 값이 없는 열도 이름이 있으므로, 선언하지 않았으면 그만큼 `undeclared_column`이 나온다. 이름은 칸이 가질 수 있는 마지막 열(1,024열)까지만 받는다.
 - 같은 번호의 행이 둘인 시트는 읽지 않고(`shape_changed`) 이유를 알려 준다. 엑셀이 저장한 파일에는 없다.
 
 ### 2.6 소스 정의 초안 (`inspect -emit-source`)
 
-`praxium ingest inspect -input 파일 -emit-source`는 살펴본 파일에 맞는 소스 정의 초안을 표준 출력에 쓴다(시트, 머리글 행, 컬럼, 추측한 값 종류는 `note`). 자연 키는 추측하지 않고 `FILL IN:`으로 시작하는 자리표시자를 둔다. 이대로 `ingest run`을 하면 멈추고, 그 데이터셋에 `-input`으로 준 파일에서 모든 행에 값이 있고 서로 다른 컬럼(초안을 만들 때 표준 오류로 알려 준 후보와 같다)을 먼저 말한 뒤 컬럼 전체를 나열하므로 하나를 골라 바꾼다. CSV에는 `-delimiter`를 줄 수 있다.
+`praxium ingest inspect -input 파일 -emit-source`는 살펴본 파일에 맞는 소스 정의 초안을 표준 출력에 쓴다(시트, 머리글 행, 컬럼, 추측한 값 종류는 `note`). 자연 키는 추측하지 않고 `FILL IN:`으로 시작하는 플레이스홀더를 둔다. 이대로 `ingest run`을 하면 멈추고, 그 데이터셋에 `-input`으로 준 파일에서 모든 행에 값이 있고 서로 다른 컬럼(초안을 만들 때 표준 오류로 알려 준 후보와 같다)을 먼저 말한 뒤 컬럼 전체를 나열하므로 하나를 골라 바꾼다. CSV에는 `-delimiter`를 줄 수 있다.
 
 ### 2.7 한도 (`limits`)
 
 엑셀 파일이 이 한도를 넘으면 실행이 오류로 멈추고 어느 한도인지 알려 준다. 필드 이름과 기본값은 `max_uncompressed_bytes`(268435456), `max_rows_per_sheet`(200000), `max_columns_per_sheet`(1024), `max_cell_chars`(32767), `max_shared_strings`(2000000)이다. 0보다 작으면 거절한다. 이 밖에 소스 정의로 바꿀 수 없는 고정 한도가 있다. 파트 안의 XML 태그, 글, 주석, CDATA 하나는 1 MiB, 중첩은 64단계까지이고, 시트는 4,096개, 관계는 10,000개, 숫자 서식은 4,096개, 셀 스타일은 65,536개, 시트의 열 항목은 16,384개, 병합 범위는 100,000개까지이다. 넘으면 한도 이름을 말하는 오류가 난다. 행 번호나 한 행 안의 열 순서가 어긋난 시트는 어느 행인지 밝히고 오류로 멈춘다.
 
-CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 옛 `ingest run`의 한도이고, 1차 클로즈드 베타의 `ingest run`(새 흐름, ADR-0139)은 이 값을 쓰지 않는다. 새 흐름은 파일을 쪽 단위로 흘려 읽어 데이터베이스에 넣으므로 메모리가 행 수에 비례해 늘지 않게 설계했고(ADR-0086. 큰 파일의 측정값은 아직 없다), 데이터셋 하나는 5천만 데이터 행(읽은 행과 읽을 수 없는 줄)까지다. 넘으면 그 데이터셋은 완전하지 않은 것(`coverage=incomplete`)이고, 이전 실행의 데이터는 그대로 두며 사라진 행으로 세지도 않는다. 옛 `ingest run`이 메모리에서 읽을 때 잰 표(ADR-0052. 컬럼 10개의 CSV에서 행 5만 개에 586MB, 20만 개에 2,637MB)는 새 흐름에 맞지 않는다.
+CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 이전 `ingest run`의 한도이고, 1차 클로즈드 베타의 `ingest run`(새 흐름, ADR-0139)은 이 값을 쓰지 않는다. 새 흐름은 파일을 페이지 단위로 스트리밍해 읽어 데이터베이스에 넣으므로 메모리가 행 수에 비례해 늘지 않게 설계했고(ADR-0086. 큰 파일의 측정값은 아직 없다), 데이터셋 하나는 5천만 데이터 행(읽은 행과 읽을 수 없는 줄)까지다. 넘으면 그 데이터셋은 완전하지 않은 것(`coverage=incomplete`)이고, 이전 실행의 데이터는 그대로 두며 사라진 행으로 세지도 않는다. 이전 `ingest run`이 메모리에서 읽을 때 잰 표(ADR-0052. 컬럼 10개의 CSV에서 행 5만 개에 586MB, 20만 개에 2,637MB)는 새 흐름에 맞지 않는다.
 
 ## 3. 매핑 정의 (mapping.json)
 
@@ -146,7 +146,7 @@ CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 옛 `ingest run`�
 
 ### 3.2 피드 (`feeds`)
 
-피드 하나는 데이터셋(또는 정제) 하나를 객체 타입 하나에 잇는다.
+피드 하나는 데이터셋(또는 정제) 하나를 객체 타입 하나에 연결한다.
 
 | 필드 | 필수 | 기본값 | 뜻 |
 |---|---|---|---|
@@ -154,7 +154,7 @@ CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 옛 `ingest run`�
 | `dataset` | 예 | | 읽을 데이터셋이나 정제의 `id` |
 | `object_type` | 예 | | 객체 타입 이름(`Rack`, `PhysicalServer`). 목록은 4.3. 이름이 틀리면 비슷한 이름을 제안하고, 비슷한 것이 없으면 목록을 보는 명령(`praxium types list --all`)을 알려 준다. 링크 타입 이름(`--kind link`)도 같다 |
 | `basis` | 예 | | 값의 근거 종류. `configured`(설정, 설정에서 읽음), `observed`(관측, 수집한 순간에 그렇게 보임), `declared`(기재, 사람이나 문서가 적음), `derived`(파생, 규칙이 만듦). 엑셀 대장은 보통 `declared`이다 |
-| `attributes` | 예 | | 컬럼을 속성에 잇는 목록. `attribute`(속성 이름), `column`, 선택 `rank` |
+| `attributes` | 예 | | 컬럼을 속성에 연결하는 목록. `attribute`(속성 이름), `column`, 선택 `rank` |
 | `identity` | 예 | | 행이 어느 객체인지 알아보는 규칙(4절) |
 | `identifiers` | 아니오 | | 객체에 붙일 식별자: `scheme`, `column`(4절) |
 | `creates_objects` | 아니오 | `false` | `true`인 피드가 객체를 만든다. `false`인 피드는 다른 피드가 만든 객체에 값만 더한다. 대상 객체가 없는 행은 `value_without_object` |
@@ -163,16 +163,16 @@ CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 옛 `ingest run`�
 
 - 만드는 피드를 먼저 처리하므로 피드의 순서는 상관없다.
 - 빈 칸은 값이 없다는 뜻이다. 그 피드는 그 속성을 갖지 않고, 다른 피드의 값이 있으면 그것이 남는다.
-- 같은 속성을 여러 피드가 주면 속성의 `rank`가 낮은 페이지가 이긴다(기본 `0`, 음수도 된다). 같으면 소스의 순서(소스 정의의 `rank`가 낮은 소스, 같으면 소스 id가 앞인 소스)를 따르고, 같은 소스 안에서는 더 최근에 들어온 레코드, 그다음은 매핑에서 앞선 피드다. 진 페이지 값이 다르면 `source_conflict`로 알리고 문장 끝이 무엇이 정했는지 말한다. 예: 자산 대장 소스(`rank` 1)와 모니터링 소스(`rank` 2)에서 `power_state`만 모니터링을 따르게 하려면 모니터링 매핑의 그 속성에 `"rank": -1`을 적거나, 자산 대장 매핑의 그 속성에 `"rank": 1`을 적는다. 순위가 같은 두 소스가 같은 속성을 같은 속성 `rank`로 주면 `ingest import`가 `warning: the sources …` 줄로 알린다(저장은 한다. 값은 소스 id의 순서로 정해진다).
+- 같은 속성을 여러 피드가 주면 속성의 `rank`가 낮은 피드의 값이 선택된다(기본 `0`, 음수도 된다). 같으면 소스의 순서(소스 정의의 `rank`가 낮은 소스, 같으면 소스 id가 앞인 소스)를 따르고, 같은 소스 안에서는 더 최근에 들어온 레코드, 그다음은 매핑에서 앞선 피드다. 선택되지 않은 피드의 값이 다르면 `source_conflict`로 알린다. 메시지 끝에 무엇으로 결정됐는지 적는다. 예: 자산 대장 소스(`rank` 1)와 모니터링 소스(`rank` 2)에서 `power_state`만 모니터링을 따르게 하려면 모니터링 매핑의 그 속성에 `"rank": -1`을 적거나, 자산 대장 매핑의 그 속성에 `"rank": 1`을 적는다. 순위가 같은 두 소스가 같은 속성을 같은 속성 `rank`로 주면 `ingest import`가 `warning: the sources …` 줄로 알린다(저장은 한다. 값은 소스 id의 순서로 정해진다).
 - 속성 `name`은 객체의 표시 이름이 된다. 값이 없으면 식별 키의 값이 표시 이름이다.
 - 값 종류는 문자열, 열거(타입이 허용하는 값 그대로), 정수, 숫자, 불리언(`true`와 `false`만), 시각, 수량만 된다. 시각은 `2026-03-14T09:30:00Z` 형식이고 날짜만 있으면(`2026-03-14`) 그날 0시(UTC)로 본다. 목록과 맵 같은 속성은 매핑을 읽는 단계에서 거절한다.
-- **칸 하나가 틀려도 행은 버리지 않는다.** 식별 키의 일부가 아닌 칸의 값이 속성 타입에 맞지 않으면(열거에 없는 상태 등) 객체는 만들고 그 속성만 비운다. 빈 칸과 같게 다루므로 전에 맞던 값이 틀린 값으로 바뀌면 옛 값을 붙들지 않고 비운다. 그 칸은 `invalid_value`(행의 칸 범위 포함)로 알리고 행은 `used`로 센다(`used_with_problem`, `cells_left_out`). 그 객체를 가리키는 링크는 정상으로 만들어진다. 식별 키의 일부(`components`의 속성, `scheme`의 값)가 틀리거나 비면 그 행에서는 객체를 만들 수 없고 `missing_identity`이다(`problem`으로 센다). 필수 속성의 칸이 비었을 때와 틀렸을 때의 처리는 같다. 객체는 만들고 그 속성은 비어 있다.
+- **칸 하나가 틀려도 행은 버리지 않는다.** 식별 키의 일부가 아닌 칸의 값이 속성 타입에 맞지 않으면(열거에 없는 상태 등) 객체는 만들고 그 속성만 비운다. 빈 칸과 같게 다루므로 전에 맞던 값이 틀린 값으로 바뀌면 이전 값을 유지하지 않고 비운다. 그 칸은 `invalid_value`(행의 칸 범위 포함)로 알리고 행은 `used`로 센다(`used_with_problem`, `cells_left_out`). 그 객체를 가리키는 링크는 정상으로 만들어진다. 식별 키의 일부(`components`의 속성, `scheme`의 값)가 틀리거나 비면 그 행에서는 객체를 만들 수 없고 `missing_identity`이다(`problem`으로 센다). 필수 속성의 칸이 비었을 때와 틀렸을 때의 처리는 같다. 객체는 만들고 그 속성은 비어 있다.
 - 값이 자주 바뀌는 속성(`power_state` 같은 휘발성)은 이력 없이 마지막 값만 남고 결과의 `volatile`로 센다.
-- **조직 속성.** 표준에 없는 컬럼은 `praxium model apply`로 타입에 속성을 더하고(안내서 `docs/guides/org-model.md`), `attribute`에 `org.management_department`처럼 `org.`을 붙인 이름을 쓴다. 이름을 바꾼 속성의 옛 이름도 통한다. 물러난(`deprecated`) 속성에 잇는 매핑은 거절한다. 조직 속성은 식별 키(`identity`)에 쓸 수 없다. `ingest run -data-dir`은 폴더에 저장된 속성을 읽으므로 폴더를 열고 있는 서버를 멈춘 뒤에 `apply`하고 수집한다.
+- **조직 속성.** 표준에 없는 컬럼은 `praxium model apply`로 타입에 속성을 더하고(안내서 `docs/guides/org-model.md`), `attribute`에 `org.management_department`처럼 `org.`을 붙인 이름을 쓴다. 이름을 바꾼 속성의 이전 이름도 통한다. 폐기된(`deprecated`) 속성에 연결하는 매핑은 거절한다. 조직 속성은 식별 키(`identity`)에 쓸 수 없다. `ingest run -data-dir`은 폴더에 저장된 속성을 읽으므로 폴더를 열고 있는 서버를 멈춘 뒤에 `apply`하고 수집한다.
 
 ### 3.3 링크 (`links`)
 
-링크 정의는 한 피드의 행에서 다른 피드의 행으로 간다. 객체가 된 행끼리만 잇는다.
+링크 정의는 한 피드의 행에서 다른 피드의 행으로 간다. 객체가 된 행끼리만 연결한다.
 
 | 필드 | 필수 | 기본값 | 뜻 |
 |---|---|---|---|
@@ -180,11 +180,11 @@ CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 옛 `ingest run`�
 | `link_type` | 예 | | 링크 타입 이름(`MOUNTED_IN`). 두 객체 타입 사이에 허용되는 링크여야 한다(4.3) |
 | `from`, `to` | 예 | | `{"feed": "피드 id", "columns": ["컬럼", ...]}`. 양쪽 컬럼 수가 같아야 하고, 컬럼은 그 피드의 데이터셋에 있어야 한다 |
 | `condition` | 예 | | 지금은 `same_key`만 된다 |
-| `key_type` | 아니오 | 공백만 제거한 글자 | 키를 맞추기 전에 값을 다듬는 값 타입 이름(`praxium catalog value-types`). `serial_number`가 예이다 |
+| `key_type` | 아니오 | 공백만 제거한 글자 | 키를 맞추기 전에 값을 정규화하는 값 타입 이름(`praxium catalog value-types`). `serial_number`가 예이다 |
 | `basis` | 아니오 | `derived` | 링크의 근거 종류. 근거 등급은 읽은 두 피드 가운데 낮은 쪽이다. 한쪽이라도 `approximate`면 `assumed`, 아니면 `fact`이다 |
 | `attributes` | 아니오 | 없음 | 링크 타입의 속성을 채우는 목록. 항목은 `{"attribute": "속성 이름", "column": "컬럼"}` 또는 `{"attribute": "속성 이름", "value": "고정값"}`이다(아래) |
 
-`from` 행의 키(컬럼 값들)와 같은 키를 가진 `to` 행의 객체로 링크를 만든다. 키 칸이 비어 있으면 링크를 만들지 않고 문제도 아니다. 같은 키의 행이 없으면 `link_target_missing`, 같은 키가 서로 다른 객체 둘 이상이면 `link_target_ambiguous`이다. 객체 한쪽에 하나만 허용하는 링크(`N:1`, `1:1`)가 둘 생기면 하나만 남기고 나머지를 `cardinality`로 알린다. 남는 것은 그 링크를 만든 행의 소스가 소스의 순서에서 앞인 것(소스 정의의 `rank`가 낮은 것, 같으면 소스 id가 앞인 것)이고, 같은 소스 안에서는 KG에 이미 있던 링크, 없으면 링크 id가 작은 것이다. 수집한 순서는 결과를 바꾸지 않는다. 문제의 문장 끝에 남은 링크와 무엇이 정했는지가 있다.
+`from` 행의 키(컬럼 값들)와 같은 키를 가진 `to` 행의 객체로 링크를 만든다. 키 칸이 비어 있으면 링크를 만들지 않고 문제도 아니다. 같은 키의 행이 없으면 `link_target_missing`, 같은 키가 서로 다른 객체 둘 이상이면 `link_target_ambiguous`이다. 객체 한쪽에 하나만 허용하는 링크(`N:1`, `1:1`)가 둘 생기면 하나만 남기고 나머지를 `cardinality`로 알린다. 남는 것은 그 링크를 만든 행의 소스가 소스의 순서에서 앞인 것(소스 정의의 `rank`가 낮은 것, 같으면 소스 id가 앞인 것)이고, 같은 소스 안에서는 KG에 이미 있던 링크, 없으면 링크 id가 작은 것이다. 수집한 순서는 결과를 바꾸지 않는다. 문제 메시지 끝에 남은 링크와 무엇으로 결정됐는지가 나온다.
 
 **링크의 속성.** 링크 타입이 가진 속성(`position_u`, `face`처럼 `praxium types get MOUNTED_IN --kind link`가 보여 준다)은 `attributes`로 채운다.
 
@@ -195,15 +195,15 @@ CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 옛 `ingest run`�
 - `column`은 **`from` 피드의 행**에서 읽는다. 컬럼은 그 피드의 데이터셋에 있어야 한다. 관계 표가 따로 있으면 그 표를 시작 타입의 객체를 만들지 않는 피드(`creates_objects`를 쓰지 않음)로 적고 `from`으로 쓴다.
 - 값은 객체의 속성과 같은 규칙으로 읽는다(3.2). 빈 칸은 값 없음이고, 틀린 칸은 그 값만 비우고 링크는 만든다. 틀린 칸은 `invalid_value`로 알리고 `cells_left_out`에 센다.
 - 컬럼에서 읽은 값은 링크와 같은 근거 종류와 등급이다. 고정값은 어떤 소스도 말하지 않은 값이므로 근거 등급이 `assumed`(가정)이고 근거 종류는 링크의 것이다. 등급을 직접 적는 필드는 없다. 소스가 값을 본 시각은 적지 않는다.
-- 매핑을 읽을 때 거절하는 것: 링크 타입에 없는 속성 이름(물러난 속성 포함), `column`과 `value`를 둘 다 쓰거나 둘 다 안 씀, 같은 속성을 두 번 적음, `from` 피드의 데이터셋에 없는 컬럼, 파일의 칸이 줄 수 없는 값 종류, 속성에 맞지 않는 고정값.
+- 매핑을 읽을 때 거절하는 것: 링크 타입에 없는 속성 이름(폐기된 속성 포함), `column`과 `value`를 둘 다 쓰거나 둘 다 안 씀, 같은 속성을 두 번 적음, `from` 피드의 데이터셋에 없는 컬럼, 파일의 칸이 줄 수 없는 값 종류, 속성에 맞지 않는 고정값.
 - 다시 수집할 때 속성이 빠지면(칸이 비었거나 틀림) 링크의 속성 전체가 바뀌므로 전에 저장된 값도 사라진다. 객체와 같다.
 - 같은 링크(링크 타입, 시작, 끝이 같음)를 다시 만들면 한 정의 안에서는 자연 키 순으로 뒤의 행이, 정의 사이에서는 매핑에 뒤에 적힌 정의가 쓰인다. 속성은 합치지 않는다. 속성이 서로 다르면 `link_conflict`로 알린다.
-- 한계. (1) 값이 끝(`to`) 쪽 행에 있는 소스는 읽을 수 없다. (2) 같은 두 객체 사이의 같은 타입 링크는 하나이고 속성도 하나다. 판별자를 매핑에서 정하는 길은 아직 없다. (3) 서로 다른 소스가 같은 링크를 만들면 나중에 실행한 쪽의 것이 된다. (4) 정제의 `fill_empty`로 빈 칸에 값을 채우면 그 값도 컬럼에서 읽은 것이라 링크의 등급(사실)이 된다. 고정값을 사실로 만드는 길이 열려 있는 셈이다. 가정으로 남기려면 `fill_empty` 대신 `value`를 쓴다.
+- 한계. (1) 값이 끝(`to`) 쪽 행에 있는 소스는 읽을 수 없다. (2) 같은 두 객체 사이의 같은 타입 링크는 하나이고 속성도 하나다. 판별자(discriminator)를 매핑에서 정하는 방법은 아직 없다. (3) 서로 다른 소스가 같은 링크를 만들면 나중에 실행한 쪽의 것이 된다. (4) 정제의 `fill_empty`로 빈 칸에 값을 채우면 그 값도 컬럼에서 읽은 것이라 링크의 등급(사실)이 된다. 고정값을 사실로 만드는 방법이 열려 있는 셈이다. 가정으로 남기려면 `fill_empty` 대신 `value`를 쓴다.
 
 ## 4. 식별 키와 식별자
 
 - **식별 키**는 객체가 "같은 것"임을 알아보는 값의 조합이다. 매핑의 `identity`가 정한다. 같은 키를 가진 행은 같은 객체이고, 다른 실행에서도 같은 객체이다.
-- **식별자**는 객체에 붙는 바깥 번호(BMC MAC, 호스트 ID)이다. 웹 UI 상세의 "식별자"와 `praxium query get --include identifiers`가 보여 준다. 식별 키 가운데 `scheme` 방식인 것과 `identifiers`로 준 것만 식별자가 된다.
+- **식별자**는 객체에 붙는 외부 번호(BMC MAC, 호스트 ID)이다. 웹 UI 상세의 "식별자"와 `praxium query get --include identifiers`가 보여 준다. 식별 키 가운데 `scheme` 방식인 것과 `identifiers`로 준 것만 식별자가 된다.
 
 예제 Rack의 식별 키는 `asset_tag` 속성이라서 식별자는 비어 보인다. 비어 있는 것이 정상이다. 식별자를 채우려면 `identifiers`를 쓴다.
 
@@ -217,12 +217,12 @@ CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 옛 `ingest run`�
 { "scheme": "host_id", "column": "host_id" }
 ```
 
-`components`는 속성으로 된 식별 키이고 속성의 순서까지 타입의 키와 같아야 한다. `scheme`은 식별자 방식 하나로 된 키이다. 둘 다 빼면 거절하고, 둘을 함께 쓰는 것은 아래의 스킴과 속성을 함께 가진 키뿐이다. 선택 필드는 `priority`(기본 0, 작은 것을 먼저 쓴다)와 `key_name`(이름표)이다.
+`components`는 속성으로 된 식별 키이고 속성의 순서까지 타입의 키와 같아야 한다. `scheme`은 식별자 방식 하나로 된 키이다. 둘 다 빼면 거절하고, 둘을 함께 쓰는 것은 아래의 스킴과 속성을 함께 가진 키뿐이다. 선택 필드는 `priority`(기본 0, 작은 것을 먼저 쓴다)와 `key_name`(라벨)이다.
 
 - 행은 칸이 모두 찬 규칙의 키를 만든다. 만들 수 있는 키가 없으면 `missing_identity`이다. 이미 아는 키가 있으면 그 객체이고, 없고 피드가 객체를 만들면 첫 키로 새 객체를 만든다.
-- **`key_name`은 이름표일 뿐이다.** 메시지에 키를 가리킬 때만 쓰고 어느 객체인지 알아보는 데는 끼지 않는다. 객체가 같은지는 타입과 키를 이룬 속성(또는 식별자 방식)의 순서와 값으로만 정해진다. 같은 객체를 가리키는 두 피드 가운데 한쪽에만 `key_name`을 주거나 서로 다른 이름을 줘도 같은 객체이다.
+- **`key_name`은 라벨일 뿐이다.** 메시지에 키를 가리킬 때만 쓰고 어느 객체인지 알아보는 데는 끼지 않는다. 객체가 같은지는 타입과 키를 이룬 속성(또는 식별자 방식)의 순서와 값으로만 정해진다. 같은 객체를 가리키는 두 피드 가운데 한쪽에만 `key_name`을 주거나 서로 다른 이름을 줘도 같은 객체이다.
 - 키가 둘이 서로 다른 객체를 가리키면 `identity_conflict`이다. 식별자 하나가 이미 다른 객체의 것이어도 같다.
-- **문맥 구성 요소(새 수집 흐름 전용).** `components`의 첫 항목은 `{ "context": "LOCATED_IN", "parent": { "object_type": "Building", "identity": [ ... ] } }`처럼 부모를 가리키는 문맥일 수 있다. 문맥은 부모 객체가 같은 것을 키의 일부로 삼는다(예: 같은 이름의 방도 다른 층에 있으면 다른 객체). `parent.identity`는 부모 타입의 키를 같은 규칙으로 쓰며 문맥을 다시 품을 수 있지만 깊이는 4단계까지이다. 링크 타입은 자식과 부모 타입을 이어야 하고, 집합 키만 가진 타입은 쓸 수 없으며, 같은 피드에 같은 링크 타입의 링크 정의를 함께 적을 수 없다(문맥이 그 링크도 만든다). 지금의 `ingest` 명령은 문맥 구성 요소를 받지 않고 거절한다. 새 흐름의 컴파일(`CompileScale`)만 받으며 그 오류 코드는 `mapping.identity.context_*`, `mapping.identity.set_key_unsupported`, `mapping.link.duplicates_context`이다. 새 흐름은 문맥이 부모를 찾은 행마다 그 객체에서 바로 위 부모로 그 링크 타입의 링크를 만든다(근거는 피드의 것).
+- **문맥 구성 요소(새 수집 흐름 전용).** `components`의 첫 항목은 `{ "context": "LOCATED_IN", "parent": { "object_type": "Building", "identity": [ ... ] } }`처럼 부모를 가리키는 문맥일 수 있다. 문맥은 부모 객체가 같은 것을 키의 일부로 삼는다(예: 같은 이름의 방도 다른 층에 있으면 다른 객체). `parent.identity`는 부모 타입의 키를 같은 규칙으로 쓰며 문맥을 다시 포함할 수 있지만 깊이는 4단계까지이다. 링크 타입은 자식과 부모 타입을 연결해야 하고, 집합 키만 가진 타입은 쓸 수 없으며, 같은 피드에 같은 링크 타입의 링크 정의를 함께 적을 수 없다(문맥이 그 링크도 만든다). 지금의 `ingest` 명령은 문맥 구성 요소를 받지 않고 거절한다. 새 흐름의 컴파일(`CompileScale`)만 받으며 그 오류 코드는 `mapping.identity.context_*`, `mapping.identity.set_key_unsupported`, `mapping.link.duplicates_context`이다. 새 흐름은 문맥이 부모를 찾은 행마다 그 객체에서 바로 위 부모로 그 링크 타입의 링크를 만든다(근거는 피드의 것).
 - **스킴과 속성을 함께 가진 키(새 수집 흐름 전용).** 모델의 키가 속성이면서 스킴도 이름 지으면(`Bmc`의 `mac_address`와 `bmc_mac`) `{ "scheme": "bmc_mac", "components": [ { "property": "mac_address", "column": "mac" } ] }`처럼 함께 쓴다. 자기 `column`은 없고, 키는 속성으로 만들며, 식별자는 `identifiers`로 따로 준다. 지금의 `ingest` 명령은 거절한다.
 
 ### 4.2 identifiers
@@ -231,11 +231,11 @@ CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 옛 `ingest run`�
 "identifiers": [ { "scheme": "bmc_mac", "column": "mac" } ]
 ```
 
-`scheme`은 식별자 방식 이름이고 칸의 값은 방식의 규칙으로 다듬어 저장한다. `bmc_mac`은 구분자를 없애고 소문자로 만든다(`02:00:5E:00:00:01`이 `02005e000001`이 된다). 조회할 때도 다듬은 값으로 찾는다. 그 타입에 맞지 않는 방식도 수집이 거절하지 않으므로(`PhysicalServer`에 `host_id`를 써도 오류가 없다) 타입에 맞는 방식은 4.3으로 확인한다.
+`scheme`은 식별자 방식 이름이고 칸의 값은 방식의 규칙으로 정규화해 저장한다. `bmc_mac`은 구분자를 없애고 소문자로 만든다(`02:00:5E:00:00:01`이 `02005e000001`이 된다). 조회할 때도 정규화한 값으로 찾는다. 그 타입에 맞지 않는 방식도 수집이 거절하지 않으므로(`PhysicalServer`에 `host_id`를 써도 오류가 없다) 타입에 맞는 방식은 4.3으로 확인한다.
 
 ### 4.3 타입에 허용되는 것 찾기
 
-모델을 묻는 명령은 서버가 필요하다. `praxium local -store-dsn-file db.dsn`을 띄우고 출력된 주소와 토큰을 `--endpoint`, `--token`으로 준다(데이터베이스에 KG가 한 번은 만들어져 있어야 뜬다. 처음이면 예제를 한 번 수집한다).
+모델을 묻는 명령은 서버가 필요하다. `praxium local -store-dsn-file db.dsn`을 띄우고 출력된 주소와 토큰을 `--endpoint`, `--token`으로 준다(데이터베이스에 KG가 한 번은 만들어져 있어야 서버가 시작된다. 처음이면 예제를 한 번 수집한다).
 
 ```
 praxium types list --kind object            # 객체 타입(--kind link, scheme, trait)
@@ -246,12 +246,12 @@ praxium catalog value-types                 # 값 타입과 다듬는 규칙
 ```
 
 - `attribute`로 쓸 수 있는 속성은 (`--include effective_properties`를 준 `--json`의) `effective_properties`에 이름, 값 타입(`value_type`), 열거 값(`enum_values`), 필수 여부와 함께 있다. 표 출력은 `--include` 없이도 공통 속성(`name`, `lifecycle_state` 등)까지 모두 보인다. `--json`은 `--include effective_properties`를 줘야 공통 속성이 들어 있고, 주지 않으면 `properties`에 타입이 직접 가진 속성만 나온다.
-- `identity_keys`가 쓸 수 있는 식별 키이다. `ref`는 `pr.rack.asset_tag`처럼 `pr.<묶음>.<속성 이름>`이고 마지막 마디가 속성 이름이다. `scheme`이 있는 키가 `scheme` 방식이다. 구성 요소의 `kind`가 `context`인 키(Rack의 위치와 이름)는 파일 수집에서 쓸 수 없다. 이 키를 쓰려고 하면 `has no identity key made of the properties [name], in that order`가 나온다.
-- 링크 타입의 `bindings`가 허용하는 쪽(`from`)과 받는 쪽(`to`)을 `trait`이나 `type`으로 알려 준다. 표 출력(`--json`이 아닌 것)은 `PhysicalServer -> Rack  cardinality N:1`처럼 양쪽 타입의 이름과 허용하는 수를 줄마다 보인다. 객체 타입의 `traits`에 그 `trait`이 있으면 허용된다(`PhysicalServer`는 `tr.rack_mountable`이 있어서 `MOUNTED_IN`으로 `Rack`에 갈 수 있다).
+- `identity_keys`가 쓸 수 있는 식별 키이다. `ref`는 `pr.rack.asset_tag`처럼 `pr.<그룹>.<속성 이름>`이고 마지막 마디가 속성 이름이다. `scheme`이 있는 키가 `scheme` 방식이다. 구성 요소의 `kind`가 `context`인 키(Rack의 위치와 이름)는 파일 수집에서 쓸 수 없다. 이 키를 쓰려고 하면 `has no identity key made of the properties [name], in that order`가 나온다.
+- 링크 타입의 `bindings`가 허용하는 쪽(`from`)과 받는 쪽(`to`)을 `trait`이나 `type`으로 알려 준다. 표 출력(`--json`이 아닌 것)은 `PhysicalServer -> Rack  cardinality N:1`처럼 양쪽 타입의 이름과 허용하는 수를 줄마다 보인다. 객체 타입의 `traits`에 그 `trait`이 있으면 허용된다(`PhysicalServer`는 `tr.rack_mountable`이 있어서 `MOUNTED_IN`으로 `Rack`에 연결될 수 있다).
 
 ## 5. 실행 결과와 문제 코드
 
-7절의 첫 실행이 낸 출력이다(시각은 줄였다).
+7절의 첫 실행이 낸 출력이다(시각은 생략했다).
 
 ```
 ingest run=1 source=src_my_servers kg=main end=succeeded at=…
@@ -268,9 +268,9 @@ completed with 1 problem (see "problem" lines above)
 The result is in the KG main of the PostgreSQL database. Look at it with: praxium local -store-dsn-file db.dsn
 ```
 
-- 첫 줄은 실행 번호와 끝난 모양이다(`succeeded`, 안전장치가 멈춘 `canceled`, `failed`. Ctrl-C로 멈추면 `left (shutdown)`). `-json`을 주면 같은 내용이 실행마다 JSON 하나로 나온다.
-- `dataset` 줄: `records`는 읽은 레코드(자연 키가 있는 행), `unreadable`은 읽을 수 없는 줄, `skipped`는 문제가 아니라 건너뛴 행(`ignore_rows_without_key`의 키 없는 행)이다. `coverage`는 데이터셋을 끝까지 읽었는지(`complete`, `incomplete`)다. 그 뒤는 지난 실행과 견준 수다: `added`(처음 본 레코드), `modified`(내용이 바뀜), `unchanged`, `deleted`(닫힘), `unseen`(이번 파일에 없고 아직 닫지 않음, 6절), `returned`(다시 나타남), `duplicates`(같은 자연 키가 또 나옴), `released`.
-- `identify`부터 `isolate`까지는 계산이 객체와 키와 링크를 어떻게 만들었는지의 수이고(`recompute`의 `multi_source_attributes`는 두 소스 이상이 값을 준 속성, `decided_by_source_id`는 그 가운데 소스의 `rank`가 같아 소스 id로 정한 속성의 수다), `diff` 줄은 KG에 적용한 차이다. `diff rows`는 차이의 줄 수, `retired_objects`는 이번에 닫은 객체 수이고, 아래의 `diff` 줄들이 종류(객체, 링크, 키, 식별자)와 타입과 변경(added, changed, retired)별로 나눈다. `power_state`처럼 자주 바뀌는 값은 차이의 줄에 들지 않는다.
+- 첫 줄은 실행 번호와 종료 상태다(`succeeded`, 안전장치가 멈춘 `canceled`, `failed`. Ctrl-C로 멈추면 `left (shutdown)`). `-json`을 주면 같은 내용이 실행마다 JSON 하나로 나온다.
+- `dataset` 줄: `records`는 읽은 레코드(자연 키가 있는 행), `unreadable`은 읽을 수 없는 줄, `skipped`는 문제가 아니라 건너뛴 행(`ignore_rows_without_key`의 키 없는 행)이다. `coverage`는 데이터셋을 끝까지 읽었는지(`complete`, `incomplete`)다. 그 뒤는 지난 실행과 비교한 수다: `added`(처음 본 레코드), `modified`(내용이 바뀜), `unchanged`, `deleted`(닫힘), `unseen`(이번 파일에 없고 아직 닫지 않음, 6절), `returned`(다시 나타남), `duplicates`(같은 자연 키가 또 나옴), `released`.
+- `identify`부터 `isolate`까지는 계산이 객체와 키와 링크를 어떻게 만들었는지의 수이고(`recompute`의 `multi_source_attributes`는 두 소스 이상이 값을 준 속성, `decided_by_source_id`는 그 가운데 소스의 `rank`가 같아 소스 id로 정한 속성의 수다), `diff` 줄은 KG에 적용한 차이다. `diff rows`는 차이의 줄 수, `retired_objects`는 이번에 닫은 객체 수이고, 아래의 `diff` 줄들이 종류(객체, 링크, 키, 식별자)와 타입과 변경(added, changed, retired)별로 나눈다. `power_state`처럼 자주 바뀌는 값은 차이의 줄에 들어가지 않는다.
 - `problems kind=N`은 이번 실행에서 생긴 문제를 종류별로 센 것이다. `problem` 줄은 그 소스의 레코드가 지금 가진 문제의 앞 20개(종류, 데이터셋, 키, 필드, 이유)이고, 더 있으면 "... N more problems the records of the source have (M in all)" 한 줄이 남은 수를 말한다. `undeclared_column`은 세기만 하고 줄로 보이지 않는다(2.3). 서버에서는 `GET /v1/kgs/{kg}/sources/{source_id}/record-problems`가 같은 목록을 페이지마다 준다(KG를 읽는 역할).
 - **행이 빠진 문제와 속성만 빠진 문제는 다르다.** `missing_identity`처럼 그 행에서 객체를 만들지 못한 문제와, `invalid_value`처럼 객체는 만들고 그 칸의 속성만 비운 문제가 있다. 문장이 어느 쪽인지 말한다("the object is made without this value").
 - 안전장치가 멈춘 실행에는 `guard mass_loss stop=true type=… closed=… live=…` 같은 줄이 있다(6절). 멈추지 않은 이유는 `guard first_apply stop=false` 줄 아래 `note:` 줄이 무엇을 했는지(전체를 다시 계산함 등) 말한다. 문제가 있어도 실행은 끝나고 종료 코드는 0이다. 코드로 막으려면 `-fail-on-problem`(종료 코드 20)을 쓴다. 안전장치의 멈춤, 실패, Ctrl-C는 종료 코드 1이다.
@@ -285,20 +285,20 @@ The result is in the KG main of the PostgreSQL database. Look at it with: praxiu
 | `invalid_value` | 칸의 값이 속성 타입에 맞지 않아 그 속성만 비웠다(객체나 링크는 만들었다). 메시지에 허용 값이 있다 | 값을 `replace`의 `map`으로 바꾸거나 파일을 고친다 |
 | `missing_identity` | 어떤 식별 키도 만들 수 없다. 키의 일부인 칸이 비었거나 값이 틀려서 이 행의 객체를 만들지 못했다 | 칸을 고치거나 채우거나 `identity`에 다른 키를 더한다 |
 | `value_without_object` | 값만 더하는 피드의 행인데 같은 식별 키의 객체가 없다 | 만드는 피드의 키(속성과 순서)와 값을 맞춘다 |
-| `source_conflict` | 같은 속성의 값이 피드마다 다르다. 진 값이 있던 데이터셋과 행(엑셀이면 셀 범위), 객체의 이름과 ID, 이긴 값의 행을 말하고, 끝에 무엇이 정했는지(`decided by the rank of the attribute`, `the rank of the source`, `the ids of the sources, whose ranks are the same`, `the later record of the same source`)를 말한다 | 믿을 페이지의 속성 `rank`나 소스 `rank`를 낮춘다(3.2) |
+| `source_conflict` | 같은 속성의 값이 피드마다 다르다. 선택되지 않은 값이 있던 데이터셋과 행(엑셀이면 셀 범위), 객체의 이름과 ID, 선택된 값의 행을 말하고, 끝에 무엇으로 결정됐는지(`decided by the rank of the attribute`, `the rank of the source`, `the ids of the sources, whose ranks are the same`, `the later record of the same source`)를 말한다 | 믿을 피드의 속성 `rank`나 소스 `rank`를 낮춘다(3.2) |
 | `identity_conflict` | 한 행의 키나 식별자가 서로 다른 객체를 가리킨다. 메시지는 식별자 방식을 매핑에 쓰는 이름(`bmc_mac`)으로 말한다 | 원본의 중복이나 오타를 고친다 |
 | `link_target_missing` | 링크의 키와 같은 행이 `to`에 없다(소스가 어긋남). 메시지가 찾지 못한 값(`"R-Z99"`)과 이쪽 컬럼, 저쪽 컬럼을 말한다 | 값의 오타인지 저쪽 파일에 행이 없는지 보고, 원본의 값을 고치거나 링크 정의의 컬럼을 확인한다 |
 | `link_target_ambiguous` | 같은 키의 행이 서로 다른 객체 둘 이상이다 | `to` 컬럼을 유일한 값으로 바꾼다 |
-| `link_conflict` | 같은 링크를 다른 행이나 다른 정의가 속성을 달리해 다시 만들었다. 뒤의 것을 썼고 속성은 합치지 않았다. 앞의 것과 뒤의 것의 정의, 행, 속성을 말한다 | 같은 두 객체를 잇는 행을 하나로 하거나 속성을 맞춘다 |
-| `cardinality` | 링크 타입이 허용하는 수보다 많아 이 링크를 버렸다(위의 순서로 다른 링크가 남았다). 링크가 나온 데이터셋과 행, 링크 타입과 객체의 이름, 남은 링크와 무엇이 정했는지(소스의 순위, 순위가 같아 소스 id, KG에 먼저 있던 링크, 링크 id)를 말한다 | 원본에서 한쪽에 하나만 남기거나, 다른 소스를 따르려면 소스 정의의 `rank`를 고친다 |
+| `link_conflict` | 같은 링크를 다른 행이나 다른 정의가 속성을 달리해 다시 만들었다. 뒤의 것을 썼고 속성은 합치지 않았다. 앞의 것과 뒤의 것의 정의, 행, 속성을 말한다 | 같은 두 객체를 연결하는 행을 하나로 하거나 속성을 맞춘다 |
+| `cardinality` | 링크 타입이 허용하는 수보다 많아 이 링크를 버렸다(위의 순서로 다른 링크가 남았다). 링크가 나온 데이터셋과 행, 링크 타입과 객체의 이름, 남은 링크와 무엇으로 결정됐는지(소스의 순위, 순위가 같아 소스 id, KG에 먼저 있던 링크, 링크 id)를 말한다 | 원본에서 한쪽에 하나만 남기거나, 다른 소스를 따르려면 소스 정의의 `rank`를 고친다 |
 | `cell_error` | 엑셀 칸이 `#N/A` 같은 오류다 | 엑셀에서 고친다 |
 | `formula_without_value` | 수식에 저장된 값이 없다(계산한 적 없음) | 엑셀에서 열어 저장한다 |
 
 ## 6. 다시 실행하면
 
-같은 `-store-dsn-file`로 다시 실행하면 데이터베이스에 남은 상태에서 이어서 실행한다. 행은 자연 키로 알아보고 내용이 같으면 `unchanged`, 다르면 `modified`로 세며, 달라진 객체의 속성만 바뀐다. 바뀐 것이 없으면 `diff rows=0`이다. `-input`을 주지 않은 데이터셋은 이전 그대로 둔다. `local`이 도는 동안에도 `ingest run`을 할 수 있다. 한 KG에 소스를 여럿(다른 `id`) 넣으려면 `-data-dir <정의 폴더>`를 준다. 두 문서가 그 폴더의 정의 저장소에 저장되고, 실행은 저장된 모든 소스로 계산한다. 폴더 없이는 다른 소스가 붙은 KG를 거절한다(그 소스의 정의가 없어 계산이 틀린다). Ctrl-C로 멈춘 실행은 끝나지 않고 남고, 같은 컴퓨터에서 같은 명령을 다시 하면 이어서 한다. **안전장치.** 한 타입의 객체를 많이 닫게 되는 실행(`mass_loss`: 살아 있는 것의 10%이면서 5개 이상, 또는 500개 이상)과 어느 데이터셋도 읽지 못한 실행(`incomplete`)은 적용하기 전에 멈추고(`guard … stop=true` 줄, 종료 코드 1) 이유와 수를 보인다. 확인한 뒤 `-accept mass_loss`(또는 `incomplete`)를 붙여 다시 실행하면 적용한다. **정의를 바꾸면.** 매핑이나 소스 정의를 바꾼 뒤의 첫 실행은 모든 레코드를 지금 정의로 다시 계산한다. 정의에 기대는 문제(`missing_identity`, `invalid_value`, 식별과 링크의 문제)는 그 소스의 모든 레코드에서 새로 정해져 옛 정의의 문제가 남지 않고, 원본에만 기대는 문제(`duplicate_key`, 읽을 수 없는 줄)는 그 행이 바뀔 때만 바뀐다. 그래서 이 실행의 `problems`에는 이번에 `-input`을 주지 않은 데이터셋이나 파일에서 빠진 행의 문제도 들어간다. 소스나 속성의 `rank`를 바꾼 것도 정의를 바꾼 것이라 다음 실행이 모두 다시 계산하고, 값만 바뀌며 객체의 ID는 그대로다.
+같은 `-store-dsn-file`로 다시 실행하면 데이터베이스에 남은 상태에서 이어서 실행한다. 행은 자연 키로 알아보고 내용이 같으면 `unchanged`, 다르면 `modified`로 세며, 달라진 객체의 속성만 바뀐다. 바뀐 것이 없으면 `diff rows=0`이다. `-input`을 주지 않은 데이터셋은 이전 그대로 둔다. `local`이 실행 중일 때도 `ingest run`을 할 수 있다. 한 KG에 소스를 여럿(다른 `id`) 넣으려면 `-data-dir <정의 폴더>`를 준다. 두 문서가 그 폴더의 정의 저장소에 저장되고, 실행은 저장된 모든 소스로 계산한다. 폴더 없이는 다른 소스가 붙은 KG를 거절한다(그 소스의 정의가 없어 계산이 틀린다). Ctrl-C로 멈춘 실행은 끝나지 않고 남고, 같은 컴퓨터에서 같은 명령을 다시 하면 이어서 한다. **안전장치.** 한 타입의 객체를 많이 닫게 되는 실행(`mass_loss`: 현재 있는(live) 객체의 10%이면서 5개 이상, 또는 500개 이상)과 어느 데이터셋도 읽지 못한 실행(`incomplete`)은 적용하기 전에 멈추고(`guard … stop=true` 줄, 종료 코드 1) 이유와 수를 보인다. 확인한 뒤 `-accept mass_loss`(또는 `incomplete`)를 붙여 다시 실행하면 적용한다. **정의를 바꾸면.** 매핑이나 소스 정의를 바꾼 뒤의 첫 실행은 모든 레코드를 지금 정의로 다시 계산한다. 정의에 따라 정해지는 문제(`missing_identity`, `invalid_value`, 식별과 링크의 문제)는 그 소스의 모든 레코드에서 새로 정해져 이전 정의의 문제가 남지 않고, 원본에만 따라 정해지는 문제(`duplicate_key`, 읽을 수 없는 줄)는 그 행이 바뀔 때만 바뀐다. 그래서 이 실행의 `problems`에는 이번에 `-input`을 주지 않은 데이터셋이나 파일에서 빠진 행의 문제도 들어간다. 소스나 속성의 `rank`를 바꾼 것도 정의를 바꾼 것이라 다음 실행이 모두 다시 계산하고, 값만 바뀌며 객체의 ID는 그대로다.
 
-파일에서 사라진 행은 바로 닫지 않는다. `unseen`으로 세다가 **3번의 실행 연속으로, 첫 실종에서 24시간이 지나서도** 없으면 원본 레코드를 닫는다(`deletion: none`이면 세지도 않는다). 닫힌 뒤에 그 행의 객체는 그 피드가 `retires_objects`일 때만 같이 닫힌다. 정제가 거른 행도 같은 규칙이다. 걸러진 채 연속 3번의 실행과 24시간이 지나야 그 객체를 닫는다(그 전에 필터를 고치면 센 횟수는 지워진다). `deletion: none`인 데이터셋은 사라진 행도 걸러진 행도 닫지 않는다. 닫힌 객체 수는 `diff` 줄의 `retired_objects`에 나온다. 위 시간 조건은 테스트에서 시계를 움직여 확인했다.
+파일에서 사라진 행은 바로 닫지 않는다. `unseen`으로 세다가 **3번의 실행 연속으로, 처음 사라진 때부터 24시간이 지나서도** 없으면 원본 레코드를 닫는다(`deletion: none`이면 세지도 않는다). 닫힌 뒤에 그 행의 객체는 그 피드가 `retires_objects`일 때만 같이 닫힌다. 정제가 거른 행도 같은 규칙이다. 걸러진 채 연속 3번의 실행과 24시간이 지나야 그 객체를 닫는다(그 전에 필터를 고치면 센 횟수는 초기화된다). `deletion: none`인 데이터셋은 사라진 행도 걸러진 행도 닫지 않는다. 닫힌 객체 수는 `diff` 줄의 `retired_objects`에 나온다. 위 시간 조건은 테스트에서 시계를 움직여 확인했다.
 
 ## 7. 따라 하기: 엑셀 한 시트에서 정의 두 파일까지
 
@@ -387,12 +387,12 @@ praxium --endpoint <주소> --token <토큰> query find --type PhysicalServer
 praxium --endpoint <주소> --token <토큰> query get --include identifiers --identifier bmc_mac:02005e000001
 ```
 
-두 번째 명령은 서버 4대를, 세 번째는 `web-01`과 식별자 `bmc_mac 02005e000001`을 보여 준다. 식별자는 다듬은 값(구분자 없는 소문자)으로 찾는다.
+두 번째 명령은 서버 4대를, 세 번째는 `web-01`과 식별자 `bmc_mac 02005e000001`을 보여 준다. 식별자는 정규화한 값(구분자 없는 소문자)으로 찾는다.
 
 ## 8. 지금의 한계
 
 - 명령줄의 소스는 파일(CSV, JSON Lines)뿐이다. CSV는 UTF-8만(구분자는 `delimiter`). 워크북(`.xlsx`)은 1차 클로즈드 베타에서 수집하지 않고(살펴보기만), `.xls`는 읽지 못한다.
-- 조직 속성(`org.` 이름)을 매핑에 쓰려면 `-data-dir`로 그 속성이 든 정의 폴더를 준다. `ingest run`은 시작할 때 그 폴더의 정의를 따라가고 그 세트로 수집한다([조직 속성](org-model.md)).
+- 조직 속성(`org.` 이름)을 매핑에 쓰려면 `-data-dir`로 그 속성이 들어 있는 정의 폴더를 준다. `ingest run`은 시작할 때 그 폴더의 최신 정의를 반영하고 그 정의 세트로 수집한다([조직 속성](org-model.md)).
 - 정제 연산은 `filter`, `fill_empty`, `replace`뿐이고 컬럼을 새로 만들거나 합치지 못한다. 링크 조건은 `same_key`뿐이다.
 - 데이터셋 하나는 5천만 행까지이다(2.7).
 - 파일 수집에서 쓸 수 있는 식별 키는 속성이나 식별자 방식으로만 된 것이다.
