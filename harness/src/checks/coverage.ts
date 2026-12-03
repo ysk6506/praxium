@@ -157,14 +157,22 @@ function candidateFloor(coverage: UnitCoverage, minFloor: number): number {
   return Math.min(Math.floor(coverage.percent * 2) / 2, MAX_FLOOR);
 }
 
+/** Go units: the findings of `goCoverageReport`. */
+export function checkGoCoverage(root: string, config: TestsConfig): Violation[] {
+  return goCoverageReport(root, config).violations;
+}
+
 /**
  * Go units: run the tests once, then compare each unit with its floor `go:<unit>`. The run leaves its coverage for
- * the record (`runTestsAndKeep`); what is checked is the same.
+ * the record (`runTestsAndKeep`) and its times as the GOTEST007 note (ADR-0158); what is checked is the same.
  */
-export function checkGoCoverage(root: string, config: TestsConfig): Violation[] {
+export function goCoverageReport(
+  root: string,
+  config: TestsConfig,
+): { violations: Violation[]; notes: string[] } {
   const goConfig = loadGoConfig(root);
-  if (!goConfig) return [];
-  const { violations, units } = runTestsAndKeep(root, goConfig);
+  if (!goConfig) return { violations: [], notes: [] };
+  const { violations, units, notes } = runTestsAndKeep(root, goConfig);
   const floors = loadFloors(root, config);
   const out = [...violations];
   for (const [unit, { percent }] of [...units].sort()) {
@@ -201,7 +209,7 @@ export function checkGoCoverage(root: string, config: TestsConfig): Violation[] 
       );
     }
   }
-  return out;
+  return { violations: out, notes };
 }
 
 export function checkIgnoreComments(root: string, config: TestsConfig): Violation[] {
@@ -280,15 +288,22 @@ export function ratchet(root: string): Record<string, number> {
   return sorted;
 }
 
-export function run(root: string, base?: string): Violation[] {
+/** The coverage check: its findings, and the notes that are not failures (GOTEST007). */
+export function report(root: string, base?: string): { violations: Violation[]; notes: string[] } {
   const config = loadTestsConfig(root);
-  return [
-    ...checkSummary(root, config),
-    ...checkIgnoreComments(root, config),
-    ...(base ? checkFloorsAgainst(root, config, base) : []),
-    ...checkGoCoverage(root, config),
-  ];
+  const go = goCoverageReport(root, config);
+  return {
+    violations: [
+      ...checkSummary(root, config),
+      ...checkIgnoreComments(root, config),
+      ...(base ? checkFloorsAgainst(root, config, base) : []),
+      ...go.violations,
+    ],
+    notes: go.notes,
+  };
 }
+
+export const run = (root: string, base?: string): Violation[] => report(root, base).violations;
 
 export function main(argv: readonly string[], out: (line: string) => void = console.log): number {
   const { positional, flags } = parseArgs(argv);
@@ -297,7 +312,10 @@ export function main(argv: readonly string[], out: (line: string) => void = cons
     for (const [unit, floor] of Object.entries(ratchet(root))) out(`${unit}: ${floor.toFixed(1)}%`);
     return 0;
   }
-  return finish("coverage", run(root, flag(flags, "base")), out);
+  const { violations, notes } = report(root, flag(flags, "base"));
+  const code = finish("coverage", violations, out);
+  for (const line of notes) out(line);
+  return code;
 }
 
 if (isMain(import.meta.url)) process.exit(main(process.argv.slice(2)));
