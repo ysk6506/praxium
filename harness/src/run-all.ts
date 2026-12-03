@@ -1,7 +1,7 @@
 /** Run every structural check and print one verdict (`pnpm structure`, part of `pnpm check`). */
 import { run as apiContract } from "./checks/api-contract";
 import { run as architecture } from "./checks/architecture";
-import { run as coverage } from "./checks/coverage";
+import { report as coverage } from "./checks/coverage";
 import { run as debt } from "./checks/debt";
 import { report as docsDiff } from "./checks/doc-diff";
 import { report as docsReport } from "./checks/docs";
@@ -87,7 +87,16 @@ export function checks(
     ],
     ["protected-paths", () => protectedPaths(root, base)],
   ];
-  if (withCoverage) plan.push(["coverage", () => coverage(root, base)]);
+  if (withCoverage)
+    plan.push([
+      "coverage",
+      () => {
+        // The time of the Go tests (GOTEST007) is a note, passed or failed (ADR-0158).
+        const { violations, notes: times } = coverage(root, base);
+        notes.push(...times);
+        return violations;
+      },
+    ]);
   return plan;
 }
 

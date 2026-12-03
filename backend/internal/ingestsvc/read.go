@@ -15,8 +15,18 @@ import (
 // Report is the report of a run (ADR-0129 decision 11), as the runner makes it.
 type Report = ingest.RunReport
 
+// GuardReason is a reason the safeguards found for a run, with its numbers and whether it stopped the run (ADR-0130, ADR-0154).
+type GuardReason = ingest.GuardReason
+
+// The reasons of the safeguards that have numbers, and the count of closed objects from which the objects alive of a type are not counted.
+const (
+	GuardMassLoss   = ingest.GuardMassLoss
+	GuardIncomplete = ingest.GuardIncomplete
+	MassLossCount   = ingest.MassLossCount
+)
+
 // Run is a run as a reader sees it. EndedAt is zero, and End empty, while the run is not over; CancelAskedAt is zero when no one asked to
-// cancel it.
+// cancel it. Guard is the reasons the safeguards found for it, whether they stopped it or let it go on (none before they judged it).
 type Run struct {
 	ID            RunID
 	KG            string
@@ -32,6 +42,7 @@ type Run struct {
 	Accept        []string
 	CancelAskedAt time.Time
 	Report        Report
+	Guard         []GuardReason
 	// Definitions is the definition set the run took when it was opened (ADR-0156); zero for a run that keeps none.
 	Definitions Definitions
 }
@@ -104,7 +115,8 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 func (s *Service) view(r ingest.RunRecord) Run {
 	return Run{ID: r.No, KG: kgText(r.KG), Source: r.Source, Kind: r.Kind, Trigger: r.Trigger, ApplyMode: r.ApplyMode, Stage: string(r.Stage),
 		StartedAt: r.StartedAt, UpdatedAt: r.UpdatedAt, EndedAt: r.EndedAt, End: End{Class: string(r.EndClass), Code: r.EndCode, Reason: r.EndReason},
-		Accept: r.Accept, CancelAskedAt: r.CancelAskedAt, Report: ingest.RunReportOf(r.Totals, s.cfg.Registry), Definitions: Definitions{No: r.SetNo, Hash: r.SetHash}}
+		Accept: r.Accept, CancelAskedAt: r.CancelAskedAt, Report: ingest.RunReportOf(r.Totals, s.cfg.Registry), Guard: r.Totals.Guard,
+		Definitions: Definitions{No: r.SetNo, Hash: r.SetHash}}
 }
 
 func kgText(id graph.KGID) string { return id.String() }

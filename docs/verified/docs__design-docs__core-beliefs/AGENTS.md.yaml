@@ -1,7 +1,7 @@
 doc: "docs/design-docs/core-beliefs.md"
 target: "AGENTS.md"
-hash: "3cc24890e0d907ef"
+hash: "920f242c160d32a2"
 date: "2026-12-03"
-note: "AGENTS.md의 한 줄(1차 클로즈드 베타의 조직 속성, ADR-0156)만 바뀜. 핵심 신념의 원칙과 AGENTS.md 120줄 한도에 닿지 않음을 확인"
+note: "AGENTS.md의 정비 작업 한 줄(커버리지 기록이 run-all의 Go 요약을 읽는 흐름, ADR-0155)과 대조: 핵심 신념의 원칙과 AGENTS.md 길이 규칙에 영향 없음, 고칠 것 없음"
 text_changed: false
 doc_hash: "f5a59436bdf0bf80"

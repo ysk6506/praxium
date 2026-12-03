@@ -72,6 +72,9 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/sync-runs":                 {Status: http.StatusForbidden},
 	"GET /v1/sync-runs/{run_id}":         {Status: http.StatusServiceUnavailable},
 	"POST /v1/sync-runs/{run_id}:cancel": {Status: http.StatusForbidden},
+	// The record problems of a source of a KG (ADR-0154): a read of the service of the runs, so the same code without one. Their answers
+	// with a service are in cfv_problems_test.go.
+	"GET /v1/kgs/{kg}/sources/{source_id}/record-problems": {Status: http.StatusServiceUnavailable},
 }
 
 // sample is one request for an operation.

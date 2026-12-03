@@ -15,7 +15,9 @@ import (
 // ends, the values of the cells), so the end of a record is read the way it was when its key was made. It is not safe for use by several
 // goroutines.
 type LinkComputer struct {
-	plans  map[int64]*Plan
+	plans map[int64]*Plan
+	// places is the order of the sources (sourcePlaces): the record of a source that is before another's is used for a link both make.
+	places map[int64]int
 	hasher *graph.ContentHasher
 	preps  map[prepKey]*Preparer
 	ctxs   map[int64][]ctxLinkPlan
@@ -23,9 +25,15 @@ type LinkComputer struct {
 
 var _ LinkMaker = (*LinkComputer)(nil)
 
-// NewLinkComputer makes the computer of the links: the plans of the sources and the hasher of the KG.
+// NewLinkComputer makes the computer of the links: the plans of the sources and the hasher of the KG. The order of the sources is the one
+// the plans make (sourcePlaces), as the computation of the objects has it.
 func NewLinkComputer(plans map[int64]*Plan, hasher *graph.ContentHasher) *LinkComputer {
-	return &LinkComputer{plans: plans, hasher: hasher, preps: map[prepKey]*Preparer{}}
+	return newLinkComputer(plans, sourcePlaces(plans), hasher)
+}
+
+// newLinkComputer is NewLinkComputer with the order of the sources given (a bundle gives its own, SourcePlaces).
+func newLinkComputer(plans map[int64]*Plan, places map[int64]int, hasher *graph.ContentHasher) *LinkComputer {
+	return &LinkComputer{plans: plans, places: places, hasher: hasher, preps: map[prepKey]*Preparer{}}
 }
 
 func (c *LinkComputer) preparer(src int64, dataset string) (*Preparer, bool) {
@@ -157,7 +165,7 @@ func (c *LinkComputer) made(plan *Plan, lm linkMade, e *RecomputeEnd, v rowView)
 	if err != nil {
 		return nil, err
 	}
-	who := LinkWho{Rid: e.Rid, Order: LinkOrder{SrcNo: e.SrcNo, Def: e.Def, Held: v.held, DatasetNo: e.DatasetNo, Key: e.Key},
+	who := LinkWho{Rid: e.Rid, Order: LinkOrder{Place: c.places[e.SrcNo], SrcNo: e.SrcNo, Def: e.Def, Held: v.held, DatasetNo: e.DatasetNo, Key: e.Key},
 		Sig: attrsSignature(attrs), Shown: plan.attrsShown(attrs), LinkName: lm.lt.Name, DefID: lm.defID, Dataset: e.Dataset}
 	if !v.held {
 		who.Left = left

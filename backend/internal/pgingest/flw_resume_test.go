@@ -97,7 +97,7 @@ const flwFrozenReport = `{"at":"2031-01-01T00:00:00Z","datasets":[` +
 	`"coverage":{"complete":3,"seen_only":0,"incomplete":0},` +
 	`"identify":{"bound":8,"new_objects":8,"new_keys":8,"dropped":0,"unresolved":0,"lost_claims":0,"left":0,"unsettled":0},` +
 	`"expand":{"everything":0,"old_objects":0,"expand_retiring_new":0},` +
-	`"recompute":{"objects":8,"recompute_retiring_all":0,"empty":0,"left":0,"too_many":0,"unreadable":0,"isolated":0},` +
+	`"recompute":{"objects":8,"recompute_retiring_all":0,"empty":0,"left":0,"too_many":0,"unreadable":0,"isolated":0,"multi_source_attributes":0,"decided_by_source_id":0},` +
 	`"links":{"links":3,"missing":0,"ambiguous":0,"conflicts":0,"lost":0},"isolate":{"idents":0,"missing":0,"retiring":0,"cardinality":0},` +
 	`"diff":{"rows":21,"chunks":13,"fingerprint":"c25e03a1e5b8","retired_objects":0,"tally":[` +
 	`{"kind":"object","type":"Rack","change":"added","rows":3},{"kind":"object","type":"PhysicalServer","change":"added","rows":3},` +

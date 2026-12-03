@@ -264,6 +264,16 @@
             "type": "integer",
             "description": "Objects the isolation took out.",
             "minimum": 0
+          },
+          "multi_source_attributes": {
+            "type": "integer",
+            "description": "Attributes of the objects computed that two sources or more gave a value, whether the values were the same or not. Of the objects this run computed, not of the whole KG: a run that does not compute everything counts only the objects its records changed.",
+            "minimum": 0
+          },
+          "decided_by_source_id": {
+            "type": "integer",
+            "description": "Of multi_source_attributes, the ones whose value the ids of the sources decided between the sources, because their ranks and the ranks of the attribute are the same: give the sources ranks to decide them.",
+            "minimum": 0
           }
         },
         "required": [
@@ -273,7 +283,9 @@
           "left",
           "too_many",
           "unreadable",
-          "isolated"
+          "isolated",
+          "multi_source_attributes",
+          "decided_by_source_id"
         ]
       },
       "SyncRunReportLinks": {
@@ -473,6 +485,50 @@
           "warnings"
         ]
       },
+      "SyncRunGuardReason": {
+        "type": "object",
+        "description": "A reason the safeguards found for a run before its apply, and whether it stopped the run. Codes and numbers only, never a value of the source.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes). A code the reader does not know is shown as it is."
+          },
+          "stop": {
+            "type": "boolean",
+            "description": "Whether the reason stopped the run (it ended as canceled with ingest_guard_stop). False for a reason the start accepted or the policy lets go on: a run with definitions_changed, computation_rules_changed or first_apply computed everything."
+          },
+          "type": {
+            "type": ["string", "null"],
+            "description": "mass_loss: the object type, by its name in the model; null for the other reasons."
+          },
+          "closed": {
+            "type": ["integer", "null"],
+            "description": "mass_loss: how many objects of the type the run would close; null for the other reasons.",
+            "minimum": 0
+          },
+          "live": {
+            "type": ["integer", "null"],
+            "description": "mass_loss: how many objects of the type are alive, counted up to ten times the closed ones and one more; null when the type closes 500 or more (not counted) and for the other reasons.",
+            "minimum": 0
+          },
+          "datasets": {
+            "type": ["integer", "null"],
+            "description": "incomplete: how many datasets the source has; null for the other reasons.",
+            "minimum": 0
+          },
+          "left_out": {
+            "type": ["integer", "null"],
+            "description": "incomplete: how many datasets were not read or not given; null for the other reasons.",
+            "minimum": 0
+          },
+          "seen_only": {
+            "type": ["integer", "null"],
+            "description": "incomplete: how many datasets were read as what was seen; null for the other reasons.",
+            "minimum": 0
+          }
+        },
+        "required": ["code", "stop", "type", "closed", "live", "datasets", "left_out", "seen_only"]
+      },
       "SyncRun": {
         "type": "object",
         "description": "One run of a source: the ingestion of one source into one KG, from the receiving of its pages to the cleaning after the apply. It never holds the server that drives it, a lease or a value of the source.",
@@ -537,6 +593,13 @@
           },
           "report": {
             "$ref": "#/components/schemas/SyncRunReport"
+          },
+          "guard": {
+            "type": "array",
+            "description": "The reasons the safeguards found for the run before its apply, each with whether it stopped the run, in the order of their codes and then of the types. Kept for every run they judged, whether they stopped it or let it go on; empty before they judged it and for a run they found no reason for.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunGuardReason"
+            }
           }
         },
         "required": [
@@ -553,7 +616,8 @@
           "end",
           "accept",
           "cancel_asked_at",
-          "report"
+          "report",
+          "guard"
         ]
       },
       "SyncRunStart": {
@@ -798,6 +862,93 @@
           },
           "meta": {
             "$ref": "#/components/schemas/IngestSourceListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "RecordProblem": {
+        "type": "object",
+        "description": "A problem a record of the source has now: what the cleaning of the last run of the source that computed the record left. It holds values of the source (the key, the words of the reason).",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "The kind of the problem, one of the closed list (source_conflict, invalid_value, missing_identity, ...)."
+          },
+          "dataset": {
+            "type": "string",
+            "description": "The id of the dataset of the record."
+          },
+          "key": {
+            "type": "string",
+            "description": "The natural key of the record, its parts joined with |."
+          },
+          "field": {
+            "type": "string",
+            "description": "The column the problem is about; empty for the whole record."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, in English words. A source_conflict ends with what decided between the two values: the rank of the attribute, the rank of the source, the ids of sources of one rank, or the later record of the same source."
+          }
+        },
+        "required": ["kind", "dataset", "key", "field", "reason"]
+      },
+      "RecordProblemResultComplete": {
+        "type": "object",
+        "description": "How much of the list of the record problems this answer holds.",
+        "properties": {
+          "total": {
+            "type": ["integer", "null"],
+            "description": "How many problems of the kinds the filter names the source has: on the first page (no cursor) only, null on the pages after it, so that reading every page does not count them all again for each.",
+            "minimum": 0
+          },
+          "returned": {
+            "type": "integer",
+            "description": "How many problems this page holds.",
+            "minimum": 0
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Always false: a page is cut by its size only."
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "description": "Always null."
+          },
+          "next_cursor": {
+            "type": ["string", "null"],
+            "description": "The cursor of the next page; null when no problem follows this page."
+          }
+        },
+        "required": ["total", "returned", "truncated", "reason", "next_cursor"]
+      },
+      "RecordProblemListMeta": {
+        "type": "object",
+        "description": "The meta of a list of record problems.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/RecordProblemResultComplete"
+          }
+        },
+        "required": ["trace_id", "result_complete"]
+      },
+      "RecordProblemList": {
+        "type": "object",
+        "description": "Record problems of a source, in the order of the dataset, the key, the field, the kind and the reason (each by its bytes).",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The problems of this page.",
+            "items": {
+              "$ref": "#/components/schemas/RecordProblem"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/RecordProblemListMeta"
           }
         },
         "required": ["data", "meta"]

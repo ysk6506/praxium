@@ -163,7 +163,7 @@ CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 옛 `ingest run`�
 
 - 만드는 피드를 먼저 처리하므로 피드의 순서는 상관없다.
 - 빈 칸은 값이 없다는 뜻이다. 그 피드는 그 속성을 갖지 않고, 다른 피드의 값이 있으면 그것이 남는다.
-- 같은 속성을 여러 피드가 주면 속성의 `rank`가 낮은 쪽이 이긴다(기본 `0`, 음수도 된다). 같으면 소스의 순서(소스 정의의 `rank`가 낮은 소스, 같으면 소스 id가 앞인 소스)를 따르고, 같은 소스 안에서는 더 최근에 들어온 레코드, 그다음은 매핑에서 앞선 피드다. 진 쪽 값이 다르면 `source_conflict`로 알린다.
+- 같은 속성을 여러 피드가 주면 속성의 `rank`가 낮은 페이지가 이긴다(기본 `0`, 음수도 된다). 같으면 소스의 순서(소스 정의의 `rank`가 낮은 소스, 같으면 소스 id가 앞인 소스)를 따르고, 같은 소스 안에서는 더 최근에 들어온 레코드, 그다음은 매핑에서 앞선 피드다. 진 페이지 값이 다르면 `source_conflict`로 알리고 문장 끝이 무엇이 정했는지 말한다. 예: 자산 대장 소스(`rank` 1)와 모니터링 소스(`rank` 2)에서 `power_state`만 모니터링을 따르게 하려면 모니터링 매핑의 그 속성에 `"rank": -1`을 적거나, 자산 대장 매핑의 그 속성에 `"rank": 1`을 적는다. 순위가 같은 두 소스가 같은 속성을 같은 속성 `rank`로 주면 `ingest import`가 `warning: the sources …` 줄로 알린다(저장은 한다. 값은 소스 id의 순서로 정해진다).
 - 속성 `name`은 객체의 표시 이름이 된다. 값이 없으면 식별 키의 값이 표시 이름이다.
 - 값 종류는 문자열, 열거(타입이 허용하는 값 그대로), 정수, 숫자, 불리언(`true`와 `false`만), 시각, 수량만 된다. 시각은 `2026-03-14T09:30:00Z` 형식이고 날짜만 있으면(`2026-03-14`) 그날 0시(UTC)로 본다. 목록과 맵 같은 속성은 매핑을 읽는 단계에서 거절한다.
 - **칸 하나가 틀려도 행은 버리지 않는다.** 식별 키의 일부가 아닌 칸의 값이 속성 타입에 맞지 않으면(열거에 없는 상태 등) 객체는 만들고 그 속성만 비운다. 빈 칸과 같게 다루므로 전에 맞던 값이 틀린 값으로 바뀌면 옛 값을 붙들지 않고 비운다. 그 칸은 `invalid_value`(행의 칸 범위 포함)로 알리고 행은 `used`로 센다(`used_with_problem`, `cells_left_out`). 그 객체를 가리키는 링크는 정상으로 만들어진다. 식별 키의 일부(`components`의 속성, `scheme`의 값)가 틀리거나 비면 그 행에서는 객체를 만들 수 없고 `missing_identity`이다(`problem`으로 센다). 필수 속성의 칸이 비었을 때와 틀렸을 때의 처리는 같다. 객체는 만들고 그 속성은 비어 있다.
@@ -270,10 +270,10 @@ The result is in the KG main of the PostgreSQL database. Look at it with: praxiu
 
 - 첫 줄은 실행 번호와 끝난 모양이다(`succeeded`, 안전장치가 멈춘 `canceled`, `failed`. Ctrl-C로 멈추면 `left (shutdown)`). `-json`을 주면 같은 내용이 실행마다 JSON 하나로 나온다.
 - `dataset` 줄: `records`는 읽은 레코드(자연 키가 있는 행), `unreadable`은 읽을 수 없는 줄, `skipped`는 문제가 아니라 건너뛴 행(`ignore_rows_without_key`의 키 없는 행)이다. `coverage`는 데이터셋을 끝까지 읽었는지(`complete`, `incomplete`)다. 그 뒤는 지난 실행과 견준 수다: `added`(처음 본 레코드), `modified`(내용이 바뀜), `unchanged`, `deleted`(닫힘), `unseen`(이번 파일에 없고 아직 닫지 않음, 6절), `returned`(다시 나타남), `duplicates`(같은 자연 키가 또 나옴), `released`.
-- `identify`부터 `isolate`까지는 계산이 객체와 키와 링크를 어떻게 만들었는지의 수이고, `diff` 줄은 KG에 적용한 차이다. `diff rows`는 차이의 줄 수, `retired_objects`는 이번에 닫은 객체 수이고, 아래의 `diff` 줄들이 종류(객체, 링크, 키, 식별자)와 타입과 변경(added, changed, retired)별로 나눈다. `power_state`처럼 자주 바뀌는 값은 차이의 줄에 들지 않는다.
-- `problems kind=N`은 이번 실행에서 생긴 문제를 종류별로 센 것이다. `problem` 줄은 그 소스의 레코드가 지금 가진 문제의 앞 20개(종류, 데이터셋, 키, 필드, 이유)이고, 더 있으면 "... N more problems the records of the source have (M in all)" 한 줄이 남은 수를 말한다. `undeclared_column`은 세기만 하고 줄로 보이지 않는다(2.3).
+- `identify`부터 `isolate`까지는 계산이 객체와 키와 링크를 어떻게 만들었는지의 수이고(`recompute`의 `multi_source_attributes`는 두 소스 이상이 값을 준 속성, `decided_by_source_id`는 그 가운데 소스의 `rank`가 같아 소스 id로 정한 속성의 수다), `diff` 줄은 KG에 적용한 차이다. `diff rows`는 차이의 줄 수, `retired_objects`는 이번에 닫은 객체 수이고, 아래의 `diff` 줄들이 종류(객체, 링크, 키, 식별자)와 타입과 변경(added, changed, retired)별로 나눈다. `power_state`처럼 자주 바뀌는 값은 차이의 줄에 들지 않는다.
+- `problems kind=N`은 이번 실행에서 생긴 문제를 종류별로 센 것이다. `problem` 줄은 그 소스의 레코드가 지금 가진 문제의 앞 20개(종류, 데이터셋, 키, 필드, 이유)이고, 더 있으면 "... N more problems the records of the source have (M in all)" 한 줄이 남은 수를 말한다. `undeclared_column`은 세기만 하고 줄로 보이지 않는다(2.3). 서버에서는 `GET /v1/kgs/{kg}/sources/{source_id}/record-problems`가 같은 목록을 페이지마다 준다(KG를 읽는 역할).
 - **행이 빠진 문제와 속성만 빠진 문제는 다르다.** `missing_identity`처럼 그 행에서 객체를 만들지 못한 문제와, `invalid_value`처럼 객체는 만들고 그 칸의 속성만 비운 문제가 있다. 문장이 어느 쪽인지 말한다("the object is made without this value").
-- 안전장치가 멈춘 실행에는 `guard mass_loss stop=true type=… closed=… live=…` 같은 줄이 있다(6절). 문제가 있어도 실행은 끝나고 종료 코드는 0이다. 코드로 막으려면 `-fail-on-problem`(종료 코드 20)을 쓴다. 안전장치의 멈춤, 실패, Ctrl-C는 종료 코드 1이다.
+- 안전장치가 멈춘 실행에는 `guard mass_loss stop=true type=… closed=… live=…` 같은 줄이 있다(6절). 멈추지 않은 이유는 `guard first_apply stop=false` 줄 아래 `note:` 줄이 무엇을 했는지(전체를 다시 계산함 등) 말한다. 문제가 있어도 실행은 끝나고 종료 코드는 0이다. 코드로 막으려면 `-fail-on-problem`(종료 코드 20)을 쓴다. 안전장치의 멈춤, 실패, Ctrl-C는 종료 코드 1이다.
 
 | 코드 | 뜻 | 해결 |
 |---|---|---|
@@ -285,7 +285,7 @@ The result is in the KG main of the PostgreSQL database. Look at it with: praxiu
 | `invalid_value` | 칸의 값이 속성 타입에 맞지 않아 그 속성만 비웠다(객체나 링크는 만들었다). 메시지에 허용 값이 있다 | 값을 `replace`의 `map`으로 바꾸거나 파일을 고친다 |
 | `missing_identity` | 어떤 식별 키도 만들 수 없다. 키의 일부인 칸이 비었거나 값이 틀려서 이 행의 객체를 만들지 못했다 | 칸을 고치거나 채우거나 `identity`에 다른 키를 더한다 |
 | `value_without_object` | 값만 더하는 피드의 행인데 같은 식별 키의 객체가 없다 | 만드는 피드의 키(속성과 순서)와 값을 맞춘다 |
-| `source_conflict` | 같은 속성의 값이 피드마다 다르다. `rank`가 낮은 쪽을 썼다. 진 값이 있던 데이터셋과 행(엑셀이면 셀 범위), 객체의 이름과 ID, 이긴 값의 행을 말한다 | 믿을 피드의 `rank`를 낮춘다 |
+| `source_conflict` | 같은 속성의 값이 피드마다 다르다. 진 값이 있던 데이터셋과 행(엑셀이면 셀 범위), 객체의 이름과 ID, 이긴 값의 행을 말하고, 끝에 무엇이 정했는지(`decided by the rank of the attribute`, `the rank of the source`, `the ids of the sources, whose ranks are the same`, `the later record of the same source`)를 말한다 | 믿을 페이지의 속성 `rank`나 소스 `rank`를 낮춘다(3.2) |
 | `identity_conflict` | 한 행의 키나 식별자가 서로 다른 객체를 가리킨다. 메시지는 식별자 방식을 매핑에 쓰는 이름(`bmc_mac`)으로 말한다 | 원본의 중복이나 오타를 고친다 |
 | `link_target_missing` | 링크의 키와 같은 행이 `to`에 없다(소스가 어긋남). 메시지가 찾지 못한 값(`"R-Z99"`)과 이쪽 컬럼, 저쪽 컬럼을 말한다 | 값의 오타인지 저쪽 파일에 행이 없는지 보고, 원본의 값을 고치거나 링크 정의의 컬럼을 확인한다 |
 | `link_target_ambiguous` | 같은 키의 행이 서로 다른 객체 둘 이상이다 | `to` 컬럼을 유일한 값으로 바꾼다 |
@@ -296,7 +296,7 @@ The result is in the KG main of the PostgreSQL database. Look at it with: praxiu
 
 ## 6. 다시 실행하면
 
-같은 `-store-dsn-file`로 다시 실행하면 데이터베이스에 남은 상태에서 이어서 실행한다. 행은 자연 키로 알아보고 내용이 같으면 `unchanged`, 다르면 `modified`로 세며, 달라진 객체의 속성만 바뀐다. 바뀐 것이 없으면 `diff rows=0`이다. `-input`을 주지 않은 데이터셋은 이전 그대로 둔다. `local`이 도는 동안에도 `ingest run`을 할 수 있다. 한 KG에 소스를 여럿(다른 `id`) 넣으려면 `-data-dir <정의 폴더>`를 준다. 두 문서가 그 폴더의 정의 저장소에 저장되고, 실행은 저장된 모든 소스로 계산한다. 폴더 없이는 다른 소스가 붙은 KG를 거절한다(그 소스의 정의가 없어 계산이 틀린다). Ctrl-C로 멈춘 실행은 끝나지 않고 남고, 같은 컴퓨터에서 같은 명령을 다시 하면 이어서 한다. **안전장치.** 한 타입의 객체를 많이 닫게 되는 실행(`mass_loss`: 살아 있는 것의 10%이면서 5개 이상, 또는 500개 이상)과 어느 데이터셋도 읽지 못한 실행(`incomplete`)은 적용하기 전에 멈추고(`guard … stop=true` 줄, 종료 코드 1) 이유와 수를 보인다. 확인한 뒤 `-accept mass_loss`(또는 `incomplete`)를 붙여 다시 실행하면 적용한다. **정의를 바꾸면.** 매핑이나 소스 정의를 바꾼 뒤의 첫 실행은 모든 레코드를 지금 정의로 다시 계산한다. 정의에 기대는 문제(`missing_identity`, `invalid_value`, 식별과 링크의 문제)는 그 소스의 모든 레코드에서 새로 정해져 옛 정의의 문제가 남지 않고, 원본에만 기대는 문제(`duplicate_key`, 읽을 수 없는 줄)는 그 행이 바뀔 때만 바뀐다. 그래서 이 실행의 `problems`에는 이번에 `-input`을 주지 않은 데이터셋이나 파일에서 빠진 행의 문제도 들어간다.
+같은 `-store-dsn-file`로 다시 실행하면 데이터베이스에 남은 상태에서 이어서 실행한다. 행은 자연 키로 알아보고 내용이 같으면 `unchanged`, 다르면 `modified`로 세며, 달라진 객체의 속성만 바뀐다. 바뀐 것이 없으면 `diff rows=0`이다. `-input`을 주지 않은 데이터셋은 이전 그대로 둔다. `local`이 도는 동안에도 `ingest run`을 할 수 있다. 한 KG에 소스를 여럿(다른 `id`) 넣으려면 `-data-dir <정의 폴더>`를 준다. 두 문서가 그 폴더의 정의 저장소에 저장되고, 실행은 저장된 모든 소스로 계산한다. 폴더 없이는 다른 소스가 붙은 KG를 거절한다(그 소스의 정의가 없어 계산이 틀린다). Ctrl-C로 멈춘 실행은 끝나지 않고 남고, 같은 컴퓨터에서 같은 명령을 다시 하면 이어서 한다. **안전장치.** 한 타입의 객체를 많이 닫게 되는 실행(`mass_loss`: 살아 있는 것의 10%이면서 5개 이상, 또는 500개 이상)과 어느 데이터셋도 읽지 못한 실행(`incomplete`)은 적용하기 전에 멈추고(`guard … stop=true` 줄, 종료 코드 1) 이유와 수를 보인다. 확인한 뒤 `-accept mass_loss`(또는 `incomplete`)를 붙여 다시 실행하면 적용한다. **정의를 바꾸면.** 매핑이나 소스 정의를 바꾼 뒤의 첫 실행은 모든 레코드를 지금 정의로 다시 계산한다. 정의에 기대는 문제(`missing_identity`, `invalid_value`, 식별과 링크의 문제)는 그 소스의 모든 레코드에서 새로 정해져 옛 정의의 문제가 남지 않고, 원본에만 기대는 문제(`duplicate_key`, 읽을 수 없는 줄)는 그 행이 바뀔 때만 바뀐다. 그래서 이 실행의 `problems`에는 이번에 `-input`을 주지 않은 데이터셋이나 파일에서 빠진 행의 문제도 들어간다. 소스나 속성의 `rank`를 바꾼 것도 정의를 바꾼 것이라 다음 실행이 모두 다시 계산하고, 값만 바뀌며 객체의 ID는 그대로다.
 
 파일에서 사라진 행은 바로 닫지 않는다. `unseen`으로 세다가 **3번의 실행 연속으로, 첫 실종에서 24시간이 지나서도** 없으면 원본 레코드를 닫는다(`deletion: none`이면 세지도 않는다). 닫힌 뒤에 그 행의 객체는 그 피드가 `retires_objects`일 때만 같이 닫힌다. 정제가 거른 행도 같은 규칙이다. 걸러진 채 연속 3번의 실행과 24시간이 지나야 그 객체를 닫는다(그 전에 필터를 고치면 센 횟수는 지워진다). `deletion: none`인 데이터셋은 사라진 행도 걸러진 행도 닫지 않는다. 닫힌 객체 수는 `diff` 줄의 `retired_objects`에 나온다. 위 시간 조건은 테스트에서 시계를 움직여 확인했다.
 

@@ -71,6 +71,7 @@ follows:
 | 수집 엔벨로프(`ingester`) | `POST /v1/ingest/envelopes`, `GET /v1/collectors` |
 | 수집기를 등록하고 토큰 교체하기 | `ingester` 서비스 계정의 경로(`GET /v1/system-accounts`). 수집기 전용 생성 경로는 없음 |
 | 실행, 단계별 건수, 샘플, 재실행 | `GET /v1/sync-runs`, `GET /v1/sync-runs/{run_id}/stages`, `GET /v1/sync-runs/{run_id}/samples`, `POST /v1/sync-runs/{run_id}/replays` |
+| 소스의 레코드 문제(KG에 지금 남아 있는 것. 종류로 거르고 커서로 이어 읽음. KG를 읽는 역할, ADR-0154) | `GET /v1/kgs/{kg}/sources/{source_id}/record-problems` |
 | 보류된 스트림의 해제와 폐기 | `GET /v1/feed-flows`, `POST /v1/feed-flows/{id}:release`, `POST /v1/feed-flows/{id}:release:discard` |
 | 안전장치가 작동한 적용의 확인 | `POST /v1/guard-confirmations` |
 | 대기 중인 값(연결 대상이 없는 값) | `GET /v1/kgs/{kg}/pending-values` |

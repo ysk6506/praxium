@@ -76,6 +76,16 @@ const (
 	rclCellRefsSQL     = "SELECT ref FROM {win} WHERE ref > $1 AND jsonb_array_length(left_cells) > 0 ORDER BY ref LIMIT $2"
 )
 
+// The order of the records that make one link (ADR-0122 decision 7, ADR-0153): the one LinkOrder.Before is, so the record Go chose
+// (ElectLinks) is the last of a link. rclWhoSources gives the records (x, with the number of the source) the place and the rank of their
+// source in the order of the sources, which Go gives ($3 the numbers of the sources, $4 their places, $5 their ranks: the database does not
+// make the order again). rclWhoOrder puts the place first, the later place first (a source that is first in the order wins, so its records
+// come last), and then the order within a source (the number of the source only parts two sources of one place, which a run never has).
+const (
+	rclWhoSources = "LEFT JOIN unnest($3::text::int[], $4::text::int[], $5::text::int[]) AS p(src_no, place, rank) ON p.src_no = x.src_no"
+	rclWhoOrder   = `p.place DESC, x.src_no, x.def_no, x.held, x.dataset_no, x.key COLLATE "C"`
+)
+
 // The statements that write a page.
 var (
 	// rclToSQL writes the references of the To ends of the range ($1 to $6, with the To side in the range): the object the record is bound to,
@@ -128,17 +138,23 @@ var (
 	// rclConflictsSQL (kind source_conflict, the kind of a value that lost to another; the reason begins with "the link ", which tells it
 	// from the conflicts of the objects) says, of the records that made a link (the one used and the ones that lost, in the order that decides), that a record
 	// whose next one made the link with other attributes made it with other attributes (the attributes are compared as the old flow did, and
-	// a record that a rule filtered out is not told). The links are the ones of the range ($1, $2].
+	// a record that a rule filtered out is not told). The links are the ones of the range ($1, $2]; the order of the sources is $3 to $5
+	// (rclWhoSources). The reason says why the next one is used: the later record of one source, or the source that is first in the order of
+	// the sources, by its rank or, when the ranks are the same, by its id (ADR-0153).
 	rclConflictsSQL = "INSERT INTO {prob} (rid, def_no, field, kind, reason) SELECT y.rid, {DEFY}, '', 'source_conflict', 'the link ' || y.link_name || ' from ' || COALESCE(a.name, ao.name, '') || " +
 		"' to ' || COALESCE(b.name, bo.name, '') || ' is made again by ' || y.n_def_id || ' (dataset ' || y.n_dataset_id || ', row ' || replace(y.n_key, chr(31), '|') || ') with other attributes: ' || " +
-		"y.shown || ' here, ' || y.n_shown || ' there; the later one is used and the attributes are not merged' FROM (" +
-		"SELECT x.ref, x.rid, x.def_no, x.held, x.sig, x.shown, x.link_name, lead(x.held) OVER w AS n_held, lead(x.sig) OVER w AS n_sig, lead(x.shown) OVER w AS n_shown, " +
-		"lead(x.def_id) OVER w AS n_def_id, lead(x.dataset_id) OVER w AS n_dataset_id, lead(x.key) OVER w AS n_key FROM (" +
+		"y.shown || ' here, ' || y.n_shown || ' there; ' || CASE WHEN y.n_src_no = y.src_no THEN 'the later one is used' " +
+		"ELSE 'the one there is used, as its source ' || ns.source_id || ' comes first in the order of the sources (' || CASE WHEN y.n_rank = y.rank " +
+		"THEN 'both have the rank ' || y.rank || ' and ' || ns.source_id || ' is before ' || ys.source_id || ' by its id' " +
+		"ELSE 'its rank ' || y.n_rank || ' is before the rank ' || y.rank || ' of ' || ys.source_id END || ')' END || ' and the attributes are not merged' FROM (" +
+		"SELECT x.ref, x.rid, x.def_no, x.held, x.sig, x.shown, x.link_name, x.src_no, p.rank, lead(x.held) OVER w AS n_held, lead(x.sig) OVER w AS n_sig, lead(x.shown) OVER w AS n_shown, " +
+		"lead(x.def_id) OVER w AS n_def_id, lead(x.dataset_id) OVER w AS n_dataset_id, lead(x.key) OVER w AS n_key, lead(x.src_no) OVER w AS n_src_no, lead(p.rank) OVER w AS n_rank FROM (" +
 		"SELECT ref, rid, def_no, src_no, dataset_no, key, held, sig, shown, link_name, def_id, dataset_id FROM {win} WHERE ref > $1 AND ref <= $2 " +
 		"UNION ALL SELECT ref, rid, def_no, src_no, dataset_no, key, held, sig, shown, link_name, def_id, dataset_id FROM {lost} WHERE ref > $1 AND ref <= $2) x " +
-		"WINDOW w AS (PARTITION BY x.ref ORDER BY x.src_no, x.def_no, x.held, x.dataset_no, x.key COLLATE \"C\")) y " +
+		rclWhoSources + " WINDOW w AS (PARTITION BY x.ref ORDER BY " + rclWhoOrder + ")) y " +
 		"JOIN {win} w ON w.ref = y.ref JOIN {stlink} sl ON sl.link_no = w.link_no " +
 		"LEFT JOIN {stobj} a ON a.obj_no = sl.src LEFT JOIN {obj} ao ON ao.obj_no = sl.src LEFT JOIN {stobj} b ON b.obj_no = sl.dst LEFT JOIN {obj} bo ON bo.obj_no = sl.dst " +
+		"LEFT JOIN {srcst} ys ON ys.src_no = y.src_no LEFT JOIN {srcst} ns ON ns.src_no = y.n_src_no " +
 		"WHERE y.n_held IS NOT NULL AND NOT y.held AND NOT y.n_held AND y.sig <> y.n_sig"
 
 	// rclCellsSQL says, for the links of the range ($1, $2], the cells of the record that is used that gave no value (the record's cells are

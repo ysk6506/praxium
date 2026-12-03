@@ -325,7 +325,11 @@
                       "report": {
                         "at": "",
                         "datasets": [],
-                        "coverage": { "complete": 0, "seen_only": 0, "incomplete": 0 },
+                        "coverage": {
+                          "complete": 0,
+                          "seen_only": 0,
+                          "incomplete": 0
+                        },
                         "identify": {
                           "bound": 0,
                           "new_objects": 0,
@@ -336,7 +340,11 @@
                           "left": 0,
                           "unsettled": 0
                         },
-                        "expand": { "everything": 0, "old_objects": 0, "expand_retiring_new": 0 },
+                        "expand": {
+                          "everything": 0,
+                          "old_objects": 0,
+                          "expand_retiring_new": 0
+                        },
                         "recompute": {
                           "objects": 0,
                           "recompute_retiring_all": 0,
@@ -344,7 +352,9 @@
                           "left": 0,
                           "too_many": 0,
                           "unreadable": 0,
-                          "isolated": 0
+                          "isolated": 0,
+                          "multi_source_attributes": 0,
+                          "decided_by_source_id": 0
                         },
                         "links": {
                           "links": 0,
@@ -353,7 +363,12 @@
                           "conflicts": 0,
                           "lost": 0
                         },
-                        "isolate": { "idents": 0, "missing": 0, "retiring": 0, "cardinality": 0 },
+                        "isolate": {
+                          "idents": 0,
+                          "missing": 0,
+                          "retiring": 0,
+                          "cardinality": 0
+                        },
                         "diff": {
                           "rows": 0,
                           "chunks": 0,
@@ -363,7 +378,8 @@
                         },
                         "problems": [],
                         "warnings": []
-                      }
+                      },
+                      "guard": []
                     }
                   ],
                   "meta": {
@@ -472,7 +488,11 @@
                     "report": {
                       "at": "",
                       "datasets": [],
-                      "coverage": { "complete": 0, "seen_only": 0, "incomplete": 0 },
+                      "coverage": {
+                        "complete": 0,
+                        "seen_only": 0,
+                        "incomplete": 0
+                      },
                       "identify": {
                         "bound": 0,
                         "new_objects": 0,
@@ -483,7 +503,11 @@
                         "left": 0,
                         "unsettled": 0
                       },
-                      "expand": { "everything": 0, "old_objects": 0, "expand_retiring_new": 0 },
+                      "expand": {
+                        "everything": 0,
+                        "old_objects": 0,
+                        "expand_retiring_new": 0
+                      },
                       "recompute": {
                         "objects": 0,
                         "recompute_retiring_all": 0,
@@ -491,7 +515,9 @@
                         "left": 0,
                         "too_many": 0,
                         "unreadable": 0,
-                        "isolated": 0
+                        "isolated": 0,
+                        "multi_source_attributes": 0,
+                        "decided_by_source_id": 0
                       },
                       "links": {
                         "links": 0,
@@ -500,7 +526,12 @@
                         "conflicts": 0,
                         "lost": 0
                       },
-                      "isolate": { "idents": 0, "missing": 0, "retiring": 0, "cardinality": 0 },
+                      "isolate": {
+                        "idents": 0,
+                        "missing": 0,
+                        "retiring": 0,
+                        "cardinality": 0
+                      },
                       "diff": {
                         "rows": 0,
                         "chunks": 0,
@@ -510,7 +541,8 @@
                       },
                       "problems": [],
                       "warnings": []
-                    }
+                    },
+                    "guard": []
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
@@ -569,7 +601,7 @@
       "get": {
         "operationId": "getSyncRun",
         "summary": "Read one run",
-        "description": "One run as its record says, with its report of counts and codes; the report grows while the run goes on. A run that ended other than by succeeding says why in end.code (ingest_guard_stop is a safeguard that stopped it) and, for a failure, in end.class. Never the server that drives the run, its lease or a value of the source. The meta says whether the caller may cancel it now. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "One run as its record says, with its report of counts and codes; the report grows while the run goes on. A run that ended other than by succeeding says why in end.code (ingest_guard_stop is a safeguard that stopped it) and, for a failure, in end.class. Never the server that drives the run, its lease or a value of the source. guard lists the reasons the safeguards found before the apply, each with whether it stopped the run: kept for a run they let go on too, so a run that computed everything says why (definitions_changed, computation_rules_changed, first_apply). The meta says whether the caller may cancel it now. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
         "tags": ["ingest"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -611,7 +643,11 @@
                     "started_at": "2030-01-02T03:04:05Z",
                     "updated_at": "2030-01-02T03:06:10Z",
                     "ended_at": "2030-01-02T03:06:10Z",
-                    "end": { "class": null, "code": null, "reason": null },
+                    "end": {
+                      "class": null,
+                      "code": null,
+                      "reason": null
+                    },
                     "accept": ["first_apply"],
                     "cancel_asked_at": null,
                     "report": {
@@ -634,7 +670,11 @@
                           "released": 0
                         }
                       ],
-                      "coverage": { "complete": 1, "seen_only": 0, "incomplete": 0 },
+                      "coverage": {
+                        "complete": 1,
+                        "seen_only": 0,
+                        "incomplete": 0
+                      },
                       "identify": {
                         "bound": 0,
                         "new_objects": 120,
@@ -645,7 +685,11 @@
                         "left": 0,
                         "unsettled": 0
                       },
-                      "expand": { "everything": 120, "old_objects": 0, "expand_retiring_new": 0 },
+                      "expand": {
+                        "everything": 120,
+                        "old_objects": 0,
+                        "expand_retiring_new": 0
+                      },
                       "recompute": {
                         "objects": 120,
                         "recompute_retiring_all": 0,
@@ -653,7 +697,9 @@
                         "left": 0,
                         "too_many": 0,
                         "unreadable": 0,
-                        "isolated": 0
+                        "isolated": 0,
+                        "multi_source_attributes": 0,
+                        "decided_by_source_id": 0
                       },
                       "links": {
                         "links": 0,
@@ -662,19 +708,41 @@
                         "conflicts": 0,
                         "lost": 0
                       },
-                      "isolate": { "idents": 0, "missing": 0, "retiring": 0, "cardinality": 0 },
+                      "isolate": {
+                        "idents": 0,
+                        "missing": 0,
+                        "retiring": 0,
+                        "cardinality": 0
+                      },
                       "diff": {
                         "rows": 120,
                         "chunks": 1,
                         "fingerprint": "0123456789ab",
                         "retired_objects": 0,
                         "tally": [
-                          { "kind": "object", "type": "Server", "change": "added", "rows": 120 }
+                          {
+                            "kind": "object",
+                            "type": "Server",
+                            "change": "added",
+                            "rows": 120
+                          }
                         ]
                       },
                       "problems": [],
                       "warnings": []
-                    }
+                    },
+                    "guard": [
+                      {
+                        "code": "first_apply",
+                        "stop": false,
+                        "type": null,
+                        "closed": null,
+                        "live": null,
+                        "datasets": null,
+                        "left_out": null,
+                        "seen_only": null
+                      }
+                    ]
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
@@ -772,7 +840,11 @@
                     "report": {
                       "at": "",
                       "datasets": [],
-                      "coverage": { "complete": 0, "seen_only": 0, "incomplete": 0 },
+                      "coverage": {
+                        "complete": 0,
+                        "seen_only": 0,
+                        "incomplete": 0
+                      },
                       "identify": {
                         "bound": 0,
                         "new_objects": 0,
@@ -783,7 +855,11 @@
                         "left": 0,
                         "unsettled": 0
                       },
-                      "expand": { "everything": 0, "old_objects": 0, "expand_retiring_new": 0 },
+                      "expand": {
+                        "everything": 0,
+                        "old_objects": 0,
+                        "expand_retiring_new": 0
+                      },
                       "recompute": {
                         "objects": 0,
                         "recompute_retiring_all": 0,
@@ -791,7 +867,9 @@
                         "left": 0,
                         "too_many": 0,
                         "unreadable": 0,
-                        "isolated": 0
+                        "isolated": 0,
+                        "multi_source_attributes": 0,
+                        "decided_by_source_id": 0
                       },
                       "links": {
                         "links": 0,
@@ -800,7 +878,12 @@
                         "conflicts": 0,
                         "lost": 0
                       },
-                      "isolate": { "idents": 0, "missing": 0, "retiring": 0, "cardinality": 0 },
+                      "isolate": {
+                        "idents": 0,
+                        "missing": 0,
+                        "retiring": 0,
+                        "cardinality": 0
+                      },
                       "diff": {
                         "rows": 0,
                         "chunks": 0,
@@ -810,7 +893,8 @@
                       },
                       "problems": [],
                       "warnings": []
-                    }
+                    },
+                    "guard": []
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
@@ -849,6 +933,132 @@
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/sources/{source_id}/record-problems": {
+      "get": {
+        "operationId": "listRecordProblems",
+        "summary": "List the record problems of a source of a KG",
+        "description": "The problems the records of a source have now in the KG, in the order of the dataset, the key, the field, the kind and the reason (each by its bytes): what the cleaning of the runs of the source left, not a record of one run. They hold values of the source (the keys, the words of the reasons), so the caller needs the role that reads the KG, as for its objects; reading the runs is not enough. A source that the definitions have and that is not put to the KG has no problem (an empty list); one that neither the definitions have nor the KG is not_found.resource, and a KG that is not there too. The first page counts them all (result_complete.total); the pages after it do not. The cursor is a place in the order, not a moment: a run that changes the problems between two pages does not make the cursor fail, and the pages are then not one moment's list. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["ingest"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the source.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown); a value that is no kind of problem is invalid_input.param_invalid.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "object",
+                  "description": "Filter on the kind of the problem.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this kind."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these kinds, separated by commas."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordProblemList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "kind": "source_conflict",
+                      "dataset": "ds_servers",
+                      "key": "SV-0001",
+                      "field": "name",
+                      "reason": "attribute name of the object web-01 (obj_0123456789abcdef0123456789abcdef): \"web-01-old\" from fd_servers lost to \"web-01\" from fd_assets (dataset ds_assets, key A-0001); decided by the rank of the source (src_asset_register of rank 1 before src_monitoring of rank 2)"
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "total": 1,
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

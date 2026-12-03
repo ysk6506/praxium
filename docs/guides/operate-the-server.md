@@ -199,13 +199,18 @@ curl -sSg -H "Authorization: Bearer $TOKEN" "$BASE/v1/sync-runs?filter[source_id
 # 취소 요청
 curl -sS -X POST "$BASE/v1/sync-runs/7:cancel" \
   -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: cancel-run-7-0001"
+
+# 소스의 레코드가 지금 가진 문제(KG를 읽는 역할. 종류로 거르고 페이지마다 100개까지)
+curl -sSg -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_inventory/record-problems?filter[kind][equals]=source_conflict"
 ```
 
 - 시작은 202이고 `Location`이 `/v1/sync-runs/7` 같은 주소예요. 실행은 뒤에서 돌아요. `GET`으로 `stage`가 `succeeded`, `failed`, `canceled`, `discarded` 중 하나가 될 때까지 읽어요. 끝난 실행은 `end`에 분류(`class`), 코드, 이유가 있고 `report`에 건수와 코드가 있어요(값은 없어요).
 - 실행 목록은 `meta.result_complete.next_cursor`로 다음 쪽을 이어 읽어요. 총 개수는 없고, 꽉 찬 쪽은 뒤에 실행이 없어도 `next_cursor`가 있어서 그 쪽이 빈 쪽으로 끝나요.
 - `Idempotency-Key`는 8자에서 128자예요. 같은 키와 같은 본문으로 다시 시작하면 같은 실행이 돌아오고(`Idempotent-Replayed: true`) 새 실행을 시작하지 않아요. 키는 서버 프로세스의 메모리에 10분 동안만 있어서 서버를 다시 띄우면 잊어요.
 - 같은 소스에 끝나지 않은 실행이 있으면 409 `conflict.ingest_run_open`이고 `params.run_id`가 그 실행의 번호예요. 그 실행을 읽거나 취소한 뒤에 다시 시작해요.
-- `accept`는 `first_apply`, `definitions_changed`, `computation_rules_changed`, `incomplete`, `mass_loss`만 받아요(안전장치의 이유 코드예요). `computation_rules_changed`는 프로그램을 새 버전으로 올린 뒤 소스 사이에서 값을 고르는 계산 규칙이 바뀌어 KG 전체를 다시 계산하는 첫 실행이에요(정의는 바뀌지 않았어요). 다른 값은 400 `invalid_input.accept_invalid`이고 받는 값의 목록이 `params.allowed`에 있어요. 주지 않은 이유로 안전장치가 멈춘 실행은 `canceled`로 끝나고 `end.code`가 `ingest_guard_stop`이에요. **새 소스의 첫 실행은 `first_apply`를 주지 않으면 이렇게 멈춰요.** 멈춘 이유(`counts.guard`)는 이 경로가 아직 주지 않아요(알려진 한계예요).
+- `accept`는 `first_apply`, `definitions_changed`, `computation_rules_changed`, `incomplete`, `mass_loss`만 받아요(안전장치의 이유 코드예요). `computation_rules_changed`는 프로그램을 새 버전으로 올린 뒤 소스 사이에서 값을 고르는 계산 규칙이 바뀌어 KG 전체를 다시 계산하는 첫 실행이에요(정의는 바뀌지 않았어요). 다른 값은 400 `invalid_input.accept_invalid`이고 받는 값의 목록이 `params.allowed`에 있어요. 주지 않은 이유로 안전장치가 멈춘 실행은 `canceled`로 끝나고 `end.code`가 `ingest_guard_stop`이에요. **새 소스의 첫 실행은 `first_apply`를 주지 않으면 이렇게 멈춰요.** 실행 하나를 읽은 응답의 `guard`가 안전장치가 찾은 이유(코드, 멈췄는지 `stop`, 수)예요. 멈추지 않고 넘어간 실행에도 있어서 그 실행이 왜 KG 전체를 다시 계산했는지(`definitions_changed`, `computation_rules_changed`, `first_apply`) 알 수 있어요.
+- **소스나 속성의 `rank`를 바꾼 뒤에 할 일.** 순위를 바꾼 정의도 새 정의 세트예요. 그 KG의 소스마다 다음 실행이 `definitions_changed`로 멈추므로, 소스마다 한 번씩 `"accept":["definitions_changed"]`로 시작해요. 첫 실행이 전체를 다시 계산해 값이 새 순위를 따르고(객체의 id는 그대로예요), 다른 소스의 실행은 차이가 0줄이에요. 실행하기 전까지 KG는 옛 순위의 값이에요. 정의를 넣을 때(`ingest import`) 같은 순위의 두 소스가 같은 속성을 주면 `warning:` 줄이 그 소스와 속성을 알려요.
+- 레코드 문제(`record-problems`)는 그 소스의 레코드가 지금 KG에 가진 문제예요(한 실행의 기록이 아니에요). 줄은 종류, 데이터셋, 키, 필드, 이유이고 이유에 소스의 값이 들어서 KG를 읽는 역할만 읽어요. 첫 페이지의 `result_complete.total`이 전체 수이고 `next_cursor`로 이어 읽어요. 그 사이에 실행이 문제를 바꿔도 커서는 오류 없이 이어 가지만 같은 순간의 목록은 아니에요. KG에 붙지 않은 소스는 빈 목록이에요.
 - 취소는 202이고 실행은 곧 끝나지 않을 수 있어요(취소를 받는 단계가 따로 있어요, ADR-0129). 이미 끝난 실행은 409 `conflict.state_not_allowed`예요. 없는 실행이나 소스는 404예요.
 - 서버를 내리는 중에는 새 시작이 503 `server.ingest_service_closed`이고, 실행이 설정(정의, 시크릿)이나 일시적인 이유로 시작하지 못하면 409 `conflict.ingest_config_error`(`params.code`만 있어요)나 503 `server.unavailable`이에요. 글은 응답에 싣지 않고 서버 로그에 응답의 `trace_id`와 함께 남아요.
 - 응답에는 실행을 쥔 서버의 이름, 임대 시각, 소스의 값, 소스에 닿는 주소, 시크릿의 이름이 없어요. 시작과 취소는 감사 로그에 한 줄씩 남아요(누가, 실행 번호, KG, 소스).

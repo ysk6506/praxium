@@ -56,8 +56,8 @@ func printRun(out io.Writer, s cliShown) {
 		i.Bound, i.NewObjects, i.NewKeys, i.Dropped, i.Unresolved, i.LostClaims, i.Left, i.Unsettled)
 	writeLine(out, "  expand everything=%d old_objects=%d expand_retiring_new=%d", r.Expand.Everything, r.Expand.OldObjects, r.Expand.RetiringNew)
 	o := r.Recompute
-	writeLine(out, "  recompute objects=%d recompute_retiring_all=%d empty=%d left=%d too_many=%d unreadable=%d isolated=%d",
-		o.Objects, o.RetiringAll, o.Empty, o.Left, o.TooMany, o.Unreadable, o.Isolated)
+	writeLine(out, "  recompute objects=%d recompute_retiring_all=%d empty=%d left=%d too_many=%d unreadable=%d isolated=%d multi_source_attributes=%d decided_by_source_id=%d",
+		o.Objects, o.RetiringAll, o.Empty, o.Left, o.TooMany, o.Unreadable, o.Isolated, o.MultiSource, o.BySourceID)
 	writeLine(out, "  links links=%d missing=%d ambiguous=%d conflicts=%d lost=%d", r.Links.Links, r.Links.Missing, r.Links.Ambiguous, r.Links.Conflicts, r.Links.Lost)
 	writeLine(out, "  isolate idents=%d missing=%d retiring=%d cardinality=%d", r.Isolate.Idents, r.Isolate.Missing, r.Isolate.Retiring, r.Isolate.Cardinality)
 	writeLine(out, "  diff rows=%d chunks=%d fingerprint=%s retired_objects=%d", r.Diff.Rows, r.Diff.Chunks, r.Diff.Fingerprint, r.Diff.RetiredObjects)
@@ -75,8 +75,11 @@ func printRun(out io.Writer, s cliShown) {
 	for _, w := range r.Warnings {
 		writeLine(out, "  warning %s=%d", w.Code, w.Count)
 	}
-	for _, g := range guardReasons(s.res.End.Verdict) {
+	for _, g := range s.res.Guard {
 		writeLine(out, "  guard %s stop=%t%s", g.Code, g.Stop, guardNumbers(g))
+		if !g.Stop {
+			writeLine(out, "  note: %s did not stop the run: %s", g.Code, guardWent(g.Code))
+		}
 	}
 	printProblems(out, s.problems, s.total)
 }
@@ -115,6 +118,24 @@ func guardNumbers(g ingest.GuardReason) string {
 	return ""
 }
 
+// guardWent says what a reason of the safeguards that did not stop a run did to it (ADR-0154): the run computed everything, or applied with
+// what the reason is about.
+func guardWent(code string) string {
+	switch code {
+	case ingest.GuardRulesChanged:
+		return "the rules for choosing between the values of the sources are not the ones the source applied last by (the definitions did not change), so it computed the whole KG again"
+	case ingest.GuardDefinitionsChanged:
+		return "the definitions changed since the source applied last, so it computed the whole KG again"
+	case ingest.GuardFirstApply:
+		return "the source applied no definitions before, so it computed the whole KG"
+	case ingest.GuardIncomplete:
+		return "the datasets that were not read whole kept their records as they were"
+	case ingest.GuardMassLoss:
+		return "it was let apply (-accept mass_loss) and closed the objects counted"
+	}
+	return "it went on with it"
+}
+
 // stoppedBy is the codes of the reasons that stopped a run, each once.
 func stoppedBy(verdict string) []string {
 	var out []string
@@ -143,7 +164,7 @@ func printRunJSON(out io.Writer, s cliShown) {
 	for _, p := range s.problems {
 		problems = append(problems, cliJSONProblem{Kind: p.Kind, Dataset: p.Dataset, Key: p.Key, Field: p.Field, Reason: p.Reason})
 	}
-	guard := guardReasons(s.res.End.Verdict)
+	guard := s.res.Guard
 	if guard == nil {
 		guard = []ingest.GuardReason{}
 	}
