@@ -229,6 +229,6 @@ praxium definitions status   # 설치 안내서 5절의 포트 포워드와 토�
 
 ## 6. 지금의 한계
 
-- 정의를 바꾸는 길은 `praxium`의 명령(`model apply`, `ingest import`, `definitions revert`)뿐이에요. REST로 쓰거나 다른 사람이 승인하는 흐름, 제안 하나만 되돌리는 일은 오픈 베타에 해요. 명령은 제안을 한 번에 끝내고 기록에 `solo`가 남아요.
+- 정의를 바꾸는 방법은 `praxium`의 명령(`model apply`, `ingest import`, `definitions revert`)뿐이에요. REST로 쓰거나 다른 사람이 승인하는 흐름, 제안 하나만 되돌리는 일은 오픈 베타에 해요. 명령은 제안을 한 번에 끝내고 기록에 `solo`가 남아요.
 - 판을 내리는 길은 PostgreSQL의 KG에만 있어요. 서버를 여러 대 두었을 때 더 새 판의 서버가 남아 있는지는 검사하지 않아요.
 - 값이 지금 행에서 빠지는 수는 행이 200만 개를 넘는 표에서는 추정이에요.
