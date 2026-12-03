@@ -2,6 +2,6 @@ doc: "docs/design-docs/harness-guide.md"
 target: "harness/src/run-all.ts"
 hash: "2c9ea7844914c4fb"
 date: "2026-12-03"
-note: "run-all.ts의 coverage 항목이 coverage.ts의 report로 GOTEST007 알림을 받아 알림 줄로 내는 것(ADR-0158)과 대조: Go 절에 -json 명령, 다시 만든 출력, 알림, 시간 제한 때의 메시지를 적음"
+note: "시간 제한을 15분으로 바꿈(ADR-0165, go-run.ts의 TOOL_TIME_LIMIT_MS). 안내서의 시간 제한 문장을 맞춤"
 text_changed: true
-doc_hash: "5a30aa4e0d621c9f"
+doc_hash: "0db2ee86288fb599"
