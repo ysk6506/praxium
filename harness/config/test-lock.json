@@ -17849,6 +17849,21 @@
    "added": "2026-11-13",
    "amended_by": null
   },
+  "go:backend/cmd/praxium::TestE2eDefinitionsFromAPropertyToTheRevertOfTheRevertWhileOneServerRuns": {
+   "kind": "test",
+   "hash": "da3df7f6c599d877",
+   "asserts": 52,
+   "literals": [
+    "7aeb01c34b7267a1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-816"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestEveryCommandAnswersHelpWithUsageFlagsAndAnExample": {
    "kind": "test",
    "hash": "e05f4dcd1c0ea37b",
