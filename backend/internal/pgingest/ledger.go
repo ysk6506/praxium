@@ -69,7 +69,12 @@ func openIn(ctx context.Context, tx *sql.Tx, open ingest.RunOpen, out *ingest.Ru
 	if pgconn.IsUniqueViolation(err) {
 		return kernel.Errorf(ingest.CodeRunOpen, "the source %q has a run that is not over", open.Source)
 	}
-	return dbErr(err, "open the run")
+	if err != nil || open.SetHash == (kernel.Hash{}) {
+		return dbErr(err, "open the run")
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO "+pgschema.TableSyncRunDefinitions+" ("+strings.Join(pgschema.SyncRunDefinitionsColumns(), ", ")+
+		") VALUES ($1, $2, $3)", out.No, open.SetNo, open.SetHash[:])
+	return dbErr(err, "keep the definition set of the run")
 }
 
 func orDefault(v, def string) string {

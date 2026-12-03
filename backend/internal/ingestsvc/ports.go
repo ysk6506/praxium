@@ -53,6 +53,28 @@ type Setup interface {
 	Close() error
 }
 
+// Definitions is the definition set of the definition store that a run reads by (ADR-0156): its number D-n and its effective hash (the
+// content hash of the set with the standard model of the build as the baseline, ADR-0142 decision 2).
+type Definitions struct {
+	No   int64
+	Hash kernel.Hash
+}
+
+// HeldSetup is a Setup that says the definition set its plans and model are of, and brings a KG to that set (ADR-0156): a server's,
+// whose set is the one the server holds when the run starts. The service opens the run with the set, asks the lease of the KG with its
+// effective hash (so that the KG writes with that set while the run applies, ADR-0142 decision 11), and brings the KG to it before the
+// run is opened and when the lease is refused for the definitions. A Setup that is not one holds no set: its runs keep none, their
+// lease asks for none, and no KG is brought.
+type HeldSetup interface {
+	Setup
+	Definitions() Definitions
+	// Bring brings the KG to the set when the set is ahead of the one the KG writes with, and does nothing when it is the same. The
+	// error says why it did not: graph.CodeLeaseHeld when it cannot yet (another holds the lease of the KG), ingest.CodeKGDefinitionsAhead
+	// when the KG writes with a set ahead of this one, and ingest.CodeKGDefinitionsNotMoved (or the store's own) when the KG cannot be
+	// brought.
+	Bring(ctx context.Context, kg graph.KGID) error
+}
+
 // Config is what the service is made of.
 type Config struct {
 	Store   Store
@@ -61,8 +83,9 @@ type Config struct {
 	// Registry is the model the reports of the runs name the types by (the model the server serves).
 	Registry *model.Registry
 	// DefinitionSet gives the effective hash of the definition set the server holds, which a KG the service makes is made with: the
-	// store makes a KG only from the model of its set (ADR-0145, ADR-0152). Nil makes it with the hash of the model of the run, the hash
-	// of a set with no items (the command line, whose store holds the standard model).
+	// store makes a KG only from the model of its set (ADR-0145, ADR-0152). A run whose setup says its set (HeldSetup) makes the KG with
+	// that set instead (ADR-0156). Nil, with a setup that says none, makes it with the hash of the model of the run, the hash of a set
+	// with no items.
 	DefinitionSet func() kernel.Hash
 	// Keys is the key provider the contents of the KGs are hashed with.
 	Keys  graph.KeyProvider

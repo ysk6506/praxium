@@ -151,6 +151,12 @@ const (
 	CodeRunCanceled kernel.Code = "ingest_run_canceled"
 	// CodeRunDiscarded: the person discarded the run (ADR-0130).
 	CodeRunDiscarded kernel.Code = "ingest_run_discarded"
+	// CodeKGDefinitionsAhead: the KG writes with a definition set ahead of the one the run reads by (the server is behind, ADR-0156).
+	// A start is refused with it, and a run whose lease is refused for it ends as failed (config).
+	CodeKGDefinitionsAhead kernel.Code = "ingest_kg_definitions_ahead"
+	// CodeKGDefinitionsNotMoved: the KG cannot be brought to the definition set the run reads by (its shape and the model do not hold
+	// one another, or it cannot be opened for a write, ADR-0156). A start is refused with it, and so ends a run whose lease is refused.
+	CodeKGDefinitionsNotMoved kernel.Code = "ingest_kg_definitions_not_moved"
 )
 
 // errCanceledByRequest is the cause of the context of the work when the person cancels.

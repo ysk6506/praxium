@@ -12,7 +12,6 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
-	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // Service is the service of the runs of a server. Make it with New and close it with Close when the server goes down.
@@ -139,8 +138,11 @@ func (s *Service) Start(ctx context.Context, kg, source string, accept []string)
 		_ = setup.Close()
 		return 0, err
 	}
-	lease, err := s.cfg.Store.OpenRunAsked(ctx, ingest.RunOpen{KG: j.kg, Source: source, DefinitionSet: j.plans.DefinitionSet(), Owner: s.cfg.Owner, Term: RunTerm},
-		accepted)
+	open := ingest.RunOpen{KG: j.kg, Source: source, DefinitionSet: j.plans.DefinitionSet(), Owner: s.cfg.Owner, Term: RunTerm}
+	if j.held != nil {
+		open.SetNo, open.SetHash = j.set.No, j.set.Hash
+	}
+	lease, err := s.cfg.Store.OpenRunAsked(ctx, open, accepted)
 	if err != nil {
 		_ = setup.Close()
 		return 0, s.openRefused(ctx, err, j.kg, source)
@@ -150,9 +152,12 @@ func (s *Service) Start(ctx context.Context, kg, source string, accept []string)
 	return lease.No, s.launch(j)
 }
 
-// job is a run the service is about to drive: what it reads by and the lease it holds.
+// job is a run the service is about to drive: what it reads by, the definition set it took (held is nil for a setup that holds none)
+// and the lease it holds.
 type job struct {
 	setup  Setup
+	held   HeldSetup
+	set    Definitions
 	kg     graph.KGID
 	plans  *ingest.PlanBundle
 	reader ingest.PageReader
@@ -161,8 +166,8 @@ type job struct {
 	accept []string
 }
 
-// prepare makes what a start drives the run with: the plan of the source, its reader, the KG, the source put to it, the bundle of the
-// plans of the sources of the KG and the writer of the KG.
+// prepare makes what a start drives the run with: the plan of the source, its reader, the KG (brought to the set of the run), the source
+// put to it, the bundle of the plans of the sources of the KG and the writer of the KG.
 func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string) (*job, error) {
 	plan := planOf(setup.Plans(), source)
 	if plan == nil {
@@ -172,8 +177,12 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 	if err != nil {
 		return nil, err
 	}
-	kg, err := s.kgFor(ctx, kgRef, setup.Registry())
+	held, set := s.setOf(setup)
+	kg, err := s.kgFor(ctx, kgRef, set.Hash)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.bringAtOpen(ctx, kg, held, set); err != nil {
 		return nil, err
 	}
 	if _, err := s.cfg.Store.PutSource(ctx, kg, source, datasetsOf(plan)); err != nil {
@@ -182,23 +191,41 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 	return s.jobFor(ctx, setup, kg, reader)
 }
 
+// setOf is the definition set of a run: the one its setup says (ADR-0156), or, for a setup that holds none, no number and the hash a KG
+// the service makes is made with (DefinitionSet, or the hash of the model of the run).
+func (s *Service) setOf(setup Setup) (HeldSetup, Definitions) {
+	if held, ok := setup.(HeldSetup); ok {
+		return held, held.Definitions()
+	}
+	set := Definitions{Hash: setup.Registry().Hash()}
+	if s.cfg.DefinitionSet != nil {
+		set.Hash = s.cfg.DefinitionSet()
+	}
+	return nil, set
+}
+
 // openRefused is the error of a start whose run was not opened: a source with a run that is not over names that run.
 func (s *Service) openRefused(ctx context.Context, err error, kg graph.KGID, source string) error {
 	if kernel.CodeOf(err) != ingest.CodeRunOpen {
 		return err
 	}
+	runs, lerr := s.cfg.Store.ListRuns(ctx, ingest.RunFilter{KG: kg, Source: source, Stages: openStages(), Limit: 1})
+	if lerr != nil || len(runs) == 0 {
+		// the run ended in the meantime: the start is refused all the same, and may be made again
+		return err
+	}
+	return &OpenRunError{Existing: runs[0].No, err: kernel.Errorf(ingest.CodeRunOpen, "the source %q has the run %d, which is not over", source, runs[0].No)}
+}
+
+// openStages are the stages of a run that is not over.
+func openStages() []ingest.RunStage {
 	open := []ingest.RunStage{}
 	for _, st := range ingest.RunStages() {
 		if !st.Over() {
 			open = append(open, st)
 		}
 	}
-	runs, lerr := s.cfg.Store.ListRuns(ctx, ingest.RunFilter{KG: kg, Source: source, Stages: open, Limit: 1})
-	if lerr != nil || len(runs) == 0 {
-		// the run ended in the meantime: the start is refused all the same, and may be made again
-		return err
-	}
-	return &OpenRunError{Existing: runs[0].No, err: kernel.Errorf(ingest.CodeRunOpen, "the source %q has the run %d, which is not over", source, runs[0].No)}
+	return open
 }
 
 // planOf is the plan of the source, or nil.
@@ -219,14 +246,11 @@ func datasetsOf(p *ingest.Plan) []string {
 	return out
 }
 
-// kgFor is the KG a start names: the one there is, or main made now when there is none (D6) from the model of the definitions, with the
-// definition set the server holds (DefinitionSet).
-func (s *Service) kgFor(ctx context.Context, ref string, reg *model.Registry) (graph.KGID, error) {
+// kgFor is the KG a start names: the one there is, or main made now when there is none (D6) with the definition set of the run (set: its
+// effective hash), whose model the store makes it from (ADR-0145, ADR-0156).
+func (s *Service) kgFor(ctx context.Context, ref string, set kernel.Hash) (graph.KGID, error) {
 	if ref == "" {
 		return graph.KGID{}, kernel.Errorf(kernel.CodeInvalidValue, "a run is the run of a source of a KG: name the KG")
-	}
-	if err := ingest.RequireStandardModel(reg); err != nil { // the first closed beta: the standard model only (ADR-0139)
-		return graph.KGID{}, err
 	}
 	kg, err := s.cfg.KGs.GetKG(ctx, ref)
 	if err == nil || kernel.CodeOf(err) != graph.CodeKGNotFound || ref != graph.MainAlias {
@@ -240,10 +264,6 @@ func (s *Service) kgFor(ctx context.Context, ref string, reg *model.Registry) (g
 	id, err := kernel.NewID[graph.KGKind](s.cfg.IDs, "kg")
 	if err != nil {
 		return graph.KGID{}, err
-	}
-	set := reg.Hash()
-	if s.cfg.DefinitionSet != nil {
-		set = s.cfg.DefinitionSet()
 	}
 	kg, err = s.cfg.KGs.CreateKG(ctx, graph.KG{ID: id, Name: graph.MainAlias, Role: graph.RoleProduction, State: graph.StateBuilding,
 		DefinitionSetHash: set, CreatedAt: s.cfg.Clock.Now()})

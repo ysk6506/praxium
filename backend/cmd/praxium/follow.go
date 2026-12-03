@@ -17,10 +17,12 @@ import (
 // following follows the head for one server.
 type following struct {
 	h *holder
-	// read reads the head and puts its bundle together ((나)); a bundle the server cannot serve is refused there too (admit).
+	// read reads the head and puts its bundle together ((나)).
 	read func(ctx context.Context) (*held, error)
 	// kgs is the part of the store that has a physical shape; nil for a store that has none (memory, file), whose KGs take no step.
 	kgs kgFollower
+	// pg is the PostgreSQL store's (kgs), which a run also brings its KG to its set with (ADR-0156); nil for another store.
+	pg *pgFollow
 
 	mu       sync.Mutex
 	inflight *followCall
@@ -53,6 +55,8 @@ type kgFollowed struct {
 	moved       bool
 	reason      string
 	notAdditive bool
+	// code is the reason of the store a KG was left for (pgstore.MismatchReason), or "" for another error.
+	code string
 }
 
 // kgFollower is the part of a store that has a physical shape: addShapes adds the model of next to the shape of every KG ((다)), and

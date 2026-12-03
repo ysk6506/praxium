@@ -37,19 +37,53 @@ const cliOwnerPrefix = "praxium-cli@"
 // cliProblemLines is how many problems of the source a run prints.
 const cliProblemLines = 20
 
-// cliSources is what the runs of the command read by (ingestsvc.Sources and Setup): the plans compiled once, their model, and the
-// reader of the files of its source. It reads no other source.
+// cliSources is what the runs of the command read by (ingestsvc.Sources and HeldSetup): the plans, their model and the definition set
+// they are of, which the command holds once it followed the definitions as a server does (ADR-0156), and the reader of the files of its
+// source. It reads no other source.
 type cliSources struct {
 	plans  []*ingest.Plan
 	reg    *model.Registry
 	source string
 	reader ingest.PageReader
+	bundle *held
+	bring  func(ctx context.Context, b *held, kg graph.KGID) error
 }
 
 func (c *cliSources) Begin(context.Context) (ingestsvc.Setup, error) { return c, nil }
 func (c *cliSources) Plans() []*ingest.Plan                          { return c.plans }
 func (c *cliSources) Registry() *model.Registry                      { return c.reg }
 func (c *cliSources) Close() error                                   { return nil }
+
+// Definitions is the definition set the command holds (ingestsvc.HeldSetup).
+func (c *cliSources) Definitions() ingestsvc.Definitions {
+	return ingestsvc.Definitions{No: c.bundle.setNo, Hash: c.bundle.setHash}
+}
+
+// Bring brings a KG to the definition set the command holds (ingestsvc.HeldSetup).
+func (c *cliSources) Bring(ctx context.Context, kg graph.KGID) error {
+	if c.bring == nil {
+		return nil
+	}
+	return c.bring(ctx, c.bundle, kg)
+}
+
+// hold takes the bundle the command holds once it followed the definitions (ADR-0156). With -data-dir it is the head of the folder's
+// definition store, where the two documents were stored, and its plans and model are the run's; without, it is the standard model and the
+// set 0, and the plans are those of the two files.
+func (c *cliSources) hold(b *held, f *following, folder string) error {
+	c.bundle = b
+	if f.pg != nil {
+		c.bring = f.pg.bringKG
+	}
+	if folder == "" {
+		return nil
+	}
+	if !hasPlanOf(b.plans, c.source) {
+		return kernel.Errorf(kernel.CodeConflict, "the definition store of %s no longer holds source %s with a mapping (another writer changed it); run this again", folder, c.source)
+	}
+	c.plans, c.reg = b.plans, b.reg
+	return nil
+}
 
 func (c *cliSources) Reader(source string) (ingest.PageReader, error) {
 	if source != c.source {
@@ -194,11 +228,8 @@ func (r *cliRun) compile(mp ingest.Mapping) error {
 		}
 		set = stored.with(r.src, mp)
 	}
-	if r.srcs.plans, err = ingest.CompileSet(reg, set); err != nil {
-		return err
-	}
-	// The definitions are right; a model with organization properties is still refused before a file is read or anything stored.
-	return ingest.RequireStandardModel(reg)
+	r.srcs.plans, err = ingest.CompileSet(reg, set)
+	return err
 }
 
 // fileReader is the file adapter of the new flow over the -input files, opened by the root.
@@ -210,10 +241,13 @@ func fileReader(f ingestFlags, w wiring) ingest.PageReader {
 	return filePages(opener, f.inputs)
 }
 
-// open opens the store of the KGs and the record of runs on the database of -store-dsn-file, and the service of the runs over them.
+// open opens the store of the KGs and the record of runs on the database of -store-dsn-file, follows the definitions of -data-dir as a
+// server follows the head when it starts (ADR-0152, ADR-0156), and makes the service of the runs over them.
 func (r *cliRun) open(ctx context.Context) error {
 	log := slog.New(slog.DiscardHandler)
-	store, closeStore, err := openStoreLogged(ctx, serveOptions{store: storePostgres, storeDSNFile: r.f.dsnFile}, r.w, log)
+	h := &holder{}
+	so := serveOptions{store: storePostgres, storeDSNFile: r.f.dsnFile, storeDataDir: r.f.dataDir}
+	store, closeStore, err := openStoreWith(ctx, so, r.w, log, h.models)
 	if err != nil {
 		return err
 	}
@@ -227,6 +261,9 @@ func (r *cliRun) open(ctx context.Context) error {
 		return err
 	}
 	r.runs, r.closes = runs, append(r.closes, closeRuns)
+	if err := r.follow(ctx, so, h, store, log); err != nil {
+		return err
+	}
 	if err := r.checkSources(ctx); err != nil {
 		return err
 	}
@@ -235,6 +272,33 @@ func (r *cliRun) open(ctx context.Context) error {
 		Clock: r.w.clock, IDs: r.w.ids, Owner: r.owner, Guards: cliGuards(runs),
 		Done: func(no int64, res ingest.FlowResult, err error) { r.done <- cliDone{no: no, res: res, err: err} }})
 	return err
+}
+
+// follow follows the definitions of the folder (none: the standard model alone) over the store, guarded by the runs of its KGs that are
+// not over, ends the work a server left half done, and holds the bundle for the runs.
+func (r *cliRun) follow(ctx context.Context, so serveOptions, h *holder, store graph.Store, log *slog.Logger) error {
+	f, err := newFollowing(serverPlan{opts: so}, r.w, h, store, log)
+	if err != nil {
+		return err
+	}
+	f.guardRuns(func(ctx context.Context, kg graph.KGID, set kernel.Hash) (int64, error) {
+		return ingestsvc.RunWithOtherSet(ctx, r.runs, kg, set, 0)
+	})
+	if err := f.start(ctx); err != nil {
+		return err
+	}
+	resumeWork(ctx, store, log)
+	return r.srcs.hold(h.now(), f, r.f.dataDir)
+}
+
+// hasPlanOf says whether the plans have one of the source.
+func hasPlanOf(plans []*ingest.Plan, source string) bool {
+	for _, p := range plans {
+		if p.Source.ID == source {
+			return true
+		}
+	}
+	return false
 }
 
 // close closes the service, then the record of runs and the store.

@@ -6,16 +6,20 @@ import (
 	"log/slog"
 	"sort"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
 // The steps of a following on the PostgreSQL store (ADR-0152): (다) is the adjustment of the start (AdjustOldSchemas, ADR-0149
-// decision 11), and (마) moves a KG with AdoptDefinitions under its lease, taken for the move and given back at once.
+// decision 11), and (마) moves a KG with AdoptDefinitions under its lease, taken for the move and given back at once. A run brings its
+// KG to its own set with the same move, after the physical addition of that one KG when its shape has no place for the model yet
+// (ADR-0156).
 
 // followStore is the PostgreSQL store as a following uses it.
 type followStore interface {
@@ -23,7 +27,12 @@ type followStore interface {
 	graph.DefinitionCatalog
 	AdjustOldSchemas(ctx context.Context) ([]pgstore.SchemaStartup, error)
 	WriteRefusal(ctx context.Context, kg graph.KGID) error
+	ExtendStorageSchema(ctx context.Context, kg graph.KGID, m pgstore.SchemaModel) (pgstore.SchemaRecord, error)
 }
+
+// runGuard gives a run of the KG that is not over and reads by another definition set than the one of the effective hash given, or 0
+// (ingestsvc.RunWithOtherSet): the definitions of a KG do not move while there is one, since it applies with its own (ADR-0156).
+type runGuard func(ctx context.Context, kg graph.KGID, set kernel.Hash) (int64, error)
 
 // followLeaseTTL is how long the lease a move takes lasts: the move is one transaction, and a server that dies in the middle keeps the
 // runs from the KG this long at most.
@@ -36,6 +45,9 @@ type pgFollow struct {
 	clock kernel.Clock
 	// owner is the name the moves hold the lease of a KG as: one of this server's own, so that no run's lease is taken for one.
 	owner string
+	// runs is the guard of the runs of the KGs once a record of runs is open (the service of the runs, the command line); nil or empty
+	// asks nothing (a server's start, before the record is open: the runs a server left are taken over with the set it holds then).
+	runs *atomic.Pointer[runGuard]
 }
 
 // addShapes is the physical addition of every KG: the adjustment of the start, with its log lines.
@@ -76,20 +88,18 @@ func (p pgFollow) moveDefinitions(ctx context.Context, next *held, left map[grap
 }
 
 // moveOne moves one KG when the server is ahead of the definitions it writes with and its shape holds the model; did is false when
-// there is nothing to do (the KG writes with the set already).
+// there is nothing to do (the KG writes with the set already). A KG that a run that is not over reads by another set is left with
+// follow_pending: it moves once that run is over (ADR-0156).
 func (p pgFollow) moveOne(ctx context.Context, next *held, kg graph.KG) (kgFollowed, bool) {
-	left := func(reason string) (kgFollowed, bool) { return kgFollowed{kg: kg.ID, reason: reason}, true }
+	left := func(code, text string) (kgFollowed, bool) { return leftFor(kg.ID, code, text), true }
 	refusal := p.st.WriteRefusal(ctx, kg.ID)
 	reason := pgstore.MismatchReason(refusal)
 	if refusal != nil && reason != pgstore.ReasonFollowPending {
-		if reason == "" {
-			return left(refusal.Error())
-		}
-		return left(reason + ": " + refusal.Error())
+		return left(reason, refusal.Error())
 	}
 	events, err := p.st.DefinitionEvents(ctx, kg.ID)
 	if err != nil {
-		return left(err.Error())
+		return left("", err.Error())
 	}
 	var last graph.DefinitionEvent
 	has := len(events) > 0
@@ -101,19 +111,72 @@ func (p pgFollow) moveOne(ctx context.Context, next *held, kg graph.KG) (kgFollo
 		return kgFollowed{}, false
 	}
 	if has && last.SetNo > next.setNo {
-		return left(pgstore.ReasonServerBehind + ": the KG writes with D-" + strconv.FormatInt(last.SetNo, 10) + ", ahead of the definitions the server holds")
+		return left(pgstore.ReasonServerBehind, "the KG writes with D-"+strconv.FormatInt(last.SetNo, 10)+", ahead of the definitions the server holds")
+	}
+	if run, err := p.runOfOtherSet(ctx, kg.ID, next.setHash); err != nil || run != 0 {
+		if err != nil {
+			return left("", err.Error())
+		}
+		return left(pgstore.ReasonFollowPending, "the run "+strconv.FormatInt(run, 10)+" of the KG reads by other definitions and is not over; the KG moves once it is")
 	}
 	return p.moveUnderLease(ctx, req)
+}
+
+// leftFor is a KG left as it is for the reason code (a reason of the store, or "" for another error) and the words.
+func leftFor(kg graph.KGID, code, text string) kgFollowed {
+	reason := text
+	if code != "" {
+		reason = code + ": " + text
+	}
+	return kgFollowed{kg: kg, reason: reason, code: code}
+}
+
+// runOfOtherSet asks the guard of the runs, when there is one.
+func (p pgFollow) runOfOtherSet(ctx context.Context, kg graph.KGID, set kernel.Hash) (int64, error) {
+	if p.runs == nil {
+		return 0, nil
+	}
+	g := p.runs.Load()
+	if g == nil {
+		return 0, nil
+	}
+	return (*g)(ctx, kg, set)
+}
+
+// bringKG brings one KG to the set of a run (ADR-0156): the physical addition of that KG when the server is ahead of it (a shape that
+// already holds the model is left as it is), then the move of a following. The error says why it did not, in the codes the service of
+// the runs reads (ingestsvc.HeldSetup): graph.CodeLeaseHeld when the KG cannot move yet, ingest.CodeKGDefinitionsAhead when it writes with
+// a set ahead of the run's, and ingest.CodeKGDefinitionsNotMoved otherwise.
+func (p pgFollow) bringKG(ctx context.Context, next *held, id graph.KGID) error {
+	if pgstore.MismatchReason(p.st.WriteRefusal(ctx, id)) == pgstore.ReasonFollowPending {
+		if _, err := p.st.ExtendStorageSchema(ctx, id, next.store); err != nil {
+			p.log.Warn("praxium could not add the model of a run to the storage schema of its KG", slog.String("kg", id.String()), slog.String("error", err.Error()))
+		}
+	}
+	kg, err := p.st.GetKG(ctx, id.String())
+	if err != nil {
+		return err
+	}
+	r, did := p.moveOne(ctx, next, kg)
+	at := "D-" + strconv.FormatInt(next.setNo, 10)
+	switch {
+	case !did || r.moved:
+		return nil
+	case r.code == pgstore.ReasonServerBehind:
+		return kernel.Errorf(ingest.CodeKGDefinitionsAhead, "KG %s writes with definitions ahead of %s, the ones the run reads by (%s); run it with the definitions "+
+			"the KG writes with (a server that holds them, or praxium ingest run -data-dir with their folder)", id, at, r.reason)
+	case r.code == pgstore.ReasonFollowPending:
+		return kernel.Errorf(graph.CodeLeaseHeld, "KG %s cannot move to %s yet (%s)", id, at, r.reason)
+	}
+	return kernel.Errorf(ingest.CodeKGDefinitionsNotMoved, "KG %s cannot move to %s, the definitions the run reads by (%s)", id, at, r.reason)
 }
 
 // moveUnderLease takes the lease of the KG, writes the move and gives the lease back. A lease that is held is a KG that a run writes to: it moves
 // when the lease is free (follow_pending).
 func (p pgFollow) moveUnderLease(ctx context.Context, req graph.AdoptRequest) (kgFollowed, bool) {
-	out := kgFollowed{kg: req.KG}
 	lease, err := p.st.AcquireLease(ctx, graph.LeaseRequest{KG: req.KG, Owner: p.owner, Semantic: ingestsvc.Semantic, TTL: followLeaseTTL, Now: p.clock.Now()})
 	if err != nil {
-		out.reason = pgstore.ReasonFollowPending + ": " + err.Error()
-		return out, true
+		return leftFor(req.KG, pgstore.ReasonFollowPending, err.Error()), true
 	}
 	req.Lease, req.Now = lease, p.clock.Now()
 	_, err = p.st.AdoptDefinitions(ctx, req)
@@ -121,25 +184,25 @@ func (p pgFollow) moveUnderLease(ctx context.Context, req graph.AdoptRequest) (k
 		p.log.Warn("praxium could not give back the lease it took to move a KG", slog.String("kg", req.KG.String()), slog.String("error", rerr.Error()))
 	}
 	if err != nil {
-		out.reason = err.Error()
-		if r := pgstore.MismatchReason(err); r != "" {
-			out.reason = r + ": " + err.Error()
-		}
-		return out, true
+		return leftFor(req.KG, pgstore.MismatchReason(err), err.Error()), true
 	}
-	out.moved = true
-	return out, true
+	return kgFollowed{kg: req.KG, moved: true}, true
 }
 
 // followAtStart reads the head of the definitions, holds its bundle and brings the KGs of a PostgreSQL store to it, before the server
-// does anything else (ADR-0152). A set that cannot be put together refuses the start, with what to do next; a model the plan does not
-// serve is refused before a KG is touched.
-func followAtStart(ctx context.Context, p serverPlan, d wiring, h *holder, store graph.Store, log *slog.Logger) error {
+// does anything else (ADR-0152), and gives the following, which the runs of the server call again (ADR-0156). A set that cannot be put
+// together refuses the start, with what to do next.
+func followAtStart(ctx context.Context, p serverPlan, d wiring, h *holder, store graph.Store, log *slog.Logger) (*following, error) {
 	f, err := newFollowing(p, d, h, store, log)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	_, err = f.follow(ctx, true)
+	return f, f.start(ctx)
+}
+
+// start is the following of the start: a set that cannot be put together is refused with what to do next.
+func (f *following) start(ctx context.Context) error {
+	_, err := f.follow(ctx, true)
 	var he *heldError
 	if errors.As(err, &he) {
 		return he.atStart()
@@ -160,17 +223,17 @@ func newFollowing(p serverPlan, d wiring, h *holder, store graph.Store, log *slo
 				return nil, err
 			}
 		}
-		f.kgs = pgFollow{st: fs, log: log, clock: d.clock, owner: d.ids.Next("follow")}
+		f.pg = &pgFollow{st: fs, log: log, clock: d.clock, owner: d.ids.Next("follow"), runs: &atomic.Pointer[runGuard]{}}
+		f.kgs = *f.pg
 	}
-	f.read = func(ctx context.Context) (*held, error) {
-		next, err := r.read(ctx)
-		if err == nil && p.admit != nil {
-			err = p.admit(next.reg)
-		}
-		if err != nil {
-			return nil, err
-		}
-		return next, nil
-	}
+	f.read = r.read
 	return f, nil
+}
+
+// guardRuns gives the following the guard of the runs of the KGs (ADR-0156); a following of a store without a physical shape has no
+// moves to guard.
+func (f *following) guardRuns(g runGuard) {
+	if f.pg != nil {
+		f.pg.runs.Store(&g)
+	}
 }
