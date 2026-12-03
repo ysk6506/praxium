@@ -1,7 +1,7 @@
 doc: "docs/design-docs/harness-guide.md"
 target: "harness/src/run-all.ts"
-hash: "223130670e92eebb"
-date: "2026-11-15"
-note: "WFL001 절을 더했다. run-all.ts의 architecture 묶음에 workflow-pins를 연결한 것과 대조했고 검사 이름 목록은 늘리지 않았다"
+hash: "2c9ea7844914c4fb"
+date: "2026-12-03"
+note: "run-all.ts의 coverage 항목이 coverage.ts의 report로 GOTEST007 알림을 받아 알림 줄로 내는 것(ADR-0158)과 대조: Go 절에 -json 명령, 다시 만든 출력, 알림, 시간 제한 때의 메시지를 적음"
 text_changed: true
-doc_hash: "01405eaf907bcfe5"
+doc_hash: "5a30aa4e0d621c9f"

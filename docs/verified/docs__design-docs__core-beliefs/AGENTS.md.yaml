@@ -1,7 +1,7 @@
 doc: "docs/design-docs/core-beliefs.md"
 target: "AGENTS.md"
-hash: "953272da883f1dd6"
-date: "2026-12-02"
-note: "main(#138)과 합친 AGENTS.md와 대조: 설계 원칙(현실은 읽기만, 다른 제품)은 #138이 반영했고, 이 변경은 수집 경로 예시(PostgreSQL, CSV)만 바꿔 핵심 믿음에 고칠 것 없음"
+hash: "920f242c160d32a2"
+date: "2026-12-03"
+note: "AGENTS.md의 정비 작업 한 줄(커버리지 기록이 run-all의 Go 요약을 읽는 흐름, ADR-0155)과 대조: 핵심 신념의 원칙과 AGENTS.md 길이 규칙에 영향 없음, 고칠 것 없음"
 text_changed: false
 doc_hash: "f5a59436bdf0bf80"

@@ -4,8 +4,11 @@ import { describe, expect, test } from "vitest";
 import YAML from "yaml";
 import { findRoot } from "../common";
 import { GO_ARCHITECTURE, goLines, goRepo } from "../test-support/go-repo";
+import { commitAll } from "../test-support/mini-repo";
+import { checkGoCoverage } from "./coverage";
 import { gradeOf, recordCoverage, render, run } from "./quality";
 import { gatherFacts, RECORD_FILE, tableUnits } from "./quality-facts";
+import { loadTestsConfig } from "./testguard";
 
 const real = (file: string): string => readFileSync(path.join(findRoot(), file), "utf8");
 const TS_PART = [
@@ -143,6 +146,10 @@ describe("recording Go coverage [REQ-024]", () => {
         "}",
       ),
     });
+    commitAll(root);
+    expect(checkGoCoverage(root, loadTestsConfig(root)).map((v) => v.code)).not.toContain(
+      "GOTEST001",
+    );
     const record = JSON.parse(recordCoverage(root));
     expect(record.units["go:core.model"]).toBe(100);
     expect(existsSync(path.join(root, RECORD_FILE))).toBe(true);
@@ -163,6 +170,8 @@ describe("recording Go coverage [REQ-024]", () => {
       "coverage/coverage-summary.json": "{}",
       [`${MODEL}/model_test.go`]: failing,
     });
+    commitAll(root);
+    expect(checkGoCoverage(root, loadTestsConfig(root)).map((v) => v.code)).toEqual(["GOTEST001"]);
     expect(() => recordCoverage(root)).toThrow("Go coverage could not be measured");
   }, 20_000);
 });
