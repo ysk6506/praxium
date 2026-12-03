@@ -1,0 +1,4 @@
+doc: "docs/references/from-terrarium.md"
+date: "2026-12-02"
+note: "프락시움 쪽 주장(ADR 번호·상태, 문서 링크, 설계 한 장 3절의 표)과 테라리움 커밋 0053386의 링크 대상을 대조했고 낡은 4곳을 고쳤어요"
+doc_hash: "e21a2b63daba6d7d"
