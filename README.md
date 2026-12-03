@@ -38,17 +38,17 @@ IT 인프라 정보는 여러 시스템에 나뉘어 있습니다. 자산 대장
 - 합성 데이터센터 생성기. 같은 시드이면 같은 세계가 나옵니다.
 - 실행 파일에 포함된 웹 UI(제품 화면이 따로 생길 때까지 쓰는 임시 화면). 타입, 객체 테이블, 객체 상세(근거 등급 포함), 이웃을 읽기 전용으로 보여 줍니다.
 - 로컬 모드(`praxium local`).
-- CSV, JSON Lines 소스의 수집(`praxium ingest run`, PostgreSQL 18 이상 필요). CSV는 쉼표 말고 탭, 세미콜론, 세로선 구분도 읽습니다. UTF-8이 아닌 CSV(EUC-KR, CP949, UTF-16)는 이유와 해결 방법을 알려 주고 멈춥니다. 엑셀에서 "CSV UTF-8"로 저장하세요. 1차 클로즈드 베타는 엑셀 워크북을 수집하지 않습니다(`ingest inspect`로 살펴보기만 합니다). 표준 타입에 조직의 속성을 더해 수집할 수 있습니다([조직 속성](docs/guides/org-model.md)).
+- CSV, JSON Lines 소스의 수집(`praxium ingest run`, PostgreSQL 18 이상 필요). CSV는 쉼표 말고 탭, 세미콜론, 세로선 구분도 읽습니다. UTF-8이 아닌 CSV(EUC-KR, CP949, UTF-16)는 이유와 해결 방법을 알려 주고 멈춥니다. 엑셀에서 "CSV UTF-8"로 저장하세요. 1차 클로즈드 베타는 엑셀 워크북을 수집하지 않습니다(`ingest inspect`로 살펴보기만 합니다). 표준 타입에 조직의 속성을 추가해 수집할 수 있습니다([조직 속성](docs/guides/org-model.md)).
 - 내장 파일 스토어와 PostgreSQL 스토리지.
-- 서버(`praxium api serve`)가 소스(HTTP API, PostgreSQL)를 읽어 KG를 만들고 고칩니다. 접근 토큰으로 사용자를 알아보는 운영 모드이고, 인터넷이 없는 Kubernetes 클러스터에 서버 한 대로 설치합니다([Kubernetes에 설치하기](docs/guides/install-on-kubernetes.md)).
-- 정의(조직 속성, 소스, 매핑)를 바꾸면 서버가 다시 시작하지 않고 따라갑니다. 이력과 리버트(`praxium definitions history`, `praxium definitions revert -to D-N`)가 있고, 리버트는 지난 세트를 지우지 않고 새 정의 세트를 만듭니다([정의의 이력과 프로그램 올리기·내리기](docs/guides/definitions-and-upgrades.md)).
+- 서버(`praxium api serve`)가 소스(HTTP API, PostgreSQL)를 읽어 KG를 만들고 고칩니다. 접근 토큰으로 사용자를 인증하는 운영 모드이고, 인터넷이 없는 Kubernetes 클러스터에 서버 한 대로 설치합니다([Kubernetes에 설치하기](docs/guides/install-on-kubernetes.md)).
+- 정의(조직 속성, 소스, 매핑)를 바꾸면 서버가 다시 시작하지 않고 최신 정의를 반영합니다. 이력과 리버트(`praxium definitions history`, `praxium definitions revert -to D-N`)가 있습니다. 리버트는 지난 세트를 지우지 않고 새 정의 세트를 만듭니다([정의의 이력과 프로그램 업그레이드·다운그레이드](docs/guides/definitions-and-upgrades.md)).
 - 조회 세 가지(객체 찾기 `find`, 하나 읽기 `get`, 이웃 보기 `neighbors`)를 REST API와 명령줄로 실행.
-- 프로그램을 앞 판으로 내리기(PostgreSQL). 앞 판은 KG를 바로 읽고, `praxium kg definitions accept`로 KG가 쓰는 정의를 내린 뒤 씁니다. `praxium version --compat`이 판마다 앞 판으로 내릴 수 있는지, 올리기 전 백업이 필요한지를 말합니다([안내서](docs/guides/definitions-and-upgrades.md) 4절).
+- 프로그램을 이전 버전으로 다운그레이드(PostgreSQL). 이전 버전은 KG를 바로 읽습니다. KG에 쓰려면 먼저 `praxium kg definitions accept`로 KG가 쓰는 정의를 이전 버전의 것으로 바꿉니다. `praxium version --compat`이 버전마다 이전 버전으로 다운그레이드할 수 있는지, 업그레이드 전 백업이 필요한지를 알려 줍니다([안내서](docs/guides/definitions-and-upgrades.md) 4절).
 
 아직 안 됩니다.
 
 - SSO와 객체 조건의 읽기 권한. 인증은 접근 토큰이고 역할이 있습니다.
-- 서버 안의 수집 일정(바깥의 스케줄러가 REST를 부릅니다), 웹훅 수신, 엑셀 워크북의 수집.
+- 서버 안의 수집 일정(외부 스케줄러가 REST를 호출합니다), 웹훅 수신, 엑셀 워크북의 수집.
 - 나머지 사전 정의 질의. 영향 범위는 제품이 계산하지 않고 사용자가 질의를 써서 직접 구합니다(ADR-0078).
 - 매핑을 편집하는 화면. 매핑 정의는 지금 JSON 파일로 직접 씁니다.
 - 정의의 브랜치와 승인 흐름(지금은 명령 하나가 제안을 한 번에 끝냅니다), 프락시움 자신의 관측성, 시크릿과 암호화의 나머지.
@@ -65,7 +65,7 @@ IT 인프라 정보는 여러 시스템에 나뉘어 있습니다. 자산 대장
 | 맥 | `praxium_<버전>_darwin_arm64.tar.gz` (Apple 실리콘), `darwin_amd64`(인텔) |
 | 윈도우 | `praxium_<버전>_windows_amd64.zip` |
 
-실행 파일에는 서명이 없습니다. 그래서 맥은 처음 실행할 때 확인되지 않은 개발자의 프로그램이라며 막을 수 있고, 윈도우는 SmartScreen 경고를 띄울 수 있습니다. 받은 파일이 릴리스에 올라온 그대로인지 `SHA256SUMS`로 먼저 확인하세요.
+실행 파일에는 서명이 없습니다. 그래서 맥은 처음 실행할 때 확인되지 않은 개발자의 프로그램이라며 차단할 수 있고, 윈도우는 SmartScreen 경고를 띄울 수 있습니다. 받은 파일이 릴리스에 올라온 그대로인지 `SHA256SUMS`로 먼저 확인하세요.
 
 **리눅스**
 
@@ -76,7 +76,7 @@ cd praxium_<버전>_linux_amd64
 ./praxium version
 ```
 
-**맥** (맥이 실행을 막으면 `xattr` 줄이 풉니다. 막지 않았다면 이 줄은 오류를 내도 괜찮습니다)
+**맥** (맥이 실행을 차단하면 `xattr` 줄이 차단을 풉니다. 차단하지 않았다면 이 줄은 오류가 나도 괜찮습니다)
 
 ```
 grep praxium_<버전>_darwin_arm64.tar.gz SHA256SUMS | shasum -a 256 -c
@@ -86,7 +86,7 @@ xattr -d com.apple.quarantine ./praxium
 ./praxium version
 ```
 
-**윈도우** (PowerShell. 처음 두 줄이 보여 주는 해시 값이 같아야 합니다)
+**윈도우** (PowerShell. 처음 두 줄이 출력하는 해시 값이 같아야 합니다)
 
 ```
 Get-FileHash .\praxium_<버전>_windows_amd64.zip
@@ -134,8 +134,8 @@ chmod 600 db.dsn
 
 - `ingest init`은 예제 소스 정의, 매핑 정의, 샘플 파일(합성한 값)과 정의의 형식 문서(`ingest-definitions.md`)를 씁니다. 다음에 실행할 명령도 알려 줍니다.
 - `ingest inspect`는 매핑을 쓰기 전에 파일의 시트, 컬럼, 값의 모양을 보여 줍니다. 엑셀 예제는 살펴보기만 합니다. 이 버전은 워크북을 수집하지 않으므로 시트를 "CSV UTF-8"로 저장해 CSV로 읽습니다.
-- `ingest run`은 파일을 읽어 데이터베이스의 KG `main`에 남깁니다(없으면 만듭니다). 파일은 읽기만 합니다. 같은 명령을 다시 하면 바뀐 것만 반영합니다. 대량 소실처럼 안전장치가 멈춘 실행은 종료 코드 1이고, 확인한 뒤 `-accept <코드>`로 넘깁니다. Ctrl-C로 멈춘 실행은 같은 컴퓨터에서 같은 명령을 다시 하면 이어서 합니다.
-- `local`은 그 KG를 웹 UI와 API로 읽기만 하며 보여 주고, 접속 주소를 출력합니다. `local`이 도는 동안에도 `ingest run`을 할 수 있고, 다음 요청이 새 버전을 봅니다.
+- `ingest run`은 파일을 읽어 데이터베이스의 KG `main`에 저장합니다(없으면 만듭니다). 파일은 읽기만 합니다. 같은 명령을 다시 하면 바뀐 것만 반영합니다. 대량 소실처럼 안전장치가 멈춘 실행은 종료 코드 1입니다. 확인한 뒤 `-accept <코드>`로 진행합니다. Ctrl-C로 멈춘 실행은 같은 컴퓨터에서 같은 명령을 다시 하면 이어서 합니다.
+- `local`은 그 KG를 웹 UI와 API로 보여 주고(읽기 전용), 접속 주소를 출력합니다. `local`이 도는 동안에도 `ingest run`을 할 수 있고, 다음 요청이 새 버전을 봅니다.
 
 ```
 ingest run=1 source=src_example_files kg=main end=succeeded at=...
@@ -157,7 +157,7 @@ The result is in the KG main of the PostgreSQL database. Look at it with: praxiu
 |---|---|
 | `local` | 내 파일로 만든 KG를 웹 UI와 API로 보여 줍니다 |
 | `ingest init`, `inspect`, `run` | 예제 만들기, 파일 살펴보기, 파일을 읽어 KG로 만들기 |
-| `kg`, `types`, `object`, `query` | 실행 중인 서버에 KG, 타입, 객체를 묻습니다 |
+| `kg`, `types`, `object`, `query` | 실행 중인 서버에서 KG, 타입, 객체를 조회합니다 |
 | `catalog` | 서버가 가진 목록(층, 값 타입, 링크 의미, 오류 코드 등)을 보여 줍니다 |
 | `health` | 서버가 살아 있고 준비됐는지 확인합니다. `--json`을 붙이면 상태 코드가 나옵니다 |
 | `version` | 버전을 보여 줍니다 |
@@ -187,21 +187,21 @@ obj_b49a31d3475f13a6ae1aa062e02adca8  PhysicalServer  SV-2002
 
 용어는 [용어집](docs/design-docs/glossary.md)을 따릅니다.
 
-- **지식 그래프(KG).** 실제 IT 인프라를 객체와 링크로 만든 그래프입니다. 변경 배치를 적용해 상태를 만들고, 이름을 붙여 굳힌 시점을 확정 버전이라 합니다.
+- **지식 그래프(KG).** 실제 IT 인프라를 객체와 링크로 만든 그래프입니다. 변경 배치를 적용해 상태를 만들고, 이름을 붙여 확정한 시점을 확정 버전이라 합니다.
 - **근거 등급.** 값과 링크마다 **사실**, **가정**, **알 수 없음** 중 하나가 붙습니다. 코드와 API에서는 `fact`, `assumed`, `unknown`입니다.
 - **표준 모델.** 제품에 들어 있는 객체 타입, 링크 타입, 액션 타입의 목록입니다. 이름은 영어이고, 뼈대는 공개 표준에서 빌렸습니다.
 - **소스와 매핑.** 소스는 데이터를 읽어 오는 현실 시스템이나 파일입니다. 매핑은 소스 데이터셋의 컬럼을 객체 타입의 속성에 잇는 정의입니다.
 
 ## 구조
 
-백엔드는 Go이고 `backend/`에 있습니다. 웹 UI는 같은 리포지토리의 `apps/web`에 있고 실행 파일에 포함됩니다([결정 기록](docs/design-docs/adr/0035-web-ui-in-apps-web-embedded-in-the-program.md)). 웹 UI는 공개된 REST API만 부르는 임시 화면입니다. 클로즈드 베타까지 기능을 눌러 보는 용도이고, 제품의 화면은 따로 만들 계획입니다. 코드는 단위로 나뉘고, 단위가 무엇을 import할 수 있는지는 설정 파일이 정하며 구조 검사가 강제합니다. 서드파티 의존성은 최소로 둡니다. 백엔드의 서드파티 모듈은 PostgreSQL 드라이버 하나이고, 웹 UI의 런타임 의존성은 React와 Base UI입니다. 단위와 의존 방향은 [ARCHITECTURE.md](ARCHITECTURE.md)에 있습니다.
+백엔드는 Go이고 `backend/`에 있습니다. 웹 UI는 같은 리포지토리의 `apps/web`에 있고 실행 파일에 포함됩니다([결정 기록](docs/design-docs/adr/0035-web-ui-in-apps-web-embedded-in-the-program.md)). 웹 UI는 공개된 REST API만 부르는 임시 화면입니다. 클로즈드 베타까지 기능을 눌러 보는 용도이고, 제품의 화면은 따로 만들 계획입니다. 코드는 유닛으로 나뉩니다. 유닛이 무엇을 import할 수 있는지는 설정 파일이 정하고 구조 검사가 강제합니다. 서드파티 의존성은 최소로 둡니다. 백엔드의 서드파티 모듈은 PostgreSQL 드라이버 하나이고, 웹 UI의 런타임 의존성은 React와 Base UI입니다. 유닛과 의존 방향은 [ARCHITECTURE.md](ARCHITECTURE.md)에 있습니다.
 
 ## 로드맵
 
 날짜는 정하지 않고 순서만 둡니다. 지금은 첫 클로즈드 베타를 준비하고 있습니다.
 
 1. **알파 1.** 파일 소스 하나에서 KG를 만들고 `find`, `get`, `neighbors`로 읽습니다. 끝났습니다.
-2. **클로즈드 베타.** 서버가 실제 소스(HTTP, PostgreSQL)를 읽어 KG를 만들고 고치는 것까지 확인합니다. 표준 타입에 조직의 속성을 더할 수 있고, 바꾼 정의는 서버를 다시 시작하지 않고 반영되며 앞의 정의로 되돌릴 수 있습니다. 인터넷이 없는 Kubernetes 클러스터에 서버 한 대로 설치합니다.
+2. **클로즈드 베타.** 서버가 실제 소스(HTTP, PostgreSQL)를 읽어 KG를 만들고 고치는 것까지 확인합니다. 표준 타입에 조직의 속성을 추가할 수 있습니다. 바꾼 정의는 서버를 다시 시작하지 않고 반영되며, 이전 정의로 되돌릴 수 있습니다. 인터넷이 없는 Kubernetes 클러스터에 서버 한 대로 설치합니다.
 3. **오픈 베타.** 운영 환경에 나갈 수 있는 수준을 목표로 합니다. 시크릿과 암호화, 정의의 버전 관리, 자체 운영, 스토리지의 운영 수준을 갖춥니다.
 4. **정식.**
 
@@ -209,7 +209,7 @@ SQL 질의, 정의의 브랜치와 권한, 관측성 같은 나머지 기능의 
 
 ## 이 리포지토리의 작업 방식
 
-코드는 코딩 에이전트가 작성합니다. 에이전트가 방향을 잃지 않도록 규칙을 말이 아니라 검사로 강제합니다. 의존 방향, 문서의 최신 여부, 테스트를 고쳐서 통과시키지 못하게 하는 잠금, 부채의 기한이 그 대상입니다. 변경은 풀 리퀘스트로만 반영하고, 검사 `gate`가 통과해야 병합합니다. 에이전트용 안내는 [AGENTS.md](AGENTS.md), 검사의 사용법은 [품질 하네스](docs/design-docs/harness-guide.md), 결정의 이유는 [결정 기록](docs/design-docs/adr)에 있습니다.
+코드는 코딩 에이전트가 작성합니다. 에이전트가 방향을 잃지 않도록 규칙을 말이 아니라 검사로 강제합니다. 대상은 의존 방향, 문서의 최신 여부, 테스트 잠금(테스트를 고쳐서 통과시키지 못하게 함), 기술 부채의 기한입니다. 변경은 풀 리퀘스트로만 반영하고, 검사 `gate`가 통과해야 병합합니다. 에이전트용 안내는 [AGENTS.md](AGENTS.md), 검사의 사용법은 [품질 하네스](docs/design-docs/harness-guide.md), 결정의 이유는 [결정 기록](docs/design-docs/adr)에 있습니다.
 
 소스에서 빌드하려면 Go 1.27.4 이상, Node.js 22.12 이상, pnpm이 필요합니다. 웹 UI까지 담긴 실행 파일은 이렇게 만듭니다.
 
