@@ -68,7 +68,9 @@ func (d definitionsDesk) Summary() httpapi.DefinitionsSummary {
 	return httpapi.DefinitionsSummary{HeldNo: cur.setNo, HeadFollowed: st.failure == nil, KGsNotFollowed: len(st.left)}
 }
 
-func setRef(no int64, hash string) httpapi.DefinitionSetRef { return httpapi.DefinitionSetRef{No: no, Hash: hash} }
+func setRef(no int64, hash string) httpapi.DefinitionSetRef {
+	return httpapi.DefinitionSetRef{No: no, Hash: hash}
+}
 
 // failureOf is why a head is not held, in the words of the status: a set that cannot be used, or KGs that keep the set held.
 func failureOf(err error) *httpapi.DefinitionsFailure {

@@ -167,7 +167,7 @@ praxium api serve -store postgres -store-dsn-file /etc/praxium/dsn -store-data-d
   -source-ingestion -secrets-key-file /etc/praxium/keys/master.key -source-plaintext-ranges 10.20.0.0/16
 ```
 
-- 조직 속성은 서버가 시작할 때 읽어요. 바꾼 조직 속성은 서버를 다시 시작해야 보여요. 폴더가 없으면 시작하지 않아요(폴더는 위의 명령들이 만들어요).
+- 정의(조직 속성, 소스, 매핑)는 서버가 시작할 때 따라가고, 도는 동안에도 `-definitions-poll`(기본 10초, 0이면 끔)마다 바뀌었는지 봐서 다시 시작하지 않고 따라가요. `model apply`나 `ingest import`에 `-endpoint`와 `-token`을 주면 병합 뒤 바로 따라가라고 요청해요(`POST /v1/definitions:reload`, `operator` 역할). `praxium definitions status --endpoint …`(`GET /v1/definitions-status`)가 서버가 든 세트, KG마다 쓰는 세트와 상태, 들지 못한 이유를 보여 주고, `/v1/health/ready`의 `definitions`가 그 요약이에요. 깨진 정의는 서버가 앞의 세트로 계속 돌게 할 뿐 멈추게 하지 않아요(ADR-0162). 폴더가 없으면 시작하지 않아요(폴더는 위의 명령들이 만들어요).
 - `-source-ingestion`은 기본이 꺼짐이에요. 켜면 `-store-data-dir`과 `-secrets-key-file`이 있어야 하고, 끄면 `-secrets-key-file`과 두 범위 플래그를 거절해요. 꺼져 있으면 시크릿 파일도 연결 문자열도 소스를 위해 읽지 않아요.
 - 실행은 시작할 때마다 정의와 시크릿을 그때의 내용으로 읽어요. 서버를 다시 시작하지 않아도 새로 넣은 정의와 바꾼 시크릿이 다음 실행에 쓰여요. 키 파일이 없거나 다른 키이면 그 실행만 설정 실패이고 서버는 그대로예요. 실행을 시작하고 보고 취소하는 REST 경로는 아래 절이에요.
 - 켜진 서버는 실행을 서버 전체에서 4개까지 함께 돌리고, 넘친 실행은 자리가 날 때까지 기다려요. 서버를 멈추면(종료 신호) 도는 실행은 끝나지 않고 그 자리에 남아요(ADR-0134).

@@ -32,3 +32,19 @@ func TestRldTheMoveAndTheOpeningOfARunTakeOneLockOfTheKG(t *testing.T) {
 		t.Errorf("the set a KG writes with: %q", got)
 	}
 }
+
+// [REQ-572]
+// The query schemas of a KG, in the order the store drops and makes them one to a transaction: the three grades of the usual set, then
+// the three of the set for a large apply, each by its name.
+func TestRldTheQuerySchemasOfAKGAreTheUsualThreeThenTheThreeOfALargeApply(t *testing.T) {
+	names := pgschema.QuerySchemaNames(7)
+	grades := pgschema.QueryGrades()
+	if len(names) != 2*len(grades) || len(grades) != 3 {
+		t.Fatalf("the query schemas of a KG: %v", names)
+	}
+	for i, g := range grades {
+		if names[i] != pgschema.QuerySchemaName(7, g, false) || names[len(grades)+i] != pgschema.QuerySchemaName(7, g, true) || names[i] == names[len(grades)+i] {
+			t.Errorf("the schemas of the grade %s: %s and %s", g, names[i], names[len(grades)+i])
+		}
+	}
+}

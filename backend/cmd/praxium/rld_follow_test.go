@@ -1,11 +1,12 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io/fs"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/definitionsfile"
+	"github.com/ysk6506/praxium/backend/internal/devauth"
+	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
@@ -294,9 +298,8 @@ func TestRldThePeriodFollowsAtEachTickAndSaysAFailureOnce(t *testing.T) {
 	if _, err := f.follow(context.Background(), true); err != nil {
 		t.Fatal(err)
 	}
-	var logged bytes.Buffer
-	var logMu sync.Mutex
-	log := slog.New(slog.NewTextHandler(rldWriter{&logged, &logMu}, nil))
+	logs, logged := logFile(t)
+	log := slog.New(slog.NewTextHandler(logs, nil))
 	ticks := make(chan time.Time)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -313,9 +316,7 @@ func TestRldThePeriodFollowsAtEachTickAndSaysAFailureOnce(t *testing.T) {
 	tick()
 	cancel()
 	<-done
-	logMu.Lock()
-	text := logged.String()
-	logMu.Unlock()
+	text := logged()
 	if strings.Count(text, "holds the definitions of the head") != 2 || strings.Count(text, "keeps the definitions it holds") != 2 ||
 		strings.Count(text, "damaged") != 1 || f.h.now().setNo != 5 {
 		t.Errorf("the period said:\n%s\nand holds D-%d", text, f.h.now().setNo)
@@ -343,18 +344,6 @@ func rldTick(t *testing.T, f *following, head *rldHead, ticks chan<- time.Time) 
 		time.Sleep(time.Millisecond)
 	}
 	t.Fatal("the following of the tick did not end")
-}
-
-// rldWriter is a writer that a lock guards, for a log that a goroutine writes and the test reads.
-type rldWriter struct {
-	buf *bytes.Buffer
-	mu  *sync.Mutex
-}
-
-func (w rldWriter) Write(p []byte) (int, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.buf.Write(p)
 }
 
 // [REQ-796]
@@ -422,5 +411,56 @@ func TestRldTheMarkOfAFolderIsReadBeforeTheHeadSoAReplacedFileIsNotMissed(t *tes
 	}
 	if out, err := f.follow(context.Background(), false); err != nil || out.swapped || f.st.skips != 1 {
 		t.Fatalf("and the one after it reads the mark alone: %+v %v, skipped %d", out, err, f.st.skips)
+	}
+}
+
+// [REQ-796] [REQ-793]
+// The reading of the head is outside the requests (ADR-0162): while a reload follows and its reading of the head is held, the readiness
+// probe and a route of the model answer at once with the bundle held, and the reload answers once the following ended, with the set it
+// holds then.
+func TestRldReadsGoOnWhileAFollowingReadsTheHead(t *testing.T) {
+	head := &rldHead{}
+	head.rldSet("m1", hldBundle(t, 1), nil)
+	f := rldFollowing(head)
+	if _, err := f.follow(context.Background(), true); err != nil {
+		t.Fatal(err)
+	}
+	authn, err := devauth.New(devauth.Config{Mode: devauth.ModeDevelopment, Token: fakeToken, Roles: []access.Role{access.RoleViewer, access.RoleOperator}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := httpapi.New(httpapi.Config{Model: f.h.registry, Authenticator: authn, Definitions: definitionsDesk{f: f, h: f.h, folder: true},
+		Clock: kernel.NewManualClock(time.Unix(5000, 0)), IDs: kernel.NewSequentialIDs(), Logger: slog.New(slog.DiscardHandler), Version: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.MarkStarted()
+	call := func(method, target string, headers ...string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, target, nil)
+		req.Header.Set("Authorization", "Bearer "+fakeToken)
+		for i := 0; i+1 < len(headers); i += 2 {
+			req.Header.Set(headers[i], headers[i+1])
+		}
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	head.rldSet("m2", hldBundle(t, 2), nil)
+	inRead, letRead := head.rldHoldReading()
+	reloaded := make(chan *httptest.ResponseRecorder, 1)
+	go func() { reloaded <- call(http.MethodPost, "/v1/definitions:reload", "Idempotency-Key", "rld-reload-0001") }()
+	<-inRead
+	for _, target := range []string{"/v1/health/ready", "/v1/object-types/ot.physical_server"} {
+		if rec := call(http.MethodGet, target); rec.Code != http.StatusOK {
+			t.Errorf("%s while the head is read: %d %s", target, rec.Code, rec.Body.String())
+		}
+	}
+	if f.h.now().setNo != 1 {
+		t.Fatalf("the server holds D-%d while it reads the head", f.h.now().setNo)
+	}
+	close(letRead)
+	rec := <-reloaded
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"held":{"set_hash":"`+hldBundle(t, 2).setHash.String()+`","set_no":2}`) {
+		t.Errorf("the reload: %d %s", rec.Code, rec.Body.String())
 	}
 }

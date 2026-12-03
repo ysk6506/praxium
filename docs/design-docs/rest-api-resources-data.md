@@ -115,6 +115,8 @@ POST /v1/ingest/envelopes   Authorization: Bearer <`ingester` 서비스 계정 �
 | 경로 | 메서드 | 설명 | 역할 | 작업 | 원천 |
 |---|---|---|---|---|---|
 | `/v1/definitions-overview` | GET | 메인 브랜치(현재 `set_no`, 이력), KG별로 쓰는 정의 세트와 메인 브랜치 끝의 차이(`kgs[]`의 `kg`, `applied_set_no`, `head_set_no`), 열린 브랜치와 제안(상태, 차단 사유, `overlaps_with`), 큐(순번과 맨 앞), 닫힌 것 | 읽기 | - | definitions 14 |
+| `/v1/definitions-status` | GET | **서버가 든 정의**(구현, ADR-0162): 든 세트(`held`), 마지막으로 읽은 머리(`head`), 들지 못한 이유(`failure`), KG마다 쓰는 세트(`kgs[]`의 `kg`, `applied_set_no`, `from_seq`, `state`, `reason`). 개요의 KG 부분을 서버 하나의 눈으로 본 것이에요 | 읽기 | - | definitions-on-kg 5.1 |
+| `/v1/definitions:reload` | POST | **반영 요청**(구현, ADR-0162): 서버가 정의의 머리를 지금 따라가고 같은 모양으로 답해요. 데이터 폴더가 없는 서버는 할 일이 없다고 답해요 | `operator` | - | definitions-on-kg 5.1 |
 | `/v1/definition-sets`, `/v1/definition-sets/{set_no}` | GET | 정의 세트 `D-N`의 목록과 항목 목록 | 읽기 | - | definitions 14 |
 | `/v1/definition-sets/{from}/diff/{to}` | GET | 두 정의 세트의 차이(`definition_diff`) | 읽기 | - | definitions 14 |
 | `/v1/definition-items/{item_id}` | GET | 한 항목의 리비전 이력과 어느 제안이 바꿨나(`definition_item`) | 읽기(항목의 소속) | - | definitions 14 |

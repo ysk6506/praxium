@@ -110,8 +110,8 @@ func askReload(out io.Writer, w wiring, f serverFlags, quiet bool) error {
 
 // definitionsAnswer is the data of the answer of the routes of the definitions a server holds.
 type definitionsAnswer struct {
-	Store   string        `json:"definition_store"`
-	Held    definitionSet `json:"held"`
+	Store   string         `json:"definition_store"`
+	Held    definitionSet  `json:"held"`
 	Head    *definitionSet `json:"head"`
 	Failure *struct {
 		Code    string `json:"code"`
