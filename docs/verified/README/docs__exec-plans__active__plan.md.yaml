@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "d4f9e38b7e1ba439"
+hash: "c6ac61b4478749eb"
 date: "2026-12-03"
-note: "plan.md의 순서 8에서 8-1~8-9가 끝남(ADR-0162·0163·0164)으로 바뀐 것과 대조. README의 로드맵은 순서 단위로 말해 고칠 곳이 없음"
+note: "plan.md의 순서 8과 8-10 줄, 다음 릴리스 전 항목만 바뀌었고 README의 범위 문장은 그대로 맞다"
 text_changed: false
 doc_hash: "88c6b4022acc4b68"
