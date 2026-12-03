@@ -1,7 +1,7 @@
 doc: "docs/guides/install-on-kubernetes.md"
 target: "deploy/kubernetes/with-postgres/kustomization.yaml"
 hash: "426a24c869f43090"
-date: "2026-12-01"
-note: "새 안내서를 Containerfile, build-image.sh, base·with-postgres·bootstrap의 매니페스트(인자, 볼륨 경로, 이미지·시크릿·ConfigMap 이름, 포트, 자원 값)와 ADR-0136 결정과 줄마다 대조해 읽음. 안내서의 비밀 파일 만들기 명령은 임시 폴더에서 실제로 돌려 파일 이름, 인증서 SAN, 비밀번호 줄바꿈 없음, DSN을 확인했고 DSN은 서버의 TLS 검사 시험(kmfpostgres_test.go)이 읽는다"
+date: "2026-12-03"
+note: "매니페스트, Containerfile, build-image.sh, 운영 안내서와 줄 단위로 대조해 고침: 실행 시작 REST와 operator 사용자, 부트스트랩 이미지 태그, SSL_CERT_FILE 경로, docker 이미지 파일 읽기, 베타 버전 이름"
 text_changed: true
-doc_hash: "f619f115a6fd363d"
+doc_hash: "a94dbd25b82d50ec"
