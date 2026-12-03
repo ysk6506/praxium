@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-operations.md"
-hash: "75c4d1f9b3003994"
-date: "2026-11-18"
-note: "재설계의 예정 요구와 바뀜 표시를 개요와 대조해 읽었고 개요에 고칠 것이 없다"
+hash: "77f1e3bb48096dda"
+date: "2026-12-03"
+note: "서버의 수집 실행 서비스(REQ-444, 708~719), Kubernetes 설치(REQ-729~733), PostgreSQL 연결 규칙(REQ-553~559)을 개요의 5절 순서 9(서버 한 대가 인터넷이 없는 Kubernetes에서 소스를 읽어 KG를 만든다, 실행은 REST와 실행 화면 하나)와 대조했다. 맞아서 고치지 않았다"
 text_changed: false
-doc_hash: "dd94480c86f7abc5"
+doc_hash: "a42827ca7f7369f9"

@@ -13,7 +13,7 @@ follows:
 
 [![ci](https://github.com/ysk6506/praxium/actions/workflows/ci.yml/badge.svg)](https://github.com/ysk6506/praxium/actions/workflows/ci.yml)
 
-> **초기 개발 단계이며, 운영 환경에서는 쓸 수 없습니다.** 지금은 알파 단계입니다. 최신 릴리스는 [릴리스 페이지](https://github.com/ysk6506/praxium/releases)에서 받습니다. 인증은 개발용 토큰뿐이고, API와 데이터 형식은 예고 없이 바뀔 수 있습니다.
+> **초기 개발 단계이며, 운영 환경에서는 쓸 수 없습니다.** 지금은 첫 클로즈드 베타(`v0.1.0-beta.1`) 단계입니다. 최신 릴리스는 [릴리스 페이지](https://github.com/ysk6506/praxium/releases)에서 받습니다. 시크릿과 암호화의 나머지, 정의의 브랜치와 승인 흐름, 프락시움 자신의 관측성, PostgreSQL의 운영 수준은 아직 갖추지 못했고, API와 데이터 형식은 예고 없이 바뀔 수 있습니다.
 > 문서는 지금 한국어로만 제공합니다. 영어 문서는 오픈 베타 이후에 제공합니다.
 
 ## 무엇을 할 수 있나요
@@ -40,23 +40,24 @@ IT 인프라 정보는 여러 시스템에 나뉘어 있습니다. 자산 대장
 - 로컬 모드(`praxium local`).
 - CSV, JSON Lines 소스의 수집(`praxium ingest run`, PostgreSQL 18 이상 필요). CSV는 쉼표 말고 탭, 세미콜론, 세로선 구분도 읽습니다. UTF-8이 아닌 CSV(EUC-KR, CP949, UTF-16)는 이유와 해결 방법을 알려 주고 멈춥니다. 엑셀에서 "CSV UTF-8"로 저장하세요. 1차 클로즈드 베타는 엑셀 워크북을 수집하지 않습니다(`ingest inspect`로 살펴보기만 합니다). 표준 타입에 조직의 속성을 더해 수집할 수 있습니다([조직 속성](docs/guides/org-model.md)).
 - 내장 파일 스토어와 PostgreSQL 스토리지.
-- 정의(조직 속성, 소스, 매핑)의 이력과 리버트(`praxium definitions history`, `praxium definitions revert -to D-N`). 리버트는 지난 세트를 지우지 않고 새 정의 세트를 만듭니다.
+- 서버(`praxium api serve`)가 소스(HTTP API, PostgreSQL)를 읽어 KG를 만들고 고칩니다. 접근 토큰으로 사용자를 알아보는 운영 모드이고, 인터넷이 없는 Kubernetes 클러스터에 서버 한 대로 설치합니다([Kubernetes에 설치하기](docs/guides/install-on-kubernetes.md)).
+- 정의(조직 속성, 소스, 매핑)를 바꾸면 서버가 다시 시작하지 않고 따라갑니다. 이력과 리버트(`praxium definitions history`, `praxium definitions revert -to D-N`)가 있고, 리버트는 지난 세트를 지우지 않고 새 정의 세트를 만듭니다([정의의 이력과 프로그램 올리기·내리기](docs/guides/definitions-and-upgrades.md)).
 - 조회 세 가지(객체 찾기 `find`, 하나 읽기 `get`, 이웃 보기 `neighbors`)를 REST API와 명령줄로 실행.
-- 프로그램을 앞 판으로 내리기(PostgreSQL). 앞 판은 KG를 바로 읽고, `praxium kg definitions accept`로 KG가 쓰는 정의를 내린 뒤 씁니다. `praxium version --compat`이 판마다 앞 판으로 내릴 수 있는지, 올리기 전 백업이 필요한지를 말합니다([KG가 정의 세트를 따라간다](docs/design-docs/definitions-on-kg.md) 3.3절).
+- 프로그램을 앞 판으로 내리기(PostgreSQL). 앞 판은 KG를 바로 읽고, `praxium kg definitions accept`로 KG가 쓰는 정의를 내린 뒤 씁니다. `praxium version --compat`이 판마다 앞 판으로 내릴 수 있는지, 올리기 전 백업이 필요한지를 말합니다([안내서](docs/guides/definitions-and-upgrades.md) 4절).
 
 아직 안 됩니다.
 
-- 운영 모드와 실제 인증·권한(SSO, 역할). 지금 서버는 개발용 토큰으로만 뜹니다.
-- 데이터베이스와 REST API 소스, 스케줄 수집.
+- SSO와 객체 조건의 읽기 권한. 인증은 접근 토큰이고 역할이 있습니다.
+- 서버 안의 수집 일정(바깥의 스케줄러가 REST를 부릅니다), 웹훅 수신, 엑셀 워크북의 수집.
 - 나머지 사전 정의 질의. 영향 범위는 제품이 계산하지 않고 사용자가 질의를 써서 직접 구합니다(ADR-0078).
 - 매핑을 편집하는 화면. 매핑 정의는 지금 JSON 파일로 직접 씁니다.
-- 정의의 브랜치와 제안, 프락시움 자신의 관측성, 시크릿 암호화.
+- 정의의 브랜치와 승인 흐름(지금은 명령 하나가 제안을 한 번에 끝냅니다), 프락시움 자신의 관측성, 시크릿과 암호화의 나머지.
 
 ## 빠른 시작
 
 ### 1. 다운로드
 
-[릴리스 페이지](https://github.com/ysk6506/praxium/releases)에서 자기 운영체제에 맞는 압축 파일과 `SHA256SUMS`를 같은 폴더에 받습니다. 파일 이름은 `praxium_<버전>_<운영체제>_<CPU>`이고 `<버전>`에 릴리스의 버전(예: `0.1.0-alpha.2`)을 넣습니다.
+[릴리스 페이지](https://github.com/ysk6506/praxium/releases)에서 자기 운영체제에 맞는 압축 파일과 `SHA256SUMS`를 같은 폴더에 받습니다. 파일 이름은 `praxium_<버전>_<운영체제>_<CPU>`이고 `<버전>`에 릴리스의 버전(예: `0.1.0-beta.1`)을 넣습니다.
 
 | 운영체제 | 파일 |
 |---|---|
