@@ -162,14 +162,21 @@ func (s *Service) report(no int64, res ingest.FlowResult, err error) {
 	}
 }
 
-// jobFor makes the part of a job that a start and a take-over share: the bundle of the plans of the sources of the KG and the writer of
-// the KG, by the model of the definitions.
+// jobFor makes the part of a job that a start and a take-over share: the definition set of the run, the bundle of the plans of the
+// sources of the KG and the writer of the KG, by the model of the definitions. The writer of a run that holds a set asks the lease of
+// the KG with the effective hash of the set and brings the KG to it when the lease is refused for the definitions (ADR-0156).
 func (s *Service) jobFor(ctx context.Context, setup Setup, kg graph.KGID, reader ingest.PageReader) (*job, error) {
 	j := &job{setup: setup, kg: kg, reader: reader}
+	j.held, j.set = s.setOf(setup)
 	var err error
 	if j.plans, err = s.bundle(ctx, kg, setup.Plans()); err != nil {
 		return nil, err
 	}
-	j.app, err = graph.NewApplier(s.cfg.KGs, setup.Registry(), s.cfg.Keys, s.cfg.Clock, s.cfg.IDs, graph.Options{Semantic: Semantic})
+	var kgs graph.Store = s.cfg.KGs
+	opts := graph.Options{Semantic: Semantic}
+	if j.held != nil {
+		kgs, opts.DefinitionSet = &bringingKGs{KGs: s.cfg.KGs, j: j}, j.set.Hash
+	}
+	j.app, err = graph.NewApplier(kgs, setup.Registry(), s.cfg.Keys, s.cfg.Clock, s.cfg.IDs, opts)
 	return j, err
 }

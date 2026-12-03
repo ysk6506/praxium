@@ -89,6 +89,9 @@ const (
 	// TableSyncRunRequest has a row for each run: what the person asked of it, the safeguards accepted and the time a cancel was asked
 	// (migration 0011, ADR-0134).
 	TableSyncRunRequest = "sync_run_request"
+	// TableSyncRunDefinitions has a row for each run opened with a definition set: its number D-n and its effective hash (migration
+	// 0014, ADR-0156).
+	TableSyncRunDefinitions = "sync_run_definitions"
 	// The sequences of the shared tables.
 	SeqSyncRun = "sync_run_no_seq"
 	SeqSource  = "source_no_seq"

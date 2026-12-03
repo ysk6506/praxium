@@ -108,11 +108,13 @@ func (s *Store) read(ctx context.Context, fn func(*sql.Tx) error) error {
 var runColumns = strings.Join([]string{"r." + pgschema.ColRunNo, "r." + pgschema.ColKGID, "s." + pgschema.ColSourceID, "r." + pgschema.ColKind,
 	"r." + pgschema.ColTrigger, "r." + pgschema.ColApplyMode, "r." + pgschema.ColStage, "r." + pgschema.ColStartedAt, "r." + pgschema.ColUpdatedAt,
 	"r." + pgschema.ColEndedAt, "r." + pgschema.ColEndClass, "r." + pgschema.ColEndCode, "r." + pgschema.ColEndReason,
-	"COALESCE(array_to_json(q." + pgschema.ColAccept + ")::text, '[]')", "q." + pgschema.ColCancelAsked, "r." + pgschema.ColCounts}, ", ")
+	"COALESCE(array_to_json(q." + pgschema.ColAccept + ")::text, '[]')", "q." + pgschema.ColCancelAsked, "r." + pgschema.ColCounts,
+	"COALESCE(d." + pgschema.ColDefSetNo + ", 0)", "d." + pgschema.ColDefSetHash}, ", ")
 
-// runFrom is the run with its source and what was asked of it.
+// runFrom is the run with its source, what was asked of it and the definition set it took (ADR-0156).
 var runFrom = " FROM " + pgschema.TableSyncRun + " r JOIN " + pgschema.TableSourceState + " s ON s." + pgschema.ColSrcNo + " = r." + pgschema.ColSrcNo +
-	" LEFT JOIN " + pgschema.TableSyncRunRequest + " q ON q." + pgschema.ColRunNo + " = r." + pgschema.ColRunNo
+	" LEFT JOIN " + pgschema.TableSyncRunRequest + " q ON q." + pgschema.ColRunNo + " = r." + pgschema.ColRunNo +
+	" LEFT JOIN " + pgschema.TableSyncRunDefinitions + " d ON d." + pgschema.ColRunNo + " = r." + pgschema.ColRunNo
 
 // ReadRun reads a run as a reader sees it. A run that is not there is not found.
 func (s *Store) ReadRun(ctx context.Context, no int64) (ingest.RunRecord, error) {
@@ -169,13 +171,19 @@ func scanRun(row scanner) (ingest.RunRecord, error) {
 		kgID, stage, accept     string
 		ended, canceled         sql.NullTime
 		class, code, reason     sql.NullString
-		counts                  []byte
+		counts, setHash         []byte
 		started, updated        time.Time
 		kind, trigger, applyMod string
 	)
 	if err := row.Scan(&out.No, &kgID, &out.Source, &kind, &trigger, &applyMod, &stage, &started, &updated, &ended, &class, &code, &reason, &accept,
-		&canceled, &counts); err != nil {
+		&canceled, &counts, &out.SetNo, &setHash); err != nil {
 		return out, err
+	}
+	if setHash != nil {
+		if len(setHash) != len(out.SetHash) {
+			return out, kernel.Errorf(kernel.CodeInternal, "the record of the run %d keeps a definition set this unit did not write", out.No)
+		}
+		copy(out.SetHash[:], setHash)
 	}
 	id, err := kernel.ParseID[graph.KGKind](kgID)
 	if err != nil {

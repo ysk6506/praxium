@@ -2,26 +2,32 @@ package main
 
 import (
 	"context"
+	"errors"
 
 	"github.com/ysk6506/praxium/backend/internal/egress"
 	"github.com/ysk6506/praxium/backend/internal/filesource"
+	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpsource"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgsource"
 )
 
-// sourceRun is what one run reads by, taken when it starts (ADR-0133): the plans of every mapping of the definition store
-// compiled with their sources (the whole set the computation reads by, D3), the number and hash of that definition set (a
-// run that is taken over compares it, D11), the model they were compiled with, the secrets as they are now, the dialer of
-// the run's egress policy, and the reader of each source, one for the run.
+// sourceRun is what one run reads by, taken when it starts (ADR-0133, ADR-0156): the bundle of the definitions the server holds
+// once it followed the head, that is the plans of every mapping of the definition store compiled with their sources (the whole
+// set the computation reads by, D3), the number and effective hash of that definition set (what the lease of the KG asks for, and
+// the record of the run keeps), and the model they were compiled with; the secrets as they are now, the dialer of the run's egress
+// policy, and the reader of each source, one for the run.
 type sourceRun struct {
 	plans    []*ingest.Plan
 	sources  map[string]ingest.Source
 	registry *model.Registry
 	setNo    int64
 	setHash  kernel.Hash
+	bundle   *held
+	bring    func(ctx context.Context, b *held, kg graph.KGID) error
 	secrets  *secretStore
 	dialer   *egress.Dialer
 	kit      *sourceKit
@@ -46,36 +52,53 @@ func (k *sourceKit) beginRun(ctx context.Context, obs ingest.Observer) (*sourceR
 	return r, nil
 }
 
-// readDefinitions reads the head of the definition store without a lock and compiles every mapping with its source.
+// readDefinitions takes the bundle of the definitions of a run (sourceKit.take): its plans, model, set number and effective hash. The
+// head of the definition store is read without a lock and compiled once, where the bundle is put together (heldReader), and not again
+// for the run (ADR-0156). A store that holds no source, and one that cannot be put together, fail the run as config.
 func (k *sourceKit) readDefinitions(ctx context.Context) (*sourceRun, error) {
 	dir := k.loc.dataDir
 	if !definitionsExist(dir) {
 		return nil, configFailure(noSources(dir))
 	}
-	st, err := openModelState(dir, true, k.w.deps)
+	b, err := k.bundleOfRun(ctx)
+	var he *heldError
+	if errors.As(err, &he) {
+		err = he.cause // a run says what is wrong in the words of the definitions, as it always did (the start words it with the way out)
+	}
 	if err != nil {
 		return nil, configFailure(err)
 	}
-	reg, errs := st.registry()
-	if len(errs) > 0 {
-		return nil, configFailure(kernel.Errorf(kernel.CodeInvalidValue, "the organization properties stored in %s do not fit the model (%s)", dir, errText(joinErrors(errs))))
-	}
-	stored, err := readStoredIngestion(ctx, st)
-	if err != nil {
-		return nil, configFailure(err)
-	}
-	if len(stored.sources) == 0 {
+	if len(b.sources) == 0 {
 		return nil, configFailure(noSources(dir))
 	}
-	set := stored.whole()
-	plans, err := ingest.CompileSet(reg, set)
-	if err != nil {
-		return nil, configFailure(err)
+	return &sourceRun{plans: b.plans, sources: b.sources, registry: b.reg, setNo: b.setNo, setHash: b.setHash, bundle: b, bring: k.bring}, nil
+}
+
+// bundleOfRun is the bundle a run takes: the server's (take), or the head of the folder put together for the run alone.
+func (k *sourceKit) bundleOfRun(ctx context.Context) (*held, error) {
+	if k.take != nil {
+		return k.take(ctx)
 	}
-	run := &sourceRun{plans: plans, sources: stored.sources, registry: reg, setNo: st.head.No}
-	// the hash of a set that holds items is always one the store made (definitions.SetHash)
-	run.setHash, err = kernel.ParseHash(st.head.Hash)
-	return run, err
+	return heldReader{dir: k.loc.dataDir, d: k.w.deps}.read(ctx)
+}
+
+// DefinitionsOf is the definition set of a run the kit began (ingestsvc.HeldSources).
+func (k *sourceKit) DefinitionsOf(setup ingestsvc.Setup) ingestsvc.Definitions {
+	r, ok := setup.(*sourceRun)
+	if !ok {
+		return ingestsvc.Definitions{}
+	}
+	return ingestsvc.Definitions{No: r.setNo, Hash: r.setHash}
+}
+
+// Bring brings a KG to the definition set of a run the kit began (ingestsvc.HeldSources); a kit without a PostgreSQL store brings
+// nothing.
+func (k *sourceKit) Bring(ctx context.Context, setup ingestsvc.Setup, kg graph.KGID) error {
+	r, ok := setup.(*sourceRun)
+	if !ok || r.bring == nil {
+		return nil
+	}
+	return r.bring(ctx, r.bundle, kg)
 }
 
 func noSources(dir string) error {
@@ -87,18 +110,6 @@ type noSourcesError struct{ err error }
 
 func (e *noSourcesError) Error() string { return e.err.Error() }
 func (e *noSourcesError) Unwrap() error { return e.err }
-
-// whole is the set of every stored document, in the order of their ids.
-func (s *storedIngestion) whole() ingest.DefinitionSet {
-	var set ingest.DefinitionSet
-	for _, name := range sortedKeys(s.sources) {
-		set.Sources = append(set.Sources, s.sources[name])
-	}
-	for _, name := range sortedKeys(s.mappings) {
-		set.Mappings = append(set.Mappings, s.mappings[name])
-	}
-	return set
-}
 
 // Close lets go of what the run opened.
 func (r *sourceRun) Close() error { return r.secrets.Close() }

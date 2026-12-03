@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "8c329afd0db545ea"
+hash: "6731be37263db674"
 date: "2026-12-03"
-note: "main(#153 7-3)과 합친 plan.md(순서 7은 7-1~7-3 구현)와 대조. README의 로드맵은 순서 단위로만 말해 고칠 것이 없다"
-text_changed: false
-doc_hash: "c13d17b328c05c2b"
+note: "main을 합친 plan.md(7-1~7-3 구현, 8-1~8-6 끝)와 대조: README의 수집 절은 조직 속성으로도 수집한다는 문장으로 맞고 그 밖은 plan.md의 상태를 말하지 않음"
+text_changed: true
+doc_hash: "95157b0cec46b813"

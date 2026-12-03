@@ -163,7 +163,23 @@ func createKGInTx(ctx context.Context, tx *sql.Tx, kg graph.KG, m SchemaModel) (
 			return made{}, dbErr(err, st.what)
 		}
 	}
-	return out, nil
+	return out, madeDefinitions(ctx, tx, kg, m)
+}
+
+// madeDefinitions writes the first row of the record of the definitions of a KG made from the model of a set with a number (ADR-0156):
+// the KG writes with that set from its first change, and says so, so that a server that holds an older set judges itself behind and
+// not ahead. A KG of the set 0 (the standard model alone) has no row, which says the same thing (ADR-0144: no row is the set 0 of
+// the hash it was made with).
+func madeDefinitions(ctx context.Context, tx *sql.Tx, kg graph.KG, m SchemaModel) error {
+	if m.DefinitionSetNo == 0 {
+		return nil
+	}
+	first := graph.AdoptRequest{KG: kg.ID, SetNo: m.DefinitionSetNo, SetHash: kg.DefinitionSetHash, ModelHash: m.Registry.Hash(), Cause: graph.DefinitionsFollow,
+		Now: kg.CreatedAt}
+	ev := first.Event(1, kg.Generation, 0)
+	_, err := tx.ExecContext(ctx, `INSERT INTO kg_definition_event (kg_id, `+definitionColumns+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		kg.ID.String(), ev.Ordinal, ev.SetNo, hashBytes(ev.SetHash), hashBytes(ev.ModelHash), ev.FromSeq, ev.Generation, string(ev.Cause), pgTime(ev.At))
+	return dbErr(err, "write the definitions the KG is made with")
 }
 
 // kgOf is the KG of a row of the list with the state and the generation of its head and the definitions it writes with

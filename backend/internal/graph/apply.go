@@ -24,6 +24,9 @@ type Options struct {
 	LeaseTTL time.Duration
 	// VerifyOnSeal recomputes the whole graph hash before every seal.
 	VerifyOnSeal bool
+	// DefinitionSet is the effective hash of the definition set the applier writes with (ADR-0142 decision 11, ADR-0156): its lease
+	// requests carry it, so that the store refuses the lease while the KG writes with another set. Zero is not checked.
+	DefinitionSet kernel.Hash
 }
 
 // Applier is the one writer of a KG. It computes diffs, row hashes and the new
@@ -59,7 +62,8 @@ func NewApplier(store Store, reg *model.Registry, keys KeyProvider, clock kernel
 
 // Acquire takes the lease of a KG for this applier.
 func (a *Applier) Acquire(ctx context.Context, kg KGID) (Lease, error) {
-	return a.store.AcquireLease(ctx, LeaseRequest{KG: kg, Owner: a.owner, Semantic: a.opts.Semantic, TTL: a.opts.LeaseTTL, Now: a.clock.Now()})
+	return a.store.AcquireLease(ctx, LeaseRequest{KG: kg, Owner: a.owner, Semantic: a.opts.Semantic, TTL: a.opts.LeaseTTL, Now: a.clock.Now(),
+		DefinitionSetHash: a.opts.DefinitionSet})
 }
 
 // Release gives the lease up.

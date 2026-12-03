@@ -103,8 +103,10 @@ const (
 )
 
 // RunOpen is what opens a run: the source of a KG, what starts it, and the server that does it for the term of a lease. The
-// definition set is the hash of the definitions the run reads its rows by; a run that sees another set later is not the run it
-// began as.
+// definition set is the hash of the definitions the run reads its rows by (the plans of the sources of its KG and their model,
+// PlanBundle.DefinitionSet); a run that sees another set later is not the run it began as. SetNo and SetHash are the number D-n and
+// the effective hash of the definition set of the definition store that the run took when it was opened (ADR-0156): what its lease
+// asks the KG to write with. A zero SetHash keeps no record of them (a run opened by a caller that holds no definition set).
 type RunOpen struct {
 	KG            graph.KGID
 	Source        string
@@ -112,6 +114,8 @@ type RunOpen struct {
 	Trigger       string
 	ApplyMode     string
 	DefinitionSet kernel.Hash
+	SetNo         int64
+	SetHash       kernel.Hash
 	Owner         string
 	Term          time.Duration
 }
@@ -125,6 +129,8 @@ func (o RunOpen) Validate() error {
 		return kernel.Errorf(kernel.CodeInvalidValue, "a run is held by a server that names itself")
 	case o.Term <= 0:
 		return kernel.Errorf(kernel.CodeInvalidValue, "the term of a lease must be longer than nothing")
+	case o.SetNo < 0:
+		return kernel.Errorf(kernel.CodeInvalidValue, "the number of a definition set is 0 or more")
 	}
 	return nil
 }

@@ -42,10 +42,16 @@ const (
 	ColCancelAsked = "cancel_requested_at"
 	// ColAppliedRules is the number of the rules of the computation a source applied last by, 0 for none known (migration 0013).
 	ColAppliedRules = "applied_computation_rules"
+	// ColDefSetNo is the number D-n of the definition set a run took when it was opened (migration 0014, TableSyncRunDefinitions); its
+	// effective hash is ColDefSetHash, a name that means a hash of definitions in every table.
+	ColDefSetNo = "definition_set_no"
 )
 
 // SyncRunRequestColumns lists the columns of sync_run_request in the order the table has them.
 func SyncRunRequestColumns() []string { return []string{ColRunNo, ColAccept, ColCancelAsked} }
+
+// SyncRunDefinitionsColumns lists the columns of sync_run_definitions in the order the table has them.
+func SyncRunDefinitionsColumns() []string { return []string{ColRunNo, ColDefSetNo, ColDefSetHash} }
 
 // The names of the two partial unique indexes that make the gate of the runs.
 const (

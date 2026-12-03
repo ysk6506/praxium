@@ -1,7 +1,7 @@
 doc: "docs/design-docs/core-beliefs.md"
 target: "AGENTS.md"
-hash: "920f242c160d32a2"
+hash: "1c726ac0c390cf8b"
 date: "2026-12-03"
-note: "AGENTS.md의 정비 작업 한 줄(커버리지 기록이 run-all의 Go 요약을 읽는 흐름, ADR-0155)과 대조: 핵심 신념의 원칙과 AGENTS.md 길이 규칙에 영향 없음, 고칠 것 없음"
+note: "main을 합친 뒤 AGENTS.md와 다시 대조: 바뀐 것은 수집 절의 한 문장(조직 속성으로도 수집, ADR-0156)이고 원칙과 120줄 한도(118줄)에 닿지 않음"
 text_changed: false
 doc_hash: "f5a59436bdf0bf80"
