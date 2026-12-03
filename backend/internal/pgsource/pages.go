@@ -20,14 +20,20 @@ type flow struct {
 	w       *ingest.PageWriter
 	line    int
 	page    int
+	// cleaned is how many texts of the rows had a value of the secret taken out (a preview says it left something out).
+	cleaned int
 }
 
 func (r *Reader) newFlow(source, dataset string, yield func(ingest.Page, error) bool) *flow {
 	return &flow{r: r, source: source, dataset: dataset, yield: yield}
 }
 
-// emit gives a page or an error to the caller and tells the observer what it was.
+// emit gives a page or an error to the caller and tells the observer what it was. The words of the server an error carries lose
+// the values of the secret first.
 func (f *flow) emit(p ingest.Page, err error) bool {
+	if err != nil && f.sess != nil {
+		err = f.sess.masks.cleanErr(err)
+	}
 	switch {
 	case err != nil:
 		f.event(ingest.Event{Kind: ingest.EventFailed, Class: ingest.ClassifyCheckError(err), ErrorKind: kindOf(err)})
@@ -126,14 +132,15 @@ func (f *flow) next(ctx context.Context, after []string, opts ingest.PageOptions
 }
 
 // give puts the rows of a batch on the pages, a key at a time: all the rows of a key go on one page, and the token that
-// goes with the page is the last key on it.
+// goes with the page is the last key on it. The token is made only for a page that is cut (ingest.PageWriter.AddLazy).
 func (f *flow) give(ctx context.Context, rows []dbRow) bool {
 	for i := 0; i < len(rows); {
 		j := i + 1
 		for j < len(rows) && slices.Equal(rows[j].keys, rows[i].keys) {
 			j++
 		}
-		if !f.w.Add(ctx, f.table(rows[i:j]), encodeToken(f.pl.fp, rows[i].keys), f.emit) {
+		keys := rows[i].keys
+		if !f.w.AddLazy(ctx, f.table(rows[i:j]), func() []byte { return f.tokenAfter(keys) }, f.emit) {
 			return false
 		}
 		i = j
@@ -141,12 +148,27 @@ func (f *flow) give(ctx context.Context, rows []dbRow) bool {
 	return true
 }
 
-// table makes the rows of one key into the record the page writer takes.
+// tokenAfter is the token of the position after the key, or nothing when the key, as the server printed it or as the token
+// writes it, has a value of the secret: the token goes into the storage of the state, and the secret must not (ADR-0157). The
+// page goes without a token, a read that goes on from it starts from the beginning, and one event says so.
+func (f *flow) tokenAfter(keys []string) []byte {
+	tok := encodeToken(f.pl.fp, keys)
+	if !f.sess.masks.holds(append([]string{string(tok)}, keys...)...) {
+		return tok
+	}
+	f.event(ingest.Event{Kind: ingest.EventTokenLeft, Reason: tokenLeftReason})
+	return nil
+}
+
+// table makes the rows of one key into the record the page writer takes. The values of the secret are taken out of each row
+// before it is made (its natural key is made of what is left).
 func (f *flow) table(rows []dbRow) ingest.Table {
 	var t ingest.Table
 	for _, row := range rows {
 		f.line++
-		one := f.pl.builder.Record(row.doc, f.line, "")
+		doc, n := f.sess.masks.row.CleanRecord(row.doc)
+		f.cleaned += n
+		one := f.pl.builder.Record(doc, f.line, "")
 		t.Rows = append(t.Rows, one.Rows...)
 		t.Unreadable = append(t.Unreadable, one.Unreadable...)
 		for reason, n := range one.Skipped {
@@ -183,11 +205,11 @@ func (f *flow) nullKeys(ctx context.Context) bool {
 
 func (f *flow) giveNullGroup(ctx context.Context, g nullGroup) bool {
 	if g.all && f.pl.ds.IgnoreRowsWithoutKey {
-		return f.w.Add(ctx, ingest.Table{Skipped: map[string]int{ingest.SkipNoKey: int(g.n)}}, nil, f.emit)
+		return f.w.AddLazy(ctx, ingest.Table{Skipped: map[string]int{ingest.SkipNoKey: int(g.n)}}, nil, f.emit)
 	}
 	one := ingest.Table{Unreadable: []ingest.Unreadable{{Reason: "missing_natural_key", Column: f.pl.ds.NaturalKey[g.first], AllEmpty: g.all}}}
 	for i := int64(0); i < g.n; i++ {
-		if !f.w.Add(ctx, one, nil, f.emit) {
+		if !f.w.AddLazy(ctx, one, nil, f.emit) {
 			return false
 		}
 	}

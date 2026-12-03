@@ -63,16 +63,17 @@ func (r *Reader) ReadPages(ctx context.Context, source string, ds ingest.Dataset
 	}
 }
 
-// Preview reads the first pages for a person to look at. The rows are the same a read gives, with the value of every
-// column whose name says it is a secret's left out. A preview does not count the rows without a key, which is a scan of
-// the whole table. The rows are shared out over the pages (a preview of two pages and a hundred rows has pages of fifty)
-// and the preview ends at MaxRows, however many pages the options ask for.
+// Preview reads the first pages for a person to look at. The rows are the same a read gives (the values of the secret are
+// taken out of them as a read takes them out, ADR-0157), with the value of every column whose name says it is a secret's left
+// out too; Masked says when anything was. A preview does not count the rows without a key, which is a scan of the whole table.
+// The rows are shared out over the pages (a preview of two pages and a hundred rows has pages of fifty) and the preview ends at
+// MaxRows, however many pages the options ask for.
 func (r *Reader) Preview(ctx context.Context, source string, ds ingest.Dataset, opts ingest.PreviewOptions) (ingest.Preview, error) {
 	opts = opts.WithDefaults()
 	var out ingest.Preview
-	rows := 0
+	rows, cleaned := 0, 0
 	pageRows := (opts.MaxRows + opts.MaxPages - 1) / opts.MaxPages
-	for page, err := range r.previewPages(ctx, source, ds, pageRows) {
+	for page, err := range r.previewPages(ctx, source, ds, pageRows, &cleaned) {
 		if err != nil {
 			return ingest.Preview{}, err
 		}
@@ -87,12 +88,13 @@ func (r *Reader) Preview(ctx context.Context, source string, ds ingest.Dataset, 
 			break
 		}
 	}
+	out.Masked = out.Masked || cleaned > 0
 	return out, nil
 }
 
-func (r *Reader) previewPages(ctx context.Context, source string, ds ingest.Dataset, pageRows int) iter.Seq2[ingest.Page, error] {
+func (r *Reader) previewPages(ctx context.Context, source string, ds ingest.Dataset, pageRows int, cleaned *int) iter.Seq2[ingest.Page, error] {
 	return func(yield func(ingest.Page, error) bool) {
-		r.read(ctx, readSpec{purpose: secrets.PurposeCheck, source: source, ds: ds, opts: ingest.PageOptions{MaxRows: pageRows}, skipNull: true}, yield)
+		r.read(ctx, readSpec{purpose: secrets.PurposeCheck, source: source, ds: ds, opts: ingest.PageOptions{MaxRows: pageRows}, skipNull: true, cleaned: cleaned}, yield)
 	}
 }
 
@@ -107,16 +109,21 @@ func (r *Reader) read(ctx context.Context, rs readSpec, yield func(ingest.Page, 
 	defer sess.close()
 	f.sess, f.pl = sess, pl
 	f.pages(ctx, rs.opts, rs.skipNull)
+	if rs.cleaned != nil {
+		*rs.cleaned = f.cleaned
+	}
 }
 
 // readSpec is what a read is asked for: why the secret is opened, which source and dataset, the limits of the call, and
-// whether the rows without a key are left uncounted (a preview and a check do not scan the table for them).
+// whether the rows without a key are left uncounted (a preview and a check do not scan the table for them). cleaned, when it
+// is there, is told how many texts of the rows had a value of the secret taken out.
 type readSpec struct {
 	purpose  secrets.Purpose
 	source   string
 	ds       ingest.Dataset
 	opts     ingest.PageOptions
 	skipNull bool
+	cleaned  *int
 }
 
 // begin gets everything a read needs before it reads a row: the plan, the pool, the first connection, the description.
@@ -134,11 +141,11 @@ func (r *Reader) begin(ctx context.Context, purpose secrets.Purpose, source stri
 	}
 	if err := sess.connect(ctx); err != nil {
 		sess.close()
-		return nil, nil, err
+		return nil, nil, sess.masks.cleanErr(err)
 	}
 	if err := sess.prepare(ctx, pl); err != nil {
 		sess.close()
-		return nil, nil, err
+		return nil, nil, sess.masks.cleanErr(err)
 	}
 	return sess, pl, nil
 }
