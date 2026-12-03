@@ -1,7 +1,7 @@
 doc: "AGENTS.md"
 target: "harness/config/architecture.yaml"
-hash: "56d1355fba6534b8"
+hash: "b1b72ee159f0710f"
 date: "2026-12-02"
-note: "ADR-0141: 첫 단락의 목표 문장과 설계 원칙의 게이트웨이 줄을 고침. covers 대상(package.json, architecture.yaml, protected-paths)은 바뀌지 않음"
+note: "architecture.yaml의 go 절에 test_first(go test를 먼저 시작할 단위, ADR-0151)만 더해졌다. 안내서의 규칙과 지도는 그대로 맞다"
 text_changed: true
-doc_hash: "35608c18a7c70f42"
+doc_hash: "953272da883f1dd6"
