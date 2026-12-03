@@ -64,7 +64,7 @@ follows:
 - 그 문제들을 보이는 검증은 수집하는 순서를 바꾼 두 소스로 해요(11절).
 
 ### 3.4 여러 소스의 순위 규칙 (ADR-0148, 일부 구현)
-결정은 [ADR-0148](adr/0148-precedence-of-sources-in-one-kg.md)에 있어요(REQ-765~779). 소스의 `rank`, 소스의 순서, 값과 식별자의 순서, 계산 규칙의 번호와 따로 된 멈춤의 이유는 **구현됐어요**([ADR-0150](adr/0150-source-rank-order-of-sources-and-computation-rules.md), REQ-765~768, 770~773). 같은 링크의 순서, `:1` 끝의 경쟁, 문제 문장과 실행 보고의 수, 레코드 문제의 REST는 아직 예정이에요. 3.2의 "나중"은 값과 식별자에서는 같은 소스 안에서만 남아요. 예시의 이름은 지어낸 값이에요.
+결정은 [ADR-0148](adr/0148-precedence-of-sources-in-one-kg.md)에 있어요(REQ-765~779). 소스의 `rank`, 소스의 순서, 값과 식별자의 순서, 계산 규칙의 번호와 따로 된 멈춤의 이유는 **구현됐어요**([ADR-0150](adr/0150-source-rank-order-of-sources-and-computation-rules.md), REQ-765~768, 770~773). 문제 문장과 실행 보고의 수, 정의를 넣을 때의 알림, 레코드 문제의 REST, 두 소스의 끝에서 끝까지 사례, 실행마다 남기는 안전장치의 이유도 **구현됐어요**([ADR-0154](adr/0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md), REQ-774~777). 같은 링크의 순서, `:1` 끝의 경쟁, 실행 화면의 레코드 문제 목록은 아직 예정이에요. 3.2의 "나중"은 값과 식별자에서는 같은 소스 안에서만 남아요. 예시의 이름은 지어낸 값이에요.
 
 **링크의 지금 코드**(7-2가 바꾸기 전까지 이대로 돌아요). 같은 링크는 소스 번호가 큰 쪽의 레코드를 써요(`LinkOrder.Before`와 `ElectLinks`). 소스 번호는 소스가 KG에 처음 붙은 순서라서, 링크의 속성은 소스를 처음 돌린 순서에 따라 달라질 수 있어요. 값과 식별자는 아래 규칙대로 소스의 순서를 써요(`ingest`의 `valueBefore`, `identBefore`, 자리는 계획 묶음의 `SourcePlaces`).
 
@@ -101,7 +101,7 @@ follows:
 | 순위를 바꿨어요 | 새 `D-n`이에요. 소스마다 다음 실행이 `definitions_changed`로 멈췄다가 넘기면 전체를 계산해요. 다른 소스는 다시 읽지 않고, 객체의 id는 그대로이고, 옛 값은 이력에 남아요. 실행 전까지 KG는 옛 순위의 값이에요 |
 | 소스를 빼고 싶어요 | 클로즈드 베타에는 떼기가 없어요. `disabled`로 실행을 막고 `rank`를 뒤로 보내요. 열린 레코드는 남아요 |
 
-**사람이 보는 곳.** 객체 상세의 속성마다 이긴 값의 출처(`source_ref`)와 관측 시각과 `stale`, 진 값을 낸 레코드의 `source_conflict`(명령줄의 출력, 새로 더하는 REST 경로, 실행 화면의 실행 상세에 있는 문제 목록. KG를 읽을 수 있는 역할이 읽어요), 실행 보고의 종류별 수와 "두 소스 이상이 준 속성의 수, 순위가 같아 소스 id로 정한 수"예요. KG의 문제 목록(`issues`)과 타입별 피드 현황은 뒤의 일이에요.
+**사람이 보는 곳.** 객체 상세의 속성마다 이긴 값의 출처(`source_ref`)와 관측 시각과 `stale`, 진 값을 낸 레코드의 `source_conflict`예요. 그 문장은 끝에 무엇이 정했는지(속성의 순위, 소스의 순위, 순위가 같아 소스 id, 같은 소스의 나중 레코드, 같은 때 열린 같은 소스의 레코드 사이의 순서)를 말하고, 판정은 값의 순서와 같은 함수(`valueOrder`)에서 나와요. 레코드 문제는 명령줄의 출력과 `GET /v1/kgs/{kg}/sources/{source_id}/record-problems`(KG를 읽을 수 있는 역할, 종류로 거르고 커서로 이어 읽어요)로 읽고, 실행 화면의 실행 상세는 7-5가 보여요. 실행 보고의 `recompute`에는 종류별 수에 더해 "두 소스 이상이 값을 준 속성의 수(`multi_source_attributes`), 그 가운데 순위가 같아 소스 id로 정한 수(`decided_by_source_id`)"가 있어요(이번에 계산한 객체의 수예요). 순위가 같은 두 소스가 같은 속성을 주면 정의를 넣는 명령(`ingest import`)이 알림 줄을 내요. KG의 문제 목록(`issues`)과 타입별 피드 현황은 뒤의 일이에요.
 
 **옮겨 가기와 비용.** 소스 상태가 앞에 적용한 계산 규칙의 번호(`source_state.applied_computation_rules`, 옛 행은 0)를 묶음의 해시와 따로 적어서, 규칙이 바뀐 판(지금 번호는 `ingest.ComputationRules`의 2)의 첫 실행이 전체를 계산해요. 전체를 계산하는 것은 순위 변경과 같지만 멈춤의 이유는 달라요. 정의가 바뀐 것(`definitions_changed`)이 아니라 계산 규칙이 바뀌었다는 따로 된 이유(`computation_rules_changed`)로 멈추고, 계약과 실행 화면의 안내가 "정의는 바뀌지 않았다"고 말해요. 정의도 함께 바뀌었으면 두 이유가 다 나와요. 명령줄은 둘 다 멈추지 않고 전체를 계산해요. 소스의 `rank`는 첫 릴리스 전에 들어가서 정의 형식 버전을 올리지 않아요. 전체 계산은 소스마다의 다음 실행에서 한 번씩 일어나요(둘째부터 차이는 0줄이에요).
 
@@ -227,7 +227,7 @@ follows:
 
 - 문제 샘플은 하위 자원 `/samples`로 떼고 권한을 따로 걸어요. 실행마다 파일 하나, 소스마다 최근 50개를 보관해요. 값이 든 문장이 데이터 폴더에 평문으로 남으므로 폴더를 넘길 때 함께 간다는 것을 안내서에 적어요.
 - 소스의 읽기 응답에는 마지막 실행의 참조를 둬요(구현에서는 `last_run`: 번호, KG, 단계, 시작과 끝 시각). 소스의 `status`는 다른 것이고 뒤의 일이에요.
-- **구현된 읽기와 시작(ADR-0135)은 위의 낱말과 이름이 달라요.** 계약은 실행 기록에 저장된 값을 그대로 말해요. 단계 `stage`는 `receiving`, `computing`, `awaiting_confirmation`, `applying`, `volatile`, `settling`, 끝난 단계 `succeeded`, `failed`, `canceled`, `discarded`예요(`queued`, `running`, `cancel_requested`는 없어요. 취소를 요청한 시각은 `cancel_asked_at`이에요). `kind`는 `full`, `trigger`는 `manual`이나 `automatic`, 적용 방식은 `apply_mode`(`automatic`)예요. `end`는 끝난 실행의 분류, 코드, 이유이고 안전장치가 멈춘 실행은 `canceled`와 `ingest_guard_stop`이에요. 보고는 실행기의 보고(`RunReport`) 그대로예요. 실행의 번호 `id`는 정수이고 실행을 쥔 서버의 이름과 임대 시각은 읽는 쪽에 주지 않아요. 시작은 `POST /v1/sync-runs`(`kg`, `source_id`, `accept`), 취소는 `POST /v1/sync-runs/{run_id}:cancel`, 읽기는 `GET /v1/sync-runs`, `GET /v1/sync-runs/{run_id}`, `GET /v1/sources`, `GET /v1/sources/{source_id}`예요. `/samples`, 확인(`:confirm`)과 버림(`:discard`)의 경로는 아직 없어요.
+- **구현된 읽기와 시작(ADR-0135)은 위의 낱말과 이름이 달라요.** 계약은 실행 기록에 저장된 값을 그대로 말해요. 단계 `stage`는 `receiving`, `computing`, `awaiting_confirmation`, `applying`, `volatile`, `settling`, 끝난 단계 `succeeded`, `failed`, `canceled`, `discarded`예요(`queued`, `running`, `cancel_requested`는 없어요. 취소를 요청한 시각은 `cancel_asked_at`이에요). `kind`는 `full`, `trigger`는 `manual`이나 `automatic`, 적용 방식은 `apply_mode`(`automatic`)예요. `end`는 끝난 실행의 분류, 코드, 이유이고 안전장치가 멈춘 실행은 `canceled`와 `ingest_guard_stop`이에요. 보고는 실행기의 보고(`RunReport`) 그대로예요. 실행의 번호 `id`는 정수이고 실행을 쥔 서버의 이름과 임대 시각은 읽는 페이지에 주지 않아요. 시작은 `POST /v1/sync-runs`(`kg`, `source_id`, `accept`), 취소는 `POST /v1/sync-runs/{run_id}:cancel`, 읽기는 `GET /v1/sync-runs`, `GET /v1/sync-runs/{run_id}`, `GET /v1/sources`, `GET /v1/sources/{source_id}`예요. `/samples`, 확인(`:confirm`)과 버림(`:discard`)의 경로는 아직 없어요. 실행의 응답에는 안전장치가 찾은 이유의 목록 `guard`(코드, 멈췄는지, 수)가 있어요. 멈춘 실행만이 아니라 넘어간 실행의 이유도 실행 기록의 `counts.guard`에 남겨서 보여요(ADR-0154). 소스의 레코드가 지금 가진 문제는 실행의 하위 자원이 아니라 KG의 경로 `GET /v1/kgs/{kg}/sources/{source_id}/record-problems`예요(한 실행의 기록이 아니라 KG에 지금 남은 것이고, 이유에 소스의 값이 들어 KG를 읽는 역할이 읽어요. 실행 응답의 `kg`와 `source_id`로 찾아가요).
 - 확인을 기다리는 상태와 필드는 REST 읽기를 열 때부터 계약에 있어요(나중에 더하지 않아요).
 - 값이 많은 실행이 API의 응답과 메모리를 나눠 써요(12절).
 

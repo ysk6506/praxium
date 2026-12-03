@@ -67,6 +67,10 @@ type valueLine struct {
 	ref       string
 	dataset   string
 	line      *RecomputeLine
+	// srcID and srcRank are the id and the rank of the line's source: what the sentence of a value that lost says decided (ADR-0148
+	// decision 10). The order itself reads the place.
+	srcID   string
+	srcRank int
 }
 
 // valueBefore is the order in which the values of one attribute of an object are chosen from (the first one wins): the lowest rank of the
@@ -74,23 +78,10 @@ type valueLine struct {
 // source the record that was opened last (the larger opened_seq), then the feed and the dataset by their numbers, then the natural key by
 // its bytes, then the column (ADR-0148 decision 3). The number of a source and the time a record was opened never order two sources. Two
 // values are the same only when they are of the same record, feed and column, so the order is total and the value chosen does not depend
-// on the order the lines were read in.
+// on the order the lines were read in. The steps are valueOrder's, which the sentence of a value that lost reads too.
 func valueBefore(a, b *valueLine) bool {
-	switch {
-	case a.rank != b.rank:
-		return a.rank < b.rank
-	case a.place != b.place:
-		return a.place < b.place
-	case a.openedSeq != b.openedSeq:
-		return a.openedSeq > b.openedSeq
-	case a.feed != b.feed:
-		return a.feed < b.feed
-	case a.datasetNo != b.datasetNo:
-		return a.datasetNo < b.datasetNo
-	case a.key != b.key:
-		return strings.Compare(a.key, b.key) < 0
-	}
-	return a.column < b.column
+	_, before := valueOrder(a, b)
+	return before
 }
 
 // identLine is a value an object has for an identifier scheme, with what orders it among the others (the first one is the object's).
@@ -128,7 +119,7 @@ func (c *ObjectComputer) Make(page RecomputePage) (RecomputedPage, error) {
 	for i := range page.Objects {
 		o := &page.Objects[i]
 		out.Lines += len(o.Lines)
-		made, probs, left, err := c.object(o)
+		made, probs, shared, left, err := c.object(o)
 		if err != nil {
 			return RecomputedPage{}, err
 		}
@@ -143,6 +134,8 @@ func (c *ObjectComputer) Make(page RecomputePage) (RecomputedPage, error) {
 		}
 		out.Objects = append(out.Objects, made)
 		out.Problems = append(out.Problems, probs...)
+		out.MultiSource += shared.multi
+		out.BySourceID += shared.byID
 		for j := range o.Lines {
 			ln := &o.Lines[j]
 			if r := (RecomputedRecord{SrcNo: ln.SrcNo, DatasetNo: ln.DatasetNo, Key: ln.Key}); ln.Rid == 0 && !seen[r] {
@@ -216,7 +209,8 @@ func (c *ObjectComputer) valuesOf(r *lineRead, probs *[]RecomputedProblem) {
 			continue
 		}
 		r.values = append(r.values, &valueLine{rank: a.rank, place: c.places[ln.SrcNo], openedSeq: ln.OpenedSeq, srcNo: ln.SrcNo, feed: ln.Feed, datasetNo: ln.DatasetNo, key: ln.Key,
-			column: a.column, attr: a, feedID: fp.feed.ID, value: v, text: r.row.Fields[a.column], grade: fp.grade, basis: fp.basis, ref: ref, dataset: ln.Dataset, line: ln})
+			column: a.column, attr: a, feedID: fp.feed.ID, value: v, text: r.row.Fields[a.column], grade: fp.grade, basis: fp.basis, ref: ref, dataset: ln.Dataset, line: ln,
+			srcID: plan.Source.ID, srcRank: plan.Source.Rank})
 	}
 }
 
@@ -246,44 +240,45 @@ func (c *ObjectComputer) claimsOf(r *lineRead, into map[string][]identLine) {
 	}
 }
 
-// object makes one object. The third value is not nil when the object is not made, and says why (no line stands under it, a line of it
-// cannot be read, or its name is not known): the object is then left as it is, or, for one the run makes, not made.
-func (c *ObjectComputer) object(o *RecomputeObject) (RecomputedObject, []RecomputedProblem, *RecomputedLeft, error) {
+// object makes one object. The fourth value is not nil when the object is not made, and says why (no line stands under it, a line of it
+// cannot be read, or its name is not known): the object is then left as it is, or, for one the run makes, not made. The third value counts
+// the attributes of a made object that two sources or more gave.
+func (c *ObjectComputer) object(o *RecomputeObject) (RecomputedObject, []RecomputedProblem, sharedAttrs, *RecomputedLeft, error) {
 	left := func(why, reason string) *RecomputedLeft {
 		return &RecomputedLeft{ObjNo: o.ObjNo, Why: why, Lines: len(o.Lines), Reason: reason}
 	}
 	switch {
 	case o.Ref == "":
-		return RecomputedObject{}, nil, left(LeftUnreadable, "the object is not in the registry and no object the run makes has its number"), nil
+		return RecomputedObject{}, nil, sharedAttrs{}, left(LeftUnreadable, "the object is not in the registry and no object the run makes has its number"), nil
 	case len(o.Lines) == 0:
-		return RecomputedObject{}, nil, left(LeftEmpty, "no record stands under the object and it is not a candidate for retirement"), nil
+		return RecomputedObject{}, nil, sharedAttrs{}, left(LeftEmpty, "no record stands under the object and it is not a candidate for retirement"), nil
 	}
 	in, why := c.readLines(o)
 	if why != "" {
-		return RecomputedObject{}, nil, left(LeftUnreadable, why), nil
+		return RecomputedObject{}, nil, sharedAttrs{}, left(LeftUnreadable, why), nil
 	}
 	firstKey, ok := c.firstKeyOf(o, in.reads)
 	if !ok {
-		return RecomputedObject{}, nil, left(LeftUnreadable, "the key the object was first seen with cannot be made again from its records"), nil
+		return RecomputedObject{}, nil, sharedAttrs{}, left(LeftUnreadable, "the key the object was first seen with cannot be made again from its records"), nil
 	}
 	ch, err := c.choose(in.byAttr)
 	if err != nil {
-		return RecomputedObject{}, nil, nil, err
+		return RecomputedObject{}, nil, sharedAttrs{}, nil, err
 	}
 	if ch.name == "" {
 		ch.name = nameFallback(o, firstKey)
 	}
 	if ch.name == "" {
-		return RecomputedObject{}, nil, left(LeftNameless, "the attribute name has no value for the object and the key it was first seen with has no part but its context"), nil
+		return RecomputedObject{}, nil, sharedAttrs{}, left(LeftNameless, "the attribute name has no value for the object and the key it was first seen with has no part but its context"), nil
 	}
 	probs := append(in.probs, conflictsOf(o, ch, in.byAttr)...)
 	made, err := c.rows(o, ch.name, ch.attrs, in.refs, firstKey)
 	if err != nil {
-		return RecomputedObject{}, nil, nil, err
+		return RecomputedObject{}, nil, sharedAttrs{}, nil, err
 	}
 	made.Volatile = ch.volatile
 	made.Idents = identsOf(in.claims)
-	return made, probs, nil, nil
+	return made, probs, sharedOf(ch, in.byAttr), nil, nil
 }
 
 // objectLines is what the lines of an object give: the values by attribute, the references of the sources, the claims, the problems of
@@ -354,7 +349,8 @@ func (c *ObjectComputer) choose(byAttr map[int][]*valueLine) (*chosen, error) {
 	return ch, nil
 }
 
-// conflictsOf is the problems of the values that lost to a value of another text.
+// conflictsOf is the problems of the values that lost to a value of another text. The sentence names the attribute, the object, the two
+// values, the feeds and the record that won, and then what decided between the two (decidedText).
 func conflictsOf(o *RecomputeObject, ch *chosen, byAttr map[int][]*valueLine) []RecomputedProblem {
 	var probs []RecomputedProblem
 	for _, no := range ch.nos {
@@ -362,8 +358,8 @@ func conflictsOf(o *RecomputeObject, ch *chosen, byAttr map[int][]*valueLine) []
 		for _, l := range byAttr[no][1:] {
 			if l.text != win.text {
 				probs = append(probs, RecomputedProblem{SrcNo: l.srcNo, DatasetNo: l.datasetNo, Key: l.key, Feed: l.feed, Field: l.column, Kind: ProblemSourceConflict,
-					Reason: fmt.Sprintf("attribute %s of the object %s (%s): %q from %s lost to %q from %s (dataset %s, key %s)", l.attr.prop.Name, ch.name, o.Ref,
-						l.text, l.feedID, win.text, win.feedID, win.dataset, strings.ReplaceAll(win.key, keySep, "|"))})
+					Reason: fmt.Sprintf("attribute %s of the object %s (%s): %q from %s lost to %q from %s (dataset %s, key %s); %s", l.attr.prop.Name, ch.name, o.Ref,
+						l.text, l.feedID, win.text, win.feedID, win.dataset, strings.ReplaceAll(win.key, keySep, "|"), decidedText(win, l))})
 			}
 		}
 	}
