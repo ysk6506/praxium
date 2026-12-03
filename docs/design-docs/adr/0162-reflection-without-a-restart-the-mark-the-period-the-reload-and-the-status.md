@@ -46,6 +46,7 @@ amends_tests:
   - go:backend/internal/httpapi::TestEveryOperationAsksForTheRoleItDeclares
   - go:backend/internal/httpapi::TestWithoutAnAuthenticatorOnlyTheOpenRoutesAnswer
 test_change_reason: ADR-0142 단계 7(REQ-796·797)이 계약에 경로 둘(GET /v1/definitions-status, POST /v1/definitions:reload)을 더해서, 계약의 모든 연산을 표본 요청으로 부르는 표(samples_test.go의 requestSamples)에 반영 요청의 기대 상태(뷰어는 403) 한 줄을 더했다. 그 표를 이름으로 따라가는 잠긴 테스트 다섯의 지문이 바뀌었을 뿐 단언은 그대로이고 줄지 않았다.
+decision_hash: 919412c95a48985b
 ---
 # ADR-0162 다시 시작 없는 반영
 
@@ -55,15 +56,15 @@ test_change_reason: ADR-0142 단계 7(REQ-796·797)이 계약에 경로 둘(GET 
 
 설계 책임자는 이 단계에 셋을 더 맡겼다.
 
-- **도는 중의 따라가기를 마무리한다.** 단계 6([ADR-0156](0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md))부터 실행이 시작할 때 따라가기를 부르므로 도는 중에도 든 묶음이 바뀐다. 든 묶음이 바뀌면 저장소가 읽어 둔 KG의 접근을 버려 다음 요청과 다음 실행이 새 판정을 받게 하고, 도는 실행은 잡은 묶음으로 끝까지 간다.
+- **도는 중의 따라가기를 완성한다.** 단계 6([ADR-0156](0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md))부터 실행이 시작할 때 따라가기를 부르므로 도는 중에도 든 묶음이 바뀐다. 든 묶음이 바뀌면 저장소가 읽어 둔 KG의 접근을 버려 다음 요청과 다음 실행이 새 판정을 받게 하고, 도는 실행은 잡은 묶음으로 끝까지 간다.
 - **경합을 닫는다.** ADR-0156 결정 4가 남긴 두 틈: (가) 다른 세트의 실행이 끝나지 않았는지의 확인과 옮기기가 한 트랜잭션이 아니다 (나) 서버가 시작할 때의 따라가기는 다른 프로세스의 실행을 보지 않는다.
 - 단계 6이 `server_behind`로 거절된 쓰기에서 따라가기를 이미 하면 중복 없이 확인만 한다.
 
 이 변경 전의 코드는 이랬다.
 
-- 따라가기는 서버 시작과 실행의 시작에서만 불렸고, 부를 때마다 정의 파일을 통째로 열었다(항목 5,000개면 수백 밀리초).
+- 따라가기는 서버 시작과 실행의 시작에서만 불렸고, 부를 때마다 정의 파일을 통째로 열었다(항목 5,000개면 이 기계에서 약 110밀리초, 결과의 측정).
 - 겹친 호출은 앞의 결과를 받았다. 그래서 주기가 생기면, 머리를 이미 읽은 주기의 따라가기에 방금 `ingest import`한 실행의 시작이 붙어 옛 세트를 받을 수 있다.
-- 저장소의 모델 제공자는 어떤 해시에도 든 묶음의 모델을 줬다([ADR-0152](0152-the-definitions-a-server-holds-following-the-head-at-the-start-and-the-reads.md) 결정 3). 저장소는 KG의 쓰기를 그 모델로 판정하므로, 모델이 바뀐 세트를 든 뒤 옛 세트의 실행이 쓰면 `follow_pending`으로 거절됐다. 지금까지는 저장소가 읽어 둔 접근(옛 판정)이 캐시에 남아 있는 동안만 우연히 통과했고, 물리 더하기가 접근을 버리면 실패했다(시험으로 확인했다).
+- 저장소의 모델 제공자는 어떤 해시에도 든 묶음의 모델을 줬다([ADR-0152](0152-the-definitions-a-server-holds-following-the-head-at-the-start-and-the-reads.md) 결정 3). 저장소는 KG의 쓰기를 그 모델로 판정하므로, 모델이 바뀐 세트를 든 뒤 옛 세트의 실행이 쓰면 `follow_pending`으로 거절됐다. 지금까지는 저장소가 읽어 둔 접근(옛 판정)이 캐시에 남아 있는 동안만 우연히 통과했고, 물리 더하기가 접근을 버리면 실패했다(테스트로 확인했다).
 - 물리 더하기((다)) 동안 제공자는 따라가는 묶음을 주지만, 캐시에 남은 접근은 옛 모델의 판정이라 도는 중의 따라가기가 그 KG를 더하지 않고 넘어갈 수 있었다.
 
 ## 결정
@@ -80,7 +81,7 @@ test_change_reason: ADR-0142 단계 7(REQ-796·797)이 계약에 경로 둘(GET 
    - 실행의 시작과 반영 요청(`followAfter`)은 자기가 온 뒤에 머리를 읽은 따라가기의 결과가 필요하다. 도는 것이 있으면 그것이 끝나기를 기다린 뒤 다음 따라가기를 받는다. 기다린 호출들은 그 다음 하나를 나누고, 기다린 호출 가운데 처음 것(또는 그때 온 주기)이 그것을 돌린다. 그래서 한 무더기의 호출이 만드는 따라가기는 둘을 넘지 않는다. 반영 요청은 표시와 상관없이 머리를 읽는다.
    - 이유: `ingest import` 뒤 곧바로 시작한 실행이나 `model apply --endpoint`의 반영 요청이 그 병합 전에 머리를 읽은 주기의 결과를 받으면 옛 세트를 쓰거나 옛 세트를 보고한다.
 6. **든 묶음이 바뀌면 저장소가 읽어 둔 접근을 버린다.** PostgreSQL 저장소에 `ForgetAccesses`를 둔다. 세대 번호를 올리고 캐시를 비운다. 접근은 제공자에게 모델을 묻기 전에 세대를 읽고 그 세대와 함께 캐시에 들어가며, 다른 세대의 접근은 쓰지 않는다. 그래서 버리는 동안 옛 모델로 판정되던 접근이 캐시에 다시 들어가도 쓰이지 않는다. 따라가기는 물리 더하기를 시작할 때(제공자가 따라가는 묶음을 주기 시작한다), 끝낼 때, 든 것을 바꾼 뒤에 버린다.
-7. **도는 실행은 잡은 묶음으로 끝까지 간다(ADR-0152 결정 3을 고친다).** 보관소는 끝나지 않은 실행이 잡은 묶음을 세트의 실효 해시로 기억한다(실행이 묶음을 잡을 때 맡기고, 실행의 설정을 닫을 때 돌려준다). 저장소의 모델 제공자는 그 해시에는 그 세트의 모델을 주고, 다른 해시에는 앞과 같이 따라가는 묶음이나 든 묶음의 모델을 준다. 저장소는 KG의 접근을 그 KG가 쓰는 세트의 해시로 찾으므로(ADR-0149 결정 6), 실행의 세트로 쓰는 KG는 실행이 쓰는 모델로 판정된다. 다른 세트의 실행이 끝나지 않은 KG는 옮기지 않으므로(결정 8) 그동안 그 KG에 쓰는 것은 그 실행의 세트뿐이고, 리스가 세트를 확인한다. 실행이 끝나 마지막으로 돌려준 묶음이 든 것이 아니면 제공자의 답이 바뀌므로 접근을 버린다. 그 KG는 그 뒤 든 모델로 판정되어 `follow_pending`이 되고 다음 주기가 옮긴다.
+7. **도는 실행은 잡은 묶음으로 끝까지 간다(ADR-0152 결정 3을 고친다).** 보관소는 끝나지 않은 실행이 잡은 묶음을 세트의 실효 해시로 기억한다(실행이 묶음을 잡을 때 등록하고, 실행의 설정을 닫을 때 해제한다). 저장소의 모델 제공자는 그 해시에는 그 세트의 모델을 주고, 다른 해시에는 앞과 같이 따라가는 묶음이나 든 묶음의 모델을 준다. 저장소는 KG의 접근을 그 KG가 쓰는 세트의 해시로 찾으므로(ADR-0149 결정 6), 실행의 세트로 쓰는 KG는 실행이 쓰는 모델로 판정된다. 다른 세트의 실행이 끝나지 않은 KG는 옮기지 않으므로(결정 8) 그동안 그 KG에 쓰는 것은 그 실행의 세트뿐이고, 리스가 세트를 확인한다. 실행이 끝나 마지막으로 해제한 묶음이 든 것이 아니면 제공자의 답이 바뀌므로 접근을 버린다. 그 KG는 그 뒤 든 모델로 판정되어 `follow_pending`이 되고 다음 주기가 옮긴다.
    - 물리 더하기((다))도 같은 제공자로 판단하므로, 실행이 잡은 세트로 쓰는 KG는 (다)에서 더해지지 않고 남긴 KG가 되어 다음 주기가 더한다(결정 3). 더한 뒤에도 실행의 쓰기는 열려 있다(모양이 실행의 모델을 포함한다).
 8. **확인과 옮기기를 한 트랜잭션과 잠금으로 묶는다(ADR-0156 결정 4를 고친다).** KG의 정의 잠금(`pg_advisory_xact_lock`, 키는 KG의 ID)을 둔다.
    - 쓰는 정의의 옮기기(`AdoptDefinitions`)는 리스와 머리 행을 확인한 같은 트랜잭션에서 이 잠금을 혼자 잡고, 그 KG의 끝나지 않은 실행 가운데 다른 세트(또는 세트 없음)로 열린 것을 읽어, 있으면 `follow_pending`으로 거절한다. 서버 시작, 주기, 반영 요청, 실행의 가져오기, 명령줄이 모두 이 길이라 **서버가 시작할 때도, 어느 프로세스의 실행이든** 본다.
@@ -109,7 +110,7 @@ test_change_reason: ADR-0142 단계 7(REQ-796·797)이 계약에 경로 둘(GET 
 - **파일 감시.** ADR-0142에서 기각한 그대로다.
 - **표시가 같으면 절대 열지 않는다.** 해상도가 낮은 파일 시스템에서 바뀐 것을 영영 놓칠 수 있다. 60번에 한 번(기본 주기로 10분에 한 번) 여는 비용은 작다(결과의 측정).
 - **겹친 호출은 모두 앞의 결과를 받는다(지시서 초안, ADR-0142 결정 15).** 결정 5의 이유. 반대로 모든 호출이 새 따라가기를 돌리면 주기와 실행이 겹칠 때마다 두 번 연다.
-- **든 묶음이 바뀌면 접근만 버린다(제공자는 그대로).** 도는 실행의 쓰기가 거절된다(시험 `TestRldARunGoesToItsEndWithItsSetWhileTheServerFollowsAnother`가 이 길을 막으면 실패함을 확인했다).
+- **든 묶음이 바뀌면 접근만 버린다(제공자는 그대로).** 도는 실행의 쓰기가 거절된다(테스트 `TestRldARunGoesToItsEndWithItsSetWhileTheServerFollowsAnother`가 이 길을 막으면 실패함을 확인했다).
 - **실행이 쓰기마다 자기 모델을 저장소에 넘긴다.** 저장소의 쓰기 길 전체와 포트(`graph.Writer`)를 바꿔야 한다. 리스가 이미 세트를 확인하므로 KG가 쓰는 세트의 모델로 판정하면 같은 뜻이 된다.
 - **확인을 직렬화 격리로 묶는다.** 실행 기록과 KG 기록을 쓰는 다른 트랜잭션까지 직렬화 실패의 재시도를 받아야 한다. 잠금 하나가 좁고 분명하다.
 - **헬스가 머리를 들지 못하면 준비 안 됨(503)으로 답한다.** 서버는 든 세트로 읽기와 실행을 계속하므로 트래픽을 끊을 이유가 없다. 경고는 `head_followed`와 로그로 낸다.
@@ -121,9 +122,11 @@ test_change_reason: ADR-0142 단계 7(REQ-796·797)이 계약에 경로 둘(GET 
 
 | 항목 | 표시 읽기 | 머리 읽기(열기와 실효 해시) |
 |---|---|---|
-| 100 | (측정) | (측정) |
-| 1,000 | (측정) | (측정) |
-| 5,000 | (측정) | (측정) |
+| 100 | 0.006ms | 42ms (할당 21MB) |
+| 1,000 | 0.002ms | 48ms (할당 31MB) |
+| 5,000 | 0.003ms | 112ms (할당 73MB) |
+
+  잰 곳: 2코어 Intel Xeon 2.1GHz 컨테이너, 각 20번의 평균(`go test ./cmd/praxium -run '^$' -bench BenchmarkRld -benchtime 20x -benchmem`). 표시는 항목 수와 상관없이 파일 하나의 `stat`이다. 머리 읽기의 대부분은 항목 수가 적어도 드는 표준 모델 묶음의 조립이다. 기본 주기(10초)에서 표시만 읽으면 서버의 몫은 거의 없고, 안전망(60번에 한 번)으로 5,000개 항목을 여는 비용은 10분에 약 0.1초다.
 
 - **예외 상황의 확인(지시서).** 깨진 파일과 조립 실패는 앞의 것을 유지하고 상태와 헬스가 말하며 고친 뒤 다음 주기에 회복한다(`TestRldABrokenHeadKeepsTheSetHeldUntilItIsCorrected`, `TestRldAFollowingReadsTheHeadOnlyWhenItsMarkChangesAndOnceInSixtyAllTheSame`). 파일이 교체되는 순간의 읽기는 옛것이나 새것 가운데 하나이고 다음 따라가기가 다시 본다(`TestRldTheMarkOfAFolderIsReadBeforeTheHeadSoAReplacedFileIsNotMissed`). 표시를 읽지 못하면 따라갈 때마다 머리를 읽고, 서버가 내려가며 끊은 따라가기는 실패로 말하지 않는다(`TestRldAMarkThatCannotBeReadReadsTheHeadAndAStopIsNoFailure`). 반영 요청과 주기의 겹침(`TestRldAReloadAndAPeriodThatMeetRunOneFollowingAtATime`). 세트를 연달아 셋 병합하면 마지막 것만 KG에 적힌다(`TestRldAServerFollowsWhatModelApplyMergesWithoutARestart`). 실행이 리스를 쥔 KG는 `follow_pending`이고 실행이 끝난 다음 주기에 옮겨진다(`TestRldThePeriodMovesAKGOnceItsLeaseIsFree`, 리스만 쥔 경우와 `TestRldARunGoesToItsEndWithItsSetWhileTheServerFollowsAnother`, 실행 기록이 있는 경우). 권한 없는 주체의 반영 요청은 403(`TestRldTheRoutesOfTheDefinitionsSayWhatTheFollowingSays`, 계약의 표본), 데이터 폴더 없는 서버는 할 일 없음(`TestRldAServerWithoutAFolderHasNothingToFollow`, 명령의 출력은 `TestRldTheCommandsSayWhatAServerHoldsOfTheDefinitions`). 주기 0은 반영 요청으로만(`TestRldThePeriodMovesAKGOnceItsLeaseIsFree`). 든 묶음이 바뀐 뒤 읽기와 쓰기가 옛 캐시로 판정되지 않음(`TestRldAKGIsJudgedAgainByTheModelOfTheProviderOnceTheAccessesAreDropped`, 모델을 묻는 중인 호출을 붙잡아 둔다, `-race`). 옮기기가 트랜잭션 안에서 다른 세트의 실행을 보는 것(`TestRldAKGDoesNotMoveWhileARunReadsItByAnotherSet`). 두 경합(`TestRldAMoveAndTheOpeningOfARunOfAnotherSetSeeEachOther`: 한쪽 트랜잭션이 잠금을 쥔 채 다른 쪽이 잠금을 기다리는 것을 `pg_locks`에서 본 뒤 놓는다. 잠금을 걷으면 두 방향 모두 실패함을 확인했다). 이어받은 실행의 세트(`TestRldARunTakenOverKeepsTheSetOfTheServerThatTookIt`, 고치지 않으면 실패함을 확인했다).
 - **잠긴 테스트.** 고친 것은 계약 표본 표의 한 줄뿐이다. 그 표를 따라가는 다섯이 `amends_tests`다(아래). REQ-373의 "다시 시작해야 반영된다"를 단언하는 잠긴 사례는 없었다(`modelstart_test.go`의 사례는 다시 시작해도 같다는 것만 단언한다). 요구사항 본문만 고쳤고 새 동작은 새 테스트가 단언한다.
