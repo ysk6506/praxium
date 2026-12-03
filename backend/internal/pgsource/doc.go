@@ -15,5 +15,7 @@
 // connection is made from a configuration that is filled in here and never from a connection string. The password is
 // read from the opened secret in one place (credential.go), is used when the connection is made, and is in no error,
 // no event and no sample. What the driver says in its own words is never passed on: a failure becomes an
-// ingest.SourceError whose kind comes from the SQLSTATE or from the kind of the egress error.
+// ingest.SourceError whose kind comes from the SQLSTATE or from the kind of the egress error. The values of the secret
+// that the source's own data holds are taken out of the rows, the tokens and the words of the server by the rule and the
+// functions of core.ingest that the HTTP adapter uses too (mask.go, ADR-0157).
 package pgsource
