@@ -331,6 +331,10 @@
           "reason": {
             "type": "string",
             "description": "Why the value is masked."
+          },
+          "deprecated": {
+            "type": "boolean",
+            "description": "Whether the property is deprecated: the value stays readable, the property is retired and no longer filtered on."
           }
         },
         "required": ["name", "value", "grade", "basis", "stale"]

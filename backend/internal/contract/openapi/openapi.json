@@ -810,6 +810,10 @@
             "description": "How the value is known.",
             "type": "string"
           },
+          "deprecated": {
+            "description": "Whether the property is deprecated: the value stays readable, the property is retired and no longer filtered on.",
+            "type": "boolean"
+          },
           "grade": {
             "description": "fact, assumed or unknown.",
             "type": "string"
@@ -3632,6 +3636,7 @@
           "invalid_input.field_format",
           "invalid_input.field_required",
           "invalid_input.fields_unknown",
+          "invalid_input.filter_field_deprecated",
           "invalid_input.filter_field_unknown",
           "invalid_input.filter_op_unknown",
           "invalid_input.history_with_filter",
@@ -3749,6 +3754,10 @@
             "status": 422
           },
           "invalid_input.fields_unknown": {
+            "group": "invalid_input",
+            "status": 400
+          },
+          "invalid_input.filter_field_deprecated": {
             "group": "invalid_input",
             "status": 400
           },
@@ -3942,7 +3951,7 @@
             "type": "string"
           },
           "status": {
-            "description": "The lifecycle status.",
+            "description": "The lifecycle status: experimental, active or deprecated. A deprecated property keeps its values, which a get of an object shows with deprecated true, but it is left out of the default columns, the filters of find and the views of the types of the query schema.",
             "type": "string"
           },
           "superseded_by": {

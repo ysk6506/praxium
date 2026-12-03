@@ -63,7 +63,7 @@ func planModel(st *modelState, data []byte) (*modelPlan, error) {
 	}
 	wanted = withoutEmptyNew(wanted, storedBy)
 	keepOldNames(wanted, storedBy)
-	hist, err := planHistory(st, wanted)
+	hist, err := planHistory(st)
 	if err != nil {
 		return nil, err
 	}
@@ -111,41 +111,27 @@ func withoutEmptyNew(wanted []model.Overlay, storedBy map[string]model.Overlay) 
 	return out
 }
 
-// planHistory reads the history of the definitions when the plan needs it: a property without an id gets one that no
-// revision had, and a stored property the file leaves out is removed when no mapping ever used it. Without either,
-// nothing is read.
-func planHistory(st *modelState, wanted []model.Overlay) (*defHistory, error) {
-	if st.svc == nil || !st.hasHead || !(anyNewProperty(wanted) || anyPropertyGone(st.stored, wanted)) {
+// planHistory reads the history of the definitions for the plan: a property without an id gets one that no revision
+// had, and a stored property the file leaves out is removed when no mapping ever used it. A folder without definitions
+// has no history.
+func planHistory(st *modelState) (*defHistory, error) {
+	if st.svc == nil || !st.hasHead {
 		return nil, nil
 	}
 	return readDefHistory(context.Background(), st)
 }
 
-func anyNewProperty(wanted []model.Overlay) bool {
-	for _, o := range wanted {
-		for _, pr := range o.Properties {
-			if pr.ID.IsZero() {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// anyPropertyGone says whether a stored property is not in wanted by its id. A property of the file without an id
-// that is stored under its name gets that id, so it is not gone; a doubt only makes the history read.
-func anyPropertyGone(stored, wanted []model.Overlay) bool {
+// anyPropertyGone says whether a property of stored is not in next, by its id.
+func anyPropertyGone(stored, next []model.Overlay) bool {
 	ids := map[string]bool{}
-	names := map[string]bool{}
-	for _, o := range wanted {
+	for _, o := range next {
 		for _, pr := range o.Properties {
 			ids[pr.ID.String()] = true
-			names[o.ItemID()+"/"+pr.Name] = true
 		}
 	}
 	for _, o := range stored {
 		for _, pr := range o.Properties {
-			if !ids[pr.ID.String()] && !names[o.ItemID()+"/"+pr.Name] {
+			if !ids[pr.ID.String()] {
 				return true
 			}
 		}

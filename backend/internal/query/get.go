@@ -52,6 +52,8 @@ type AttributeValue struct {
 	Volatile  bool   `json:"volatile,omitempty"`
 	Masked    bool   `json:"masked,omitempty"`
 	Reason    string `json:"reason,omitempty"`
+	// Deprecated marks the value of a deprecated property: the value stays readable, the property is retired.
+	Deprecated bool `json:"deprecated,omitempty"`
 }
 
 // IdentifierItem is one identifier an object holds.
@@ -281,7 +283,8 @@ type stored struct {
 // attribute builds one attribute of an answer: masked above the cap, stale and
 // valueless when older than max_staleness. Only values actually given count as used.
 func (e *Engine) attribute(r *read, p model.Property, dec Decision, v stored) AttributeValue {
-	av := AttributeValue{Name: p.Name, Unit: p.Unit, Grade: string(v.grade), Basis: string(v.basis), SeenAt: v.seen, SourceRef: v.ref, Volatile: v.volatile}
+	av := AttributeValue{Name: p.Name, Unit: p.Unit, Grade: string(v.grade), Basis: string(v.basis), SeenAt: v.seen, SourceRef: v.ref, Volatile: v.volatile,
+		Deprecated: p.IsDeprecated()}
 	if SensitivityRank(p.EffectiveSensitivity()) > SensitivityRank(dec.Cap) {
 		av.Masked, av.Reason = true, "sensitivity_above_limit"
 		return av

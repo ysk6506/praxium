@@ -36,6 +36,7 @@ var problemCodes = []ProblemCode{
 	{"invalid_input.field", "invalid_input", 422, "One or more fields of the input are wrong; see errors."},
 	{"invalid_input.field_format", "invalid_input", 422, "A field has the wrong format."},
 	{"invalid_input.field_required", "invalid_input", 422, "A required field is missing."},
+	{"invalid_input.filter_field_deprecated", "invalid_input", 400, "The filter names a deprecated attribute: it is no longer filtered on, though its values stay readable."},
 	{"invalid_input.filter_field_unknown", "invalid_input", 400, "The filter names a field that is not filterable on this resource."},
 	{"invalid_input.filter_op_unknown", "invalid_input", 400, "The filter uses an operation that is unknown or not allowed on this field."},
 	{"invalid_input.idempotency_key_required", "invalid_input", 400, "A create or action request needs an Idempotency-Key header."},

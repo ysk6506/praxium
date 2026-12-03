@@ -43,7 +43,8 @@ type FindInput struct {
 	Trait           string
 	Attributes      []AttrFilter
 	Identifier      *IdentifierFilter
-	// Text matches the display name and the string attributes the caller may read, ignoring case.
+	// Text matches the display name and the string attributes the caller may read, ignoring case; a deprecated
+	// attribute is not looked at (ADR-0163).
 	Text string
 	// ScopeID is refused: stored scopes do not exist yet.
 	ScopeID string
@@ -240,6 +241,9 @@ func (e *Engine) planAttr(a AttrFilter, candidates []*typeInfo, f ReadFilter) (a
 		if SensitivityRank(prop.EffectiveSensitivity()) > SensitivityRank(f.Floor()) {
 			return c, kernel.Errorf(CodeHiddenFilter, "attribute %q is above what the caller may read", a.Name)
 		}
+		if prop.IsDeprecated() {
+			return c, kernel.Errorf(CodeDeprecatedFilter, "attribute %q is deprecated: it is no longer filtered on; its values stay in the detail of an object and in the history", a.Name)
+		}
 		c.byType[t.typ.TypeNo] = attrSpec{no: prop.AttrNo, prop: prop}
 	}
 	if len(c.byType) == 0 {
@@ -421,7 +425,7 @@ func (e *Engine) textMatches(r *read, text string, row graph.ObjectRow, cap mode
 	for no, a := range row.Attrs {
 		s, isText := a.Value.(string)
 		prop, known := info.byAttr[no]
-		if !known || !isText || !r.designed(a.Basis) || SensitivityRank(prop.EffectiveSensitivity()) > SensitivityRank(cap) {
+		if !known || !isText || prop.IsDeprecated() || !r.designed(a.Basis) || SensitivityRank(prop.EffectiveSensitivity()) > SensitivityRank(cap) {
 			continue
 		}
 		if strings.Contains(strings.ToLower(s), text) {

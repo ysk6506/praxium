@@ -26,6 +26,7 @@
           "invalid_input.field_format",
           "invalid_input.field_required",
           "invalid_input.fields_unknown",
+          "invalid_input.filter_field_deprecated",
           "invalid_input.filter_field_unknown",
           "invalid_input.filter_op_unknown",
           "invalid_input.history_with_filter",
@@ -142,6 +143,10 @@
             "status": 422
           },
           "invalid_input.fields_unknown": {
+            "group": "invalid_input",
+            "status": 400
+          },
+          "invalid_input.filter_field_deprecated": {
             "group": "invalid_input",
             "status": 400
           },

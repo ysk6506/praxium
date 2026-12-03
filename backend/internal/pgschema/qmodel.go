@@ -22,7 +22,9 @@ type qAttr struct {
 	Sens      model.Sensitivity
 	Volatile  bool
 	Desc      string
-	tmpl      string // the expression that reads the value out of a document, with docPlaceholder for the document
+	// Deprecated is a property that the views of the types leave out (qGen.columns).
+	Deprecated bool
+	tmpl       string // the expression that reads the value out of a document, with docPlaceholder for the document
 }
 
 // docPlaceholder stands for the document column in the expression of an attribute until its table alias is known.
@@ -102,7 +104,7 @@ func toAttr(reg *model.Registry, grades map[int]model.Sensitivity, p model.Prope
 		return qAttr{}, err
 	}
 	return qAttr{No: p.AttrNo, Name: p.Name, Kind: vt.Base, ColType: typ, ValueType: vt.Name, Unit: p.Unit, Enum: p.EnumValues,
-		Sens: grades[p.AttrNo], Volatile: p.EffectiveHistory() == model.HistoryVolatile, Desc: p.Description, tmpl: tmpl}, nil
+		Sens: grades[p.AttrNo], Volatile: p.EffectiveHistory() == model.HistoryVolatile, Desc: p.Description, Deprecated: p.IsDeprecated(), tmpl: tmpl}, nil
 }
 
 func sortAttrs(as []qAttr) { sort.Slice(as, func(i, j int) bool { return as[i].No < as[j].No }) }
