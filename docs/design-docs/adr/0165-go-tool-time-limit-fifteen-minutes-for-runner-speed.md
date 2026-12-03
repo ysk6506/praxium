@@ -14,6 +14,9 @@ test_change_reason: 시간 제한 메시지가 하네스의 시간 제한 값을
 updates_docs:
   - docs/design-docs/harness-guide.md
 decision_hash: 0eae4ef77fe4510f
+amended_by:
+  - adr: "0166"
+    what: 결정 2에서 패키지마다 go test의 기본 제한(10분)을 그대로 둔다는 부분
 ---
 # ADR-0165 Go 도구의 시간 제한을 15분으로 한다(러너 속도 차이의 근거)
 

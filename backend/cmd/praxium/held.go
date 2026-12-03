@@ -32,6 +32,9 @@ type held struct {
 	store pgstore.SchemaModel
 	// plans are the sources and mappings of the set, compiled with reg; none when the set has none.
 	plans []*ingest.Plan
+	// sources are the sources of the set by id, every one of them: a source with no mapping, or whose mapping another source pairs
+	// with, has no plan of its own and is still a source of the set (a run names it, and is told what it is).
+	sources map[string]ingest.Source
 }
 
 // holder holds the bundle of a server. cur is what the requests take; staged is the bundle a following brings the KGs to while it
@@ -53,7 +56,8 @@ func (h *holder) mcpInfo() mcpapi.Info {
 	return mcpapi.Info{Name: "praxium", Version: version, ModelVersion: strconv.Itoa(reg.ModelVersion()), ModelHash: reg.Hash().String()}
 }
 
-// setHash is the effective hash of the set the server holds: what a KG the service of the runs makes is made with (ADR-0152).
+// setHash is the effective hash of the set the server holds now (ADR-0152). A run takes it with the rest of the bundle (sourceRun,
+// ADR-0156), so that its plans, its model and its hash are of one set.
 func (h *holder) setHash() kernel.Hash { return h.cur.Load().setHash }
 
 // models is the model provider of the PostgreSQL store (ADR-0152): for every hash, the model of the bundle a following brings the KGs
@@ -139,7 +143,11 @@ func (r heldReader) read(ctx context.Context) (*held, error) {
 	if err != nil {
 		return nil, err
 	}
-	return r.bundle(st.head.No, setHash, reg, plans)
+	h, err := r.bundle(st.head.No, setHash, reg, plans)
+	if err == nil {
+		h.sources = stored.sources
+	}
+	return h, err
 }
 
 // effectiveHash is the effective hash of a set: its content hash with the standard model of this build as the baseline (ADR-0142

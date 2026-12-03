@@ -2,6 +2,6 @@ doc: "docs/design-docs/harness-guide.md"
 target: "harness/src/run-all.ts"
 hash: "2c9ea7844914c4fb"
 date: "2026-12-03"
-note: "시간 제한을 15분으로 바꿈(ADR-0165, go-run.ts의 TOOL_TIME_LIMIT_MS). 안내서의 시간 제한 문장을 맞춤"
+note: "go test에 패키지마다의 시간 제한(하네스의 제한보다 1분 짧음, ADR-0166)을 주는 것을 적음"
 text_changed: true
-doc_hash: "0db2ee86288fb599"
+doc_hash: "2ac57a417ca42e34"

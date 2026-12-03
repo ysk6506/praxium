@@ -176,24 +176,26 @@ func (r *flowRun) endEmptied(end RunEnd) error {
 // words, since the core does not import the adapter: the connection to the database was lost, the answer to a COMMIT did not come, the
 // server stopped being the primary.
 var runErrorClass = map[kernel.Code]EndClass{
-	CodeDefinitionsChanged:       EndConfig,
-	CodeModelNotStandard:         EndConfig,
-	kernel.CodeInvalidValue:      EndConfig,
-	kernel.CodeNotFound:          EndConfig,
-	kernel.CodeUnsupported:       EndConfig,
-	kernel.CodeReadOnlyViolation: EndConfig,
-	kernel.CodeConflict:          EndConfig,
-	graph.CodeKGNotFound:         EndConfig,
-	graph.CodeSemanticTooLow:     EndConfig,
-	graph.CodeApplyInProgress:    EndTransient,
-	graph.CodeGenerationChanged:  EndTransient,
-	graph.CodeHeadMoved:          EndTransient,
-	graph.CodeLeaseLost:          EndTransient,
-	"pgconn_connection_lost":     EndTransient,
-	"pgconn_outcome_unknown":     EndTransient,
-	"pgconn_role_changed":        EndTransient,
-	CodeRunStage:                 EndProduct,
-	kernel.CodeInternal:          EndProduct,
+	CodeDefinitionsChanged:           EndConfig,
+	CodeKGDefinitionsAhead:           EndConfig,
+	CodeKGDefinitionsNotMoved:        EndConfig,
+	graph.CodeLeaseDefinitionsDiffer: EndConfig,
+	kernel.CodeInvalidValue:          EndConfig,
+	kernel.CodeNotFound:              EndConfig,
+	kernel.CodeUnsupported:           EndConfig,
+	kernel.CodeReadOnlyViolation:     EndConfig,
+	kernel.CodeConflict:              EndConfig,
+	graph.CodeKGNotFound:             EndConfig,
+	graph.CodeSemanticTooLow:         EndConfig,
+	graph.CodeApplyInProgress:        EndTransient,
+	graph.CodeGenerationChanged:      EndTransient,
+	graph.CodeHeadMoved:              EndTransient,
+	graph.CodeLeaseLost:              EndTransient,
+	"pgconn_connection_lost":         EndTransient,
+	"pgconn_outcome_unknown":         EndTransient,
+	"pgconn_role_changed":            EndTransient,
+	CodeRunStage:                     EndProduct,
+	kernel.CodeInternal:              EndProduct,
 }
 
 // ClassifyRunError is the class and the code a run that failed with the error ends with: an error of a source says its class and its kind
@@ -226,6 +228,9 @@ func RunErrorReason(err error) string {
 	if se, ok := SourceErrorOf(err); ok {
 		return se.Message
 	}
+	if words, ok := definitionsReasons[kernel.CodeOf(err)]; ok {
+		return words
+	}
 	switch class, _ := ClassifyRunError(err); class {
 	case EndConfig:
 		return "a definition or a setting is not one the run can go on with: fix it and run again"
@@ -233,4 +238,14 @@ func RunErrorReason(err error) string {
 		return "the trouble may pass: run again"
 	}
 	return "the product met a state it cannot be in"
+}
+
+// definitionsReasons are the words of a run whose KG did not write with the definition set the run reads by (ADR-0156): what to do next,
+// which no word of the error needs to say (they are the product's own and hold no value of a source).
+var definitionsReasons = map[kernel.Code]string{
+	CodeKGDefinitionsAhead: "the KG writes with definitions ahead of the ones this run read by (server_behind): let the server hold the head of the " +
+		"definitions (it does when it starts), then run again",
+	CodeKGDefinitionsNotMoved: "the KG could not be brought to the definitions this run read by (its storage and the model do not hold one another, " +
+		"or the KG cannot be written now): the server log says why; mend it and run again",
+	graph.CodeLeaseDefinitionsDiffer: "the KG writes with other definitions than the ones this run read by: run again",
 }
