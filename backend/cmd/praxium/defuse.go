@@ -26,14 +26,11 @@ type defHistory struct {
 	uses     model.MappingUses
 }
 
-// readDefHistory reads every set of the store for the items it has ever held, then every revision of the overlay and
-// mapping items among them. The sets are numbered from 1 to the head without a gap, so the walk sees every item that
+// readDefHistory reads every set of the store (st has one) for the items it has ever held, then every revision of the
+// overlay and mapping items among them. The sets are numbered from 1 to the head without a gap, so the walk sees every item that
 // any set held; an item no set holds was never merged.
 func readDefHistory(ctx context.Context, st *modelState) (*defHistory, error) {
 	h := &defHistory{std: st.std, overlays: map[string][]model.Overlay{}, broken: map[string]bool{}}
-	if st.svc == nil {
-		return h, nil
-	}
 	head, ok, err := st.svc.Head(ctx)
 	if err != nil || !ok {
 		return h, err

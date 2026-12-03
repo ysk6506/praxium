@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "d69b8f68518ce322"
+hash: "6d65031bc68a8c8d"
 date: "2026-12-03"
-note: "main(#156 단계 6)과 합친 plan.md(순서 7 끝, 순서 8은 8-1~8-6 끝)와 대조. README의 로드맵은 순서 단위로만 말해 고칠 것이 없다"
-text_changed: false
-doc_hash: "95157b0cec46b813"
+note: "계획의 8-8 끝남에 맞춰 되는 것 목록에 정의의 이력과 되돌리기를 더함"
+text_changed: true
+doc_hash: "c2b8e89caae88e16"

@@ -2,11 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/definitions"
+	"github.com/ysk6506/praxium/backend/internal/definitionsfile"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
@@ -105,5 +107,63 @@ func TestRvtARevivedNameThatATraitNowHasIsRefused(t *testing.T) {
 	}
 	if head, _ := impItems(t, d, dir); head != 4 {
 		t.Errorf("nothing was stored: D-%d", head)
+	}
+}
+
+// [REQ-798] [REQ-811]
+// More of the commands' ways: a folder that cannot be opened or read, a dry run of a set that is not there, the history of
+// sets made without a proposal, an overlay with a revision this build cannot read (none of its properties goes), -scope
+// org that leaves out a mapping D-N had and takes out an overlay nobody used, and the note about a branch left in review.
+func TestRvtMoreWaysOfTheDefinitionsCommands(t *testing.T) {
+	d := modelWiring(t)
+	file := filepath.Join(t.TempDir(), "a-file")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	broken := filepath.Join(t.TempDir(), "broken")
+	if err := os.MkdirAll(broken, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(broken, definitionsfile.FileName), []byte("not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{file, broken} {
+		if code, _, errOut := rvtDefs(t, d, "revert", "-to", "D-1", "-data-dir", dir); code != exitFailure || errOut == "" {
+			t.Errorf("%s: %d %s", dir, code, errOut)
+		}
+	}
+	// An overlay whose first revision this build cannot read: its properties are judged used.
+	src, _ := appliedFolder(t, d)
+	_, srcItems := impItems(t, d, src)
+	odd := filepath.Join(t.TempDir(), "odd")
+	impPut(t, d, odd, definitions.Change{ItemID: "ov.ot.physical_server", Kind: model.OverlayKind, Name: "PhysicalServer", SchemaVersion: 1,
+		Body: json.RawMessage(`{"schema_version":1,"kind":"type_overlay","target":{"kind":"object_type","id":"ot.physical_server"},"properties":[],"extra":1}`)})
+	impPut(t, d, odd, definitions.Change{ItemID: "ov.ot.physical_server", SchemaVersion: 1, Body: srcItems["type_overlay/PhysicalServer"].Body})
+	if code, out, _ := modelCmd(t, d, "apply", "-file", rvtOrgFile(t, rvtDept), "-data-dir", odd); code != exitFailure || !strings.Contains(out, "org.introduced_year is gone") {
+		t.Errorf("an overlay with a revision that cannot be read: %d %s", code, out)
+	}
+	if code, out, _ := rvtDefs(t, d, "history", "-data-dir", odd, "-limit", "0"); code != exitOK || !strings.Contains(out, "D-2") || !strings.Contains(out, " - ") {
+		t.Errorf("sets made without a proposal: %d %s", code, out)
+	}
+	if code, _, errOut := rvtDefs(t, d, "revert", "-to", "D-9", "-data-dir", odd, "-dry-run"); code != exitFailure || !strings.Contains(errOut, "no definition set D-9") {
+		t.Errorf("a dry run of a set that is not there: %d %s", code, errOut)
+	}
+	// -scope org: the mapping of D-1 does not come back, and an overlay nobody used leaves.
+	dir := filepath.Join(t.TempDir(), "data")
+	if code, out, errOut := impImport(t, d, dir, impSource("src_rvt", "ds_rvt"), impMapping("", impFeed("f_one", "ds_rvt"))); code != exitOK {
+		t.Fatalf("the import: %d %s%s", code, out, errOut)
+	}
+	rvtApply(t, d, dir, rvtOrgFile(t, rvtOwner))
+	_, items := impItems(t, d, dir)
+	impPut(t, d, dir, definitions.Change{ItemID: items["mapping/src_rvt"].ItemID, Remove: true}, definitions.Change{ItemID: items["source/src_rvt"].ItemID, Remove: true})
+	if _, rep, _ := rvtRevert(t, d, "-to", "D-1", "-data-dir", dir, "-solo-approval=false", "-scope", "org"); rep.ProposalState != string(definitions.ProposalInReview) {
+		t.Fatalf("left in review: %+v", rep)
+	}
+	code, out, errOut := rvtDefs(t, d, "revert", "-to", "D-1", "-data-dir", dir, "-scope", "org")
+	if code != exitOK || !strings.Contains(out, "open branches: 1") || !strings.Contains(out, "remove  type_overlay") || strings.Contains(out, "add     mapping") {
+		t.Fatalf("-scope org: %d %s%s", code, out, errOut)
+	}
+	if head, items := impItems(t, d, dir); head != 4 || len(items) != 0 {
+		t.Errorf("no overlay and no mapping: D-%d %v", head, items)
 	}
 }

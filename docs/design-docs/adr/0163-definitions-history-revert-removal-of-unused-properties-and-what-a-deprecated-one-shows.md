@@ -7,6 +7,7 @@ enforced_by:
   - backend/internal/definitions/rvt_adjust_test.go
   - backend/cmd/praxium/rvt_revert_test.go
   - backend/cmd/praxium/rvt_pg_test.go
+  - backend/cmd/praxium/rvt_paths_test.go
   - backend/internal/query/rvt_deprecated_test.go
   - backend/internal/pgschema/rvt_deprecated_test.go
   - backend/internal/kgread/rvt_deprecated_test.go
@@ -58,19 +59,19 @@ test_change_reason: ADR-0142 결정 6과 REQ-811이 병합된 어느 세트의 �
    | 속성 | 결과 | 표시 |
    |---|---|---|
    | 둘 다 가짐, 되돌리는 방향(머리 → `D-N`)이 추가나 호환 변경 | `D-N`의 것 | 없음 |
-   | 둘 다 가짐, 되돌리는 방향이 호환성을 깨는 변경 | 머리의 것 | `kept`와 깨지는 까닭 |
-   | 머리에만 있음, 쓰인 적 없음 | 지움 | `removed` |
+   | 둘 다 가짐, 되돌리는 방향이 호환성을 깨는 변경 | 머리의 것 | `kept`와 깨지는 이유 |
+   | 머리에만 있음, 쓰인 적 없음 | 삭제 | `removed` |
    | 머리에만 있음, 쓰임 | 머리의 것을 폐기 표시(이미 폐기면 그대로) | `deprecated` |
    | `D-N`에만 있음(그 뒤 지운 것), 결과에서 이름과 별칭이 비어 있음 | 옛 ID와 번호로 되살림 | `revived` |
    | `D-N`에만 있음, 결과의 다른 속성이 그 이름을 가짐 | 두지 않음 | `not_revived` |
 
-   ADR-0142 결정 19는 "그 이름이 **머리에서** 비어 있을 때"라고 적었다. 머리의 같은 이름 속성이 쓰인 적이 없으면 같은 리버트에서 지워지므로, 머리를 보면 둘 다 없어진다. 그래서 이름은 조정한 결과에서 본다(결정 19를 이만큼 고친다). 머리의 것이 쓰여 폐기 표시로 남으면 결과에 이름이 있으므로 결정 19와 같다. 이 규칙으로 리버트의 리버트(리버트 직전 세트로의 복원)는 리버트 전과 같은 내용이 되어 세트 해시가 같다(ADR-0049, 테스트가 잠근다).
+   ADR-0142 결정 19는 "그 이름이 **머리에서** 비어 있을 때"라고 적었다. 머리의 같은 이름 속성이 쓰인 적이 없으면 같은 리버트에서 지워지므로, 머리를 보면 둘 다 없어진다. 그래서 이름은 조정한 결과에서 본다(결정 19를 이만큼 고친다). 머리의 것이 쓰여 폐기 표시로 남으면 결과에 이름이 있으므로 결정 19와 같다. 같은 대상 안에서만 이름을 보므로, 되살린 속성의 이름을 다른 오버레이(그 타입이 가진 특성)의 속성이 가지면 병합의 검사가 모델을 세우지 못해 리버트를 거절한다(아무것도 쓰지 않는다). 이 규칙으로 리버트의 리버트(리버트 직전 세트로의 복원)는 리버트 전과 같은 내용이 되어 세트 해시가 같다(ADR-0049, 테스트가 잠근다).
 
 6. **명령.** `praxium definitions history -data-dir d [-limit N] [--json]`은 세트마다 번호, 시각, 해시 앞 8자, 유래, 제안, 만든 사람, 메시지와 리버트가 되돌린 세트를 새것부터 보이고 잠금을 잡지 않는다. `praxium definitions revert -to D-N -data-dir d [-scope all|org] [-dry-run] [-m 메시지] [-solo-approval=false] [--json]`은 폴더의 잠금을 잡고, 지난 브랜치를 정리하고(`one-shot/definitions-revert`), 저장소의 복원으로 브랜치와 제안(`origin: restore`)을 연 뒤 한 번에 끝나는 제안과 같은 걸음(`reviewAndMerge`: 검토 요청, 단독 승인, 병합의 검사)으로 병합한다. `-scope org`면 소스와 매핑은 머리의 것을 둔다. 브랜치를 열기 전에 조정한 결과를 병합의 검사로 판정해, 실패하면 아무것도 쓰지 않는다. 그 실패가 "매핑이 폐기된 속성을 씀"(`mapping.attribute.deprecated`)이면 속성을 말하고 "속성도 함께 되돌려야 한다"(`-scope org`면 "`-scope all`로 하라")를 말한다. 자동으로 넓히지 않는다. `-dry-run`은 잠금을 잡지 않고 같은 판정까지 보인다(거절될 것이면 종료 코드 1). `model history`는 그대로 둔다. `--endpoint`(병합 뒤 반영 요청)는 반영 요청이 생기는 단계 7의 것이다.
 
 7. **폐기된 속성의 보임은 모델의 한 곳이 정한다.** `Registry.VisibleProperties`와 `DeprecatedProperties`(그리고 `Property.IsDeprecated`)이다. 읽기 쪽은 이것만 본다.
    - 질의: `find`의 속성 필터는 `query_deprecated_filter`로 거절하고 REST는 새 문제 코드 `invalid_input.filter_field_deprecated`(400)로 답한다. 숨김 속성의 검사 뒤에 보므로 읽을 수 없는 속성의 존재를 더 알리지 않는다. `find`의 글 검색도 폐기된 속성의 값을 보지 않는다(결정 23의 "find 필터"를 이만큼 넓게 읽는다). `get`은 값을 그대로 주고 `deprecated: true`를 붙인다.
-   - 계약: `AttributeValue`에 선택 칸 `deprecated`, 문제 코드 목록에 새 코드, `Property.status`의 설명. 빠지거나 좁아지는 것이 없어 호환성을 깨는 변경이 아니다. 타입 응답은 이미 속성마다 `status`를 준다.
+   - 계약: `AttributeValue`에 선택 필드 `deprecated`, 문제 코드 목록에 새 코드, `Property.status`의 설명. 빠지거나 좁아지는 것이 없어 호환성을 깨는 변경이 아니다. 타입 응답은 이미 속성마다 `status`를 준다.
    - 질의 스키마: 타입 뷰와 그 과거 함수의 컬럼, 컬럼 설명, `provenance`에서 뺀다(`qGen.columns`). 모델 설명 표(`model_attribute`)에는 남겨, 그것을 읽는 공통 뷰 `attribute`와 객체 상세 함수가 값을 그대로 읽는다. 생성기 버전은 올리지 않았다: 표준 모델에는 폐기된 속성이 없어 얼린 SQL이 그대로이고, 폐기 표시가 바꾸는 모델 해시 때문에 물리 더하기가 질의 스키마를 다시 만든다.
    - 화면: 타입 화면의 기본 컬럼에서 빼고(사람이 고를 수는 있다), 객체 상세의 속성 이름 옆에 "폐기됨"을 붙인다.
 
@@ -104,7 +105,7 @@ test_change_reason: ADR-0142 결정 6과 REQ-811이 병합된 어느 세트의 �
 | `cmd/praxium::TestModelAddsToATraitAndWarnsOfASimilarStandardProperty` | 특성(`Locatable`)의 속성을 그 특성을 가진 타입(`Rack`)의 매핑이 쓰게 한다. 단언은 그대로 | 같음 |
 | `cmd/praxium::TestOspTheCheckAndTheLayingOnOfChanges` | 같은 준비. 메시지의 기대값만 `against D-1`에서 `against D-3` | 같음 |
 
-- 새 테스트: `model`의 `rvt_overlay_test.go` 여섯(삭제의 분류, 이력의 ID, 판정의 갈래 열셋, 조정의 속성 규칙과 리버트의 리버트, 항목 전체의 조정, 보이는 속성), `definitions`의 `rvt_adjust_test.go` 하나(조정 함수의 호출과 결과, 미리 보기가 쓰지 않음, 오류), `cmd/praxium`의 `rvt_revert_test.go` 다섯(지우기와 이름의 재사용과 옛 이름으로 쓴 속성, 운영자 시나리오와 `-scope org`의 거절과 리버트의 리버트의 해시, 되돌린 매핑이 폐기된 속성을 쓰면 거절, 매핑만의 리버트는 `D-1`의 해시, 지운 이름을 다시 준 뒤의 리버트(그 이름이 쓰였을 때와 아닐 때))과 `history`와 명령줄 하나, `rvt_pg_test.go` 하나(끝에서 끝까지, PostgreSQL), `pgschema` 둘(타입 뷰에서 빠짐, 질의 스키마의 이름), `query`, `kgread`, `contract`의 각 하나, 웹의 `columns.test.ts`.
+- 새 테스트: `model`의 `rvt_overlay_test.go` 여섯(삭제의 분류, 이력의 ID, 판정의 갈래 열셋, 조정의 속성 규칙과 리버트의 리버트, 항목 전체의 조정, 보이는 속성), `definitions`의 `rvt_adjust_test.go` 하나(조정 함수의 호출과 결과, 미리 보기가 쓰지 않음, 오류), `cmd/praxium`의 `rvt_revert_test.go` 다섯(삭제와 이름의 재사용과 옛 이름으로 쓴 속성, 운영자 시나리오와 `-scope org`의 거절과 리버트의 리버트의 해시, 되돌린 매핑이 폐기된 속성을 쓰면 거절, 매핑만의 리버트는 `D-1`의 해시, 지운 이름을 다시 준 뒤의 리버트(그 이름이 쓰였을 때와 아닐 때))과 `history`와 명령줄 하나, `rvt_pg_test.go` 하나(끝에서 끝까지, PostgreSQL), `rvt_paths_test.go` 셋(모호하면 쓰였다: 읽지 못하는 매핑 리비전과 문맥 부모의 구성 요소, 속성 없이 쓴 오버레이 항목이 빠짐; 리버트가 병합까지 가지 않는 길: 다른 프로세스가 연 폴더, 없는 폴더, 검토 중으로 남는 제안, 읽지 못하는 오버레이; 되살린 이름이 특성의 속성과 겹치면 거절), `pgschema` 둘(타입 뷰에서 빠짐, 질의 스키마의 이름), `query`, `kgread`, `contract`의 각 하나, 웹의 `columns.test.ts`.
 - 덮임과 시간은 아래 "잰 것"에 있다.
 - **남는 것.**
   - `definitions revert --endpoint`는 단계 7이 반영 요청을 만들 때 `model apply`와 같은 함수로 잇는다. 그때까지 출력은 "서버를 다시 시작해야 보인다"를 말한다.

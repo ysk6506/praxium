@@ -158,26 +158,20 @@ func (p *modelPlan) classify(st *modelState, hist *defHistory) {
 }
 
 // compareOverlays compares every overlay of next with the stored one of its item (had says there is one) and every
-// stored overlay that next leaves out (left) with an empty one, and gives each to visit with its changes. unusedOf,
-// when given, judges the properties that are gone (defHistory.unusedOf). "model check", "model apply" and the check of
-// a merged set (defcheck.go) judge with this one comparison.
+// stored overlay that next leaves out (left) with an empty one, and gives each to visit with its changes. unusedOf gives
+// the judgement of the properties that are gone of an item (defHistory.unusedOf; a nil history judges none). "model
+// check", "model apply" and the check of a merged set (defcheck.go) judge with this one comparison.
 func compareOverlays(stored, next []model.Overlay, unusedOf func(string, model.OverlayTarget) func(model.Property) bool,
 	visit func(o, prev model.Overlay, had, left bool, changes []model.Change)) {
 	storedBy := map[string]model.Overlay{}
 	for _, o := range stored {
 		storedBy[o.ItemID()] = o
 	}
-	judge := func(o model.Overlay) func(model.Property) bool {
-		if unusedOf == nil {
-			return nil
-		}
-		return unusedOf(o.ItemID(), o.Target)
-	}
 	seen := map[string]bool{}
 	for _, o := range next {
 		seen[o.ItemID()] = true
 		prev, had := storedBy[o.ItemID()]
-		visit(o, prev, had, false, model.ClassifyOverlayWith(prev, o, judge(prev)))
+		visit(o, prev, had, false, model.ClassifyOverlayWith(prev, o, unusedOf(prev.ItemID(), prev.Target)))
 	}
 	for _, prev := range stored {
 		if seen[prev.ItemID()] {
@@ -185,7 +179,7 @@ func compareOverlays(stored, next []model.Overlay, unusedOf func(string, model.O
 		}
 		gone := prev.Clone()
 		gone.Properties = nil
-		visit(prev, prev, true, true, model.ClassifyOverlayWith(prev, gone, judge(prev)))
+		visit(prev, prev, true, true, model.ClassifyOverlayWith(prev, gone, unusedOf(prev.ItemID(), prev.Target)))
 	}
 }
 

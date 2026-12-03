@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -72,10 +73,7 @@ func definitionsRevert(f definitionsFlags, out io.Writer, w wiring) error {
 			return err
 		}
 		plan.report.Message = dryRunMessage(plan)
-		if err := printRevert(out, f.asJSON, plan.report); err != nil {
-			return err
-		}
-		return plan.refused
+		return errors.Join(printRevert(out, f.asJSON, plan.report), plan.refused)
 	}
 	disk, err := openDefinitionsDisk(f.dataDir, false)
 	if err != nil {
@@ -160,12 +158,9 @@ func revertAdjust(st *modelState, hist *defHistory, scope string, collect func(r
 			}
 			return head.Body, false, nil
 		}
-		want, err := overlayOfItem(target)
-		if err != nil {
-			return nil, false, err
-		}
-		cur, err := overlayOfItem(head)
-		if err != nil {
+		want, wantErr := overlayOfItem(target)
+		cur, curErr := overlayOfItem(head)
+		if err := errors.Join(wantErr, curErr); err != nil {
 			return nil, false, err
 		}
 		of := want
@@ -260,10 +255,7 @@ func writeRevert(ctx context.Context, f definitionsFlags, out io.Writer, st *mod
 	}
 	if plan.refused != nil {
 		rep.Message = "nothing was stored: " + errText(plan.refused)
-		if err := printRevert(out, f.asJSON, rep); err != nil {
-			return err
-		}
-		return kernel.Wrap(kernel.CodeOf(plan.refused), plan.refused, "the revert is refused")
+		return errors.Join(printRevert(out, f.asJSON, rep), kernel.Wrap(kernel.CodeOf(plan.refused), plan.refused, "the revert is refused"))
 	}
 	o := oneShot{command: "definitions revert", origin: definitions.OriginRestore, actor: definitions.Actor{ID: applyActor(w)}, message: f.message,
 		review: f.review, check: setCheck{st: st}}
@@ -287,10 +279,7 @@ func writeRevert(ctx context.Context, f definitionsFlags, out io.Writer, st *mod
 	}
 	if res.inReview {
 		rep.Message = fmt.Sprintf("the proposal %s waits in review; nothing was merged", res.proposal.ID)
-		if err := printRevert(out, f.asJSON, rep); err != nil {
-			return err
-		}
-		return inReviewError(o.command, res.proposal.ID)
+		return errors.Join(printRevert(out, f.asJSON, rep), inReviewError(o.command, res.proposal.ID))
 	}
 	rep.Reverted, rep.Set, rep.Hash = res.changed, res.set.No, res.set.Hash
 	rep.Message = fmt.Sprintf("stored D-%d (%s) by proposal %s: the content of D-%d", res.set.No, short(res.set.Hash), res.proposal.ID, f.setNo)
