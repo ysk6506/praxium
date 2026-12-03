@@ -31,6 +31,7 @@ amends_tests:
   - go:backend/cmd/praxium::TestModelAddsToATraitAndWarnsOfASimilarStandardProperty
   - go:backend/cmd/praxium::TestOspTheCheckAndTheLayingOnOfChanges
 test_change_reason: ADR-0142 결정 6과 REQ-811이 병합된 어느 세트의 매핑도 쓴 적 없는 조직 속성이 빠지는 변경을 삭제로 받게 했다. 네 테스트는 매핑이 없는 폴더에서 속성을 빼 "호환성을 깨는 변경"을 단언했는데, 그 속성은 이제 쓰인 적이 없어 지워진다. 그래서 같은 단언을 지키려고 속성을 빼기 전에 병합된 세트의 매핑이 그 속성을 쓰게(그다음 세트에서 매핑을 뺀다) 했다. 단언과 그 수는 그대로이고, 매핑을 넣고 뺀 두 세트 때문에 세트 번호의 기대값(D-1)만 D-3으로 바뀌었다. 반대의 동작(쓰인 적 없으면 지운다)은 새 테스트가 단언한다.
+decision_hash: 1cf31a5b808a2514
 ---
 # ADR-0163 정의의 이력과 리버트, 쓰인 적 없는 조직 속성의 삭제, 폐기된 속성의 보임
 
@@ -48,7 +49,7 @@ test_change_reason: ADR-0142 결정 6과 REQ-811이 병합된 어느 세트의 �
 
 1. **"쓰인 적 없음"의 판정은 모델 유닛의 순수 함수이고 입력은 정의 저장소의 이력뿐이다.** `model.UsedInMappings(표준 레지스트리, 대상, 이름들, 쓰임)`이 판정한다. 이름들은 그 속성이 오버레이 항목의 모든 리비전에서 가졌던 이름과 별칭이다(`NamesInHistory`). 쓰임(`MappingUses`)은 조립부가 모은다: 1부터 머리까지 모든 세트가 가졌던 항목 가운데 매핑 항목의 모든 리비전을 수집의 파서(`ingest.ParseMapping`)로 읽어, 피드의 속성과 식별 키 구성 요소(문맥 부모의 것까지)를 그 피드의 객체 타입과 함께 적는다. 글자를 찾지 않는다. 쓰임은 이름이 같고 타입이 대상, 대상의 하위 타입, 특성이면 그 특성을 가진 타입일 때 센다. **모호하면 "쓰였다"**: 레지스트리가 모르는 타입 이름, 레지스트리가 모르는 대상, 읽지 못하는 매핑 리비전(하나라도 있으면 모든 속성), 읽지 못하는 오버레이 리비전(그 항목의 모든 속성). 모델 유닛은 수집을 import하지 않으므로 파서를 부르는 쪽과 판정하는 쪽을 나눴다.
 
-2. **분류.** `ClassifyOverlayWith(앞, 뒤, 쓰이지 않음)`가 빠진 속성 가운데 판정이 "쓰인 적 없음"이라고 한 것을 새 종류 `ChangeRemoved`로, 나머지를 그대로 `ChangeBreaking`으로 낸다. `ClassifyOverlay`는 판정 없이 부르는 같은 함수라 지금과 같다. `model check`는 `Removed`로 보이고(`--json`의 `removed`), `model apply`는 지운다. 속성이 모두 지워진 오버레이 항목(파일이 빼거나 속성 없이 쓴 것)은 세트에서 빠진다. 병합의 검사(`setCheck`)도 같은 판정을 쓰고, 이력에 병합할 세트의 매핑을 더해 판정한다. 이력은 속성이 빠질 때만 읽는다.
+2. **분류.** `ClassifyOverlayWith(앞, 뒤, 쓰이지 않음)`가 빠진 속성 가운데 판정이 "쓰인 적 없음"이라고 한 것을 새 종류 `ChangeRemoved`로, 나머지를 그대로 `ChangeBreaking`으로 낸다. `ClassifyOverlay`는 판정 없이 부르는 같은 함수라 지금과 같다. `model check`는 `Removed`로 보이고(`--json`의 `removed`), `model apply`는 지운다. 속성이 모두 지워진 오버레이 항목(파일이 빼거나 속성 없이 쓴 것)은 세트에서 빠진다. 병합의 검사(`setCheck`)도 같은 판정을 쓰고, 이력에 병합할 세트의 매핑을 더해 판정한다. 병합의 검사는 속성이 빠질 때만 이력을 읽고, `model check`와 `apply`는 저장된 세트가 있으면 늘 읽는다(새 속성의 ID가 이력을 피해야 하므로).
 
 3. **ID와 번호를 다시 주지 않는다.** `FillOverlaysAfter`는 오버레이 항목의 모든 리비전에 있던 속성 ID를 `taken`에 넣는다. 그래서 지운 이름으로 다시 더한 속성은 `pr.org.<대상>.<이름>_2`를 받는다. 번호는 원장이 이미 다시 주지 않는다. `FillOverlays`는 이력 없이 부르는 같은 함수다.
 
@@ -106,7 +107,7 @@ test_change_reason: ADR-0142 결정 6과 REQ-811이 병합된 어느 세트의 �
 | `cmd/praxium::TestOspTheCheckAndTheLayingOnOfChanges` | 같은 준비. 메시지의 기대값만 `against D-1`에서 `against D-3` | 같음 |
 
 - 새 테스트: `model`의 `rvt_overlay_test.go` 여섯(삭제의 분류, 이력의 ID, 판정의 갈래 열셋, 조정의 속성 규칙과 리버트의 리버트, 항목 전체의 조정, 보이는 속성), `definitions`의 `rvt_adjust_test.go` 하나(조정 함수의 호출과 결과, 미리 보기가 쓰지 않음, 오류), `cmd/praxium`의 `rvt_revert_test.go` 다섯(삭제와 이름의 재사용과 옛 이름으로 쓴 속성, 운영자 시나리오와 `-scope org`의 거절과 리버트의 리버트의 해시, 되돌린 매핑이 폐기된 속성을 쓰면 거절, 매핑만의 리버트는 `D-1`의 해시, 지운 이름을 다시 준 뒤의 리버트(그 이름이 쓰였을 때와 아닐 때))과 `history`와 명령줄 하나, `rvt_pg_test.go` 하나(끝에서 끝까지, PostgreSQL), `rvt_paths_test.go` 셋(모호하면 쓰였다: 읽지 못하는 매핑 리비전과 문맥 부모의 구성 요소, 속성 없이 쓴 오버레이 항목이 빠짐; 리버트가 병합까지 가지 않는 길: 다른 프로세스가 연 폴더, 없는 폴더, 검토 중으로 남는 제안, 읽지 못하는 오버레이; 되살린 이름이 특성의 속성과 겹치면 거절), `pgschema` 둘(타입 뷰에서 빠짐, 질의 스키마의 이름), `query`, `kgread`, `contract`의 각 하나, 웹의 `columns.test.ts`.
-- 덮임과 시간은 아래 "잰 것"에 있다.
+- **잰 것.** 덮임(하한): `core.model` 98.7%(98), `core.definitions` 97.3%(97), `core.query` 93.9%(93.5), `adapter.pgschema` 95.6%(95), `cmd.praxium` 95.8%(95.5), `core.kgread` 95.9%(하한 94.5 → 95.5, `floor(95.9×2)/2`), `core.contract` 92.8%(하한 91.5 → 92.5, `floor(92.8×2)/2`). 뒤의 둘은 이 변경의 테스트가 다른 함수(`BindingsOf`, `Describe`)도 지나가 측정값이 하한보다 1점 넘게 올라서 올렸다. 시간: `cmd/praxium` 패키지 전체가 150초(PostgreSQL, 이 기계에서 다른 작업과 함께), 새 테스트는 끝에서 끝까지 확인이 8~10초(질의 스키마를 두 번 만든다), 나머지는 하나에 1.6초 아래다. 다른 패키지의 새 테스트는 각 0.5초 아래다.
 - **남는 것.**
   - `definitions revert --endpoint`는 단계 7이 반영 요청을 만들 때 `model apply`와 같은 함수로 잇는다. 그때까지 출력은 "서버를 다시 시작해야 보인다"를 말한다.
   - 이력을 읽는 일은 세트를 1부터 머리까지 모두 연다(세트 수 × 항목 수). 파일 저장소는 이미 메모리에 있어 싸다. 정의의 PostgreSQL 저장이 오면 "한 번이라도 세트에 든 항목"을 한 문장으로 주는 읽기를 저장소에 둘지 다시 본다.

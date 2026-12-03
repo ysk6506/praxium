@@ -69,8 +69,12 @@ func TestRvtADeprecatedPropertyIsReadMarkedAndNotFilteredOn(t *testing.T) {
 	if m, ok := CodeMeaning(CodeDeprecatedFilter); !ok || m == "" {
 		t.Errorf("the code has a meaning")
 	}
-	if a := r.mustFind(FindInput{ObjectType: "PhysicalServer", Attributes: []AttrFilter{{Name: "org.owner", Op: OpEquals, Values: []string{"Owner A"}}}}); len(a.Data.Items) == 0 {
+	servers := r.mustFind(FindInput{ObjectType: "PhysicalServer", Attributes: []AttrFilter{{Name: "org.owner", Op: OpEquals, Values: []string{"Owner A"}}}})
+	if len(servers.Data.Items) == 0 {
 		t.Errorf("a filter on the active property finds the servers")
+	}
+	if all := r.mustFind(FindInput{Attributes: []AttrFilter{{Name: "org.owner", Op: OpEquals, Values: []string{"Owner A"}}}}); len(all.Data.Items) != len(servers.Data.Items) {
+		t.Errorf("over every type, the objects of the types without the property are not matched: %d of %d", len(all.Data.Items), len(servers.Data.Items))
 	}
 	if a := r.mustFind(FindInput{ObjectType: "PhysicalServer", Text: "infra team"}); len(a.Data.Items) != 0 {
 		t.Errorf("a text search does not look into a deprecated property: %v", names(a.Data.Items))
