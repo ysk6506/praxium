@@ -13,7 +13,7 @@ follows:
 
 [![ci](https://github.com/ysk6506/praxium/actions/workflows/ci.yml/badge.svg)](https://github.com/ysk6506/praxium/actions/workflows/ci.yml)
 
-> **초기 개발 단계이며, 운영 환경에서는 쓸 수 없습니다.** 지금은 첫 클로즈드 베타(`v0.1.0-beta.1`) 단계입니다. 최신 릴리스는 [릴리스 페이지](https://github.com/ysk6506/praxium/releases)에서 받습니다. 시크릿과 암호화의 나머지, 정의의 브랜치와 승인 흐름, 프락시움 자신의 관측성, PostgreSQL의 운영 수준은 아직 갖추지 못했고, API와 데이터 형식은 예고 없이 바뀔 수 있습니다.
+> **초기 개발 단계이며, 운영 환경에서는 쓸 수 없습니다.** 지금은 첫 클로즈드 베타(`v0.1.0-beta.2`) 단계입니다. 최신 릴리스는 [릴리스 페이지](https://github.com/ysk6506/praxium/releases)에서 받습니다. 시크릿과 암호화의 나머지, 정의의 브랜치와 승인 흐름, 프락시움 자신의 관측성, PostgreSQL의 운영 수준은 아직 갖추지 못했고, API와 데이터 형식은 예고 없이 바뀔 수 있습니다.
 > 문서는 지금 한국어로만 제공합니다. 영어 문서는 오픈 베타 이후에 제공합니다.
 
 ## 무엇을 할 수 있나요

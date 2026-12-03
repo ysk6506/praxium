@@ -1,0 +1,7 @@
+doc: "docs/releases/v0.1.0-beta.2.md"
+target: "docs/design-docs/adr/0047-release-by-manual-run-with-version-and-commit.md"
+hash: "2e49f15853b60a19"
+date: "2026-12-03"
+note: "ADR-0047의 릴리스 절차(노트 파일, 수동 실행의 version과 commit)와 대조. 노트는 v0.1.0-beta.1 노트에 이 버전의 안내(동작은 같고 문서만 고침), --compat의 두 줄, 이 버전의 기록 파일, 태그 링크를 맞춘 것"
+text_changed: true
+doc_hash: "674a8dc7f4ede386"
