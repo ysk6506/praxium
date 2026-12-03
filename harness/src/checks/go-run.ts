@@ -6,6 +6,8 @@ export interface GoResult {
   readonly ok: boolean;
   /** The program is not installed. */
   readonly missing: boolean;
+  /** The program was stopped at the time limit; `stdout` and `stderr` hold what it wrote until then (ADR-0158). */
+  readonly timedOut: boolean;
   readonly stdout: string;
   readonly stderr: string;
 }
@@ -16,18 +18,28 @@ export interface GoResult {
  */
 const ENV = { GOTOOLCHAIN: "local", GOWORK: "off", GOFLAGS: "-mod=readonly" };
 
-export function runTool(cwd: string, program: string, args: readonly string[]): GoResult {
+/** How long one run of a Go tool may take before it is stopped. */
+export const TOOL_TIME_LIMIT_MS = 10 * 60 * 1000;
+
+/** `limitMs` is the time limit; every check uses TOOL_TIME_LIMIT_MS, a meta-test a shorter one. */
+export function runTool(
+  cwd: string,
+  program: string,
+  args: readonly string[],
+  limitMs: number = TOOL_TIME_LIMIT_MS,
+): GoResult {
   const result = spawnSync(program, [...args], {
     cwd,
     encoding: "utf8",
     env: { ...process.env, ...ENV },
     maxBuffer: 64 * 1024 * 1024,
-    timeout: 10 * 60 * 1000,
+    timeout: limitMs,
   });
-  const missing = (result.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
+  const code = (result.error as NodeJS.ErrnoException | undefined)?.code;
   return {
     ok: result.status === 0 && !result.error,
-    missing,
+    missing: code === "ENOENT",
+    timedOut: code === "ETIMEDOUT",
     stdout: result.stdout ?? "",
     stderr: result.stderr ?? result.error?.message ?? "",
   };

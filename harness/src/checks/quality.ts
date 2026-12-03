@@ -197,7 +197,10 @@ export function write(root: string): void {
   writeFileSync(file, render(root));
 }
 
-/** Record this run's per-unit coverage (from coverage/coverage-summary.json) for the table to read. */
+/**
+ * Record this run's per-unit coverage for the table to read: TypeScript from coverage/coverage-summary.json, Go from
+ * the summary the coverage check left (`coverageRecord`, ADR-0155). Runs no test.
+ */
 export function recordCoverage(root: string): string {
   const config = loadTestsConfig(root);
   const summaryFile = path.join(root, config.coverage_summary);
@@ -214,7 +217,7 @@ export function recordCoverage(root: string): string {
         Math.round(c.percent * 100) / 100,
       ]),
     ),
-    ...(goConfig ? coverageRecord(root, goConfig) : {}),
+    ...(goConfig ? coverageRecord(root) : {}),
   });
   const units = Object.fromEntries(measured.sort(([a], [b]) => Number(a > b) - Number(a < b)));
   const text = `${JSON.stringify({ measuredOn: today(), units }, null, 2)}\n`;

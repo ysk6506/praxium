@@ -109,7 +109,7 @@ CI가 병합 관문이다: main에는 풀 리퀘스트로만 반영되고, 필�
 - **새 결정** → [ADR 작성 절차](docs/design-docs/adr-process.md). `enforced_by`로 강제 장치에 연결하고, `updates_docs`에 변경하는 문서를 적어 같은 변경에서 수정한다. 앞선 결정의 일부를 변경하면 `amends`를 적고 `docs.ts link-amends <ADR>`를 돌린다.
 - **부채를 남겨야 함** → 대장에 항목 등록 후 `TODO(TD-NNNN)`. 기한과 예산이 있다.
 - **커버리지를 높였다** → `pnpm ratchet`으로 하한을 고정. 하한이 측정한 값보다 1점 넘게 낮으면 `COV006`, `GOCOV003`으로 실패한다.
-- **정비 작업** → `pnpm test`로 커버리지를 측정한 뒤 `pnpm tsx harness/src/checks/quality.ts record`로 기록하고(CI도 같은 기록을 만든다), `pnpm quality write`로 [품질 등급표](docs/generated/quality.md)를, `pnpm tsx harness/src/checks/docs.ts generate`로 [결정 목록](docs/generated/decisions.md)과 색인의 문서 목록을 다시 생성한다. 일반 변경은 이 생성물을 커밋하지 않는다. 이어서 `docs.ts audit-queue`의 앞 3개를 독립적으로 검토하고 `docs.ts audit <문서> --note "한 줄"`.
+- **정비 작업** → `pnpm check`로 커버리지를 측정한 뒤(TypeScript는 `pnpm test`, Go는 `pnpm structure`의 커버리지 검사가 `coverage/`에 남긴다) `pnpm tsx harness/src/checks/quality.ts record`로 기록하고(CI도 같은 기록을 만든다. 기록은 테스트를 다시 돌리지 않는다, ADR-0155), `pnpm quality write`로 [품질 등급표](docs/generated/quality.md)를, `pnpm tsx harness/src/checks/docs.ts generate`로 [결정 목록](docs/generated/decisions.md)과 색인의 문서 목록을 다시 생성한다. 일반 변경은 이 생성물을 커밋하지 않는다. 이어서 `docs.ts audit-queue`의 앞 3개를 독립적으로 검토하고 `docs.ts audit <문서> --note "한 줄"`.
 
 ## 철학
 
