@@ -39,6 +39,8 @@ decision_hash: cddcdd612c8264f7
 amended_by:
   - adr: "0105"
     what: PostgreSQL 소스의 TLS 설정을 egress의 등록 함수 하나로만 만들도록 한 것, 점검이 인증서 요약과 평문 안내를 돌려주는 것
+  - adr: "0157"
+    what: 행과 이어 읽기 토큰과 서버 문장에서 시크릿 값을 가린다(결정 13, 14와 토큰)
 ---
 # ADR-0093 PostgreSQL 소스 어댑터
 

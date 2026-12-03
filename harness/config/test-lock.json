@@ -16325,6 +16325,38 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/cmd/praxium::TestPsmTheTwoAdaptersGiveTheSameRowsForTheSameRecordsThatHoldTheSecret": {
+   "kind": "test",
+   "hash": "28776b9de86bafd0",
+   "asserts": 10,
+   "literals": [
+    "a67e6f7f2181233b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-744",
+    "REQ-746"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestPsmTheValuesOfTheSecretOfTwoPostgresSourcesWhoseValuesLoseAreInNoSentenceAndNoAnswer": {
+   "kind": "test",
+   "hash": "b0f4f5accba7850f",
+   "asserts": 26,
+   "literals": [
+    "df6f730868c99274"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-744",
+    "REQ-746"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestRckTheWalkThroughOfTheGuideMendsTheMapAndTheNextRunShowsNoProblemLeft": {
    "kind": "test",
    "hash": "764a6977d0fffaaa",
@@ -27415,7 +27447,7 @@
   },
   "go:backend/internal/httpsource::TestTheRequestIsMadeInOnePlaceWithTheTwoMethodsAndNoOtherNetworkCodeIsImported": {
    "kind": "test",
-   "hash": "b4b64e3524f6bf99",
+   "hash": "872067a027a9f07f",
    "asserts": 6,
    "literals": [
     "7581e76caf5a77de"
@@ -27425,8 +27457,8 @@
    "reqs": [
     "REQ-662"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0117-http-source-child-completeness-and-limits-after-review.md"
+   "added": "2026-12-03",
+   "amended_by": "0157-postgres-source-takes-the-values-of-its-secret-out-like-http.md"
   },
   "go:backend/internal/httpsource::TestTheRequestsAreSpacedByTheRateOfTheConnection": {
    "kind": "test",
@@ -27520,7 +27552,7 @@
   },
   "go:backend/internal/httpsource::TestTheValuesOfASecretAreTakenOutInOneFileAndNothingIsLoggedOrPrinted": {
    "kind": "test",
-   "hash": "cc960ed28de55d9f",
+   "hash": "87b566aad23ab376",
    "asserts": 4,
    "literals": [
     "cf4702b30fb0bea7"
@@ -27530,8 +27562,8 @@
    "reqs": [
     "REQ-665"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0117-http-source-child-completeness-and-limits-after-review.md"
+   "added": "2026-12-03",
+   "amended_by": "0157-postgres-source-takes-the-values-of-its-secret-out-like-http.md"
   },
   "go:backend/internal/httpsource::TestTheWordsForWhatIsNotASourceErrorAreFixed": {
    "kind": "test",
@@ -32943,6 +32975,54 @@
     "REQ-286"
    ],
    "added": "2026-11-14",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestSmkAMaskTakesEveryShapeOutAndPrintsAsTheMarkOnly": {
+   "kind": "test",
+   "hash": "1b317707f1c51367",
+   "asserts": 9,
+   "literals": [
+    "91eb0941c9770c85"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-690",
+    "REQ-746"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestSmkARecordLosesTheValuesAtEveryDepthAndTellsHowMany": {
+   "kind": "test",
+   "hash": "4263bea191eaf0d6",
+   "asserts": 3,
+   "literals": [
+    "de0c89c33a4013d4"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-690",
+    "REQ-746"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestSmkTheRowsLoseTheSecretFieldsOfEightBytesAndTheWordsLoseTheNamesToo": {
+   "kind": "test",
+   "hash": "f78b3ccb468bcaf0",
+   "asserts": 6,
+   "literals": [
+    "1e5210be7d674258"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-744",
+    "REQ-746"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestSourceDefinitionRefusesWhatThisBuildLacks": {
@@ -44828,7 +44908,7 @@
   },
   "go:backend/internal/pgsource::TestPgsHxbTheOnlyWayToTheTLSSettingsIsTheRegistrationOfEgress": {
    "kind": "test",
-   "hash": "92de003284c971c2",
+   "hash": "684627fe8892458a",
    "asserts": 3,
    "literals": [
     "136fb1e67407cd70"
@@ -44839,8 +44919,8 @@
     "REQ-659",
     "REQ-660"
    ],
-   "added": "2026-11-25",
-   "amended_by": "0110-scan-gaps-allowed-imports-and-the-driver-mode-config-literal.md"
+   "added": "2026-12-03",
+   "amended_by": "0157-postgres-source-takes-the-values-of-its-secret-out-like-http.md"
   },
   "go:backend/internal/pgsource::TestPgsHxbThePinnedFailureIsWordedAsOne": {
    "kind": "test",
@@ -44859,7 +44939,7 @@
   },
   "go:backend/internal/pgsource::TestPgsHxbTheScanFailsForTheWaysAround": {
    "kind": "test",
-   "hash": "1d788ebd6bc0802c",
+   "hash": "4353937641d32a33",
    "asserts": 8,
    "literals": [
     "024f27bbdd387bef"
@@ -44869,8 +44949,8 @@
    "reqs": [
     "REQ-659"
    ],
-   "added": "2026-11-25",
-   "amended_by": "0110-scan-gaps-allowed-imports-and-the-driver-mode-config-literal.md"
+   "added": "2026-12-03",
+   "amended_by": "0157-postgres-source-takes-the-values-of-its-secret-out-like-http.md"
   },
   "go:backend/internal/pgsource::TestPgsKeepsRowsOfOneKeyOnOnePage": {
    "kind": "test",
@@ -45289,7 +45369,7 @@
   },
   "go:backend/internal/pgsource::TestPgsStatementsNameTheSchemaOfTheirFunctions": {
    "kind": "test",
-   "hash": "ca1da89320b1b945",
+   "hash": "54acc4a3b44404cb",
    "asserts": 2,
    "literals": [
     "a055edde8139b6b8"
@@ -45299,8 +45379,8 @@
    "reqs": [
     "REQ-679"
    ],
-   "added": "2026-11-25",
-   "amended_by": "0110-scan-gaps-allowed-imports-and-the-driver-mode-config-literal.md"
+   "added": "2026-12-03",
+   "amended_by": "0157-postgres-source-takes-the-values-of-its-secret-out-like-http.md"
   },
   "go:backend/internal/pgsource::TestPgsStatementsQuoteNamesAndTakeValuesAsArguments": {
    "kind": "test",
@@ -45383,7 +45463,7 @@
   },
   "go:backend/internal/pgsource::TestPgsTheCodeHasNoWayAroundTheDefence": {
    "kind": "test",
-   "hash": "a3293917b6ca6b22",
+   "hash": "76402711ed1136e8",
    "asserts": 5,
    "literals": [
     "83ddf40c2eb59700"
@@ -45396,8 +45476,8 @@
     "REQ-659",
     "REQ-660"
    ],
-   "added": "2026-11-25",
-   "amended_by": "0110-scan-gaps-allowed-imports-and-the-driver-mode-config-literal.md"
+   "added": "2026-12-03",
+   "amended_by": "0157-postgres-source-takes-the-values-of-its-secret-out-like-http.md"
   },
   "go:backend/internal/pgsource::TestPgsTLSModeAgainstAServerWithoutTLSRefusesAndDoesNotFallBack": {
    "kind": "test",
@@ -45429,6 +45509,98 @@
     "REQ-655"
    ],
    "added": "2026-11-19",
+   "amended_by": null
+  },
+  "go:backend/internal/pgsource::TestPsmAPasswordIsFoundAsAConnectionStringWritesIt": {
+   "kind": "test",
+   "hash": "fdb83d35c74c6200",
+   "asserts": 2,
+   "literals": [
+    "26546b1a21bb7052"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-746"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgsource::TestPsmAReadTakesThePasswordOutOfTheRowsKeysAndTokensOfARealSource": {
+   "kind": "test",
+   "hash": "c219feb0406eed93",
+   "asserts": 13,
+   "literals": [
+    "ecd2cb74e62f9162"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-744",
+    "REQ-746"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgsource::TestPsmRowsLoseThePasswordBeforeTheyAreMadeAndTheTokensThatWouldHoldItAreLeft": {
+   "kind": "test",
+   "hash": "5a51d3eddb8b60a9",
+   "asserts": 11,
+   "literals": [
+    "210530cfc28841fe"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-746"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgsource::TestPsmTheMasksOfAReadFollowTheRuleOfTheHTTPAdapter": {
+   "kind": "test",
+   "hash": "75c2077718883494",
+   "asserts": 7,
+   "literals": [
+    "22476982dbd742c1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-744",
+    "REQ-746"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgsource::TestPsmTheServerSentenceOfAnErrorHasNoValueOfTheSecret": {
+   "kind": "test",
+   "hash": "13eaa50ccc2fbfd9",
+   "asserts": 4,
+   "literals": [
+    "97ee9d454a213393"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-746"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgsource::TestPsmTheWordsOfTheServerInAnErrorLoseThePasswordAndTheUserName": {
+   "kind": "test",
+   "hash": "0ec4c6b1f0ca47e4",
+   "asserts": 3,
+   "literals": [
+    "62d2b8240ca3e025"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-746"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/pgstore::TestAChangeThatIsNotAnAdditionIsRefusedAndTheDatabaseIsAsItWas": {

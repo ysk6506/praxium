@@ -18,6 +18,7 @@ const (
 	EventIncomplete EventKind = "incomplete" // the dataset will not be read to its end
 	EventFailed     EventKind = "failed"     // the read ended with an error
 	EventSkipped    EventKind = "skipped"    // values of a parent were not used (their number, never the values; ADR-0111)
+	EventTokenLeft  EventKind = "token_left" // a page goes without its token, which would hold a value of the secret (ADR-0097, ADR-0157)
 )
 
 // Event is what an adapter may tell about one thing that happened. It is made only of what a log may hold: where (the
