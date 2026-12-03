@@ -13923,18 +13923,18 @@
   },
   "go:backend/cmd/praxium::TestARenamedOrgPropertyKeepsItsOldNameInMappingsAndADeprecatedOneIsRefused": {
    "kind": "test",
-   "hash": "6963a4f327795a5f",
-   "asserts": 14,
+   "hash": "694cba05f57210ed",
+   "asserts": 17,
    "literals": [
-    "8575428b75bf5a59"
+    "23bdef65680446b0"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-370"
    ],
-   "added": "2026-12-02",
-   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
+   "added": "2026-12-03",
+   "amended_by": "0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md"
   },
   "go:backend/cmd/praxium::TestAReportThatHoldsOnlyItsFirstProblemsSaysSo": {
    "kind": "test",
@@ -14512,10 +14512,10 @@
   },
   "go:backend/cmd/praxium::TestImpStoresTheDocumentsBesideTheOrgPropertiesAndAgainChangesNothing": {
    "kind": "test",
-   "hash": "48de37fe1f799fe9",
+   "hash": "53aafffe27ead3ef",
    "asserts": 20,
    "literals": [
-    "83f1e9ca153f2107"
+    "f308556be494990e"
    ],
    "precision": [],
    "skips": 0,
@@ -14524,8 +14524,8 @@
     "REQ-476",
     "REQ-704"
    ],
-   "added": "2026-12-02",
-   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
+   "added": "2026-12-03",
+   "amended_by": "0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md"
   },
   "go:backend/cmd/praxium::TestIngestDataDirKeepsTheKGAndTheStateAcrossRuns": {
    "kind": "test",
@@ -15963,19 +15963,20 @@
   },
   "go:backend/cmd/praxium::TestOrgPropertiesGoFromTheFileThroughIngestionToQueriesAndSurviveARestart": {
    "kind": "test",
-   "hash": "10c848b77052d697",
-   "asserts": 10,
+   "hash": "28b2142b565c5852",
+   "asserts": 13,
    "literals": [
-    "f1221ee23375182a"
+    "ef943c479f13c73f"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-371",
-    "REQ-373"
+    "REQ-373",
+    "REQ-795"
    ],
-   "added": "2026-12-02",
-   "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
+   "added": "2026-12-03",
+   "amended_by": "0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md"
   },
   "go:backend/cmd/praxium::TestOspABranchWithNothingLeftAndACloseThatFails": {
    "kind": "test",
@@ -16457,6 +16458,67 @@
     "REQ-283"
    ],
    "added": "2026-11-14",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRhsAKGARunMadeTellsAServerOfAnOlderSetThatItIsBehind": {
+   "kind": "test",
+   "hash": "9b69be23a5f75b2f",
+   "asserts": 12,
+   "literals": [
+    "d15f2cfe0394281e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-794",
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRhsAMappingAloneMovesTheKGWithoutPhysicalWorkAndARunBehindIsRefused": {
+   "kind": "test",
+   "hash": "ffe31a66cb41a1eb",
+   "asserts": 18,
+   "literals": [
+    "d42b944cb7975b00"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRhsARunOfOneSourceOfTwoKeepsTheMarksOfTheOther": {
+   "kind": "test",
+   "hash": "fe951544d5eec54d",
+   "asserts": 20,
+   "literals": [
+    "7a2d21368930ded6"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRhsBringingAKGToTheSetOfARunOnThePostgreSQLStore": {
+   "kind": "test",
+   "hash": "42b2db81a28a73ac",
+   "asserts": 20,
+   "literals": [
+    "05114a53b09492e0"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/cmd/praxium::TestRimgScriptAddsTheTwoImagesAndTheirSums": {
@@ -31446,21 +31508,6 @@
    "added": "2026-11-14",
    "amended_by": null
   },
-  "go:backend/internal/ingest::TestOsmAModelWithOrganizationPropertiesIsRefusedAsASetting": {
-   "kind": "test",
-   "hash": "e7e435bc87eee1ac",
-   "asserts": 6,
-   "literals": [
-    "9ce86fa13bc31ad4"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-998"
-   ],
-   "added": "2026-12-02",
-   "amended_by": null
-  },
   "go:backend/internal/ingest::TestPageOptionsDefaultsAreTheStartingValues": {
    "kind": "test",
    "hash": "c534b7d5c2c235e0",
@@ -32449,6 +32496,21 @@
     "REQ-267"
    ],
    "added": "2026-11-14",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestRhsARunWhoseKGWritesWithOtherDefinitionsEndsAsASettingWithWhatToDo": {
+   "kind": "test",
+   "hash": "5e7cc2f99573123a",
+   "asserts": 2,
+   "literals": [
+    "137131dd3b2aa64b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestRowAccountingBalances": {
@@ -34034,6 +34096,67 @@
    "added": "2026-12-02",
    "amended_by": null
   },
+  "go:backend/internal/ingestsvc::TestRhsAStartOnAModelWithOrgPropertiesMakesMainOfItsSetAndKeepsTheSet": {
+   "kind": "test",
+   "hash": "53f6414821c059bf",
+   "asserts": 18,
+   "literals": [
+    "1cc79792ad21ffae"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-794",
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestRhsAStartOrARunWhoseKGCannotBeBroughtIsRefusedOrEnded": {
+   "kind": "test",
+   "hash": "19c6e0458fe370e5",
+   "asserts": 10,
+   "literals": [
+    "2f48a0026fc1b73e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestRhsTheKGDoesNotMoveWhileARunOfAnotherSetIsNotOver": {
+   "kind": "test",
+   "hash": "525b67e57f6f1493",
+   "asserts": 17,
+   "literals": [
+    "d0e0a7356691653e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestsvc::TestRhsTheLeaseOfARunAsksForItsSetAndBringsTheKGOnceWhenRefused": {
+   "kind": "test",
+   "hash": "9ac6866dc8a4cb8b",
+   "asserts": 10,
+   "literals": [
+    "20fad91d1a607c58"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/ingestsvc::TestSvcACancelAskedOnAnotherServerIsSeenByTheOneThatDrivesTheRun": {
    "kind": "test",
    "hash": "d9d26b0a003cd19a",
@@ -34124,21 +34247,6 @@
    ],
    "added": "2026-12-02",
    "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
-  },
-  "go:backend/internal/ingestsvc::TestSvcAStartOnAModelWithOrgPropertiesIsRefusedBeforeMainIsMade": {
-   "kind": "test",
-   "hash": "54dac4658be6222e",
-   "asserts": 10,
-   "literals": [
-    "9ba1e6e91eaef3b1"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-998"
-   ],
-   "added": "2026-12-02",
-   "amended_by": null
   },
   "go:backend/internal/ingestsvc::TestSvcATakeOverThatTheRecordRefusesSaysWhy": {
    "kind": "test",
@@ -42407,6 +42515,21 @@
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
   },
+  "go:backend/internal/pgingest::TestRhsARunKeepsTheDefinitionSetItWasOpenedWith": {
+   "kind": "test",
+   "hash": "4984922b015f4fba",
+   "asserts": 28,
+   "literals": [
+    "a09c81220f2b4675"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/pgingest::TestRrqAListOfRunsIsNewestFirstPickedByKGSourceAndStage": {
    "kind": "test",
    "hash": "d5b3629dcff06fab",
@@ -46693,6 +46816,21 @@
    ],
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
+  },
+  "go:backend/internal/pgstore::TestRhsAKGMadeFromASetWithANumberSaysSoInItsRecord": {
+   "kind": "test",
+   "hash": "05e48dafa8b4f27a",
+   "asserts": 13,
+   "literals": [
+    "3d4a3a67396fceb7"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
   },
   "go:backend/internal/pgstore::TestRowsThatDoNotMatchTheHeadAreRefusedAndLeaveNothingBehind": {
    "kind": "test",
@@ -77528,7 +77666,9 @@
   "go:backend/internal/cli::TestImpactCommandUpstreamTakesATargetAndRefusesAMixedOrEmptyQuestion": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/httpapi::TestImpactOverHTTPAnswersASiteFailureAndAnUpstreamQuestion": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/httpapi::TestImpactOverHTTPRefusesWhatItCannotAnswerWithAProblem": "0078-remove-impact-computation-users-ask-by-query.md",
+  "go:backend/internal/ingest::TestOsmAModelWithOrganizationPropertiesIsRefusedAsASetting": "0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md",
   "go:backend/internal/ingestpgcheck::TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectAndTheLinksOfTheContextsAreNotMadeYet": "0138-links-the-contexts-declare-and-keys-of-a-scheme-and-properties.md",
+  "go:backend/internal/ingestsvc::TestSvcAStartOnAModelWithOrgPropertiesIsRefusedBeforeMainIsMade": "0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md",
   "go:backend/internal/kgread::TestAskNeighborsAndImpact": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/pgstore::TestConfigDefaultsAndRoleOrder": "0083-split-the-postgresql-adapter-into-connection-base-and-port-implementations.md",
   "go:backend/internal/pgstore::TestConfigFillsDefaultsAndRefusesWhatIsWrong": "0083-split-the-postgresql-adapter-into-connection-base-and-port-implementations.md",
