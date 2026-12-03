@@ -18,8 +18,11 @@ export interface GoResult {
  */
 const ENV = { GOTOOLCHAIN: "local", GOWORK: "off", GOFLAGS: "-mod=readonly" };
 
-/** How long one run of a Go tool may take before it is stopped. */
-export const TOOL_TIME_LIMIT_MS = 10 * 60 * 1000;
+/**
+ * How long one run of a Go tool may take before it is stopped (ADR-0165: 15 minutes, because the same commit takes 390 s
+ * on one CI runner and more than 600 s on another).
+ */
+export const TOOL_TIME_LIMIT_MS = 15 * 60 * 1000;
 
 /** `limitMs` is the time limit; every check uses TOOL_TIME_LIMIT_MS, a meta-test a shorter one. */
 export function runTool(

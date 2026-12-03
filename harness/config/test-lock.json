@@ -67006,7 +67006,7 @@
   },
   "harness/src/checks/go-test-json.test.ts::where the time of the Go tests goes (GOTEST007) [REQ-023] > the GOTEST001 message of a stopped run names what had not finished, before the failure lines": {
    "kind": "test",
-   "hash": "235fa1acb4af7286",
+   "hash": "e5a6b998d71603a4",
    "asserts": 3,
    "literals": [
     "\"    TestDouble 570.0s\"",
@@ -67032,10 +67032,10 @@
     "\"\\n\"",
     "\"go test failed:\"",
     "\"go test failed:\"",
-    "\"go test was stopped at its time limit of 600 s; started and not finished, with the time since each started:\"",
-    "\"go test was stopped at its time limit of 600 s; started and not finished, with the time since each started:\"",
-    "\"go test was stopped at its time limit of 600 s; started and not finished, with the time since each started:\"",
-    "\"go test was stopped at its time limit of 600 s; started and not finished, with the time since each started:\"",
+    "\"go test was stopped at its time limit of 900 s; started and not finished, with the time since each started:\"",
+    "\"go test was stopped at its time limit of 900 s; started and not finished, with the time since each started:\"",
+    "\"go test was stopped at its time limit of 900 s; started and not finished, with the time since each started:\"",
+    "\"go test was stopped at its time limit of 900 s; started and not finished, with the time since each started:\"",
     "\"internal/model 600.0s\"",
     "\"internal/model 600.0s\"",
     "\"run\"",
@@ -67051,7 +67051,7 @@
    "precision": [],
    "skips": 0,
    "added": "2026-12-03",
-   "amended_by": null
+   "amended_by": "0165-go-tool-time-limit-fifteen-minutes-for-runner-speed.md"
   },
   "harness/src/checks/go-test-json.test.ts::where the time of the Go tests goes (GOTEST007) [REQ-023] > the note names the whole run and the slowest packages and top-level tests, slowest first, ties by name": {
    "kind": "test",
