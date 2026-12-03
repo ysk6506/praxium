@@ -1597,108 +1597,6 @@
    "added": "2026-11-18",
    "amended_by": "0079-remove-demo-mode.md"
   },
-  "apps/web/src/data/columns.test.ts::[REQ-812] a deprecated property is not a default column > <suite>": {
-   "kind": "support",
-   "hash": "edb4bbfe0a867169",
-   "asserts": 0,
-   "literals": [],
-   "precision": [],
-   "skips": 0,
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "apps/web/src/data/columns.test.ts::[REQ-812] a deprecated property is not a default column > =prop": {
-   "kind": "support",
-   "hash": "81c47313e077eb28",
-   "asserts": 0,
-   "literals": [],
-   "precision": [],
-   "skips": 0,
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "apps/web/src/data/columns.test.ts::[REQ-812] a deprecated property is not a default column > =properties": {
-   "kind": "support",
-   "hash": "4186d060fbd7459c",
-   "asserts": 0,
-   "literals": [],
-   "precision": [],
-   "skips": 0,
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "apps/web/src/data/columns.test.ts::[REQ-812] a deprecated property is not a default column > keeps it a column a person can pick, since its values stay readable": {
-   "kind": "test",
-   "hash": "de019b12e1d4f9e8",
-   "asserts": 2,
-   "literals": [
-    "\"keeps it a column a person can pick, since its values stay readable\"",
-    "\"model\"",
-    "\"model\"",
-    "\"org.gone\"",
-    "\"org.gone\"",
-    "\"org.gone\"",
-    "\"org.gone\"",
-    "\"org.old\"",
-    "\"org.old\"",
-    "\"state\"",
-    "\"state\""
-   ],
-   "precision": [],
-   "skips": 0,
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "apps/web/src/data/columns.test.ts::[REQ-812] a deprecated property is not a default column > leaves it out of the first columns, required or not": {
-   "kind": "test",
-   "hash": "6a0ae7f55fe8204a",
-   "asserts": 2,
-   "literals": [
-    "\"1\"",
-    "\"1\"",
-    "\"leaves it out of the first columns, required or not\"",
-    "\"model\"",
-    "\"model\"",
-    "\"state\"",
-    "\"state\"",
-    "\"state\"",
-    "\"state\""
-   ],
-   "precision": [],
-   "skips": 0,
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "apps/web/src/data/columns.test.ts::<import:0cfc55e9>": {
-   "kind": "support",
-   "hash": "0cfc55e92be84761",
-   "asserts": 0,
-   "literals": [],
-   "precision": [],
-   "skips": 0,
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "apps/web/src/data/columns.test.ts::<import:7be5dcf8>": {
-   "kind": "support",
-   "hash": "7be5dcf892f1c606",
-   "asserts": 0,
-   "literals": [],
-   "precision": [],
-   "skips": 0,
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "apps/web/src/data/columns.test.ts::<import:983e3f78>": {
-   "kind": "support",
-   "hash": "983e3f784d37b419",
-   "asserts": 0,
-   "literals": [],
-   "precision": [],
-   "skips": 0,
-   "added": "2026-12-03",
-   "amended_by": null
-  },
   "apps/web/src/data/entry.test.tsx::[REQ-296] the page takes the token of an entry address and shows that it came in by local mode > <suite>": {
    "kind": "support",
    "hash": "edb4bbfe0a867169",
@@ -17082,16 +16980,6 @@
    "added": "2026-11-19",
    "amended_by": null
   },
-  "backend/internal/pgschema/testdata/released/0.json::<data>": {
-   "kind": "data",
-   "hash": "78653c9dd2b74897",
-   "asserts": 0,
-   "literals": [],
-   "precision": [],
-   "skips": 0,
-   "added": "2026-12-03",
-   "amended_by": null
-  },
   "backend/internal/xlsx/testdata/xs_read_hand.json::<data>": {
    "kind": "data",
    "hash": "6cd8229018ad4329",
@@ -17774,66 +17662,6 @@
     "REQ-260"
    ],
    "added": "2026-11-13",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestDgrARefusalForTheStateOfTheKGKeepsItsCause": {
-   "kind": "test",
-   "hash": "d2bd9659428c5e3a",
-   "asserts": 2,
-   "literals": [
-    "4f01a0537806bc38"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-813"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestDgrAServerBehindTakesTheKGBackThroughRESTAndTheServerAheadMovesItForward": {
-   "kind": "test",
-   "hash": "ba68e9c6a0d67813",
-   "asserts": 31,
-   "literals": [
-    "d8e99e6dd2993eac"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-813"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestDgrTheStartSaysBeforeItRaisesTheGeneratorAndARunSaysTheWayBack": {
-   "kind": "test",
-   "hash": "6d3c9aa6c940a19d",
-   "asserts": 7,
-   "literals": [
-    "61856f0c965d13af"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-815"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestDgrTheVersionSaysWhetherTheBuildCanBeTakenBackToEachRelease": {
-   "kind": "test",
-   "hash": "a64603a61216ff59",
-   "asserts": 8,
-   "literals": [
-    "3fff0dc517afbc5d"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-815"
-   ],
-   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/cmd/praxium::TestDirStoreStaysInside": {
@@ -19380,18 +19208,18 @@
   },
   "go:backend/cmd/praxium::TestModelAddsToATraitAndWarnsOfASimilarStandardProperty": {
    "kind": "test",
-   "hash": "fc316988d2873b63",
-   "asserts": 7,
+   "hash": "abf790db7708b6fd",
+   "asserts": 6,
    "literals": [
-    "a64a2753ebfc9a06"
+    "5b4e93d70d752f40"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-367"
    ],
-   "added": "2026-12-03",
-   "amended_by": "0163-definitions-history-revert-removal-of-unused-properties-and-what-a-deprecated-one-shows.md"
+   "added": "2026-11-14",
+   "amended_by": null
   },
   "go:backend/cmd/praxium::TestModelApplyRefusesAFolderAnotherProcessHolds": {
    "kind": "test",
@@ -19410,18 +19238,18 @@
   },
   "go:backend/cmd/praxium::TestModelApplyRefusesBreakingChangesWithTheWayAroundAndKeepsTheStore": {
    "kind": "test",
-   "hash": "12561e4fd779e3c6",
-   "asserts": 9,
+   "hash": "e272ad5fe085756a",
+   "asserts": 8,
    "literals": [
-    "9393e160578ff11f"
+    "aa1711c20ad76cf3"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-367"
    ],
-   "added": "2026-12-03",
-   "amended_by": "0163-definitions-history-revert-removal-of-unused-properties-and-what-a-deprecated-one-shows.md"
+   "added": "2026-11-14",
+   "amended_by": null
   },
   "go:backend/cmd/praxium::TestModelApplyRenamesRetiresAndNeverGivesANumberTwice": {
    "kind": "test",
@@ -19455,18 +19283,18 @@
   },
   "go:backend/cmd/praxium::TestModelCheckComparesWithWhatIsStoredAndTakesNoLock": {
    "kind": "test",
-   "hash": "39ea0487b4703fc8",
-   "asserts": 7,
+   "hash": "6ed8718c6ab2859e",
+   "asserts": 6,
    "literals": [
-    "61ea05520a419a15"
+    "28f6cb60e9b271a1"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-366"
    ],
-   "added": "2026-12-03",
-   "amended_by": "0163-definitions-history-revert-removal-of-unused-properties-and-what-a-deprecated-one-shows.md"
+   "added": "2026-11-14",
+   "amended_by": null
   },
   "go:backend/cmd/praxium::TestModelCheckSaysEveryErrorAtOnceAndStoresNothing": {
    "kind": "test",
@@ -19790,18 +19618,18 @@
   },
   "go:backend/cmd/praxium::TestOspTheCheckAndTheLayingOnOfChanges": {
    "kind": "test",
-   "hash": "931117afbe6f6e6d",
-   "asserts": 14,
+   "hash": "e53abb62293a3915",
+   "asserts": 12,
    "literals": [
-    "9cd92cd32cfd0acc"
+    "7693439da9ed15be"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-787"
    ],
-   "added": "2026-12-03",
-   "amended_by": "0163-definitions-history-revert-removal-of-unused-properties-and-what-a-deprecated-one-shows.md"
+   "added": "2026-12-02",
+   "amended_by": null
   },
   "go:backend/cmd/praxium::TestOspTheMergeCheckRefusesANumberGivenTwice": {
    "kind": "test",
@@ -20384,176 +20212,6 @@
    "skips": 0,
    "reqs": [],
    "added": "2026-11-13",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestRvtADeprecatedPropertyKeepsItsValuesOutOfTheTypeViewAndTheFilters": {
-   "kind": "test",
-   "hash": "b905a39352413e45",
-   "asserts": 21,
-   "literals": [
-    "a24fa68f5f440067"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-795",
-    "REQ-812"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestRvtARevivedNameThatATraitNowHasIsRefused": {
-   "kind": "test",
-   "hash": "a34db783784938ee",
-   "asserts": 9,
-   "literals": [
-    "5e498391c3743bfc"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-799"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestRvtDefinitionsHistoryAndTheCommandLines": {
-   "kind": "test",
-   "hash": "0efcc8a496cb930e",
-   "asserts": 10,
-   "literals": [
-    "b1b2e6617707505c"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-798"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestRvtModelApplyRemovesAPropertyNoMappingUsed": {
-   "kind": "test",
-   "hash": "b744783e951b0f0b",
-   "asserts": 24,
-   "literals": [
-    "3f4d8a72ef7154c7"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-367",
-    "REQ-811"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestRvtMoreWaysOfTheDefinitionsCommands": {
-   "kind": "test",
-   "hash": "21caacfd5a2550dc",
-   "asserts": 23,
-   "literals": [
-    "5d2063f9e0206758"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-798",
-    "REQ-811"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestRvtRevertAndANameGivenAgain": {
-   "kind": "test",
-   "hash": "781fcdb730a56e26",
-   "asserts": 14,
-   "literals": [
-    "8473ba3551be2c15"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-799",
-    "REQ-811"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestRvtRevertOfMappingsAloneIsTheSetItself": {
-   "kind": "test",
-   "hash": "4ce18b1153380a32",
-   "asserts": 6,
-   "literals": [
-    "416831de682944ba"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-798"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestRvtRevertRefusesAMappingOnAPropertyTheHeadDeprecated": {
-   "kind": "test",
-   "hash": "4d8e5e9d6bcc5c75",
-   "asserts": 10,
-   "literals": [
-    "27c9c60b303999be"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-798"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestRvtRevertTheOperatorsScenario": {
-   "kind": "test",
-   "hash": "f67ac8e75ecfa104",
-   "asserts": 28,
-   "literals": [
-    "5c22eb3b3f706416"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-798",
-    "REQ-799"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestRvtTheWaysARevertStopsShort": {
-   "kind": "test",
-   "hash": "a767d1aa07f71f57",
-   "asserts": 15,
-   "literals": [
-    "51f551cb4a5aed9d"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-798"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/cmd/praxium::TestRvtWhenInDoubtAPropertyWasUsed": {
-   "kind": "test",
-   "hash": "6f12b2ee5a23678c",
-   "asserts": 13,
-   "literals": [
-    "55c5cad4317839a9"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-811"
-   ],
-   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/cmd/praxium::TestSecretAssemblyAReadOnlyStoreHasNoKeyAndHoldsNoLock": {
@@ -22355,21 +22013,6 @@
    "added": "2026-11-13",
    "amended_by": null
   },
-  "go:backend/internal/cli::TestDgrKgDefinitionsAcceptAsksTheRouteAndSaysWhatComesNext": {
-   "kind": "test",
-   "hash": "c87f3428d4900af0",
-   "asserts": 10,
-   "literals": [
-    "4c2bd48dcd93b863"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-813"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
   "go:backend/internal/cli::TestExitCodesFollowTheProblemGroup": {
    "kind": "test",
    "hash": "d9e91216b50b4608",
@@ -22874,21 +22517,6 @@
     "REQ-148"
    ],
    "added": "2026-11-13",
-   "amended_by": null
-  },
-  "go:backend/internal/contract::TestRvtTheCodeOfAFilterOnADeprecatedAttribute": {
-   "kind": "test",
-   "hash": "38f6a13acfda462f",
-   "asserts": 4,
-   "literals": [
-    "435e23b38c9c396e"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-812"
-   ],
-   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/contract::TestSchemaKeywordsAreClosedAndSorted": {
@@ -23402,21 +23030,6 @@
     "REQ-339"
    ],
    "added": "2026-11-14",
-   "amended_by": null
-  },
-  "go:backend/internal/definitions::TestRvtARestoreAsksTheCallerAboutEveryItemThatDiffers": {
-   "kind": "test",
-   "hash": "6efd7424309c61ec",
-   "asserts": 13,
-   "literals": [
-    "5eebec1c219affc0"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-799"
-   ],
-   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/definitions::TestSetHashIsTheBaselineWithoutItemsAndDoesNotDependOnOrder": {
@@ -27424,36 +27037,6 @@
    "added": "2026-11-13",
    "amended_by": null
   },
-  "go:backend/internal/httpapi::TestDgrAnAcceptanceAnswersWhatItFoundAndDid": {
-   "kind": "test",
-   "hash": "77a058271167bc13",
-   "asserts": 10,
-   "literals": [
-    "0cbd9cf53d919072"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-813"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/internal/httpapi::TestDgrAnAcceptanceIsRefusedWithTheCodeOfItsReason": {
-   "kind": "test",
-   "hash": "7326f01083a9a52d",
-   "asserts": 24,
-   "literals": [
-    "02e04b6b18d4b761"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-813"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
   "go:backend/internal/httpapi::TestEntityTagComparisonIsWeakAndListAware": {
    "kind": "test",
    "hash": "25b90966592e0799",
@@ -27471,10 +27054,10 @@
   },
   "go:backend/internal/httpapi::TestEveryAnswerFitsTheContract": {
    "kind": "test",
-   "hash": "a815f4ad416ee2ad",
+   "hash": "e2e53d6a502ffb9c",
    "asserts": 13,
    "literals": [
-    "a58540eee7f9a7ff"
+    "62ce00cf6c3f5cb7"
    ],
    "precision": [],
    "skips": 0,
@@ -27482,14 +27065,14 @@
     "REQ-148"
    ],
    "added": "2026-12-03",
-   "amended_by": "0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md"
+   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/httpapi::TestEveryOperationAsksForTheRoleItDeclares": {
    "kind": "test",
-   "hash": "3138d94552f32507",
+   "hash": "3b04f6080dbaf41a",
    "asserts": 10,
    "literals": [
-    "87838149e0cf9efd"
+    "f1fb3c2e77097cc5"
    ],
    "precision": [],
    "skips": 0,
@@ -27497,7 +27080,7 @@
     "REQ-148"
    ],
    "added": "2026-12-03",
-   "amended_by": "0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md"
+   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/httpapi::TestFiltersSelectWhatTheModelHolds": {
    "kind": "test",
@@ -27986,10 +27569,10 @@
   },
   "go:backend/internal/httpapi::TestProblemsKeepTheirShapeAndCatalogue": {
    "kind": "test",
-   "hash": "6cfcf29eeb9be422",
+   "hash": "ce80395e59e5a7d8",
    "asserts": 18,
    "literals": [
-    "72418ad00f804c79"
+    "d1753bcd3f735080"
    ],
    "precision": [],
    "skips": 0,
@@ -27997,7 +27580,7 @@
     "REQ-148"
    ],
    "added": "2026-12-03",
-   "amended_by": "0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md"
+   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/httpapi::TestQuestionBodiesAreRefusedWithAProblem": {
    "kind": "test",
@@ -28301,10 +27884,10 @@
   },
   "go:backend/internal/httpapi::TestWithoutAnAuthenticatorOnlyTheOpenRoutesAnswer": {
    "kind": "test",
-   "hash": "03c6aa75602fa2a8",
+   "hash": "d5c299eaac07356a",
    "asserts": 14,
    "literals": [
-    "519eb659302b32bc"
+    "afad3ab52985e308"
    ],
    "precision": [],
    "skips": 0,
@@ -28312,7 +27895,7 @@
     "REQ-148"
    ],
    "added": "2026-12-03",
-   "amended_by": "0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md"
+   "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/httpapi::TestWithoutUIConfiguredTheServerIsTheAPIOnly": {
    "kind": "test",
@@ -39480,21 +39063,6 @@
    "added": "2026-11-15",
    "amended_by": null
   },
-  "go:backend/internal/kgread::TestRvtAFilterOnADeprecatedPropertyIsTheProblemOfItsOwnCode": {
-   "kind": "test",
-   "hash": "80f329bdfeab4bb9",
-   "asserts": 7,
-   "literals": [
-    "90ac50bc80bda5bd"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-812"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
   "go:backend/internal/kgread::TestWithoutAStoreEveryReadIsUnavailable": {
    "kind": "test",
    "hash": "82b3d73ab9040ecb",
@@ -41824,96 +41392,6 @@
    "added": "2026-11-13",
    "amended_by": null
   },
-  "go:backend/internal/model::TestRvtANewPropertyNeverGetsAnIdOfTheHistory": {
-   "kind": "test",
-   "hash": "35f8ec2f83ef0436",
-   "asserts": 3,
-   "literals": [
-    "ef02b29160fa2194"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-811"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/internal/model::TestRvtAPropertyNoMappingUsedIsRemovedInsteadOfBroken": {
-   "kind": "test",
-   "hash": "1cbf5a2f966cbbd0",
-   "asserts": 4,
-   "literals": [
-    "180b81e4f8fc22ad"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-811"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/internal/model::TestRvtTheAdjustmentOfARestoreProperty": {
-   "kind": "test",
-   "hash": "511cc05c32629092",
-   "asserts": 5,
-   "literals": [
-    "20b9e309b59fdcaa"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-799"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/internal/model::TestRvtTheAdjustmentOfAWholeOverlayItem": {
-   "kind": "test",
-   "hash": "0e3e8516d7f3581f",
-   "asserts": 6,
-   "literals": [
-    "a70949a6313f020e"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-799"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/internal/model::TestRvtTheRegistryTellsTheVisibleAndTheDeprecatedProperties": {
-   "kind": "test",
-   "hash": "24df38c4d54c1b07",
-   "asserts": 4,
-   "literals": [
-    "e61ad76df9b6aad3"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-812"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/internal/model::TestRvtWhetherAMappingUsedAPropertyByEveryNameItHad": {
-   "kind": "test",
-   "hash": "8761c6407a18bc62",
-   "asserts": 3,
-   "literals": [
-    "42dd32d10d10940b"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-811"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
   "go:backend/internal/model::TestSmfALabelOfTheStandardModelMayChangeAndAMeaningMayNot": {
    "kind": "test",
    "hash": "968efd9919fcfbe2",
@@ -42786,21 +42264,6 @@
     "REQ-270"
    ],
    "added": "2026-11-19",
-   "amended_by": null
-  },
-  "go:backend/internal/pgconn::TestDgrABuildOpensADatabaseThatANewerBuildMigratedFurther": {
-   "kind": "test",
-   "hash": "17fde3d9986017f1",
-   "asserts": 9,
-   "literals": [
-    "c6eb950fd9732655"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-815"
-   ],
-   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/pgconn::TestEndpointsReadEveryServerOfAConnectionString": {
@@ -47771,36 +47234,6 @@
    "added": "2026-11-26",
    "amended_by": null
   },
-  "go:backend/internal/pgschema::TestDgrARecordThatCannotBeReadIsRefusedAndTheVersionsAreOrdered": {
-   "kind": "test",
-   "hash": "61d4dbdf75da2b9d",
-   "asserts": 3,
-   "literals": [
-    "6690a29351b78d0a"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-814"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/internal/pgschema::TestDgrTheStandardModelIsAnAdditionToTheOneOfEveryRelease": {
-   "kind": "test",
-   "hash": "79f6b270ac67b03c",
-   "asserts": 7,
-   "literals": [
-    "e1b146ad7b5fd3eb"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-814"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
   "go:backend/internal/pgschema::TestDiffDropsAnIndexWhenTheMarkGoes": {
    "kind": "test",
    "hash": "5168c650ccab942d",
@@ -48666,36 +48099,6 @@
    ],
    "added": "2026-11-26",
    "amended_by": "0108-identify-step-slots-rounds-and-groups-in-sql.md"
-  },
-  "go:backend/internal/pgschema::TestRvtTheQuerySchemaLeavesADeprecatedPropertyOutOfTheViewsOfTheTypes": {
-   "kind": "test",
-   "hash": "f6938d7d059d379f",
-   "asserts": 10,
-   "literals": [
-    "cd1cdc0c30498eaf"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-812"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/internal/pgschema::TestRvtTheQuerySchemasOfAKGAreTheOnesThePlanMakes": {
-   "kind": "test",
-   "hash": "cff0be34c084a554",
-   "asserts": 2,
-   "literals": [
-    "ae49b76933062f2d"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-812"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
   },
   "go:backend/internal/pgschema::TestSapChunkDigestsQueryGroupsTheChunksBeforeTheOneItIsGiven": {
    "kind": "test",
@@ -50281,129 +49684,6 @@
    "reqs": [],
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
-  },
-  "go:backend/internal/pgstore::TestDgrAnAcceptanceIsRefusedForANewerGeneratorAndWithoutTheLease": {
-   "kind": "test",
-   "hash": "002856ad216d00f0",
-   "asserts": 16,
-   "literals": [
-    "d8593241987bc978"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-813"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/internal/pgstore::TestDgrAnAcceptanceStoppedBeforeItsQuerySchemasIsMendedByTheNextStart": {
-   "kind": "test",
-   "hash": "3746c13217a1c2c7",
-   "asserts": 25,
-   "literals": [
-    "48424041def61ac7"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-813"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/internal/pgstore::TestDgrAnAcceptanceWaitsForTheStateOfTheKGAndRefusesWhatItCannotJudge": {
-   "kind": "test",
-   "hash": "f195546d736f6239",
-   "asserts": 32,
-   "literals": [
-    "1fad2ea01ed10e76"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-813"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/internal/pgstore::TestDgrANewerBuildWithARelabelledStandardModelWritesAndThisBuildIsBehindIt": {
-   "kind": "test",
-   "hash": "9a2df59a19476c2d",
-   "asserts": 23,
-   "literals": [
-    "4de9a9328718af6a"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-792",
-    "REQ-813"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/internal/pgstore::TestDgrAnOlderSetOfTheSameModelIsTakenBackAndTheStartListsTheOlderGenerators": {
-   "kind": "test",
-   "hash": "b87e77152abfab85",
-   "asserts": 15,
-   "literals": [
-    "9e394c9dd1c1fc3b"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-813",
-    "REQ-815"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/internal/pgstore::TestDgrThePreviewCountsTheObjectsWithALeavingValueAndSamplesALargeTable": {
-   "kind": "test",
-   "hash": "6bfc989d43ac9f46",
-   "asserts": 13,
-   "literals": [
-    "a58477e71a660a8f"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-813"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/internal/pgstore::TestDgrTheStandardModelOfTheRowTellsTheOrderOfTwoBuildsWithOneSet": {
-   "kind": "test",
-   "hash": "fd0f4c066e0c23aa",
-   "asserts": 7,
-   "literals": [
-    "1185288a2401a991"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-792",
-    "REQ-813"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
-  },
-  "go:backend/internal/pgstore::TestDgrUpBackByAnAcceptanceAndUpAgainGivesTheSameVersionsTwice": {
-   "kind": "test",
-   "hash": "e2040092211a41a4",
-   "asserts": 5,
-   "literals": [
-    "ae489cba3083177d"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-813"
-   ],
-   "added": "2026-12-03",
-   "amended_by": null
   },
   "go:backend/internal/pgstore::TestDriverErrorsGetTheCodesOfThisBackend": {
    "kind": "test",
@@ -53640,21 +52920,6 @@
     "REQ-252"
    ],
    "added": "2026-11-18",
-   "amended_by": null
-  },
-  "go:backend/internal/query::TestRvtADeprecatedPropertyIsReadMarkedAndNotFilteredOn": {
-   "kind": "test",
-   "hash": "c3df984cac5a46e4",
-   "asserts": 17,
-   "literals": [
-    "fba18916528f4bce"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-812"
-   ],
-   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/query::TestValueTextForms": {
