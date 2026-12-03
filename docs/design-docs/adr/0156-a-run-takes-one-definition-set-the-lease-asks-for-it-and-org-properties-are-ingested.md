@@ -126,7 +126,7 @@ test_change_reason: ADR-0142 단계 6(REQ-795)이 PostgreSQL의 KG에 조직 속
 | `ingestsvc::TestSvcAStartOnAModelWithOrgPropertiesIsRefusedBeforeMainIsMade` | 지움. 같은 시작이 이제 `main`을 그 세트로 만들고 조직 속성의 값을 수집한다(`TestRhsAStartOnAModelWithOrgPropertiesMakesMainOfItsSetAndKeepsTheSet`) | 결정 |
 | `ingest::TestOsmAModelWithOrganizationPropertiesIsRefusedAsASetting` | 지움. 함수와 코드가 없어졌다 | 결정 |
 
-- 새 테스트(PostgreSQL은 템플릿 데이터베이스): `ingest`의 `rhs_codes_test.go` 하나(세 코드의 갈래와 문장), `pgstore`의 `rhs_made_test.go` 하나(만들 때의 기록 줄, 앞 세트의 다른 모델은 `server_behind`, 세트 0은 줄 없음), `pgingest`의 `rhs_runset_test.go` 하나(옆 표의 컬럼, 쓰기와 읽기, 음수 거절, 실행과 함께 지워짐), `ingestsvc`의 `rhs_set_test.go` 넷(조직 속성의 `main`과 기록 줄과 실행의 세트, 리스의 해시와 한 번의 가져오기, 시작 거절과 실행의 끝과 남김, 다른 세트의 실행이 끝나지 않은 KG와 실행 기록의 쪽), `cmd/praxium`의 `rhs_cli_test.go` 셋(실행이 만든 KG를 앞 세트의 서버가 뒤로 판정, 매핑만 바뀐 세트는 물리 일 없이 줄 하나와 새 해시의 버전, 세트가 뒤인 명령줄 실행의 거절, 소스가 둘인 KG의 표시).
+- 새 테스트(PostgreSQL은 템플릿 데이터베이스): `ingest`의 `rhs_codes_test.go` 하나(세 코드의 갈래와 문장), `pgstore`의 `rhs_made_test.go` 하나(만들 때의 기록 줄, 앞 세트의 다른 모델은 `server_behind`, 세트 0은 줄 없음), `pgingest`의 `rhs_runset_test.go` 하나(옆 표의 컬럼, 쓰기와 읽기, 음수 거절, 실행과 함께 지워짐), `ingestsvc`의 `rhs_set_test.go` 넷(조직 속성의 `main`과 기록 줄과 실행의 세트, 리스의 해시와 한 번의 가져오기, 시작 거절과 실행의 끝과 남김, 다른 세트의 실행이 끝나지 않은 KG와 실행 기록의 쪽), `cmd/praxium`의 `rhs_cli_test.go` 넷(실행이 만든 KG를 앞 세트의 서버가 뒤로 판정, 매핑만 바뀐 세트는 물리 일 없이 줄 하나와 새 해시의 버전, 세트가 뒤인 명령줄 실행의 거절, 소스가 둘인 KG의 표시, PostgreSQL 저장소 위의 가져오기의 갈래: 물리 더하기 뒤의 옮기기, 다른 쪽이 리스를 쥔 KG, 실행 기록을 읽지 못함, 모양이 충돌하는 KG, 없는 KG).
 - 결정 6의 줄은 실행 서비스가 `main`을 만든 직후의 가져오기(결정 3)도 같은 값으로 쓴다(줄이 없는 KG는 모델 해시가 "만들 때의 해시"로 읽혀 옮길 것으로 보인다). 그래서 명령줄의 테스트는 두 길 가운데 어느 하나로도 통과하고, 만드는 트랜잭션에서 쓰는 것은 저장소의 테스트(`rhs_made_test.go`)가 잠근다. 그 테스트는 줄을 쓰지 않게 바꾸면 실패하고, 다른 세트의 실행이 끝나지 않은 KG를 옮기지 않는 규칙(결정 4)을 걷으면 `ingestsvc`의 넷째 테스트가 실패함을 확인했다.
 - 예외 상황의 확인: 실행 도중 새 세트가 들어옴(앞 실행은 옛 세트로 끝나고 버전은 옛 해시, 다음 실행이 새 세트와 새 해시)은 서비스 수준에서 확인했다. 서버가 죽고 이어받는 실행의 `ingest_definitions_changed`는 기존 테스트 그대로다. 조직 속성의 값이 질의 스키마의 뷰(`"org.x"`)에 보이는 것은 끝에서 끝까지 확인하지 않았다: 질의 스키마의 컬럼은 저장소의 테스트(`qsc_query_test.go`)가, 값이 문서에 들어가는 것은 이 변경의 테스트가 확인한다.
 - 명령줄 `ingest run`을 `-data-dir` 없이 KG에 할 때, 그 KG가 번호가 있는 세트를 쓰면(서버나 `-data-dir`의 실행이 옮김) 이제 시작이 거절된다. 전에는 모델이 같으면 두 파일의 정의로 그 KG에 썼다. 결정 2의 뜻(한 실행의 쓰기는 KG가 쓰는 세트의 것)대로이고 거절 문장이 `-data-dir`을 안내한다.
@@ -134,4 +134,4 @@ test_change_reason: ADR-0142 단계 6(REQ-795)이 PostgreSQL의 KG에 조직 속
 - **남는 한계.**
   - 서버가 시작할 때의 따라가기는 다른 프로세스(다른 서버, 명령줄)의 끝나지 않은 실행을 보지 않는다(결정 4). 여러 서버는 정의의 PostgreSQL 저장이 먼저다(ADR-0142 결정 26).
   - 실행의 세트를 읽는 일과 실행을 여는 일은 한 트랜잭션이 아니다. 그 사이에 다른 쪽이 KG를 옮기면 그 실행은 리스에서 `ingest_kg_definitions_ahead`로 끝난다(다시 실행하면 새 세트로 간다).
-  - 도는 중의 따라가기에서 (다) 동안 저장소가 읽어 둔 KG의 접근이 따라가는 모델로 판단되는 일(ADR-0152 결과)은 그대로다. 실행이 부르는 따라가기가 든 것을 바꾸지 못하고 끝나는 경우에만 생기고, 그 KG의 다음 쓰기는 기록을 다시 읽고 판단한다. 단계 7에서 저장소가 읽어 둔 접근을 버리는 길과 함께 푼다.
+  - 도는 중의 따라가기에서 (다) 동안 저장소가 읽어 둔 KG의 접근이 따라가는 모델로 판단되는 일(ADR-0152 결과)은 그대로다. 이 변경으로 실행이 따라가기를 부르므로 그 경우(따라가기가 든 것을 바꾸지 못하고 끝남)가 도는 중에도 생길 수 있다. 단계 7에서 저장소가 읽어 둔 접근을 버리는 길과 함께 푼다.
