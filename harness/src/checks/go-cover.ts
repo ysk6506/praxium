@@ -81,6 +81,25 @@ export interface GoTestRun {
 }
 
 /**
+ * The time limit `go test` gives each package: one minute under the harness's own limit (ADR-0166), so a package that
+ * hangs or runs long stops itself first and its panic names the tests that were running, and the long packages of a
+ * slow CI runner are held to the same limit as the whole run (ADR-0165) instead of Go's default of ten minutes.
+ */
+export const PACKAGE_TIME_LIMIT_MS = TOOL_TIME_LIMIT_MS - 60 * 1000;
+
+/** The arguments of the one `go test` run: once, as JSON events, with the coverage profile, the package time limit. */
+export function goTestArgs(config: GoConfig, profile: string): string[] {
+  return [
+    "test",
+    "-count=1",
+    "-json",
+    `-timeout=${PACKAGE_TIME_LIMIT_MS / 1000}s`,
+    `-coverprofile=${profile}`,
+    ...goTestPackages(config),
+  ];
+}
+
+/**
  * The packages `go test` is given: the units of `test_first` in their order, then `./...` (ADR-0151). `go test` starts
  * the packages in the order of its arguments and runs a package that two arguments name once, so the set of tests is the
  * set of `./...` and only the order they start in changes. A name that is not a unit is left out here (GOARCH006 reports
@@ -136,13 +155,7 @@ export function runTests(root: string, config: GoConfig): GoTestRun {
   try {
     const profile = path.join(scratch.dir, "cover.out");
     const started = performance.now();
-    const result = runTool(cwd, "go", [
-      "test",
-      "-count=1",
-      "-json",
-      `-coverprofile=${profile}`,
-      ...goTestPackages(config),
-    ]);
+    const result = runTool(cwd, "go", goTestArgs(config, profile));
     const endedAt = Date.now();
     if (result.missing) {
       return {
