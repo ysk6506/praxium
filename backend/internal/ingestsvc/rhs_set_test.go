@@ -285,13 +285,15 @@ func TestRhsAStartOrARunWhoseKGCannotBeBroughtIsRefusedOrEnded(t *testing.T) {
 // [REQ-795]
 // The KG does not move while a run of another set is not over (ADR-0156): a run of the set D-1 that is receiving goes to its end with D-1,
 // and its version carries it, while a run of D-2 opened meanwhile leaves the KG as it is; once the first is over, the second brings the KG
-// to D-2 when its lease is refused, and its version carries D-2. The runs of a KG are read a page at a time.
+// to D-2 when its lease is refused, and its version carries D-2. Each run is held in its receiving until the test lets it go, so the order
+// is the test's and not the clock's (the record of runs gives the gate to the older set first, which the test of adapter.pgingest
+// checks). The runs of a KG are read a page at a time.
 func TestRhsTheKGDoesNotMoveWhileARunOfAnotherSetIsNotOver(t *testing.T) {
 	e := svcOpen(t)
 	ra := e.svcDefineSmall("src_a")
-	e.svcDefineSmall("src_b")
+	rb := e.svcDefineSmall("src_b")
 	one, two := rhsSet(t, 1), rhsSet(t, 2)
-	gate := ra.svcHold()
+	gateA, gateB := ra.svcHold(), rb.svcHold()
 	first := rhsSources(e, one)
 	first.bring = func(ctx context.Context, kg graph.KGID) error { return rhsMove(ctx, e.kgs, kg, one, e.reg) }
 	sa, _ := e.svcService("srv-a", func(c *ingestsvc.Config) { c.Sources = first })
@@ -307,32 +309,26 @@ func TestRhsTheKGDoesNotMoveWhileARunOfAnotherSetIsNotOver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	<-rb.entered
 	if got, err := ingestsvc.RunWithOtherSet(e.ctx, e.store, e.kg.ID, two.Hash, b); err != nil || got != a {
 		t.Fatalf("the run of another set: %d %v, want %d", got, err, a)
 	}
 	if kg, err := e.kgs.GetKG(e.ctx, "svc"); err != nil || kg.DefinitionSetHash != one.Hash || second.brought != 0 {
 		t.Fatalf("the KG moved while a run of another set was not over: %s %v, brought %d", kg.DefinitionSetHash, err, second.brought)
 	}
-	close(gate)
+	close(gateA)
 	if d := e.svcAwait(a); d.res.End.Stage != ingest.RunSucceeded {
 		t.Fatalf("the run of D-1: %+v %v", d.res, d.err)
 	}
-	afterA, err := e.kgs.Versions(e.ctx, e.kg.ID)
-	if err != nil {
-		t.Fatal(err)
+	if got := rhsLastVersion(t, e.kgs, e.kg.ID); got != one.Hash || second.brought != 0 {
+		t.Fatalf("the version of the run of D-1 carries %s, brought %d", got, second.brought)
 	}
+	close(gateB)
 	if d := e.svcAwait(b); d.res.End.Stage != ingest.RunSucceeded {
 		t.Fatalf("the run of D-2: %+v %v", d.res, d.err)
 	}
-	all, err := e.kgs.Versions(e.ctx, e.kg.ID)
-	if err != nil || len(afterA) == 0 || len(all) <= len(afterA) {
-		t.Fatalf("the versions: %d then %d, %v", len(afterA), len(all), err)
-	}
-	if afterA[len(afterA)-1].DefinitionSetHash != one.Hash && all[len(afterA)-1].DefinitionSetHash != one.Hash {
-		t.Errorf("the version of the run of D-1 does not carry D-1")
-	}
-	if all[len(all)-1].DefinitionSetHash != two.Hash || second.brought != 1 {
-		t.Errorf("the version of the run of D-2 carries %s, brought %d", all[len(all)-1].DefinitionSetHash, second.brought)
+	if got := rhsLastVersion(t, e.kgs, e.kg.ID); got != two.Hash || second.brought != 1 {
+		t.Errorf("the version of the run of D-2 carries %s, brought %d", got, second.brought)
 	}
 
 	// more runs that are not over than a page holds: the one of another set is found on the second page

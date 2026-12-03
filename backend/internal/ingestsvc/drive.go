@@ -175,7 +175,7 @@ func (s *Service) jobFor(ctx context.Context, setup Setup, kg graph.KGID, reader
 	var kgs graph.Store = s.cfg.KGs
 	opts := graph.Options{Semantic: Semantic}
 	if j.held != nil {
-		kgs, opts.DefinitionSet = &bringingKGs{KGs: s.cfg.KGs, s: s, j: j}, j.set.Hash
+		kgs, opts.DefinitionSet = &bringingKGs{KGs: s.cfg.KGs, j: j}, j.set.Hash
 	}
 	j.app, err = graph.NewApplier(kgs, setup.Registry(), s.cfg.Keys, s.cfg.Clock, s.cfg.IDs, opts)
 	return j, err
