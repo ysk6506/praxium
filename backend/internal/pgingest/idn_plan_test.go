@@ -243,19 +243,76 @@ func idnCheckReads(t *testing.T, small, large map[string]*idnRead, most, growth 
 	}
 }
 
+// idnPlanRun is one measurement of the plan tests: what the second run of a source read, and what it counted.
+type idnPlanRun struct {
+	read   map[string]*idnRead
+	counts ingest.IdentifyCounts
+}
+
+// idnSideBySide runs the four measurements of the plan tests (the places spread and in one place, each with the smaller and the larger
+// source) side by side, each on a database of its own, and gives them by name once all four have ended (ADR-0159). They are run by one
+// test that runs alone (pgiSerial), so no other test of this unit runs with them. What a statement reads is counted from the plan the
+// server gives the statement (EXPLAIN ANALYZE, with the kinds of joins held as in idnHook), and the plan comes from the statistics of
+// that database alone, so the four do not change what each other reads.
+func idnSideBySide(t *testing.T, size int) map[string]idnPlanRun {
+	t.Helper()
+	runs := []struct {
+		name string
+		n    int
+		rows func(int, bool, func(int) string) string
+	}{
+		{"spread small", idnPlanSmallRecords, idnPlaceRows},
+		{"spread large", idnPlanLargeRecords, idnPlaceRows},
+		{"hot small", idnHotSmallRecords, idnHotRows},
+		{"hot large", idnHotLargeRecords, idnHotRows},
+	}
+	out := make([]idnPlanRun, len(runs))
+	t.Run("measurements", func(t *testing.T) {
+		for i, r := range runs {
+			t.Run(r.name, func(t *testing.T) {
+				t.Parallel()
+				read, _, counts := idnScaledWith(t, r.n, size, true, r.rows)
+				out[i] = idnPlanRun{read: read, counts: counts}
+			})
+		}
+	})
+	if t.Failed() {
+		t.FailNow()
+	}
+	got := map[string]idnPlanRun{}
+	for i, r := range runs {
+		got[r.name] = out[i]
+	}
+	return got
+}
+
 // [REQ-883]
+// The two plan tests of the identification (the places spread, and every record in one place) measure side by side (ADR-0159).
 func TestIdnEveryStatementOfAUnitReadsTheRegistryByItsIndexesAndWhatItReadsOfItDoesNotGrowWithTheSource(t *testing.T) {
 	const size = 100
-	small, _, _ := idnScaled(t, idnPlanSmallRecords, size, true)
-	large, _, counts := idnScaled(t, idnPlanLargeRecords, size, true)
-	if counts.NewObjects == 0 || len(small) < 10 {
-		t.Fatalf("%d statements, %+v", len(small), counts)
-	}
-	idnCheckReads(t, small, large, 40*size, 1.5)
-	// the statements Go reads with (the questions, the records that have no key) are seen by the same hook, and read by the same bounds
-	if _, ok := large["read the questions"]; !ok {
-		t.Errorf("the hook did not see the read of the questions: %d statements", len(large))
-	}
+	m := idnSideBySide(t, size)
+	t.Run("PlacesSpread", func(t *testing.T) {
+		small, large, counts := m["spread small"].read, m["spread large"].read, m["spread large"].counts
+		if counts.NewObjects == 0 || len(small) < 10 {
+			t.Fatalf("%d statements, %+v", len(small), counts)
+		}
+		idnCheckReads(t, small, large, 40*size, 1.5)
+		// the statements Go reads with (the questions, the records that have no key) are seen by the same hook, and read by the same bounds
+		if _, ok := large["read the questions"]; !ok {
+			t.Errorf("the hook did not see the read of the questions: %d statements", len(large))
+		}
+	})
+	// What was TestIdnWhenEveryRecordIsInTheSamePlaceAUnitReadsOfTheRegistryWhatItDidWhenTheyWereInManyAndNoMore, with the same checks.
+	t.Run("WhenEveryRecordIsInTheSamePlaceAUnitReadsOfTheRegistryWhatItDidWhenTheyWereInManyAndNoMore", func(t *testing.T) {
+		small, large, counts := m["hot small"].read, m["hot large"].read, m["hot large"].counts
+		if counts.NewObjects == 0 || len(small) < 10 {
+			t.Fatalf("%d statements, %+v", len(small), counts)
+		}
+		// the records that are new or changed all have the place in common, so they are one group (a tenth of the source) and a unit reads
+		// the group: what it reads grows with that group, three times for three times the source, and is not more than a few times its pairs
+		// (the known limit of ADR-0108)
+		idnCheckReads(t, small, large, 8*idnHotLargeRecords/10, 3.5)
+	})
 }
 
 // idnHotRows is the rows of n records that are all in one room of one floor of one building (one place all of them share), a rack and a
@@ -275,20 +332,6 @@ func idnHotRows(n int, withNew bool, tag func(i int) string) string {
 		fmt.Fprintf(&b, "%d,HQ,B0,F0,R0,K%d,%s\n", i, i, tag(i))
 	}
 	return b.String()
-}
-
-// [REQ-883]
-func TestIdnWhenEveryRecordIsInTheSamePlaceAUnitReadsOfTheRegistryWhatItDidWhenTheyWereInManyAndNoMore(t *testing.T) {
-	const size = 100
-	small, _, _ := idnScaledWith(t, idnHotSmallRecords, size, true, idnHotRows)
-	large, _, counts := idnScaledWith(t, idnHotLargeRecords, size, true, idnHotRows)
-	if counts.NewObjects == 0 || len(small) < 10 {
-		t.Fatalf("%d statements, %+v", len(small), counts)
-	}
-	// the records that are new or changed all have the place in common, so they are one group (a tenth of the source) and a unit reads
-	// the group: what it reads grows with that group, three times for three times the source, and is not more than a few times its pairs
-	// (the known limit of ADR-0108)
-	idnCheckReads(t, small, large, 8*idnHotLargeRecords/10, 3.5)
 }
 
 // [REQ-883]
