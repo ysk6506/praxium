@@ -283,13 +283,13 @@ describe("where the time of the Go tests goes (GOTEST007) [REQ-023]", () => {
     const lines = testFailureMessage(config, stopped, stream, endedAt).split("\n");
     expect(lines.slice(0, 4)).toEqual([
       "go test failed:",
-      "go test was stopped at its time limit of 600 s; started and not finished, with the time since each started:",
+      "go test was stopped at its time limit of 900 s; started and not finished, with the time since each started:",
       "internal/model 600.0s",
       "    TestDouble 570.0s",
     ]);
     const nothing = testFailureMessage(config, stopped, readEvents(""), endedAt).split("\n");
     expect(nothing.slice(1, 3)).toEqual([
-      "go test was stopped at its time limit of 600 s; started and not finished, with the time since each started:",
+      "go test was stopped at its time limit of 900 s; started and not finished, with the time since each started:",
       "(no package had started)",
     ]);
     const failed = testFailureMessage(config, { ...stopped, timedOut: false }, stream, endedAt);
