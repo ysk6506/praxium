@@ -44,6 +44,10 @@ const DefaultRecomputeLinkLines = DefaultRecomputeLines
 // A definition with Context is the link the contexts of one link type of a feed declare (ADR-0138): it has no To side (ToFeed is -1), its
 // number comes after the link definitions of the plan, and Keys are the places, in the feed's keys, of the keys whose context is of that link
 // type. The parent the identification found for those keys is the other end.
+//
+// Place is the place of the source in the order of the sources (SourcePlaces, ADR-0148 decision 2) and Rank the rank of the source: the
+// database orders the records that make one link by the place it is given here and does not make the order again, and the words of a
+// conflict say the rank (ADR-0153). Every definition of a source has its place and its rank.
 type RecomputeLinkDef struct {
 	SrcNo    int64
 	Def      int
@@ -51,11 +55,18 @@ type RecomputeLinkDef struct {
 	ToFeed   int
 	Context  bool  `json:",omitempty"`
 	Keys     []int `json:",omitempty"`
+	Place    int   `json:",omitempty"`
+	Rank     int   `json:",omitempty"`
 }
 
 // RecomputeLinkDefsOf is the link definitions of the plans of the sources, by the number of the source and of the definition: the ones of
-// the mapping, then the ones the contexts declare.
+// the mapping, then the ones the contexts declare, each with the place of its source in the order of the sources of the plans.
 func RecomputeLinkDefsOf(plans map[int64]*Plan) []RecomputeLinkDef {
+	return recomputeLinkDefs(plans, sourcePlaces(plans))
+}
+
+// recomputeLinkDefs is RecomputeLinkDefsOf with the places given (a bundle gives its own, SourcePlaces).
+func recomputeLinkDefs(plans map[int64]*Plan, places map[int64]int) []RecomputeLinkDef {
 	srcs := make([]int64, 0, len(plans))
 	for src := range plans {
 		srcs = append(srcs, src)
@@ -64,11 +75,12 @@ func RecomputeLinkDefsOf(plans map[int64]*Plan) []RecomputeLinkDef {
 	var out []RecomputeLinkDef
 	for _, src := range srcs {
 		p := plans[src]
+		at, rank := places[src], p.Source.Rank
 		for def, lp := range p.links {
-			out = append(out, RecomputeLinkDef{SrcNo: src, Def: def, FromFeed: lp.from.index, ToFeed: lp.to.index})
+			out = append(out, RecomputeLinkDef{SrcNo: src, Def: def, FromFeed: lp.from.index, ToFeed: lp.to.index, Place: at, Rank: rank})
 		}
 		for i, cl := range p.contextLinks() {
-			out = append(out, RecomputeLinkDef{SrcNo: src, Def: len(p.links) + i, FromFeed: cl.feed.index, ToFeed: -1, Context: true, Keys: cl.keys})
+			out = append(out, RecomputeLinkDef{SrcNo: src, Def: len(p.links) + i, FromFeed: cl.feed.index, ToFeed: -1, Context: true, Keys: cl.keys, Place: at, Rank: rank})
 		}
 	}
 	return out
@@ -92,6 +104,8 @@ type RecomputeLinksStart struct {
 }
 
 // DefsText is the definitions as one text in the order of the sources and the definitions, to compare two starts and to keep in a place.
+// The place and the rank of the source follow a definition (@place,rank) when either is not 0, so that a server that takes a run over with
+// another order of the sources is refused, and a start of one source reads as it did before the order of the sources was given.
 func (s RecomputeLinksStart) DefsText() string {
 	defs := append([]RecomputeLinkDef(nil), s.Defs...)
 	sort.Slice(defs, func(i, j int) bool {
@@ -112,6 +126,9 @@ func (s RecomputeLinksStart) DefsText() string {
 		} else {
 			b.WriteString(">" + strconv.Itoa(d.ToFeed))
 		}
+		if d.Place != 0 || d.Rank != 0 {
+			b.WriteString("@" + strconv.Itoa(d.Place) + "," + strconv.Itoa(d.Rank))
+		}
 		b.WriteString(";")
 	}
 	return b.String()
@@ -127,6 +144,7 @@ func (s RecomputeLinksStart) Validate() error {
 		def int
 	}
 	seen := map[at]bool{}
+	order := map[int64][2]int{}
 	for _, d := range s.Defs {
 		if seen[at{d.SrcNo, d.Def}] {
 			return kernel.Errorf(kernel.CodeInvalidValue, "the link definition %d of the source %d is given twice to the computation of the links", d.Def, d.SrcNo)
@@ -135,6 +153,10 @@ func (s RecomputeLinksStart) Validate() error {
 		if d.Context != (len(d.Keys) > 0) {
 			return kernel.Errorf(kernel.CodeInvalidValue, "the link definition %d of the source %d is a context's and has no keys, or has keys and is not", d.Def, d.SrcNo)
 		}
+		if o, ok := order[d.SrcNo]; d.Place < 0 || (ok && o != [2]int{d.Place, d.Rank}) {
+			return kernel.Errorf(kernel.CodeInvalidValue, "the link definitions of the source %d give it a negative place or two places or ranks in the order of the sources", d.SrcNo)
+		}
+		order[d.SrcNo] = [2]int{d.Place, d.Rank}
 	}
 	return nil
 }
@@ -226,10 +248,15 @@ type RecomputeLinksPage struct {
 	Keys    []LinkKeyCount
 }
 
-// LinkOrder is what decides, of the records that make the same link, the one that is used: the one that comes last (ADR-0122). The source,
-// the link definition, whether the end is of a record that a rule filtered out (such a record comes after the others), the dataset by its
-// number and the natural key by its bytes. No two records have the same order.
+// LinkOrder is what decides, of the records that make the same link, the one that is used: the one that comes last (ADR-0122, ADR-0153).
+// Between the sources, the source that is first in the order of the sources wins: Place is the place of the record's source (SourcePlaces:
+// the rank of the source, then its id; the first is 0), and a record of a source whose place is later comes before a record of a source
+// whose place is earlier. Within a source the later one wins, as before: the link definition, whether the end is of a record that a rule
+// filtered out (such a record comes after the others), the dataset by its number and the natural key by its bytes. The number of the source
+// only parts two sources that were given one place, which a bundle never does (every source has a place of its own), so the order the sources
+// were put to the KG in does not decide. No two records have the same order.
 type LinkOrder struct {
+	Place     int
 	SrcNo     int64
 	Def       int
 	Held      bool
@@ -237,9 +264,12 @@ type LinkOrder struct {
 	Key       string
 }
 
-// Before says whether the record of o comes before the record of p.
+// Before says whether the record of o comes before the record of p, that is loses to it. Between the sources the source that is first in
+// the order wins (its records come last); within a source the record that comes later wins.
 func (o LinkOrder) Before(p LinkOrder) bool {
 	switch {
+	case o.Place != p.Place:
+		return o.Place > p.Place
 	case o.SrcNo != p.SrcNo:
 		return o.SrcNo < p.SrcNo
 	case o.Def != p.Def:

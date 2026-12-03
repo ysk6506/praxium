@@ -285,7 +285,9 @@ func computeResultDefs() []tableDef {
 // count of the objects the To side has for a link end key (targets is 0, 1, or 2 for more than one, and obj_no is one of them), made once
 // for each key. calc_linkwin has a row for each link the run makes, and calc_linklost one for each record whose end made a link that
 // another record's end made too and that was not used: both have the record (rid), the place of it in the order that decides which of
-// them is used (src_no, def_no, held, dataset_no, key) and what a problem about the other attributes says.
+// them is used (src_no, def_no, held, dataset_no, key; the place of the source in the order of the sources is not kept here, the run gives
+// it by src_no, ADR-0153) and what a problem about the other attributes says. src_no is also what tells the source of the record that is
+// used for a link the run makes.
 func linkTableDefs() []tableDef {
 	who := func(extra ...string) []string {
 		cols := []string{
