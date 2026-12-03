@@ -109,7 +109,7 @@ func (r *Reader) open(ctx context.Context, purpose secrets.Purpose) (*session, e
 	if bad := controlIn(cfg.Host, cfg.Database); bad {
 		return nil, planError("the host or the database name of the source has a control character")
 	}
-	sess := &session{r: r, st: st, unregister: func() {}, budget: connectBudget}
+	sess := &session{r: r, st: st, unregister: func() {}, budget: connectBudget, masks: masksOf(acct)}
 	if !st.disable {
 		if err := sess.useTLS(&cfg); err != nil {
 			return nil, err

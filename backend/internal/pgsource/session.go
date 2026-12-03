@@ -23,6 +23,8 @@ type session struct {
 	unregister func()
 	budget     int64 // the bytes one transaction may read
 	dead       bool
+	// masks are the values of the secret this read takes out of what it gives (mask.go).
+	masks secretMasks
 }
 
 // connectBudget is the bytes the connection may read before the first transaction: the answers of the start-up.

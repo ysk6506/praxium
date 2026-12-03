@@ -42,11 +42,11 @@ func (secretText) MarshalJSON() ([]byte, error) { return []byte(`"` + secrets.Re
 // same way: in a function value, printing as nothing.
 type maskSet struct {
 	get  func() []string
-	repl *strings.Replacer
+	repl *ingest.SecretMask
 }
 
 func holdTexts(v []string) maskSet {
-	return maskSet{get: func() []string { return v }, repl: newReplacer(v)}
+	return maskSet{get: func() []string { return v }, repl: ingest.NewSecretMask(v)}
 }
 
 func (m maskSet) list() []string {
@@ -82,11 +82,6 @@ type signer struct {
 	// placeholders they come from.
 	fields []string
 }
-
-// minRowMaskBytes is the length under which a value is not taken out of a row (ADR-0100). A row is data, and a short
-// value (a user name, a client id, a word) is in the data of other rows too; the records of what happened have no such
-// harm in them, so they take out values of minMaskBytes and more.
-const minRowMaskBytes = 8
 
 // legacyKind is the kind of secret, and the fields of it, that a kind of authentication has always read.
 func legacyKind(authKind string) (secrets.Kind, []string) {
@@ -215,22 +210,13 @@ func (s *signer) headerValuesSafe() bool {
 	return true
 }
 
-// setMasks makes the two sets of texts to take out, from the values of the secret.
+// setMasks makes the two sets of texts to take out, from the values of the secret, by the rule every adapter keeps (ADR-0100,
+// ADR-0157): the rows lose the secret's own fields of ingest.MinRowMaskBytes and more, and the records of what happened lose those
+// and the names of ingest.MinMaskBytes and more.
 func (s *signer) setMasks() {
 	secret, names := s.maskTexts()
-	s.mask = holdTexts(maskForms(longEnough(secret, minRowMaskBytes)))
-	s.wide = holdTexts(maskForms(append(append([]string{}, secret...), names...)))
-}
-
-// longEnough keeps the texts that have at least n bytes.
-func longEnough(texts []string, n int) []string {
-	var out []string
-	for _, t := range texts {
-		if len(t) >= n {
-			out = append(out, t)
-		}
-	}
-	return out
+	s.mask = holdTexts(ingest.RowMaskForms(secret))
+	s.wide = holdTexts(ingest.WideMaskForms(secret, names))
 }
 
 // maskTexts are the values that must not appear in any text: the ones the adapter took out of the secret and the ones it
@@ -482,6 +468,6 @@ func (s *signer) valueIn(p ingest.Placeholder, forToken bool) (string, error) {
 // addMasked adds texts to take out of what is given out: to the rows when they are long enough, and always to the records
 // of what happened.
 func (s *signer) addMasked(texts ...string) {
-	s.mask = holdTexts(append(s.mask.list(), maskForms(longEnough(texts, minRowMaskBytes))...))
+	s.mask = holdTexts(append(s.mask.list(), ingest.RowMaskForms(texts)...))
 	s.wide = holdTexts(append(s.wide.list(), maskForms(texts)...))
 }
