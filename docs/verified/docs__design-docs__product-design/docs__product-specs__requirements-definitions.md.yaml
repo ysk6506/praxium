@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-definitions.md"
-hash: "5bc424558f73632a"
+hash: "fb04099539185a86"
 date: "2026-12-03"
-note: "REQ-786~815(한 번에 끝나는 제안, KG가 쓰는 정의, 다시 시작 없는 반영, 이력과 리버트, 판 내리기와 판 기록)을 개요의 5절과 6절에 대조해 고쳤다: 순서 9의 완료 기준에서 측정한 숫자를 빼고(측정 도구는 베타에서 뺐다) 조직 속성 수집, 다시 시작 없는 반영, 리버트, 판 올리기와 내리기를 넣었고, 순서 없는 줄은 한 번에 끝나는 제안과 리버트가 베타에 들어갔다고 바꿨고, 6절 지도에 definitions-on-kg.md(ADR-0142)를 더했다. REQ-816~818의 예정 표시는 다른 변경(wt-defver10)이 고치는 파일이라 이 기록은 합친 뒤 다시 확인해야 한다"
+note: "REQ-816(정의의 끝에서 끝까지)과 REQ-818(안내서)이 끝나고 REQ-817(판의 끝에서 끝까지)이 다음 릴리스 전으로 간 것과 대조. 개요는 정의를 지도(definitions-on-kg.md: 다시 시작 없는 반영, 리버트, 판 올리고 내리기)와 순서(한 번에 끝나는 제안과 리버트는 클로즈드 베타)로만 말해 고칠 곳이 없음"
 text_changed: false
 doc_hash: "a42827ca7f7369f9"
