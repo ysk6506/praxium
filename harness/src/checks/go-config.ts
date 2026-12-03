@@ -49,6 +49,11 @@ export interface GoConfig {
    * fingerprinted into every test that reaches them, like a test helper is (ADR-0028).
    */
   readonly lockedSupport: readonly string[];
+  /**
+   * Units whose tests `go test` starts first, in this order, before the rest of the module (ADR-0151). `go test` starts
+   * the packages in the order it is given them and keeps one place each, so the longest ones do not start last.
+   */
+  readonly testFirst: readonly string[];
 }
 
 interface RawGo {
@@ -61,6 +66,7 @@ interface RawGo {
   nondeterminism_allowed?: string[];
   dependency_table?: string;
   locked_support?: string[];
+  test_first?: string[];
 }
 
 const trimSlash = (p: string): string => p.replace(/\/$/, "");
@@ -85,6 +91,7 @@ export function loadGoConfig(root: string): GoConfig | undefined {
     nondeterminismAllowed: raw.nondeterminism_allowed ?? [],
     dependencyTable: raw.dependency_table ?? "ARCHITECTURE.md",
     lockedSupport: (raw.locked_support ?? []).map(trimSlash),
+    testFirst: raw.test_first ?? [],
   };
 }
 
