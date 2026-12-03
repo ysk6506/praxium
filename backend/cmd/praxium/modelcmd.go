@@ -21,13 +21,13 @@ You write them in a file; the standard model stays as it is and the file adds pr
   export    the stored properties as a file you can edit and apply again
   history   the definition sets, newest first: when, what was said, and how many properties changed
 praxium ingest run, local and api serve -store file read the stored properties when they start, so a change
-takes effect when they are started again. Without a data folder, or with a folder that has none, the standard model
+takes effect when they are started again; api serve -store postgres follows them while it runs. Without a data folder, or with a folder that has none, the standard model
 alone is used. Run "praxium model <command> --help" for the flags.
 `
 
 const (
 	modelCheckUsage   = "usage: praxium model check -file <org-model.json> [-data-dir <folder>] [--json]"
-	modelApplyUsage   = "usage: praxium model apply -file <org-model.json> -data-dir <folder> [-m <message>] [-solo-approval=false] [--json]"
+	modelApplyUsage   = "usage: praxium model apply -file <org-model.json> -data-dir <folder> [-m <message>] [-solo-approval=false] [-endpoint URL] [--json]"
 	modelShowUsage    = "usage: praxium model show -data-dir <folder> [-set N] [--json]"
 	modelExportUsage  = "usage: praxium model export -data-dir <folder> [-set N]"
 	modelHistoryUsage = "usage: praxium model history -data-dir <folder> [-limit N] [--json]"
@@ -56,8 +56,10 @@ no flag that forces them. The file says the whole state: a stored property the f
 retire a property, set its status to deprecated). -solo-approval=false leaves the proposal in review for another party;
 there is no command to approve it yet, so apply ends with exit code 1.
 
-The folder must not be open in another praxium (a server, local or an ingest run): a server reads the definitions only
-when it starts, so apply does not change them under it. Stop it, apply, and start it again.
+A server on PostgreSQL (api serve -store postgres -store-data-dir) reads the folder without a lock and follows its head while
+it runs: within its -definitions-poll, or at once when -endpoint names it (apply then says what the server holds). The
+folder must not be open in another praxium that holds it (local, api serve -store file, an ingest run): such a one reads
+the definitions only when it starts, so apply does not change them under it. Stop it, apply, and start it again.
 Exit codes: 0 stored, or nothing to store; 1 refused or failed; 2 the command line is wrong.
 
 example:
@@ -94,6 +96,8 @@ type modelFlags struct {
 	asJSON                                 bool
 	// review is -solo-approval=false: the proposal of apply waits for the approval of another party.
 	review bool
+	// server is the running server apply asks to follow what it merged (-endpoint, ADR-0162).
+	server serverFlags
 }
 
 // soloApprovalFlag is -solo-approval, the approval policy of the one-shot proposal of a command that changes the
@@ -120,6 +124,7 @@ func newModelFlags(command string, f *modelFlags) *flag.FlagSet {
 	if command == "apply" {
 		fs.StringVar(&f.message, "m", "", "the message of this change, kept in the history")
 		soloApprovalFlag(fs, &f.review)
+		addReloadFlags(fs, &f.server)
 	}
 	if command == "show" || command == "export" {
 		fs.Int64Var(&f.set, "set", 0, "the definition set to read, as a number (default: the newest)")

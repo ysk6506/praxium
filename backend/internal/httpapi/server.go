@@ -63,6 +63,9 @@ type Config struct {
 	// Accept takes a KG back to the definitions the server holds (POST /v1/kgs/{kg}/definitions:accept, ADR-0164). Nil means the store keeps
 	// no record of the definitions of its KGs (memory, file): the route answers conflict.state_not_allowed.
 	Accept KGAcceptance
+	// Definitions is the following of the definitions the server holds (ADR-0162): the reload and the status, and what the readiness
+	// probe says of it. Nil means a server put together without one, which holds its model as the set 0.
+	Definitions DefinitionsService
 	// UI is the built web UI, served at / next to the API. Nil means the server serves the API only (ADR-0035).
 	UI fs.FS
 	// Version is the build version, reported by capabilities later and logged now.
@@ -101,6 +104,7 @@ type Server struct {
 	kgs        KGSource
 	ingest     IngestService
 	accept     KGAcceptance
+	defs       DefinitionsService
 	ui         fs.FS
 	started    atomic.Bool
 	draining   atomic.Bool
@@ -121,6 +125,7 @@ func New(cfg Config) (*Server, error) {
 		ids: cfg.IDs, log: cfg.Logger, kgs: cfg.KGs, ui: cfg.UI, maxBody: cfg.MaxBodyBytes, grace: cfg.Grace, version: cfg.Version, mounts: cfg.Mounts,
 		mux: http.NewServeMux(), dir: cfg.Directory, trustProxy: cfg.TrustProxy, idem: newIdemCache(cfg.Clock), ingest: cfg.Ingest,
 		accept: cfg.Accept,
+		defs:   cfg.Definitions,
 	}
 	if s.authz == nil {
 		s.authz = access.RoleTable{}

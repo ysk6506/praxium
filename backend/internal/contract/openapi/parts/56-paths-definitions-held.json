@@ -1,0 +1,193 @@
+{
+  "paths": {
+    "/v1/definitions-status": {
+      "get": {
+        "operationId": "getDefinitionsStatus",
+        "summary": "What the server holds of the definitions",
+        "description": "The definition set the server holds, the head of the definitions it read last and why it does not hold it when it does not, and for each KG the set it writes with, the change number it writes with it from and where it stands against the set the server holds. The server follows the head every period (-definitions-poll) and when a reload is asked. Read from the store at each call.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "What the server holds and the set each KG writes with.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionsStatusAnswer"
+                },
+                "example": {
+                  "data": {
+                    "definition_store": "file",
+                    "held": {
+                      "set_no": 12,
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                    },
+                    "head": {
+                      "set_no": 12,
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                    },
+                    "failure": null,
+                    "kgs": [
+                      {
+                        "kg": "kg-63033b0ca389c35a",
+                        "name": "main",
+                        "applied_set_no": 12,
+                        "applied_set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        "from_seq": 41,
+                        "state": "followed",
+                        "reason": null
+                      },
+                      {
+                        "kg": "kg-0000000000000d52",
+                        "name": "lab",
+                        "applied_set_no": 11,
+                        "applied_set_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+                        "from_seq": 7,
+                        "state": "follow_pending",
+                        "reason": "follow_pending: the run 31 of the KG reads by other definitions and is not over; the KG moves to D-12 once it is"
+                      }
+                    ],
+                    "checked_at": "2030-01-02T03:04:05Z"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/definitions:reload": {
+      "post": {
+        "operationId": "reloadDefinitions",
+        "summary": "Follow the head of the definitions now",
+        "description": "The server reads the head of the definitions now, even when its mark did not change, and follows it without a restart: it puts the set together and checks it, adds its model to the shape of every KG, holds it, and moves every KG whose lease is free to it. A set that cannot be put together, or a KG that is not an addition, keeps the set the server holds (failure says why). A run that is at work goes to its end with the set it took; its KG moves once it is over. A reload that comes while a following runs that has not read the head yet takes its result; one that comes later waits for it and takes the next one. A server that reads no definitions has nothing to do and says so (definition_store none). The Idempotency-Key is needed. For operators only.",
+        "tags": ["definitions"],
+        "x-required-role": ["operator"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the server holds after the following, and the set each KG writes with.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionsStatusAnswer"
+                },
+                "example": {
+                  "data": {
+                    "definition_store": "file",
+                    "held": {
+                      "set_no": 12,
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                    },
+                    "head": {
+                      "set_no": 12,
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                    },
+                    "failure": null,
+                    "kgs": [
+                      {
+                        "kg": "kg-63033b0ca389c35a",
+                        "name": "main",
+                        "applied_set_no": 12,
+                        "applied_set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        "from_seq": 41,
+                        "state": "followed",
+                        "reason": null
+                      },
+                      {
+                        "kg": "kg-0000000000000d52",
+                        "name": "lab",
+                        "applied_set_no": 11,
+                        "applied_set_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+                        "from_seq": 7,
+                        "state": "follow_pending",
+                        "reason": "follow_pending: the run 31 of the KG reads by other definitions and is not over; the KG moves to D-12 once it is"
+                      }
+                    ],
+                    "checked_at": "2030-01-02T03:04:05Z"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  }
+}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/definitionsfile"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -20,6 +21,16 @@ var _ definitionsfile.Disk = defDisk{}
 
 // ReadWhole returns a whole file of the folder.
 func (d defDisk) ReadWhole(name string) ([]byte, error) { return os.ReadFile(d.path(name)) }
+
+// Mark is the size of a file, the time it was last changed and its identity on the system, read without opening it (ADR-0162): a write
+// of the definitions renames a new file into place, which gives it a new identity even when its size and time are the ones before.
+func (d defDisk) Mark(name string) (string, error) {
+	info, err := os.Stat(d.path(name))
+	if err != nil {
+		return "", err
+	}
+	return strconv.FormatInt(info.Size(), 10) + ":" + strconv.FormatInt(info.ModTime().UnixNano(), 10) + fileIdentity(info), nil
+}
 
 // Create makes a new file for writing that only its owner can read, and fails when the name exists.
 func (d defDisk) Create(name string) (definitionsfile.File, error) {

@@ -20332,6 +20332,209 @@
    "added": "2026-12-01",
    "amended_by": null
   },
+  "go:backend/cmd/praxium::TestRldABrokenHeadKeepsTheSetHeldUntilItIsCorrected": {
+   "kind": "test",
+   "hash": "0982910c9e51f7a0",
+   "asserts": 14,
+   "literals": [
+    "332fd6534a169977"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-796",
+    "REQ-797"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRldAFollowingReadsTheHeadOnlyWhenItsMarkChangesAndOnceInSixtyAllTheSame": {
+   "kind": "test",
+   "hash": "6da3ca1c54284365",
+   "asserts": 14,
+   "literals": [
+    "60f464051a789933"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-796"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRldAMarkThatCannotBeReadReadsTheHeadAndAStopIsNoFailure": {
+   "kind": "test",
+   "hash": "a10376d93ecb2ede",
+   "asserts": 5,
+   "literals": [
+    "5fae9b077065dec5"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-796"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRldAReloadAndAPeriodThatMeetRunOneFollowingAtATime": {
+   "kind": "test",
+   "hash": "2dea336a6f19bb9b",
+   "asserts": 12,
+   "literals": [
+    "88d6f139ebc4ecdf"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-796"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRldARunGoesToItsEndWithItsSetWhileTheServerFollowsAnother": {
+   "kind": "test",
+   "hash": "54c534f42e93f8b2",
+   "asserts": 21,
+   "literals": [
+    "09a802e05fdbff76"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795",
+    "REQ-796"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRldAServerFollowsWhatModelApplyMergesWithoutARestart": {
+   "kind": "test",
+   "hash": "e63e9cdcc7cb0f94",
+   "asserts": 28,
+   "literals": [
+    "39024e0005710d70"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-373",
+    "REQ-796",
+    "REQ-797"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRldAServerWithoutAFolderHasNothingToFollow": {
+   "kind": "test",
+   "hash": "be5ded6d1380225f",
+   "asserts": 8,
+   "literals": [
+    "7df11271e6d58346"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-796",
+    "REQ-797"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRldReadsGoOnWhileAFollowingReadsTheHead": {
+   "kind": "test",
+   "hash": "d7a90bb34016f88c",
+   "asserts": 9,
+   "literals": [
+    "840fb2ed081fc6cc"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-793",
+    "REQ-796"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRldTheCommandsSayWhatAServerHoldsOfTheDefinitions": {
+   "kind": "test",
+   "hash": "d57138224f4e9a40",
+   "asserts": 15,
+   "literals": [
+    "711b9814537e8fb3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-796",
+    "REQ-797"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRldTheHolderGivesTheModelOfTheSetOfARunUntilTheRunEnds": {
+   "kind": "test",
+   "hash": "b25d9b8cdef29737",
+   "asserts": 9,
+   "literals": [
+    "d92de12faa3e4c46"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-796"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRldTheMarkOfAFolderIsReadBeforeTheHeadSoAReplacedFileIsNotMissed": {
+   "kind": "test",
+   "hash": "d1d2e05bca8836fe",
+   "asserts": 15,
+   "literals": [
+    "1270e87d3232f00e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-796"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRldThePeriodFollowsAtEachTickAndSaysAFailureOnce": {
+   "kind": "test",
+   "hash": "bf9e84421a44aa2e",
+   "asserts": 7,
+   "literals": [
+    "9338f504cf5c037d"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-796"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestRldThePeriodMovesAKGOnceItsLeaseIsFree": {
+   "kind": "test",
+   "hash": "ea4829355c9e27fe",
+   "asserts": 27,
+   "literals": [
+    "1d8368c552ab4a6e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-796",
+    "REQ-797"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestRolesThatDoNothingSayTheyAreNotImplemented": {
    "kind": "test",
    "hash": "db5ffb1c531901d3",
@@ -20419,10 +20622,10 @@
   },
   "go:backend/cmd/praxium::TestRvtDefinitionsHistoryAndTheCommandLines": {
    "kind": "test",
-   "hash": "0efcc8a496cb930e",
+   "hash": "db1a882e2c23215f",
    "asserts": 10,
    "literals": [
-    "b1b2e6617707505c"
+    "bf16a50dc7bdc9b2"
    ],
    "precision": [],
    "skips": 0,
@@ -20430,7 +20633,7 @@
     "REQ-798"
    ],
    "added": "2026-12-03",
-   "amended_by": null
+   "amended_by": "0162-reflection-without-a-restart-the-mark-the-period-the-reload-and-the-status.md"
   },
   "go:backend/cmd/praxium::TestRvtModelApplyRemovesAPropertyNoMappingUsed": {
    "kind": "test",
@@ -22876,6 +23079,22 @@
    "added": "2026-11-13",
    "amended_by": null
   },
+  "go:backend/internal/contract::TestRldTheContractHasTheStatusAndTheReloadOfTheDefinitions": {
+   "kind": "test",
+   "hash": "71367a86dcfaa598",
+   "asserts": 4,
+   "literals": [
+    "63f6e09c7433240b"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-796",
+    "REQ-797"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/contract::TestRvtTheCodeOfAFilterOnADeprecatedAttribute": {
    "kind": "test",
    "hash": "38f6a13acfda462f",
@@ -23404,6 +23623,21 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/internal/definitions::TestRldTheMemoryStoreMarksItsHeadByItsNumber": {
+   "kind": "test",
+   "hash": "fd75bad55638b992",
+   "asserts": 5,
+   "literals": [
+    "542214d07029c53a"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-796"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/definitions::TestRvtARestoreAsksTheCallerAboutEveryItemThatDiffers": {
    "kind": "test",
    "hash": "6efd7424309c61ec",
@@ -23643,6 +23877,21 @@
     "REQ-340"
    ],
    "added": "2026-11-14",
+   "amended_by": null
+  },
+  "go:backend/internal/definitionsfile::TestRldTheMarkOfTheFileChangesWithAWriteAndIsReadWithoutOpeningIt": {
+   "kind": "test",
+   "hash": "105458312a75eeb6",
+   "asserts": 11,
+   "literals": [
+    "23d14423f9fb57db"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-796"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/definitionsfile::TestTheDiskFailingAtAnyStepLeavesTheOldFileAndTheOldState": {
@@ -27471,10 +27720,10 @@
   },
   "go:backend/internal/httpapi::TestEveryAnswerFitsTheContract": {
    "kind": "test",
-   "hash": "a815f4ad416ee2ad",
+   "hash": "25ace94d21bac169",
    "asserts": 13,
    "literals": [
-    "a58540eee7f9a7ff"
+    "f88d8cd724a4fdc8"
    ],
    "precision": [],
    "skips": 0,
@@ -27482,14 +27731,14 @@
     "REQ-148"
    ],
    "added": "2026-12-03",
-   "amended_by": "0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md"
+   "amended_by": "0162-reflection-without-a-restart-the-mark-the-period-the-reload-and-the-status.md"
   },
   "go:backend/internal/httpapi::TestEveryOperationAsksForTheRoleItDeclares": {
    "kind": "test",
-   "hash": "3138d94552f32507",
+   "hash": "0a5563a6a666a015",
    "asserts": 10,
    "literals": [
-    "87838149e0cf9efd"
+    "77298b038e557d86"
    ],
    "precision": [],
    "skips": 0,
@@ -27497,22 +27746,22 @@
     "REQ-148"
    ],
    "added": "2026-12-03",
-   "amended_by": "0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md"
+   "amended_by": "0162-reflection-without-a-restart-the-mark-the-period-the-reload-and-the-status.md"
   },
   "go:backend/internal/httpapi::TestFiltersSelectWhatTheModelHolds": {
    "kind": "test",
-   "hash": "c3806b9e76f0d2ed",
+   "hash": "b3f018bd328b99fe",
    "asserts": 8,
    "literals": [
-    "2540acd2dedbeb94"
+    "0f428e66e3df5a87"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-229"
    ],
-   "added": "2026-11-13",
-   "amended_by": "0027-reading-the-kg-through-the-api-and-the-command-line.md"
+   "added": "2026-12-03",
+   "amended_by": "0162-reflection-without-a-restart-the-mark-the-period-the-reload-and-the-status.md"
   },
   "go:backend/internal/httpapi::TestFindFiltersAndPages": {
    "kind": "test",
@@ -27986,10 +28235,10 @@
   },
   "go:backend/internal/httpapi::TestProblemsKeepTheirShapeAndCatalogue": {
    "kind": "test",
-   "hash": "6cfcf29eeb9be422",
+   "hash": "6f1ad7e46bf95c2f",
    "asserts": 18,
    "literals": [
-    "72418ad00f804c79"
+    "ea76d491b3a3e20d"
    ],
    "precision": [],
    "skips": 0,
@@ -27997,7 +28246,7 @@
     "REQ-148"
    ],
    "added": "2026-12-03",
-   "amended_by": "0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md"
+   "amended_by": "0162-reflection-without-a-restart-the-mark-the-period-the-reload-and-the-status.md"
   },
   "go:backend/internal/httpapi::TestQuestionBodiesAreRefusedWithAProblem": {
    "kind": "test",
@@ -28058,6 +28307,22 @@
    ],
    "added": "2026-11-13",
    "amended_by": "0028-close-the-gaps-the-audit-found-in-the-checks.md"
+  },
+  "go:backend/internal/httpapi::TestRldTheRoutesOfTheDefinitionsSayWhatTheFollowingSays": {
+   "kind": "test",
+   "hash": "f0963e705f5ca9a2",
+   "asserts": 21,
+   "literals": [
+    "ba248bac50ee29cd"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-796",
+    "REQ-797"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
   },
   "go:backend/internal/httpapi::TestServedRoutesAreExactlyTheContractsOperations": {
    "kind": "test",
@@ -28301,10 +28566,10 @@
   },
   "go:backend/internal/httpapi::TestWithoutAnAuthenticatorOnlyTheOpenRoutesAnswer": {
    "kind": "test",
-   "hash": "03c6aa75602fa2a8",
+   "hash": "9740a97d3f74f801",
    "asserts": 14,
    "literals": [
-    "519eb659302b32bc"
+    "e720efa4dc9a8095"
    ],
    "precision": [],
    "skips": 0,
@@ -28312,7 +28577,7 @@
     "REQ-148"
    ],
    "added": "2026-12-03",
-   "amended_by": "0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md"
+   "amended_by": "0162-reflection-without-a-restart-the-mark-the-period-the-reload-and-the-status.md"
   },
   "go:backend/internal/httpapi::TestWithoutUIConfiguredTheServerIsTheAPIOnly": {
    "kind": "test",
@@ -38525,6 +38790,21 @@
    "added": "2026-12-03",
    "amended_by": null
   },
+  "go:backend/internal/ingestsvc::TestRldARunTakenOverKeepsTheSetOfTheServerThatTookIt": {
+   "kind": "test",
+   "hash": "2813f5ed92ee9bdd",
+   "asserts": 12,
+   "literals": [
+    "0f8f4cd7537d0476"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/ingestsvc::TestSvcACancelAskedOnAnotherServerIsSeenByTheOneThatDrivesTheRun": {
    "kind": "test",
    "hash": "d9d26b0a003cd19a",
@@ -47175,6 +47455,36 @@
    "added": "2026-12-03",
    "amended_by": null
   },
+  "go:backend/internal/pgingest::TestRldAMoveAndTheOpeningOfARunOfAnotherSetSeeEachOther": {
+   "kind": "test",
+   "hash": "8b2814a3cc1601c0",
+   "asserts": 45,
+   "literals": [
+    "f1e85c45842700ad"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestRldARunTakenOverKeepsTheSetItReadsByNow": {
+   "kind": "test",
+   "hash": "9685c20dd42cba30",
+   "asserts": 36,
+   "literals": [
+    "c25a83706aca138c"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/pgingest::TestRrqAListOfRunsIsNewestFirstPickedByKGSourceAndStage": {
    "kind": "test",
    "hash": "d5b3629dcff06fab",
@@ -48666,6 +48976,36 @@
    ],
    "added": "2026-11-26",
    "amended_by": "0108-identify-step-slots-rounds-and-groups-in-sql.md"
+  },
+  "go:backend/internal/pgschema::TestRldTheMoveAndTheOpeningOfARunTakeOneLockOfTheKG": {
+   "kind": "test",
+   "hash": "5b8e1bcf581fd23c",
+   "asserts": 4,
+   "literals": [
+    "00b4d068df9af62d"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgschema::TestRldTheQuerySchemasOfAKGAreTheUsualThreeThenTheThreeOfALargeApply": {
+   "kind": "test",
+   "hash": "c7abd47d58b2f66b",
+   "asserts": 2,
+   "literals": [
+    "e82b37f8fc1533a7"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-572"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
   },
   "go:backend/internal/pgschema::TestRvtTheQuerySchemaLeavesADeprecatedPropertyOutOfTheViewsOfTheTypes": {
    "kind": "test",
@@ -51902,6 +52242,36 @@
    "skips": 0,
    "reqs": [
     "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestRldAKGDoesNotMoveWhileARunReadsItByAnotherSet": {
+   "kind": "test",
+   "hash": "4548389883ec90a4",
+   "asserts": 12,
+   "literals": [
+    "ecfe04de298781ed"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-795"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgstore::TestRldAKGIsJudgedAgainByTheModelOfTheProviderOnceTheAccessesAreDropped": {
+   "kind": "test",
+   "hash": "e9df4c6e0bf0f647",
+   "asserts": 10,
+   "literals": [
+    "5742641947d300e3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-796"
    ],
    "added": "2026-12-03",
    "amended_by": null

@@ -12,14 +12,16 @@ import (
 
 // `praxium definitions ...`: the definition sets as a whole (ADR-0142 decision 19, ADR-0163). "model" is about the
 // organization properties and "ingest import" about the sources and mappings; a definition set D-n holds all of them,
-// and these commands list the sets and bring an earlier one back.
+// and these commands list the sets and bring an earlier one back. "definitions status" asks a running server which
+// set it holds (ADR-0162).
 
-const definitionsUsage = "usage: praxium definitions history|revert ..."
+const definitionsUsage = "usage: praxium definitions history|revert|status ..."
 
 const definitionsBody = `The definition sets of a data folder: every change of the organization properties, the sources and the mappings
 makes a new set D-n, made by a proposal (docs/design-docs/definitions-on-kg.md).
   history   the definition sets, newest first: number, hash, origin, proposal, who made it and the message
   revert    make a new set with the content of an earlier one (D-N); nothing is rewound and no set is deleted
+  status    what a running server holds of the definitions, and the set each KG writes with
 Run "praxium definitions <command> --help" for the flags.
 `
 
@@ -101,6 +103,7 @@ func definitionsHelpEntries(out map[string]helpEntry) {
 	out["definitions"] = helpEntry{usage: definitionsUsage, body: definitionsBody}
 	entry("history", definitionsHistoryUsage, definitionsHistoryBody)
 	entry("revert", definitionsRevertUsage, definitionsRevertBody)
+	definitionsStatusHelp(out)
 }
 
 func parseDefinitions(command string, args []string) (definitionsFlags, error) {
@@ -134,8 +137,11 @@ func parseDefinitions(command string, args []string) (definitionsFlags, error) {
 
 // runDefinitions is `praxium definitions ...`.
 func runDefinitions(args []string, stdout, stderr io.Writer, w wiring) int {
+	if len(args) > 0 && args[0] == "status" {
+		return runDefinitionsStatus(args[1:], stdout, stderr, w)
+	}
 	if len(args) == 0 || (args[0] != "history" && args[0] != "revert") {
-		return usageFail(stderr, kernel.Errorf(kernel.CodeInvalidValue, "definitions needs history or revert"), "definitions")
+		return usageFail(stderr, kernel.Errorf(kernel.CodeInvalidValue, "definitions needs history, revert or status"), "definitions")
 	}
 	command := args[0]
 	f, err := parseDefinitions(command, args[1:])

@@ -7,7 +7,7 @@ follows:
 ---
 # KG가 정의 세트를 따라간다
 
-[정의의 버전과 브랜치](definitions.md)가 정의를 어떻게 쌓는지를 말한다면, 이 문서는 **쌓인 정의 세트 `D-n`을 PostgreSQL의 KG가 어떻게 따라가는지**를 말해요. 결정은 [ADR-0142](adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md)에 있고 **대부분 구현 전이에요**. 단계 1(한 번에 끝나는 제안과 병합의 검사, [ADR-0143](adr/0143-one-shot-proposals-and-the-check-of-the-merge.md), REQ-786·787)과 단계 2(KG가 쓰는 정의의 기록과 리스, [ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md), REQ-788·789), 단계 3(PostgreSQL 저장소의 물리 더하기, KG 만들기의 검사, 쓰기의 값 관문, [ADR-0145](adr/0145-physical-addition-the-check-of-making-a-kg-the-value-gate-and-the-access-cache.md), REQ-790), 단계 4(여는 조건, 어긋남의 이유, 시작할 때 모델 차이, [ADR-0149](adr/0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md), REQ-791·792), 단계 5(서버가 든 것, 시작할 때의 머리 따라가기, 든 것에서 읽는 읽기 쪽, REST의 어긋남 이유, [ADR-0152](adr/0152-the-definitions-a-server-holds-following-the-head-at-the-start-and-the-reads.md), REQ-793·794), 단계 6(실행이 세트 하나를 잡고 리스에 싣고 KG를 그 세트로 가져옴, 조직 속성으로 수집, [ADR-0156](adr/0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md), REQ-795), 단계 8(정의의 이력과 리버트, 쓰인 적 없는 속성의 삭제, 폐기된 속성의 보임, [ADR-0163](adr/0163-definitions-history-revert-removal-of-unused-properties-and-what-a-deprecated-one-shows.md), REQ-798·799·811·812), 단계 9(판 내리기 `accept`, 내보낸 판의 기록과 판 올림의 앞뒤, 내릴 수 있는 판의 판정, [ADR-0164](adr/0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md), REQ-813~815)만 있고 나머지 요구사항(REQ-796·797, REQ-816~818)은 예정이에요. 예시의 이름과 번호는 지어낸 값이에요.
+[정의의 버전과 브랜치](definitions.md)가 정의를 어떻게 쌓는지를 말한다면, 이 문서는 **쌓인 정의 세트 `D-n`을 PostgreSQL의 KG가 어떻게 따라가는지**를 말해요. 결정은 [ADR-0142](adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md)에 있어요. 단계 10만 남았어요. 단계 1(한 번에 끝나는 제안과 병합의 검사, [ADR-0143](adr/0143-one-shot-proposals-and-the-check-of-the-merge.md), REQ-786·787)과 단계 2(KG가 쓰는 정의의 기록과 리스, [ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md), REQ-788·789), 단계 3(PostgreSQL 저장소의 물리 더하기, KG 만들기의 검사, 쓰기의 값 관문, [ADR-0145](adr/0145-physical-addition-the-check-of-making-a-kg-the-value-gate-and-the-access-cache.md), REQ-790), 단계 4(여는 조건, 어긋남의 이유, 시작할 때 모델 차이, [ADR-0149](adr/0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md), REQ-791·792), 단계 5(서버가 든 것, 시작할 때의 머리 따라가기, 든 것에서 읽는 읽기 쪽, REST의 어긋남 이유, [ADR-0152](adr/0152-the-definitions-a-server-holds-following-the-head-at-the-start-and-the-reads.md), REQ-793·794), 단계 6(실행이 세트 하나를 잡고 리스에 싣고 KG를 그 세트로 가져옴, 조직 속성으로 수집, [ADR-0156](adr/0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md), REQ-795), 단계 7(주기와 반영 요청, 머리의 변경 표시, 상태와 헬스, 도는 실행이 잡은 묶음, 옮기기와 실행 열기의 잠금, [ADR-0162](adr/0162-reflection-without-a-restart-the-mark-the-period-the-reload-and-the-status.md), REQ-796·797, 단계 8(정의의 이력과 리버트, 쓰인 적 없는 속성의 삭제, 폐기된 속성의 보임, [ADR-0163](adr/0163-definitions-history-revert-removal-of-unused-properties-and-what-a-deprecated-one-shows.md), REQ-798·799·811·812), 단계 9(판 내리기 `accept`, 내보낸 판의 기록과 판 올림의 앞뒤, 내릴 수 있는 판의 판정, [ADR-0164](adr/0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md), REQ-813~815)만 있고 나머지 요구사항(REQ-816~818)은 예정이에요. 예시의 이름과 번호는 지어낸 값이에요.
 
 ## 1. 개요
 
@@ -109,11 +109,16 @@ D-14의 해시는 D-11과 같지 않아요(폐기 표시된 속성이 남아서)
 4. 든 것을 바꿔요. 이 뒤의 요청은 새 세트를 써요.
 5. 리스가 빈 KG의 쓰는 정의를 옮겨요.
 
-부르는 곳은 서버 시작, 실행의 시작, 주기(기본 10초), 반영 요청(REST)이에요. 지금은 서버 시작과 실행의 시작(실행을 열거나 이어받을 때, 소스를 읽을 때) 때 불러요(단계 5와 6, 나머지는 단계 7). 실행이 부르는 것은 도는 중의 따라가기라 실패하면 든 것을 바꾸지 않고 그 실행만 설정 실패로 끝나요. 한 번에 하나만 돌고, 도는 중에 온 호출은 그 결과를 받아요. 2나 3이 실패하면 든 것을 바꾸지 않고 앞의 세트로 계속 돌며 헬스에 이유를 내요. 시작할 때는 2가 실패하면 시작을 거절하고, 3에서 더하기가 아닌 KG는 이유와 함께 두고 새 세트를 들고 떠요(KG 하나 때문에 모든 KG가 닫히지 않게, [ADR-0152](adr/0152-the-definitions-a-server-holds-following-the-head-at-the-start-and-the-reads.md)).
+부르는 곳은 서버 시작, 실행의 시작(실행을 열거나 이어받을 때, 소스를 읽을 때), 주기(`-definitions-poll`, 기본 10초, 0이면 끔), 반영 요청(`POST /v1/definitions:reload`)이에요. 주기는 `-store postgres -store-data-dir`의 서버에만 있어요. 실행과 주기와 반영 요청이 부르는 것은 도는 중의 따라가기라 실패하면 든 것을 바꾸지 않아요(실행이면 그 실행만 설정 실패로 끝나요). 2나 3이 실패하면 앞의 세트로 계속 돌며 상태와 헬스가 이유를 말해요. 시작할 때는 2가 실패하면 시작을 거절하고, 3에서 더하기가 아닌 KG는 이유와 함께 두고 새 세트를 들고 떠요(KG 하나 때문에 모든 KG가 닫히지 않게, [ADR-0152](adr/0152-the-definitions-a-server-holds-following-the-head-at-the-start-and-the-reads.md)).
+
+- **변경 표시.** 1의 표시는 정의 파일의 크기, 수정 시각, 식별 번호예요(쓰기는 새 파일을 이름 바꾸기로 놓으므로 식별 번호가 바뀌어요). 표시를 먼저 읽고 머리를 읽어서, 그 사이에 바뀐 파일은 다음 따라가기가 다시 읽어요. 표시가 같아도 60번에 한 번은 머리를 읽고, 반영 요청은 표시와 상관없이 읽어요. 들지 못한 머리는 표시가 바뀔 때까지 다시 읽지 않아요([ADR-0162](adr/0162-reflection-without-a-restart-the-mark-the-period-the-reload-and-the-status.md)).
+- **겹침.** 한 번에 하나만 돌아요. 서버 시작과 주기는 도는 따라가기의 결과를 받아요. 실행의 시작과 반영 요청은 자기가 온 뒤에 머리를 읽은 결과가 필요해서, 도는 것이 끝나기를 기다린 뒤 다음 따라가기를 받아요. 그동안 온 호출은 그 하나를 나눠요.
+- **남긴 KG.** 리스가 잡혔거나 다른 세트의 실행이 끝나지 않아 5에서 남긴 KG는 머리가 그대로여도 다음 주기에 다시 해 봐요(그 KG의 물리 더하기, 그 뒤 옮기기). 그래서 실행이 없어도 주기가 옮겨요.
+- **도는 실행.** 든 묶음이 바뀌면 저장소가 읽어 둔 KG의 접근을 버려요. 끝나지 않은 실행이 잡은 세트는 보관소가 기억하고, 그 세트로 쓰는 KG는 실행이 끝날 때까지 그 세트의 모델로 판정돼요. 그래서 도는 실행은 서버가 다른 세트를 든 뒤에도 잡은 세트로 끝까지 써요.
 
 - 든 것은 한 묶음(세트 번호, 실효 해시, 레지스트리, 저장소용 모델, 컴파일한 소스와 매핑)이고 조립부가 보관해요. REST, MCP, 질의는 함수 하나로 든 것의 모델을 받고, 요청 하나는 들어올 때 받은 모델을 끝까지 써요. 모델 경로의 ETag, 모델 목록 커서의 세대, 헬스와 `kg_whoami`의 모델 해시가 든 것과 함께 바뀌어요.
 - 저장소의 모델 제공자는 어떤 해시에도 든 세트의 모델을 줘요. 그래서 KG는 든 세트의 실효 해시로만 만들어져요(실행 서비스가 `main`을 만들 때도). 번호가 있는 세트로 만든 KG는 만드는 트랜잭션에서 기록 줄 하나를 함께 써요(5.4).
-- 5는 KG마다 저장소의 쓰기 판단을 먼저 봐요. 서버가 앞이거나(`follow_pending`) 모델이 같고 세트 번호가 크지 않으면, 서버 자신의 이름으로 리스를 잠깐 잡아 옮기고 돌려줘요. 리스가 잡혀 있거나, 그 KG의 끝나지 않은 실행 가운데 다른 세트로 열린 것이 있으면(실행 기록이 열린 뒤) 다음 기회로 미뤄요.
+- 5는 KG마다 저장소의 쓰기 판단을 먼저 봐요. 서버가 앞이거나(`follow_pending`) 모델이 같고 세트 번호가 크지 않으면, 서버 자신의 이름으로 리스를 잠깐 잡아 옮기고 돌려줘요. 리스가 잡혀 있거나, 그 KG의 끝나지 않은 실행 가운데 다른 세트로 열린 것이 있으면 다음 기회로 미뤄요. 실행의 확인과 옮기기는 KG의 정의 잠금 아래 한 트랜잭션이고, 실행을 여는 트랜잭션도 같은 잠금을 나눠 잡아서 둘이 서로를 봐요(서버 시작을 포함해 어느 프로세스의 실행이든).
 
 ### 5.1.1 실행과 정의 세트
 
@@ -177,11 +182,11 @@ kg_definition_event (kg_id, ordinal, definition_set_no, definition_set_hash, mod
 |---|---|
 | 병합의 검사가 실패 | 아무것도 병합되지 않아요. 제안은 닫히고 이유가 남아요 |
 | 두 사람이 동시에 적용 | 머리의 비교 후 교체로 하나만 병합돼요. 다른 쪽은 같은 항목이면 `stale`, 다른 항목이면 다시 해서 병합돼요 |
-| 정의 파일이 깨졌거나 조립이 안 됨(도는 중) | 앞의 세트 유지, 헬스 경고, 다음 주기에 다시 봐요 |
+| 정의 파일이 깨졌거나 조립이 안 됨(도는 중) | 앞의 세트 유지, 상태와 헬스가 이유를 말해요. 파일이 바뀌면 다음 주기에 다시 봐요 |
 | 반영 도중 서버가 죽음 | 더한 것은 남고 든 것은 사라져요. 시작할 때 같은 함수가 이어 해요 |
 | 저장 스키마는 더했는데 질의 스키마에서 실패 | 다음 주기가 고쳐요([ADR-0126](adr/0126-make-and-adjust-a-kg-in-steps-one-query-schema-to-a-transaction.md)). 그동안 든 것은 바꾸지 않아요 |
 | 정의를 연달아 병합 | 서버는 마지막 머리만 봐요. KG의 기록에 중간 세트가 안 남을 수 있어요(이력은 정의 저장소에 있어요) |
-| 실행이 리스를 오래 쥠 | 물리 모양과 읽기는 이미 새 세트예요. 쓰는 정의만 다음 실행 때 옮겨지고 `follow_pending`으로 보여요 |
+| 실행이 리스를 오래 쥠 | 읽기는 이미 새 세트예요. 그 KG는 `follow_pending`으로 보이고, 실행이 끝난 다음 주기에 물리 더하기와 옮기기가 돼요 |
 | 만드는 중, 지우는 중, 복원 중인 KG | 건너뛰고 다음 주기에 해요 |
 | 옛 데이터 폴더를 붙임 | 읽기만 되고 쓰기는 `server_behind`예요. 틀린 값은 쓰이지 않아요 |
 | 판을 내린 뒤 `accept` 없이 둠 | 읽기만 되는 채로 돌아요. 실행은 `ingest_kg_definitions_ahead`로 끝나고 실행 기록에 다음에 할 일이 적혀요 |
@@ -199,7 +204,7 @@ kg_definition_event (kg_id, ordinal, definition_set_no, definition_set_hash, mod
 | 4 | `pgstore`: 여는 조건, 어긋남의 이유, 시작할 때 모델 차이, 물러나도 남는 물리 더하기. 끝남(ADR-0149) | |
 | 5 | 든 것의 보관, 머리 따라가기(시작 때), 읽기 쪽 연결, REST의 어긋남 이유. 끝남(ADR-0152) | |
 | 6 | 실행 서비스 연결, 조직 속성의 거절을 걷음. 끝(ADR-0156) | |
-| 7 | 주기와 반영 요청, `definitions status`, 헬스 | 8, 9와 |
+| 7 | 주기와 반영 요청, `definitions status`, 헬스, 도는 실행이 잡은 묶음, 옮기기와 실행 열기의 잠금. 끝(ADR-0162) | 8, 9와 |
 | 8 | `definitions history`와 `revert`, 삭제, 폐기된 속성의 보임. 끝남(ADR-0163) | 7, 9와 |
 | 9 | `kg definitions accept`, 내보낸 판의 기록과 표준 모델의 더하기 테스트, 판 올림의 앞뒤, 내릴 수 있는 판의 판정. 끝(ADR-0164) | 7, 8과 |
 | 10 | 끝에서 끝까지 확인(3절 그대로)과 안내서 | |

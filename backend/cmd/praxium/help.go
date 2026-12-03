@@ -49,6 +49,7 @@ Secrets for sources (passwords and tokens that sources need; a value is never sh
 Run a server
   api serve    The REST API server: production with built-in sign-in (access tokens), or development mode
   api routes   List the routes the server registers
+  definitions status   Ask a running server which definition set it holds and the set each KG writes with
 
 Sign-in (access tokens; there are no passwords)
   admin      Make the first administrator (bootstrap), and manage users, service accounts and tokens
@@ -61,7 +62,8 @@ Tools
 
 Use "praxium <command> --help" for the flags and examples of a command.
 
-Global flags of the commands that ask a server (kg, types, query, object, catalog, health, whoami, admin user|account|token), before or after the command:
+Global flags of the commands that ask a server (kg, types, query, object, catalog, health, whoami, admin user|account|token), before or after the command
+(definitions status takes the same flags after it):
   --endpoint URL   the server (default http://127.0.0.1:8080; environment PRAXIUM_ENDPOINT)
   --token TOKEN    the access token (environment PRAXIUM_TOKEN); praxium local prints its own
   --config FILE    a JSON file {"endpoint": "...", "token": "..."} (environment PRAXIUM_CONFIG)

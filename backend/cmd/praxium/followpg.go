@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/definitionsfile"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
@@ -28,6 +29,7 @@ type followStore interface {
 	AdjustOldSchemas(ctx context.Context) ([]pgstore.SchemaStartup, error)
 	WriteRefusal(ctx context.Context, kg graph.KGID) error
 	ExtendStorageSchema(ctx context.Context, kg graph.KGID, m pgstore.SchemaModel) (pgstore.SchemaRecord, error)
+	ForgetAccesses()
 }
 
 // runGuard gives a run of the KG that is not over and reads by another definition set than the one of the effective hash given, or 0
@@ -143,21 +145,15 @@ func (p pgFollow) runOfOtherSet(ctx context.Context, kg graph.KGID, set kernel.H
 	return (*g)(ctx, kg, set)
 }
 
-// bringKG brings one KG to the set of a run (ADR-0156): the physical addition of that KG when the server is ahead of it (a shape that
-// already holds the model is left as it is), then the move of a following. The error says why it did not, in the codes the service of
-// the runs reads (ingestsvc.HeldSources): graph.CodeLeaseHeld when the KG cannot move yet, ingest.CodeKGDefinitionsAhead when it writes with
-// a set ahead of the run's, and ingest.CodeKGDefinitionsNotMoved otherwise.
+// bringKG brings one KG to the set of a run (ADR-0156) as settleKG does. The error says why it did not, in the codes the service of the
+// runs reads (ingestsvc.HeldSources): graph.CodeLeaseHeld when the KG cannot move yet, ingest.CodeKGDefinitionsAhead when it writes with a
+// set ahead of the run's, and ingest.CodeKGDefinitionsNotMoved otherwise.
 func (p pgFollow) bringKG(ctx context.Context, next *held, id graph.KGID) error {
-	if pgstore.MismatchReason(p.st.WriteRefusal(ctx, id)) == pgstore.ReasonFollowPending {
-		if _, err := p.st.ExtendStorageSchema(ctx, id, next.store); err != nil {
-			p.log.Warn("praxium could not add the model of a run to the storage schema of its KG", slog.String("kg", id.String()), slog.String("error", err.Error()))
-		}
-	}
 	kg, err := p.st.GetKG(ctx, id.String())
 	if err != nil {
 		return err
 	}
-	r, did := p.moveOne(ctx, next, kg)
+	r, did := p.settleKG(ctx, next, kg)
 	at := "D-" + strconv.FormatInt(next.setNo, 10)
 	switch {
 	case !did || r.moved:
@@ -169,6 +165,33 @@ func (p pgFollow) bringKG(ctx context.Context, next *held, id graph.KGID) error 
 		return kernel.Errorf(graph.CodeLeaseHeld, "KG %s cannot move to %s yet (%s)", id, at, r.reason)
 	}
 	return kernel.Errorf(ingest.CodeKGDefinitionsNotMoved, "KG %s cannot move to %s, the definitions the run reads by (%s)", id, at, r.reason)
+}
+
+// settleKG brings one KG to the set of next: the physical addition of that KG when the server may be ahead of it (a shape that already
+// holds the model is left as it is), then the move of a following; did is false when the KG writes with the set already. The judgement of
+// a write may be open while the shape has no place for the model yet: a KG that writes with the set of a run that is not over is judged
+// by the model of that set (holder.models, ADR-0162).
+func (p pgFollow) settleKG(ctx context.Context, next *held, kg graph.KG) (kgFollowed, bool) {
+	refusal := p.st.WriteRefusal(ctx, kg.ID)
+	switch {
+	case refusal != nil && pgstore.MismatchReason(refusal) != pgstore.ReasonFollowPending:
+		return p.moveOne(ctx, next, kg) // it leaves the KG with the reason
+	case refusal == nil && kg.DefinitionSetHash == next.setHash:
+		return kgFollowed{}, false
+	}
+	if _, err := p.st.ExtendStorageSchema(ctx, kg.ID, next.store); err != nil {
+		p.log.Warn("praxium could not add the model of the definitions to the storage schema of a KG", slog.String("kg", kg.ID.String()), slog.String("error", err.Error()))
+	}
+	return p.moveOne(ctx, next, kg)
+}
+
+// settleOne settles the KG of the id, or says why it could not be read (ADR-0162: the following that tries the KGs it left).
+func (p pgFollow) settleOne(ctx context.Context, next *held, id graph.KGID) (kgFollowed, bool) {
+	kg, err := p.st.GetKG(ctx, id.String())
+	if err != nil {
+		return leftFor(id, "", err.Error()), true
+	}
+	return p.settleKG(ctx, next, kg)
 }
 
 // moveUnderLease takes the lease of the KG, writes the move and gives the lease back. A lease that is held is a KG that a run writes to: it moves
@@ -225,9 +248,25 @@ func newFollowing(p serverPlan, d wiring, h *holder, store graph.Store, log *slo
 		}
 		f.pg = &pgFollow{st: fs, log: log, clock: d.clock, owner: d.ids.Next("follow"), runs: &atomic.Pointer[runGuard]{}}
 		f.kgs = *f.pg
+		h.forget = fs.ForgetAccesses
 	}
-	f.read = r.read
+	f.read, f.mark, f.clock = r.read, headMarkOf(r.dir), d.clock
 	return f, nil
+}
+
+// headMarkOf reads the mark of the head of the definitions of the folder without reading the head (ADR-0162). A server without a folder
+// has one set that never changes, so its mark does not either.
+func headMarkOf(dir string) func(ctx context.Context) (string, error) {
+	return func(context.Context) (string, error) {
+		if dir == "" {
+			return "no folder", nil
+		}
+		disk, err := openDefinitionsDisk(dir, true)
+		if err != nil {
+			return "", err
+		}
+		return definitionsfile.HeadMark(disk)
+	}
 }
 
 // guardRuns gives the following the guard of the runs of the KGs (ADR-0156); a following of a store without a physical shape has no

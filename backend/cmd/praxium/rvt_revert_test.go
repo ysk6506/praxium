@@ -354,7 +354,7 @@ func TestRvtDefinitionsHistoryAndTheCommandLines(t *testing.T) {
 	}
 	for name, args := range map[string][]string{
 		"no command":      {},
-		"another command": {"status"},
+		"another command": {"nope"},
 		"no folder":       {"history"},
 		"no set":          {"revert", "-data-dir", dir},
 		"a bad set":       {"revert", "-to", "D-x", "-data-dir", dir},

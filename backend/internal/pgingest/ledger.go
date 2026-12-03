@@ -50,6 +50,9 @@ func openIn(ctx context.Context, tx *sql.Tx, open ingest.RunOpen, out *ingest.Ru
 	if err := refuseClosed(ctx, tx, open.KG.String()); err != nil {
 		return err
 	}
+	if err := refuseMovedOn(ctx, tx, open); err != nil {
+		return err
+	}
 	var src int64
 	err := tx.QueryRowContext(ctx, "SELECT "+pgschema.ColSrcNo+" FROM "+pgschema.TableSourceState+
 		" WHERE "+pgschema.ColKGID+" = $1 AND "+pgschema.ColSourceID+" = $2", open.KG.String(), open.Source).Scan(&src)
@@ -75,6 +78,28 @@ func openIn(ctx context.Context, tx *sql.Tx, open ingest.RunOpen, out *ingest.Ru
 	_, err = tx.ExecContext(ctx, "INSERT INTO "+pgschema.TableSyncRunDefinitions+" ("+strings.Join(pgschema.SyncRunDefinitionsColumns(), ", ")+
 		") VALUES ($1, $2, $3)", out.No, open.SetNo, open.SetHash[:])
 	return dbErr(err, "keep the definition set of the run")
+}
+
+// refuseMovedOn shares the lock of the definitions of the KG with the moves of them (adapter.pgstore) until the run is opened, and refuses
+// a run of a set whose KG writes with a set of a higher number by then (ADR-0162): a move that came between the bringing of the KG and
+// this opening would leave the run nothing to apply with. A move after the opening sees the run and waits for its end (ADR-0156).
+func refuseMovedOn(ctx context.Context, tx *sql.Tx, open ingest.RunOpen) error {
+	if _, err := tx.ExecContext(ctx, pgschema.LockKGDefinitionsSQL(false), open.KG.String()); err != nil {
+		return dbErr(err, "share the lock of the definitions of the KG")
+	}
+	if open.SetHash == (kernel.Hash{}) {
+		return nil
+	}
+	var no int64
+	err := tx.QueryRowContext(ctx, pgschema.KGSetNoSQL(), open.KG.String()).Scan(&no)
+	if isNoRows(err) || (err == nil && no <= open.SetNo) {
+		return nil
+	}
+	if err != nil {
+		return dbErr(err, "read the definitions the KG writes with")
+	}
+	return kernel.Errorf(ingest.CodeKGDefinitionsAhead, "the KG %s moved on to the definitions D-%d while the run of D-%d was being opened; "+
+		"run it again with the definitions the KG writes with", open.KG, no, open.SetNo)
 }
 
 func orDefault(v, def string) string {

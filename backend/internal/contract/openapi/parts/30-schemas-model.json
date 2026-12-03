@@ -1090,6 +1090,27 @@
           "model_hash": {
             "type": "string",
             "description": "The hash of the loaded model."
+          },
+          "definitions": {
+            "type": "object",
+            "description": "What the server holds of the definitions, on a server that follows them (ADR-0162): the number of the set it holds, whether it holds the head it read last, and how many KGs the last following left on another set. A head that is not held or a KG left is a warning: the server serves the set it holds. GET /v1/definitions-status says why.",
+            "properties": {
+              "held_set_no": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of the set the server holds."
+              },
+              "head_followed": {
+                "type": "boolean",
+                "description": "The server holds the head it read last."
+              },
+              "kgs_not_followed": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many KGs the followings left on another set (they move later, or wait for a person)."
+              }
+            },
+            "required": ["held_set_no", "head_followed", "kgs_not_followed"]
           }
         },
         "required": ["status", "model_hash"]
