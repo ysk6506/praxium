@@ -27,7 +27,7 @@ covers:
 
 - [프락시움 요구사항 — 인증, 권한, 시크릿](product-specs/requirements-access.md)
 - [프락시움 요구사항 — 정의](product-specs/requirements-definitions.md)
-- [프락시움 요구사항 — MCP 게이트웨이](product-specs/requirements-gateway.md)
+- [프락시움 요구사항 — MCP 게이트웨이 (범위 밖, 요구사항 모두 삭제)](product-specs/requirements-gateway.md)
 - [프락시움 요구사항 — 수집의 사용성과 메시지](product-specs/requirements-ingestion-usability.md)
 - [프락시움 요구사항 — 수집](product-specs/requirements-ingestion.md)
 - [프락시움 요구사항 — 모델과 저장](product-specs/requirements-model-storage.md)
@@ -40,8 +40,8 @@ covers:
 
 - [권한 설계 — 내장 인증과 SSO, 역할 8종, 범위, 읽기와 가림, 승인, 감사](design-docs/access-control.md)
 - [ADR 작성 절차](design-docs/adr-process.md)
-- [상시 가동 에이전트와 프락시움 — 이벤트, 승인 대기, 참조, 자격 증명](design-docs/agent-integration.md)
-- [끊긴 프로세스를 이어 가기 — 맥락 읽기의 차례와 성질, 실패 경우](design-docs/agent-resume-context.md)
+- [상시 가동 에이전트와 프락시움 — KG를 읽는 경로, 이벤트, 참조, 토큰](design-docs/agent-integration.md)
+- [끊긴 프로세스를 이어 가기 (범위 밖, 본문 삭제)](design-docs/agent-resume-context.md)
 - [역량 질문의 예시 — 패턴으로 끝까지 작성한 가상의 질문](design-docs/competency-examples.md)
 - [역량 질문과 충족률 — KG가 답해야 하는 질문을 정의로 적고 객체별로 평가한다](design-docs/competency-questions.md)
 - [핵심 신념](design-docs/core-beliefs.md)
@@ -49,10 +49,11 @@ covers:
 - [기본값 표 — 제품에 포함된 숫자는 여기에 한 번만 적는다](design-docs/defaults.md)
 - [에이전트가 정의를 작성할 때의 버전 관리 — 누가, 왜, 얼마나 빠르게, 어디까지 자동으로](design-docs/definitions-at-agent-scale.md)
 - [정의의 계보 — 항목, 컬럼, 속성 단위의 추적과 영향 분석](design-docs/definitions-lineage.md)
+- [KG가 정의 세트를 따라간다 — 제안으로 만드는 D-n, 다시 시작 없는 반영, 리버트, 판 내리기](design-docs/definitions-on-kg.md)
 - [정의의 버전과 브랜치 — 항목과 리비전, 정의 세트, 제안과 검사, 병합 큐, 리버트, 계보](design-docs/definitions.md)
-- [게이트웨이의 액션 타입 표 — 바꾸는 액션 95개의 종류, 효과, 관측 시점, 1차의 확정 대상과 후보](design-docs/gateway-actions.md)
-- [게이트웨이의 안전 — 신뢰의 경계, 보안 원칙, 정의의 통제, 가용성과 긴급, 단계와 여는 조건](design-docs/gateway-safety.md)
-- [게이트웨이 설계 — 구성과 책임, 실행의 계약, 호출의 순서, 분류와 연결, 확인](design-docs/gateway.md)
+- [게이트웨이의 액션 타입 표 (범위 밖, 본문 삭제)](design-docs/gateway-actions.md)
+- [게이트웨이의 안전 (범위 밖, 본문 삭제)](design-docs/gateway-safety.md)
+- [게이트웨이 설계 (범위 밖, 본문 삭제)](design-docs/gateway.md)
 - [일반 용어집 — 개발과 운영에서 쓰는 표준 용어](design-docs/glossary-general.md)
 - [용어집 — 문서와 화면에 쓰는 표준 용어](design-docs/glossary.md)
 - [품질 하네스 사용법](design-docs/harness-guide.md)
@@ -72,7 +73,7 @@ covers:
 - [파이프라인 설계 — 변경을 입력받아 변경을 산출하는 실행기, 정제, 피드, 식별, 링크 정의](design-docs/pipeline.md)
 - [PostgreSQL의 HA와 쉬운 구성 — 제품이 지키는 규칙, 배포별 구성, 점검 명령](design-docs/postgres-ha.md)
 - [스토리지의 운영 수준 — PostgreSQL을 쓰기 중심으로 오픈 베타까지, 메시지 로그 스토리지는 붙기만 한다](design-docs/postgres-operations.md)
-- [엔드투엔드(E2E) 프로세스의 방향 — 조사로 정리한 방향이고 결정이 아니다](design-docs/process-direction.md)
+- [엔드투엔드(E2E) 프로세스의 방향 (범위 밖, 본문 삭제)](design-docs/process-direction.md)
 - [제품 설계 개요 — 프락시움의 가치, 원칙, 쟁점별 답, 순서, 설계 문서 지도](design-docs/product-design.md)
 - [질의 엔진의 언어와 구조 — Go로 직접 구현하고, 측정이 드러낸 것을 설계에 반영한다](design-docs/query-engine-shape.md)
 - [질의 실행기와 읽기의 세 경로 — 방어, 그래프 함수, 내장 읽기, 응답과 한도](design-docs/query-execution.md)
@@ -99,14 +100,15 @@ covers:
 
 - [에이전트 연결하기 — 읽기 전용 MCP 인터페이스 (예정)](guides/connect-agents.md)
 - [수집 정의 형식 — 내 엑셀과 CSV를 소스 정의와 매핑 정의로 설명하는 법](guides/ingest-definitions.md)
+- [Kubernetes에 설치하기 — 인터넷이 없는 클러스터에 이미지, 매니페스트, 첫 관리자까지 (클로즈드 베타)](guides/install-on-kubernetes.md)
 - [서버 운영하기 — 첫 관리자, 사용자와 토큰, 운영 모드의 시작 조건](guides/operate-the-server.md)
 - [조직 속성 — 표준 타입에 내 컬럼을 속성으로 더하는 법](guides/org-model.md)
-- [릴리스 만들기 — 태그를 푸시하거나 Actions 화면에서 수동 실행하면 다섯 대상의 실행 파일이 GitHub 릴리스로 나가요](guides/release.md)
-- [프락시움이 보장하는 것과 보장하지 않는 것 — 게이트웨이와 우회](guides/what-praxium-guarantees.md)
+- [릴리스 만들기 — 태그를 푸시하거나 Actions 화면에서 수동 실행하면 다섯 대상의 실행 파일과 리눅스 컨테이너 이미지 파일이 GitHub 릴리스로 나가요](guides/release.md)
+- [프락시움이 보장하는 것과 보장하지 않는 것 — 읽기만 하는 KG 플랫폼의 경계](guides/what-praxium-guarantees.md)
 
 ### 계획
 
-- [지금의 순서 — KG 기반 설계를 끝내고, 뼈대부터 끝까지 수직 슬라이스로 구축한다](exec-plans/active/plan.md)
+- [지금의 순서 — 클로즈드 베타는 소스 수집에서 KG가 만들어지는 것까지를 확인한다](exec-plans/active/plan.md)
 
 ### 그 밖의 문서
 

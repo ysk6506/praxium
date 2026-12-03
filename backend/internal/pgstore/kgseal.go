@@ -13,11 +13,8 @@ import (
 
 // Seal implements graph.Writer: it records the version and its ordering event and moves the head.
 func (s *Store) Seal(ctx context.Context, w graph.SealWrite) error {
-	a, err := s.access(ctx, w.KG)
+	a, err := s.opened(ctx, w.KG, forWrite)
 	if err != nil {
-		return err
-	}
-	if err := a.checked(); err != nil {
 		return err
 	}
 	err = a.sh.tx(ctx, RoleApplier, false, func(tx *sql.Tx) error {

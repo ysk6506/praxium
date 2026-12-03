@@ -22,6 +22,12 @@ import (
 //     transaction (ADR-0126).
 //   - A model that changes nothing in the shape (its hash is the one of the record: a set whose mappings alone changed) writes nothing
 //     and makes no query schema again. A model that is not an addition (pgschema.CodeNotAdditive) changes nothing either.
+//   - The shape does not get smaller (ADR-0142 decision 8, ADR-0149): the plan is the model's with what only the shape has kept
+//     (pgschema.Keeping), so a model that left an organisation property or an index is an addition, and the attribute and the index
+//     stay. Only a conflict (another value kind or place) is not an addition. The record then has the hashes of the model: the
+//     model the shape was last brought to.
+//   - A server that is behind the definitions the KG writes with is refused (CodeSchemaMismatch, ReasonServerBehind) and changes
+//     nothing (notBehind).
 //   - Done again, or after a stop in any step, it ends in the same shape: the record says what was added, and the query schemas
 //     whose mark is the one of the plan are left as they are.
 //
@@ -35,7 +41,50 @@ func (s *Store) extendStorageSchema(ctx context.Context, kg graph.KGID, m Schema
 	if kg.IsZero() {
 		return SchemaRecord{}, kernel.Errorf(kernel.CodeInvalidValue, "the storage schema needs the id of a KG")
 	}
-	return s.adjustWith(ctx, kg, m, plan, extendable)
+	guard := func(ctx context.Context, tx *sql.Tx, rec SchemaRecord) error {
+		if err := extendable(ctx, tx, rec); err != nil {
+			return err
+		}
+		return notBehind(ctx, tx, rec, m)
+	}
+	return s.adjustWith(ctx, kg, m, plan, adjustRule{guard: guard, keep: true})
+}
+
+// notBehind refuses the extension by a server that is behind the definitions the KG writes with (ADR-0142 decision 12, ADR-0149):
+// it would not change the shape (the shape keeps what it has), but it would write its model into the record and make the query
+// schemas of its model, and the record says which model the shape was last brought to (orderOf). A storage schema without a row of
+// the list (CreateStorageSchema) has no definitions and is not judged.
+func notBehind(ctx context.Context, tx *sql.Tx, rec SchemaRecord, m SchemaModel) error {
+	var made []byte
+	err := tx.QueryRowContext(ctx, `SELECT definition_set_hash FROM kg_catalog WHERE kg_id = $1`, rec.KG.String()).Scan(&made)
+	if isNoRows(err) {
+		return nil
+	}
+	if err != nil {
+		return dbErr(err, "read the definition set the KG was made with")
+	}
+	madeHash, err := hashOf(made)
+	if err != nil {
+		return err
+	}
+	last, has, err := lastDefinition(ctx, tx, rec.KG)
+	if err != nil {
+		return err
+	}
+	kg := writingOf(last, has, madeHash, m)
+	plan, err := modelManifest(rec, m)
+	if err != nil {
+		return err
+	}
+	rel, err := pgschema.Relate(rec.Manifest, plan)
+	if rel == pgschema.RelConflict {
+		return err
+	}
+	if orderOf(kg, m, rel, rec.RegistryHash) == orderBehind {
+		return mismatch(ReasonServerBehind, "the KG %s writes with definitions ahead of the server (D-%d, another model; the server holds D-%d); "+
+			"a server that is behind does not add its model to the shape of the KG", rec.KG, kg.SetNo, m.DefinitionSetNo)
+	}
+	return nil
 }
 
 // extendable refuses the physical addition to a KG that is closed: one that is being made or deleted, and one whose head is in the

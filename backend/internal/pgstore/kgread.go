@@ -27,11 +27,8 @@ var (
 
 // Snapshot implements graph.Reader.
 func (s *Store) Snapshot(ctx context.Context, rp graph.ReadPoint) (graph.Snapshot, error) {
-	a, err := s.access(ctx, rp.KG)
+	a, err := s.opened(ctx, rp.KG, forRead)
 	if err != nil {
-		return nil, err
-	}
-	if err := a.checked(); err != nil {
 		return nil, err
 	}
 	var info graph.SnapshotInfo
