@@ -18,20 +18,20 @@ updates_docs:
 amends:
   - adr: "0147"
     what: 결정 5의 커버리지 기록이 같은 메시지를 내는 부분
-decision_hash: 87527311921c7d09
+decision_hash: eff4baadb2c2c1bf
 ---
 # ADR-0155 커버리지 기록은 Go 테스트를 다시 돌리지 않고 커버리지 검사가 남긴 요약을 읽는다
 
 ## 맥락
 
-CI의 `test` 잡은 차례로 `pnpm test`(vitest, TypeScript 커버리지 요약 `coverage/coverage-summary.json`), `run-all --with-coverage`(구조 검사와 커버리지 검사), 웹 빌드, `quality.ts record`(품질 등급표의 커버리지 열을 위한 기록)를 돈다. 커버리지 검사는 `go-cover.ts`의 `runTests`로 Go 테스트 전체를 한 번 돌려(`go test -count=1 -coverprofile=…`) 단위별 하한을 본다. 그런데 기록 단계도 `quality-go.ts`의 `coverageRecord`에서 같은 `runTests`를 다시 불러 **같은 Go 테스트를 한 번 더** 돌았다. 같은 커밋, 같은 명령, 같은 테스트라서 두 번째 실행이 재는 값은 첫 실행과 같다.
+CI의 `test` 잡은 차례로 `pnpm test`(vitest, TypeScript 커버리지 요약 `coverage/coverage-summary.json`), `run-all --with-coverage`(구조 검사와 커버리지 검사), 웹 빌드, `quality.ts record`(품질 등급표의 커버리지 열을 위한 기록)를 돈다. 커버리지 검사는 `go-cover.ts`의 `runTests`로 Go 테스트 전체를 한 번 돌려(`go test -count=1 -coverprofile=…`) 단위별 하한을 본다. 그런데 기록 단계도 `quality-go.ts`의 `coverageRecord`에서 같은 `runTests`를 다시 불러 **같은 Go 테스트를 한 번 더** 돌았다. 같은 커밋, 같은 명령, 같은 테스트라서 두 번째 실행의 측정값은 첫 실행과 같다.
 
-재 본 것(공개된 CI 기록, main에 병합된 #147, #148, #149의 `test` 잡): `run-all --with-coverage` 단계는 6분 57초~8분 21초, 기록 단계는 6분 58초~7분 48초였다. 기록 단계가 구조 검사 전체와 거의 같은 시간을 쓴다. 또 흔들리는 테스트를 한 잡에서 두 번 맞는다. #141의 실행은 `run-all --with-coverage` 단계가 통과하고, 바로 다음 기록 단계의 Go 테스트에서 실패했다.
+측정한 것(공개된 CI 기록, main에 병합된 #147, #148, #149의 `test` 잡): `run-all --with-coverage` 단계는 6분 57초~8분 21초, 기록 단계는 6분 58초~7분 48초였다. 기록 단계가 구조 검사 전체와 거의 같은 시간을 쓴다. 또 흔들리는 테스트를 한 잡에서 두 번 맞는다. #141의 실행은 `run-all --with-coverage` 단계가 통과하고, 바로 다음 기록 단계의 Go 테스트에서 실패했다.
 
 ## 결정
 
-1. **커버리지 검사가 잰 Go 커버리지를 파일로 남긴다.** `coverage.ts`의 `checkGoCoverage`(`run-all --with-coverage`의 커버리지 검사)는 Go 테스트를 `quality-go.ts`의 `runTestsAndKeep`으로 돌린다. 이 함수는 `runTests`를 그대로 부르고, 테스트가 통과하면 `coverage/go-coverage-summary.json`(`GO_SUMMARY_FILE`)을 쓴다. 자리는 vitest가 TypeScript 요약을 남기는 `coverage/`이고, 이 폴더는 이미 `.gitignore`에 있어 커밋되지 않는다. 내용은 `{"commit": "<sha>", "units": {"go:<단위>": <퍼센트>}}`이다. 단위 이름과 퍼센트는 지금까지 기록이 쓰던 것과 같다(`go:<단위>`, 소수 둘째 자리에서 반올림). 커밋은 테스트를 시작할 때의 `git rev-parse HEAD`다.
-2. **낡은 요약은 남지 않는다.** 테스트를 시작하기 전에 있던 요약을 지운다. 테스트나 빌드가 실패하면(`GOTEST001`), Go가 없으면(`GOTOOL000`), 실행이 중간에 멈추면, 커밋을 읽을 수 없으면(git 체크아웃이 아니거나 커밋이 없으면) 요약을 쓰지 않는다. 하한 아래(`GOCOV001`)나 하한이 뒤처짐(`GOCOV003`) 같은 하한 판정은 실행의 실패가 아니고 잰 값은 맞으므로 요약을 쓴다.
+1. **커버리지 검사가 측정한 Go 커버리지를 파일로 남긴다.** `coverage.ts`의 `checkGoCoverage`(`run-all --with-coverage`의 커버리지 검사)는 Go 테스트를 `quality-go.ts`의 `runTestsAndKeep`으로 돌린다. 이 함수는 `runTests`를 그대로 부르고, 테스트가 통과하면 `coverage/go-coverage-summary.json`(`GO_SUMMARY_FILE`)을 쓴다. 자리는 vitest가 TypeScript 요약을 남기는 `coverage/`이고, 이 폴더는 이미 `.gitignore`에 있어 커밋되지 않는다. 내용은 `{"commit": "<sha>", "units": {"go:<단위>": <퍼센트>}}`이다. 단위 이름과 퍼센트는 지금까지 기록이 쓰던 것과 같다(`go:<단위>`, 소수 둘째 자리에서 반올림). 커밋은 테스트를 시작할 때의 `git rev-parse HEAD`다.
+2. **낡은 요약은 남지 않는다.** 테스트를 시작하기 전에 있던 요약을 지운다. 테스트나 빌드가 실패하면(`GOTEST001`), Go가 없으면(`GOTOOL000`), 실행이 중간에 멈추면, 커밋을 읽을 수 없으면(git 체크아웃이 아니거나 커밋이 없으면) 요약을 쓰지 않는다. 하한 아래(`GOCOV001`)나 하한이 뒤처짐(`GOCOV003`) 같은 하한 판정은 실행의 실패가 아니고 측정값은 맞으므로 요약을 쓴다.
 3. **`quality.ts record`는 Go 테스트를 돌리지 않고 요약을 읽는다**(`quality-go.ts`의 `coverageRecord`). 요약이 없거나, 적힌 커밋이 지금 `HEAD`와 다르거나, 모양이 틀리면 TypeScript 요약이 없을 때와 같이 예외로 실패한다. 메시지는 먼저 이 커밋에서 `pnpm tsx harness/src/run-all.ts --with-coverage`를 돌리라고 알린다. 다시 재거나 옛 값을 쓰지 않는다. Go가 없는 리포지토리(`architecture.yaml`에 `go:` 절이 없음)는 전과 같이 Go 값 없이 기록한다.
 4. **검사의 판정은 바뀌지 않는다.** `GOTEST001`, `GOCOV001`~`GOCOV003`, `COV003`, 시간 제한(10분), 대상(`test_first`의 단위와 `./...`), `runTests`가 돌리는 명령은 그대로다. 기록되는 값도 같은 실행의 같은 계산이다.
 5. **CI 워크플로(`.github/`)는 바꾸지 않는다.** 지금 순서(`pnpm test`, `run-all --with-coverage`, 웹 빌드, 기록)가 그대로 맞는다. 웹 빌드는 커밋을 바꾸지 않는다. 기록 단계의 `scripts/with-postgres.sh` 감싸기는 이제 필요 없지만, 워크플로는 보호 경로이고 제품 책임자의 허락이 필요하므로 그대로 둔다(다음 워크플로 변경에서 뺄 수 있다).
@@ -41,7 +41,7 @@ CI의 `test` 잡은 차례로 `pnpm test`(vitest, TypeScript 커버리지 요약
 - 두 번째 실행에는 새 정보가 없다. 같은 테스트를 같은 커밋에서 다시 돌릴 뿐이다.
 - 관문 시간: `test` 잡에서 기록 단계의 7분 안팎이 빠진다.
 - 흔들림: 잡마다 Go 테스트가 두 번에서 한 번 돈다. 흔들리는 테스트가 관문을 떨어뜨릴 기회가 반으로 준다. 흔들림을 숨기는 것은 아니다: 그 한 번이 실패하면 전과 같이 `GOTEST001`이고, 메시지의 규칙(ADR-0147)도 같다.
-- 커밋을 적는 이유는 다른 커밋에서 잰 값이 기록되지 않게 하려는 것이다. 시작하기 전에 지우는 이유는 실패나 중단 뒤에 지난 실행의 파일이 남아 읽히지 않게 하려는 것이다.
+- 커밋을 적는 이유는 다른 커밋에서 측정한 값이 기록되지 않게 하려는 것이다. 시작하기 전에 지우는 이유는 실패나 중단 뒤에 지난 실행의 파일이 남아 읽히지 않게 하려는 것이다.
 - 규칙이 약해지지 않는다. 판정은 이 변경 전과 같은 한 번의 실행으로 정해진다. 기록은 판정이 아니라 등급표의 입력이고, 요약이 없으면 실패하므로 "알 수 없음"이나 옛 값으로 조용히 바뀌지 않는다.
 
 ## 대안과 기각 사유
