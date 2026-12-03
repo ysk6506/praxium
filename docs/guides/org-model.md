@@ -21,17 +21,12 @@ covers:
 1. 조직 속성 파일(`org-model.json`)에 어느 타입에 어떤 속성을 더할지 적는다.
 2. `praxium model check`로 검사한다. 아무것도 저장하지 않는다.
 3. `praxium model apply`로 데이터 폴더에 저장한다.
-4. 수집 매핑(`mapping.json`)의 `attribute`에 `org.이름`을 쓰고 `praxium ingest run -data-dir`로 수집한다.
-5. `praxium local`, `praxium api serve -store file`이 폴더의 속성을 읽어 보여 준다.
+4. 수집 매핑(`mapping.json`)의 `attribute`에 `org.이름`을 쓰고 `praxium ingest run -store-dsn-file … -data-dir`로 PostgreSQL의 KG에 수집한다.
+5. `praxium local -store-dsn-file … -data-dir`, `praxium api serve`가 폴더의 속성을 읽어 보여 준다.
 
 조직 속성은 데이터 폴더의 `definitions.json`에 저장되고, 수집과 서버는 시작할 때 이 파일을 한 번 읽는다. **속성을 바꾼 뒤에는 서버를 다시 시작해야 반영된다**(7절). 데이터 폴더가 없는 실행(메모리)은 표준 모델만 쓴다.
 
-> **1차 클로즈드 베타에서는 1~3단계까지만 된다(ADR-0139).** 수집은 PostgreSQL의 KG에 하고, PostgreSQL의 KG는 아직 표준 모델로만 만든다. 그래서 정의 폴더에 조직 속성이 있으면 `praxium ingest run`과 `praxium local`이 아무것도 읽거나 저장하기 전에 거절하고(코드 `ingest_model_not_standard`), 서버의 수집 실행도 같은 코드로 거절한다. 매핑이 조직 속성을 쓸 수 있는지는 거절 전에 컴파일로 확인된다(4.3의 이름 안내와 6절의 물러난 속성 오류는 그대로 나온다). 아래 4.3의 수집과 4.4의 조회는 PostgreSQL의 KG가 조직 속성을 받는 변경(베타 뒤) 뒤의 모습이다.
->
-> ```
-> $ praxium ingest run -store-dsn-file db.dsn -data-dir data -source source.json -mapping mapping.json -input ds_ledger=ledger.csv
-> praxium: the model of the definitions has organization properties, and a KG in the database cannot be made from such a model yet: the first closed beta uses the standard model only (praxium model show lists the organization properties)
-> ```
+> 조직 속성이 든 정의로 PostgreSQL의 KG를 만들고 수집한다(ADR-0156). 1차 클로즈드 베타의 한때(ADR-0139)는 이것을 거절했다. `ingest run`은 시작할 때 폴더의 정의를 서버처럼 따라가고(KG의 저장 구조를 그 모델로 더하고, KG가 쓰는 정의를 그 세트로 옮긴다) 그 세트로 실행한다.
 
 ## 2. 파일 형식
 
@@ -252,20 +247,20 @@ PhysicalServer
 식별 키(`identity`)에는 표준 속성만 쓴다. 조직 속성을 쓰면 이유를 말하고 거절한다(이미 저장된 객체의 식별을 바꾸면 이력을 잃는다). 나머지 필드는 [수집 정의 형식](ingest-definitions.md)에 있다.
 
 ```
-$ praxium ingest run -data-dir data -source source.json -mapping mapping.json -input ds_ledger=ledger.csv
-ingest source=src_asset_ledger run=1 objects=3 links=0 volatile=3 retired_objects=0 retired_links=0 changed=true new_version=true ...
-  dataset ds_ledger collected=true received=3 unreadable=0 read=3 used=3 filtered=0 problem=0 unused=0 ...
-completed without problems
+$ praxium ingest run -store-dsn-file db.dsn -data-dir data -source source.json -mapping mapping.json -input ds_ledger=ledger.csv
+stored D-2 (...) by proposal P-...: source src_asset_ledger added, mapping src_asset_ledger added
+ingest run=1 source=src_asset_ledger kg=main end=succeeded at=...
+  dataset ds_ledger coverage=complete pages=1 records=3 ...
+  recompute objects=3 ...
+completed without problems ...
 ```
 
-위의 출력은 옛 `ingest run`(데이터 폴더에 KG를 둔 길)의 것이다. 1차 클로즈드 베타의 `ingest run`은 1절의 상자처럼 거절한다. `ingest run`은 폴더의 조직 속성을 시작할 때 읽는다. 속성 이름을 `org.` 없이 쓰면 "type PhysicalServer has no attribute "management_department"; the organization property of that name is org.management_department, write that"라고 알려 준다.
+출력의 줄은 줄였다(`...`). 줄마다의 뜻은 `praxium ingest run --help`가 설명한다. `ingest run`은 두 문서를 폴더의 정의 저장소에 저장한 뒤 그 세트(위에서는 `D-2`)를 따라가 수집하고, KG `main`이 없으면 그 세트로 만든다. 속성 이름을 `org.` 없이 쓰면 "type PhysicalServer has no attribute "management_department"; the organization property of that name is org.management_department, write that"라고 알려 준다.
 
 ### 4.4 조회한다
 
-베타 뒤의 모습이다(1절의 상자). 지금의 `local`은 `-store-dsn-file`로 PostgreSQL을 읽고, 조직 속성이 든 정의 폴더는 거절한다.
-
 ```
-$ praxium local -data-dir data
+$ praxium local -store-dsn-file db.dsn -data-dir data
 $ praxium --endpoint ... --token ... query find --type PhysicalServer --attr org.management_department.equals="Infra Team 1"
 OBJECT_TYPE     COUNT
 PhysicalServer  2
@@ -379,7 +374,7 @@ praxium: cannot start: the organization properties stored in data do not fit the
 
 - 속성만 더한다. 새 객체 타입, 링크 타입, 식별 키, 열거 값 더하기(표준 속성에)는 아직 없다.
 - 조직 속성은 식별 키에 쓸 수 없고, 흐름으로 들어오는 값(`dynamic`)과 필수(`required`)도 아직 못 쓴다.
-- 정의는 데이터 폴더에만 저장한다. 정의의 PostgreSQL 저장은 아직 없다. PostgreSQL 스토어의 서버(`api serve -store postgres -store-data-dir`, `local -data-dir`)도 시작할 때 폴더의 정의를 읽어 KG를 그 모델로 읽고, KG의 저장 구조를 그 모델에 맞춘다(ADR-0152). 조직 속성의 값을 PostgreSQL의 KG에 수집하는 일은 아직 없다(`local`과 `ingest run`은 표준 모델만 받는다).
+- 정의는 데이터 폴더에만 저장한다. 정의의 PostgreSQL 저장은 아직 없다. PostgreSQL 스토어의 서버(`api serve -store postgres -store-data-dir`, `local -data-dir`)도 시작할 때 폴더의 정의를 읽어 KG를 그 모델로 읽고, KG의 저장 구조를 그 모델에 맞춘다(ADR-0152). `-source-ingestion`인 서버는 소스의 실행을 시작할 때 폴더를 다시 따라가므로 그때 바뀐 속성도 보인다(ADR-0156).
 - 쓰기는 이 명령 하나뿐이다. API로 쓰거나 제안과 승인을 거치는 흐름은 없다.
 - 응답의 속성에는 아직 표시 이름과 출처(조직 속성인지)가 없고, 웹 화면은 이름(`org.management_department`)을 그대로 보인다.
 - 서버를 다시 시작해야 반영된다(7절).
