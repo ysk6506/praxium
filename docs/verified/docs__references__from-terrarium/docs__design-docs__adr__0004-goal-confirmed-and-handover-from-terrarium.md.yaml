@@ -1,7 +1,7 @@
 doc: "docs/references/from-terrarium.md"
 target: "docs/design-docs/adr/0004-goal-confirmed-and-handover-from-terrarium.md"
 hash: "6d7d967d4c4db471"
-date: "2026-11-14"
-note: "main 대비 절 번호와 순서, REQ·ADR 참조, 인라인 코드 식별자, 숫자를 대조해 표기 외 변경이 없고 문서 용어 검사 0건임을 확인했다."
-text_changed: false
-doc_hash: "fc479372178a2017"
+date: "2026-12-02"
+note: "0절의 답 위치(ADR-0141로 범위 밖, process-direction은 보관 문서), 1절의 ADR-0001 약속(ADR-0005가 없앰), 3절의 스냅샷 내주기, 4절의 워크플로가 지금은 범위 밖임을 고침"
+text_changed: true
+doc_hash: "e21a2b63daba6d7d"
