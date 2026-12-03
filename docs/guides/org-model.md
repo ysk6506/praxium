@@ -363,12 +363,7 @@ KG main writes with D-4 from change 128: followed
 
 수집이 도는 중이면 그 실행은 시작할 때의 세트로 끝까지 가고, 그 KG는 실행이 끝난 다음 주기에 새 세트로 옮겨진다(그동안 상태는 `follow_pending`). 저장된 정의를 들 수 없으면(깨진 파일 등) 서버는 앞의 세트로 계속 돌고 상태와 헬스가 이유를 말한다.
 
-`praxium local`, `praxium api serve -store file`은 시작할 때 폴더의 조직 속성을 읽고 도는 동안 바꾸지 않는다. 그래서 `apply`는 폴더를 연 프로세스가 있으면 거절한다. 순서는 이렇다.
-
-1. 서버를 멈춘다(Ctrl+C).
-2. `praxium model apply`.
-3. `praxium ingest run -data-dir`로 새 속성의 값을 수집한다.
-4. 서버를 다시 시작한다.
+`praxium local`, `praxium api serve -store file`은 시작할 때 폴더의 조직 속성을 읽고 도는 동안 바꾸지 않는다. 그래서 `apply`는 폴더를 연 프로세스가 있으면 거절한다. 서버를 멈추고(Ctrl+C) `praxium model apply`, `praxium ingest run -data-dir`로 새 속성의 값을 수집한 뒤 서버를 다시 시작한다.
 
 서버가 옛 정의로 도는 중에 새 번호의 값이 폴더에 들어오는 일(정의를 바꾸기 전에 시작한 서버와 그 뒤의 수집이 겹칠 때)이 있어도 서버는 그 값을 건너뛴다. 이름 없는 속성이 나오거나 서버가 죽지 않는다. 다시 시작하면 값이 보인다.
 
@@ -397,7 +392,7 @@ praxium: cannot start: the organization properties stored in data do not fit the
 
 - 속성만 더한다. 새 객체 타입, 링크 타입, 식별 키, 열거 값 더하기(표준 속성에)는 아직 없다.
 - 조직 속성은 식별 키에 쓸 수 없고, 흐름으로 들어오는 값(`dynamic`)과 필수(`required`)도 아직 못 쓴다.
-- 정의는 데이터 폴더에만 저장한다. 정의의 PostgreSQL 저장은 아직 없다. PostgreSQL 스토어의 서버(`api serve -store postgres -store-data-dir`, `local -data-dir`)도 시작할 때 폴더의 정의를 읽어 KG를 그 모델로 읽고, KG의 저장 구조를 그 모델에 맞춘다(ADR-0152). `api serve`는 도는 중에도 주기와 반영 요청으로 따라가고(ADR-0162), `-source-ingestion`인 서버는 소스의 실행을 시작할 때도 따라간다(ADR-0156). `local`은 다시 시작해야 반영된다.
+- 정의는 데이터 폴더에만 저장한다. 정의의 PostgreSQL 저장은 아직 없다. PostgreSQL 스토어의 서버(`api serve -store postgres -store-data-dir`, `local -data-dir`)도 시작할 때 폴더의 정의를 읽어 KG를 그 모델로 읽고, KG의 저장 구조를 그 모델에 맞춘다(ADR-0152). `api serve`는 도는 중에도 주기와 반영 요청으로 따라가고(ADR-0162), `-source-ingestion`인 서버는 소스의 실행을 시작할 때도 따라간다(ADR-0156).
 - 쓰기는 이 명령 하나뿐이다. API로 쓰거나 제안과 승인을 거치는 흐름은 없다.
 - 응답의 속성에는 아직 표시 이름과 출처(조직 속성인지)가 없고, 웹 화면은 이름(`org.management_department`)을 그대로 보인다.
 - `local`과 `api serve -store file`은 다시 시작해야 반영된다(7절).
