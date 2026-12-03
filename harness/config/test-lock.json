@@ -31411,6 +31411,51 @@
    "added": "2026-11-26",
    "amended_by": null
   },
+  "go:backend/internal/ingest::TestIsrAChainOfOneToOneLinksOfSeveralSourcesIsDecidedInOnePassOfTheOrderWhateverThePages": {
+   "kind": "test",
+   "hash": "dd6f944c0cf0e926",
+   "asserts": 7,
+   "literals": [
+    "e7700c4a00e776d1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestIsrTheLinksAtAnEndGoThroughThePlaceOfTheirSourceThenTheLinkTheKGHadThenTheIDAndTheWordsSayWhatDecided": {
+   "kind": "test",
+   "hash": "8d4ffbf3bbb6cef1",
+   "asserts": 6,
+   "literals": [
+    "0e9cceb0f39ab942"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/ingest::TestIsrTheOrderOfTheCheckIsThePlaceOfTheSourceThenTheLinkTheKGHasThenTheIDByItsBytes": {
+   "kind": "test",
+   "hash": "d1f2110fa258f0a9",
+   "asserts": 3,
+   "literals": [
+    "0d837dda006604a7"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/ingest::TestLinkAttributeNamesFollowTheRulesOfObjectAttributes": {
    "kind": "test",
    "hash": "88a29ab0ce6327de",
@@ -31536,10 +31581,10 @@
   },
   "go:backend/internal/ingest::TestLkoTheStartOfTheLinksCarriesTheOrderOfTheSourcesOfTheBundleAndRefusesTwoOrdersOfOneSource": {
    "kind": "test",
-   "hash": "b016029853ec20b6",
+   "hash": "9be260e0a5bc02fb",
    "asserts": 13,
    "literals": [
-    "194df0861de33d25"
+    "160f56a395de2964"
    ],
    "precision": [],
    "skips": 0,
@@ -31547,7 +31592,7 @@
     "REQ-769"
    ],
    "added": "2026-12-03",
-   "amended_by": null
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/ingest::TestMappingWithoutContextFieldsReadsAndWritesAsBefore": {
    "kind": "test",
@@ -34217,6 +34262,23 @@
     "REQ-997"
    ],
    "added": "2026-12-01",
+   "amended_by": null
+  },
+  "go:backend/internal/ingestpgcheck::TestIplTheLinksTwoSourcesMakeOfOneServerAndOfOneVirtualMachineFollowTheOrderOfTheSourcesWhicheverCameFirstAndTurnWithTheRanks": {
+   "kind": "test",
+   "hash": "41625d69331cfe02",
+   "asserts": 8,
+   "literals": [
+    "112abb5b638eea35"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-769",
+    "REQ-777",
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/ingestpgcheck::TestIprRanksTurnedRoundChangeTheValuesAndNotTheObjectsAndTurnedBackGiveThemBack": {
@@ -39351,19 +39413,20 @@
    "added": "2026-11-26",
    "amended_by": null
   },
-  "go:backend/internal/pgingest::TestDfiTheLinksTheDifferenceClosesAreTheOnesTheCheckOfTheCardinalityLetsGoAndTheKGKeepsItsPlaces": {
+  "go:backend/internal/pgingest::TestDfiTheLinksTheDifferenceClosesAreTheOnesTheCheckOfTheCardinalityLetsGoWhateverTheSourceOfTheirRecords": {
    "kind": "test",
-   "hash": "a2bb76bff675e255",
-   "asserts": 17,
+   "hash": "14b659f61c16c984",
+   "asserts": 32,
    "literals": [
-    "8e818c311f9c6635"
+    "8a955d2598b3e37e"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
+    "REQ-778",
     "REQ-962"
    ],
-   "added": "2026-11-26",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/pgingest::TestDfiTheRowsAndTheChunksHangNeitherOnTheNumbersNorOnTheSizeOfAUnitAndTheFingerprintOnTheNumbersAlone": {
@@ -41118,10 +41181,10 @@
   },
   "go:backend/internal/pgingest::TestIsoALinkWhoseEndIsNotThereIsTakenOutAndOneWhoseEndRetiresGoesWithItAndIsNoProblem": {
    "kind": "test",
-   "hash": "a41b24ab30726c14",
+   "hash": "2292a1ffa6c7e8ae",
    "asserts": 13,
    "literals": [
-    "92b0ae2c42b95fce"
+    "13274fc2398551cb"
    ],
    "precision": [],
    "skips": 0,
@@ -41129,15 +41192,15 @@
     "REQ-848",
     "REQ-855"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoAnIdentifierIsKeptByTheObjectTheKGHasItWithElseTheSmallestIDAndTheOthersLoseTheLineOnly": {
    "kind": "test",
-   "hash": "6fcada054d3e3012",
+   "hash": "d9ba34fbe7c0e807",
    "asserts": 13,
    "literals": [
-    "134c790d9495a531"
+    "3d4239b8816aea32"
    ],
    "precision": [],
    "skips": 0,
@@ -41145,30 +41208,30 @@
     "REQ-847",
     "REQ-855"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoAnIdentifierManyObjectsSayIsReadOnceSoTheRowsReadGoWithTheObjects": {
    "kind": "test",
-   "hash": "6f96a330b1bb354a",
+   "hash": "ddb0e47f8e4c9a49",
    "asserts": 7,
    "literals": [
-    "d5beafb2780ea070"
+    "d9b3185f08948556"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-853"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoAPlaceHeldToOneLinkIsKeptByTheLinkTheKGHasElseBySmallestIDAndTheOthersAreTakenOut": {
    "kind": "test",
-   "hash": "28bad89591b8cee8",
+   "hash": "750ba1f745e955fe",
    "asserts": 17,
    "literals": [
-    "a02d9c7f1f726fcb"
+    "6fcb33477cea7a67"
    ],
    "precision": [],
    "skips": 0,
@@ -41176,8 +41239,8 @@
     "REQ-849",
     "REQ-855"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoARecordWhoseLinkWasTakenOutIsReadAgainByTheNextRunAsOneThatIsNotSolved": {
    "kind": "test",
@@ -41196,108 +41259,108 @@
   },
   "go:backend/internal/pgingest::TestIsoAServerThatTakesTheRunOverInThePhaseOfTheEndsEndsWhereOneThatDidNotStopEnds": {
    "kind": "test",
-   "hash": "5118c33def351878",
+   "hash": "5b460ac5f6535a93",
    "asserts": 2,
    "literals": [
-    "d05f05c273a63d2a"
+    "d11292573d5b29e3"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-846"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoAServerThatTakesTheRunOverInThePhaseOfTheIdentifiersEndsWhereOneThatDidNotStopEnds": {
    "kind": "test",
-   "hash": "0a822854dfdd522b",
+   "hash": "6125c6778a37e082",
    "asserts": 2,
    "literals": [
-    "e478f8a33b306d92"
+    "28c940d1f9af7c91"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-846"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoAServerThatTakesTheRunOverInThePhasesOfTheCardinalityEndsWhereOneThatDidNotStopEnds": {
    "kind": "test",
-   "hash": "932e4ab56fcd3941",
+   "hash": "cc3b3cb9dfc91cd2",
    "asserts": 2,
    "literals": [
-    "aa699682377400dd"
+    "f7306a5f2289784d"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-846"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoAStartManyLinksHaveIsReadOnceForAPageSoTheRowsReadGoWithTheLinks": {
    "kind": "test",
-   "hash": "c83df399270c1ce2",
+   "hash": "92bb53c85a05ae59",
    "asserts": 7,
    "literals": [
-    "529867e9be83e87e"
+    "d0f3386302e8f7b5"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-853"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoAStepOfTheIdentifiersThatNeedsATableThatIsDamagedFailsWithAnError": {
    "kind": "test",
-   "hash": "f468cc39a870655c",
+   "hash": "91c4d1f83bb0ed87",
    "asserts": 9,
    "literals": [
-    "e7250d0b2fd12a2e"
+    "c801416e9f668f2c"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-846"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoAStepOfTheLinksThatNeedsATableThatIsDamagedFailsWithAnError": {
    "kind": "test",
-   "hash": "ead5cce8a5b3e510",
+   "hash": "a42fdd7b37afa6b2",
    "asserts": 2,
    "literals": [
-    "1721b2f973accbe1"
+    "2db8f51efc0bacff"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-846"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoTheIdentifiersTakenOutHangNeitherOnThePagesNorOnTheNumbersOfTheObjects": {
    "kind": "test",
-   "hash": "092cb38bf1257f9c",
+   "hash": "42ff20e3d8b49004",
    "asserts": 3,
    "literals": [
-    "aa448848e1ab66b9"
+    "f2ce4be33da41c8d"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-852"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoTheLinksTheCardinalityTakesOutAreTheOnesTheOldPipelineSetsAsideFromTheSameCaptures": {
    "kind": "test",
@@ -41317,33 +41380,33 @@
   },
   "go:backend/internal/pgingest::TestIsoThePlacesOfTheCardinalityHangNeitherOnThePagesNorOnTheNumbersOfTheLinks": {
    "kind": "test",
-   "hash": "1f384b7cbd6def47",
+   "hash": "4cc35b1fb9a41050",
    "asserts": 3,
    "literals": [
-    "45b5e95c895575d9"
+    "3a6df6a9e914c947"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-852"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoTheStepBeginsAfterTheFourthStepOncePutsAPageOnceAndRefusesAServerThatLostItsLease": {
    "kind": "test",
-   "hash": "49b7d026865a22cd",
+   "hash": "af54e31b360ccbd0",
    "asserts": 19,
    "literals": [
-    "082bfc24cc39f008"
+    "9232cfd642cdf4b1"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-846"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgingest::TestIsoWhereTheOldPipelineKeptTheLinkOfTheSmallerIDTheNewFlowKeepsTheLinkTheKGHas": {
    "kind": "test",
@@ -42918,6 +42981,130 @@
    "added": "2026-12-01",
    "amended_by": null
   },
+  "go:backend/internal/pgingest::TestSloAfterRandomChangesOfTwoSourcesEveryServerHasTheRackOfTheSourceFirstInTheOrderAndTheComputationOfEverythingChangesNothing": {
+   "kind": "test",
+   "hash": "f4f40facab1e8675",
+   "asserts": 19,
+   "literals": [
+    "29cbf4093dd38f6a"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778",
+    "REQ-970"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestSloAKGWhereTheLinkTheKGHadKeptTheEndIsStoppedForTheRules3AndTheRunAcceptedTakesTheRackOfTheSourceFirstInTheOrder": {
+   "kind": "test",
+   "hash": "59c9f09d227ef016",
+   "asserts": 37,
+   "literals": [
+    "4ec6bf191bed501c"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-773",
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestSloARecordOfASourceTheOrderOfTheRunDoesNotHaveStopsTheStepWithAnInternalErrorAndChangesNothing": {
+   "kind": "test",
+   "hash": "e704325fca5d3e61",
+   "asserts": 17,
+   "literals": [
+    "53010cb59208b63e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestSloAServerThatTakesTheComputationOfTheLinksOverWithAnotherOrderOfTheSourcesIsRefused": {
+   "kind": "test",
+   "hash": "487f06a6ab012227",
+   "asserts": 10,
+   "literals": [
+    "99791adbd3df4c18"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestSloAServerThatTakesTheRunOverBetweenThePagesOfTheCheckOfTwoSourcesEndsWhereOneThatDidNotStopEnds": {
+   "kind": "test",
+   "hash": "c90028c22905dd15",
+   "asserts": 2,
+   "literals": [
+    "042648fbee793922"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestSloRanksTurnedRoundGiveTheOtherRackAtTheNextRunAndOnceTheWinnersRecordClosesTheOtherRecordIsReadAgainAndItsRackComesIn": {
+   "kind": "test",
+   "hash": "01ae5ad92aa3b2ba",
+   "asserts": 37,
+   "literals": [
+    "196ace670db893ba"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-772",
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestSloTheCheckReadsTheSourceOfALinkOfTheRunFromItsRecordAndOfALinkOfTheKGFromTheRecordsUnderItAndGoesThroughTheirOrder": {
+   "kind": "test",
+   "hash": "6212830efab935e2",
+   "asserts": 16,
+   "literals": [
+    "0a29e95bd9f14ac3"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestSloTheRackTwoSourcesSayIsTheOneOfTheSourceFirstInTheOrderWhicheverWasReceivedFirstAndTheOtherRecordIsToldWhy": {
+   "kind": "test",
+   "hash": "231c03357371cd6b",
+   "asserts": 13,
+   "literals": [
+    "cdb7b1d14d1537c5"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-001",
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
   "go:backend/internal/pgingest::TestStlABucketOfTheCleaningReadsTheLinesOfItsRecordsAndNotTheRestOfTheTablesSoWhatItReadsDoesNotGrowWithTheSource": {
    "kind": "test",
    "hash": "0c2fd6469c539910",
@@ -43230,16 +43417,16 @@
   },
   "go:backend/internal/pgschema::TestControlReservesThePartitionPrefix": {
    "kind": "test",
-   "hash": "3c133cae0d69268a",
+   "hash": "412448cb2dda7df9",
    "asserts": 2,
    "literals": [
-    "9f988a84588ef8d3"
+    "86a7bd5e231a20d0"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [],
-   "added": "2026-11-26",
-   "amended_by": "0127-difference-of-the-fifth-step-order-chunks-counts-and-fingerprint.md"
+   "added": "2026-12-03",
+   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
   },
   "go:backend/internal/pgschema::TestControlTablesAreInTheStorageSchemaOfTheKG": {
    "kind": "test",
@@ -43751,6 +43938,36 @@
     "REQ-850"
    ],
    "added": "2026-11-26",
+   "amended_by": null
+  },
+  "go:backend/internal/pgschema::TestIsrDiffFromGeneratorFourteenToFifteenAddsTheTableOfTheOrderOfTheCheckAndNothingElse": {
+   "kind": "test",
+   "hash": "40ae6fb3dd65634e",
+   "asserts": 7,
+   "literals": [
+    "7db311daeb45bf71"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgschema::TestIsrTheTableOfTheOrderIsACalcTableKeyedByThePlaceTheKGAndTheIDInTheOrderOfItsBytes": {
+   "kind": "test",
+   "hash": "3e062b936e9f99e2",
+   "asserts": 4,
+   "literals": [
+    "ab7ce0027a48c276"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-778"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/pgschema::TestManifestHashDoesNotDependOnTheOrderOfTheInput": {
@@ -79242,6 +79459,7 @@
   "go:backend/internal/httpapi::TestImpactOverHTTPRefusesWhatItCannotAnswerWithAProblem": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/ingestpgcheck::TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectAndTheLinksOfTheContextsAreNotMadeYet": "0138-links-the-contexts-declare-and-keys-of-a-scheme-and-properties.md",
   "go:backend/internal/kgread::TestAskNeighborsAndImpact": "0078-remove-impact-computation-users-ask-by-query.md",
+  "go:backend/internal/pgingest::TestDfiTheLinksTheDifferenceClosesAreTheOnesTheCheckOfTheCardinalityLetsGoAndTheKGKeepsItsPlaces": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md",
   "go:backend/internal/pgingest::TestRclTheSameLinkMadeByTheRecordsOfTwoSourcesIsMadeByTheLaterSourceAndTheOtherIsUnresolvedAndTold": "0153-order-of-the-records-of-one-link-by-the-order-of-the-sources.md",
   "go:backend/internal/pgstore::TestConfigDefaultsAndRoleOrder": "0083-split-the-postgresql-adapter-into-connection-base-and-port-implementations.md",
   "go:backend/internal/pgstore::TestConfigFillsDefaultsAndRefusesWhatIsWrong": "0083-split-the-postgresql-adapter-into-connection-base-and-port-implementations.md",

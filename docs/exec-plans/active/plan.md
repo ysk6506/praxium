@@ -39,8 +39,8 @@ follows:
 |---|---|---|
 | 7-1 | 소스 정의의 `rank`, 계획 묶음이 만드는 소스의 순서, 값과 식별자의 순서, 계산 규칙의 번호(규칙이 바뀐 판의 첫 실행은 전체 계산이고 정의 변경과 다른 이유 `computation_rules_changed`로 멈춘다) (REQ-765~768, REQ-770~773). 구현됨([ADR-0150](../../design-docs/adr/0150-source-rank-order-of-sources-and-computation-rules.md)) | 8의 남은 단계 |
 | 7-2 | 같은 링크를 만든 레코드의 순서(Go와 SQL), 계산 규칙의 번호 3 (REQ-769). 구현됨([ADR-0153](../../design-docs/adr/0153-order-of-the-records-of-one-link-by-the-order-of-the-sources.md)) | 7-3 |
-| 7-3 | `source_conflict` 문장과 실행 보고의 수, 정의를 넣을 때의 알림, 레코드 문제의 REST(KG를 읽는 역할), 두 소스의 끝에서 끝까지 사례, 안내서, 실행마다 남기는 안전장치의 이유(REST의 `guard`, 명령줄의 `note` 줄) (REQ-774~777, REQ-994). 구현됨([ADR-0154](../../design-docs/adr/0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md)). 끝에서 끝까지 사례의 같은 링크 줄은 7-2 뒤에 더한다. 릴리스 노트(순서 9)에 적을 것: 판을 올린 뒤 소스마다 첫 실행이 KG 전체를 다시 계산하고 서비스에서는 `computation_rules_changed`로 멈춘다(`accept`로 넘긴다), 실행 응답의 `guard`, 레코드 문제의 경로 | 7-2 |
-| 7-4 | `:1` 끝을 두고 겨루는 링크에 소스의 순서(격리 ③), `cardinality` 문제의 문장 (REQ-778) | 7-3, 7-5 |
+| 7-3 | `source_conflict` 문장과 실행 보고의 수, 정의를 넣을 때의 알림, 레코드 문제의 REST(KG를 읽는 역할), 두 소스의 끝에서 끝까지 사례, 안내서, 실행마다 남기는 안전장치의 이유(REST의 `guard`, 명령줄의 `note` 줄) (REQ-774~777, REQ-994). 구현됨([ADR-0154](../../design-docs/adr/0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md)). 끝에서 끝까지 사례의 같은 링크 줄은 7-4가 더했다. 릴리스 노트(순서 9)에 적을 것: 판을 올린 뒤 소스마다 첫 실행이 KG 전체를 다시 계산하고 서비스에서는 `computation_rules_changed`로 멈춘다(`accept`로 넘긴다), 실행 응답의 `guard`, 레코드 문제의 경로 | 7-2 |
+| 7-4 | `:1` 끝을 두고 겨루는 링크에 소스의 순서(격리 ③), `cardinality` 문제의 문장, 계산 규칙의 번호 4, 생성기 15 (REQ-778). 구현됨([ADR-0160](../../design-docs/adr/0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md)). 끝에서 끝까지 사례에 ⑨ 같은 링크와 ⑩ `:1` 끝을 더했다. 릴리스 노트에 적을 것: 계산 규칙의 번호 4와 생성기 15 | 7-3, 7-5 |
 | 7-5 | 실행 화면의 실행 상세에 레코드 문제 목록(웹) (REQ-779) | 7-4 |
 
 8의 단계. 위에서 아래가 순서이고 "나란히"에 적은 것끼리는 함께 갈 수 있다. 3(명령줄 수집을 새 흐름으로)이 병합된 뒤에 6을 한다(그 변경이 넣은 조직 속성의 거절을 6이 걷는다).

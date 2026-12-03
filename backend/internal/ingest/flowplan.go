@@ -28,9 +28,10 @@ type PlanBundle struct {
 // last apart from the hash of the definitions, and a run whose number is another one computes everything and is stopped by the service for
 // a reason of its own (GuardRulesChanged), not for definitions_changed. 1 was the record opened last first and then the number of the
 // source (ADR-0115); 2 is the order of the sources first (SourcePlaces) for the values and the identifiers (ADR-0150); 3 is the order of
-// the sources for the records that make one link as well, where the source with the larger number was used before (ADR-0153). A source
-// that has applied none is at 0.
-const ComputationRules = 3
+// the sources for the records that make one link as well, where the source with the larger number was used before (ADR-0153); 4 is the
+// order of the sources for the links that compete for an end held to one link as well, where the link the KG had kept the end whatever its
+// source before (ADR-0160). A source that has applied none is at 0.
+const ComputationRules = 4
 
 // sourcePlaces is the order of the sources of a KG (ADR-0148 decision 2), the one place it is made: the place of each source, by its number,
 // from 0, by the rank of the source and then the bytes of its id. The numbers of the sources (the order they were put to the KG in) and

@@ -69,6 +69,10 @@ const (
 	// TableCalcSeat has a row for each place a binding holds to one link (the side, the object at that end, the binding) that a link of the
 	// run took in the check of the cardinality (generator version 13, ADR-0123): its key is the place, so a place has one link.
 	TableCalcSeat = "calc_seat"
+	// TableCalcSeatLink has a row for each link of the run whose type holds an end to one link, in the order the check of the cardinality
+	// goes through them (generator version 15, ADR-0160): the place of the source of the record it is used by, whether the KG does not have
+	// it (fresh), and its id; its key is that order, so the check reads a range of it a page at a time.
+	TableCalcSeatLink = "calc_seatlink"
 	// TableCalcDiffRow has a row for each row of the difference before it is numbered, in the order it is numbered in, and TableCalcDiffPlan a
 	// row for each kind and type of the difference: how many rows, and where their order and their chunks begin (generator version 14,
 	// ADR-0127).
@@ -186,6 +190,7 @@ const (
 	ColEndNo       = "end_no"
 	ColBindID      = "bind_id"
 	ColTie         = "tie"
+	ColFresh       = "fresh"
 )
 
 // The codes of the small enumerations the ingestion tables keep as numbers, where a table has many rows.
@@ -404,7 +409,8 @@ func ComputeTables() []string {
 	return []string{
 		TableCalcRecord, TableCalcWait, TableCalcOwner, TableCalcKey, TableCalcEnd, TableCalcClaim, TableCalcBind, TableCalcNewKey,
 		TableCalcDropped, TableCalcObject, TableCalcSlot, TableCalcLabel, TableCalcKLabel, TableCalcAsk, TableCalcNewObj, TableCalcXKey, TableStageObject, TableStageLink, TableStageVolat, TableStageIdent,
-		TableCalcProblem, TableCalcRef, TableCalcLeft, TableCalcToKey, TableCalcLinkWin, TableCalcLinkLost, TableCalcIsolated, TableCalcSeat, TableCalcDiffRow, TableCalcDiffPlan, TableIngestDiff,
+		TableCalcProblem, TableCalcRef, TableCalcLeft, TableCalcToKey, TableCalcLinkWin, TableCalcLinkLost, TableCalcIsolated, TableCalcSeat, TableCalcDiffRow, TableCalcDiffPlan,
+		TableCalcSeatLink, TableIngestDiff,
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -20,16 +21,19 @@ import (
 var _ ingest.Isolator = (*Store)(nil)
 
 // isoState is the place of the step and what it counts. Schemes are the numbers of the schemes the computation of the objects was given
-// (the references of the claims name a scheme by its number).
+// (the references of the claims name a scheme by its number), and Order the order of the sources the computation of the links was given
+// (the places of its definitions, ADR-0153), with the ids of the sources: the check of the cardinality uses the same places (ADR-0160). A
+// place a program before that wrote has no order (nil), and the step refuses to go on from it.
 type isoState struct {
-	Size     int                  `json:"size"`
-	Cards    []ingest.ExpandCard  `json:"cards"`
-	Schemes  map[string]int       `json:"schemes"`
-	Phase    string               `json:"phase"`
-	Cur      ingest.IsolateCursor `json:"cur"`
-	Unit     int                  `json:"unit"`
-	Finished bool                 `json:"finished"`
-	Counts   ingest.IsolateCounts `json:"counts"`
+	Size     int                    `json:"size"`
+	Cards    []ingest.ExpandCard    `json:"cards"`
+	Schemes  map[string]int         `json:"schemes"`
+	Order    []ingest.IsolateSource `json:"order"`
+	Phase    string                 `json:"phase"`
+	Cur      ingest.IsolateCursor   `json:"cur"`
+	Unit     int                    `json:"unit"`
+	Finished bool                   `json:"finished"`
+	Counts   ingest.IsolateCounts   `json:"counts"`
 }
 
 type isoRun struct {
@@ -76,9 +80,54 @@ func (s *Store) BeginIsolate(ctx context.Context, lease ingest.RunLease, start i
 			// the step reads what the fourth step staged, the objects and the links: it begins when both are done
 			return kernel.Errorf(ingest.CodeRunStage, "the computation of the objects and the links of the run %d is not done, so its fifth step cannot begin", lease.No)
 		}
-		st := isoState{Size: orInt(start.Lines, ingest.DefaultIsolateLines), Cards: start.Cards, Schemes: in.Recompute.Schemes, Phase: ingest.IsolatePhaseIdents}
+		order, err := isoOrderOf(ctx, tx, in.Links.Defs)
+		if err != nil {
+			return err
+		}
+		st := isoState{Size: orInt(start.Lines, ingest.DefaultIsolateLines), Cards: start.Cards, Schemes: in.Recompute.Schemes, Order: order, Phase: ingest.IsolatePhaseIdents}
 		return writeIsolate(ctx, tx, lease, &st, true)
 	})
+}
+
+// isoOrderOf is the order of the sources of the definitions the computation of the links of the run was given (one place and one rank for
+// each source, RecomputeLinksStart.Validate), in the order of the places, with the id of each source.
+func isoOrderOf(ctx context.Context, tx *sql.Tx, defs []ingest.RecomputeLinkDef) ([]ingest.IsolateSource, error) {
+	order := []ingest.IsolateSource{}
+	seen := map[int64]bool{}
+	var nos []string
+	for _, d := range defs {
+		if !seen[d.SrcNo] {
+			seen[d.SrcNo] = true
+			order = append(order, ingest.IsolateSource{SrcNo: d.SrcNo, Place: d.Place, Rank: d.Rank})
+			nos = append(nos, strconv.FormatInt(d.SrcNo, 10))
+		}
+	}
+	ids := map[int64]string{}
+	rows, err := tx.QueryContext(ctx, "SELECT "+pgschema.ColSrcNo+", "+pgschema.ColSourceID+" FROM "+pgschema.TableSourceState+" WHERE "+pgschema.ColSrcNo+" = ANY($1::text::bigint[])", textArray(nos))
+	if err != nil {
+		return nil, dbErr(err, "read the ids of the sources of the run")
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var no int64
+		var id string
+		if err := rows.Scan(&no, &id); err != nil {
+			return nil, dbErr(err, "read the ids of the sources of the run")
+		}
+		ids[no] = id
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dbErr(err, "read the ids of the sources of the run")
+	}
+	for i := range order {
+		id, ok := ids[order[i].SrcNo]
+		if !ok {
+			return nil, kernel.Errorf(kernel.CodeInternal, "the source %d of the definitions of the run has no state", order[i].SrcNo)
+		}
+		order[i].ID = id
+	}
+	sort.Slice(order, func(i, j int) bool { return order[i].Place < order[j].Place })
+	return order, nil
 }
 
 // writeIsolate writes the place to the run, moves the number of the pages on and lets the lease run on. The attempt is the condition.
@@ -122,6 +171,10 @@ func (s *Store) loadIsolate(ctx context.Context, tx *sql.Tx, lease ingest.RunLea
 	}
 	if err := json.Unmarshal(run.counts, &in); err != nil {
 		return nil, false, kernel.Wrap(kernel.CodeInternal, err, "read the place of the fifth step")
+	}
+	if in.Isolate.Order == nil {
+		// the phase of the ends of such a step did not write the order the check of the cardinality reads
+		return nil, false, kernel.Errorf(kernel.CodeInternal, "the fifth step of the run %d began with no order of the sources (a program before ADR-0160): discard the run", lease.No)
 	}
 	return &isoRun{kgNo: kgNo, runNo: lease.No, st: &in.Isolate, seen: s.isoSeen}, true, nil
 }
@@ -174,7 +227,8 @@ func isoNextPhase(phase string) string {
 	return ingest.IsolatePhaseDone
 }
 
-// isoAfter says whether the place a is after the place b in the phase: by the identifier, the link number or the link id.
+// isoAfter says whether the place a is after the place b in the phase: by the identifier, the link number, or the order the check of the
+// cardinality goes through the links in (the place of the source, a link the KG has before one it does not have, the id).
 func isoAfter(phase string, a, b ingest.IsolateCursor) bool {
 	switch phase {
 	case ingest.IsolatePhaseIdents:
@@ -188,6 +242,12 @@ func isoAfter(phase string, a, b ingest.IsolateCursor) bool {
 		return a.Scope > b.Scope
 	case ingest.IsolatePhaseEnds:
 		return a.No > b.No
+	}
+	if a.Place != b.Place {
+		return a.Place > b.Place
+	}
+	if a.Fresh != b.Fresh {
+		return a.Fresh
 	}
 	return a.Ref > b.Ref
 }
@@ -243,6 +303,7 @@ func (r *isoRun) q(query string) string {
 		"{objrun}", r.t(pgschema.TableCalcObject), "{link}", r.t(pgschema.TableLink), "{ident}", r.t(pgschema.TableObjectIdentifier),
 		"{win}", r.t(pgschema.TableCalcLinkWin), "{stlink}", r.t(pgschema.TableStageLink), "{stobj}", r.t(pgschema.TableStageObject), "{stid}", r.t(pgschema.TableStageIdent),
 		"{prob}", r.t(pgschema.TableCalcProblem), "{iso}", r.t(pgschema.TableCalcIsolated), "{seat}", r.t(pgschema.TableCalcSeat), "{ds}", pgschema.TableSourceDataset,
+		"{seatlink}", r.t(pgschema.TableCalcSeatLink),
 		"{RETIRE}", whyRetire, "{IDENT}", roleIdent, "{CLAIM}", roleClaim, "{FOUND}", stateFound,
 		"{FROM}", strconv.Itoa(int(pgschema.RefRoleLinkFrom)), "{UNRES}", strconv.Itoa(int(pgschema.RefUnresolved)), "{LOST}", strconv.Itoa(int(pgschema.RefLostClaim)),
 		"{HELD}", strconv.Itoa(int(pgschema.RefHeld)), "{KLINK}", strconv.Itoa(int(pgschema.DiffKindLink)), "{KIDENT}", strconv.Itoa(int(pgschema.DiffKindIdentifier)),
