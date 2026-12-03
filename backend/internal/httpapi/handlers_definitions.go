@@ -128,7 +128,7 @@ func definitionsView(st DefinitionsStatus) map[string]any {
 	kgs := make([]map[string]any, 0, len(st.KGs))
 	for _, k := range st.KGs {
 		kgs = append(kgs, map[string]any{"kg": k.KG, "name": k.Name, "applied_set_no": k.Applied.No, "applied_set_hash": k.Applied.Hash,
-			"from_seq": k.FromSeq, "state": k.State, "reason": nullable(k.Reason)})
+			"from_seq": k.FromSeq, "state": k.State, "reason": textOrNil(k.Reason)})
 	}
 	out := map[string]any{"definition_store": st.Store, "held": setView(st.Held), "head": nil, "failure": nil, "kgs": kgs, "checked_at": nil}
 	if st.Head != nil {
@@ -145,12 +145,4 @@ func definitionsView(st DefinitionsStatus) map[string]any {
 
 func setView(s DefinitionSetRef) map[string]any {
 	return map[string]any{"set_no": s.No, "set_hash": s.Hash}
-}
-
-// nullable is the text, or null when it is empty.
-func nullable(text string) any {
-	if text == "" {
-		return nil
-	}
-	return text
 }
