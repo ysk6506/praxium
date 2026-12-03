@@ -66,7 +66,7 @@ follows:
 ### 3.4 여러 소스의 순위 규칙 (ADR-0148, 일부 구현)
 결정은 [ADR-0148](adr/0148-precedence-of-sources-in-one-kg.md)에 있어요(REQ-765~779). 소스의 `rank`, 소스의 순서, 값과 식별자의 순서, 계산 규칙의 번호와 따로 된 멈춤의 이유는 **구현됐어요**([ADR-0150](adr/0150-source-rank-order-of-sources-and-computation-rules.md), REQ-765~768, 770~773). 같은 링크의 순서도 **구현됐어요**([ADR-0153](adr/0153-order-of-the-records-of-one-link-by-the-order-of-the-sources.md), REQ-769). `:1` 끝의 경쟁, 값의 문제 문장과 실행 보고의 수, 레코드 문제의 REST는 아직 예정이에요. 3.2의 "나중"은 값, 식별자, 같은 링크에서 같은 소스 안에서만 남아요. 예시의 이름은 지어낸 값이에요.
 
-**지금 코드.** 값과 식별자는 아래 규칙대로 소스의 순서를 써요(`ingest`의 `valueBefore`, `identBefore`, 자리는 계획 묶음의 `SourcePlaces`). 같은 링크는 `LinkOrder`가 소스의 자리(`Place`)를 싣고 `Before`가 자리가 뒤인 소스의 레코드를 앞에 놓아서, 고름(`ElectLinks`)이 고르는 "가장 뒤"가 순서가 앞인 소스의 레코드예요. 같은 소스 안은 전처럼 뒤가 이겨요. SQL(`pgingest`의 `rclConflictsSQL`)은 Go가 링크 정의에 실어 준 자리로 같은 창을 놓고 순서를 다시 만들지 않아요. 진 레코드의 `source_conflict` 문장은 소스가 다르면 쓰인 쪽의 소스가 순위로, 또는 순위가 같아 소스 id로 앞이라고 말해요. 문맥이 선언한 링크도 같아요. 소스 번호는 결과에 들지 않아요.
+**지금 코드.** 값과 식별자는 아래 규칙대로 소스의 순서를 써요(`ingest`의 `valueBefore`, `identBefore`, 자리는 계획 묶음의 `SourcePlaces`). 같은 링크는 `LinkOrder`가 소스의 자리(`Place`)를 싣고 `Before`가 자리가 뒤인 소스의 레코드를 앞에 놓아서, 고름(`ElectLinks`)이 고르는 "가장 뒤"가 순서가 앞인 소스의 레코드예요. 같은 소스 안은 전처럼 뒤가 이겨요. SQL(`pgingest`의 `rclConflictsSQL`)은 Go가 링크 정의에 실어 준 자리로 같은 창을 놓고 순서를 다시 만들지 않아요. 진 레코드의 `source_conflict` 문장은 소스가 다르면 쓰인 레코드의 소스가 순위로, 또는 순위가 같아 소스 id로 앞이라고 말해요. 문맥이 선언한 링크도 같아요. 소스 번호는 결과에 들지 않아요.
 
 **순위를 적는 자리.** 둘 다 정의의 항목이라 `D-n`의 일부예요([KG가 정의 세트를 따라간다](definitions-on-kg.md)).
 
