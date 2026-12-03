@@ -152,11 +152,11 @@ func (s *Service) Start(ctx context.Context, kg, source string, accept []string)
 	return lease.No, s.launch(j)
 }
 
-// job is a run the service is about to drive: what it reads by, the definition set it took (held is nil for a setup that holds none)
-// and the lease it holds.
+// job is a run the service is about to drive: what it reads by, the definition set it took (held is nil for sources that hold none) and
+// the lease it holds.
 type job struct {
 	setup  Setup
-	held   HeldSetup
+	held   HeldSources
 	set    Definitions
 	kg     graph.KGID
 	plans  *ingest.PlanBundle
@@ -182,7 +182,7 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 	if err != nil {
 		return nil, err
 	}
-	if err := s.bringAtOpen(ctx, kg, held, set); err != nil {
+	if err := s.bringAtOpen(ctx, kg, held, setup, set); err != nil {
 		return nil, err
 	}
 	if _, err := s.cfg.Store.PutSource(ctx, kg, source, datasetsOf(plan)); err != nil {
@@ -191,11 +191,11 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 	return s.jobFor(ctx, setup, kg, reader)
 }
 
-// setOf is the definition set of a run: the one its setup says (ADR-0156), or, for a setup that holds none, no number and the hash a KG
-// the service makes is made with (DefinitionSet, or the hash of the model of the run).
-func (s *Service) setOf(setup Setup) (HeldSetup, Definitions) {
-	if held, ok := setup.(HeldSetup); ok {
-		return held, held.Definitions()
+// setOf is the definition set of a run: the one of its setup (ADR-0156), or, for sources that hold none, no number and the hash a KG the
+// service makes is made with (DefinitionSet, or the hash of the model of the run).
+func (s *Service) setOf(setup Setup) (HeldSources, Definitions) {
+	if held, ok := s.cfg.Sources.(HeldSources); ok {
+		return held, held.DefinitionsOf(setup)
 	}
 	set := Definitions{Hash: setup.Registry().Hash()}
 	if s.cfg.DefinitionSet != nil {

@@ -17,11 +17,11 @@ import (
 // bringAtOpen brings the KG to the set of a run that is about to be opened. A KG that cannot be brought yet (another holds its lease, or
 // another run of it reads by another set) is left as it is: the lease of the run waits for it. A KG that writes with a set ahead of the
 // run's, or that cannot be brought, refuses the start before a run is opened.
-func (s *Service) bringAtOpen(ctx context.Context, kg graph.KGID, held HeldSetup, set Definitions) error {
+func (s *Service) bringAtOpen(ctx context.Context, kg graph.KGID, held HeldSources, setup Setup, set Definitions) error {
 	if held == nil {
 		return nil
 	}
-	err := s.bring(ctx, kg, held, set, 0)
+	err := s.bring(ctx, kg, held, setup, set, 0)
 	if kernel.CodeOf(err) == graph.CodeLeaseHeld {
 		return nil
 	}
@@ -30,7 +30,7 @@ func (s *Service) bringAtOpen(ctx context.Context, kg graph.KGID, held HeldSetup
 
 // bring brings the KG to the set of the run except (0 for a run that is not opened yet), unless another run of the KG that is not over
 // reads by another set: then it is graph.CodeLeaseHeld, as a lease another holds, and the KG moves once that run is over.
-func (s *Service) bring(ctx context.Context, kg graph.KGID, held HeldSetup, set Definitions, except RunID) error {
+func (s *Service) bring(ctx context.Context, kg graph.KGID, held HeldSources, setup Setup, set Definitions, except RunID) error {
 	other, err := RunWithOtherSet(ctx, s.cfg.Store, kg, set.Hash, except)
 	if err != nil {
 		return err
@@ -39,7 +39,7 @@ func (s *Service) bring(ctx context.Context, kg graph.KGID, held HeldSetup, set 
 		return kernel.Errorf(graph.CodeLeaseHeld, "the run %d of KG %s reads by other definitions and is not over: the KG moves to D-%d once it is",
 			other, kg, set.No)
 	}
-	return held.Bring(ctx, kg)
+	return held.Bring(ctx, setup, kg)
 }
 
 // RunLister lists runs as the record of runs does (Store has it).
@@ -86,7 +86,7 @@ func (b *bringingKGs) AcquireLease(ctx context.Context, req graph.LeaseRequest) 
 	if kernel.CodeOf(err) != graph.CodeLeaseDefinitionsDiffer {
 		return l, err
 	}
-	if err := b.s.bring(ctx, req.KG, b.j.held, b.j.set, b.j.lease.No); err != nil {
+	if err := b.s.bring(ctx, req.KG, b.j.held, b.j.setup, b.j.set, b.j.lease.No); err != nil {
 		return graph.Lease{}, err
 	}
 	return b.KGs.AcquireLease(ctx, req)

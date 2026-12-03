@@ -37,7 +37,7 @@ const cliOwnerPrefix = "praxium-cli@"
 // cliProblemLines is how many problems of the source a run prints.
 const cliProblemLines = 20
 
-// cliSources is what the runs of the command read by (ingestsvc.Sources and HeldSetup): the plans, their model and the definition set
+// cliSources is what the runs of the command read by (ingestsvc.HeldSources and Setup): the plans, their model and the definition set
 // they are of, which the command holds once it followed the definitions as a server does (ADR-0156), and the reader of the files of its
 // source. It reads no other source.
 type cliSources struct {
@@ -54,13 +54,13 @@ func (c *cliSources) Plans() []*ingest.Plan                          { return c.
 func (c *cliSources) Registry() *model.Registry                      { return c.reg }
 func (c *cliSources) Close() error                                   { return nil }
 
-// Definitions is the definition set the command holds (ingestsvc.HeldSetup).
-func (c *cliSources) Definitions() ingestsvc.Definitions {
+// DefinitionsOf is the definition set the command holds (ingestsvc.HeldSources): its runs all read by it.
+func (c *cliSources) DefinitionsOf(ingestsvc.Setup) ingestsvc.Definitions {
 	return ingestsvc.Definitions{No: c.bundle.setNo, Hash: c.bundle.setHash}
 }
 
-// Bring brings a KG to the definition set the command holds (ingestsvc.HeldSetup).
-func (c *cliSources) Bring(ctx context.Context, kg graph.KGID) error {
+// Bring brings a KG to the definition set the command holds (ingestsvc.HeldSources).
+func (c *cliSources) Bring(ctx context.Context, _ ingestsvc.Setup, kg graph.KGID) error {
 	if c.bring == nil {
 		return nil
 	}

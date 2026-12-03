@@ -81,14 +81,20 @@ func (k *sourceKit) bundleOfRun(ctx context.Context) (*held, error) {
 	return heldReader{dir: k.loc.dataDir, d: k.w.deps}.read(ctx)
 }
 
-// Definitions is the definition set of the run (ingestsvc.HeldSetup).
-func (r *sourceRun) Definitions() ingestsvc.Definitions {
+// DefinitionsOf is the definition set of a run the kit began (ingestsvc.HeldSources).
+func (k *sourceKit) DefinitionsOf(setup ingestsvc.Setup) ingestsvc.Definitions {
+	r, ok := setup.(*sourceRun)
+	if !ok {
+		return ingestsvc.Definitions{}
+	}
 	return ingestsvc.Definitions{No: r.setNo, Hash: r.setHash}
 }
 
-// Bring brings a KG to the definition set of the run (ingestsvc.HeldSetup); a kit without a PostgreSQL store brings nothing.
-func (r *sourceRun) Bring(ctx context.Context, kg graph.KGID) error {
-	if r.bring == nil {
+// Bring brings a KG to the definition set of a run the kit began (ingestsvc.HeldSources); a kit without a PostgreSQL store brings
+// nothing.
+func (k *sourceKit) Bring(ctx context.Context, setup ingestsvc.Setup, kg graph.KGID) error {
+	r, ok := setup.(*sourceRun)
+	if !ok || r.bring == nil {
 		return nil
 	}
 	return r.bring(ctx, r.bundle, kg)

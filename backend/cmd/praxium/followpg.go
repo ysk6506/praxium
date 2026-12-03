@@ -145,7 +145,7 @@ func (p pgFollow) runOfOtherSet(ctx context.Context, kg graph.KGID, set kernel.H
 
 // bringKG brings one KG to the set of a run (ADR-0156): the physical addition of that KG when the server is ahead of it (a shape that
 // already holds the model is left as it is), then the move of a following. The error says why it did not, in the codes the service of
-// the runs reads (ingestsvc.HeldSetup): graph.CodeLeaseHeld when the KG cannot move yet, ingest.CodeKGDefinitionsAhead when it writes with
+// the runs reads (ingestsvc.HeldSources): graph.CodeLeaseHeld when the KG cannot move yet, ingest.CodeKGDefinitionsAhead when it writes with
 // a set ahead of the run's, and ingest.CodeKGDefinitionsNotMoved otherwise.
 func (p pgFollow) bringKG(ctx context.Context, next *held, id graph.KGID) error {
 	if pgstore.MismatchReason(p.st.WriteRefusal(ctx, id)) == pgstore.ReasonFollowPending {
