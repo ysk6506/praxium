@@ -29,8 +29,21 @@ func openStore(ctx context.Context, o serveOptions, d wiring) (graph.Store, func
 	return openStoreLogged(ctx, o, d, slog.New(slog.DiscardHandler))
 }
 
-// openStoreLogged is openStore with a log for what the recovery of a file store did.
+// openStoreLogged is openStore with a log for what the recovery of a file store did. A PostgreSQL store holds the store's own model
+// (d.pgModels, or the standard one) and is brought up to it at once: the command line opens it so (ingest run).
 func openStoreLogged(ctx context.Context, o serveOptions, d wiring, log *slog.Logger) (graph.Store, func() error, error) {
+	st, closeStore, err := openStoreWith(ctx, o, d, log, d.pgModels)
+	if err != nil || o.store != storePostgres {
+		return st, closeStore, err
+	}
+	adjustSchemas(ctx, st, log)
+	resumeWork(ctx, st, log)
+	return st, closeStore, nil
+}
+
+// openStoreWith opens the store; a PostgreSQL store with the model provider given (nil: its own), and nothing done to its KGs: a server
+// gives the provider of the definitions it holds and follows them before it does the rest of its start (ADR-0152).
+func openStoreWith(ctx context.Context, o serveOptions, d wiring, log *slog.Logger, models pgstore.ModelProvider) (graph.Store, func() error, error) {
 	if err := checkDataDir(o); err != nil {
 		return nil, nil, err
 	}
@@ -45,13 +58,7 @@ func openStoreLogged(ctx context.Context, o serveOptions, d wiring, log *slog.Lo
 		return memstore.New(), func() error { return nil }, nil
 	case storePostgres:
 		warnDBTLS(o, d, log)
-		st, closeStore, err := openPostgres(ctx, o, d)
-		if err != nil {
-			return nil, nil, err
-		}
-		adjustSchemas(ctx, st, log)
-		resumeWork(ctx, st, log)
-		return st, closeStore, nil
+		return openPostgresWith(ctx, o, d, models)
 	case storeFile:
 		return openFile(o, log)
 	}
@@ -117,7 +124,13 @@ func logRecovery(log *slog.Logger, rep filejournal.Report) {
 	}
 }
 
+// openPostgres opens the PostgreSQL store with its own model provider (d.pgModels, or the standard one).
 func openPostgres(ctx context.Context, o serveOptions, d wiring) (graph.Store, func() error, error) {
+	return openPostgresWith(ctx, o, d, d.pgModels)
+}
+
+// openPostgresWith opens the PostgreSQL store with the model provider given (nil: the standard one).
+func openPostgresWith(ctx context.Context, o serveOptions, d wiring, models pgstore.ModelProvider) (graph.Store, func() error, error) {
 	if o.storeDSNFile == "" {
 		return nil, nil, kernel.Errorf(kernel.CodeInvalidValue, "-store postgres needs -store-dsn-file: the file that holds the connection string")
 	}
@@ -126,7 +139,7 @@ func openPostgres(ctx context.Context, o serveOptions, d wiring) (graph.Store, f
 		return nil, nil, err
 	}
 	cfg := pgstore.Config{DSN: dsn, ReadDSN: readDSN, MaxOpenConns: o.storeWriteConns, ReadConns: o.storeReadConns,
-		QueryConns: o.storeQueryConns, NewConnsPerSecond: o.storeNewConns, Models: d.pgModels}
+		QueryConns: o.storeQueryConns, NewConnsPerSecond: o.storeNewConns, Models: models}
 	st, err := pgstore.Open(ctx, cfg)
 	if err != nil {
 		return nil, nil, err
@@ -151,6 +164,12 @@ func adjustSchemas(ctx context.Context, st graph.Store, log *slog.Logger) {
 	if !ok {
 		return
 	}
+	_, _ = adjustSchemasSaid(ctx, a, log)
+}
+
+// adjustSchemasSaid is adjustSchemas on a store that can adjust, which gives what it did: the following of a server's start uses it as
+// its physical addition (ADR-0152).
+func adjustSchemasSaid(ctx context.Context, a schemaAdjuster, log *slog.Logger) ([]pgstore.SchemaStartup, error) {
 	done, err := a.AdjustOldSchemas(ctx)
 	for _, d := range done {
 		if d.Adjusted {
@@ -163,6 +182,7 @@ func adjustSchemas(ctx context.Context, st graph.Store, log *slog.Logger) {
 	if err != nil {
 		log.Warn("praxium could not bring the storage schema of a KG up to this build", slog.String("error", err.Error()))
 	}
+	return done, err
 }
 
 // workResumer is a store that can end the abandon or restore a server left half done (the PostgreSQL store).

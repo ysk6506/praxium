@@ -219,7 +219,8 @@ func datasetsOf(p *ingest.Plan) []string {
 	return out
 }
 
-// kgFor is the KG a start names: the one there is, or main made now when there is none (D6) from the model of the definitions.
+// kgFor is the KG a start names: the one there is, or main made now when there is none (D6) from the model of the definitions, with the
+// definition set the server holds (DefinitionSet).
 func (s *Service) kgFor(ctx context.Context, ref string, reg *model.Registry) (graph.KGID, error) {
 	if ref == "" {
 		return graph.KGID{}, kernel.Errorf(kernel.CodeInvalidValue, "a run is the run of a source of a KG: name the KG")
@@ -240,8 +241,12 @@ func (s *Service) kgFor(ctx context.Context, ref string, reg *model.Registry) (g
 	if err != nil {
 		return graph.KGID{}, err
 	}
+	set := reg.Hash()
+	if s.cfg.DefinitionSet != nil {
+		set = s.cfg.DefinitionSet()
+	}
 	kg, err = s.cfg.KGs.CreateKG(ctx, graph.KG{ID: id, Name: graph.MainAlias, Role: graph.RoleProduction, State: graph.StateBuilding,
-		DefinitionSetHash: reg.Hash(), CreatedAt: s.cfg.Clock.Now()})
+		DefinitionSetHash: set, CreatedAt: s.cfg.Clock.Now()})
 	if err == nil {
 		s.cfg.Log.Info("praxium made the KG main for a run", slog.String("kg", kg.ID.String()))
 	}

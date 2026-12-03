@@ -187,7 +187,7 @@ func (c *call) objectsFind() {
 
 // runFind asks find and writes the answer; the GET and the POST form share it.
 func (c *call) runFind(in query.FindInput) {
-	ans, p := c.s.read.Find(c.r.Context(), c.request(), in)
+	ans, p := c.v().read.Find(c.r.Context(), c.request(), in)
 	c.answer(ans.Data, ans.Meta, p)
 }
 
@@ -210,7 +210,7 @@ func (c *call) objectGet() {
 
 // runGet asks get and writes the answer; the GET and the POST form share it.
 func (c *call) runGet(in query.GetInput) {
-	ans, p := c.s.read.Get(c.r.Context(), c.request(), in)
+	ans, p := c.v().read.Get(c.r.Context(), c.request(), in)
 	if p != nil {
 		c.failProblem(p)
 		return
@@ -259,6 +259,6 @@ func (c *call) objectLinks() {
 
 // runNeighbors asks neighbors and writes the answer; the GET and the POST form share it.
 func (c *call) runNeighbors(in query.NeighborsInput) {
-	ans, p := c.s.read.Neighbors(c.r.Context(), c.request(), in)
+	ans, p := c.v().read.Neighbors(c.r.Context(), c.request(), in)
 	c.answer(ans.Data, ans.Meta, p)
 }

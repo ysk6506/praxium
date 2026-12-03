@@ -18,6 +18,9 @@ type SchemaStartup struct {
 	KG       graph.KGID
 	Adjusted bool
 	Reason   string
+	// NotAdditive says the KG was left because its difference is not an addition (the reason pgschema_not_additive or not_additive): a
+	// following of the head that is not the start keeps the bundle it holds then (ADR-0142 decision 15, ADR-0152).
+	NotAdditive bool
 }
 
 // AdjustOldSchemas is what a server does when it starts, after the migrations and the check of the storage
@@ -93,15 +96,23 @@ func startupOf(kg graph.KGID, err error) (*SchemaStartup, error) {
 	case err == nil:
 		return &SchemaStartup{KG: kg, Adjusted: true}, nil
 	case code == pgschema.CodeNotAdditive:
-		return left(fmt.Sprintf("the difference is not an addition: %v", err))
+		return notAdditive(left(fmt.Sprintf("the difference is not an addition: %v", err)))
 	case code == kernel.CodeConflict:
 		return left(fmt.Sprintf("another run holds the schema: %v", err))
+	case MismatchReason(err) == ReasonNotAdditive:
+		return notAdditive(left(fmt.Sprintf("%s: %v", ReasonNotAdditive, err)))
 	case code == CodeSchemaMismatch:
 		return left(fmt.Sprintf("%s: %v", MismatchReason(err), err))
 	case code == CodeKGRestoring || code == graph.CodeKGNotFound:
 		return left(fmt.Sprintf("the KG is closed for now (its next start or following tries again): %v", err))
 	}
 	return nil, err
+}
+
+// notAdditive marks what the start says of a KG that was left because its difference is not an addition.
+func notAdditive(out *SchemaStartup, err error) (*SchemaStartup, error) {
+	out.NotAdditive = true
+	return out, err
 }
 
 // remakeQuery makes again the query schemas of a KG that are missing or stale (ADR-0126). A KG whose schema was not made from the
