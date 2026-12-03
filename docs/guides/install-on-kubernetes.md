@@ -18,7 +18,7 @@ covers:
 
 인터넷에 닿지 않는 Kubernetes 클러스터에 프락시움 서버 한 대를 설치하는 순서예요. 왜 이렇게 정했는지는 ADR-0136에 있어요. 아래의 이름, 주소, 비밀번호는 모두 지어낸 것이에요(`example.test`).
 
-이 매니페스트는 아직 실제 클러스터에서 테스트하지 않았어요. 설치하면서 ADR-0136의 "클러스터에서 확인할 것"을 함께 봐 주세요.
+이 매니페스트는 아직 실제 클러스터에서 테스트하지 않았어요. 설치하면서 ADR-0136의 "클러스터에서 확인할 것"을 함께 봐 주세요. 판을 올리는 사람은 그 판의 릴리스 노트에 있는 "올리는 사람이 할 일"을 먼저 읽어요(7절).
 
 ## 0. 무엇이 설치되나
 
@@ -29,6 +29,8 @@ covers:
 | 첫 관리자 파드 | 일회용이에요(`bootstrap`). 서버는 활성 관리자가 없으면 시작하지 않아서 이 파드가 먼저 한 명을 만들어요 |
 
 서버를 여러 대로 늘리는 일, 정의와 시크릿을 PostgreSQL에 두는 일, Helm 차트는 아직 없어요(오픈 베타). `with-postgres`의 PostgreSQL은 복제도 백업도 없는 한 대라서 잃으면 안 되는 데이터를 맡기지 마세요.
+
+서버가 읽는 소스는 HTTP API와 PostgreSQL이에요. 파일 소스(CSV 등)는 서버가 읽지 않아요(6절). 서버의 읽기 전용 MCP 입구(`/mcp`)는 운영 모드에서 기본으로 꺼져 있고 이 매니페스트도 켜지 않았어요.
 
 준비물은 아래와 같아요.
 
@@ -56,22 +58,22 @@ sha256sum -c --ignore-missing SHA256SUMS
 **직접 만들어요.** 같은 릴리스의 리눅스 압축 파일로 podman이나 docker가 있는 기계에서 이미지 파일을 만들어요.
 
 ```
-scripts/build-image.sh --archive praxium_0.1.0_linux_amd64.tar.gz
+scripts/build-image.sh --archive praxium_0.1.0-beta.1_linux_amd64.tar.gz
 ```
 
-`SHA256SUMS`가 같은 폴더에 있으면 맞는지 확인하고, 아카이브에 프로그램과 라이선스 파일 셋 말고 다른 것이 있으면 거절해요. 빌드는 네트워크 없이(`--network none`) 해요. 결과는 `praxium-image_0.1.0_linux_amd64.tar` 한 파일이에요(podman이면 OCI 아카이브). podman도 docker도 쓸 수 없는 기계에서는 그렇게 말하고 끝나요. 도구가 있는 기계에서 하세요.
+`SHA256SUMS`가 같은 폴더에 있으면 맞는지 확인하고, 아카이브에 프로그램과 라이선스 파일 셋 말고 다른 것이 있으면 거절해요. 빌드는 네트워크 없이(`--network none`) 해요. 결과는 `praxium-image_0.1.0-beta.1_linux_amd64.tar` 한 파일이에요(podman이면 OCI 아카이브, docker이면 docker 아카이브). podman도 docker도 쓸 수 없는 기계에서는 그렇게 말하고 끝나요. 도구가 있는 기계에서 하세요.
 
 **옮겨요.** 그 파일과 도구 이미지, PostgreSQL 이미지를 인터넷이 없는 망으로 옮기고 레지스트리에 올려요(`registry.example.test`는 지어낸 이름이에요).
 
 ```
-skopeo copy oci-archive:praxium-image_0.1.0_linux_amd64.tar docker://registry.example.test/praxium:0.1.0
+skopeo copy oci-archive:praxium-image_0.1.0-beta.1_linux_amd64.tar docker://registry.example.test/praxium:0.1.0-beta.1
 skopeo copy oci-archive:tools.tar docker://registry.example.test/tools:1
 skopeo copy oci-archive:postgres.tar docker://registry.example.test/postgres:18
 ```
 
-`skopeo`가 없으면 `podman load -i`, `podman tag`, `podman push`로 해요. 도구 이미지와 PostgreSQL 이미지를 파일로 만드는 일은 인터넷이 되는 기계에서 `skopeo copy docker://<이미지> oci-archive:<파일>`로 해요.
+docker로 만든 이미지 파일은 `oci-archive:` 대신 `docker-archive:`로 읽어요. `skopeo`가 없으면 `podman load -i`, `podman tag`, `podman push`로 해요. 도구 이미지와 PostgreSQL 이미지를 파일로 만드는 일은 인터넷이 되는 기계에서 `skopeo copy docker://<이미지> oci-archive:<파일>`로 해요.
 
-올린 이름과 태그를 `deploy/kubernetes/base/kustomization.yaml`의 `images`에 적어요(`with-postgres`를 쓰면 그 폴더의 `kustomization.yaml`에도 같게). 레지스트리가 로그인을 요구하면 서비스 계정 `praxium`과 `praxium-postgres`에 `imagePullSecrets`를 더하는 패치를 직접 만들어요.
+올린 이름과 태그를 `deploy/kubernetes/base/kustomization.yaml`의 `images`에 적어요. `with-postgres`를 쓰면 그 폴더의 `kustomization.yaml`에도, 4절의 `deploy/kubernetes/bootstrap/kustomization.yaml`에도 같게 적어요. 폴더마다 `images`가 따로 있어서, 하나라도 `0.0.0`으로 남으면 그 파드는 `ImagePullBackOff`예요. 레지스트리가 로그인을 요구하면 서비스 계정 `praxium`과 `praxium-postgres`에 `imagePullSecrets`를 더하는 패치를 직접 만들어요.
 
 ## 2. 비밀 파일 만들기
 
@@ -134,7 +136,7 @@ kubectl -n praxium create configmap praxium-ca --from-file=ca.crt=./ca.crt
 kubectl apply -k deploy/kubernetes/base
 ```
 
-`praxium-ca`는 PostgreSQL의 CA와, HTTPS로 읽는 소스의 CA를 한 파일에 이어 붙인 것이에요. 서버는 이 파일만 믿어요. 바깥 PostgreSQL은 18이어야 하고, DSN의 역할은 그 데이터베이스의 소유자이면서 `CREATEROLE`을 가져야 해요(슈퍼유저는 필요 없어요, ADR-0113). 아래 "문제 해결"의 표를 봐요.
+`praxium-ca`는 PostgreSQL의 CA와, HTTPS로 읽는 소스의 CA를 한 파일에 이어 붙인 것이에요. 서버는 이 파일만 믿어요. 바깥 PostgreSQL은 18 이상이어야 하고, DSN의 역할은 그 데이터베이스의 소유자이면서 `CREATEROLE`을 가져야 해요(슈퍼유저는 필요 없어요, ADR-0113). 아래 "문제 해결"의 표를 봐요.
 
 ## 4. 첫 관리자
 
@@ -147,7 +149,7 @@ kubectl -n praxium logs praxium-bootstrap | grep '^pxm_'
 kubectl delete -k deploy/kubernetes/bootstrap
 ```
 
-토큰은 파드의 로그에 있는 동안 읽을 수 있으니 바로 옮기고 파드를 지워요. 관리자가 이미 있으면 파드가 거절해요. 토큰을 잃었으면 `pod.yaml`의 `bootstrap`을 `issue-token`으로, `-name=root`를 `-owner=root`로 바꿔서 다시 돌려요(운영 안내서 4절).
+`root`는 관리자 역할만 가져서 소스를 실행하지 못해요(실행은 `operator` 역할만 해요). 실행하는 사용자는 5절에서 만들어요. 토큰은 파드의 로그에 있는 동안 읽을 수 있으니 바로 옮기고 파드를 지워요. 관리자가 이미 있으면 파드가 거절해요. 토큰을 잃었으면 `pod.yaml`의 `bootstrap`을 `issue-token`으로, `-name=root`를 `-owner=root`로 바꿔서 다시 돌려요(운영 안내서 4절).
 
 서버가 다시 시작되면 `kubectl -n praxium get pods`에서 `praxium-0`이 `Running`, `1/1`이 돼요(처음 시작은 저장소를 만들어서 몇 분 걸려요).
 
@@ -157,14 +159,20 @@ kubectl delete -k deploy/kubernetes/bootstrap
 
 ```
 kubectl -n praxium port-forward svc/praxium 8443:443
-export SSL_CERT_FILE=./ca.crt PRAXIUM_ENDPOINT=https://localhost:8443 PRAXIUM_TOKEN=<4절의 토큰>   # 리눅스. 다른 운영체제는 CA를 시스템에 등록해요
+export SSL_CERT_FILE=deploy/kubernetes/with-postgres/secrets/ca.crt PRAXIUM_ENDPOINT=https://localhost:8443 PRAXIUM_TOKEN=<4절의 토큰>   # 리눅스. 다른 운영체제는 CA를 시스템에 등록해요
 praxium whoami
 praxium admin user create ada --role viewer --display-name "Ada Example"
+praxium admin user create ops --role operator --display-name "Ops Example"
+praxium admin token create --owner ops --role operator --expires-in-days 30 --description "run sources"
 ```
 
-웹 화면은 `https://localhost:8443/`이에요(프로그램에 들어 있어요). 사용자와 토큰은 운영 안내서 3절과 같아요. 밖에서 늘 쓰려면 ingress나 게이트웨이를 앞에 두는데, 서버가 TLS를 직접 끝내므로 TLS를 그대로 통과시키거나 HTTPS로 다시 암호화해서 넘겨야 해요. 서버의 `-behind-proxy`는 켜지 않았어요.
+`SSL_CERT_FILE`은 2절에서 만든 CA 파일이에요(자기 CA를 쓰면 그 파일). 마지막 명령이 `operator` 토큰을 한 번만 보여 주니 6절의 실행 시작에 쓰도록 옮겨 두세요. 주기 실행(CronJob)에는 사람 대신 서비스 계정(`praxium admin account create`)의 `operator` 토큰을 써요(운영 안내서 3절).
 
-## 6. 정의와 시크릿 넣기
+웹 화면은 `https://localhost:8443/`이에요(프로그램에 들어 있어요). 처음에는 "접속 설정"에 접근 토큰을 붙여 넣어요. 사용자와 토큰은 운영 안내서 3절과 같아요. 밖에서 늘 쓰려면 ingress나 게이트웨이를 앞에 두는데, 서버가 TLS를 직접 끝내므로 TLS를 그대로 통과시키거나 HTTPS로 다시 암호화해서 넘겨야 해요. 서버의 `-behind-proxy`는 켜지 않았어요.
+
+## 6. 정의와 시크릿 넣기, 실행 시작
+
+서버의 데이터 폴더(`/var/lib/praxium`)에는 소스와 매핑의 정의, 조직 속성의 정의, 암호화한 시크릿이 있어요. 이 판에서 서버가 읽는 소스는 HTTP API와 PostgreSQL이에요([소스와 어댑터](../design-docs/sources-and-adapters.md)). 파일 소스(`adapter: file`)는 서버가 읽지 않으니 `praxium ingest run`으로 읽어요.
 
 `kubectl cp`는 안 돼요(이미지에 `tar`가 없어요). 정의 파일은 ConfigMap으로 올리면 서버 파드의 `/etc/praxium/import`에 보여요(1 MiB까지).
 
@@ -183,11 +191,25 @@ kubectl -n praxium exec -i praxium-0 -- praxium secret put db_main -kind passwor
 
 `/run/praxium/key/master.key`는 서버가 읽는 키의 복사본이고(ADR-0136), 클러스터의 Secret에 넣은 키와 같은 키예요. `secret list`와 `delete`는 키 플래그를 받지 않아요. 새로 넣거나 바꾼 정의와 시크릿은 서버를 다시 시작하지 않아도 다음 실행에 쓰여요.
 
-실행을 시작하는 API는 아직 없어요(다음 변경). 생기면 이 절에 "실행 시작"을 더하고, 주기 실행은 CronJob이 그 API를 부르는 예로 적어요.
+**조직 속성은 이 판에서 수집에 쓰이지 않아요.** 데이터 폴더에 조직 속성(`praxium model apply`로 넣은 것)이 있으면 서버의 수집 실행이 `ingest_model_not_standard`로 거절돼요. 수집하려는 폴더에는 조직 속성을 넣지 마세요(자세한 것은 릴리스 노트의 "알려진 한계").
+
+**실행 시작.** 소스를 읽어 KG에 반영하는 일은 `operator` 토큰으로 REST를 불러서 해요. 5절의 포트 포워드가 열려 있고, 5절에서 받은 `operator` 토큰을 `OPERATOR_TOKEN`에 넣었다고 가정해요. 새 소스의 첫 실행은 `accept`에 `first_apply`를 줘야 하고, 주지 않으면 안전장치가 멈춰서 실행이 `canceled`(`end.code`는 `ingest_guard_stop`)로 끝나요.
+
+```
+curl -sS --cacert deploy/kubernetes/with-postgres/secrets/ca.crt -X POST https://localhost:8443/v1/sync-runs \
+  -H "Authorization: Bearer $OPERATOR_TOKEN" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: src_db-first-run-0001" \
+  -d '{"kg":"main","source_id":"src_db","accept":["first_apply"]}'
+```
+
+시작은 202이고 `Location`의 주소(`/v1/sync-runs/<번호>`)를 `GET`으로 읽어 `stage`가 `succeeded`, `failed`, `canceled` 중 하나가 될 때까지 봐요. 같은 소스에 끝나지 않은 실행이 있으면 409 `conflict.ingest_run_open`이에요. 안전장치가 멈춘 이유는 실행 응답의 `guard`에 있고, 판을 올린 뒤의 첫 실행은 `computation_rules_changed`로 멈출 수 있어요(7절). 웹 화면의 "수집 실행"에서도 같은 일을 할 수 있어요. 화면은 기능을 확인하는 수준의 임시 화면이에요. 모든 경로와 응답은 운영 안내서 7절에 있어요.
+
+**주기 실행.** 서버 안에는 일정이 없어요. 바깥의 CronJob이 같은 REST를 불러요. 예는 운영 안내서 7절에 있고, 이 설치에서는 세 가지를 바꿔요. 주소는 `https://praxium.praxium.svc`(2절의 인증서가 이 이름을 가져요)이고, `praxium-ca` ConfigMap의 `ca.crt`를 마운트해 `--cacert`로 주고, 파드는 네임스페이스의 `restricted` 표준을 지켜요(9절과 같은 보안 설정). 토큰은 Secret에 두고, `accept`는 주지 않아요.
 
 ## 7. 올리기와 설정 바꾸기
 
-- 새 판은 1절로 새 이미지를 만들어 올리고, `images`의 `newTag`를 바꾸고 `kubectl apply -k`를 다시 해요. StatefulSet은 옛 파드를 멈춘 뒤에 새 파드를 띄우므로(둘이 겹치지 않아요) 그동안 서버는 답하지 않아요. 새 판은 시작할 때 저장소를 새 판에 맞게 올리니, 올리기 전에 PostgreSQL을 백업해 둬요.
+- 새 판은 1절로 새 이미지를 만들어 올리고, `images`의 `newTag`를 바꾸고 `kubectl apply -k`를 다시 해요. StatefulSet은 옛 파드를 멈춘 뒤에 새 파드를 띄우므로(둘이 겹치지 않아요) 그동안 서버는 답하지 않아요. 새 판은 시작할 때 저장소를 새 판에 맞게 올리니, 올리기 전에 PostgreSQL을 백업해 둬요. 올린 뒤에는 앞 판이 데이터베이스를 열지 못할 수 있어요. 앞 판으로 내릴 수 있는지는 기계가 판정하지 않으므로 릴리스 노트가 판마다 알려 줘요.
+- 소스 사이에서 값을 고르는 계산 규칙의 번호가 바뀐 판으로 올리면, 소스마다 첫 실행이 KG 전체를 다시 계산하고 서버에서는 안전장치 `computation_rules_changed`로 멈춰요. 확인하고 `accept`에 그 이유를 주어 다시 시작해요. 판마다 해야 하는 일은 릴리스 노트의 "올리는 사람이 할 일"에 있어요.
 - 인증서, DSN, 마스터 키 Secret이나 CA ConfigMap `praxium-ca`를 바꿨으면 `kubectl apply -k`(또는 ConfigMap을 다시 만든 것) 뒤에 `kubectl -n praxium rollout restart statefulset/praxium`이에요. 서버는 시작할 때 읽어요.
 - 지울 때 `kubectl delete -k`는 데이터 폴더의 PVC를 지우지 않아요(StatefulSet의 규칙). 정의와 시크릿이 거기에 있어요.
 - 백업은 셋이에요: PostgreSQL, 데이터 폴더(PVC), 마스터 키. 마스터 키는 데이터 폴더의 백업과 따로 둬요.
@@ -232,7 +254,7 @@ patches:
 | 네임스페이스 | `pod-security.kubernetes.io/enforce: restricted` |
 | 접근 | Service는 ClusterIP. Secret 볼륨 파일은 0440 이하 |
 
-자원은 시작값이에요(측정하지 않았어요). 서버는 요청 500m과 1Gi, 한도 2 CPU와 2Gi예요. 한도의 90%를 `GOMEMLIMIT`(1800MiB)로 줘서 가비지 컬렉터가 한도 앞에서 더 일해요. PostgreSQL은 같은 값에 `shared_buffers` 512MB예요. 데이터 폴더 PVC는 2Gi, PostgreSQL의 PVC는 10Gi예요. 클로즈드 베타에서 사용량을 보고 바꿔요.
+자원은 시작값이에요(측정하지 않았어요). 서버는 요청 500m과 1Gi, 한도 2 CPU와 2Gi예요. 한도보다 조금 낮은 1800MiB(한도 2Gi의 약 88%)를 `GOMEMLIMIT`로 줘서 가비지 컬렉터가 한도 앞에서 더 일해요. PostgreSQL은 같은 값에 `shared_buffers` 512MB예요. 데이터 폴더 PVC는 2Gi, PostgreSQL의 PVC는 10Gi예요. 클로즈드 베타에서 사용량을 보고 바꿔요.
 
 서버가 바깥(소스)으로 나가는 주소는 서버의 egress 규칙이 막아요(운영 안내서 7절). NetworkPolicy는 그 위의 선택이에요. CNI가 지원해야 하고, 아래는 서버 파드의 나가는 길을 DNS, PostgreSQL, 소스 대역으로 좁히는 예예요(`192.0.2.0/24`는 지어낸 대역이에요).
 
