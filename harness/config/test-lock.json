@@ -5987,7 +5987,7 @@
    "literals": [],
    "precision": [],
    "skips": 0,
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "apps/web/src/data/runs.test.ts::[REQ-736] the address of the run screen > <suite>": {
@@ -14002,7 +14002,7 @@
    "reqs": [
     "REQ-775"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/cmd/praxium::TestCfvTheOutputOfARunSaysWhatAReasonThatDidNotStopItDid": {
@@ -14017,7 +14017,24 @@
    "reqs": [
     "REQ-994"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/cmd/praxium::TestCfvTheValuesOfTheSecretsOfTwoSourcesWhoseValuesLoseAreInNoSentenceAndNoAnswer": {
+   "kind": "test",
+   "hash": "9f2bf670ae052d60",
+   "asserts": 11,
+   "literals": [
+    "8f71190d11325c3d"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-744",
+    "REQ-774",
+    "REQ-776"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/cmd/praxium::TestConnectURLNeedsAnAddressWithAPort": {
@@ -23099,7 +23116,7 @@
     "REQ-736",
     "REQ-994"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/httpapi::TestCfvTheRecordProblemsAreReadByTheRoleThatReadsTheKGAndNotByTheReadOfTheRuns": {
@@ -23114,7 +23131,7 @@
    "reqs": [
     "REQ-776"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/httpapi::TestCfvTheRecordProblemsOfASourceComeAPageAtATimeAndTheCursorGoesOnWithoutAGapOrATwice": {
@@ -23129,7 +23146,7 @@
    "reqs": [
     "REQ-776"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/httpapi::TestConditionalReadsAnswerNotModified": {
@@ -23234,7 +23251,7 @@
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/httpapi::TestEveryOperationAsksForTheRoleItDeclares": {
@@ -23249,7 +23266,7 @@
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/httpapi::TestFiltersSelectWhatTheModelHolds": {
@@ -23704,7 +23721,7 @@
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/httpapi::TestQuestionBodiesAreRefusedWithAProblem": {
@@ -24019,7 +24036,7 @@
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/httpapi::TestWithoutUIConfiguredTheServerIsTheAPIOnly": {
@@ -28900,7 +28917,7 @@
    "reqs": [
     "REQ-776"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestCfvTheReportCountsTheAttributesTwoSourcesGaveAndTheOnesTheIdsOfTheSourcesDecided": {
@@ -28915,7 +28932,7 @@
    "reqs": [
     "REQ-774"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestCfvTheRunnerKeepsTheReasonsOfARunTheSafeguardsLetGoOnWhenItsStoreKeepsThem": {
@@ -28930,7 +28947,7 @@
    "reqs": [
     "REQ-994"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestCfvTheSentenceOfAValueThatLostSaysWhatDecidedItForEachOfTheReasons": {
@@ -28945,7 +28962,7 @@
    "reqs": [
     "REQ-774"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestCfvTheStepThatDecidedIsTheFirstFieldOfTheOrderThatDiffersAndTheOrderReadsTheSameStep": {
@@ -28960,7 +28977,7 @@
    "reqs": [
     "REQ-774"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestCfvTheTiesOfTheRanksAreThePairsOfSourcesThatGiveAnAttributeWithTheSameRanksInTheOrderOfTheIds": {
@@ -28975,7 +28992,7 @@
    "reqs": [
     "REQ-775"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestCheckFirstPageReadsThePageAndSaysHowItWentOut": {
@@ -29592,7 +29609,7 @@
    "reqs": [
     "REQ-991"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/ingest::TestFlwTheRunnerRefusesWhatItIsNotGivenAndLeavesARunWhoseRecordItCannotReadOrWrite": {
@@ -33889,7 +33906,7 @@
     "REQ-772",
     "REQ-777"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/ingestpgcheck::TestIprTheSourcesReceivedInTheOtherOrderMakeTheSameServers": {
@@ -33905,7 +33922,7 @@
     "REQ-766",
     "REQ-777"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/ingestpgcheck::TestIprTwoSourcesOfOneServerMakeOneObjectAndEachValueFollowsTheRanksThroughChangesAndGaps": {
@@ -33921,7 +33938,7 @@
     "REQ-774",
     "REQ-777"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/ingestsvc::TestCfvTheServiceGivesTheReasonsOfARunItLetGoOnAndTheRecordProblemsOfASourceOfAKG": {
@@ -33937,7 +33954,7 @@
     "REQ-776",
     "REQ-994"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/ingestsvc::TestIsrAReadOfTheSourcesThatCannotReadTheDefinitionsSaysWhy": {
@@ -38617,7 +38634,7 @@
    "reqs": [
     "REQ-776"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/pgingest::TestCfvAPageOfTheProblemsReadsItsRowsByTheIndexAndNotThePagesBeforeIt": {
@@ -38632,7 +38649,24 @@
    "reqs": [
     "REQ-776"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestCfvARunOfTwoSourcesTakenOverCountsTheAttributesOnceAndKeepsTheReasonsOfARunThatWasNot": {
+   "kind": "test",
+   "hash": "eeccb5f5f1d6af99",
+   "asserts": 27,
+   "literals": [
+    "d00003d2b0fc55a2"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-774",
+    "REQ-990",
+    "REQ-994"
+   ],
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/pgingest::TestCfvTheKindsOfTheCoreAreTheClosedListOfTheStore": {
@@ -38647,7 +38681,7 @@
    "reqs": [
     "REQ-776"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/pgingest::TestCfvThePagesOfTheProblemsOfASourceMakeTheWholeListInItsOrderWithoutAGapOrATwice": {
@@ -38662,7 +38696,7 @@
    "reqs": [
     "REQ-776"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/pgingest::TestCfvTheReasonsOfTheSafeguardsAreKeptForARunTheyLetGoOnAsForARunTheyStopped": {
@@ -38677,7 +38711,7 @@
    "reqs": [
     "REQ-994"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": null
   },
   "go:backend/internal/pgingest::TestCtlARunCutOffWhileItGivesTheEndsOfTheContextsOrMakesTheirLinksIsTakenOverAndEndsAsARunThatWasNot": {
@@ -39458,7 +39492,7 @@
     "REQ-989",
     "REQ-990"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/pgingest::TestFlwARunCutOffInEachStepOfItsComputingIsTakenOverAndEndsWithTheKGAndTheReportOfARunThatWasNot": {
@@ -39474,7 +39508,7 @@
     "REQ-989",
     "REQ-990"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/pgingest::TestFlwARunCutOffInItsVolatileValuesIsTakenOverAndWritesThemAllOnce": {
@@ -39944,7 +39978,7 @@
     "REQ-993",
     "REQ-994"
    ],
-   "added": "2026-12-02",
+   "added": "2026-12-03",
    "amended_by": "0154-what-decided-between-sources-the-record-problems-route-and-the-reasons-of-every-run.md"
   },
   "go:backend/internal/pgingest::TestGrdTheStoreOfTheKGFindsTheRunOfAnApplyByTheNameTheRunnerGivesIt": {

@@ -11,6 +11,8 @@ enforced_by:
   - backend/internal/httpapi/cfv_problems_test.go
   - backend/internal/ingestsvc/cfv_service_test.go
   - backend/cmd/praxium/cfv_import_test.go
+  - backend/cmd/praxium/cfv_mask_test.go
+  - backend/internal/pgingest/cfv_resume_test.go
   - backend/internal/ingestpgcheck/ipr_rank_test.go
 touches_protected:
   - harness/config/test-lock.json
@@ -49,7 +51,7 @@ amends:
     what: 결정의 경로 목록과 실행의 응답(레코드 문제의 경로와 실행 응답의 guard를 더한다)
   - adr: "0148"
     what: 결정 10의 문장과 목록(같은 소스 안의 판정을 둘로 가르고 경로의 이름과 커서를 정한다)
-decision_hash: ecdbbad18a174373
+decision_hash: 88f772e61c632121
 ---
 # ADR-0154 소스 사이에서 무엇이 정했는지 보이기
 
@@ -108,12 +110,12 @@ decision_hash: ecdbbad18a174373
 
 | 테스트 | 옛 기대 | 새 기대 | 같음·강함 | 근거 |
 |---|---|---|---|---|
-| `ingest::TestFlwTheReportOfARunHasTheFieldsOfTheDesignAndCountsTheStepsOfTheRun` | 보고의 필드 목록, `recompute`에 7개 | 같은 목록에 `recompute.multi_source_attributes`, `recompute.decided_by_source_id`를 더함. 집계에 두 수(5, 2)를 넣고 보고가 그대로 옮기는지 단언 하나를 더함 | 강함 | 결정 2 |
+| `ingest::TestFlwTheReportOfARunHasTheFieldsOfTheDesignAndCountsTheStepsOfTheRun` | 보고의 필드 목록, `recompute`에 7개 | 같은 목록에 `recompute.multi_source_attributes`, `recompute.decided_by_source_id`를 더함. 집계에 두 수(5, 2)를 넣고, 보고가 그대로 옮기는지 보는 조건 둘을 기존 단언에 더함(단언 수는 9 그대로) | 강함 | 결정 2 |
 | `pgingest::TestFlwARunCutOffInEachStepOfItsComputing…`, `pgingest::TestFlwARunCutOffBeforeItsApply…`, `pgingest::TestGrdTheServiceStopsAFirstApply…` | 얼린 보고(`flwFrozenReport`)의 `recompute`에 7개 | 같은 얼린 보고에 두 수 0을 더함(소스 하나) | 같음(같은 단언, 필드가 늘어 더 많이 견줌) | 결정 2 |
 | `httpapi::TestEveryAnswerFitsTheContract`, `TestProblemsKeepTheirShapeAndCatalogue`, `TestEveryOperationAsksForTheRoleItDeclares`, `TestWithoutAnAuthenticatorOnlyTheOpenRoutesAnswer` | 샘플 표(`requestSamples`)가 계약의 모든 연산을 덮음 | 새 경로의 샘플(서비스 없는 서버의 503) 한 줄을 더함 | 강함(덮는 연산이 하나 늘었다) | 결정 4 |
 | 웹 `runReport.test.ts`의 `report` 샘플 | `recompute`에 7개 | 두 필드 0을 더함(계약의 필수 필드) | 같음(샘플만, 단언은 그대로) | 결정 2 |
 
 - 바뀌지 않은 것: 값과 식별자의 순서(`valueBefore`의 결과)와 그것을 고정한 테스트, 묶음의 해시, 얼린 그래프 해시, 계산 규칙의 번호, 문장의 앞부분을 보는 테스트(`rcp_make_test.go`, `rcp_left_make_test.go`, `rcp_conflict_parity_test.go`의 (데이터셋, 키) 비교).
-- 새 테스트: 문장 다섯과 순서·판정의 일치, 두 수, 동점(`cfv_decide_test.go`), 질의의 검사와 문제의 순서, 실행기가 이유를 남기는 길(`ingest`의 `cfv_records_test.go`), 페이지와 커서, 바뀐 뒤의 이어 읽기, 거절, 읽는 줄 수, 남기는 이유(`pgingest`의 `cfv_problems_test.go`, `cfv_guard_test.go`), 경로와 권한과 실행 응답의 `guard`(`httpapi`의 `cfv_problems_test.go`), 서비스(`cfv_service_test.go`), 알림과 명령줄의 `note` 줄(`cfv_import_test.go`), 끝에서 끝까지 사례(`ipr_rank_test.go`).
-- 알려진 한계: 실행 화면은 아직 레코드 문제와 이유를 보이지 않는다(7-5). 같은 링크의 속성과 `:1` 끝의 문장은 7-2와 7-4가 정한다. 알림은 정의를 넣는 명령줄에만 있고 REST로 정의를 넣는 경로가 생기면 그 응답에도 실어야 한다. 커서의 건너뛰기는 그 사이에 같은 (데이터셋, 키, 필드, 종류)의 문제가 바뀌면 그 안에서 줄 하나를 겹치거나 빠뜨릴 수 있다(같은 순간의 목록이라는 보장이 없는 것의 한 경우).
+- 새 테스트: 문장 다섯과 순서·판정의 일치, 두 수, 동점(`cfv_decide_test.go`), 질의의 검사와 문제의 순서, 실행기가 이유를 남기는 길(`ingest`의 `cfv_records_test.go`), 페이지와 커서, 바뀐 뒤의 이어 읽기, 거절, 읽는 줄 수, 남기는 이유(`pgingest`의 `cfv_problems_test.go`, `cfv_guard_test.go`), 경로와 권한과 실행 응답의 `guard`(`httpapi`의 `cfv_problems_test.go`), 서비스(`cfv_service_test.go`), 알림과 명령줄의 `note` 줄(`cfv_import_test.go`), 끝에서 끝까지 사례(`ipr_rank_test.go`), 소스 둘의 실행이 객체 계산과 적용 도중에 끊기고 다른 서버가 이어받아도 두 수를 한 번만 세고 안전장치의 이유가 끊기지 않은 실행과 같음(`pgingest`의 `cfv_resume_test.go`), 두 HTTP 소스의 값에 든 각자의 시크릿 값이 진 값의 문장, 레코드 문제 REST의 응답, 실행 목록, 서버 로그 어디에도 나오지 않음(REQ-744, `cmd.praxium`의 `cfv_mask_test.go`).
+- 알려진 한계: 실행 화면은 아직 레코드 문제와 이유를 보이지 않는다(7-5). 같은 링크의 속성과 `:1` 끝의 문장은 7-2와 7-4가 정한다. 알림은 정의를 넣는 명령줄에만 있고 REST로 정의를 넣는 경로가 생기면 그 응답에도 실어야 한다. 커서의 건너뛰기는 그 사이에 같은 (데이터셋, 키, 필드, 종류)의 문제가 바뀌면 그 안에서 줄 하나를 겹치거나 빠뜨릴 수 있다(같은 순간의 목록이라는 보장이 없는 것의 한 경우). 행에서 시크릿 값을 가리는 일(REQ-744)은 HTTP 어댑터의 규칙이고 PostgreSQL 소스 어댑터는 읽은 행에서 자기 비밀번호를 가리지 않는다(미리 보기만 이름으로 가린다). 그 소스의 데이터에 비밀번호가 들어 있으면 값과 문장에 그대로 남는다. 이 변경의 범위 밖이라 따로 정한다.
 - 릴리스 노트(순서 9)에 적을 것을 계획에 남겼다: 판을 올린 뒤 첫 실행의 전체 계산과 `computation_rules_changed`, 실행 응답의 `guard`, 레코드 문제의 경로.
