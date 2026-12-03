@@ -39,6 +39,8 @@ Bring in your data
   model check      Check a file of your own properties for the standard types (organization properties)
   model apply      Store them in the data folder, so ingest run, local and api serve use them
   model show       Show the stored properties (also: model export, model history)
+  definitions history   List the definition sets (organization properties, sources and mappings together)
+  definitions revert    Bring an earlier definition set back as a new one (-dry-run shows what would change)
 
 Secrets for sources (passwords and tokens that sources need; a value is never shown)
   secret     Put them in the data folder, add versions, retire, delete, say which sources and addresses may use them;
@@ -86,6 +88,7 @@ func commandHelps() map[string]helpEntry {
 	initHelpEntries(out)
 	inspectHelpEntries(out)
 	modelHelpEntries(out)
+	definitionsHelpEntries(out)
 	localHelpEntries(out)
 	adminHelpEntries(out)
 	secretHelpEntries(out)
@@ -169,7 +172,7 @@ func flagProblem(err error) error {
 var knownCommands = map[string]bool{
 	"local": true, "dev": true, "ingest": true, "api": true, "contract": true, "worldgen": true, "version": true,
 	"worker": true, "collector": true, "health": true, "types": true, "catalog": true, "kg": true, "object": true, "query": true,
-	"admin": true, "whoami": true, "model": true, "secret": true,
+	"admin": true, "whoami": true, "model": true, "secret": true, "definitions": true,
 }
 
 // runHelp answers the command lines that are about help, and the first words nothing answers. handled is false for

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/filejournal"
@@ -52,6 +53,8 @@ type checkReport struct {
 	Breaking   int             `json:"breaking"`
 	Added      int             `json:"added"`
 	Modified   int             `json:"changed"`
+	// Removed are the properties the file leaves out that no mapping ever used: apply deletes them (ADR-0163).
+	Removed int `json:"removed"`
 }
 
 // reportProblem is one error of the model, with its code.
@@ -79,6 +82,7 @@ func newCheckReport(file string, st *modelState, p *modelPlan) checkReport {
 	}
 	r.Breaking = len(p.breaking())
 	r.Added, r.Modified = p.count()
+	r.Removed = p.removed()
 	r.OK = len(r.Errors) == 0 && r.Breaking == 0
 	return r
 }
@@ -131,6 +135,7 @@ type applyReport struct {
 	Hash          string   `json:"hash"`
 	Added         int      `json:"added"`
 	Modified      int      `json:"changed"`
+	Removed       int      `json:"removed"`
 	Message       string   `json:"message"`
 	Proposal      string   `json:"proposal_id,omitempty"`
 	ProposalState string   `json:"proposal_state,omitempty"`
@@ -190,20 +195,17 @@ func refuseApply(out io.Writer, rep checkReport, asJSON bool) error {
 // writeApply stores the changed overlays, with the numbers they were given, as a new set made by a one-shot proposal
 // (ADR-0143): the numbers, the revisions, the set and the head are still one write, the merge.
 func writeApply(f modelFlags, out io.Writer, st *modelState, p *modelPlan, w wiring) error {
-	if len(p.changed) == 0 {
+	if len(p.changed)+len(p.gone) == 0 {
 		return printApplied(out, f.asJSON, applyReport{Applied: false, Set: st.head.No, Hash: st.head.Hash,
 			Message: fmt.Sprintf("nothing changed: the stored definitions (D-%d) already say this", st.head.No)})
 	}
 	o := oneShot{command: "model apply", origin: definitions.OriginChange, actor: definitions.Actor{ID: applyActor(w)}, message: f.message,
 		review: f.review, check: setCheck{st: st}}
-	for _, ov := range p.changed {
-		body, err := ov.Body()
-		if err != nil {
-			return err
-		}
-		o.changes = append(o.changes, definitions.Change{ItemID: ov.ItemID(), Kind: model.OverlayKind,
-			Name: targetNameOf(st.base, ov.Target), SchemaVersion: model.OverlaySchemaVersion, Body: body})
+	changes, err := overlayChanges(st, p)
+	if err != nil {
+		return err
 	}
+	o.changes = changes
 	if p.issued > 0 {
 		o.counters = map[string]int64{attrCounter: int64(p.nextNo)}
 	}
@@ -212,23 +214,54 @@ func writeApply(f modelFlags, out io.Writer, st *modelState, p *modelPlan, w wir
 		return applyFailed(setErrorsInOne(err))
 	}
 	added, modified := p.count()
-	rep := applyReport{Applied: res.changed, Set: res.set.No, Hash: res.set.Hash, Added: added, Modified: modified,
+	rep := applyReport{Applied: res.changed, Set: res.set.No, Hash: res.set.Hash, Added: added, Modified: modified, Removed: p.removed(),
 		Proposal: res.proposal.ID, ProposalState: string(res.proposal.State), Notes: res.notes}
 	switch {
 	case res.inReview:
-		rep.Set, rep.Hash, rep.Added, rep.Modified = st.head.No, st.head.Hash, 0, 0
+		rep.Set, rep.Hash, rep.Added, rep.Modified, rep.Removed = st.head.No, st.head.Hash, 0, 0, 0
 		rep.Message = fmt.Sprintf("the proposal %s waits in review; nothing was merged", res.proposal.ID)
 		if err := printApplied(out, f.asJSON, rep); err != nil {
 			return err
 		}
 		return inReviewError(o.command, res.proposal.ID)
 	case !res.changed:
-		rep.Added, rep.Modified = 0, 0
+		rep.Added, rep.Modified, rep.Removed = 0, 0, 0
 		rep.Message = fmt.Sprintf("nothing changed: the stored definitions (D-%d) already say this", res.set.No)
 	default:
 		rep.Message = fmt.Sprintf("stored D-%d (%s) by proposal %s: %d properties added, %d changed", res.set.No, short(res.set.Hash), res.proposal.ID, added, modified)
+		if rep.Removed > 0 {
+			rep.Message += fmt.Sprintf(", %d removed (no mapping ever used them)", rep.Removed)
+		}
 	}
 	return printApplied(out, f.asJSON, rep)
+}
+
+// overlayChanges are the changes of the definitions a plan makes: the body of every changed overlay, and the removal
+// of an overlay item that has no property left (one the file leaves out, or lists without properties) because every
+// property of it is removed.
+func overlayChanges(st *modelState, p *modelPlan) ([]definitions.Change, error) {
+	stored := map[string]bool{}
+	for _, o := range st.stored {
+		stored[o.ItemID()] = true
+	}
+	var out []definitions.Change
+	for _, ov := range p.changed {
+		if len(ov.Properties) == 0 && stored[ov.ItemID()] {
+			out = append(out, definitions.Change{ItemID: ov.ItemID(), Remove: true})
+			continue
+		}
+		body, err := ov.Body()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, definitions.Change{ItemID: ov.ItemID(), Kind: model.OverlayKind,
+			Name: targetNameOf(st.base, ov.Target), SchemaVersion: model.OverlaySchemaVersion, Body: body})
+	}
+	for _, ov := range p.gone {
+		out = append(out, definitions.Change{ItemID: ov.ItemID(), Remove: true})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ItemID < out[j].ItemID })
+	return out, nil
 }
 
 // applyFailed names what to do about a head that moved under the apply.

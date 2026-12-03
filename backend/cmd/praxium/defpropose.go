@@ -131,7 +131,15 @@ func carry(ctx context.Context, st *modelState, o oneShot, b definitions.Branch,
 		head, _, herr := st.svc.Head(ctx)
 		return oneShotResult{proposal: closed, set: head}, errors.Join(err, herr)
 	}
-	if p, err = st.svc.RequestReview(ctx, p.ID, o.actor); err != nil {
+	return reviewAndMerge(ctx, st, o, p)
+}
+
+// reviewAndMerge takes the proposal of a branch that holds its changes through the review, the approval under the
+// policy and the merge with the check: the steps a one-shot proposal and a revert (whose branch the restore of the
+// store opens with its changes) share.
+func reviewAndMerge(ctx context.Context, st *modelState, o oneShot, p definitions.Proposal) (oneShotResult, error) {
+	p, err := st.svc.RequestReview(ctx, p.ID, o.actor)
+	if err != nil {
 		return oneShotResult{proposal: p}, err
 	}
 	if o.review {

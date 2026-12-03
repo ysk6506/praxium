@@ -79,7 +79,9 @@ func TestModelAddsToATraitAndWarnsOfASimilarStandardProperty(t *testing.T) {
 	if _, out, _ = modelCmd(t, d, "show", "-data-dir", dir); !strings.Contains(out, "Locatable") || !strings.Contains(out, "org.cost_center") {
 		t.Fatalf("the trait is shown by name: %s", out)
 	}
-	// An overlay the file leaves out is a property gone, for every property of it.
+	// An overlay the file leaves out is a property gone, for every property of it. A mapping of a type that has the
+	// trait named it, so it is a breaking change (ADR-0163).
+	rvtUseThenDrop(t, d, dir, "Rack", "org.cost_center")
 	only := writeModelFile(t, `{"format":"praxium-org-model","version":1,"overlays":[{"type":"PhysicalServer","properties":[{"name":"org.hostname","value_type":"string"}]}]}`)
 	code, out, _ = modelCmd(t, d, "apply", "-file", only, "-data-dir", dir)
 	if code != exitFailure || !strings.Contains(out, "org.cost_center is gone") || !strings.Contains(out, "Locatable") {
