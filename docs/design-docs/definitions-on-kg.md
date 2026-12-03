@@ -119,7 +119,7 @@ D-14의 해시는 D-11과 같지 않아요(폐기 표시된 속성이 남아서)
 
 실행은 열 때 따라가기를 한 번 부른 뒤 서버가 든 묶음 하나를 잡고 끝까지 써요([ADR-0156](adr/0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md)). 명령줄 `ingest run`도 시작할 때 `-data-dir`의 정의를 같은 함수로 따라가요.
 
-- 실행 기록 옆 표 `sync_run_definitions`에 그 세트의 번호와 실효 해시가 남아요. `sync_run.definition_set_hash`는 계획 묶음 해시(그 KG에 붙은 소스들의 계획과 모델)로 그대로이고, 이어받기의 비교와 소스의 표시가 그것을 써요.
+- 실행 기록 옆 표 `sync_run_definitions`에 그 세트의 번호와 실효 해시가 남아요. `sync_run.definition_set_hash`는 계획 묶음 해시(그 KG에 붙은 소스들의 계획과 모델)로 그대로이고, 이어받은 실행의 비교와 소스의 표시가 그것을 써요.
 - 실행의 리스 요청은 그 실효 해시를 실어요. KG가 다른 세트를 쓰면 리스가 거절돼요.
 - 실행을 열기 전과 리스가 거절됐을 때 KG를 실행의 세트로 가져와요: 서버가 앞이면 그 KG의 물리 더하기, 그 뒤 5와 같은 옮기기예요. 리스가 잡혀 있거나 다른 세트의 실행이 끝나지 않았으면 실행의 리스가 기다려요. KG가 실행의 세트보다 앞이면 시작을 거절하거나 실행을 끝내요(`ingest_kg_definitions_ahead`, 설정). 가져올 수 없으면 `ingest_kg_definitions_not_moved`(설정)예요.
 - 그래서 실행 도중 새 세트가 들어와도 그 실행은 처음 잡은 세트로 끝나고 버전은 옛 실효 해시를 가져요. KG는 그 실행이 끝난 뒤 다음 실행이 새 세트로 옮겨요.
