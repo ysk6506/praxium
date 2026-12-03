@@ -156,11 +156,11 @@ func pollDefinitions(ctx context.Context, f *following, ticks <-chan time.Time, 
 		case <-ticks:
 		}
 		out, _ := f.follow(ctx, false) // an error is a head that cannot be used, which the state says
-		if ctx.Err() != nil {
-			return
-		}
 		if out.swapped {
 			log.Info("praxium holds the definitions of the head", slog.Int64("definitions", out.setNo))
+		}
+		if ctx.Err() != nil {
+			continue // the server goes down: a following it cut short is no failure to say
 		}
 		if st := f.state(); st.failure != nil && errText(st.failure) != said {
 			said = errText(st.failure)

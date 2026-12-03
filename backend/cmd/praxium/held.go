@@ -136,7 +136,7 @@ func (h *holder) setHash() kernel.Hash { return h.cur.Load().setHash }
 // runs still read by; a KG that writes with another set is still read, and whether it opens and which of the two is ahead is the store's
 // judgement (ADR-0149). Before anything is held there is no model.
 func (h *holder) models(hash kernel.Hash) (pgstore.SchemaModel, error) {
-	if t := h.takenOf(hash); t != nil && t.store.Registry != nil {
+	if t := h.takenOf(hash); t != nil {
 		return t.store, nil
 	}
 	if s := h.staged.Load(); s != nil {

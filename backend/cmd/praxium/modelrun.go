@@ -270,7 +270,8 @@ func printApplied(out io.Writer, asJSON bool, rep applyReport) error {
 	}
 	fmt.Fprintln(out, rep.Message)
 	if rep.Applied {
-		fmt.Fprintln(out, "A running praxium reads the definitions when it starts: start praxium local or api serve again for the change to show.")
+		fmt.Fprintln(out, "api serve -store postgres follows the definitions while it runs (within its -definitions-poll, or now with -endpoint); "+
+			"praxium local and api serve -store file read them when they start: start them again for the change to show.")
 	}
 	return nil
 }

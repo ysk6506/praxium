@@ -36,21 +36,20 @@ type following struct {
 
 	mu       sync.Mutex
 	inflight *followCall
-	// next is the following that the calls which came once the following that runs had read the head wait for (followAfter).
+	// next is the following that the calls which came while one ran wait for (followAfter).
 	next *followCall
 	// st is what the followings learned: the following that runs writes it under mu, and the status reads it.
 	st followState
 }
 
-// followCall is one following that runs, which the calls that come meanwhile wait for; waiting is how many do (under the mutex).
+// followCall is one following that runs, which the calls that come meanwhile wait for; waiting is how many do (under the mutex). force
+// reads the head even when its mark is the one of the set held; it is set before the following runs.
 type followCall struct {
 	done    chan struct{}
 	out     followResult
 	err     error
 	waiting int
-	// read says the following began to read the head (under the mutex): a call that must see a head read after it came does not take
-	// its result. force reads the head even when its mark is the one of the set held; it is set before read.
-	read, force bool
+	force   bool
 }
 
 // followResult is what one following did: the set it read, whether the bundle was swapped, what became of each KG, and the failures of
@@ -100,22 +99,17 @@ func (f *following) follow(ctx context.Context, atStart bool) (followResult, err
 }
 
 // followAfter follows the head for a caller that must see a head read after it came (ADR-0162): a run that starts (its source may have
-// been imported just before) and a reload. It takes the result of a following that runs and has not read the head yet; once that one has,
-// the call waits for it and takes the next following, which the first caller to find none running runs, and which every call that came
-// meanwhile shares. So there is still one following at a time. force reads the head even when its mark is the one of the set held.
+// been imported just before) and a reload. When no following runs it runs one; else it waits for that one and takes the next following,
+// which the first of the callers that waited runs (or a call that finds none running, a period included) and every call that came
+// meanwhile shares. So there is still one following at a time, and a burst of calls makes two at most. force reads the head even when
+// its mark is the one of the set held.
 func (f *following) followAfter(ctx context.Context, force bool) (followResult, error) {
 	f.mu.Lock()
 	c := f.inflight
-	switch {
-	case c == nil:
+	if c == nil {
 		c = f.begin(force)
 		f.mu.Unlock()
 		return f.run(ctx, c, false)
-	case !c.read:
-		c.force = c.force || force
-		c.waiting++
-		f.mu.Unlock()
-		return awaitFollowing(ctx, c)
 	}
 	n := f.next
 	if n == nil {
@@ -123,6 +117,7 @@ func (f *following) followAfter(ctx context.Context, force bool) (followResult, 
 		f.next = n
 	}
 	n.force = n.force || force
+	n.waiting++
 	f.mu.Unlock()
 	select {
 	case <-c.done:
@@ -135,7 +130,6 @@ func (f *following) followAfter(ctx context.Context, force bool) (followResult, 
 		f.mu.Unlock()
 		return f.run(ctx, n, false)
 	}
-	n.waiting++
 	f.mu.Unlock()
 	return awaitFollowing(ctx, n)
 }
@@ -174,7 +168,6 @@ func awaitFollowing(ctx context.Context, c *followCall) (followResult, error) {
 // followOnce is the steps of one following.
 func (f *following) followOnce(ctx context.Context, c *followCall, atStart bool) (followResult, error) {
 	f.mu.Lock()
-	c.read = true
 	force := c.force
 	f.mu.Unlock()
 	mark := f.headMark(ctx)
@@ -193,6 +186,7 @@ func (f *following) followOnce(ctx context.Context, c *followCall, atStart bool)
 	}
 	if f.kgs != nil {
 		f.h.staged.Store(next)
+		f.forgetAccesses() // the shapes are judged by the model of the set being followed, not by what was kept before
 		out.kgs, out.failed = f.kgs.addShapes(ctx, next)
 		f.h.staged.Store(nil)
 		f.forgetAccesses()
