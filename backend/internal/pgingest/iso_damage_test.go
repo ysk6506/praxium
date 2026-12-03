@@ -54,6 +54,7 @@ func isoDamaged(t *testing.T, world func(*testing.T) *isoFix, table string) {
 
 // [REQ-846]
 func TestIsoAStepOfTheLinksThatNeedsATableThatIsDamagedFailsWithAnError(t *testing.T) {
+	pgiParallel(t) // each case damages a database of its own (ADR-0159)
 	for _, table := range []string{pgschema.TableStageLink, pgschema.TableCalcLinkWin, pgschema.TableCalcSeat, pgschema.TableLink, pgschema.TableCalcProblem, pgschema.TableCalcRef} {
 		isoDamaged(t, isoLinksWorld, table)
 	}
@@ -61,6 +62,7 @@ func TestIsoAStepOfTheLinksThatNeedsATableThatIsDamagedFailsWithAnError(t *testi
 
 // [REQ-846]
 func TestIsoAStepOfTheIdentifiersThatNeedsATableThatIsDamagedFailsWithAnError(t *testing.T) {
+	pgiParallel(t) // each case damages a database of its own (ADR-0159)
 	for _, table := range []string{pgschema.TableCalcIsolated, pgschema.TableStageIdent, pgschema.TableObjectIdentifier, pgschema.TableRecordRef} {
 		isoDamaged(t, isoSmallWorld, table)
 	}

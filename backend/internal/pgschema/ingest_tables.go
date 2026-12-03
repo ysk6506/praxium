@@ -123,7 +123,21 @@ func computeTableDefs() []tableDef {
 	defs = append(defs, linkTableDefs()...)
 	defs = append(defs, isolateTableDefs()...)
 	defs = append(defs, diffTableDefs()...)
+	defs = append(defs, seatOrderTableDefs()...)
 	return append(defs, ingestDiffDef())
+}
+
+// seatOrderTableDefs is the table of the order of the check of the cardinality (generator version 15, ADR-0160): calc_seatlink has a row
+// for each link of the run whose type holds an end to one link, which the phase of the ends writes once it has taken out the links whose
+// end is not there; its key is the order the check goes through the links (the place of the source, whether the KG does not have the link,
+// the id by its bytes), so a page of the check is a range of the key.
+func seatOrderTableDefs() []tableDef {
+	return []tableDef{
+		{Name: TableCalcSeatLink, Cols: []string{
+			col(ColPlace, "integer NOT NULL"), col(ColFresh, "boolean NOT NULL"), col(ColRef, `text COLLATE "C" NOT NULL`), col(ColLinkNo, typeBig),
+			"PRIMARY KEY (" + strings.Join([]string{ColPlace, ColFresh, ColRef}, ", ") + ")",
+		}},
+	}
 }
 
 // diffTableDefs are the tables of the difference of the fifth step (generator version 14, ADR-0127). calc_diffrow has a row for each row of

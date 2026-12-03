@@ -18,6 +18,9 @@ updates_docs:
   - docs/guides/operate-the-server.md
   - docs/product-specs/requirements-web-cli-release.md
 decision_hash: c42d828a5d5b2ad9
+amended_by:
+  - adr: "0161"
+    what: 결정 6의 안전장치가 멈춘 이유(REST가 주지 않아 화면이 보이지 않는다는 부분)
 ---
 # ADR-0140 수집 실행 화면 하나
 

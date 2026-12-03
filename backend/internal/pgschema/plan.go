@@ -37,7 +37,11 @@ import (
 // Version 14 adds, for the difference of the fifth step (ADR-0127), the table of the rows of the difference in the order of their kind,
 // type and id before they are numbered, and the table of the plan of the order (the rows of a kind and a type, where their order and
 // their chunks begin): Diff follows the step from 13 to 14. No table that is there is changed.
-const GeneratorVersion = 14
+//
+// Version 15 adds, for the check of the cardinality of the fifth step (ADR-0160), the table of the links of the run in the order the check
+// goes through them (the place of the source of each link's record first): Diff follows the step from 14 to 15. No table that is there is
+// changed.
+const GeneratorVersion = 15
 
 // Phase says where a step may run.
 type Phase int

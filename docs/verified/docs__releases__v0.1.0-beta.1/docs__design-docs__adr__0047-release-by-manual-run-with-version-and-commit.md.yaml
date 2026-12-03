@@ -1,0 +1,7 @@
+doc: "docs/releases/v0.1.0-beta.1.md"
+target: "docs/design-docs/adr/0047-release-by-manual-run-with-version-and-commit.md"
+hash: "2e49f15853b60a19"
+date: "2026-12-03"
+note: "알파 2 태그 이후의 병합 내용을 코드, ADR, 계획과 대조해 씀: 저장 형식 2, 안전장치 이유와 계산 규칙 번호 3, 순위 규칙, 바인딩 우선순위(ADR-0065), 알려진 한계. 자리표시 절은 릴리스 전에 지움"
+text_changed: true
+doc_hash: "abe0b889ad255f08"

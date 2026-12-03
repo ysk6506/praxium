@@ -9,6 +9,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
@@ -122,6 +123,7 @@ func dmgWorldOf(t *testing.T) *dmgWorld {
 
 // [REQ-270]
 func TestADamagedSchemaFailsEveryOperationInsteadOfAnsweringWrongly(t *testing.T) {
+	pgconn.TestInParallel(t) // it damages a database of its own (ADR-0159)
 	ctx := context.Background()
 	w := dmgWorldOf(t)
 	r, admin := w.rig, w.admin

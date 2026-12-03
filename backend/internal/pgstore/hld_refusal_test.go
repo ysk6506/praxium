@@ -18,6 +18,7 @@ import (
 // The refusal of a write is the judgement of a write of the server now, and its reason is read by a reader that does not know this unit;
 // a KG whose shape conflicts with the model of a server that is ahead is left by its start as not an addition.
 func TestHldTheWriteRefusalSaysWhetherTheServerMayWriteAndWhyNot(t *testing.T) {
+	sxParallel(t) // its stores are on a database of its own (ADR-0159)
 	ctx := context.Background()
 	base, err := TestOnlyModelsWithoutQuerySchema()
 	noErr(t, "the model of the tests", err)
