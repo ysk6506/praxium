@@ -286,8 +286,8 @@ func psmGet(t *testing.T, s psmServed, path string) string {
 // Two PostgreSQL sources name one server with a value that holds the password of their account (rank 0 and rank 1), and the first has
 // two keys that hold it in two shapes: each read takes the password out of its rows before they are rows, so the name that won, the
 // name that lost, the keys of the records, the words of the source_conflict and of the duplicate_key the two keys became hold the mark,
-// and the objects, the problems of the records (as the store keeps them for the command line and the REST route), the runs, the sources
-// and the log hold no value of the password.
+// and the objects, the problems of the records (as the store keeps them for the command line, and as the REST route of the record problems
+// gives them), the runs, the sources and the log hold no value of the password.
 func TestPsmTheValuesOfTheSecretOfTwoPostgresSourcesWhoseValuesLoseAreInNoSentenceAndNoAnswer(t *testing.T) {
 	a := psmTCP(t)
 	database := psmSourceDB(t, a)
@@ -340,7 +340,16 @@ func TestPsmTheValuesOfTheSecretOfTwoPostgresSourcesWhoseValuesLoseAreInNoSenten
 	if !strings.Contains(objects, `"web-***"`) || strings.Contains(objects, "node-") {
 		t.Errorf("the objects: %s", objects)
 	}
-	for _, text := range []string{joined, objects, psmGet(t, s, "/v1/sync-runs"), psmGet(t, s, "/v1/sources"), psmGet(t, s, "/v1/sources/src_a"), s.errs()} {
+	lost := psmGet(t, s, "/v1/kgs/main/sources/src_b/record-problems?filter[kind][equals]=source_conflict")
+	if !strings.Contains(lost, `"key":"node-***-x"`) || !strings.Contains(lost, `\"node-***-x\" from f_src_b lost to \"web-***\" from f_src_a (dataset ds_servers, key web-***)`) {
+		t.Errorf("the record problems of the source that lost: %s", lost)
+	}
+	dup := psmGet(t, s, "/v1/kgs/main/sources/src_a/record-problems?filter[kind][equals]=duplicate_key")
+	if !strings.Contains(dup, `"key":"web-***"`) || !strings.Contains(dup, "duplicate_key") {
+		t.Errorf("the record problems of the source whose two keys became one: %s", dup)
+	}
+	for _, text := range []string{joined, objects, lost, dup, psmGet(t, s, "/v1/kgs/main/sources/src_a/record-problems"), psmGet(t, s, "/v1/sync-runs"),
+		psmGet(t, s, "/v1/sources"), psmGet(t, s, "/v1/sources/src_a"), s.errs()} {
 		srkNoValue(t, text, a.pass, b64)
 	}
 }
