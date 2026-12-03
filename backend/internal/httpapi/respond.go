@@ -23,6 +23,17 @@ type call struct {
 	subject access.Subject
 	// idem is the claim on the Idempotency-Key of a creating or acting call.
 	idem *idemSlot
+	// m is the view of the model the call reads with, taken when it starts (ADR-0152).
+	m *modelView
+}
+
+// v is the view of the model the call reads with: the one it took when it started, or, for a call made outside a route, the one the
+// server holds when it first needs one.
+func (c *call) v() *modelView {
+	if c.m == nil {
+		c.m = c.s.view()
+	}
+	return c.m
 }
 
 // writeJSON writes a JSON body with its status and media type.

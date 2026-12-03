@@ -60,6 +60,10 @@ type Config struct {
 	Sources Sources
 	// Registry is the model the reports of the runs name the types by (the model the server serves).
 	Registry *model.Registry
+	// DefinitionSet gives the effective hash of the definition set the server holds, which a KG the service makes is made with: the
+	// store makes a KG only from the model of its set (ADR-0145, ADR-0152). Nil makes it with the hash of the model of the run, the hash
+	// of a set with no items (the command line, whose store holds the standard model).
+	DefinitionSet func() kernel.Hash
 	// Keys is the key provider the contents of the KGs are hashed with.
 	Keys  graph.KeyProvider
 	Clock kernel.Clock

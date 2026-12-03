@@ -124,6 +124,13 @@ const BY_CODE: Readonly<Record<string, Pick<ErrorView, "kind" | "title" | "messa
     message: "이 서버는 -source-ingestion 없이 시작되어 수집을 하지 않습니다.",
     hint: "서버를 -source-ingestion과 함께 다시 시작해야 합니다. 방법은 '서버 운영하기' 안내서에 있습니다.",
   },
+  // The definitions a server holds (ADR-0152): a KG whose storage does not fit them is not read. params.reason refines it.
+  "conflict.kg_schema_mismatch": {
+    kind: "conflict",
+    title: "이 KG를 지금 읽을 수 없습니다",
+    message: "KG의 저장 구조가 서버가 든 정의와 맞지 않습니다.",
+    hint: "서버 시작 로그에서 이유를 확인하십시오.",
+  },
   "server.ingest_service_closed": {
     kind: "server",
     title: "서버가 내려가는 중입니다",
@@ -198,8 +205,28 @@ function refinedConfigError(view: ErrorView): ErrorView {
   };
 }
 
+/** Why a KG cannot be read with the definitions the server holds, by the reason the server gave (ADR-0149, ADR-0152). */
+const SCHEMA_REASONS: Readonly<Record<string, Pick<ErrorView, "message" | "hint">>> = {
+  generator_behind: {
+    message: "이전 판의 프로그램이 만든 KG이고 아직 이 판에 맞춰지지 않았습니다.",
+    hint: "이 판의 서버가 시작할 때 맞춥니다. 서버를 다시 시작하고, 그래도 남으면 서버 시작 로그에서 이유를 확인하십시오.",
+  },
+  generator_ahead: {
+    message: "더 새로운 판의 프로그램이 만든 KG입니다.",
+    hint: "그 판 이상의 프로그램으로 서버를 실행하십시오.",
+  },
+  not_additive: {
+    message: "KG의 저장 구조와 서버가 든 모델이 서로 충돌합니다.",
+    hint: "KG에 맞는 정의로 서버를 실행하거나, 서버의 정의로 KG를 다시 만드십시오.",
+  },
+};
+
 /** What the server said about a run that could not start or be cancelled, when it changes what a person should do. */
 function refinedRun(view: ErrorView): ErrorView {
+  if (view.code === "conflict.kg_schema_mismatch") {
+    const reason = SCHEMA_REASONS[textParam(view, "reason") ?? ""];
+    return reason ? { ...view, ...reason } : view;
+  }
   if (view.code === "conflict.ingest_config_error") return refinedConfigError(view);
   if (view.code === "invalid_input.accept_invalid" && Array.isArray(view.params?.allowed)) {
     return {

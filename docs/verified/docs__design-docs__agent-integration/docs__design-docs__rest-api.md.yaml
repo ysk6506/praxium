@@ -1,7 +1,7 @@
 doc: "docs/design-docs/agent-integration.md"
 target: "docs/design-docs/rest-api.md"
-hash: "57638b77d4e450f8"
+hash: "b729472cb7f209cd"
 date: "2026-12-02"
-note: "ADR-0141에 맞춰 다시 씀: 게이트웨이·이어 가기·승인 대기·툴 정의 고정을 걷어 내고 이벤트 계약, KG를 읽는 길, 참조 약속, 다른 제품과의 경계, 토큰 배치만 남김. REST API 3-10의 이벤트 문단과 대조함"
-text_changed: true
-doc_hash: "e3d30cd753ec002c"
+note: "rest-api.md 3-9의 conflict 그룹에 conflict.kg_schema_mismatch(ADR-0152)가 더해진 것과 대조. 이 문서는 세대와 이벤트 ID의 코드만 말하고 오류 코드 목록은 rest-api.md를 가리키므로 고칠 것이 없다"
+text_changed: false
+doc_hash: "dade006d4d9c8fdf"

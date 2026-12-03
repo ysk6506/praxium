@@ -124,7 +124,7 @@
         }
       },
       "Conflict": {
-        "description": "The cursor belongs to another generation of the model; read the list again from the start.",
+        "description": "The cursor belongs to another generation of the model; read the list again from the start. Or the storage of the KG does not fit the definitions this server holds (conflict.kg_schema_mismatch: params.reason says why, params.message what to do next).",
         "headers": {
           "X-Trace-Id": {
             "$ref": "#/components/headers/TraceId"

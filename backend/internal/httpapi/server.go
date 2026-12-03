@@ -29,6 +29,9 @@ const (
 type Config struct {
 	// Registry is the type registry the model routes read.
 	Registry *model.Registry
+	// Model gives the registry the server holds now (ADR-0152): a request takes it once when it starts, and the model routes, the read
+	// filter and the queries of that request use it to its end. Nil means Registry, which does not change.
+	Model func() *model.Registry
 	// Authenticator turns a bearer token into a subject. Nil means no one can
 	// authenticate: only the routes open to everyone answer.
 	Authenticator access.Authenticator
@@ -75,7 +78,9 @@ type Mount struct {
 
 // Server serves the contract. Build it with New; it is safe for concurrent use.
 type Server struct {
-	reg        *model.Registry
+	model      func() *model.Registry
+	views      atomic.Pointer[modelView]
+	queries    *query.Engine
 	authz      access.Authorizer
 	dir        access.Directory
 	idem       *idemCache
@@ -89,9 +94,7 @@ type Server struct {
 	mounts     []Mount
 	mux        *http.ServeMux
 	handler    http.Handler
-	lists      *registryLists
 	gate       kgread.Gate
-	read       *kgread.Service
 	kgs        KGSource
 	ingest     IngestService
 	ui         fs.FS
@@ -101,11 +104,16 @@ type Server struct {
 
 // New builds a server and registers every route of the route table.
 func New(cfg Config) (*Server, error) {
-	if cfg.Registry == nil || cfg.Clock == nil || cfg.IDs == nil || cfg.Logger == nil {
+	current := cfg.Model
+	if current == nil {
+		fixed := cfg.Registry
+		current = func() *model.Registry { return fixed }
+	}
+	if current() == nil || cfg.Clock == nil || cfg.IDs == nil || cfg.Logger == nil {
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "a server needs a registry, a clock, an id generator and a logger")
 	}
 	s := &Server{
-		reg: cfg.Registry, authz: cfg.Authorizer, clock: cfg.Clock,
+		model: current, queries: cfg.Queries, authz: cfg.Authorizer, clock: cfg.Clock,
 		ids: cfg.IDs, log: cfg.Logger, kgs: cfg.KGs, ui: cfg.UI, maxBody: cfg.MaxBodyBytes, grace: cfg.Grace, version: cfg.Version, mounts: cfg.Mounts,
 		mux: http.NewServeMux(), dir: cfg.Directory, trustProxy: cfg.TrustProxy, idem: newIdemCache(cfg.Clock), ingest: cfg.Ingest,
 	}
@@ -119,13 +127,37 @@ func New(cfg Config) (*Server, error) {
 		s.grace = DefaultGrace
 	}
 	s.gate = kgread.Gate{Authn: cfg.Authenticator, Authz: s.authz, Limiter: cfg.Limiter, Log: s.log}
-	s.read = &kgread.Service{Registry: s.reg, Queries: cfg.Queries, KGs: cfg.KGs, Log: s.log}
-	s.lists = buildRegistryLists(s.reg)
+	s.view()
 	for _, spec := range s.routeSpecs() {
 		s.mux.HandleFunc(spec.method+" "+spec.muxPath(), s.wrap(spec))
 	}
 	s.handler = s.chain(http.HandlerFunc(s.dispatch))
 	return s, nil
+}
+
+// modelView is what the routes read of one registry: the registry, the lists of the model routes made from it and the reading of the KGs
+// over it (the read filter and the queries). A request takes the view of the registry the server holds when it starts and keeps it to
+// its end (ADR-0152), so the parse of a filter and the shape of the answer are of one model, and so are the entity tags and the cursors
+// of the model routes, which carry its hash.
+type modelView struct {
+	reg   *model.Registry
+	lists *registryLists
+	read  *kgread.Service
+}
+
+// view is the view of the registry the server holds now: the kept one when the registry is the same, else one made now and kept. Two
+// requests that come when the registry changes may both make one; either is right.
+func (s *Server) view() *modelView {
+	reg := s.model()
+	if v := s.views.Load(); v != nil && v.reg == reg {
+		return v
+	}
+	v := &modelView{reg: reg, lists: buildRegistryLists(reg), read: &kgread.Service{Registry: reg, KGs: s.kgs, Log: s.log}}
+	if s.queries != nil {
+		v.read.Queries = s.queries.With(reg)
+	}
+	s.views.Store(v)
+	return v
 }
 
 // Handler is the http.Handler of the whole API, middleware included.
@@ -169,7 +201,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 // content negotiation, authentication, authorization.
 func (s *Server) wrap(spec routeSpec) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		c := &call{s: s, w: w, r: r, trace: traceOf(r.Context())}
+		c := &call{s: s, w: w, r: r, trace: traceOf(r.Context()), m: s.view()}
 		if !acceptsJSON(r.Header.Get("Accept")) {
 			c.fail("invalid_input.not_acceptable", map[string]any{"accept": r.Header.Get("Accept")})
 			return

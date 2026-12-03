@@ -70,11 +70,25 @@ func New(src Source, reg *model.Registry, clock kernel.Clock) (*Engine, error) {
 	if src == nil || reg == nil || clock == nil {
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "an engine needs a source, a registry and a clock")
 	}
+	return newEngine(src, reg, clock), nil
+}
+
+func newEngine(src Source, reg *model.Registry, clock kernel.Clock) *Engine {
 	e := &Engine{src: src, reg: reg, clock: clock, types: newTypeIndex(reg), links: map[int]model.LinkType{}}
 	for _, lt := range reg.LinkTypes() {
 		e.links[lt.LinkTypeNo] = lt
 	}
-	return e, nil
+	return e
+}
+
+// With is the engine over another registry (ADR-0152): the same source and clock, with the types and the links of reg. A server whose
+// model changes while it runs answers each request with the engine of the model the request took when it started. The engine itself is
+// given for its own registry, and for nil.
+func (e *Engine) With(reg *model.Registry) *Engine {
+	if reg == nil || reg == e.reg {
+		return e
+	}
+	return newEngine(e.src, reg, e.clock)
 }
 
 // read is one opened read: the KG, the snapshot and the facts the envelope needs.
