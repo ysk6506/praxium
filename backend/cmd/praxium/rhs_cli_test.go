@@ -251,7 +251,9 @@ func TestRhsBringingAKGToTheSetOfARunOnThePostgreSQLStore(t *testing.T) {
 	if err := st.ReleaseLease(ctx, lease); err != nil {
 		t.Fatal(err)
 	}
-	guard := runGuard(func(context.Context, graph.KGID, kernel.Hash) (int64, error) { return 0, errors.New("the record of runs cannot be read") })
+	guard := runGuard(func(context.Context, graph.KGID, kernel.Hash) (int64, error) {
+		return 0, errors.New("the record of runs cannot be read")
+	})
 	runs.Store(&guard)
 	if err := p.bringKG(ctx, next, kg.ID); kernel.CodeOf(err) != ingest.CodeKGDefinitionsNotMoved || !strings.Contains(err.Error(), "cannot be read") {
 		t.Fatalf("a KG whose runs cannot be read: %v", err)

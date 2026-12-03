@@ -53,7 +53,8 @@ func (h *holder) mcpInfo() mcpapi.Info {
 	return mcpapi.Info{Name: "praxium", Version: version, ModelVersion: strconv.Itoa(reg.ModelVersion()), ModelHash: reg.Hash().String()}
 }
 
-// setHash is the effective hash of the set the server holds: what a KG the service of the runs makes is made with (ADR-0152).
+// setHash is the effective hash of the set the server holds now (ADR-0152). A run takes it with the rest of the bundle (sourceRun,
+// ADR-0156), so that its plans, its model and its hash are of one set.
 func (h *holder) setHash() kernel.Hash { return h.cur.Load().setHash }
 
 // models is the model provider of the PostgreSQL store (ADR-0152): for every hash, the model of the bundle a following brings the KGs
