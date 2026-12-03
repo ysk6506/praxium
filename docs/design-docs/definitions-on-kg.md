@@ -7,7 +7,7 @@ follows:
 ---
 # KG가 정의 세트를 따라간다
 
-[정의의 버전과 브랜치](definitions.md)가 정의를 어떻게 쌓는지를 말한다면, 이 문서는 **쌓인 정의 세트 `D-n`을 PostgreSQL의 KG가 어떻게 따라가는지**를 말해요. 결정은 [ADR-0142](adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md)에 있고 **대부분 구현 전이에요**. 단계 1(한 번에 끝나는 제안과 병합의 검사, [ADR-0143](adr/0143-one-shot-proposals-and-the-check-of-the-merge.md), REQ-786·787)과 단계 2(KG가 쓰는 정의의 기록과 리스, [ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md), REQ-788·789), 단계 3(PostgreSQL 저장소의 물리 더하기, KG 만들기의 검사, 쓰기의 값 관문, [ADR-0145](adr/0145-physical-addition-the-check-of-making-a-kg-the-value-gate-and-the-access-cache.md), REQ-790), 단계 4(여는 조건, 어긋남의 이유, 시작할 때 모델 차이, [ADR-0149](adr/0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md), REQ-791·792), 단계 5(서버가 든 것, 시작할 때의 머리 따라가기, 든 것에서 읽는 읽기 쪽, REST의 어긋남 이유, [ADR-0152](adr/0152-the-definitions-a-server-holds-following-the-head-at-the-start-and-the-reads.md), REQ-793·794), 단계 6(실행이 세트 하나를 잡고 리스에 싣고 KG를 그 세트로 가져옴, 조직 속성으로 수집, [ADR-0156](adr/0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md), REQ-795)만 있고 나머지 요구사항(REQ-796~799, REQ-811~818)은 예정이에요. 예시의 이름과 번호는 지어낸 값이에요.
+[정의의 버전과 브랜치](definitions.md)가 정의를 어떻게 쌓는지를 말한다면, 이 문서는 **쌓인 정의 세트 `D-n`을 PostgreSQL의 KG가 어떻게 따라가는지**를 말해요. 결정은 [ADR-0142](adr/0142-kgs-follow-definition-sets-versions-reflection-and-reverts.md)에 있고 **대부분 구현 전이에요**. 단계 1(한 번에 끝나는 제안과 병합의 검사, [ADR-0143](adr/0143-one-shot-proposals-and-the-check-of-the-merge.md), REQ-786·787)과 단계 2(KG가 쓰는 정의의 기록과 리스, [ADR-0144](adr/0144-record-of-the-definitions-a-kg-writes-with-and-the-lease-that-holds-them.md), REQ-788·789), 단계 3(PostgreSQL 저장소의 물리 더하기, KG 만들기의 검사, 쓰기의 값 관문, [ADR-0145](adr/0145-physical-addition-the-check-of-making-a-kg-the-value-gate-and-the-access-cache.md), REQ-790), 단계 4(여는 조건, 어긋남의 이유, 시작할 때 모델 차이, [ADR-0149](adr/0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md), REQ-791·792), 단계 5(서버가 든 것, 시작할 때의 머리 따라가기, 든 것에서 읽는 읽기 쪽, REST의 어긋남 이유, [ADR-0152](adr/0152-the-definitions-a-server-holds-following-the-head-at-the-start-and-the-reads.md), REQ-793·794), 단계 6(실행이 세트 하나를 잡고 리스에 싣고 KG를 그 세트로 가져옴, 조직 속성으로 수집, [ADR-0156](adr/0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md), REQ-795), 단계 8(정의의 이력과 리버트, 쓰인 적 없는 속성의 삭제, 폐기된 속성의 보임, [ADR-0163](adr/0163-definitions-history-revert-removal-of-unused-properties-and-what-a-deprecated-one-shows.md), REQ-798·799·811·812)만 있고 나머지 요구사항(REQ-796·797, REQ-813~818)은 예정이에요. 예시의 이름과 번호는 지어낸 값이에요.
 
 ## 1. 개요
 
@@ -91,7 +91,7 @@ D-14의 해시는 D-11과 같지 않아요(폐기 표시된 속성이 남아서)
 - **한 번에 끝나는 제안.** 저장소에 있는 브랜치, 제안, 승인, 병합을 한 명령이 이어서 해요. 승인 정책은 기본이 단독 승인 허용이에요(기록에 `solo`). 정의 저장소에 설정을 둘 자리가 없어서 첫 구현은 명령의 플래그 `-solo-approval`이에요(ADR-0143). 여러 사람이 단계를 나눠 하는 것(역할, REST)은 오픈 베타예요.
 - **남은 브랜치.** 명령이 도중에 멈춰 남긴 브랜치는 이름(`one-shot/<명령>`)으로 알아보고, 같은 명령의 다음 실행이 1시간이 지난 것을 `abandoned`로 닫아요. 검토를 기다리는 브랜치(`review/<명령>`)와 사람이 연 브랜치는 건드리지 않아요.
 - **합친 세트의 검사는 병합 한 곳이에요.** 레지스트리가 서는가, 조직 속성에 호환성을 깨는 변경이 없는가, 모든 소스와 매핑이 컴파일되는가, 한도. 하나라도 실패하면 아무것도 병합되지 않아요.
-- **조직 속성이 빠지는 변경.** 병합된 어느 세트의 매핑에서도 쓰인 적이 없으면 삭제, 한 번이라도 쓰였으면 거절(폐기 표시로 안내)이에요. 값은 컴파일된 매핑으로만 들어오므로 "쓰인 적 없음"이면 어느 KG에도 그 번호의 값이 없어요. 판정은 정의의 이력만 봐요.
+- **조직 속성이 빠지는 변경.** 병합된 어느 세트의 매핑에서도 쓰인 적이 없으면 삭제, 한 번이라도 쓰였으면 거절(폐기 표시로 안내)이에요. 값은 컴파일된 매핑으로만 들어오므로 "쓰인 적 없음"이면 어느 KG에도 그 번호의 값이 없어요. 판정은 정의의 이력만 봐요: 모든 세트가 가졌던 매핑 항목의 모든 리비전을 수집의 파서로 읽어, 그 속성이 가졌던 이름과 별칭이 대상 타입(하위 타입, 특성이면 그 특성을 가진 타입)의 피드나 식별 키 구성 요소에 나오는지 봐요. 모르는 타입 이름이나 읽지 못하는 리비전은 "쓰였다"로 봐요. 속성이 모두 지워진 오버레이 항목은 세트에서 빠져요. 병합의 검사도 같은 판정을 써요.
 
 | 무엇 | 지운 뒤 |
 |---|---|
@@ -163,6 +163,13 @@ kg_definition_event (kg_id, ordinal, definition_set_no, definition_set_hash, mod
 - 모양은 줄지 않아요: 새 모델에서 빠진 조직 속성(삭제, 리버트)과 검색 인덱스는 칸과 값과 인덱스가 남아요. 계획은 "물리 모양 ∪ 새 모델"이고 레코드의 해시는 새 모델의 것이에요. 충돌(같은 번호, 다른 값 종류나 자리)만 더하기가 아니에요. 뒤인 서버는 더하지 않아요([ADR-0149](adr/0149-opening-a-kg-by-inclusion-the-reasons-and-the-shape-that-keeps-what-it-had.md)).
 - KG는 제공자가 그 정의 세트로 주는 모델에서 만들어요. 모델이 그 세트의 것이어야 하고, 조직 속성이 든 세트의 KG는 조직 속성이 든 모양으로 만들어져요.
 
+### 5.6 리버트와 보임
+
+- `definitions revert -to D-N`은 정의 저장소의 복원(`Restore`)으로 브랜치와 제안(`origin: restore`)을 열고, 한 번에 끝나는 제안과 같은 걸음(검토 요청, 단독 승인, 병합의 검사)으로 병합해요. 저장소는 종류를 몰라서, `D-N`과 머리가 다른 항목마다 호출자가 준 조정 함수를 불러요. 소스와 매핑은 `D-N`의 것(`-scope org`면 머리의 것), 오버레이는 `model.RestoreOverlay`의 결과예요.
+- 조정 규칙은 속성마다예요: 둘 다 가진 속성은 되돌리는 방향이 호환이면 `D-N`의 것, 아니면 머리의 것(`kept`). 머리에만 있는 속성은 쓰인 적이 없으면 지우고(`removed`) 쓰였으면 폐기 표시(`deprecated`). `D-N`에만 있는 속성(그 뒤 지운 것)은 결과에서 이름이 비어 있으면 옛 ID와 번호로 되살리고(`revived`) 아니면 두지 않아요(`not_revived`). 그래서 리버트의 리버트는 리버트 전과 같은 내용, 같은 해시예요.
+- 되돌린 매핑이 폐기된 채 남는 속성을 쓰면 병합의 검사가 막아요. 명령은 브랜치를 열기 전에 같은 검사를 해서 그 속성과 "속성도 함께 되돌려야 한다"를 말하고 아무것도 쓰지 않아요. `-dry-run`도 같은 검사의 결과를 보여요.
+- 폐기된 속성이 무엇에서 빠지는지는 모델의 `VisibleProperties`, `DeprecatedProperties`가 정해요. 빠지는 곳: `find`의 속성 필터(`invalid_input.filter_field_deprecated`)와 글 검색, 화면의 기본 컬럼, 질의 스키마의 타입 뷰와 그 과거 함수. 남는 곳: 타입 설명(`status: deprecated`), 객체 상세(`deprecated: true`), 질의 스키마의 공통 뷰 `attribute`와 객체 상세 함수, 변경 이력. 타입 뷰가 달라지므로 폐기 표시를 따라가는 물리 더하기가 질의 스키마를 다시 만들어요(생성기 버전은 그대로예요).
+
 ## 6. 예외 상황
 
 | 상황 | 동작 |
@@ -179,7 +186,7 @@ kg_definition_event (kg_id, ordinal, definition_set_no, definition_set_hash, mod
 | 판을 내린 뒤 `accept` 없이 둠 | 읽기만 되는 채로 돌아요. 실행은 `ingest_kg_definitions_ahead`로 끝나고 실행 기록에 다음에 할 일이 적혀요 |
 | 실행 도중 새 세트가 들어옴 | 그 실행은 처음 잡은 세트로 끝나고 버전은 옛 실효 해시예요. 다른 세트의 실행이 끝나지 않은 KG는 옮기지 않고, 다음 실행이 새 세트로 옮겨요 |
 | 복원이 되돌리는 매핑이 머리에서 폐기된 속성을 씀 | 검사가 막고 "속성도 함께 되돌려야 한다"고 말해요 |
-| 복원할 세트에 그 뒤 지운 속성이 있음 | 이름이 비어 있으면 옛 ID와 번호로 되살리고, 같은 이름의 다른 속성이 있으면 머리의 것을 둬요 |
+| 복원할 세트에 그 뒤 지운 속성이 있음 | 조정한 결과에서 이름이 비어 있으면 옛 ID와 번호로 되살리고, 같은 이름의 다른 속성이 남으면(쓰여서 폐기 표시로 남는 머리의 속성) 그것을 둬요. 머리의 그 속성이 쓰인 적이 없어 지워지면 옛 속성이 되살아나요 |
 
 ## 7. 구현의 단계
 
@@ -192,7 +199,7 @@ kg_definition_event (kg_id, ordinal, definition_set_no, definition_set_hash, mod
 | 5 | 든 것의 보관, 머리 따라가기(시작 때), 읽기 쪽 연결, REST의 어긋남 이유. 끝남(ADR-0152) | |
 | 6 | 실행 서비스 연결, 조직 속성의 거절을 걷음. 끝(ADR-0156) | |
 | 7 | 주기와 반영 요청, `definitions status`, 헬스 | 8, 9와 |
-| 8 | `definitions history`와 `revert`, 삭제, 폐기된 속성의 보임 | 7, 9와 |
+| 8 | `definitions history`와 `revert`, 삭제, 폐기된 속성의 보임. 끝남(ADR-0163) | 7, 9와 |
 | 9 | `kg definitions accept`, 표준 모델의 더하기 테스트, 내릴 수 있는 판의 판정 | 7, 8과 |
 | 10 | 끝에서 끝까지 확인(3절 그대로)과 안내서 | |
 
