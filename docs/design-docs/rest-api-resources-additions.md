@@ -51,18 +51,18 @@ follows:
 |---|---|---|---|
 | 브랜치와 제안의 필드 | | `authored_by`, `on_behalf_of`, `agent_run_id`, `agent_build`, `trigger_ref`, `evidence`, `intent`, `decision_log_hash`, `risk_grade`, `after` | 작성하는 쪽 |
 | `/v1/proposals/{id}/checks`, `/v1/proposals/{id}/candidate-runs` | POST | 큐가 실행할 검사와 드라이 런을 미리 실행해요(초안 제안에서도 가능해요). 주체별로 계산 예산이 적용돼요. 미리 실행하는 경로는 이것 하나예요 | `editor` |
-| `/v1/branches/{branch_id}:align` | POST | 메인 브랜치 최신화. 충돌이 없으면 자동으로 돼요. 정렬하는 경로는 이것 하나예요 | `editor` |
+| `/v1/branches/{branch_id}:align` | POST | 메인 브랜치 최신화. 충돌이 없으면 자동으로 돼요. 최신화하는 경로는 이것 하나예요 | `editor` |
 | `/v1/merge-policies` | GET | 위험 등급표와 자동 병합 정책(정의 항목). 수정하는 경로는 브랜치의 항목(`kind: merge_policy`)이고 규칙을 완화하려면 `admin`의 승인이 필요해요 | 읽기 |
 | `/v1/agent-runs/{agent_run_id}/reverts` | POST | 에이전트 실행 하나가 만든 병합 전부를 배치 하나의 리버트 제안으로 만들어요(미리 보기와 승인을 거쳐요) | `editor` |
 
 - 승인과 거절은 사람만 해요. MCP의 정의 인터페이스는 읽기만이에요. 서비스 계정의 `on_behalf_of`는 관리자가 그 계정에 연결해 둔 사람 중에서만 선택할 수 있어요.
-- 위험 등급은 후보 차이에서 계산하고 항목 종류마다 하한이 있어요(소스의 `endpoints`, 가리기 규칙, 알림과 목표의 완화, 담당자, 기대 조건의 강도, 시크릿의 접속 주소는 R3). 첫 적용의 사람 확인은 R2부터예요.
+- 위험 등급은 후보 차이에서 계산하고 항목 종류마다 하한이 있어요(소스의 `endpoints`, 삭제(`redact`) 규칙, 알림과 목표의 완화, 담당자, 기대 조건의 강도, 시크릿의 접속 주소는 R3). 첫 적용의 사람 확인은 R2부터예요.
 - 초기 구성과 단독 사용 테스트 배포를 위해 설정 `solo_approval`(`/v1/settings`)을 켜면 자기가 수정한 것을 자기가 승인할 수 있고, 모든 승인의 감사 로그에 표시가 남고 헬스 상태에 경고가 표시돼요. 기본은 꺼짐이에요.
 
 ## 3. 수집 확장(ADR-0008, ingestion-extensions.md)
 | 경로 | 방식 | 설명 | 역할 |
 |---|---|---|---|
-| `/v1/sources/{source_id}:push` | POST | **푸시 수집.** 소스마다 정의로 열어야 해요(기본은 닫힘). 보낸 쪽의 이벤트 ID로 중복을 막고(기간 안에서만, 기본 7일, 소스마다 설정) 순서는 `source_time`으로 가려요. 같은 실행기와 안전장치와 건수 정합성을 거쳐요 | `ingester`(범위에 속한 소스) |
+| `/v1/sources/{source_id}:push` | POST | **푸시 수집.** 소스마다 정의로 열어야 해요(기본은 닫힘). 보낸 쪽의 이벤트 ID로 중복을 막고(기간 안에서만, 기본 7일, 소스마다 설정) 순서는 `source_time`으로 정해요. 같은 실행기와 안전장치와 건수 정합성을 거쳐요 | `ingester`(범위에 속한 소스) |
 | `/v1/ingest/envelopes` | POST | 수집기가 배치로 보내는 경로(자원 (1) 3절). `capture_id`와 `seq`로 중복을 막아요 | `ingester` |
 | `/v1/kgs/{kg}/refreshes`, `.../{refresh_id}` | POST, GET | 지정 재수집과 그 결과(그래프 문서 1-5). 주체별로 한도가 있고 스케줄용 할당량을 남겨요 | `operator`, `viewer` |
 | `/v1/kgs/{kg}/value-checks` | POST | 기대와 대조(그래프 문서 1-5) | 읽기 |

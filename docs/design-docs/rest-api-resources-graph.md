@@ -7,9 +7,9 @@ follows:
 ---
 # REST API 자원과 경로 (2): KG, 관측, 역량 질문, 권한, 기반
 
-[REST API 설계](rest-api.md)의 규칙 아래에서 9개 그룹 가운데 뒤의 5개의 경로를 적어요. 앞의 4개(모델, 수집, 실행, 정의)는 [앞 문서](rest-api-resources-data.md)에 있어요. 읽는 방법(역할 필드, 작업 필드, 필터링)은 앞 문서의 1절과 같아요. 시크릿, 운영 액션, 목록, 푸시 수집 같은 추가 기능의 경로는 [추가 기능의 경로](rest-api-resources-additions.md)에 있어요. **예정(ADR-0080)에서 질의 경로의 내부가 바뀌어요.** 지금 경로는 남고 내부만 내장 읽기로 바뀌며, 새로 생기는 경로(도달 집합, 스키마 설명, 저장한 질의, 임의 질의)의 이름만 구현할 때 정해요([질의 실행기와 읽기의 세 경로](query-execution.md) 4절).
+[REST API 설계](rest-api.md)의 규칙 아래에서 9개 그룹 가운데 뒤의 5개의 경로를 적어요. 앞의 4개(모델, 수집, 실행, 정의)는 [이전 문서](rest-api-resources-data.md)에 있어요. 읽는 방법(역할 필드, 작업 필드, 필터링)은 이전 문서의 1절과 같아요. 시크릿, 운영 액션, 목록, 푸시 수집 같은 추가 기능의 경로는 [추가 기능의 경로](rest-api-resources-additions.md)에 있어요. **예정(ADR-0080)에서 질의 경로의 내부가 바뀌어요.** 지금 경로는 남고 내부만 내장 읽기로 바뀌며, 새로 생기는 경로(도달 집합, 스키마 설명, 저장한 질의, 임의 질의)의 이름만 구현할 때 정해요([질의 실행기와 읽기의 세 경로](query-execution.md) 4절).
 
-> **경로와 필드는 다음 변경의 OpenAPI 문서에서 확정돼요.** 경로는 `/v1/...`이고 액션은 `:액션` 표기 하나예요. **KG에 든 것의 경로는 모두 `/v1/kgs/{kg}/...`예요.** `{kg}`는 KG의 ID이고 운영 KG는 `main`으로도 지정할 수 있어요(rest-api.md 3-15). 아래 표에서 `/kgs/{kg}`는 `/v1/kgs/{kg}`의 줄임이에요.
+> **경로와 필드는 다음 변경의 OpenAPI 문서에서 확정돼요.** 경로는 `/v1/...`이고 액션은 `:액션` 표기 하나예요. **KG에 속한 것의 경로는 모두 `/v1/kgs/{kg}/...`예요.** `{kg}`는 KG의 ID이고 운영 KG는 `main`으로도 지정할 수 있어요(rest-api.md 3-15). 아래 표에서 `/kgs/{kg}`는 `/v1/kgs/{kg}`의 줄임이에요.
 
 ## 1. KG
 KG는 변경 시퀀스이고 버전은 확정 버전이에요(ADR-0009). 읽는 경로는 모두 3-2의 엔벨로프(`as_of`(KG의 ID와 세대를 담아요), `freshness`, `evidence`, `result_complete`, `hidden`, `health_hint`)를 붙여요. 읽을 수 없는 타입의 객체는 나오지 않고 `hidden`에 있음/없음으로만 집계돼요(범위가 전체인 주체에게는 수도 제공해요. ADR-0012). 수치를 반환하는 모든 필드는 숨김 객체를 뺀 수예요.
@@ -25,7 +25,7 @@ KG는 변경 시퀀스이고 버전은 확정 버전이에요(ADR-0009). 읽는 
 | `/kgs/{kg}/links/{link_id}` | GET | 링크 하나: 타입, 의미, 양 끝, 근거 등급, 유효한 버전 구간 | 읽기 | - | kg-queries |
 | `/kgs/{kg}/objects/{object_id}/issue-reports` | POST | KG가 틀렸다고 신고해요(`user_report`가 문제 목록으로 들어가요. KG를 직접 수정하지 않아요) | 읽기를 가진 누구나 | - | kg-operations 2.6 |
 
-공통 입력: `kg_version_id`(없으면 현재), `view`(`as_designed`, `as_observed`), `max_staleness`(소스에서 관측한 값이 얼마나 오래돼도 되는지), `min_seq`와 `wait_timeout`(복제가 따라오기를 기다리는 것. 둘은 다른 의미예요), `limit`, `cursor`, `shape`. **링크는 `volatile`이 될 수 없어요.** `volatile` 속성은 "그 버전 시점"의 응답에서 빠져요(`volatile_as_of: omitted`).
+공통 입력: `kg_version_id`(없으면 현재), `view`(`as_designed`, `as_observed`), `max_staleness`(소스에서 관측한 값이 얼마나 오래돼도 되는지), `min_seq`와 `wait_timeout`(복제본이 그 변경까지 반영하기를 기다리는 것. 둘은 다른 의미예요), `limit`, `cursor`, `shape`. **링크는 `volatile`이 될 수 없어요.** `volatile` 속성은 "그 버전 시점"의 응답에서 빠져요(`volatile_as_of: omitted`).
 
 ### 1-2. 사전 정의 질의 12종
 모두 `POST /v1/kgs/{kg}/queries:<이름>`이에요. 상태를 변경하지 않아요(계약에 안전함 표시). 큰 입력(객체 목록, 필터링)을 본문으로 받아요. 응답은 바로 와요: 시간 예산을 넘기면 202가 아니라 `meta.result_complete.truncated: true`와 `reason: time_budget`이에요(ADR-0010). 오래 걸릴 큰 읽기는 `bulk-reads`(1-4)를 써요. 역할은 `읽기`예요. 입력과 출력의 필드는 [KG 질의](kg-queries.md)가 정해요. 아래 표의 경로는 `/kgs/{kg}/questions/<이름>`을 `<이름>`으로 줄였어요.
@@ -91,7 +91,7 @@ POST /v1/kgs/main/queries:paths
 재수집은 삭제를 생성하지 않아요. 기대와 대조는 기대 조건(`/v1/expectations`, 정의의 항목)과 다른 자원이에요. 이웃으로 전파되는 것의 확인은 같은 변경 번호를 `min_seq`로 지정해 조회해요.
 
 ## 2. 관측
-헬스 상태, 지표, 목표, 알림, 문제 목록, 타임라인이에요(ADR-0011, ADR-0013). 목표, 알림 규칙, 안전장치의 값은 정의의 항목이라 수정 경로는 앞 문서 5그룹(정의)의 브랜치 항목이고, 여기서는 읽어요. 헬스 상태 값은 `healthy`, `degraded`, `failing`, `paused`, `unknown`, `affected_upstream` 6가지예요. 문제 목록과 헬스 상태는 KG에 든 것이라 `/kgs/{kg}/...`이고, 지표와 목표와 알림은 배포의 자원(소스, 데이터셋, 정의)을 측정하므로 `/v1/...`이며 KG를 선택하는 필드(`kg`)를 받아요.
+헬스 상태, 지표, 목표, 알림, 문제 목록, 타임라인이에요(ADR-0011, ADR-0013). 목표, 알림 규칙, 안전장치의 값은 정의의 항목이라 수정 경로는 이전 문서 5그룹(정의)의 브랜치 항목이고, 여기서는 읽어요. 헬스 상태 값은 `healthy`, `degraded`, `failing`, `paused`, `unknown`, `affected_upstream` 6가지예요. 문제 목록과 헬스 상태는 KG에 속한 것이라 `/kgs/{kg}/...`이고, 지표와 목표와 알림은 배포의 자원(소스, 데이터셋, 정의)을 측정하므로 `/v1/...`이며 KG를 선택하는 필드(`kg`)를 받아요.
 
 | 경로 | 메서드 | 설명 | 역할 | 작업 | 원천 |
 |---|---|---|---|---|---|
@@ -117,7 +117,7 @@ GET /v1/kgs/main/health/object_type/Interface?include=cause,readers
 ```
 
 ## 3. 역량 질문
-역량 질문은 정의의 항목이에요(ADR-0015). 생성과 수정 경로는 앞 문서 5그룹(정의)의 브랜치 항목(`kind: competency_question`)이에요. 여기서는 읽고 충족률을 조회해요.
+역량 질문은 정의의 항목이에요(ADR-0015). 생성과 수정 경로는 이전 문서 5그룹(정의)의 브랜치 항목(`kind: competency_question`)이에요. 여기서는 읽고 충족률을 조회해요.
 
 | 경로 | 메서드 | 설명 | 역할 | 작업 | 원천 |
 |---|---|---|---|---|---|
@@ -128,7 +128,7 @@ GET /v1/kgs/main/health/object_type/Interface?include=cause,readers
 - `include: unmet_objects`는 `items`를 페이지네이션으로 반환하고, `include: gaps`는 필요별로 `blocking_alone`과 분류를 반환해요.
 
 ## 4. 권한
-인증은 내장 접근 토큰이고(ADR-0044), SSO를 연동하면 사람과 그룹은 SSO가 알아요. 프락시움은 프락시움은 역할과 범위를 붙여요(ADR-0012). 역할은 8종이에요: `viewer`, `editor`, `approver`, `operator`, `model_steward`, `auditor`, `admin`, `ingester`(범위에 속한 소스에 푸시하고 수집 엔벨로프를 전송해요. 그 밖은 아무것도 못 해요).
+인증은 내장 접근 토큰이고(ADR-0044), SSO를 연동하면 사람과 그룹은 SSO가 알아요. 프락시움은 역할과 범위를 부여해요(ADR-0012). 역할은 8종이에요: `viewer`, `editor`, `approver`, `operator`, `model_steward`, `auditor`, `admin`, `ingester`(범위에 속한 소스에 푸시하고 수집 엔벨로프를 전송해요. 그 밖은 아무것도 못 해요).
 
 | 경로 | 메서드 | 설명 | 역할 | 작업 | 원천 |
 |---|---|---|---|---|---|
