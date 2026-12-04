@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "aa6837cad70637c8"
-date: "2026-12-03"
-note: "plan.md에서 순서 8이 끝(8-1~8-10)이 되고 순서 9에서 측정 도구를 베타 뒤로 뺀 것과 대조. README의 로드맵(클로즈드 베타: 실제 소스, 조직 속성, 다시 시작 없는 반영)과 맞고 측정 도구를 말하지 않아 고칠 곳이 없음"
-text_changed: true
-doc_hash: "93604631f837de3d"
+hash: "e17888fdde0d4f25"
+date: "2026-12-04"
+note: "계획 2번 줄의 '지우기로'를 표준 용어 '삭제하기로'로 고친 것과 대조. README의 로드맵은 그대로 맞음"
+text_changed: false
+doc_hash: "a8f8556a1a471587"

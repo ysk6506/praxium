@@ -1,7 +1,7 @@
 doc: "docs/design-docs/agent-integration.md"
 target: "docs/design-docs/rest-api.md"
-hash: "b729472cb7f209cd"
-date: "2026-12-02"
-note: "rest-api.md 3-9의 conflict 그룹에 conflict.kg_schema_mismatch(ADR-0152)가 더해진 것과 대조. 이 문서는 세대와 이벤트 ID의 코드만 말하고 오류 코드 목록은 rest-api.md를 가리키므로 고칠 것이 없다"
-text_changed: false
-doc_hash: "dade006d4d9c8fdf"
+hash: "d2bd27eca08efd57"
+date: "2026-12-04"
+note: "rest-api.md는 용어만 바뀜(따라가다→따르다, 내주다→제공하다, 걸러 받는→필터링해서 받는). 3-10의 이벤트 계약(event_id, since, 커밋 순서, 필드 목록, 계정별 연결)이 이 문서 4절과 같은지 대조함"
+text_changed: true
+doc_hash: "c296441ed54ab48a"

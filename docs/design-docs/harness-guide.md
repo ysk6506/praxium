@@ -34,7 +34,7 @@ covers:
 
 하네스는 TypeScript 도구로 남고 Go 코드를 읽는다. Go 검사는 이미 있는 검사 이름 안에서 실행된다(검사 이름의 목록은 `common.test.ts`가 잠그고 있다): `architecture`에서 `GOARCH*`(단위, import, 공개 인터페이스, 시계·난수·환경, 금지 구문, 빌드 제약, 컴파일된 실행 파일), `GODEP*`(`go.mod`와 ARCHITECTURE.md의 모듈 표), `GOTOOL*`(`gofmt`, `go vet`), `debt`에서 `GODEBT*`, `ignores`에서 `GOIGN*`, `test-integrity`에서 `GOTEST002`(테스트 없는 단위), `GOTEST003`~`GOTEST006`(테스트의 정적 규칙), `coverage`에서 `GOTEST001`(`go test` 실패)과 `GOCOV*`(단위의 문장 커버리지 하한)다. 구조 계약은 `harness/config/architecture.yaml`의 `go:` 절이고, 한도와 대장은 TypeScript와 같은 `debt.yaml`과 대장을 쓴다.
 
-- `GOTEST001`(`go test` 실패)의 메시지는 실패한 테스트와 그 테스트가 남긴 줄, 실패한 패키지, `panic:`과 시간 초과 때 돌던 테스트 목록, 빌드 오류를 출력에 나온 순서대로 먼저 담고(최대 60줄), 그 뒤에 출력의 마지막 5줄을 붙인다. 실패의 줄이 없으면 마지막 15줄이다. 줄마다 500자에서 자른다. 이 규칙은 `go-run.ts`의 `failureLines` 하나다. 판정은 메시지가 아니라 `go test`의 종료 코드로 한다(ADR-0147). `failureLines`가 읽는 글은 `-json` 이벤트로 다시 만든, `-json` 없이 돌렸을 때와 같은 모양의 출력이다(`go-test-json.ts`의 `outputText`: 패키지마다 한 덩어리, 실패한 테스트는 `--- FAIL:` 줄 아래에 남긴 줄을 들여 쓰고, 통과한 테스트와 그 로그는 빼고, 통과한 패키지는 마지막 줄만). 시간 제한(15분, ADR-0165)에 걸려 멈추면 메시지는 그 앞에 시작했지만 끝나지 않은 패키지와 그 안에서 돌던 테스트를 시작한 뒤 지난 시간과 함께 적고, 자리를 기다리던 병렬 테스트는 수만 적는다(최대 60줄, ADR-0158).
+- `GOTEST001`(`go test` 실패)의 메시지는 실패한 테스트와 그 테스트가 남긴 줄, 실패한 패키지, `panic:`과 시간 초과 때 돌던 테스트 목록, 빌드 오류를 출력에 나온 순서대로 먼저 담고(최대 60줄), 그 뒤에 출력의 마지막 5줄을 붙인다. 실패의 줄이 없으면 마지막 15줄이다. 줄마다 500자에서 자른다. 이 규칙은 `go-run.ts`의 `failureLines` 하나다. 판정은 메시지가 아니라 `go test`의 종료 코드로 한다(ADR-0147). `failureLines`가 읽는 글은 `-json` 이벤트로 다시 만든, `-json` 없이 돌렸을 때와 같은 모양의 출력이다(`go-test-json.ts`의 `outputText`: 패키지마다 한 덩어리, 실패한 테스트는 `--- FAIL:` 줄 아래에 남긴 줄을 들여 쓰고, 통과한 테스트와 그 로그는 빼고, 통과한 패키지는 마지막 줄만). 시간 제한(15분, ADR-0165)에 걸려 멈추면 메시지는 그 앞에 시작했지만 끝나지 않은 패키지와 그 안에서 돌던 테스트를 시작한 뒤 지난 시간과 함께 적고, 실행 차례를 기다리던 병렬 테스트는 수만 적는다(최대 60줄, ADR-0158).
 - `go test`는 한 번 돌고(`-count=1 -json -timeout=… -coverprofile=…`, 패키지마다의 제한은 하네스의 제한보다 1분 짧다, ADR-0166), 패키지는 `go:` 절의 `test_first`에 적은 단위를 그 순서로 먼저 주고 그 뒤에 `./...`를 준다. `go test`는 받은 순서대로 패키지를 시작하고 두 번 받은 패키지는 한 번만 돌리므로, 돌리는 테스트는 `./...`와 같고 시작 순서만 바뀐다. 가장 오래 걸리는 패키지가 마지막에 시작해 전체 시간을 늘리지 않게 하려는 것이다. 없는 단위를 적으면 `GOARCH006`이다(ADR-0151).
 - `-json`은 패키지와 테스트의 이벤트를 받은 순서에 묶지 않고 생기는 대로 낸다. 그래서 커버리지 검사는 통과하든 실패하든 알림 `GOTEST007`(실패가 아니다) 한 줄로 Go 테스트 전체 시간과 가장 오래 걸린 패키지 5개, 최상위 테스트 5개를 시간과 함께 낸다(하위 테스트는 빼고, 같은 시간이면 이름 순서). `run-all --with-coverage`와 `coverage.ts`가 알림 줄로 출력한다(ADR-0158).
 - Go 테스트는 커버리지 검사(`run-all --with-coverage`)에서만 돈다. 이 검사는 테스트가 통과하면 단위별 문장 커버리지를 `coverage/go-coverage-summary.json`(`quality-go.ts`의 `GO_SUMMARY_FILE`, 커밋하지 않는 폴더)에 남긴다. 내용은 `go:<단위>`별 퍼센트(소수 둘째 자리에서 반올림)와 그 값을 측정한 커밋(`git rev-parse HEAD`)이다. 테스트를 시작하기 전에 있던 파일을 지우므로, 테스트가 실패하거나 중간에 멈추거나 커밋을 읽지 못하면 파일이 남지 않는다. `quality.ts record`는 Go 테스트를 다시 돌리지 않고 이 파일을 읽는다(`quality-go.ts`의 `coverageRecord`). 파일이 없거나 적힌 커밋이 지금 `HEAD`와 다르면 TypeScript 요약이 없을 때처럼 실패하고, 먼저 `run-all --with-coverage`를 돌리라고 알린다. 커밋하지 않은 변경은 구별하지 못하므로 기록은 깨끗한 체크아웃에서 만든다(ADR-0155).
@@ -49,7 +49,7 @@ covers:
 
 ## 웹 UI 검사 (ADR-0035)
 
-`architecture` 안에서 도는 `WEB*` 검사가 `apps/web`을 지킨다. 검사 이름 목록은 늘리지 않았다. `WEB001`은 `apps/web/package.json`의 의존성이 허용 목록에 있는지, `WEB010`~`WEB013`은 생성한 API 코드의 계약 해시와 본문 해시와 생성기를 다시 돌린 결과, `WEB020`·`WEB021`은 토큰 파일 밖의 색, `WEB030`~`WEB032`는 백엔드가 `apps/web` 없이 빌드되는지 본다. `WEB040`~`WEB045`는 [웹 UI 규칙](web-ui-rules.md)의 기계 검사다: 토큰의 글자와 테두리 대비(쌍은 `web.yaml`의 `rules.contrast`), 위험한 삽입 함수, 절대 주소, 포커스 표시 제거, 움직임 줄이기, 번들 예산(`pnpm tsx harness/src/checks/web.ts --budget`, CI가 웹 빌드 뒤에 돌린다). 마지막 것은 빌드 결과가 없으면 `pnpm check`에서는 건너뛴다. Base UI를 `ui` 계층에서만 import하는 규칙은 `ARCH020`이다. `tests.yaml`의 `unlocked_globs`(화면 `apps/web/src/screens/**`)에 든 테스트 파일은 잠금과 요구사항 추적에서 빠지고 정적 테스트 규칙은 그대로 받는다.
+`architecture` 안에서 도는 `WEB*` 검사가 `apps/web`을 지킨다. 검사 이름 목록은 늘리지 않았다. `WEB001`은 `apps/web/package.json`의 의존성이 허용 목록에 있는지, `WEB010`~`WEB013`은 생성한 API 코드의 계약 해시와 본문 해시와 생성기를 다시 돌린 결과, `WEB020`·`WEB021`은 토큰 파일 밖의 색, `WEB030`~`WEB032`는 백엔드가 `apps/web` 없이 빌드되는지 본다. `WEB040`~`WEB045`는 [웹 UI 규칙](web-ui-rules.md)의 기계 검사다: 토큰의 글자와 테두리 대비(쌍은 `web.yaml`의 `rules.contrast`), 위험한 삽입 함수, 절대 주소, 포커스 표시 제거, 움직임 줄이기, 번들 예산(`pnpm tsx harness/src/checks/web.ts --budget`, CI가 웹 빌드 뒤에 돌린다). 마지막 것은 빌드 결과가 없으면 `pnpm check`에서는 건너뛴다. Base UI를 `ui` 계층에서만 import하는 규칙은 `ARCH020`이다. `tests.yaml`의 `unlocked_globs`(화면 `apps/web/src/screens/**`)에 포함된 테스트 파일은 잠금과 요구사항 추적에서 빠지고 정적 테스트 규칙은 그대로 받는다.
 
 ## 워크플로의 액션 고정 검사 (ADR-0064)
 
@@ -61,7 +61,7 @@ covers:
 
 - **린트** (`API001`~`API018`): `rest-api.md`의 규칙을 문서에서 읽는다. 경로 이름, 동사, 엔벨로프, 오류 응답, `x-required-role`, 목록의 페이지네이션 매개변수, 예시가 스키마를 준수하는지 같은 것이다.
 - **병합 결과 = 조각** (`API020`~`API022`): Go가 병합한 결과가 커밋된 `openapi.json`과 같아야 한다.
-- **호환성을 깨는 변경** (`API030`~`API032`): 기준 ref의 계약과 비교해 경로, 역할, 매개변수, 응답, 필드, 문제 코드가 빠지거나 좁아지면 실패한다. 새로 확정된 ADR의 머리말 `breaks_contract`(키 목록)와 `contract_break_reason`(40자 이상)으로 선언한다. 선언한 변경이 실제로는 호환성을 깨지 않으면 무효한 선언이다(`API032`).
+- **호환성을 깨는 변경** (`API030`~`API032`): 기준 ref의 계약과 비교해 경로, 역할, 매개변수, 응답, 필드, 문제 코드가 빠지거나 좁아지면 실패한다. 새로 확정된 ADR의 front matter `breaks_contract`(키 목록)와 `contract_break_reason`(40자 이상)으로 선언한다. 선언한 변경이 실제로는 호환성을 깨지 않으면 무효한 선언이다(`API032`).
 - **경로 등록부** (`API040`~`API045`): 아직 구현되지 않은 경로(`planned/routes.json`)와 `rest-api-feature-routes.md`의 표, 구현된 경로가 서로 불일치하지 않아야 한다.
 - **서버 적합** (`API050`~`API052`): 서버가 등록한 경로(`api routes --json`)가 계약의 구현된 경로와 같아야 한다.
 - **스키마 부분집합** (`API091`): Go의 `SchemaKeywords()`와 설정의 목록이 같아야 한다.
@@ -92,8 +92,8 @@ Go 프로그램은 한 번 빌드해 임시 디렉터리에서 실행한다. 인
 - `pnpm tsx harness/src/checks/docs.ts generate` — [결정 목록](../generated/decisions.md)과 [색인](../index.md)의 문서 목록을 한 번에 다시 생성한다. 변경은 이 파일들을 커밋하지 않는다: 오래되면 알림만 나오고, 손으로 수정하면 `DOC099`로 실패한다.
 - `pnpm tsx harness/src/checks/docs.ts reverify <문서> --note "…"` — 문서가 오래된 대상 모두에 `docs/verified/` 기록을 쓴다. `--target <경로>`는 한 대상만 쓴다 (`DOC010`, `DOC011`). 대상이 이미 가진 기록과 같은 메모는 거절하고, 한 번에 10개를 넘는 대상은 `--target`으로 나눠 각각 자기 메모를 적게 한다 (ADR-0028).
 - `pnpm tsx harness/src/checks/docs.ts --release` — 릴리스 검사. 문서 검사 전체에, `recheck: release`인 `follows` 관계의 낡은 기록을 실패(`DOC013`)로 세는 것을 더한다. 보통 검사에서는 같은 것이 알림(`DOC103`)이고 종료 코드에 영향이 없다. 릴리스 워크플로의 `plan` 단계가 태그와 릴리스를 만들 때 이 명령을 워크플로를 실행한 ref의 문서에 돌린다([릴리스 안내서](../guides/release.md), ADR-0056).
-- `recheck: release`는 지금 제품 설계 개요가 요구사항 문서(`requirements*.md`)를 따르는 관계에만 쓴다. 실제 저장소 전체에서 이 관계가 그 하나뿐임을 잠긴 테스트(`doc-release.test.ts`)가 확인한다. 다른 문서가 변경마다의 확인을 피하려고 이 표기를 쓰지 못하게 하는 장치이고, 넓히려면 그 테스트를 `amends_tests`로 고치는 결정이 필요하다 (ADR-0056).
-- 요구사항은 `docs/product-specs/requirements.md`(입구)와 `requirements-<영역>.md`에 있다. 추적 검사(`TRACE*`)와 문서의 `REQ-NNN` 참조 검사는 모두를 읽고, 같은 번호가 두 곳에 있으면 `TRACE004`로 실패한다 (ADR-0063).
+- `recheck: release`는 지금 제품 설계 개요가 요구사항 문서(`requirements*.md`)를 따르는 관계에만 쓴다. 실제 저장소 전체에서 이 관계가 그 하나뿐임을 잠긴 테스트(locked test, `doc-release.test.ts`)가 확인한다. 다른 문서가 변경마다의 확인을 피하려고 이 표기를 쓰지 못하게 하는 장치이고, 넓히려면 그 테스트를 `amends_tests`로 고치는 결정이 필요하다 (ADR-0056).
+- 요구사항은 `docs/product-specs/requirements.md`(메인 문서)와 `requirements-<영역>.md`에 있다. 추적 검사(`TRACE*`)와 문서의 `REQ-NNN` 참조 검사는 모두를 읽고, 같은 번호가 두 곳에 있으면 `TRACE004`로 실패한다 (ADR-0063).
 - `pnpm tsx harness/src/checks/docs.ts seal-adr <ADR>` — 결정 기록을 확정한다. 확정한 뒤에는 본문을 수정할 수 없다 (`DOC070`).
 - `pnpm tsx harness/src/checks/docs.ts link-amends <ADR>` — 새 ADR의 `amends`가 가리키는 ADR에 `amended_by`를 남긴다 (`DOC091`).
 - `pnpm tsx harness/src/checks/docs.ts audit-queue` — 본문이 바뀌지 않은 채 다시 확인만 된 문서를 감사받은 지 오래된 순으로 보여 준다. 읽은 뒤 `docs.ts audit <문서> --note "한 줄"`.
@@ -102,7 +102,7 @@ Go 프로그램은 한 번 빌드해 임시 디렉터리에서 실행한다. 인
 
 ## CI
 
-`.github/workflows/ci.yml`이 병합 관문이다. 필수 검사는 `gate` 하나다. main에 병합한 뒤(push)에도 같은 전체 경로가 실행돼야 하고, `test` 잡은 측정한 커버리지를 기록 파일에 기록해(`quality.ts record`가 생성하고, 커밋하지 않는다) 품질 등급표의 커버리지 항목이 "알 수 없음"으로 남지 않게 한다. 기록은 앞 단계가 `coverage/`에 남긴 요약(TypeScript는 `pnpm test`, Go는 `run-all --with-coverage`)을 읽기만 하고 테스트를 다시 돌리지 않는다(ADR-0155).
+`.github/workflows/ci.yml`이 병합 게이트다. 필수 검사는 `gate` 하나다. main에 병합한 뒤(push)에도 같은 전체 경로가 실행돼야 하고, `test` 잡은 측정한 커버리지를 기록 파일에 기록해(`quality.ts record`가 생성하고, 커밋하지 않는다) 품질 등급표의 커버리지 항목이 "알 수 없음"으로 남지 않게 한다. 기록은 앞 단계가 `coverage/`에 남긴 요약(TypeScript는 `pnpm test`, Go는 `run-all --with-coverage`)을 읽기만 하고 테스트를 다시 돌리지 않는다(ADR-0155).
 
 - 일반 변경: `lint-types`(Biome와 타입), `test`(테스트와 커버리지를 한 번에 실행하고, 그 커버리지로 구조 검사 전체를 실행한다).
 - `go-sum`: `backend/go.sum`의 줄을 공식 체크섬 데이터베이스에 다시 묻는다(`scripts/verify-go-sum.sh`, ADR-0032). 외부 모듈을 처음 들일 때 데이터베이스를 거치지 않았기 때문이다.

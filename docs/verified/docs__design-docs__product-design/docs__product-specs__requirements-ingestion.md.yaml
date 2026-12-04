@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-ingestion.md"
-hash: "d237040ddde7d5be"
-date: "2026-12-03"
-note: "새 수집 흐름(REQ-633 이후, ADR-0086)과 안전장치, 여러 소스의 순위 규칙(REQ-765~778, 계산 규칙 4)을 개요의 5절 순서 8(새 수집 흐름이 HTTP와 PostgreSQL 소스에서 KG를 만들고 고치며 안전장치가 멈춘다)과 대조했다. 순서 8의 완료 기준과 어긋나지 않아 고치지 않았다"
+hash: "dcd00ace51dd28e3"
+date: "2026-12-04"
+note: "requirements-ingestion.md의 용어만 바뀐 것(ADR-0168: 판→버전, 머리→최신 정의 세트, 이긴 값→선택된 값 등)과 대조. 번호, 상태, 근거가 그대로라 개요의 순서와 지도는 고칠 곳이 없음"
 text_changed: false
-doc_hash: "a42827ca7f7369f9"
+doc_hash: "d23089181a032933"

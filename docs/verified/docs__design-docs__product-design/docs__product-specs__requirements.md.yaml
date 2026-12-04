@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements.md"
-hash: "92c7f9cccd21ab3b"
-date: "2026-12-03"
-note: "제품 목표와 범위 밖(ADR-0141: E2E 프로세스 관리와 MCP 게이트웨이, 현실을 바꾸는 일)을 개요의 1절과 원칙 1·2, 5절 맨 아래 줄과 대조했다. 같은 말이라 고치지 않았다"
+hash: "5d66159f0ab68a54"
+date: "2026-12-04"
+note: "requirements.md의 용어만 바뀐 것과 대조. 제품 목표 문장(DOC093)은 그대로이고 영역별 문서 목록도 같아 개요는 고칠 곳이 없음"
 text_changed: false
-doc_hash: "a42827ca7f7369f9"
+doc_hash: "d23089181a032933"
