@@ -194,7 +194,7 @@ follows:
 - **불완전한 수집**: 불완전하게 수집된 데이터셋은 지금처럼 쓰지 않아요(원본 레코드를 닫지 않아요). 같은 실행의 다른 데이터셋이 완전하면 그 적용이 확인 후 적용이 돼요. 전부 불완전하면 적용 없이 끝나요. 새 흐름에서는 `canceled`, 코드 `ingest_guard_stop`과 이유로 끝나요([ADR-0130](adr/0130-safeguards-source-marks-computation-of-everything-and-the-discard.md)).
 - **새 흐름의 베타 범위**(ADR-0130): 확인을 기다리지 않고, 안전장치가 멈추면 실행을 `canceled`와 이유(`first_apply`, `definitions_changed`, `computation_rules_changed`, `incomplete`, `mass_loss`)로 끝내요. 다시 돌릴 때 넘길 이유를 주면(`accept`) 멈추지 않아요. 서비스는 다섯 모두에서 멈춰요. `computation_rules_changed`는 정의는 같은데 프로그램의 계산 규칙이 바뀐 첫 적용이에요(3.4, [ADR-0150](adr/0150-source-rank-order-of-sources-and-computation-rules.md)).
 
-- 대량 소실의 분모는 KG 전체가 아니라 **객체 타입**이에요. KG 전체이면 작은 피드 하나가 통째로 사라져도 걸리지 않아요. 기준은 [기본값 표](defaults.md)의 것(10%이면서 5건, 또는 500건)이에요.
+- 대량 소실의 분모는 KG 전체가 아니라 **객체 타입**이에요. KG 전체이면 작은 피드 하나가 전부 사라져도 걸리지 않아요. 기준은 [기본값 표](defaults.md)의 것(10%이면서 5건, 또는 500건)이에요.
 - 첫 적용과 대량 소실의 판단은 쓰지 않고 세는 길 없이 돼요(닫을 수는 배치에 있어요). 서비스 단계에 넣어요.
 
 ### 7.4 명령줄의 규칙
