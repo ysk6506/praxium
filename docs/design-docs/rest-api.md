@@ -194,7 +194,7 @@ queued ─▶ running ─▶ succeeded
 ```json
 {"type": "/v1/problems/not_found.resource", "title": "Not found", "status": 404, "code": "not_found.resource", "params": {"resource": "object", "id": "obj_x"}, "trace_id": "tr_a2"}
 ```
-예 2-1. 질문의 값이 거절되면(`invalid_input.field`) `params.message`(사람이 읽는 영어 한 문장, 항상 있어요)와 `params.field`(거절된 요청 필드 이름, 알 때만)가 와요. `params.detail`은 같은 말에 내부 코드를 붙인 옛 값이에요.
+예 2-1. 질문의 값이 거절되면(`invalid_input.field`) `params.message`(사람이 읽는 영어 한 문장, 항상 있어요)와 `params.field`(거절된 요청 필드 이름, 알 때만)가 와요. `params.detail`은 같은 말에 내부 코드를 붙인 이전 값이에요.
 예 3. 차단 사유.
 ```json
 {"type": "/v1/problems/blocked.proposal", "title": "Proposal is blocked", "status": 409, "code": "blocked.proposal", "trace_id": "tr_a3",
