@@ -38,18 +38,18 @@ covers:
 
 ### 설계
 
-- [권한 설계 — 내장 인증과 SSO, 역할 8종, 범위, 읽기와 가림, 승인, 감사](design-docs/access-control.md)
+- [권한 설계 — 내장 인증과 SSO, 역할 8종, 범위, 읽기와 마스킹, 승인, 감사](design-docs/access-control.md)
 - [ADR 작성 절차](design-docs/adr-process.md)
 - [상시 가동 에이전트와 프락시움 — KG를 읽는 경로, 이벤트, 참조, 토큰](design-docs/agent-integration.md)
 - [끊긴 프로세스를 이어 가기 (범위 밖, 본문 삭제)](design-docs/agent-resume-context.md)
-- [역량 질문의 예시 — 패턴으로 끝까지 작성한 가상의 질문](design-docs/competency-examples.md)
+- [역량 질문의 예시 — 패턴 전체를 작성한 가상의 질문](design-docs/competency-examples.md)
 - [역량 질문과 충족률 — KG가 답해야 하는 질문을 정의로 적고 객체별로 평가한다](design-docs/competency-questions.md)
 - [핵심 신념](design-docs/core-beliefs.md)
 - [데이터 관측성 — 신호, 헬스 상태, 목표, 알림, 실행 소스 탐색](design-docs/data-observability.md)
 - [기본값 표 — 제품에 포함된 숫자는 여기에 한 번만 적는다](design-docs/defaults.md)
 - [에이전트가 정의를 작성할 때의 버전 관리 — 누가, 왜, 얼마나 빠르게, 어디까지 자동으로](design-docs/definitions-at-agent-scale.md)
 - [정의의 계보 — 항목, 컬럼, 속성 단위의 추적과 영향 분석](design-docs/definitions-lineage.md)
-- [KG가 정의 세트를 따라간다 — 제안으로 만드는 D-n, 다시 시작 없는 반영, 리버트, 판 내리기](design-docs/definitions-on-kg.md)
+- [KG에 정의 세트를 반영하기 — 제안으로 만드는 D-n, 다시 시작 없는 반영, 리버트, 다운그레이드](design-docs/definitions-on-kg.md)
 - [정의의 버전과 브랜치 — 항목과 리비전, 정의 세트, 제안과 검사, 병합 큐, 리버트, 계보](design-docs/definitions.md)
 - [게이트웨이의 액션 타입 표 (범위 밖, 본문 삭제)](design-docs/gateway-actions.md)
 - [게이트웨이의 안전 (범위 밖, 본문 삭제)](design-docs/gateway-safety.md)
@@ -62,7 +62,7 @@ covers:
 - [수집 확장 — 푸시 수집, 지정 재수집, 기대와 대조, 매핑 지원 API, 문서에서 행까지](design-docs/ingestion-extensions.md)
 - [수집 서비스와 실행 — KG 단위의 계획, 수집과 적용, 재계산, 확인 후 적용, 실행 기록](design-docs/ingestion-service.md)
 - [현실 데이터 수집 설계 — 소스, 수집 방식, 수집, 원본 레코드, 읽기 전용, 안전장치](design-docs/ingestion.md)
-- [KG의 읽기 전용 MCP 인터페이스 — 판 처리, 툴 다섯, 코드의 자리](design-docs/kg-mcp.md)
+- [KG의 읽기 전용 MCP 인터페이스 — 버전 처리, 툴 다섯, 코드의 위치](design-docs/kg-mcp.md)
 - [KG의 모델 설계 — 타입 등록부, 링크 의미와 채널, 이중화 그룹, 근거, 식별](design-docs/kg-model.md)
 - [KG 운영 — 문제 목록, 가용성, 동기화와 스트림의 실패 처리, 백업과 복구](design-docs/kg-operations.md)
 - [KG 질의 — 사전 정의 질의, 프로젝션과 엔진](design-docs/kg-queries.md)
@@ -88,8 +88,8 @@ covers:
 - [시크릿과 암호화 — 입력 후 재조회 불가, 사용 시점에만 복호화, 사용 이력 기록](design-docs/secrets-and-encryption.md)
 - [받는 웹훅의 수신 전용 키 — 확인 포트, 웹훅 키, 60초 캐시](design-docs/secrets-receive-only-keys.md)
 - [프락시움 자신의 관측성과 운영 가능성 — 신호, 진단, 운영 액션, 권한과 기록](design-docs/self-observability.md)
-- [정의의 쓰기, 시크릿, 경로, 화면 — 소스와 매핑을 편집하는 길](design-docs/source-editing.md)
-- [소스와 어댑터 — DB와 API 소스의 정의, 어댑터의 포트, 읽기 전용, 바깥 요청의 묶기](design-docs/sources-and-adapters.md)
+- [정의의 쓰기, 시크릿, 경로, 화면 — 소스와 매핑을 편집하는 경로](design-docs/source-editing.md)
+- [소스와 어댑터 — DB와 API 소스의 정의, 어댑터의 포트, 읽기 전용, 바깥 요청의 통제](design-docs/sources-and-adapters.md)
 - [표준 모델의 요약 — 9개 층의 타입, 링크, 액션](design-docs/standard-model.md)
 - [새 저장의 모양 — 타입마다 테이블, 문서가 진실인 컬럼, 스키마 관리기, 적용의 세 경로](design-docs/storage-shape.md)
 - [웹 화면(콘솔) — 교체하기 쉽게 지키는 브라우저 화면](design-docs/temporary-console.md)
@@ -99,16 +99,17 @@ covers:
 ### 안내
 
 - [에이전트 연결하기 — 읽기 전용 MCP 인터페이스 (예정)](guides/connect-agents.md)
+- [정의 이력과 프로그램 업그레이드·다운그레이드 — 리버트, 재시작 없는 반영, 업그레이드와 다운그레이드 순서](guides/definitions-and-upgrades.md)
 - [수집 정의 형식 — 내 엑셀과 CSV를 소스 정의와 매핑 정의로 설명하는 법](guides/ingest-definitions.md)
 - [Kubernetes에 설치하기 — 인터넷이 없는 클러스터에 이미지, 매니페스트, 첫 관리자까지 (클로즈드 베타)](guides/install-on-kubernetes.md)
 - [서버 운영하기 — 첫 관리자, 사용자와 토큰, 운영 모드의 시작 조건](guides/operate-the-server.md)
-- [조직 속성 — 표준 타입에 내 컬럼을 속성으로 더하는 법](guides/org-model.md)
+- [조직 속성 — 표준 타입에 내 컬럼을 속성으로 추가하는 법](guides/org-model.md)
 - [릴리스 만들기 — 태그를 푸시하거나 Actions 화면에서 수동 실행하면 다섯 대상의 실행 파일과 리눅스 컨테이너 이미지 파일이 GitHub 릴리스로 나가요](guides/release.md)
 - [프락시움이 보장하는 것과 보장하지 않는 것 — 읽기만 하는 KG 플랫폼의 경계](guides/what-praxium-guarantees.md)
 
 ### 계획
 
-- [지금의 순서 — 클로즈드 베타는 소스 수집에서 KG가 만들어지는 것까지를 확인한다](exec-plans/active/plan.md)
+- [지금의 순서 — 첫 클로즈드 베타 다음](exec-plans/active/plan.md)
 
 ### 그 밖의 문서
 
@@ -118,6 +119,7 @@ covers:
 - [v0.1.0-alpha.1 릴리스 노트](releases/v0.1.0-alpha.1.md)
 - [v0.1.0-alpha.2 릴리스 노트](releases/v0.1.0-alpha.2.md)
 - [v0.1.0-beta.1 릴리스 노트](releases/v0.1.0-beta.1.md)
+- [v0.1.0-beta.2 릴리스 노트](releases/v0.1.0-beta.2.md)
 
 <!-- docs-list:end -->
 
