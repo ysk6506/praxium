@@ -1,7 +1,7 @@
 doc: "docs/exec-plans/active/plan.md"
 target: "docs/design-docs/product-design.md"
-hash: "a42827ca7f7369f9"
-date: "2026-12-03"
-note: "제품 설계 개요의 이 변경(5절 순서 9의 완료 기준에서 측정한 숫자를 뺌, 정의의 브랜치와 승인 흐름 줄, 6절 지도에 definitions-on-kg.md)을 이 계획과 대조했다. 계획의 순서 9가 아직 측정 도구를 베타 준비에 두고 있어 개요와 어긋난다. 이 변경은 계획을 고치지 않는다(wt-defver10가 고친다). 두 변경을 합친 뒤 계획을 개요와 다시 대조해 이 기록을 다시 만들어야 한다"
+hash: "d23089181a032933"
+date: "2026-12-04"
+note: "개요의 순서 표 7행 'E2E 경로'와 문서 지도의 새 제목(KG에 정의 세트를 반영하기)과 대조. 계획의 순서와 할 일은 그대로 맞음"
 text_changed: true
-doc_hash: "d4f9e38b7e1ba439"
+doc_hash: "17e9827f38f34f39"

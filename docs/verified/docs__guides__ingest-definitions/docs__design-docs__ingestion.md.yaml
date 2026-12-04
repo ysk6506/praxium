@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "docs/design-docs/ingestion.md"
-hash: "185c747fa83273e6"
-date: "2026-12-02"
-note: "ingestout.go의 새 출력(실행 줄, 데이터셋 줄, diff, problems, problem 20줄, undeclared 알림, 마지막 줄)과 ingestion.md의 PostgreSQL 수집 상태를 대조해 1·2.3·2.4·2.7·4.3·5·6·7·8절을 새 흐름의 실제 출력(PostgreSQL에서 돌린 따라 하기)으로 고쳤다. 엑셀은 inspect만"
+hash: "6bf7c2e6a3200d25"
+date: "2026-12-04"
+note: "ingestion.md의 용어 정리(최신 정의 세트, 선택된 값, 고정한 테스트)와 대조. 수집 정의 형식과 문제 코드는 그대로라 안내서는 고칠 곳이 없음"
 text_changed: true
-doc_hash: "dd8fcb82fd75c89a"
+doc_hash: "36fa278e887857d7"

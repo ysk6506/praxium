@@ -1,7 +1,7 @@
 doc: "docs/design-docs/worldgen.md"
 target: "docs/design-docs/query-engine-shape.md"
-hash: "898fe74830e0a784"
-date: "2026-11-18"
-note: "query-engine-shape.md의 변경은 맨 위에 예정(ADR-0080)에서 바뀐다는 안내를 더한 것뿐이다. worldgen.md 152행이 가리키는 query-engine-shape.md 6절과 shape-card의 설명은 그대로임을 대조했다"
-text_changed: false
-doc_hash: "a781e123c7d63be3"
+hash: "7b030404e47b9ae3"
+date: "2026-12-04"
+note: "query-engine-shape.md의 용어 정리(프로토타입, 예시, 섀도 스키마)와 대조. 생성기가 만드는 세계의 규모와 분포에 관한 내용은 바뀌지 않음"
+text_changed: true
+doc_hash: "2cd3451902f722dc"
