@@ -1,0 +1,4 @@
+doc: "docs/releases/v0.1.0-alpha.2.md"
+date: "2026-12-04"
+note: "알파 2 릴리스 노트의 명령·옵션(ingest init, inspect -emit-source, delimiter, ignore_undeclared_columns, types get, health)을 backend/cmd/praxium과 대조. 모두 코드에 있음. demo와 local -data-dir(KG 저장)는 베타 1에서 바뀐 것이 beta.1 노트에 적혀 있고 이 노트는 archived 기록이라 고치지 않음"
+doc_hash: "57f16c6b0399eb27"
