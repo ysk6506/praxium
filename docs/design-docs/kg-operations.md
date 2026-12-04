@@ -248,7 +248,7 @@ KG를 구축하는 일(수집)과 사용하는 일(질의) 사이에서 날마�
 |---|---|
 | `sync_id`, `source_id` | 실행과 소스 |
 | `schedule_key` | 스케줄 키. 수동으로 실행한 것은 비어 있어요 |
-| `state` | `queued` / `running` / `waiting_confirmation` / `succeeded` / `failed` / `abandoned` 예정(ADR-0058): 이 낱말로 바뀐다(`queued`, `running`, `awaiting_confirmation`, `succeeded`, `failed`, `cancel_requested`, `canceled`) |
+| `state` | `queued` / `running` / `waiting_confirmation` / `succeeded` / `failed` / `abandoned` 예정(ADR-0058): 이 값으로 바뀌어요(`queued`, `running`, `awaiting_confirmation`, `succeeded`, `failed`, `cancel_requested`, `canceled`) |
 | `attempt` | 워커가 작업을 가져갈 때마다 올라가는 번호 |
 | `lease_owner`, `lease_until` | 리스를 가진 워커와 기한 |
 | `stage`, `stage_counts` | 현재 단계와 단계별로 들어온 수·나간 수·탈락한 수·소요 시간 |
@@ -258,7 +258,7 @@ KG를 구축하는 일(수집)과 사용하는 일(질의) 사이에서 날마�
 
 **인계 규칙**
 - 리스 기한이 지난 `running` 실행은 다른 워커가 `attempt`를 올리며 가져가요.
-- 모든 쓰기는 자기 `attempt`가 현재 번호와 같을 때만 받아들여져요. 장애가 난 줄 알았던 워커가 늦게 깨어나 쓰려 해도 번호로 거절돼요(두 곳에서 실행되는 것을 막는 마지막 장치).
+- 모든 쓰기는 자기 `attempt`가 현재 번호와 같을 때만 수락돼요. 장애가 난 줄 알았던 워커가 늦게 깨어나 쓰려 해도 번호로 거절돼요(두 곳에서 실행되는 것을 막는 마지막 장치).
 - 수집 단계에서 장애가 났으면 수집을 처음부터 다시 해요. 같은 레코드는 중복 저장되지 않으므로(ADR-0008) 안전하고, 중간에 끊긴 수집은 온전한 수집이 아니에요.
 - 수집이 끝난 뒤에 장애가 났으면 수집해 둔 원본 레코드로 다음 단계부터 이어서 실행해요. 소스에 다시 접속하지 않아요.
 - 스트림은 소스 커서와 그 적용을 한 트랜잭션으로 묶고 번호로 중복을 막아요(ADR-0006). 이어받은 워커는 저장된 `source_cursor`부터 읽으므로 같은 변경이 두 번 적용되지 않고 빠지지도 않아요.
