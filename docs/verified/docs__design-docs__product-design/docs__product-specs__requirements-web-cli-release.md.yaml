@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-web-cli-release.md"
-hash: "fb3fef182f88a8f6"
-date: "2026-12-03"
-note: "REQ-736·779(실행 화면의 소스 목록, 실행 시작, 실행 하나의 안전장치와 레코드 문제), REQ-283·734(릴리스의 이미지 파일), REQ-294(local)를 개요의 5절 순서 9(실행은 REST와 실행 화면 하나로 시작하고 본다)와 대조했다. 맞아서 고치지 않았다"
+hash: "8ef4ac81c92ffc4f"
+date: "2026-12-04"
+note: "requirements-web-cli-release.md의 용어만 바뀐 것(ADR-0168: 판→버전, 머리→최신 정의 세트, 이긴 값→선택된 값 등)과 대조. 번호, 상태, 근거가 그대로라 개요의 순서와 지도는 고칠 곳이 없음"
 text_changed: false
-doc_hash: "a42827ca7f7369f9"
+doc_hash: "d23089181a032933"

@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-query-api.md"
-hash: "685573237c8d70b8"
-date: "2026-12-03"
-note: "질의 스키마의 역할과 뷰(REQ-572~576, 626)와 REQ-149(MCP는 영구히 읽기 전용)를 개요의 1절 기둥 표(MCP는 전송과 kg_whoami까지)와 6절의 질의 행에 대조했다. 어긋나지 않아 고치지 않았다"
+hash: "08a3304e7eb6bd82"
+date: "2026-12-04"
+note: "requirements-query-api.md의 용어만 바뀐 것(ADR-0168: 판→버전, 머리→최신 정의 세트, 이긴 값→선택된 값 등)과 대조. 번호, 상태, 근거가 그대로라 개요의 순서와 지도는 고칠 곳이 없음"
 text_changed: false
-doc_hash: "a42827ca7f7369f9"
+doc_hash: "d23089181a032933"
