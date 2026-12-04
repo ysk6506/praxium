@@ -88,7 +88,7 @@ follows:
 | `too_stale` | 있는데 `max_age`보다 오래됐어요 | 피드를 복구해요 |
 | `too_few`, `not_distinct` | `min_count`나 `n`보다 적어요 / 분기가 같은 객체로 모여요 | 설계가 이중이 아니에요 |
 | `not_reached` | `follow`가 `max_steps` 안에 `until`에 도달하지 못했어요 | 체인이 끊겼어요 |
-| `answer_unknown` | 사전 정의 질의의 응답에 `unknown`이 있어요 | 응답의 `unknown` 이유를 따라가요 |
+| `answer_unknown` | 사전 정의 질의의 응답에 `unknown`이 있어요 | 응답의 `unknown` 이유를 확인해요 |
 
 ### 4.4 대상을 선택하고 필터링하는 조건
 
@@ -243,7 +243,7 @@ derived 테이블 `competency_mark`예요(키는 `kg_id`, `question_id`, `object
 
 출력: `questions[]`(`question_id`, `name`, `text`, `denominator`, `not_evaluated`, `target_unknown`, `numerator_fact`, `numerator_with_assumptions`, `rate_fact`, `rate_with_assumptions`, `objective_state`, `population`(12절)), `groups[]`(그룹 키별로 같은 수치들), `breakdown`(8절), `items`(충족하지 못한 객체: `object_id`, `display_name`, `unmet`. 페이지네이션), 객체 모드는 객체별로 질문마다 `met_grade`와 `unmet`이에요.
 
-- **필터링한 값은 조회할 때 집계해요.** `filter`와 `group_by`의 값은 `competency_mark`를 객체의 속성과 조인해 집계해서 즉시 응답해요(5.3절). SQL로 충분한지 엔진이 필요한지는 측정해서 가려요.
+- **필터링한 값은 조회할 때 집계해요.** `filter`와 `group_by`의 값은 `competency_mark`를 객체의 속성과 조인해 집계해서 즉시 응답해요(5.3절). SQL로 충분한지 엔진이 필요한지는 측정해서 정해요.
 - 숨김 속성으로 필터링하거나 그룹화하면 거절해요. 읽을 수 없는 객체는 목록에 안 나오고, 분모와 분자와 그룹의 수는 **숨김 객체를 뺀 수**예요. 숨김 객체는 범위가 전체가 아닌 주체에게 정확한 수 대신 있음/없음만 제공해요(설정으로 수를 열 수 있어요. ADR-0012).
 
 ## 8. 필터링, 그룹화, 세부 분석
