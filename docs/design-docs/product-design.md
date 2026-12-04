@@ -101,7 +101,7 @@ follows:
 | [권한](access-control.md) | SSO, 역할 8종, 범위, 감사 | ADR-0012 |
 | [데이터 관측성](data-observability.md) | 신호, 헬스 상태, 목표, 알림 | ADR-0013 |
 | [정의의 버전과 브랜치](definitions.md), [에이전트 시대의 정의](definitions-at-agent-scale.md), [계보와 적용의 표](definitions-lineage.md) | 정의 세트, 제안과 검사, 병합, 리버트, 계보, 주체와 위험 등급과 자동 병합 | ADR-0014 |
-| [KG에 정의 세트를 반영한다](definitions-on-kg.md) | 제안으로 만드는 `D-n`, 다시 시작 없는 반영, 리버트, 프로그램 업그레이드와 다운그레이드 | ADR-0142 |
+| [KG에 정의 세트를 반영하기](definitions-on-kg.md) | 제안으로 만드는 `D-n`, 다시 시작 없는 반영, 리버트, 프로그램 업그레이드와 다운그레이드 | ADR-0142 |
 | [역량 질문](competency-questions.md), [예시](competency-examples.md) | 역량 질문과 충족률 | ADR-0015 |
 | [REST API](rest-api.md), [자원 (1)](rest-api-resources-data.md), [자원 (2)](rest-api-resources-graph.md), [자원 (3)](rest-api-resources-additions.md), [기능별 경로](rest-api-feature-routes.md), [예시](rest-api-walkthroughs.md) | 계약의 규칙, 자원과 경로, 로그인, CLI | ADR-0016 |
 | [프락시움 자신의 관측성](self-observability.md) | 신호, 자체 측정, 진단, 운영 액션, 설정, 운영 MCP 인터페이스 | ADR-0017 |
