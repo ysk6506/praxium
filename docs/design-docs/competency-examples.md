@@ -1,5 +1,5 @@
 ---
-title: 역량 질문의 예시 — 패턴으로 끝까지 작성한 가상의 질문
+title: 역량 질문의 예시 — 패턴 전체를 작성한 가상의 질문
 kind: reference
 status: active
 follows:
@@ -9,7 +9,7 @@ follows:
 
 [역량 질문과 충족률](competency-questions.md)의 4.6절에서 분리한 예시예요. 예시 ①(A·B 두 전원)은 본문에 있어요. 이름과 속성은 가상의 것이고 패턴의 종류는 본문 4.1절을 따라요.
 
-**예시 ② 이 VM이 실행되는 호스트에 장애가 나면 어디로 장애 조치되는가.** `runs_on`과 `failover_to` 그룹이에요. 호스트는 관측으로 `fact`여야 하고, 인계받을 그룹의 `min_alive`와 구성원을 알아야 해요. 알 수 없으면 `unknown`이에요.
+**예시 ② 이 VM이 실행되는 호스트에 장애가 나면 어디로 페일오버되는가.** `runs_on`과 `failover_to` 그룹이에요. 호스트는 관측으로 `fact`여야 하고, 인계받을 그룹의 `min_alive`와 구성원을 알아야 해요. 알 수 없으면 `unknown`이에요.
 
 ```yaml
 name: vm_failover_declared
