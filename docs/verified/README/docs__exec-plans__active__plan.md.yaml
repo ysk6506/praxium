@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
-hash: "17e9827f38f34f39"
+hash: "e17888fdde0d4f25"
 date: "2026-12-04"
-note: "plan.md를 첫 클로즈드 베타 다음의 순서로 다시 쓴 것과 대조. 로드맵 첫 문장과 클로즈드 베타 항목을 '냈고 쓰면서 막힌 것을 푼다'로 고침"
-text_changed: true
+note: "계획 2번 줄의 '지우기로'를 표준 용어 '삭제하기로'로 고친 것과 대조. README의 로드맵은 그대로 맞음"
+text_changed: false
 doc_hash: "a8f8556a1a471587"
