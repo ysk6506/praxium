@@ -7,12 +7,12 @@ follows:
 ---
 # REST API 예시 3가지
 
-규칙([REST API 설계](rest-api.md))과 경로([모델·수집·실행·정의](rest-api-resources-data.md), [KG·관측·역량 질문·권한·기반](rest-api-resources-graph.md), [추가 기능](rest-api-resources-additions.md))가 실제로 어떻게 맞물리는지 가상의 장면 3개로 따라가요. 장면은 처음부터 끝까지 요청과 응답을 적어요. 모든 이름, ID, 숫자는 가상의 값이에요.
+규칙([REST API 설계](rest-api.md))과 경로([모델·수집·실행·정의](rest-api-resources-data.md), [KG·관측·역량 질문·권한·기반](rest-api-resources-graph.md), [추가 기능](rest-api-resources-additions.md))가 실제로 어떻게 맞물리는지 가상의 장면 3개로 살펴봐요. 장면은 처음부터 끝까지 요청과 응답을 적어요. 모든 이름, ID, 숫자는 가상의 값이에요.
 
 > **경로와 필드는 다음 변경의 OpenAPI 문서에서 확정돼요.** KG에 속한 경로는 `/v1/kgs/{kg}/...`이고(운영 KG는 `main`) 액션은 `:액션` 표기예요.
 
 ## 1. 이웃을 질의하고 믿어도 되는지 확인하기 (읽기)
-화면의 운영자 `user_a`(역할 `viewer`)가 "스위치 `sw-0417`에 이어진 것은 무엇인가"를 알고 싶어요.
+화면의 운영자 `user_a`(역할 `viewer`)가 "스위치 `sw-0417`에 연결된 것은 무엇인가"를 알고 싶어요.
 
 **1) 로그인과 "나".** 화면은 SSO에서 인가 코드 방식과 PKCE로 토큰을 받았어요. 요청마다 토큰을 실어 보내고, 먼저 "나"를 조회해요.
 
@@ -47,8 +47,8 @@ POST /v1/kgs/main/queries:neighbors
 
 화면이 엔벨로프에서 읽는 것:
 - `freshness.state: stale`: 스위치 소스의 마지막 수신이 27시간 전이에요. 화면은 "오래된 구성 기준"이라고 쓰고, 이 문구는 화면의 것이에요.
-- `evidence.counts`: 사실 5, 가정 7이에요. 가정에 기댄 링크가 섞여 있다는 뜻이에요.
-- `hidden.has_hidden: true`: 순회한 경로에 `user_a`가 읽을 수 없는 객체가 있어요. 범위가 전체가 아닌 주체에게는 개수 대신 존재 여부만 알려서(설정으로 개수를 공개할 수 있어요) 다른 범위의 객체 수를 알아내지 못해요. 내용은 주지 않아요. `result_complete.total`도 가려진 것을 뺀 개수예요.
+- `evidence.counts`: 사실 5, 가정 7이에요. 가정에 근거한 링크가 섞여 있다는 뜻이에요.
+- `hidden.has_hidden: true`: 순회한 경로에 `user_a`가 읽을 수 없는 객체가 있어요. 범위가 전체가 아닌 주체에게는 개수 대신 존재 여부만 알려서(설정으로 개수를 공개할 수 있어요) 다른 범위의 객체 수를 알아내지 못해요. 내용은 주지 않아요. `result_complete.total`도 숨겨진 것을 뺀 개수예요.
 - `result_complete.truncated: true`: 12개 중 2개만 왔어요. `next_cursor`로 이어서 가져와요.
 
 **3) 다음 페이지.** 같은 입력에 `cursor`를 추가해요.
@@ -253,12 +253,12 @@ praxium feed-flow release flow_3 --reason "mapping fixed in prop_40" --wait
 | 규칙 | 해당 장면 |
 |---|---|
 | 사전 정의 질의는 POST 질의 자원, 엔벨로프가 일관됨 | 1 |
-| 가려진 것은 개수로만, 읽을 수 없는 것은 404 | 1, 2 |
+| 숨겨진 것은 개수로만, 읽을 수 없는 것은 404 | 1, 2 |
 | 페이지네이션은 키(`cursor`)로 | 1 |
 | 멱등성 보장과 낙관적 동시성 제어 | 2 |
 | 오래 걸리는 일은 202와 작업 | 2, 3 |
 | 액션은 자원 뒤에 `:액션`으로 | 2, 3 |
-| KG에 든 것은 `/v1/kgs/{kg}/...` | 1, 3 |
+| KG에 속한 것은 `/v1/kgs/{kg}/...` | 1, 3 |
 | 이벤트 스트림과 `since`로 놓친 것을 이어서 수집 | 1, 2, 3 |
 | 오류는 `code`와 `params`, 문구는 화면이 | 1, 2 |
 | CLI가 같은 API를 호출해요 | 3 |

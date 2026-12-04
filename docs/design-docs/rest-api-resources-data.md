@@ -7,7 +7,7 @@ follows:
 ---
 # REST API 자원과 경로 (1): 모델, 수집, 실행, 정의
 
-[REST API 설계](rest-api.md)의 규칙 아래에서 9개 그룹 가운데 앞의 4개(모델, 수집, 실행, 정의)의 경로를 적어요. 뒤의 5개(KG, 관측, 역량 질문, 권한, 기반)는 [다음 문서](rest-api-resources-graph.md)에, 에이전트 시대의 정의와 푸시 수집과 매핑을 지원하는 경로와 시크릿, 운영, 목록은 [추가 기능의 경로](rest-api-resources-additions.md)에 있어요. 이 문서의 자원은 모두 배포마다 하나라서 경로가 `/v1/...` 바로 아래예요(KG에 든 것은 `/v1/kgs/{kg}/...`, rest-api.md 3-15).
+[REST API 설계](rest-api.md)의 규칙 아래에서 9개 그룹 가운데 앞의 4개(모델, 수집, 실행, 정의)의 경로를 적어요. 뒤의 5개(KG, 관측, 역량 질문, 권한, 기반)는 [다음 문서](rest-api-resources-graph.md)에, 에이전트 시대의 정의와 푸시 수집과 매핑을 지원하는 경로와 시크릿, 운영, 목록은 [추가 기능의 경로](rest-api-resources-additions.md)에 있어요. 이 문서의 자원은 모두 배포마다 하나라서 경로가 `/v1/...` 바로 아래예요(KG에 속한 것은 `/v1/kgs/{kg}/...`, rest-api.md 3-15).
 
 > **경로와 필드는 다음 변경의 OpenAPI 문서에서 확정돼요.** 경로는 `/v1/...`이고 액션은 `:액션` 표기 하나예요(rest-api.md 3-8).
 
@@ -55,7 +55,7 @@ POST /v1/type-similarity-checks
 |---|---|---|---|---|---|
 | `/v1/adapters` | GET | 어댑터 목록(범용 4종과 스트림 어댑터), 활성화된 것. 예정(ADR-0058): 설정의 필드, 인증과 페이지네이션의 종류, 지원 기능도 줘요 | 읽기 | - | ingestion |
 | `/v1/presets`, `/v1/presets/{preset_id}` | GET | 프리셋: `version`, `adapter`, `allowed_requests`, `pagination`, `default_feeds`, `default_sensitivity`, `tests` | 읽기 | - | ingestion |
-| `/v1/sources`, `/v1/sources/{source_id}` | GET | 소스: `adapter`, `preset`, `collector`, `contacts`, `protection`, `expected_interval`, `status`(`active`, `paused`, `breaker_open`). 시크릿은 `credential_ref`(참조)만. 예정(ADR-0058): 데이터셋별 `capabilities`를 더해요. **구현(ADR-0135)**: 지금의 읽기는 정의의 요지만 줘요(`id`, `name`, `adapter`, `collector`, `disabled`, 데이터셋의 `id`, `name`, `kind`, `receive_mode`)와 마지막 실행의 참조 `last_run`(번호, KG, 단계, 시작과 끝 시각)이고, 매핑이 있는 소스만 나와요. 접속 정보와 시크릿의 이름은 주지 않아요. 목록은 `adapter`로 거르고 `name`으로 정렬해요. `-source-ingestion`이 없는 서버는 503 `server.ingest_disabled` | 읽기 | - | ingestion |
+| `/v1/sources`, `/v1/sources/{source_id}` | GET | 소스: `adapter`, `preset`, `collector`, `contacts`, `protection`, `expected_interval`, `status`(`active`, `paused`, `breaker_open`). 시크릿은 `credential_ref`(참조)만. 예정(ADR-0058): 데이터셋별 `capabilities`를 더해요. **구현(ADR-0135)**: 지금의 읽기는 정의의 요약만 줘요(`id`, `name`, `adapter`, `collector`, `disabled`, 데이터셋의 `id`, `name`, `kind`, `receive_mode`)와 마지막 실행의 참조 `last_run`(번호, KG, 단계, 시작과 끝 시각)이고, 매핑이 있는 소스만 나와요. 접속 정보와 시크릿의 이름은 주지 않아요. 목록은 `adapter`로 필터링하고 `name`으로 정렬해요. `-source-ingestion`이 없는 서버는 503 `server.ingest_disabled` | 읽기 | - | ingestion |
 | `/v1/sources/{source_id}:introspect` | POST | 소스를 탐색해요(어떤 테이블과 컬럼이 있나). 읽기 전용 요청만 전송해요. `branch_id`를 받아요 | 아래 시크릿 규칙 | 작업. 예정(ADR-0058): 첫 구현은 시간 한도가 있는 동기 요청이고 작업 자원은 쓰지 않아요 | ingestion 8.1 |
 | `/v1/sources/{source_id}:check` | POST | 점검(연결, 인증, 읽기 전용의 3단계를 확인해요). `branch_id`를 받아요 | 아래 시크릿 규칙 | 작업. 예정(ADR-0058): 첫 구현은 동기 요청 | ingestion 8.1 |
 | `/v1/sources:check`, `/v1/sources:introspect` | POST | **예정(ADR-0058).** 저장하지 않은 정의로 점검과 소스 탐색을 해요. 시간 한도가 있는 동기 요청이고 응답(값의 샘플)은 멱등 키 저장소에 보관하지 않아요 | `edit_definitions`와 `run_sources` 둘 다 | - | source-editing 4 |
@@ -92,7 +92,7 @@ POST /v1/ingest/envelopes   Authorization: Bearer <`ingester` 서비스 계정 �
 | 경로 | 메서드 | 설명 | 역할 | 작업 | 원천 |
 |---|---|---|---|---|---|
 | `/v1/sync-runs` | GET | 실행 목록. 필터링: `source_id`, `dataset_id`, `status`, `started_at`(`range`), `guard_verdict` | 읽기 | - | data-observability 9.1 |
-| `/v1/sync-runs/{run_id}` | GET | 실행 하나: `status`, `capture_range`, `definition_set`, `executor_version`, `diff_summary`, `guard_verdict`, `trace_id`. 예정(ADR-0058): 상태는 작업의 낱말이고 필드와 두 가지 문제(실행의 문제, KG의 문제)는 [수집 서비스와 실행](ingestion-service.md) 8절이에요. **구현(ADR-0135)**: 목록(`GET /v1/sync-runs`)은 `kg`, `source_id`, `stage`로 거르고 최신순이며 총 개수가 없어요. 실행 하나는 `id`(정수), `kg`, `source_id`, `kind`, `trigger`, `apply_mode`, `stage`, `started_at`, `updated_at`, `ended_at`, `end`(분류, 코드, 이유), `accept`, `cancel_asked_at`, `report`(실행기의 보고), `guard`(안전장치가 찾은 이유와 멈췄는지. 넘어간 실행에도 있어요, ADR-0154)이고 실행을 쥔 서버의 이름과 임대 시각은 없어요. 소스의 레코드 문제는 KG의 경로 `GET /v1/kgs/{kg}/sources/{source_id}/record-problems`예요(KG를 읽는 역할). 낱말은 저장된 값 그대로예요 | 읽기 | - | data-observability 9.1 |
+| `/v1/sync-runs/{run_id}` | GET | 실행 하나: `status`, `capture_range`, `definition_set`, `executor_version`, `diff_summary`, `guard_verdict`, `trace_id`. 예정(ADR-0058): 상태는 작업과 같은 용어를 쓰고, 필드와 두 가지 문제(실행의 문제, KG의 문제)는 [수집 서비스와 실행](ingestion-service.md) 8절이에요. **구현(ADR-0135)**: 목록(`GET /v1/sync-runs`)은 `kg`, `source_id`, `stage`로 필터링하고 최신순이며 총 개수가 없어요. 실행 하나는 `id`(정수), `kg`, `source_id`, `kind`, `trigger`, `apply_mode`, `stage`, `started_at`, `updated_at`, `ended_at`, `end`(분류, 코드, 이유), `accept`, `cancel_asked_at`, `report`(실행기의 보고), `guard`(안전장치가 찾은 이유와 멈췄는지. 통과한 실행에도 있어요, ADR-0154)이고 실행을 맡은 서버의 이름과 임대 시각은 없어요. 소스의 레코드 문제는 KG의 경로 `GET /v1/kgs/{kg}/sources/{source_id}/record-problems`예요(KG를 읽는 역할). 상태 같은 값은 저장된 값 그대로 줘요 | 읽기 | - | data-observability 9.1 |
 | `/v1/sync-runs` | POST | 전체 읽기를 시작해요(202, `Location`). **구현(ADR-0135)**: 본문은 `kg`, `source_id`, `accept`(안전장치의 이유 코드. 새 소스의 첫 실행은 `first_apply`)이고 `Idempotency-Key`가 필수예요. 같은 소스에 끝나지 않은 실행이 있으면 409 `conflict.ingest_run_open`(`params.run_id`). **예정(ADR-0058)**: 재계산(`recompute`, `source_id` 없이 KG만)과 확인을 기다리는 재계산이 있을 때의 409 | `run_sources` | - | ingestion-service 5 |
 | `/v1/sync-runs/{run_id}:cancel` | POST | 취소 요청(202. 실행은 취소를 받는 단계에서 끝나요). 이미 끝난 실행은 409 `conflict.state_not_allowed`. **구현(ADR-0135)** | `run_sources` | - | ingestion-service 6 |
 | `/v1/sync-runs/{run_id}:confirm`, `:discard` | POST | **예정(ADR-0058).** 확인을 기다리는 실행의 확인(그때 재계산해 보였던 차이와 다르면 적용하지 않고 다시 보여요) / 버리기 | `confirm_guards` | - | ingestion-service 7 |
@@ -115,8 +115,8 @@ POST /v1/ingest/envelopes   Authorization: Bearer <`ingester` 서비스 계정 �
 | 경로 | 메서드 | 설명 | 역할 | 작업 | 원천 |
 |---|---|---|---|---|---|
 | `/v1/definitions-overview` | GET | 메인 브랜치(현재 `set_no`, 이력), KG별로 쓰는 정의 세트와 메인 브랜치 끝의 차이(`kgs[]`의 `kg`, `applied_set_no`, `head_set_no`), 열린 브랜치와 제안(상태, 차단 사유, `overlaps_with`), 큐(순번과 맨 앞), 닫힌 것 | 읽기 | - | definitions 14 |
-| `/v1/definitions-status` | GET | **서버가 든 정의**(구현, ADR-0162): 든 세트(`held`), 마지막으로 읽은 머리(`head`), 들지 못한 이유(`failure`), KG마다 쓰는 세트(`kgs[]`의 `kg`, `applied_set_no`, `from_seq`, `state`, `reason`). 개요의 KG 부분을 서버 하나의 눈으로 본 것이에요 | 읽기 | - | definitions-on-kg 5.1 |
-| `/v1/definitions:reload` | POST | **반영 요청**(구현, ADR-0162): 서버가 정의의 머리를 지금 따라가고 같은 모양으로 답해요. 데이터 폴더가 없는 서버는 할 일이 없다고 답해요 | `operator` | - | definitions-on-kg 5.1 |
+| `/v1/definitions-status` | GET | **서버가 쓰고 있는 정의**(구현, ADR-0162): 서버가 쓰고 있는 정의 세트(`held`), 마지막으로 읽은 최신 정의 세트(`head`), 적용하지 못한 이유(`failure`), KG마다 쓰는 세트(`kgs[]`의 `kg`, `applied_set_no`, `from_seq`, `state`, `reason`). 개요의 KG 부분을 서버 하나의 관점에서 본 것이에요 | 읽기 | - | definitions-on-kg 5.1 |
+| `/v1/definitions:reload` | POST | **반영 요청**(구현, ADR-0162): 서버가 최신 정의 세트를 지금 반영하고 같은 형식으로 응답해요. 데이터 폴더가 없는 서버는 할 일이 없다고 응답해요 | `operator` | - | definitions-on-kg 5.1 |
 | `/v1/definition-sets`, `/v1/definition-sets/{set_no}` | GET | 정의 세트 `D-N`의 목록과 항목 목록 | 읽기 | - | definitions 14 |
 | `/v1/definition-sets/{from}/diff/{to}` | GET | 두 정의 세트의 차이(`definition_diff`) | 읽기 | - | definitions 14 |
 | `/v1/definition-items/{item_id}` | GET | 한 항목의 리비전 이력과 어느 제안이 바꿨나(`definition_item`) | 읽기(항목의 소속) | - | definitions 14 |

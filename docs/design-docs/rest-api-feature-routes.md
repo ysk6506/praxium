@@ -71,7 +71,7 @@ follows:
 | 수집 엔벨로프(`ingester`) | `POST /v1/ingest/envelopes`, `GET /v1/collectors` |
 | 수집기를 등록하고 토큰 교체하기 | `ingester` 서비스 계정의 경로(`GET /v1/system-accounts`). 수집기 전용 생성 경로는 없음 |
 | 실행, 단계별 건수, 샘플, 재실행 | `GET /v1/sync-runs`, `GET /v1/sync-runs/{run_id}/stages`, `GET /v1/sync-runs/{run_id}/samples`, `POST /v1/sync-runs/{run_id}/replays` |
-| 소스의 레코드 문제(KG에 지금 남아 있는 것. 종류로 거르고 커서로 이어 읽음. KG를 읽는 역할, ADR-0154) | `GET /v1/kgs/{kg}/sources/{source_id}/record-problems` |
+| 소스의 레코드 문제(KG에 지금 남아 있는 것. 종류로 필터링하고 커서로 이어 읽음. KG를 읽는 역할, ADR-0154) | `GET /v1/kgs/{kg}/sources/{source_id}/record-problems` |
 | 보류된 스트림의 해제와 폐기 | `GET /v1/feed-flows`, `POST /v1/feed-flows/{id}:release`, `POST /v1/feed-flows/{id}:release:discard` |
 | 안전장치가 작동한 적용의 확인 | `POST /v1/guard-confirmations` |
 | 대기 중인 값(연결 대상이 없는 값) | `GET /v1/kgs/{kg}/pending-values` |
@@ -83,9 +83,9 @@ follows:
 ## 4. 정의의 버전, 브랜치, 에이전트 (ADR-0014, 8-25)
 | 기능 | 경로 |
 |---|---|
-| 정의 항목의 목록(예정, ADR-0058. `filter[kind][equals]`로 거른다) | `GET /v1/definition-items` |
+| 정의 항목의 목록(예정, ADR-0058. `filter[kind][equals]`로 필터링) | `GET /v1/definition-items` |
 | 개요, 정의 세트, 차이, 항목의 이력 | `GET /v1/definitions-overview`, `GET /v1/definition-sets`, `GET /v1/definition-sets/{from}/diff/{to}`, `GET /v1/definition-items/{item_id}` |
-| 서버가 든 정의 세트와 KG마다 쓰는 세트, 머리를 지금 따라가기(다시 시작 없는 반영, ADR-0162) | `GET /v1/definitions-status`, `POST /v1/definitions:reload` |
+| 서버가 쓰고 있는 정의 세트와 KG마다 쓰는 세트, 최신 정의 세트를 지금 반영하기(재시작 없는 반영, ADR-0162) | `GET /v1/definitions-status`, `POST /v1/definitions:reload` |
 | 브랜치 생성, 항목 기록, 일괄 기록 | `GET, POST /v1/branches`, `GET /v1/branches/{branch_id}`, `GET, POST /v1/branches/{branch_id}/items`, `PATCH, DELETE /v1/branches/{branch_id}/items/{item_id}`, `POST /v1/branches/{branch_id}/items:batch` |
 | 작은 변경을 제안 하나로 | `POST /v1/proposals:from-items` |
 | 메인 브랜치 최신화, 충돌 해결 | `POST /v1/branches/{branch_id}:align`, `GET /v1/branches/{branch_id}/conflicts`, `POST /v1/branches/{branch_id}/conflicts/{conflict_id}:resolve` |
@@ -95,7 +95,7 @@ follows:
 | 배치 병합(클로즈드 베타 설계) | 해당 없음(서버의 큐 처리). 배치의 상태는 `merge-queue`에 표시돼요 |
 | 리버트, 리비전으로 복원, 긴급 리버트 | `POST /v1/proposals/{proposal_id}/reverts`, `GET /v1/proposals/{proposal_id}/revert-preview`, `POST /v1/definition-sets/{set_no}/restores` |
 | 에이전트 실행 하나가 만든 병합을 일괄 리버트 | `POST /v1/agent-runs/{agent_run_id}/reverts` |
-| 프로그램을 앞 판으로 내린 뒤 KG가 쓰는 정의를 서버의 것으로 내리기(`dry_run`으로 미리 보기, `operator`, ADR-0164) | `POST /v1/kgs/{kg}/definitions:accept` |
+| 프로그램을 이전 버전으로 다운그레이드한 뒤 KG가 쓰는 정의를 서버의 정의로 되돌리기(`dry_run`으로 미리 보기, `operator`, ADR-0164) | `POST /v1/kgs/{kg}/definitions:accept` |
 | 트라이얼 수집(새 소스) | `POST /v1/trial-ingests` |
 | 계보와 참조 관계 | `GET /v1/definitions-lineage`, `POST /v1/definitions-lineage/what-depends` |
 | 정의 내보내기와 가져오기 | `POST /v1/definition-sets/{set_no}/exports`, `POST /v1/definition-imports` |
