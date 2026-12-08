@@ -230,8 +230,7 @@ func TestRclTheStagedLinksAreTheOnesTheOldPipelineMakesFromTheSameCaptures(t *te
 			got := rclProblems(s, t)
 			problems += len(got)
 			ofHeld += len(oldHeld)
-			// the records a rule filtered out are not told in the new flow: the list of the new flow has none of them, and is the old
-			// one without them
+			// a record a rule filtered out is told in neither flow (the old pipeline feeds nothing of it either)
 			if strings.Join(old, " ") != strings.Join(got, " ") {
 				t.Errorf("step %d source %d: the old pipeline reports %v (and %v of the held records), the new flow %v", n, i, old, oldHeld, got)
 			}
@@ -259,9 +258,9 @@ func TestRclTheStagedLinksAreTheOnesTheOldPipelineMakesFromTheSameCaptures(t *te
 			held = len(union)
 		}
 	}
-	// the case has links, problems, a step with a held record, and a held record the old pipeline told (the difference is there to be seen)
-	if compared == 0 || problems == 0 || held == 0 || ofHeld == 0 || ofB == 0 {
-		t.Fatalf("the case compares nothing: links %d (of the second source %d), problems %d, links of the step with a held record %d, problems of held records %d",
+	// the case has links, problems and a step with a record a rule filters out; neither flow tells a problem of such a record any more (ADR-0170)
+	if compared == 0 || problems == 0 || held == 0 || ofHeld != 0 || ofB == 0 {
+		t.Fatalf("the case compares nothing: links %d (of the second source %d), problems %d, links of the step with a filtered record %d, problems of filtered records %d",
 			compared, ofB, problems, held, ofHeld)
 	}
 }

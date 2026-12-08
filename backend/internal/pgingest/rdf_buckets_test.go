@@ -71,7 +71,7 @@ func TestRdfWhatIsMadeDoesNotDependOnHowTheWorkIsCutIntoBuckets(t *testing.T) {
 		if got := s.rdfDump(t); got != want {
 			t.Errorf("%d rows to a bucket:\n%s\nwant\n%s", rows, got, want)
 		}
-		if c := rep.Counts[0]; c.Starting != 11 || c.Added != 2 || c.Unseen != 3 {
+		if c := rep.Counts[0]; c.Starting != 9 || c.Added != 2 || c.Unseen != 3 {
 			t.Errorf("%d rows to a bucket: %+v", rows, c)
 		}
 		// the run record keeps one line to a dataset however many buckets there are, not a line to every bucket

@@ -256,7 +256,7 @@ func TestLkoTheStartOfTheLinksCarriesTheOrderOfTheSourcesOfTheBundleAndRefusesTw
 			t.Errorf("a start of %+v: %v", defs, err)
 		}
 	}
-	if ComputationRules != 4 {
-		t.Errorf("the rules of the computation are %d: the links follow the order of the sources from the rules 3, and the links at an end held to one from the rules 4", ComputationRules)
+	if ComputationRules != 5 {
+		t.Errorf("the rules of the computation are %d: the links follow the order of the sources from the rules 3, the links at an end held to one from the rules 4, and a row a rule filters out feeds nothing from the rules 5", ComputationRules)
 	}
 }

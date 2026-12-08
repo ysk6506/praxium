@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "docs/design-docs/ingestion.md"
-hash: "6bf7c2e6a3200d25"
-date: "2026-12-04"
-note: "ingestion.md의 용어 정리(최신 정의 세트, 선택된 값, 고정한 테스트)와 대조. 수집 정의 형식과 문제 코드는 그대로라 안내서는 고칠 곳이 없음"
+hash: "22752b593357e913"
+date: "2026-12-08"
+note: "걸러진 행은 값을 쓰지 않고 그 행만으로 있던 객체가 그 실행에서 닫힌다는 새 동작(ADR-0170)을 3.3절과 결과 설명에 반영해 다시 읽고 확인했다"
 text_changed: true
-doc_hash: "36fa278e887857d7"
+doc_hash: "29c29d79c5d15750"

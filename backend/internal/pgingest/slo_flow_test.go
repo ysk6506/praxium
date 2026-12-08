@@ -154,7 +154,7 @@ func TestSloAKGWhereTheLinkTheKGHadKeptTheEndIsStoppedForTheRules3AndTheRunAccep
 	}
 	l, res = prkGo(k.va, t, sloTextsA, 2, prkService(k.a, t, ingest.GuardRulesChanged))
 	prkOK(t, "the run accepted", res)
-	if grdCounts(k.a, t, l.No, "identify,full") != "true" || prkRulesOf(k.a, t) != ingest.ComputationRules || ingest.ComputationRules != 4 || res.Report.Isolate.Cardinality != 1 {
+	if grdCounts(k.a, t, l.No, "identify,full") != "true" || prkRulesOf(k.a, t) != ingest.ComputationRules || ingest.ComputationRules != 5 || res.Report.Isolate.Cardinality != 1 {
 		t.Errorf("the run accepted computed everything %s, applied by the rules %d, %d links lost a place", grdCounts(k.a, t, l.No, "identify,full"),
 			prkRulesOf(k.a, t), res.Report.Isolate.Cardinality)
 	}

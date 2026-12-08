@@ -71,13 +71,12 @@ func TestIdnTwoObjectsThatSayTheyHaveOneIdentifierGetItByTheRuleAndTheLoserIsTol
 	if (d < e && (lost("D") != 0 || lost("E") != 1)) || (e < d && (lost("E") != 0 || lost("D") != 1)) {
 		t.Errorf("D (%s) lost %d, E (%s) lost %d", d, lost("D"), e, lost("E"))
 	}
-	// a held record with no object of its key is left held, and makes none
+	// a record a rule filters out gives no key, so it makes no object and has no reference at all (ADR-0170)
 	if idnRefOf(bs, "ds_s", "H") != "" {
-		t.Errorf("a held record is bound to an object it made")
+		t.Errorf("a filtered record is bound to an object it made")
 	}
-	if n := s.e.count(t, fmt.Sprintf(`SELECT count(*) FROM "s_%d".calc_ref r JOIN "s_%d".calc_record c ON c.rid = r.rid WHERE r.role = %d AND r.state = %d AND c.key = 'H'`,
-		k, k, pgschema.RefRoleIdentity, pgschema.RefHeld)); n != 2 {
-		t.Errorf("H has %d held references, the two feeds each have one", n)
+	if n := s.e.count(t, fmt.Sprintf(`SELECT count(*) FROM "s_%d".calc_ref r JOIN "s_%d".calc_record c ON c.rid = r.rid WHERE c.key = 'H'`, k, k)); n != 0 {
+		t.Errorf("H has %d references, a filtered record has none", n)
 	}
 }
 

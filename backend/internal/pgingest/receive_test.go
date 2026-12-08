@@ -208,7 +208,7 @@ func TestPgiARecordIsNewChangedOrTheSameAndOnlyNewAndChangedOnesCarryCellsKeysEn
 }
 
 // [REQ-701]
-func TestPgiAKeyAnEndAndAClaimOfARowThatARuleFilteredOutAreHeldAndKeepTheNumberOfTheirFeed(t *testing.T) {
+func TestPgiARowThatARuleFilteredOutGivesNoKeyNoEndAndNoClaimSoItFeedsNothing(t *testing.T) {
 	filter := `{"op":"filter","column":"power_state","in":["on"]}`
 	mapping := strings.Replace(pgiMappingJSON, `{"feeds":[`, `{"refinements":[{"id":"r_on","input":"ds_servers","ops":[`+filter+`]}],"feeds":[`, 1)
 	mapping = strings.Replace(mapping, `"id":"f_server","dataset":"ds_servers"`, `"id":"f_server","dataset":"r_on"`, 1)
@@ -222,26 +222,20 @@ func TestPgiAKeyAnEndAndAClaimOfARowThatARuleFilteredOutAreHeldAndKeepTheNumberO
 	if got := e.text(t, fmt.Sprintf(`SELECT string_agg(key || '=' || filtered, ' ' ORDER BY key) FROM %s WHERE dataset_no = %d`, pgiTable(ref, pgschema.TableStageRecord), servers)); got != "SV1=false SV2=true" {
 		t.Fatalf("the rows a rule filtered out: %s", got)
 	}
-	var feed, def int
+	keys := e.text(t, fmt.Sprintf(`SELECT string_agg(row_no || ':' || held, ' ' ORDER BY row_no) FROM %s WHERE dataset_no = %d`, pgiTable(ref, pgschema.TableStageKey), servers))
+	if keys != "0:false" {
+		t.Errorf("the keys of the servers: %q, only the row that is not filtered gives one (ADR-0170)", keys)
+	}
+	ends := e.text(t, fmt.Sprintf(`SELECT coalesce(string_agg(row_no || ':' || held, ' ' ORDER BY row_no), '') FROM %s WHERE dataset_no = %d`, pgiTable(ref, pgschema.TableStageEnd), servers))
+	if ends != "0:false" {
+		t.Errorf("the ends of the servers: %q, only the row that is not filtered gives one", ends)
+	}
 	for _, p := range pages {
 		for _, k := range p.Keys {
-			if k.Held && p.Dataset == "ds_servers" {
-				feed = k.Feed
+			if k.Held {
+				t.Errorf("a key is held: %+v", k)
 			}
 		}
-		for _, en := range p.Ends {
-			if en.Held && p.Dataset == "ds_servers" {
-				def = en.Def
-			}
-		}
-	}
-	keys := e.text(t, fmt.Sprintf(`SELECT string_agg(row_no || ':' || feed_no || ':' || held, ' ' ORDER BY row_no) FROM %s WHERE dataset_no = %d`, pgiTable(ref, pgschema.TableStageKey), servers))
-	if want := fmt.Sprintf("0:%d:false 1:%d:true", feed, feed); keys != want || feed != 1 {
-		t.Errorf("the keys of the servers: %q, want %q", keys, want)
-	}
-	ends := e.text(t, fmt.Sprintf(`SELECT string_agg(row_no || ':' || def_no || ':' || held, ' ' ORDER BY row_no) FROM %s WHERE dataset_no = %d`, pgiTable(ref, pgschema.TableStageEnd), servers))
-	if want := fmt.Sprintf("0:%d:false 1:%d:true", def, def); ends != want {
-		t.Errorf("the ends of the servers: %q, want %q", ends, want)
 	}
 }
 

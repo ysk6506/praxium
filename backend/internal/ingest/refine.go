@@ -114,12 +114,11 @@ func (op Op) rewrite(cell string) string {
 
 // refineRows runs the operations of a refinement over rows. The rows it drops are returned by key with the
 // operation that dropped them (the row count of pipeline.md 7 says "filtered by a rule", and which). A dropped row
-// is not forgotten: it goes on through the operations that rewrite cells and comes out in held, together with the
-// rows an earlier refinement dropped (heldIn), so the run can tell whether an object lives only by rows a rule
-// filtered (ADR-0052). Rows are copied only when a cell changes, so the input is never touched.
-func refineRows(r Refinement, rows, heldIn []Row) (kept, held []Row, dropped map[string]string) {
+// is not used for anything: it makes no object and gives no value, and an object only such rows held is closed
+// (ADR-0170). Rows are copied only when a cell changes, so the input is never touched.
+func refineRows(r Refinement, rows []Row) (kept []Row, dropped map[string]string) {
 	dropped = map[string]string{}
-	kept, held = rows, slices.Clone(heldIn)
+	kept = rows
 	for i, op := range r.Ops {
 		next := make([]Row, 0, len(kept))
 		for _, row := range kept {
@@ -129,18 +128,14 @@ func refineRows(r Refinement, rows, heldIn []Row) (kept, held []Row, dropped map
 					next = append(next, row)
 				} else {
 					dropped[row.Key] = r.ID + "#" + itoa(i+1)
-					held = append(held, row)
 				}
 				continue
 			}
 			next = append(next, op.rewritten(row, cell))
 		}
 		kept = next
-		if op.Op != OpFilter {
-			held = rewriteAll(op, held)
-		}
 	}
-	return kept, held, dropped
+	return kept, dropped
 }
 
 // rewritten gives the row after a fill or a replace of its cell.
@@ -149,12 +144,4 @@ func (op Op) rewritten(row Row, cell string) Row {
 		return row.with(op.Column, to)
 	}
 	return row
-}
-
-func rewriteAll(op Op, rows []Row) []Row {
-	out := make([]Row, len(rows))
-	for i, row := range rows {
-		out[i] = op.rewritten(row, row.Fields[op.Column])
-	}
-	return out
 }

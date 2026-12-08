@@ -134,8 +134,8 @@ func TestIsrTheOrderOfTheCheckIsThePlaceOfTheSourceThenTheLinkTheKGHasThenTheIDB
 			}
 		}
 	}
-	if ComputationRules != 4 {
-		t.Errorf("the rules of the computation are %d: the links at an end held to one follow the order of the sources from the rules 4", ComputationRules)
+	if ComputationRules != 5 {
+		t.Errorf("the rules of the computation are %d: the links at an end held to one follow the order of the sources from the rules 4, a row a rule filters out feeds nothing from the rules 5", ComputationRules)
 	}
 }
 

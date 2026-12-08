@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/internal/ingest/refine.go"
-hash: "e07d0fed53dbf68a"
-date: "2026-11-16"
-note: "ADR-0070: 정의의 오류가 여럿이면 모두 나오고 위치와 코드를 가진다는 절을 더했고, 문장과 필드 설명은 코드(definition.go, mapping.go, sheetopts.go, refine.go, workbook.go)와 대조해 그대로 맞다"
+hash: "1432c68ebb4b6e10"
+date: "2026-12-08"
+note: "걸러진 행은 값을 쓰지 않고 그 행만으로 있던 객체가 그 실행에서 닫힌다는 새 동작(ADR-0170)을 3.3절과 결과 설명에 반영해 다시 읽고 확인했다"
 text_changed: true
-doc_hash: "f47f691169bdc959"
+doc_hash: "29c29d79c5d15750"

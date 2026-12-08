@@ -101,8 +101,8 @@ func TestRclALinkToAnObjectThatIsALeftAsItIsOrACandidateForRetirementIsMade(t *t
 func TestRclTheLinkOfADuplicateIsMadeByTheRecordThatComesLastACellThatGaveNoValueIsSaidAndAHeldRecordOrABlankKeyIsNoProblem(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, rclSourceA, rclMappingA))
 	// three records of the server sn1 make one link; the place of S2 is a word (no value), the one of S3 is blank (none, and no problem).
-	// The server sn1 shows a fourth time in a row a rule holds, which says a rack that is not there (no problem, and no link); S4 says no
-	// rack at all (no link, no reference); S5 is held and was never an object (nothing)
+	// The server sn1 shows a fourth time in a row a rule filters out, which says a rack that is not there (it feeds nothing: no problem, no
+	// reference and no link, ADR-0170); S4 says no rack at all (no link, no reference); S5 is filtered and was never an object (nothing)
 	texts := rclTextsA([]string{"RA,RK1", "RB,RK2"}, []string{"S1,Zorvane,sn1,RK1,1,on", "S1b,Zorvane,sn1,RK1,5,on", "S1c,Zorvane,sn1,RK1,5,on",
 		"S2,Zorvane,sn2,RK2,front,on", "S3,Zorvane,sn3,RK2,,on", "S1h,Zorvane,sn1,RK9,2,off", "S4,Zorvane,sn4,,4,on", "S5,Zorvane,sn5,RK1,3,off"}, []string{"u1"})
 	l := rclPrepare(s, t, texts, rclAt(0), true)
@@ -126,15 +126,15 @@ func TestRclTheLinkOfADuplicateIsMadeByTheRecordThatComesLastACellThatGaveNoValu
 		t.Errorf("the problems of the cells are %v: a cell that is blank gives none", cells)
 	}
 	refs := strings.Join(rclRefs(s, t), "\n")
-	for _, w := range []string{"ds_sv/S1/2/1/-", "ds_sv/S1b/2/1/-", "ds_sv/S1c/2/0/" + link.Ref, "ds_sv/S1h/2/3/-"} {
+	for _, w := range []string{"ds_sv/S1/2/1/-", "ds_sv/S1b/2/1/-", "ds_sv/S1c/2/0/" + link.Ref} {
 		if !strings.Contains(refs, w) {
 			t.Errorf("no reference %s in:\n%s", w, refs)
 		}
 	}
-	if strings.Contains(refs, "/S4/2/") || strings.Contains(refs, "/S5/") {
-		t.Errorf("a record with a blank key, or one that was never an object, has a reference of a link:\n%s", refs)
+	if strings.Contains(refs, "/S4/2/") || strings.Contains(refs, "/S5/") || strings.Contains(refs, "/S1h/") {
+		t.Errorf("a record with a blank key, one that was never an object, or one a rule filters out has a reference of a link:\n%s", refs)
 	}
-	// the chain of the records: S1 and S1b made it with other attributes (S1 is told), S1b and S1c with the same (nobody is); the held
+	// the chain of the records: S1 and S1b made it with other attributes (S1 is told), S1b and S1c with the same (nobody is); the filtered
 	// record and the blank key are no problem
 	if problems := strings.Join(rclProblems(s, t), " "); problems != "link_conflict/ds_sv/S1" {
 		t.Errorf("the problems are %v", problems)
