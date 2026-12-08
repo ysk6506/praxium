@@ -206,15 +206,20 @@ type Request struct {
 //	next_url    next_path, size_param and size (optional)
 //	link_header rel (default next), size_param and size (optional)
 type Pagination struct {
-	Kind           string `json:"kind"`
-	PageParam      string `json:"page_param,omitempty"`
-	OffsetParam    string `json:"offset_param,omitempty"`
-	SizeParam      string `json:"size_param,omitempty"`
-	Size           int    `json:"size,omitempty"`
-	FirstPage      *int   `json:"first_page,omitempty"`
-	TotalPath      string `json:"total_path,omitempty"`
-	CursorParam    string `json:"cursor_param,omitempty"`
-	CursorIn       string `json:"cursor_in,omitempty"`
+	Kind        string `json:"kind"`
+	PageParam   string `json:"page_param,omitempty"`
+	OffsetParam string `json:"offset_param,omitempty"`
+	SizeParam   string `json:"size_param,omitempty"`
+	Size        int    `json:"size,omitempty"`
+	FirstPage   *int   `json:"first_page,omitempty"`
+	TotalPath   string `json:"total_path,omitempty"`
+	CursorParam string `json:"cursor_param,omitempty"`
+	CursorIn    string `json:"cursor_in,omitempty"`
+	// ParamsIn is where the page number, the offset, the size and the cursor go: in the query (the default) or in the body of a
+	// POST. In the body, each name is a path into the JSON of the body (params.page puts page in the object params), and the
+	// objects on the way are made when the body has none. cursor_in is the older way to say it for a cursor, and its name is one
+	// key of the body, with no path.
+	ParamsIn       string `json:"params_in,omitempty"`
 	NextCursorPath string `json:"next_cursor_path,omitempty"`
 	NextPath       string `json:"next_path,omitempty"`
 	Rel            string `json:"rel,omitempty"`

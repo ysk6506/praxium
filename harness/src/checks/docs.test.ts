@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import YAML from "yaml";
+import { isAdvisory } from "../advisory";
 import { findRoot } from "../common";
 import { verifyDefaults } from "../test-support/docs-repo";
 import { miniRepo } from "../test-support/mini-repo";
@@ -62,7 +63,8 @@ describe("docs check [REQ-020]", () => {
   });
 
   test("the real repository's docs are clean", () => {
-    expect(run(findRoot())).toEqual([]);
+    // Notices (ADR-0169) may stand; what fails must be nothing.
+    expect(run(findRoot()).filter((v) => !isAdvisory(v.code))).toEqual([]);
   });
 
   test("missing front matter or keys fail", () => {

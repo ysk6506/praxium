@@ -62,34 +62,42 @@ func (g *pager) first() pos {
 // apply adds the parameters of the pagination to the request for a position.
 func (g *pager) apply(p *params, at pos) {
 	pg := g.pg
+	in := g.place()
 	switch pg.Kind {
 	case ingest.PagePage:
-		g.put(p, false, pg.PageParam, strconv.Itoa(at.page), false)
-		g.put(p, false, pg.SizeParam, strconv.Itoa(pg.Size), false)
+		g.put(p, in, pg.PageParam, strconv.Itoa(at.page), false)
+		g.put(p, in, pg.SizeParam, strconv.Itoa(pg.Size), false)
 	case ingest.PageOffset:
-		g.put(p, false, pg.OffsetParam, strconv.Itoa(at.offset), false)
-		g.put(p, false, pg.SizeParam, strconv.Itoa(pg.Size), false)
+		g.put(p, in, pg.OffsetParam, strconv.Itoa(at.offset), false)
+		g.put(p, in, pg.SizeParam, strconv.Itoa(pg.Size), false)
 	case ingest.PageCursor:
-		inBody := pg.CursorIn == ingest.InBody
 		if pg.SizeParam != "" {
-			g.put(p, inBody, pg.SizeParam, strconv.Itoa(pg.Size), false)
+			g.put(p, in, pg.SizeParam, strconv.Itoa(pg.Size), false)
 		}
 		if at.cursor != "" {
-			g.put(p, inBody, pg.CursorParam, at.cursor, true)
+			g.put(p, in, pg.CursorParam, at.cursor, true)
 		}
 	case ingest.PageNextURL, ingest.PageLinkHeader:
 		if at.link == nil && pg.SizeParam != "" {
-			g.put(p, false, pg.SizeParam, strconv.Itoa(pg.Size), false)
+			g.put(p, spot{}, pg.SizeParam, strconv.Itoa(pg.Size), false)
 		}
 	}
 }
 
+// spot is the place a parameter of the pagination goes: the query, or the body (and then whether its name is a path into it).
+type spot struct{ body, path bool }
+
+// place is where the parameters of this pagination go.
+func (g *pager) place() spot {
+	return spot{body: g.pg.CursorIn == ingest.InBody || g.pg.ParamsIn == ingest.InBody, path: g.pg.BodyPaths()}
+}
+
 // put sets one parameter, in the query or in the body. The value of a parameter the source gave (a cursor) is not shown.
-func (g *pager) put(p *params, inBody bool, name, value string, fromSource bool) {
+func (g *pager) put(p *params, in spot, name, value string, fromSource bool) {
 	if name == "" {
 		return
 	}
-	if !inBody {
+	if !in.body {
 		p.query.Set(name, value)
 		p.shown = append(p.shown, shownValue(name, value, fromSource))
 		return
@@ -97,11 +105,26 @@ func (g *pager) put(p *params, inBody bool, name, value string, fromSource bool)
 	if p.body == nil {
 		p.body = map[string]any{}
 	}
+	var v any = verbatim(value)
 	if n, err := strconv.Atoi(value); err == nil && !fromSource {
-		p.body[name] = n
-	} else {
-		p.body[name] = verbatim(value)
+		v = n
 	}
+	steps := ingest.Path{name}
+	if in.path {
+		if parsed, err := ingest.ParsePath(name); err == nil {
+			steps = parsed
+		}
+	}
+	obj := p.body
+	for _, step := range steps[:len(steps)-1] {
+		next, ok := obj[step].(map[string]any)
+		if !ok {
+			next = map[string]any{}
+			obj[step] = next
+		}
+		obj = next
+	}
+	obj[steps[len(steps)-1]] = v
 }
 
 // advance reads a response to say what comes next. seen is the number of records read up to and with this response.

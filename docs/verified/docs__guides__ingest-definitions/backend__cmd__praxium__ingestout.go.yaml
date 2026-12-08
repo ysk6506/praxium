@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/cmd/praxium/ingestout.go"
-hash: "d6cbb3c54bc95917"
-date: "2026-12-02"
-note: "ingestout.go의 recompute 줄(multi_source_attributes, decided_by_source_id)과 guard 줄 아래 note 줄, source_conflict 문장의 끝과 대조해 5절의 설명, 문제 표, 3.2의 rank 예와 ingest import 알림, 6절의 rank 변경을 고침"
+hash: "f4b66ff0632229eb"
+date: "2026-12-08"
+note: "ingestout.go에 단계 한도 정지 안내를 옮겨 담은 것을 안내서의 max_stage_bytes와 guard stage_limit 설명과 대조했다. 설명은 그대로이고, 상수 컬럼 예시에서 옛 표기를 표준 용어로 고쳤다"
 text_changed: true
-doc_hash: "67c2b21ac8ad01c1"
+doc_hash: "f1e62ff96df492f4"

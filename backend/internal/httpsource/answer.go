@@ -97,7 +97,8 @@ func (a *answer) empty() *walked {
 // read reads the body once and says what the answer was.
 func (a *answer) read(ctx context.Context, skip int, each func(it item) bool) (*walked, error) {
 	rn := a.rn
-	w, err := walkRecords(a.rep.rc, rn.set.maxBytes, recordSpec{path: a.ds.RecordsPath, maxElements: a.ds.ElementLimit(), caps: rn.pager.reads(), skip: skip, single: a.ds.IsChild()}, each)
+	caps := append(rn.pager.reads(), rpcErrorPaths...)
+	w, err := walkRecords(a.rep.rc, rn.set.maxBytes, recordSpec{path: a.ds.RecordsPath, maxElements: a.ds.ElementLimit(), caps: caps, skip: skip, single: a.ds.IsChild()}, each)
 	if w.valid {
 		rn.prog.responded = true
 	}
@@ -109,6 +110,11 @@ func (a *answer) read(ctx context.Context, skip int, each func(it item) bool) (*
 		a.missing += w.missing
 		a.outers += w.outers
 		a.rep.closeBody()
+		if errors.Is(err, errNoRecords) {
+			if rerr := rn.rpcError(w.doc); rerr != nil {
+				return nil, rerr
+			}
+		}
 		return nil, rn.answerError(ctx, err)
 	}
 	a.rep.closeBody()

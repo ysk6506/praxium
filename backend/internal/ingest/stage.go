@@ -124,3 +124,33 @@ type StagePage struct {
 type StageSink interface {
 	Stage(ctx context.Context, page StagePage) error
 }
+
+// Bytes is how many bytes the page takes in the staging tables, as near as a count of the text of its rows goes: the length of every
+// text of every row, and a fixed number of bytes for the row itself (its numbers and the overhead of the table). The limit of the
+// bytes a run stages (Limits.MaxStageBytes) counts by it; a database may take more or less.
+func (p StagePage) Bytes() int64 {
+	const row = 64
+	var n int64
+	for _, r := range p.Records {
+		n += row + int64(len(r.Key)+len(r.Where)+len(r.FilteredBy)+len(r.RawHash))
+		for _, f := range r.Fields {
+			n += int64(len(f))
+		}
+	}
+	for _, k := range p.Keys {
+		n += row + int64(len(k.Sig)+len(k.Cand)+len(k.LinkRef))
+	}
+	for _, x := range p.Parents {
+		n += row + int64(len(x.Sig)+len(x.LinkRef))
+	}
+	for _, e := range p.Ends {
+		n += row + int64(len(e.Lookup))
+	}
+	for _, c := range p.Claims {
+		n += row + int64(len(c.Scheme)+len(c.Value))
+	}
+	for _, x := range p.Problems {
+		n += row + int64(len(x.Key)+len(x.Where)+len(x.Feed)+len(x.Kind)+len(x.Field)+len(x.Reason))
+	}
+	return n
+}

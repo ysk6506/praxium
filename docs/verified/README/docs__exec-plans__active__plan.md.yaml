@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "docs/exec-plans/active/plan.md"
 hash: "e17888fdde0d4f25"
-date: "2026-12-04"
-note: "계획 2번 줄의 '지우기로'를 표준 용어 '삭제하기로'로 고친 것과 대조. README의 로드맵은 그대로 맞음"
-text_changed: false
-doc_hash: "a8f8556a1a471587"
+date: "2026-12-08"
+note: "ADR-0169: 테스트 잠금 문장을 고치고 본문을 대조해 확인함"
+text_changed: true
+doc_hash: "e4dcbb4678ddbd12"

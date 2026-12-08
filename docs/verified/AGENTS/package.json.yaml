@@ -1,7 +1,7 @@
 doc: "AGENTS.md"
 target: "package.json"
-hash: "558ed68d0415c15b"
-date: "2026-12-02"
-note: "ADR-0141: 첫 단락의 목표 문장과 설계 원칙의 게이트웨이 줄을 고침. covers 대상(package.json, architecture.yaml, protected-paths)은 바뀌지 않음"
+hash: "d98df7eb4fe7dd11"
+date: "2026-12-08"
+note: "ADR-0169: 알림으로 내린 검사와 테스트 잠금 제거를 본문과 대조해 확인함"
 text_changed: true
-doc_hash: "35608c18a7c70f42"
+doc_hash: "8e82883bc4b2f2db"

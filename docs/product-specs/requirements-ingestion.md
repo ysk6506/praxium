@@ -338,3 +338,9 @@ follows:
 | REQ-974 | 같은 수집 사례(7번의 실행)에서 새 흐름이 낸 `source_conflict`의 (데이터셋, 키)는 옛 `Runner`가 보고한 것과 같다 (ADR-0119) |
 | REQ-975 | 퇴역 후보는 객체로 읽지 않고 페이지의 줄에 세지 않으며, 이번 실행이 다시 쓴 참조와 잃은 주장은 줄이 아니다. 첫 키의 문맥 부분의 객체는 번호순으로 저장되고, 속성이 있는 행의 최저 등급은 가장 낮은 것이다 (ADR-0119) |
 | REQ-976 | 계산은 두 번 시작되지 않고, 다른 실행의 계산 표 위에서는 페이지를 읽지도 쓰지도 않으며, 끝난 계산에 다음 번호의 페이지를 쓰면 `CodeRunStage`로 거절된다 (ADR-0119) |
+| REQ-1171 | HTTP 소스의 `pagination.params_in`이 `body`이면 `page`, `offset`, `cursor`의 인자는 POST의 JSON 본문에 실린다(JSON-RPC, 검색 API). 이름은 본문 안의 경로이고 정의가 쓴 본문 위에 쓰거나 안팎이 되는 경로는 정의 오류이다. `query`가 기본이고 옛 정의(`cursor_in: body`)는 그대로 돈다 (ADR-0171) |
+| REQ-1172 | 데이터셋의 컬럼에 `value`를 적으면(HTTP, PostgreSQL) 모든 행이 레코드에 상관없이 그 값을 가진다. `paths`와 함께 쓰거나 파일 소스에 쓰면 정의 오류이다 (ADR-0171) |
+| REQ-1173 | 한 번의 실행이 받는 동안 준비 테이블에 넣는 바이트는 `limits.max_stage_bytes`(기본 8 GiB)를 넘지 못한다. 넘게 하는 페이지는 넣지 않고 실행은 `canceled`(`ingest_guard_stop`)로 끝나며 준비 테이블은 비워지고 이유 `stage_limit`이 실행 기록에 남는다 (ADR-0171) |
+| REQ-1174 | HTTP 200으로 오는 JSON-RPC의 `error`가 인증 거절(코드 401·403이나 메시지의 인증 거절의 말)이면 `auth_failed`로, 그 밖은 `request_rejected`로 분류하고 소스의 메시지는 남기지 않는다 (ADR-0171) |
+| REQ-1175 | `ingest init`과, HTTP나 PostgreSQL 소스를 저장한 `ingest import`는 서버에 올리고 실행을 시작하는 다음 명령을 안내한다. 파일 소스의 안내는 그대로이다 (ADR-0171) |
+| REQ-1176 | 컬럼 경로의 `[?이름=값]`은 배열에서 그 키의 값이 맞는 원소 하나를 고른다. 없으면 값 없음이고 둘 이상이면 그 레코드는 `unreadable_line`(`ambiguous_path`)이다. 응답을 읽는 도중에 꺼내는 자리의 경로에서는 정의 오류이다 (ADR-0171) |

@@ -44,7 +44,8 @@ one atomic write. When a step fails, the proposal is closed with the reason and 
 proposal ("stored D-3 (1a2b3c4d) by proposal P-..."). -solo-approval=false leaves the proposal in review for another
 party; there is no command to approve it yet, so the import ends with exit code 1.
 
-ingest import only stores the definitions: praxium ingest run still reads its -source and -mapping files. A server on
+ingest import only stores the definitions: praxium ingest run still reads its -source and -mapping files (a file source), and a
+source of an http or postgres adapter is read by a server, whose runs are started with POST /v1/sync-runs (the output says how). A server on
 PostgreSQL reads the folder without a lock and follows its head while it runs, at once when -endpoint names it. The folder
 must not be open in another praxium that holds it (local, api serve -store file, an ingest run): stop it, import, and
 start it again.
@@ -225,19 +226,8 @@ func writeImport(f importFlags, out io.Writer, st *modelState, docs []importDoc,
 	if err != nil {
 		return err
 	}
-	var said []string
-	for _, d := range docs {
-		ch := definitions.Change{Kind: d.kind, Name: d.id, SchemaVersion: ingest.ItemSchemaVersion, Body: d.body}
-		word := "added"
-		if it, ok := byName[d.kind+"/"+d.id]; ok {
-			ch.ItemID, word = it.ItemID, "changed"
-			if bytes.Equal(it.Body, d.body) {
-				word = "unchanged"
-			}
-		}
-		o.changes = append(o.changes, ch)
-		said = append(said, d.kind+" "+d.id+" "+word)
-	}
+	changes, said := importChanges(docs, byName)
+	o.changes = changes
 	res, err := proposeOnce(context.Background(), st, w.clock, o)
 	for _, n := range res.notes {
 		fmt.Fprintln(out, n)
@@ -256,9 +246,28 @@ func writeImport(f importFlags, out io.Writer, st *modelState, docs []importDoc,
 	}
 	fmt.Fprintf(out, "stored D-%d (%s) by proposal %s: %s\n", res.set.No, short(res.set.Hash), res.proposal.ID, strings.Join(said, ", "))
 	if !f.fromRun {
-		fmt.Fprintln(out, "ingest import only stores the definitions; praxium ingest run still reads its -source and -mapping files.")
+		printImportNext(out, f, docs)
 	}
 	return nil
+}
+
+// importChanges are the changes that store the documents, and a word each of what the import does with it: added, changed, unchanged.
+func importChanges(docs []importDoc, byName map[string]definitions.ResolvedItem) ([]definitions.Change, []string) {
+	var changes []definitions.Change
+	var said []string
+	for _, d := range docs {
+		ch := definitions.Change{Kind: d.kind, Name: d.id, SchemaVersion: ingest.ItemSchemaVersion, Body: d.body}
+		word := "added"
+		if it, ok := byName[d.kind+"/"+d.id]; ok {
+			ch.ItemID, word = it.ItemID, "changed"
+			if bytes.Equal(it.Body, d.body) {
+				word = "unchanged"
+			}
+		}
+		changes = append(changes, ch)
+		said = append(said, d.kind+" "+d.id+" "+word)
+	}
+	return changes, said
 }
 
 // printRankTies warns of the ties of the ranks of the set (ADR-0154), a line each: the value of the attribute is then decided by the ids of

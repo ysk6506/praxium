@@ -28,6 +28,10 @@ const (
 	GuardIncomplete = "incomplete"
 	// GuardMassLoss: the run closes many of the objects of a type.
 	GuardMassLoss = "mass_loss"
+	// GuardStageLimit: the run would have staged more bytes than limits.max_stage_bytes of its source allows while it received the
+	// datasets (Bytes is what it would have staged, Limit the limit). It is found while receiving and always stops the run, so it
+	// is not one of GuardCodes: accepting it would let nothing go on. The way on is a higher limit, or a source that gives less.
+	GuardStageLimit = "stage_limit"
 )
 
 // GuardCodes lists the codes of the reasons, sorted.
@@ -98,7 +102,10 @@ type GuardReason struct {
 	Datasets int    `json:"datasets,omitempty"`
 	LeftOut  int    `json:"left_out,omitempty"`
 	SeenOnly int    `json:"seen_only,omitempty"`
-	Stop     bool   `json:"stop"`
+	// Bytes and Limit are the numbers of stage_limit.
+	Bytes int64 `json:"bytes,omitempty"`
+	Limit int64 `json:"limit,omitempty"`
+	Stop  bool  `json:"stop"`
 }
 
 // LiveCounter counts the objects of types of a KG that are alive, each type up to the bound given (a type of more is counted as its bound):
