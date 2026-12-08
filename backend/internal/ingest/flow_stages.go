@@ -17,18 +17,19 @@ import (
 func (r *flowRun) receive(st RunState) error {
 	if !st.Done.Receive {
 		rep, err := r.f.Store.Receive(r.work, r.lease, Intake{Reader: r.f.Reader, Plan: r.plan, Options: r.f.Pages})
-		if kernel.CodeOf(err) != CodeKGGateTaken {
-			if err != nil {
-				return err
-			}
+		gate := kernel.CodeOf(err) == CodeKGGateTaken
+		if err == nil || gate {
 			for _, t := range []struct {
 				step string
 				d    time.Duration
 			}{{StepRead, rep.Read}, {StepPrepare, rep.Prepare}, {StepStage, rep.Stage}} {
-				if err := r.keepTime(t.step, t.d); err != nil {
-					return err
+				if kerr := r.keepTime(t.step, t.d); kerr != nil {
+					return kerr
 				}
 			}
+		}
+		if !gate {
+			return err // Receive moved the run on to computing, unless it failed
 		}
 	}
 	return r.waitFor(LeftGate, func() error { return r.f.Store.AdvanceRun(r.work, r.lease, RunReceiving, RunComputing) }, CodeKGGateTaken)

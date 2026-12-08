@@ -420,6 +420,22 @@
         },
         "required": ["code", "count"]
       },
+      "SyncRunReportTime": {
+        "type": "object",
+        "description": "How long a step of the run took.",
+        "properties": {
+          "step": {
+            "type": "string",
+            "description": "The step: read, prepare and stage (the receiving: reading the files, making the keys, writing the pages), rawdiff, identify, expand, recompute, links, isolate and diff (the computing), apply, volatile and settle."
+          },
+          "ms": {
+            "type": "integer",
+            "description": "Milliseconds, added up over the servers that worked on the step (a run that is taken over does the step it was at again).",
+            "minimum": 0
+          }
+        },
+        "required": ["step", "ms"]
+      },
       "SyncRunReport": {
         "type": "object",
         "description": "The report of a run: counts and codes only, never a value of the source. It grows while the run goes on and is final when the run is over.",
@@ -468,6 +484,13 @@
             "description": "What is not a problem of a record and still asks to be looked at (identify_unsettled, identify_left, recompute_left); only those that occurred.",
             "items": {
               "$ref": "#/components/schemas/SyncRunReportCount"
+            }
+          },
+          "times": {
+            "type": "array",
+            "description": "How long each step took, in the order the steps go; only the steps the run has done so far.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportTime"
             }
           }
         },

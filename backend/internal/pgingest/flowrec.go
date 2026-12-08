@@ -26,8 +26,9 @@ var (
 // written also when the run is over, since the last step (the cleaning) ends the run before its time is known.
 func (s *Store) KeepTime(ctx context.Context, l ingest.RunLease, step string, millis int64) error {
 	return s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, "UPDATE "+pgschema.TableSyncRun+" SET "+pgschema.ColCounts+" = jsonb_set("+pgschema.ColCounts+", ARRAY['time', $3::text], "+
-			"to_jsonb(COALESCE((("+pgschema.ColCounts+" #>> ARRAY['time', $3::text])::bigint), 0) + $4::bigint), true) WHERE "+pgschema.ColRunNo+" = $1 AND "+pgschema.ColAttempt+" = $2",
+		c := pgschema.ColCounts
+		res, err := tx.ExecContext(ctx, "UPDATE "+pgschema.TableSyncRun+" SET "+c+" = "+c+" || jsonb_build_object('time', COALESCE("+c+" -> 'time', '{}'::jsonb) || "+
+			"jsonb_build_object($3::text, COALESCE(("+c+" -> 'time' ->> $3::text)::bigint, 0) + $4::bigint)) WHERE "+pgschema.ColRunNo+" = $1 AND "+pgschema.ColAttempt+" = $2",
 			l.No, l.Attempt, step, millis)
 		if err != nil {
 			return dbErr(err, "keep the time of a step of the run")
