@@ -491,7 +491,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes). A code the reader does not know is shown as it is."
+            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes), or stage_limit (the run staged more than limits.max_stage_bytes of its source while it received the datasets; it always stops the run and accept does not take it). A code the reader does not know is shown as it is."
           },
           "stop": {
             "type": "boolean",
@@ -524,6 +524,16 @@
           "seen_only": {
             "type": ["integer", "null"],
             "description": "incomplete: how many datasets were read as what was seen; null for the other reasons.",
+            "minimum": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "stage_limit only (absent for the other reasons): how many bytes the run would have staged, counting the page that went over the limit.",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "description": "stage_limit only (absent for the other reasons): limits.max_stage_bytes of the source, the most bytes a run may stage.",
             "minimum": 0
           }
         },

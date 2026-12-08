@@ -73,8 +73,17 @@ func where(params Params) string {
 
 // checkPath records the error of a path into a record or a response that the grammar does not read.
 func (c *collector) checkPath(source, dataset, pointer, field, text string) bool {
-	_, err := ParsePath(text)
+	p, err := ParsePath(text)
+	if err == nil && p.HasFilter() {
+		err = filterNotHere(field)
+	}
 	return c.pathProblem(source, dataset, pointer, field, text, err)
+}
+
+// filterNotHere is the error of a path with [?name=value] where the source's answer is read as it comes, and no element of an array
+// is looked at by what it holds: only the path of a column is read after the record is whole.
+func filterNotHere(field string) error {
+	return &PathError{Reason: "uses [?name=value], which " + field + " does not read (only the path of a column does)", Notation: "[?name=value]", Unsupported: true}
 }
 
 // pathProblem records the error a reading of a path gave, if it is one of a path that is not read, and tells whether there was none.

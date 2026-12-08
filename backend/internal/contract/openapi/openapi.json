@@ -4886,6 +4886,11 @@
       "SyncRunGuardReason": {
         "description": "A reason the safeguards found for a run before its apply, and whether it stopped the run. Codes and numbers only, never a value of the source.",
         "properties": {
+          "bytes": {
+            "description": "stage_limit only (absent for the other reasons): how many bytes the run would have staged, counting the page that went over the limit.",
+            "minimum": 0,
+            "type": "integer"
+          },
           "closed": {
             "description": "mass_loss: how many objects of the type the run would close; null for the other reasons.",
             "minimum": 0,
@@ -4895,7 +4900,7 @@
             ]
           },
           "code": {
-            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes). A code the reader does not know is shown as it is.",
+            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes), or stage_limit (the run staged more than limits.max_stage_bytes of its source while it received the datasets; it always stops the run and accept does not take it). A code the reader does not know is shown as it is.",
             "type": "string"
           },
           "datasets": {
@@ -4913,6 +4918,11 @@
               "integer",
               "null"
             ]
+          },
+          "limit": {
+            "description": "stage_limit only (absent for the other reasons): limits.max_stage_bytes of the source, the most bytes a run may stage.",
+            "minimum": 0,
+            "type": "integer"
           },
           "live": {
             "description": "mass_loss: how many objects of the type are alive, counted up to ten times the closed ones and one more; null when the type closes 500 or more (not counted) and for the other reasons.",

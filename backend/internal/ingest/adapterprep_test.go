@@ -16,8 +16,8 @@ import (
 )
 
 // [REQ-658]
-// A path is read by one grammar: dots, positions, and a bracketed name for a key with a dot in it; the two notations kept
-// for later are refused as such, and a path that is no path says why.
+// A path is read by one grammar: dots, positions, a bracketed name for a key with a dot in it, and [?name=value] to pick an element; [*] is kept
+// for later and refused as such, and a path that is no path says why.
 func TestAdpPathGrammar(t *testing.T) {
 	good := map[string][]string{
 		"a":                      {"a"},
@@ -27,6 +27,8 @@ func TestAdpPathGrammar(t *testing.T) {
 		`labels["app.name"].x`:   {"labels", "app.name", "x"},
 		`["a.b"]`:                {"a.b"},
 		`a["q\"uote"]["back\\"]`: {"a", `q"uote`, `back\`},
+		"a[?kind=x].v":           {"a", filterMark + "kind\x00x", "v"},
+		`a[?"k=1"="]"].v`:        {"a", filterMark + "k=1\x00]", "v"},
 	}
 	for text, want := range good {
 		got, err := ParsePath(text)
@@ -34,7 +36,7 @@ func TestAdpPathGrammar(t *testing.T) {
 			t.Errorf("%s: %v, %v", text, got, err)
 		}
 	}
-	bad := []string{"", ".a", "a.", "a..b", "a.[", `a["b"`, `a["b"x`, `a[""]`, `a["b\n"]`, "a[0]", "a]b", `a"b`}
+	bad := []string{"", ".a", "a.", "a..b", "a.[", `a["b"`, `a["b"x`, `a[""]`, `a["b\n"]`, "a[0]", "a]b", `a"b`, "a[?kind]", "a[?=x]", "a[?kind=x", `a[?kind="x]`}
 	for _, text := range bad {
 		_, err := ParsePath(text)
 		var pe *PathError
@@ -42,7 +44,7 @@ func TestAdpPathGrammar(t *testing.T) {
 			t.Errorf("%q should be refused as no path: %v", text, err)
 		}
 	}
-	for text, notation := range map[string]string{"items[*].name": "[*]", "a[?kind=x]": "[?name=value]"} {
+	for text, notation := range map[string]string{"items[*].name": "[*]"} {
 		_, err := ParsePath(text)
 		var pe *PathError
 		if !errors.As(err, &pe) || !pe.Unsupported || pe.Notation != notation {

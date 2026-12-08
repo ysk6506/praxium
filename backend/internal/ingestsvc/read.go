@@ -20,7 +20,9 @@ type GuardReason = ingest.GuardReason
 
 // The reasons of the safeguards that have numbers, and the count of closed objects from which the objects alive of a type are not counted.
 const (
-	GuardMassLoss   = ingest.GuardMassLoss
+	GuardMassLoss = ingest.GuardMassLoss
+	// GuardStageLimit is the reason of a run stopped while it received the source for staging more bytes than the source allows.
+	GuardStageLimit = ingest.GuardStageLimit
 	GuardIncomplete = ingest.GuardIncomplete
 	MassLossCount   = ingest.MassLossCount
 )

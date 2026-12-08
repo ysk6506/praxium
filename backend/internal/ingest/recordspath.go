@@ -88,6 +88,9 @@ func ParseRecordsPath(s string) (RecordsPath, error) {
 	}
 	var rp RecordsPath
 	for _, st := range steps {
+		if _, _, isFilter := filterOf(st.name); isFilter && !st.star {
+			return RecordsPath{}, filterNotHere("records_path")
+		}
 		switch {
 		case st.star && rp.Expand:
 			return RecordsPath{}, &PathError{Reason: "uses [*] more than once; one array of records is opened inside the records, and no more"}
@@ -187,8 +190,15 @@ func ParseColumnPath(s string, outer bool) (ColumnPath, error) {
 
 // Pick follows the path to a scalar of the element, or of the outer record when the path begins with ^.
 func (p ColumnPath) Pick(rec, outer any) (string, bool) {
+	text, ok, _ := p.PickChecked(rec, outer)
+	return text, ok
+}
+
+// PickChecked is Pick that also says whether there was no value because more than one element of an array has the key a step
+// [?name=value] asks for (Path.PickChecked).
+func (p ColumnPath) PickChecked(rec, outer any) (text string, ok, ambiguous bool) {
 	if p.Up {
-		return p.Path.Pick(outer)
+		return p.Path.PickChecked(outer)
 	}
-	return p.Path.Pick(rec)
+	return p.Path.PickChecked(rec)
 }

@@ -276,7 +276,12 @@ func (t *Table) jsonLine(d Dataset, line int, text []byte) {
 	fields := make(map[string]string, len(d.Columns))
 	for _, c := range d.Columns {
 		for _, p := range c.Paths {
-			if v, ok := pick(doc, segmentsOf(p)); ok {
+			v, ok, many := Path(segmentsOf(p)).PickChecked(doc)
+			if many {
+				t.Unreadable = append(t.Unreadable, Unreadable{Line: line, Reason: ReasonAmbiguousPath + ": more than one element of an array has the key that the path of column " + strconv.Quote(c.Name) + " asks for with [?name=value]"})
+				return
+			}
+			if ok {
 				fields[c.Name] = v
 				break
 			}

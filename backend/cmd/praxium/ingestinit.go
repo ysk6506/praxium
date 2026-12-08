@@ -24,7 +24,9 @@ copy and change them for your own files. It also writes ingest-definitions.md, t
 definitions and every problem code. It never overwrites: if one of the files is there, it stops.
 
 Then it prints the commands to try next: ingest inspect, ingest run -store-dsn-file and local. ingest run reads into a
-PostgreSQL database; this version does not ingest workbooks, so the Excel example is for ingest inspect.
+PostgreSQL database; this version does not ingest workbooks, so the Excel example is for ingest inspect. It also prints the
+commands for a source that is no file (HTTP, PostgreSQL): ingest import -endpoint to put its definitions on a server, and the
+request that starts its run.
 `
 
 type initOptions struct{ out string }
@@ -170,5 +172,11 @@ func printInitNext(out io.Writer, dir string, files []exampleFile) {
 		fmt.Fprintf(out, "     -input %s=%s%s", in.dataset, path.Join(csvDir, in.file), end)
 	}
 	fmt.Fprintf(out, "\n3. Look at the result in the web UI (open the address it prints):\n   praxium local -store-dsn-file db.dsn\n")
+	fmt.Fprintf(out, "\n4. To read an HTTP API (or a PostgreSQL database) instead of files, write its source definition (the format is in\n"+
+		"   docs/design-docs/sources-and-adapters.md) and a mapping, then put them on a server started with -source-ingestion and start a run;\n"+
+		"   praxium ingest run reads files only:\n"+
+		"   praxium ingest import -data-dir <the data folder of the server> -endpoint <address of the server> -source <source.json> -mapping <mapping.json>\n"+
+		"   curl -sS -X POST \"$BASE/v1/sync-runs\" -H \"Authorization: Bearer $TOKEN\" -H \"Content-Type: application/json\" \\\n"+
+		"     -d '{\"kg\":\"main\",\"source_id\":\"<id of the source>\",\"accept\":[\"first_apply\"]}'\n")
 	fmt.Fprintf(out, "\nThe format of the two definitions, field by field, is in %s.\n", path.Join(dir, "ingest-definitions.md"))
 }
