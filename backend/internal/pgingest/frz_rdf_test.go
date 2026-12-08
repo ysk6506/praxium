@@ -16,11 +16,11 @@ import (
 // them), the waits by kind (runs and first time), the counts of the comparison and the objects that are alive.
 
 // frzRdfFrozen is, after each step of rdfParitySteps, the digest of the lines frzRdfLines gives, as the old pipeline gave them.
-var frzRdfFrozen = []string{"795af999ee609077/12", "1ec2a36ce3256461/15", "6f5747d10e9cff4b/16", "ff6bb00183e905ff/16", "904eb19193f7a992/15",
-	"7e381799dfe1251b/14", "c0083690e1340b42/16", "5ebf68fc7d494a4f/17", "829a0502b35878a2/16", "6295af325af7d7e0/14", "52dfe8a3eed8c788/13",
-	"686c5e9e12a66c54/13", "e21bae0a4d360208/10", "d06a9f4653559dee/11", "e1cec25646978c7c/11", "2b2d9726ee82ecb3/10", "ea0b750fc14d3a81/9",
-	"e3fb9da39a7ca03a/13", "4952e450bbe76210/15", "1e72fb5a80bf090d/16", "12ade17a6ed5cdbc/11", "ef619130ba9de074/12", "a5cb8b50b72dff68/11",
-	"885d478b0e12c171/12", "937d7865958e9a27/9"}
+var frzRdfFrozen = []string{"795af999ee609077/12", "4c9e3191a8479f33/13", "e1056576b14f0702/14", "f183dfff16b3b79d/14", "e60bb36b3d44b3e6/13",
+	"83d1bc69b859acfe/12", "e11a7c1dd43fe3f4/14", "f2441d892959bb48/15", "9b4370fab4dd9d8d/14", "6295af325af7d7e0/14",
+	"52dfe8a3eed8c788/13", "686c5e9e12a66c54/13", "b2dc0c973c2ca5ec/9", "4be5fadbbffd4958/10", "80140f92085b5b3b/10",
+	"65075fae802e732b/9", "ea0b750fc14d3a81/9", "e3fb9da39a7ca03a/13", "a5c7e08d95c3ebb8/13", "f19d44d0dc17ee21/14",
+	"6e372a2ada877626/9", "bedbffd65b45c352/10", "0fca0a86cdf56a5b/9", "11bd0dce97c6d1e5/10", "937d7865958e9a27/9"}
 
 // frzRdf is the new side of the comparison of a table of steps: the setup, the runs of the steps by number and the objects the comparison
 // leaves alive (a model of them, as rdfTrack keeps it).
@@ -76,22 +76,16 @@ func (p *frzRdf) frzRdfStepOn(t *testing.T, st rdfStep) []string {
 	return append(lines, p.frzRdfAlive())
 }
 
-// frzRdfTrack is rdfTrack: a shown row that is not filtered makes its object, a record a rule filters keeps the object that is there until
-// the wait is up, and a record that is closed takes its object away.
+// frzRdfTrack is rdfTrack: a shown row that is not filtered makes its object, a record a rule filters feeds nothing so its object is not
+// alive (ADR-0170), and a record that is closed takes its object away.
 func (p *frzRdf) frzRdfTrack(st rdfStep, recs []rdfRecord, waits []rdfWaitOut) {
 	for _, ds := range []string{"ds_racks", "ds_pods"} {
 		if st.rdfRows(ds) == nil || st.rdfCut(ds) {
 			continue
 		}
 		for _, row := range st.rdfRows(ds) {
-			if f := strings.Split(row, "/"); f[1] == "on" {
-				p.alive[ds+"/"+f[0]] = true
-			}
-		}
-		for _, w := range waits {
-			if w.Dataset == ds && w.Kind == pgschema.WaitFiltered && w.Expired {
-				p.alive[ds+"/"+w.Key] = false
-			}
+			f := strings.Split(row, "/")
+			p.alive[ds+"/"+f[0]] = f[1] == "on"
 		}
 		for _, r := range recs {
 			if r.Dataset == ds && r.Why == pgschema.CalcWhyClosed {

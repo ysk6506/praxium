@@ -123,35 +123,37 @@ func hashText(text string) (KeyHash, error) {
 	return out, nil
 }
 
-// feedRow prepares what one feed says of a row: the keys it gives, the identifiers it claims and, for a row that is not
-// held, its problems. A row that gives no key is a missing identity; a creating feed whose cell is wrong is told which.
-// A feed that only attaches values reports no cell here: whether the row has an object to attach to is not known yet.
+// feedRow prepares what one feed says of a row: the keys it gives, the identifiers it claims and its problems. A row that
+// a rule filtered out says nothing and has no problem: it makes no object and gives no value (ADR-0170). A row that gives
+// no key is a missing identity; a creating feed whose cell is wrong is told which. A feed that only attaches values reports
+// no cell here: whether the row has an object to attach to is not known yet.
 func (pr *Preparer) feedRow(sp *StagePage, no int, pf preparedFeed, v rowView) error {
+	if v.held {
+		return nil
+	}
 	formed, why := pr.formAll(pf, v.row)
 	for _, f := range formed {
-		if err := pr.emitKey(sp, no, pf, f, v.held); err != nil {
+		if err := pr.emitKey(sp, no, pf, f); err != nil {
 			return err
 		}
 	}
-	if !v.held {
-		switch {
-		case len(formed) == 0:
-			pr.rowProblem(sp, no, pf.fp, v.row, StageProblem{Kind: ProblemMissingIdentity, Field: pr.badField(&pf.keys[0], v.row), Reason: noIdentityReason(why)})
-		case pf.fp.feed.CreatesObjects:
-			pr.valueProblems(sp, no, pf.fp, v.row)
-		}
+	switch {
+	case len(formed) == 0:
+		pr.rowProblem(sp, no, pf.fp, v.row, StageProblem{Kind: ProblemMissingIdentity, Field: pr.badField(&pf.keys[0], v.row), Reason: noIdentityReason(why)})
+	case pf.fp.feed.CreatesObjects:
+		pr.valueProblems(sp, no, pf.fp, v.row)
 	}
 	return pr.claims(sp, no, pf, formed, v)
 }
 
 // emitKey adds the key, and the parents it needs, to the page.
-func (pr *Preparer) emitKey(sp *StagePage, no int, pf preparedFeed, f scaleFormed, held bool) error {
+func (pr *Preparer) emitKey(sp *StagePage, no int, pf preparedFeed, f scaleFormed) error {
 	pk, fp := &pf.keys[f.ord], pf.fp
 	sig, hash, err := keySignature(keyParts(pk.kp, f.own))
 	if err != nil {
 		return err
 	}
-	key := StageKey{No: no, Feed: fp.index, Ord: f.ord, ModelOrd: pk.kp.modelOrd, TypeNo: fp.typ.TypeNo, Held: held, Sig: sig, SigHash: hash}
+	key := StageKey{No: no, Feed: fp.index, Ord: f.ord, ModelOrd: pk.kp.modelOrd, TypeNo: fp.typ.TypeNo, Sig: sig, SigHash: hash}
 	if pk.kp.ctx != nil {
 		key.LinkRef = pk.kp.ctx.link.ID.String()
 	} else if fp.feed.CreatesObjects {
@@ -187,7 +189,7 @@ func (pr *Preparer) valueProblems(sp *StagePage, no int, fp *feedPlan, row Row) 
 func (pr *Preparer) claims(sp *StagePage, no int, pf preparedFeed, formed []scaleFormed, v rowView) error {
 	add := func(scheme, value string) error {
 		h, err := hashText(value)
-		sp.Claims = append(sp.Claims, StageClaim{No: no, Feed: pf.fp.index, Scheme: scheme, Value: value, ValueHash: h, Held: v.held})
+		sp.Claims = append(sp.Claims, StageClaim{No: no, Feed: pf.fp.index, Scheme: scheme, Value: value, ValueHash: h})
 		return err
 	}
 	for _, f := range formed {
@@ -225,6 +227,9 @@ func (pr *Preparer) linkEnds(sp *StagePage, no int, views []rowView) error {
 				continue
 			}
 			v := views[pr.ids[e.fp.feed.Dataset]]
+			if v.held {
+				continue
+			}
 			lookup, ok := lp.linkKey(v.row, e.cols)
 			if !ok {
 				continue
@@ -233,7 +238,7 @@ func (pr *Preparer) linkEnds(sp *StagePage, no int, views []rowView) error {
 			if err != nil {
 				return err
 			}
-			sp.Ends = append(sp.Ends, StageEnd{No: no, Def: pl.def, Side: e.side, Held: v.held, Lookup: lookup, LookupHash: h})
+			sp.Ends = append(sp.Ends, StageEnd{No: no, Def: pl.def, Side: e.side, Lookup: lookup, LookupHash: h})
 		}
 	}
 	return nil

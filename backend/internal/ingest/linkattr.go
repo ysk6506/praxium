@@ -66,7 +66,7 @@ func (d *derivation) reportLinkCells() {
 // or by a later definition: the later one is used and the attributes of the two are not merged (a link has one
 // value of an attribute). When they differ, the one that was left is reported.
 func (d *derivation) linkMadeAgain(prev, next desiredLink) {
-	if prev.held || next.held || sameLinkAttrs(prev.up.Attrs, next.up.Attrs) {
+	if sameLinkAttrs(prev.up.Attrs, next.up.Attrs) {
 		return
 	}
 	name := next.up.Type.String()
