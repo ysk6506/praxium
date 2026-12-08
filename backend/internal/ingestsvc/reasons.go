@@ -29,6 +29,11 @@ const (
 	CodeOwnDatabaseUnresolved kernel.Code = "ingest_own_database_unresolved"
 )
 
+// CodeSourceDisabled is a start of a source whose definition says "disabled": true. A source is stopped and not deleted (REQ-438); the
+// person starts it again by storing the definition without it.
+const CodeSourceDisabled kernel.Code = "ingest_source_disabled"
+
+
 // MaxPage is how many runs a page of a list holds at most, whatever limit is asked.
 const MaxPage = ingest.MaxRunListLimit
 
