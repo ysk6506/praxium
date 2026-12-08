@@ -59,6 +59,14 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	takeHeld(kit, on)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs)}
+	if p.opts.falkor.enabled() {
+		cp, err := newFalkorCopy(p.opts.falkor, d, kgs, runs, func() *model.Registry { return servedRegistry(on) }, on.log)
+		if err != nil {
+			_ = closeRuns()
+			return func() {}, err
+		}
+		cfg.Ended = cp.ended
+	}
 	service, err := ingestsvc.New(ctx, cfg)
 	if err != nil {
 		_ = closeRuns()
@@ -80,6 +88,16 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		}
 		closeLogged(closeRuns, on.log)
 	}, nil
+}
+
+// servedRegistry is the model the server holds now, which the copy into FalkorDB names the rows by (ADR-0172).
+func servedRegistry(on servedStore) *model.Registry {
+	if on.held != nil {
+		if h := on.held.now(); h != nil {
+			return h.reg
+		}
+	}
+	return on.reg
 }
 
 // takeHeld makes the runs of the kit take the bundle the server holds once it followed the head, and bring their KG to it (ADR-0156):

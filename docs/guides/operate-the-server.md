@@ -8,6 +8,7 @@ covers:
   - backend/cmd/praxium/admin.go
   - backend/cmd/praxium/auth.go
   - backend/cmd/praxium/secretcmd.go
+  - backend/cmd/praxium/falkor.go
 ---
 # 서버 운영하기
 
@@ -285,3 +286,74 @@ praxium secret webhook-delete crm/changed -data-dir /var/lib/praxium
 **받는 웹훅의 엔드포인트는 TLS 뒤에서만 써요.** 고정 값 인증(`header_token`, `basic`, `url_token`)은 평문에서 망에 그대로 보여요. 평문 HTTP로 열지 말고 TLS를 종료하는 프록시나 서버 뒤에 둬요(평문으로 리슨하는 배포를 헬스 상태에 경고로 보여 주는 일은 서버 쪽 후속 변경에서 해요).
 
 프록시 뒤에서 쓸 때는 프록시를 믿는다고 알려야 해요. 그래야 허용 목록과 실패 제한이 호출자의 주소로 동작해요. 알리지 않고 프록시 뒤에 두면 모든 호출이 프록시 주소 하나로 보여서 엔드포인트 전체의 동시 처리가 4개로 줄어요(안전한 쪽으로 실패해요). 프록시 뒤에서는 반드시 알려요. 주소는 `X-Forwarded-For`의 모든 줄을 합친 목록의 **마지막 항목**이고(프록시가 덧붙인 것이에요), 없거나 주소가 아니면 프록시의 연결 주소로 세지만 주소를 읽지 못한 것이라서 허용 목록이 있는 웹훅은 거절해요. 프록시가 이 헤더를 붙이도록 설정해요. 허용 주소 목록에는 호출자의 주소만 넣고 **프록시 자신의 주소는 넣지 않아요**. 실패 제한은 IPv6를 /64로 세고, 로그에는 온전한 주소가 남아요. 한 주소(IPv6는 /64)에서 동시에 처리하는 호출은 4개까지이고, 본문의 첫 바이트는 2초 안에, 본문 전체는 10초 안에(최대 30초) 와야 해요. 여러 주소로 흩어진 호출자는 엔드포인트가 막지 못해요(주소 4개면 한 웹훅의 동시 처리 16개, 32개면 엔드포인트 전체의 동시 처리 128개). 기한이 지나면 풀리므로 연결을 계속 새로 열어야 하고, 이것은 앞단 프록시나 방화벽의 연결 제한이 맡아요. 실패 기록의 표는 키 8,192개가 차면 비워지고 그때 실패 제한이 새로 시작해요. 처리량은 주소별 동시 4개 제한이 막아요. 검증기가 고장 나면(키 파일 문제 등) 그 로그는 웹훅마다 처음 한 줄, 그 뒤 분당 한 줄이에요. 읽기 기한을 걸 수 없는 서버 구성에서는 엔드포인트가 호출을 받지 않아요. `allow_ips`에는 IPv4 주소를 IPv4 꼴로 써요(`::ffff:`로 시작하는 꼴은 정의 오류예요).
+
+## 8. FalkorDB로 내보내기 (ADR-0172)
+
+KG는 언제나 PostgreSQL에 있어요(진실은 하나예요). FalkorDB를 쓰면 KG의 **현재 상태를 사본으로 그래프에 둬서** Cypher로 읽을 수 있어요. 사본이라서 FalkorDB가 멈추거나 실패해도 수집 실행은 성공으로 끝나고, 다음 실행이 이어서 맞춰요. 프락시움이 현실 시스템에 쓰는 일이 아니라, 고른 저장소로 프락시움 자신의 데이터를 내보내는 일이에요.
+
+### 켜기
+
+`ingest run`과 `api serve -source-ingestion`에 같은 플래그를 주면 실행이 성공할 때마다 그 KG를 적재해요. 주소가 없으면 꺼져 있어요.
+
+```
+praxium ingest run ... -store-dsn-file db.dsn \
+  -falkordb-addr falkordb.example.test:6379 \
+  -falkordb-password-file falkordb.pw \
+  -falkordb-tls -falkordb-ca-file ca.pem
+```
+
+| 플래그 | 뜻 |
+|---|---|
+| `-falkordb-addr host:port` | FalkorDB 주소. 없으면 끈다 |
+| `-falkordb-password-file` | 비밀번호가 든 파일. 비밀번호는 로그, 오류, 출력에 나오지 않아요 |
+| `-falkordb-user` | 사용자(Redis ACL). 비우면 비밀번호만으로 로그인해요 |
+| `-falkordb-tls` | TLS로 붙어요. 인증서는 언제나 검사해요(끄는 길이 없어요) |
+| `-falkordb-ca-file` | 서버 인증서를 검사할 인증 기관(PEM). 없으면 시스템 기본이에요 |
+| `-falkordb-graph` | 그래프 이름 틀. 기본 `praxium_{kg}`이고 `{kg}`가 꼭 있어야 해요 |
+
+링크 로컬(`169.254.x.x` 같은), 멀티캐스트, 지정되지 않은 주소로는 붙지 않아요.
+
+### 그래프의 모양
+
+- 객체 하나가 노드 하나예요. 레이블은 타입 이름(`PhysicalServer`), `praxium_id`는 객체 ID(유일, 인덱스가 있어요), `praxium_name`은 표시 이름이에요.
+- 나머지 속성은 KG의 현재 값이에요. 숫자는 숫자로 넣고 수량은 `<이름>`과 단위를 담은 `<이름>_unit` 둘이에요. 시각은 ISO 8601 글이에요. 값이 없으면 속성을 두지 않아요. 목록은 스칼라일 때만 목록이고, 맵이나 중첩 목록은 JSON 글이에요. 휘발성 값(전원 상태 같은)도 들어가요.
+- 민감도가 `open`보다 높은(`restricted`, `confidential`) 속성은 **복사하지 않아요.** 그래프에는 KG의 접근 통제가 없기 때문이에요.
+- 링크 하나가 관계 하나예요. 관계 타입은 링크 타입 이름(`MOUNTED_IN`), 방향은 KG의 링크 방향, `praxium_id`는 링크 ID예요.
+- 퇴역한(닫힌) 객체의 노드는 관계와 함께 지워요.
+
+### 증분 적재와 다시 적재
+
+적재가 끝나면 그 KG의 세대와 변경 번호를 PostgreSQL(`kg_export_cursor`)에 남겨요. 다음 실행은 그 뒤에 바뀐 객체와 링크만 보내요(바뀐 게 없으면 쿼리를 보내지 않아요). 기록이 없거나 KG를 복원해서 세대가 바뀌었으면 그래프를 지우고 전부 다시 넣어요. 그래프를 손으로 고쳤거나 모델이 바뀌었을 때는 직접 시켜요.
+
+```
+praxium kg export falkordb -store-dsn-file db.dsn -kg main -falkordb-addr falkordb.example.test:6379 -falkordb-password-file falkordb.pw
+```
+
+조직 속성이 있는 KG는 `-data-dir`도 같이 줘요. 실행 보고에는 한 줄이 더 나와요(`-json`이면 `falkordb` 객체):
+
+```
+  falkordb: ok graph=praxium_main changes nodes=1 relationships=0 removed=0
+  falkordb: failed graph=praxium_main code=falkordb_unreachable (the KG is applied; the next run catches the graph up)
+```
+
+실패 코드는 `falkordb_unreachable`(붙지 못함), `falkordb_tls_failed`, `falkordb_auth_failed`, `falkordb_timeout`, `falkordb_query_failed`(서버가 오류로 답함), `falkordb_protocol_error`예요. 실패하면 변경 번호를 옮기지 않아서 다음 실행이 같은 변경을 다시 보내요.
+
+### 읽기 예시
+
+```
+MATCH (s:PhysicalServer) RETURN s.praxium_name, s.model LIMIT 10
+MATCH (s:PhysicalServer)-[:MOUNTED_IN]->(r:Rack) RETURN r.praxium_name, count(s) AS servers ORDER BY servers DESC
+MATCH (n {praxium_id: 'obj_...'})-[*1..2]-(m) RETURN n, m
+```
+
+### 진짜 FalkorDB로 확인하기
+
+테스트는 가짜 서버로 하니까, 처음에는 진짜 FalkorDB로 한 번 확인해요.
+
+```
+docker run -d --name falkordb -p 6379:6379 falkordb/falkordb
+praxium ingest run ... -store-dsn-file db.dsn -falkordb-addr 127.0.0.1:6379
+docker exec falkordb redis-cli GRAPH.QUERY praxium_main "MATCH (n) RETURN labels(n), count(n)"
+```
+
+두 번째 실행의 한 줄이 `changes nodes=0 relationships=0`이면 증분 적재가 되는 거예요.

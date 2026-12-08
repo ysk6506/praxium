@@ -108,6 +108,7 @@ type cliRun struct {
 	store  graph.Store
 	runs   *pgingest.Store
 	svc    *ingestsvc.Service
+	falkor *falkorCopy
 	owner  string
 	done   chan cliDone
 	closes []func() error
@@ -268,7 +269,14 @@ func (r *cliRun) open(ctx context.Context) error {
 		return err
 	}
 	r.owner = cliOwner(r.w)
-	r.svc, err = ingestsvc.New(ctx, ingestsvc.Config{Store: runs, KGs: kgs, Sources: r.srcs, Registry: r.srcs.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
+	var ended func(context.Context, int64, graph.KGID, ingest.FlowResult)
+	if r.f.falkor.enabled() {
+		if r.falkor, err = newFalkorCopy(r.f.falkor, r.w, kgs, runs, func() *model.Registry { return r.srcs.reg }, log); err != nil {
+			return err
+		}
+		ended = r.falkor.ended
+	}
+	r.svc, err = ingestsvc.New(ctx, ingestsvc.Config{Ended: ended, Store: runs, KGs: kgs, Sources: r.srcs, Registry: r.srcs.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
 		Clock: r.w.clock, IDs: r.w.ids, Owner: r.owner, Guards: cliGuards(runs),
 		Done: func(no int64, res ingest.FlowResult, err error) { r.done <- cliDone{no: no, res: res, err: err} }})
 	return err
@@ -446,6 +454,9 @@ func (r *cliRun) print(ctx context.Context, out io.Writer, d cliDone) (int, erro
 		list, total = nil, 0
 	}
 	shown := cliShown{no: d.no, source: r.src.ID, kg: r.f.kg, res: d.res, problems: list, total: total}
+	if o, ok := r.falkor.outcomeOf(d.no); ok {
+		shown.falkor = &o
+	}
 	if r.f.jsonOut {
 		printRunJSON(out, shown)
 	} else {

@@ -120,6 +120,8 @@ func runCommand(args []string, stdout, stderr io.Writer, w wiring) (code int, ha
 		return runDev(args[1:], stdout, stderr, w), true
 	case args[0] == "ingest":
 		return runIngest(args[1:], stdout, stderr, w), true
+	case len(args) > 1 && args[0] == "kg" && args[1] == "export":
+		return runKGExport(args[2:], stdout, stderr, w), true
 	case args[0] == "model":
 		return runModel(args[1:], stdout, stderr, w), true
 	case args[0] == "definitions":
@@ -203,6 +205,8 @@ type serveOptions struct {
 	mcp mcpOptions
 	// sources are the flags of the reading of sources (sourceflags.go, ADR-0133).
 	sources sourceOptions
+	// falkor are the flags of the copy of the KGs into FalkorDB after each run the server drives (falkor.go, ADR-0172).
+	falkor falkorOptions
 	// devFlag is the first development-only flag that was given (without its dash), "" when none was.
 	devFlag string
 	// modeSet is whether -mode was on the command line: a start with no -mode at all is told how to get going.
@@ -239,6 +243,7 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	addMCPFlags(fs, &o.mcp, false)
 	addSourceFlags(fs, &o.sources)
 	serverSoloFlag(fs, &o.soloApproval)
+	addFalkorFlags(fs, &o.falkor)
 	fs.DurationVar(&o.definitionsPoll, "definitions-poll", defaultDefinitionsPoll, "-store postgres with -store-data-dir: how often the server looks whether the head "+
 		"of the definitions changed and follows it without a restart (0: only when POST /v1/definitions:reload asks)")
 	fs.BoolVar(&o.allowUnverifiedDBTLS, "allow-unverified-db-tls", false, "production mode: allow a PostgreSQL connection to another machine that does not check the server certificate (the start log warns)")

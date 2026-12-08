@@ -114,6 +114,8 @@ type ingestFlags struct {
 	failOnProblem            bool
 	dsnFile, kg, accept      string
 	jsonOut                  bool
+	// falkor are the flags of the copy of the KG into FalkorDB after each run (falkor.go, ADR-0172).
+	falkor falkorOptions
 }
 
 func newIngestRunFlags(f *ingestFlags) *flag.FlagSet {
@@ -129,6 +131,7 @@ func newIngestRunFlags(f *ingestFlags) *flag.FlagSet {
 	fs.BoolVar(&f.jsonOut, "json", false, "print each run as one JSON object a line instead of the lines for a person")
 	fs.IntVar(&f.times, "times", 1, "run N times on the same files, to show that a second run changes nothing (1 to 20)")
 	fs.BoolVar(&f.failOnProblem, "fail-on-problem", false, "exit with code 20 when the run set problems aside (default: exit 0)")
+	addFalkorFlags(fs, &f.falkor)
 	return fs
 }
 
