@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/egress"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
@@ -87,6 +88,45 @@ func (rn *run) statusError(status int, token bool) *ingest.SourceError {
 		cause = errNotFound
 	}
 	return rn.fail(ingest.SrcRequestRejected, "the source answered "+code+" to the request; the request, its path or its parameters may be wrong", cause)
+}
+
+// rpcErrorPaths are the places of the error object of a JSON-RPC response (the specification of JSON-RPC 2.0): a response that has no
+// result has an error with a number code and a text message. They are kept with the places the pagination reads, so that an answer
+// that came with a status of success and has an error in it is told as one.
+var rpcErrorPaths = []ingest.Path{{"error", "code"}, {"error", "message"}}
+
+// rpcAuthWords are the words of the message of a JSON-RPC error (in lower case) that say the credentials were refused or the account
+// may not read: the specification gives no code for it, so a server says it in its message or with the code of the status of HTTP.
+var rpcAuthWords = []string{"unauthorized", "unauthorised", "unauthenticated", "not authenticated", "authentication", "not authorized", "forbidden",
+	"permission denied", "access denied", "invalid token", "token expired", "expired token", "invalid credential", "invalid api key", "invalid apikey"}
+
+// rpcError says what the error object of a JSON-RPC response is, when the answer has one (in the places of rpcErrorPaths): the
+// credentials were refused or the account may not read (code 401 or 403, or one of the words of rpcAuthWords in the message), or any
+// other failure of the request. It gives nil for an answer with no error object. Only the number of the code is put in the words,
+// never the message of the source.
+func (rn *run) rpcError(doc map[string]any) error {
+	var code, message string
+	if text, ok := rpcErrorPaths[0].Pick(doc); ok {
+		code = text
+	}
+	if text, ok := rpcErrorPaths[1].Pick(doc); ok {
+		message = strings.ToLower(text)
+	}
+	if code == "" && message == "" {
+		return nil
+	}
+	shown := ""
+	if n, err := strconv.Atoi(code); err == nil {
+		shown = " (code " + strconv.Itoa(n) + ")"
+	}
+	auth := code == "401" || code == "403"
+	for _, w := range rpcAuthWords {
+		auth = auth || strings.Contains(message, w)
+	}
+	if auth {
+		return rn.fail(ingest.SrcAuthFailed, "the source answered with a JSON-RPC error that says the credentials were refused or the account may not read this"+shown, nil)
+	}
+	return rn.fail(ingest.SrcRequestRejected, "the source answered with a JSON-RPC error"+shown+"; the request, its path or its parameters may be wrong", nil)
 }
 
 // openError says what a failure to open a secret is: the secret may not be used for this source and address, or is not

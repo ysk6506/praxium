@@ -14,11 +14,38 @@ import (
 //	a.0                 the first of the array under a
 //	labels["app.name"]  the key app.name, a name with a dot in it, under labels (\" and \\ are the escapes)
 //
-// A step that is [*] or [?...] is a notation that is written down and not yet read; ParsePath refuses it with an error
-// that says so.
+//	property[?name=a.b].value  the key value of the one element of the array under property whose key name is the text a.b
+//	                           (the text is bare up to the ], or in quotes: [?name="a]b"]; a name in quotes too: [?"na me"=x])
+//
+// A step that is [*] is a notation that is written down and not yet read; ParsePath refuses it with an error that says so.
+// A step [?name=value] is kept in the path as a text that begins with filterMark (a key that begins with it cannot be named).
 type Path []string
 
-// PathError says why a text is no path. Unsupported is true for the two notations the grammar keeps for later.
+// filterMark begins the text of a step that picks an element of an array by the text of one of its keys: filterMark, the key,
+// a NUL, the text it has to be. A NUL and no other mark, so that no key a person names is taken for it.
+const filterMark = "\x00?"
+
+// filterOf reads a step that picks an element by a key (the second result is the key, the third the text it has to have).
+func filterOf(step string) (name, value string, ok bool) {
+	rest, ok := strings.CutPrefix(step, filterMark)
+	if !ok {
+		return "", "", false
+	}
+	name, value, _ = strings.Cut(rest, "\x00")
+	return name, value, true
+}
+
+// HasFilter says whether a step of the path picks an element of an array by a key ([?name=value]).
+func (p Path) HasFilter() bool {
+	for _, st := range p {
+		if _, _, ok := filterOf(st); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// PathError says why a text is no path. Unsupported is true for the notation the grammar keeps for later.
 type PathError struct {
 	// Reason ends a sentence that starts with the path: "has an empty step".
 	Reason string
@@ -67,6 +94,8 @@ func nextStep(s string) (step string, n int, err error) {
 		return "", 0, &PathError{Reason: "has an empty step"}
 	case strings.ContainsAny(name, `]"`):
 		return "", 0, &PathError{Reason: `has a ] or a " outside a bracketed name; write a name with a dot as ["a.b"]`}
+	case strings.HasPrefix(name, filterMark):
+		return "", 0, &PathError{Reason: "has a name that begins with a NUL character"}
 	}
 	return name, j, nil
 }
@@ -77,7 +106,7 @@ func bracketStep(s string) (string, int, error) {
 	case strings.HasPrefix(s, "[*]"):
 		return "", 0, &PathError{Reason: "uses [*], which is not read yet", Notation: "[*]", Unsupported: true}
 	case strings.HasPrefix(s, "[?"):
-		return "", 0, &PathError{Reason: "uses [?name=value], which is not read yet", Notation: "[?name=value]", Unsupported: true}
+		return filterStep(s)
 	case !strings.HasPrefix(s, `["`):
 		return "", 0, &PathError{Reason: `has a [ that does not begin a ["name"]; write the place in an array as a number after a dot (a.0)`}
 	}
@@ -110,6 +139,61 @@ func quotedName(s string) (string, int, error) {
 	return "", 0, &PathError{Reason: `has a bracketed name that is not closed by "]`}
 }
 
+// filterStep reads [?name=value] from the front of the text: the key and the text it has to have, each bare (the key up to the =,
+// the text up to the ]) or in quotes with the escapes of a bracketed name.
+func filterStep(s string) (string, int, error) {
+	bad := func(reason string) (string, int, error) { return "", 0, &PathError{Reason: reason} }
+	i := 2
+	name, i, err := filterPart(s, i, '=')
+	if err != nil {
+		return "", 0, err
+	}
+	if i >= len(s) || s[i] != '=' {
+		return bad("has a [? that is not [?name=value]")
+	}
+	value, i, err := filterPart(s, i+1, ']')
+	if err != nil {
+		return "", 0, err
+	}
+	if i >= len(s) || s[i] != ']' {
+		return bad("has a [?name=value that is not closed by ]")
+	}
+	if name == "" {
+		return bad("has a [?name=value with no name")
+	}
+	if strings.ContainsRune(name, 0) || strings.ContainsRune(value, 0) {
+		return bad("has a NUL character in [?name=value]")
+	}
+	return filterMark + name + "\x00" + value, i + 1, nil
+}
+
+// filterPart reads the name or the text of a [?name=value] that begins at i: in quotes, or bare up to the end mark.
+func filterPart(s string, i int, end byte) (string, int, error) {
+	if i < len(s) && s[i] == '"' {
+		var b strings.Builder
+		for i++; i < len(s); i++ {
+			switch s[i] {
+			case '\\':
+				i++
+				if i >= len(s) || (s[i] != '"' && s[i] != '\\') {
+					return "", 0, &PathError{Reason: `has a \ in a quoted part of [?name=value] that is not \" or \\`}
+				}
+				b.WriteByte(s[i])
+			case '"':
+				return b.String(), i + 1, nil
+			default:
+				b.WriteByte(s[i])
+			}
+		}
+		return "", 0, &PathError{Reason: `has a quoted part of [?name=value] that is not closed by "`}
+	}
+	j := strings.IndexByte(s[i:], end)
+	if j < 0 {
+		return "", 0, &PathError{Reason: "has a [?name=value that is not closed by ]"}
+	}
+	return s[i : i+j], i + j, nil
+}
+
 // segmentsOf reads the path of a column of a file of JSON lines. A path with no bracket is the dotted path it has always
 // been. A path with a bracket is read by the grammar; one the grammar refuses stays the dotted path it was, so that a
 // file definition that ran before runs the same.
@@ -123,45 +207,93 @@ func segmentsOf(p string) []string {
 	return strings.Split(p, ".")
 }
 
-// Lookup follows the path into a value that was decoded from JSON (maps, slices, strings, json.Number, bool, nil).
+// Lookup follows the path into a value that was decoded from JSON (maps, slices, strings, json.Number, bool, nil). A step that
+// picks an element of an array by a key gives no value when no element or more than one has it.
 func (p Path) Lookup(v any) (any, bool) {
+	at, found, _ := p.look(v)
+	return at, found
+}
+
+// look is Lookup that also says whether a step [?name=value] found more than one element (then found is false).
+func (p Path) look(v any) (at any, found, many bool) {
 	for _, seg := range p {
+		if name, value, ok := filterOf(seg); ok {
+			list, isList := v.([]any)
+			if !isList {
+				return nil, false, false
+			}
+			var hit any
+			n := 0
+			for _, e := range list {
+				if m, isMap := e.(map[string]any); isMap {
+					if text, isScalar := scalarText(m[name]); isScalar && text == value {
+						hit = e
+						n++
+					}
+				}
+			}
+			if n != 1 {
+				return nil, false, n > 1
+			}
+			v = hit
+			continue
+		}
 		switch x := v.(type) {
 		case map[string]any:
 			next, ok := x[seg]
 			if !ok {
-				return nil, false
+				return nil, false, false
 			}
 			v = next
 		case []any:
 			i, err := strconv.Atoi(seg)
 			if err != nil || i < 0 || i >= len(x) {
-				return nil, false
+				return nil, false, false
 			}
 			v = x[i]
 		default:
-			return nil, false
+			return nil, false, false
 		}
 	}
-	return v, true
+	return v, true, false
 }
 
-// Pick follows the path to a scalar and gives its text. A value that is not a scalar, or is null or the empty text, is
-// no value: the second result is false.
-func (p Path) Pick(v any) (string, bool) {
-	at, ok := p.Lookup(v)
-	if !ok {
-		return "", false
-	}
-	switch x := at.(type) {
+// scalarText is the text of a value that is a text, a number or a boolean; the second result is false for any other value.
+func scalarText(v any) (string, bool) {
+	switch x := v.(type) {
 	case string:
-		return x, x != ""
+		return x, true
 	case json.Number:
 		return x.String(), true
 	case bool:
 		return strconv.FormatBool(x), true
 	}
 	return "", false
+}
+
+// Pick follows the path to a scalar and gives its text. A value that is not a scalar, or is null or the empty text, is
+// no value: the second result is false.
+func (p Path) Pick(v any) (string, bool) {
+	text, ok, _ := p.PickChecked(v)
+	return text, ok
+}
+
+// PickChecked is Pick that also says whether the path found no value because a step [?name=value] found more than one element:
+// the source does not say which one is meant, and a caller reports it as a problem.
+func (p Path) PickChecked(v any) (text string, ok, ambiguous bool) {
+	at, found, many := p.look(v)
+	if !found {
+		return "", false, many
+	}
+	switch x := at.(type) {
+	case string:
+		return x, x != "", false
+	case json.Number:
+		return x.String(), true, false
+	case bool:
+		return strconv.FormatBool(x), true, false
+	}
+	return "", false, false
 }
 
 // Array follows the path to an array. The empty path is the value itself.

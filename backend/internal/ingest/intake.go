@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
@@ -52,11 +53,12 @@ type IntakeReport struct {
 // is no failure: it is left as it is. Any other error stops the run, and so does the sink's.
 func (in Intake) Run(ctx context.Context) (IntakeReport, error) {
 	var rep IntakeReport
+	staged := stageBudget{limit: stageLimitOf(in.Plan.Source.Limits)}
 	for _, ds := range in.Plan.Source.Datasets {
 		if ds.Helper() {
 			continue // read for its values by the dataset that has it as its parent, and no rows of its own (ADR-0111)
 		}
-		line, err := in.receive(ctx, ds)
+		line, err := in.receive(ctx, ds, &staged)
 		if err != nil {
 			if kernel.CodeOf(err) == kernel.CodeNotFound {
 				continue
@@ -81,7 +83,7 @@ func (d *DatasetIntake) count(sp StagePage) {
 	}
 }
 
-func (in Intake) receive(ctx context.Context, ds Dataset) (DatasetIntake, error) {
+func (in Intake) receive(ctx context.Context, ds Dataset, staged *stageBudget) (DatasetIntake, error) {
 	line := DatasetIntake{Dataset: ds.ID, Collected: true}
 	pr, err := NewPreparer(in.Plan, ds.ID)
 	if err != nil {
@@ -96,6 +98,9 @@ func (in Intake) receive(ctx context.Context, ds Dataset) (DatasetIntake, error)
 		}
 		sp, err := pr.Prepare(page)
 		if err != nil {
+			return line, err
+		}
+		if err := staged.add(sp); err != nil {
 			return line, err
 		}
 		if err := in.Sink.Stage(ctx, sp); err != nil {
@@ -114,4 +119,42 @@ func (in Intake) receive(ctx context.Context, ds Dataset) (DatasetIntake, error)
 		}
 	}
 	return line, kernel.Errorf(kernel.CodeInternal, "the reader of dataset %s ended without a last page", ds.ID)
+}
+
+// stageBudget is the bytes one run has put in its staging tables so far, against the limit of its source (Limits.MaxStageBytes).
+type stageBudget struct {
+	limit, used int64
+}
+
+func stageLimitOf(l *Limits) int64 {
+	if l == nil {
+		return DefaultMaxStageBytes
+	}
+	return l.WithDefaults().MaxStageBytes
+}
+
+// add counts a page that is about to be staged, or refuses it with a StageLimitError when the run would go over its limit: the
+// page is not staged, so the tables never hold more than the limit and the page that came before it.
+func (b *stageBudget) add(sp StagePage) error {
+	n := sp.Bytes()
+	if b.used+n > b.limit {
+		return &StageLimitError{Bytes: b.used + n, Limit: b.limit}
+	}
+	b.used += n
+	return nil
+}
+
+// StageLimitError says that a run would have put more bytes in its staging tables than limits.max_stage_bytes of its source allows. The
+// runner ends the run as canceled with the reason stage_limit (GuardStageLimit).
+type StageLimitError struct {
+	Bytes, Limit int64
+}
+
+func (e *StageLimitError) Error() string {
+	return "the run would stage " + strconv.FormatInt(e.Bytes, 10) + " bytes, more than limits.max_stage_bytes of the source (" + strconv.FormatInt(e.Limit, 10) + "); the rest was not read"
+}
+
+// Reason is the reason of the safeguards that the run is ended with.
+func (e *StageLimitError) Reason() GuardReason {
+	return GuardReason{Code: GuardStageLimit, Bytes: e.Bytes, Limit: e.Limit, Stop: true}
 }

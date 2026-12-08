@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -164,9 +165,9 @@ func requestPathProblem(p string) string {
 
 var paginationReads = map[string][]string{
 	PageNone:       {},
-	PagePage:       {"page_param", "size_param", "size", "first_page", "total_path"},
-	PageOffset:     {"offset_param", "size_param", "size", "total_path"},
-	PageCursor:     {"cursor_param", "cursor_in", "next_cursor_path", "size_param", "size"},
+	PagePage:       {"page_param", "size_param", "size", "first_page", "total_path", "params_in"},
+	PageOffset:     {"offset_param", "size_param", "size", "total_path", "params_in"},
+	PageCursor:     {"cursor_param", "cursor_in", "params_in", "next_cursor_path", "size_param", "size"},
 	PageNextURL:    {"next_path", "size_param", "size"},
 	PageLinkHeader: {"rel", "size_param", "size"},
 }
@@ -183,7 +184,7 @@ var paginationKinds = []string{PageNone, PagePage, PageOffset, PageCursor, PageN
 func (p Pagination) fieldsSet() []namedSet {
 	return []namedSet{{"page_param", p.PageParam != ""}, {"offset_param", p.OffsetParam != ""}, {"size_param", p.SizeParam != ""}, {"size", p.Size != 0},
 		{"first_page", p.FirstPage != nil}, {"total_path", p.TotalPath != ""}, {"cursor_param", p.CursorParam != ""}, {"cursor_in", p.CursorIn != ""},
-		{"next_cursor_path", p.NextCursorPath != ""}, {"next_path", p.NextPath != ""}, {"rel", p.Rel != ""}}
+		{"params_in", p.ParamsIn != ""}, {"next_cursor_path", p.NextCursorPath != ""}, {"next_path", p.NextPath != ""}, {"rel", p.Rel != ""}}
 }
 
 // normalize checks the pagination of a dataset and gives it with its defaults.
@@ -249,16 +250,35 @@ func (p Pagination) checkValues(c *collector, source string, d Dataset, at strin
 	}
 }
 
-// checkCursor checks where the cursor goes: in the query, or in the body of a POST.
+// checkCursor checks where the parameters of the pagination go: in the query, or in the body of a POST (params_in, and for a cursor
+// cursor_in, which says the same with a name that is one key).
 func (p Pagination) checkCursor(c *collector, source string, d Dataset, at string) {
-	if p.CursorIn != "" && p.CursorIn != InQuery && p.CursorIn != InBody {
-		c.add(ecAdPageParam, at+ptr("cursor_in"), Params{"source": source, "dataset": d.ID, "field": "pagination.cursor_in", "reason": "is neither query nor body"},
-			"source %s, dataset %s: pagination.cursor_in is query or body", source, d.ID)
+	bad := func(field, reason, text string) {
+		c.add(ecAdPageParam, at+ptr(field), Params{"source": source, "dataset": d.ID, "field": "pagination." + field, "reason": reason}, "source %s, dataset %s: %s", source, d.ID, text)
 	}
-	if p.CursorIn == InBody && (d.Request == nil || d.Request.Method != MethodPost) {
-		c.add(ecAdBodyPost, at+ptr("cursor_in"), Params{"source": source, "dataset": d.ID}, "source %s, dataset %s: a cursor sent in the body needs a POST request", source, d.ID)
+	if p.CursorIn != "" && p.CursorIn != InQuery && p.CursorIn != InBody {
+		bad("cursor_in", "is neither query nor body", "pagination.cursor_in is query or body")
+	}
+	if p.ParamsIn != "" && p.ParamsIn != InQuery && p.ParamsIn != InBody {
+		bad("params_in", "is neither query nor body", "pagination.params_in is query or body")
+	}
+	if p.ParamsIn != "" && p.CursorIn != "" && p.ParamsIn != p.CursorIn {
+		bad("params_in", "says another place than cursor_in", "pagination.params_in and pagination.cursor_in say different places; give params_in only")
+	}
+	if p.inBody() && (d.Request == nil || d.Request.Method != MethodPost) {
+		field := "params_in"
+		if p.ParamsIn == "" {
+			field = "cursor_in"
+		}
+		c.add(ecAdBodyPost, at+ptr(field), Params{"source": source, "dataset": d.ID}, "source %s, dataset %s: a pagination that sends its parameters in the body needs a POST request", source, d.ID)
 	}
 }
+
+// inBody says whether the parameters of the pagination go in the body of the request.
+func (p Pagination) inBody() bool { return p.ParamsIn == InBody || p.CursorIn == InBody }
+
+// BodyPaths says whether the names of the parameters are paths into the JSON of the body (params_in) and not one key each (cursor_in).
+func (p Pagination) BodyPaths() bool { return p.ParamsIn == InBody }
 
 var paramNameRe = regexp.MustCompile(`^[A-Za-z0-9_.\-\[\]]{1,64}$`)
 
@@ -266,17 +286,20 @@ var paramNameRe = regexp.MustCompile(`^[A-Za-z0-9_.\-\[\]]{1,64}$`)
 // as a parameter of the query the definition wrote (which the pagination would overwrite).
 func (p Pagination) checkParams(c *collector, source string, d Dataset, at string) {
 	taken := map[string]bool{}
-	if d.Request != nil {
+	if d.Request != nil && !p.BodyPaths() {
 		for k := range d.Request.Query {
 			taken[k] = true
 		}
 	}
+	var placed []Path
 	for _, f := range []struct{ name, value string }{{"page_param", p.PageParam}, {"offset_param", p.OffsetParam}, {"size_param", p.SizeParam}, {"cursor_param", p.CursorParam}} {
 		if f.value == "" {
 			continue
 		}
 		reason := ""
 		switch {
+		case p.BodyPaths():
+			reason = p.bodyPathProblem(d, f.value, &placed)
 		case !paramNameRe.MatchString(f.value):
 			reason = "is not a parameter name (letters, digits and _ - . [ ], up to 64)"
 		case taken[f.value] && !(f.name == "cursor_param" && p.CursorIn == InBody):
@@ -292,6 +315,48 @@ func (p Pagination) checkParams(c *collector, source string, d Dataset, at strin
 		c.add(ecAdPageParam, at+ptr("rel"), Params{"source": source, "dataset": d.ID, "field": "pagination.rel", "reason": "is not a link relation name"},
 			"source %s, dataset %s: pagination.rel is not a link relation name", source, d.ID)
 	}
+}
+
+// bodyPathProblem says why the name of a parameter is no place in the JSON of the body, or "": it is a path of object keys, no other
+// place of the pagination is under it or above it, and the body the definition wrote has nothing there already.
+func (p Pagination) bodyPathProblem(d Dataset, text string, placed *[]Path) string {
+	steps, err := ParsePath(text)
+	switch {
+	case err != nil:
+		return "is not a path into the body: " + err.Error()
+	case steps.HasFilter() || len(text) > 128 || strings.ContainsAny(text, "{}"):
+		return "is not a path of object keys into the body (up to 128, no brace, no [?name=value])"
+	}
+	for _, other := range *placed {
+		if pathWithin(steps, other) || pathWithin(other, steps) {
+			return "is the place of another parameter of the pagination, or is inside it or around it"
+		}
+	}
+	*placed = append(*placed, steps)
+	if d.Request == nil {
+		return ""
+	}
+	var cur any = d.Request.Body
+	for i, step := range steps {
+		obj, ok := cur.(map[string]any)
+		if !ok {
+			return "goes through a value of the body that is not an object"
+		}
+		next, has := obj[step]
+		switch {
+		case !has:
+			return ""
+		case i == len(steps)-1:
+			return "is a place the body already has a value at; the pagination would overwrite it"
+		}
+		cur = next
+	}
+	return ""
+}
+
+// pathWithin says whether the path a is the path b or lies under it.
+func pathWithin(a, b Path) bool {
+	return len(a) >= len(b) && slices.Equal(a[:len(b)], b)
 }
 
 var identRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_$]{0,62}$`)

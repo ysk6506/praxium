@@ -97,6 +97,10 @@ type Limits struct {
 	// MaxRowsPerDataset is the most data rows a CSV or JSON Lines dataset may have (the counterpart of
 	// MaxRowsPerSheet for a workbook, ADR-0052). A file over it is an incomplete capture and nothing of it is used.
 	MaxRowsPerDataset int `json:"max_rows_per_dataset,omitempty"`
+	// MaxStageBytes is the most bytes one run may put in its staging tables of the database while it receives the datasets of the
+	// source (StagePage.Bytes). The tables are emptied when the run ends, but a run that reads a very large source holds them until
+	// then. A run that would go over stops before the page that does, and ends as canceled with the reason stage_limit.
+	MaxStageBytes int64 `json:"max_stage_bytes,omitempty"`
 }
 
 // The defaults of the limits. Excel itself allows 1,048,576 rows, 16,384 columns and 32,767 characters in a cell;
@@ -109,6 +113,8 @@ const (
 	DefaultMaxSharedStrings     = 2_000_000
 	// DefaultMaxRowsPerDataset is the default of the rows of a CSV or JSON Lines dataset, the same as for a sheet.
 	DefaultMaxRowsPerDataset = DefaultMaxRowsPerSheet
+	// DefaultMaxStageBytes is the default of the bytes a run stages (8 GiB).
+	DefaultMaxStageBytes = 8 << 30
 )
 
 // WithDefaults gives the limits with every unset one at its default.
@@ -130,6 +136,9 @@ func (l Limits) WithDefaults() Limits {
 	}
 	if l.MaxRowsPerDataset <= 0 {
 		l.MaxRowsPerDataset = DefaultMaxRowsPerDataset
+	}
+	if l.MaxStageBytes <= 0 {
+		l.MaxStageBytes = DefaultMaxStageBytes
 	}
 	return l
 }
@@ -232,7 +241,8 @@ func (l *Limits) check(c *collector, source string) {
 		name string
 		v    int64
 	}{{"max_uncompressed_bytes", l.MaxUncompressedBytes}, {"max_rows_per_sheet", int64(l.MaxRowsPerSheet)}, {"max_columns_per_sheet", int64(l.MaxColumnsPerSheet)},
-		{"max_cell_chars", int64(l.MaxCellChars)}, {"max_shared_strings", int64(l.MaxSharedStrings)}, {"max_rows_per_dataset", int64(l.MaxRowsPerDataset)}} {
+		{"max_cell_chars", int64(l.MaxCellChars)}, {"max_shared_strings", int64(l.MaxSharedStrings)}, {"max_rows_per_dataset", int64(l.MaxRowsPerDataset)},
+		{"max_stage_bytes", l.MaxStageBytes}} {
 		if f.v < 0 {
 			c.add(ecSrcLimit, ptr("limits", f.name), Params{"source": source, "field": f.name, "value": f.v}, "source %s: a limit cannot be below 0", source)
 			return

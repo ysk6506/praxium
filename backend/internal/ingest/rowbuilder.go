@@ -3,6 +3,7 @@ package ingest
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -16,6 +17,10 @@ import (
 // ReasonNotAnObject is the reason a record that is no JSON object is unreadable.
 const ReasonNotAnObject = "not_an_object"
 
+// ReasonAmbiguousPath is the reason a record is unreadable when the path of a column picks an element of an array by a key
+// ([?name=value]) and more than one element has it.
+const ReasonAmbiguousPath = "ambiguous_path"
+
 // RowBuilder turns the records of one dataset into rows: the cells are the declared columns, each read from the first
 // of its paths that has a value, and the natural key is made of the key columns as it is for a line of JSON lines. A
 // record that gives no natural key is an unreadable line, never a dropped one. The values that count are the text, the
@@ -28,6 +33,8 @@ type RowBuilder struct {
 type builderColumn struct {
 	name  string
 	paths []ColumnPath
+	// constant is the value a column declares for itself (Column.Value); the records are not read for it.
+	constant *string
 }
 
 // NewRowBuilder reads the paths of the dataset's columns. It refuses a path the grammar does not read.
@@ -39,7 +46,10 @@ func NewRowBuilder(ds Dataset) (*RowBuilder, error) {
 		if len(paths) == 0 {
 			paths = []string{c.Name}
 		}
-		col := builderColumn{name: c.Name}
+		col := builderColumn{name: c.Name, constant: c.Value}
+		if c.Value != nil {
+			paths = nil
+		}
 		for _, text := range paths {
 			p, err := ParseColumnPath(text, outer)
 			var pe *PathError
@@ -71,8 +81,17 @@ func (b *RowBuilder) Element(outer, rec any, line int, where string) Table {
 	}
 	fields := make(map[string]string, len(b.cols))
 	for _, c := range b.cols {
+		if c.constant != nil {
+			fields[c.name] = *c.constant
+			continue
+		}
 		for _, p := range c.paths {
-			if v, ok := p.Pick(doc, outer); ok {
+			v, ok, many := p.PickChecked(doc, outer)
+			if many {
+				t.Unreadable = append(t.Unreadable, Unreadable{Line: line, Where: where, Reason: ReasonAmbiguousPath + ": more than one element of an array has the key that the path of column " + strconv.Quote(c.name) + " asks for with [?name=value]; the source does not say which one is meant"})
+				return t
+			}
+			if ok {
 				fields[c.name] = v
 				break
 			}

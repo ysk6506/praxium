@@ -44,7 +44,8 @@ one atomic write. When a step fails, the proposal is closed with the reason and 
 proposal ("stored D-3 (1a2b3c4d) by proposal P-..."). -solo-approval=false leaves the proposal in review for another
 party; there is no command to approve it yet, so the import ends with exit code 1.
 
-ingest import only stores the definitions: praxium ingest run still reads its -source and -mapping files. A server on
+ingest import only stores the definitions: praxium ingest run still reads its -source and -mapping files (a file source), and a
+source of an http or postgres adapter is read by a server, whose runs are started with POST /v1/sync-runs (the output says how). A server on
 PostgreSQL reads the folder without a lock and follows its head while it runs, at once when -endpoint names it. The folder
 must not be open in another praxium that holds it (local, api serve -store file, an ingest run): stop it, import, and
 start it again.
@@ -255,10 +256,40 @@ func writeImport(f importFlags, out io.Writer, st *modelState, docs []importDoc,
 		return nil
 	}
 	fmt.Fprintf(out, "stored D-%d (%s) by proposal %s: %s\n", res.set.No, short(res.set.Hash), res.proposal.ID, strings.Join(said, ", "))
-	if !f.fromRun {
+	switch {
+	case f.fromRun:
+	case serverReads(docs):
+		printServerNext(out, docs[0].id, f.server.endpoint != "")
+	default:
 		fmt.Fprintln(out, "ingest import only stores the definitions; praxium ingest run still reads its -source and -mapping files.")
 	}
 	return nil
+}
+
+// serverReads says whether the source of the documents is one a server reads (an http or a postgres adapter): its definition is the
+// first of the documents, as readImportFiles makes them.
+func serverReads(docs []importDoc) bool {
+	if len(docs) == 0 || docs[0].kind != ingest.ItemKindSource {
+		return false
+	}
+	var head struct {
+		Adapter string `json:"adapter"`
+	}
+	return json.Unmarshal(docs[0].body, &head) == nil && (head.Adapter == ingest.AdapterHTTP || head.Adapter == ingest.AdapterPostgres)
+}
+
+// printServerNext tells what comes after the definitions of a source that a server reads (http, postgres) are stored: the server
+// follows them (at once when the import named it with -endpoint) and a run of the source is started with the REST route, since
+// praxium ingest run reads files only (the address and the token are made up).
+func printServerNext(out io.Writer, sourceID string, followed bool) {
+	fmt.Fprintf(out, "ingest import only stores the definitions, and praxium ingest run reads files only: a source of this kind is read by a server started with -source-ingestion.\n")
+	if !followed {
+		fmt.Fprintf(out, "The server takes the stored definitions at its next start; to make it follow them now, run the import again with -endpoint <address of the server>.\n")
+	}
+	fmt.Fprintf(out, "A secret the source refers to is put in with praxium secret put. Then start the first run and read how it went (the address and the token are yours; the first run of a new source needs accept first_apply):\n"+
+		"  curl -sS -X POST \"$BASE/v1/sync-runs\" -H \"Authorization: Bearer $TOKEN\" -H \"Content-Type: application/json\" \\\n"+
+		"    -d '{\"kg\":\"main\",\"source_id\":%q,\"accept\":[\"first_apply\"]}'\n"+
+		"  curl -sS -H \"Authorization: Bearer $TOKEN\" \"$BASE/v1/sync-runs/<the number it answers with>\"\n", sourceID)
 }
 
 // printRankTies warns of the ties of the ranks of the set (ADR-0154), a line each: the value of the attribute is then decided by the ids of

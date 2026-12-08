@@ -114,6 +114,8 @@ func guardNumbers(g ingest.GuardReason) string {
 		return fmt.Sprintf(" type=%s closed=%d live=%d", g.Type, g.Closed, g.Live)
 	case ingest.GuardIncomplete:
 		return fmt.Sprintf(" datasets=%d left_out=%d seen_only=%d", g.Datasets, g.LeftOut, g.SeenOnly)
+	case ingest.GuardStageLimit:
+		return fmt.Sprintf(" bytes=%d limit=%d", g.Bytes, g.Limit)
 	}
 	return ""
 }
