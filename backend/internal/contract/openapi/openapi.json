@@ -5033,6 +5033,13 @@
           "recompute": {
             "$ref": "#/components/schemas/SyncRunReportRecompute"
           },
+          "times": {
+            "description": "How long each step took, in the order the steps go; only the steps the run has done so far.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportTime"
+            },
+            "type": "array"
+          },
           "warnings": {
             "description": "What is not a problem of a record and still asks to be looked at (identify_unsettled, identify_left, recompute_left); only those that occurred.",
             "items": {
@@ -5470,6 +5477,25 @@
           "type",
           "change",
           "rows"
+        ],
+        "type": "object"
+      },
+      "SyncRunReportTime": {
+        "description": "How long a step of the run took.",
+        "properties": {
+          "ms": {
+            "description": "Milliseconds, added up over the servers that worked on the step (a run that is taken over does the step it was at again).",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "step": {
+            "description": "The step: read, prepare and stage (the receiving: reading the files, making the keys, writing the pages), rawdiff, identify, expand, recompute, links, isolate and diff (the computing), apply, volatile and settle.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "ms"
         ],
         "type": "object"
       },

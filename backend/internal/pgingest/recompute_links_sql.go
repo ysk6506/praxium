@@ -130,9 +130,11 @@ var (
 	rclFlipSQL = "UPDATE {cref} x SET target_no = NULL, state = u.state FROM unnest($1::text::bigint[], $2::text::int[], $3::text::int[]) AS u(rid, def, state) " +
 		"WHERE x.rid = u.rid AND x.role = {FROM} AND x.def_no = u.def"
 
-	// rclHoldersSQL is the records that are used for the links of a list, and rclRegistrySQL the numbers the open links of the KG have.
-	rclHoldersSQL  = "SELECT ref, rid, def_no, src_no, dataset_no, key, held, sig, shown, link_name, def_id, dataset_id, link_no FROM {win} WHERE ref = ANY($1::text::text[])"
-	rclRegistrySQL = "SELECT ref, link_no FROM {link} WHERE ref = ANY($1::text::text[])"
+	// rclHoldersSQL is the records that are used for the links of a list, and rclRegistrySQL the numbers the open links of the KG have. The
+	// refs are looked up by IN (SELECT unnest(...)) and not by = ANY(...): the array comes in as text and is cast, so = ANY would parse it again
+	// for every row it looks at, which a list of thousands makes the run's slowest statement (ADR-0170).
+	rclHoldersSQL  = "SELECT ref, rid, def_no, src_no, dataset_no, key, held, sig, shown, link_name, def_id, dataset_id, link_no FROM {win} WHERE ref IN (SELECT unnest($1::text::text[]))"
+	rclRegistrySQL = "SELECT ref, link_no FROM {link} WHERE ref IN (SELECT unnest($1::text::text[]))"
 	rclNumbersSQL  = "SELECT n FROM public.praxium_next_link_nos($1::int) AS t(n) ORDER BY n"
 
 	// rclConflictsSQL (kind source_conflict, the kind of a value that lost to another; the reason begins with "the link ", which tells it
