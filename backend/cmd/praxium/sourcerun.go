@@ -3,8 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
+	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/egress"
+	"github.com/ysk6506/praxium/backend/internal/falkorsink"
 	"github.com/ysk6506/praxium/backend/internal/filesource"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpsource"
@@ -13,6 +17,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgsource"
+	"github.com/ysk6506/praxium/backend/internal/secrets"
 )
 
 // sourceRun is what one run reads by, taken when it starts (ADR-0133, ADR-0156): the bundle of the definitions the server holds
@@ -182,4 +187,37 @@ func usesSecret(src ingest.Source) bool {
 // sources of the command line, so it is here with the reading of the sources of a server; it opens files and no secret.
 func filePages(open filesource.Opener, inputs inputList) ingest.PageReader {
 	return filesource.PageSource{Open: open, Files: inputs}
+}
+
+// openGraphStoreLogin opens the secret of a graph store (ADR-0173) for the one connection of a copy of a KG, as a run opens the secret of a
+// source: the secret store as it is now, the master key, and the same checks of the scope (it has to hold the id of the store) and of the
+// allowed addresses (the address of the store). It is here, with the reading of sources, because this file is the one place of the program that
+// reaches the decryption of a secret (REQ-710). The user and the password go to the connection and nowhere else.
+func openGraphStoreLogin(ctx context.Context, w wiring, loc secretLocation, s graph.GraphStore) (user, password string, err error) {
+	if loc.dataDir == "" {
+		return "", "", kernel.Errorf(falkorsink.CodeConfig, "the graph store %q has a password in a secret: start the server with -store-data-dir, where the secrets are", s.ID)
+	}
+	sec, err := openSecretStore(w, loc, secretServe)
+	if err != nil {
+		return "", "", kernel.Wrap(falkorsink.CodeConfig, err, "cannot open the secret store for the graph store "+s.ID)
+	}
+	defer func() { _ = sec.Close() }()
+	if _, err := sec.keys.MasterKey(); err != nil {
+		return "", "", kernel.Wrap(falkorsink.CodeConfig, err, "cannot read the master key of the secret store for the graph store "+s.ID)
+	}
+	host, portText, _ := net.SplitHostPort(s.Addr)
+	port, _ := strconv.Atoi(portText)
+	opened, err := sec.svc.Opener().Open(ctx, s.PasswordSecret, secrets.Use{SourceID: s.ID, Host: host, Port: port, Purpose: secrets.PurposeRun})
+	if err != nil {
+		return "", "", kernel.Wrap(falkorsink.CodeConfig, err, fmt.Sprintf("cannot open the secret %q for the graph store %q: its scope has to hold %q and its allowed addresses %s",
+			s.PasswordSecret, s.ID, s.ID, s.Addr))
+	}
+	defer opened.Close()
+	if v, ok := opened.Value("username"); ok {
+		user = v.Reveal()
+	}
+	if v, ok := opened.Value("password"); ok {
+		password = v.Reveal()
+	}
+	return user, password, nil
 }

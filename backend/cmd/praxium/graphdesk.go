@@ -2,10 +2,7 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
-	"net"
-	"strconv"
 	"strings"
 	"time"
 
@@ -207,36 +204,10 @@ func (g *graphDesk) TestGraphStore(ctx context.Context, id string) (httpapi.Grap
 	return out, nil
 }
 
-// login opens the secret of a graph store for one connection, as a run opens the secret of a source: the secret has to name the store in its
-// scope and the address of the store in its allowed addresses. The value is handed to the connection and nowhere else.
+// login gives the user and the password of the secret of a graph store for one connection (openGraphStoreLogin, which is with the reading of
+// sources: the one place that reaches the decryption of a secret).
 func (g *graphDesk) login(ctx context.Context, s graph.GraphStore) (string, string, error) {
-	if g.loc.dataDir == "" {
-		return "", "", kernel.Errorf(falkorsink.CodeConfig, "the graph store %q has a password in a secret: start the server with -store-data-dir, where the secrets are", s.ID)
-	}
-	sec, err := openSecretStore(g.w, g.loc, secretServe)
-	if err != nil {
-		return "", "", kernel.Wrap(falkorsink.CodeConfig, err, "cannot open the secret store for the graph store "+s.ID)
-	}
-	defer func() { _ = sec.Close() }()
-	if _, err := sec.keys.MasterKey(); err != nil {
-		return "", "", kernel.Wrap(falkorsink.CodeConfig, err, "cannot read the master key of the secret store for the graph store "+s.ID)
-	}
-	host, portText, _ := net.SplitHostPort(s.Addr)
-	port, _ := strconv.Atoi(portText)
-	opened, err := sec.svc.Opener().Open(ctx, s.PasswordSecret, secrets.Use{SourceID: s.ID, Host: host, Port: port, Purpose: secrets.PurposeRun})
-	if err != nil {
-		return "", "", kernel.Wrap(falkorsink.CodeConfig, err, fmt.Sprintf("cannot open the secret %q for the graph store %q: its scope has to hold %q and its allowed addresses %s",
-			s.PasswordSecret, s.ID, s.ID, s.Addr))
-	}
-	defer opened.Close()
-	var user, password string
-	if v, ok := opened.Value("username"); ok {
-		user = v.Reveal()
-	}
-	if v, ok := opened.Value("password"); ok {
-		password = v.Reveal()
-	}
-	return user, password, nil
+	return openGraphStoreLogin(ctx, g.w, g.loc, s)
 }
 
 // KGGraph says where a KG is copied and how the last copy went.
