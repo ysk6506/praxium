@@ -1,7 +1,7 @@
 doc: "README.md"
 target: "package.json"
-hash: "558ed68d0415c15b"
-date: "2026-11-15"
-note: "package.json 변경(개발 의존성과 mcp:conformance 스크립트)은 README의 내용에 영향 없음"
-text_changed: false
-doc_hash: "9a2c6db44232d731"
+hash: "d98df7eb4fe7dd11"
+date: "2026-12-08"
+note: "ADR-0169: 테스트 잠금 문장을 고치고 본문을 대조해 확인함"
+text_changed: true
+doc_hash: "e4dcbb4678ddbd12"

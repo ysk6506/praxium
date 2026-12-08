@@ -4,8 +4,8 @@ import { describe, expect, test } from "vitest";
 import YAML from "yaml";
 import { findRoot } from "../common";
 import { commitAll, miniRepo } from "../test-support/mini-repo";
-import { sealAdr } from "./docs";
 import { lockTests as lock, runWithLock as run } from "../test-support/test-lock-driver";
+import { sealAdr } from "./docs";
 import { run as guard, main } from "./testguard";
 
 const REAL = findRoot();

@@ -18,9 +18,9 @@ covers:
 | 웹 UI(`apps/web`)의 의존성 허용 목록, 생성한 API 코드와 계약의 일치, 색 리터럴, 백엔드의 독립, 웹 UI 규칙의 기계 검사(토큰 대비, 위험한 삽입 함수, 외부 주소, 포커스 표시, 움직임, 번들 예산) (REQ-276, REQ-277, REQ-279, REQ-316~REQ-318) | `harness/src/checks/web.ts` (`architecture` 안에서 실행된다. 설정은 `harness/config/web.yaml`) | `WEB*` |
 | 기술 부채 (REQ-022) | `harness/src/checks/debt.ts` | `DEBT*` |
 | 검사 무시 금지 (무시 주석·건너뛴 테스트·CI `continue-on-error`는 이유와 근거 번호가 있어야 하고 수는 늘 수 없다) | `harness/src/checks/ignores.ts` | `IGN*` |
-| 테스트 변조 방지 (REQ-023) | `harness/src/checks/testguard.ts` | `TEST*` `TCFG*` `TLOCK*` (Go 테스트 함수도) |
-| 커버리지 (REQ-023) | `harness/src/checks/coverage.ts` | `COV*` |
-| 요구사항 추적 (`**예정(ADR-NNNN)**` 요구는 따로 나열, Go 테스트는 `Test` 함수 위 `// [REQ-NNN]` 주석을 읽는다) | `harness/src/checks/traceability.ts` | `TRACE*` |
+| 테스트 변조 방지 (REQ-023) | `harness/src/checks/testguard.ts` | `TEST*` `TCFG*` (Go 테스트 함수도). `TLOCK*`는 끄고 있다(ADR-0169) |
+| 커버리지 (REQ-023) | `harness/src/checks/coverage.ts` | `COV*` (알림) |
+| 요구사항 추적 (`**예정(ADR-NNNN)**` 요구는 따로 나열, Go 테스트는 `Test` 함수 위 `// [REQ-NNN]` 주석을 읽는다) | `harness/src/checks/traceability.ts` | `TRACE*` (알림) |
 | 화면의 용어와 문서의 표준 용어 (한 가지 의미에 한 가지 용어, 옛 표기 금지) | `harness/src/checks/ui-words.ts`, `doc-terms.ts` | `WORD*` |
 | 품질 등급표 (REQ-024, 단위별 등급 A~D, 하네스가 만드는 생성물) | `harness/src/checks/quality.ts` | `QUAL*` |
 | 가드레일 보호 | `harness/src/checks/protected.ts` | `PROT*` |
@@ -28,7 +28,19 @@ covers:
 
 문서 용어 검사(ADR-0029): `WORD003`은 용어집 표의 옛 표기가 문서에 있으면, `WORD004`는 사전을 읽지 못하면 발생한다. 설정은 `ui-words.yaml`의 `documents:`이고 `mode`가 `report`이면 개수만 알리고 `fail`이면 실패한다. 문서별 개수는 `pnpm tsx harness/src/checks/ui-words.ts --documents`, 행 단위로는 `--detail`로 확인한다. 코드, 인용, 링크 대상, 참조 문서는 건너뛴다.
 
-설정은 `harness/config/`에 있고 보호 경로다. 변경하려면 같은 변경에 확정된 결정 기록이 있어야 한다.
+설정은 `harness/config/`에 있고 보호 경로다. 변경하려면 같은 변경에 결정 기록이 있어야 한다(짧아도 되고, 봉인은 알림이다).
+
+## 알림으로 내린 검사 (ADR-0169)
+
+개발 속도와 토큰을 아끼려고 아래를 실패가 아닌 알림으로 내렸다. 검사는 그대로 돌고 `NOTE` 줄로 알리며 종료 코드에 영향이 없다. 목록은 `harness/src/advisory.ts` 하나이고, 코드를 거기서 빼면 다시 실패가 된다. 오픈 베타 준비를 시작하면 되돌린다.
+
+- 커버리지 하한 `COV*`, `GOCOV*`와 요구사항 추적 `TRACE*`
+- 문서 절차: `DOC010`, `DOC011`, `DOC013`, `DOC020`, `DOC050`, `DOC080`, `DOC090`
+- 결정 기록 절차: `DOC070`(확정한 본문 수정), `DOC071`(봉인 없음), `PROT002`(봉인 안 된 ADR로 보호 경로 변경)
+- 문서의 옛 표기 `WORD003`(`ui-words.yaml`의 `documents.mode: report`)
+- 테스트 잠금 `TLOCK*`는 검사에서 뺐다. 코드(`test-lock.ts`)와 마지막 잠금 파일(`harness/config/test-lock.json`)은 되돌릴 때를 위해 남겼고 아무것도 읽지 않는다.
+
+그대로 실패하는 것: 테스트 실패와 약화(`TEST*`, `GOTEST004`~`GOTEST006`), 문서가 가리키는 경로·명령(`DOC031`, `DOC094`, `DOC095`), 생성물 수동 수정(`DOC099`), 보호 경로에 ADR 없음(`PROT001`), 의존 방향·새 의존성, 라이선스, 무시 주석, 부채, API 계약, 비밀·내부 사실.
 
 ## Go 코드를 읽는 검사 (ADR-0019)
 
@@ -40,12 +52,12 @@ covers:
 - Go 테스트는 커버리지 검사(`run-all --with-coverage`)에서만 돈다. 이 검사는 테스트가 통과하면 단위별 문장 커버리지를 `coverage/go-coverage-summary.json`(`quality-go.ts`의 `GO_SUMMARY_FILE`, 커밋하지 않는 폴더)에 남긴다. 내용은 `go:<단위>`별 퍼센트(소수 둘째 자리에서 반올림)와 그 값을 측정한 커밋(`git rev-parse HEAD`)이다. 테스트를 시작하기 전에 있던 파일을 지우므로, 테스트가 실패하거나 중간에 멈추거나 커밋을 읽지 못하면 파일이 남지 않는다. `quality.ts record`는 Go 테스트를 다시 돌리지 않고 이 파일을 읽는다(`quality-go.ts`의 `coverageRecord`). 파일이 없거나 적힌 커밋이 지금 `HEAD`와 다르면 TypeScript 요약이 없을 때처럼 실패하고, 먼저 `run-all --with-coverage`를 돌리라고 알린다. 커밋하지 않은 변경은 구별하지 못하므로 기록은 깨끗한 체크아웃에서 만든다(ADR-0155).
 - import는 `go list`가 아니라 소스에서 읽는다(`go-lex.ts`). 테스트 파일, 빌드 태그가 붙은 파일, 별칭, 행 번호를 한 번에 확인하려는 것이다. 컴파일러가 아는 것(타입 오류, 없는 패키지)은 `go vet`이 본다.
 - Go가 설치돼 있어야 한다(`GOTOOL000`). 하네스는 `GOTOOLCHAIN=local`로 다른 Go를 내려받지 않고, 모듈 파일을 수정하지 않는다.
-- 커버리지 하한은 `harness/config/coverage-floor.json`에 `go:<단위>`로 있고, `pnpm ratchet`이 올린다. 하한이 `ratchet`이 정할 값보다 1점 넘게 낮으면 `COV006`(TypeScript)과 `GOCOV003`(Go)로 실패한다: 높인 커버리지는 곧바로 고정한다.
+- 커버리지 하한은 `harness/config/coverage-floor.json`에 `go:<단위>`로 있고, `pnpm ratchet`이 올린다. 하한이 `ratchet`이 정할 값보다 1점 넘게 낮으면 `COV006`(TypeScript)과 `GOCOV003`(Go) 알림이 나온다: 높인 커버리지는 곧바로 고정한다.
 - import할 수 있는 단위는 `may_import`(제품 코드와 테스트 파일)와 `test_may_import`(`_test.go`만 추가로)로 구분해 적는다. 제품 코드가 테스트 전용 단위를 import하면 `GOARCH010`이고(`GOARCH005`는 두 목록에 같은 이름이 있을 때, `GOARCH004`는 없는 단위일 때), 새 단위에서 "테스트에서만 쓴다"고 적은 허용은 `test_may_import`에 둔다.
 - `restricted_stdlib`의 항목이 `.go`로 끝나면 그 파일 하나다(없는 파일이나 단위는 `GOARCH006`). `os`는 `cmd.praxium`과 `backend/internal/kernel/entropy.go`만 import한다.
 - import 경로는 보이는 그대로 읽는다: 이스케이프나 사용하지 않는 문자가 포함된 경로는 `GOARCH054`다. 테스트 파일의 빌드 제약(`//go:build`, `// +build`, OS·아키텍처 접미사)은 `GOARCH055`, 커밋될 수 있는 위치의 컴파일된 실행 파일과 `*.test`는 `GOARCH056`이다(`.gitignore`가 차단한다).
 - 테스트의 정적 규칙(TypeScript의 `TEST003`~`TEST005`에 해당): `GOTEST004`는 상수로 결정되는 조건(`if 1+1 != 2`, `if x != x`), `GOTEST005`는 에러 검사 뒤에 실패 처리 없이 `return`·`continue`·`break`하거나 실패할 경로가 없는 `recover()`, `GOTEST006`은 `m.Run`을 호출하지 않는 `TestMain`과 `test.run` 같은 플래그를 설정하는 코드다. 이름으로 참조하는 상수(`const want = 3`)는 해석하지 않는다.
-- 테스트 잠금, 요구사항 추적, 품질 등급표도 Go를 읽는다(ADR-0023, 부채 TD-0008을 닫았다). 아래 절에 있다.
+- 요구사항 추적과 품질 등급표도 Go를 읽는다(ADR-0023, 부채 TD-0008을 닫았다). 아래 절에 있다.
 
 ## 웹 UI 검사 (ADR-0035)
 
@@ -68,15 +80,11 @@ covers:
 
 Go 프로그램은 한 번 빌드해 임시 디렉터리에서 실행한다. 인증 없이 호출할 수 있는 경로는 설정의 `anonymous_operations`뿐이다(`API016`).
 
-## Go 테스트의 잠금, 요구사항 추적, 품질 등급표 (ADR-0023)
+## Go 테스트의 요구사항 추적과 품질 등급표 (ADR-0023)
 
-- **잠금 단위.** 최상위 `TestXxx`, `FuzzXxx`, `ExampleXxx` 함수 하나다. 키는 `go:<패키지 디렉터리>::<함수 이름>`(예: `go:backend/internal/model::TestStandardCounts`)이라 TypeScript 키와 겹치지 않는다. `harness/config/test-lock.json`에 다른 테스트와 같은 형식으로 기록된다.
-- **지문.** 함수 본문과, 본문이 이름으로 연쇄 참조하는 같은 패키지의 테스트 전용 도우미, 테이블, 상수, 골든 값, `testdata/` 아래 파일과 `go:embed`한 파일의 내용, 붙어 있는 `[REQ-NNN]` 태그다. 서식, 주석, 후행 쉼표는 지문에 포함되지 않는다. 테스트를 추가하는 것은 잠금을 깨지 않는다(`pnpm lock-tests`가 새 항목으로 기록한다). 삭제하거나 이름을 변경하거나 수정하면 `TLOCK001`, `TLOCK002`이고, 결정 기록의 `amends_tests`에 그 키가 있어야 해제된다.
-- **약화.** TypeScript의 규칙을 Go로 옮긴 것이다: 실패를 호출하는 함수(`t.Fatal`, `t.Error`와 그 계열, 그리고 그것을 호출하는 도우미)의 수가 줄거나, 건너뛰기(`t.Skip` 계열)가 늘거나, 본문이 비면 지문이 달라지므로 `TLOCK001`이 이유를 밝힌다. 새 테스트에 실패를 호출하는 경로가 없으면 `GOTEST003`이다.
+- **약화.** 새 테스트에 실패를 호출하는 경로(`t.Fatal`, `t.Error`와 그 계열, 그리고 그것을 호출하는 도우미)가 없으면 `GOTEST003`이다. 건너뛰기(`t.Skip` 계열)는 이유와 근거 번호가 없으면 `GOIGN*`이 막고, 상수 단언·삼킨 실패·가려진 테스트(`GOTEST004`~`GOTEST006`)는 잠금이 꺼진 뒤에도 그대로 실패한다.
 - **요구사항 추적.** `Test` 함수 바로 위 주석 행 `// [REQ-001] [REQ-002]`과 `t.Run`에 전달한 하위 테스트 이름의 `[REQ-NNN]`이 테스트와 요구사항을 연결한다(`TRACE001`, `TRACE002`, `TRACE006`이 TypeScript와 같이 확인한다). 어디에도 연결하지 못하는 태그(함수 본문 안의 주석, 한 괄호에 여러 id)는 `TRACE007`이다.
 - **품질 등급표.** Go 단위는 `go:<단위>` 행이다. 같은 기준표로 등급이 산출되고 Go 측 입력은 `go test`의 문장 커버리지(커버리지 검사가 남긴 요약을 `pnpm quality record`가 기록 파일에 옮긴다), 크기와 복잡도, 검사 무시 수, 열린 부채다. 측정하지 못한 입력은 "알 수 없음"이다.
-- **잠금에 포함하는 지원 코드(ADR-0028).** 테스트가 의존하는 비테스트 코드는 `go.locked_support`(패키지 디렉터리 또는 파일)에 적는다. 그 디렉터리의 비테스트 파일은 `package.Name`으로 참조하는 테스트(그 디렉터리의 테스트는 이름만으로도)의 지문에 포함된다. 지금은 적합성 테스트의 케이스 표(`backend/internal/graphcheck`)와 테스트가 사용하는 `graph/fixture.go`, `graph/scratch.go`이고, 케이스를 삭제하거나 단언을 약화하거나 추가하면 그것을 실행하는 테스트의 `TLOCK001`이 발생한다. 케이스의 이름과 순서는 `TestSuiteCaseNamesAreFixed`가 별도로 고정한다. 한계는 다음 항목과 같다.
-- **한계.** 함수 이름으로 참조하는 범위를 넓게 잡아 지문은 관대하지 않고 오히려 엄격하다: 테스트가 사용하는 도우미의 본문을 수정해도 그 도우미를 쓰는 모든 테스트에서 걸린다. 다른 패키지의 도우미는 `locked_support`에 적은 것만 확인한다. 컴파일러가 아는 타입 해석은 하지 않는다. `testdata/`가 아닌 곳의 파일은 `go:embed`로 참조될 때만 확인한다.
 
 ## 임시 디렉터리 (ADR-0036)
 
@@ -92,13 +100,12 @@ Go 프로그램은 한 번 빌드해 임시 디렉터리에서 실행한다. 인
 - `pnpm tsx harness/src/checks/docs.ts generate` — [결정 목록](../generated/decisions.md)과 [색인](../index.md)의 문서 목록을 한 번에 다시 생성한다. 변경은 이 파일들을 커밋하지 않는다: 오래되면 알림만 나오고, 손으로 수정하면 `DOC099`로 실패한다.
 - `pnpm tsx harness/src/checks/docs.ts reverify <문서> --note "…"` — 문서가 오래된 대상 모두에 `docs/verified/` 기록을 쓴다. `--target <경로>`는 한 대상만 쓴다 (`DOC010`, `DOC011`). 대상이 이미 가진 기록과 같은 메모는 거절하고, 한 번에 10개를 넘는 대상은 `--target`으로 나눠 각각 자기 메모를 적게 한다 (ADR-0028).
 - `pnpm tsx harness/src/checks/docs.ts --release` — 릴리스 검사. 문서 검사 전체에, `recheck: release`인 `follows` 관계의 낡은 기록을 실패(`DOC013`)로 세는 것을 더한다. 보통 검사에서는 같은 것이 알림(`DOC103`)이고 종료 코드에 영향이 없다. 릴리스 워크플로의 `plan` 단계가 태그와 릴리스를 만들 때 이 명령을 워크플로를 실행한 ref의 문서에 돌린다([릴리스 안내서](../guides/release.md), ADR-0056).
-- `recheck: release`는 지금 제품 설계 개요가 요구사항 문서(`requirements*.md`)를 따르는 관계에만 쓴다. 실제 저장소 전체에서 이 관계가 그 하나뿐임을 잠긴 테스트(locked test, `doc-release.test.ts`)가 확인한다. 다른 문서가 변경마다의 확인을 피하려고 이 표기를 쓰지 못하게 하는 장치이고, 넓히려면 그 테스트를 `amends_tests`로 고치는 결정이 필요하다 (ADR-0056).
+- `recheck: release`는 지금 제품 설계 개요가 요구사항 문서(`requirements*.md`)를 따르는 관계에만 쓴다. 실제 저장소 전체에서 이 관계가 그 하나뿐임을 테스트(`doc-release.test.ts`)가 확인한다. 다른 문서가 변경마다의 확인을 피하려고 이 표기를 쓰지 못하게 하는 장치이고, 넓히려면 그 테스트를 `amends_tests`로 고치는 결정이 필요하다 (ADR-0056).
 - 요구사항은 `docs/product-specs/requirements.md`(메인 문서)와 `requirements-<영역>.md`에 있다. 추적 검사(`TRACE*`)와 문서의 `REQ-NNN` 참조 검사는 모두를 읽고, 같은 번호가 두 곳에 있으면 `TRACE004`로 실패한다 (ADR-0063).
 - `pnpm tsx harness/src/checks/docs.ts seal-adr <ADR>` — 결정 기록을 확정한다. 확정한 뒤에는 본문을 수정할 수 없다 (`DOC070`).
 - `pnpm tsx harness/src/checks/docs.ts link-amends <ADR>` — 새 ADR의 `amends`가 가리키는 ADR에 `amended_by`를 남긴다 (`DOC091`).
 - `pnpm tsx harness/src/checks/docs.ts audit-queue` — 본문이 바뀌지 않은 채 다시 확인만 된 문서를 감사받은 지 오래된 순으로 보여 준다. 읽은 뒤 `docs.ts audit <문서> --note "한 줄"`.
 - `pnpm tsx harness/src/checks/licenses.ts write` — 제3자 고지 파일(`THIRD_PARTY_NOTICES.md`)을 다시 생성한다. 손으로 수정하지 않는다.
-- `pnpm lock-tests` — 새 테스트(Go 테스트 함수 포함)를 잠금 파일에 추가한다. 기존 항목은 변경하지 않는다. 잠긴 Go 테스트를 수정해야 하면 결정 기록의 `amends_tests`에 `go:<디렉터리>::<함수>`를 적고 확정한 뒤 `pnpm lock-tests --amend <ADR 파일>` ([ADR 절차](adr-process.md)).
 
 ## CI
 

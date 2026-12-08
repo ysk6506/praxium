@@ -3,10 +3,10 @@
  * testguard.ts no longer runs it; these helpers run it as testguard.ts did, to keep its code tested.
  */
 import path from "node:path";
-import { today, type Violation } from "../common";
 import { applyLock, baseViolations, lockViolations } from "../checks/test-lock";
 import { currentUnits } from "../checks/test-units";
 import { run as guard, loadTestsConfig } from "../checks/testguard";
+import { today, type Violation } from "../common";
 
 export const LOCK_FILE = "harness/config/test-lock.json";
 

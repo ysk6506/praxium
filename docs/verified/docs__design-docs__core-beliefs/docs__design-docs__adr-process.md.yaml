@@ -1,7 +1,7 @@
 doc: "docs/design-docs/core-beliefs.md"
 target: "docs/design-docs/adr-process.md"
-hash: "259b1ece3a29b821"
-date: "2026-12-04"
-note: "ADR 절차의 용어 정리(잠긴 테스트 영어 병기, 메인 문서, 우선한다, 추가하고)와 대조함. 핵심 신념 6번(잠긴 테스트와 ADR)과 어긋남 없음. 11번의 긴 문장을 두 문장으로 나눔"
+hash: "6c53ee61438d326f"
+date: "2026-12-08"
+note: "ADR-0169: 테스트 잠금 문장을 고치고 본문을 대조해 확인함"
 text_changed: true
-doc_hash: "e9df16bbd323b47c"
+doc_hash: "0ead2473ff28de38"

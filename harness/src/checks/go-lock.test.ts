@@ -5,8 +5,8 @@ import YAML from "yaml";
 import { findRoot } from "../common";
 import { goRepo } from "../test-support/go-repo";
 import { commitAll } from "../test-support/mini-repo";
-import { sealAdr } from "./docs";
 import { lockTests as lock, runWithLock as run } from "../test-support/test-lock-driver";
+import { sealAdr } from "./docs";
 import { main } from "./testguard";
 
 const REAL = findRoot();

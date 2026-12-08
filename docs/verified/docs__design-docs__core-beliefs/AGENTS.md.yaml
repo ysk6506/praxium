@@ -1,7 +1,7 @@
 doc: "docs/design-docs/core-beliefs.md"
 target: "AGENTS.md"
-hash: "1c726ac0c390cf8b"
-date: "2026-12-03"
-note: "main을 합친 뒤 AGENTS.md와 다시 대조: 바뀐 것은 수집 절의 한 문장(조직 속성으로도 수집, ADR-0156)이고 원칙과 120줄 한도(118줄)에 닿지 않음"
-text_changed: false
-doc_hash: "f5a59436bdf0bf80"
+hash: "8e82883bc4b2f2db"
+date: "2026-12-08"
+note: "ADR-0169: 테스트 잠금 문장을 고치고 본문을 대조해 확인함"
+text_changed: true
+doc_hash: "0ead2473ff28de38"

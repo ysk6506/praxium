@@ -134,6 +134,9 @@ amends:
   - adr: "0025"
     what: 적합성 테스트 유닛이 기준 구현을 import하는 범위
 decision_hash: 6a8deb2905149f00
+amended_by:
+  - adr: "0169"
+    what: 잠금에 포함하는 지원 코드의 효력이 없어짐
 ---
 # ADR-0028 감사에서 나온 검사의 허점을 보완한다
 
