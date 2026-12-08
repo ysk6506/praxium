@@ -104,11 +104,12 @@ const flwFrozenReport = `{"at":"2031-01-01T00:00:00Z","datasets":[` +
 	`{"kind":"object","type":"VirtualMachine","change":"added","rows":2},{"kind":"key","type":"Rack","change":"added","rows":3},` +
 	`{"kind":"key","type":"PhysicalServer","change":"added","rows":3},{"kind":"key","type":"VirtualMachine","change":"added","rows":2},` +
 	`{"kind":"link","type":"MOUNTED_IN","change":"added","rows":3},{"kind":"identifier","type":"VirtualMachine","change":"added","rows":2}]},` +
-	`"problems":[],"warnings":[]}`
+	`"problems":[],"warnings":[],"times":[]}`
 
 // flwReportText is a report as the JSON a REST answer would give.
 func flwReportText(t *testing.T, r ingest.RunReport) string {
 	t.Helper()
+	r.Times = []ingest.ReportTime{} // the milliseconds a step took are the machine's and the run's, not what the run counted (ADR-0170)
 	b, err := json.Marshal(r)
 	if err != nil {
 		t.Fatal(err)
