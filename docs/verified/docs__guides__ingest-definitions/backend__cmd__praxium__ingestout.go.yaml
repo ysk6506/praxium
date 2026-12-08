@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/cmd/praxium/ingestout.go"
-hash: "d6cbb3c54bc95917"
-date: "2026-12-02"
-note: "ingestout.go의 recompute 줄(multi_source_attributes, decided_by_source_id)과 guard 줄 아래 note 줄, source_conflict 문장의 끝과 대조해 5절의 설명, 문제 표, 3.2의 rank 예와 ingest import 알림, 6절의 rank 변경을 고침"
+hash: "169efaadb0c670ef"
+date: "2026-12-08"
+note: "컬럼의 value, 컬럼 경로의 [?이름=값], limits.max_stage_bytes와 stage_limit 줄을 코드(definition.go, workbook.go, ingestout.go)와 대조해 안내서에 더했다"
 text_changed: true
-doc_hash: "67c2b21ac8ad01c1"
+doc_hash: "6f25922fcb98735b"

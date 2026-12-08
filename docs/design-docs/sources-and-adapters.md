@@ -39,8 +39,7 @@ follows:
 |---|---|
 | `receive_mode` | 데이터셋의 수집 방식이에요. 지금 값은 `snapshot`(전체 수집)뿐이에요 |
 | `parser` | 파일 소스에만 적어요. DB와 API의 데이터셋이 적으면 정의 오류예요(레코드가 이미 JSON 객체라서 파싱을 건너뛰어요) |
-| `columns[].paths` | 레코드 안의 경로(3.2). 지금처럼 `name`이 기본 경로예요 |
-| `columns[].value` | HTTP와 PostgreSQL의 컬럼만. 모든 행에서 같은 값(상수)이라서 레코드를 읽지 않아요(ADR-0171). `paths`와 함께 쓸 수 없어요 |
+| `columns[].paths` | 레코드 안의 경로(3.2). 지금처럼 `name`이 기본 경로예요 `columns[].value`는 HTTP와 PostgreSQL의 컬럼만 쓰고 모든 행에서 같은 값(상수)이에요. 레코드를 읽지 않고 `paths`와 함께 쓸 수 없어요(ADR-0171) |
 | `table`, `sql`, `key_collation` | PostgreSQL의 데이터셋만. `table`과 `sql`은 둘 중 하나예요(2.3). `key_collation`은 자연 키를 정렬할 때 컬럼의 정렬 규칙 대신 쓸 이름이에요(선택) |
 | `request`, `records_path`, `pagination` | HTTP의 데이터셋만(2.2). `records_path`는 응답 안의 레코드 배열의 경로이고 비우면 응답 자체가 배열이에요 |
 | `post_reads` | HTTP의 데이터셋만. `true`이면 `request.method`로 `POST`를 쓸 수 있어요(7.1). 기본은 `false`예요 |
@@ -103,10 +102,8 @@ follows:
 | `next_url` | `next_path`, `size_param`과 `size`(선택) | 값이 없거나 비면. 같은 출처만 따라요 |
 | `link_header` | `rel`(기본 `next`), `size_param`과 `size`(선택) | 그 `rel`의 `Link`가 없으면. 같은 출처만 따라요 |
 
-  **페이지 값을 싣는 위치(`params_in`, ADR-0171).** `page`, `offset`, `cursor`의 인자(페이지 번호, 오프셋, 크기, 커서)는 기본으로 질의에 실려요. `params_in`을 `body`로 적으면 POST의 JSON 본문에 실리고(검색 API, JSON-RPC), 이때 `page_param`처럼 이름을 적는 필드는 본문 안의 경로예요(`params.page`는 객체 `params`의 `page`이고, 본문에 없는 객체는 만들어요). 번호와 크기는 JSON의 숫자로, 소스가 준 커서는 글자로 보내요. 정의가 쓴 본문의 값 위에 쓰거나, 객체가 아닌 값을 지나거나, 서로 안팎이 되는 경로는 정의 오류이고 `body`는 POST에만 쓸 수 있어요. `cursor_in: body`는 그대로 돌아요(이름 하나가 본문의 키 하나예요. `params_in`과 다르게 적으면 오류예요).
-  `first_page`를 꼭 적게 한 것은 0부터 시작하는 소스를 1부터 읽으면 첫 페이지가 조용히 빠지기 때문이에요. 페이지네이션이 더하는 인자의 이름이 `request.query`의 이름과 겹치면 정의 오류예요.
-- 상태가 성공(2xx)인데 본문이 JSON-RPC의 오류(`{"error": {"code": …, "message": …}}`이고 `records_path`에 레코드가 없음)이면 오류의 종류로 읽어요(ADR-0171). 코드가 401이나 403이거나 메시지에 `unauthorized`, `unauthenticated`, `authentication`, `forbidden`, `permission denied`, `access denied`, `invalid token`, `token expired` 같은 말(영문 대소문자 구분 없이)이 있으면 인증 실패(`auth_failed`)이고, 그 밖은 `request_rejected`예요. 실행 기록에는 고정된 글과 코드의 숫자만 남고 소스의 메시지는 남기지 않아요.
-- 소스가 전체 개수를 주면(`total_path`) 수집한 수와 비교해요. 다르면 불완전한 수집이에요. 페이지를 넘기는 사이에 소스가 바뀌어 겹치거나 빠진 것을 잡으려는 거예요.
+  **페이지 값을 싣는 위치(`params_in`, ADR-0171).** `page`, `offset`, `cursor`의 인자(페이지 번호, 오프셋, 크기, 커서)는 기본으로 질의에 실려요. `params_in`을 `body`로 적으면 POST의 JSON 본문에 실리고(검색 API, JSON-RPC), 이때 `page_param`처럼 이름을 적는 필드는 본문 안의 경로예요(`params.page`는 객체 `params`의 `page`이고, 본문에 없는 객체는 만들어요). 번호와 크기는 JSON의 숫자로, 소스가 준 커서는 글자로 보내요. 정의가 쓴 본문의 값 위에 쓰거나, 객체가 아닌 값을 지나거나, 서로 안팎이 되는 경로는 정의 오류이고 `body`는 POST에만 쓸 수 있어요. `cursor_in: body`는 그대로 돌아요(이름 하나가 본문의 키 하나예요. `params_in`과 다르게 적으면 오류예요). `first_page`를 꼭 적게 한 것은 0부터 시작하는 소스를 1부터 읽으면 첫 페이지가 조용히 빠지기 때문이에요. 페이지네이션이 더하는 인자의 이름이 `request.query`의 이름과 겹치면 정의 오류예요.
+- 소스가 전체 개수를 주면(`total_path`) 수집한 수와 비교해요. 다르면 불완전한 수집이에요. 페이지를 넘기는 사이에 소스가 바뀌어 겹치거나 빠진 것을 잡으려는 거예요. 상태가 성공(2xx)인데 본문이 JSON-RPC의 오류(`{"error": {"code": …, "message": …}}`이고 `records_path`에 레코드가 없음)이면 오류의 종류로 읽어요(ADR-0171). 코드가 401이나 403이거나 메시지에 `unauthorized`, `unauthenticated`, `authentication`, `forbidden`, `permission denied`, `access denied`, `invalid token`, `token expired` 같은 말(영문 대소문자 구분 없이)이 있으면 인증 실패(`auth_failed`)이고, 그 밖은 `request_rejected`예요. 실행 기록에는 고정된 글과 코드의 숫자만 남고 소스의 메시지는 남기지 않아요.
 - 응답은 JSON을 읽어요. `response_format`(데이터셋의 필드)이 `json`(기본)이면 본문은 JSON 값 하나이고, `json_lines`이면 JSON 값이 줄바꿈이나 공백으로 이어진 본문이에요(스트리밍으로 내보내는 API의 모양. [ADR-0109](adr/0109-http-source-json-lines-and-arrays-inside-records.md)). `connection.headers`에는 쓸 수 없는 헤더가 있어요(8절).
   - **`json_lines`.** 값 하나가 레코드 하나예요. `records_path`가 있으면 그 값 안의 위치(`result` 같은 것)가 레코드이고, 비면 값 전체가 레코드예요. `pagination`은 `none`만 쓸 수 있고(응답 하나를 읽어요), 응답의 `Content-Type`은 보지 않아요. 한도는 `json`과 같아요(응답 바이트, 레코드 하나 2 MiB). 본문은 끝 표시(길이를 다 받음, 마지막 청크, HTTP/2의 끝)로 끝나야 완전해요. 전송 계층이 풀어 준 압축 본문은 끝 표시가 아니라서(연결이 닫혀도 깨끗이 끝난 것처럼 읽혀요) 어댑터는 압축하지 말라고 요청하고, 그래도 압축된 응답이 오면 보인 것만이에요. 값이 하나도 없는 본문(내용 없음 204 포함)도 끝 표시가 있어도 보인 것만이에요(안 보낸 것과 레코드가 없는 것을 구분할 수 없어요). 끝 표시 없이 끝나거나 중간에 끊기면 끝까지 받은 줄만 레코드이고 끊긴 줄은 버리며, 그 데이터셋은 **보인 것만**(읽은 레코드는 반영하되 안 보인 레코드를 지워진 것으로 세지 않아요)으로 끝나요. 같은 요청을 다시 보내 건너뛰지 않고 이어 읽기 토큰도 없어요. JSON이 아닌 값, `records_path`에 아무것도 없는 줄, 한도 초과는 데이터셋을 실패로 끝내요. 읽을 수 없는 레코드(객체가 아니거나 자연 키가 없는 것)가 하나라도 있으면 불완전해요. 점검은 앞의 100개만 읽어요.
   - **레코드 안의 배열(`[*]`).** `records_path`에 `[*]`를 한 번 쓰면 레코드 안의 배열의 원소가 레코드가 돼요(3.2). `missing_array`와 `max_elements`가 이것에 적용돼요.
@@ -352,9 +349,8 @@ follows:
 
 - 페이지 수(기본 1,000), 압축을 푼 뒤의 바이트(한 페이지의 바이트와 데이터셋 전체의 바이트), 실행 전체의 시간과 요청 수.
 - 요청의 속도(초당 5회)와 재시도(GET의 429와 5xx에서 `Retry-After`를 지켜 세 번까지, 401과 403은 곧바로 멈춰요).
-- 데이터셋마다 5천만 행이고 한 페이지는 1만 행이나 8 MiB 가운데 먼저 도달하는 쪽이에요([ADR-0086](adr/0086-redesign-ingestion-for-tens-of-millions-of-objects.md)의 새 흐름의 시작 값이에요. 옛 파일 흐름의 20만 행 한도는 그 흐름에만 남아요). 응답 하나에서 만든 행의 바이트 합(키와 셀)은 `max_response_bytes`의 4배까지이고 넘으면 `response_format`이에요(`^.`로 읽은 바깥 값이 원소마다 행에 실리기 때문이에요. 고정 비율이에요). HTTP 응답 하나는 압축을 푼 뒤 16 MiB(정의에서 256 MiB까지), 한 번의 재시도를 기다리는 시간은 60초가 시작 값이고 `connection`에서 바꿀 수 있어요. 레코드 하나는 2 MiB까지이고 정의에서 바꿀 수 없어요. PostgreSQL의 문장 시간은 60초예요.
+- 데이터셋마다 5천만 행이고 한 페이지는 1만 행이나 8 MiB 가운데 먼저 도달하는 쪽이에요([ADR-0086](adr/0086-redesign-ingestion-for-tens-of-millions-of-objects.md)의 새 흐름의 시작 값이에요. 옛 파일 흐름의 20만 행 한도는 그 흐름에만 남아요). 응답 하나에서 만든 행의 바이트 합(키와 셀)은 `max_response_bytes`의 4배까지이고 넘으면 `response_format`이에요(`^.`로 읽은 바깥 값이 원소마다 행에 실리기 때문이에요. 고정 비율이에요). HTTP 응답 하나는 압축을 푼 뒤 16 MiB(정의에서 256 MiB까지), 한 번의 재시도를 기다리는 시간은 60초가 시작 값이고 `connection`에서 바꿀 수 있어요. 레코드 하나는 2 MiB까지이고 정의에서 바꿀 수 없어요. PostgreSQL의 문장 시간은 60초예요. 한 번의 실행이 받는 동안 준비 테이블에 넣는 바이트는 소스 정의의 `limits.max_stage_bytes`(기본 8 GiB)까지예요(ADR-0171). 한도를 넘게 하는 페이지는 넣지 않고 실행이 `canceled`(`ingest_guard_stop`)로 끝나요. 이유 `stage_limit`(`bytes`, `limit`)이 안전장치의 이유처럼 실행 기록에 남고, 준비 테이블은 비워요. 이 이유는 `accept`로 넘길 수 없어요.
 - 부모의 값을 쓰는 데이터셋(3.4)은 자식 요청 수 2,000(상한 5만), 자식 시간 30분(상한 4시간), 실행의 요청 수 20만과 시간 2시간(최대 6시간), 부모 값 50만 개와 64 MiB(센 바이트), 값 256바이트, 묶음 1,000, 주소 8 KiB, 본문 1 MiB예요. 넘으면 불완전이에요. 부모와 자식과 토큰 요청을 모두 세요. 미리 보기와 점검은 자식 요청을 열 건(점검은 한 건)까지, 부모를 읽는 요청을 스무 건까지만 보내요(ADR-0117). 실행 시간 한도는 자식을 읽을 때만 걸려요. (ADR-0111)
-- 한 번의 실행이 받는 동안 준비 테이블에 넣는 바이트는 소스 정의의 `limits.max_stage_bytes`(기본 8 GiB)까지예요(ADR-0171). 한도를 넘게 하는 페이지는 넣지 않고 실행이 `canceled`(`ingest_guard_stop`)로 끝나요. 이유 `stage_limit`(`bytes`, `limit`)이 안전장치의 이유처럼 실행 기록에 남고, 준비 테이블은 비워요. 이 이유는 `accept`로 넘길 수 없어요.
 - 동시에 도는 수집은 4개이고, 소스 하나의 수집은 겹치지 않아요([수집 서비스와 실행](ingestion-service.md) 5절).
 
 ## 10. HTTP의 선언만으로 되는 것과 안 되는 것
@@ -371,9 +367,7 @@ follows:
 | 삭제를 상태 값으로 알리는 소스 | 정제의 `filter`로 걸러서 닫아요(ADR-0052). 돼요 |
 | OAuth2 클라이언트 자격 증명(토큰 주소가 다른 호스트) | 안 돼요 |
 | 키를 질의 인자로 받는 API | 안 돼요(시크릿을 주소에 둘 수 없어요. 의도한 제한이에요) |
-| POST 본문에 페이지 번호, 오프셋, 커서를 넣는 검색 API와 JSON-RPC | `params_in: body`와 본문 안의 경로(`params.page`)를 적으면 돼요(2.2) |
-| 응답에 없는 고정 값(공급사 이름)을 컬럼으로 | 돼요(컬럼의 `value`) |
-| HTTP 200으로 오는 JSON-RPC의 `error` | 인증을 거절한 것이면 `auth_failed`, 그 밖은 `request_rejected`로 읽어요(2.2) |
+| POST 본문에 페이지 번호, 오프셋, 커서를 넣는 검색 API와 JSON-RPC | `params_in: body`와 본문 안의 경로(`params.page`)를 적으면 돼요. 200으로 오는 JSON-RPC의 `error`도 읽어요(2.2) |
 | 레코드가 배열이 아니라 "키 → 객체"의 맵 | 안 돼요 |
 | 레코드 안의 배열을 행으로 펼치기(호스트 안의 인터페이스, VM 안의 디스크) | 돼요(`records_path`의 `[*]`와 `^.`. 3.2) |
 | 줄마다 JSON으로 답하는 내보내기 API | 돼요(`response_format: json_lines`. 2.2) |
