@@ -309,11 +309,11 @@ func (r *flowRun) step(st RunState) (bool, error) {
 	case RunComputing:
 		return false, r.compute(st)
 	case RunApplying:
-		return false, r.apply()
+		return false, r.timed(StepApply, r.apply)
 	case RunVolatile:
-		return false, r.volatile()
+		return false, r.timed(StepVolatile, r.volatile)
 	case RunSettling:
-		return true, r.settle()
+		return true, r.timed(StepSettle, r.settle)
 	case RunAwaitingConfirmation:
 		return false, flowLeft{why: LeftAwaiting}
 	}

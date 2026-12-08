@@ -19,7 +19,25 @@ var (
 	_ ingest.FlowStore       = (*Store)(nil)
 	_ ingest.RunTotalsReader = (*Store)(nil)
 	_ ingest.GuardKeeper     = (*Store)(nil)
+	_ ingest.TimeKeeper      = (*Store)(nil)
 )
+
+// KeepTime adds the milliseconds a step of a run took to its time under "time" in the counts of the run: see ingest.TimeKeeper. It is
+// written also when the run is over, since the last step (the cleaning) ends the run before its time is known.
+func (s *Store) KeepTime(ctx context.Context, l ingest.RunLease, step string, millis int64) error {
+	return s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "UPDATE "+pgschema.TableSyncRun+" SET "+pgschema.ColCounts+" = jsonb_set("+pgschema.ColCounts+", ARRAY['time', $3::text], "+
+			"to_jsonb(COALESCE((("+pgschema.ColCounts+" #>> ARRAY['time', $3::text])::bigint), 0) + $4::bigint), true) WHERE "+pgschema.ColRunNo+" = $1 AND "+pgschema.ColAttempt+" = $2",
+			l.No, l.Attempt, step, millis)
+		if err != nil {
+			return dbErr(err, "keep the time of a step of the run")
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return miss(ctx, tx, l)
+		}
+		return nil
+	})
+}
 
 // KeepGuard keeps the reasons of the safeguards of a run they let go on, under "guard" in its counts, where the end of a run they stopped
 // keeps them too: see ingest.GuardKeeper. The run is computing (the safeguards judge it before its apply) and the write lets its lease run
@@ -164,15 +182,16 @@ type runTotalsCounts struct {
 	Receive struct {
 		Datasets []datasetCount `json:"datasets"`
 	} `json:"receive"`
-	RawDiff   rawDiffState    `json:"raw_diff"`
-	Identify  identState      `json:"identify"`
-	Expand    expState        `json:"expand"`
-	Recompute rcpState        `json:"recompute"`
-	Links     rclState        `json:"recompute_links"`
-	Isolate   isoState        `json:"isolate"`
-	Diff      *diffState      `json:"diff"`
-	Problems  map[string]int  `json:"problems"`
-	Guard     json.RawMessage `json:"guard"`
+	RawDiff   rawDiffState     `json:"raw_diff"`
+	Identify  identState       `json:"identify"`
+	Expand    expState         `json:"expand"`
+	Recompute rcpState         `json:"recompute"`
+	Links     rclState         `json:"recompute_links"`
+	Isolate   isoState         `json:"isolate"`
+	Diff      *diffState       `json:"diff"`
+	Problems  map[string]int   `json:"problems"`
+	Guard     json.RawMessage  `json:"guard"`
+	Time      map[string]int64 `json:"time"`
 }
 
 // RunTotals reads what the record of a run counts of its steps: see ingest.RunTotalsReader.
@@ -198,7 +217,7 @@ func totalsOf(counts []byte) (ingest.RunTotals, error) {
 		return ingest.RunTotals{}, kernel.Wrap(kernel.CodeInternal, err, "read the counts of the run")
 	}
 	out := ingest.RunTotals{Identify: in.Identify.Counts, Expand: in.Expand.Counts, Recompute: in.Recompute.Counts, Links: in.Links.Counts,
-		Isolate: in.Isolate.Counts, Problems: in.Problems, RawDiff: ingest.RawDiffReport{Counts: in.RawDiff.Totals}, Guard: ingest.GuardReasonsOf(in.Guard)}
+		Isolate: in.Isolate.Counts, Problems: in.Problems, Times: in.Time, RawDiff: ingest.RawDiffReport{Counts: in.RawDiff.Totals}, Guard: ingest.GuardReasonsOf(in.Guard)}
 	if in.Run.At != "" {
 		if out.At, err = parseRunTime(in.Run.At); err != nil {
 			return out, err

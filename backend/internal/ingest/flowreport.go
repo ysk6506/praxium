@@ -40,6 +40,8 @@ type RunTotals struct {
 	Diff      DiffCounts
 	Problems  map[string]int
 	Guard     []GuardReason
+	// Times is how many milliseconds each step took (by TimedSteps), as the runners of the run kept them (ADR-0170).
+	Times map[string]int64
 }
 
 // RunTotalsReader reads what the record of a run counts. It holds no lease.
@@ -60,6 +62,14 @@ type RunReport struct {
 	Diff      ReportDiff      `json:"diff"`
 	Problems  []ReportCount   `json:"problems"`
 	Warnings  []ReportCount   `json:"warnings"`
+	Times     []ReportTime    `json:"times"`
+}
+
+// ReportTime is how long a step of the run took in milliseconds (ADR-0170): the steps are those of TimedSteps, in their order, and a step
+// the run did not do has none.
+type ReportTime struct {
+	Step   string `json:"step"`
+	Millis int64  `json:"ms"`
 }
 
 // ReportDataset is what the run received of a dataset and what the comparison with the raw records made of it.
@@ -178,7 +188,7 @@ const FingerprintDigits = 12
 
 // RunReportOf makes the report of a run from what its record counts, with the model the types are named by.
 func RunReportOf(t RunTotals, reg *model.Registry) RunReport {
-	r := RunReport{Datasets: []ReportDataset{}, Problems: []ReportCount{}, Warnings: []ReportCount{}}
+	r := RunReport{Datasets: []ReportDataset{}, Problems: []ReportCount{}, Warnings: []ReportCount{}, Times: reportTimes(t.Times)}
 	if !t.At.IsZero() {
 		r.At = t.At.UTC().Format(time.RFC3339Nano)
 	}

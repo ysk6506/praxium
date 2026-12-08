@@ -64,6 +64,13 @@ func printRun(out io.Writer, s cliShown) {
 	for _, x := range r.Diff.Tally {
 		writeLine(out, "  diff %s %s %s=%d", x.Kind, x.Type, x.Change, x.Rows)
 	}
+	if len(r.Times) > 0 {
+		line := "  time"
+		for _, t := range r.Times {
+			line += fmt.Sprintf(" %s=%dms", t.Step, t.Millis)
+		}
+		writeLine(out, "%s", line)
+	}
 	for _, p := range r.Problems {
 		writeLine(out, "  problems %s=%d", p.Code, p.Count)
 		if p.Code == ingest.ProblemExtraColumn {

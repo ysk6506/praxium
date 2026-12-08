@@ -3,6 +3,7 @@ package ingest
 import (
 	"context"
 	"strconv"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -15,9 +16,19 @@ import (
 // the run to computing, waiting while the gate of the KG is taken. The receiving is not begun again for the gate.
 func (r *flowRun) receive(st RunState) error {
 	if !st.Done.Receive {
-		_, err := r.f.Store.Receive(r.work, r.lease, Intake{Reader: r.f.Reader, Plan: r.plan, Options: r.f.Pages})
+		rep, err := r.f.Store.Receive(r.work, r.lease, Intake{Reader: r.f.Reader, Plan: r.plan, Options: r.f.Pages})
 		if kernel.CodeOf(err) != CodeKGGateTaken {
-			return err
+			if err != nil {
+				return err
+			}
+			for _, t := range []struct {
+				step string
+				d    time.Duration
+			}{{StepRead, rep.Read}, {StepPrepare, rep.Prepare}, {StepStage, rep.Stage}} {
+				if err := r.keepTime(t.step, t.d); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return r.waitFor(LeftGate, func() error { return r.f.Store.AdvanceRun(r.work, r.lease, RunReceiving, RunComputing) }, CodeKGGateTaken)
@@ -64,17 +75,20 @@ func (r *flowRun) compute(st RunState) error {
 	m := b.makers(b.hasher(r.f.Keys, r.kg), rec)
 	s, ctx, l := r.f.Store, r.work, r.lease
 	full := st.Marks.Full()
-	steps := []func() error{
-		func() error { _, err := RunRawDiff(ctx, s, l, b.rawDiffStart(r.src, r.at, z)); return err },
-		func() error { _, err := RunIdentify(ctx, s, l, ident, m.keys); return err },
-		func() error { _, err := RunExpand(ctx, s, l, b.expandStart(z, full)); return err },
-		func() error { _, err := RunRecompute(ctx, s, l, rec, m.objects); return err },
-		func() error { _, err := RunRecomputeLinks(ctx, s, l, b.linksStart(z), m.links); return err },
-		func() error { _, err := RunIsolate(ctx, s, l, b.isolateStart(z), m.iso); return err },
-		func() error { _, err := RunDiff(ctx, s, l, b.diffStart(z)); return err },
+	steps := []struct {
+		name string
+		work func() error
+	}{
+		{StepRawDiff, func() error { _, err := RunRawDiff(ctx, s, l, b.rawDiffStart(r.src, r.at, z)); return err }},
+		{StepIdentify, func() error { _, err := RunIdentify(ctx, s, l, ident, m.keys); return err }},
+		{StepExpand, func() error { _, err := RunExpand(ctx, s, l, b.expandStart(z, full)); return err }},
+		{StepRecompute, func() error { _, err := RunRecompute(ctx, s, l, rec, m.objects); return err }},
+		{StepLinks, func() error { _, err := RunRecomputeLinks(ctx, s, l, b.linksStart(z), m.links); return err }},
+		{StepIsolate, func() error { _, err := RunIsolate(ctx, s, l, b.isolateStart(z), m.iso); return err }},
+		{StepDiff, func() error { _, err := RunDiff(ctx, s, l, b.diffStart(z)); return err }},
 	}
 	for _, step := range steps[from:] {
-		if err := step(); err != nil {
+		if err := r.timed(step.name, step.work); err != nil {
 			return err
 		}
 	}

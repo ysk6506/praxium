@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
@@ -46,6 +47,9 @@ func (d DatasetIntake) Coverage() Coverage {
 // IntakeReport is what one receiving did, a line for every dataset of the source in the order of the definition.
 type IntakeReport struct {
 	Datasets []DatasetIntake
+	// Read, Prepare and Stage are how long the receiving spent reading and parsing the files, making the keys and hashes of the records, and
+	// storing the pages (ADR-0170).
+	Read, Prepare, Stage time.Duration
 }
 
 // Run receives every dataset of the source of the plan. A dataset the reader does not give this time (the error not_found)
@@ -56,7 +60,7 @@ func (in Intake) Run(ctx context.Context) (IntakeReport, error) {
 		if ds.Helper() {
 			continue // read for its values by the dataset that has it as its parent, and no rows of its own (ADR-0111)
 		}
-		line, err := in.receive(ctx, ds)
+		line, err := in.receive(ctx, ds, &rep)
 		if err != nil {
 			if kernel.CodeOf(err) == kernel.CodeNotFound {
 				continue
@@ -81,13 +85,17 @@ func (d *DatasetIntake) count(sp StagePage) {
 	}
 }
 
-func (in Intake) receive(ctx context.Context, ds Dataset) (DatasetIntake, error) {
+func (in Intake) receive(ctx context.Context, ds Dataset, rep *IntakeReport) (DatasetIntake, error) {
 	line := DatasetIntake{Dataset: ds.ID, Collected: true}
 	pr, err := NewPreparer(in.Plan, ds.ID)
 	if err != nil {
 		return line, err
 	}
+	// the time between the end of one page's work and the start of the next page's is the reader's
+	mark := time.Now()
 	for page, err := range in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, in.Options) {
+		got := time.Now()
+		rep.Read += got.Sub(mark)
 		if err != nil {
 			return line, err
 		}
@@ -95,10 +103,15 @@ func (in Intake) receive(ctx context.Context, ds Dataset) (DatasetIntake, error)
 			return line, err
 		}
 		sp, err := pr.Prepare(page)
+		prepared := time.Now()
+		rep.Prepare += prepared.Sub(got)
 		if err != nil {
 			return line, err
 		}
-		if err := in.Sink.Stage(ctx, sp); err != nil {
+		err = in.Sink.Stage(ctx, sp)
+		mark = time.Now()
+		rep.Stage += mark.Sub(prepared)
+		if err != nil {
 			return line, err
 		}
 		line.count(sp)
