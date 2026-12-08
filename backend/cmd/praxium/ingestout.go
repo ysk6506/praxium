@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgingest"
 )
 
@@ -198,4 +200,15 @@ func printEnd(out io.Writer, problems int, f ingestFlags) {
 		writeLine(out, "completed with %d problems (see \"problem\" lines above)", problems)
 	}
 	writeLine(out, "The result is in the KG %s of the PostgreSQL database. Look at it with: praxium local -store-dsn-file %s", f.kg, f.dsnFile)
+}
+
+// stageLimitStopped says whether the stage limit is one of the reasons that stopped a run.
+func stageLimitStopped(verdict string) bool {
+	return slices.Contains(stoppedBy(verdict), ingest.GuardStageLimit)
+}
+
+// stageLimitError says what to do about a run that the stage limit stopped: more -accept does not help, the limit does.
+func stageLimitError(no int64) error {
+	return kernel.Errorf(ingest.CodeGuardStop, "the run %d was stopped while it received the source, before it applied anything: it would have staged more bytes than "+
+		"limits.max_stage_bytes of the source definition allows (the guard line above has the numbers); raise that limit, or make the source give less, and run again", no)
 }

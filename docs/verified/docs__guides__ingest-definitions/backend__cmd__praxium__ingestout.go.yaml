@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/cmd/praxium/ingestout.go"
-hash: "169efaadb0c670ef"
+hash: "f4b66ff0632229eb"
 date: "2026-12-08"
-note: "컬럼의 value, 컬럼 경로의 [?이름=값], limits.max_stage_bytes와 stage_limit 줄을 코드(definition.go, workbook.go, ingestout.go)와 대조해 안내서에 더했다"
+note: "ingestout.go에 단계 한도 정지 안내를 옮겨 담은 것을 안내서의 max_stage_bytes와 guard stage_limit 설명과 대조했다. 설명은 그대로이고, 상수 컬럼 예시에서 옛 표기를 표준 용어로 고쳤다"
 text_changed: true
-doc_hash: "6f25922fcb98735b"
+doc_hash: "f1e62ff96df492f4"

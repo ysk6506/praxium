@@ -218,44 +218,49 @@ func (p Path) Lookup(v any) (any, bool) {
 func (p Path) look(v any) (at any, found, many bool) {
 	for _, seg := range p {
 		if name, value, ok := filterOf(seg); ok {
-			list, isList := v.([]any)
-			if !isList {
-				return nil, false, false
-			}
-			var hit any
-			n := 0
-			for _, e := range list {
-				if m, isMap := e.(map[string]any); isMap {
-					if text, isScalar := scalarText(m[name]); isScalar && text == value {
-						hit = e
-						n++
-					}
-				}
-			}
-			if n != 1 {
-				return nil, false, n > 1
-			}
-			v = hit
-			continue
+			v, found, many = pickByKey(v, name, value)
+		} else {
+			v, found = child(v, seg)
 		}
-		switch x := v.(type) {
-		case map[string]any:
-			next, ok := x[seg]
-			if !ok {
-				return nil, false, false
-			}
-			v = next
-		case []any:
-			i, err := strconv.Atoi(seg)
-			if err != nil || i < 0 || i >= len(x) {
-				return nil, false, false
-			}
-			v = x[i]
-		default:
-			return nil, false, false
+		if !found {
+			return nil, false, many
 		}
 	}
 	return v, true, false
+}
+
+// pickByKey is the one element of an array that is an object with the scalar value at the key; many says that more than one has it.
+func pickByKey(v any, name, value string) (hit any, found, many bool) {
+	list, isList := v.([]any)
+	if !isList {
+		return nil, false, false
+	}
+	n := 0
+	for _, e := range list {
+		if m, isMap := e.(map[string]any); isMap {
+			if text, isScalar := scalarText(m[name]); isScalar && text == value {
+				hit = e
+				n++
+			}
+		}
+	}
+	return hit, n == 1, n > 1
+}
+
+// child is the value of a key of an object, or of an index of an array.
+func child(v any, seg string) (any, bool) {
+	switch x := v.(type) {
+	case map[string]any:
+		next, ok := x[seg]
+		return next, ok
+	case []any:
+		i, err := strconv.Atoi(seg)
+		if err != nil || i < 0 || i >= len(x) {
+			return nil, false
+		}
+		return x[i], true
+	}
+	return nil, false
 }
 
 // scalarText is the text of a value that is a text, a number or a boolean; the second result is false for any other value.

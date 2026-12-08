@@ -256,22 +256,27 @@ func (p Pagination) checkCursor(c *collector, source string, d Dataset, at strin
 	bad := func(field, reason, text string) {
 		c.add(ecAdPageParam, at+ptr(field), Params{"source": source, "dataset": d.ID, "field": "pagination." + field, "reason": reason}, "source %s, dataset %s: %s", source, d.ID, text)
 	}
-	if p.CursorIn != "" && p.CursorIn != InQuery && p.CursorIn != InBody {
-		bad("cursor_in", "is neither query nor body", "pagination.cursor_in is query or body")
-	}
-	if p.ParamsIn != "" && p.ParamsIn != InQuery && p.ParamsIn != InBody {
-		bad("params_in", "is neither query nor body", "pagination.params_in is query or body")
+	for _, f := range []struct{ name, value string }{{"cursor_in", p.CursorIn}, {"params_in", p.ParamsIn}} {
+		if f.value != "" && f.value != InQuery && f.value != InBody {
+			bad(f.name, "is neither query nor body", "pagination."+f.name+" is query or body")
+		}
 	}
 	if p.ParamsIn != "" && p.CursorIn != "" && p.ParamsIn != p.CursorIn {
 		bad("params_in", "says another place than cursor_in", "pagination.params_in and pagination.cursor_in say different places; give params_in only")
 	}
-	if p.inBody() && (d.Request == nil || d.Request.Method != MethodPost) {
-		field := "params_in"
-		if p.ParamsIn == "" {
-			field = "cursor_in"
-		}
-		c.add(ecAdBodyPost, at+ptr(field), Params{"source": source, "dataset": d.ID}, "source %s, dataset %s: a pagination that sends its parameters in the body needs a POST request", source, d.ID)
+	p.checkBodyPost(c, source, d, at)
+}
+
+// checkBodyPost checks that a pagination that sends its parameters in the body has a POST request to send them in.
+func (p Pagination) checkBodyPost(c *collector, source string, d Dataset, at string) {
+	if !p.inBody() || (d.Request != nil && d.Request.Method == MethodPost) {
+		return
 	}
+	field := "params_in"
+	if p.ParamsIn == "" {
+		field = "cursor_in"
+	}
+	c.add(ecAdBodyPost, at+ptr(field), Params{"source": source, "dataset": d.ID}, "source %s, dataset %s: a pagination that sends its parameters in the body needs a POST request", source, d.ID)
 }
 
 // inBody says whether the parameters of the pagination go in the body of the request.
@@ -296,15 +301,7 @@ func (p Pagination) checkParams(c *collector, source string, d Dataset, at strin
 		if f.value == "" {
 			continue
 		}
-		reason := ""
-		switch {
-		case p.BodyPaths():
-			reason = p.bodyPathProblem(d, f.value, &placed)
-		case !paramNameRe.MatchString(f.value):
-			reason = "is not a parameter name (letters, digits and _ - . [ ], up to 64)"
-		case taken[f.value] && !(f.name == "cursor_param" && p.CursorIn == InBody):
-			reason = "is the name of another parameter of the pagination or of the query"
-		}
+		reason := p.paramProblem(d, f.name, f.value, taken, &placed)
 		taken[f.value] = true
 		if reason != "" {
 			c.add(ecAdPageParam, at+ptr(f.name), Params{"source": source, "dataset": d.ID, "field": "pagination." + f.name, "reason": reason},
@@ -315,6 +312,19 @@ func (p Pagination) checkParams(c *collector, source string, d Dataset, at strin
 		c.add(ecAdPageParam, at+ptr("rel"), Params{"source": source, "dataset": d.ID, "field": "pagination.rel", "reason": "is not a link relation name"},
 			"source %s, dataset %s: pagination.rel is not a link relation name", source, d.ID)
 	}
+}
+
+// paramProblem says why the name of a parameter of the pagination is no good, or "".
+func (p Pagination) paramProblem(d Dataset, name, value string, taken map[string]bool, placed *[]Path) string {
+	switch {
+	case p.BodyPaths():
+		return p.bodyPathProblem(d, value, placed)
+	case !paramNameRe.MatchString(value):
+		return "is not a parameter name (letters, digits and _ - . [ ], up to 64)"
+	case taken[value] && !(name == "cursor_param" && p.CursorIn == InBody):
+		return "is the name of another parameter of the pagination or of the query"
+	}
+	return ""
 }
 
 // bodyPathProblem says why the name of a parameter is no place in the JSON of the body, or "": it is a path of object keys, no other
@@ -336,7 +346,13 @@ func (p Pagination) bodyPathProblem(d Dataset, text string, placed *[]Path) stri
 	if d.Request == nil {
 		return ""
 	}
-	var cur any = d.Request.Body
+	return bodyPlaceProblem(d.Request.Body, steps)
+}
+
+// bodyPlaceProblem says why the path cannot be written into the body the definition wrote, or "": the body has no value at the path
+// and no value that is not an object on the way to it.
+func bodyPlaceProblem(body any, steps Path) string {
+	cur := body
 	for i, step := range steps {
 		obj, ok := cur.(map[string]any)
 		if !ok {

@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -461,9 +460,8 @@ func runOutcome(d cliDone) (int, error) {
 	switch {
 	case end.Stage == ingest.RunSucceeded:
 		return reportProblems(d.res.Report), nil
-	case end.Code == string(ingest.CodeGuardStop) && slices.Contains(stoppedBy(end.Verdict), ingest.GuardStageLimit):
-		return 0, kernel.Errorf(ingest.CodeGuardStop, "the run %d was stopped while it received the source, before it applied anything: it would have staged more bytes than "+
-			"limits.max_stage_bytes of the source definition allows (the guard line above has the numbers); raise that limit, or make the source give less, and run again", d.no)
+	case end.Code == string(ingest.CodeGuardStop) && stageLimitStopped(end.Verdict):
+		return 0, stageLimitError(d.no)
 	case end.Code == string(ingest.CodeGuardStop):
 		return 0, kernel.Errorf(ingest.CodeGuardStop, "the safeguards stopped the run %d before it applied anything (the guard lines above say why); "+
 			"to let it apply, run again with -accept %s", d.no, strings.Join(stoppedBy(end.Verdict), ","))
