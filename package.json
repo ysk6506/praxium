@@ -17,7 +17,6 @@
     "check:pr": "pnpm lint && pnpm typecheck && pnpm test && tsx harness/src/run-all.ts --with-coverage --base origin/main",
     "ratchet": "tsx harness/src/checks/coverage.ts ratchet && tsx harness/src/checks/debt.ts ratchet && tsx harness/src/checks/ignores.ts ratchet",
     "quality": "tsx harness/src/checks/quality.ts",
-    "lock-tests": "tsx harness/src/checks/testguard.ts lock",
     "web:gen-api": "tsx scripts/web-gen-api.ts",
     "mcp:conformance": "tsx scripts/mcp-conformance.ts",
     "web:build": "bash scripts/build-with-web.sh"

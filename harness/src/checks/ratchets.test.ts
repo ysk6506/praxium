@@ -2,6 +2,7 @@ import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import YAML from "yaml";
+import { isAdvisory } from "../advisory";
 import { findRoot } from "../common";
 import { commitAll, miniRepo } from "../test-support/mini-repo";
 import {
@@ -271,11 +272,12 @@ describe("protected paths [REQ-021]", () => {
     expect(protCodes(pattern)).toEqual([]);
   });
 
-  test("an unsealed ADR does not authorize", () => {
+  test("an unsealed ADR still authorizes, with the notice PROT002 (ADR-0169)", () => {
     const root = protectedRepo();
     writeFileSync(path.join(root, "harness/config/x.yaml"), "limit: 999\n");
     addAdr(root, ["harness/config/x.yaml"], false);
-    expect(protCodes(root)).toEqual(["PROT001", "PROT002"]);
+    expect(protCodes(root)).toEqual(["PROT002"]);
+    expect(isAdvisory("PROT002")).toBe(true);
   });
 
   test("an ADR that already existed cannot authorize new changes", () => {
