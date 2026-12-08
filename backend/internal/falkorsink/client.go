@@ -71,6 +71,14 @@ func (c Config) Check() error {
 	if strings.ContainsAny(c.User+c.Password, "\r\n\x00") {
 		return kernel.Errorf(CodeConfig, "the user and the password of FalkorDB hold no line break")
 	}
+	if len(c.CAPEM) > 0 {
+		if !c.TLS {
+			return kernel.Errorf(CodeConfig, "a certificate authority of FalkorDB needs tls")
+		}
+		if !x509.NewCertPool().AppendCertsFromPEM(c.CAPEM) {
+			return kernel.Errorf(CodeConfig, "the certificate authority of FalkorDB holds no certificate")
+		}
+	}
 	return nil
 }
 

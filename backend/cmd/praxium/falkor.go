@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/ysk6506/praxium/backend/internal/falkorsink"
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -28,7 +29,7 @@ type falkorOptions struct {
 }
 
 func addFalkorFlags(fs *flag.FlagSet, o *falkorOptions) {
-	fs.StringVar(&o.addr, "falkordb-addr", "", "copy each KG into FalkorDB at host:port after every run (empty: no copy)")
+	fs.StringVar(&o.addr, "falkordb-addr", "", "copy each KG into FalkorDB at host:port after every run (empty: no copy); api serve uses it for the KGs with no graph store of their own")
 	fs.StringVar(&o.passwordFile, "falkordb-password-file", "", "-falkordb-addr: the file with the password of FalkorDB (the password is never printed or logged)")
 	fs.StringVar(&o.user, "falkordb-user", "", "-falkordb-addr: the user of FalkorDB (Redis ACL); empty logs in with the password alone")
 	fs.BoolVar(&o.tls, "falkordb-tls", false, "-falkordb-addr: speak TLS to FalkorDB; the certificate is always checked")
@@ -76,20 +77,59 @@ func graphNameOf(template, kg string) (string, error) {
 	return name, nil
 }
 
-// falkorCopy copies KGs into the graphs of one FalkorDB and keeps what it said of each run, for the report of the command line.
-type falkorCopy struct {
-	ex       *falkorsink.Exporter
+// The two ways a KG gets its place in FalkorDB: the KG is bound to a graph store a person registered (the REST routes of the graph stores),
+// or the server's own flags say where every KG goes (the default). A binding wins; with none the flags apply; with neither there is no copy.
+const (
+	viaGraphStore    = "graph_store"
+	viaServerDefault = "server_default"
+)
+
+// falkorDefault is where the flags put every KG.
+type falkorDefault struct {
+	cfg      falkorsink.Config
 	template string
-	kgs      graph.Catalog
-	log      *slog.Logger
-	mu       sync.Mutex
-	last     map[int64]graph.ExportState
+}
+
+// falkorPlace is where the copy of one KG goes: the graph store (or the flags), the graph, and the key of its cursor.
+type falkorPlace struct {
+	via   string
+	store graph.GraphStore // set for a bound KG
+	addr  string
+	graph string
+	key   string
+}
+
+// falkorCopy copies KGs into FalkorDB and keeps what it said of each run, for the report of the command line.
+type falkorCopy struct {
+	def    *falkorDefault
+	stores graph.GraphStoreKeeper
+	// login gives the user and the password of a graph store that names a secret; nil for a copy that has no secret store (the command line).
+	login  func(ctx context.Context, st graph.GraphStore) (user, password string, err error)
+	src    falkorsink.Source
+	kgs    graph.Catalog
+	keeper graph.ExportKeeper
+	reg    func() *model.Registry
+	clock  kernel.Clock
+	log    *slog.Logger
+	// base is the context a rebuild in the background lives in; it ends with the server.
+	base context.Context
+	wg   sync.WaitGroup
+
+	mu      sync.Mutex
+	last    map[int64]graph.ExportState
+	locks   map[graph.KGID]*sync.Mutex
+	running map[graph.KGID]bool
 }
 
 func newFalkorCopy(o falkorOptions, d wiring, store interface {
 	graph.Catalog
 	falkorsink.Source
 }, keeper graph.ExportKeeper, reg func() *model.Registry, log *slog.Logger) (*falkorCopy, error) {
+	c := &falkorCopy{src: store, kgs: store, keeper: keeper, reg: reg, clock: d.clock, log: log, base: context.Background(),
+		last: map[int64]graph.ExportState{}, locks: map[graph.KGID]*sync.Mutex{}, running: map[graph.KGID]bool{}}
+	if !o.enabled() {
+		return c, nil
+	}
 	cfg, err := o.config(d)
 	if err != nil {
 		return nil, err
@@ -97,22 +137,134 @@ func newFalkorCopy(o falkorOptions, d wiring, store interface {
 	if _, err := graphNameOf(o.graph, "main"); err != nil {
 		return nil, err
 	}
-	ex := &falkorsink.Exporter{Source: store, Cursors: keeper, Registry: reg, Target: "falkordb:" + o.addr, Clock: d.clock,
-		Dial: func(ctx context.Context) (falkorsink.Runner, error) { return falkorsink.Dial(ctx, cfg) }}
-	return &falkorCopy{ex: ex, template: o.graph, kgs: store, log: log, last: map[int64]graph.ExportState{}}, nil
+	c.def = &falkorDefault{cfg: cfg, template: o.graph}
+	return c, nil
 }
 
-// export brings the graph of a KG (by id or name) to it, whole when full.
+// boundGraphName is the name of the graph of a KG that is bound to a graph store: the name the binding gives (empty: the default), with {kg}
+// the name of the KG. A fixed name is allowed here, since a person put it on one KG on purpose.
+func boundGraphName(name, kg string) (string, error) {
+	if name == "" {
+		name = defaultGraphName
+	}
+	name = strings.ReplaceAll(name, "{kg}", kg)
+	if name == "" || len(name) > 128 || strings.ContainsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return "", kernel.Errorf(falkorsink.CodeConfig, "the name of the graph %q is empty, too long or holds a space or a control character", name)
+	}
+	return name, nil
+}
+
+// place says where the copy of a KG goes, without opening a secret: a binding, else the flags, else nowhere (false).
+func (c *falkorCopy) place(ctx context.Context, kg graph.KG) (falkorPlace, bool, error) {
+	if c.stores != nil {
+		b, found, err := c.stores.KGGraphStore(ctx, kg.ID)
+		if err != nil {
+			return falkorPlace{}, false, err
+		}
+		if found {
+			st, ok, err := c.stores.GraphStore(ctx, b.Store)
+			if err != nil {
+				return falkorPlace{}, false, err
+			}
+			if !ok {
+				return falkorPlace{}, false, kernel.Errorf(falkorsink.CodeConfig, "the graph store %q of the KG is gone", b.Store)
+			}
+			name, err := boundGraphName(b.Graph, kg.Name)
+			return falkorPlace{via: viaGraphStore, store: st, addr: st.Addr, graph: name, key: placeKey(st.Addr, name)}, true, err
+		}
+	}
+	if c.def == nil {
+		return falkorPlace{}, false, nil
+	}
+	name, err := graphNameOf(c.def.template, kg.Name)
+	return falkorPlace{via: viaServerDefault, addr: c.def.cfg.Addr, graph: name, key: placeKey(c.def.cfg.Addr, name)}, true, err
+}
+
+func placeKey(addr, graphName string) string { return "falkordb:" + addr + "/" + graphName }
+
+// connection is the settings of the connection of a place: the flags', or the graph store's with the login of its secret.
+func (c *falkorCopy) connection(ctx context.Context, p falkorPlace) (falkorsink.Config, error) {
+	if p.via != viaGraphStore {
+		return c.def.cfg, nil
+	}
+	cfg := falkorsink.Config{Addr: p.store.Addr, User: p.store.User, TLS: p.store.TLS}
+	if p.store.CAPEM != "" {
+		cfg.CAPEM = []byte(p.store.CAPEM)
+	}
+	if p.store.PasswordSecret != "" {
+		if c.login == nil {
+			return cfg, kernel.Errorf(falkorsink.CodeConfig, "the graph store %q has a password in a secret, which this command cannot open: the server does", p.store.ID)
+		}
+		user, password, err := c.login(ctx, p.store)
+		if err != nil {
+			return cfg, err
+		}
+		if cfg.User == "" {
+			cfg.User = user
+		}
+		cfg.Password = password
+	}
+	return cfg, cfg.Check()
+}
+
+// lock takes the copy of one KG: two copies of a KG never run together, so a rebuild and the copy after a run take turns.
+func (c *falkorCopy) lock(kg graph.KGID) func() {
+	c.mu.Lock()
+	l := c.locks[kg]
+	if l == nil {
+		l = &sync.Mutex{}
+		c.locks[kg] = l
+	}
+	c.mu.Unlock()
+	l.Lock()
+	return l.Unlock
+}
+
+// sync brings the graph of a KG to it, whole when full. The answer is false when the KG is copied nowhere. A failure that comes before the
+// first query (a secret that cannot be opened, a name that cannot be used) is kept in the state of the KG like any other, with the cursor as it was.
+func (c *falkorCopy) sync(ctx context.Context, kg graph.KG, full bool) (graph.ExportState, bool, error) {
+	p, ok, err := c.place(ctx, kg)
+	if !ok && err != nil {
+		return graph.ExportState{}, false, err
+	}
+	if !ok {
+		return graph.ExportState{}, false, nil
+	}
+	defer c.lock(kg.ID)()
+	var cfg falkorsink.Config
+	if err == nil {
+		cfg, err = c.connection(ctx, p)
+	}
+	if err != nil {
+		return c.keepFailure(ctx, kg, p, err), true, err
+	}
+	ex := &falkorsink.Exporter{Source: c.src, Cursors: c.keeper, Registry: c.reg, Target: "falkordb:" + p.addr, Clock: c.clock,
+		Dial: func(ctx context.Context) (falkorsink.Runner, error) { return falkorsink.Dial(ctx, cfg) }}
+	out, err := ex.Sync(ctx, kg, p.graph, full)
+	return out, true, err
+}
+
+// keepFailure keeps that a try failed before it began, with the cursor of the last copy as it was.
+func (c *falkorCopy) keepFailure(ctx context.Context, kg graph.KG, p falkorPlace, cause error) graph.ExportState {
+	st, _, _ := c.keeper.ExportState(ctx, kg.ID, p.key)
+	st.OK, st.Code, st.Graph, st.At = false, string(kernel.CodeOf(cause)), p.graph, c.clock.Now().UTC()
+	if err := c.keeper.KeepExport(ctx, kg.ID, p.key, st); err != nil && c.log != nil {
+		c.log.Warn("praxium could not keep that the copy of a KG into FalkorDB failed", slog.String("kg", kg.ID.String()), slog.String("code", string(kernel.CodeOf(err))))
+	}
+	return st
+}
+
+// export brings the graph of a KG (by id or name) to it, whole when full; a KG that is copied nowhere is a refusal.
 func (c *falkorCopy) export(ctx context.Context, ref string, full bool) (graph.ExportState, error) {
 	kg, err := c.kgs.GetKG(ctx, ref)
 	if err != nil {
 		return graph.ExportState{}, err
 	}
-	name, err := graphNameOf(c.template, kg.Name)
-	if err != nil {
-		return graph.ExportState{}, err
+	out, ok, err := c.sync(ctx, kg, full)
+	if !ok && err == nil {
+		return out, kernel.Errorf(falkorsink.CodeConfig, "the KG %s is copied nowhere: bind it to a graph store or give -falkordb-addr", kg.Name)
 	}
-	return c.ex.Sync(ctx, kg, name, full)
+	return out, err
 }
 
 // ended is what follows a run (ingestsvc.Config.Ended): after a run that succeeded the graph is brought to the KG. A failure is told in the
@@ -121,9 +273,17 @@ func (c *falkorCopy) ended(ctx context.Context, no int64, kg graph.KGID, res ing
 	if res.End.Stage != ingest.RunSucceeded {
 		return
 	}
-	out, err := c.export(ctx, kg.String(), false)
+	row, err := c.kgs.GetKG(ctx, kg.String())
+	var out graph.ExportState
+	ok := false
+	if err == nil {
+		out, ok, err = c.sync(ctx, row, false)
+	}
 	if err != nil && c.log != nil {
 		c.log.Warn("praxium could not copy the KG into FalkorDB; the next run catches the graph up", slog.String("kg", kg.String()), slog.String("code", string(kernel.CodeOf(err))))
+	}
+	if !ok {
+		return
 	}
 	c.mu.Lock()
 	c.last[no] = out

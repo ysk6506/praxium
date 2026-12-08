@@ -390,6 +390,12 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
 	d, runs := holdService(d)
 	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow}
+	// the graph stores are closed after the service of the runs, which copies into them after a run
+	var closeGraphs func()
+	if served.graphs, closeGraphs, err = serveGraphStores(stopCtx, p, d, served); err != nil {
+		return err
+	}
+	defer closeGraphs()
 	closeSources, err := serveSources(stopCtx, p, d, lease.ln.Addr(), served)
 	if err != nil {
 		return err
@@ -495,6 +501,9 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		if dir := modelFolder(p.opts); dir != "" {
 			cfg.DefinitionItems = newItemsDesk(dir, d, on.follow)
 		}
+	}
+	if on.graphs != nil { // the same: a store that keeps no graph stores must say so
+		cfg.GraphStores = on.graphs
 	}
 	if accept := acceptFor(on, d); accept != nil { // the same: a store without the record of definitions must say so (ADR-0164)
 		cfg.Accept = accept

@@ -48,6 +48,10 @@
     {
       "name": "definitions",
       "description": "The definitions a server holds: following the head of the definitions without a restart, and the set each KG writes with."
+    },
+    {
+      "name": "graph-stores",
+      "description": "The graph stores (FalkorDB) the KGs are copied into, and the choice of the store of each KG."
     }
   ]
 }

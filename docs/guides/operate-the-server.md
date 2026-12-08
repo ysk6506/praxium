@@ -346,6 +346,28 @@ MATCH (s:PhysicalServer)-[:MOUNTED_IN]->(r:Rack) RETURN r.praxium_name, count(s)
 MATCH (n {praxium_id: 'obj_...'})-[*1..2]-(m) RETURN n, m
 ```
 
+### 웹이나 REST로 연결과 대상을 고르기 (ADR-0173)
+
+플래그 대신 서버에 FalkorDB 연결을 등록하고 KG마다 어디로 보낼지 고를 수 있어요. 이 길은 PostgreSQL 저장소(`-store postgres`)의 서버에서 돼요. 역할은 `admin` 또는 `operator`예요.
+
+1. **비밀번호는 시크릿 저장소에 먼저 넣어요.** 요청 본문으로는 받지 않아요. 비밀의 범위에 연결의 id를, 허용 주소에 FalkorDB 주소를 넣어요.
+
+   ```
+   praxium secret put sec_falkor -kind password -data-dir data -scope falkor-main -host falkordb.example.test:6379
+   ```
+
+   서버는 `-store-data-dir`(비밀이 있는 폴더)와 `-secrets-key-file`로 떠 있어야 해요.
+2. **연결을 등록하고 시험해요.** 응답에는 비밀번호가 나오지 않고 비밀의 이름(`password_secret`)과 `has_password`만 나와요.
+
+   ```
+   POST /v1/graph-stores      {"id":"falkor-main","addr":"falkordb.example.test:6379","tls":true,"password_secret":"sec_falkor"}
+   POST /v1/graph-stores/falkor-main:test      -> {"ok":true,...}  또는 {"ok":false,"code":"falkordb_auth_failed",...}
+   ```
+
+   연결을 바꾸려면 `PATCH /v1/graph-stores/{id}`, 지우려면 `DELETE`예요. KG가 쓰는 연결은 지워지지 않아요(먼저 KG를 풀어요).
+3. **KG에 묶어요.** `PATCH /v1/kgs/main`에 `{"graph_store":{"id":"falkor-main","graph":"praxium_main"}}`를 주면 `main`(없으면 만들어요)의 수집 실행이 끝날 때마다 그 연결의 그 그래프로 적재해요. `graph`를 비우면 `praxium_{kg}`이에요. 이름에 `{kg}`가 없으면 고정 이름이라서 한 연결 안에서 KG 하나만 쓸 수 있어요. `{"graph_store":null}`은 묶음을 풀어서 서버의 `-falkordb-*` 플래그(있으면)를 따르게 해요. 묶음도 플래그도 없으면 적재하지 않아요.
+4. **다시 적재하고 상태를 봐요.** `POST /v1/kgs/main/graph-store:rebuild`는 `202`로 답하고 서버가 그래프를 지우고 전부 다시 넣어요. `GET /v1/kgs/main`의 `graph_export`에 마지막 시도의 성공 여부, 실패 이유 코드, 전부/변경, 노드·관계·지운 수, 변경 번호, 시각, 이 서버에서 도는 중인지가 있어요. 명령줄 `ingest run`은 계속 플래그만 써요.
+
 ### 진짜 FalkorDB로 확인하기
 
 테스트는 가짜 서버로 하니까, 처음에는 진짜 FalkorDB로 한 번 확인해요.

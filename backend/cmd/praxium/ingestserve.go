@@ -34,6 +34,8 @@ type servedStore struct {
 	// follow is the following of the head of the server, which a run calls before it takes the bundle the server holds (ADR-0156);
 	// nil with held nil.
 	follow *following
+	// graphs is the desk of the graph stores of a PostgreSQL server (ADR-0173); nil for the other stores.
+	graphs *graphDesk
 }
 
 // serveSources puts the reading of sources together (assembleSources) and, with -source-ingestion, starts the service of the runs over
@@ -59,7 +61,9 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	takeHeld(kit, on)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs)}
-	if p.opts.falkor.enabled() {
+	if on.graphs != nil {
+		cfg.Ended = on.graphs.cp.ended
+	} else if p.opts.falkor.enabled() {
 		cp, err := newFalkorCopy(p.opts.falkor, d, kgs, runs, func() *model.Registry { return servedRegistry(on) }, on.log)
 		if err != nil {
 			_ = closeRuns()

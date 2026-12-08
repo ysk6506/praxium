@@ -18038,6 +18038,23 @@
    "added": "2026-12-02",
    "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
+  "go:backend/cmd/praxium::TestGsdAGraphStoreIsRegisteredBoundToAKGAndTheRunCopiesTheKGIntoIt": {
+   "kind": "test",
+   "hash": "7b0a993e2c174b3e",
+   "asserts": 26,
+   "literals": [
+    "ece4a9edda526330"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-467",
+    "REQ-468",
+    "REQ-469"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestHkaTheWebhookCommandsAnswerForASecretThatIsNotThereAndForAKeyFileThatIsNotAWebhookKey": {
    "kind": "test",
    "hash": "b015e7e7db77fec7",
@@ -28070,33 +28087,33 @@
   },
   "go:backend/internal/httpapi::TestEveryAnswerFitsTheContract": {
    "kind": "test",
-   "hash": "25ace94d21bac169",
+   "hash": "4407044edd93c570",
    "asserts": 13,
    "literals": [
-    "f88d8cd724a4fdc8"
+    "6e96bb12da30c561"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-12-03",
-   "amended_by": "0162-reflection-without-a-restart-the-mark-the-period-the-reload-and-the-status.md"
+   "added": "2026-12-08",
+   "amended_by": "0173-graph-stores-and-the-graph-store-of-each-kg-through-rest.md"
   },
   "go:backend/internal/httpapi::TestEveryOperationAsksForTheRoleItDeclares": {
    "kind": "test",
-   "hash": "0a5563a6a666a015",
+   "hash": "23605905ab7a796a",
    "asserts": 10,
    "literals": [
-    "77298b038e557d86"
+    "7b915815299426aa"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-12-03",
-   "amended_by": "0162-reflection-without-a-restart-the-mark-the-period-the-reload-and-the-status.md"
+   "added": "2026-12-08",
+   "amended_by": "0173-graph-stores-and-the-graph-store-of-each-kg-through-rest.md"
   },
   "go:backend/internal/httpapi::TestFiltersSelectWhatTheModelHolds": {
    "kind": "test",
@@ -28142,6 +28159,70 @@
    ],
    "added": "2026-12-02",
    "amended_by": "0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md"
+  },
+  "go:backend/internal/httpapi::TestGsAWrongChangeOfAKGIsRefused": {
+   "kind": "test",
+   "hash": "b0ae269546bfa4d2",
+   "asserts": 11,
+   "literals": [
+    "98bc14a9e6af9edf"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-468",
+    "REQ-469"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestGsAWrongRequestIsRefusedAndNoPasswordIsTaken": {
+   "kind": "test",
+   "hash": "1dd1ea79c6c63424",
+   "asserts": 16,
+   "literals": [
+    "622abfeec5bf6397"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-467"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestGsEveryRouteAnswersWhatTheContractSays": {
+   "kind": "test",
+   "hash": "95f33eb21f1f4560",
+   "asserts": 28,
+   "literals": [
+    "c758e91dc55935af"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-467",
+    "REQ-468",
+    "REQ-469"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
+  },
+  "go:backend/internal/httpapi::TestGsOnlyAdministratorsAndOperatorsMayChangeWhereKGsAreCopied": {
+   "kind": "test",
+   "hash": "3df98022c7f0a39f",
+   "asserts": 11,
+   "literals": [
+    "ae7d7f9f9d687be7"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-467",
+    "REQ-468"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
   },
   "go:backend/internal/httpapi::TestHldARequestKeepsTheModelItTookWhenItStarted": {
    "kind": "test",
@@ -28585,18 +28666,18 @@
   },
   "go:backend/internal/httpapi::TestProblemsKeepTheirShapeAndCatalogue": {
    "kind": "test",
-   "hash": "6f1ad7e46bf95c2f",
+   "hash": "198f142ff8b30784",
    "asserts": 18,
    "literals": [
-    "ea76d491b3a3e20d"
+    "5d2b002fea01aa3a"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-12-03",
-   "amended_by": "0162-reflection-without-a-restart-the-mark-the-period-the-reload-and-the-status.md"
+   "added": "2026-12-08",
+   "amended_by": "0173-graph-stores-and-the-graph-store-of-each-kg-through-rest.md"
   },
   "go:backend/internal/httpapi::TestQuestionBodiesAreRefusedWithAProblem": {
    "kind": "test",
@@ -28916,18 +28997,18 @@
   },
   "go:backend/internal/httpapi::TestWithoutAnAuthenticatorOnlyTheOpenRoutesAnswer": {
    "kind": "test",
-   "hash": "9740a97d3f74f801",
+   "hash": "40158e49e35a5642",
    "asserts": 14,
    "literals": [
-    "e720efa4dc9a8095"
+    "6af98280f60d6d74"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-148"
    ],
-   "added": "2026-12-03",
-   "amended_by": "0162-reflection-without-a-restart-the-mark-the-period-the-reload-and-the-status.md"
+   "added": "2026-12-08",
+   "amended_by": "0173-graph-stores-and-the-graph-store-of-each-kg-through-rest.md"
   },
   "go:backend/internal/httpapi::TestWithoutUIConfiguredTheServerIsTheAPIOnly": {
    "kind": "test",
@@ -46770,6 +46851,22 @@
    ],
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
+  },
+  "go:backend/internal/pgingest::TestPgiGraphStoresAreKeptAndTheStoreOfAKGIsBoundAndGoesWithTheKG": {
+   "kind": "test",
+   "hash": "a109220423181d5e",
+   "asserts": 25,
+   "literals": [
+    "3395bb77df4c4eca"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-467",
+    "REQ-468"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
   },
   "go:backend/internal/pgingest::TestPgiNothingOfThisUnitLeavesStateOnASessionAndOnlyTheCopyPreparesAStatement": {
    "kind": "test",
