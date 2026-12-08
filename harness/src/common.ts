@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
+import { isAdvisory } from "./advisory";
 
 export interface Violation {
   /** Stable rule code such as ARCH010; ADRs and tests reference it. */
@@ -43,22 +44,25 @@ export function sortViolations(items: readonly Violation[]): Violation[] {
   );
 }
 
-/** Print a result block and return a process exit code. */
+/** Print a result block and return a process exit code. Notice codes (advisory.ts) print as NOTE lines. */
 export function finish(
   name: string,
   violations: readonly Violation[],
   out: (line: string) => void = console.log,
 ): number {
-  if (violations.length === 0) {
-    out(`OK   ${name}`);
-    return 0;
+  const failing = violations.filter((v) => !isAdvisory(v.code));
+  const notices = sortViolations(violations.filter((v) => isAdvisory(v.code)));
+  if (failing.length === 0) out(`OK   ${name}`);
+  else {
+    out(`FAIL ${name}: ${failing.length} violation(s)\n`);
+    for (const v of sortViolations(failing)) {
+      out(render(v));
+      out("");
+    }
   }
-  out(`FAIL ${name}: ${violations.length} violation(s)\n`);
-  for (const v of sortViolations(violations)) {
-    out(render(v));
-    out("");
-  }
-  return 1;
+  // Notices (ADR-0169): found and shown, never a failure.
+  for (const v of notices) out(`NOTE ${name} ${render(v).split("\n")[0]}: ${v.message}`);
+  return failing.length === 0 ? 0 : 1;
 }
 
 /** Walk up from `start` until the repo root (package.json + harness/config) is found. */

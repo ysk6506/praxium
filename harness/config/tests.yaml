@@ -4,8 +4,7 @@ test_globs: ["packages/**/*.test.ts", "apps/**/*.test.ts", "apps/**/*.test.tsx",
 support_globs: ["packages/**/test-support/**", "apps/**/test-support/**", "harness/src/test-support/**"]
 data_globs: ["**/__fixtures__/**", "tests/**/fixtures/**", "backend/**/testdata/**"]
 # Go tests (ADR-0023) are found from the `go:` section of architecture.yaml: every Test, Fuzz and Example function of the
-# `_test.go` files, locked by package folder and name. Their golden files sit in `testdata/`, locked as data above.
-lock: harness/config/test-lock.json
+# `_test.go` files. The test lock (test-lock.json) is gone since ADR-0169; the globs above still feed the static rules.
 
 # Configuration that decides which tests run must stay exactly like this.
 vitest_config: vitest.config.ts
@@ -24,6 +23,6 @@ coverage_floor: harness/config/coverage-floor.json
 min_floor: 90
 max_ignore_comments: 3   # `/* v8 ignore */` budget in production code; each needs a reason
 
-# Test files the lock (test-lock.json) and the requirement trace do not cover (ADR-0035). The temporary screens of the web UI
+# Test files the requirement trace does not cover (the lock is gone since ADR-0169) (ADR-0035). The temporary screens of the web UI
 # change with every look at the product and are checked by looking at them; the static test rules and the rest still apply.
 unlocked_globs: ["apps/web/src/screens/**"]

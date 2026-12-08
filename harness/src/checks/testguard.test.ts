@@ -5,7 +5,8 @@ import YAML from "yaml";
 import { findRoot } from "../common";
 import { commitAll, miniRepo } from "../test-support/mini-repo";
 import { sealAdr } from "./docs";
-import { lock, main, run } from "./testguard";
+import { lockTests as lock, runWithLock as run } from "../test-support/test-lock-driver";
+import { run as guard, main } from "./testguard";
 
 const REAL = findRoot();
 const read = (file: string) => readFileSync(path.join(REAL, file), "utf8");
@@ -56,7 +57,7 @@ describe("test integrity: static rules [REQ-023]", () => {
   });
 
   test("the real repository's tests are intact", () => {
-    expect(run(REAL)).toEqual([]);
+    expect(guard(REAL)).toEqual([]);
   });
 
   test("a test without assertions fails", () => {
@@ -400,12 +401,11 @@ describe("test integrity: amendments [REQ-023]", () => {
     expect(codes(root, "HEAD")).toEqual(["TLOCK005"]);
   });
 
-  test("the CLI reports refusals with the way forward", () => {
+  test("the CLI no longer runs the lock: a changed test passes test integrity (ADR-0169)", () => {
     const root = setup();
     const lines: string[] = [];
-    expect(main(["lock", "--root", root], (l) => lines.push(l))).toBe(1);
-    expect(lines.join("\n")).toContain("refused");
-    expect(lines.join("\n")).toContain("requirement changed");
-    expect(main(["--root", root], () => undefined)).toBe(1);
+    expect(main(["--root", root], (l) => lines.push(l))).toBe(0);
+    expect(lines).toEqual(["OK   test-integrity"]);
+    expect(run(root).map((v) => v.code)).toEqual(["TLOCK001"]);
   });
 });

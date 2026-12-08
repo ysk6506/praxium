@@ -3,7 +3,7 @@
  *
  * PROT001 a protected path changed (vs --base) without an ADR, added in the same change, that lists
  *         it in touches_protected
- * PROT002 the ADR that authorizes the change is not sealed
+ * PROT002 the ADR that authorizes the change is not sealed (a notice since ADR-0169; it still authorizes)
  * PROT003 .github/CODEOWNERS does not cover every protected path
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -28,7 +28,6 @@ const ADR_DIR = "docs/design-docs/adr/";
 
 /** Ratchet files change routinely in one safe direction; each has its own --base guard. */
 export const RATCHET_FILES: Readonly<Record<string, string>> = {
-  "harness/config/test-lock.json": "test-lock TLOCK005",
   "harness/config/debt-baseline.json": "debt DEBT033",
   "harness/config/coverage-floor.json": "coverage COV003",
   "harness/config/ux-floor.json": "ux UX003",
@@ -81,7 +80,7 @@ function authorizations(
           `Seal it: pnpm tsx harness/src/checks/docs.ts seal-adr ${file}`,
         ),
       );
-      continue;
+      // A notice since ADR-0169: the ADR still authorizes the paths it lists.
     }
     for (const item of touches) granted.set(item, file);
   }

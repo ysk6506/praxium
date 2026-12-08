@@ -2,6 +2,9 @@
  * The test lock (ADR-0004): every test, helper and expected-data file is fingerprinted.
  * Existing entries cannot change or vanish without a sealed amendment ADR.
  *
+ * Off since ADR-0169: no check runs it and the repository keeps no lock file. The code and its tests stay so the
+ * lock can come back (wire lockViolations/baseViolations into testguard.ts again and add a lock command).
+ *
  * TLOCK001 locked item changed   TLOCK002 locked item removed   TLOCK003 new item not locked
  * TLOCK004 amendment ADR missing/unsealed/does not list the item
  * TLOCK005 (with --base) the lock differs from the base ref without a new amendment ADR
