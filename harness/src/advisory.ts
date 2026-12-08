@@ -10,7 +10,6 @@ const ADVISORY_FAMILIES: readonly string[] = ["COV", "GOCOV", "TRACE"];
 const ADVISORY_CODES: ReadonlySet<string> = new Set([
   "DOC010", // a covered or followed file changed after the last check of the doc
   "DOC011", // a doc never checked
-  "DOC013", // a `recheck: release` relation is stale (release check)
   "DOC020", // a doc older than its kind allows
   "DOC050", // a doc too long
   "DOC070", // an accepted ADR's body was edited

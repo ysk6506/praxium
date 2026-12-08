@@ -35,7 +35,7 @@ covers:
 개발 속도와 토큰을 아끼려고 아래를 실패가 아닌 알림으로 내렸다. 검사는 그대로 돌고 `NOTE` 줄로 알리며 종료 코드에 영향이 없다. 목록은 `harness/src/advisory.ts` 하나이고, 코드를 거기서 빼면 다시 실패가 된다. 오픈 베타 준비를 시작하면 되돌린다.
 
 - 커버리지 하한 `COV*`, `GOCOV*`와 요구사항 추적 `TRACE*`
-- 문서 절차: `DOC010`, `DOC011`, `DOC013`, `DOC020`, `DOC050`, `DOC080`, `DOC090`
+- 문서 절차: `DOC010`, `DOC011`, `DOC020`, `DOC050`, `DOC080`, `DOC090`
 - 결정 기록 절차: `DOC070`(확정한 본문 수정), `DOC071`(봉인 없음), `PROT002`(봉인 안 된 ADR로 보호 경로 변경)
 - 문서의 옛 표기 `WORD003`(`ui-words.yaml`의 `documents.mode: report`)
 - 테스트 잠금 `TLOCK*`는 검사에서 뺐다. 코드(`test-lock.ts`)와 마지막 잠금 파일(`harness/config/test-lock.json`)은 되돌릴 때를 위해 남겼고 아무것도 읽지 않는다.
