@@ -57,8 +57,16 @@ func (r *flowRun) keepTime(step string, d time.Duration) error {
 	return k.KeepTime(context.WithoutCancel(r.base), r.lease, step, d.Milliseconds())
 }
 
-// reportTimes is the times of a report: the steps that have a time, in the order of TimedSteps.
-func reportTimes(by map[string]int64) []ReportTime {
+// ReportTime is how long a step of a run took in milliseconds: the steps are those of TimedSteps, and a step the run did not do has none.
+type ReportTime struct {
+	Step   string `json:"step"`
+	Millis int64  `json:"ms"`
+}
+
+// ReportTimes is the times of a run as a reader sees them: the steps that have a time, in the order of TimedSteps (an empty list, not nil,
+// for a run that did none). They are beside the report of the run and not in it, since the report is what the run counted of its rows and
+// two runs of the same rows give the same one (ADR-0170).
+func ReportTimes(by map[string]int64) []ReportTime {
 	out := []ReportTime{}
 	for _, step := range TimedSteps {
 		if ms, ok := by[step]; ok {

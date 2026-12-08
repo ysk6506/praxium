@@ -14,7 +14,7 @@ import (
 // slowest statements of the run. Every helper, type and field these tests add starts with tim.
 
 // [REQ-1180]
-func TestTimTheReportOfARunGivesHowLongEachStepTookInTheOrderOfTheSteps(t *testing.T) {
+func TestTimARunGivesHowLongEachStepTookInTheOrderOfTheSteps(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, rcpVolatileMapping(t)))
 	v := flwServerOf(s, t, "server-a", nil)
 	v.clock.Set(rdfT0)
@@ -24,7 +24,7 @@ func TestTimTheReportOfARunGivesHowLongEachStepTookInTheOrderOfTheSteps(t *testi
 		t.Fatalf("the run ended at %+v: %v", res, err)
 	}
 	var got []string
-	for _, x := range res.Report.Times {
+	for _, x := range res.Times {
 		got = append(got, x.Step)
 		if x.Millis < 0 {
 			t.Errorf("the step %s took %d ms", x.Step, x.Millis)
@@ -33,13 +33,13 @@ func TestTimTheReportOfARunGivesHowLongEachStepTookInTheOrderOfTheSteps(t *testi
 	if strings.Join(got, " ") != strings.Join(ingest.TimedSteps, " ") {
 		t.Errorf("the steps of the report are %v, not %v", got, ingest.TimedSteps)
 	}
-	// the same report is read again from the record of the run
+	// the same times are read again from the record of the run
 	totals, err := s.e.st.RunTotals(s.e.ctx, l.No)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again := v.plans.Report(totals); len(again.Times) != len(ingest.TimedSteps) {
-		t.Errorf("the times a report reads from the record: %v", again.Times)
+	if again := ingest.ReportTimes(totals.Times); len(again) != len(ingest.TimedSteps) {
+		t.Errorf("the times read from the record: %v", again)
 	}
 }
 

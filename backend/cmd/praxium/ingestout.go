@@ -64,9 +64,9 @@ func printRun(out io.Writer, s cliShown) {
 	for _, x := range r.Diff.Tally {
 		writeLine(out, "  diff %s %s %s=%d", x.Kind, x.Type, x.Change, x.Rows)
 	}
-	if len(r.Times) > 0 {
+	if len(s.res.Times) > 0 {
 		line := "  time"
-		for _, t := range r.Times {
+		for _, t := range s.res.Times {
 			line += fmt.Sprintf(" %s=%dms", t.Step, t.Millis)
 		}
 		writeLine(out, "%s", line)

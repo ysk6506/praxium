@@ -124,6 +124,8 @@ type FlowResult struct {
 	Left   string
 	Report RunReport
 	Guard  []GuardReason
+	// Times is how long each step of the run took (ADR-0170), as its record keeps them.
+	Times []ReportTime
 }
 
 // Why a run was left where it is.
@@ -334,7 +336,7 @@ func (r *flowRun) result(err error) (FlowResult, error) {
 	if err != nil {
 		return out, err
 	}
-	out.Report, out.Guard = r.f.Plans.Report(totals), totals.Guard
+	out.Report, out.Guard, out.Times = r.f.Plans.Report(totals), totals.Guard, ReportTimes(totals.Times)
 	return out, nil
 }
 
