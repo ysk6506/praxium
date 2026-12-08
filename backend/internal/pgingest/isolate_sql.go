@@ -49,6 +49,10 @@ const isoIdentRowsSQL = "SELECT count(*) FROM {stid} WHERE (" + isoIdentOrder + 
 // that have it in the KG and keep it (holds: the object is untouched, or its staged identifiers have it too). An object that has it in the
 // KG and is computed without it gives it up. The lines are read in the order of the index with a limit, so the planner reads the range by
 // the index and no more (a range of a row of columns is one it cannot tell the size of, and a scheme is often all of the table).
+//
+// An identifier that more than one object has is found by counting the objects of each identifier over the rows of the page (a window), not
+// by joining the rows with a grouped copy of themselves: the planner took that copy for one row and read it again for each row of the page, which
+// at ten thousand rows was seven seconds a page and, at two hundred thousand objects, most of the isolation (ADR-0170).
 func isoIdentKeysSQL(last bool) string {
 	upTo := " WHERE (" + isoIdentOrder + ") <= ($5, $6, $7)"
 	if last {
@@ -65,9 +69,9 @@ var isoIdentKeysRest = "v AS (SELECT DISTINCT scheme, value, scope FROM k), " +
 	"SELECT scheme, value, scope, obj_no, true AS staged, false AS inkg, false AS keeps FROM k UNION ALL SELECT scheme, value, scope, obj_no, false, true, keeps FROM h) z " +
 	"GROUP BY scheme, value, scope, obj_no), " +
 	"b AS (SELECT scheme, value, scope, obj_no, staged, inkg AND (staged OR keeps) AS holds FROM a WHERE staged OR (inkg AND keeps)), " +
-	"c AS (SELECT scheme, value, scope FROM b GROUP BY scheme, value, scope HAVING count(*) > 1) " +
-	"SELECT b.scheme, b.value, b.scope, b.obj_no, " + isoOf("ref", "b.obj_no", "''") + ", b.staged, b.holds FROM b JOIN c ON c.scheme = b.scheme AND c.value = b.value AND c.scope = b.scope " +
-	`ORDER BY b.scheme COLLATE "C", b.value COLLATE "C", b.scope COLLATE "C", b.obj_no`
+	"c AS (SELECT scheme, value, scope, obj_no, staged, holds, count(*) OVER (PARTITION BY scheme, value, scope) AS n FROM b) " +
+	"SELECT c.scheme, c.value, c.scope, c.obj_no, " + isoOf("ref", "c.obj_no", "''") + ", c.staged, c.holds FROM c WHERE c.n > 1 " +
+	`ORDER BY c.scheme COLLATE "C", c.value COLLATE "C", c.scope COLLATE "C", c.obj_no`
 
 // The statements that write the identifier lines that lost: the record of them, the lines taken out, the references of the claims of the
 // run that are not solved any more, and the references of the claims that are kept (of the records of the run that are read again, whose
