@@ -5,8 +5,9 @@ import YAML from "yaml";
 import { findRoot } from "../common";
 import { goRepo } from "../test-support/go-repo";
 import { commitAll } from "../test-support/mini-repo";
+import { lockTests as lock, runWithLock as run } from "../test-support/test-lock-driver";
 import { sealAdr } from "./docs";
-import { lock, main, run } from "./testguard";
+import { main } from "./testguard";
 
 const REAL = findRoot();
 const read = (file: string) => readFileSync(path.join(REAL, file), "utf8");
@@ -310,12 +311,11 @@ describe("Go test lock: amending [REQ-023]", () => {
     expect(codes(root, "HEAD")).toEqual(["TLOCK005"]);
   });
 
-  test("the CLI names the Go key and the way forward", () => {
+  test("the CLI no longer runs the lock: a changed Go test passes test integrity (ADR-0169)", () => {
     const root = changed();
     const lines: string[] = [];
-    expect(main(["lock", "--root", root], (l) => lines.push(l))).toBe(1);
-    expect(lines.join("\n")).toContain(`refused: ${KEY}`);
-    expect(lines.join("\n")).toContain("requirement changed");
-    expect(main(["--root", root], () => undefined)).toBe(1);
+    expect(main(["--root", root], (l) => lines.push(l))).toBe(0);
+    expect(lines).toEqual(["OK   test-integrity"]);
+    expect(lock(root)).toEqual([KEY]);
   });
 });
