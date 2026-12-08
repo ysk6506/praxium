@@ -96,6 +96,10 @@ type linkPlan struct {
 	// the types and the link type are known and a binding allows it (hasBinding).
 	binding    model.Binding
 	hasBinding bool
+	// listed and target are the in_list condition with its keys tidied by the key type: the keys a row of the From feed may have, and the key
+	// of the To feed it leads to.
+	listed map[string]bool
+	target string
 }
 
 // Compile checks the mapping against the source and the registry and returns the plan. It is the one place the

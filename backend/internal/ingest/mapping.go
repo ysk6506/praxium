@@ -134,8 +134,18 @@ type LinkEnd struct {
 	Columns []string `json:"columns"`
 }
 
-// The conditions of a link definition that this slice has; the design lists six (pipeline.md 5.2).
-const ConditionSameKey = "same_key"
+// The conditions of a link definition that this build has; the design lists six (pipeline.md 5.2). Each finds the other
+// end of a link by one key a row gives for its side, so a link is made by looking up a key in the index of the To side: the
+// three that are here are the ones that need no more than that. in_range (an address in a range), same_parent (the
+// parts of one parent) and follow_link (the end of another link) need a search that is not by one key, and they are not here.
+const (
+	ConditionSameKey     = "same_key"
+	ConditionSlotMatches = "slot_matches"
+	ConditionInList      = "in_list"
+)
+
+// SupportedConditions are the link conditions this build has.
+var SupportedConditions = []string{ConditionSameKey, ConditionSlotMatches, ConditionInList}
 
 // LinkAttrMap gives one attribute of the link type a value: the cell of a column of the From feed's row, or a fixed
 // value the same for every link of the definition. It is one of the two: Column and Value together, or neither, is
@@ -147,7 +157,8 @@ type LinkAttrMap struct {
 }
 
 // LinkDef makes the links of one link type from two feeds: a link goes from the object of a row of From to the
-// object of the row of To that has the same key. KeyType is the value type that tidies the key (the name of a
+// object of the row of To that its condition finds (same_key: the one that has the same key; slot_matches: the same
+// container and slot; in_list: the one whose key is Target, for a row whose key is listed). KeyType is the value type that tidies the key (the name of a
 // value type of the model); empty means the text with its ends trimmed. Attributes fill the attributes of the link
 // type from the row of From (ADR-0066).
 type LinkDef struct {
@@ -159,6 +170,10 @@ type LinkDef struct {
 	KeyType    string        `json:"key_type,omitempty"`
 	Basis      string        `json:"basis,omitempty"`
 	Attributes []LinkAttrMap `json:"attributes,omitempty"`
+	// Values and Target are the argument of in_list: a row of the From feed makes a link when its key is one of Values, and
+	// the link goes to the object of the row of the To feed whose key is Target. They are for no other condition.
+	Values []string `json:"values,omitempty"`
+	Target string   `json:"target,omitempty"`
 }
 
 // Mapping is the whole mapping definition: what the refinements, the feeds and the link definitions are.

@@ -845,6 +845,172 @@
         },
         "required": ["data", "meta"]
       },
+      "MappingSuggestionAttribute": {
+        "type": "object",
+        "description": "A column that may give an attribute of the object type, and why.",
+        "properties": {
+          "attribute": {
+            "type": "string",
+            "description": "The attribute of the object type."
+          },
+          "column": {
+            "type": "string",
+            "description": "The column of the dataset."
+          },
+          "score": {
+            "type": "integer",
+            "description": "How close the names are: 100 the same name, 90 a name the attribute is also known by, 60 one holds the other, 50 a letter or two apart."
+          },
+          "reasons": {
+            "type": "array",
+            "description": "Why, in words.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "attribute",
+          "column",
+          "score",
+          "reasons"
+        ]
+      },
+      "MappingSuggestionComponent": {
+        "type": "object",
+        "description": "One property of an identity key and the column that may give it.",
+        "properties": {
+          "property": {
+            "type": "string",
+            "description": "The property."
+          },
+          "column": {
+            "type": "string",
+            "description": "The column."
+          }
+        },
+        "required": [
+          "property",
+          "column"
+        ]
+      },
+      "MappingSuggestionIdentity": {
+        "type": "object",
+        "description": "An identity key of the object type that the columns of the dataset may give: a scheme with the column of its identifier, or the properties of a key with their columns.",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The key in words: scheme bmc_mac, properties manufacturer + serial_number."
+          },
+          "scheme": {
+            "type": "string",
+            "description": "The identifier scheme, for a key that is one."
+          },
+          "column": {
+            "type": "string",
+            "description": "The column of the identifier, for a key that is a scheme."
+          },
+          "components": {
+            "type": "array",
+            "description": "The properties and their columns, for a key made of properties.",
+            "items": {
+              "$ref": "#/components/schemas/MappingSuggestionComponent"
+            }
+          },
+          "score": {
+            "type": "integer",
+            "description": "The lowest score of the columns of the key."
+          },
+          "reasons": {
+            "type": "array",
+            "description": "Why, in words.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "score",
+          "reasons"
+        ]
+      },
+      "MappingSuggestion": {
+        "type": "object",
+        "description": "What the fixed rules suggest for one dataset and one object type, from the names of the columns and the model only. Nothing is applied: the person who writes the mapping takes what they want.",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "The id of the source."
+          },
+          "dataset": {
+            "type": "string",
+            "description": "The id of the dataset."
+          },
+          "object_type": {
+            "type": "string",
+            "description": "The object type, by its name in the model."
+          },
+          "attributes": {
+            "type": "array",
+            "description": "The attributes that a column may give, sorted by attribute.",
+            "items": {
+              "$ref": "#/components/schemas/MappingSuggestionAttribute"
+            }
+          },
+          "identity": {
+            "type": "array",
+            "description": "The identity keys that the columns may give, in the priority the model gives them.",
+            "items": {
+              "$ref": "#/components/schemas/MappingSuggestionIdentity"
+            }
+          },
+          "unmatched_columns": {
+            "type": "array",
+            "description": "The columns that no suggestion uses.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "source",
+          "dataset",
+          "object_type",
+          "attributes",
+          "identity",
+          "unmatched_columns"
+        ]
+      },
+      "MappingSuggestionMeta": {
+        "type": "object",
+        "description": "The meta of a suggestion.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          }
+        },
+        "required": [
+          "trace_id"
+        ]
+      },
+      "MappingSuggestionAnswer": {
+        "type": "object",
+        "description": "The suggestion for one dataset and one object type.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MappingSuggestion"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MappingSuggestionMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      },
       "IngestSourceListMeta": {
         "type": "object",
         "description": "The meta of a list of sources.",

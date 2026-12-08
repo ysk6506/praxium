@@ -127,6 +127,7 @@ var (
 	ecMapLinkFeed         = reg("mapping.link.unknown_feed", kernel.CodeInvalidValue, "mapping", "An end of the link names a feed that does not exist.", "link,end,feed")
 	ecMapLinkBinding      = reg("mapping.link.binding_not_allowed", kernel.CodeInvalidValue, "mapping", "The link type does not allow a link between these two object types.", "link,link_type,from_type,to_type")
 	ecMapLinkCount        = reg("mapping.link.key_columns_mismatch", kernel.CodeInvalidValue, "mapping", "The two ends have a different number of key columns, or none.", "link,from_count,to_count")
+	ecMapLinkArg          = reg("mapping.link.condition_argument", kernel.CodeInvalidValue, "mapping", "A link definition lacks what its condition needs, or has a field its condition does not read.", "link,condition,field")
 	ecMapLinkColumn       = reg("mapping.link.unknown_column", kernel.CodeInvalidValue, "mapping", "A key column of an end is not in the dataset of its feed.", "link,end,column,dataset")
 	ecMapLinkBasis        = reg("mapping.link.invalid_basis", kernel.CodeInvalidValue, "mapping", "The basis of the link is none of the four.", "link,basis,valid")
 	ecMapLinkKeyType      = reg("mapping.link.unknown_key_type", kernel.CodeInvalidValue, "mapping", "The key type is not a value type of the model.", "link,key_type")

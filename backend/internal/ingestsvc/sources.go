@@ -129,3 +129,19 @@ func (s *Service) infoOf(ctx context.Context, src ingest.Source) (SourceInfo, er
 	}
 	return info, nil
 }
+
+// Suggest suggests how the columns of a dataset of a source of the definitions map to an object type of the model (REQ-227). It reads the
+// definitions and the model only: no cell of the source, no secret and no outside request. A source that is not in the definitions, or has
+// no mapping, and a dataset it does not have, are not found; a type of the model that does not exist is an invalid value.
+func (s *Service) Suggest(ctx context.Context, sourceID, datasetID, objectType string) (ingest.MappingSuggestion, error) {
+	defined, err := s.defined(ctx)
+	if err != nil {
+		return ingest.MappingSuggestion{}, err
+	}
+	for _, src := range defined {
+		if src.ID == sourceID {
+			return ingest.SuggestMapping(s.cfg.Registry, src, datasetID, objectType)
+		}
+	}
+	return ingest.MappingSuggestion{}, kernel.Errorf(kernel.CodeNotFound, "the definitions have no source %q with a mapping", sourceID)
+}
