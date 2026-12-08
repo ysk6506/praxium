@@ -46,19 +46,19 @@ func (c *call) itemsService() (DefinitionItems, bool) {
 	return c.s.items, true
 }
 
-// listAdapters serves GET /v1/adapters: what each adapter is, fixed by the build.
+// listAdapters serves GET /v1/adapters: what each adapter is, fixed by the build. It is a list like any other (a limit, a cursor, a sort
+// by the id and the choice of fields), so the screen reads it the way it reads the others.
 func (c *call) listAdapters() {
-	if _, ok := c.getQuery(nil); !ok {
-		return
-	}
 	infos := ingestsvc.Adapters()
-	out := make([]map[string]any, 0, len(infos))
+	d := &listDef{filters: map[string][]string{}, sorts: []string{"id"}, defSort: []string{"id"},
+		outFields: []string{"auth_kinds", "capabilities", "connection_fields", "dataset_fields", "id", "name", "pagination_kinds", "parsers", "runs_on_server"}}
 	for _, a := range infos {
-		out = append(out, map[string]any{"id": a.ID, "name": a.Name, "runs_on_server": a.RunsOnServer, "connection_fields": nonNilStrings(a.ConnectionFields),
-			"dataset_fields": nonNilStrings(a.DatasetFields), "auth_kinds": nonNilStrings(a.AuthKinds), "pagination_kinds": nonNilStrings(a.PaginationKinds),
-			"parsers": nonNilStrings(a.Parsers), "capabilities": nonNilStrings(a.Capabilities)})
+		d.rows = append(d.rows, row{id: a.ID, vals: map[string]any{"id": a.ID}, out: map[string]any{"id": a.ID, "name": a.Name, "runs_on_server": a.RunsOnServer,
+			"connection_fields": nonNilStrings(a.ConnectionFields), "dataset_fields": nonNilStrings(a.DatasetFields), "auth_kinds": nonNilStrings(a.AuthKinds),
+			"pagination_kinds": nonNilStrings(a.PaginationKinds), "parsers": nonNilStrings(a.Parsers), "capabilities": nonNilStrings(a.Capabilities)}})
 	}
-	c.ok(out, nil)
+	c.w.Header().Set("Cache-Control", "no-store")
+	c.serveList(d, "adapters", "", nil)
 }
 
 func nonNilStrings(s []string) []string {

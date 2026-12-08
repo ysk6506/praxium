@@ -72,6 +72,23 @@
           "capabilities"
         ]
       },
+      "AdapterListMeta": {
+        "type": "object",
+        "description": "The meta of the list of adapters.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
+        ]
+      },
       "AdapterList": {
         "type": "object",
         "description": "The adapters.",
@@ -84,7 +101,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/AdapterListMeta"
           }
         },
         "required": [

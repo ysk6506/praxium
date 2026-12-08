@@ -83,7 +83,7 @@ follows:
 ## 4. 정의의 버전, 브랜치, 에이전트 (ADR-0014, 8-25)
 | 기능 | 경로 |
 |---|---|
-| 정의 항목의 목록(예정, ADR-0058. `filter[kind][equals]`로 필터링) | `GET /v1/definition-items` |
+| 정의 항목의 목록(ADR-0058, ADR-0174. `filter[kind][equals]`로 필터링) | `GET /v1/definition-items` |
 | 개요, 정의 세트, 차이, 항목의 이력 | `GET /v1/definitions-overview`, `GET /v1/definition-sets`, `GET /v1/definition-sets/{from}/diff/{to}`, `GET /v1/definition-items/{item_id}` |
 | 서버가 쓰고 있는 정의 세트와 KG마다 쓰는 세트, 최신 정의 세트를 지금 반영하기(재시작 없는 반영, ADR-0162) | `GET /v1/definitions-status`, `POST /v1/definitions:reload` |
 | 브랜치 생성, 항목 기록, 일괄 기록 | `GET, POST /v1/branches`, `GET /v1/branches/{branch_id}`, `GET, POST /v1/branches/{branch_id}/items`, `PATCH, DELETE /v1/branches/{branch_id}/items/{item_id}`, `POST /v1/branches/{branch_id}/items:batch` |
@@ -100,7 +100,7 @@ follows:
 | 계보와 참조 관계 | `GET /v1/definitions-lineage`, `POST /v1/definitions-lineage/what-depends` |
 | 정의 내보내기와 가져오기 | `POST /v1/definition-sets/{set_no}/exports`, `POST /v1/definition-imports` |
 | 저장하지 않는 검증, 미리 보기, 제안 | `POST /v1/definition-items:validate`, `POST /v1/definition-items:preview`, `POST /v1/definition-items:suggest` |
-| 정의의 직접 적용(예정, ADR-0058. 소스와 매핑) | `POST /v1/definition-items:apply` |
+| 정의의 직접 적용(ADR-0058, ADR-0174. 소스와 매핑) | `POST /v1/definition-items:apply` |
 | 수집 실행의 시작, 상태, 취소(구현, ADR-0135), 확인, 버리기(예정, ADR-0058) | `POST /v1/sync-runs`, `GET /v1/sync-runs/{run_id}`, `POST /v1/sync-runs/{run_id}:cancel`, `POST /v1/sync-runs/{run_id}:confirm`, `POST /v1/sync-runs/{run_id}:discard` |
 | 단독 사용 테스트 배포의 `solo_approval` | `PATCH /v1/settings` |
 | 서킷 브레이커(자동 병합 중지) | 해당 없음(서버의 동작). 알림과 `merge-policies`에 표시돼요 |

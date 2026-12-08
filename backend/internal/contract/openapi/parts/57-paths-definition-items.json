@@ -13,10 +13,35 @@
         ],
         "x-safe": true,
         "x-long-running": false,
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: auth_kinds, capabilities, connection_fields, dataset_fields, id, name, pagination_kinds, parsers, runs_on_server.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "The adapters.",
+            "description": "A page of the adapters.",
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
@@ -57,7 +82,14 @@
                     }
                   ],
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    }
                   }
                 }
               }

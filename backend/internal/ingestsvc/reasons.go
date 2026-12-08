@@ -33,7 +33,6 @@ const (
 // person starts it again by storing the definition without it.
 const CodeSourceDisabled kernel.Code = "ingest_source_disabled"
 
-
 // MaxPage is how many runs a page of a list holds at most, whatever limit is asked.
 const MaxPage = ingest.MaxRunListLimit
 

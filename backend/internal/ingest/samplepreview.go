@@ -68,56 +68,79 @@ type SampleProblem struct {
 // maxRows.
 func PreviewSamples(p *Plan, samples map[string][]any, maxRows int) (SamplePreview, error) {
 	var out SamplePreview
-	for id, recs := range samples {
-		if !p.hasDataset(id) {
-			return out, kernel.Errorf(kernel.CodeNotFound, "the source has no dataset %s", id)
-		}
-		if len(recs) > maxRows {
-			return out, kernel.Errorf(kernel.CodeInvalidValue, "dataset %s has %d rows in the sample; a preview takes at most %d", id, len(recs), maxRows)
-		}
+	if err := checkSamples(p, samples, maxRows); err != nil {
+		return out, err
 	}
 	ids := make([]string, 0, len(samples))
 	for id := range samples {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	fromEnds := map[int][]string{}
-	toEnds := map[int]map[string]bool{}
-	given := map[string]bool{}
+	ends := linkEnds{from: map[int][]string{}, to: map[int]map[string]bool{}}
 	for _, id := range ids {
-		given[id] = true
-		ds, ends, err := previewDataset(p, id, samples[id], &out)
+		ds, e, err := previewDataset(p, id, samples[id], &out)
 		if err != nil {
 			return out, err
 		}
 		out.Datasets = append(out.Datasets, ds)
-		for _, e := range ends {
-			switch e.Side {
-			case "from":
-				fromEnds[e.Def] = append(fromEnds[e.Def], e.Lookup)
-			default:
-				if toEnds[e.Def] == nil {
-					toEnds[e.Def] = map[string]bool{}
-				}
-				toEnds[e.Def][e.Lookup] = true
-			}
+		ends.add(e)
+	}
+	out.Links = ends.links(p, samples)
+	out.Unchecked = []string{UncheckedKeyOverlap, UncheckedCardinal, UncheckedMerge}
+	return out, nil
+}
+
+// checkSamples refuses a dataset the source does not have and one that has more rows than a preview takes.
+func checkSamples(p *Plan, samples map[string][]any, maxRows int) error {
+	for id, recs := range samples {
+		if !p.hasDataset(id) {
+			return kernel.Errorf(kernel.CodeNotFound, "the source has no dataset %s", id)
+		}
+		if len(recs) > maxRows {
+			return kernel.Errorf(kernel.CodeInvalidValue, "dataset %s has %d rows in the sample; a preview takes at most %d", id, len(recs), maxRows)
 		}
 	}
+	return nil
+}
+
+// linkEnds are the ends of the links the rows made, by the place of the link in the plan: the lookups of the from side (one for each
+// row) and the lookups of the to side.
+type linkEnds struct {
+	from map[int][]string
+	to   map[int]map[string]bool
+}
+
+func (le *linkEnds) add(ends []StageEnd) {
+	for _, e := range ends {
+		if e.Side == "from" {
+			le.from[e.Def] = append(le.from[e.Def], e.Lookup)
+			continue
+		}
+		if le.to[e.Def] == nil {
+			le.to[e.Def] = map[string]bool{}
+		}
+		le.to[e.Def][e.Lookup] = true
+	}
+}
+
+// links says, for each link that has an end among the rows, how many of its from ends have a to end among them.
+func (le *linkEnds) links(p *Plan, samples map[string][]any) []SampleLink {
+	var out []SampleLink
 	for i, lp := range p.links {
-		l := SampleLink{Link: lp.def.ID, LinkType: lp.def.LinkType, FromEnds: len(fromEnds[i]), ToEnds: len(toEnds[i]), ToDatasetGiven: given[p.roots[lp.to.feed.Dataset]]}
-		for _, lookup := range fromEnds[i] {
-			if toEnds[i][lookup] {
+		_, given := samples[p.roots[lp.to.feed.Dataset]]
+		l := SampleLink{Link: lp.def.ID, LinkType: lp.def.LinkType, FromEnds: len(le.from[i]), ToEnds: len(le.to[i]), ToDatasetGiven: given}
+		for _, lookup := range le.from[i] {
+			if le.to[i][lookup] {
 				l.Matched++
 			} else {
 				l.OutsideMay++
 			}
 		}
 		if l.FromEnds > 0 || l.ToEnds > 0 {
-			out.Links = append(out.Links, l)
+			out = append(out, l)
 		}
 	}
-	out.Unchecked = []string{UncheckedKeyOverlap, UncheckedCardinal, UncheckedMerge}
-	return out, nil
+	return out
 }
 
 func (p *Plan) hasDataset(id string) bool {
@@ -147,27 +170,7 @@ func previewDataset(p *Plan, id string, recs []any, out *SamplePreview) (SampleD
 	if err != nil {
 		return ds, nil, err
 	}
-	page := Page{Dataset: id}
-	seen := map[string]bool{}
-	for i, rec := range recs {
-		t := builder.Record(rec, i+1, "")
-		page.Rows = append(page.Rows, t.Rows...)
-		page.Unreadable = append(page.Unreadable, t.Unreadable...)
-		for _, n := range t.Skipped {
-			ds.Skipped += n
-		}
-	}
-	rows := page.Rows[:0:0]
-	for _, r := range page.Rows {
-		if seen[r.Key] {
-			ds.DuplicateKeys++
-			continue
-		}
-		seen[r.Key] = true
-		rows = append(rows, r)
-	}
-	page.Rows = rows
-	sp, err := pr.Prepare(page)
+	sp, err := pr.Prepare(sampleRows(builder, id, recs, &ds))
 	if err != nil {
 		return ds, nil, err
 	}
@@ -184,40 +187,77 @@ func previewDataset(p *Plan, id string, recs []any, out *SamplePreview) (SampleD
 	return ds, sp.Ends, nil
 }
 
+// sampleRows makes the page a run would read from the records given: the rows they make, the ones it cannot read, and the first row of
+// each natural key (a run keeps one row of a key); it counts the rows set aside in ds.
+func sampleRows(builder *RowBuilder, id string, recs []any, ds *SampleDataset) Page {
+	page := Page{Dataset: id}
+	for i, rec := range recs {
+		t := builder.Record(rec, i+1, "")
+		page.Rows = append(page.Rows, t.Rows...)
+		page.Unreadable = append(page.Unreadable, t.Unreadable...)
+		for _, n := range t.Skipped {
+			ds.Skipped += n
+		}
+	}
+	seen := map[string]bool{}
+	rows := page.Rows[:0:0]
+	for _, r := range page.Rows {
+		if seen[r.Key] {
+			ds.DuplicateKeys++
+			continue
+		}
+		seen[r.Key] = true
+		rows = append(rows, r)
+	}
+	page.Rows = rows
+	return page
+}
+
 // previewFeeds counts, for each feed of the dataset, the rows that gave a key, the distinct first keys, the rows that gave none and the claims.
 func previewFeeds(p *Plan, dataset string, sp StagePage) []SampleFeed {
 	var out []SampleFeed
 	for _, fp := range p.feeds {
-		if p.roots[fp.feed.Dataset] != dataset {
-			continue
+		if p.roots[fp.feed.Dataset] == dataset {
+			out = append(out, previewFeed(fp, sp))
 		}
-		f := SampleFeed{Feed: fp.feed.ID, ObjectType: fp.feed.ObjectType}
-		first := map[int]StageKey{}
-		for _, k := range sp.Keys {
-			if k.Feed != fp.index || k.Held {
-				continue
-			}
-			if have, ok := first[k.No]; !ok || k.ModelOrd < have.ModelOrd || (k.ModelOrd == have.ModelOrd && k.Ord < have.Ord) {
-				first[k.No] = k
-			}
-		}
-		sigs := map[string]bool{}
-		for _, k := range first {
-			sigs[k.Sig] = true
-		}
-		f.Keyed, f.Distinct = len(first), len(sigs)
-		for _, c := range sp.Claims {
-			if c.Feed == fp.index && !c.Held {
-				f.Claims++
-			}
-		}
-		for _, pb := range sp.Problems {
-			if pb.Kind == ProblemMissingIdentity && pb.Feed == fp.feed.ID {
-				f.NoIdentity++
-			}
-		}
-		out = append(out, f)
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.Compare(out[i].Feed, out[j].Feed) < 0 })
 	return out
+}
+
+// previewFeed counts what one feed makes of the page.
+func previewFeed(fp *feedPlan, sp StagePage) SampleFeed {
+	f := SampleFeed{Feed: fp.feed.ID, ObjectType: fp.feed.ObjectType}
+	first := firstKeys(fp.index, sp)
+	sigs := map[string]bool{}
+	for _, k := range first {
+		sigs[k.Sig] = true
+	}
+	f.Keyed, f.Distinct = len(first), len(sigs)
+	for _, c := range sp.Claims {
+		if c.Feed == fp.index && !c.Held {
+			f.Claims++
+		}
+	}
+	for _, pb := range sp.Problems {
+		if pb.Kind == ProblemMissingIdentity && pb.Feed == fp.feed.ID {
+			f.NoIdentity++
+		}
+	}
+	return f
+}
+
+// firstKeys gives, for each row that gave the feed a key, its first key (the one a run takes: the least in the order of the model).
+func firstKeys(feed int, sp StagePage) map[int]StageKey {
+	first := map[int]StageKey{}
+	for _, k := range sp.Keys {
+		if k.Feed != feed || k.Held {
+			continue
+		}
+		have, ok := first[k.No]
+		if !ok || k.ModelOrd < have.ModelOrd || (k.ModelOrd == have.ModelOrd && k.Ord < have.Ord) {
+			first[k.No] = k
+		}
+	}
+	return first
 }

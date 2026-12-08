@@ -10,6 +10,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/egress"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/secrets"
 )
 
 // [REQ-665]
@@ -152,5 +153,20 @@ func TestACertificateAuthorityThatCannotBeUsedIsAConfigurationError(t *testing.T
 		if !ok || se.Kind != ingest.SrcTLSRejected || strings.Contains(se.Message, "this is not") {
 			t.Fatalf("%v", err)
 		}
+	}
+}
+
+// [REQ-440]
+// A source that refers to a secret the store does not hold is told to put it in; a secret that is there but is not for this source or this
+// address keeps its own sentence. Neither sentence has a value.
+func TestHttpsourceASecretThatIsNotPutInSaysToPutItIn(t *testing.T) {
+	missing := openError(context.Background(), kernel.Errorf(kernel.CodeNotFound, "no secret inventory_token"))
+	se, ok := ingest.SourceErrorOf(missing)
+	if !ok || se.Kind != ingest.SrcSecretUnusable || !strings.Contains(se.Message, "not put in yet") || !strings.Contains(se.Message, "put its value in") {
+		t.Fatalf("a secret that is not there: %v", missing)
+	}
+	denied := openError(context.Background(), kernel.Errorf(secrets.CodeScopeDenied, "not for this source"))
+	if se, ok = ingest.SourceErrorOf(denied); !ok || se.Kind != ingest.SrcSecretUnusable || strings.Contains(se.Message, "not put in yet") {
+		t.Errorf("a secret that is not for the source: %v", denied)
 	}
 }

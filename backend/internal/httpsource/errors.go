@@ -129,6 +129,10 @@ func (rn *run) rpcError(doc map[string]any) error {
 	return rn.fail(ingest.SrcRequestRejected, "the source answered with a JSON-RPC error"+shown+"; the request, its path or its parameters may be wrong", nil)
 }
 
+// secretNotPutIn is the answer to a source that refers to a secret the store does not hold (REQ-440): a definition may be stored before
+// its secret is put in, and the run and the check say what to do.
+const secretNotPutIn = "the secret the source refers to is not put in yet: put its value in (praxium secret put) and try again; the source and its address stay as they are"
+
 // openError says what a failure to open a secret is: the secret may not be used for this source and address, or is not
 // there, or is of no use (the setting's); or the store or its key is at fault (the product's). The error of the caller's
 // context is given as it is.
@@ -137,7 +141,9 @@ func openError(ctx context.Context, err error) error {
 		return cerr
 	}
 	switch kernel.CodeOf(err) {
-	case secrets.CodeScopeDenied, secrets.CodeAddressDenied, secrets.CodeVersionRetired, kernel.CodeNotFound, kernel.CodeInvalidValue:
+	case kernel.CodeNotFound:
+		return ingest.NewSourceError(ingest.SrcSecretUnusable, secretNotPutIn, err)
+	case secrets.CodeScopeDenied, secrets.CodeAddressDenied, secrets.CodeVersionRetired, kernel.CodeInvalidValue:
 		return ingest.NewSourceError(ingest.SrcSecretUnusable, "the secret of the source cannot be used for this source and address, or does not exist", err)
 	}
 	return ingest.NewSourceError(ingest.SrcInternal, "the secret of the source could not be opened", err)

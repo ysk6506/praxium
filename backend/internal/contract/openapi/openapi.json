@@ -814,12 +814,29 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/AdapterListMeta"
           }
         },
         "required": [
           "data",
           "meta"
+        ],
+        "type": "object"
+      },
+      "AdapterListMeta": {
+        "description": "The meta of the list of adapters.",
+        "properties": {
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
         ],
         "type": "object"
       },
@@ -7399,7 +7416,32 @@
       "get": {
         "description": "What each adapter of the sources is: its name, the fields of its connection and of its datasets, the kinds of authentication and of pagination it reads, and what it can do. It is fixed by the build and says nothing of any source, so it answers on every server.",
         "operationId": "listAdapters",
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: id.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: auth_kinds, capabilities, connection_fields, dataset_fields, id, name, pagination_kinds, parsers, runs_on_server.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -7434,6 +7476,13 @@
                     }
                   ],
                   "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -7442,7 +7491,7 @@
                 }
               }
             },
-            "description": "The adapters.",
+            "description": "A page of the adapters.",
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
