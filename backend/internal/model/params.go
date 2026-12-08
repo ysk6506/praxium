@@ -59,3 +59,52 @@ func (r *Registry) ParamsFor(from, to ObjectTypeID, lt LinkTypeID, written map[s
 	}
 	return ResolveParams(*l, *b, written), true
 }
+
+// ParamSetBy is the parameter that the attribute of a link of the link type gives the value of (the sets_param of its
+// property), or false when the attribute sets none (ADR-0066, REQ-436).
+func (l LinkType) ParamSetBy(attrNo int) (string, bool) {
+	for i := range l.Properties {
+		if p := &l.Properties[i]; p.SetsParam != "" && p.AttrNo == attrNo {
+			return p.SetsParam, true
+		}
+	}
+	return "", false
+}
+
+// WrittenParams reads the values a link states from its attributes (attribute number to text): the parameter name to
+// the value, for the attributes whose property sets a parameter. It does not judge the values; ResolveParams takes
+// those the binding allows (ParamAllowed says which).
+func WrittenParams(lt LinkType, attrs map[int]string) map[string]string {
+	var out map[string]string
+	for no, v := range attrs {
+		if param, ok := lt.ParamSetBy(no); ok && v != "" {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[param] = v
+		}
+	}
+	return out
+}
+
+// ParamAllowed tells whether a link of the binding may state the value for the parameter: it is one of the values the
+// order of ResolveParams takes (step 2). It is the one question the ingestion and the graph ask about a stated value
+// (REQ-437), so they cannot differ from the resolution.
+func ParamAllowed(lt LinkType, b Binding, param, value string) bool {
+	spec, ok := SpecOf(lt.Meaning)
+	if !ok {
+		return false
+	}
+	ps, found := spec.Param(param)
+	return found && ps.Kind == ParamEnum && slices.Contains(allowedValues(&lt, &b, ps), value)
+}
+
+// ParamValuesAllowed lists the values a link of the binding may state for the parameter, for the words of a problem.
+func ParamValuesAllowed(lt LinkType, b Binding, param string) []string {
+	if spec, ok := SpecOf(lt.Meaning); ok {
+		if ps, found := spec.Param(param); found && ps.Kind == ParamEnum {
+			return slices.Clone(allowedValues(&lt, &b, ps))
+		}
+	}
+	return nil
+}

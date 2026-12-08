@@ -56,7 +56,9 @@ func (p *Plan) checkBinding(lp *linkPlan, ltOK bool, at string) {
 	if !ltOK || lp.from == nil || lp.to == nil || !lp.from.typeOK || !lp.to.typeOK {
 		return
 	}
-	if _, ok := p.reg.BindingFor(lp.from.typ.ID, lp.to.typ.ID, lp.lt.ID); !ok {
+	if b, ok := p.reg.BindingFor(lp.from.typ.ID, lp.to.typ.ID, lp.lt.ID); ok {
+		lp.binding, lp.hasBinding = b, true
+	} else {
 		p.errs.add(ecMapLinkBinding, at+ptr("link_type"), Params{"link": lp.def.ID, "link_type": lp.lt.Name, "from_type": lp.from.typ.Name, "to_type": lp.to.typ.Name},
 			"link definition %s: %s does not allow a link from %s to %s", lp.def.ID, lp.lt.Name, lp.from.typ.Name, lp.to.typ.Name)
 	}

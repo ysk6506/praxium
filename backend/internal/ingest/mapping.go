@@ -2,13 +2,24 @@ package ingest
 
 import "io"
 
-// The operations of a refinement that this slice has. The design's fourteen are
-// a closed list (pipeline.md 2.2); these three need no state between rows.
+// The operations of a refinement that this build has. The design's fourteen are a closed list (pipeline.md 2.2; ADR-0008
+// decision 9). These nine read one row and give one row, so they need no state between rows. The other five (expand,
+// pivot, join, union and dedupe) change the number of rows or read two inputs: they need the state of the new flow's
+// database and are not in this build.
 const (
-	OpFilter    = "filter"
-	OpFillEmpty = "fill_empty"
-	OpReplace   = "replace"
+	OpFilter        = "filter"
+	OpFillEmpty     = "fill_empty"
+	OpReplace       = "replace"
+	OpSplitColumn   = "split_column"
+	OpSelectRename  = "select_rename"
+	OpCast          = "cast"
+	OpRegexExtract  = "regex_extract"
+	OpConcat        = "concat"
+	OpLookupReplace = "lookup_replace"
 )
+
+// SupportedOps are the operations this build has, in the order the guide lists them.
+var SupportedOps = []string{OpFilter, OpFillEmpty, OpReplace, OpSplitColumn, OpSelectRename, OpCast, OpRegexExtract, OpConcat, OpLookupReplace}
 
 // The pure functions of the replace operation (a closed list; pipeline.md 2.2).
 const (
@@ -19,16 +30,35 @@ const (
 )
 
 // Op is one operation of a refinement. A filter keeps the rows that pass every test it has; a fill gives an empty
-// cell a value; a replace rewrites the cells of a column with a function of the closed list.
+// cell a value; a replace rewrites the cells of a column with a function of the closed list. The others make or
+// change columns (see refine_ops.go): split_column cuts a cell at a separator into new columns, select_rename keeps and
+// renames columns, cast writes a cell as the tidy text of a value type, regex_extract takes the groups of a pattern
+// into new columns, concat joins columns into a new one and lookup_replace looks a cell up in a table of the mapping.
 type Op struct {
 	Op       string            `json:"op"`
-	Column   string            `json:"column"`
+	Column   string            `json:"column,omitempty"`
 	In       []string          `json:"in,omitempty"`
 	NotIn    []string          `json:"not_in,omitempty"`
 	NotEmpty bool              `json:"not_empty,omitempty"`
 	Value    string            `json:"value,omitempty"`
 	Func     string            `json:"function,omitempty"`
 	Map      map[string]string `json:"map,omitempty"`
+	// Separator cuts (split_column) or joins (concat).
+	Separator string `json:"separator,omitempty"`
+	// Into names the columns the operation makes: two or more for split_column, one per group for regex_extract, one for concat and
+	// at most one for lookup_replace (none: the cell is changed where it is).
+	Into []string `json:"into,omitempty"`
+	// Columns are the columns concat joins, or the columns select_rename keeps (none: all of them).
+	Columns []string `json:"columns,omitempty"`
+	// Rename maps the old name of a column to its new one (select_rename).
+	Rename map[string]string `json:"rename,omitempty"`
+	// Pattern is the regular expression of regex_extract (RE2: it takes time in proportion to the cell).
+	Pattern string `json:"pattern,omitempty"`
+	// To is the value type cast writes: integer, number, boolean, time, ipv4_address, mac_address, serial_number or fqdn.
+	To string `json:"to,omitempty"`
+	// Table is what lookup_replace looks a cell up in, by the cell as it is; Default is what a cell it does not have becomes (none: the cell stays).
+	Table   map[string]string `json:"table,omitempty"`
+	Default *string           `json:"default,omitempty"`
 }
 
 // Refinement is a refined dataset: the rows of an input dataset (or of an earlier refinement) after the

@@ -92,6 +92,10 @@ type linkPlan struct {
 	keyType  model.ValueTypeID
 	basis    model.Basis
 	attrs    []linkAttrPlan
+	// binding is the binding that lets the link type run from the type of the From feed to that of the To feed, when
+	// the types and the link type are known and a binding allows it (hasBinding).
+	binding    model.Binding
+	hasBinding bool
 }
 
 // Compile checks the mapping against the source and the registry and returns the plan. It is the one place the
@@ -164,7 +168,7 @@ func (p *Plan) compileRefinements() {
 			continue
 		}
 		for i := range r.Ops {
-			checkOp(p.errs, r, ri, i, cols)
+			cols = checkOp(p.errs, r, ri, i, cols)
 		}
 		if idOK {
 			p.columns[r.ID], p.roots[r.ID] = cols, p.roots[r.Input]

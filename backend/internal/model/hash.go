@@ -134,6 +134,9 @@ func propertyTree(p Property) (string, any) {
 	if p.Namespace != "" {
 		tree["namespace"] = string(p.Namespace)
 	}
+	if p.SetsParam != "" {
+		tree["sets_param"] = p.SetsParam
+	}
 	return p.ID.String(), tree
 }
 

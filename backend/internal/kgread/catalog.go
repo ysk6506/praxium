@@ -24,6 +24,7 @@ type propertyView struct {
 	Sensitivity  string   `json:"sensitivity"`
 	HistoryKind  string   `json:"history_kind"`
 	ScopeKey     bool     `json:"scope_key"`
+	SetsParam    string   `json:"sets_param,omitempty"`
 	Status       string   `json:"status"`
 	SupersededBy *string  `json:"superseded_by"`
 	Description  string   `json:"description"`
@@ -96,7 +97,7 @@ func propertyOf(p model.Property) propertyView {
 		ID: p.ID.String(), AttrNo: p.AttrNo, Name: p.Name, Aliases: Strs(p.Aliases),
 		ValueType: p.ValueType.String(), Unit: Opt(p.Unit), EnumValues: Strs(p.EnumValues),
 		Required: p.Required, ChangeClass: string(p.ChangeClass), Sensitivity: string(p.EffectiveSensitivity()),
-		HistoryKind: string(p.EffectiveHistory()), ScopeKey: p.ScopeKey, Status: status,
+		HistoryKind: string(p.EffectiveHistory()), ScopeKey: p.ScopeKey, SetsParam: p.SetsParam, Status: status,
 		SupersededBy: Opt(p.SupersededBy.String()), Description: p.Description,
 	}
 }

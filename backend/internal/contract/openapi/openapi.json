@@ -5386,6 +5386,10 @@
             "description": "How sensitive the value is.",
             "type": "string"
           },
+          "sets_param": {
+            "description": "On the property of a link type: the enum parameter of the link meaning that the value of the property gives for each link (strength, whole_needs_part). Left out when the property sets none.",
+            "type": "string"
+          },
           "status": {
             "description": "The lifecycle status: experimental, active or deprecated. A deprecated property keeps its values, which a get of an object shows with deprecated true, but it is left out of the default columns, the filters of find and the views of the types of the query schema.",
             "type": "string"
