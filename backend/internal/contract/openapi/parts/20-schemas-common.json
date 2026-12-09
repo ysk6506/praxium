@@ -180,6 +180,10 @@
             "type": "string",
             "description": "Whether volatile values are current or omitted.",
             "enum": ["current", "omitted"]
+          },
+          "pinned": {
+            "type": "boolean",
+            "description": "Whether the answer reads a point the caller named (a sealed KG version or a change number) and not the head."
           }
         },
         "required": ["kg", "generation", "change_seq"]

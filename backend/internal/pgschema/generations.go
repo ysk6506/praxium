@@ -19,6 +19,7 @@ var generatorAdditions = map[int]func(schema string, old Manifest) ([]Step, erro
 	13: func(schema string, _ Manifest) ([]Step, error) { return isolateSteps(schema), nil },
 	14: func(schema string, _ Manifest) ([]Step, error) { return diffSteps(schema), nil },
 	15: func(schema string, _ Manifest) ([]Step, error) { return seatOrderSteps(schema), nil },
+	16: func(string, Manifest) ([]Step, error) { return nil, nil },
 }
 
 // oldestFollowed is the oldest generator version whose schemas a newer version follows. Version 1 was made by a

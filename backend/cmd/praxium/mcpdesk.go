@@ -12,8 +12,8 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/savedquery"
 )
 
-// The two ports of the MCP tools that need the executor of the queries (ADR-0190): the read of the reachable set and the saved queries that are
-// offered as tools. The desk of the queries is what runs them, in the role of the grade of the caller, on the channel of an agent (200 rows, 10 seconds);
+// The port of the MCP tools that needs the executor of the queries (ADR-0190): the saved queries that are offered as tools (the reads of the objects, the
+// reachable set among them, are the use case's, over the reader of the same executor, ADR-0198). The desk of the queries is what runs them, in the role of the grade of the caller, on the channel of an agent (200 rows, 10 seconds);
 // a refusal becomes the code of the catalogue the REST routes of the same queries say (kgread.QueryProblemOf).
 
 // mcpDesk gives the ports over the desk of the queries.
@@ -25,7 +25,6 @@ type mcpDesk struct {
 }
 
 var (
-	_ mcpapi.Graph   = (*mcpDesk)(nil)
 	_ mcpapi.Queries = (*mcpDesk)(nil)
 )
 
@@ -51,55 +50,6 @@ func (d *mcpDesk) refused(err error, resource, id, kg string) *kgread.Problem {
 		d.log.Error("a tool of the queries failed", slog.String("error", err.Error()))
 	}
 	return p
-}
-
-func (d *mcpDesk) Reachable(ctx context.Context, who access.Subject, in mcpapi.ReachInput) (mcpapi.ReachAnswer, *kgread.Problem) {
-	caller, grade, denied := d.agent(ctx, who, in.KG)
-	if denied != nil {
-		return mcpapi.ReachAnswer{}, denied
-	}
-	reach := queryexec.Reach{Caller: caller, Channel: queryexec.ChannelMCP, Grade: grade, Ref: in.ObjectID, Edges: in.LinkTypes, Direction: in.Direction,
-		MaxDepth: in.MaxDepth, MaxNodes: in.MaxNodes}
-	if bad := reach.Check(); bad != nil {
-		return mcpapi.ReachAnswer{}, &kgread.Problem{Code: "invalid_input.field", Fields: []kgread.FieldError{{Pointer: "/" + bad.Field, Code: "invalid_input.field_format",
-			Params: map[string]any{"expected": bad.Reason}}}}
-	}
-	no, err := d.q.svc.KGNo(ctx, in.KG)
-	if err != nil {
-		return mcpapi.ReachAnswer{}, d.refused(err, "kg", in.KG, in.KG)
-	}
-	reach.KGNo = no
-	res, found, err := d.q.exec.Reachable(ctx, reach)
-	if err != nil {
-		return mcpapi.ReachAnswer{}, d.refused(err, "kg", in.KG, in.KG)
-	}
-	if !found {
-		return mcpapi.ReachAnswer{}, kgread.NotFound("object", in.ObjectID)
-	}
-	ans := mcpapi.ReachAnswer{Truncated: res.Truncated, Generation: res.Generation, ChangeSeq: res.ChangeSeq}
-	for _, row := range res.Rows {
-		ans.Items = append(ans.Items, mcpapi.ReachItem{ObjectID: text(row[0]), ObjectType: text(row[1]), DisplayName: text(row[2]), Depth: int(whole(row[3]))})
-	}
-	return ans, nil
-}
-
-func text(v any) string {
-	s, _ := v.(string)
-	return s
-}
-
-func whole(v any) int64 {
-	switch x := v.(type) {
-	case int64:
-		return x
-	case int32:
-		return int64(x)
-	case int:
-		return int64(x)
-	case float64:
-		return int64(x)
-	}
-	return 0
 }
 
 // QueryTools lists the saved queries whose expose has mcp, in the order of their ids. A query that is broken stays in the list, so that the list

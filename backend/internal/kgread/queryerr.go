@@ -29,6 +29,8 @@ type (
 	}
 	// QueryStale is a change of a query that another change came before.
 	QueryStale struct{ ID string }
+	// QueryVersionMissing is a call pinned to a sealed version the KG does not have.
+	QueryVersionMissing struct{ ID string }
 	// QueryRefused is a query the executor did not answer: Reason is its stable reason, Message its fixed sentence, Value what the database said.
 	QueryRefused struct {
 		Reason, Message, SQLState, Value string
@@ -47,7 +49,8 @@ func (e *QueryBroken) Error() string { return "the saved query " + e.ID + " does
 func (e *QueryStale) Error() string {
 	return "the saved query " + e.ID + " was changed after it was read"
 }
-func (e *QueryRefused) Error() string { return e.Reason + ": " + e.Message }
+func (e *QueryVersionMissing) Error() string { return "no version " + e.ID + " in the KG" }
+func (e *QueryRefused) Error() string        { return e.Reason + ": " + e.Message }
 
 // QueryProblemViews are the problems of a definition as an answer shows them.
 func QueryProblemViews(ps []QueryProblem) []map[string]any {
@@ -84,6 +87,7 @@ func QueryProblemOf(err error, resource, id, kg string) (p *Problem, known bool)
 		broken  *QueryBroken
 		stale   *QueryStale
 		refused *QueryRefused
+		version *QueryVersionMissing
 	)
 	switch {
 	case errors.As(err, &invalid):
@@ -97,6 +101,8 @@ func QueryProblemOf(err error, resource, id, kg string) (p *Problem, known bool)
 			"problems": QueryProblemViews(broken.Problems)}}, true
 	case errors.As(err, &stale):
 		return &Problem{Code: "conflict.version_mismatch", Params: map[string]any{"id": stale.ID}}, true
+	case errors.As(err, &version):
+		return NotFound("graph_version", version.ID), true
 	case errors.As(err, &refused):
 		return refusedQuery(refused, kg), true
 	}
@@ -126,7 +132,13 @@ func refusedQuery(r *QueryRefused, kg string) *Problem {
 		return &Problem{Code: "conflict.state_not_allowed", Params: why}
 	case "not_found":
 		return NotFound("kg", kg)
-	case "unhardened", "internal", "not_ready", "cancelled":
+	case "generation_changed":
+		return &Problem{Code: "conflict.generation_changed"}
+	case "not_ready":
+		return &Problem{Code: "stale.min_seq_not_reached", Params: why}
+	case "history_gone":
+		return &Problem{Code: "stale.since_too_old", Params: why}
+	case "unhardened", "internal", "cancelled":
 		return &Problem{Code: "server.unavailable", Params: why}
 	}
 	if r.SQLState != "" {

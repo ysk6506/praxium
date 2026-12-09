@@ -41,6 +41,8 @@ const (
 	TempFileBytes      = 2 << 30
 	// DefaultPerAccount is how many queries of the same pool one account may run at once.
 	DefaultPerAccount = 2
+	// DefaultPinnedReads is how many reads pinned to an older change number run at once.
+	DefaultPinnedReads = 2
 )
 
 // Reason is why a call did not give rows. It is stable: a caller sorts the answer by it.
@@ -48,20 +50,22 @@ type Reason string
 
 // The reasons.
 const (
-	ReasonRejected   Reason = "rejected"    // the screen refused the text
-	ReasonForbidden  Reason = "forbidden"   // the caller may not use this path
-	ReasonKilled     Reason = "killed"      // an operator turned the query off
-	ReasonBusy       Reason = "busy"        // no place in the pool, or the account has its share
-	ReasonTimeout    Reason = "timeout"     // a time limit passed
-	ReasonDenied     Reason = "denied"      // the database refused a right: a function, a schema, a write
-	ReasonResource   Reason = "resource"    // the disk or the memory limit of the database
-	ReasonBudget     Reason = "budget"      // a graph function spent its budget of nodes
-	ReasonRowTooBig  Reason = "row_too_big" // a row is bigger than the limit of a row
-	ReasonNotFound   Reason = "not_found"   // the KG is not there, or is closed
-	ReasonNotReady   Reason = "not_ready"   // the change number cannot be read
-	ReasonDatabase   Reason = "database"    // the database answered with an error of the query
-	ReasonCancelled  Reason = "cancelled"   // the caller went away
-	ReasonUnhardened Reason = "unhardened"  // the functions that can do harm still run for everyone (Harden)
+	ReasonRejected   Reason = "rejected"           // the screen refused the text
+	ReasonForbidden  Reason = "forbidden"          // the caller may not use this path
+	ReasonKilled     Reason = "killed"             // an operator turned the query off
+	ReasonBusy       Reason = "busy"               // no place in the pool, or the account has its share
+	ReasonTimeout    Reason = "timeout"            // a time limit passed
+	ReasonDenied     Reason = "denied"             // the database refused a right: a function, a schema, a write
+	ReasonResource   Reason = "resource"           // the disk or the memory limit of the database
+	ReasonBudget     Reason = "budget"             // a graph function spent its budget of nodes
+	ReasonRowTooBig  Reason = "row_too_big"        // a row is bigger than the limit of a row
+	ReasonNotFound   Reason = "not_found"          // the KG is not there, or is closed
+	ReasonNotReady   Reason = "not_ready"          // the change number cannot be read (not reached yet)
+	ReasonGone       Reason = "history_gone"       // the change number is under what the history still holds
+	ReasonGeneration Reason = "generation_changed" // the KG is in another generation than the call expected (a restore came between)
+	ReasonDatabase   Reason = "database"           // the database answered with an error of the query
+	ReasonCancelled  Reason = "cancelled"          // the caller went away
+	ReasonUnhardened Reason = "unhardened"         // the functions that can do harm still run for everyone (Harden)
 	ReasonInternal   Reason = "internal"
 )
 
@@ -77,6 +81,8 @@ var reasonMessages = map[Reason]string{
 	ReasonRowTooBig:  "a row of the answer is bigger than the limit of a row",
 	ReasonNotFound:   "the KG is not there",
 	ReasonNotReady:   "that change number cannot be read",
+	ReasonGone:       "the KG no longer holds that change number",
+	ReasonGeneration: "the KG is in another generation than the call expected",
 	ReasonDatabase:   "the database refused the query",
 	ReasonCancelled:  "the call was cancelled",
 	ReasonUnhardened: "the database is not prepared for free-form queries (the functions that can do harm still run for everyone)",
@@ -132,6 +138,12 @@ type Request struct {
 	Grade   model.Sensitivity
 	SQL     string
 	Args    []any
+	// ReadAt reads the KG as of this change number and not as of the head (ADR-0198): zero reads the head. A change number above what can be read
+	// or under what the history keeps is refused (ReasonNotReady). A pinned read is costly, so only PinnedReads of them run at a time and each has
+	// half the time of the channel.
+	ReadAt int64
+	// Generation is the generation of the KG the caller expects (zero: any); another one is refused (ReasonGeneration, REQ-237).
+	Generation int64
 	// SavedID is the id of the saved query, for its switch and the audit.
 	SavedID string
 	// MaxRows asks for fewer rows than the channel gives; Timeout asks for a shorter time (or, for a free-form query, a longer one up to its largest).
@@ -172,5 +184,7 @@ type Result struct {
 	Generation int64
 	ChangeSeq  int64
 	Watermark  bool
-	Elapsed    time.Duration
+	// Pinned says that the rows are as of the change number the call named (ChangeSeq), whatever the head was.
+	Pinned  bool
+	Elapsed time.Duration
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
 // The reads of a KG take what the caller may read from the grants (ADR-0194 6): the types a grant covers and the highest grade it lets through. A caller whose
@@ -37,6 +38,16 @@ func viewerGrant(scope access.Scope, grade access.Grade) access.Grant {
 		GrantedBy: "root", GrantedAt: grantsNow.Add(-time.Hour)}
 }
 
+// withSnapshots gives the service the engine of the snapshots, which reads for a caller whose grants cover some types only.
+func (w *world) withSnapshots(t *testing.T) {
+	t.Helper()
+	engine, err := query.New(w.store, w.fx.Reg, w.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.svc.Queries = engine
+}
+
 func (w *world) withGrants(b access.GrantBook) {
 	w.svc.Grants = b
 	w.svc.Now = func() time.Time { return grantsNow }
@@ -59,6 +70,7 @@ func TestNoGrantsMeansTheDefaultRead(t *testing.T) {
 // [REQ-161] [REQ-162] [REQ-234] A grant that names a type lets the caller read that type and no other.
 func TestAGrantOfATypeReadsThatTypeOnly(t *testing.T) {
 	w := newWorld(t)
+	w.withSnapshots(t)
 	w.withGrants(book{grants: []access.Grant{viewerGrant(access.Scope{Members: []access.Member{{Kind: access.MemberType, ID: "Rack"}}}, access.GradeOpen)}})
 	ctx := context.Background()
 	ans, p := w.svc.AskFind(ctx, w.req("main"), body(`{"object_type":"Rack","limit":5,"shape":"items"}`))
@@ -142,5 +154,29 @@ func TestUnreadableGrantsReadNothing(t *testing.T) {
 	}
 	if _, _, p = w.svc.QueryGrade(context.Background(), w.req("main").Subject, "main"); p == nil || p.Code != "server.unavailable" {
 		t.Fatalf("the grade of a query too: %+v", p)
+	}
+}
+
+// [REQ-161] [REQ-589] [REQ-140]
+// The reader over the query schema runs in the grade a caller's grants give, for a caller who reads every type; a caller whose grants cover some types only
+// is read for by the engine of the snapshots, which cuts by type, and is refused the reachable set, which only the executor makes (a query schema has no type
+// to cut by).
+func TestTheReaderOfTheQuerySchemaIsGivenTheGradeOfTheGrantsAndAScopedCallerIsReadForBySnapshots(t *testing.T) {
+	w := newWorld(t)
+	w.withSnapshots(t)
+	ctx := context.Background()
+	w.withGrants(book{grants: []access.Grant{viewerGrant(access.Scope{}, access.GradeConfidential)}})
+	if _, p := w.svc.AskFind(ctx, w.req("main"), body(`{"object_type":"Rack","limit":2}`)); p != nil {
+		t.Fatalf("a whole read: %+v", p)
+	}
+	if len(w.reads.who) != 1 || w.reads.who[0].Grade != "confidential" || w.reads.who[0].Filter != nil || w.reads.who[0].Account != "ada" {
+		t.Fatalf("what the reader was told of the caller: %+v", w.reads.who)
+	}
+	w.withGrants(book{grants: []access.Grant{viewerGrant(access.Scope{Members: []access.Member{{Kind: access.MemberType, ID: "Rack"}}}, access.GradeOpen)}})
+	if _, p := w.svc.AskReach(ctx, w.req("main"), body(`{"object_id":"`+w.rackID()+`","link_types":["LOCATED_IN"]}`)); p == nil || p.Code != "permission.not_in_scope" {
+		t.Fatalf("the reachable set of a scoped caller: %+v", p)
+	}
+	if len(w.reads.who) != 1 {
+		t.Errorf("the reader of the query schema read for a scoped caller: %+v", w.reads.who)
 	}
 }

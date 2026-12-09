@@ -23,7 +23,7 @@ type Envelope struct {
 	Freshness      Freshness      `json:"freshness"`
 	Evidence       Evidence       `json:"evidence"`
 	ResultComplete ResultComplete `json:"result_complete"`
-	Hidden         Hidden         `json:"hidden"`
+	Hidden         *Hidden        `json:"hidden,omitempty"`
 	ModelLimits    []string       `json:"model_limits"`
 	Warnings       []string       `json:"warnings"`
 }
@@ -34,6 +34,9 @@ type AsOf struct {
 	Generation    int     `json:"generation"`
 	ChangeSeq     int64   `json:"change_seq"`
 	SealedVersion *string `json:"sealed_version"`
+	// Pinned says the read was held to a version or a change number of the caller, not to the head of the KG (REQ-129). Then the answer is as of that
+	// point, and asking again gives the same answer.
+	Pinned bool `json:"pinned,omitempty"`
 }
 
 // ServedBy names the role that answered; the reference implementation is `api_sql`.
@@ -95,8 +98,8 @@ type Hidden struct {
 	Reached      bool `json:"hidden_reached"`
 }
 
-// usage collects the inputs an answer used, to fill evidence and freshness.
-type usage struct {
+// Usage collects the inputs an answer used, to fill evidence and freshness.
+type Usage struct {
 	counts   GradeCounts
 	grades   []model.Grade
 	kinds    map[model.Basis]bool
@@ -107,12 +110,12 @@ type usage struct {
 	fresh    map[string]int
 }
 
-func newUsage(now time.Time) *usage {
-	return &usage{kinds: map[model.Basis]bool{}, now: now, fresh: map[string]int{}}
+func NewUsage(now time.Time) *Usage {
+	return &Usage{kinds: map[model.Basis]bool{}, now: now, fresh: map[string]int{}}
 }
 
 // add records one value or link: its grade, basis, when the source saw it and which source.
-func (u *usage) add(g model.Grade, b model.Basis, seen, source string) {
+func (u *Usage) Add(g model.Grade, b model.Basis, seen, source string) {
 	switch g {
 	case model.GradeFact:
 		u.counts.Fact++
@@ -137,7 +140,7 @@ func (u *usage) add(g model.Grade, b model.Basis, seen, source string) {
 	}
 }
 
-func (u *usage) age(t time.Time) *int64 {
+func (u *Usage) age(t time.Time) *int64 {
 	if t.IsZero() {
 		return nil
 	}
@@ -149,9 +152,12 @@ func (u *usage) age(t time.Time) *int64 {
 }
 
 // addFresh records the freshness state of one value used.
-func (u *usage) addFresh(state string) { u.fresh[state]++ }
+func (u *Usage) addFresh(state string) { u.fresh[state]++ }
 
-func (u *usage) freshness() Freshness {
+// AddFresh records the freshness state of one value used.
+func (u *Usage) AddFresh(state string) { u.addFresh(state) }
+
+func (u *Usage) Freshness() Freshness {
 	f := Freshness{State: FreshnessNoPeriod, OldestAgeSeconds: u.age(u.oldest), StaleCount: u.fresh[FreshnessStale]}
 	switch {
 	case u.fresh[FreshnessStale] > 0:
@@ -168,7 +174,7 @@ func (u *usage) freshness() Freshness {
 	return f
 }
 
-func (u *usage) evidence() Evidence {
+func (u *Usage) Evidence() Evidence {
 	e := Evidence{Counts: u.counts, Kinds: []string{}, ObservationAgeSeconds: u.age(u.oldObs)}
 	if len(u.grades) > 0 {
 		low := model.Lowest(u.grades...)
@@ -191,11 +197,11 @@ func newHidden() *hiddenCounts {
 	return &hiddenCounts{passed: map[string]bool{}, reached: map[string]bool{}}
 }
 
-func (h *hiddenCounts) result(exact bool) Hidden {
+func (h *hiddenCounts) result(exact bool) *Hidden {
 	out := Hidden{Passed: len(h.passed) > 0, Reached: len(h.reached) > 0}
 	if exact {
 		p, r := len(h.passed), len(h.reached)
 		out.PassedCount, out.ReachedCount = &p, &r
 	}
-	return out
+	return &out
 }

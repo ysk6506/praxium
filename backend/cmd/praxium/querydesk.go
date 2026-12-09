@@ -14,7 +14,9 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/identity"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/kgsql"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"github.com/ysk6506/praxium/backend/internal/query"
 	"github.com/ysk6506/praxium/backend/internal/queryexec"
 	"github.com/ysk6506/praxium/backend/internal/savedquery"
 )
@@ -31,6 +33,10 @@ type queriesOptions struct {
 	// asks (queryexec.Harden). It needs the account of the store to be one that owns the functions of the catalog.
 	harden bool
 }
+
+// builtinReadsPerAccount is how many built-in reads one account may run at once: a screen asks for a list, an object and its
+// neighbors together.
+const builtinReadsPerAccount = 8
 
 func addQueryFlags(fs *flag.FlagSet, o *queriesOptions) {
 	fs.BoolVar(&o.enabled, "queries", false, "-store postgres: answer the routes of the free-form query and the saved queries (they run as the grade of the caller, in a read-only transaction); "+
@@ -57,9 +63,11 @@ type queryDesk struct {
 	book *switchBook
 	pool *pgconn.Pool
 	exec *queryexec.Executor
-	svc  *savedquery.Service
-	log  *slog.Logger
-	base context.Context
+	// reads makes the built-in reads (find, get, neighbors, the reachable set) over the same executor (ADR-0198).
+	reads *kgsql.Reader
+	svc   *savedquery.Service
+	log   *slog.Logger
+	base  context.Context
 }
 
 var (
@@ -133,11 +141,9 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 	if err != nil {
 		return nil, func() {}, err
 	}
-	if p.opts.queries.harden {
-		if err = queryexec.Harden(ctx, pool.DB()); err != nil {
-			_ = pool.Close()
-			return nil, func() {}, kernel.Wrap(kernel.CodeInvalidValue, err, "-queries-harden could not take the rights back: the database account has to own the functions of the catalog (a superuser)")
-		}
+	if err = hardenIf(ctx, p, pool); err != nil {
+		_ = pool.Close()
+		return nil, func() {}, err
 	}
 	switches := queryexec.NewSwitches()
 	book, err := newSwitchBook(ctx, switches, switchStore(on, d), d.clock)
@@ -160,7 +166,12 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 		_ = pool.Close()
 		return nil, func() {}, err
 	}
-	q := &queryDesk{book: book, pool: pool, exec: exec, svc: svc, log: on.log, base: ctx}
+	reads, err := builtinReads(ctx, pool, on, d, switches)
+	if err != nil {
+		_ = pool.Close()
+		return nil, func() {}, err
+	}
+	q := &queryDesk{book: book, pool: pool, exec: exec, reads: reads, svc: svc, log: on.log, base: ctx}
 	q.recheckLater()
 	if cfg.Defs != nil {
 		go q.followEvery(time.Minute)
@@ -170,6 +181,28 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 	}
 	on.log.Info("praxium answers the queries", slog.Bool("harden", p.opts.queries.harden))
 	return q, func() { closeLogged(pool.Close, on.log) }, nil
+}
+
+// hardenIf takes the rights of the catalog back when the server was started with -queries-harden.
+func hardenIf(ctx context.Context, p serverPlan, pool *pgconn.Pool) error {
+	if !p.opts.queries.harden {
+		return nil
+	}
+	if err := queryexec.Harden(ctx, pool.DB()); err != nil {
+		return kernel.Wrap(kernel.CodeInvalidValue, err, "-queries-harden could not take the rights back: the database account has to own the functions of the catalog (a superuser)")
+	}
+	return nil
+}
+
+// builtinReads makes the built-in reads (find, get, neighbors, reach): what a screen asks several of at once, so they run on an executor of their own over
+// the same pool, with a larger share per account than the free-form queries, which keep the small share of ADR-0181.
+func builtinReads(ctx context.Context, pool *pgconn.Pool, on servedStore, d wiring, switches *queryexec.Switches) (*kgsql.Reader, error) {
+	readExec, err := queryexec.New(ctx, queryexec.Config{Pool: pool, Audit: queryAudit{slogAudit: slogAudit{on.log}, audit: on.audit, clock: d.clock},
+		Clock: d.clock, Switches: switches, PerAccount: builtinReadsPerAccount})
+	if err != nil {
+		return nil, err
+	}
+	return kgsql.New(kgsql.Config{Exec: readExec, Registry: on.reg, Resolve: kgsql.Catalog(pool), Clock: d.clock})
 }
 
 // switchStore is where the switches are kept: the store of the control records of the server, or the memory.
@@ -184,7 +217,15 @@ func switchStore(on servedStore, _ wiring) identity.Store {
 func (q *queryDesk) offer(cfg *httpapi.Config) {
 	if q != nil {
 		cfg.SavedQueries = q
+		cfg.Reads = q.reads
 		cfg.QuerySwitches = q.book
+	}
+}
+
+// observe gives the built-in reads the last full read of each source, which the freshness of a value is told from; a nil desk has none to give it to.
+func (q *queryDesk) observe(o query.Observer) {
+	if q != nil {
+		q.reads = q.reads.WithObserver(o)
 	}
 }
 
@@ -280,6 +321,7 @@ func queryRefusal(err error) error {
 		invalid *savedquery.InvalidError
 		broken  *savedquery.BrokenError
 		stale   *savedquery.Stale
+		version *savedquery.VersionError
 		qe      *queryexec.Error
 	)
 	switch {
@@ -291,6 +333,8 @@ func queryRefusal(err error) error {
 		return &httpapi.QueryBroken{ID: broken.ID, Problems: queryProblems(broken.Problems)}
 	case errors.As(err, &stale):
 		return &httpapi.QueryStale{ID: stale.ID}
+	case errors.As(err, &version):
+		return &httpapi.QueryVersionMissing{ID: version.ID}
 	case errors.As(err, &qe):
 		return &httpapi.QueryRefused{Reason: string(qe.Reason), Message: qe.Message, SQLState: qe.SQLState, Value: qe.Value, RetryAfter: qe.RetryAfter}
 	}
@@ -373,12 +417,12 @@ func queryAnswerOf(res *queryexec.Result) httpapi.QueryAnswer {
 		}
 	}
 	return httpapi.QueryAnswer{Columns: cols, Rows: res.Rows, Truncated: res.Truncated, Hint: res.Hint, Generation: res.Generation, ChangeSeq: res.ChangeSeq,
-		Watermark: res.Watermark, ElapsedMS: res.Elapsed.Milliseconds()}
+		Watermark: res.Watermark, Pinned: res.Pinned, ElapsedMS: res.Elapsed.Milliseconds()}
 }
 
 func (q *queryDesk) RunSavedQuery(ctx context.Context, c httpapi.QueryCall) (httpapi.QueryAnswer, error) {
 	res, _, err := q.svc.Run(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, MaxRows: c.MaxRows, Grade: c.Caller.Grade, Caller: queryCallerOf(c.Caller),
-		Channel: queryexec.ChannelREST})
+		Channel: queryexec.ChannelREST, Pin: pinOf(c.Pin)})
 	if err != nil {
 		return httpapi.QueryAnswer{}, queryRefusal(err)
 	}
@@ -387,7 +431,7 @@ func (q *queryDesk) RunSavedQuery(ctx context.Context, c httpapi.QueryCall) (htt
 
 func (q *queryDesk) ExplainSavedQuery(ctx context.Context, c httpapi.QueryCall) (json.RawMessage, error) {
 	plan, err := q.svc.Explain(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, MaxRows: c.MaxRows, Grade: c.Caller.Grade, Caller: queryCallerOf(c.Caller),
-		Channel: queryexec.ChannelREST})
+		Channel: queryexec.ChannelREST, Pin: pinOf(c.Pin)})
 	if err != nil {
 		return nil, queryRefusal(err)
 	}
@@ -396,7 +440,11 @@ func (q *queryDesk) ExplainSavedQuery(ctx context.Context, c httpapi.QueryCall) 
 
 func adHocCallOf(c httpapi.AdHocCall) savedquery.AdHoc {
 	return savedquery.AdHoc{KG: c.KG, SQL: c.SQL, Args: c.Args, MaxRows: c.MaxRows, Timeout: time.Duration(c.TimeoutMS) * time.Millisecond, Grade: c.Caller.Grade,
-		Caller: queryCallerOf(c.Caller)}
+		Caller: queryCallerOf(c.Caller), Pin: pinOf(c.Pin)}
+}
+
+func pinOf(p httpapi.QueryPin) savedquery.Pin {
+	return savedquery.Pin{VersionID: p.KGVersionID, ChangeSeq: p.ChangeSeq, Generation: p.Generation}
 }
 
 func (q *queryDesk) RunQuery(ctx context.Context, c httpapi.AdHocCall) (httpapi.QueryAnswer, error) {

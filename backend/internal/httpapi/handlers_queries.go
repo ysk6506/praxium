@@ -120,6 +120,16 @@ type QueryCall struct {
 	Params  map[string]any
 	MaxRows int
 	Caller  QueryCaller
+	// Pin holds the call to a point of the KG (ADR-0198).
+	Pin QueryPin
+}
+
+// QueryPin is the point of a KG a query is read at: a sealed version or a change number (not both), and the generation the caller expects. The zero value reads the head
+// and takes any generation.
+type QueryPin struct {
+	KGVersionID string
+	ChangeSeq   int64
+	Generation  int64
 }
 
 // QueryCaller is who asks, as the executor judges: the account the audit and the share of the pool are kept by, whether it is a person, and
@@ -139,6 +149,7 @@ type AdHocCall struct {
 	MaxRows   int
 	TimeoutMS int
 	Caller    QueryCaller
+	Pin       QueryPin
 }
 
 // QueryAnswer is what a query gave: the columns, the rows, whether the answer was cut and how to narrow the query, and what the KG was.
@@ -150,7 +161,9 @@ type QueryAnswer struct {
 	Generation int64
 	ChangeSeq  int64
 	Watermark  bool
-	ElapsedMS  int64
+	// Pinned says the query was read at the point of the call and not at the head.
+	Pinned    bool
+	ElapsedMS int64
 }
 
 // The refusals of the service, which the routes turn into the codes of the contract (core.kgread does, for the MCP tools as well).
@@ -159,6 +172,8 @@ type (
 	QueryBroken  = kgread.QueryBroken
 	QueryStale   = kgread.QueryStale
 	QueryRefused = kgread.QueryRefused
+	// QueryVersionMissing is a pin that names a version the KG does not have.
+	QueryVersionMissing = kgread.QueryVersionMissing
 )
 
 var (
@@ -172,6 +187,9 @@ func queryRoutes() []routeSpec {
 	action := func(path string, h func(*call)) routeSpec {
 		return routeSpec{method: http.MethodPost, path: path, roles: reader, handle: h, mux: "/v1/saved-queries/{query_action}"}
 	}
+	onKG := func(path string, h func(*call)) routeSpec {
+		return routeSpec{method: http.MethodPost, path: path, roles: reader, handle: h, mux: "/v1/kgs/{kg}/saved-queries/{query_action}"}
+	}
 	return []routeSpec{
 		get("/v1/saved-queries", reader, (*call).listSavedQueries),
 		post("/v1/saved-queries", editors, (*call).createSavedQuery),
@@ -184,6 +202,8 @@ func queryRoutes() []routeSpec {
 		{method: http.MethodDelete, path: "/v1/saved-queries/{query_id}", roles: editors, handle: (*call).deleteSavedQuery},
 		action("/v1/saved-queries/{query_id}:run", (*call).runSavedQuery),
 		action("/v1/saved-queries/{query_id}:explain", (*call).explainSavedQuery),
+		onKG("/v1/kgs/{kg}/saved-queries/{query_id}:run", (*call).runSavedQuery),
+		onKG("/v1/kgs/{kg}/saved-queries/{query_id}:explain", (*call).explainSavedQuery),
 		post("/v1/kgs/{kg}/queries:run", queryWriters, (*call).runQuery),
 		post("/v1/kgs/{kg}/queries:explain", queryWriters, (*call).explainQuery),
 	}

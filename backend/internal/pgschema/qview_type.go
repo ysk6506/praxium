@@ -39,9 +39,9 @@ func (g qGen) typeBranch(t, c qType) string {
 		sel = append(sel, volatileColumns(a, "ts")...)
 	}
 	sel = append(sel, gradeText("t.min_grade")+" AS "+colMinGrade, g.provenance(t, "t", "os", "ts")+" AS "+colProvenance)
-	from := g.objectRows(c.No, "t") + " LEFT JOIN " + g.tbl(TableObjectState) + " os ON os.obj_no = t.obj_no"
+	from := g.objectRows(c.No, "t") + " LEFT JOIN " + g.stateRows(TableObjectState) + " os ON os.obj_no = t.obj_no"
 	if len(own) > 0 {
-		from += " LEFT JOIN " + g.tbl(StateTable(c.No)) + " ts ON ts.obj_no = t.obj_no"
+		from += " LEFT JOIN " + g.stateRows(StateTable(c.No)) + " ts ON ts.obj_no = t.obj_no"
 	}
 	return "SELECT " + strings.Join(sel, ", ") + " FROM " + from
 }

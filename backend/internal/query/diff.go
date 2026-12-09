@@ -273,7 +273,7 @@ func (e *Engine) openVersion(ctx context.Context, kg graph.KG, c Common, v graph
 	if err != nil {
 		return nil, err
 	}
-	return &read{kg: kg, c: c, filter: f, use: newUsage(e.clock.Now()), hid: newHidden(), cache: map[graph.ObjectID]visible{}, snap: snap, info: snap.Info()}, nil
+	return &read{kg: kg, c: c, filter: f, use: NewUsage(e.clock.Now()), hid: newHidden(), cache: map[graph.ObjectID]visible{}, snap: snap, info: snap.Info()}, nil
 }
 
 // key is the place of an item in the order of the answer: the objects by id, then the links by id.

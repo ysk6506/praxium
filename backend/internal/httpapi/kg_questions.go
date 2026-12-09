@@ -51,6 +51,12 @@ func (c *call) askNeighbors() {
 	c.answer(ans.Data, ans.Meta, p)
 }
 
+// askReach serves POST /v1/kgs/{kg}/queries:reach: the objects that can be reached from an object along links of the named types.
+func (c *call) askReach() {
+	ans, p := c.v().read.AskReach(c.r.Context(), c.request(), c.body())
+	c.answer(ans.Data, ans.Meta, p)
+}
+
 // answer writes the result of a question read from a KG, or its problem.
 func (c *call) answer(data any, meta map[string]any, p *kgread.Problem) {
 	if p != nil {
@@ -58,4 +64,28 @@ func (c *call) answer(data any, meta map[string]any, p *kgread.Problem) {
 		return
 	}
 	c.kgOK(data, meta)
+}
+
+// schemaRead serves GET /v1/kgs/{kg}/schema: the description of the model in pieces (name= narrows the list or reads one name in full, full=true adds the
+// descriptions), the same the MCP tool kg_schema gives.
+func (c *call) schemaRead() {
+	if !c.graphReady() {
+		return
+	}
+	lq, fail := parseListQuery(c.r.URL.Query(), &listDef{}, "name", "full")
+	if fail != nil {
+		c.fail(fail.code, fail.params)
+		return
+	}
+	in := kgread.SchemaInput{Name: lq.others["name"]}
+	switch lq.others["full"] {
+	case "", "false":
+	case "true":
+		in.Full = true
+	default:
+		c.fail("invalid_input.param_invalid", map[string]any{"param": "full", "expected": "true or false"})
+		return
+	}
+	ans, p := c.v().read.DescribeModel(c.r.Context(), c.request(), in)
+	c.answer(ans.Data, ans.Meta, p)
 }

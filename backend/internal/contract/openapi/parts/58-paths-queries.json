@@ -1375,6 +1375,258 @@
         }
       }
     },
+    "/v1/kgs/{kg}/saved-queries/{query_id}:run": {
+      "post": {
+        "operationId": "runSavedQueryInKG",
+        "summary": "Run a saved query on a KG",
+        "description": "The same as the route without the KG in the path, with the KG named by the path, as the other routes of a KG do (REQ-231). Runs the query for the caller, in the role of the caller's sensitivity grade and not of the one who saved it: a query that reads a column of a higher grade is an error (invalid_input.query_failed, reason denied). A query that is broken answers conflict.state_not_allowed. The answer holds at most the rows the query allows (and 10000), cut with a hint on how to narrow it. The call is in the audit with the hash of the statement, never its text.",
+        "tags": ["queries"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "description": "The KG: its id, its name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of a saved query.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "The KG and the values.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedQueryCall"
+              },
+              "example": {
+                "kg": "main",
+                "params": {
+                  "rack_name": "rack-a-01"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The rows.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResultAnswer"
+                },
+                "example": {
+                  "data": {
+                    "columns": [
+                      {
+                        "name": "serial",
+                        "type": "text"
+                      },
+                      {
+                        "name": "name",
+                        "type": "text"
+                      }
+                    ],
+                    "rows": [["SN-0001", "srv-0001"], ["SN-0002", "srv-0002"]],
+                    "truncated": false,
+                    "hint": null,
+                    "elapsed_ms": 4
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "as_of": {
+                      "kg": "main",
+                      "generation": 1,
+                      "change_seq": 88231,
+                      "watermark": false
+                    },
+                    "result_complete": {
+                      "returned": 2,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/saved-queries/{query_id}:explain": {
+      "post": {
+        "operationId": "explainSavedQueryInKG",
+        "summary": "Show the plan of a saved query on a KG",
+        "description": "The same as the route without the KG in the path, with the KG named by the path, as the other routes of a KG do (REQ-231). The plan the database would run for a call, with no ANALYZE: the query is not run. The body is the one of a call.",
+        "tags": ["queries"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "description": "The KG: its id, its name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of a saved query.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "The KG and the values.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedQueryCall"
+              },
+              "example": {
+                "kg": "main",
+                "params": {
+                  "rack_name": "rack-a-01"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The plan.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryPlanAnswer"
+                },
+                "example": {
+                  "data": {
+                    "plan": [
+                      {
+                        "Plan": {
+                          "Node Type": "Seq Scan",
+                          "Relation Name": "machine",
+                          "Total Cost": 12.5,
+                          "Plan Rows": 3
+                        }
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/v1/edge-definitions": {
       "get": {
         "operationId": "listEdgeDefinitions",

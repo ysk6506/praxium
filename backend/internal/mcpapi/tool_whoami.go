@@ -29,8 +29,7 @@ type ToolDeps struct {
 	// Reads gives the use case of the KG the tools of reading ask, at the moment of a call (the model a server holds changes while it runs,
 	// ADR-0152); nil, or a nil service, means the server has no store, and they answer server.unavailable.
 	Reads func() *kgread.Service
-	// Graph reads the objects that can be reached and Queries holds the saved queries; nil means the server does not serve queries (no -queries).
-	Graph   Graph
+	// Queries holds the saved queries; nil means the server does not serve queries (no -queries).
 	Queries Queries
 	// Limits are the limits of an account that kg_whoami tells; nil means none.
 	Limits *kgread.AccountLimits

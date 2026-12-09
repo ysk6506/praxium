@@ -382,7 +382,7 @@ func (e *Engine) pageItems(r *read, items []NeighborItem, fp string) ([]Neighbor
 		rc.NextCursor = &next
 	}
 	for _, it := range page {
-		r.use.add(model.Grade(it.Grade), model.Basis(it.Basis), "", "")
+		r.use.Add(model.Grade(it.Grade), model.Basis(it.Basis), "", "")
 	}
 	return page, rc
 }

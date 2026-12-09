@@ -19,6 +19,20 @@
             "enum": ["brief", "full"],
             "description": "brief is the default; full adds the parts a person would open next."
           },
+          "kg_version_id": {
+            "type": "string",
+            "description": "Read the KG as of this sealed version. Not with change_seq."
+          },
+          "change_seq": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Read the KG as of this change number. Not with kg_version_id."
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The generation of the KG the caller expects; another one is refused."
+          },
           "object_type": {
             "type": "string",
             "description": "Name of an object type."
@@ -128,11 +142,14 @@
               "next_cursor": {
                 "type": ["string", "null"]
               },
-              "hidden": {
-                "type": "boolean"
-              },
               "values_truncated": {
                 "type": "boolean"
+              },
+              "pinned": {
+                "type": "boolean"
+              },
+              "kg_version_id": {
+                "type": "string"
               }
             },
             "required": [
@@ -143,7 +160,6 @@
               "truncated",
               "returned",
               "next_cursor",
-              "hidden",
               "values_truncated"
             ],
             "additionalProperties": false
@@ -212,6 +228,20 @@
             "type": "string",
             "enum": ["brief", "full"],
             "description": "brief is the default; full adds the parts a person would open next."
+          },
+          "kg_version_id": {
+            "type": "string",
+            "description": "Read the KG as of this sealed version. Not with change_seq."
+          },
+          "change_seq": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Read the KG as of this change number. Not with kg_version_id."
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The generation of the KG the caller expects; another one is refused."
           },
           "object_id": {
             "type": "string"
@@ -282,11 +312,14 @@
               "next_cursor": {
                 "type": ["string", "null"]
               },
-              "hidden": {
-                "type": "boolean"
-              },
               "values_truncated": {
                 "type": "boolean"
+              },
+              "pinned": {
+                "type": "boolean"
+              },
+              "kg_version_id": {
+                "type": "string"
               }
             },
             "required": [
@@ -297,7 +330,6 @@
               "truncated",
               "returned",
               "next_cursor",
-              "hidden",
               "values_truncated"
             ],
             "additionalProperties": false
@@ -395,6 +427,20 @@
             "enum": ["brief", "full"],
             "description": "brief is the default; full adds the parts a person would open next."
           },
+          "kg_version_id": {
+            "type": "string",
+            "description": "Read the KG as of this sealed version. Not with change_seq."
+          },
+          "change_seq": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Read the KG as of this change number. Not with kg_version_id."
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The generation of the KG the caller expects; another one is refused."
+          },
           "object_id": {
             "type": "string"
           },
@@ -475,11 +521,14 @@
               "next_cursor": {
                 "type": ["string", "null"]
               },
-              "hidden": {
-                "type": "boolean"
-              },
               "values_truncated": {
                 "type": "boolean"
+              },
+              "pinned": {
+                "type": "boolean"
+              },
+              "kg_version_id": {
+                "type": "string"
               }
             },
             "required": [
@@ -490,7 +539,6 @@
               "truncated",
               "returned",
               "next_cursor",
-              "hidden",
               "values_truncated"
             ],
             "additionalProperties": false
@@ -556,6 +604,20 @@
             "type": "string",
             "enum": ["brief", "full"],
             "description": "brief is the default; full adds the parts a person would open next."
+          },
+          "kg_version_id": {
+            "type": "string",
+            "description": "Read the KG as of this sealed version. Not with change_seq."
+          },
+          "change_seq": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Read the KG as of this change number. Not with kg_version_id."
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The generation of the KG the caller expects; another one is refused."
           },
           "object_id": {
             "type": "string",
@@ -634,11 +696,14 @@
               "next_cursor": {
                 "type": ["string", "null"]
               },
-              "hidden": {
-                "type": "boolean"
-              },
               "values_truncated": {
                 "type": "boolean"
+              },
+              "pinned": {
+                "type": "boolean"
+              },
+              "kg_version_id": {
+                "type": "string"
               }
             },
             "required": [
@@ -649,7 +714,6 @@
               "truncated",
               "returned",
               "next_cursor",
-              "hidden",
               "values_truncated"
             ],
             "additionalProperties": false

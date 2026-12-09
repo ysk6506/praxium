@@ -41,7 +41,11 @@ import (
 // Version 15 adds, for the check of the cardinality of the fifth step (ADR-0160), the table of the links of the run in the order the check
 // goes through them (the place of the source of each link's record first): Diff follows the step from 14 to 15. No table that is there is
 // changed.
-const GeneratorVersion = 15
+//
+// Version 16 changes no table: the set of the query schema for a large apply (the schemas whose names end in _w) reads the KG as of the change
+// number a pinned read names, which the executor puts in the setting praxium.read_at for the transaction, and has none of the volatile values
+// then (ADR-0198). The function object_detail gives the value of a volatile attribute with its entry (the entry is in parentheses: -> and || have one precedence, and without them the value was dropped). The query schemas are made again, as for every change of a view: Diff follows the step from 15 to 16 with no step.
+const GeneratorVersion = 16
 
 // Phase says where a step may run.
 type Phase int

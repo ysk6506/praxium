@@ -17,9 +17,9 @@ import (
 
 // head is what the first statement of the transaction reads of the KG.
 type head struct {
-	generation, applied, readable int64
-	applyID, state                string
-	closed                        bool
+	generation, applied, readable, floor int64
+	applyID, state                       string
+	closed                               bool
 }
 
 // attempt is one run of a query: its context, its connection and its transaction. Whatever goes wrong after the query was sent marks the
@@ -57,17 +57,42 @@ func (e *Executor) execute(ctx context.Context, req Request, scr *Screened, kind
 	if err != nil {
 		return nil, err
 	}
+	if a.req.Generation != 0 && a.req.Generation != h.generation {
+		return nil, newError(ReasonGeneration, nil)
+	}
 	// REQ-627: a large apply is under way when the KG has an apply open or has written past what can be read; then the schemas of the set for a
 	// large apply show the KG as of the read watermark.
 	watermark := h.applyID != "" || h.applied > h.readable
+	res := &Result{Generation: h.generation, ChangeSeq: h.readable, Watermark: watermark}
+	if at := a.req.ReadAt; at > 0 {
+		if err := a.pin(at, h, res); err != nil {
+			return nil, err
+		}
+		watermark = true
+	}
 	if err := a.enterRole(token, watermark); err != nil {
 		return nil, err
 	}
-	res := &Result{Generation: h.generation, ChangeSeq: h.readable, Watermark: watermark}
 	if err := a.readRows(res); err != nil {
 		return nil, err
 	}
 	return res, nil
+}
+
+// pin holds the transaction to a change number the history still holds (ADR-0198): the schemas of the set for a large apply show the KG as of the number
+// the setting names. The setting is set here, before the role, and no query of a caller can set it.
+func (a *attempt) pin(at int64, h head, res *Result) error {
+	if at > h.readable {
+		return newError(ReasonNotReady, nil)
+	}
+	if at < h.floor {
+		return newError(ReasonGone, nil)
+	}
+	if _, err := a.tx.ExecContext(a.ctx, `SELECT set_config('`+pgschema.PinSetting+`', $1, true)`, strconv.FormatInt(at, 10)); err != nil {
+		return a.fail(err)
+	}
+	res.ChangeSeq, res.Watermark, res.Pinned = at, true, true
+	return nil
 }
 
 // fail marks the connection to be closed and turns the error of the driver or of a context into the error of the executor.
@@ -114,14 +139,14 @@ func (a *attempt) readHead() (head, error) {
 		dbTime = a.pl.timeout
 	}
 	var h head
-	err := a.tx.QueryRowContext(a.ctx, `SELECT h.generation, h.applied_seq, h.readable_through, h.apply_id, h.state,
+	err := a.tx.QueryRowContext(a.ctx, `SELECT h.generation, h.applied_seq, h.readable_through, h.history_floor, h.apply_id, h.state,
 		EXISTS (SELECT 1 FROM kg_catalog c WHERE c.kg_no = $1 AND (c.kg_id IN (SELECT kg_id FROM kg_deleting) OR c.kg_id IN (SELECT kg_id FROM kg_making))),
 		set_config('statement_timeout', $2, true), set_config('transaction_timeout', $3, true),
 		set_config('idle_in_transaction_session_timeout', $3, true), set_config('lock_timeout', '2000', true),
 		set_config('temp_file_limit', $4, true)
 		FROM `+pgschema.Qualified(pgschema.SchemaName(a.req.KGNo), pgschema.TableHead)+` h WHERE h.id = 1`,
 		a.req.KGNo, millis(dbTime), millis(TransactionTimeout), strconv.FormatInt(a.e.cfg.TempFileBytes/1024, 10)).
-		Scan(&h.generation, &h.applied, &h.readable, &h.applyID, &h.state, &h.closed, new(string), new(string), new(string), new(string), new(string))
+		Scan(&h.generation, &h.applied, &h.readable, &h.floor, &h.applyID, &h.state, &h.closed, new(string), new(string), new(string), new(string), new(string))
 	if err != nil {
 		return h, a.headFailed(err)
 	}

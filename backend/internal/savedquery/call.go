@@ -19,6 +19,38 @@ type Call struct {
 	Grade   model.Sensitivity
 	Caller  queryexec.Caller
 	Channel queryexec.Channel
+	// Pin holds the call to a point of the KG (ADR-0198); the zero value reads the head.
+	Pin Pin
+}
+
+// Pin is the point of a KG a read is held to, and the generation the caller expects it to be in. A version and a change number are not both given. Zero reads the head and
+// takes any generation.
+type Pin struct {
+	VersionID  string
+	ChangeSeq  int64
+	Generation int64
+}
+
+// VersionError is a pin that names a version the KG does not have.
+type VersionError struct{ ID string }
+
+func (e *VersionError) Error() string { return "no version " + e.ID + " in the KG" }
+
+// readAt is the change number a pin stands for: its own, or the one of the sealed version it names.
+func (s *Service) readAt(ctx context.Context, no int64, p Pin, caller queryexec.Caller, grade model.Sensitivity) (int64, error) {
+	if p.VersionID == "" {
+		return p.ChangeSeq, nil
+	}
+	res, err := s.runner.Run(ctx, queryexec.Request{Caller: caller, Path: queryexec.PathBuiltin, Channel: queryexec.ChannelREST, KGNo: no, Grade: grade,
+		SQL: "SELECT change_seq FROM kg_version WHERE version_id = $1", Args: []any{p.VersionID}, MaxRows: 1, Generation: p.Generation})
+	if err != nil {
+		return 0, err
+	}
+	if len(res.Rows) == 0 {
+		return 0, &VersionError{ID: p.VersionID}
+	}
+	n, _ := res.Rows[0][0].(int64)
+	return n, nil
 }
 
 // Run runs a saved query for a caller. A query that does not work now answers with a BrokenError; a value that is wrong is an InvalidError that
@@ -30,6 +62,10 @@ func (s *Service) Run(ctx context.Context, c Call) (*queryexec.Result, Record, e
 	}
 	req := saved(rec.Doc, named, target{kgNo, c.Grade, c.Caller.Account, args}, queryexec.ModeRun)
 	req.Caller, req.SavedID = c.Caller, rec.Doc.ID
+	if req.ReadAt, err = s.readAt(ctx, kgNo, c.Pin, c.Caller, c.Grade); err != nil {
+		return nil, rec, err
+	}
+	req.Generation = c.Pin.Generation
 	if c.Channel != "" {
 		req.Channel = c.Channel
 	}
@@ -48,6 +84,10 @@ func (s *Service) Explain(ctx context.Context, c Call) (Plan, error) {
 	}
 	req := saved(rec.Doc, named, target{kgNo, c.Grade, c.Caller.Account, args}, queryexec.ModeExplain)
 	req.Caller, req.SavedID = c.Caller, rec.Doc.ID
+	if req.ReadAt, err = s.readAt(ctx, kgNo, c.Pin, c.Caller, c.Grade); err != nil {
+		return Plan{}, err
+	}
+	req.Generation = c.Pin.Generation
 	p, err := s.plan(ctx, req)
 	return p, s.byGrade(err, rec, c.Grade)
 }
@@ -113,6 +153,8 @@ type AdHoc struct {
 	Timeout time.Duration
 	Grade   model.Sensitivity
 	Caller  queryexec.Caller
+	// Pin holds the query to a point of the KG (ADR-0198).
+	Pin Pin
 }
 
 // RunAdHoc runs a free-form query.
@@ -142,6 +184,10 @@ func (s *Service) adhoc(ctx context.Context, a AdHoc, mode queryexec.Mode) (*que
 	if err != nil {
 		return nil, err
 	}
+	at, err := s.readAt(ctx, no, a.Pin, a.Caller, a.Grade)
+	if err != nil {
+		return nil, err
+	}
 	return s.runner.Run(ctx, queryexec.Request{Mode: mode, Caller: a.Caller, Path: queryexec.PathAdHoc, Channel: queryexec.ChannelREST, KGNo: no, Grade: a.Grade,
-		SQL: a.SQL, Args: a.Args, MaxRows: a.MaxRows, Timeout: a.Timeout})
+		SQL: a.SQL, Args: a.Args, MaxRows: a.MaxRows, Timeout: a.Timeout, ReadAt: at, Generation: a.Pin.Generation})
 }

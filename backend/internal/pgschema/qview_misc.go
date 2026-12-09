@@ -66,7 +66,7 @@ func (g qGen) objectView() qObject {
 		cols = append(cols, qComment{a.Name, attrComment(a)})
 	}
 	body := "SELECT " + strings.Join(sel, ", ") + " FROM " + g.tbl(TableObject) + " o JOIN " + g.tbl(TableModelType) + " mt ON mt.type_no = o.type_no" +
-		" LEFT JOIN " + g.tbl(TableObjectState) + " os ON os.obj_no = o.obj_no WHERE " + g.alive("o")
+		" LEFT JOIN " + g.stateRows(TableObjectState) + " os ON os.obj_no = o.obj_no WHERE " + g.alive("o")
 	return qObject{What: WhatView, Name: ViewObject, Body: body, Columns: cols,
 		Comment: "Every object of the KG, of any type. To read the properties of a type, use the view of the type."}
 }

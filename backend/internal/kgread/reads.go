@@ -77,11 +77,12 @@ func readsOfNeighbors(data query.NeighborsData) []access.TypeRead {
 	return out
 }
 
-// Flapping asks which states of the KG turn over and over (ADR-0201). It reads the light change line of the store, so a store that has none is
-// server.unavailable.
+// Flapping asks which states of the KG turn over and over (ADR-0201). It reads the light change line and the history of versions of the store, which the
+// engine of the snapshots reads like the difference of two versions (ADR-0080, ADR-0198); a service without the engine is server.unavailable, as is a
+// store that has no light change line.
 func (s *Service) Flapping(ctx context.Context, req Request, in query.FlappingInput) (Result[query.FlappingData], *Problem) {
 	var none Result[query.FlappingData]
-	if p := s.Ready(); p != nil {
+	if p := s.ReadyHistory(); p != nil {
 		return none, p
 	}
 	feed, ok := s.KGs.(query.LightFeed)

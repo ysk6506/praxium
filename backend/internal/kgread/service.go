@@ -23,13 +23,42 @@ type KGSource interface {
 	Head(ctx context.Context, kg graph.KGID) (graph.Head, error)
 }
 
+// Who is the caller of a read as the reader judges it: the account, the highest sensitivity its grants let it read, and whether it asks on the
+// channel of an agent (200 rows, 10 seconds).
+type Who struct {
+	Account string
+	Grade   model.Sensitivity
+	Agent   bool
+	// Filter is what the caller may read by the types its grants cover. Only the reader of the snapshots uses it: the schemas of the query executor
+	// have the grade and no type to cut by, so a caller who reads no type whole there is refused (see Service.who).
+	Filter query.ReadFilter
+}
+
+// Reader makes the built-in reads over a KG: find, get, neighbors and the reachable set. The one implementation runs them as statements over the query
+// schema through the executor of the queries, so that these reads, the queries of REST and the tools of MCP stand on one way of reading and one way of
+// pinning a read to a version (ADR-0198). An error of a read is one of the codes of the queries, of the storage or a *QueryRefused.
+type Reader interface {
+	Find(ctx context.Context, who Who, in query.FindInput) (query.Answer[query.FindData], error)
+	Get(ctx context.Context, who Who, in query.GetInput) (query.Answer[query.GetData], error)
+	Neighbors(ctx context.Context, who Who, in query.NeighborsInput) (query.Answer[query.NeighborsData], error)
+	Reach(ctx context.Context, who Who, in query.ReachInput) (query.Answer[query.ReachData], error)
+}
+
+// ReaderFor is a reader that can be had for another model: the types and links a question names are those of the model the server holds now (ADR-0152).
+type ReaderFor interface {
+	With(reg *model.Registry) Reader
+}
+
 // Service answers the questions over a KG. It is safe for concurrent use.
 type Service struct {
 	// Registry is the type registry the read filter is built on.
 	Registry *model.Registry
-	// Queries and KGs read the KGs; either nil means the server has no store (see Ready).
+	// Reads makes the built-in reads; nil means the server has no query schema to read them from (see Ready).
+	Reads Reader
+	// Queries serves the difference of two versions and the list of versions, which still read the snapshots of the store (ADR-0182, ADR-0080).
 	Queries *query.Engine
-	KGs     KGSource
+	// KGs says which KGs there are.
+	KGs KGSource
 	// Log receives the failures of a read that no code of the catalogue names.
 	Log *slog.Logger
 	// Grants gives the grants of a subject (ADR-0194). Nil means no grants: every caller who may read holds the default grant, the whole scope at open.
@@ -64,6 +93,8 @@ type Request struct {
 	Trace   string
 	KG      string
 	Object  string
+	// Agent says the call is a tool of an agent: its answers are cut at what an agent can take in (ADR-0190).
+	Agent bool
 }
 
 // Result is an answer that was read: the data, and the meta in the shape of the HTTP answer (rest-api.md 3-2) without
@@ -76,85 +107,50 @@ type Result[D any] struct {
 	Reads []access.TypeRead
 }
 
-// Ready says whether there is a store to read; without one every read is server.unavailable.
+// Ready says whether there is something to read the KGs from; without it every built-in read is server.unavailable.
 func (s *Service) Ready() *Problem {
+	if s.Reads == nil && s.Queries == nil || s.KGs == nil {
+		return &Problem{Code: "server.unavailable", Params: map[string]any{"reason": "queries_not_served"}}
+	}
+	return nil
+}
+
+// ReadyKGs says whether there is a catalog of KGs to read; without one the routes of the KGs answer server.unavailable.
+func (s *Service) ReadyKGs() *Problem {
+	if s.KGs == nil {
+		return &Problem{Code: "server.unavailable", Params: map[string]any{"reason": "no_store"}}
+	}
+	return nil
+}
+
+// ReadyHistory says whether the store can give the difference of two versions and the list of them.
+func (s *Service) ReadyHistory() *Problem {
 	if s.Queries == nil || s.KGs == nil {
 		return &Problem{Code: "server.unavailable", Params: map[string]any{"reason": "no_store"}}
 	}
 	return nil
 }
 
-// ReadAccess is what the subject may read in the KG, from its grants and the cap of the use (ADR-0194). A service with no grants gives every caller
-// the default grant of access-control.md 5-3. The role check itself is the route's (RoleRead). A failure to read the grants is server.unavailable:
-// no one reads when what they may read cannot be told.
-func (s *Service) ReadAccess(ctx context.Context, subject access.Subject, kgRef string) (access.ReadAccess, *Problem) {
-	if s.Grants == nil {
-		return access.ReadAccess{Triples: []access.ReadTriple{{Max: access.GradeOpen}}}, nil
+// WithModel is the service over another model: the same reader over the types and links of reg.
+func (s *Service) WithModel(reg *model.Registry) *Service {
+	c := *s
+	c.Registry = reg
+	if f, ok := s.Reads.(ReaderFor); ok {
+		c.Reads = f.With(reg)
 	}
-	grants, err := s.Grants.GrantsOf(ctx, subject.ID)
-	if err != nil {
-		if s.Log != nil {
-			s.Log.Error("the grants of a caller cannot be read", "error", err.Error())
-		}
-		return access.ReadAccess{}, &Problem{Code: "server.unavailable"}
-	}
-	now := kernel.SystemClock{}.Now()
-	if s.Now != nil {
-		now = s.Now()
-	}
-	ra := access.StandingOf(grants, subject.Roles, now).Read(s.kgNames(ctx, kgRef)...)
-	if s.Cap.Valid() {
-		ra = ra.Cap(s.Cap)
-	}
-	return ra, nil
-}
-
-// kgNames are the names a KG goes by: what the caller wrote, and the id and the name the store knows it by.
-func (s *Service) kgNames(ctx context.Context, ref string) []string {
-	names := []string{ref}
-	if s.KGs != nil && ref != "" {
-		if kg, err := s.KGs.GetKG(ctx, ref); err == nil {
-			names = append(names, kg.ID.String(), kg.Name)
-		}
-	}
-	return names
-}
-
-// ReadFilter maps the caller to the read filter of the queries: the types its grants cover, each with the highest grade it lets through.
-func (s *Service) ReadFilter(ctx context.Context, req Request) (query.ReadFilter, *Problem) {
-	ra, p := s.ReadAccess(ctx, req.Subject, req.KG)
-	if p != nil {
-		return nil, p
-	}
-	list := make([]query.Grant, 0, len(ra.Triples))
-	for _, t := range ra.Triples {
-		g := query.Grant{Max: model.Sensitivity(t.Max)}
-		for _, m := range t.Types {
-			g.Types = append(g.Types, query.Selector{Kind: m.Kind, Ref: m.ID})
-		}
-		list = append(list, g)
-	}
-	return query.NewGrants(s.Registry, ra.Whole(), list...), nil
-}
-
-// QueryGrade is the grade a free-form or saved query runs in for the subject in the KG: the highest grade the subject may read of every type. ok
-// is false when the subject reads no type whole there (a query schema has no type to cut by, so such a subject runs no query).
-func (s *Service) QueryGrade(ctx context.Context, subject access.Subject, kgRef string) (model.Sensitivity, bool, *Problem) {
-	ra, p := s.ReadAccess(ctx, subject, kgRef)
-	if p != nil {
-		return "", false, p
-	}
-	g, ok := ra.Grade()
-	return model.Sensitivity(g), ok, nil
+	return &c
 }
 
 // Find asks find with the typed input.
 func (s *Service) Find(ctx context.Context, req Request, in query.FindInput) (Result[query.FindData], *Problem) {
-	rf, p := s.ReadFilter(ctx, req)
+	if p := s.Ready(); p != nil {
+		return Result[query.FindData]{}, p
+	}
+	rd, who, p := s.who(ctx, req)
 	if p != nil {
 		return Result[query.FindData]{}, p
 	}
-	ans, err := s.Queries.Find(ctx, in, rf)
+	ans, err := rd.Find(ctx, who, in)
 	if err != nil {
 		return Result[query.FindData]{}, s.Refuse(req, err)
 	}
@@ -163,17 +159,20 @@ func (s *Service) Find(ctx context.Context, req Request, in query.FindInput) (Re
 
 // Get asks get with the typed input.
 func (s *Service) Get(ctx context.Context, req Request, in query.GetInput) (Result[query.GetData], *Problem) {
+	if p := s.Ready(); p != nil {
+		return Result[query.GetData]{}, p
+	}
 	if req.Object == "" {
 		req.Object = in.ObjectID
 		if in.Identifier != nil {
 			req.Object = in.Identifier.Scheme + ":" + in.Identifier.Value
 		}
 	}
-	rf, p := s.ReadFilter(ctx, req)
+	rd, who, p := s.who(ctx, req)
 	if p != nil {
 		return Result[query.GetData]{}, p
 	}
-	ans, err := s.Queries.Get(ctx, in, rf)
+	ans, err := rd.Get(ctx, who, in)
 	if err != nil {
 		return Result[query.GetData]{}, s.Refuse(req, err)
 	}
@@ -182,19 +181,50 @@ func (s *Service) Get(ctx context.Context, req Request, in query.GetInput) (Resu
 
 // Neighbors asks neighbors with the typed input.
 func (s *Service) Neighbors(ctx context.Context, req Request, in query.NeighborsInput) (Result[query.NeighborsData], *Problem) {
-	rf, p := s.ReadFilter(ctx, req)
+	if p := s.Ready(); p != nil {
+		return Result[query.NeighborsData]{}, p
+	}
+	rd, who, p := s.who(ctx, req)
 	if p != nil {
 		return Result[query.NeighborsData]{}, p
 	}
-	ans, err := s.Queries.Neighbors(ctx, in, rf)
+	ans, err := rd.Neighbors(ctx, who, in)
 	if err != nil {
 		return Result[query.NeighborsData]{}, s.Refuse(req, err)
 	}
 	return Result[query.NeighborsData]{Data: ans.Data, Meta: MetaOf(ans.Meta), Reads: readsOfNeighbors(ans.Data)}, nil
 }
 
+// Reach asks for the objects that can be reached with the typed input.
+func (s *Service) Reach(ctx context.Context, req Request, in query.ReachInput) (Result[query.ReachData], *Problem) {
+	if p := s.Ready(); p != nil {
+		return Result[query.ReachData]{}, p
+	}
+	if s.Reads == nil {
+		return Result[query.ReachData]{}, &Problem{Code: "server.unavailable", Params: map[string]any{"reason": "queries_not_served"}}
+	}
+	rd, who, p := s.who(ctx, req)
+	if p != nil {
+		return Result[query.ReachData]{}, p
+	}
+	if who.Filter != nil {
+		return Result[query.ReachData]{}, &Problem{Code: "permission.not_in_scope", Params: map[string]any{"reason": "no_whole_read", "kg": req.KG}}
+	}
+	ans, err := rd.Reach(ctx, who, in)
+	if err != nil {
+		if req.Object == "" {
+			req.Object = in.ObjectID
+		}
+		return Result[query.ReachData]{}, s.Refuse(req, err)
+	}
+	return Result[query.ReachData]{Data: ans.Data, Meta: MetaOf(ans.Meta)}, nil
+}
+
 // Diff asks for the difference of two versions of a KG with the typed input.
 func (s *Service) Diff(ctx context.Context, req Request, in query.DiffInput) (Result[query.DiffData], *Problem) {
+	if p := s.ReadyHistory(); p != nil {
+		return Result[query.DiffData]{}, p
+	}
 	rf, p := s.ReadFilter(ctx, req)
 	if p != nil {
 		return Result[query.DiffData]{}, p
@@ -208,6 +238,9 @@ func (s *Service) Diff(ctx context.Context, req Request, in query.DiffInput) (Re
 
 // Versions lists the sealed versions of a KG, oldest first.
 func (s *Service) Versions(ctx context.Context, req Request) (graph.KG, []graph.Version, *Problem) {
+	if p := s.ReadyHistory(); p != nil {
+		return graph.KG{}, nil, p
+	}
 	kg, vs, err := s.Queries.Versions(ctx, req.KG)
 	if err != nil {
 		return kg, nil, s.Refuse(req, err)
@@ -218,6 +251,10 @@ func (s *Service) Versions(ctx context.Context, req Request) (graph.KG, []graph.
 // Refuse maps an error of the storage or of the queries to the problem of the catalogue. An error that names no code
 // is logged with the trace id and becomes server.internal.
 func (s *Service) Refuse(req Request, err error) *Problem {
+	var refused *QueryRefused
+	if errors.As(err, &refused) {
+		return refusedQuery(refused, req.KG)
+	}
 	code := kernel.CodeOf(err)
 	if p, ok := queryProblems[code]; ok {
 		return &Problem{Code: p.code, Params: p.params(err)}
@@ -234,6 +271,8 @@ func (s *Service) Refuse(req Request, err error) *Problem {
 		return NotFound("kg", req.KG)
 	case graph.CodeGenerationChanged:
 		return &Problem{Code: "conflict.generation_changed"}
+	case query.CodeHistoryGone:
+		return &Problem{Code: "stale.since_too_old", Params: detail(err)}
 	case graph.CodeWaitTimeout, graph.CodeNotReadable:
 		return &Problem{Code: "stale.min_seq_not_reached", Params: detail(err)}
 	case kernel.CodeInvalidValue:
@@ -315,7 +354,7 @@ var queryProblems = map[kernel.Code]queryProblem{
 }
 
 // MetaOf turns an envelope of the queries into the meta of an answer (rest-api.md 3-2): the KG id is `kg`,
-// volatile_as_of lies in as_of, and hidden says whether anything was hidden.
+// volatile_as_of lies in as_of, and hidden, which only the reads of the snapshots (the difference of two versions) have, says whether anything was hidden.
 func MetaOf(env query.Envelope) map[string]any {
 	raw, _ := json.Marshal(env)
 	var meta map[string]any
@@ -325,8 +364,9 @@ func MetaOf(env query.Envelope) map[string]any {
 	delete(asOf, "kg_id")
 	asOf["volatile_as_of"] = meta["volatile_as_of"]
 	delete(meta, "volatile_as_of")
-	hidden, _ := meta["hidden"].(map[string]any)
-	hidden["has_hidden"] = env.Hidden.Passed || env.Hidden.Reached
+	if hidden, ok := meta["hidden"].(map[string]any); ok && env.Hidden != nil {
+		hidden["has_hidden"] = env.Hidden.Passed || env.Hidden.Reached
+	}
 	return meta
 }
 

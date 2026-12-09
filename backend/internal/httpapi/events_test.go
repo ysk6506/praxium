@@ -194,7 +194,7 @@ func (s *sseReader) next(t *testing.T) (id, kind string, data map[string]any, ok
 	}
 }
 
-// [REQ-535] [REQ-536] the events by number are the events of the stream with the same ids, and since goes on after one
+// [REQ-535] [REQ-536] [REQ-244] the events by number are the events of the stream with the same ids, and since goes on after one
 func TestEventsBySinceAreTheSameEventsAsTheStream(t *testing.T) {
 	r := newEvRig(t, nil)
 	a, b, c := r.run(events.KindRunAwaiting, 1, "src_a"), r.run(events.KindRunSucceeded, 1, "src_a"), r.run(events.KindRunFailed, 2, "src_b")

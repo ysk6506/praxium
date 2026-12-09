@@ -85,9 +85,27 @@ type qGen struct {
 
 func (g qGen) tbl(name string) string { return Qualified(g.store, name) }
 
-// readWatermark is the read watermark of the KG, as a value that the planner takes once for the whole statement.
+// PinSetting is the setting of the transaction that pins a read of the set for a large apply to a change number that is older than the
+// read watermark (ADR-0198): the executor sets it for the transaction, and only the executor can (the right to set_config is taken back
+// from everyone, and the text of a query that sets is refused). Empty or not set, the set shows the KG as of the read watermark.
+const PinSetting = "praxium.read_at"
+
+// pinned is the condition, as a value the planner takes once, that the transaction reads the KG as of an older change number.
+const pinned = "COALESCE(current_setting('" + PinSetting + "', true), '') <> ''"
+
+// readWatermark is the change number the set for a large apply shows the KG as of: the read watermark of the KG as a value that the planner
+// takes once for the whole statement, or the change number a pinned read names (ADR-0198).
 func (g qGen) readWatermark() string {
-	return "(SELECT readable_through FROM " + g.tbl(TableHead) + ")"
+	return "(SELECT COALESCE(NULLIF(current_setting('" + PinSetting + "', true), '')::bigint, readable_through) FROM " + g.tbl(TableHead) + ")"
+}
+
+// stateRows is where the rows of a table of the volatile values come from. Those values have no history, so a pinned read has none of
+// them and never the current ones mixed in (kg-queries.md 4).
+func (g qGen) stateRows(table string) string {
+	if !g.watermark {
+		return g.tbl(table)
+	}
+	return "(SELECT * FROM " + g.tbl(table) + " WHERE NOT " + pinned + ")"
 }
 
 // gradeText is the text of an evidence grade from the number the tables keep.

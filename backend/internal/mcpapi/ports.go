@@ -7,40 +7,9 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 )
 
-// The two things the tools read that the use case of the KG (core.kgread) does not hold: the graph function over the query executor, and the
-// saved queries. They are ports, so this unit knows no database; the composition root gives the adapters that run them (ADR-0190). Each answers
-// with the problem of the catalogue when it refuses, the same one the REST routes say (kgread.QueryProblemOf).
-
-// Graph reads the objects that can be reached from an object.
-type Graph interface {
-	Reachable(ctx context.Context, who access.Subject, in ReachInput) (ReachAnswer, *kgread.Problem)
-}
-
-// ReachInput is a call of kg_reachable as the port takes it. Direction, MaxDepth and MaxNodes are as the caller gave them (empty and zero mean the
-// defaults of the graph function).
-type ReachInput struct {
-	KG, ObjectID string
-	LinkTypes    []string
-	Direction    string
-	MaxDepth     int
-	MaxNodes     int
-}
-
-// ReachItem is one object that was reached, with how many edges away it is.
-type ReachItem struct {
-	ObjectID    string `json:"object_id"`
-	ObjectType  string `json:"object_type"`
-	DisplayName string `json:"display_name"`
-	Depth       int    `json:"depth"`
-}
-
-// ReachAnswer is what the port gives: the objects nearest first, and whether the answer was cut (with how to narrow the call) and what the KG was.
-type ReachAnswer struct {
-	Items      []ReachItem
-	Truncated  bool
-	Generation int64
-	ChangeSeq  int64
-}
+// The thing the tools read that the use case of the KG (core.kgread) does not hold: the saved queries. It is a port, so this unit knows no database; the
+// composition root gives the adapter that runs them (ADR-0190). It answers with the problem of the catalogue when it refuses, the same one the REST routes
+// say (kgread.QueryProblemOf). The built-in reads, the reachable set among them, are the use case's (ADR-0198).
 
 // Queries is the saved queries that are offered as tools (REQ-597).
 type Queries interface {

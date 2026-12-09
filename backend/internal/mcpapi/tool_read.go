@@ -31,9 +31,20 @@ const (
 const kgProps = `"kg":{"type":"string","description":"Name or id of the KG. Default main."},` +
 	`"detail":{"type":"string","enum":["brief","full"],"description":"brief is the default; full adds the parts a person would open next."}`
 
+// pinProps are the arguments that hold a read to a point of the KG (ADR-0198): a sealed version or a change number, and the generation the caller expects.
+const pinProps = `"kg_version_id":{"type":"string","description":"Read the KG as of this sealed version. Not with change_seq."},` +
+	`"change_seq":{"type":"integer","minimum":1,"description":"Read the KG as of this change number. Not with kg_version_id."},` +
+	`"generation":{"type":"integer","minimum":1,"description":"The generation of the KG the caller expects; another one is refused."},`
+
+// pinArgs are the names of the arguments of pinProps.
+var pinArgs = []string{"kg_version_id", "change_seq", "generation"}
+
+// withPin adds the arguments of a pin to the names a tool allows.
+func withPin(names ...string) []string { return append(names, pinArgs...) }
+
 const identifierSchema = `{"type":"object","properties":{"scheme":{"type":"string"},"value":{"type":"string"}},"required":["scheme","value"],"additionalProperties":false}`
 
-const findInput = `{"type":"object","properties":{` + kgProps + `,` +
+const findInput = `{"type":"object","properties":{` + kgProps + `,` + pinProps +
 	`"object_type":{"type":"string","description":"Name of an object type."},` +
 	`"include_subtypes":{"type":"boolean","description":"Also find the objects of the subtypes. Default true."},` +
 	`"trait":{"type":"string","description":"Name of a trait the type must have."},` +
@@ -45,12 +56,12 @@ const findInput = `{"type":"object","properties":{` + kgProps + `,` +
 	`"cursor":{"type":"string","description":"The cursor of meta.next_cursor of the page before."}` +
 	`},"additionalProperties":false}`
 
-const getInput = `{"type":"object","properties":{` + kgProps + `,` +
+const getInput = `{"type":"object","properties":{` + kgProps + `,` + pinProps +
 	`"object_id":{"type":"string"},"identifier":` + identifierSchema + `,` +
 	`"include":{"type":"array","items":{"type":"string","enum":["attributes","identifiers","link_counts","provenance"]}}` +
 	`},"additionalProperties":false}`
 
-const neighborsInput = `{"type":"object","properties":{` + kgProps + `,` +
+const neighborsInput = `{"type":"object","properties":{` + kgProps + `,` + pinProps +
 	`"object_id":{"type":"string"},` +
 	`"link_types":{"type":"array","items":{"type":"string"}},` +
 	`"direction":{"type":"string","enum":["out","in","both"]},` +
@@ -79,8 +90,8 @@ const neighborsDataSchema = `{"type":"object","properties":{"object":` + objectR
 const readMetaSchema = `{"type":"object","properties":{"kg":{"type":"string"},"generation":{"type":"integer"},"change_seq":{"type":"integer"},` +
 	`"evidence":{"type":"object","properties":{"fact":{"type":"integer"},"assumed":{"type":"integer"},"unknown":{"type":"integer"}},"required":["fact","assumed","unknown"],"additionalProperties":false},` +
 	`"result_complete":{"type":"boolean"},"truncated":{"type":"boolean"},"returned":{"type":"integer"},"next_cursor":{"type":["string","null"]},` +
-	`"hidden":{"type":"boolean"},"values_truncated":{"type":"boolean"}},` +
-	`"required":["kg","generation","change_seq","result_complete","truncated","returned","next_cursor","hidden","values_truncated"],"additionalProperties":false}`
+	`"values_truncated":{"type":"boolean"},"pinned":{"type":"boolean"},"kg_version_id":{"type":"string"}},` +
+	`"required":["kg","generation","change_seq","result_complete","truncated","returned","next_cursor","values_truncated"],"additionalProperties":false}`
 
 // outputOf is the schema of the answer of a tool that reads, around the schema of its data.
 func outputOf(data string) json.RawMessage {
@@ -114,7 +125,7 @@ func (d ToolDeps) maxBytes() int {
 
 // request is who asks and what they name, for the use case.
 func request(c Call, kg, object string) kgread.Request {
-	return kgread.Request{Subject: c.Subject, Trace: c.Trace, KG: kg, Object: object}
+	return kgread.Request{Subject: c.Subject, Trace: c.Trace, KG: kg, Object: object, Agent: true}
 }
 
 // bodyOf writes the arguments that are left, with the shape of items, as the body the use case reads, taking the limit it was given to start from.
@@ -151,7 +162,7 @@ func stringArg(obj map[string]json.RawMessage, key string) string {
 }
 
 func runFind(ctx context.Context, deps ToolDeps, c Call) Result {
-	obj, p := argsOf(c.Args, "object_type", "include_subtypes", "trait", "attributes", "identifier", "text", "scope_id", "limit", "cursor")
+	obj, p := argsOf(c.Args, withPin("object_type", "include_subtypes", "trait", "attributes", "identifier", "text", "scope_id", "limit", "cursor")...)
 	if p != nil {
 		return Result{Problem: p}
 	}
@@ -180,7 +191,7 @@ func runFind(ctx context.Context, deps ToolDeps, c Call) Result {
 }
 
 func runNeighbors(ctx context.Context, deps ToolDeps, c Call) Result {
-	obj, p := argsOf(c.Args, "object_id", "link_types", "direction", "max_steps", "peer_types", "limit", "cursor")
+	obj, p := argsOf(c.Args, withPin("object_id", "link_types", "direction", "max_steps", "peer_types", "limit", "cursor")...)
 	if p != nil {
 		return Result{Problem: p}
 	}
@@ -246,7 +257,7 @@ func getInclude(obj map[string]json.RawMessage, full bool) ([]string, *kgread.Pr
 
 // getArgs reads the arguments of kg_get: the arguments, the KG and the parts to include.
 func getArgs(c Call) (obj map[string]json.RawMessage, kg string, include []string, p *kgread.Problem) {
-	obj, p = argsOf(c.Args, "object_id", "identifier", "include")
+	obj, p = argsOf(c.Args, withPin("object_id", "identifier", "include")...)
 	if p != nil {
 		return nil, "", nil, p
 	}

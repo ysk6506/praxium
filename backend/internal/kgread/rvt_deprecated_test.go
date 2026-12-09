@@ -11,7 +11,7 @@ import (
 
 // [REQ-812]
 // A find that filters on a deprecated property is refused with the code of the catalogue for it and the sentence of the
-// query; the description of a type gives every property its status.
+// reader (which refuses it: adapter.kgsql tests that); the description of a type gives every property its status.
 func TestRvtAFilterOnADeprecatedPropertyIsTheProblemOfItsOwnCode(t *testing.T) {
 	w := newWorld(t)
 	id, err := kernel.ParseID[model.PropertyKind]("pr.org.rack.old_label")
@@ -28,7 +28,7 @@ func TestRvtAFilterOnADeprecatedPropertyIsTheProblemOfItsOwnCode(t *testing.T) {
 		t.Fatal(errs)
 	}
 	svc := *w.svc
-	svc.Registry, svc.Queries = reg, w.svc.Queries.With(reg)
+	svc.Registry = reg
 	_, p := svc.AskFind(context.Background(), w.req("main"), body(`{"object_type":"Rack","attributes":[{"name":"org.old_label","op":"equals","values":["x"]}]}`))
 	if p == nil || p.Code != "invalid_input.filter_field_deprecated" || p.Params["detail"] == nil {
 		t.Fatalf("the problem: %+v", p)

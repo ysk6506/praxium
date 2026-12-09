@@ -13,7 +13,8 @@ func volatileEntries(attrs []qAttr, alias string) string {
 	}
 	var parts []string
 	for _, a := range attrs {
-		entry := alias + ".prov->'" + strconv.Itoa(a.No) + "'"
+		// in parentheses: -> and || are operators of one precedence, so jsonb_build_object(..) || x.prov->'n' would be (.. || x.prov)->'n', the entry without the value
+		entry := "(" + alias + ".prov->'" + strconv.Itoa(a.No) + "')"
 		parts = append(parts, "COALESCE(CASE WHEN "+entry+" IS NOT NULL THEN jsonb_build_object("+QuoteLiteral(a.Name)+", jsonb_build_object('v', to_jsonb("+
 			alias+"."+QuoteIdent(StateColumn(a.No))+")) || "+entry+") END, '{}'::jsonb)")
 	}
@@ -35,7 +36,7 @@ func (g qGen) objectDetail() qObject {
 		"COALESCE((SELECT jsonb_object_agg(ma.name, e.value) FROM jsonb_each(" + g.grade.withoutHidden("r.doc") + ") e JOIN " + g.tbl(TableModelAttribute) +
 		" ma ON ma.type_no = r.type_no AND ma.attr_no = e.key::integer WHERE " + g.grade.notHidden("ma.attr_no") + "), '{}'::jsonb) || " +
 		volatileEntries(g.shown(g.qm.Common), "os") + " || r.vol) FROM r JOIN " + g.tbl(TableModelType) + " mt ON mt.type_no = r.type_no LEFT JOIN " +
-		g.tbl(TableObjectState) + " os ON os.obj_no = r.obj_no"
+		g.stateRows(TableObjectState) + " os ON os.obj_no = r.obj_no"
 	return qObject{What: WhatFunction, Name: FuncObjectDetail, Language: "sql", Sig: "(p_id bigint) RETURNS jsonb", Body: body,
 		Comment: "One object with every attribute, by name, as a jsonb document: id, ref, type, name, min_grade and attributes. Each attribute has v the value and g, b, t and r what is said of it. It is null for a number that no object has."}
 }
@@ -47,7 +48,7 @@ func (g qGen) detailBranch(t qType) string {
 	from := "o JOIN " + g.objectRows(t.No, "t") + " ON t.obj_no = o.obj_no AND o.type_no = " + strconv.Itoa(t.No)
 	if len(own) > 0 {
 		vol = volatileEntries(own, "ts")
-		from += " LEFT JOIN " + g.tbl(StateTable(t.No)) + " ts ON ts.obj_no = t.obj_no"
+		from += " LEFT JOIN " + g.stateRows(StateTable(t.No)) + " ts ON ts.obj_no = t.obj_no"
 	}
 	return "SELECT o.type_no, o.ref, t.obj_no, t.name, t.min_grade, t.doc, " + vol + " AS vol FROM " + from
 }

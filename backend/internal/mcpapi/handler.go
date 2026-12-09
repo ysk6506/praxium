@@ -45,12 +45,11 @@ type Config struct {
 	// InfoNow gives Info at the moment of a call: the model a server holds changes while it runs (ADR-0152). Nil means Info.
 	InfoNow   func() Info
 	Directory access.Directory
-	// Reads is the use case of the KG (the same service the REST routes ask); Graph and Queries are the ports of the queries, which a server started
+	// Reads is the use case of the KG (the same service the REST routes ask); Queries is the port of the saved queries, which a server started
 	// without -queries does not give (REQ-512, ADR-0190).
 	Reads *kgread.Service
 	// ReadsNow gives the use case at the moment of a call, with the model the server holds then; nil means Reads.
 	ReadsNow func() *kgread.Service
-	Graph    Graph
 	Queries  Queries
 	// Limits are the limits of an account (REQ-513, REQ-519); nil means none.
 	Limits *kgread.AccountLimits
@@ -86,7 +85,7 @@ func New(cfg Config) (*Handler, error) {
 	for _, o := range cfg.AllowedOrigins {
 		h.origins[strings.TrimSpace(o)] = true
 	}
-	h.deps = ToolDeps{Info: cfg.Info, InfoNow: cfg.InfoNow, Directory: cfg.Directory, Counts: h.counts.snapshot, Reads: cfg.reads(), Graph: cfg.Graph,
+	h.deps = ToolDeps{Info: cfg.Info, InfoNow: cfg.InfoNow, Directory: cfg.Directory, Counts: h.counts.snapshot, Reads: cfg.reads(),
 		Queries: cfg.Queries, Limits: cfg.Limits, MaxResultBytes: cfg.MaxResultBytes}
 	h.reg = DefaultRegistry(h.deps)
 	for _, t := range cfg.Tools {

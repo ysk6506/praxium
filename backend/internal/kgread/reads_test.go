@@ -25,6 +25,7 @@ func readOf(reads []access.TypeRead, typ string) (access.TypeRead, bool) {
 // attributes whose values came back; neighbors, the types at both ends. Names of the model, no value.
 func TestAReadSaysWhatItTouched(t *testing.T) {
 	w := newWorld(t)
+	w.readsTheSnapshots(t) // the data of the world is read as it is: what a read touched is told from the answer, whichever reader gave it
 	ctx := context.Background()
 	found, p := w.svc.AskFind(ctx, w.req("main"), body(`{"object_type":"PhysicalServer","attributes":[{"name":"model","op":"equals","values":["M1"]},{"name":"no_such_here","op":"equals","values":["x"]}],"shape":"items","limit":3}`))
 	if p != nil && p.Code != "invalid_input.filter_field_unknown" {
@@ -45,7 +46,11 @@ func TestAReadSaysWhatItTouched(t *testing.T) {
 	if !ok || len(r.Attributes) != len(ans.Data.Attributes) || len(r.Attributes) == 0 {
 		t.Errorf("get reads the type and the attributes that came back: %+v of %d", ans.Reads, len(ans.Data.Attributes))
 	}
-	nb, p := w.svc.AskNeighbors(ctx, w.req("main"), body(`{"object_id":"`+w.rackID()+`","max_steps":1,"shape":"items"}`))
+	racks, p := w.svc.AskFind(ctx, w.req("main"), body(`{"object_type":"Rack","shape":"items","limit":1}`))
+	if p != nil || len(racks.Data.Items) == 0 {
+		t.Fatalf("a rack: %+v", p)
+	}
+	nb, p := w.svc.AskNeighbors(ctx, w.req("main"), body(`{"object_id":"`+racks.Data.Items[0].ObjectID+`","max_steps":1,"shape":"items"}`))
 	if p != nil {
 		t.Fatalf("neighbors: %+v", p)
 	}
@@ -55,6 +60,14 @@ func TestAReadSaysWhatItTouched(t *testing.T) {
 	if _, p = w.svc.AskFind(ctx, w.req("main"), body(`{"object_type":"NoSuchType"}`)); p == nil {
 		t.Fatal("a refused read")
 	}
+}
+
+// readsTheSnapshots makes the service read the world itself and not the script: the engine of the snapshots gives the answers, and the version history the
+// flapping needs.
+func (w *world) readsTheSnapshots(t *testing.T) {
+	t.Helper()
+	w.svc.Reads = nil
+	w.withSnapshots(t)
 }
 
 // flapStore is the store of the world that gives a light change line.
@@ -78,6 +91,7 @@ func (s flapStore) LightChanges(_ context.Context, _ graph.KGID, after int64, _ 
 // changed once or went A, B, C is not flapping, and the number of flips asked for is the bar.
 func TestAStateThatTurnsOverAndOverIsFlapping(t *testing.T) {
 	w := newWorld(t)
+	w.readsTheSnapshots(t)
 	ctx := context.Background()
 	found, p := w.svc.AskFind(ctx, w.req("main"), body(`{"object_type":"PhysicalServer","shape":"items","limit":3}`))
 	if p != nil || len(found.Data.Items) < 3 {
@@ -122,6 +136,7 @@ func TestAStateThatTurnsOverAndOverIsFlapping(t *testing.T) {
 		t.Errorf("a KG that is not there: %+v", p)
 	}
 	plain := newWorld(t)
+	plain.readsTheSnapshots(t)
 	if _, p = plain.svc.Flapping(ctx, plain.req("main"), query.FlappingInput{}); p == nil || p.Code != "server.unavailable" {
 		t.Errorf("a store with no light change line answers that it is unavailable: %+v", p)
 	}

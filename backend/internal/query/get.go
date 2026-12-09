@@ -218,7 +218,7 @@ func (e *Engine) resolveObject(ctx context.Context, r *read, in GetInput) (graph
 		if !ok {
 			return graph.ObjectID{}, inputf("identifier.scheme", "no identifier scheme %q; the schemes are: %s", in.Identifier.Scheme, strings.Join(e.reg.IdentifierSchemeNames(), ", "))
 		}
-		recs, err := r.snap.Identifiers(ctx, scheme.ID.String(), tidyIdentifier(scheme, in.Identifier.Value))
+		recs, err := r.snap.Identifiers(ctx, scheme.ID.String(), TidyIdentifier(scheme, in.Identifier.Value))
 		if err != nil {
 			return graph.ObjectID{}, err
 		}
@@ -301,19 +301,19 @@ func (e *Engine) attribute(r *read, p model.Property, dec Decision, v stored) At
 	fresh := freshOf(p, obs, now)
 	av.Freshness = &fresh
 	av.Value = v.value
-	r.use.add(v.grade, v.basis, v.seen, v.ref)
+	r.use.Add(v.grade, v.basis, v.seen, v.ref)
 	r.use.addFresh(fresh.State)
 	return av
 }
 
 func (e *Engine) objectEvidence(attrs []AttributeValue) *ObjectEvidence {
-	u := newUsage(e.clock.Now())
+	u := NewUsage(e.clock.Now())
 	var worst *WorstFreshness
 	for _, a := range attrs {
 		if a.Masked || a.Stale {
 			continue
 		}
-		u.add(model.Grade(a.Grade), model.Basis(a.Basis), a.SeenAt, a.SourceRef)
+		u.Add(model.Grade(a.Grade), model.Basis(a.Basis), a.SeenAt, a.SourceRef)
 		t, err := time.Parse(time.RFC3339, a.SeenAt)
 		if err != nil {
 			continue
@@ -323,7 +323,7 @@ func (e *Engine) objectEvidence(attrs []AttributeValue) *ObjectEvidence {
 			worst = &WorstFreshness{AttributeName: a.Name, SourceRef: a.SourceRef, OldestAgeSeconds: age}
 		}
 	}
-	ev := u.evidence()
+	ev := u.Evidence()
 	return &ObjectEvidence{MinGrade: ev.MinGrade, Counts: ev.Counts, WorstFreshness: worst}
 }
 

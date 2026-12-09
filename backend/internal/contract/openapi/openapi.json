@@ -740,6 +740,20 @@
             "items": {},
             "type": "array"
           },
+          "change_seq": {
+            "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "generation": {
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kg_version_id": {
+            "description": "Read this sealed KG version (REQ-129). Not with change_seq.",
+            "type": "string"
+          },
           "max_rows": {
             "description": "Fewer rows than the 10000 a REST answer holds.",
             "minimum": 1,
@@ -921,6 +935,10 @@
           "kg": {
             "description": "The id of the KG.",
             "type": "string"
+          },
+          "pinned": {
+            "description": "Whether the answer reads a point the caller named (a sealed KG version or a change number) and not the head.",
+            "type": "boolean"
           },
           "sealed_version": {
             "description": "The sealed KG version, when the answer reads one.",
@@ -6515,13 +6533,18 @@
             "type": "array"
           },
           "change_seq": {
-            "description": "Read the state at this change number (time travel).",
+            "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
             "minimum": 0,
             "type": "integer"
           },
           "cursor": {
             "description": "The cursor of the previous page.",
             "type": "string"
+          },
+          "generation": {
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
+            "minimum": 1,
+            "type": "integer"
           },
           "identifier": {
             "$ref": "#/components/schemas/IdentifierFilter"
@@ -6531,7 +6554,7 @@
             "type": "boolean"
           },
           "kg_version_id": {
-            "description": "Read this sealed KG version (time travel).",
+            "description": "Read this sealed KG version (REQ-129): the KG as it was when the version was sealed. Not with change_seq.",
             "type": "string"
           },
           "limit": {
@@ -6790,8 +6813,13 @@
         "description": "The input of get: an object id or an identifier.",
         "properties": {
           "change_seq": {
-            "description": "Read the state at this change number (time travel).",
+            "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
             "minimum": 0,
+            "type": "integer"
+          },
+          "generation": {
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
+            "minimum": 1,
             "type": "integer"
           },
           "identifier": {
@@ -6806,7 +6834,7 @@
             "type": "array"
           },
           "kg_version_id": {
-            "description": "Read this sealed KG version (time travel).",
+            "description": "Read this sealed KG version (REQ-129): the KG as it was when the version was sealed. Not with change_seq.",
             "type": "string"
           },
           "max_staleness": {
@@ -11107,7 +11135,7 @@
         "description": "The input of neighbors.",
         "properties": {
           "change_seq": {
-            "description": "Read the state at this change number (time travel).",
+            "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
             "minimum": 0,
             "type": "integer"
           },
@@ -11124,8 +11152,13 @@
             ],
             "type": "string"
           },
+          "generation": {
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
+            "minimum": 1,
+            "type": "integer"
+          },
           "kg_version_id": {
-            "description": "Read this sealed KG version (time travel).",
+            "description": "Read this sealed KG version (REQ-129): the KG as it was when the version was sealed. Not with change_seq.",
             "type": "string"
           },
           "limit": {
@@ -12275,7 +12308,8 @@
             "$ref": "#/components/schemas/Freshness"
           },
           "hidden": {
-            "$ref": "#/components/schemas/Hidden"
+            "$ref": "#/components/schemas/Hidden",
+            "description": "Whether the caller's scope hid something. The built-in reads over the query schema do not give it (REQ-590); a store that keeps the KG as snapshots still does."
           },
           "model_limits": {
             "description": "Limits of the model that touch this answer.",
@@ -12311,7 +12345,6 @@
           "freshness",
           "evidence",
           "result_complete",
-          "hidden",
           "model_limits",
           "warnings"
         ],
@@ -12472,6 +12505,10 @@
               "kg": {
                 "description": "The KG of the call.",
                 "type": "string"
+              },
+              "pinned": {
+                "description": "Whether the rows were read as of a point the caller named (a sealed KG version or a change number).",
+                "type": "boolean"
               },
               "watermark": {
                 "description": "True while a large apply is under way: the KG is shown as of the change number that can be read.",
@@ -12781,6 +12818,167 @@
           "dataset_id",
           "keys",
           "reason"
+        ],
+        "type": "object"
+      },
+      "ReachAnswer": {
+        "description": "The answer of the reachable set.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReachData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/QueryMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "ReachData": {
+        "description": "The body of the answer of the reachable set: the objects nearest first. Whether the answer was cut is in the meta.",
+        "properties": {
+          "items": {
+            "description": "The objects reached.",
+            "items": {
+              "$ref": "#/components/schemas/ReachItem"
+            },
+            "type": "array"
+          },
+          "object": {
+            "$ref": "#/components/schemas/ObjectRef"
+          }
+        },
+        "required": [
+          "object",
+          "items"
+        ],
+        "type": "object"
+      },
+      "ReachItem": {
+        "description": "An object that was reached, with how many links away it is.",
+        "properties": {
+          "depth": {
+            "description": "How many links away from the start.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "display_name": {
+            "description": "The display name of the object.",
+            "type": "string"
+          },
+          "object_id": {
+            "description": "The object id.",
+            "type": "string"
+          },
+          "object_type": {
+            "description": "The name of the object type.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_id",
+          "object_type",
+          "display_name",
+          "depth"
+        ],
+        "type": "object"
+      },
+      "ReachRequest": {
+        "description": "The input of the read of the reachable set: the objects that can be reached from one object along links of the named types, nearest first.",
+        "properties": {
+          "change_seq": {
+            "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "cursor": {
+            "description": "The cursor of the previous page.",
+            "type": "string"
+          },
+          "direction": {
+            "description": "out (default), in or both.",
+            "enum": [
+              "out",
+              "in",
+              "both"
+            ],
+            "type": "string"
+          },
+          "generation": {
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kg_version_id": {
+            "description": "Read this sealed KG version (REQ-129): the KG as it was when the version was sealed. Not with change_seq.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "The page size; default 100, at most 1000.",
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "link_types": {
+            "description": "The link types to follow, by name; at least one.",
+            "items": {
+              "description": "A link type name.",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "max_depth": {
+            "description": "How many links deep to look; at most 8, the default is the graph function's.",
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_nodes": {
+            "description": "How many objects to visit at most; at most 1000.",
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_staleness": {
+            "description": "Refuse values older than this, an ISO 8601 duration.",
+            "type": "string"
+          },
+          "min_seq": {
+            "description": "Wait until this change number is readable.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "object_id": {
+            "description": "The object to start from, obj_ and 32 hex digits.",
+            "type": "string"
+          },
+          "shape": {
+            "description": "summary (default) or items.",
+            "enum": [
+              "summary",
+              "items"
+            ],
+            "type": "string"
+          },
+          "view": {
+            "description": "as_observed (default) or as_designed.",
+            "enum": [
+              "as_observed",
+              "as_designed"
+            ],
+            "type": "string"
+          },
+          "wait_timeout": {
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_id",
+          "link_types"
         ],
         "type": "object"
       },
@@ -13423,8 +13621,22 @@
       "SavedQueryCall": {
         "description": "A call of a saved query. The query runs in the role of the sensitivity grade of the caller, never in the role of the one who saved it.",
         "properties": {
+          "change_seq": {
+            "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "generation": {
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
+            "minimum": 1,
+            "type": "integer"
+          },
           "kg": {
-            "description": "The KG to run on; the default is main.",
+            "description": "The KG to run on; the default is main. On a route under /v1/kgs/{kg} the path names it and this is left out.",
+            "type": "string"
+          },
+          "kg_version_id": {
+            "description": "Read this sealed KG version (REQ-129). Not with change_seq.",
             "type": "string"
           },
           "max_rows": {
@@ -13748,6 +13960,287 @@
           "title",
           "description",
           "sql"
+        ],
+        "type": "object"
+      },
+      "SchemaAnswer": {
+        "description": "The answer of the description of the model.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SchemaData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SchemaMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SchemaData": {
+        "description": "The description of the model: the lists of names, and the detail when the name is exactly one.",
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/SchemaDetail"
+          },
+          "identifier_schemes": {
+            "description": "The identifier schemes.",
+            "items": {
+              "$ref": "#/components/schemas/SchemaEntry"
+            },
+            "type": "array"
+          },
+          "link_types": {
+            "description": "The link types.",
+            "items": {
+              "$ref": "#/components/schemas/SchemaEntry"
+            },
+            "type": "array"
+          },
+          "object_types": {
+            "description": "The object types.",
+            "items": {
+              "$ref": "#/components/schemas/SchemaEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "object_types",
+          "link_types",
+          "identifier_schemes"
+        ],
+        "type": "object"
+      },
+      "SchemaDetail": {
+        "description": "One name read in full.",
+        "properties": {
+          "description": {
+            "description": "The description.",
+            "type": "string"
+          },
+          "hidden_properties": {
+            "description": "How many properties the grade of the caller leaves out.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "object_type, link_type or identifier_scheme.",
+            "enum": [
+              "object_type",
+              "link_type",
+              "identifier_scheme"
+            ],
+            "type": "string"
+          },
+          "layer": {
+            "description": "The layer.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "link_rules": {
+            "description": "The links the type may have.",
+            "items": {
+              "$ref": "#/components/schemas/SchemaLinkRule"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The name.",
+            "type": "string"
+          },
+          "parent": {
+            "description": "The parent type.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "properties": {
+            "description": "The properties the caller's grade may see.",
+            "items": {
+              "$ref": "#/components/schemas/SchemaProperty"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "traits": {
+            "description": "The traits.",
+            "items": {
+              "description": "A trait.",
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "description",
+          "parent",
+          "layer",
+          "traits",
+          "properties",
+          "link_rules",
+          "hidden_properties"
+        ],
+        "type": "object"
+      },
+      "SchemaEntry": {
+        "description": "A name of the model.",
+        "properties": {
+          "description": {
+            "description": "The description, with full.",
+            "type": "string"
+          },
+          "layer": {
+            "description": "The layer, with full.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name.",
+            "type": "string"
+          },
+          "parent": {
+            "description": "The parent type, with full.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "SchemaLinkRule": {
+        "description": "Which link type may join the type to which other end, and how a query joins them.",
+        "properties": {
+          "cardinality": {
+            "description": "The cardinality.",
+            "type": "string"
+          },
+          "direction": {
+            "description": "out or in.",
+            "type": "string"
+          },
+          "example": {
+            "description": "The join, written as a condition of a query.",
+            "type": "string"
+          },
+          "link_type": {
+            "description": "The link type.",
+            "type": "string"
+          },
+          "peer": {
+            "description": "The type or trait at the other end, or any.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "link_type",
+          "direction",
+          "peer",
+          "cardinality",
+          "example"
+        ],
+        "type": "object"
+      },
+      "SchemaMeta": {
+        "description": "The meta of the description of the model: which KG it was asked under and which model it is.",
+        "properties": {
+          "as_of": {
+            "description": "The KG the call named.",
+            "properties": {
+              "generation": {
+                "description": "Its generation.",
+                "type": "integer"
+              },
+              "kg": {
+                "description": "The id of the KG.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kg",
+              "generation"
+            ],
+            "type": "object"
+          },
+          "model_hash": {
+            "description": "The hash of the model.",
+            "type": "string"
+          },
+          "model_version": {
+            "description": "The version of the model.",
+            "type": "integer"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "as_of"
+        ],
+        "type": "object"
+      },
+      "SchemaProperty": {
+        "description": "A property a type has.",
+        "properties": {
+          "description": {
+            "description": "The description.",
+            "type": "string"
+          },
+          "enum_values": {
+            "description": "The values of an enum.",
+            "items": {
+              "description": "A value.",
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The name.",
+            "type": "string"
+          },
+          "required": {
+            "description": "Whether the type needs it.",
+            "type": "boolean"
+          },
+          "unit": {
+            "description": "The unit.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value_type": {
+            "description": "The value type.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value_type",
+          "unit",
+          "enum_values",
+          "required",
+          "description"
         ],
         "type": "object"
       },
@@ -23578,6 +24071,16 @@
             }
           },
           {
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed.",
+            "in": "query",
+            "name": "generation",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
             "description": "as_observed (default) or as_designed.",
             "in": "query",
             "name": "view",
@@ -23824,6 +24327,16 @@
             "required": false,
             "schema": {
               "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed.",
+            "in": "query",
+            "name": "generation",
+            "required": false,
+            "schema": {
+              "minimum": 1,
               "type": "integer"
             }
           },
@@ -24185,6 +24698,16 @@
             "required": false,
             "schema": {
               "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed.",
+            "in": "query",
+            "name": "generation",
+            "required": false,
+            "schema": {
+              "minimum": 1,
               "type": "integer"
             }
           },
@@ -25059,6 +25582,158 @@
         "x-safe": true
       }
     },
+    "/v1/kgs/{kg}/queries:reach": {
+      "post": {
+        "description": "The objects that can be reached from one object along links of the named types, nearest first, read by the executor of the queries as the other built-in reads are (REQ-589). The answer is cut at the depth and the number of objects the input allows; the meta says so.",
+        "operationId": "askReach",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "direction": "out",
+                "link_types": [
+                  "MOUNTED_IN"
+                ],
+                "max_depth": 3,
+                "object_id": "obj_0e54625b65d5501a4bdb9af739ac1907"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ReachRequest"
+              }
+            }
+          },
+          "description": "The input of the query.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "items": [
+                      {
+                        "depth": 1,
+                        "display_name": "Rack R01",
+                        "object_id": "obj_49638889332e87c76b2adad24dcdfd22",
+                        "object_type": "Rack"
+                      }
+                    ],
+                    "object": {
+                      "display_name": "Server SN-010100",
+                      "object_id": "obj_0e54625b65d5501a4bdb9af739ac1907",
+                      "object_type": "PhysicalServer"
+                    }
+                  },
+                  "meta": {
+                    "as_of": {
+                      "change_seq": 1,
+                      "generation": 1,
+                      "kg": "kg-63033b0ca389c35a",
+                      "pinned": false,
+                      "sealed_version": null,
+                      "volatile_as_of": "current"
+                    },
+                    "evidence": {
+                      "counts": {
+                        "assumed": 0,
+                        "fact": 1,
+                        "unknown": 0
+                      },
+                      "kinds": [
+                        "configured"
+                      ],
+                      "min_grade": "fact",
+                      "observation_age_seconds": null
+                    },
+                    "freshness": {
+                      "oldest_age_seconds": null,
+                      "state": "no_expected_period",
+                      "worst_source_id": null
+                    },
+                    "model_limits": [],
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "served_by": {
+                      "role": "api_sql"
+                    },
+                    "trace_id": "tr-0123456789abcdef",
+                    "warnings": []
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReachAnswer"
+                }
+              }
+            },
+            "description": "The objects reached.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Ask for the reachable set",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
     "/v1/kgs/{kg}/queries:run": {
       "post": {
         "description": "Runs a query a person wrote, in the role of the caller's sensitivity grade, in a read-only transaction, with its own pool, a time of 10 seconds (up to 30) and at most 10000 rows. Only a person whose role may write queries (editor, operator, admin) may; a service account is refused (permission.role_missing) whatever role it has, and so is an agent through MCP, which has no such tool. A query the executor refuses or the database stops is invalid_input.query_failed with the stable reason in params.",
@@ -25514,6 +26189,397 @@
           "operator"
         ],
         "x-safe": false
+      }
+    },
+    "/v1/kgs/{kg}/saved-queries/{query_id}:explain": {
+      "post": {
+        "description": "The same as the route without the KG in the path, with the KG named by the path, as the other routes of a KG do (REQ-231). The plan the database would run for a call, with no ANALYZE: the query is not run. The body is the one of a call.",
+        "operationId": "explainSavedQueryInKG",
+        "parameters": [
+          {
+            "description": "The KG: its id, its name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of a saved query.",
+            "in": "path",
+            "name": "query_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "kg": "main",
+                "params": {
+                  "rack_name": "rack-a-01"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SavedQueryCall"
+              }
+            }
+          },
+          "description": "The KG and the values.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "plan": [
+                      {
+                        "Plan": {
+                          "Node Type": "Seq Scan",
+                          "Plan Rows": 3,
+                          "Relation Name": "machine",
+                          "Total Cost": 12.5
+                        }
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QueryPlanAnswer"
+                }
+              }
+            },
+            "description": "The plan.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Show the plan of a saved query on a KG",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/saved-queries/{query_id}:run": {
+      "post": {
+        "description": "The same as the route without the KG in the path, with the KG named by the path, as the other routes of a KG do (REQ-231). Runs the query for the caller, in the role of the caller's sensitivity grade and not of the one who saved it: a query that reads a column of a higher grade is an error (invalid_input.query_failed, reason denied). A query that is broken answers conflict.state_not_allowed. The answer holds at most the rows the query allows (and 10000), cut with a hint on how to narrow it. The call is in the audit with the hash of the statement, never its text.",
+        "operationId": "runSavedQueryInKG",
+        "parameters": [
+          {
+            "description": "The KG: its id, its name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of a saved query.",
+            "in": "path",
+            "name": "query_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "kg": "main",
+                "params": {
+                  "rack_name": "rack-a-01"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SavedQueryCall"
+              }
+            }
+          },
+          "description": "The KG and the values.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "columns": [
+                      {
+                        "name": "serial",
+                        "type": "text"
+                      },
+                      {
+                        "name": "name",
+                        "type": "text"
+                      }
+                    ],
+                    "elapsed_ms": 4,
+                    "hint": null,
+                    "rows": [
+                      [
+                        "SN-0001",
+                        "srv-0001"
+                      ],
+                      [
+                        "SN-0002",
+                        "srv-0002"
+                      ]
+                    ],
+                    "truncated": false
+                  },
+                  "meta": {
+                    "as_of": {
+                      "change_seq": 88231,
+                      "generation": 1,
+                      "kg": "main",
+                      "watermark": false
+                    },
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 2,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResultAnswer"
+                }
+              }
+            },
+            "description": "The rows.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Run a saved query on a KG",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/schema": {
+      "get": {
+        "description": "The model the KGs are read by, in pieces that fit a model's context: the names of the object types, link types and identifier schemes, those that match a word, or one type in full with its properties (cut by the grade of the caller) and the links it may have. It reads no KG: the KG in the path says which one the caller asks under, and the answer carries its generation.",
+        "operationId": "describeSchema",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A word to look for in the names, descriptions and aliases, or the exact name of a type, a link type or a scheme to read in full.",
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "true gives a description with every name of a list.",
+            "in": "query",
+            "name": "full",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "identifier_schemes": [
+                      {
+                        "name": "serial"
+                      }
+                    ],
+                    "link_types": [
+                      {
+                        "name": "MOUNTED_IN"
+                      }
+                    ],
+                    "object_types": [
+                      {
+                        "name": "PhysicalServer"
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "as_of": {
+                      "generation": 1,
+                      "kg": "kg-63033b0ca389c35a"
+                    },
+                    "model_hash": "sha256:0",
+                    "model_version": 1,
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaAnswer"
+                }
+              }
+            },
+            "description": "The description.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Describe the model of a KG",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
       }
     },
     "/v1/kgs/{kg}/sources/{source_id}/record-problems": {

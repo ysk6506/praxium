@@ -178,6 +178,10 @@ var requestSamples = map[string]sampleSpec{
 	"GET /v1/edge-definitions/{edge_id}":        {Status: http.StatusServiceUnavailable},
 	"POST /v1/kgs/{kg}/queries:run":             {Status: http.StatusForbidden},
 	"POST /v1/kgs/{kg}/queries:explain":         {Status: http.StatusForbidden},
+	// The same two on the path of a KG (REQ-231), and the read of the reachable set, which only the reader over the query schema makes (ADR-0198).
+	"POST /v1/kgs/{kg}/saved-queries/{query_id}:run":     {Status: http.StatusServiceUnavailable},
+	"POST /v1/kgs/{kg}/saved-queries/{query_id}:explain": {Status: http.StatusServiceUnavailable},
+	"POST /v1/kgs/{kg}/queries:reach":                    {Body: `{"object_id":"` + sampleRackID + `","link_types":["MOUNTED_IN"]}`, Status: http.StatusServiceUnavailable},
 }
 
 // sample is one request for an operation.

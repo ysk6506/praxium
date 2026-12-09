@@ -457,7 +457,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if err != nil {
 		return nil, err
 	}
-	queries = observeRuns(queries, runs, d.clock.Now)
+	queries = observeRuns(queries, on.queries, runs, d.clock.Now)
 	var info func() mcpapi.Info
 	if on.held != nil {
 		info = on.held.mcpInfo

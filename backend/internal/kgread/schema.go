@@ -1,6 +1,7 @@
 package kgread
 
 import (
+	"context"
 	"sort"
 	"strings"
 
@@ -65,7 +66,7 @@ type SchemaData struct {
 	ObjectTypes       []SchemaEntry `json:"object_types"`
 	LinkTypes         []SchemaEntry `json:"link_types"`
 	IdentifierSchemes []SchemaEntry `json:"identifier_schemes"`
-	Detail            *SchemaDetail `json:"detail"`
+	Detail            *SchemaDetail `json:"detail,omitempty"`
 }
 
 // schemaLister decides which names a call lists and how an entry looks.
@@ -247,4 +248,22 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// DescribeModel is Schema for a KG a caller names (a route under /v1/kgs/{kg}): the KG has to be there, and the answer says which model it describes. The
+// model is the one the server holds, which every KG is read by (ADR-0152).
+func (s *Service) DescribeModel(ctx context.Context, req Request, in SchemaInput) (Result[SchemaData], *Problem) {
+	if p := s.ReadyKGs(); p != nil {
+		return Result[SchemaData]{}, p
+	}
+	kg, err := s.KGs.GetKG(ctx, req.KG)
+	if err != nil {
+		return Result[SchemaData]{}, s.Refuse(req, err)
+	}
+	meta := map[string]any{"as_of": map[string]any{"kg": kg.ID.String(), "generation": kg.Generation}}
+	if s.Registry != nil {
+		meta["model_version"] = s.Registry.ModelVersion()
+		meta["model_hash"] = s.Registry.Hash().String()
+	}
+	return Result[SchemaData]{Data: s.Schema(req.Subject, in), Meta: meta}, nil
 }

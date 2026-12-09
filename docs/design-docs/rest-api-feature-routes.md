@@ -7,7 +7,7 @@ follows:
 ---
 # REST API 기능별 경로
 
-화면이 할 수 있는 모든 작업은 공개된 `/v1`로 가능해야 해요(ADR-0016 10번). 이 문서는 결정 기록(ADR-0005~0018)과 규모·정의·저장·수집·계약에 걸친 이후의 결정(8-21~8-34)이 정한 기능을 하나씩 열거하고, 그 기능의 경로를 적어요. **경로가 없는 기능은 "없음"이라고 적어서 빠진 부분이 보이게 했어요.** 이 표는 OpenAPI 문서를 작성하기 전에 수작업으로 만드는 표이고, 계약 검사 "문서의 기능마다 `/v1` 경로가 있는가"의 기준이에요(rest-api.md 5-3). **예정(ADR-0080)에서 질의 경로의 내부가 바뀌어요.** 지금 경로는 남고 내부만 내장 읽기로 바뀌며, 새로 생기는 경로(도달 집합, 스키마 설명, 저장한 질의, 임의 질의)의 이름만 구현할 때 정해요([질의 실행기와 읽기의 세 경로](query-execution.md) 4절).
+화면이 할 수 있는 모든 작업은 공개된 `/v1`로 가능해야 해요(ADR-0016 10번). 이 문서는 결정 기록(ADR-0005~0018)과 규모·정의·저장·수집·계약에 걸친 이후의 결정(8-21~8-34)이 정한 기능을 하나씩 열거하고, 그 기능의 경로를 적어요. **경로가 없는 기능은 "없음"이라고 적어서 빠진 부분이 보이게 했어요.** 이 표는 OpenAPI 문서를 작성하기 전에 수작업으로 만드는 표이고, 계약 검사 "문서의 기능마다 `/v1` 경로가 있는가"의 기준이에요(rest-api.md 5-3). **ADR-0198에서 질의 경로의 내부가 질의 실행기 위의 내장 읽기로 바뀌었어요.** 지금 경로는 그대로이고, 새 경로는 `POST /v1/kgs/{kg}/queries:reach`(도달 집합), `GET /v1/kgs/{kg}/schema`(스키마 설명), `POST /v1/kgs/{kg}/saved-queries/{query_id}:run`과 `:explain`이에요. 읽기 본문에는 시점(`kg_version_id`나 `change_seq`)과 `generation`이 있어요([질의 실행기와 읽기의 세 경로](query-execution.md) 4절).
 
 > **경로 열의 작성 방법.** 경로는 `METHOD /v1/경로` 형식의 절대 경로로 적어요(`GET, POST /v1/...`처럼 메서드가 여럿이어도 돼요). 하네스가 이 표를 읽어 계약과 등록부와 대조해요(`API040`~, ADR-0024).
 
@@ -49,6 +49,7 @@ follows:
 | 여러 객체를 한 번에 읽기 | `POST /v1/kgs/{kg}/objects:batch-get` |
 | 사전 정의 질의 12종 | `POST /v1/kgs/{kg}/queries:find`, `POST /v1/kgs/{kg}/queries:get`, `POST /v1/kgs/{kg}/queries:neighbors`, `POST /v1/kgs/{kg}/queries:containment`, `POST /v1/kgs/{kg}/queries:paths`, `POST /v1/kgs/{kg}/queries:exposure`, `POST /v1/kgs/{kg}/queries:versions`, `POST /v1/kgs/{kg}/queries:quality`, `POST /v1/kgs/{kg}/queries:health`(나머지 9종 가운데 6종. `changes`와 `competency`는 아래 해당 행에 있고, `scopes`는 `GET /v1/kgs/{kg}/scopes`) |
 | 지정 재수집과 그 결과(요청은 구현, REQ-225: 응답이 실행이라 결과는 `GET /v1/sync-runs/{run_id}`로 읽어요. `refresh_id`로 읽는 경로는 예정) | `POST /v1/kgs/{kg}/refreshes`, `GET /v1/kgs/{kg}/refreshes/{refresh_id}` |
+| 도달 집합과 스키마 설명, KG 아래의 저장한 질의의 실행과 실행 계획(ADR-0198) | `POST /v1/kgs/{kg}/queries:reach`, `GET /v1/kgs/{kg}/schema`, `POST /v1/kgs/{kg}/saved-queries/{query_id}:run`, `POST /v1/kgs/{kg}/saved-queries/{query_id}:explain` |
 | 임의 질의(사람이 쓴 SQL)의 실행과 실행 계획(`editor`, `operator`, `admin`인 사람만. 서버를 `-queries`로 띄워야 해요. ADR-0186) | `POST /v1/kgs/{kg}/queries:run`, `POST /v1/kgs/{kg}/queries:explain` |
 | 저장한 질의의 목록, 읽기, 저장, 바꾸기(`If-Match`), 지우기(`If-Match`)와 저장하지 않고 검사하기(`editor`. ADR-0186) | `GET, POST /v1/saved-queries`, `GET, PUT, DELETE /v1/saved-queries/{query_id}`, `POST /v1/saved-queries:check` |
 | 저장한 질의를 모두 다시 준비해 보기(`operator`, `admin`), 저장한 질의의 실행과 실행 계획(부르는 사람의 등급으로 돌아요) | `POST /v1/saved-queries:recheck`, `POST /v1/saved-queries/{query_id}:run`, `POST /v1/saved-queries/{query_id}:explain` |

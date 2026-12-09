@@ -30,6 +30,8 @@ type Reach struct {
 	MaxDepth, MaxNodes int
 	// MaxRows asks for fewer rows than the channel gives.
 	MaxRows int
+	// ReadAt pins the read to a change number and Generation names the generation the caller expects, as in Request.
+	ReadAt, Generation int64
 }
 
 var edgeName = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
@@ -71,16 +73,10 @@ func (r Reach) checkStart() *BadReach {
 	return nil
 }
 
-// Reachable gives the objects that can be reached from an object (ref, type, name, depth), nearest first. found is false when no object has the
-// ref (the caller sees nothing of an object its grade does not show). The budget of nodes spent is an error of the reason budget.
-func (e *Executor) Reachable(ctx context.Context, r Reach) (res *Result, found bool, err error) {
-	base := Request{Caller: r.Caller, Path: PathBuiltin, Channel: r.Channel, KGNo: r.KGNo, Grade: r.Grade, Args: []any{r.Ref}}
-	probe := base
-	probe.SQL = "SELECT 1 FROM object WHERE ref = $1"
-	has, err := e.Run(ctx, probe)
-	if err != nil || len(has.Rows) == 0 {
-		return nil, false, err
-	}
+// Statement is the one statement of the read, with its arguments: a row for each object reached (ref, type, name, depth) with the object the search starts
+// from beside it (ref, type, name), and one row with nothing reached when there is nothing to reach. No row at all is an object that is not there. One
+// statement is one snapshot: the start and what it reaches are of the same point of the KG.
+func (r Reach) Statement() (string, []any) {
 	dir := r.Direction
 	if dir == "" {
 		dir = "out"
@@ -89,16 +85,32 @@ func (e *Executor) Reachable(ctx context.Context, r Reach) (res *Result, found b
 	for i, n := range r.Edges {
 		names[i] = "'" + n + "'" // a name that edgeName let through holds no quote
 	}
-	args := []string{"start => (SELECT id FROM object WHERE ref = $1)", "edges => ARRAY[" + strings.Join(names, ", ") + "]", "direction => '" + dir + "'"}
+	args := []string{"start => s.id", "edges => ARRAY[" + strings.Join(names, ", ") + "]", "direction => '" + dir + "'"}
 	if r.MaxDepth > 0 {
 		args = append(args, "max_depth => "+strconv.Itoa(r.MaxDepth))
 	}
 	if r.MaxNodes > 0 {
 		args = append(args, "max_nodes => "+strconv.Itoa(r.MaxNodes))
 	}
-	run := base
-	run.MaxRows = r.MaxRows
-	run.SQL = "SELECT o.ref, o.type, o.name, r.depth FROM reachable(" + strings.Join(args, ", ") + ") r JOIN object o ON o.id = r.id ORDER BY r.depth, o.name, o.ref"
-	res, err = e.Run(ctx, run)
-	return res, true, err
+	return "SELECT o.ref, o.type, o.name, r.depth, s.ref AS start_ref, s.type AS start_type, s.name AS start_name FROM object s LEFT JOIN LATERAL reachable(" +
+		strings.Join(args, ", ") + ") r ON true LEFT JOIN object o ON o.id = r.id WHERE s.ref = $1 ORDER BY r.depth, o.name, o.ref", []any{r.Ref}
+}
+
+// Reachable gives the objects that can be reached from an object (ref, type, name, depth), nearest first. found is false when no object has the
+// ref (the caller sees nothing of an object its grade does not show). The budget of nodes spent is an error of the reason budget.
+func (e *Executor) Reachable(ctx context.Context, r Reach) (res *Result, found bool, err error) {
+	sql, args := r.Statement()
+	res, err = e.Run(ctx, Request{Caller: r.Caller, Path: PathBuiltin, Channel: r.Channel, KGNo: r.KGNo, Grade: r.Grade, SQL: sql, Args: args, MaxRows: r.MaxRows,
+		ReadAt: r.ReadAt, Generation: r.Generation})
+	if err != nil || len(res.Rows) == 0 {
+		return nil, false, err
+	}
+	rows := res.Rows[:0:0]
+	for _, row := range res.Rows {
+		if row[0] != nil {
+			rows = append(rows, row[:4])
+		}
+	}
+	res.Columns, res.Rows = res.Columns[:4], rows
+	return res, true, nil
 }
