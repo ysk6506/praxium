@@ -16,175 +16,6 @@ import (
 // something, a function that the database also refuses, a schema that is not the current set of the caller's grade. It is a list of
 // refusals and is not complete; the layers below it do not rely on it, and it gives a person who made a plain mistake a clear answer.
 
-type tokKind int
-
-const (
-	tWord   tokKind = iota // a bare word, lower-cased
-	tQuoted                // a quoted name, as it is written
-	tString                // a string constant of any kind
-	tNumber
-	tParam // $1
-	tPunct
-)
-
-type token struct {
-	kind       tokKind
-	text       string
-	start, end int // the bytes of the text the token covers
-}
-
-func isSpace(c byte) bool {
-	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v'
-}
-func isDigit(c byte) bool      { return c >= '0' && c <= '9' }
-func isIdentStart(c byte) bool { return c == '_' || c >= 0x80 || (c|0x20 >= 'a' && c|0x20 <= 'z') }
-func isIdentCont(c byte) bool  { return isIdentStart(c) || isDigit(c) || c == '$' }
-
-// lex cuts a text into tokens as the server would read it. A text it cannot cut (an end of file in a string, a comment or a quoted name;
-// a NUL byte; a Unicode escape form, whose text the screen cannot read by eye) is an error.
-func lex(sql string) ([]token, string) {
-	var out []token
-	n := len(sql)
-	for i := 0; i < n; {
-		c := sql[i]
-		switch {
-		case c == 0:
-			return nil, "a NUL byte is not text"
-		case isSpace(c):
-			i++
-		case c == '-' && i+1 < n && sql[i+1] == '-':
-			for i < n && sql[i] != '\n' && sql[i] != '\r' {
-				i++
-			}
-		case c == '/' && i+1 < n && sql[i+1] == '*':
-			depth := 1
-			i += 2
-			for i < n && depth > 0 {
-				switch {
-				case sql[i] == '/' && i+1 < n && sql[i+1] == '*':
-					depth++
-					i += 2
-				case sql[i] == '*' && i+1 < n && sql[i+1] == '/':
-					depth--
-					i += 2
-				default:
-					i++
-				}
-			}
-			if depth > 0 {
-				return nil, "a comment is not closed"
-			}
-		case c == '\'':
-			end, ok := scanString(sql, i, false)
-			if !ok {
-				return nil, "a string is not closed"
-			}
-			out = append(out, token{tString, sql[i:end], i, end})
-			i = end
-		case c == '"':
-			j := i + 1
-			var name strings.Builder
-			for {
-				if j >= n {
-					return nil, "a quoted name is not closed"
-				}
-				if sql[j] == '"' {
-					if j+1 < n && sql[j+1] == '"' {
-						name.WriteByte('"')
-						j += 2
-						continue
-					}
-					break
-				}
-				name.WriteByte(sql[j])
-				j++
-			}
-			out = append(out, token{tQuoted, name.String(), i, j + 1})
-			i = j + 1
-		case c == '$':
-			if i+1 < n && isDigit(sql[i+1]) {
-				j := i + 1
-				for j < n && isDigit(sql[j]) {
-					j++
-				}
-				out = append(out, token{tParam, sql[i+1 : j], i, j})
-				i = j
-				continue
-			}
-			j := i + 1
-			if j < n && (sql[j] == '_' || sql[j] >= 0x80 || (sql[j]|0x20 >= 'a' && sql[j]|0x20 <= 'z')) {
-				for j < n && (sql[j] == '_' || sql[j] >= 0x80 || (sql[j]|0x20 >= 'a' && sql[j]|0x20 <= 'z') || isDigit(sql[j])) {
-					j++
-				}
-			}
-			if j < n && sql[j] == '$' {
-				tag := sql[i : j+1]
-				close := strings.Index(sql[j+1:], tag)
-				if close < 0 {
-					return nil, "a dollar-quoted string is not closed"
-				}
-				end := j + 1 + close + len(tag)
-				out = append(out, token{tString, sql[i:end], i, end})
-				i = end
-				continue
-			}
-			out = append(out, token{tPunct, "$", i, i + 1})
-			i++
-		case isIdentStart(c):
-			j := i
-			for j < n && isIdentCont(sql[j]) {
-				j++
-			}
-			word := strings.ToLower(sql[i:j])
-			if j < n && sql[j] == '\'' && (word == "e" || word == "b" || word == "x" || word == "n") {
-				end, ok := scanString(sql, j, word == "e")
-				if !ok {
-					return nil, "a string is not closed"
-				}
-				out = append(out, token{tString, sql[i:end], i, end})
-				i = end
-				continue
-			}
-			if word == "u" && j+1 < n && sql[j] == '&' && (sql[j+1] == '\'' || sql[j+1] == '"') {
-				return nil, "a Unicode escape string or name is not accepted"
-			}
-			out = append(out, token{tWord, word, i, j})
-			i = j
-		case isDigit(c) || (c == '.' && i+1 < n && isDigit(sql[i+1])):
-			j := i + 1
-			for j < n && (isDigit(sql[j]) || isIdentCont(sql[j]) || sql[j] == '.') {
-				j++
-			}
-			out = append(out, token{tNumber, sql[i:j], i, j})
-			i = j
-		default:
-			out = append(out, token{tPunct, string(c), i, i + 1})
-			i++
-		}
-	}
-	return out, ""
-}
-
-// scanString reads the string whose opening quote is at i and says where it ends. In an escape string (E'...') a backslash takes the
-// next byte; in every other string only a doubled quote is an escape, as it is when standard_conforming_strings is on, which the
-// user cannot change.
-func scanString(sql string, i int, escape bool) (int, bool) {
-	n := len(sql)
-	for j := i + 1; j < n; j++ {
-		switch {
-		case escape && sql[j] == '\\':
-			j++
-		case sql[j] == '\'':
-			if j+1 < n && sql[j+1] == '\'' {
-				j++
-				continue
-			}
-			return j + 1, true
-		}
-	}
-	return 0, false
-}
-
 // startWords are the words a query may start with.
 var startWords = map[string]bool{"select": true, "with": true, "values": true, "table": true}
 
@@ -244,81 +75,120 @@ type Screened struct {
 // Screen reads a query and says why it is refused, or gives the text to wrap. nargs is how many arguments the call has: a placeholder
 // beyond them is refused, because the one after the last is the limit of the wrapper.
 func Screen(sql string, nargs, maxBytes int) (*Screened, *Error) {
-	refuse := func(why string) (*Screened, *Error) {
-		return nil, &Error{Reason: ReasonRejected, Message: "the query is refused: " + why}
-	}
 	if len(sql) > maxBytes {
-		return refuse("the text is longer than " + strconv.Itoa(maxBytes) + " bytes")
+		return nil, refused("the text is longer than " + strconv.Itoa(maxBytes) + " bytes")
 	}
 	if !utf8.ValidString(sql) {
-		return refuse("the text is not valid UTF-8")
+		return nil, refused("the text is not valid UTF-8")
 	}
 	toks, bad := lex(sql)
 	if bad != "" {
-		return refuse(bad)
+		return nil, refused(bad)
 	}
-	end := len(sql)
+	toks, end := trimSemicolons(toks, len(sql))
+	if len(toks) == 0 {
+		return nil, refused("the query is empty")
+	}
+	if first := toks[0]; !(first.kind == tWord && startWords[first.text]) && !(first.kind == tPunct && first.text == "(") {
+		return nil, refused("only a query that reads (SELECT, WITH, VALUES or TABLE) is run")
+	}
+	out := &Screened{Text: sql[:end]}
+	if err := out.scan(toks, nargs); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func refused(why string) *Error {
+	return &Error{Reason: ReasonRejected, Message: "the query is refused: " + why}
+}
+
+// trimSemicolons takes the closing semicolons off the tokens and says where the text ends without them.
+func trimSemicolons(toks []token, end int) ([]token, int) {
 	for len(toks) > 0 && toks[len(toks)-1].kind == tPunct && toks[len(toks)-1].text == ";" {
 		end = toks[len(toks)-1].start
 		toks = toks[:len(toks)-1]
 	}
-	if len(toks) == 0 {
-		return refuse("the query is empty")
-	}
-	first := toks[0]
-	if !(first.kind == tWord && startWords[first.text]) && !(first.kind == tPunct && first.text == "(") {
-		return refuse("only a query that reads (SELECT, WITH, VALUES or TABLE) is run")
-	}
+	return toks, end
+}
+
+// scan goes over the tokens once: the parentheses must close, a placeholder must have its argument, and a name must be one the screen allows.
+func (s *Screened) scan(toks []token, nargs int) *Error {
 	depth := 0
-	out := &Screened{Text: sql[:end]}
 	for i, t := range toks {
-		next := token{}
-		if i+1 < len(toks) {
-			next = toks[i+1]
-		}
+		var err *Error
 		switch t.kind {
 		case tPunct:
-			switch t.text {
-			case ";":
-				return refuse("more than one statement")
-			case "(":
-				depth++
-			case ")":
-				depth--
-				if depth < 0 {
-					return refuse("a closing parenthesis has no opening one")
-				}
-			}
+			depth, err = checkPunct(t, depth)
 		case tParam:
-			if k, _ := strconv.Atoi(t.text); k < 1 || k > nargs {
-				return refuse("the placeholder $" + t.text + " has no argument")
-			}
+			err = checkParam(t, nargs)
 		case tWord, tQuoted:
-			name := t.text
-			if t.kind == tWord && forbiddenWords[name] {
-				return refuse("the word " + strings.ToUpper(name) + " is not allowed")
+			next := token{}
+			if i+1 < len(toks) {
+				next = toks[i+1]
 			}
-			isCall := next.kind == tPunct && next.text == "("
-			if (isCall && forbiddenFunction(name)) || forbiddenRelations[name] {
-				return refuse("the function or view " + name + " is not allowed")
-			}
-			if strings.HasPrefix(name, "pg_temp") {
-				return refuse("the temporary schema is not allowed")
-			}
-			if next.kind == tPunct && next.text == "." {
-				if storageSchemaForm.MatchString(name) {
-					return refuse("the storage schema " + name + " is not readable")
-				}
-				if setSchemaForm.MatchString(name) {
-					out.schemas = append(out.schemas, name)
-				}
-			}
+			err = s.checkName(t, next)
+		}
+		if err != nil {
+			return err
 		}
 	}
 	if depth != 0 {
-		return refuse("a parenthesis is not closed")
+		return refused("a parenthesis is not closed")
 	}
-	return out, nil
+	return nil
+}
+
+func checkPunct(t token, depth int) (int, *Error) {
+	switch t.text {
+	case ";":
+		return depth, refused("more than one statement")
+	case "(":
+		return depth + 1, nil
+	case ")":
+		if depth == 0 {
+			return depth, refused("a closing parenthesis has no opening one")
+		}
+		return depth - 1, nil
+	}
+	return depth, nil
+}
+
+func checkParam(t token, nargs int) *Error {
+	if k, _ := strconv.Atoi(t.text); k < 1 || k > nargs {
+		return refused("the placeholder $" + t.text + " has no argument")
+	}
+	return nil
+}
+
+// checkName refuses a word or a quoted name that is on the lists, and notes the query schema that a name before a dot is.
+func (s *Screened) checkName(t token, next token) *Error {
+	name := t.text
+	if t.kind == tWord && forbiddenWords[name] {
+		return refused("the word " + strings.ToUpper(name) + " is not allowed")
+	}
+	isCall := next.kind == tPunct && next.text == "("
+	if (isCall && forbiddenFunction(name)) || forbiddenRelations[name] {
+		return refused("the function or view " + name + " is not allowed")
+	}
+	if strings.HasPrefix(name, "pg_temp") {
+		return refused("the temporary schema is not allowed")
+	}
+	if next.kind == tPunct && next.text == "." {
+		return s.checkQualifier(name)
+	}
+	return nil
+}
+
+// checkQualifier looks at a name that stands before a dot: a storage schema is refused, and a query schema is kept for CheckSchemas.
+func (s *Screened) checkQualifier(name string) *Error {
+	if storageSchemaForm.MatchString(name) {
+		return refused("the storage schema " + name + " is not readable")
+	}
+	if setSchemaForm.MatchString(name) {
+		s.schemas = append(s.schemas, name)
+	}
+	return nil
 }
 
 // CheckSchemas passes the schemas that the query names only when each is of the current set of the grade of the caller: the schemas of

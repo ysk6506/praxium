@@ -12,11 +12,15 @@ touches_protected:
   - docs/product-specs/requirements-query-api.md
   - docs/product-specs/requirements-model-storage.md
   - docs/product-specs/requirements-definitions.md
+  - docs/product-specs/requirements-access.md
+  - harness/config/architecture.yaml
 updates_docs:
   - docs/design-docs/query-execution.md
   - docs/product-specs/requirements-query-api.md
   - docs/product-specs/requirements-model-storage.md
   - docs/product-specs/requirements-definitions.md
+  - docs/product-specs/requirements-access.md
+  - ARCHITECTURE.md
 amends_tests: []
 decision_hash: 2029dccab77c3f01
 ---

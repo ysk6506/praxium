@@ -8,9 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 )
+
+// clk is the clock of the tests: the code of this repository reads the time only through a kernel.Clock.
+var clk kernel.Clock = kernel.SystemClock{}
 
 var grades = []model.Sensitivity{model.SensitivityOpen, model.SensitivityRestricted, model.SensitivityConfidential}
 
@@ -93,12 +97,12 @@ func TestExecTheAnswerIsCutByRowsAndByBytes(t *testing.T) {
 func TestExecAQueryPastItsTimeIsCutAndThePoolGivesANewConnection(t *testing.T) {
 	w := newWorld(t)
 	spin := "SELECT count(*) FROM generate_series(1, 100000000000::bigint)"
-	start := time.Now()
+	start := clk.Now()
 	_, err := w.exec.Run(context.Background(), Request{Caller: person("alice"), Path: PathAdHoc, Channel: ChannelREST, KGNo: 1, Grade: model.SensitivityOpen, SQL: spin, Timeout: 600 * time.Millisecond})
 	if reasonOf2(err) != ReasonTimeout {
 		t.Fatalf("the spin: %v", err)
 	}
-	if d := time.Since(start); d > 5*time.Second {
+	if d := clk.Now().Sub(start); d > 5*time.Second {
 		t.Errorf("the query was ended after %v", d)
 	}
 	for i := 0; i < 3; i++ {
@@ -114,13 +118,13 @@ func TestExecAQueryPastItsTimeIsCutAndThePoolGivesANewConnection(t *testing.T) {
 // [REQ-583] The database's own limits (statement_timeout and transaction_timeout) end a query when the server's cancel does not.
 func TestExecTheTimeLimitsOfTheDatabaseEndAQueryWithoutTheServersCancel(t *testing.T) {
 	w := newWorld(t, worldOpts{config: func(c *Config) { c.noServerCancel = true; c.Grace = time.Millisecond }})
-	start := time.Now()
+	start := clk.Now()
 	_, err := w.exec.Run(context.Background(), Request{Caller: person("alice"), Path: PathAdHoc, Channel: ChannelREST, KGNo: 1, Grade: model.SensitivityOpen,
 		SQL: "SELECT count(*) FROM generate_series(1, 100000000000::bigint)", Timeout: 700 * time.Millisecond})
 	if reasonOf2(err) != ReasonTimeout || !strings.Contains(fmt.Sprint(err), "57014") {
 		t.Fatalf("the spin: %v", err)
 	}
-	if d := time.Since(start); d > 6*time.Second {
+	if d := clk.Now().Sub(start); d > 6*time.Second {
 		t.Errorf("the query was ended after %v", d)
 	}
 	if r, err := w.ask(model.SensitivityOpen, "SELECT 1"); err != nil || len(r.Rows) != 1 {
@@ -141,13 +145,13 @@ func TestExecAQueryThatFillsTheTemporaryFilesIsEnded(t *testing.T) {
 		t.Fatalf("the sort: %v", err)
 	}
 	// an exploding recursion fills the files of the result of the outer query
-	start := time.Now()
+	start := clk.Now()
 	_, err = w.exec.Run(context.Background(), Request{Caller: person("alice"), Path: PathAdHoc, Channel: ChannelREST, KGNo: 1, Grade: model.SensitivityOpen, Timeout: 3 * time.Second,
 		SQL: "WITH RECURSIVE r(n, s) AS (SELECT 1, ''::text UNION ALL SELECT n + 1, s || 'xxxxxxxxxxxxxxxxxxxx' FROM r) SELECT max(n) FROM r"})
 	if rs := reasonOf2(err); rs != ReasonResource && rs != ReasonTimeout {
 		t.Fatalf("the recursion: %v", err)
 	}
-	if d := time.Since(start); d > 8*time.Second {
+	if d := clk.Now().Sub(start); d > 8*time.Second {
 		t.Errorf("the recursion was ended after %v", d)
 	}
 	if r, err := w.ask(model.SensitivityOpen, "SELECT 1"); err != nil || len(r.Rows) != 1 {
@@ -188,14 +192,14 @@ func TestExecAFullPoolAnswersBusyAtOnce(t *testing.T) {
 			_, _ = w.exec.Run(context.Background(), Request{Caller: person(who), Path: PathAdHoc, Channel: ChannelREST, KGNo: 1, Grade: model.SensitivityOpen, SQL: spin, Timeout: 2500 * time.Millisecond})
 		}()
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := clk.Now().Add(5 * time.Second)
 	for w.count(`SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%generate_series(1, 100000000000%' AND pid <> pg_backend_pid()`) < 2 {
-		if time.Now().After(deadline) {
+		if clk.Now().After(deadline) {
 			t.Fatal("the two spins did not start")
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	start := time.Now()
+	start := clk.Now()
 	_, err := w.exec.Run(context.Background(), Request{Caller: person("c"), Path: PathAdHoc, Channel: ChannelREST, KGNo: 1, Grade: model.SensitivityOpen, SQL: "SELECT 1"})
 	if reasonOf2(err) != ReasonBusy {
 		t.Fatalf("a third free-form query: %v", err)
@@ -203,7 +207,7 @@ func TestExecAFullPoolAnswersBusyAtOnce(t *testing.T) {
 	if x := err.(*Error); x.RetryAfter <= 0 {
 		t.Errorf("a busy answer has no hint of when to try again")
 	}
-	if d := time.Since(start); d > time.Second {
+	if d := clk.Now().Sub(start); d > time.Second {
 		t.Errorf("the busy answer took %v", d)
 	}
 	// the account of a running query has its share: one at a time
@@ -232,13 +236,13 @@ func TestExecOtherQueriesRunWhileAHeavyOneIsCut(t *testing.T) {
 			SQL: "SELECT count(*) FROM generate_series(1, 100000000000::bigint)", Timeout: time.Second})
 	}()
 	time.Sleep(200 * time.Millisecond)
-	start := time.Now()
+	start := clk.Now()
 	for i := 0; i < 5; i++ {
 		if r, err := w.saved(ChannelREST, model.SensitivityOpen, "SELECT count(*) FROM machine"); err != nil || r.Rows[0][0] != int64(3) {
 			t.Fatalf("a saved query during the spin: %v %v", r, err)
 		}
 	}
-	if d := time.Since(start); d > time.Second {
+	if d := clk.Now().Sub(start); d > time.Second {
 		t.Errorf("the saved queries were held %v by the spin", d)
 	}
 	wg.Wait()
