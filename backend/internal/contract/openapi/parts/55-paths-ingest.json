@@ -501,6 +501,7 @@
                           "tally": []
                         },
                         "problems": [],
+                        "other_sources": [],
                         "warnings": []
                       },
                       "guard": [],
@@ -668,6 +669,7 @@
                         "tally": []
                       },
                       "problems": [],
+                      "other_sources": [],
                       "warnings": []
                     },
                     "guard": [],
@@ -861,6 +863,7 @@
                         ]
                       },
                       "problems": [],
+                      "other_sources": [],
                       "warnings": []
                     },
                     "guard": [
@@ -1028,6 +1031,7 @@
                         "tally": []
                       },
                       "problems": [],
+                      "other_sources": [],
                       "warnings": []
                     },
                     "guard": [],
@@ -1319,6 +1323,7 @@
                         "tally": []
                       },
                       "problems": [],
+                      "other_sources": [],
                       "warnings": []
                     },
                     "guard": [],
@@ -1488,6 +1493,7 @@
                         "tally": []
                       },
                       "problems": [],
+                      "other_sources": [],
                       "warnings": []
                     },
                     "guard": [],
