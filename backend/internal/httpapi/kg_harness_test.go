@@ -13,6 +13,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/observe"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
@@ -48,6 +49,8 @@ type kgOptions struct {
 	reads kgread.Reader
 	// audit is the audit record of the server (ADR-0201: the reads are written to it).
 	audit access.AuditLog
+	// observe makes the observability of the server (ADR-0203) over the store and the KG of the world; nil gives the server none.
+	observe func(store *graph.ScratchStore, kg graph.KG, reg *model.Registry, clock kernel.Clock) *observe.Service
 }
 
 func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
@@ -114,9 +117,13 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 		kgs = opts.wrap(store)
 	}
 	logs := &bytes.Buffer{}
+	var obs *observe.Service
+	if opts.observe != nil {
+		obs = opts.observe(store, kg, fx.Reg, clock)
+	}
 	srv, err := httpapi.New(httpapi.Config{
 		Registry: fx.Reg, Authenticator: fixedAuthenticator{token: testToken, roles: roles}, Clock: clock, IDs: kernel.NewSequentialIDs(),
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit,
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs,
 	})
 	if err != nil {
 		t.Fatal(err)

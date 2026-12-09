@@ -215,5 +215,6 @@ func (s *Service) tell(no int64, res ingest.FlowResult) {
 		s.cfg.Log.Warn("praxium could not read a run to tell of it", slog.Int64("run", no), slog.String("error", err.Error()))
 		return
 	}
-	s.cfg.Changed(RunChange{Run: no, KG: rec.KG, Source: rec.Source, End: res.End, Left: res.Left, Applied: res.Applied, Report: res.Report})
+	s.cfg.Changed(RunChange{Run: no, KG: rec.KG, Source: rec.Source, End: res.End, Left: res.Left, Applied: res.Applied, Report: res.Report,
+		Started: rec.StartedAt, Ended: rec.EndedAt, Set: rec.SetNo, Guard: res.Guard, Times: res.Times})
 }

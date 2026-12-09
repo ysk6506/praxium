@@ -436,11 +436,6 @@ func (s *Service) Quality(ctx context.Context, kgRef string, q QualityQuery, sc 
 	return ans, nil
 }
 
-// ObjectiveView is an objective with where it stands.
-type ObjectiveView struct {
-	Status Status
-}
-
 // Objectives gives where each objective of the definitions stands over its period, for the objectives about what the caller sees.
 func (s *Service) Objectives(ctx context.Context, kgRef string, sc Scope) ([]Status, error) {
 	if s.cfg.Defs == nil {

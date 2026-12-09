@@ -64,6 +64,10 @@
     {
       "name": "events",
       "description": "The events of the server: what happened that a screen or an always-on agent waits for, as notices, by number and as a stream."
+    },
+    {
+      "name": "observability",
+      "description": "The health of the data: the metrics the runs and the measures give, the health of the sources, feeds, types and attributes of a KG with its reasons, the quality of each version and the objectives."
     }
   ]
 }
