@@ -181,15 +181,9 @@ func (s *Service) Approve(ctx context.Context, in ApproveInput) (Proposal, error
 	if err := s.checkActor(in.Actor); err != nil {
 		return Proposal{}, err
 	}
-	p, err := s.store.Proposal(ctx, in.ProposalID)
+	p, err := s.proposalToApprove(ctx, in)
 	if err != nil {
 		return Proposal{}, err
-	}
-	if p.State != ProposalInReview {
-		return Proposal{}, kernel.Errorf(kernel.CodeConflict, "the proposal %q is %s; only one in review is approved", p.ID, p.State)
-	}
-	if in.ContentHash != p.ContentHash {
-		return Proposal{}, kernel.Errorf(kernel.CodeConflict, "the proposal %q has other content than the one that was looked at", p.ID)
 	}
 	b, err := s.store.Branch(ctx, p.BranchID)
 	if err != nil {
@@ -217,6 +211,21 @@ func (s *Service) Approve(ctx context.Context, in ApproveInput) (Proposal, error
 			p.State = ProposalApproved
 		}
 	})
+}
+
+// proposalToApprove reads the proposal an approval is for and checks that it is in review and is the content that was looked at.
+func (s *Service) proposalToApprove(ctx context.Context, in ApproveInput) (Proposal, error) {
+	p, err := s.store.Proposal(ctx, in.ProposalID)
+	if err != nil {
+		return Proposal{}, err
+	}
+	if p.State != ProposalInReview {
+		return Proposal{}, kernel.Errorf(kernel.CodeConflict, "the proposal %q is %s; only one in review is approved", p.ID, p.State)
+	}
+	if in.ContentHash != p.ContentHash {
+		return Proposal{}, kernel.Errorf(kernel.CodeConflict, "the proposal %q has other content than the one that was looked at", p.ID)
+	}
+	return p, nil
 }
 
 // alreadyApproved tells whether the actor, or one on their side, approved this content of the proposal.
