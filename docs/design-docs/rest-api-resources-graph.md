@@ -62,7 +62,8 @@ POST /v1/kgs/main/queries:paths
 ### 1-3. 버전, 변경, 범위, 고정
 | 경로 | 메서드 | 설명 | 역할 | 작업 | 원천 |
 |---|---|---|---|---|---|
-| `/kgs/{kg}/graph-versions` | GET | 확정 버전의 목록 | 읽기 | - | kg-queries, kg-storage |
+| `/kgs/{kg}/graph-versions` | GET | 확정 버전의 목록(오래된 것부터). **구현(ADR-0182)**: `kg_version_id`, `no`, `previous_kg_version_id`, `change_seq`, `generation`, `definition_set`, `input_digest`, `graph_hash`, `executor_version`, `hash_rule_version`, `seal_kind`, `created_at`. `filter[seal_kind]`, `limit`, `cursor` | 읽기 | - | kg-queries, kg-storage |
+| `/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}` | GET | **구현(ADR-0182)**: 두 버전의 차이. 객체와 링크의 `added`, `changed`, `retired`, 바뀐 속성의 앞뒤 값, 개수(`counts`). `filter[entity]`, `filter[type]`, `filter[change_kind]`, `shape`(`summary`는 개수만), `limit`, `cursor`. 볼 수 없는 것은 세지 않고, 한도를 넘는 속성 값은 `masked` | 읽기 | - | kg-storage 6, ADR-0182 |
 | `/kgs/{kg}/graph-versions/{kg_version_id}` | GET | 한 버전: `change_seq`, `created_at`, `definition_version`, `input_digest`, `change_counts`, `projection_state`, `seal_kind`, `executor_version`, `hash_rule_version` | 읽기 | - | kg-storage |
 | `/kgs/{kg}/changes` | GET | 변경 목록(`changes`의 짧은 형태): `from_change_seq`, `to_change_seq`, `filter[object_type]`, `filter[change_kind]`. 페이지네이션의 `cursor`는 세대를 포함해요 | 읽기 | - | kg-queries |
 | `/kgs/{kg}/scopes`, `/kgs/{kg}/scopes/{scope_id}` | GET, POST, DELETE | 저장해 둔 범위(타입, 포함 루트, 필터링)를 조회하고 생성하고 삭제해요. 만든 사람의 그룹에 속하고 정의가 아니에요 | 읽기, 생성과 삭제는 `viewer`부터 | - | kg-queries 10 |
