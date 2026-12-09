@@ -49,7 +49,7 @@ follows:
 | 데이터셋 `dataset` | `id`, `source_id`, `name`, `kind`(`raw` / `refined`), `request`(프리셋의 허용된 요청 이름), `receive_mode`, `schedule_id`, `parser`와 `row_select`(문서를 행으로 바꾸는 규칙, 3.4), `natural_key`(소스가 키를 주지 않으면 구성 규칙), `event_time`(이벤트 시각 컬럼), `marker`(증분 수집의 표시), `deletion`(`absent_in_full` / `delete_event` / `delete_flag` / `none`), `columns`(이름, 값 타입, `sensitivity`), `redact`(`drop`, `mask`), `expectations`. `refined`는 `inputs`와 `ops`를 가져요 |
 | 프리셋 `preset` | `id`, `version`, `adapter`, `allowed_requests`(메서드, 경로 템플릿, 본문의 형식), `pagination`, `auth_kind`, `keyed_read`(키로 단건 읽기를 지원하는지 선언), `datasets`(전체 수집과 증분 수집의 세트), `default_feeds`, `default_sensitivity`, `default_schedule`, `redact`, `tests`(합성 샘플) |
 
-프리셋(REQ-110)은 요구사항에서 뺐어요([ADR-0206](adr/0206-drop-source-presets-and-relation-map-table-requirements.md)). 아래 프리셋 설명은 빼기 전의 설계예요. 첫 구현(ADR-0058, 예정)은 프리셋 없이 소스 정의가 접속 정보와 요청을 직접 적고, 능력은 서버가 계산해요([소스와 어댑터](sources-and-adapters.md) 2절). `natural_key`가 없으면 행의 순서에 의존하게 되어 결과가 정해지지 않아요. 프리셋은 키 구성 규칙을 선언해야 해요. 키가 겹치면 수집을 거절하지 않고 문제 목록에 올리고, 어느 행을 쓸지는 정제의 "중복 행 제거"가 정해요. 소스와 데이터셋에는 담당자가 붙어요. 담당자는 연락처이고, 문제와 알림과 검토 요청이 담당자에게 전달돼요. 권한은 권한 부여에서만 나와요(ADR-0012).
+프리셋은 요구사항에서 뺐어요([ADR-0206](adr/0206-drop-source-presets-and-relation-map-table-requirements.md)). 아래 프리셋 설명은 빼기 전의 설계예요. 첫 구현(ADR-0058, 예정)은 프리셋 없이 소스 정의가 접속 정보와 요청을 직접 적고, 능력은 서버가 계산해요([소스와 어댑터](sources-and-adapters.md) 2절). `natural_key`가 없으면 행의 순서에 의존하게 되어 결과가 정해지지 않아요. 프리셋은 키 구성 규칙을 선언해야 해요. 키가 겹치면 수집을 거절하지 않고 문제 목록에 올리고, 어느 행을 쓸지는 정제의 "중복 행 제거"가 정해요. 소스와 데이터셋에는 담당자가 붙어요. 담당자는 연락처이고, 문제와 알림과 검토 요청이 담당자에게 전달돼요. 권한은 권한 부여에서만 나와요(ADR-0012).
 
 ### 3.2 어댑터의 포트
 어댑터는 프로토콜 하나를 다루는 제품 안의 코드이고 소스의 의미와 KG 모델을 몰라요. 쓰기 메서드는 없어요(구조 검사가 확인해요). 어댑터는 자기가 지원하는 메서드를 선언해요.
