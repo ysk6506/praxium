@@ -75,6 +75,9 @@ type AttrMap struct {
 	Attribute string `json:"attribute"`
 	Column    string `json:"column"`
 	Rank      int    `json:"rank,omitempty"`
+	// LowerSensitivity is the reason to let the attribute be less sensitive than the column it reads (ADR-0008, REQ-173). It
+	// has to be asked for: a change of the definitions that has it is approved by the admin alone (definitions.Belonging).
+	LowerSensitivity string `json:"lower_sensitivity,omitempty"`
 }
 
 // KeyComponent maps a column to one property that is a component of an identity key. A component that is a

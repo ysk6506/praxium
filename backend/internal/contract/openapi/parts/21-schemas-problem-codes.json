@@ -38,6 +38,7 @@
           "invalid_input.param_invalid",
           "invalid_input.param_unknown",
           "invalid_input.precondition_required",
+          "invalid_input.query_failed",
           "invalid_input.sort_field_unknown",
           "invalid_input.unsupported_media_type",
           "invalid_input.webhook_body",
@@ -193,6 +194,10 @@
           "invalid_input.precondition_required": {
             "group": "invalid_input",
             "status": 428
+          },
+          "invalid_input.query_failed": {
+            "group": "invalid_input",
+            "status": 422
           },
           "invalid_input.sort_field_unknown": {
             "group": "invalid_input",

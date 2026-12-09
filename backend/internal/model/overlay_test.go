@@ -301,7 +301,7 @@ func TestOrgPropertyIsRetiredWithoutASuccessor(t *testing.T) {
 	}
 }
 
-// [REQ-343] [REQ-346] [REQ-348]
+// [REQ-343] [REQ-346] [REQ-348] [REQ-107]
 func TestOverlayWarnings(t *testing.T) {
 	// A deprecated target and a name like a standard property are warnings, not errors.
 	d := baseline()
@@ -316,5 +316,20 @@ func TestOverlayWarnings(t *testing.T) {
 	if len(warnings) != 2 || warnings[0].ItemID != "ov.ot.rack" || !strings.Contains(warnings[0].Message, "deprecated") ||
 		warnings[1].ItemID != "ov.ot.server" || !strings.Contains(warnings[1].Message, "hostname") {
 		t.Errorf("OverlayWarnings() = %+v", warnings)
+	}
+}
+
+// Two organization properties of one target whose names differ only by underscores are told as alike, so a type does not grow
+// the same property twice under two names.
+// [REQ-107]
+func TestOverlayWarnsOfTwoAlikePropertiesOfOneTarget(t *testing.T) {
+	d := baseline()
+	server := serverOverlay(orgProp("server.cost_center", "cost_center", "vt.string", 100002), orgProp("server.costcenter", "costcenter", "vt.string", 100003))
+	if _, errs := model.ComposeRegistry(d, []model.Overlay{server}); len(errs) != 0 {
+		t.Fatalf("ComposeRegistry() = %v", errs)
+	}
+	w := model.OverlayWarnings(d, []model.Overlay{server})
+	if len(w) != 1 || !strings.Contains(w[0].Message, "org.costcenter") || !strings.Contains(w[0].Message, "same target") {
+		t.Errorf("OverlayWarnings() = %+v", w)
 	}
 }

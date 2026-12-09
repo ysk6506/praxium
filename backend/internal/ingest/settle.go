@@ -212,6 +212,9 @@ type RunState struct {
 	Done          RunStepsDone
 	// Marks is what the marks of the source said when the run began to receive (ADR-0130); zero until then.
 	Marks SourceMarks
+	// ApplyMode is how the run is applied (ApplyAutomatic or ApplyAfterConfirmation) and Review where its review stands (ADR-0183).
+	ApplyMode string
+	Review    ReviewState
 }
 
 // RunStepsDone says which steps of a run are done, as the counts of the run keep them. A step of the computing is done only while the

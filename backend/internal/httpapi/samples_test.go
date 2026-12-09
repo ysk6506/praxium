@@ -33,7 +33,9 @@ var pathSamples = map[string]string{
 	"trait_id": "tr.common", "scheme_id": "is.array_system_id", "code": "auth.token_missing",
 	"kg": "main", "object_id": sampleRackID,
 	"user_id": "ada", "account_id": "ingest-demo", "token_id": "pxm_0123456789abcdef",
-	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1",
+	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack",
+	"resource_kind": "source", "resource_id": "src_inventory",
+	"from_kg_version_id": "kv_00000000000000000000000000000001", "to_kg_version_id": "kv_00000000000000000000000000000002",
 }
 
 // sampleSpec overrides what a sample would otherwise be.
@@ -47,6 +49,9 @@ type sampleSpec struct {
 }
 
 var requestSamples = map[string]sampleSpec{
+	// The difference of two versions (REQ-130): the world of the samples has sealed none, so the versions are not found. Its answers
+	// with versions are in kg_versions_test.go.
+	"GET /v1/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}": {Status: http.StatusNotFound},
 	"POST /v1/kgs/{kg}/queries:get":       {Body: `{"object_id":"` + sampleRackID + `","include":["attributes","link_counts"]}`},
 	"POST /v1/kgs/{kg}/queries:neighbors": {Body: `{"object_id":"` + sampleRackID + `","direction":"in","max_steps":2,"shape":"items"}`},
 	"POST /v1/kgs/{kg}/queries:find":      {Body: `{"object_type":"Rack","limit":2,"shape":"items"}`},
@@ -69,10 +74,13 @@ var requestSamples = map[string]sampleSpec{
 	"GET /v1/sources":             {Status: http.StatusServiceUnavailable},
 	"GET /v1/sources/{source_id}": {Status: http.StatusServiceUnavailable},
 	"GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions": {Query: "object_type=PhysicalServer", Status: http.StatusServiceUnavailable},
-	"GET /v1/sync-runs":                  {Status: http.StatusServiceUnavailable},
-	"POST /v1/sync-runs":                 {Status: http.StatusForbidden},
-	"GET /v1/sync-runs/{run_id}":         {Status: http.StatusServiceUnavailable},
-	"POST /v1/sync-runs/{run_id}:cancel": {Status: http.StatusForbidden},
+	"GET /v1/sync-runs":                                        {Status: http.StatusServiceUnavailable},
+	"POST /v1/sync-runs":                                       {Status: http.StatusForbidden},
+	"GET /v1/sync-runs/{run_id}":                               {Status: http.StatusServiceUnavailable},
+	"POST /v1/sync-runs/{run_id}:cancel":                       {Status: http.StatusForbidden},
+	"POST /v1/sync-runs/{run_id}:confirm":                      {Status: http.StatusForbidden},
+	"POST /v1/sync-runs/{run_id}:discard":                      {Status: http.StatusForbidden},
+	"GET /v1/resources/{resource_kind}/{resource_id}/timeline": {Status: http.StatusServiceUnavailable},
 	// The definition items (REQ-496): the reads, the check and the preview are of the service that holds the definition store, which a
 	// server without -source-ingestion lacks (503); the apply is for editors. Their answers with a service are in defitems_test.go.
 	"GET /v1/definition-items":           {Status: http.StatusServiceUnavailable},
@@ -125,6 +133,8 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/definition-sets/{set_no}/restores":        {Status: http.StatusForbidden},
 	// The graph stores and the graph store of each KG (ADR-0173) are for administrators and operators. Their answers with a service are in
 	// graphstore_test.go.
+	// The stream of events cannot be sampled with a body that ends; its sample is a request the server refuses. Its answers are in events_test.go.
+	"GET /v1/events/stream":                 {Query: "kinds=no_such_kind", Status: http.StatusBadRequest},
 	"GET /v1/graph-stores":                  {Status: http.StatusForbidden},
 	"POST /v1/graph-stores":                 {Status: http.StatusForbidden},
 	"GET /v1/graph-stores/{store_id}":       {Status: http.StatusForbidden},
@@ -133,6 +143,20 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/graph-stores/{store_id}:test": {Status: http.StatusForbidden},
 	"PATCH /v1/kgs/{kg}":                    {Status: http.StatusForbidden},
 	"POST /v1/kgs/{kg}/graph-store:rebuild": {Status: http.StatusForbidden},
+	// The queries that people write (ADR-0186): the reads and the calls are of the service over the executor, which a server not started with
+	// -queries lacks (503); saving is for editors, the free-form query for editors, operators and admins, the check of all for operators and admins.
+	// Their answers with a service are in queries_rest_test.go.
+	"GET /v1/saved-queries":                     {Status: http.StatusServiceUnavailable},
+	"POST /v1/saved-queries":                    {Status: http.StatusForbidden},
+	"POST /v1/saved-queries:check":              {Status: http.StatusForbidden},
+	"POST /v1/saved-queries:recheck":            {Status: http.StatusForbidden},
+	"GET /v1/saved-queries/{query_id}":          {Status: http.StatusServiceUnavailable},
+	"PUT /v1/saved-queries/{query_id}":          {Status: http.StatusForbidden},
+	"DELETE /v1/saved-queries/{query_id}":       {Status: http.StatusForbidden},
+	"POST /v1/saved-queries/{query_id}:run":     {Status: http.StatusServiceUnavailable},
+	"POST /v1/saved-queries/{query_id}:explain": {Status: http.StatusServiceUnavailable},
+	"POST /v1/kgs/{kg}/queries:run":             {Status: http.StatusForbidden},
+	"POST /v1/kgs/{kg}/queries:explain":         {Status: http.StatusForbidden},
 }
 
 // sample is one request for an operation.

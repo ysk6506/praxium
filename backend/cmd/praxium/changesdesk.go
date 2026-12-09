@@ -75,7 +75,7 @@ func belongingOf(e definitions.BranchEntry) definitions.Belonging {
 	case ingest.ItemKindSource:
 		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "source", ID: e.Name}}}
 	case ingest.ItemKindMapping:
-		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "mapping", ID: e.Name}}}
+		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "mapping", ID: e.Name}}, LowersSensitivity: ingest.MappingLowersSensitivity(e.Body)}
 	}
 	return definitions.Belonging{}
 }

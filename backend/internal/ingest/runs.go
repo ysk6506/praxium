@@ -100,6 +100,7 @@ const (
 	ApplyAutomatic         = "automatic"
 	ApplyAfterConfirmation = "after_confirmation"
 	TriggerManual          = "manual"
+	TriggerSchedule        = "schedule"
 )
 
 // RunOpen is what opens a run: the source of a KG, what starts it, and the server that does it for the term of a lease. The

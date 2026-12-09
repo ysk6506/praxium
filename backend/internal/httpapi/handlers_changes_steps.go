@@ -37,8 +37,9 @@ type proposalBody struct {
 func (c *call) approveProposal() {
 	c.proposalStep("approve", "definition_approved", func(ch *DefinitionChanges, id string, actor definitions.Actor, body *proposalBody) (any, error) {
 		pol := definitions.Policy{SoloApproval: c.s.soloApproval, Belongs: ch.Belongs,
-			HoldsOrgStandard:  c.subject.Holds(access.RoleModelSteward),
-			EmergencyApprover: c.subject.Holds(access.RoleAdmin), Roles: c.rolesOfApprover()}
+			HoldsOrgStandard:    c.subject.Holds(access.RoleModelSteward),
+			SensitivityApprover: c.subject.Holds(access.RoleAdmin),
+			EmergencyApprover:   c.subject.Holds(access.RoleAdmin), Roles: c.rolesOfApprover()}
 		before, err := ch.Svc.Proposal(c.r.Context(), id)
 		if err != nil {
 			return nil, err

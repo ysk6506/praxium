@@ -31,6 +31,8 @@ const deSrcOK = `{"id":"s","adapter":"file","datasets":[{"id":"d","parser":"csv"
 type deCase struct {
 	name, doc, text, code, at string
 	reg                       *model.Registry
+	// src is the source a mapping case is compiled with, when it is not laSource.
+	src string
 	// unreadable is a reader that fails instead of the text.
 	unreadable bool
 }
@@ -74,6 +76,7 @@ func deSourceCases() []deCase {
 		deSrcCase("dataset twice", deSub(deSrcOK, `"columns":[{"name":"a"},{"name":"b"}]}]`, `"columns":[{"name":"a"}]},{"id":"d","parser":"csv","natural_key":["a"],"columns":[{"name":"a"}]}]`), "source.dataset.id_duplicate", "/datasets/1/id"),
 		deSrcCase("kind", deSub(deSrcOK, `"id":"d",`, `"id":"d","kind":"derived",`), "source.dataset.unsupported_mode", "/datasets/0/kind"),
 		deSrcCase("parser", deSub(deSrcOK, `"parser":"csv"`, `"parser":"parquet"`), "source.dataset.unsupported_parser", "/datasets/0/parser"),
+		deSrcCase("column sensitivity", deSub(deSrcOK, `"columns":[{"name":"a"}`, `"columns":[{"name":"a","sensitivity":"secret"}`), "source.column.sensitivity_invalid", "/datasets/0/columns/0/sensitivity"),
 		deSrcCase("deletion", deSub(deSrcOK, `"parser":"csv",`, `"parser":"csv","deletion":"soft",`), "source.dataset.unsupported_deletion", "/datasets/0/deletion"),
 		deSrcCase("no columns", deSub(deSrcOK, `"columns":[{"name":"a"},{"name":"b"}]`, `"columns":[]`), "source.dataset.columns_empty", "/datasets/0/columns"),
 		deSrcCase("column twice", deSub(deSrcOK, `{"name":"b"}`, `{"name":"a"}`), "source.column.name_invalid", "/datasets/0/columns/1/name"),
@@ -174,7 +177,10 @@ func deExtraCases(t *testing.T) []deCase {
 	c6 := deMapCase("fixed value of a parameter outside the binding", laMapping(laLink(needsLink, `{"attribute":"strength","value":"hard"}`)),
 		"mapping.link.attribute.param_outside_binding", "/links/0/attributes/0/value")
 	c6.reg = spsRegistry(t)
-	return []deCase{c1, c2, c3, c4, c5, c6}
+	// [REQ-173] an attribute that is open reads a column that is confidential
+	c7 := deMapCase("attribute less sensitive than its column", deMapBase, "mapping.attribute.sensitivity_below_column", "/feeds/0/attributes/0/attribute")
+	c7.src = strings.Replace(laSource, `{"name":"rack_name"`, `{"name":"rack_name","sensitivity":"confidential"`, 1)
+	return []deCase{c1, c2, c3, c4, c5, c6, c7}
 }
 
 // deLinkFaceDeprecated is the standard model with the face of MOUNTED_IN deprecated in favour of position_u.
@@ -270,7 +276,11 @@ func (c deCase) deCompile(t *testing.T) error {
 			t.Fatal(err)
 		}
 	}
-	src, err := ParseSource(strings.NewReader(laSource))
+	srcText := laSource
+	if c.src != "" {
+		srcText = c.src
+	}
+	src, err := ParseSource(strings.NewReader(srcText))
 	if err != nil {
 		t.Fatal(err)
 	}
