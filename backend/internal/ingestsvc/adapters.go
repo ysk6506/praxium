@@ -23,8 +23,8 @@ func Adapters() []AdapterInfo {
 	return []AdapterInfo{
 		{ID: ingest.AdapterFile, Name: "File", RunsOnServer: true,
 			ConnectionFields: []string{"files"},
-			DatasetFields:    []string{"parser", "delimiter", "sheet", "natural_key", "columns"},
-			Parsers:          []string{ingest.ParserCSV, ingest.ParserJSONLines, ingest.ParserXLSX},
+			DatasetFields:    []string{"parser", "delimiter", "line_template", "sheet", "natural_key", "columns"},
+			Parsers:          []string{ingest.ParserCSV, ingest.ParserJSONLines, ingest.ParserXLSX, ingest.ParserLines},
 			Capabilities:     []string{"full_snapshot"}},
 		{ID: ingest.AdapterHTTP, Name: "HTTP API", RunsOnServer: true,
 			ConnectionFields: []string{"base_url", "ca_pem", "tls", "timeout_seconds", "requests_per_second", "headers", "auth", "max_response_bytes", "max_retry_wait_seconds", "max_dataset_bytes", "max_run_seconds"},

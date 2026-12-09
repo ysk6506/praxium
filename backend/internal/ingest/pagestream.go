@@ -25,7 +25,7 @@ import (
 // the loop to stop; nothing is held beyond the page given. Workbooks are not read here: a workbook is unpacked whole.
 func StreamPages(ctx context.Context, src io.Reader, ds Dataset, opts PageOptions) iter.Seq2[Page, error] {
 	return func(yield func(Page, error) bool) {
-		if ds.Parser != ParserCSV && ds.Parser != ParserJSONLines {
+		if ds.Parser != ParserCSV && ds.Parser != ParserJSONLines && ds.Parser != ParserLines {
 			yield(Page{}, kernel.Errorf(kernel.CodeUnsupported, "dataset %s: parser %s is not read page by page", ds.ID, ds.Parser))
 			return
 		}
@@ -65,6 +65,8 @@ func (s *pageStream) run(ctx context.Context, yield func(Page, error) bool) {
 			s.finish(yield, end)
 			return
 		}
+	} else if s.ds.Parser == ParserLines {
+		s.next = textLineRecords(br, s.ds)
 	} else if end, stop := s.openLines(br); stop {
 		s.finish(yield, end)
 		return

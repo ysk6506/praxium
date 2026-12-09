@@ -72,7 +72,7 @@ var changeClasses = map[string]string{
 	"SecretRef.SecretID": classKept,
 
 	"Dataset.ID": classKept, "Dataset.Name": classMapping, "Dataset.Kind": classMapping, "Dataset.ReceiveMode": classMapping, "Dataset.Parser": classMapping,
-	"Dataset.NaturalKey": classMapping, "Dataset.Deletion": classMapping, "Dataset.Columns": classMapping, "Dataset.Expectations": classMapping, "Dataset.Delimiter": classMapping,
+	"Dataset.NaturalKey": classMapping, "Dataset.Deletion": classMapping, "Dataset.Columns": classMapping, "Dataset.Expectations": classMapping, "Dataset.Delimiter": classMapping, "Dataset.LineTemplate": classMapping,
 	"Dataset.IgnoreUndeclaredColumns": classMapping, "Dataset.IgnoreRowsWithoutKey": classMapping, "Dataset.Sheet": classMapping,
 	// The request, the pages and post_reads of a dataset that reads with GET are the mapping (where in the source the records
 	// are); of a dataset that reads with POST they are kept (what is sent with the secret). Which it is, is decided in datasetForm.

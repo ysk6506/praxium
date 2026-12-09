@@ -15,7 +15,7 @@ func (d Dataset) checkAdapterFields(c *collector, source, adapter, at string) {
 		{"collect", d.Collect != nil}, {"parent", d.Parent != nil}, {"on_not_found", d.OnNotFound != ""}}
 	records := []namedSet{{"records_path", d.RecordsPath != ""}, {"missing_array", d.MissingArray != ""}, {"max_elements", d.MaxElements != 0}}
 	pg := []namedSet{{"table", d.Table != ""}, {"sql", d.SQL != ""}, {"key_collation", d.KeyCollation != ""}}
-	file := []namedSet{{"delimiter", d.Delimiter != ""}, {"sheet", d.Sheet != nil}, {"ignore_undeclared_columns", d.IgnoreUndeclaredColumns}}
+	file := []namedSet{{"delimiter", d.Delimiter != ""}, {"line_template", d.LineTemplate != ""}, {"sheet", d.Sheet != nil}, {"ignore_undeclared_columns", d.IgnoreUndeclaredColumns}}
 	var other []namedSet
 	switch adapter {
 	case AdapterFile:
