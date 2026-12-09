@@ -62,36 +62,51 @@ func (b *PlanBundle) waitsFor(typeNo int) bool {
 	return false
 }
 
-// WaitingRefs are the feeds and link definitions of the plans of the bundle that wait for a source that is not collected: a feed that only
-// attaches values, for the objects of its type; a feed that makes objects of a type that has a parent in its key, for the parent; a link definition, for the
-// objects of its To feed's type.
+// need is something of a plan that points at objects of a type another source may make: the feed or link definition it is of, and the type.
+type need struct {
+	def, typeNo int
+	link        bool
+}
+
+// needs lists what the plan points at objects of a type for: a feed that only attaches values, for the objects of its type; a feed that makes
+// objects of a type that has a parent in its key, for the parent; a link definition, for the objects of its To feed's type.
+func needs(p *Plan) []need {
+	var out []need
+	for _, fp := range p.feeds {
+		if !fp.typeOK {
+			continue
+		}
+		if !fp.feed.CreatesObjects {
+			out = append(out, need{def: fp.index, typeNo: fp.typ.TypeNo})
+			continue
+		}
+		for _, k := range fp.keys {
+			if k.ctx != nil {
+				out = append(out, need{def: fp.index, typeNo: k.ctx.parent.TypeNo})
+			}
+		}
+	}
+	for i, lp := range p.links {
+		if lp.to != nil && lp.to.typeOK {
+			out = append(out, need{def: i, typeNo: lp.to.typ.TypeNo, link: true})
+		}
+	}
+	return out
+}
+
+// WaitingRefs are the feeds and link definitions of the plans of the bundle that wait for a source that is not collected: the ones whose needs
+// are objects of a type a source that is not collected makes.
 func (b *PlanBundle) WaitingRefs() []WaitingRef {
 	if len(b.uncollected) == 0 {
 		return nil
 	}
 	var out []WaitingRef
 	for _, src := range b.srcs {
-		p := b.plans[src]
-		for _, fp := range p.feeds {
-			if !fp.typeOK {
-				continue
-			}
-			if !fp.feed.CreatesObjects {
-				if b.waitsFor(fp.typ.TypeNo) {
-					out = append(out, WaitingRef{SrcNo: src, Def: fp.index})
-				}
-				continue
-			}
-			for _, k := range fp.keys {
-				if k.ctx != nil && b.waitsFor(k.ctx.parent.TypeNo) {
-					out = append(out, WaitingRef{SrcNo: src, Def: fp.index})
-					break
-				}
-			}
-		}
-		for i, lp := range p.links {
-			if lp.to != nil && lp.to.typeOK && b.waitsFor(lp.to.typ.TypeNo) {
-				out = append(out, WaitingRef{SrcNo: src, Def: i, Link: true})
+		seen := map[WaitingRef]bool{}
+		for _, n := range needs(b.plans[src]) {
+			if r := (WaitingRef{SrcNo: src, Def: n.def, Link: n.link}); b.waitsFor(n.typeNo) && !seen[r] {
+				seen[r] = true
+				out = append(out, r)
 			}
 		}
 	}
@@ -102,21 +117,8 @@ func (b *PlanBundle) WaitingRefs() []WaitingRef {
 func (b *PlanBundle) WaitingSources() []string {
 	types := map[int]bool{}
 	for _, src := range b.srcs {
-		p := b.plans[src]
-		for _, fp := range p.feeds {
-			if fp.typeOK && !fp.feed.CreatesObjects {
-				types[fp.typ.TypeNo] = true
-			}
-			for _, k := range fp.keys {
-				if k.ctx != nil {
-					types[k.ctx.parent.TypeNo] = true
-				}
-			}
-		}
-		for _, lp := range p.links {
-			if lp.to != nil && lp.to.typeOK {
-				types[lp.to.typ.TypeNo] = true
-			}
+		for _, n := range needs(b.plans[src]) {
+			types[n.typeNo] = true
 		}
 	}
 	var out []string

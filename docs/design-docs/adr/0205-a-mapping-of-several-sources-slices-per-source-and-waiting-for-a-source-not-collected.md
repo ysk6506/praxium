@@ -12,6 +12,8 @@ enforced_by:
   - backend/cmd/praxium/defitems_test.go
 touches_protected:
   - docs/product-specs/requirements-ingestion.md
+  - docs/design-docs/adr/0086-redesign-ingestion-for-tens-of-millions-of-objects.md
+  - docs/design-docs/adr/0200-source-extras-input-folder-statistics-line-template-sample-source-limits-credential-flag-and-checks.md
 updates_docs:
   - docs/design-docs/ingestion-service.md
   - docs/design-docs/ingestion-at-scale.md

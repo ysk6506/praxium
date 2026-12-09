@@ -46,6 +46,8 @@ type Plan struct {
 	srcRev string
 	// source0 is the source as the plan was compiled from it, before the plan added the datasets it derives (MergePlansBySource compiles again from it).
 	source0 Source
+	// slice is set on a plan that is one part of a mapping that reads the datasets of several sources (REQ-478); only such plans are put together.
+	slice bool
 }
 
 type valueSpec struct {

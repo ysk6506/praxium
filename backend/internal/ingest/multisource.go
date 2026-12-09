@@ -120,81 +120,61 @@ func (s *splitter) resolve(at, ref string) (source, local string, ok bool) {
 	return s.home, ref, true
 }
 
-// slices cuts the mapping. It says false when a mistake was told. The slices come in the order of the ids of their sources.
-func (s *splitter) split() ([]*mappingSlice, bool) {
-	bySrc := map[string]*mappingSlice{}
-	at := func(src string) *mappingSlice {
-		if bySrc[src] == nil {
-			bySrc[src] = &mappingSlice{owner: src, mapping: Mapping{Version: s.m.Version, ID: s.m.ID}}
-		}
-		return bySrc[src]
+// refinement gives a refinement as the source that owns it reads it: its input and the datasets its first operation joins or puts after it
+// named as that source has them. It says false when a name is wrong or the datasets are of several sources (a mistake was told).
+func (s *splitter) refinement(i int, r Refinement) (string, Refinement, bool) {
+	src, local, ok := s.resolve(ptr("refinements", i, "input"), r.Input)
+	if !ok {
+		return "", r, false
 	}
-	before := s.c.count()
-	s.owner, s.feedOwn = map[string]string{}, map[string]string{}
-	for i, r := range s.m.Refinements {
-		src, local, ok := s.resolve(ptr("refinements", i, "input"), r.Input)
-		if !ok {
-			s.owner[r.ID] = ""
-			continue
+	r.Input = local
+	if len(r.Ops) == 0 || !IsRowOp(r.Ops[0].Op) {
+		return src, r, true
+	}
+	r.Ops = slices.Clone(r.Ops)
+	op := r.Ops[0]
+	if op.With != "" {
+		w, wl, wok := s.resolve(ptr("refinements", i, "ops", 0, "with"), op.With)
+		if !wok {
+			return "", r, false
 		}
-		r.Input = local
-		if len(r.Ops) > 0 && IsRowOp(r.Ops[0].Op) {
-			r.Ops = slices.Clone(r.Ops)
-			op := r.Ops[0]
-			if op.With != "" {
-				w, wl, wok := s.resolve(ptr("refinements", i, "ops", 0, "with"), op.With)
-				if !wok {
-					s.owner[r.ID] = ""
-					continue
-				}
-				if w != src {
-					s.c.add(ecSetAcrossInputs, ptr("refinements", i, "ops", 0, "with"), Params{"refinement": r.ID, "sources": []string{src, w}},
-						"refinement %s joins %q of the source %s with %q of the source %s; a derived dataset is made of the datasets of one source", r.ID, r.Input, src, wl, w)
-					s.owner[r.ID] = ""
-					continue
-				}
-				op.With = wl
+		if w != src {
+			s.c.add(ecSetAcrossInputs, ptr("refinements", i, "ops", 0, "with"), Params{"refinement": r.ID, "sources": []string{src, w}},
+				"refinement %s joins %q of the source %s with %q of the source %s; a derived dataset is made of the datasets of one source", r.ID, r.Input, src, wl, w)
+			return "", r, false
+		}
+		op.With = wl
+	}
+	if len(op.Inputs) > 0 {
+		op.Inputs = slices.Clone(op.Inputs)
+		failed := false
+		for k, in := range op.Inputs {
+			w, wl, wok := s.resolve(ptr("refinements", i, "ops", 0, "inputs", k), in)
+			switch {
+			case !wok:
+				failed = true
+			case w != src:
+				s.c.add(ecSetAcrossInputs, ptr("refinements", i, "ops", 0, "inputs", k), Params{"refinement": r.ID, "sources": []string{src, w}},
+					"refinement %s puts %q of the source %s after %q of the source %s; a derived dataset is made of the datasets of one source", r.ID, wl, w, r.Input, src)
+				failed = true
+			default:
+				op.Inputs[k] = wl
 			}
-			if len(op.Inputs) > 0 {
-				op.Inputs = slices.Clone(op.Inputs)
-				failed := false
-				for k, in := range op.Inputs {
-					w, wl, wok := s.resolve(ptr("refinements", i, "ops", 0, "inputs", k), in)
-					switch {
-					case !wok:
-						failed = true
-					case w != src:
-						s.c.add(ecSetAcrossInputs, ptr("refinements", i, "ops", 0, "inputs", k), Params{"refinement": r.ID, "sources": []string{src, w}},
-							"refinement %s puts %q of the source %s after %q of the source %s; a derived dataset is made of the datasets of one source", r.ID, wl, w, r.Input, src)
-						failed = true
-					default:
-						op.Inputs[k] = wl
-					}
-				}
-				if failed {
-					s.owner[r.ID] = ""
-					continue
-				}
-			}
-			r.Ops[0] = op
 		}
-		s.owner[r.ID] = src
-		sl := at(src)
-		sl.mapping.Refinements, sl.refAt = append(sl.mapping.Refinements, r), append(sl.refAt, i)
-	}
-	for i, f := range s.m.Feeds {
-		src, local, ok := s.resolve(ptr("feeds", i, "dataset"), f.Dataset)
-		if !ok {
-			continue
+		if failed {
+			return "", r, false
 		}
-		f.Dataset = local
-		s.feedOwn[f.ID] = src
-		sl := at(src)
-		sl.mapping.Feeds, sl.feedAt = append(sl.mapping.Feeds, f), append(sl.feedAt, i)
 	}
-	// the source whose rows a link definition is made of: the one its feeds read. A link whose feeds are told wrong or unknown goes with the first slice,
-	// so that the compile of that slice tells what is wrong with it (the link is never left out without a word).
-	const unplaced = "\x00"
+	r.Ops[0] = op
+	return src, r, true
+}
+
+// the source whose rows a link definition is made of: the one its feeds read. A link whose feeds are told wrong or unknown is "unplaced" and goes
+// with the first slice, so that the compile of that slice tells what is wrong with it (the link is never left out without a word).
+const unplacedLink = "\x00"
+
+// linkOwners gives, for each link definition, the source its rows are of ("" for one that was told wrong).
+func (s *splitter) linkOwners() []string {
 	linkOwn := make([]string, len(s.m.Links))
 	for i, l := range s.m.Links {
 		from, fromOK := s.feedOwn[l.From.Feed]
@@ -209,33 +189,78 @@ func (s *splitter) split() ([]*mappingSlice, bool) {
 		case toOK:
 			linkOwn[i] = to
 		default:
-			linkOwn[i] = unplaced
+			linkOwn[i] = unplacedLink
 		}
 	}
+	s.refuseViaAcross(linkOwn)
+	return linkOwn
+}
+
+// refuseViaAcross tells a link definition that follows another one whose rows are of another source, and leaves it out.
+func (s *splitter) refuseViaAcross(linkOwn []string) {
 	for i, l := range s.m.Links {
 		via := slices.IndexFunc(s.m.Links, func(x LinkDef) bool { return l.Via != "" && x.ID == l.Via })
-		if via >= 0 && linkOwn[i] != "" && linkOwn[via] != "" && linkOwn[i] != unplaced && linkOwn[via] != unplaced && linkOwn[via] != linkOwn[i] {
-			s.c.add(ecSetAcrossLink, ptr("links", i, "via"), Params{"link": l.ID, "from_source": linkOwn[i], "to_source": linkOwn[via]},
-				"link definition %s follows %s, whose rows are of the source %s and not of the source %s; a link is made of the rows of one source", l.ID, l.Via, linkOwn[via], linkOwn[i])
-			linkOwn[i] = ""
+		if via < 0 || linkOwn[i] == "" || linkOwn[via] == "" || linkOwn[i] == unplacedLink || linkOwn[via] == unplacedLink || linkOwn[via] == linkOwn[i] {
+			continue
 		}
+		s.c.add(ecSetAcrossLink, ptr("links", i, "via"), Params{"link": l.ID, "from_source": linkOwn[i], "to_source": linkOwn[via]},
+			"link definition %s follows %s, whose rows are of the source %s and not of the source %s; a link is made of the rows of one source", l.ID, l.Via, linkOwn[via], linkOwn[i])
+		linkOwn[i] = ""
 	}
-	for i, l := range s.m.Links {
-		owner := linkOwn[i]
+}
+
+// slices cuts the mapping. It says false when a mistake was told. The slices come in the order of the ids of their sources.
+func (s *splitter) split() ([]*mappingSlice, bool) {
+	bySrc := map[string]*mappingSlice{}
+	at := func(src string) *mappingSlice {
+		if bySrc[src] == nil {
+			bySrc[src] = &mappingSlice{owner: src, mapping: Mapping{Version: s.m.Version, ID: s.m.ID}}
+		}
+		return bySrc[src]
+	}
+	before := s.c.count()
+	s.owner, s.feedOwn = map[string]string{}, map[string]string{}
+	for i, r := range s.m.Refinements {
+		src, placed, ok := s.refinement(i, r)
+		if !ok {
+			s.owner[r.ID] = ""
+			continue
+		}
+		s.owner[r.ID] = src
+		sl := at(src)
+		sl.mapping.Refinements, sl.refAt = append(sl.mapping.Refinements, placed), append(sl.refAt, i)
+	}
+	for i, f := range s.m.Feeds {
+		src, local, ok := s.resolve(ptr("feeds", i, "dataset"), f.Dataset)
+		if !ok {
+			continue
+		}
+		f.Dataset = local
+		s.feedOwn[f.ID] = src
+		sl := at(src)
+		sl.mapping.Feeds, sl.feedAt = append(sl.mapping.Feeds, f), append(sl.feedAt, i)
+	}
+	for i, owner := range s.linkOwners() {
 		switch {
 		case owner == "":
 			continue
-		case owner == unplaced && len(bySrc) > 0:
+		case owner == unplacedLink && len(bySrc) > 0:
 			owner = slices.Sorted(maps.Keys(bySrc))[0]
-		case owner == unplaced:
+		case owner == unplacedLink:
 			continue
 		}
 		sl := at(owner)
-		sl.mapping.Links, sl.linkAt = append(sl.mapping.Links, l), append(sl.linkAt, i)
+		sl.mapping.Links, sl.linkAt = append(sl.mapping.Links, s.m.Links[i]), append(sl.linkAt, i)
 	}
 	if s.c.count() > before {
 		return nil, false
 	}
+	return s.finish(bySrc)
+}
+
+// finish puts the slices in the order of their sources and sets the tests of a mapping of one source with it; tests of a mapping of several
+// sources are refused.
+func (s *splitter) finish(bySrc map[string]*mappingSlice) ([]*mappingSlice, bool) {
 	out := make([]*mappingSlice, 0, len(bySrc))
 	for _, src := range slices.Sorted(maps.Keys(bySrc)) {
 		out = append(out, bySrc[src])
@@ -296,6 +321,7 @@ func compileSlices(reg *model.Registry, c *setCollector, mc *collector, m Mappin
 			c.take(m.ID, list, de.Omitted)
 			continue
 		}
+		p.slice = true
 		plans = append(plans, p)
 	}
 	return plans
@@ -329,7 +355,7 @@ func (sl *mappingSlice) placeInMapping(pointer string) string {
 
 // MergePlansBySource puts the plans of one source into one plan. The computation of a run reads the records of a source by one plan of the source
 // (its feeds are numbered in it, and the records keep those numbers), so the slices of the mappings that read the same source are compiled together
-// again, in the order of the ids of their mappings; a source with one plan is left as it is. The merged plan is of the first mapping's id.
+// again, in the order of the ids of their mappings. A source whose plans are none a slice of a mapping of several sources is left as it was. The merged plan is of the first mapping's id.
 func MergePlansBySource(reg *model.Registry, plans []*Plan) ([]*Plan, error) {
 	groups := map[string][]*Plan{}
 	var order []string
@@ -342,8 +368,8 @@ func MergePlansBySource(reg *model.Registry, plans []*Plan) ([]*Plan, error) {
 	out := make([]*Plan, 0, len(order))
 	for _, id := range order {
 		g := groups[id]
-		if len(g) == 1 {
-			out = append(out, g[0])
+		if len(g) == 1 || !slices.ContainsFunc(g, func(p *Plan) bool { return p.slice }) {
+			out = append(out, g...)
 			continue
 		}
 		g = slices.Clone(g)
