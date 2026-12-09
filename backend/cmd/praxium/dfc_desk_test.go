@@ -47,7 +47,7 @@ func TestDfcDeskLocksAChangeAndReadsWhatWasWritten(t *testing.T) {
 	}
 }
 
-// [REQ-163] An organization property belongs to its type and is of the organization standard; a source belongs to itself.
+// [REQ-163] [REQ-107] An organization property belongs to its type and is of the organization standard; a source belongs to itself.
 func TestDfcBelongingOfTheItemsOfAnApproval(t *testing.T) {
 	ov := belongingOf(definitions.BranchEntry{ItemID: "ov.ot.server", Kind: model.OverlayKind, Name: "ot.server"})
 	if !ov.OrgStandard || len(ov.Scopes) != 1 || ov.Scopes[0] != (definitions.ScopeRef{Kind: "type", ID: "ot.server"}) {
@@ -56,5 +56,15 @@ func TestDfcBelongingOfTheItemsOfAnApproval(t *testing.T) {
 	src := belongingOf(definitions.BranchEntry{ItemID: "src.1", Kind: "source", Name: "inventory"})
 	if src.OrgStandard || src.Scopes[0] != (definitions.ScopeRef{Kind: "source", ID: "inventory"}) {
 		t.Fatalf("source: %+v", src)
+	}
+}
+
+// [REQ-173] A mapping that lets an attribute be less sensitive than its column is marked for the admin's approval; one that does not is not.
+func TestDfcBelongingOfAMappingThatLowersASensitivity(t *testing.T) {
+	plain := belongingOf(definitions.BranchEntry{ItemID: "map.1", Kind: "mapping", Name: "m", Body: []byte(`{"feeds":[{"id":"f","attributes":[{"attribute":"name","column":"c"}]}]}`)})
+	lowered := belongingOf(definitions.BranchEntry{ItemID: "map.2", Kind: "mapping", Name: "m",
+		Body: []byte(`{"feeds":[{"id":"f","attributes":[{"attribute":"name","column":"c","lower_sensitivity":"a label"}]}]}`)})
+	if plain.LowersSensitivity || !lowered.LowersSensitivity {
+		t.Fatalf("plain %+v, lowered %+v", plain, lowered)
 	}
 }

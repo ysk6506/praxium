@@ -81,6 +81,8 @@ const (
 	CodeBindingEndpoint kernel.Code = "model_binding_endpoint"
 	// CodeBindingDuplicate is a binding that a link type has twice.
 	CodeBindingDuplicate kernel.Code = "model_binding_duplicate"
+	// CodeBindingPointToPoint is a binding that turns on the point-to-point meaning where it is not allowed.
+	CodeBindingPointToPoint kernel.Code = "model_binding_point_to_point"
 	// CodeBindingConstraint is a parameter constraint that the meaning does not allow or that widens the link type.
 	CodeBindingConstraint kernel.Code = "model_binding_constraint"
 	// CodeActionRisk is a risk axis that does not fit the others.
@@ -142,6 +144,7 @@ var catalogue = map[kernel.Code]string{
 	CodeBindingEndpoint:     "A binding end does not exist.",
 	CodeBindingDuplicate:    "A link type has the same binding twice.",
 	CodeBindingConstraint:   "A parameter constraint is not allowed or widens the link type.",
+	CodeBindingPointToPoint: "The point-to-point meaning is on for a binding that does not join a network port to a network port.",
 	CodeActionRisk:          "The risk axes of an action do not fit each other.",
 	CodeActionRef:           "An action points at something that does not exist.",
 	CodeValueInvalid:        "A value type rejects the value.",

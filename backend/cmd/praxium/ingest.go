@@ -77,6 +77,10 @@ Reading the output (one block for each run; with -json the same as one JSON obje
                         later record of the same source), identity_conflict,
                         context_parent_missing, missing_name, incomplete_capture
   warning code=N        what asks to be looked at that is no problem of a record
+  notice code=N         what passed and asks a look, counted apart from the problems: general_rule_link is the number of link
+                        definitions that no known combination of the model allows and a general rule does (a member of a
+                        group, a group in a group, a dependency on a group where one on a member is known); -fail-on-problem
+                        does not fail for a notice
   guard code ...        a reason of the safeguards, and whether it stopped the run; a reason that did not stop it is followed by
                         a note line that says what it did (definitions_changed, computation_rules_changed and first_apply: the
                         run computed the whole KG)

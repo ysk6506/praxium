@@ -84,6 +84,7 @@ func (s *Server) routeSpecs() []routeSpec {
 	}
 	specs = append(specs, registryRoutes()...)
 	specs = append(specs, kgRoutes()...)
+	specs = append(specs, versionRoutes()...)
 	specs = append(specs, ingestRoutes()...)
 	specs = append(specs, timelineRoutes()...)
 	specs = append(specs, graphStoreRoutes()...)

@@ -64,6 +64,9 @@ type RunReport struct {
 	Diff      ReportDiff      `json:"diff"`
 	Problems  []ReportCount   `json:"problems"`
 	Warnings  []ReportCount   `json:"warnings"`
+	// Notices are the things that passed and still ask a look: a link that only a general rule of the bindings allows. They are not
+	// problems and are counted apart from them; -fail-on-problem does not fail for them (ADR-0059, REQ-431).
+	Notices []ReportCount `json:"notices,omitempty"`
 }
 
 // ReportDataset is what the run received of a dataset and what the comparison with the raw records made of it.
@@ -226,6 +229,37 @@ func RunReportOf(t RunTotals, reg *model.Registry) RunReport {
 	r.Diff = reportDiff(t.Diff, reg)
 	r.Warnings = reportCounts(map[string]int{WarnIdentifyUnsettled: i.Unsettled, WarnIdentifyLeft: i.Left, WarnRecomputeLeft: o.Left})
 	return r
+}
+
+// NoticeGeneralRuleLink is the code of the notice of a link definition that passes only by a general rule of the bindings.
+const NoticeGeneralRuleLink = "general_rule_link"
+
+// Notice is one thing about a definition that passed and still asks to be looked at. It holds names of the model and ids of the
+// definition, never a value of the source.
+type Notice struct {
+	Code string `json:"code"`
+	// Link is the id of the link definition, Source the id of its source.
+	Source   string `json:"source"`
+	Link     string `json:"link"`
+	LinkType string `json:"link_type"`
+	FromType string `json:"from_type"`
+	ToType   string `json:"to_type"`
+	// Rule is the general rule the link passed by.
+	Rule string `json:"rule"`
+}
+
+// Notices lists the notices of the plan, one for each link definition that no known combination of the model allows and a
+// general rule does. The unit is the link definition, which has one pair of types.
+func (p *Plan) Notices() []Notice {
+	var out []Notice
+	for _, lp := range p.links {
+		if lp.general == "" {
+			continue
+		}
+		out = append(out, Notice{Code: NoticeGeneralRuleLink, Source: p.Source.ID, Link: lp.def.ID, LinkType: lp.lt.Name,
+			FromType: lp.from.typ.Name, ToType: lp.to.typ.Name, Rule: string(lp.general)})
+	}
+	return out
 }
 
 // reportDiff is the difference of a report, the types named by the model.
