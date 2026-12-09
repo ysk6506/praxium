@@ -6,6 +6,7 @@ import (
 	"testing"
 )
 
+// [REQ-502] A token of a person with the viewer role is taken outside production; one with another role is refused with 403 and a reason.
 func TestTokenRuleOutsideProduction(t *testing.T) {
 	rg := newRig(t)
 	for token, want := range map[string]int{tokViewer: 200, tokService: 200, tokAdmin: 403, tokTwoRoles: 403, tokSvcEdit: 403} {
@@ -19,6 +20,7 @@ func TestTokenRuleOutsideProduction(t *testing.T) {
 	}
 }
 
+// [REQ-502] In production only a service account with the viewer role alone is taken.
 func TestTokenRuleInProductionTakesServiceAccountsOnly(t *testing.T) {
 	rg := newRig(t, func(c *Config) { c.ServiceAccountsOnly = true })
 	if r := rg.do(modernCall(t, tokService, "tools/list", nil)); r.status != 200 {

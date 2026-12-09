@@ -58,3 +58,48 @@ func TestMCPTokenRefusalCodeIsInTheCatalogue(t *testing.T) {
 		t.Fatalf("permission.mcp_not_allowed = %+v, %v; want a 403 of the permission group", p, ok)
 	}
 }
+
+// [REQ-596] [REQ-598] The tools of the contract file are the six that are always there; the tool of a saved query is not in the file, it is made from the
+// definition (REQ-597), so the file holds no name of that kind.
+func TestMCPToolContractHoldsTheSixBaseTools(t *testing.T) {
+	doc, err := MCPTools()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tool := range doc.Tools {
+		names = append(names, tool.Name)
+	}
+	if got, want := strings.Join(names, ","), "kg_find,kg_get,kg_neighbors,kg_reachable,kg_schema,kg_whoami"; got != want {
+		t.Errorf("tools %s, want %s", got, want)
+	}
+}
+
+// [REQ-599] [REQ-543] No tool of the contract takes the text of a query, a token or a secret as an argument, and none is named for either.
+func TestMCPToolContractTakesNoSQLAndNoToken(t *testing.T) {
+	doc, err := MCPTools()
+	if err != nil {
+		t.Fatal(err)
+	}
+	forbidden := []string{"sql", "statement", "token", "authorization", "password", "secret", "credential", "bearer", "api_key"}
+	for _, tool := range doc.Tools {
+		for _, f := range forbidden {
+			if strings.Contains(tool.Name, f) {
+				t.Errorf("the tool %s is named for %s", tool.Name, f)
+			}
+		}
+		var s struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		if err := json.Unmarshal(tool.InputSchema, &s); err != nil {
+			t.Fatal(err)
+		}
+		for prop := range s.Properties {
+			for _, f := range forbidden {
+				if strings.Contains(strings.ToLower(prop), f) {
+					t.Errorf("the tool %s takes %q", tool.Name, prop)
+				}
+			}
+		}
+	}
+}

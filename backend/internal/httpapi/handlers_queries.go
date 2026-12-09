@@ -4,14 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
-	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
@@ -81,11 +78,8 @@ type SavedQueryVerdict struct {
 // QueryColumn is a column of an answer.
 type QueryColumn struct{ Name, Type string }
 
-// QueryProblem is one thing wrong in a definition: where it is, the stable code and the sentence.
-type QueryProblem struct {
-	Pointer, Code, Message, Severity, SQLState string
-	Line, Column                               int
-}
+// QueryProblem is one thing wrong in a definition (the type of core.kgread, which says the refusals of the queries).
+type QueryProblem = kgread.QueryProblem
 
 // RecheckSummary is what a check of all the saved queries found.
 type RecheckSummary struct {
@@ -133,36 +127,13 @@ type QueryAnswer struct {
 	ElapsedMS  int64
 }
 
-// The refusals of the service, which the routes turn into the codes of the contract.
+// The refusals of the service, which the routes turn into the codes of the contract (core.kgread does, for the MCP tools as well).
 type (
-	// QueryInvalid is a definition or a call that is wrong: every problem of it.
-	QueryInvalid struct{ Problems []QueryProblem }
-	// QueryBroken is a call of a saved query that does not work with the model now.
-	QueryBroken struct {
-		ID       string
-		Problems []QueryProblem
-	}
-	// QueryStale is a change of a query that another change came before.
-	QueryStale struct{ ID string }
-	// QueryRefused is a query the executor did not answer: Reason is its stable reason, Message its fixed sentence, Value what the database said.
-	QueryRefused struct {
-		Reason, Message, SQLState, Value string
-		RetryAfter                       time.Duration
-	}
+	QueryInvalid = kgread.QueryInvalid
+	QueryBroken  = kgread.QueryBroken
+	QueryStale   = kgread.QueryStale
+	QueryRefused = kgread.QueryRefused
 )
-
-func (e *QueryInvalid) Error() string {
-	lines := make([]string, len(e.Problems))
-	for i, p := range e.Problems {
-		lines[i] = p.Pointer + ": " + p.Message
-	}
-	return strings.Join(lines, "; ")
-}
-func (e *QueryBroken) Error() string { return "the saved query " + e.ID + " does not work now" }
-func (e *QueryStale) Error() string {
-	return "the saved query " + e.ID + " was changed after it was read"
-}
-func (e *QueryRefused) Error() string { return e.Reason + ": " + e.Message }
 
 var (
 	// queryWriters are the roles of a free-form query: who edit definitions, who run the server, and the admin.
@@ -211,65 +182,11 @@ func (c *call) queryCaller(adhoc bool) QueryCaller {
 
 // queryError answers an error of the service as a problem. What the database said travels as a value in params, never in the sentence.
 func (c *call) queryError(err error, resource, id string) {
-	var (
-		invalid *QueryInvalid
-		broken  *QueryBroken
-		stale   *QueryStale
-		refused *QueryRefused
-	)
-	switch {
-	case errors.As(err, &invalid):
-		c.fail("invalid_input.field", nil, queryFieldErrors(invalid.Problems)...)
-	case errors.As(err, &broken):
-		c.fail("conflict.state_not_allowed", map[string]any{"resource": resource, "id": id, "reason": "saved_query_broken", "problems": queryProblemViews(broken.Problems)})
-	case errors.As(err, &stale):
-		c.fail("conflict.version_mismatch", map[string]any{"id": stale.ID})
-	case errors.As(err, &refused):
-		c.refusedQuery(refused)
-	default:
-		c.queryKernelError(err, resource, id)
-	}
-}
-
-func (c *call) queryKernelError(err error, resource, id string) {
-	switch kernel.CodeOf(err) {
-	case kernel.CodeNotFound:
-		c.notFound(resource, id)
-	case kernel.CodeConflict:
-		c.fail("conflict.state_not_allowed", map[string]any{"resource": resource, "id": id, "message": kgread.PlainMessage(err)})
-	default:
+	p, known := kgread.QueryProblemOf(err, resource, id, c.r.PathValue("kg"))
+	if !known {
 		c.s.log.Error("the query service failed", "error", err.Error(), "trace_id", c.trace)
-		c.fail("server.unavailable", nil)
 	}
-}
-
-// refusedQuery says what the executor refused in the code of the contract: who may not, the busy pool, a query that is off, a server that cannot
-// answer now, and for the rest (the text, the database, a limit) the one code of a query that failed, with the stable reason in params.
-func (c *call) refusedQuery(r *QueryRefused) {
-	switch r.Reason {
-	case "forbidden":
-		c.fail("permission.role_missing", map[string]any{"reason": r.Reason, "message": r.Message})
-	case "busy":
-		if r.RetryAfter > 0 {
-			c.w.Header().Set("Retry-After", strconv.Itoa(int((r.RetryAfter+time.Second-1)/time.Second)))
-		}
-		c.fail("rate_limited.concurrency", map[string]any{"reason": r.Reason, "message": r.Message})
-	case "killed":
-		c.fail("conflict.state_not_allowed", map[string]any{"reason": r.Reason, "message": r.Message})
-	case "not_found":
-		c.notFound("kg", c.r.PathValue("kg"))
-	case "unhardened", "internal", "not_ready", "cancelled":
-		c.fail("server.unavailable", map[string]any{"reason": r.Reason, "message": r.Message})
-	default:
-		params := map[string]any{"reason": r.Reason, "message": r.Message}
-		if r.SQLState != "" {
-			params["sqlstate"] = r.SQLState
-		}
-		if r.Value != "" {
-			params["value"] = r.Value
-		}
-		c.fail("invalid_input.query_failed", params)
-	}
+	c.failProblem(p)
 }
 
 // listSavedQueries serves GET /v1/saved-queries.

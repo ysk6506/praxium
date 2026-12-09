@@ -106,8 +106,14 @@ func (ex *exchange) toolsList() {
 		ex.protocolError(http.StatusBadRequest, rpcError{Code: codeInvalidParams, Message: "There is one page of tools; no cursor is taken."})
 		return
 	}
+	listed, err := ex.h.listTools(ex.r.Context())
+	if err != nil {
+		ex.h.cfg.Log.Error("the saved queries could not be listed", "error", err.Error(), "trace_id", ex.a.trace)
+		ex.protocolError(http.StatusInternalServerError, rpcError{Code: codeInternal, Message: "Internal error."})
+		return
+	}
 	tools := []definition{}
-	for _, t := range ex.h.reg.List(KindKGRead) {
+	for _, t := range listed {
 		tools = append(tools, toDefinition(t))
 	}
 	result := map[string]any{"tools": tools}
@@ -139,16 +145,29 @@ func (ex *exchange) toolsCall() {
 		ex.protocolError(http.StatusBadRequest, rpcError{Code: codeInvalidParams, Message: `tools/call needs "name" (a string) and, if given, "arguments" (an object).`})
 		return
 	}
-	tool, known := ex.h.reg.Get(KindKGRead, name)
+	tool, known, err := ex.h.findTool(ex.r.Context(), name)
+	if err != nil {
+		ex.h.cfg.Log.Error("the saved queries could not be read", "error", err.Error(), "trace_id", ex.a.trace)
+		ex.protocolError(http.StatusInternalServerError, rpcError{Code: codeInternal, Message: "Internal error."})
+		return
+	}
 	if !known {
+		names := []string{}
+		if listed, err := ex.h.listTools(ex.r.Context()); err == nil {
+			for _, t := range listed {
+				names = append(names, t.Name)
+			}
+		} else {
+			names = ex.h.reg.Names(KindKGRead)
+		}
 		ex.protocolError(http.StatusBadRequest, rpcError{
 			Code: codeInvalidParams, Message: "Unknown tool.",
-			Data: map[string]any{"tools": ex.h.reg.Names(KindKGRead), "requested": cleanShort(name)},
+			Data: map[string]any{"tools": names, "requested": cleanShort(name)},
 		})
 		return
 	}
 	start := ex.h.cfg.Clock.Now()
-	res := tool.Run(ex.r.Context(), Call{Subject: ex.subject, Name: tool.Name, Args: args, Trace: ex.a.trace})
+	res := ex.h.runLimited(ex.r.Context(), tool, Call{Subject: ex.subject, Name: tool.Name, Args: args, Trace: ex.a.trace})
 	ex.h.logRead(ex, tool.Name, res, ex.h.cfg.Clock.Now().Sub(start))
 	if res.Problem != nil && res.Problem.Code == "server.internal" {
 		ex.protocolError(http.StatusInternalServerError, rpcError{Code: codeInternal, Message: "Internal error."})
