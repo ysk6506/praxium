@@ -63,7 +63,7 @@ follows:
 ## 3. 수집과 매핑 (ADR-0008, 8-21, 8-29, 8-30, 8-31)
 | 기능 | 경로 |
 |---|---|
-| 어댑터, 프리셋, 소스, 데이터셋, 정제, 피드, 기대 조건, 일정 읽기 | `GET /v1/adapters`, `GET /v1/presets`, `GET /v1/sources`, `GET /v1/datasets`, `GET /v1/refinements`, `GET /v1/feeds`, `GET /v1/expectations`, `GET /v1/schedules` |
+| 어댑터, 소스, 데이터셋, 정제, 피드, 기대 조건, 일정 읽기 | `GET /v1/adapters`, `GET /v1/sources`, `GET /v1/datasets`, `GET /v1/refinements`, `GET /v1/feeds`, `GET /v1/expectations`, `GET /v1/schedules` |
 | 정의 수정 | 브랜치의 항목과 제안 |
 | 소스 탐색, 점검(저장하지 않은 정의로도 하고 ADR-0178, 소스 하나의 상세도 읽어요) | `POST /v1/sources/{source_id}:introspect`, `POST /v1/sources/{source_id}:check`, `POST /v1/sources:introspect`, `POST /v1/sources:check`, `GET /v1/sources/{source_id}` |
 | 엑셀·CSV 업로드와 필드 샘플 | `POST /v1/sources/{source_id}/uploads`, `GET /v1/sources/{source_id}/upload-template` |
