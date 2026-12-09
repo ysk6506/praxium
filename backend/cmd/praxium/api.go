@@ -382,7 +382,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	if err != nil {
 		return err
 	}
-	defer startAuditJobs(stopCtx, served.jobs, d)()
+	defer startAuditJobs(stopCtx, served.jobs)()
 	if tlsCfg != nil {
 		lease.ln = tls.NewListener(lease.ln, tlsCfg)
 	}

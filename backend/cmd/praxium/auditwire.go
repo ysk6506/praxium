@@ -213,23 +213,17 @@ func (j *auditJobs) start(ctx context.Context, every <-chan time.Time) func() {
 	return func() { <-done }
 }
 
-// startAuditJobs starts the daily jobs of a server over the ticker of the wiring (a day). It returns the function that waits for them to end after the
-// context is done.
-func startAuditJobs(ctx context.Context, j *auditJobs, d wiring) func() {
+// startAuditJobs starts the daily jobs of a server: once now, then every day, until the context ends. The ticker is the process's own and not the wiring's:
+// the ticks the wiring gives are the ones the definitions are followed at, and a test that drives them must not feed these jobs. It returns the function that
+// stops them and waits for the job that runs.
+func startAuditJobs(ctx context.Context, j *auditJobs) func() {
 	if j == nil || j.audit == nil {
 		return func() {}
 	}
-	var ticks <-chan time.Time
-	stop := func() {}
-	if d.ticks != nil {
-		ticks, stop = d.ticks(24 * time.Hour)
-	} else {
-		t := time.NewTicker(24 * time.Hour)
-		ticks, stop = t.C, t.Stop
-	}
-	wait := j.start(ctx, ticks)
+	t := time.NewTicker(24 * time.Hour)
+	wait := j.start(ctx, t.C)
 	return func() {
-		stop()
+		t.Stop()
 		wait()
 	}
 }
