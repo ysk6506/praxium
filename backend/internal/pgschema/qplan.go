@@ -22,7 +22,7 @@ func (g qGen) objects() []qObject {
 	for _, t := range g.qm.Types {
 		out = append(out, g.atFunction(t))
 	}
-	return append(out, g.objectDetail())
+	return append(out, g.objectDetail(), g.reachableFunction(), g.shortestPathFunction())
 }
 
 // queryBuild is what the steps of the query schema of one KG are made from.

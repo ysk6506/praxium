@@ -42,7 +42,7 @@ const (
 // reservedViewNames are the names a type or a link type may not take as its view.
 func reservedViewNames() map[string]bool {
 	names := []string{ViewObject, ViewLink, ViewAttribute, ViewIdentifier, ViewKGVersion, ViewChange, ViewValueChange,
-		ViewModelType, ViewModelAttribute, ViewModelLinkType, ViewModelLinkRule, FuncObjectDetail}
+		ViewModelType, ViewModelAttribute, ViewModelLinkType, ViewModelLinkRule, FuncObjectDetail, FuncReachable, FuncShortestPath}
 	out := make(map[string]bool, len(names))
 	for _, n := range names {
 		out[n] = true

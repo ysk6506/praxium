@@ -81,3 +81,11 @@ func (h *Handle) PingContext(ctx context.Context) error {
 	db, _ := h.current()
 	return db.PingContext(ctx)
 }
+
+// Conn takes one connection of the current *sql.DB out of the pool for the caller alone. The caller must Close it; closing a
+// connection after it returned driver.ErrBadConn from Raw throws the connection away instead of giving it back (the free-form
+// queries use that, REQ-584).
+func (h *Handle) Conn(ctx context.Context) (*sql.Conn, error) {
+	db, _ := h.current()
+	return db.Conn(ctx)
+}
