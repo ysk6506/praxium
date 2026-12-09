@@ -52,6 +52,8 @@ func checkOp(c *collector, r Refinement, ri, index int, cols []string) []string 
 		o.checkFunc(op)
 	case OpSplitColumn, OpSelectRename, OpCast, OpRegexExtract, OpConcat, OpLookupReplace:
 		return o.checkColumnOp(op, cols)
+	case OpExpandRows, OpPivot, OpJoin, OpUnion, OpDedupe:
+		o.arg("op", "%s makes a derived dataset and has to be the first operation of its refinement: put it in a refinement of its own and read that one", op.Op)
 	default:
 		o.add(ecMapOpUnsupported, "op", Params{"op": op.Op, "supported": SupportedOps},
 			"operation %q is not in this build (%s)", op.Op, strings.Join(SupportedOps, ", "))

@@ -32,6 +32,16 @@ type Plan struct {
 	// is how deep the parents of the context key being compiled nest.
 	contexts bool
 	depth    int
+	// derived are the datasets the plan made of refinements and link conditions, by id (derived.go); ownsDatasets says that Source.Datasets
+	// is a slice the plan made itself.
+	derived      map[string]*derivedSpec
+	ownsDatasets bool
+	// feedDefs and linkDefs are the feeds and link definitions that are compiled: the ones of the mapping, with the feeds a link condition made
+	// at the end of the first, and the definitions with such a condition made a same_key one (lkcond.go).
+	feedDefs []Feed
+	linkDefs []LinkDef
+	// conds are the link definitions of conditions that are not a lookup of one key, by the number of the definition.
+	conds map[int]*condPlan
 }
 
 type valueSpec struct {
@@ -105,6 +115,8 @@ type linkPlan struct {
 	// of the To feed it leads to.
 	listed map[string]bool
 	target string
+	// cond is the definition of a condition that is made of pairs (lkcond.go) as it was written; nil for the others.
+	cond *condPlan
 }
 
 // Compile checks the mapping against the source and the registry and returns the plan. It is the one place the
@@ -127,13 +139,19 @@ func compile(reg *model.Registry, src Source, m Mapping, contexts bool) (*Plan, 
 	p.errs.checkVersion(m.Version, "mapping definition")
 	p.errs.checkID(ecMapIDInvalid, ptr("id"), "mapping", m.ID, nil)
 	p.compileRefinements()
+	p.compileConditions()
 	if len(m.Feeds) == 0 {
 		p.errs.add(ecMapNoFeeds, ptr("feeds"), nil, "the mapping has no feed")
 	}
 	byID := map[string]*feedPlan{}
 	firstAt := map[string]int{}
-	for i, f := range m.Feeds {
+	for i, f := range p.feedDefs {
+		errs := p.errs
+		if i >= len(m.Feeds) {
+			p.errs = newCollector(DocumentMapping) // a feed a condition made is its own: what is wrong with it was told for the feed it was made of
+		}
 		fp := p.compileFeed(f, i)
+		p.errs = errs
 		if at, dup := firstAt[f.ID]; dup && f.ID != "" {
 			p.errs.add(ecMapFeedDup, ptr("feeds", i, "id"), Params{"id": f.ID, "first": at}, "feed %s appears twice", f.ID)
 		} else if f.ID != "" {
@@ -177,13 +195,23 @@ func (p *Plan) compileRefinements() {
 			p.broken[r.ID] = idOK
 			continue
 		}
-		for i := range r.Ops {
+		stored, first := r, 0
+		if len(r.Ops) > 0 && IsRowOp(r.Ops[0].Op) {
+			// the refinement makes a derived dataset (derived.go): the refinement that is kept reads it and has the operations after the first
+			var made bool
+			if cols, made = p.compileRowOp(r, ri, cols); made {
+				stored.Input, stored.Ops, first = derivedID(r.ID), r.Ops[1:], 1
+			} else {
+				first = len(r.Ops)
+			}
+		}
+		for i := first; i < len(r.Ops); i++ {
 			cols = checkOp(p.errs, r, ri, i, cols)
 		}
 		if idOK {
-			p.columns[r.ID], p.roots[r.ID] = cols, p.roots[r.Input]
-			p.sens[r.ID] = refineSens(r, p.sens[r.Input])
-			p.refs = append(p.refs, r)
+			p.columns[r.ID], p.roots[r.ID] = cols, p.roots[stored.Input]
+			p.sens[r.ID] = refineSens(stored, p.sens[stored.Input])
+			p.refs = append(p.refs, stored)
 		}
 	}
 }

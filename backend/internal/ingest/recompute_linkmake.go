@@ -103,7 +103,8 @@ func (c *LinkComputer) end(e *RecomputeEnd) (*LinkEndResult, *LinkCandidate, []R
 	toDS := plan.roots[lp.to.feed.Dataset]
 	switch e.Targets {
 	case 0:
-		return res, nil, problem(ProblemLinkTarget, lp.missingTarget(toDS, v.row)), nil
+		kind, reason := lp.targetProblem(toDS, v.row)
+		return res, nil, problem(kind, reason), nil
 	case 1:
 	default:
 		return res, nil, problem(ProblemLinkAmbiguous, "rows of "+toDS+" with this key are different objects"), nil

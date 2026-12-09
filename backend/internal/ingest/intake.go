@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"iter"
 	"strconv"
 	"time"
 
@@ -23,6 +24,12 @@ type Intake struct {
 	// Reads says how each incremental dataset is read this time (PlanRead); a dataset it has no line of is read whole. It is made by whoever
 	// holds the cursors of the source (the store), before the receiving begins.
 	Reads map[string]ReadPlan
+	// SpoolDir is the directory the spools of the derived datasets keep their files in (none: the temporary directory of the system), and SpoolRows,
+	// SpoolBytes and GroupRows the size of a sorted piece of a spool and the most rows of one key a derived dataset holds at once (0: the defaults).
+	SpoolDir   string
+	SpoolRows  int
+	SpoolBytes int
+	GroupRows  int
 }
 
 // now is the time on the clock of the intake, the zero time without one.
@@ -54,6 +61,8 @@ type DatasetIntake struct {
 	CursorOut string
 	// Problems is how many problems of each kind the pages of the dataset had (the report of a run counts them, ADR-0129).
 	Problems map[string]int
+	// Derive is what the making of a derived dataset did with its inputs (derivedrun.go); nil for a dataset of the source.
+	Derive *DeriveCount
 }
 
 // Coverage is what the comparison with the raw records may count of the dataset: a dataset whose header lacks a declared column
@@ -78,17 +87,30 @@ type IntakeReport struct {
 func (in Intake) Run(ctx context.Context) (IntakeReport, error) {
 	var rep IntakeReport
 	staged := stageBudget{limit: stageLimitOf(in.Plan.Source.Limits)}
+	byEvents := in.byEvents()
+	var dv *deriver
+	if len(in.Plan.derived) > 0 && !byEvents {
+		var err error
+		if dv, err = newDeriver(in.Plan, in.Options.WithDefaults(), in, &staged); err != nil {
+			return rep, err
+		}
+		defer dv.close()
+	}
 	for _, ds := range in.Plan.Source.Datasets {
 		if ds.Helper() {
 			continue // read for its values by the dataset that has it as its parent, and no rows of its own (ADR-0111)
 		}
-		line, err := in.receive(ctx, ds, &rep, &staged)
+		if ds.Derived() && dv == nil {
+			continue // the events of a stream give no whole input to make a derived dataset of: it stays as it is until a read of the whole
+		}
+		line, err := in.receiveDataset(ctx, ds, &rep, &staged, dv)
 		if err != nil {
 			if kernel.CodeOf(err) == kernel.CodeNotFound {
 				continue
 			}
 			return rep, err
 		}
+		dv.received(ds.ID, line)
 		rep.Datasets = append(rep.Datasets, line)
 	}
 	return rep, nil
@@ -109,7 +131,7 @@ func (d *DatasetIntake) count(sp StagePage) {
 
 // readOf says how the dataset is read this time: by events, after a cursor, or whole. track follows the cursor of an incremental read.
 func (in Intake) readOf(ds Dataset, line *DatasetIntake, opts *PageOptions) (track *cursorTrack) {
-	if ev, ok := in.Reader.(interface{ ByEvents() bool }); ok && ev.ByEvents() {
+	if in.byEvents() {
 		// the pages come from events: they are what was seen, and no cursor of the source moves by them
 		line.Read = ReadEvents
 		return nil
@@ -143,50 +165,69 @@ func (line *DatasetIntake) endOf(page Page, track *cursorTrack) error {
 	return nil
 }
 
-func (in Intake) receive(ctx context.Context, ds Dataset, rep *IntakeReport, staged *stageBudget) (DatasetIntake, error) {
+// byEvents says that the reader gives events that were seen and not the datasets.
+func (in Intake) byEvents() bool {
+	ev, ok := in.Reader.(interface{ ByEvents() bool })
+	return ok && ev.ByEvents()
+}
+
+// receiveDataset receives a dataset of the source from the reader, or a derived dataset from its spools.
+func (in Intake) receiveDataset(ctx context.Context, ds Dataset, rep *IntakeReport, staged *stageBudget, dv *deriver) (DatasetIntake, error) {
 	line := DatasetIntake{Dataset: ds.ID, Collected: true}
-	opts := in.Options
-	track := in.readOf(ds, &line, &opts)
-	pr, err := NewPreparer(in.Plan, ds.ID)
-	if err != nil {
+	if ds.Derived() {
+		err := in.receive(ctx, ds, &line, rep, staged, dv, dv.pages(ctx, ds), nil)
+		line.Derive = dv.counts[ds.ID]
 		return line, err
 	}
+	opts := in.Options
+	track := in.readOf(ds, &line, &opts)
+	err := in.receive(ctx, ds, &line, rep, staged, dv, in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, opts), track)
+	return line, err
+}
+
+// receive stages the pages of a dataset one at a time: each is prepared, put in the places the derived datasets read it from, and stored.
+func (in Intake) receive(ctx context.Context, ds Dataset, line *DatasetIntake, rep *IntakeReport, staged *stageBudget, dv *deriver, pages iter.Seq2[Page, error], track *cursorTrack) error {
+	pr, err := NewPreparer(in.Plan, ds.ID)
+	if err != nil {
+		return err
+	}
+	pr.taps = dv.tapsOf(ds.ID)
 	// the time between the end of one page's work and the start of the next page's is the reader's
 	mark := in.now()
-	for page, err := range in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, opts) {
+	for page, err := range pages {
 		got := in.now()
 		rep.Read += got.Sub(mark)
 		if err != nil {
-			return line, err
+			return err
 		}
 		if err := ctx.Err(); err != nil {
-			return line, err
+			return err
 		}
 		sp, err := pr.Prepare(page)
 		prepared := in.now()
 		rep.Prepare += prepared.Sub(got)
 		if err != nil {
-			return line, err
+			return err
 		}
 		track.see(page.Rows)
 		if err := staged.add(sp); err != nil {
-			return line, err
+			return err
 		}
 		err = in.Sink.Stage(ctx, sp)
 		mark = in.now()
 		rep.Stage += mark.Sub(prepared)
 		if err != nil {
-			return line, err
+			return err
 		}
 		line.count(sp)
 		if page.Shape != nil && len(page.Shape.Missing) > 0 {
 			line.NotRead = shapeReason(Table{Missing: page.Shape.Missing, Header: page.Shape.Header, Hint: page.Shape.Hint})
 		}
 		if page.Last {
-			return line, line.endOf(page, track)
+			return line.endOf(page, track)
 		}
 	}
-	return line, kernel.Errorf(kernel.CodeInternal, "the reader of dataset %s ended without a last page", ds.ID)
+	return kernel.Errorf(kernel.CodeInternal, "the reader of dataset %s ended without a last page", ds.ID)
 }
 
 // stageBudget is the bytes one run has put in its staging tables so far, against the limit of its source (Limits.MaxStageBytes).
@@ -199,6 +240,16 @@ func stageLimitOf(l *Limits) int64 {
 		return DefaultMaxStageBytes
 	}
 	return l.WithDefaults().MaxStageBytes
+}
+
+// addBytes counts bytes a spool is about to write to disk against the same limit as the staged pages (a derived dataset's inputs are kept until the
+// receiving ends), and refuses them when the run would go over it.
+func (b *stageBudget) addBytes(n int64) error {
+	if b.used+n > b.limit {
+		return &StageLimitError{Bytes: b.used + n, Limit: b.limit}
+	}
+	b.used += n
+	return nil
 }
 
 // add counts a page that is about to be staged, or refuses it with a StageLimitError when the run would go over its limit: the

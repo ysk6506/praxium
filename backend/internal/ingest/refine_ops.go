@@ -165,11 +165,18 @@ func (o opCheck) unusedFields(op Op) {
 		OpRegexExtract:  {"column", "pattern", "into"},
 		OpConcat:        {"columns", "separator", "into"},
 		OpLookupReplace: {"column", "table", "default", "into"},
+		OpExpandRows:    {"column", "separator", "into"},
+		OpPivot:         {"group_by", "pivot_column", "value_column", "pivot_values", "into"},
+		OpJoin:          {"with", "on", "kind", "columns", "rename"},
+		OpUnion:         {"inputs"},
+		OpDedupe:        {"columns", "order_by", "keep"},
 	}[op.Op]
 	set := map[string]bool{
 		"column": op.Column != "", "in": len(op.In) > 0, "not_in": len(op.NotIn) > 0, "not_empty": op.NotEmpty, "value": op.Value != "",
 		"function": op.Func != "", "map": len(op.Map) > 0, "separator": op.Separator != "", "into": len(op.Into) > 0, "columns": len(op.Columns) > 0,
 		"rename": len(op.Rename) > 0, "pattern": op.Pattern != "", "to": op.To != "", "table": len(op.Table) > 0, "default": op.Default != nil,
+		"with": op.With != "", "inputs": len(op.Inputs) > 0, "on": len(op.On) > 0, "kind": op.Kind != "", "group_by": len(op.GroupBy) > 0,
+		"pivot_column": op.PivotColumn != "", "value_column": op.ValueColumn != "", "pivot_values": len(op.PivotValues) > 0, "order_by": op.OrderBy != "", "keep": op.Keep != "",
 	}
 	for _, field := range sortedNames(set) {
 		if set[field] && !slices.Contains(used, field) {
