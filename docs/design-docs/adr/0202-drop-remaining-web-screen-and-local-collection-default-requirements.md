@@ -10,6 +10,10 @@ touches_protected:
   - docs/product-specs/requirements-operations.md
   - docs/product-specs/requirements-query-api.md
   - docs/product-specs/requirements.md
+  - docs/design-docs/adr/0058-sources-from-db-and-api-worker-ingestion-and-editing-screens.md
+  - docs/design-docs/adr/0069-screens-live-in-this-repo-and-stay-replaceable.md
+  - docs/design-docs/adr/0080-redesign-storage-and-queries-on-one-postgresql.md
+  - docs/design-docs/adr/0139-command-line-ingestion-and-local-on-postgresql.md
 updates_docs:
   - docs/design-docs/temporary-console.md
   - docs/design-docs/rest-api-resources-additions.md
