@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/falkorsink"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -21,8 +22,14 @@ const (
 // gqdLoaded starts a server with a store that the KG main is bound to, copies the KG whole and waits for the copy. The Fake answers the reads it is given.
 func gqdLoaded(t *testing.T, extra ...string) (*gsdServer, *falkorsink.Fake, func(method, path, body, key string) (int, map[string]any), *[]string) {
 	t.Helper()
+	return gqdLoadedWith(t, nil, extra...)
+}
+
+// gqdLoadedWith is gqdLoaded with the wiring changed by tweak.
+func gqdLoadedWith(t *testing.T, tweak gsdTweak, extra ...string) (*gsdServer, *falkorsink.Fake, func(method, path, body, key string) (int, map[string]any), *[]string) {
+	t.Helper()
 	f := falkorsink.NewFake(t, "", "")
-	s := gsdServe(t, pgstore.NewTestDatabase(t), extra...)
+	s := gsdServeWith(t, pgstore.NewTestDatabase(t), tweak, extra...)
 	seen := &[]string{}
 	call := func(method, path, body, key string) (int, map[string]any) {
 		return s.gsdCall(t, seen, method, path, body, key)
@@ -53,6 +60,13 @@ func gqdRebuild(t *testing.T, s *gsdServer, call func(method, path, body, key st
 	}
 }
 
+// viewer is a second server over the same database that serves an account of the role viewer alone, the only one /mcp takes (the server of the test
+// makes its stores and runs its copies as an administrator).
+func (s *gsdServer) viewer(t *testing.T) *gsdServer {
+	t.Helper()
+	return gsdServe(t, s.dsn, "-dev-roles", "viewer")
+}
+
 func gqdAudit(t *testing.T, call func(method, path, body, key string) (int, map[string]any)) []map[string]any {
 	t.Helper()
 	code, out := call("GET", "/v1/audit-records?filter[action][equals]=graph_query&limit=100", ``, "")
@@ -72,7 +86,8 @@ func gqdAudit(t *testing.T, call func(method, path, body, key string) (int, map[
 // number of rows and neither the text nor a value; a graph that is not loaded, a KG that is copied nowhere, a query the server refuses and an answer that is too
 // large are each said in a code of the catalogue.
 func TestGqdACypherQueryIsReadOnTheCopyAndAuditedWithoutValues(t *testing.T) {
-	s, f, call, seen := gqdLoaded(t)
+	// the clock is the real one: a query that the server stopped after the time it was given is a timeout by the clock
+	s, f, call, seen := gqdLoadedWith(t, func(d *wiring) { d.clock = kernel.SystemClock{} })
 	asked := "MATCH (n) WHERE n.praxium_name = $name RETURN n.praxium_name // " + gqdMarker
 	body := `{"query":"` + asked + `","params":{"name":"` + gqdSecret + `"},"max_rows":10,"timeout_ms":2000}`
 	// the graph is not loaded yet: the copy has not run
@@ -143,8 +158,9 @@ func TestGqdACypherQueryIsReadOnTheCopyAndAuditedWithoutValues(t *testing.T) {
 	}
 	// a user who may not run the command: the server says so
 	f.SetFault(falkorsink.FaultOn("GRAPH.RO_QUERY", "", falkorsink.FakeNoPerm("graph.ro_query")))
-	if code, out = call("POST", "/v1/kgs/main/graph-store:query", `{"query":"RETURN 1"}`, ""); code != http.StatusUnprocessableEntity || !strings.Contains(jsonText(out), "NOPERM") {
-		t.Errorf("a user without the permission: %d %v", code, out)
+	if code, out = call("POST", "/v1/kgs/main/graph-store:query", `{"query":"RETURN 1"}`, ""); code != http.StatusServiceUnavailable || out["code"] != "server.unavailable" ||
+		strings.Contains(jsonText(out), "NOPERM") {
+		t.Errorf("a store that refuses its user is unavailable, and what it said stays in the log: %d %v", code, out)
 	}
 	f.SetFault(nil)
 
@@ -224,7 +240,7 @@ func TestGqdTheGradeOfTheCallerMustReachTheSensitivityOfTheGraph(t *testing.T) {
 		t.Errorf("a refusal for the grade is in the record: %v", lines)
 	}
 	// the MCP tool is gated the same way
-	res := s.mcpToolCall(t, "kg_cypher", map[string]any{"query": "RETURN 1"})
+	res := s.viewer(t).mcpToolCall(t, "kg_cypher", map[string]any{"query": "RETURN 1"})
 	if res["isError"] != true || !strings.Contains(jsonText(res), "permission.not_in_scope") {
 		t.Errorf("the tool is gated the same: %v", res)
 	}
@@ -256,7 +272,7 @@ func TestGqdTheToolOfMCPRunsTheQueryOnTheSameDesk(t *testing.T) {
 		}
 		return falkorsink.FakeResult{Columns: []string{"x"}, Rows: [][]any{{1}, {2}}}, ""
 	})
-	res := s.mcpToolCall(t, "kg_cypher", map[string]any{"query": "RETURN $n", "params": map[string]any{"n": 2}})
+	res := s.viewer(t).mcpToolCall(t, "kg_cypher", map[string]any{"query": "RETURN $n", "params": map[string]any{"n": 2}})
 	if res["isError"] == true {
 		t.Fatalf("the tool: %v", res)
 	}

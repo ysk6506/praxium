@@ -18,6 +18,8 @@ type Runner interface {
 	DeleteGraph(ctx context.Context, graph string) error
 	// NodeIndexes is the properties that have an index, for each label; known is false when the list of indexes could not be read.
 	NodeIndexes(ctx context.Context, graph string) (indexes map[string]map[string]bool, known bool, err error)
+	// MetaRead is the properties of the meta node of the graph; found is false when the graph or the node is not there.
+	MetaRead(ctx context.Context, graph string) (props map[string]any, found bool, err error)
 	Close() error
 }
 
@@ -121,7 +123,11 @@ func (e *Exporter) run(ctx context.Context, kg graph.KG, graphName string, prev 
 	x := &pass{e: e, kg: kg, snap: snap, cli: cli, graph: graphName, shaper: newShaperAt(e.Registry(), e.MaxSensitivity), size: size,
 		types: map[string]int{}, indexed: map[string]bool{}, bufs: map[string]*buffer{}}
 	out := graph.ExportState{Loaded: true, Generation: info.Generation, Seq: info.Seq}
-	if full || !prev.Loaded || prev.Generation != info.Generation || prev.Seq <= 0 || prev.Seq > info.Seq {
+	whole, err := x.loadsWhole(ctx, prev, info, full)
+	if err != nil {
+		return graph.ExportState{}, err
+	}
+	if whole {
 		out.Full = true
 		err = x.loadAll(ctx)
 	} else {
@@ -132,6 +138,26 @@ func (e *Exporter) run(ctx context.Context, kg graph.KG, graphName string, prev 
 	}
 	out.Nodes, out.Relations, out.Removed = x.nodes, x.rels, x.removed
 	return out, err
+}
+
+// loadsWhole says whether the graph is made again from the KG: when it is asked for, when there is no record of a whole load, when the KG was restored or
+// went back, or when the set of properties the graph holds is not the set that is copied now.
+func (x *pass) loadsWhole(ctx context.Context, prev graph.ExportState, info graph.SnapshotInfo, full bool) (bool, error) {
+	if full || !prev.Loaded || prev.Generation != info.Generation || prev.Seq <= 0 || prev.Seq > info.Seq {
+		return true, nil
+	}
+	return x.copiedSetChanged(ctx)
+}
+
+// copiedSetChanged says whether the set of properties the graph was loaded with is not the set the model and the level of the store give now (see
+// copiedHash): a graph without a meta node, or with one that has no hash (a graph of before the hash), is loaded again once.
+func (x *pass) copiedSetChanged(ctx context.Context) (bool, error) {
+	meta, found, err := x.cli.MetaRead(ctx, x.graph)
+	if err != nil {
+		return false, err
+	}
+	have, _ := meta["copied_hash"].(string)
+	return !found || have != x.shaper.copiedHash(), nil
 }
 
 // writeMeta writes the meta node of the graph: which KG it copies, up to which change and which sealed version, the version of the shape of
@@ -150,7 +176,7 @@ func (x *pass) writeMeta(ctx context.Context, info graph.SnapshotInfo) error {
 	}
 	row := map[string]any{"id": x.kg.ID.String(), "props": map[string]any{
 		propID: x.kg.ID.String(), "kg": x.kg.Name, "kg_version_id": version, "applied_seq": info.Seq, "generation": int64(info.Generation),
-		"schema_version": int64(SchemaVersion), "max_sensitivity": string(x.shaper.max), "loaded_at": x.e.Clock.Now().UTC().Format(time.RFC3339),
+		"schema_version": int64(SchemaVersion), "max_sensitivity": string(x.shaper.max), "copied_hash": x.shaper.copiedHash(), "loaded_at": x.e.Clock.Now().UTC().Format(time.RFC3339),
 	}}
 	return x.cli.Query(ctx, x.graph, nodeSetQuery("`"+MetaLabel+"`"), map[string]any{"rows": []any{row}})
 }

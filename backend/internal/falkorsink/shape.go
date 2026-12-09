@@ -2,8 +2,12 @@ package falkorsink
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -59,6 +63,32 @@ func newShaperAt(reg *model.Registry, max model.Sensitivity) *shaper {
 // into it is cut by the highest sensitivity the graph store may hold (ADR-0207).
 func (s *shaper) allowed(p model.Property) bool {
 	return p.EffectiveSensitivity().Rank() <= s.max.Rank()
+}
+
+// copiedHash is a short hash of what a copy holds by the model: the version of the shape of the graph and, for each object type and link type, the
+// names of the properties that are copied (those of a sensitivity the graph may hold). The graph keeps it in its meta node. A copy that finds another
+// one there loads the graph again: the export sends the changes of the KG after a change number, and a change of the model that moves a property
+// across the limit changes no object, so a value that was copied before it would stay in the graph (raised above the limit), or a value that was left
+// out would never come (lowered below it).
+func (s *shaper) copiedHash() string {
+	var lines []string
+	for _, ot := range s.reg.ObjectTypes() {
+		for _, p := range s.reg.EffectiveProperties(ot.ID) {
+			if s.allowed(p) && propName.MatchString(p.Name) {
+				lines = append(lines, "o:"+ot.Name+"."+p.Name)
+			}
+		}
+	}
+	for _, lt := range s.reg.LinkTypes() {
+		for _, p := range lt.Properties {
+			if s.allowed(p) && propName.MatchString(p.Name) {
+				lines = append(lines, "l:"+lt.Name+"."+p.Name)
+			}
+		}
+	}
+	sort.Strings(lines)
+	sum := sha256.Sum256([]byte(fmt.Sprintf("schema %d\n%s", SchemaVersion, strings.Join(lines, "\n"))))
+	return hex.EncodeToString(sum[:8])
 }
 
 // typeOf is the shape of the object type of a number.

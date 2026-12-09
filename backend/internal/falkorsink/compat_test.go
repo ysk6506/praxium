@@ -208,6 +208,9 @@ func (s *stubRunner) Query(_ context.Context, _, q string, p map[string]any) err
 	s.queries = append(s.queries, q+" #"+strconv.Itoa(len(rows)))
 	return nil
 }
+func (s *stubRunner) MetaRead(context.Context, string) (map[string]any, bool, error) {
+	return nil, false, nil
+}
 func (s *stubRunner) DeleteGraph(context.Context, string) error { return nil }
 func (s *stubRunner) NodeIndexes(context.Context, string) (map[string]map[string]bool, bool, error) {
 	return nil, true, nil

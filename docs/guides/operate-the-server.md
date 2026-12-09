@@ -362,7 +362,7 @@ praxium ingest run ... -store-dsn-file db.dsn \
 
 ### 증분 적재와 다시 적재
 
-적재가 끝나면 그 KG의 세대와 변경 번호를 PostgreSQL(`kg_export_cursor`)에 남겨요. 다음 실행은 그 뒤에 바뀐 객체와 링크만 보내요(바뀐 게 없으면 쿼리를 보내지 않아요). 기록이 없거나 KG를 복원해서 세대가 바뀌었으면 그래프를 지우고 전부 다시 넣어요. 그래프를 손으로 고쳤거나 모델이 바뀌었을 때는 직접 시켜요.
+적재가 끝나면 그 KG의 세대와 변경 번호를 PostgreSQL(`kg_export_cursor`)에 남겨요. 다음 실행은 그 뒤에 바뀐 객체와 링크만 보내요(바뀐 게 없으면 쿼리를 보내지 않아요). 기록이 없거나 KG를 복원해서 세대가 바뀌었으면 그래프를 지우고 전부 다시 넣어요. 복사하는 속성의 집합이 바뀌었을 때(속성의 민감 등급이나 저장소의 상한을 바꿨거나 속성을 더하거나 뺐을 때)도 그래프를 처음부터 다시 만들어요. 그래프를 손으로 고쳤을 때는 직접 시켜요.
 
 ```
 praxium kg export falkordb -store-dsn-file db.dsn -kg main -falkordb-addr falkordb.example.test:6379 -falkordb-password-file falkordb.pw
@@ -407,7 +407,7 @@ MATCH (n {praxium_id: 'obj_...'})-[*1..2]-(m) RETURN n, m
 
    연결을 바꾸려면 `PATCH /v1/graph-stores/{id}`, 지우려면 `DELETE`예요. 둘 다(그리고 `PATCH /v1/kgs/{kg}`도) 읽을 때 받은 `ETag`를 `If-Match`로 보내야 해요. 없으면 428, 그 사이에 바뀌었으면 412예요(아직 없는 `main`에는 `*`). KG가 쓰는 연결은 지워지지 않아요(먼저 KG를 풀어요).
 3. **KG에 묶어요.** `PATCH /v1/kgs/main`에 `{"graph_store":{"id":"falkor-main","graph":"praxium_main"}}`를 주면 `main`(없으면 만들어요)의 수집 실행이 끝날 때마다 그 연결의 그 그래프로 적재해요. `graph`를 비우면 `praxium_{kg}`이에요. 이름에 `{kg}`가 없으면 고정 이름이라서 한 연결 안에서 KG 하나만 쓸 수 있어요. `{"graph_store":null}`은 묶음을 풀어서 서버의 `-falkordb-*` 플래그(있으면)를 따르게 해요. 묶음도 플래그도 없으면 적재하지 않아요.
-4. **민감도 상한을 정해요(선택).** 연결을 등록하거나 고칠 때 `max_sensitivity`(`open`, `restricted`, `confidential`. 기본 `open`)를 줘요. 그 연결의 그래프에 복사하는 속성의 가장 높은 민감도예요. 기본이면 `open`보다 높은 속성은 복사하지 않고, 그래서 그래프를 읽는 데 특별한 등급이 필요 없어요. 올리면 그 등급까지의 속성이 그래프에 들어가고, 그래프를 읽는 사람은 그 등급 이상이어야 해요(아래 "Cypher로 읽기"). 값을 바꿔도 이미 적재한 그래프는 그대로라서 `PATCH`의 답에 `reload_required: true`가 와요. 그 연결을 쓰는 KG를 다시 적재해야(다음 단계) 새 상한이 그래프에 들어가요. 올릴 때는 그래프를 읽는 길(아래 "Cypher로 읽기"의 직접 연결)도 그 등급을 읽어도 되는 사람으로 좁혀져 있는지 먼저 확인해요. 플래그만 쓰는 KG는 `-falkordb-max-sensitivity`(기본 `open`)가 같은 일을 해요.
+4. **민감도 상한을 정해요(선택).** 연결을 등록하거나 고칠 때 `max_sensitivity`(`open`, `restricted`, `confidential`. 기본 `open`)를 줘요. 그 연결의 그래프에 복사하는 속성의 가장 높은 민감도예요. 기본이면 `open`보다 높은 속성은 복사하지 않고, 그래서 그래프를 읽는 데 특별한 등급이 필요 없어요. 올리면 그 등급까지의 속성이 그래프에 들어가고, 그래프를 읽는 사람은 그 등급 이상이어야 해요(아래 "Cypher로 읽기"). 값을 바꾸면 `PATCH`의 답에 `reload_required: true`가 와요. 그 연결을 쓰는 KG의 다음 적재가 그래프를 처음부터 다시 만들어서 새 상한이 들어가요(바로 하려면 다음 단계의 다시 적재). 모델이나 오버레이가 속성의 민감 등급을 올릴 때도 같아요: 다음 적재가 그 속성을 그래프에서 지워요. 올릴 때는 그래프를 읽는 길(아래 "Cypher로 읽기"의 직접 연결)도 그 등급을 읽어도 되는 사람으로 좁혀져 있는지 먼저 확인해요. 플래그만 쓰는 KG는 `-falkordb-max-sensitivity`(기본 `open`)가 같은 일을 해요.
 5. **다시 적재하고 상태를 봐요.** `POST /v1/kgs/main/graph-store:rebuild`는 `202`로 답하고 서버가 그래프를 지우고 전부 다시 넣어요. `GET /v1/kgs/main`의 `graph_export`에 마지막 시도의 성공 여부, 실패 이유 코드, 전부/변경, 노드·관계·지운 수, 변경 번호, 시각, 이 서버에서 도는 중인지가 있어요. 명령줄 `ingest run`은 계속 플래그만 써요.
 
 ### Cypher로 읽기 (ADR-0207)

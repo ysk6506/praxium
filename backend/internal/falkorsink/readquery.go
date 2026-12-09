@@ -74,7 +74,7 @@ func (c *Client) MetaRead(ctx context.Context, graph string) (props map[string]a
 }
 
 // metaQuery reads the properties of the meta node one by one, so that no node (and no internal id) is decoded for it.
-var metaQuery = "MATCH (m:`" + MetaLabel + "`) RETURN m.kg, m.kg_version_id, m.applied_seq, m.generation, m.schema_version, m.max_sensitivity, m.loaded_at"
+var metaQuery = "MATCH (m:`" + MetaLabel + "`) RETURN m.kg, m.kg_version_id, m.applied_seq, m.generation, m.schema_version, m.max_sensitivity, m.loaded_at, m.copied_hash"
 
 // nameTables turns the numbers a node or a relationship comes with (of its labels, its type and its property names) into names, from the lists the
 // server keeps (CALL db.labels(), db.relationshipTypes(), db.propertyKeys()); a list is asked for when the first value needs it.

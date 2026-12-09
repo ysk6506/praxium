@@ -185,7 +185,7 @@ func TestTheErrorsOfAReadAreErrorsOfTheQueryAndTheMissingGraphComesFromTheList(t
 func TestTheMetaNodeIsReadAsItsProperties(t *testing.T) {
 	f := NewFake(t, "", "")
 	c := fakeClient(t, f)
-	meta := map[string]any{"id": "m", "props": map[string]any{"praxium_id": "kg1", "kg": "kg1", "kg_version_id": "v1", "applied_seq": int64(42), "generation": int64(2), "schema_version": int64(1), "max_sensitivity": "open", "loaded_at": "2030-01-01T00:00:00Z"}}
+	meta := map[string]any{"id": "m", "props": map[string]any{"praxium_id": "kg1", "kg": "kg1", "kg_version_id": "v1", "applied_seq": int64(42), "generation": int64(2), "schema_version": int64(1), "max_sensitivity": "open", "loaded_at": "2030-01-01T00:00:00Z", "copied_hash": "abc"}}
 	if err := c.Query(context.Background(), "g", nodeSetQuery("`"+MetaLabel+"`"), map[string]any{"rows": []any{meta}}); err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestTheMetaNodeIsReadAsItsProperties(t *testing.T) {
 	if err != nil || !found {
 		t.Fatal(found, err)
 	}
-	want := map[string]any{"kg": "kg1", "kg_version_id": "v1", "applied_seq": int64(42), "generation": int64(2), "schema_version": int64(1), "max_sensitivity": "open", "loaded_at": "2030-01-01T00:00:00Z"}
+	want := map[string]any{"kg": "kg1", "kg_version_id": "v1", "applied_seq": int64(42), "generation": int64(2), "schema_version": int64(1), "max_sensitivity": "open", "loaded_at": "2030-01-01T00:00:00Z", "copied_hash": "abc"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("the meta is %#v", got)
 	}

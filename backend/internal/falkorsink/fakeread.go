@@ -192,7 +192,7 @@ func (f *Fake) metaReply(g *fakeGraph, names *fakeNames) string {
 			meta = n.Props
 		}
 	}
-	cols := []string{"m.kg", "m.kg_version_id", "m.applied_seq", "m.generation", "m.schema_version", "m.max_sensitivity", "m.loaded_at"}
+	cols := []string{"m.kg", "m.kg_version_id", "m.applied_seq", "m.generation", "m.schema_version", "m.max_sensitivity", "m.loaded_at", "m.copied_hash"}
 	res := FakeResult{Columns: cols}
 	if meta != nil {
 		row := make([]any, len(cols))

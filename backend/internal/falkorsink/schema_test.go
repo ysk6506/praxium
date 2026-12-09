@@ -68,7 +68,7 @@ func TestTheShapeOfTheGraphIsFixed(t *testing.T) {
 		t.Fatalf("the shape of the graph changed (bump SchemaVersion and the document):\nnodes %v\nrelationships %v\nindexes %v", nodes, rels, r.fake.Indexes("praxium_main"))
 	}
 	meta := r.fake.Meta("praxium_main")
-	if got := sortedKeys(meta); !reflect.DeepEqual(got, []string{"applied_seq", "generation", "kg", "kg_version_id", "loaded_at", "max_sensitivity", "praxium_id", "schema_version"}) {
+	if got := sortedKeys(meta); !reflect.DeepEqual(got, []string{"applied_seq", "copied_hash", "generation", "kg", "kg_version_id", "loaded_at", "max_sensitivity", "praxium_id", "schema_version"}) {
 		t.Fatalf("the meta node has %v", got)
 	}
 	if falkorsink.SchemaVersion != 1 || meta["schema_version"] != int64(1) || meta["kg"] != "main" || meta["max_sensitivity"] != "open" || meta["applied_seq"] != int64(1) {
@@ -127,5 +127,97 @@ func TestTheHighestSensitivityThatIsCopiedIsTheOneOfTheStore(t *testing.T) {
 	r.must(false)
 	if got := r.fake.Meta("praxium_main")["max_sensitivity"]; got != "restricted" {
 		t.Fatalf("the meta node says %v", got)
+	}
+}
+
+// registryWithSensitivity is the standard model with the property of an attribute number given another sensitivity, as an overlay or a change of the model
+// would make it.
+func registryWithSensitivity(t *testing.T, attr int, sens model.Sensitivity) (*model.Registry, string) {
+	t.Helper()
+	base, err := model.LoadStandard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, ok := base.PropertyByNo(attr)
+	if !ok {
+		t.Fatalf("no property of the number %d", attr)
+	}
+	defs, err := model.StandardDefinitions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defs = defs.Clone()
+	set := func(props []model.Property) {
+		for i := range props {
+			if props[i].ID == ref.Property.ID {
+				props[i].Sensitivity = sens
+			}
+		}
+	}
+	for i := range defs.ObjectTypes {
+		set(defs.ObjectTypes[i].Properties)
+	}
+	for i := range defs.Traits {
+		set(defs.Traits[i].Properties)
+	}
+	reg, err := model.NewRegistry(defs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return reg, ref.Property.Name
+}
+
+func countNodesWith(r *rig, prop string) int {
+	n := 0
+	for _, node := range r.fake.Nodes("praxium_main") {
+		if _, ok := node.Props[prop]; ok {
+			n++
+		}
+	}
+	return n
+}
+
+// A property whose sensitivity is raised above the limit of the store by the model (an overlay, a change of the standard model) changes no object, so the
+// changes of the KG after the change number do not carry it; the values that were copied would stay in the graph. The graph keeps a hash of the set of
+// properties it was loaded with in its meta node, and a copy that finds another set loads the graph again: the values are gone after it, and come back
+// when the property is lowered again. A copy where the set is the same sends only the changes.
+//
+// [REQ-527]
+func TestAPropertyRaisedAboveTheLimitByTheModelLeavesTheGraphAtTheNextCopy(t *testing.T) {
+	r := newRig(t)
+	r.apply(r.fx.World(1, 1, 1))
+	r.must(false)
+	_, name := registryWithSensitivity(t, graph.AttrServerModel, model.SensitivityOpen)
+	if countNodesWith(r, name) == 0 {
+		t.Fatalf("the fixture copies %q at first: the test would prove nothing", name)
+	}
+	if out := r.must(false); out.Full {
+		t.Fatal("a copy where nothing changed loads the graph again")
+	}
+	raised, _ := registryWithSensitivity(t, graph.AttrServerModel, model.SensitivityRestricted)
+	r.ex.Registry = func() *model.Registry { return raised }
+	if out := r.must(false); !out.Full {
+		t.Fatal("a property raised above the limit must load the graph again")
+	}
+	if n := countNodesWith(r, name); n != 0 {
+		t.Fatalf("%d nodes still hold %q, a property above the limit", n, name)
+	}
+	if out := r.must(false); out.Full {
+		t.Fatal("the next copy loads the graph again once more")
+	}
+	lowered, _ := registryWithSensitivity(t, graph.AttrServerModel, model.SensitivityOpen)
+	r.ex.Registry = func() *model.Registry { return lowered }
+	if out := r.must(false); !out.Full || countNodesWith(r, name) == 0 {
+		t.Fatalf("a property lowered under the limit comes into the graph at the next copy: %v", out)
+	}
+	// the level of the store is the same kind of change
+	r.ex.MaxSensitivity = model.SensitivityConfidential
+	r.ex.Registry = func() *model.Registry { return raised }
+	if out := r.must(false); out.Full || countNodesWith(r, name) == 0 {
+		t.Fatalf("a store raised to hold the property it holds already changes nothing: %v", out)
+	}
+	r.ex.MaxSensitivity = model.SensitivityOpen
+	if out := r.must(false); !out.Full || countNodesWith(r, name) != 0 {
+		t.Fatalf("a store lowered under the property takes it out of the graph: %v", out)
 	}
 }
