@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
@@ -29,9 +30,10 @@ func (p *Plan) compileLink(d LinkDef, index int, feeds map[string]*feedPlan) *li
 		p.errs.add(ecMapLinkType, at+ptr("link_type"), Params{"link": d.ID, "link_type": d.LinkType, "suggestions": nonNil(Similar(d.LinkType, names))},
 			"link definition %s: %q is no link type of the model%s", d.ID, d.LinkType, p.didYouMean(d.LinkType, names, "praxium types list --kind link --all"))
 	}
-	if d.Condition != ConditionSameKey {
-		p.errs.add(ecMapLinkCond, at+ptr("condition"), Params{"link": d.ID, "condition": d.Condition, "supported": []string{ConditionSameKey}},
-			"link definition %s: condition %q is not in this build (same_key)", d.ID, d.Condition)
+	condOK := slices.Contains(SupportedConditions, d.Condition)
+	if !condOK {
+		p.errs.add(ecMapLinkCond, at+ptr("condition"), Params{"link": d.ID, "condition": d.Condition, "supported": SupportedConditions},
+			"link definition %s: condition %q is not in this build (%s)", d.ID, d.Condition, strings.Join(SupportedConditions, ", "))
 	}
 	lp.from, lp.to = feeds[d.From.Feed], feeds[d.To.Feed]
 	p.checkLinkFeed(lp.from, d, "from", at+ptr("from", "feed"), d.From.Feed)
@@ -45,6 +47,9 @@ func (p *Plan) compileLink(d LinkDef, index int, feeds map[string]*feedPlan) *li
 	p.checkEndColumns(lp.to, d, "to", at, d.To.Columns)
 	p.checkBasis(lp, at)
 	p.linkKeyType(lp, at)
+	if condOK {
+		p.checkCondition(lp, at)
+	}
 	if ltOK {
 		p.compileLinkAttrs(lp, at)
 	}
@@ -56,7 +61,9 @@ func (p *Plan) checkBinding(lp *linkPlan, ltOK bool, at string) {
 	if !ltOK || lp.from == nil || lp.to == nil || !lp.from.typeOK || !lp.to.typeOK {
 		return
 	}
-	if _, ok := p.reg.BindingFor(lp.from.typ.ID, lp.to.typ.ID, lp.lt.ID); !ok {
+	if b, ok := p.reg.BindingFor(lp.from.typ.ID, lp.to.typ.ID, lp.lt.ID); ok {
+		lp.binding, lp.hasBinding = b, true
+	} else {
 		p.errs.add(ecMapLinkBinding, at+ptr("link_type"), Params{"link": lp.def.ID, "link_type": lp.lt.Name, "from_type": lp.from.typ.Name, "to_type": lp.to.typ.Name},
 			"link definition %s: %s does not allow a link from %s to %s", lp.def.ID, lp.lt.Name, lp.from.typ.Name, lp.to.typ.Name)
 	}
@@ -106,4 +113,69 @@ func (p *Plan) linkKeyType(lp *linkPlan, at string) {
 	}
 	p.errs.add(ecMapLinkKeyType, at+ptr("key_type"), Params{"link": lp.def.ID, "key_type": lp.def.KeyType},
 		"link definition %s: %q is no value type of the model", lp.def.ID, lp.def.KeyType)
+}
+
+// checkCondition checks what the condition of a link definition needs: slot_matches reads a container and a slot on each end; in_list
+// reads the keys that are listed and the key of the To feed they lead to, one column on each end; a field a condition does not read is
+// told, so that it is not taken for something that works.
+func (p *Plan) checkCondition(lp *linkPlan, at string) {
+	d := lp.def
+	arg := func(field, format string, args ...any) {
+		where := at + ptr(field)
+		if field == "from/columns" || field == "to/columns" {
+			where = at + ptr(strings.TrimSuffix(field, "/columns"), "columns")
+		}
+		p.errs.add(ecMapLinkArg, where, Params{"link": d.ID, "condition": d.Condition, "field": field}, "link definition %s: "+format, append([]any{d.ID}, args...)...)
+	}
+	if d.Condition != ConditionInList {
+		if len(d.Values) > 0 {
+			arg("values", "%s does not read values (only in_list does)", d.Condition)
+		}
+		if d.Target != "" {
+			arg("target", "%s does not read a target (only in_list does)", d.Condition)
+		}
+	}
+	switch d.Condition {
+	case ConditionSlotMatches:
+		checkSlotColumns(d, arg)
+	case ConditionInList:
+		p.checkInList(lp, arg)
+	}
+}
+
+func checkSlotColumns(d LinkDef, arg func(field, format string, args ...any)) {
+	for _, end := range []struct {
+		name string
+		cols []string
+	}{{"from", d.From.Columns}, {"to", d.To.Columns}} {
+		if len(end.cols) != 2 {
+			arg(end.name+"/columns", "slot_matches reads two columns on each end, the container and then the slot; the %s end has %d", end.name, len(end.cols))
+		}
+	}
+}
+
+// checkInList checks the argument of in_list and keeps the listed keys and the target tidied by the key type in the plan.
+func (p *Plan) checkInList(lp *linkPlan, arg func(field, format string, args ...any)) {
+	d := lp.def
+	if len(d.Values) == 0 {
+		arg("values", "in_list needs the keys that are listed in values")
+	}
+	if d.Target == "" {
+		arg("target", "in_list needs the key of the To feed the list leads to in target")
+	}
+	if len(d.From.Columns) != 1 || len(d.To.Columns) != 1 {
+		arg("from/columns", "in_list reads one column on each end: the key that is listed and the key it leads to")
+	}
+	lp.listed = map[string]bool{}
+	for _, v := range d.Values {
+		if k, ok := lp.tidyKey(v); ok {
+			lp.listed[k] = true
+		} else {
+			arg("values", "the listed key %q is empty or does not fit the key type", v)
+		}
+	}
+	var ok bool
+	if lp.target, ok = lp.tidyKey(d.Target); !ok && d.Target != "" {
+		arg("target", "the target %q does not fit the key type", d.Target)
+	}
 }

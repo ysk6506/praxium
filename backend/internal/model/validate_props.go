@@ -191,6 +191,7 @@ func (c *checker) checkTraits() {
 		var own []*Property
 		for j := range t.Properties {
 			c.checkProperty(&t.Properties[j], what)
+			c.noSetsParam(what, &t.Properties[j])
 			c.checkObjectName(what, &t.Properties[j])
 			own = append(own, &t.Properties[j])
 		}

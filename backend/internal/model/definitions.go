@@ -120,9 +120,12 @@ type Property struct {
 	Sensitivity  Sensitivity       `json:"sensitivity,omitempty"`
 	HistoryKind  HistoryKind       `json:"history_kind,omitempty"`
 	ScopeKey     bool              `json:"scope_key,omitempty"`
-	Status       Status            `json:"status,omitempty"`
-	SupersededBy PropertyID        `json:"superseded_by,omitempty"`
-	Description  string            `json:"description,omitempty"`
+	// SetsParam is, on the property of a link type, the enum parameter of the link's meaning that the value of the
+	// property gives for each link (ADR-0066, REQ-436); empty for a property that sets none.
+	SetsParam    string     `json:"sets_param,omitempty"`
+	Status       Status     `json:"status,omitempty"`
+	SupersededBy PropertyID `json:"superseded_by,omitempty"`
+	Description  string     `json:"description,omitempty"`
 }
 
 // KeyComponent is one part of an identity key. It is exactly one of three

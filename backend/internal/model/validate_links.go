@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"sort"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -60,15 +61,65 @@ func (c *checker) checkLinkMeaning(what string, l *LinkType) {
 // even a link that moves often is an ordinary change (ADR-0007 2).
 func (c *checker) checkLinkProperties(what string, l *LinkType) {
 	var own []*Property
+	setBy := map[string]PropertyID{}
 	for j := range l.Properties {
 		p := &l.Properties[j]
 		c.checkProperty(p, what)
+		c.checkSetsParam(what, l, p, setBy)
 		if p.EffectiveHistory() == HistoryVolatile {
 			c.fail(CodeLinkVolatile, "%s has the property %s, which is volatile: links are always versioned", what, p.ID)
 		}
 		own = append(own, p)
 	}
 	c.checkPropertyNames(what, own)
+}
+
+// checkSetsParam checks the sets_param of a property of a link type (ADR-0066, REQ-436): it names an enum parameter of
+// the meaning that the link type does not fix, the property lists exactly the values of the parameter, is not required
+// and is open, and no other property of the link type sets the same parameter. Organization properties may not set one yet.
+func (c *checker) checkSetsParam(what string, l *LinkType, p *Property, setBy map[string]PropertyID) {
+	if p.SetsParam == "" {
+		return
+	}
+	pwhat := "property " + p.ID.String() + " of " + what
+	param, found := ParamSpec{}, false
+	if spec, ok := SpecOf(l.Meaning); ok {
+		param, found = spec.Param(p.SetsParam)
+	}
+	switch {
+	case p.Namespace != "":
+		c.fail(CodeLinkMeaning, "%s sets the parameter %q: only a standard property may set a parameter for now", pwhat, p.SetsParam)
+	case !found || param.Kind != ParamEnum:
+		c.fail(CodeLinkMeaning, "%s sets %q, which is no enum parameter of the meaning %s", pwhat, p.SetsParam, l.Meaning)
+	case l.MeaningParams[param.Name] != "":
+		c.fail(CodeLinkMeaning, "%s sets %q, which the link type fixes", pwhat, p.SetsParam)
+	case !sameValues(p.EnumValues, param.Values):
+		c.fail(CodeLinkMeaning, "%s sets %q: its enum values must be exactly %v", pwhat, p.SetsParam, param.Values)
+	}
+	if p.Required {
+		c.fail(CodeLinkMeaning, "%s sets %q and cannot be required: a link may leave the value out", pwhat, p.SetsParam)
+	}
+	if p.EffectiveSensitivity() != SensitivityOpen {
+		c.fail(CodeLinkMeaning, "%s sets %q and must be open, not %s", pwhat, p.SetsParam, p.EffectiveSensitivity())
+	}
+	if first, dup := setBy[p.SetsParam]; dup {
+		c.fail(CodeLinkMeaning, "%s sets %q, which %s sets already", pwhat, p.SetsParam, first)
+	}
+	setBy[p.SetsParam] = p.ID
+}
+
+// noSetsParam refuses sets_param on a property that is not one of a link type.
+func (c *checker) noSetsParam(what string, p *Property) {
+	if p.SetsParam != "" {
+		c.fail(CodeLinkMeaning, "property %s of %s sets the parameter %q: only a property of a link type may", p.ID, what, p.SetsParam)
+	}
+}
+
+func sameValues(a, b []string) bool {
+	x, y := slices.Clone(a), slices.Clone(b)
+	slices.Sort(x)
+	slices.Sort(y)
+	return slices.Equal(x, y)
 }
 
 type bindingKey struct{ from, to Endpoint }

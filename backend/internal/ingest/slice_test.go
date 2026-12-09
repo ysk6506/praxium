@@ -57,6 +57,12 @@ func newRig(t *testing.T, src, mapping string) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return newRigOn(t, reg, src, mapping)
+}
+
+// newRigOn is newRig with the registry given.
+func newRigOn(t *testing.T, reg *model.Registry, src, mapping string) *rig {
+	t.Helper()
 	s, err := ParseSource(strings.NewReader(src))
 	if err != nil {
 		t.Fatal(err)

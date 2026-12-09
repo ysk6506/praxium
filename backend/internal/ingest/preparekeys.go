@@ -221,8 +221,7 @@ func (pr *Preparer) linkEnds(sp *StagePage, no int, views []rowView) error {
 		for _, e := range []struct {
 			side string
 			fp   *feedPlan
-			cols []string
-		}{{"from", lp.from, lp.def.From.Columns}, {"to", lp.to, lp.def.To.Columns}} {
+		}{{"from", lp.from}, {"to", lp.to}} {
 			if pr.plan.roots[e.fp.feed.Dataset] != pr.dataset.ID {
 				continue
 			}
@@ -230,7 +229,7 @@ func (pr *Preparer) linkEnds(sp *StagePage, no int, views []rowView) error {
 			if v.held {
 				continue
 			}
-			lookup, ok := lp.linkKey(v.row, e.cols)
+			lookup, ok := lp.linkKey(v.row, e.side)
 			if !ok {
 				continue
 			}

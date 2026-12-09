@@ -9,23 +9,62 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
-// linkKey is the tidied key a row has for a link end, or false when a cell of it is empty or does not fit the value
-// type: such a row makes no link and it is no problem (a row may have no rack).
-func (lp *linkPlan) linkKey(row Row, columns []string) (string, bool) {
-	parts := make([]string, len(columns))
-	for i, c := range columns {
-		cell := strings.TrimSpace(row.Fields[c])
-		if cell == "" {
+// tidyKey is the form of one cell of a key that the condition compares: trimmed, and tidied by the key type when the definition has one.
+// It is false when the cell is empty or does not fit the value type: such a row makes no link and it is no problem (a row may have no rack).
+func (lp *linkPlan) tidyKey(cell string) (string, bool) {
+	cell = strings.TrimSpace(cell)
+	if cell == "" {
+		return "", false
+	}
+	if !lp.keyType.IsZero() {
+		v, err := model.NormalizeValue(lp.keyType, cell)
+		if err != nil || v == "" {
 			return "", false
 		}
-		if !lp.keyType.IsZero() {
-			v, err := model.NormalizeValue(lp.keyType, cell)
-			if err != nil || v == "" {
-				return "", false
-			}
-			cell = v
+		cell = v
+	}
+	return cell, true
+}
+
+// slotText is the form of a slot that is compared: a position in a rack written U12, u12, 012 or 12 is 12; any other text is as it is.
+func slotText(cell string) (string, bool) {
+	cell = strings.TrimSpace(cell)
+	if cell == "" {
+		return "", false
+	}
+	digits := strings.TrimLeft(cell, "Uu")
+	if n, err := strconv.ParseInt(digits, 10, 64); err == nil {
+		return strconv.FormatInt(n, 10), true
+	}
+	return cell, true
+}
+
+// linkKey is the key a row has for one side of the definition, "from" or "to", or false when a cell of it is empty or does not fit the
+// value type: such a row makes no link and it is no problem (a row may have no rack). The condition decides what the key is: for
+// same_key the tidied cells of the columns; for slot_matches the same with the slot tidied as a position; for in_list the key a listed
+// row of the From feed leads to (a row whose key is not listed has none), and the tidied cell of the To feed.
+func (lp *linkPlan) linkKey(row Row, side string) (string, bool) {
+	columns := lp.def.From.Columns
+	if side == "to" {
+		columns = lp.def.To.Columns
+	}
+	parts := make([]string, len(columns))
+	for i, c := range columns {
+		var ok bool
+		if lp.def.Condition == ConditionSlotMatches && i == 1 {
+			parts[i], ok = slotText(row.Fields[c])
+		} else {
+			parts[i], ok = lp.tidyKey(row.Fields[c])
 		}
-		parts[i] = cell
+		if !ok {
+			return "", false
+		}
+	}
+	if lp.def.Condition == ConditionInList && side == "from" {
+		if !lp.listed[parts[0]] || lp.target == "" {
+			return "", false
+		}
+		return lp.target, true
 	}
 	return strings.Join(parts, keySep), true
 }
@@ -41,7 +80,7 @@ func (d *derivation) buildLinks() error {
 			if !ok {
 				continue
 			}
-			if k, ok := lp.linkKey(row, lp.def.To.Columns); ok {
+			if k, ok := lp.linkKey(row, "to"); ok {
 				if index[k] == nil {
 					index[k] = map[string]bool{}
 				}
@@ -62,7 +101,7 @@ func (d *derivation) linksFrom(lp *linkPlan, index map[string]map[string]bool) e
 		if !ok {
 			continue
 		}
-		k, ok := lp.linkKey(row, lp.def.From.Columns)
+		k, ok := lp.linkKey(row, "from")
 		if !ok {
 			continue
 		}
@@ -81,6 +120,10 @@ func (lp *linkPlan) grade() model.Grade { return model.Lowest(lp.from.grade, lp.
 // missingTarget says which value was looked for, in which column of this row and in which column of the other
 // dataset, so the one who reads it can see whether the value is misspelt or the other file lacks the row.
 func (lp *linkPlan) missingTarget(toDS string, row Row) string {
+	if lp.def.Condition == ConditionInList {
+		return "no row of " + toDS + " has the key " + strconv.Quote(lp.def.Target) + " in its column " + lp.def.To.Columns[0] +
+			", which the list of " + strings.Join(lp.def.From.Columns, ", ") + " leads to; a misspelt target, or the row is missing in that file"
+	}
 	vals := make([]string, len(lp.def.From.Columns))
 	for i, c := range lp.def.From.Columns {
 		vals[i] = strconv.Quote(strings.TrimSpace(row.Fields[c]))

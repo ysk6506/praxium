@@ -4885,6 +4885,172 @@
         ],
         "type": "object"
       },
+      "MappingSuggestion": {
+        "description": "What the fixed rules suggest for one dataset and one object type, from the names of the columns and the model only. Nothing is applied: the person who writes the mapping takes what they want.",
+        "properties": {
+          "attributes": {
+            "description": "The attributes that a column may give, sorted by attribute.",
+            "items": {
+              "$ref": "#/components/schemas/MappingSuggestionAttribute"
+            },
+            "type": "array"
+          },
+          "dataset": {
+            "description": "The id of the dataset.",
+            "type": "string"
+          },
+          "identity": {
+            "description": "The identity keys that the columns may give, in the priority the model gives them.",
+            "items": {
+              "$ref": "#/components/schemas/MappingSuggestionIdentity"
+            },
+            "type": "array"
+          },
+          "object_type": {
+            "description": "The object type, by its name in the model.",
+            "type": "string"
+          },
+          "source": {
+            "description": "The id of the source.",
+            "type": "string"
+          },
+          "unmatched_columns": {
+            "description": "The columns that no suggestion uses.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "dataset",
+          "object_type",
+          "attributes",
+          "identity",
+          "unmatched_columns"
+        ],
+        "type": "object"
+      },
+      "MappingSuggestionAnswer": {
+        "description": "The suggestion for one dataset and one object type.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MappingSuggestion"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MappingSuggestionMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "MappingSuggestionAttribute": {
+        "description": "A column that may give an attribute of the object type, and why.",
+        "properties": {
+          "attribute": {
+            "description": "The attribute of the object type.",
+            "type": "string"
+          },
+          "column": {
+            "description": "The column of the dataset.",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "Why, in words.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "score": {
+            "description": "How close the names are: 100 the same name, 90 a name the attribute is also known by, 60 one holds the other, 50 a letter or two apart.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "attribute",
+          "column",
+          "score",
+          "reasons"
+        ],
+        "type": "object"
+      },
+      "MappingSuggestionComponent": {
+        "description": "One property of an identity key and the column that may give it.",
+        "properties": {
+          "column": {
+            "description": "The column.",
+            "type": "string"
+          },
+          "property": {
+            "description": "The property.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "property",
+          "column"
+        ],
+        "type": "object"
+      },
+      "MappingSuggestionIdentity": {
+        "description": "An identity key of the object type that the columns of the dataset may give: a scheme with the column of its identifier, or the properties of a key with their columns.",
+        "properties": {
+          "column": {
+            "description": "The column of the identifier, for a key that is a scheme.",
+            "type": "string"
+          },
+          "components": {
+            "description": "The properties and their columns, for a key made of properties.",
+            "items": {
+              "$ref": "#/components/schemas/MappingSuggestionComponent"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "The key in words: scheme bmc_mac, properties manufacturer + serial_number.",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "Why, in words.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scheme": {
+            "description": "The identifier scheme, for a key that is one.",
+            "type": "string"
+          },
+          "score": {
+            "description": "The lowest score of the columns of the key.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "score",
+          "reasons"
+        ],
+        "type": "object"
+      },
+      "MappingSuggestionMeta": {
+        "description": "The meta of a suggestion.",
+        "properties": {
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id"
+        ],
+        "type": "object"
+      },
       "MeaningParam": {
         "description": "One parameter of a link meaning.",
         "properties": {
@@ -6132,6 +6298,10 @@
           },
           "sensitivity": {
             "description": "How sensitive the value is.",
+            "type": "string"
+          },
+          "sets_param": {
+            "description": "On the property of a link type: the enum parameter of the link meaning that the value of the property gives for each link (strength, whole_needs_part). Left out when the property sets none.",
             "type": "string"
           },
           "status": {
@@ -14280,6 +14450,134 @@
           }
         },
         "summary": "Read one source of the definitions",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/sources/{source_id}/datasets/{dataset_id}/suggestions": {
+      "get": {
+        "description": "For one dataset of a source of the definitions and one object type of the model, which column may give which attribute and which columns may identify the object, by the fixed rules: the names of the columns against the names of the attributes and their aliases, and the identity keys of the type whose properties all have a column. The same dataset and type give the same answer, and nothing is applied. It reads the definitions and the model only: no cell of the source, so no sample and no statistics. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "suggestMapping",
+        "parameters": [
+          {
+            "description": "The id of the source.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the dataset of the source.",
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The object type of the model to map to, by its name.",
+            "in": "query",
+            "name": "object_type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "attributes": [
+                      {
+                        "attribute": "serial_number",
+                        "column": "serial",
+                        "reasons": [
+                          "the column has the name of the attribute (serial_number and serial_number)"
+                        ],
+                        "score": 100
+                      }
+                    ],
+                    "dataset": "ds_servers",
+                    "identity": [
+                      {
+                        "components": [
+                          {
+                            "column": "manufacturer",
+                            "property": "manufacturer"
+                          },
+                          {
+                            "column": "serial",
+                            "property": "serial_number"
+                          }
+                        ],
+                        "key": "properties manufacturer + serial_number",
+                        "reasons": [
+                          "manufacturer: the column has the name of the attribute (manufacturer and manufacturer)",
+                          "serial_number: the column has the name of the attribute (serial_number and serial_number)"
+                        ],
+                        "score": 100
+                      }
+                    ],
+                    "object_type": "PhysicalServer",
+                    "source": "src_inventory",
+                    "unmatched_columns": [
+                      "rack_asset_id"
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MappingSuggestionAnswer"
+                }
+              }
+            },
+            "description": "The suggestion.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Suggest a mapping for a dataset of a source",
         "tags": [
           "ingest"
         ],
