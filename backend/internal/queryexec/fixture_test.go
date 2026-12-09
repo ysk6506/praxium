@@ -149,8 +149,16 @@ func fxDoc(serial string, extra ...string) string {
 // run runs a statement as the superuser of the test server.
 func (w *world) run(q string, args ...any) {
 	w.t.Helper()
-	if _, err := w.db.ExecContext(context.Background(), q, args...); err != nil {
+	tx, err := w.db.BeginTx(context.Background(), nil)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(context.Background(), q, args...); err != nil {
 		w.t.Fatalf("%s: %v", q, err)
+	}
+	if err := tx.Commit(); err != nil {
+		w.t.Fatal(err)
 	}
 }
 

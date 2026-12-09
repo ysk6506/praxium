@@ -89,14 +89,3 @@ func (h *Handle) Conn(ctx context.Context) (*sql.Conn, error) {
 	db, _ := h.current()
 	return db.Conn(ctx)
 }
-
-// ExecContext and QueryContext are those of the current *sql.DB.
-func (h *Handle) ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error) {
-	db, _ := h.current()
-	return db.ExecContext(ctx, q, args...)
-}
-
-func (h *Handle) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
-	db, _ := h.current()
-	return db.QueryContext(ctx, q, args...)
-}
