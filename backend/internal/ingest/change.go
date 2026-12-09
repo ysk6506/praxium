@@ -79,10 +79,10 @@ var changeClasses = map[string]string{
 	"Dataset.Collect": classKept, "Dataset.Parent": classKept, "Dataset.OnNotFound": classKept,
 	"Request.Method": classKept, "Request.Path": classKept, "Request.Query": classKept, "Request.Body": classKept,
 	"Pagination.Kind": classKept, "Pagination.PageParam": classKept, "Pagination.OffsetParam": classKept, "Pagination.SizeParam": classKept, "Pagination.Size": classLimit,
-	"Pagination.FirstPage": classKept, "Pagination.TotalPath": classKept, "Pagination.CursorParam": classKept, "Pagination.CursorIn": classKept,
+	"Pagination.FirstPage": classKept, "Pagination.TotalPath": classKept, "Pagination.CursorParam": classKept, "Pagination.CursorIn": classKept, "Pagination.ParamsIn": classKept,
 	"Pagination.NextCursorPath": classKept, "Pagination.NextPath": classKept, "Pagination.Rel": classKept, "Pagination.MaxPages": classLimit,
 	"Limits.MaxUncompressedBytes": classLimit, "Limits.MaxRowsPerSheet": classLimit, "Limits.MaxColumnsPerSheet": classLimit, "Limits.MaxCellChars": classLimit,
-	"Limits.MaxSharedStrings": classLimit, "Limits.MaxRowsPerDataset": classLimit,
+	"Limits.MaxSharedStrings": classLimit, "Limits.MaxRowsPerDataset": classLimit, "Limits.MaxStageBytes": classLimit,
 }
 
 // limitCompared lists the fields of classLimit that a comparison of "is it raised" exists for (connectionLimits, limitReasons,
@@ -106,6 +106,7 @@ var limitCompared = map[string]bool{
 	"Limits.MaxCellChars":                true,
 	"Limits.MaxSharedStrings":            true,
 	"Limits.MaxRowsPerDataset":           true,
+	"Limits.MaxStageBytes":               true,
 }
 
 // changeClassOf is the class of a field for the comparison: a field of classLimit that has no comparison of a raise is classKept.

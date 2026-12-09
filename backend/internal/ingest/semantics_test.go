@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -247,32 +248,21 @@ const (
 )
 
 // [REQ-360]
-func TestAFilterTypoDoesNotCloseObjectsAtOnceButAfterTheWaitOfAVanishedRow(t *testing.T) {
+func TestARowAFilterTakesOutFeedsNothingSoTheObjectsOnlyItHeldAreClosedInTheRunWithTheirLinks(t *testing.T) {
 	r := newRig(t, sourceJSON, serversFilteredBy(keepAll))
 	r.files["ds_racks"], r.files["ds_servers"], r.files["ds_vms"] = racksV1, serversV1, vmsV1
 	r.run()
+	if len(linksOf(r, "SV1")) != 1 {
+		t.Fatal("the link of SV1 is not there before the filter")
+	}
 	useMapping(r, serversFilteredBy(typoFilter))
-	for i := 0; i < 2; i++ {
-		r.clock.Advance(time.Hour)
-		rep := r.run()
-		if rep.RetiredObjects != 0 || rep.RetiredLinks != 0 || rep.WaitingObjects != 2 {
-			t.Fatalf("run %d: retired %d objects %d links, waiting %d", i, rep.RetiredObjects, rep.RetiredLinks, rep.WaitingObjects)
-		}
-		if d := dataset(r, rep, "ds_servers"); d.Filtered != 2 || d.Used != 0 || !d.Balanced() {
-			t.Fatalf("run %d: %+v", i, d)
-		}
-		if len(linksOf(r, "SV1")) != 1 {
-			t.Fatalf("run %d: the link of a waiting object was closed", i)
-		}
-	}
 	r.clock.Advance(time.Hour)
-	if rep := r.run(); rep.RetiredObjects != 0 {
-		t.Fatalf("closed after three runs but before a day: %+v", rep)
-	}
-	r.clock.Advance(24 * time.Hour)
 	rep := r.run()
 	if rep.RetiredObjects != 2 || rep.RetiredLinks != 2 || rep.WaitingObjects != 0 {
 		t.Fatalf("retired %d objects %d links, waiting %d", rep.RetiredObjects, rep.RetiredLinks, rep.WaitingObjects)
+	}
+	if d := dataset(r, rep, "ds_servers"); d.Filtered != 2 || d.Used != 0 || !d.Balanced() {
+		t.Fatalf("%+v", d)
 	}
 	if _, ok := r.rows()["SV1"]; ok {
 		t.Error("SV1 is still live")
@@ -280,28 +270,82 @@ func TestAFilterTypoDoesNotCloseObjectsAtOnceButAfterTheWaitOfAVanishedRow(t *te
 }
 
 // [REQ-360]
-func TestMendingTheFilterInTimeKeepsEverythingAndRestartsTheCount(t *testing.T) {
+func TestMendingTheFilterAfterItClosedTheObjectsMakesThemAgain(t *testing.T) {
 	r := newRig(t, sourceJSON, serversFilteredBy(keepAll))
 	r.files["ds_racks"], r.files["ds_servers"], r.files["ds_vms"] = racksV1, serversV1, vmsV1
 	first := r.run()
 	useMapping(r, serversFilteredBy(typoFilter))
-	for i := 0; i < 2; i++ {
-		r.clock.Advance(time.Hour)
-		r.run()
-	}
+	r.clock.Advance(time.Hour)
+	r.run()
 	useMapping(r, serversFilteredBy(keepAll))
 	r.clock.Advance(time.Hour)
 	rep := r.run()
-	if rep.RetiredObjects != 0 || rep.WaitingObjects != 0 || rep.GraphHash != first.GraphHash {
-		t.Fatalf("%+v", rep)
+	if _, ok := r.rows()["SV1"]; !ok || rep.Objects != first.Objects || len(linksOf(r, "SV1")) != 1 {
+		t.Fatalf("the objects are not made again: %+v", rep)
 	}
+}
+
+// [REQ-360]
+func TestAFilteredRowIsClosedWhereAVanishedRowIsNotBecauseTheRowIsThereAndTheRuleTookItOut(t *testing.T) {
+	src := strings.Replace(sourceJSON, `{"id":"ds_servers","parser":"csv"`, `{"id":"ds_servers","deletion":"none","parser":"csv"`, 1)
+	r := newRig(t, src, serversFilteredBy(keepAll))
+	r.files["ds_racks"], r.files["ds_servers"], r.files["ds_vms"] = racksV1, serversV1, vmsV1
+	r.run()
+	r.files["ds_servers"] = "asset_id,serial_no,manufacturer,rack_asset_id,power_state\nSV1,sn100,Zorvane,RK1,on\n"
+	r.clock.Advance(100 * time.Hour)
+	if rep := r.run(); rep.RetiredObjects != 0 {
+		t.Fatalf("a row that vanished from a dataset that never retires closed %d objects", rep.RetiredObjects)
+	}
+	r.files["ds_servers"] = serversV1
+	r.run()
 	useMapping(r, serversFilteredBy(typoFilter))
-	for i := 0; i < 5; i++ {
+	r.clock.Advance(time.Hour)
+	if rep := r.run(); rep.RetiredObjects != 2 {
+		t.Fatalf("the rows are there and a rule took them out: retired %d objects", rep.RetiredObjects)
+	}
+}
+
+// [REQ-360]
+func TestAValueOfAFilteredRowIsNeverWrittenAndTheValueAFilteredRowGaveBeforeIsGoneInTheNextRun(t *testing.T) {
+	// a second feed reads the servers through a rule and gives the name of the object the serial number of the row
+	feed := `{"id":"f_note","dataset":"r_note","object_type":"PhysicalServer","creates_objects":false,"basis":"observed",` +
+		`"attributes":[{"attribute":"name","column":"serial"}],` +
+		`"identity":[{"components":[{"property":"manufacturer","column":"manufacturer"},{"property":"serial_number","column":"serial"}],"priority":1}]},`
+	mapping := func(filter string) string {
+		mp := strings.Replace(mappingJSON, `{"feeds":[`, `{"refinements":[{"id":"r_note","input":"ds_servers","ops":[`+filter+`]}],"feeds":[`+feed, 1)
+		return mp
+	}
+	r := newRig(t, sourceJSON, mapping(typoFilter))
+	r.files["ds_racks"], r.files["ds_servers"], r.files["ds_vms"] = racksV1, serversV1, vmsV1
+	for i := 0; i < 3; i++ {
 		r.clock.Advance(time.Hour)
-		if rep := r.run(); rep.RetiredObjects != 0 && i < 2 {
-			t.Fatalf("the count did not start again: run %d retired %d", i, rep.RetiredObjects)
+		rep := r.run()
+		if _, ok := r.rows()["SV1"]; !ok || rep.Objects != 6 {
+			t.Fatalf("run %d: the rows a rule filtered out wrote their value: objects %d, names %v", i, rep.Objects, heldNamesOf(r))
 		}
 	}
+	// the rule does not take the rows out: the value is written. Then the rule takes them out again: the next run gives the name back
+	useMapping(r, mapping(keepAll))
+	r.clock.Advance(time.Hour)
+	r.run()
+	if _, ok := r.rows()["sn100"]; !ok {
+		t.Fatalf("the second feed gave no value when it was not filtered: %v", heldNamesOf(r))
+	}
+	useMapping(r, mapping(typoFilter))
+	r.clock.Advance(time.Hour)
+	r.run()
+	if _, ok := r.rows()["SV1"]; !ok {
+		t.Fatalf("the value of the rows is still there after the rule took them out: %v", heldNamesOf(r))
+	}
+}
+
+func heldNamesOf(r *rig) []string {
+	var out []string
+	for n := range r.rows() {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // [REQ-360]
@@ -315,22 +359,7 @@ func TestARowThatWasNeverAnObjectDoesNotBecomeOneByBeingFiltered(t *testing.T) {
 }
 
 // [REQ-360]
-func TestAFilteredRowIsNotRetiredWhereAVanishedRowIsNot(t *testing.T) {
-	src := strings.Replace(sourceJSON, `{"id":"ds_servers","parser":"csv"`, `{"id":"ds_servers","deletion":"none","parser":"csv"`, 1)
-	r := newRig(t, src, serversFilteredBy(keepAll))
-	r.files["ds_racks"], r.files["ds_servers"], r.files["ds_vms"] = racksV1, serversV1, vmsV1
-	r.run()
-	useMapping(r, serversFilteredBy(typoFilter))
-	for i := 0; i < 6; i++ {
-		r.clock.Advance(48 * time.Hour)
-		if rep := r.run(); rep.RetiredObjects != 0 {
-			t.Fatalf("run %d retired %d objects of a dataset that never retires", i, rep.RetiredObjects)
-		}
-	}
-}
-
-// [REQ-360]
-func TestAVanishedRowAndAFilteredRowAreWaitingObjectsInTheSameCount(t *testing.T) {
+func TestAVanishedRowIsAWaitingObjectAndIsNotClosedAtOnce(t *testing.T) {
 	r := loaded(t)
 	r.run()
 	r.files["ds_servers"] = "asset_id,serial_no,manufacturer,rack_asset_id,power_state\nSV1,sn100,Zorvane,RK1,on\n"

@@ -31,28 +31,41 @@ func (o opCheck) kind(ec *errCode) kernel.Code {
 	return kernel.CodeInvalidValue
 }
 
-// checkOp checks one operation against the columns of its input. Every mistake in it is told, not the first only.
-func checkOp(c *collector, r Refinement, ri, index int, cols []string) {
+// checkOp checks one operation against the columns of its input, and gives the columns of its output. Every mistake in it is
+// told, not the first only.
+func checkOp(c *collector, r Refinement, ri, index int, cols []string) []string {
 	op := r.Ops[index]
 	o := opCheck{c: c, ref: r, n: index + 1, at: ptr("refinements", ri, "ops", index)}
-	if !slices.Contains(cols, op.Column) {
-		o.add(ecMapOpColumn, "column", Params{"column": op.Column, "columns": cols}, "column %q is not in the input", op.Column)
-	}
 	switch op.Op {
 	case OpFilter:
+		o.inputColumn("column", op.Column, cols)
 		if !op.NotEmpty && len(op.In) == 0 && len(op.NotIn) == 0 {
 			o.add(ecMapOpFilter, "op", Params{}, "a filter needs a test: not_empty, in or not_in")
 		}
 	case OpFillEmpty:
+		o.inputColumn("column", op.Column, cols)
 		if op.Value == "" {
 			o.add(ecMapOpFill, "value", Params{}, "fill_empty needs a value")
 		}
 	case OpReplace:
+		o.inputColumn("column", op.Column, cols)
 		o.checkFunc(op)
+	case OpSplitColumn, OpSelectRename, OpCast, OpRegexExtract, OpConcat, OpLookupReplace:
+		return o.checkColumnOp(op, cols)
 	default:
-		o.add(ecMapOpUnsupported, "op", Params{"op": op.Op, "supported": []string{OpFilter, OpFillEmpty, OpReplace}},
-			"operation %q is not in this build (filter, fill_empty, replace)", op.Op)
+		o.add(ecMapOpUnsupported, "op", Params{"op": op.Op, "supported": SupportedOps},
+			"operation %q is not in this build (%s)", op.Op, strings.Join(SupportedOps, ", "))
 	}
+	return cols
+}
+
+// inputColumn tells a column the input does not have.
+func (o opCheck) inputColumn(field, name string, cols []string) bool {
+	if slices.Contains(cols, name) {
+		return true
+	}
+	o.add(ecMapOpColumn, field, Params{"column": name, "columns": cols}, "column %q is not in the input", name)
+	return false
 }
 
 func (o opCheck) checkFunc(op Op) {
@@ -114,33 +127,36 @@ func (op Op) rewrite(cell string) string {
 
 // refineRows runs the operations of a refinement over rows. The rows it drops are returned by key with the
 // operation that dropped them (the row count of pipeline.md 7 says "filtered by a rule", and which). A dropped row
-// is not forgotten: it goes on through the operations that rewrite cells and comes out in held, together with the
-// rows an earlier refinement dropped (heldIn), so the run can tell whether an object lives only by rows a rule
-// filtered (ADR-0052). Rows are copied only when a cell changes, so the input is never touched.
-func refineRows(r Refinement, rows, heldIn []Row) (kept, held []Row, dropped map[string]string) {
+// is not used for anything: it makes no object and gives no value, and an object only such rows held is closed
+// (ADR-0170). Rows are copied only when a cell changes, so the input is never touched.
+func refineRows(r Refinement, rows []Row) (kept []Row, dropped map[string]string) {
 	dropped = map[string]string{}
-	kept, held = rows, slices.Clone(heldIn)
+	kept = rows
 	for i, op := range r.Ops {
 		next := make([]Row, 0, len(kept))
 		for _, row := range kept {
-			cell := row.Fields[op.Column]
 			if op.Op == OpFilter {
-				if op.keep(cell) {
+				if op.keep(row.Fields[op.Column]) {
 					next = append(next, row)
 				} else {
 					dropped[row.Key] = r.ID + "#" + itoa(i+1)
-					held = append(held, row)
 				}
 				continue
 			}
-			next = append(next, op.rewritten(row, cell))
+			next = append(next, op.apply(row))
 		}
 		kept = next
-		if op.Op != OpFilter {
-			held = rewriteAll(op, held)
-		}
 	}
-	return kept, held, dropped
+	return kept, dropped
+}
+
+// apply gives the row after an operation that rewrites cells or makes columns (everything but a filter).
+func (op Op) apply(row Row) Row {
+	switch op.Op {
+	case OpFillEmpty, OpReplace:
+		return op.rewritten(row, row.Fields[op.Column])
+	}
+	return op.applyColumns(row)
 }
 
 // rewritten gives the row after a fill or a replace of its cell.
@@ -149,12 +165,4 @@ func (op Op) rewritten(row Row, cell string) Row {
 		return row.with(op.Column, to)
 	}
 	return row
-}
-
-func rewriteAll(op Op, rows []Row) []Row {
-	out := make([]Row, len(rows))
-	for i, row := range rows {
-		out[i] = op.rewritten(row, row.Fields[op.Column])
-	}
-	return out
 }

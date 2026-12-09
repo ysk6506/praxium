@@ -8,7 +8,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 )
 
-// The time of the steps of a run (ADR-0170): the runner measures each step and the record of the run keeps the milliseconds, which the
+// The time of the steps of a run (ADR-0180): the runner measures each step and the record of the run keeps the milliseconds, which the
 // report gives in the order of the steps. And the lookups of a page by a list of refs, which the first run of a large source made the
 // slowest statements of the run. Every helper, type and field these tests add starts with tim.
 

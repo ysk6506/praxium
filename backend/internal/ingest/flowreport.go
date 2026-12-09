@@ -40,7 +40,7 @@ type RunTotals struct {
 	Diff      DiffCounts
 	Problems  map[string]int
 	Guard     []GuardReason
-	// Times is how many milliseconds each step took (by TimedSteps), as the runners of the run kept them (ADR-0170).
+	// Times is how many milliseconds each step took (by TimedSteps), as the runners of the run kept them (ADR-0180).
 	Times map[string]int64
 }
 

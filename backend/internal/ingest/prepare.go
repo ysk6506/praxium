@@ -28,7 +28,7 @@ type Preparer struct {
 }
 
 // rowView is a row as a feed or a link end sees it: after the refinements it reads, and whether a rule filtered it out
-// on the way (then the row is held, kept for an object that is waited for).
+// on the way (then the row is held back: it feeds nothing, ADR-0170).
 type rowView struct {
 	row  Row
 	held bool
@@ -136,25 +136,24 @@ func (pr *Preparer) cells(row Row) []string {
 }
 
 // refine runs the refinements of the dataset over the row, one after another, the way refineRows runs them over many:
-// a row a filter drops is held, and the rewrites after it still reach it. It gives the view of the row for the dataset
-// and for every refinement, and the first operation that dropped the row (empty when none did).
+// a row a filter drops stays dropped for the refinements after it. It gives the view of the row for the dataset
+// and for every refinement (held says that a rule filtered the row out: it feeds nothing, ADR-0170), and the first
+// operation that dropped the row (empty when none did).
 func (pr *Preparer) refine(row Row) (views []rowView, filteredBy string) {
 	views = pr.buf
 	views[0] = rowView{row: row}
 	for i, r := range pr.refs {
 		in := views[pr.ids[r.Input]]
-		var kept, heldIn []Row
 		if in.held {
-			heldIn = []Row{in.row}
-		} else {
-			kept = []Row{in.row}
+			views[i+1] = in
+			continue
 		}
-		kept, held, dropped := refineRows(r, kept, heldIn)
+		kept, dropped := refineRows(r, []Row{in.row})
 		if len(kept) == 1 {
 			views[i+1] = rowView{row: kept[0]}
 			continue
 		}
-		views[i+1] = rowView{row: held[0], held: true}
+		views[i+1] = rowView{row: in.row, held: true}
 		if filteredBy == "" {
 			filteredBy = dropped[row.Key]
 		}

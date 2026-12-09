@@ -81,6 +81,13 @@ func (p *Plan) linkAttrPlan(lp *linkPlan, a LinkAttrMap, pr model.Property, at s
 			"link definition %s: the fixed value %q of attribute %s does not fit: %s", id, *a.Value, a.Attribute, plainMessage(err))
 		return linkAttrPlan{}, false
 	}
+	if param, sets := lp.lt.ParamSetBy(pr.AttrNo); sets && lp.hasBinding && !model.ParamAllowed(lp.lt, lp.binding, param, *a.Value) {
+		allowed := model.ParamValuesAllowed(lp.lt, lp.binding, param)
+		p.errs.add(ecMapLAParam, at+ptr("value"), Params{"link": id, "attribute": a.Attribute, "value": *a.Value, "allowed": allowed},
+			"link definition %s: the fixed value %q of attribute %s is not one that %s allows between %s and %s for %s (allowed: %s)",
+			id, *a.Value, a.Attribute, lp.lt.Name, lp.from.typ.Name, lp.to.typ.Name, param, strings.Join(allowed, ", "))
+		return linkAttrPlan{}, false
+	}
 	ap.fixed, ap.fixedText, ap.isFixed = v, *a.Value, true
 	return ap, true
 }

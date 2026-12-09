@@ -1,5 +1,6 @@
 # Protected paths (REQ-021, REQ-023, ADR-0005). Changing any of these can weaken a guardrail, so the
-# change needs a sealed ADR, added in the same change, that lists the path under touches_protected.
+# change needs an ADR, added in the same change, that lists the path under touches_protected (sealing it is a
+# notice since ADR-0169, which also took the requirements documents and AGENTS.md out of this list).
 # CI enforces this (harness/src/checks/protected.ts --base); .github/CODEOWNERS adds human review.
 harness/**
 package.json
@@ -11,6 +12,3 @@ biome.json
 vitest.config.ts
 .github/**
 docs/design-docs/adr/**
-docs/product-specs/requirements.md
-docs/product-specs/requirements-*.md
-AGENTS.md

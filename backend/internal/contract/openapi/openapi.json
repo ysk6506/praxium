@@ -732,6 +732,114 @@
         ],
         "type": "object"
       },
+      "AdapterInfo": {
+        "description": "What one adapter of the sources is, fixed by the build.",
+        "properties": {
+          "auth_kinds": {
+            "description": "The kinds of authentication the adapter reads; empty when it has none.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "capabilities": {
+            "description": "What the adapter can do, as short stable names (full_snapshot, pagination, post_reads, token_request, table, sql).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "connection_fields": {
+            "description": "The fields of the connection of a source.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dataset_fields": {
+            "description": "The fields of a dataset that are the adapter's own.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "The id a source definition names in adapter.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name to show.",
+            "type": "string"
+          },
+          "pagination_kinds": {
+            "description": "The kinds of pagination the adapter reads; empty when it has none.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "parsers": {
+            "description": "The parsers of a file adapter; empty for another.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "runs_on_server": {
+            "description": "Whether a server started with -source-ingestion reads sources of this adapter (the file adapter is read by the command line).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "runs_on_server",
+          "connection_fields",
+          "dataset_fields",
+          "auth_kinds",
+          "pagination_kinds",
+          "parsers",
+          "capabilities"
+        ],
+        "type": "object"
+      },
+      "AdapterList": {
+        "description": "The adapters.",
+        "properties": {
+          "data": {
+            "description": "The adapters, in the order of their ids.",
+            "items": {
+              "$ref": "#/components/schemas/AdapterInfo"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/AdapterListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "AdapterListMeta": {
+        "description": "The meta of the list of adapters.",
+        "properties": {
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
+        ],
+        "type": "object"
+      },
       "AllowedAction": {
         "description": "One action the caller may or may not do, with the reason when not.",
         "properties": {
@@ -1133,6 +1241,946 @@
         "required": [
           "data",
           "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionItem": {
+        "description": "An item of the definitions that is a source or a mapping, without its document.",
+        "properties": {
+          "content_hash": {
+            "description": "The hash of the document.",
+            "type": "string"
+          },
+          "disabled": {
+            "description": "Whether a source is stopped (disabled); null for a mapping.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "etag": {
+            "description": "The tag of that revision: send it back as if_match when storing the item.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id of the item; it never changes.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of the item: source or mapping. A document is an item.",
+            "enum": [
+              "source",
+              "mapping"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the item: the id of its document.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The number of the revision the head holds.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag",
+          "content_hash",
+          "disabled"
+        ],
+        "type": "object"
+      },
+      "DefinitionItemAnswer": {
+        "description": "One item.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionItemDetail"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DefinitionItemMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionItemApplied": {
+        "description": "What an apply made of one item.",
+        "properties": {
+          "change": {
+            "description": "connection: it changes how a source is reached, so edit_definitions and run_sources are both needed (a new source always does); mapping: edit_definitions is enough.",
+            "enum": [
+              "connection",
+              "mapping"
+            ],
+            "type": "string"
+          },
+          "etag": {
+            "description": "The tag of that revision; null in a check.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item": {
+            "description": "Which item of the request it is (from 0).",
+            "type": "integer"
+          },
+          "item_id": {
+            "description": "Its id; null for an item that is new and not yet stored.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "The kind of the item: source or mapping. A document is an item.",
+            "enum": [
+              "source",
+              "mapping"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Its name.",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "Why it is a change of the connection, as short stable names; empty for a mapping change.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "description": "The revision the item has after the apply; null in a check.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "new: the item is made; changed: it gets a new revision; unchanged: the document is what is stored.",
+            "enum": [
+              "new",
+              "changed",
+              "unchanged"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "item_id",
+          "kind",
+          "name",
+          "status",
+          "change",
+          "reasons",
+          "revision",
+          "etag"
+        ],
+        "type": "object"
+      },
+      "DefinitionItemChecked": {
+        "description": "What a check says of one item.",
+        "properties": {
+          "allowed": {
+            "description": "Whether the caller may store this change of the item now.",
+            "type": "boolean"
+          },
+          "change": {
+            "description": "connection: it changes how a source is reached, so edit_definitions and run_sources are both needed (a new source always does); mapping: edit_definitions is enough.",
+            "enum": [
+              "connection",
+              "mapping"
+            ],
+            "type": "string"
+          },
+          "etag": {
+            "description": "The tag of that revision; null in a check.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item": {
+            "description": "Which item of the request it is (from 0).",
+            "type": "integer"
+          },
+          "item_id": {
+            "description": "Its id; null for an item that is new and not yet stored.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "The kind of the item: source or mapping. A document is an item.",
+            "enum": [
+              "source",
+              "mapping"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Its name.",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "Why it is a change of the connection, as short stable names; empty for a mapping change.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "description": "The revision the item has after the apply; null in a check.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "new: the item is made; changed: it gets a new revision; unchanged: the document is what is stored.",
+            "enum": [
+              "new",
+              "changed",
+              "unchanged"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "item_id",
+          "kind",
+          "name",
+          "status",
+          "change",
+          "reasons",
+          "revision",
+          "etag",
+          "allowed"
+        ],
+        "type": "object"
+      },
+      "DefinitionItemDetail": {
+        "description": "One item with its document and its revisions. The document is what an export reads.",
+        "properties": {
+          "body": {
+            "description": "The document, as stored.",
+            "type": "object"
+          },
+          "content_hash": {
+            "description": "The hash of the document.",
+            "type": "string"
+          },
+          "disabled": {
+            "description": "Whether a source is stopped (disabled); null for a mapping.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "etag": {
+            "description": "The tag of that revision: send it back as if_match when storing the item.",
+            "type": "string"
+          },
+          "history": {
+            "description": "The revisions of the item, the newest first.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionItemRevision"
+            },
+            "type": "array"
+          },
+          "item_id": {
+            "description": "The id of the item; it never changes.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of the item: source or mapping. A document is an item.",
+            "enum": [
+              "source",
+              "mapping"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the item: the id of its document.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The number of the revision the head holds.",
+            "type": "integer"
+          },
+          "set_no": {
+            "description": "The number of the definition set the head is.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag",
+          "content_hash",
+          "disabled",
+          "set_no",
+          "body",
+          "history"
+        ],
+        "type": "object"
+      },
+      "DefinitionItemInput": {
+        "description": "One item of a change. An item that exists is named by item_id and sent with the if_match it was read with; a new one by its kind and its name. body is the whole document: a partial write is not taken.",
+        "properties": {
+          "body": {
+            "description": "The whole document of the source or the mapping.",
+            "type": "object"
+          },
+          "if_match": {
+            "description": "The etag the item was read with; needed for an item that exists.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id of an item that exists; leave it out for a new item.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "source or mapping; needed for a new item.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The id of the document; needed for a new item.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "type": "object"
+      },
+      "DefinitionItemList": {
+        "description": "Items.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionItem"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DefinitionItemListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionItemListMeta": {
+        "description": "The meta of the list of items.",
+        "properties": {
+          "definition_set": {
+            "$ref": "#/components/schemas/DefinitionSetRef"
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete",
+          "definition_set"
+        ],
+        "type": "object"
+      },
+      "DefinitionItemMeta": {
+        "description": "The meta of one item.",
+        "properties": {
+          "allowed_actions": {
+            "description": "What the caller may do with the item now: edit (edit_definitions) and, for a source, edit_connection (edit_definitions and run_sources). A hint for screens; the server judges again on every request.",
+            "items": {
+              "$ref": "#/components/schemas/AllowedAction"
+            },
+            "type": "array"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "allowed_actions"
+        ],
+        "type": "object"
+      },
+      "DefinitionItemProblem": {
+        "description": "One thing wrong in a change.",
+        "properties": {
+          "code": {
+            "description": "A stable code, from GET /v1/catalog/error-codes for a problem of a document.",
+            "type": "string"
+          },
+          "document": {
+            "description": "source or mapping: the document it is in; null when it is about no document.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item": {
+            "description": "Which item of the request it is about (from 0); -1 when it is about none or about a stored document that is not in the change.",
+            "type": "integer"
+          },
+          "message": {
+            "description": "The sentence in English, for a code the screen has no words for.",
+            "type": "string"
+          },
+          "params": {
+            "description": "The values a screen writes the sentence from (the candidates of a name, the expected form), with the item, the name of the document and the English sentence.",
+            "type": "object"
+          },
+          "pointer": {
+            "description": "Where it is, a JSON pointer into the body of the request. A problem of a stored document that is not in the change points into /definitions/<document>/<name>.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "document",
+          "pointer",
+          "code",
+          "params",
+          "message"
+        ],
+        "type": "object"
+      },
+      "DefinitionItemRevision": {
+        "description": "One revision of an item.",
+        "properties": {
+          "content_hash": {
+            "description": "The hash of the document of that revision.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "When it was stored, UTC.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "Who stored it.",
+            "type": "string"
+          },
+          "current": {
+            "description": "Whether the head holds this revision.",
+            "type": "boolean"
+          },
+          "etag": {
+            "description": "Its tag.",
+            "type": "string"
+          },
+          "message": {
+            "description": "The message of the change; null when it had none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "description": "The number of the revision.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "etag",
+          "content_hash",
+          "created_by",
+          "message",
+          "created_at",
+          "current"
+        ],
+        "type": "object"
+      },
+      "DefinitionItemsAppliedData": {
+        "description": "The answer of an apply.",
+        "properties": {
+          "changed": {
+            "description": "Whether a new set was made; a change that changes nothing makes none.",
+            "type": "boolean"
+          },
+          "definition_set": {
+            "$ref": "#/components/schemas/DefinitionSetRef"
+          },
+          "items": {
+            "description": "What the change did to each item.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionItemApplied"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "changed",
+          "definition_set",
+          "items"
+        ],
+        "type": "object"
+      },
+      "DefinitionItemsApplyAnswer": {
+        "description": "An apply.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionItemsAppliedData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionItemsCheckAnswer": {
+        "description": "A check.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionItemsChecked"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionItemsChecked": {
+        "description": "The answer of a check.",
+        "properties": {
+          "items": {
+            "description": "What the change does to each item.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionItemChecked"
+            },
+            "type": "array"
+          },
+          "omitted": {
+            "description": "How many problems were left out beyond the most a check lists.",
+            "type": "integer"
+          },
+          "problems": {
+            "description": "The problems, every one of them at once (at most 100).",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionItemProblem"
+            },
+            "type": "array"
+          },
+          "valid": {
+            "description": "Whether the change has no problem and can be stored.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "problems",
+          "omitted",
+          "items"
+        ],
+        "type": "object"
+      },
+      "DefinitionItemsInput": {
+        "description": "A change to the items: one set of the definitions is made of it, all or none.",
+        "properties": {
+          "items": {
+            "description": "The items it changes.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionItemInput"
+            },
+            "type": "array"
+          },
+          "message": {
+            "description": "What the change is, kept in the history of the definitions.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "DefinitionPreview": {
+        "description": "What the rows of a sample make of a mapping.",
+        "properties": {
+          "datasets": {
+            "description": "What each dataset makes of its rows.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionPreviewDataset"
+            },
+            "type": "array"
+          },
+          "links": {
+            "description": "What each link definition makes.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionPreviewLink"
+            },
+            "type": "array"
+          },
+          "mapping_id": {
+            "description": "The mapping.",
+            "type": "string"
+          },
+          "may_be_outside_sample": {
+            "description": "What may be outside the sample, which is no problem.",
+            "properties": {
+              "link_ends": {
+                "description": "From ends whose to end is not in the sample.",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "link_ends"
+            ],
+            "type": "object"
+          },
+          "problem_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "The problems by kind, always.",
+            "type": "object"
+          },
+          "problems": {
+            "description": "The problems; empty unless values_shown.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionPreviewProblem"
+            },
+            "type": "array"
+          },
+          "sample": {
+            "$ref": "#/components/schemas/DefinitionPreviewSample"
+          },
+          "source_id": {
+            "description": "The source the mapping is read with.",
+            "type": "string"
+          },
+          "unchecked": {
+            "description": "What a sample cannot tell: natural_key_overlap_outside_sample, link_cardinality, merge_with_kg.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "values_shown": {
+            "description": "Whether the caller may inspect sources: without it the keys and sentences are left out and the counts remain.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source_id",
+          "mapping_id",
+          "sample",
+          "datasets",
+          "links",
+          "problem_counts",
+          "problems",
+          "values_shown",
+          "may_be_outside_sample",
+          "unchecked"
+        ],
+        "type": "object"
+      },
+      "DefinitionPreviewAnswer": {
+        "description": "A preview.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionPreview"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionPreviewDataset": {
+        "description": "What the rows of one dataset make of it.",
+        "properties": {
+          "dataset": {
+            "description": "The id of the dataset.",
+            "type": "string"
+          },
+          "duplicate_keys": {
+            "description": "Rows whose natural key an earlier row of the sample has.",
+            "type": "integer"
+          },
+          "feeds": {
+            "description": "What each feed of the dataset makes of the rows.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionPreviewFeed"
+            },
+            "type": "array"
+          },
+          "filtered": {
+            "description": "Rows a refinement dropped.",
+            "type": "integer"
+          },
+          "records": {
+            "description": "Records that became rows.",
+            "type": "integer"
+          },
+          "rows": {
+            "description": "Records given.",
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Records passed over on purpose.",
+            "type": "integer"
+          },
+          "unreadable": {
+            "description": "Records that could not become a row.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset",
+          "rows",
+          "records",
+          "unreadable",
+          "skipped",
+          "filtered",
+          "duplicate_keys",
+          "feeds"
+        ],
+        "type": "object"
+      },
+      "DefinitionPreviewFeed": {
+        "description": "What one feed makes of the rows of its dataset.",
+        "properties": {
+          "claims": {
+            "description": "Identifiers the rows claim.",
+            "type": "integer"
+          },
+          "distinct_keys": {
+            "description": "Distinct first keys among them: at most so many objects.",
+            "type": "integer"
+          },
+          "feed": {
+            "description": "The id of the feed.",
+            "type": "string"
+          },
+          "keyed": {
+            "description": "Rows that gave an identity key.",
+            "type": "integer"
+          },
+          "no_identity": {
+            "description": "Rows that gave no key.",
+            "type": "integer"
+          },
+          "object_type": {
+            "description": "The object type it makes.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feed",
+          "object_type",
+          "keyed",
+          "distinct_keys",
+          "no_identity",
+          "claims"
+        ],
+        "type": "object"
+      },
+      "DefinitionPreviewInput": {
+        "description": "What a preview is asked with. Nothing is stored and no source is read: it is computed from the definitions and the rows given.",
+        "properties": {
+          "items": {
+            "description": "Items put over the stored definitions as an apply puts them; leave it out to preview what is stored.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionItemInput"
+            },
+            "type": "array"
+          },
+          "mapping_id": {
+            "description": "The mapping to preview; it may be left out when the set has one.",
+            "type": "string"
+          },
+          "max_rows": {
+            "description": "The most rows of one dataset (1 to 1000); 200 when it is left out.",
+            "type": "integer"
+          },
+          "samples": {
+            "description": "The records by dataset id: for each dataset of the source a list of JSON objects as the source gives them.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "samples"
+        ],
+        "type": "object"
+      },
+      "DefinitionPreviewLink": {
+        "description": "What one link definition makes of the sample.",
+        "properties": {
+          "from_ends": {
+            "description": "Rows that give the from end.",
+            "type": "integer"
+          },
+          "link": {
+            "description": "The id of the link definition.",
+            "type": "string"
+          },
+          "link_type": {
+            "description": "The link type.",
+            "type": "string"
+          },
+          "matched": {
+            "description": "From ends whose to end is in the sample.",
+            "type": "integer"
+          },
+          "may_be_outside_sample": {
+            "description": "From ends whose to end is not in the sample; it may be outside it, so this is no problem.",
+            "type": "integer"
+          },
+          "to_dataset_given": {
+            "description": "Whether rows were given for the dataset of the to side.",
+            "type": "boolean"
+          },
+          "to_ends": {
+            "description": "Distinct to ends the rows give.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "link",
+          "link_type",
+          "from_ends",
+          "to_ends",
+          "matched",
+          "may_be_outside_sample",
+          "to_dataset_given"
+        ],
+        "type": "object"
+      },
+      "DefinitionPreviewProblem": {
+        "description": "A row a run would set aside. Only for a caller who may inspect sources.",
+        "properties": {
+          "dataset": {
+            "description": "The dataset.",
+            "type": "string"
+          },
+          "feed": {
+            "description": "The feed; null when it is about none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "field": {
+            "description": "The column; null when it is about the whole row.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "The natural key of the row, a value of the source.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "The kind of problem.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "The sentence, which may hold a value of the source.",
+            "type": "string"
+          },
+          "row": {
+            "description": "The place of the record among those given (from 1).",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset",
+          "feed",
+          "kind",
+          "field",
+          "row",
+          "key",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "DefinitionPreviewSample": {
+        "description": "How the rows were taken.",
+        "properties": {
+          "datasets": {
+            "description": "How many rows were given for each dataset.",
+            "items": {
+              "description": "Rows of one dataset.",
+              "properties": {
+                "dataset": {
+                  "description": "The dataset.",
+                  "type": "string"
+                },
+                "rows": {
+                  "description": "The rows given.",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "dataset",
+                "rows"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "max_rows": {
+            "description": "The most rows of one dataset.",
+            "type": "integer"
+          },
+          "origin": {
+            "description": "request: the rows came with the request.",
+            "type": "string"
+          },
+          "selection": {
+            "description": "How they were chosen: rows as given.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin",
+          "selection",
+          "max_rows",
+          "datasets"
         ],
         "type": "object"
       },
@@ -3089,6 +4137,172 @@
         ],
         "type": "object"
       },
+      "MappingSuggestion": {
+        "description": "What the fixed rules suggest for one dataset and one object type, from the names of the columns and the model only. Nothing is applied: the person who writes the mapping takes what they want.",
+        "properties": {
+          "attributes": {
+            "description": "The attributes that a column may give, sorted by attribute.",
+            "items": {
+              "$ref": "#/components/schemas/MappingSuggestionAttribute"
+            },
+            "type": "array"
+          },
+          "dataset": {
+            "description": "The id of the dataset.",
+            "type": "string"
+          },
+          "identity": {
+            "description": "The identity keys that the columns may give, in the priority the model gives them.",
+            "items": {
+              "$ref": "#/components/schemas/MappingSuggestionIdentity"
+            },
+            "type": "array"
+          },
+          "object_type": {
+            "description": "The object type, by its name in the model.",
+            "type": "string"
+          },
+          "source": {
+            "description": "The id of the source.",
+            "type": "string"
+          },
+          "unmatched_columns": {
+            "description": "The columns that no suggestion uses.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "dataset",
+          "object_type",
+          "attributes",
+          "identity",
+          "unmatched_columns"
+        ],
+        "type": "object"
+      },
+      "MappingSuggestionAnswer": {
+        "description": "The suggestion for one dataset and one object type.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MappingSuggestion"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MappingSuggestionMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "MappingSuggestionAttribute": {
+        "description": "A column that may give an attribute of the object type, and why.",
+        "properties": {
+          "attribute": {
+            "description": "The attribute of the object type.",
+            "type": "string"
+          },
+          "column": {
+            "description": "The column of the dataset.",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "Why, in words.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "score": {
+            "description": "How close the names are: 100 the same name, 90 a name the attribute is also known by, 60 one holds the other, 50 a letter or two apart.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "attribute",
+          "column",
+          "score",
+          "reasons"
+        ],
+        "type": "object"
+      },
+      "MappingSuggestionComponent": {
+        "description": "One property of an identity key and the column that may give it.",
+        "properties": {
+          "column": {
+            "description": "The column.",
+            "type": "string"
+          },
+          "property": {
+            "description": "The property.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "property",
+          "column"
+        ],
+        "type": "object"
+      },
+      "MappingSuggestionIdentity": {
+        "description": "An identity key of the object type that the columns of the dataset may give: a scheme with the column of its identifier, or the properties of a key with their columns.",
+        "properties": {
+          "column": {
+            "description": "The column of the identifier, for a key that is a scheme.",
+            "type": "string"
+          },
+          "components": {
+            "description": "The properties and their columns, for a key made of properties.",
+            "items": {
+              "$ref": "#/components/schemas/MappingSuggestionComponent"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "The key in words: scheme bmc_mac, properties manufacturer + serial_number.",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "Why, in words.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scheme": {
+            "description": "The identifier scheme, for a key that is one.",
+            "type": "string"
+          },
+          "score": {
+            "description": "The lowest score of the columns of the key.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "score",
+          "reasons"
+        ],
+        "type": "object"
+      },
+      "MappingSuggestionMeta": {
+        "description": "The meta of a suggestion.",
+        "properties": {
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id"
+        ],
+        "type": "object"
+      },
       "MeaningParam": {
         "description": "One parameter of a link meaning.",
         "properties": {
@@ -4338,6 +5552,10 @@
             "description": "How sensitive the value is.",
             "type": "string"
           },
+          "sets_param": {
+            "description": "On the property of a link type: the enum parameter of the link meaning that the value of the property gives for each link (strength, whole_needs_part). Left out when the property sets none.",
+            "type": "string"
+          },
           "status": {
             "description": "The lifecycle status: experimental, active or deprecated. A deprecated property keeps its values, which a get of an object shows with deprecated true, but it is left out of the default columns, the filters of find and the views of the types of the query schema.",
             "type": "string"
@@ -4893,6 +6111,11 @@
       "SyncRunGuardReason": {
         "description": "A reason the safeguards found for a run before its apply, and whether it stopped the run. Codes and numbers only, never a value of the source.",
         "properties": {
+          "bytes": {
+            "description": "stage_limit only (absent for the other reasons): how many bytes the run would have staged, counting the page that went over the limit.",
+            "minimum": 0,
+            "type": "integer"
+          },
           "closed": {
             "description": "mass_loss: how many objects of the type the run would close; null for the other reasons.",
             "minimum": 0,
@@ -4902,7 +6125,7 @@
             ]
           },
           "code": {
-            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes). A code the reader does not know is shown as it is.",
+            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes), or stage_limit (the run staged more than limits.max_stage_bytes of its source while it received the datasets; it always stops the run and accept does not take it). A code the reader does not know is shown as it is.",
             "type": "string"
           },
           "datasets": {
@@ -4920,6 +6143,11 @@
               "integer",
               "null"
             ]
+          },
+          "limit": {
+            "description": "stage_limit only (absent for the other reasons): limits.max_stage_bytes of the source, the most bytes a run may stage.",
+            "minimum": 0,
+            "type": "integer"
           },
           "live": {
             "description": "mass_loss: how many objects of the type are alive, counted up to ten times the closed ones and one more; null when the type closes 500 or more (not counted) and for the other reasons.",
@@ -6380,6 +7608,122 @@
         "x-safe": true
       }
     },
+    "/v1/adapters": {
+      "get": {
+        "description": "What each adapter of the sources is: its name, the fields of its connection and of its datasets, the kinds of authentication and of pagination it reads, and what it can do. It is fixed by the build and says nothing of any source, so it answers on every server.",
+        "operationId": "listAdapters",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: id.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: auth_kinds, capabilities, connection_fields, dataset_fields, id, name, pagination_kinds, parsers, runs_on_server.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "auth_kinds": [
+                        "none",
+                        "bearer"
+                      ],
+                      "capabilities": [
+                        "full_snapshot",
+                        "pagination"
+                      ],
+                      "connection_fields": [
+                        "base_url",
+                        "auth"
+                      ],
+                      "dataset_fields": [
+                        "request",
+                        "pagination"
+                      ],
+                      "id": "http",
+                      "name": "HTTP API",
+                      "pagination_kinds": [
+                        "none",
+                        "page"
+                      ],
+                      "parsers": [],
+                      "runs_on_server": true
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdapterList"
+                }
+              }
+            },
+            "description": "A page of the adapters.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "summary": "List the adapters of the sources",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
     "/v1/catalog": {
       "get": {
         "description": "The index of the catalogues the server serves.",
@@ -7040,6 +8384,744 @@
         "x-long-running": false,
         "x-required-role": [
           "authenticated"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/definition-items": {
+      "get": {
+        "description": "The items of the head of the definitions that are a source or a mapping, each by its id, its kind, its name and the tag of its revision, without its document. filter[kind][equals]=source (or mapping) gives one kind; /v1/mappings is not a route. The meta says which definition set it is. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "listDefinitionItems",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "kind": {
+                  "description": "Filter on kind.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: kind, name.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: content_hash, disabled, etag, item_id, kind, name, revision.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "content_hash": "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567",
+                      "disabled": false,
+                      "etag": "\"r3\"",
+                      "item_id": "item-0123456789abcdef",
+                      "kind": "source",
+                      "name": "src_inventory",
+                      "revision": 3
+                    }
+                  ],
+                  "meta": {
+                    "definition_set": {
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "set_no": 13
+                    },
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionItemList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "List the sources and mappings of the definitions",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/definition-items/{item_id}": {
+      "get": {
+        "description": "One item of the head: its document as stored (this is the read path of the export of a definition), the tag to send back as if_match, and its revisions, the newest first. The meta says whether the caller may edit it. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "getDefinitionItem",
+        "parameters": [
+          {
+            "description": "The id of the item.",
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "body": {
+                      "adapter": "http",
+                      "connection": {
+                        "auth": {
+                          "credential": {
+                            "secret_id": "inventory_token"
+                          },
+                          "kind": "bearer"
+                        },
+                        "base_url": "https://inventory.example.test"
+                      },
+                      "datasets": [
+                        {
+                          "columns": [
+                            {
+                              "name": "asset_id"
+                            },
+                            {
+                              "name": "serial_number"
+                            }
+                          ],
+                          "id": "ds_servers",
+                          "natural_key": [
+                            "asset_id"
+                          ],
+                          "request": {
+                            "path": "/servers"
+                          }
+                        }
+                      ],
+                      "id": "src_inventory",
+                      "name": "Inventory",
+                      "version": 1
+                    },
+                    "content_hash": "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567",
+                    "disabled": false,
+                    "etag": "\"r3\"",
+                    "history": [
+                      {
+                        "content_hash": "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567",
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "created_by": "ada",
+                        "current": true,
+                        "etag": "\"r3\"",
+                        "message": "add a dataset",
+                        "revision": 3
+                      }
+                    ],
+                    "item_id": "item-0123456789abcdef",
+                    "kind": "source",
+                    "name": "src_inventory",
+                    "revision": 3,
+                    "set_no": 13
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "edit_connection",
+                        "allowed": false,
+                        "reason_code": "forbidden.role"
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionItemAnswer"
+                }
+              }
+            },
+            "description": "The item.",
+            "headers": {
+              "ETag": {
+                "description": "The tag of the revision: send it back as if_match.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Read one source or mapping with its document and its revisions",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/definition-items:apply": {
+      "post": {
+        "description": "Stores the items as one new set of the definitions, all or none, in the one-shot way of the command line (a proposal, a solo approval, a merge that checks the whole set again); only a deployment that allows the direct apply has this route. The Idempotency-Key is needed. An item that exists is sent with its item_id and the if_match it was read with (412 when it has a newer revision), a new one with its kind and its name (409 when an item of its kind has the name). The body is the whole document. Before anything is stored every source and mapping of the store with the items laid over it is compiled together, a value of a secret written in a document is refused (refer to a secret and put its value in separately), and the change of a source that touches how it is reached (a new source, an address, an authentication, a raised limit, a read by POST) needs run_sources as well as edit_definitions, else 403. Every problem is told at once as invalid_input.field with its place in the body (pointer), its code, its params and the item. A change that changes nothing makes no set. The save is one line of the audit log, which holds no value. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "applyDefinitionItems",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "items": [
+                  {
+                    "body": {
+                      "adapter": "http",
+                      "connection": {
+                        "auth": {
+                          "credential": {
+                            "secret_id": "inventory_token"
+                          },
+                          "kind": "bearer"
+                        },
+                        "base_url": "https://inventory.example.test"
+                      },
+                      "datasets": [
+                        {
+                          "columns": [
+                            {
+                              "name": "asset_id"
+                            },
+                            {
+                              "name": "serial_number"
+                            }
+                          ],
+                          "id": "ds_servers",
+                          "natural_key": [
+                            "asset_id"
+                          ],
+                          "request": {
+                            "path": "/servers"
+                          }
+                        }
+                      ],
+                      "id": "src_inventory",
+                      "name": "Inventory",
+                      "version": 1
+                    },
+                    "if_match": "\"r3\"",
+                    "item_id": "item-0123456789abcdef"
+                  }
+                ],
+                "message": "add a dataset"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/DefinitionItemsInput"
+              }
+            }
+          },
+          "description": "The change.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "changed": true,
+                    "definition_set": {
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "set_no": 13
+                    },
+                    "items": [
+                      {
+                        "change": "mapping",
+                        "etag": "\"r4\"",
+                        "item": 0,
+                        "item_id": "item-0123456789abcdef",
+                        "kind": "source",
+                        "name": "src_inventory",
+                        "reasons": [],
+                        "revision": 4,
+                        "status": "changed"
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionItemsApplyAnswer"
+                }
+              }
+            },
+            "description": "The set the head is, and what the change did to each item.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Store a change to the sources and mappings",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/definition-items:preview": {
+      "post": {
+        "description": "Computes what a sample makes of a mapping: for each dataset the rows that became records, and for each feed the rows that gave an identity key, how many distinct keys they make and the rows that gave none; the ends of the links and how many have the other end in the sample; and the rows a run would set aside. It uses the definitions (the stored ones with the items of the request laid over them) and the rows of the request, opens no secret and reaches no source, so the role that reads is enough. What a sample cannot tell is said so: a link end whose other end is not in the sample is may_be_outside_sample and no problem; the overlap of natural keys outside the sample, the cardinality of links and the merge with what a KG holds are named in unchecked and not computed. The keys of the rows and the sentences of the problems hold values of the source: a caller who may not inspect sources gets the counts only (values_shown false). The answer is not kept for an Idempotency-Key. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "previewDefinitionItems",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "mapping_id": "src_inventory",
+                "samples": {
+                  "ds_servers": [
+                    {
+                      "asset_id": "a-1",
+                      "serial_number": "s-1"
+                    },
+                    {
+                      "asset_id": "a-2",
+                      "serial_number": "s-2"
+                    }
+                  ]
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/DefinitionPreviewInput"
+              }
+            }
+          },
+          "description": "The mapping and the rows.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "datasets": [
+                      {
+                        "dataset": "ds_servers",
+                        "duplicate_keys": 0,
+                        "feeds": [
+                          {
+                            "claims": 0,
+                            "distinct_keys": 2,
+                            "feed": "f_servers",
+                            "keyed": 2,
+                            "no_identity": 0,
+                            "object_type": "PhysicalServer"
+                          }
+                        ],
+                        "filtered": 0,
+                        "records": 2,
+                        "rows": 2,
+                        "skipped": 0,
+                        "unreadable": 0
+                      }
+                    ],
+                    "links": [],
+                    "mapping_id": "src_inventory",
+                    "may_be_outside_sample": {
+                      "link_ends": 0
+                    },
+                    "problem_counts": {},
+                    "problems": [],
+                    "sample": {
+                      "datasets": [
+                        {
+                          "dataset": "ds_servers",
+                          "rows": 2
+                        }
+                      ],
+                      "max_rows": 200,
+                      "origin": "request",
+                      "selection": "rows as given"
+                    },
+                    "source_id": "src_inventory",
+                    "unchecked": [
+                      "natural_key_overlap_outside_sample",
+                      "link_cardinality",
+                      "merge_with_kg"
+                    ],
+                    "values_shown": true
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionPreviewAnswer"
+                }
+              }
+            },
+            "description": "What the sample makes of the mapping.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "See what the rows of a sample make of a mapping, without storing anything",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/definition-items:validate": {
+      "post": {
+        "description": "Judges a change as :apply does: the shape of the items, the documents (every problem at once, each at its place in the body of the request), the whole set of sources and mappings compiled together with the items laid over the stored ones, the revision and the name. Nothing is stored and no source is reached, so the role that reads is enough. A change that is wrong is a 200 with valid false and its problems, not an error of the call. Each item says whether it changes the connection of a source (so edit_definitions and run_sources are both needed) or only the mapping, and whether the caller may store it. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "validateDefinitionItems",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "items": [
+                  {
+                    "body": {
+                      "adapter": "http",
+                      "connection": {
+                        "auth": {
+                          "credential": {
+                            "secret_id": "inventory_token"
+                          },
+                          "kind": "bearer"
+                        },
+                        "base_url": "https://inventory.example.test"
+                      },
+                      "datasets": [
+                        {
+                          "columns": [
+                            {
+                              "name": "asset_id"
+                            },
+                            {
+                              "name": "serial_number"
+                            }
+                          ],
+                          "id": "ds_servers",
+                          "natural_key": [
+                            "asset_id"
+                          ],
+                          "request": {
+                            "path": "/servers"
+                          }
+                        }
+                      ],
+                      "id": "src_inventory",
+                      "name": "Inventory",
+                      "version": 1
+                    },
+                    "if_match": "\"r3\"",
+                    "item_id": "item-0123456789abcdef"
+                  }
+                ],
+                "message": "add a dataset"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/DefinitionItemsInput"
+              }
+            }
+          },
+          "description": "The change.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "items": [
+                      {
+                        "allowed": true,
+                        "change": "mapping",
+                        "etag": null,
+                        "item": 0,
+                        "item_id": "item-0123456789abcdef",
+                        "kind": "source",
+                        "name": "src_inventory",
+                        "reasons": [],
+                        "revision": null,
+                        "status": "changed"
+                      }
+                    ],
+                    "omitted": 0,
+                    "problems": [
+                      {
+                        "code": "source.dataset.key_unknown_column",
+                        "document": "source",
+                        "item": 0,
+                        "message": "the natural key names a column the dataset does not have",
+                        "params": {
+                          "candidates": [
+                            "asset_id",
+                            "serial_number"
+                          ],
+                          "document": "source",
+                          "item": 0,
+                          "message": "the natural key names a column the dataset does not have",
+                          "name": "src_inventory"
+                        },
+                        "pointer": "/items/0/body/datasets/0/natural_key/0"
+                      }
+                    ],
+                    "valid": false
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionItemsCheckAnswer"
+                }
+              }
+            },
+            "description": "What the change does and what is wrong with it.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Check a change to the sources and mappings without storing it",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
         ],
         "x-safe": true
       }
@@ -11224,6 +13306,134 @@
           }
         },
         "summary": "Read one source of the definitions",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/sources/{source_id}/datasets/{dataset_id}/suggestions": {
+      "get": {
+        "description": "For one dataset of a source of the definitions and one object type of the model, which column may give which attribute and which columns may identify the object, by the fixed rules: the names of the columns against the names of the attributes and their aliases, and the identity keys of the type whose properties all have a column. The same dataset and type give the same answer, and nothing is applied. It reads the definitions and the model only: no cell of the source, so no sample and no statistics. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "suggestMapping",
+        "parameters": [
+          {
+            "description": "The id of the source.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the dataset of the source.",
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The object type of the model to map to, by its name.",
+            "in": "query",
+            "name": "object_type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "attributes": [
+                      {
+                        "attribute": "serial_number",
+                        "column": "serial",
+                        "reasons": [
+                          "the column has the name of the attribute (serial_number and serial_number)"
+                        ],
+                        "score": 100
+                      }
+                    ],
+                    "dataset": "ds_servers",
+                    "identity": [
+                      {
+                        "components": [
+                          {
+                            "column": "manufacturer",
+                            "property": "manufacturer"
+                          },
+                          {
+                            "column": "serial",
+                            "property": "serial_number"
+                          }
+                        ],
+                        "key": "properties manufacturer + serial_number",
+                        "reasons": [
+                          "manufacturer: the column has the name of the attribute (manufacturer and manufacturer)",
+                          "serial_number: the column has the name of the attribute (serial_number and serial_number)"
+                        ],
+                        "score": 100
+                      }
+                    ],
+                    "object_type": "PhysicalServer",
+                    "source": "src_inventory",
+                    "unmatched_columns": [
+                      "rack_asset_id"
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MappingSuggestionAnswer"
+                }
+              }
+            },
+            "description": "The suggestion.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Suggest a mapping for a dataset of a source",
         "tags": [
           "ingest"
         ],

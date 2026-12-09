@@ -52,7 +52,7 @@ const isoIdentRowsSQL = "SELECT count(*) FROM {stid} WHERE (" + isoIdentOrder + 
 //
 // An identifier that more than one object has is found by counting the objects of each identifier over the rows of the page (a window), not
 // by joining the rows with a grouped copy of themselves: the planner took that copy for one row and read it again for each row of the page, which
-// at ten thousand rows was seven seconds a page and, at two hundred thousand objects, most of the isolation (ADR-0170).
+// at ten thousand rows was seven seconds a page and, at two hundred thousand objects, most of the isolation (ADR-0180).
 func isoIdentKeysSQL(last bool) string {
 	upTo := " WHERE (" + isoIdentOrder + ") <= ($5, $6, $7)"
 	if last {

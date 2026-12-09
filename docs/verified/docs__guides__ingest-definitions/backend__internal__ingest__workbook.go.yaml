@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/internal/ingest/workbook.go"
-hash: "89d147706ad3e1fc"
-date: "2026-12-09"
-note: "time 줄 설명을 줄여 400줄 한도에 맞췄고, 출력의 time 줄과 -json의 times 외에 대상은 바뀌지 않아 다시 읽어 확인함"
+hash: "83b40aeec74734c1"
+date: "2026-12-08"
+note: "컬럼의 value, 컬럼 경로의 [?이름=값], limits.max_stage_bytes와 stage_limit 줄을 코드(definition.go, workbook.go, ingestout.go)와 대조해 안내서에 더했다"
 text_changed: true
-doc_hash: "0cf932fd7fd92670"
+doc_hash: "6f25922fcb98735b"

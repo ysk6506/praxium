@@ -1,7 +1,6 @@
 package ingest
 
 import (
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -10,23 +9,62 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
-// linkKey is the tidied key a row has for a link end, or false when a cell of it is empty or does not fit the value
-// type: such a row makes no link and it is no problem (a row may have no rack).
-func (lp *linkPlan) linkKey(row Row, columns []string) (string, bool) {
-	parts := make([]string, len(columns))
-	for i, c := range columns {
-		cell := strings.TrimSpace(row.Fields[c])
-		if cell == "" {
+// tidyKey is the form of one cell of a key that the condition compares: trimmed, and tidied by the key type when the definition has one.
+// It is false when the cell is empty or does not fit the value type: such a row makes no link and it is no problem (a row may have no rack).
+func (lp *linkPlan) tidyKey(cell string) (string, bool) {
+	cell = strings.TrimSpace(cell)
+	if cell == "" {
+		return "", false
+	}
+	if !lp.keyType.IsZero() {
+		v, err := model.NormalizeValue(lp.keyType, cell)
+		if err != nil || v == "" {
 			return "", false
 		}
-		if !lp.keyType.IsZero() {
-			v, err := model.NormalizeValue(lp.keyType, cell)
-			if err != nil || v == "" {
-				return "", false
-			}
-			cell = v
+		cell = v
+	}
+	return cell, true
+}
+
+// slotText is the form of a slot that is compared: a position in a rack written U12, u12, 012 or 12 is 12; any other text is as it is.
+func slotText(cell string) (string, bool) {
+	cell = strings.TrimSpace(cell)
+	if cell == "" {
+		return "", false
+	}
+	digits := strings.TrimLeft(cell, "Uu")
+	if n, err := strconv.ParseInt(digits, 10, 64); err == nil {
+		return strconv.FormatInt(n, 10), true
+	}
+	return cell, true
+}
+
+// linkKey is the key a row has for one side of the definition, "from" or "to", or false when a cell of it is empty or does not fit the
+// value type: such a row makes no link and it is no problem (a row may have no rack). The condition decides what the key is: for
+// same_key the tidied cells of the columns; for slot_matches the same with the slot tidied as a position; for in_list the key a listed
+// row of the From feed leads to (a row whose key is not listed has none), and the tidied cell of the To feed.
+func (lp *linkPlan) linkKey(row Row, side string) (string, bool) {
+	columns := lp.def.From.Columns
+	if side == "to" {
+		columns = lp.def.To.Columns
+	}
+	parts := make([]string, len(columns))
+	for i, c := range columns {
+		var ok bool
+		if lp.def.Condition == ConditionSlotMatches && i == 1 {
+			parts[i], ok = slotText(row.Fields[c])
+		} else {
+			parts[i], ok = lp.tidyKey(row.Fields[c])
 		}
-		parts[i] = cell
+		if !ok {
+			return "", false
+		}
+	}
+	if lp.def.Condition == ConditionInList && side == "from" {
+		if !lp.listed[parts[0]] || lp.target == "" {
+			return "", false
+		}
+		return lp.target, true
 	}
 	return strings.Join(parts, keySep), true
 }
@@ -37,12 +75,12 @@ func (lp *linkPlan) linkKey(row Row, columns []string) (string, bool) {
 func (d *derivation) buildLinks() error {
 	for _, lp := range d.p.links {
 		index := map[string]map[string]bool{}
-		for _, row := range d.withHeld(lp.to.feed.Dataset) {
+		for _, row := range d.rows[lp.to.feed.Dataset] {
 			obj, ok := d.rowObj[lp.to.feed.ID][row.Key]
 			if !ok {
 				continue
 			}
-			if k, ok := lp.linkKey(row, lp.def.To.Columns); ok {
+			if k, ok := lp.linkKey(row, "to"); ok {
 				if index[k] == nil {
 					index[k] = map[string]bool{}
 				}
@@ -56,25 +94,19 @@ func (d *derivation) buildLinks() error {
 	return nil
 }
 
-// linksFrom makes the links of a definition from the rows of its From feed: the rows that are shown first, then the
-// rows a rule filtered out whose object is waited for (a row of the second kind makes its links but reports nothing).
+// linksFrom makes the links of a definition from the rows of its From feed. A row a rule filtered out makes none (ADR-0170).
 func (d *derivation) linksFrom(lp *linkPlan, index map[string]map[string]bool) error {
-	for _, set := range []struct {
-		rows []Row
-		held bool
-	}{{d.rows[lp.from.feed.Dataset], false}, {d.held[lp.from.feed.Dataset], true}} {
-		for _, row := range set.rows {
-			src, ok := d.rowObj[lp.from.feed.ID][row.Key]
-			if !ok {
-				continue
-			}
-			k, ok := lp.linkKey(row, lp.def.From.Columns)
-			if !ok {
-				continue
-			}
-			if err := d.link(lp, row, src, index[k], set.held); err != nil {
-				return err
-			}
+	for _, row := range d.rows[lp.from.feed.Dataset] {
+		src, ok := d.rowObj[lp.from.feed.ID][row.Key]
+		if !ok {
+			continue
+		}
+		k, ok := lp.linkKey(row, "from")
+		if !ok {
+			continue
+		}
+		if err := d.link(lp, row, src, index[k]); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -88,6 +120,10 @@ func (lp *linkPlan) grade() model.Grade { return model.Lowest(lp.from.grade, lp.
 // missingTarget says which value was looked for, in which column of this row and in which column of the other
 // dataset, so the one who reads it can see whether the value is misspelt or the other file lacks the row.
 func (lp *linkPlan) missingTarget(toDS string, row Row) string {
+	if lp.def.Condition == ConditionInList {
+		return "no row of " + toDS + " has the key " + strconv.Quote(lp.def.Target) + " in its column " + lp.def.To.Columns[0] +
+			", which the list of " + strings.Join(lp.def.From.Columns, ", ") + " leads to; a misspelt target, or the row is missing in that file"
+	}
 	vals := make([]string, len(lp.def.From.Columns))
 	for i, c := range lp.def.From.Columns {
 		vals[i] = strconv.Quote(strings.TrimSpace(row.Fields[c]))
@@ -96,7 +132,7 @@ func (lp *linkPlan) missingTarget(toDS string, row Row) string {
 		" in its column " + strings.Join(lp.def.To.Columns, ", ") + "; a misspelt value, or the row is missing in that file"
 }
 
-func (d *derivation) link(lp *linkPlan, row Row, src string, targets map[string]bool, held bool) error {
+func (d *derivation) link(lp *linkPlan, row Row, src string, targets map[string]bool) error {
 	fromDS, toDS := d.p.roots[lp.from.feed.Dataset], d.p.roots[lp.to.feed.Dataset]
 	switch len(targets) {
 	case 0:
@@ -125,11 +161,8 @@ func (d *derivation) link(lp *linkPlan, row Row, src string, targets map[string]
 	}
 	ref := d.p.Source.ID + "/" + fromDS + "/" + strings.ReplaceAll(row.Key, keySep, "|")
 	attrs, left := lp.attrValues(row, ref)
-	next := desiredLink{from: srcID, dataset: fromDS, row: row, defID: lp.def.ID, held: held, up: graph.LinkUpsert{Type: lp.lt.ID, Src: srcID, Dst: dstID,
+	next := desiredLink{from: srcID, dataset: fromDS, row: row, defID: lp.def.ID, left: left, up: graph.LinkUpsert{Type: lp.lt.ID, Src: srcID, Dst: dstID,
 		Grade: lp.grade(), Basis: lp.basis, Attrs: attrs, SourceRefs: []string{ref}}}
-	if !held {
-		next.left = left
-	}
 	if prev, again := d.links[id.String()]; again {
 		d.linkMadeAgain(prev, next)
 	}
@@ -186,13 +219,4 @@ func (d *derivation) bindingOf(u graph.LinkUpsert) (model.Binding, bool) {
 		return model.Binding{}, false
 	}
 	return d.p.reg.BindingFor(from.typ.ID, to.typ.ID, u.Type)
-}
-
-// withHeld is the rows of a dataset or refinement and, after them, the rows a rule filtered out whose object is
-// waited for: the links of such an object stay as they were until it is closed.
-func (d *derivation) withHeld(id string) []Row {
-	if len(d.held[id]) == 0 {
-		return d.rows[id]
-	}
-	return append(slices.Clone(d.rows[id]), d.held[id]...)
 }

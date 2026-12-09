@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/internal/ingest/errcodes.go"
-hash: "ca273ba326befbea"
+hash: "0033ca6f9f8f0e55"
 date: "2026-12-09"
-note: "time 줄 설명을 줄여 400줄 한도에 맞췄고, 출력의 time 줄과 -json의 times 외에 대상은 바뀌지 않아 다시 읽어 확인함"
+note: "origin/main을 합친 뒤 ingest run의 time 줄과 -json의 times를 반영한 안내서를 다시 읽어 확인함"
 text_changed: true
-doc_hash: "0cf932fd7fd92670"
+doc_hash: "99cfb4ff93b0eab6"

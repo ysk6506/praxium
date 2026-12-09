@@ -155,7 +155,9 @@ func serverSentence(pe *pq.Error) string {
 // not for this source or this address, or has no version, is the person's to fix; the rest is the store's.
 func openError(err error) error {
 	switch kernel.CodeOf(err) {
-	case kernel.CodeNotFound, secrets.CodeScopeDenied, secrets.CodeAddressDenied, secrets.CodeVersionRetired:
+	case kernel.CodeNotFound:
+		return sourceErr(ingest.SrcSecretUnusable, "the secret the source refers to is not put in yet: put its value in (praxium secret put) and try again; the source and its address stay as they are", err)
+	case secrets.CodeScopeDenied, secrets.CodeAddressDenied, secrets.CodeVersionRetired:
 		return sourceErr(ingest.SrcSecretUnusable, "the secret of the source is not there, or is not allowed for this source and this address", err)
 	case kernel.CodeInvalidValue:
 		return sourceErr(ingest.SrcSecretUnusable, "the secret of the source cannot be used", err)

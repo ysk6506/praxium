@@ -31,6 +31,7 @@ func ingestRoutes() []routeSpec {
 	return []routeSpec{
 		get("/v1/sources", reader, (*call).listSources),
 		get("/v1/sources/{source_id}", reader, (*call).getSource),
+		get("/v1/sources/{source_id}/datasets/{dataset_id}/suggestions", reader, (*call).suggestMapping),
 		get("/v1/sync-runs", reader, (*call).listSyncRuns),
 		post("/v1/sync-runs", operators, (*call).startSyncRun),
 		get("/v1/sync-runs/{run_id}", reader, (*call).getSyncRun),

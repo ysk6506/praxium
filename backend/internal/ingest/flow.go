@@ -124,7 +124,7 @@ type FlowResult struct {
 	Left   string
 	Report RunReport
 	Guard  []GuardReason
-	// Times is how long each step of the run took (ADR-0170), as its record keeps them.
+	// Times is how long each step of the run took (ADR-0180), as its record keeps them.
 	Times []ReportTime
 }
 

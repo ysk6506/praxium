@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "docs/design-docs/ingestion.md"
-hash: "6bf7c2e6a3200d25"
-date: "2026-12-09"
-note: "time 줄 설명을 줄여 400줄 한도에 맞췄고, 출력의 time 줄과 -json의 times 외에 대상은 바뀌지 않아 다시 읽어 확인함"
+hash: "22752b593357e913"
+date: "2026-12-08"
+note: "걸러진 행은 값을 쓰지 않고 그 행만으로 있던 객체가 그 실행에서 닫힌다는 새 동작(ADR-0170)을 3.3절과 결과 설명에 반영해 다시 읽고 확인했다"
 text_changed: true
-doc_hash: "0cf932fd7fd92670"
+doc_hash: "29c29d79c5d15750"

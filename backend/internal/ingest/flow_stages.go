@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"time"
 
@@ -17,6 +18,11 @@ import (
 func (r *flowRun) receive(st RunState) error {
 	if !st.Done.Receive {
 		rep, err := r.f.Store.Receive(r.work, r.lease, Intake{Reader: r.f.Reader, Plan: r.plan, Options: r.f.Pages, Clock: r.f.Clock})
+		var over *StageLimitError
+		if errors.As(err, &over) {
+			// the run would hold more than its source allows in the staging tables: it stops before the page that goes over, with the tables emptied
+			return r.endEmptied(RunEnd{Stage: RunCanceled, Code: string(CodeGuardStop), Verdict: VerdictText([]GuardReason{over.Reason()})})
+		}
 		gate := kernel.CodeOf(err) == CodeKGGateTaken
 		if err == nil || gate {
 			for _, t := range []struct {

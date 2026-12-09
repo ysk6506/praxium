@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-ingestion.md"
-hash: "dcd00ace51dd28e3"
-date: "2026-12-04"
-note: "requirements-ingestion.md의 용어만 바뀐 것(ADR-0168: 판→버전, 머리→최신 정의 세트, 이긴 값→선택된 값 등)과 대조. 번호, 상태, 근거가 그대로라 개요의 순서와 지도는 고칠 곳이 없음"
+hash: "a75fc1a4089e3922"
+date: "2026-12-08"
+note: "REQ-360과 걸러진 행 관련 요구 줄의 문장이 바뀌었으나 개요에는 걸러진 행 이야기가 없어 고칠 것이 없음을 확인했다"
 text_changed: false
 doc_hash: "d23089181a032933"

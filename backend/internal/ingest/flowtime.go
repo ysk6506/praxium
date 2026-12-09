@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// The time of the steps of a run (ADR-0170): how long each step of the flow took, in milliseconds, so that a slow run says where it is
+// The time of the steps of a run (ADR-0180): how long each step of the flow took, in milliseconds, so that a slow run says where it is
 // slow. The runner measures a step and the store of the run keeps the milliseconds in the counts of the run, added up when a server takes
 // the run over and does the step again. The report of the run has them in the order of TimedSteps.
 
@@ -65,7 +65,7 @@ type ReportTime struct {
 
 // ReportTimes is the times of a run as a reader sees them: the steps that have a time, in the order of TimedSteps (an empty list, not nil,
 // for a run that did none). They are beside the report of the run and not in it, since the report is what the run counted of its rows and
-// two runs of the same rows give the same one (ADR-0170).
+// two runs of the same rows give the same one (ADR-0180).
 func ReportTimes(by map[string]int64) []ReportTime {
 	out := []ReportTime{}
 	for _, step := range TimedSteps {

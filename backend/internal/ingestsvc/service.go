@@ -173,6 +173,9 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 	if plan == nil {
 		return nil, kernel.Errorf(kernel.CodeNotFound, "the definitions have no source %q with a mapping; import it with praxium ingest import", source)
 	}
+	if plan.Source.Disabled {
+		return nil, kernel.Errorf(CodeSourceDisabled, "the source %q is disabled in its definition; store it without \"disabled\": true to run it", source)
+	}
 	reader, err := setup.Reader(source)
 	if err != nil {
 		return nil, err

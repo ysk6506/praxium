@@ -29,6 +29,9 @@ type Column struct {
 	Name     string   `json:"name"`
 	Paths    []string `json:"paths,omitempty"`
 	Optional bool     `json:"optional,omitempty"`
+	// Value is a value the column has in every row, whatever the source gives: a constant that the answer does not hold (the
+	// vendor of every record of a source). A column with a value has no paths. Only the http and postgres adapters read it.
+	Value *string `json:"value,omitempty"`
 	// Note is free text for the person who reads the definition (what `ingest inspect -emit-source` guessed the values
 	// to be); nothing reads it.
 	Note string `json:"note,omitempty"`
@@ -281,7 +284,7 @@ func (d Dataset) normalize(c *collector, source, adapter string, i int) Dataset 
 	parserOK := d.checkSupported(c, at, where, adapter)
 	var cols []string
 	if !helper {
-		cols = d.checkColumns(c, at, where)
+		cols = d.checkColumns(c, at, where, source, adapter)
 	}
 	d = d.checkPlaces(c, source, adapter, at)
 	if parserOK {
@@ -350,7 +353,7 @@ func (d Dataset) checkSupported(c *collector, at, where, adapter string) bool {
 }
 
 // checkColumns checks the names and returns the good ones. A column with no path is read by its own name.
-func (d *Dataset) checkColumns(c *collector, at, where string) []string {
+func (d *Dataset) checkColumns(c *collector, at, where, source, adapter string) []string {
 	if len(d.Columns) == 0 {
 		c.add(ecSrcNoColumns, at+ptr("columns"), Params{"dataset": d.ID}, "%s has no column", where)
 		return nil
@@ -363,7 +366,14 @@ func (d *Dataset) checkColumns(c *collector, at, where string) []string {
 				"%s: column name %q is empty or repeated", where, col.Name)
 			continue
 		}
-		if len(col.Paths) == 0 {
+		switch {
+		case col.Value != nil && adapter != AdapterHTTP && adapter != AdapterPostgres:
+			c.add(ecAdDsField, at+ptr("columns", i, "value"), Params{"source": source, "dataset": d.ID, "adapter": adapter, "field": "columns.value"},
+				"%s: value of column %q is not a field of a column of a dataset of the %s adapter; a file has no record to give it to", where, clip(col.Name, idClipAt), adapter)
+		case col.Value != nil && len(col.Paths) > 0:
+			c.add(ecSrcColumnName, at+ptr("columns", i, "value"), Params{"dataset": d.ID, "name": col.Name},
+				"%s: column %q has a value and paths; a column that has a constant value reads nothing from the records", where, clip(col.Name, idClipAt))
+		case col.Value == nil && len(col.Paths) == 0:
 			col.Paths = []string{col.Name}
 		}
 		names = append(names, col.Name)

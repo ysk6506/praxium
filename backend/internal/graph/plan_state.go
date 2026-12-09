@@ -158,8 +158,34 @@ func (c *stateCheck) links(ctx context.Context) error {
 		if found == nil {
 			return kernel.Errorf(CodeBindingMissing, "%s has no binding from %s to %s", l.typ.Name, src.Name, dst.Name)
 		}
+		if err := statedParams(l, *found); err != nil {
+			return err
+		}
 		if err := c.cardinality(ctx, l, *found); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// statedParams refuses a link that states a value of a parameter (the attribute of a property with sets_param) that the
+// binding does not allow: ingestion leaves such a value out of the link, so one that gets here is a mistake of the
+// writer (ADR-0066, REQ-437).
+func statedParams(l plannedLink, bind model.Binding) error {
+	nos := make([]int, 0, len(l.upsert.Attrs))
+	for no := range l.upsert.Attrs {
+		nos = append(nos, no)
+	}
+	sort.Ints(nos)
+	for _, no := range nos {
+		param, ok := l.typ.ParamSetBy(no)
+		if !ok {
+			continue
+		}
+		v := l.upsert.Attrs[no].Value
+		if s, isText := v.(string); v != nil && (!isText || !model.ParamAllowed(l.typ, bind, param, s)) {
+			return kernel.Errorf(CodeBatchInvalid, "link %s of %s states %s as %v, which its binding does not allow (allowed: %v)",
+				l.id, l.typ.Name, param, v, model.ParamValuesAllowed(l.typ, bind, param))
 		}
 	}
 	return nil

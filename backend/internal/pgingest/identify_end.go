@@ -66,7 +66,7 @@ func (r *identRun) claims(ctx context.Context, tx *sql.Tx) error {
 	}
 	// The statement joins the claims of the page with the winners of their identifiers: two sets whose sizes the planner cannot tell (the page
 	// is a range of a row of columns, the winners a DISTINCT ON), so that it sometimes plans a nested loop, which reads the winners again for
-	// every claim. At a hundred thousand claims that took minutes (200 thousand objects, ADR-0170); a hash or merge join reads each once.
+	// every claim. At a hundred thousand claims that took minutes (200 thousand objects, ADR-0180); a hash or merge join reads each once.
 	if _, err := tx.ExecContext(ctx, "SET LOCAL enable_nestloop = off"); err != nil {
 		return dbErr(err, "plan the decision of the identifiers")
 	}

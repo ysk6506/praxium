@@ -18,12 +18,14 @@ type Report = ingest.RunReport
 // GuardReason is a reason the safeguards found for a run, with its numbers and whether it stopped the run (ADR-0130, ADR-0154).
 type GuardReason = ingest.GuardReason
 
-// RunTime is how long a step of a run took in milliseconds (ADR-0170).
+// RunTime is how long a step of a run took in milliseconds (ADR-0180).
 type RunTime = ingest.ReportTime
 
 // The reasons of the safeguards that have numbers, and the count of closed objects from which the objects alive of a type are not counted.
 const (
-	GuardMassLoss   = ingest.GuardMassLoss
+	GuardMassLoss = ingest.GuardMassLoss
+	// GuardStageLimit is the reason of a run stopped while it received the source for staging more bytes than the source allows.
+	GuardStageLimit = ingest.GuardStageLimit
 	GuardIncomplete = ingest.GuardIncomplete
 	MassLossCount   = ingest.MassLossCount
 )
@@ -46,7 +48,7 @@ type Run struct {
 	CancelAskedAt time.Time
 	Report        Report
 	Guard         []GuardReason
-	// Times is how long each step of the run took, in milliseconds (ADR-0170).
+	// Times is how long each step of the run took, in milliseconds (ADR-0180).
 	Times []RunTime
 	// Definitions is the definition set the run took when it was opened (ADR-0156); zero for a run that keeps none.
 	Definitions Definitions

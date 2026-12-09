@@ -1,0 +1,810 @@
+{
+  "paths": {
+    "/v1/adapters": {
+      "get": {
+        "operationId": "listAdapters",
+        "summary": "List the adapters of the sources",
+        "description": "What each adapter of the sources is: its name, the fields of its connection and of its datasets, the kinds of authentication and of pagination it reads, and what it can do. It is fixed by the build and says nothing of any source, so it answers on every server.",
+        "tags": ["ingest"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: auth_kinds, capabilities, connection_fields, dataset_fields, id, name, pagination_kinds, parsers, runs_on_server.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the adapters.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdapterList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "http",
+                      "name": "HTTP API",
+                      "runs_on_server": true,
+                      "connection_fields": ["base_url", "auth"],
+                      "dataset_fields": ["request", "pagination"],
+                      "auth_kinds": ["none", "bearer"],
+                      "pagination_kinds": ["none", "page"],
+                      "parsers": [],
+                      "capabilities": ["full_snapshot", "pagination"]
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/definition-items": {
+      "get": {
+        "operationId": "listDefinitionItems",
+        "summary": "List the sources and mappings of the definitions",
+        "description": "The items of the head of the definitions that are a source or a mapping, each by its id, its kind, its name and the tag of its revision, without its document. filter[kind][equals]=source (or mapping) gives one kind; /v1/mappings is not a route. The meta says which definition set it is. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "object",
+                  "description": "Filter on kind.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: kind, name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: content_hash, disabled, etag, item_id, kind, name, revision.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionItemList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "item_id": "item-0123456789abcdef",
+                      "kind": "source",
+                      "name": "src_inventory",
+                      "revision": 3,
+                      "etag": "\"r3\"",
+                      "content_hash": "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567",
+                      "disabled": false
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "definition_set": {
+                      "set_no": 13,
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/definition-items/{item_id}": {
+      "get": {
+        "operationId": "getDefinitionItem",
+        "summary": "Read one source or mapping with its document and its revisions",
+        "description": "One item of the head: its document as stored (this is the read path of the export of a definition), the tag to send back as if_match, and its revisions, the newest first. The meta says whether the caller may edit it. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the item.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "description": "The tag of the revision: send it back as if_match.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionItemAnswer"
+                },
+                "example": {
+                  "data": {
+                    "item_id": "item-0123456789abcdef",
+                    "kind": "source",
+                    "name": "src_inventory",
+                    "revision": 3,
+                    "etag": "\"r3\"",
+                    "content_hash": "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567",
+                    "disabled": false,
+                    "set_no": 13,
+                    "body": {
+                      "version": 1,
+                      "id": "src_inventory",
+                      "name": "Inventory",
+                      "adapter": "http",
+                      "connection": {
+                        "base_url": "https://inventory.example.test",
+                        "auth": {
+                          "kind": "bearer",
+                          "credential": {
+                            "secret_id": "inventory_token"
+                          }
+                        }
+                      },
+                      "datasets": [
+                        {
+                          "id": "ds_servers",
+                          "natural_key": ["asset_id"],
+                          "columns": [
+                            {
+                              "name": "asset_id"
+                            },
+                            {
+                              "name": "serial_number"
+                            }
+                          ],
+                          "request": {
+                            "path": "/servers"
+                          }
+                        }
+                      ]
+                    },
+                    "history": [
+                      {
+                        "revision": 3,
+                        "etag": "\"r3\"",
+                        "content_hash": "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567",
+                        "created_by": "ada",
+                        "message": "add a dataset",
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "current": true
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "edit_connection",
+                        "allowed": false,
+                        "reason_code": "forbidden.role"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/definition-items:validate": {
+      "post": {
+        "operationId": "validateDefinitionItems",
+        "summary": "Check a change to the sources and mappings without storing it",
+        "description": "Judges a change as :apply does: the shape of the items, the documents (every problem at once, each at its place in the body of the request), the whole set of sources and mappings compiled together with the items laid over the stored ones, the revision and the name. Nothing is stored and no source is reached, so the role that reads is enough. A change that is wrong is a 200 with valid false and its problems, not an error of the call. Each item says whether it changes the connection of a source (so edit_definitions and run_sources are both needed) or only the mapping, and whether the caller may store it. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "The change.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefinitionItemsInput"
+              },
+              "example": {
+                "message": "add a dataset",
+                "items": [
+                  {
+                    "item_id": "item-0123456789abcdef",
+                    "if_match": "\"r3\"",
+                    "body": {
+                      "version": 1,
+                      "id": "src_inventory",
+                      "name": "Inventory",
+                      "adapter": "http",
+                      "connection": {
+                        "base_url": "https://inventory.example.test",
+                        "auth": {
+                          "kind": "bearer",
+                          "credential": {
+                            "secret_id": "inventory_token"
+                          }
+                        }
+                      },
+                      "datasets": [
+                        {
+                          "id": "ds_servers",
+                          "natural_key": ["asset_id"],
+                          "columns": [
+                            {
+                              "name": "asset_id"
+                            },
+                            {
+                              "name": "serial_number"
+                            }
+                          ],
+                          "request": {
+                            "path": "/servers"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the change does and what is wrong with it.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionItemsCheckAnswer"
+                },
+                "example": {
+                  "data": {
+                    "valid": false,
+                    "problems": [
+                      {
+                        "item": 0,
+                        "document": "source",
+                        "pointer": "/items/0/body/datasets/0/natural_key/0",
+                        "code": "source.dataset.key_unknown_column",
+                        "params": {
+                          "item": 0,
+                          "name": "src_inventory",
+                          "document": "source",
+                          "message": "the natural key names a column the dataset does not have",
+                          "candidates": ["asset_id", "serial_number"]
+                        },
+                        "message": "the natural key names a column the dataset does not have"
+                      }
+                    ],
+                    "omitted": 0,
+                    "items": [
+                      {
+                        "item": 0,
+                        "item_id": "item-0123456789abcdef",
+                        "kind": "source",
+                        "name": "src_inventory",
+                        "status": "changed",
+                        "change": "mapping",
+                        "reasons": [],
+                        "revision": null,
+                        "etag": null,
+                        "allowed": true
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/definition-items:apply": {
+      "post": {
+        "operationId": "applyDefinitionItems",
+        "summary": "Store a change to the sources and mappings",
+        "description": "Stores the items as one new set of the definitions, all or none, in the one-shot way of the command line (a proposal, a solo approval, a merge that checks the whole set again); only a deployment that allows the direct apply has this route. The Idempotency-Key is needed. An item that exists is sent with its item_id and the if_match it was read with (412 when it has a newer revision), a new one with its kind and its name (409 when an item of its kind has the name). The body is the whole document. Before anything is stored every source and mapping of the store with the items laid over it is compiled together, a value of a secret written in a document is refused (refer to a secret and put its value in separately), and the change of a source that touches how it is reached (a new source, an address, an authentication, a raised limit, a read by POST) needs run_sources as well as edit_definitions, else 403. Every problem is told at once as invalid_input.field with its place in the body (pointer), its code, its params and the item. A change that changes nothing makes no set. The save is one line of the audit log, which holds no value. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["definitions"],
+        "x-required-role": ["editor"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The change.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefinitionItemsInput"
+              },
+              "example": {
+                "message": "add a dataset",
+                "items": [
+                  {
+                    "item_id": "item-0123456789abcdef",
+                    "if_match": "\"r3\"",
+                    "body": {
+                      "version": 1,
+                      "id": "src_inventory",
+                      "name": "Inventory",
+                      "adapter": "http",
+                      "connection": {
+                        "base_url": "https://inventory.example.test",
+                        "auth": {
+                          "kind": "bearer",
+                          "credential": {
+                            "secret_id": "inventory_token"
+                          }
+                        }
+                      },
+                      "datasets": [
+                        {
+                          "id": "ds_servers",
+                          "natural_key": ["asset_id"],
+                          "columns": [
+                            {
+                              "name": "asset_id"
+                            },
+                            {
+                              "name": "serial_number"
+                            }
+                          ],
+                          "request": {
+                            "path": "/servers"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The set the head is, and what the change did to each item.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionItemsApplyAnswer"
+                },
+                "example": {
+                  "data": {
+                    "changed": true,
+                    "definition_set": {
+                      "set_no": 13,
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                    },
+                    "items": [
+                      {
+                        "item": 0,
+                        "item_id": "item-0123456789abcdef",
+                        "kind": "source",
+                        "name": "src_inventory",
+                        "status": "changed",
+                        "change": "mapping",
+                        "reasons": [],
+                        "revision": 4,
+                        "etag": "\"r4\""
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/definition-items:preview": {
+      "post": {
+        "operationId": "previewDefinitionItems",
+        "summary": "See what the rows of a sample make of a mapping, without storing anything",
+        "description": "Computes what a sample makes of a mapping: for each dataset the rows that became records, and for each feed the rows that gave an identity key, how many distinct keys they make and the rows that gave none; the ends of the links and how many have the other end in the sample; and the rows a run would set aside. It uses the definitions (the stored ones with the items of the request laid over them) and the rows of the request, opens no secret and reaches no source, so the role that reads is enough. What a sample cannot tell is said so: a link end whose other end is not in the sample is may_be_outside_sample and no problem; the overlap of natural keys outside the sample, the cardinality of links and the merge with what a KG holds are named in unchecked and not computed. The keys of the rows and the sentences of the problems hold values of the source: a caller who may not inspect sources gets the counts only (values_shown false). The answer is not kept for an Idempotency-Key. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "The mapping and the rows.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefinitionPreviewInput"
+              },
+              "example": {
+                "mapping_id": "src_inventory",
+                "samples": {
+                  "ds_servers": [
+                    {
+                      "asset_id": "a-1",
+                      "serial_number": "s-1"
+                    },
+                    {
+                      "asset_id": "a-2",
+                      "serial_number": "s-2"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the sample makes of the mapping.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionPreviewAnswer"
+                },
+                "example": {
+                  "data": {
+                    "source_id": "src_inventory",
+                    "mapping_id": "src_inventory",
+                    "sample": {
+                      "origin": "request",
+                      "selection": "rows as given",
+                      "max_rows": 200,
+                      "datasets": [
+                        {
+                          "dataset": "ds_servers",
+                          "rows": 2
+                        }
+                      ]
+                    },
+                    "datasets": [
+                      {
+                        "dataset": "ds_servers",
+                        "rows": 2,
+                        "records": 2,
+                        "unreadable": 0,
+                        "skipped": 0,
+                        "filtered": 0,
+                        "duplicate_keys": 0,
+                        "feeds": [
+                          {
+                            "feed": "f_servers",
+                            "object_type": "PhysicalServer",
+                            "keyed": 2,
+                            "distinct_keys": 2,
+                            "no_identity": 0,
+                            "claims": 0
+                          }
+                        ]
+                      }
+                    ],
+                    "links": [],
+                    "problem_counts": {},
+                    "problems": [],
+                    "values_shown": true,
+                    "may_be_outside_sample": {
+                      "link_ends": 0
+                    },
+                    "unchecked": [
+                      "natural_key_overlap_outside_sample",
+                      "link_cardinality",
+                      "merge_with_kg"
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    }
+  }
+}

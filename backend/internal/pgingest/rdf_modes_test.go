@@ -42,7 +42,7 @@ func rdfSeedModes(t *testing.T, s *rdfSetup) {
 }
 
 // [REQ-781]
-func TestRdfADatasetReadAsWhatWasSeenCountsNoAbsenceAndADatasetLeftOutWholeCountsNothingAndADatasetThatNeverRetiresWaitsForNothing(t *testing.T) {
+func TestRdfADatasetReadAsWhatWasSeenCountsNoAbsenceAndADatasetLeftOutWholeCountsNothingAndADatasetThatNeverRetiresWaitsForNothingAndNoFilteredKeyIsWaitedFor(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, pgiMappingJSON))
 	rdfSeedModes(t, s)
 	l := s.rdfComputing(t, "server-a", map[string]ingest.Coverage{"ds_places": ingest.CoverageSeenOnly, "ds_servers": ingest.CoverageIncomplete, "ds_vms": ingest.CoverageComplete})
@@ -53,7 +53,7 @@ func TestRdfADatasetReadAsWhatWasSeenCountsNoAbsenceAndADatasetLeftOutWholeCount
 		got[r.Dataset+"/"+r.Key] = r.Why
 	}
 	want := map[string]int16{
-		"ds_places/s4": pgschema.CalcWhyReleased, "ds_places/s5": pgschema.CalcWhyChanged, "ds_places/s6": pgschema.CalcWhyNew,
+		"ds_places/s5": pgschema.CalcWhyChanged, "ds_places/s6": pgschema.CalcWhyNew,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("the records: %v, want %v", got, want)
@@ -70,13 +70,10 @@ func TestRdfADatasetReadAsWhatWasSeenCountsNoAbsenceAndADatasetLeftOutWholeCount
 		seen = append(seen, w{x.Dataset, x.Key, x.Kind, x.Runs, x.Expired})
 	}
 	wantWaits := []w{
-		{"ds_places", "s2", pgschema.WaitUnseen, 2, false},   // not shown, and a read of what is seen does not count it
-		{"ds_places", "s3", pgschema.WaitFiltered, 4, false}, // not shown: left as it was
-		{"ds_places", "s4", pgschema.WaitFiltered, 3, true},  // shown, filtered, and its time is up
-		{"ds_servers", "x1", pgschema.WaitUnseen, 1, false},  // the dataset was left out whole
-		{"ds_vms", "v2", pgschema.WaitUnseen, 2, false},      // the dataset never retires: what was there stays and nothing is added
-		{"ds_vms", "v3", pgschema.WaitFiltered, 3, false},    // not shown, and a record that a rule filters is counted still, and never up
-		{"ds_vms", "v4", pgschema.WaitFiltered, 6, false},    // counted, and never up
+		{"ds_places", "s2", pgschema.WaitUnseen, 2, false},  // not shown, and a read of what is seen does not count it
+		{"ds_servers", "x1", pgschema.WaitUnseen, 1, false}, // the dataset was left out whole
+		{"ds_vms", "v2", pgschema.WaitUnseen, 2, false},     // the dataset never retires: what was there stays and nothing is added
+		// the filtered waits of the seed (s3, s4, v3, v4) are the ones an earlier program wrote: a filtered key is waited for no more (ADR-0170)
 	}
 	if !reflect.DeepEqual(seen, wantWaits) {
 		t.Errorf("the waits:\n got %v\nwant %v", seen, wantWaits)
@@ -85,7 +82,7 @@ func TestRdfADatasetReadAsWhatWasSeenCountsNoAbsenceAndADatasetLeftOutWholeCount
 	for _, c := range rep.Counts {
 		by[c.Dataset] = c
 	}
-	if c := by["ds_places"]; c.Added != 1 || c.Modified != 1 || c.Unchanged != 2 || c.Deleted != 0 || c.Unseen != 0 || c.Released != 1 {
+	if c := by["ds_places"]; c.Added != 1 || c.Modified != 1 || c.Unchanged != 2 || c.Deleted != 0 || c.Unseen != 0 || c.Released != 0 {
 		t.Errorf("a dataset read as what was seen: %+v", c)
 	}
 	if c := by["ds_servers"]; c != (ingest.RawDiffCounts{Dataset: "ds_servers"}) {

@@ -33,6 +33,10 @@ func (lp *linkPlan) attrValues(row Row, ref string) (map[int]graph.Attr, []strin
 			left = append(left, reason+"; the link is made without this value (the attribute is empty)")
 		}
 		if has {
+			if why := lp.outsideBinding(a, v); why != "" {
+				left = append(left, why)
+				continue
+			}
 			out[a.prop.AttrNo] = graph.Attr{Value: v, Grade: lp.grade(), Basis: lp.basis, SourceRef: ref}
 		}
 	}
@@ -40,6 +44,21 @@ func (lp *linkPlan) attrValues(row Row, ref string) (map[int]graph.Attr, []strin
 		return nil, left
 	}
 	return out, left
+}
+
+// outsideBinding says why the value of a cell that sets a parameter of the link is left out, or nothing when it is kept:
+// a value the binding does not allow is dropped and the link is made, so the parameter is worked out as if the link had
+// not stated it (ADR-0066, REQ-437). The graph refuses a batch that has such a value.
+func (lp *linkPlan) outsideBinding(a *linkAttrPlan, v any) string {
+	param, sets := lp.lt.ParamSetBy(a.prop.AttrNo)
+	if !sets || !lp.hasBinding {
+		return ""
+	}
+	if text, ok := v.(string); ok && model.ParamAllowed(lp.lt, lp.binding, param, text) {
+		return ""
+	}
+	return fmt.Sprintf("attribute %s: the value %q is not one that %s allows between %s and %s for %s (allowed: %s); the link is made without this value, so %s is worked out from the defaults",
+		a.prop.Name, fmt.Sprint(v), lp.lt.Name, lp.from.typ.Name, lp.to.typ.Name, param, strings.Join(model.ParamValuesAllowed(lp.lt, lp.binding, param), ", "), param)
 }
 
 // reportLinkCells reports the cells of the links that are made and gave no value: the wrong ones are counted with those
@@ -66,7 +85,7 @@ func (d *derivation) reportLinkCells() {
 // or by a later definition: the later one is used and the attributes of the two are not merged (a link has one
 // value of an attribute). When they differ, the one that was left is reported.
 func (d *derivation) linkMadeAgain(prev, next desiredLink) {
-	if prev.held || next.held || sameLinkAttrs(prev.up.Attrs, next.up.Attrs) {
+	if sameLinkAttrs(prev.up.Attrs, next.up.Attrs) {
 		return
 	}
 	name := next.up.Type.String()
