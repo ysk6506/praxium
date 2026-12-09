@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
@@ -229,4 +230,70 @@ func (s *Service) dropVia(no int64) {
 	s.mu.Lock()
 	delete(s.kept, no)
 	s.mu.Unlock()
+}
+
+// Refresh reads some records of a source again, and only those, and applies them through the runner as any run is (REQ-225): the reader
+// of the source is narrowed to the keys the targets name (ingest.KeyFilter), so the run is within the windows and the breaker of the source,
+// its rows are what was seen and it makes no deletion. The run is the operation: its record says how it came out. A source that has a run
+// that is not over is refused with ingest.CodeRunOpen.
+func (s *Service) Refresh(ctx context.Context, kg, source string, targets []ingest.RefreshTarget, accept []string) (RunID, error) {
+	if err := s.open(); err != nil {
+		return 0, err
+	}
+	defined, err := s.defined(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var src *ingest.Source
+	for i := range defined {
+		if defined[i].ID == source {
+			src = &defined[i]
+		}
+	}
+	if src == nil {
+		return 0, kernel.Errorf(kernel.CodeNotFound, "the definitions have no source %q with a mapping", source)
+	}
+	if err := ingest.CheckRefresh(*src, targets); err != nil {
+		return 0, err
+	}
+	via := &readVia{reads: true, wrap: func(r ingest.PageReader) ingest.PageReader { return ingest.NewKeyFilter(r, targets) }}
+	return s.startRun(ctx, kg, source, accept, ingest.ApplyAutomatic, ingest.TriggerRefresh, via)
+}
+
+// RawMasker is a Store that can take the content out of raw records (pgingest.Store).
+type RawMasker interface {
+	MaskRawRecords(ctx context.Context, kg graph.KGID, source, dataset string, keys []string) (int64, error)
+}
+
+// CodeMaskUnsupported is a mask asked of a server whose store cannot do it.
+const CodeMaskUnsupported kernel.Code = "ingest_mask_unsupported"
+
+// MaskRaw takes the content out of the raw records of a source of a KG that the keys name (REQ-238): what stays of a record is its place and
+// its hash, so a run that reads the same row finds the same input and treats the values as taken out. It is an operation of an
+// administrator, and the caller writes it in the audit log with its reason. A source that has a run that is not over is refused with
+// ingest.CodeRunOpen: the run compares its rows with these records. It says how many records were masked.
+func (s *Service) MaskRaw(ctx context.Context, kg, source, dataset string, keys []string) (int64, error) {
+	if err := s.open(); err != nil {
+		return 0, err
+	}
+	masker, ok := s.cfg.Store.(RawMasker)
+	if !ok {
+		return 0, kernel.Errorf(CodeMaskUnsupported, "the record of runs of this server cannot take the content out of raw records")
+	}
+	if len(keys) == 0 || len(keys) > ingest.MaxRefreshKeys {
+		return 0, kernel.Errorf(kernel.CodeInvalidValue, "masking names from 1 to %d records, not %d", ingest.MaxRefreshKeys, len(keys))
+	}
+	found, err := s.cfg.KGs.GetKG(ctx, kg)
+	if err != nil {
+		return 0, err
+	}
+	id := found.ID
+	open, err := s.cfg.Store.ListRuns(ctx, ingest.RunFilter{KG: id, Source: source, Stages: openStages(), Limit: 1})
+	if err != nil {
+		return 0, err
+	}
+	if len(open) > 0 {
+		return 0, &OpenRunError{Existing: open[0].No, err: kernel.Errorf(ingest.CodeRunOpen, "the source %q has a run that is not over", source)}
+	}
+	return masker.MaskRawRecords(ctx, id, source, dataset, keys)
 }
