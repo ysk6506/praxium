@@ -17089,7 +17089,7 @@
           "operator",
           "admin"
         ],
-        "x-safe": false
+        "x-safe": true
       }
     },
     "/v1/kgs/{kg}/queries:find": {
@@ -17779,7 +17779,7 @@
           "operator",
           "admin"
         ],
-        "x-safe": false
+        "x-safe": true
       }
     },
     "/v1/kgs/{kg}/sources/{source_id}/record-problems": {
@@ -21133,13 +21133,18 @@
         "x-required-role": [
           "editor"
         ],
-        "x-safe": false
+        "x-safe": true
       }
     },
     "/v1/saved-queries:recheck": {
       "post": {
         "description": "Prepares every saved query again with the model the KG has now. The server does it when it starts and when the definitions change; this asks for it. A query that no longer works is marked broken with the reason and answers a call with conflict.state_not_allowed (reason saved_query_broken); one that works again is mended. A query that could not be checked now stays as it was. For operators and admins.",
         "operationId": "recheckSavedQueries",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
         "responses": {
           "200": {
             "content": {

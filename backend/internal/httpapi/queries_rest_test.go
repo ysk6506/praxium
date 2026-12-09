@@ -225,7 +225,7 @@ func TestQrEveryRouteAnswersWhatTheContractSays(t *testing.T) {
 	if plan, _ := irData(t, r)["plan"].([]any); r.status != http.StatusOK || len(plan) != 1 {
 		t.Fatalf("a plan: %d %s", r.status, r.body)
 	}
-	r = qrSend(e, http.MethodPost, "/v1/saved-queries:recheck", ``)
+	r = qrSend(e, http.MethodPost, "/v1/saved-queries:recheck", ``, "Idempotency-Key", "key-00000009")
 	e.irFits("POST", "/v1/saved-queries:recheck", r)
 	if d := irData(t, r); r.status != http.StatusOK || d["checked"] != 1.0 || d["broken"].([]any)[0] != "cpus" {
 		t.Fatalf("a recheck: %d %s", r.status, r.body)
@@ -356,7 +356,7 @@ func TestQrAFreeFormQueryIsForAPersonWithTheRole(t *testing.T) {
 	if r := qrSend(qrServer(t, qrNew(), access.SubjectPerson, nil, access.RoleOperator, access.RoleViewer), http.MethodPost, "/v1/saved-queries", qrDef, "Idempotency-Key", "key-00000001"); r.status != http.StatusForbidden {
 		t.Errorf("an operator does not save a query: %d", r.status)
 	}
-	if r := qrSend(qrServer(t, qrNew(), access.SubjectPerson, nil, access.RoleEditor), http.MethodPost, "/v1/saved-queries:recheck", ``); r.status != http.StatusForbidden {
+	if r := qrSend(qrServer(t, qrNew(), access.SubjectPerson, nil, access.RoleEditor), http.MethodPost, "/v1/saved-queries:recheck", ``, "Idempotency-Key", "key-00000010"); r.status != http.StatusForbidden {
 		t.Errorf("an editor does not ask for the check of all: %d", r.status)
 	}
 }

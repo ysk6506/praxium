@@ -358,7 +358,7 @@
         "description": "Judges a definition as saving does and keeps nothing: the answer lists every problem with where it is, the columns the database gave and the lowest grade that can call the query. A definition that is wrong is the answer (valid false), not an error of the call. For editors.",
         "tags": ["queries"],
         "x-required-role": ["editor"],
-        "x-safe": false,
+        "x-safe": true,
         "x-long-running": false,
         "requestBody": {
           "required": true,
@@ -476,6 +476,11 @@
         "x-required-role": ["operator", "admin"],
         "x-safe": false,
         "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
         "responses": {
           "200": {
             "description": "What the check found.",
@@ -1145,7 +1150,7 @@
         "description": "Runs a query a person wrote, in the role of the caller's sensitivity grade, in a read-only transaction, with its own pool, a time of 10 seconds (up to 30) and at most 10000 rows. Only a person whose role may write queries (editor, operator, admin) may; a service account is refused (permission.role_missing) whatever role it has, and so is an agent through MCP, which has no such tool. A query the executor refuses or the database stops is invalid_input.query_failed with the stable reason in params.",
         "tags": ["queries"],
         "x-required-role": ["editor", "operator", "admin"],
-        "x-safe": false,
+        "x-safe": true,
         "x-long-running": false,
         "parameters": [
           {
@@ -1269,7 +1274,7 @@
         "description": "The plan the database would run, with no ANALYZE: the query is not run. The same body and the same roles as running it.",
         "tags": ["queries"],
         "x-required-role": ["editor", "operator", "admin"],
-        "x-safe": false,
+        "x-safe": true,
         "x-long-running": false,
         "parameters": [
           {

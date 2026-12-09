@@ -83,25 +83,31 @@ func sameValue(p Param, a, b any) bool {
 	return err1 == nil && err2 == nil && x == y
 }
 
-// Args makes the arguments of the executor from the values a call gives: the declared params in the order of the placeholders. A value that
-// is not given is the default, or is missing when the param is required, or is null. A value the doc does not name, the wrong type, and a value
-// outside the list of values are problems of the call, told with the name of the param.
-func (d Doc) Args(names []string, given map[string]any) ([]any, []Problem) {
-	var ps []Problem
-	byName := map[string]Param{}
-	for _, p := range d.Params {
-		byName[p.Name] = p
-	}
+// unknownParams says the values of a call that the query has no param for.
+func unknownParams(byName map[string]Param, given map[string]any) []Problem {
 	keys := make([]string, 0, len(given))
 	for k := range given {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	var ps []Problem
 	for _, k := range keys {
 		if _, ok := byName[k]; !ok {
 			ps = append(ps, problem("/params/"+k, CodeValue, "the query has no param %s", k))
 		}
 	}
+	return ps
+}
+
+// Args makes the arguments of the executor from the values a call gives: the declared params in the order of the placeholders. A value that
+// is not given is the default, or is missing when the param is required, or is null. A value the doc does not name, the wrong type, and a value
+// outside the list of values are problems of the call, told with the name of the param.
+func (d Doc) Args(names []string, given map[string]any) ([]any, []Problem) {
+	byName := map[string]Param{}
+	for _, p := range d.Params {
+		byName[p.Name] = p
+	}
+	ps := unknownParams(byName, given)
 	args := make([]any, len(names))
 	for i, n := range names {
 		p := byName[n]

@@ -162,16 +162,8 @@ func (d Doc) fieldProblems() []Problem {
 	case !idForm.MatchString(d.ID):
 		ps = append(ps, problem("/id", CodeFormat, "the id is a to z, 0 to 9, _ and -, starting with a letter, at most 64 characters"))
 	}
-	if strings.TrimSpace(d.Title) == "" {
-		ps = append(ps, problem("/title", CodeRequired, "the title is required"))
-	} else if len(d.Title) > maxTitleBytes {
-		ps = append(ps, problem("/title", CodeValue, "the title is longer than %d bytes", maxTitleBytes))
-	}
-	if strings.TrimSpace(d.Description) == "" {
-		ps = append(ps, problem("/description", CodeRequired, "the description is required: an agent reads it to know what the query is for"))
-	} else if len(d.Description) > maxDescription {
-		ps = append(ps, problem("/description", CodeValue, "the description is longer than %d bytes", maxDescription))
-	}
+	ps = append(ps, textProblem("/title", "the title is required", "the title", d.Title, maxTitleBytes)...)
+	ps = append(ps, textProblem("/description", "the description is required: an agent reads it to know what the query is for", "the description", d.Description, maxDescription)...)
 	if strings.TrimSpace(d.SQL) == "" {
 		ps = append(ps, problem("/sql", CodeRequired, "the SQL is required"))
 	}
@@ -184,6 +176,17 @@ func (d Doc) fieldProblems() []Problem {
 		}
 	}
 	return ps
+}
+
+// textProblem judges a text field that is required and has a longest size.
+func textProblem(pointer, missing, name, text string, most int) []Problem {
+	switch {
+	case strings.TrimSpace(text) == "":
+		return []Problem{problem(pointer, CodeRequired, "%s", missing)}
+	case len(text) > most:
+		return []Problem{problem(pointer, CodeValue, "%s is longer than %d bytes", name, most)}
+	}
+	return nil
 }
 
 func (d Doc) paramProblems() []Problem {
@@ -282,6 +285,18 @@ func (d Doc) sqlProblems() (*queryexec.Named, []Problem) {
 	if named == nil {
 		return nil, ps
 	}
+	ps = append(ps, d.nameProblems(named, types)...)
+	if len(ps) == 0 {
+		if _, xe := queryexec.Screen(named.SQL, len(named.Names), queryexec.MaxSQLBytes); xe != nil {
+			ps = append(ps, problem("/sql", CodeSQLRefused, "%s", strings.TrimPrefix(xe.Message, "the query is refused: ")))
+		}
+	}
+	return named, ps
+}
+
+// nameProblems says the names of the text that no param declares and the params that the text does not use.
+func (d Doc) nameProblems(named *queryexec.Named, types map[string]string) []Problem {
+	var ps []Problem
 	used := map[string]bool{}
 	for _, n := range named.Names {
 		used[n] = true
@@ -294,12 +309,7 @@ func (d Doc) sqlProblems() (*queryexec.Named, []Problem) {
 			ps = append(ps, problem(fmt.Sprintf("/params/%d/name", i), CodeParamUnused, "the param %s is not used in the SQL", p.Name))
 		}
 	}
-	if len(ps) == 0 {
-		if _, xe := queryexec.Screen(named.SQL, len(named.Names), queryexec.MaxSQLBytes); xe != nil {
-			ps = append(ps, problem("/sql", CodeSQLRefused, "%s", strings.TrimPrefix(xe.Message, "the query is refused: ")))
-		}
-	}
-	return named, ps
+	return ps
 }
 
 // at is a problem of the text at a place: the offset is said as a line and a column.

@@ -28,7 +28,7 @@ func (s *Service) Run(ctx context.Context, c Call) (*queryexec.Result, Record, e
 	if err != nil {
 		return nil, rec, err
 	}
-	req := saved(rec.Doc, named, kgNo, c.Grade, c.Caller.Account, args, queryexec.ModeRun)
+	req := saved(rec.Doc, named, target{kgNo, c.Grade, c.Caller.Account, args}, queryexec.ModeRun)
 	req.Caller, req.SavedID = c.Caller, rec.Doc.ID
 	if c.Channel != "" {
 		req.Channel = c.Channel
@@ -46,7 +46,7 @@ func (s *Service) Explain(ctx context.Context, c Call) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
-	req := saved(rec.Doc, named, kgNo, c.Grade, c.Caller.Account, args, queryexec.ModeExplain)
+	req := saved(rec.Doc, named, target{kgNo, c.Grade, c.Caller.Account, args}, queryexec.ModeExplain)
 	req.Caller, req.SavedID = c.Caller, rec.Doc.ID
 	p, err := s.plan(ctx, req)
 	return p, s.byGrade(err, rec, c.Grade)

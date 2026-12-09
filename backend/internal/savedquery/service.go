@@ -130,10 +130,11 @@ func (s *Service) prepare(ctx context.Context, doc Doc, v *Verdict, kgNo int64, 
 	args := sampleArgs(doc, v.named.Names)
 	var last *queryexec.Error
 	for _, g := range grades {
-		res, err := s.runner.Run(ctx, saved(doc, v.named, kgNo, g, actor, args, queryexec.ModeDescribe))
+		at := target{kgNo: kgNo, grade: g, actor: actor, args: args}
+		res, err := s.runner.Run(ctx, saved(doc, v.named, at, queryexec.ModeDescribe))
 		if err == nil {
 			v.MinGrade, v.Columns = string(g), columnsOf(res)
-			return s.estimate(ctx, doc, v, kgNo, g, actor, args)
+			return s.estimate(ctx, doc, v, at)
 		}
 		var xe *queryexec.Error
 		if !errors.As(err, &xe) || transient(xe.Reason) {
@@ -169,9 +170,17 @@ func sampleArgs(doc Doc, names []string) []any {
 	return out
 }
 
-func saved(doc Doc, named *queryexec.Named, kgNo int64, g model.Sensitivity, actor string, args []any, mode queryexec.Mode) queryexec.Request {
-	return queryexec.Request{Mode: mode, Caller: queryexec.Caller{Account: actor}, Path: queryexec.PathSaved, Channel: queryexec.ChannelREST, KGNo: kgNo, Grade: g,
-		SQL: named.SQL, Args: args, MaxRows: doc.Limits.MaxRows, Timeout: time.Duration(doc.Limits.TimeoutMS) * time.Millisecond}
+// target is where and for whom a query is asked of the executor: the KG, the grade, the account and the values.
+type target struct {
+	kgNo  int64
+	grade model.Sensitivity
+	actor string
+	args  []any
+}
+
+func saved(doc Doc, named *queryexec.Named, at target, mode queryexec.Mode) queryexec.Request {
+	return queryexec.Request{Mode: mode, Caller: queryexec.Caller{Account: at.actor}, Path: queryexec.PathSaved, Channel: queryexec.ChannelREST, KGNo: at.kgNo, Grade: at.grade,
+		SQL: named.SQL, Args: at.args, MaxRows: doc.Limits.MaxRows, Timeout: time.Duration(doc.Limits.TimeoutMS) * time.Millisecond}
 }
 
 func columnsOf(res *queryexec.Result) []Column {
@@ -186,8 +195,8 @@ func columnsOf(res *queryexec.Result) []Column {
 }
 
 // estimate asks for the plan at the grade that works and keeps the cost and the rows the database expects.
-func (s *Service) estimate(ctx context.Context, doc Doc, v *Verdict, kgNo int64, g model.Sensitivity, actor string, args []any) error {
-	est, err := s.plan(ctx, saved(doc, v.named, kgNo, g, actor, args, queryexec.ModeExplain))
+func (s *Service) estimate(ctx context.Context, doc Doc, v *Verdict, at target) error {
+	est, err := s.plan(ctx, saved(doc, v.named, at, queryexec.ModeExplain))
 	if err != nil {
 		return nil // the estimate is a help; a plan that could not be asked for does not stop a save
 	}

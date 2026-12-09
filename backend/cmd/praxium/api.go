@@ -268,36 +268,6 @@ func parseServe(args []string) (serveOptions, error) {
 	return o, nil
 }
 
-// authenticatorFor builds the development authenticator when a token is
-// configured and none otherwise. It refuses mode production with a token.
-func authenticatorFor(o serveOptions, d wiring) (access.Authenticator, error) {
-	token, err := devToken(o, d)
-	if err != nil || token == "" {
-		return nil, err
-	}
-	var roles []access.Role
-	for _, name := range strings.Split(o.roles, ",") {
-		role, ok := access.ParseRole(strings.TrimSpace(name))
-		if !ok {
-			return nil, kernel.Errorf(kernel.CodeInvalidValue, "unknown role %q in -dev-roles", name)
-		}
-		roles = append(roles, role)
-	}
-	return devauth.New(devauth.Config{Mode: o.mode, Token: token, SubjectID: o.subject, Roles: roles})
-}
-
-func devToken(o serveOptions, d wiring) (string, error) {
-	if o.tokenFile != "" {
-		data, err := d.env.ReadFile(o.tokenFile)
-		if err != nil {
-			return "", kernel.Wrap(kernel.CodeInvalidValue, err, "cannot read the development token file")
-		}
-		return strings.TrimSpace(string(data)), nil
-	}
-	token, _ := d.env.Lookup(envDevToken)
-	return strings.TrimSpace(token), nil
-}
-
 func serveAPI(args []string, stderr io.Writer, d wiring) error {
 	o, err := parseServe(args)
 	if err != nil {

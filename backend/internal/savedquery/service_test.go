@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"github.com/ysk6506/praxium/backend/internal/queryexec"
@@ -276,10 +277,11 @@ func TestARecheckWithoutTheKGLeavesTheQueriesAsTheyWere(t *testing.T) {
 func TestAPlanIsGivenAndNothingIsRun(t *testing.T) {
 	w := newWorld(t)
 	w.must(doc("heavy", `SELECT count(*) AS n FROM generate_series(1, 2000000000) g`))
-	start := time.Now()
+	clock := kernel.SystemClock{}
+	start := clock.Now()
 	plan, err := w.svc.Explain(context.Background(), Call{ID: "heavy", Grade: model.SensitivityOpen, Caller: queryexec.Caller{Account: "p"}})
-	if err != nil || time.Since(start) > 5*time.Second {
-		t.Fatalf("%v after %v", err, time.Since(start))
+	if err != nil || clock.Now().Sub(start) > 5*time.Second {
+		t.Fatalf("%v after %v", err, clock.Now().Sub(start))
 	}
 	var shape []map[string]any
 	if json.Unmarshal(plan.JSON, &shape) != nil || shape[0]["Plan"] == nil {
