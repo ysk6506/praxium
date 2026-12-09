@@ -3,6 +3,7 @@ package pgsource
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"strconv"
 	"strings"
 
@@ -40,6 +41,11 @@ func planError(msg string) *ingest.SourceError {
 func newPlan(ds ingest.Dataset) (*plan, error) {
 	if (ds.Table == "") == (ds.SQL == "") {
 		return nil, planError("a dataset of a postgres source gives table or sql, one of them")
+	}
+	if ds.SQL != "" && !readsOnly(ds.SQL) {
+		return nil, sourceErr(ingest.SrcRequestRejected, "the sql of a dataset has to begin with SELECT, WITH, TABLE or VALUES: a source is only read",
+			errors.New("the sql of dataset "+ds.ID+" begins with "+firstWord(ds.SQL))).
+			WithDetail("the sql of dataset " + ds.ID + " begins with " + firstWord(ds.SQL))
 	}
 	if len(ds.NaturalKey) == 0 {
 		return nil, planError("a dataset of a postgres source needs a natural key: the pages are cut by it")
@@ -251,4 +257,28 @@ func (p *plan) nullKeySQL() string {
 	}
 	return "SELECT CASE " + strings.Join(first, " ") + " END, (" + strings.Join(nulls, " AND ") + "), pg_catalog.count(*) FROM " + p.from +
 		" WHERE " + strings.Join(nulls, " OR ") + " GROUP BY 1, 2"
+}
+
+// readsOnly says whether a statement begins with a word that only reads (REQ-671): SELECT, WITH, TABLE or VALUES, after any opening
+// parentheses and white space. It is the first of the walls around the sql of a dataset; the second is that the statement is read as a
+// query of a read-only transaction, and the third that the account the source gives has no right to write.
+func readsOnly(text string) bool {
+	switch strings.ToUpper(firstWord(text)) {
+	case "SELECT", "WITH", "TABLE", "VALUES":
+		return true
+	}
+	return false
+}
+
+// firstWord is the first word of a statement, after white space and opening parentheses: its letters, at most 24 of them.
+func firstWord(text string) string {
+	t := strings.TrimLeft(text, " \t\r\n(")
+	end := 0
+	for end < len(t) && end < 24 && (t[end] >= 'a' && t[end] <= 'z' || t[end] >= 'A' && t[end] <= 'Z') {
+		end++
+	}
+	if end == 0 {
+		return "no word"
+	}
+	return t[:end]
 }

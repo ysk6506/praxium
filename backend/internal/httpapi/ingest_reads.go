@@ -101,7 +101,7 @@ func sourceList(sources []ingestsvc.SourceInfo) *listDef {
 	d := &listDef{
 		filters:   map[string][]string{"adapter": opsEqIn},
 		sorts:     []string{"name"},
-		outFields: []string{"adapter", "collector", "datasets", "disabled", "id", "last_run", "name"},
+		outFields: []string{"adapter", "breaker_open_until", "collector", "connection", "datasets", "disabled", "id", "last_run", "name", "windows"},
 	}
 	for _, s := range sources {
 		d.rows = append(d.rows, row{id: s.ID, out: sourceView(s), vals: map[string]any{"adapter": s.Adapter, "name": s.Name}})

@@ -3,8 +3,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/egress"
+	"github.com/ysk6506/praxium/backend/internal/falkorsink"
 	"github.com/ysk6506/praxium/backend/internal/filesource"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpsource"
@@ -13,6 +18,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgsource"
+	"github.com/ysk6506/praxium/backend/internal/secrets"
 )
 
 // sourceRun is what one run reads by, taken when it starts (ADR-0133, ADR-0156): the bundle of the definitions the server holds
@@ -33,6 +39,8 @@ type sourceRun struct {
 	kit      *sourceKit
 	observer ingest.Observer
 	readers  map[string]ingest.PageReader
+	// who is the person who asked for what this run reads, when one did (a check or a sample); a run of the service is the server's.
+	who string
 	// release lets go of the bundle the server keeps for the run (ADR-0162); nil when none is kept.
 	release func()
 }
@@ -161,7 +169,7 @@ func (r *sourceRun) newReader(src ingest.Source) (ingest.PageReader, error) {
 			return nil, err
 		}
 	}
-	opener := r.secrets.svc.Opener()
+	opener := secrets.Opener(auditedOpener{inner: r.secrets.svc.Opener(), log: r.kit.log, actor: r.actor()})
 	if src.Adapter == ingest.AdapterPostgres {
 		return pgsource.New(pgsource.Config{Source: src, Secrets: opener, Dialer: r.dialer, Observer: r.observer, Clock: r.kit.w.clock})
 	}
@@ -182,4 +190,87 @@ func usesSecret(src ingest.Source) bool {
 // sources of the command line, so it is here with the reading of the sources of a server; it opens files and no secret.
 func filePages(open filesource.Opener, inputs inputList) ingest.PageReader {
 	return filesource.PageSource{Open: open, Files: inputs}
+}
+
+// actor is who the secrets this run opens are used for in the audit log.
+func (r *sourceRun) actor() string {
+	if r.who != "" {
+		return r.who
+	}
+	return "server"
+}
+
+// forPerson takes what a call of a person reads a source by (a check or an introspection): the egress policy and the secrets of a run, with
+// nothing of the definitions, which the call brings itself. It is here with beginRun so that the decryption of a secret is reached from
+// the reading of sources only (REQ-442).
+func (k *sourceKit) forPerson(ctx context.Context, who string) (*sourceRun, error) {
+	r := &sourceRun{kit: k, readers: map[string]ingest.PageReader{}, who: who}
+	var err error
+	if r.dialer, err = k.dialer(ctx); err != nil {
+		return nil, err
+	}
+	if r.secrets, err = openSecretStore(k.w, k.loc, secretServe); err != nil {
+		return nil, configFailure(err)
+	}
+	return r, nil
+}
+
+// auditedOpener is the port that opens secrets with one line of the audit log for each use of a value (REQ-497): who the use is for (the
+// source), to which address, for what and which version. It names the secret and holds no value. A refused open is a line too, since a
+// source that tries to use what it may not is what an audit looks for.
+type auditedOpener struct {
+	inner secrets.Opener
+	log   *slog.Logger
+	// actor is who asked for the use: the person of a check or a sample, or the server for a run.
+	actor string
+}
+
+var _ secrets.Opener = auditedOpener{}
+
+func (o auditedOpener) Open(ctx context.Context, id string, use secrets.Use) (*secrets.Opened, error) {
+	opened, err := o.inner.Open(ctx, id, use)
+	if o.log == nil {
+		return opened, err
+	}
+	attrs := []any{"audit", true, "event", secrets.EventSecretOpened, "actor", o.actor, "secret_id", id, "source_id", use.SourceID, "host", use.Host, "port", use.Port,
+		"purpose", string(use.Purpose)}
+	if err != nil {
+		o.log.Warn("audit", append(attrs, "outcome", "refused", "code", string(kernel.CodeOf(err)))...)
+		return opened, err
+	}
+	o.log.Info("audit", append(attrs, "outcome", "opened", "version", opened.Version())...)
+	return opened, nil
+}
+
+// openGraphStoreLogin opens the secret of a graph store (ADR-0173) for the one connection of a copy of a KG, as a run opens the secret of a
+// source: the secret store as it is now, the master key, and the same checks of the scope (it has to hold the id of the store) and of the
+// allowed addresses (the address of the store). It is here, with the reading of sources, because this file is the one place of the program that
+// reaches the decryption of a secret (REQ-710). The user and the password go to the connection and nowhere else.
+func openGraphStoreLogin(ctx context.Context, w wiring, loc secretLocation, s graph.GraphStore) (user, password string, err error) {
+	if loc.dataDir == "" {
+		return "", "", kernel.Errorf(falkorsink.CodeConfig, "the graph store %q has a password in a secret: start the server with -store-data-dir, where the secrets are", s.ID)
+	}
+	sec, err := openSecretStore(w, loc, secretServe)
+	if err != nil {
+		return "", "", kernel.Wrap(falkorsink.CodeConfig, err, "cannot open the secret store for the graph store "+s.ID)
+	}
+	defer func() { _ = sec.Close() }()
+	if _, err := sec.keys.MasterKey(); err != nil {
+		return "", "", kernel.Wrap(falkorsink.CodeConfig, err, "cannot read the master key of the secret store for the graph store "+s.ID)
+	}
+	host, portText, _ := net.SplitHostPort(s.Addr)
+	port, _ := strconv.Atoi(portText)
+	opened, err := sec.svc.Opener().Open(ctx, s.PasswordSecret, secrets.Use{SourceID: s.ID, Host: host, Port: port, Purpose: secrets.PurposeRun})
+	if err != nil {
+		return "", "", kernel.Wrap(falkorsink.CodeConfig, err, fmt.Sprintf("cannot open the secret %q for the graph store %q: its scope has to hold %q and its allowed addresses %s",
+			s.PasswordSecret, s.ID, s.ID, s.Addr))
+	}
+	defer opened.Close()
+	if v, ok := opened.Value("username"); ok {
+		user = v.Reveal()
+	}
+	if v, ok := opened.Value("password"); ok {
+		password = v.Reveal()
+	}
+	return user, password, nil
 }

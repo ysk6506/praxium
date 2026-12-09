@@ -64,12 +64,20 @@ type Config struct {
 	// Accept takes a KG back to the definitions the server holds (POST /v1/kgs/{kg}/definitions:accept, ADR-0164). Nil means the store keeps
 	// no record of the definitions of its KGs (memory, file): the route answers conflict.state_not_allowed.
 	Accept KGAcceptance
+	// GraphStores is the service of the graph stores and of the copy of the KGs into them (ADR-0173). Nil means the store of the server keeps
+	// none (memory, file): the routes answer conflict.state_not_allowed.
+	GraphStores GraphStoreService
 	// Definitions is the following of the definitions the server holds (ADR-0162): the reload and the status, and what the readiness
 	// probe says of it. Nil means a server put together without one, which holds its model as the set 0.
 	Definitions DefinitionsService
 	// DefinitionItems is the service of the definition items of the kinds source and mapping: the list, the check, the preview and the
 	// direct apply (REQ-496). Nil means the server was not started with -source-ingestion: the routes answer server.ingest_disabled.
 	DefinitionItems DefinitionItems
+	// SourceOps reaches the sources for a person: the check and the introspection of a source (REQ-491). Nil means the server was not
+	// started with -source-ingestion: the routes answer server.ingest_disabled.
+	SourceOps SourceOps
+	// Secrets is the administration of the secrets of the sources (REQ-475). Nil means the server was not started with -source-ingestion.
+	Secrets SecretAdmin
 	// Changes is what the routes that change the definitions need (ADR-0175). Nil means the server serves none: they answer server.unavailable.
 	Changes DefinitionChangesSource
 	// SoloApproval is the public setting solo_approval (REQ-236): an author may approve their own proposal. Off by default; when on, every
@@ -113,9 +121,13 @@ type Server struct {
 	kgs          KGSource
 	ingest       IngestService
 	accept       KGAcceptance
+	graphs       GraphStoreService
 	defs         DefinitionsService
 	changes      DefinitionChangesSource
 	items        DefinitionItems
+	sourceOps    SourceOps
+	secrets      SecretAdmin
+	samples      *sampleStore
 	soloApproval bool
 	ui           fs.FS
 	started      atomic.Bool
@@ -136,10 +148,11 @@ func New(cfg Config) (*Server, error) {
 		model: current, queries: cfg.Queries, authz: cfg.Authorizer, clock: cfg.Clock,
 		ids: cfg.IDs, log: cfg.Logger, kgs: cfg.KGs, ui: cfg.UI, maxBody: cfg.MaxBodyBytes, grace: cfg.Grace, version: cfg.Version, mounts: cfg.Mounts,
 		mux: http.NewServeMux(), dir: cfg.Directory, trustProxy: cfg.TrustProxy, idem: newIdemCache(cfg.Clock), ingest: cfg.Ingest,
-		accept:  cfg.Accept,
-		defs:    cfg.Definitions,
-		items:   cfg.DefinitionItems,
-		changes: cfg.Changes, soloApproval: cfg.SoloApproval,
+		accept: cfg.Accept,
+		defs:   cfg.Definitions,
+		items:  cfg.DefinitionItems,
+		graphs: cfg.GraphStores, changes: cfg.Changes, soloApproval: cfg.SoloApproval,
+		sourceOps: cfg.SourceOps, secrets: cfg.Secrets, samples: newSampleStore(cfg.Clock, cfg.IDs),
 	}
 	if s.authz == nil {
 		s.authz = access.RoleTable{}

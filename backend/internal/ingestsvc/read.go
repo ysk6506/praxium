@@ -18,6 +18,9 @@ type Report = ingest.RunReport
 // GuardReason is a reason the safeguards found for a run, with its numbers and whether it stopped the run (ADR-0130, ADR-0154).
 type GuardReason = ingest.GuardReason
 
+// RunTime is how long a step of a run took in milliseconds (ADR-0180).
+type RunTime = ingest.ReportTime
+
 // The reasons of the safeguards that have numbers, and the count of closed objects from which the objects alive of a type are not counted.
 const (
 	GuardMassLoss = ingest.GuardMassLoss
@@ -45,6 +48,8 @@ type Run struct {
 	CancelAskedAt time.Time
 	Report        Report
 	Guard         []GuardReason
+	// Times is how long each step of the run took, in milliseconds (ADR-0180).
+	Times []RunTime
 	// Definitions is the definition set the run took when it was opened (ADR-0156); zero for a run that keeps none.
 	Definitions Definitions
 }
@@ -117,7 +122,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 func (s *Service) view(r ingest.RunRecord) Run {
 	return Run{ID: r.No, KG: kgText(r.KG), Source: r.Source, Kind: r.Kind, Trigger: r.Trigger, ApplyMode: r.ApplyMode, Stage: string(r.Stage),
 		StartedAt: r.StartedAt, UpdatedAt: r.UpdatedAt, EndedAt: r.EndedAt, End: End{Class: string(r.EndClass), Code: r.EndCode, Reason: r.EndReason},
-		Accept: r.Accept, CancelAskedAt: r.CancelAskedAt, Report: ingest.RunReportOf(r.Totals, s.cfg.Registry), Guard: r.Totals.Guard,
+		Accept: r.Accept, CancelAskedAt: r.CancelAskedAt, Report: ingest.RunReportOf(r.Totals, s.cfg.Registry), Guard: r.Totals.Guard, Times: ingest.ReportTimes(r.Totals.Times),
 		Definitions: Definitions{No: r.SetNo, Hash: r.SetHash}}
 }
 

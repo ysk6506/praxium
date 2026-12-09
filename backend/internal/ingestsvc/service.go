@@ -30,6 +30,10 @@ type Service struct {
 	// driven are the runs this service drives now, by number.
 	driven map[int64]*driven
 	wg     sync.WaitGroup
+	// breaker keeps the sources that failed again and again from being reached for a while (REQ-112); it is in memory.
+	breaker *ingest.Breaker
+	// health is how the last check of each source came out (CheckSources); it is in memory.
+	health map[string]ConnectionState
 }
 
 // driven is a run this service drives: the person's cancel, closed once.
@@ -53,7 +57,8 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 		cfg.Log = slog.New(slog.DiscardHandler)
 	}
 	life, stop := context.WithCancel(ctx)
-	return &Service{cfg: cfg, ctx: life, stop: stop, slots: make(chan struct{}, MaxRunning), driven: map[int64]*driven{}}, nil
+	return &Service{cfg: cfg, ctx: life, stop: stop, slots: make(chan struct{}, MaxRunning), driven: map[int64]*driven{},
+		breaker: ingest.NewBreaker(0, 0), health: map[string]ConnectionState{}}, nil
 }
 
 // RunID is the number of a run. It is never given to another run.
@@ -164,6 +169,8 @@ type job struct {
 	app    *graph.Applier
 	lease  ingest.RunLease
 	accept []string
+	// source is the source the run reads, for the breaker; empty for a run taken over.
+	source string
 }
 
 // prepare makes what a start drives the run with: the plan of the source, its reader, the KG (brought to the set of the run), the source
@@ -175,6 +182,9 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 	}
 	if plan.Source.Disabled {
 		return nil, kernel.Errorf(CodeSourceDisabled, "the source %q is disabled in its definition; store it without \"disabled\": true to run it", source)
+	}
+	if err := s.mayReach(plan.Source); err != nil {
+		return nil, err
 	}
 	reader, err := setup.Reader(source)
 	if err != nil {
@@ -191,7 +201,11 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 	if _, err := s.cfg.Store.PutSource(ctx, kg, source, datasetsOf(plan)); err != nil {
 		return nil, err
 	}
-	return s.jobFor(ctx, setup, kg, reader)
+	j, err := s.jobFor(ctx, setup, kg, reader)
+	if j != nil {
+		j.source = source
+	}
+	return j, err
 }
 
 // setOf is the definition set of a run: the one of its setup (ADR-0156), or, for sources that hold none, no number and the hash a KG the
