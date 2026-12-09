@@ -34,6 +34,10 @@ type Sink struct {
 	skipped  map[string]map[string]int
 	// decl is the revision of the declaration of every dataset when the source is received whole (ADR-0130), nil otherwise.
 	decl map[int64]int64
+	// whole says that every dataset of the source is read whole this time (the run asked for it, or the source is new, marked or changed), and
+	// cursors are the cursor and the time of the last whole read of each dataset of the source (REQ-124).
+	whole   bool
+	cursors map[string]ingest.CursorState
 }
 
 var _ ingest.StageSink = (*Sink)(nil)

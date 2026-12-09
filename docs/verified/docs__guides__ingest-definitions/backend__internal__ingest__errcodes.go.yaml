@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/internal/ingest/errcodes.go"
-hash: "0033ca6f9f8f0e55"
+hash: "1d7d8b2d1122ed36"
 date: "2026-12-09"
-note: "origin/main을 합친 뒤 ingest run의 time 줄과 -json의 times를 반영한 안내서를 다시 읽어 확인함"
+note: "receive_mode와 incremental 블록을 definition.go와 incremental.go의 검사와 대조해 표에 적었다"
 text_changed: true
-doc_hash: "99cfb4ff93b0eab6"
+doc_hash: "997f5613c0dd544c"

@@ -82,7 +82,9 @@ var changeClasses = map[string]string{
 	"Dataset.ResponseFormat": classMapping, "Dataset.MissingArray": classMapping, "Dataset.MaxElements": classLimit,
 	// Which dataset gives the values a request asks with, whether a dataset is only read for them, and what a 404 for one of them is,
 	// decide what is asked of the source: they are kept. A limit of the parent block that is lowered is not (parentFolded, below).
-	"Dataset.Collect": classKept, "Dataset.Parent": classKept, "Dataset.OnNotFound": classKept,
+	// Which column is the cursor, and what it is sent in, decide what is asked of the source: they are kept.
+	"Dataset.Incremental": classKept,
+	"Dataset.Collect":     classKept, "Dataset.Parent": classKept, "Dataset.OnNotFound": classKept,
 	"Request.Method": classKept, "Request.Path": classKept, "Request.Query": classKept, "Request.Body": classKept,
 	"Pagination.Kind": classKept, "Pagination.PageParam": classKept, "Pagination.OffsetParam": classKept, "Pagination.SizeParam": classKept, "Pagination.Size": classLimit,
 	"Pagination.FirstPage": classKept, "Pagination.TotalPath": classKept, "Pagination.CursorParam": classKept, "Pagination.CursorIn": classKept, "Pagination.ParamsIn": classKept,

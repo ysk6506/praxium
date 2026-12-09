@@ -124,6 +124,9 @@ func (p *plan) validate() error {
 			return planError("a column that the dataset reads is binary, and a binary column cannot be read as text")
 		}
 	}
+	if err := p.validateCursor(); err != nil {
+		return err
+	}
 	for _, k := range p.keys {
 		typ, ok := p.types[k]
 		if !ok {
@@ -140,10 +143,36 @@ func (p *plan) validate() error {
 	return nil
 }
 
+// cursorTimeTypes and cursorNumberTypes are the column types a cursor of the kind time or number may have.
+var (
+	cursorTimeTypes   = map[string]bool{"TIMESTAMP": true, "TIMESTAMPTZ": true, "DATE": true}
+	cursorNumberTypes = map[string]bool{"INT2": true, "INT4": true, "INT8": true, "NUMERIC": true, "FLOAT4": true, "FLOAT8": true}
+)
+
+// validateCursor says whether the column an incremental dataset is read after has a type that grows with time or with a count, and is of
+// the kind the dataset says (a time, or a number).
+func (p *plan) validateCursor() error {
+	if p.cursor == "" {
+		return nil
+	}
+	typ, ok := p.types[p.cursor]
+	if !ok {
+		return planError("the cursor column is not in the result of the statement")
+	}
+	switch kind := p.ds.Incremental.CursorKind(); {
+	case kind == ingest.CursorTime && cursorTimeTypes[typ]:
+	case kind == ingest.CursorNumber && cursorNumberTypes[typ]:
+	default:
+		return planError("the cursor column has to be a " + kind + " column of the source (a timestamp or a date; a whole number, a numeric or a float)").
+			WithDetail("the cursor column has the type " + typeWords("", typ))
+	}
+	return nil
+}
+
 // nullKeys counts the rows that have a NULL in a key column: the pages cannot place them in the order, so they are told
 // apart here, and the page flow gives each as a row that has no natural key.
 func (p *plan) nullKeys(ctx context.Context, tx *sql.Tx) ([]nullGroup, error) {
-	rs, err := runStmt(ctx, tx, p.nullKeySQL())
+	rs, err := runStmt(ctx, tx, p.nullKeySQL(), p.sinceArgs(nil)...)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +202,7 @@ type nullGroup struct {
 // end of the batch is read whole or not at all: the rows of its end are left for the next batch, and a key that fills a
 // batch by itself is read by the key alone.
 func (p *plan) batch(ctx context.Context, tx *sql.Tx, after []string, limit, maxBytes int) (batchResult, error) {
-	rs, err := runStmt(ctx, tx, p.pageSQL(after != nil, limit), stringArgs(after)...)
+	rs, err := runStmt(ctx, tx, p.pageSQL(after != nil, limit), p.sinceArgs(stringArgs(after))...)
 	if err != nil {
 		return batchResult{}, err
 	}
@@ -200,7 +229,7 @@ func (p *plan) batch(ctx context.Context, tx *sql.Tx, after []string, limit, max
 
 // group reads all the rows of one key. More than limit of them is more than a page holds, and the read is cut there.
 func (p *plan) group(ctx context.Context, tx *sql.Tx, key []string, limit int) (batchResult, error) {
-	rs, err := runStmt(ctx, tx, p.groupSQL(limit+1), stringArgs(key)...)
+	rs, err := runStmt(ctx, tx, p.groupSQL(limit+1), p.sinceArgs(stringArgs(key))...)
 	if err != nil {
 		return batchResult{}, err
 	}

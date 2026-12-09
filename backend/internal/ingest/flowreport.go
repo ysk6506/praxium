@@ -21,7 +21,9 @@ type ReceivedDataset struct {
 	Unreadable int
 	Skipped    int
 	Coverage   Coverage
-	Problems   map[string]int
+	// Read says how an incremental dataset was read (ReadFull or ReadSince); empty for any other.
+	Read     string
+	Problems map[string]int
 }
 
 // RunTotals is what the record of a run counts of its steps (the counts the steps wrote to it), as a store reads them: the time of the run,
@@ -77,6 +79,8 @@ type ReportDataset struct {
 	Unreadable int    `json:"unreadable"`
 	Skipped    int    `json:"skipped"`
 	Coverage   string `json:"coverage"`
+	// Read is ReadFull or ReadSince for an incremental dataset: what a read after a cursor did not show is not counted as gone.
+	Read       string `json:"read,omitempty"`
 	Added      int    `json:"added"`
 	Modified   int    `json:"modified"`
 	Unchanged  int    `json:"unchanged"`
@@ -197,7 +201,7 @@ func RunReportOf(t RunTotals, reg *model.Registry) RunReport {
 	for _, d := range t.Receive {
 		c := diffs[d.Dataset]
 		r.Datasets = append(r.Datasets, ReportDataset{Dataset: d.Dataset, Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable, Skipped: d.Skipped,
-			Coverage: string(d.Coverage), Added: c.Added, Modified: c.Modified, Unchanged: c.Unchanged, Deleted: c.Deleted, Unseen: c.Unseen, Returned: c.Returned,
+			Coverage: string(d.Coverage), Read: d.Read, Added: c.Added, Modified: c.Modified, Unchanged: c.Unchanged, Deleted: c.Deleted, Unseen: c.Unseen, Returned: c.Returned,
 			Duplicates: c.Duplicates, Released: c.Released})
 		switch d.Coverage {
 		case CoverageComplete:

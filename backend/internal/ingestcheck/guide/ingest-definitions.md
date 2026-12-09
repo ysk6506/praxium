@@ -68,7 +68,11 @@ praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 | `delimiter` | 아니오 | 쉼표 | CSV의 구분자. 쉼표(`comma`), 탭(`tab`), 세미콜론(`semicolon`), 세로선(`pipe`)만 되고, 이름 대신 글자(`,` `\t` `;` `\|`)도 된다. `csv`가 아닌 파서에 쓰면 거절한다 |
 | `ignore_undeclared_columns` | 아니오 | `false` | `true`면 선언하지 않은 컬럼을 무시하고 `undeclared_column`을 보고하지 않는다 |
 | `ignore_rows_without_key` | 아니오 | `false` | `true`면 자연 키 컬럼이 모두 빈 행(표 아래의 소계·합계 줄)을 문제로 알리지 않고 건너뛴다. 건너뛴 행 수는 데이터셋 줄의 `skipped`에 나오고(이전 버전의 `skipped_no_key`) 레코드에 들어가지 않는다. 키 컬럼 일부만 빈 행은 계속 `unreadable_line`이다 |
-| `kind`, `receive_mode` | 아니오 | `raw`, `snapshot` | 지금은 이 값만 된다. 다른 값은 거절한다 |
+| `kind` | 아니오 | `raw` | 지금은 이 값만 된다. 다른 값은 거절한다 |
+| `receive_mode` | 아니오 | `snapshot` | `snapshot`(매번 전부 읽는다) 또는 `incremental`(HTTP와 PostgreSQL 소스. 마지막 실행 뒤에 바뀐 행만 읽는다). `incremental`이면 `incremental` 블록이 있어야 한다(아래) |
+| `incremental` | `incremental`일 때 | | `cursor`(바뀔 때 커지는 컬럼. 필수), `kind`(`time` 기본, 또는 `number`), `param`(HTTP 소스가 커서를 실어 보내는 매개변수), `in`(`query` 기본, POST 요청이면 `body`), `overlap`(시간 커서에서 그만큼 앞에서 읽는다. 늦게 보이는 행을 위한 값), `full_every`(마지막 전체 읽기가 이보다 오래되면 전체를 다시 읽는다. 기본 168시간) |
+
+커서 뒤만 읽은 실행은 사라진 행을 알 수 없어서 원본 레코드를 닫지 않는다. 사라진 행은 전체 읽기가 찾는다. 전체 읽기는 `full_every`마다 저절로 하고, 시작할 때 `read: "full"`을 주면 바로 한다. 실행 보고의 데이터셋 줄(`read`)이 이번에 전체(`full`)를 읽었는지 커서 뒤(`since`)를 읽었는지 말해 준다. 취소되거나 실패한 실행은 커서를 올리지 않는다.
 
 자연 키가 비어 있는 행은 읽을 수 없는 줄(`unreadable_line`, `missing_natural_key`)이다. 키 컬럼이 모두 빈 행이 소계·합계 줄이면 `ignore_rows_without_key`를 쓴다(그런 행의 첫 문제 줄이 옵션 이름을 알려 준다). 자연 키가 같은 행이 둘이면 나중 행을 쓰고 앞의 행은 `duplicate_key` 문제로 남는다.
 

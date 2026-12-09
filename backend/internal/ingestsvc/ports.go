@@ -127,6 +127,14 @@ type Config struct {
 	// ScheduleTick is how often the service looks for the sources whose schedule says a run is due (0 starts none: the server
 	// does not run sources by itself), and ScheduleKG the KG the runs of schedules write (empty is main).
 	ScheduleTick time.Duration
+	// StreamTick is how often the service looks for sources whose gathered events are due to be applied (0 applies none by itself: FlushStream
+	// does it), StreamBatch how many events one run applies at the most (0 is DefaultStreamBatch), StreamWait how long the oldest gathered event waits
+	// for more before its run is started (0 is DefaultStreamWait), and StreamBuffer how many events the service holds for all sources before it
+	// refuses more (0 is DefaultStreamBuffer).
+	StreamTick   time.Duration
+	StreamBatch  int
+	StreamWait   time.Duration
+	StreamBuffer int
 	ScheduleKG   string
 	// ReviewLimit is how long a run waits for its review before it ends as canceled (0 is DefaultReviewLimit), and ReviewSweep how often the
 	// service looks for runs that waited too long (0 is DefaultReviewSweep).
