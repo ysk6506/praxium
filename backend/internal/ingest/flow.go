@@ -129,6 +129,17 @@ type FlowResult struct {
 	Guard  []GuardReason
 	// Times is how long each step of the run took (ADR-0180), as its record keeps them.
 	Times []ReportTime
+	// Applied is where the change numbers of the KG went while this call of the runner applied the run (REQ-144).
+	Applied AppliedRange
+}
+
+// AppliedRange is the change numbers of the KG a call of the runner moved it through. FromSeq is the head the first chunk it applied was planned
+// against and ToSeq the head after the last one; both are 0 when the call applied nothing (the run was taken over after its apply). A run that
+// is taken over in the middle of its apply says the head it found, which is later than where the apply began. VolatileWritten is how many
+// volatile values the call wrote (they take no change number of the KG, ADR-0080).
+type AppliedRange struct {
+	FromSeq, ToSeq  int64
+	VolatileWritten int
 }
 
 // Why a run was left where it is.
@@ -260,6 +271,7 @@ type flowRun struct {
 	held    bool
 	gen     int
 	ended   RunEnd
+	applied AppliedRange
 }
 
 // drive goes from stage to stage until the run ends or is left.
@@ -334,7 +346,7 @@ func (r *flowRun) result(err error) (FlowResult, error) {
 	if err != nil {
 		return FlowResult{}, err
 	}
-	out := FlowResult{End: r.ended}
+	out := FlowResult{End: r.ended, Applied: r.applied}
 	totals, err := r.f.Store.RunTotals(r.base, r.lease.No)
 	if err != nil {
 		return out, err

@@ -1,0 +1,183 @@
+package events
+
+import (
+	"regexp"
+	"slices"
+	"sort"
+)
+
+// FieldType is what a field of an event may hold. A type is a closed form, so that no value of a source and no free text can go out in
+// an event (REQ-535): numbers, a value out of a list the kind names, and names that are ids or codes of the product in their form.
+type FieldType string
+
+// The types of a field.
+const (
+	// FieldInt is a whole number of 0 or more.
+	FieldInt FieldType = "integer"
+	// FieldID is an id a person or the product gave: letters, digits and . _ : - up to 128 characters.
+	FieldID FieldType = "id"
+	// FieldCode is a code of a closed catalogue: lowercase letters, digits and . _ up to 64 characters, starting with a letter.
+	FieldCode FieldType = "code"
+	// FieldEnum is one of the values the field lists.
+	FieldEnum FieldType = "enum"
+	// FieldCounts is the list of Count (the rows of a change by type), which a reader may only see the types it may read of.
+	FieldCounts FieldType = "counts"
+)
+
+// Field is one field of the data of a kind of event.
+type Field struct {
+	Name     string
+	Type     FieldType
+	Values   []string
+	Optional bool
+	Meaning  string
+}
+
+// Count is how many rows of a type a change has: the kind of the row (object or link), the type by its name in the model, what happened to
+// it (added, changed or retired) and how many.
+type Count struct {
+	Kind   string `json:"kind"`
+	Type   string `json:"type"`
+	Change string `json:"change"`
+	Rows   int    `json:"rows"`
+}
+
+// Kind is one kind of event: what it tells, how serious it is, what to look at, what an operator may do, the resource it points at, the
+// ability a reader needs for that resource and the fields it may carry. The list of kinds is the contract's list of the codes of events
+// (REQ-203, GET /v1/catalog/event-codes).
+type Kind struct {
+	Code     string
+	Group    string
+	Meaning  string
+	Severity string
+	Check    string
+	Action   string
+	// Resource is the type of the resource the event points at, named as the REST path names it ("sync-runs", "kgs").
+	Resource string
+	// Ability is the ability a reader needs to read that resource (the name in the role table of access).
+	Ability string
+	Fields  []Field
+}
+
+// The kinds the server makes now. A kind is never renamed or reused.
+const (
+	KindRunAwaiting  = "sync_run_awaiting_confirmation"
+	KindRunSucceeded = "sync_run_succeeded"
+	KindRunFailed    = "sync_run_failed"
+	KindRunCanceled  = "sync_run_canceled"
+	KindKGChanged    = "kg_changed"
+)
+
+// The values of the field state of the events of a run.
+const (
+	StateAwaiting  = "awaiting_confirmation"
+	StateSucceeded = "succeeded"
+	StateFailed    = "failed"
+	StateCanceled  = "canceled"
+)
+
+var runFields = func(state string, extra ...Field) []Field {
+	f := []Field{
+		{Name: "run_id", Type: FieldInt, Meaning: "The id of the run, as GET /v1/sync-runs/{run_id} reads it."},
+		{Name: "source_id", Type: FieldID, Meaning: "The source the run reads."},
+		{Name: "state", Type: FieldEnum, Values: []string{state}, Meaning: "The state the run came to."},
+	}
+	return append(f, extra...)
+}
+
+var kinds = []Kind{
+	{Code: KindRunAwaiting, Group: "sync_run", Severity: "info", Resource: "sync-runs", Ability: "read",
+		Meaning: "A run of a source waits for a person to confirm what its safeguards held.",
+		Check:   "Read the run: its guard says what stopped it.", Action: "Confirm the run or cancel it (an operator).",
+		Fields: runFields(StateAwaiting, Field{Name: "kg", Type: FieldID, Meaning: "The KG of the run."})},
+	{Code: KindRunSucceeded, Group: "sync_run", Severity: "info", Resource: "sync-runs", Ability: "read",
+		Meaning: "A run of a source ended and its changes are in the KG.",
+		Check:   "Read the run for its report.", Fields: runFields(StateSucceeded, Field{Name: "kg", Type: FieldID, Meaning: "The KG of the run."})},
+	{Code: KindRunFailed, Group: "sync_run", Severity: "error", Resource: "sync-runs", Ability: "read",
+		Meaning: "A run of a source ended as failed.",
+		Check:   "Read the run: its end says the class (config, transient, product) and the code.", Action: "Mend the setting and start the run again, or wait and start it again (an operator).",
+		Fields: runFields(StateFailed, Field{Name: "kg", Type: FieldID, Meaning: "The KG of the run."},
+			Field{Name: "end_class", Type: FieldEnum, Values: []string{"config", "transient", "product"}, Optional: true, Meaning: "Why the run failed, in three classes."},
+			Field{Name: "end_code", Type: FieldCode, Optional: true, Meaning: "The code the run ended with."})},
+	{Code: KindRunCanceled, Group: "sync_run", Severity: "warning", Resource: "sync-runs", Ability: "read",
+		Meaning: "A run of a source was canceled by a person or stopped by its safeguards.",
+		Check:   "Read the run: its end code says who or what stopped it.", Action: "Start the run again after the cause is dealt with (an operator).",
+		Fields: runFields(StateCanceled, Field{Name: "kg", Type: FieldID, Meaning: "The KG of the run."},
+			Field{Name: "end_code", Type: FieldCode, Optional: true, Meaning: "The code the run ended with."})},
+	{Code: KindKGChanged, Group: "kg", Severity: "info", Resource: "kgs", Ability: "read",
+		Meaning: "The change of a KG moved: a run applied rows to it or wrote volatile values.",
+		Check:   "Read what you follow in the KG again; the event carries no value.",
+		Fields: []Field{
+			{Name: "generation", Type: FieldInt, Meaning: "The generation of the KG (it goes up at a restore)."},
+			{Name: "from_seq", Type: FieldInt, Optional: true, Meaning: "The change number the apply began after."},
+			{Name: "to_seq", Type: FieldInt, Optional: true, Meaning: "The change number the apply ended at."},
+			{Name: "run_id", Type: FieldInt, Meaning: "The run that changed the KG."},
+			{Name: "volatile_written", Type: FieldInt, Optional: true, Meaning: "How many volatile values the run wrote; they take no change number."},
+			{Name: "counts", Type: FieldCounts, Optional: true, Meaning: "The rows of the change by kind, type and change, without the types the reader may not read."},
+		}},
+}
+
+// Kinds lists the kinds of events, sorted by code.
+func Kinds() []Kind {
+	out := make([]Kind, len(kinds))
+	copy(out, kinds)
+	sort.Slice(out, func(i, j int) bool { return out[i].Code < out[j].Code })
+	return out
+}
+
+// KindOf finds a kind by its code.
+func KindOf(code string) (Kind, bool) {
+	for _, k := range kinds {
+		if k.Code == code {
+			return k, true
+		}
+	}
+	return Kind{}, false
+}
+
+var (
+	idForm   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`)
+	codeForm = regexp.MustCompile(`^[a-z][a-z0-9_.]{0,63}$`)
+	// typeForm is the name of a type of the model, or #n for a number the model does not have.
+	typeForm = regexp.MustCompile(`^[A-Za-z0-9#][A-Za-z0-9_.:#-]{0,127}$`)
+)
+
+// Valid says whether a value fits the type of a field.
+func (f Field) Valid(v any) bool {
+	switch f.Type {
+	case FieldInt:
+		return validInt(v)
+	case FieldID:
+		s, ok := v.(string)
+		return ok && idForm.MatchString(s)
+	case FieldCode:
+		s, ok := v.(string)
+		return ok && codeForm.MatchString(s)
+	case FieldEnum:
+		s, ok := v.(string)
+		return ok && slices.Contains(f.Values, s)
+	case FieldCounts:
+		cs, ok := v.([]Count)
+		return ok && slices.IndexFunc(cs, func(c Count) bool { return !c.valid() }) < 0
+	}
+	return false
+}
+
+func validInt(v any) bool {
+	switch n := v.(type) {
+	case int:
+		return n >= 0
+	case int64:
+		return n >= 0
+	}
+	return false
+}
+
+// valid says whether a count is of a kind, a type and a change the lists know.
+func (c Count) valid() bool {
+	return c.Rows >= 0 && typeForm.MatchString(c.Type) && slices.Contains([]string{"object", "link"}, c.Kind) &&
+		slices.Contains([]string{"added", "changed", "retired"}, c.Change)
+}
+
+// ValidCode says whether a text is a code a field of the type code may hold, so that a caller can leave out a code that is not one.
+func ValidCode(s string) bool { return codeForm.MatchString(s) }

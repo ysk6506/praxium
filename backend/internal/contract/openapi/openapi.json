@@ -3335,6 +3335,241 @@
         ],
         "type": "object"
       },
+      "Event": {
+        "description": "One event: a notice that something happened, never a value. Its data holds only the fields its kind lists in GET /v1/catalog/event-codes (REQ-535).",
+        "properties": {
+          "at": {
+            "description": "When the event was made.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "data": {
+            "description": "The fields of the kind: numbers, ids, codes and values out of closed lists, counts by type. No value of a source and no free text.",
+            "type": "object"
+          },
+          "event_id": {
+            "description": "The id of the event, the place in the stream. Opaque: compare it for equality and give it back as since or Last-Event-ID, nothing else.",
+            "type": "string"
+          },
+          "kg": {
+            "description": "The KG the event is about; missing for an event of no KG.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of the event, one of the codes of GET /v1/catalog/event-codes.",
+            "type": "string"
+          },
+          "resource": {
+            "description": "What the event points at; read it from the route of its type.",
+            "properties": {
+              "id": {
+                "description": "The id of the resource.",
+                "type": "string"
+              },
+              "type": {
+                "description": "The type of the resource as its path names it (sync-runs, kgs).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "event_id",
+          "kind",
+          "at",
+          "resource",
+          "data"
+        ],
+        "type": "object"
+      },
+      "EventCode": {
+        "description": "One kind of event: what it means, how serious it is, what to check and what an operator may do (REQ-203).",
+        "properties": {
+          "action": {
+            "description": "What an operator may do about it; empty when there is nothing to do.",
+            "type": "string"
+          },
+          "check": {
+            "description": "What to look at when it comes.",
+            "type": "string"
+          },
+          "code": {
+            "description": "The kind, as in the kind of an event.",
+            "type": "string"
+          },
+          "fields": {
+            "description": "The fields of its data.",
+            "items": {
+              "$ref": "#/components/schemas/EventField"
+            },
+            "type": "array"
+          },
+          "group": {
+            "description": "The group of kinds it belongs to.",
+            "type": "string"
+          },
+          "meaning": {
+            "description": "What the event tells.",
+            "type": "string"
+          },
+          "resource": {
+            "description": "The type of the resource the event points at, as its path names it.",
+            "type": "string"
+          },
+          "severity": {
+            "description": "info, warning or error.",
+            "enum": [
+              "info",
+              "warning",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "group",
+          "severity",
+          "meaning",
+          "check",
+          "action",
+          "resource",
+          "fields"
+        ],
+        "type": "object"
+      },
+      "EventCodeList": {
+        "description": "The kinds of events.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/EventCode"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EventField": {
+        "description": "One field an event of a kind may carry.",
+        "properties": {
+          "meaning": {
+            "description": "What it is.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name in data.",
+            "type": "string"
+          },
+          "optional": {
+            "description": "True when an event may leave it out.",
+            "type": "boolean"
+          },
+          "type": {
+            "description": "integer, id, code, enum or counts.",
+            "enum": [
+              "integer",
+              "id",
+              "code",
+              "enum",
+              "counts"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "optional",
+          "meaning"
+        ],
+        "type": "object"
+      },
+      "EventList": {
+        "description": "A page of events.",
+        "properties": {
+          "data": {
+            "description": "The events the caller may read, in the order they were committed in.",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/EventListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EventListMeta": {
+        "description": "The meta of a page of events.",
+        "properties": {
+          "result_complete": {
+            "$ref": "#/components/schemas/EventResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
+        ],
+        "type": "object"
+      },
+      "EventResultComplete": {
+        "description": "How much of the events this answer holds. There is no total: a total would count the events the caller may not read.",
+        "properties": {
+          "next_cursor": {
+            "description": "Where to go on: give it as cursor (or since) for the next page. It is the place after the last event this read looked at, also when it returned none; null when the log has no event yet and no cursor was given.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "more_events when truncated, else null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "returned": {
+            "description": "How many events this page holds.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "True when events are left after next_cursor.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "returned",
+          "truncated",
+          "reason",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
       "Evidence": {
         "description": "The grade of the facts behind an answer (KG answers only).",
         "properties": {
@@ -13001,6 +13236,119 @@
         "x-safe": true
       }
     },
+    "/v1/catalog/event-codes": {
+      "get": {
+        "description": "The kinds of events of GET /v1/events and the stream: for each its meaning, severity, what to check, what an operator may do and the fields of its data. The list is the contract of the events (REQ-203): an event carries no field outside it.",
+        "operationId": "listEventCodes",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: action, check, code, fields, group, meaning, resource, severity.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "action": "",
+                      "check": "Read the run for its report.",
+                      "code": "sync_run_succeeded",
+                      "fields": [
+                        {
+                          "meaning": "The id of the run, as GET /v1/sync-runs/{run_id} reads it.",
+                          "name": "run_id",
+                          "optional": false,
+                          "type": "integer"
+                        }
+                      ],
+                      "group": "sync_run",
+                      "meaning": "A run of a source ended and its changes are in the KG.",
+                      "resource": "sync-runs",
+                      "severity": "info"
+                    }
+                  ],
+                  "meta": {
+                    "model_hash": "712b5ae602cd347a",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/EventCodeList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "summary": "The event codes",
+        "tags": [
+          "catalog"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "authenticated"
+        ],
+        "x-safe": true
+      }
+    },
     "/v1/catalog/link-meanings": {
       "get": {
         "description": "The closed meanings of a link and how each spreads state.",
@@ -14858,6 +15206,291 @@
           "operator"
         ],
         "x-safe": false
+      }
+    },
+    "/v1/events": {
+      "get": {
+        "description": "The events after since that the caller may read, in the order they were committed in, at most limit of them. The same events, with the same event_id, that GET /v1/events/stream sends (REQ-535). An event is a notice, never a value: read the resource it points at. The server gives only the events up to what is committed, so a read that goes on from next_cursor misses none (REQ-536). The events about what the caller may not read are not in the answer, and nothing in it says how many they are (REQ-537). The log is kept for a limited time and in the memory of one server.",
+        "operationId": "listEvents",
+        "parameters": [
+          {
+            "description": "The event_id to go on after: the events after that event. A since the log cannot go on from (its following events are no longer kept, or it is of a server that has gone) is stale.since_too_old: read the state again. Without since a read starts at the oldest event kept, and a stream at the end.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The same as since: the next_cursor of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated kinds out of GET /v1/catalog/event-codes.",
+            "in": "query",
+            "name": "kinds",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only events that point at this resource, as <type>:<id> (sync-runs:7).",
+            "in": "query",
+            "name": "resource",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only events of this KG.",
+            "in": "query",
+            "name": "kg",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many events at most, from 1 to 500; 100 without it.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "at": "2030-01-02T03:04:05Z",
+                      "data": {
+                        "kg": "kg_main",
+                        "run_id": 7,
+                        "source_id": "src_inventory",
+                        "state": "succeeded"
+                      },
+                      "event_id": "ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41",
+                      "kg": "kg_main",
+                      "kind": "sync_run_succeeded",
+                      "resource": {
+                        "id": "7",
+                        "type": "sync-runs"
+                      }
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": "ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41",
+                      "reason": null,
+                      "returned": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/EventList"
+                }
+              }
+            },
+            "description": "A page of events.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "410": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "code": "stale.since_too_old",
+                  "status": 410,
+                  "title": "Stale",
+                  "trace_id": "tr-0123456789abcdef",
+                  "type": "/v1/problems/stale.since_too_old"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The event id is older than the events kept: read the state again and go on from the end.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read the events",
+        "tags": [
+          "events"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/events/stream": {
+      "get": {
+        "description": "The events as they are committed, as server-sent events (text/event-stream): each event has id (its event_id), event (its kind) and data (the event as JSON). A client that reconnects sends the last id it got as Last-Event-ID (or since) and goes on after it. A line starting with a colon is a keep-alive. The stream ends when the account is disabled or its token is revoked or expires (within 30 seconds), and when the server goes down. An account has a limited number of streams open (rate_limited.concurrency), counted apart from the concurrent requests. The token goes in the Authorization header, so a browser reads the stream by fetch, not by EventSource.",
+        "operationId": "streamEvents",
+        "parameters": [
+          {
+            "description": "The event_id to go on after: the events after that event. A since the log cannot go on from (its following events are no longer kept, or it is of a server that has gone) is stale.since_too_old: read the state again. Without since a read starts at the oldest event kept, and a stream at the end.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated kinds out of GET /v1/catalog/event-codes.",
+            "in": "query",
+            "name": "kinds",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only events that point at this resource, as <type>:<id> (sync-runs:7).",
+            "in": "query",
+            "name": "resource",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only events of this KG.",
+            "in": "query",
+            "name": "kg",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The event_id of the last event the client got; it wins over since.",
+            "in": "header",
+            "name": "Last-Event-ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "example": "id: ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41\nevent: sync_run_succeeded\ndata: {\"event_id\":\"ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41\",\"kind\":\"sync_run_succeeded\",\"at\":\"2030-01-02T03:04:05Z\",\"kg\":\"kg_main\",\"resource\":{\"type\":\"sync-runs\",\"id\":\"7\"},\"data\":{\"run_id\":7,\"source_id\":\"src_inventory\",\"state\":\"succeeded\",\"kg\":\"kg_main\"}}\n\n",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The stream of events.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "410": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "code": "stale.since_too_old",
+                  "status": 410,
+                  "title": "Stale",
+                  "trace_id": "tr-0123456789abcdef",
+                  "type": "/v1/problems/stale.since_too_old"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The event id is older than the events kept: read the state again and go on from the end.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Stream the events",
+        "tags": [
+          "events"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
       }
     },
     "/v1/graph-stores": {
@@ -26871,6 +27504,10 @@
     {
       "description": "The queries that people write: a free-form query and its plan, and the saved queries with their check and their call.",
       "name": "queries"
+    },
+    {
+      "description": "The events of the server: what happened that a screen or an always-on agent waits for, as notices, by number and as a stream.",
+      "name": "events"
     }
   ]
 }
