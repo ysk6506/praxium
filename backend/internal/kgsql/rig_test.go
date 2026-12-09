@@ -13,6 +13,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 	"github.com/ysk6506/praxium/backend/internal/query"
 	"github.com/ysk6506/praxium/backend/internal/queryexec"
@@ -70,7 +71,18 @@ func newRigWith(t *testing.T, seed uint64, scale int64, edit func(*model.Definit
 	if dsn == "" {
 		t.Skip("no PostgreSQL: the reads over the query schema need one (ADR-0198)")
 	}
-	store, err := pgstore.Open(ctx, pgstore.Config{DSN: dsn, LeaseClock: pgstore.LeaseClockCaller})
+	cfg := pgstore.Config{DSN: dsn, LeaseClock: pgstore.LeaseClockCaller}
+	if edit != nil {
+		// a model that is not the standard one: the store makes the KG from it (with the search set of the model, as a server does)
+		search, err := pgschema.DefaultSearchSet(reg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Models = func(kernel.Hash) (pgstore.SchemaModel, error) {
+			return pgstore.SchemaModel{Registry: reg, Search: search, WithStats: true}, nil
+		}
+	}
+	store, err := pgstore.Open(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

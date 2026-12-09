@@ -57,18 +57,10 @@ func (e *Executor) execute(ctx context.Context, req Request, scr *Screened, kind
 	if err != nil {
 		return nil, err
 	}
-	if a.req.Generation != 0 && a.req.Generation != h.generation {
-		return nil, newError(ReasonGeneration, nil)
-	}
-	// REQ-627: a large apply is under way when the KG has an apply open or has written past what can be read; then the schemas of the set for a
-	// large apply show the KG as of the read watermark.
-	watermark := h.applyID != "" || h.applied > h.readable
-	res := &Result{Generation: h.generation, ChangeSeq: h.readable, Watermark: watermark}
-	if at := a.req.ReadAt; at > 0 {
-		if err := a.pin(at, h, res); err != nil {
-			return nil, err
-		}
-		watermark = true
+	res := &Result{Generation: h.generation, ChangeSeq: h.readable}
+	watermark, err := a.point(h, res)
+	if err != nil {
+		return nil, err
 	}
 	if err := a.scope(watermark); err != nil {
 		return nil, err
@@ -80,6 +72,24 @@ func (e *Executor) execute(ctx context.Context, req Request, scr *Screened, kind
 		return nil, err
 	}
 	return res, nil
+}
+
+// point is the point of the KG the call reads: its generation must be the one asked for, and the schemas of the set for a large apply show the KG as of
+// the read watermark while a large apply is under way (REQ-627) or when the read is pinned (ADR-0198). It says whether the set for a large apply is read.
+func (a *attempt) point(h head, res *Result) (bool, error) {
+	if a.req.Generation != 0 && a.req.Generation != h.generation {
+		return false, newError(ReasonGeneration, nil)
+	}
+	// REQ-627: a large apply is under way when the KG has an apply open or has written past what can be read
+	watermark := h.applyID != "" || h.applied > h.readable
+	res.Watermark = watermark
+	if at := a.req.ReadAt; at > 0 {
+		if err := a.pin(at, h, res); err != nil {
+			return false, err
+		}
+		watermark = true
+	}
+	return watermark, nil
 }
 
 // pin holds the transaction to a change number the history still holds (ADR-0198): the schemas of the set for a large apply show the KG as of the number

@@ -129,9 +129,9 @@ func (s *Service) token(ctx context.Context) (string, error) {
 // not have, at this grade) says why and leaves the schema as it was. It gives the reason, or "" when the view is made. The view reads with the rights of
 // whoever reads it (security_invoker), and the roles of the grade and of those above it may select from it.
 func (s *Service) makeView(ctx context.Context, v edgeView, grade model.Sensitivity, wm, scoped bool) (string, error) {
-	schema := pgschema.QuerySchemaName(v.kg.no, grade, wm)
+	schema, path := pgschema.QuerySchemaName(v.kg.no, grade, wm), pgschema.SearchPath(v.kg.no, grade, wm)
 	if scoped {
-		schema = pgschema.ScopedSchemaName(v.kg.no, grade, wm)
+		schema, path = pgschema.ScopedSchemaName(v.kg.no, grade, wm), pgschema.ScopedSearchPath(v.kg.no, grade, wm)
 	}
 	view, id := v.view, v.id
 	reason := ""
@@ -149,7 +149,7 @@ func (s *Service) makeView(ctx context.Context, v edgeView, grade model.Sensitiv
 		if _, err := tx.ExecContext(ctx, "SAVEPOINT edge_view"); err != nil {
 			return err
 		}
-		if err := s.createView(ctx, tx, v, schema, grade, wm, scoped); err != nil {
+		if err := s.createView(ctx, tx, v, schema, path, grade); err != nil {
 			if _, rb := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT edge_view"); rb != nil {
 				return rb
 			}
@@ -167,12 +167,9 @@ func (s *Service) makeView(ctx context.Context, v edgeView, grade model.Sensitiv
 	return reason, err
 }
 
-func (s *Service) createView(ctx context.Context, tx *sql.Tx, v edgeView, schema string, grade model.Sensitivity, wm, scoped bool) error {
+// createView makes the view in the schema, read over the search path (the set it is made in).
+func (s *Service) createView(ctx context.Context, tx *sql.Tx, v edgeView, schema, path string, grade model.Sensitivity) error {
 	q := pgschema.QuoteIdent(schema) + "." + pgschema.QuoteIdent(v.view)
-	path := pgschema.SearchPath(v.kg.no, grade, wm)
-	if scoped {
-		path = pgschema.ScopedSearchPath(v.kg.no, grade, wm)
-	}
 	steps := []string{"SET LOCAL search_path = " + path, "DROP VIEW IF EXISTS " + q,
 		"CREATE VIEW " + q + " WITH (security_invoker = true) AS " + v.text}
 	for _, st := range steps {

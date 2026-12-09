@@ -59,28 +59,38 @@ func DefaultSearchSet(reg *model.Registry) (SearchSet, error) {
 		if !ok {
 			continue
 		}
-		for _, key := range reg.IdentityKeys(t.ID) {
-			for _, part := range key.Components {
-				if part.Property.IsZero() {
-					continue
-				}
-				ref, ok := reg.Property(part.Property)
-				if !ok {
-					continue
-				}
-				if col, found := findColumn(ts.Docs, ref.Property.AttrNo); found && Indexable(col.Kind) {
-					entries = append(entries, SearchEntry{TypeNo: ts.TypeNo, AttrNo: col.AttrNo})
-				}
-			}
-		}
+		entries = append(entries, identityEntries(reg, t, ts)...)
 		// the scope keys of a type are what a row scope cuts its rows by (ADR-0204): the scoped views read them from the index
-		for _, no := range reg.ScopeSlots(t.ID) {
-			if col, found := findColumn(ts.Docs, no); found && Indexable(col.Kind) {
-				entries = append(entries, SearchEntry{TypeNo: ts.TypeNo, AttrNo: col.AttrNo})
+		entries = append(entries, indexedColumns(ts, reg.ScopeSlots(t.ID))...)
+	}
+	return NewSearchSet(entries...), nil
+}
+
+// identityEntries are the entries of the properties that make up an identity key of the type.
+func identityEntries(reg *model.Registry, t model.ObjectType, ts typeShape) []SearchEntry {
+	var nos []int
+	for _, key := range reg.IdentityKeys(t.ID) {
+		for _, part := range key.Components {
+			if part.Property.IsZero() {
+				continue
+			}
+			if ref, ok := reg.Property(part.Property); ok {
+				nos = append(nos, ref.Property.AttrNo)
 			}
 		}
 	}
-	return NewSearchSet(entries...), nil
+	return indexedColumns(ts, nos)
+}
+
+// indexedColumns are the entries of the attributes that the type keeps in a column that can be indexed.
+func indexedColumns(ts typeShape, attrNos []int) []SearchEntry {
+	var out []SearchEntry
+	for _, no := range attrNos {
+		if col, found := findColumn(ts.Docs, no); found && Indexable(col.Kind) {
+			out = append(out, SearchEntry{TypeNo: ts.TypeNo, AttrNo: col.AttrNo})
+		}
+	}
+	return out
 }
 
 func findColumn(cols []Column, attrNo int) (Column, bool) {

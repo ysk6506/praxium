@@ -152,21 +152,50 @@ func TestTheBuiltInReadsOfAScopedCallerAreThoseOfTheSnapshotsAndHoldNoHiddenObje
 				t.Errorf("the neighbours of %s hold %s via %v, which the conditions do not allow", id, it.PeerObjectID, it.ViaObjectID)
 			}
 		}
+		// one step: the links at the object to objects the conditions allow, as the snapshots give them
+		one := in
+		one.MaxSteps = 1
 		same("neighbors of "+id, func() (string, error) {
-			a, err := r.old.Neighbors(ctx, in, filter)
-			return walked(t, a.Data, 2), err
+			a, err := r.old.Neighbors(ctx, one, filter)
+			return walked(t, a.Data, 1), err
 		}, func() (string, error) {
-			a, err := r.rd.Neighbors(ctx, who, in)
-			return walked(t, a.Data, 2), err
+			a, err := r.rd.Neighbors(ctx, who, one)
+			return walked(t, a.Data, 1), err
 		})
-		reach := query.ReachInput{Common: common, ObjectID: id, Direction: "both", MaxDepth: 3}
+		// more steps: a walk of a caller whose rows are cut does not go on through an object it may not read (the snapshots go on through it and say via_hidden), so
+		// its items are among the items of the snapshots and none of them is by a hidden object
+		oldWalk, err := r.old.Neighbors(ctx, in, filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inOld := map[string]bool{}
+		for _, it := range oldWalk.Data.Items {
+			inOld[it.LinkID+" "+it.PeerObjectID] = true
+		}
+		for _, it := range a.Data.Items {
+			if !inOld[it.LinkID+" "+it.PeerObjectID] || it.ViaHidden {
+				t.Errorf("the walk of %s holds link %s to %s, which the snapshots do not give (or says via_hidden)", id, it.LinkID, it.PeerObjectID)
+			}
+		}
+		lt := a.Data.Items[0].LinkType
+		reach := query.ReachInput{Common: common, ObjectID: id, LinkTypes: []string{lt}, Direction: "both", MaxDepth: 3}
 		b, err := r.rd.Reach(ctx, who, reach)
 		if err != nil {
 			t.Fatalf("reach of %s: %v", id, err)
 		}
+		walkIn := query.NeighborsInput{Common: common, ObjectID: id, Direction: "both", MaxSteps: 3, LinkTypes: []string{lt}}
+		walkIn.Limit, walkIn.Shape = query.MaxLimit, query.ShapeItems
+		w, err := r.old.Neighbors(ctx, walkIn, filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inWalk := map[string]bool{}
+		for _, it := range w.Data.Items {
+			inWalk[it.PeerObjectID] = true
+		}
 		for _, it := range b.Data.Items {
-			if !allowed[it.ObjectID] {
-				t.Errorf("the reachable set of %s holds %s, which the conditions do not allow", id, it.ObjectID)
+			if !allowed[it.ObjectID] || !inWalk[it.ObjectID] {
+				t.Errorf("the reachable set of %s holds %s, which the conditions or the snapshots do not allow", id, it.ObjectID)
 			}
 		}
 	}

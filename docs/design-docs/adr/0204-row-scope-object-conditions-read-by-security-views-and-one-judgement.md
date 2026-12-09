@@ -29,6 +29,7 @@ amends:
   - adr: "0050"
     what: 조직 속성 오버레이가 `scope_key`를 받는다
 amends_tests: []
+decision_hash: 6a4c01573b1f0fc1
 ---
 # ADR-0204 객체 조건 권한 - 범위용 속성의 값으로 읽기 행을 자르는 판정 하나와 질의 스키마의 보안 뷰
 
