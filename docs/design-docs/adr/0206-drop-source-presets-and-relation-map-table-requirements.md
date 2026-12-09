@@ -11,6 +11,8 @@ touches_protected:
   - docs/design-docs/adr/0058-sources-from-db-and-api-worker-ingestion-and-editing-screens.md
   - docs/design-docs/adr/0059-model-links-and-redundancy-loss.md
 updates_docs:
+  - docs/design-docs/rest-api-feature-routes.md
+  - docs/design-docs/rest-api-resources-data.md
   - docs/design-docs/ingestion.md
   - docs/design-docs/model-links.md
   - docs/design-docs/sources-and-adapters.md
@@ -24,7 +26,7 @@ amends:
   - adr: "0059"
     what: 가상화 관리 도구의 관계 매핑 표(REQ-433)와 표를 인스턴스에서 확인한 뒤 확정한다는 요구(REQ-434)를 뺀다
 amends_tests: []
-decision_hash: 206808560e90da9f
+decision_hash: 2af52f335030189f
 ---
 # ADR-0206 소스 프리셋과 가상화 관리 도구의 관계 매핑 표를 요구사항에서 뺀다
 
@@ -38,7 +40,7 @@ decision_hash: 206808560e90da9f
 2. **어댑터.** 파일, HTTP JSON, 읽기 전용 SQL 어댑터는 REQ-401과 이미 구현한 요구가 다룬다. 프리셋을 빼도 바뀌지 않는다.
 3. **특정 제품에 맞춘 정의.** 사용하는 쪽이 자기 정의로 둔다. 제품은 제품별 정의 파일을 포함하지 않는다.
 4. **매핑하지 않은 값과 관계 쌍을 알려 주는 일반 검사.** 표가 주던 쓸모("표에 없는 관계 쌍을 문제 목록에 남김")는 이 일반 검사로 따로 다룬다. 이 변경에서는 만들지 않고 결정에만 적는다.
-5. **그대로 두는 것.** 코드와 계약(`/v1/presets`를 포함한 계획 경로)은 이 변경에서 바꾸지 않는다. 고치는 일은 따로 한다.
+5. **예정 경로와 수집 봉투의 필드.** 예정 경로 `GET /v1/presets`를 계획에서 없애고, 아무 데서도 쓰지 않는 수집 봉투의 `preset` 필드(읽기만 하고 쓰지 않았다)를 지운다. 봉투에 모르는 필드가 있어도 거절하지 않으므로, 이 필드를 보내는 수집기도 그대로 받는다.
 
 ## 이유
 
@@ -49,4 +51,5 @@ decision_hash: 206808560e90da9f
 ## 결과
 
 - 요구사항에서 REQ-110, 433, 434가 사라진다.
+- 계획 경로에서 `/v1/presets`가 사라진다.
 - REQ-263의 "REQ-110에서 분리한 요구"는 "ADR-0206으로 뺌"을 덧붙인 채 남는다.

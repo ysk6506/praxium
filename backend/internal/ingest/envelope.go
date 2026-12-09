@@ -50,8 +50,6 @@ type Envelope struct {
 	EnvelopeVersion string `json:"envelope_version"`
 	SourceID        string `json:"source_id"`
 	DatasetID       string `json:"dataset_id"`
-	// Preset is read and not used.
-	Preset string `json:"preset,omitempty"`
 	// CaptureID is the key of one capture: sent again, it is received once (REQ-224).
 	CaptureID        string `json:"capture_id"`
 	Mode             string `json:"mode"`

@@ -164,7 +164,7 @@ held ─(release)─▶ 쌓인 것을 한도 있는 배치로 나눠 순서대�
 | 필드 (`envelope`) | 의미 |
 |---|---|
 | `envelope_version` | 엔벨로프 형식의 버전 |
-| `source_id`, `dataset_id`, `preset` | 무엇을 수집했는지 |
+| `source_id`, `dataset_id` | 무엇을 수집했는지 |
 | `capture_id` | 수집 한 번의 키. 다시 보내도 한 번만 수신해요(멱등) |
 | `mode` | `full` / `delta` / `stream` |
 | `collector_id`, `collector_version` | 누가 수집했는지 |
