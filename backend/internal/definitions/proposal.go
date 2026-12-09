@@ -21,6 +21,49 @@ type Policy struct {
 	HoldsOrgStandard bool
 	// EmergencyApprover lets the approver approve an emergency revert whose author they are (the admin, REQ-129).
 	EmergencyApprover bool
+	// Need is what the risk of the proposal asks of its approvals (REQ-220); the zero value is one approval of anyone who may approve.
+	Need ApprovalNeed
+	// Roles are the roles the approver approves with; they are kept on the approval.
+	Roles []string
+}
+
+// ApprovalNeed is how many people approve a proposal and with which roles: Count distinct people, and, when Roles is not
+// empty, at least one of the approvals given with one of the roles.
+type ApprovalNeed struct {
+	Count int      `json:"count"`
+	Roles []string `json:"roles,omitempty"`
+}
+
+// Met tells whether the approvals of one content are enough: Count distinct people (none counts as one) and one of the roles.
+// A solo approval, which the policy of a test deployment allows, needs one approval whatever the count.
+func (n ApprovalNeed) Met(approvals []Approval, contentHash string, solo bool) bool {
+	count := max(n.Count, 1)
+	if solo {
+		count = 1
+	}
+	got, roleOK := 0, len(n.Roles) == 0
+	var seen []Actor
+	for _, a := range approvals {
+		if a.ContentHash != contentHash || a.Emergency {
+			if a.Emergency && a.ContentHash == contentHash {
+				return true
+			}
+			continue
+		}
+		dup := false
+		for _, o := range seen {
+			dup = dup || sameParty(o, a.By)
+		}
+		if dup {
+			continue
+		}
+		seen = append(seen, a.By)
+		got++
+		for _, r := range a.Roles {
+			roleOK = roleOK || slices.Contains(n.Roles, r)
+		}
+	}
+	return got >= count && roleOK
 }
 
 // ScopeRef names a scope: a kind such as "type" or "source" and the id of it.
@@ -41,6 +84,8 @@ const (
 	RefusedNotPerson   = "not_a_person"
 	RefusedOutOfScope  = "out_of_scope"
 	RefusedOrgStandard = "org_standard_role"
+	RefusedDuplicate   = "already_approved"
+	RefusedNeed        = "approvals_missing"
 )
 
 // ApprovalError is the refusal of an approval for a reason of who approves; Items are the items that are out of the
@@ -129,6 +174,11 @@ func (s *Service) RequestReview(ctx context.Context, proposalID string, actor Ac
 	if len(b.Entries) == 0 {
 		return Proposal{}, kernel.Errorf(kernel.CodeInvalidValue, "the proposal %q changes nothing, so there is nothing to review", p.ID)
 	}
+	if p.Emergency == "" {
+		if err := s.checkPendingLimit(ctx, p.CreatedBy); err != nil {
+			return Proposal{}, err
+		}
+	}
 	return s.saveProposal(ctx, p, func(p *Proposal) { p.State = ProposalInReview })
 }
 
@@ -163,10 +213,18 @@ func (s *Service) Approve(ctx context.Context, in ApproveInput) (Proposal, error
 	if err := checkApproverReach(p, b, in.Policy); err != nil {
 		return Proposal{}, err
 	}
+	for _, a := range p.Approvals {
+		if a.ContentHash == p.ContentHash && sameParty(a.By, in.Actor) {
+			return Proposal{}, refuseApproval(RefusedDuplicate, nil, "%q or someone on their side already approved the proposal %q", in.Actor.ID, p.ID)
+		}
+	}
 	now := s.now()
 	return s.saveProposal(ctx, p, func(p *Proposal) {
-		p.State = ProposalApproved
-		p.Approvals = append(p.Approvals, Approval{By: in.Actor, ContentHash: p.ContentHash, At: now, Solo: solo, Emergency: emergency})
+		p.Approvals = append(p.Approvals, Approval{By: in.Actor, ContentHash: p.ContentHash, At: now, Solo: solo, Emergency: emergency,
+			Roles: slices.Clone(in.Policy.Roles)})
+		if in.Policy.Need.Met(p.Approvals, p.ContentHash, in.Policy.SoloApproval && solo) {
+			p.State = ProposalApproved
+		}
 	})
 }
 

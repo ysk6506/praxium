@@ -3,6 +3,7 @@ package definitions
 import (
 	"context"
 	"sort"
+	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
@@ -17,6 +18,11 @@ type MergeInput struct {
 	Counters map[string]int64
 	// Check, when given, judges the whole merged set just before the write; a problem stops the merge.
 	Check CheckFunc
+	// Need, when given, is what the risk of the proposal asks of its approvals now; the merge is refused when the approvals
+	// it holds are fewer (REQ-220). The risk is computed again at the merge, because the main line may have moved since.
+	Need *ApprovalNeed
+	// Solo says that the policy of the deployment allows a solo approval (it lowers the count of approvals to one).
+	Solo bool
 }
 
 // MergeResult is what a merge made. When Changed is false the branch changed nothing on the head: the proposal is
@@ -42,6 +48,9 @@ func (s *Service) Merge(ctx context.Context, in MergeInput) (MergeResult, error)
 	}
 	if p.State != ProposalApproved || b.State != BranchOpen || p.ContentHash != b.ContentHash {
 		return MergeResult{}, kernel.Errorf(kernel.CodeConflict, "the proposal %q is %s; only an approved proposal with the content that was approved is merged", p.ID, p.State)
+	}
+	if in.Need != nil && !in.Need.Met(p.Approvals, p.ContentHash, in.Solo && hasSoloApproval(p)) {
+		return MergeResult{}, refuseApproval(RefusedNeed, nil, "the proposal %q needs %d approval(s) by %s and has %d", p.ID, max(in.Need.Count, 1), needRoles(*in.Need), len(p.Approvals))
 	}
 	head, headNo, err := s.loadHead(ctx)
 	if err != nil {
@@ -165,4 +174,20 @@ func overlayItems(items []ResolvedItem, entries []BranchEntry) []ResolvedItem {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ItemID < out[j].ItemID })
 	return out
+}
+
+func hasSoloApproval(p Proposal) bool {
+	for _, a := range p.Approvals {
+		if a.Solo {
+			return true
+		}
+	}
+	return false
+}
+
+func needRoles(n ApprovalNeed) string {
+	if len(n.Roles) == 0 {
+		return "anyone who may approve"
+	}
+	return "one of " + strings.Join(n.Roles, ", ")
 }

@@ -20,6 +20,12 @@ type Limits struct {
 	MaxNameLen int
 	// MaxMessageLen bounds the length of messages and summaries, in bytes.
 	MaxMessageLen int
+	// MaxOpenBranchesPerActor bounds the branches one principal has open (REQ-221).
+	MaxOpenBranchesPerActor int
+	// MaxPendingPerActor bounds the proposals of one principal that wait for approval or for the merge (in review or approved).
+	MaxPendingPerActor int
+	// MaxProposalsPerActorPerDay bounds the proposals one principal opens in 24 hours.
+	MaxProposalsPerActorPerDay int
 }
 
 // The default limits.
@@ -30,6 +36,10 @@ const (
 	DefaultMaxOpenBranches  = 100
 	DefaultMaxNameLen       = 200
 	DefaultMaxMessageLen    = 4000
+	// The limits of one principal are assumptions until they are measured (defaults.md, section 6).
+	DefaultMaxOpenBranchesPerActor    = 20
+	DefaultMaxPendingPerActor         = 20
+	DefaultMaxProposalsPerActorPerDay = 200
 )
 
 func (l Limits) withDefaults() Limits {
@@ -46,6 +56,10 @@ func (l Limits) withDefaults() Limits {
 		MaxOpenBranches:  pick(l.MaxOpenBranches, DefaultMaxOpenBranches),
 		MaxNameLen:       pick(l.MaxNameLen, DefaultMaxNameLen),
 		MaxMessageLen:    pick(l.MaxMessageLen, DefaultMaxMessageLen),
+
+		MaxOpenBranchesPerActor:    pick(l.MaxOpenBranchesPerActor, DefaultMaxOpenBranchesPerActor),
+		MaxPendingPerActor:         pick(l.MaxPendingPerActor, DefaultMaxPendingPerActor),
+		MaxProposalsPerActorPerDay: pick(l.MaxProposalsPerActorPerDay, DefaultMaxProposalsPerActorPerDay),
 	}
 }
 

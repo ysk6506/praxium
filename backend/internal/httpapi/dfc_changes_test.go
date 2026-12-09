@@ -46,6 +46,9 @@ type dfcEnv struct {
 	keys    int
 }
 
+// dfcLimits are the limits of the service of the next dfcNew; a test that sets them puts them back.
+var dfcLimits definitions.Limits
+
 func dfcNew(t *testing.T, solo bool, changes func(*httpapi.DefinitionChanges)) *dfcEnv {
 	t.Helper()
 	reg, err := model.LoadStandard()
@@ -53,7 +56,7 @@ func dfcNew(t *testing.T, solo bool, changes func(*httpapi.DefinitionChanges)) *
 		t.Fatal(err)
 	}
 	clock := kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
-	svc, err := definitions.New(definitions.Config{Store: definitions.NewMemoryStore(), Clock: clock, IDs: kernel.NewSequentialIDs()})
+	svc, err := definitions.New(definitions.Config{Store: definitions.NewMemoryStore(), Clock: clock, IDs: kernel.NewSequentialIDs(), Limits: dfcLimits})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +68,7 @@ func dfcNew(t *testing.T, solo bool, changes func(*httpapi.DefinitionChanges)) *
 	authn := dfcAuthn{
 		"ed1": person(access.RoleEditor), "ed2": person(access.RoleEditor), "ap1": person(access.RoleApprover),
 		"both": person(access.RoleEditor, access.RoleApprover), "steward": person(access.RoleApprover, access.RoleModelSteward),
-		"admin": person(access.RoleAdmin), "viewer": person(access.RoleViewer),
+		"admin": person(access.RoleAdmin), "adminap": person(access.RoleApprover, access.RoleAdmin), "viewer": person(access.RoleViewer),
 		"bot": {access.SubjectSystemAccount, []access.Role{access.RoleEditor, access.RoleApprover}},
 	}
 	logs := &bytes.Buffer{}

@@ -715,22 +715,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/merge-policies",
-      "feature": "위험의 등급, 자동 병합의 정책",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/merge-queue",
-      "feature": "검토, 승인, 줄, 닫기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
       "path": "/v1/metrics",
       "feature": "지표, 목표, 알림의 규칙, 알림, 알림의 확인·스누즈·넘기기",
       "adr": "ADR-0013",

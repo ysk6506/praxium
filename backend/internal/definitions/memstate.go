@@ -218,5 +218,19 @@ func cloneBranch(b Branch) Branch {
 
 func cloneProposal(p Proposal) Proposal {
 	p.Approvals = slices.Clone(p.Approvals)
+	for i := range p.Approvals {
+		p.Approvals[i].Roles = slices.Clone(p.Approvals[i].Roles)
+	}
+	if p.Rationale != nil {
+		r := *p.Rationale
+		r.Evidence = slices.Clone(r.Evidence)
+		r.Alternatives = slices.Clone(r.Alternatives)
+		if r.Intent != nil {
+			in := *r.Intent
+			in.Affects = slices.Clone(in.Affects)
+			r.Intent = &in
+		}
+		p.Rationale = &r
+	}
 	return p
 }
