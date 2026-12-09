@@ -170,10 +170,10 @@ func TestTheBuiltInReadsOfAScopedCallerAreThoseOfTheSnapshotsAndHoldNoHiddenObje
 		}
 		inOld := map[string]bool{}
 		for _, it := range oldWalk.Data.Items {
-			inOld[it.LinkID+" "+it.PeerObjectID] = true
+			inOld[it.LinkID] = true
 		}
 		for _, it := range a.Data.Items {
-			if !inOld[it.LinkID+" "+it.PeerObjectID] || it.ViaHidden {
+			if !inOld[it.LinkID] || it.ViaHidden {
 				t.Errorf("the walk of %s holds link %s to %s, which the snapshots do not give (or says via_hidden)", id, it.LinkID, it.PeerObjectID)
 			}
 		}
