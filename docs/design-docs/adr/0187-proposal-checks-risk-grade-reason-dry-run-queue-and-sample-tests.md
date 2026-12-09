@@ -31,7 +31,7 @@ amends:
 4. **변경 이유.** `:record-rationale`이 계기(`trigger_ref`), 근거(KG 버전, 질의), 의도(`kg_effect`, 항목 수, 닿는 타입), 검토한 대안을 제안에 쓴다. 작성자나 `admin`이 초안·검토 중에만 쓰고, 바뀌면 승인이 무효가 된다. 내용 해시에는 들어가지 않는다.
 5. **드라이 런.** `:dry-run`과 제안 조회가 변경 건수, `kg_effect`, 닿는 타입, 등급과 의도 비교(`intent_check`)를 준다. 결과는 (브랜치 내용 해시, 메인 브랜치 해시, 기준 해시) 키로 프로세스 메모리에 두어 재사용하고, 새로 계산하는 `:dry-run`만 주체의 하루 예산(기본 500)에서 뺀다. 예산이 떨어지면 `rate_limited.compute_budget`이다.
 6. **병합 큐.** `GET /v1/merge-queue`는 승인된 제안을 승인 시각 순으로 보이고, 같은 항목을 바꾸는 앞선 제안을 `waits_for`로 알린다. 병합은 앞선 제안이 남아 있으면 `blocked.proposal`(`queue_order`)로 거절한다. 직렬 처리는 데이터 폴더 잠금이 이미 보장한다. `GET /v1/merge-policies`는 등급표, 한도, 자동 병합(꺼짐)을 보여 준다.
-7. **주체별 한도.** 열린 브랜치 20, 대기(검토 중·승인됨) 제안 20, 하루 제안 200(가정, defaults.md 6절). 넘으면 `rate_limited.compute_budget`이다. 긴급 리버트는 세지 않는다.
+7. **주체별 한도.** 열린 브랜치 100, 대기(검토 중·승인됨) 제안 50, 하루 제안 500(가정, defaults.md 6절). 넘으면 `rate_limited.compute_budget`이다. 긴급 리버트는 세지 않는다.
 8. **참조 소스 승인자.** 매핑 항목은 자기 이름에 더해 읽는 데이터셋을 가진 소스(메인 브랜치의 소스)를 범위로 가진다. 범위를 가진 승인 권한 부여가 아직 없어서 승인자의 범위는 지금도 전체다.
 9. **합성 샘플 테스트.** 매핑 문서의 `tests`(이름별: `input` 행, `expect.objects`·`links`·`absent`·`problems`, `mode` contains/exact)를 병합 검사가 매핑의 미리 보기와 같은 실행기(`PreviewSamples`)로 돌리고, 실패는 `item_test_failed` 문제로 병합을 막는다.
 10. **구조.** `adapter.http`가 `core.proposalcheck`를 가져올 수 있게 `architecture.yaml`에 더한다. 새 경로 `:record-rationale`, `:dry-run`을 계약에 넣고 `merge-queue`, `merge-policies`는 예정 목록에서 계약으로 옮긴다.

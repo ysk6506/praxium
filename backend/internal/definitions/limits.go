@@ -37,9 +37,9 @@ const (
 	DefaultMaxNameLen       = 200
 	DefaultMaxMessageLen    = 4000
 	// The limits of one principal are assumptions until they are measured (defaults.md, section 6).
-	DefaultMaxOpenBranchesPerActor    = 20
-	DefaultMaxPendingPerActor         = 20
-	DefaultMaxProposalsPerActorPerDay = 200
+	DefaultMaxOpenBranchesPerActor    = 100
+	DefaultMaxPendingPerActor         = 50
+	DefaultMaxProposalsPerActorPerDay = 500
 )
 
 func (l Limits) withDefaults() Limits {
