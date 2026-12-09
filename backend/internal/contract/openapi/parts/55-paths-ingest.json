@@ -503,7 +503,11 @@
                         "problems": [],
                         "warnings": []
                       },
-                      "guard": []
+                      "guard": [],
+                      "review": {
+                        "round": 0,
+                        "changed": false
+                      }
                     }
                   ],
                   "meta": {
@@ -548,7 +552,7 @@
       "post": {
         "operationId": "startSyncRun",
         "summary": "Start a run of a source",
-        "description": "Starts a run of the source into the KG and answers at once with the run (202); the run goes on in the background, and GET /v1/sync-runs/{run_id} says where it stands. The Idempotency-Key is needed: the same key and body within ten minutes give the same run again. A source that has a run that is not over is refused with conflict.ingest_run_open and the number of that run. The first run of a source into a KG stops at the safeguard first_apply unless the start accepts it. Start does not read the source: what cannot be read ends the run as failed. For operators only.",
+        "description": "Starts a run of the source into the KG and answers at once with the run (202); the run goes on in the background, and GET /v1/sync-runs/{run_id} says where it stands. The Idempotency-Key is needed: the same key and body within ten minutes give the same run again. A source that has a run that is not over is refused with conflict.ingest_run_open and the number of that run. The first run of a source into a KG stops at the safeguard first_apply unless the start accepts it. Start does not read the source: what cannot be read ends the run as failed. For operators only. With apply after_review the run waits for :confirm or :discard after it computes.",
         "tags": ["ingest"],
         "x-required-role": ["operator"],
         "x-safe": false,
@@ -666,7 +670,11 @@
                       "problems": [],
                       "warnings": []
                     },
-                    "guard": []
+                    "guard": [],
+                    "review": {
+                      "round": 0,
+                      "changed": false
+                    }
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
@@ -866,7 +874,11 @@
                         "left_out": null,
                         "seen_only": null
                       }
-                    ]
+                    ],
+                    "review": {
+                      "round": 0,
+                      "changed": false
+                    }
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
@@ -913,7 +925,7 @@
       "post": {
         "operationId": "cancelSyncRun",
         "summary": "Cancel a run",
-        "description": "Asks the run to cancel and answers with the run (202). The ask is kept in the record, so the server that drives the run sees it at its next read; where the run is taken is the runner's rule, and once the apply is complete the run goes on to its end. A run that is over is refused with conflict.state_not_allowed. The Idempotency-Key is needed. For operators only.",
+        "description": "Asks the run to cancel and answers with the run (202). The ask is kept in the record, so the server that drives the run sees it at its next read; where the run is taken is the runner's rule, and once the apply is complete the run goes on to its end. A run that is over is refused with conflict.state_not_allowed. The Idempotency-Key is needed. For operators only. A run that waits for its review is ended as canceled at once.",
         "tags": ["ingest"],
         "x-required-role": ["operator"],
         "x-safe": false,
@@ -1018,7 +1030,11 @@
                       "problems": [],
                       "warnings": []
                     },
-                    "guard": []
+                    "guard": [],
+                    "review": {
+                      "round": 0,
+                      "changed": false
+                    }
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
@@ -1183,6 +1199,340 @@
           },
           "406": {
             "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/sync-runs/{run_id}:confirm": {
+      "post": {
+        "operationId": "confirmSyncRun",
+        "summary": "Confirm a run that waits for its review",
+        "description": "Applies a run that was started with apply after_review and waits in the stage awaiting_confirmation, and answers with the run (202). The run computes again from the comparison with the raw records, as the KG and the definitions are now; it applies only if its difference is the one that was shown. When the difference changed, nothing is applied: the run waits again with the new difference and review.changed true, and the caller confirms that. A run that is not waiting is refused with conflict.state_not_allowed, and a KG whose gate another run holds with conflict.ingest_kg_busy; the run goes on waiting then. When the run succeeds the KG is copied to the graph stores as after any run. The Idempotency-Key is needed. For operators only.",
+        "tags": ["ingest"],
+        "x-required-role": ["operator"],
+        "x-safe": false,
+        "x-long-running": true,
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "description": "The number of the run.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The run, computing again.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunAnswer"
+                },
+                "example": {
+                  "data": {
+                    "id": 7,
+                    "kg": "kg-63033b0ca389c35a",
+                    "source_id": "src_inventory",
+                    "kind": "full",
+                    "trigger": "manual",
+                    "apply_mode": "after_confirmation",
+                    "stage": "computing",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "updated_at": "2030-01-02T03:04:07Z",
+                    "ended_at": null,
+                    "end": null,
+                    "accept": ["first_apply"],
+                    "cancel_asked_at": null,
+                    "report": {
+                      "at": "",
+                      "datasets": [],
+                      "coverage": {
+                        "complete": 0,
+                        "seen_only": 0,
+                        "incomplete": 0
+                      },
+                      "identify": {
+                        "bound": 0,
+                        "new_objects": 0,
+                        "new_keys": 0,
+                        "dropped": 0,
+                        "unresolved": 0,
+                        "lost_claims": 0,
+                        "left": 0,
+                        "unsettled": 0
+                      },
+                      "expand": {
+                        "everything": 0,
+                        "old_objects": 0,
+                        "expand_retiring_new": 0
+                      },
+                      "recompute": {
+                        "objects": 0,
+                        "recompute_retiring_all": 0,
+                        "empty": 0,
+                        "left": 0,
+                        "too_many": 0,
+                        "unreadable": 0,
+                        "isolated": 0,
+                        "multi_source_attributes": 0,
+                        "decided_by_source_id": 0
+                      },
+                      "links": {
+                        "links": 0,
+                        "missing": 0,
+                        "ambiguous": 0,
+                        "conflicts": 0,
+                        "lost": 0
+                      },
+                      "isolate": {
+                        "idents": 0,
+                        "missing": 0,
+                        "retiring": 0,
+                        "cardinality": 0
+                      },
+                      "diff": {
+                        "rows": 0,
+                        "chunks": 0,
+                        "fingerprint": "000000000000",
+                        "retired_objects": 0,
+                        "tally": []
+                      },
+                      "problems": [],
+                      "warnings": []
+                    },
+                    "guard": [],
+                    "review": {
+                      "round": 1,
+                      "changed": false
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/IngestRunOver"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/sync-runs/{run_id}:discard": {
+      "post": {
+        "operationId": "discardSyncRun",
+        "summary": "Discard a run that waits for its review",
+        "description": "Ends a run that waits for its review as discarded and answers with the run (202). Nothing was written to the KG, and the raw records of its source are as they were. A run that is not waiting is refused with conflict.state_not_allowed. The Idempotency-Key is needed. For operators only.",
+        "tags": ["ingest"],
+        "x-required-role": ["operator"],
+        "x-safe": false,
+        "x-long-running": true,
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "description": "The number of the run.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The run, discarded.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunAnswer"
+                },
+                "example": {
+                  "data": {
+                    "id": 7,
+                    "kg": "kg-63033b0ca389c35a",
+                    "source_id": "src_inventory",
+                    "kind": "full",
+                    "trigger": "manual",
+                    "apply_mode": "after_confirmation",
+                    "stage": "discarded",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "updated_at": "2030-01-02T03:04:07Z",
+                    "ended_at": "2030-01-02T03:04:08Z",
+                    "end": {
+                      "class": null,
+                      "code": "ingest_run_discarded",
+                      "reason": null
+                    },
+                    "accept": ["first_apply"],
+                    "cancel_asked_at": null,
+                    "report": {
+                      "at": "",
+                      "datasets": [],
+                      "coverage": {
+                        "complete": 0,
+                        "seen_only": 0,
+                        "incomplete": 0
+                      },
+                      "identify": {
+                        "bound": 0,
+                        "new_objects": 0,
+                        "new_keys": 0,
+                        "dropped": 0,
+                        "unresolved": 0,
+                        "lost_claims": 0,
+                        "left": 0,
+                        "unsettled": 0
+                      },
+                      "expand": {
+                        "everything": 0,
+                        "old_objects": 0,
+                        "expand_retiring_new": 0
+                      },
+                      "recompute": {
+                        "objects": 0,
+                        "recompute_retiring_all": 0,
+                        "empty": 0,
+                        "left": 0,
+                        "too_many": 0,
+                        "unreadable": 0,
+                        "isolated": 0,
+                        "multi_source_attributes": 0,
+                        "decided_by_source_id": 0
+                      },
+                      "links": {
+                        "links": 0,
+                        "missing": 0,
+                        "ambiguous": 0,
+                        "conflicts": 0,
+                        "lost": 0
+                      },
+                      "isolate": {
+                        "idents": 0,
+                        "missing": 0,
+                        "retiring": 0,
+                        "cardinality": 0
+                      },
+                      "diff": {
+                        "rows": 0,
+                        "chunks": 0,
+                        "fingerprint": "000000000000",
+                        "retired_objects": 0,
+                        "tally": []
+                      },
+                      "problems": [],
+                      "warnings": []
+                    },
+                    "guard": [],
+                    "review": {
+                      "round": 1,
+                      "changed": false
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/IngestRunOver"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

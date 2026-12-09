@@ -69,10 +69,12 @@ var requestSamples = map[string]sampleSpec{
 	"GET /v1/sources":             {Status: http.StatusServiceUnavailable},
 	"GET /v1/sources/{source_id}": {Status: http.StatusServiceUnavailable},
 	"GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions": {Query: "object_type=PhysicalServer", Status: http.StatusServiceUnavailable},
-	"GET /v1/sync-runs":                  {Status: http.StatusServiceUnavailable},
-	"POST /v1/sync-runs":                 {Status: http.StatusForbidden},
-	"GET /v1/sync-runs/{run_id}":         {Status: http.StatusServiceUnavailable},
-	"POST /v1/sync-runs/{run_id}:cancel": {Status: http.StatusForbidden},
+	"GET /v1/sync-runs":                   {Status: http.StatusServiceUnavailable},
+	"POST /v1/sync-runs":                  {Status: http.StatusForbidden},
+	"GET /v1/sync-runs/{run_id}":          {Status: http.StatusServiceUnavailable},
+	"POST /v1/sync-runs/{run_id}:cancel":  {Status: http.StatusForbidden},
+	"POST /v1/sync-runs/{run_id}:confirm": {Status: http.StatusForbidden},
+	"POST /v1/sync-runs/{run_id}:discard": {Status: http.StatusForbidden},
 	// The definition items (REQ-496): the reads, the check and the preview are of the service that holds the definition store, which a
 	// server without -source-ingestion lacks (503); the apply is for editors. Their answers with a service are in defitems_test.go.
 	"GET /v1/definition-items":           {Status: http.StatusServiceUnavailable},

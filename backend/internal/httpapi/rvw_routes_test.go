@@ -1,0 +1,134 @@
+package httpapi_test
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"testing"
+
+	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+)
+
+// irReviewFake is the fake service with the review of a run: a run that waits is confirmed into computing and discarded into discarded.
+type irReviewFake struct {
+	*irFake
+	applies  []string
+	confirms []int64
+	discards []int64
+	busy     bool
+}
+
+func (f *irReviewFake) StartApply(ctx context.Context, kg, source string, accept []string, mode string) (ingestsvc.RunID, error) {
+	no, err := f.Start(ctx, kg, source, accept)
+	if err != nil {
+		return 0, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.applies = append(f.applies, mode)
+	r := f.runs[no]
+	r.ApplyMode, r.Stage = mode, "awaiting_confirmation"
+	f.runs[no] = r
+	return no, nil
+}
+
+func (f *irReviewFake) Confirm(_ context.Context, no ingestsvc.RunID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.confirms = append(f.confirms, no)
+	if f.busy {
+		return kernel.Errorf(ingestsvc.CodeKGGateTaken, "busy")
+	}
+	r := f.runs[no]
+	r.Stage = "computing"
+	f.runs[no] = r
+	return nil
+}
+
+func (f *irReviewFake) Discard(_ context.Context, no ingestsvc.RunID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.discards = append(f.discards, no)
+	r := f.runs[no]
+	r.Stage, r.EndedAt = "discarded", irStart
+	f.runs[no] = r
+	return nil
+}
+
+// [REQ-492] [REQ-416]
+// A start with apply after_review waits for its review and offers the confirm and the discard; the confirm and the discard answer 202 with
+// the run, write one audit line each, are refused for a run that does not wait (conflict.state_not_allowed), and a KG that another run holds
+// is the same refusal with the reason kg_busy. A caller who may not run sources is refused; a service that cannot review answers that the
+// server takes no part, and a start that says nothing of how it is applied goes on as before.
+func TestRvwRoutesConfirmAndDiscardARunThatWaits(t *testing.T) {
+	fake := &irReviewFake{irFake: irNewFake()}
+	fake.irPut(irRun(7, "src_inventory", "succeeded"))
+	e := irServer(t, fake, access.RoleOperator)
+	r := e.irPost("/v1/sync-runs", `{"kg":"main","source_id":"src_inventory","apply":"after_review"}`, "key-rvw-0001")
+	e.irFits("POST", "/v1/sync-runs", r)
+	data := irData(t, r)
+	if r.status != http.StatusAccepted || data["stage"] != "awaiting_confirmation" || data["apply_mode"] != "after_confirmation" || len(fake.applies) != 1 || fake.applies[0] != "after_confirmation" {
+		t.Fatalf("a start after the review: %d %s %v", r.status, r.body, fake.applies)
+	}
+	actions := r.json(t)["meta"].(map[string]any)["allowed_actions"].([]any)
+	if len(actions) != 3 || actions[1].(map[string]any)["action"] != "confirm" || actions[1].(map[string]any)["allowed"] != true || actions[2].(map[string]any)["action"] != "discard" {
+		t.Errorf("the actions of a run that waits: %v", actions)
+	}
+	r = e.irPost("/v1/sync-runs", `{"kg":"main","source_id":"src_inventory","apply":"sometimes"}`, "key-rvw-0002")
+	if r.status != http.StatusUnprocessableEntity {
+		t.Errorf("a start that names a way to apply that is not one: %d %s", r.status, r.body)
+	}
+	r = e.irPost("/v1/sync-runs/8:confirm", "", "key-rvw-0003")
+	e.irFits("POST", "/v1/sync-runs/{run_id}:confirm", r)
+	if r.status != http.StatusAccepted || irData(t, r)["stage"] != "computing" || len(fake.confirms) != 1 {
+		t.Fatalf("a confirm: %d %s", r.status, r.body)
+	}
+	r = e.irPost("/v1/sync-runs/8:confirm", "", "key-rvw-0004")
+	if r.status != http.StatusConflict || len(fake.confirms) != 1 {
+		t.Errorf("a confirm of a run that does not wait: %d %s", r.status, r.body)
+	}
+	r = e.irPost("/v1/sync-runs/7:discard", "", "key-rvw-0005")
+	if r.status != http.StatusConflict || len(fake.discards) != 0 {
+		t.Errorf("a discard of a run that is over: %d %s", r.status, r.body)
+	}
+	second := e.irPost("/v1/sync-runs", `{"kg":"main","source_id":"src_inventory","apply":"after_review"}`, "key-rvw-0006")
+	no := int64(irData(t, second)["id"].(float64))
+	fake.busy = true
+	r = e.irPost("/v1/sync-runs/9:confirm", "", "key-rvw-0007")
+	if r.status != http.StatusConflict || irParams(t, r)["reason"] != "kg_busy" {
+		t.Errorf("a confirm while the KG is busy: %d %s", r.status, r.body)
+	}
+	r = e.irPost("/v1/sync-runs/9:discard", "", "key-rvw-0008")
+	e.irFits("POST", "/v1/sync-runs/{run_id}:discard", r)
+	if r.status != http.StatusAccepted || irData(t, r)["stage"] != "discarded" || no != 9 || len(fake.discards) != 1 {
+		t.Errorf("a discard: %d %s", r.status, r.body)
+	}
+	var events []any
+	for _, l := range e.irAudits() {
+		events = append(events, l["event"])
+	}
+	if want := []any{"sync_run_started", "sync_run_confirmed", "sync_run_started", "sync_run_discarded"}; !slices.Equal(events, want) {
+		t.Errorf("the audit lines: %v", events)
+	}
+	viewer := irServer(t, fake, access.RoleViewer)
+	if r = viewer.irPost("/v1/sync-runs/9:confirm", "", "key-rvw-0009"); r.status != http.StatusForbidden {
+		t.Errorf("a confirm by a viewer: %d %s", r.status, r.body)
+	}
+	for _, verb := range []string{"confirm", "discard"} {
+		none := irServer(t, nil, access.RoleOperator)
+		if r = none.irPost("/v1/sync-runs/7:"+verb, "", "key-rvw-0020"); r.status != http.StatusServiceUnavailable || r.code(t) != "server.ingest_disabled" {
+			t.Errorf("a %s on a server without the service: %d %s", verb, r.status, r.body)
+		}
+	}
+	plain := irNewFake()
+	plain.irPut(irRun(7, "src_inventory", "awaiting_confirmation"))
+	p := irServer(t, plain, access.RoleOperator)
+	if r = p.irPost("/v1/sync-runs/7:confirm", "", "key-rvw-0010"); r.status != http.StatusServiceUnavailable {
+		t.Errorf("a confirm on a service that cannot review: %d %s", r.status, r.body)
+	}
+	if r = p.irPost("/v1/sync-runs", irStartBody, "key-rvw-0011"); r.status != http.StatusAccepted {
+		t.Errorf("a start that says nothing of how it is applied: %d %s", r.status, r.body)
+	}
+}

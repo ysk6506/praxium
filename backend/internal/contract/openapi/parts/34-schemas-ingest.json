@@ -27,7 +27,7 @@
           },
           "code": {
             "type": ["string", "null"],
-            "description": "Why the run ended other than by succeeding, as a code of the run: ingest_guard_stop (a safeguard stopped it and the start had not accepted the reason), ingest_run_canceled (a person canceled it), ingest_definitions_changed (the definitions changed while it ran), source_<kind> (the source could not be read), or the code of another failure. Null for a run that succeeded."
+            "description": "Why the run ended other than by succeeding, as a code of the run: ingest_guard_stop (a safeguard stopped it and the start had not accepted the reason), ingest_run_canceled (a person canceled it), ingest_run_discarded (a person discarded it while it waited for its review), ingest_review_expired (it waited for its review longer than the limit), ingest_definitions_changed (the definitions changed while it ran), source_<kind> (the source could not be read), or the code of another failure. Null for a run that succeeded."
           },
           "reason": {
             "type": ["string", "null"],
@@ -539,6 +539,22 @@
         },
         "required": ["code", "stop", "type", "closed", "live", "datasets", "left_out", "seen_only"]
       },
+      "SyncRunReview": {
+        "type": "object",
+        "description": "Where the review of a run stands. A run that was never held for its review has round 0.",
+        "properties": {
+          "round": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many times the difference of the run was shown and waited for a confirm."
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "True when the last confirm computed the run again and found a difference other than the one that was shown, so it was not applied and is shown again."
+          }
+        },
+        "required": ["round", "changed"]
+      },
       "SyncRun": {
         "type": "object",
         "description": "One run of a source: the ingestion of one source into one KG, from the receiving of its pages to the cleaning after the apply. It never holds the server that drives it, a lease or a value of the source.",
@@ -566,7 +582,7 @@
           },
           "apply_mode": {
             "type": "string",
-            "description": "How the run goes on to the apply; automatic applies when the safeguards pass."
+            "description": "How the run goes on to the apply: automatic applies when the safeguards pass; after_confirmation computes, shows its difference in the report and waits in the stage awaiting_confirmation for POST /v1/sync-runs/{run_id}:confirm or :discard."
           },
           "stage": {
             "$ref": "#/components/schemas/SyncRunStage"
@@ -617,6 +633,9 @@
             "items": {
               "$ref": "#/components/schemas/SyncRunTime"
             }
+          },
+          "review": {
+            "$ref": "#/components/schemas/SyncRunReview"
           }
         },
         "required": [
@@ -634,7 +653,8 @@
           "accept",
           "cancel_asked_at",
           "report",
-          "guard"
+          "guard",
+          "review"
         ]
       },
       "SyncRunTime": {
@@ -679,6 +699,11 @@
                 "mass_loss"
               ]
             }
+          },
+          "apply": {
+            "type": "string",
+            "enum": ["auto", "after_review"],
+            "description": "How the run is applied. auto (the default) applies when the safeguards pass. after_review computes, shows its difference in the report and waits in the stage awaiting_confirmation: nothing is written to the KG or to the raw records until POST /v1/sync-runs/{run_id}:confirm, and :discard ends it with nothing changed. It is also the exact preview of a change of definitions: the report says how many objects the apply would close. A run that waits too long ends as canceled with ingest_review_expired."
           }
         },
         "required": ["kg", "source_id"]

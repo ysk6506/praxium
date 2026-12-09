@@ -42,6 +42,8 @@ type RunTotals struct {
 	Guard     []GuardReason
 	// Times is how many milliseconds each step took (by TimedSteps), as the runners of the run kept them (ADR-0180).
 	Times map[string]int64
+	// Review is where the review of a run applied after confirmation stands (ADR-0183); zero for a run that was never held for it.
+	Review ReviewState
 }
 
 // RunTotalsReader reads what the record of a run counts. It holds no lease.

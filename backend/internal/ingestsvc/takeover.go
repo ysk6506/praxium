@@ -69,6 +69,9 @@ func (s *Service) takeOne(ctx context.Context, no int64) (bool, error) {
 	if err != nil {
 		return false, passOver(err)
 	}
+	if rec.Stage == ingest.RunAwaitingConfirmation {
+		return false, nil // it waits for a person, in the record, and no server drives it until it is confirmed (ADR-0183)
+	}
 	lease, err := s.cfg.Store.AcquireRun(ctx, no, s.cfg.Owner, RunTerm)
 	if err != nil {
 		return false, passOver(err)

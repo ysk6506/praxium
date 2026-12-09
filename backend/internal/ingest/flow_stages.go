@@ -102,6 +102,9 @@ func (r *flowRun) compute(st RunState) error {
 	if _, err := s.TallyProblems(ctx, l); err != nil {
 		return err
 	}
+	if st.ApplyMode == ApplyAfterConfirmation {
+		return r.review(st)
+	}
 	if stop, err := r.judge(st.Marks); err != nil || stop {
 		return err
 	}
@@ -114,21 +117,7 @@ func (r *flowRun) judge(marks SourceMarks) (bool, error) {
 	if r.f.Guard == nil {
 		return false, nil
 	}
-	totals, err := r.f.Store.RunTotals(r.work, r.lease.No)
-	if err != nil {
-		return false, err
-	}
-	report := r.f.Plans.Report(totals)
-	var v GuardVerdict
-	if g, ok := r.f.Guard.(RunGuard); ok {
-		in := GuardInput{KG: r.kg, Received: report.Datasets, Closed: r.f.Plans.closedOf(totals.Diff), Marks: marks}
-		for _, d := range r.plan.Source.Datasets {
-			in.Datasets = append(in.Datasets, d.ID)
-		}
-		v, err = g.JudgeRun(r.work, in)
-	} else {
-		v, err = r.f.Guard.Judge(r.work, report)
-	}
+	v, err := r.verdict(marks)
 	if err != nil {
 		return false, err
 	}
@@ -136,6 +125,23 @@ func (r *flowRun) judge(marks SourceMarks) (bool, error) {
 		return false, r.keepGuard(v.Reasons)
 	}
 	return true, r.endEmptied(RunEnd{Stage: RunCanceled, Code: v.Code, Verdict: VerdictText(v.Reasons)})
+}
+
+// verdict is what the guard says of the run before its apply.
+func (r *flowRun) verdict(marks SourceMarks) (GuardVerdict, error) {
+	totals, err := r.f.Store.RunTotals(r.work, r.lease.No)
+	if err != nil {
+		return GuardVerdict{}, err
+	}
+	report := r.f.Plans.Report(totals)
+	if g, ok := r.f.Guard.(RunGuard); ok {
+		in := GuardInput{KG: r.kg, Received: report.Datasets, Closed: r.f.Plans.closedOf(totals.Diff), Marks: marks}
+		for _, d := range r.plan.Source.Datasets {
+			in.Datasets = append(in.Datasets, d.ID)
+		}
+		return g.JudgeRun(r.work, in)
+	}
+	return r.f.Guard.Judge(r.work, report)
 }
 
 // keepGuard keeps the reasons of a run the guard let go on, when there are any and the store keeps them (GuardKeeper).

@@ -56,9 +56,18 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	if cfg.Log == nil {
 		cfg.Log = slog.New(slog.DiscardHandler)
 	}
+	if cfg.ReviewLimit <= 0 {
+		cfg.ReviewLimit = DefaultReviewLimit
+	}
+	if cfg.ReviewSweep <= 0 {
+		cfg.ReviewSweep = DefaultReviewSweep
+	}
 	life, stop := context.WithCancel(ctx)
-	return &Service{cfg: cfg, ctx: life, stop: stop, slots: make(chan struct{}, MaxRunning), driven: map[int64]*driven{},
-		breaker: ingest.NewBreaker(0, 0), health: map[string]ConnectionState{}}, nil
+	s := &Service{cfg: cfg, ctx: life, stop: stop, slots: make(chan struct{}, MaxRunning), driven: map[int64]*driven{},
+		breaker: ingest.NewBreaker(0, 0), health: map[string]ConnectionState{}}
+	s.wg.Add(1)
+	go s.sweepReviews()
+	return s, nil
 }
 
 // RunID is the number of a run. It is never given to another run.
@@ -127,8 +136,19 @@ func checkAccept(accept []string) ([]string, error) {
 // to the KG. A source that has a run that is not over is refused with ingest.CodeRunOpen and that run (ExistingRun). The run is driven in
 // the background; beyond MaxRunning it waits for a place.
 func (s *Service) Start(ctx context.Context, kg, source string, accept []string) (RunID, error) {
+	return s.StartApply(ctx, kg, source, accept, ingest.ApplyAutomatic)
+}
+
+// StartApply is Start with the way the run is applied: ingest.ApplyAutomatic (or empty), or ingest.ApplyAfterConfirmation, where the run
+// computes and shows its difference and waits for Confirm or Discard (ADR-0183).
+func (s *Service) StartApply(ctx context.Context, kg, source string, accept []string, mode string) (RunID, error) {
 	if err := s.open(); err != nil {
 		return 0, err
+	}
+	switch mode {
+	case "", ingest.ApplyAutomatic, ingest.ApplyAfterConfirmation:
+	default:
+		return 0, kernel.Errorf(kernel.CodeInvalidValue, "%q is not a way to apply a run", mode)
 	}
 	accepted, err := checkAccept(accept)
 	if err != nil {
@@ -143,7 +163,7 @@ func (s *Service) Start(ctx context.Context, kg, source string, accept []string)
 		_ = setup.Close()
 		return 0, err
 	}
-	open := ingest.RunOpen{KG: j.kg, Source: source, DefinitionSet: j.plans.DefinitionSet(), Owner: s.cfg.Owner, Term: RunTerm}
+	open := ingest.RunOpen{KG: j.kg, Source: source, DefinitionSet: j.plans.DefinitionSet(), Owner: s.cfg.Owner, Term: RunTerm, ApplyMode: mode}
 	if j.held != nil {
 		open.SetNo, open.SetHash = j.set.No, j.set.Hash
 	}
@@ -321,6 +341,10 @@ func (s *Service) open() error {
 // ingest.CodeRunStage. Where the cancel is taken is the runner's rule (ADR-0129 decision 8): once the apply is complete, the run goes on to
 // its end.
 func (s *Service) Cancel(ctx context.Context, no RunID) error {
+	if rec, err := s.cfg.Store.ReadRun(ctx, no); err == nil && rec.Stage == ingest.RunAwaitingConfirmation {
+		// a run that waits for its review is driven by no one: the cancel ends it
+		return s.endReview(ctx, no, ingest.RunEnd{Stage: ingest.RunCanceled, Code: string(ingest.CodeRunCanceled)})
+	}
 	if err := s.cfg.Store.AskCancel(ctx, no); err != nil {
 		return err
 	}
