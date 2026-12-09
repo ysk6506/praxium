@@ -185,11 +185,12 @@ func (p *Pool) TxOn(ctx context.Context, kind PoolKind, role Role, readOnly bool
 	}
 	defer func() { _ = tx.Rollback() }()
 	l := p.limits[role]
-	var unused [3]string
+	var unused [4]string
 	// set_config with is_local true is SET LOCAL: it ends with the transaction, so it cannot leak through a pool.
 	err = tx.QueryRowContext(ctx, `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $2, true),
-		set_config('idle_in_transaction_session_timeout', $3, true)`, millis(l.Statement), millis(l.LockWait), millis(l.IdleInTx)).
-		Scan(&unused[0], &unused[1], &unused[2])
+		set_config('idle_in_transaction_session_timeout', $3, true), set_config('transaction_timeout', $4, true)`,
+		millis(l.Statement), millis(l.LockWait), millis(l.IdleInTx), millis(l.Transaction)).
+		Scan(&unused[0], &unused[1], &unused[2], &unused[3])
 	if err != nil {
 		return settle(h, gen, Classify(err), err, "set the limits of the role")
 	}
