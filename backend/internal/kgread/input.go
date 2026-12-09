@@ -245,23 +245,23 @@ func (s *Service) AskReach(ctx context.Context, req Request, body io.Reader) (Re
 // AskFindAny is AskFind with the data as a value.
 func (s *Service) AskFindAny(ctx context.Context, req Request, body io.Reader) (Result[any], *Problem) {
 	r, p := s.AskFind(ctx, req, body)
-	return Result[any]{Data: r.Data, Meta: r.Meta, Reads: r.Reads}, p
+	return Result[any]{Data: r.Data, Meta: r.Meta, Reads: r.Reads, Count: r.Count}, p
 }
 
 // AskGetAny is AskGet with the data as a value.
 func (s *Service) AskGetAny(ctx context.Context, req Request, body io.Reader) (Result[any], *Problem) {
 	r, p := s.AskGet(ctx, req, body)
-	return Result[any]{Data: r.Data, Meta: r.Meta, Reads: r.Reads}, p
+	return Result[any]{Data: r.Data, Meta: r.Meta, Reads: r.Reads, Count: r.Count}, p
 }
 
 // AskNeighborsAny is AskNeighbors with the data as a value.
 func (s *Service) AskNeighborsAny(ctx context.Context, req Request, body io.Reader) (Result[any], *Problem) {
 	r, p := s.AskNeighbors(ctx, req, body)
-	return Result[any]{Data: r.Data, Meta: r.Meta, Reads: r.Reads}, p
+	return Result[any]{Data: r.Data, Meta: r.Meta, Reads: r.Reads, Count: r.Count}, p
 }
 
 // AskReachAny is AskReach with the data as a value.
 func (s *Service) AskReachAny(ctx context.Context, req Request, body io.Reader) (Result[any], *Problem) {
 	r, p := s.AskReach(ctx, req, body)
-	return Result[any]{Data: r.Data, Meta: r.Meta}, p
+	return Result[any]{Data: r.Data, Meta: r.Meta, Reads: r.Reads, Count: r.Count}, p
 }

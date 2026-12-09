@@ -36,6 +36,9 @@ type Config struct {
 	// Observer tells when each source was last read in full, which the freshness of a value is told from (ADR-0199); nil leaves the values as fresh as the time
 	// their source wrote them.
 	Observer query.Observer
+	// MaxWait is the longest a question may wait for a change number (min_seq with wait_timeout); a longer wait_timeout is cut to it. Zero is
+	// query.MaxWaitTimeout.
+	MaxWait time.Duration
 }
 
 // Reader implements kgread.Reader over the query executor.
@@ -162,26 +165,46 @@ func (r *Reader) pin(ctx context.Context, f *frame) error {
 	return nil
 }
 
-// wait holds the question until the KG can be read through the change number, or the time is up.
+// waitPoll is how long a wait for a change number lets pass between two looks at the head of the KG.
+const waitPoll = 100 * time.Millisecond
+
+// wait holds the question until the KG can be read through the change number, or the time is up. The time is cut at the longest wait the server allows
+// (query.MaxWaitTimeout, or Config.MaxWait). The looks are not reads of the caller: they go round the executor (queryexec.Readable), so they write no line of
+// the audit and take no share of the account; a context that ends stops the wait at once.
 func (r *Reader) wait(ctx context.Context, f *frame, minSeq int64, limit time.Duration) error {
+	limit = min(max(limit, 0), r.maxWait())
 	deadline := r.cfg.Clock.Now().Add(limit)
 	for {
-		res, err := r.run(ctx, f, "SELECT 1", nil, 1)
+		gen, through, err := r.cfg.Exec.Readable(ctx, f.target.No)
 		if err != nil {
-			return err
+			if cerr := ctx.Err(); cerr != nil {
+				return cerr
+			}
+			return refusal(err, f)
 		}
-		if res.ChangeSeq >= minSeq {
+		if f.c.Generation != 0 && f.c.Generation != gen {
+			return kernel.Errorf(graph.CodeGenerationChanged, "the KG is not in generation %d any more", f.c.Generation)
+		}
+		if through >= minSeq {
 			return nil
 		}
 		if !r.cfg.Clock.Now().Before(deadline) {
-			return kernel.Errorf(graph.CodeWaitTimeout, "the change number %d was not readable in time: the KG is readable through %d", minSeq, res.ChangeSeq)
+			return kernel.Errorf(graph.CodeWaitTimeout, "the change number %d was not readable in time: the KG is readable through %d", minSeq, through)
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(100 * time.Millisecond):
+		case <-time.After(waitPoll):
 		}
 	}
+}
+
+// maxWait is the longest a question waits for a change number.
+func (r *Reader) maxWait() time.Duration {
+	if r.cfg.MaxWait > 0 {
+		return r.cfg.MaxWait
+	}
+	return query.MaxWaitTimeout
 }
 
 // run sends one statement of the question. A statement that follows the first of a question reads as the pin of the question says: they are

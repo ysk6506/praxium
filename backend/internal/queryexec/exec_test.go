@@ -2,6 +2,7 @@ package queryexec
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -408,5 +409,31 @@ func TestExecAReadPinnedToAChangeNumberSeesTheKGAsOfItAndNoCallerCanMoveThePin(t
 	}
 	if r, err := pin(0, 0, count); err != nil || r.Rows[0][0] != int64(3) {
 		t.Errorf("a read of the head while the pinned reads are full: %v %v", r, err)
+	}
+}
+
+// [REQ-222] [REQ-586]
+// Readable is the look at the head of a KG that a wait for a change number takes: it says the generation and the change number the KG is readable through,
+// and it is no read of a caller, so it writes no line of the audit; a KG that is not there is not_found, and a context that has ended ends the look.
+func TestExecReadableLooksAtTheHeadAndWritesNoAuditLine(t *testing.T) {
+	w := newWorld(t)
+	gen, through, err := w.exec.Readable(context.Background(), 1)
+	if err != nil || gen != 1 || through != 5 {
+		t.Fatalf("the head of KG 1: generation %d through %d, %v", gen, through, err)
+	}
+	if n := len(w.audit.Events()); n != 0 {
+		t.Errorf("a look at the head is no read of a caller: %d lines", n)
+	}
+	for _, no := range []int64{0, 99} {
+		var xe *Error
+		if _, _, err = w.exec.Readable(context.Background(), no); !errors.As(err, &xe) || xe.Reason != ReasonNotFound {
+			t.Errorf("KG %d: %v", no, err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var xe *Error
+	if _, _, err = w.exec.Readable(ctx, 1); !errors.As(err, &xe) || xe.Reason != ReasonCancelled {
+		t.Errorf("a context that has ended: %v", err)
 	}
 }

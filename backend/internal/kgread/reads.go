@@ -3,6 +3,8 @@ package kgread
 import (
 	"context"
 	"slices"
+	"strconv"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/model"
@@ -11,6 +13,84 @@ import (
 
 // What a read touched (ADR-0201): the object types of an answer and the attributes of them the read used. The read record keeps these names (no value),
 // and the consumer history is made from them. An attribute is used when its value is given back (get) or when the question names it (a condition of find).
+
+// done is the common end of a read that was answered: the meta of the envelope, with what the server did to the question (a wait cut short), and what
+// the read touched and how many results it gave, which the adapters write into the read record (ADR-0201). Every question goes through it, so a read
+// that is added is in the record without its adapter having to remember it.
+func done[D any](s *Service, ans query.Answer[D], capped bool, reads []access.TypeRead, count int) Result[D] {
+	meta := MetaOf(ans.Meta)
+	if capped {
+		warns, _ := meta["warnings"].([]any)
+		meta["warnings"] = append(warns, "wait_timeout_capped: the server waits at most "+durationText(s.maxWait())+" for a change number, so wait_timeout was cut to it")
+	}
+	return Result[D]{Data: ans.Data, Meta: meta, Reads: reads, Count: count}
+}
+
+// maxWait is the longest a question waits for a change number.
+func (s *Service) maxWait() time.Duration {
+	if s.MaxWait > 0 {
+		return s.MaxWait
+	}
+	return query.MaxWaitTimeout
+}
+
+// capWait cuts the wait of a question that waits for a change number to the longest the server allows, and says whether it did.
+func (s *Service) capWait(c *query.Common) bool {
+	if c.MinSeq > 0 && c.WaitTimeout > s.maxWait() {
+		c.WaitTimeout = s.maxWait()
+		return true
+	}
+	return false
+}
+
+// durationText writes a wait as an ISO 8601 duration of whole seconds.
+func durationText(d time.Duration) string {
+	return "PT" + strconv.FormatInt(int64(d/time.Second), 10) + "S"
+}
+
+// readsOfReach: the type of the object it started from and the types of the objects it reached. The answer carries names, not values of attributes.
+func readsOfReach(data query.ReachData) []access.TypeRead {
+	out := []access.TypeRead{{Type: data.Object.ObjectType}}
+	for _, it := range data.Items {
+		if it.ObjectType != "" {
+			out = append(out, access.TypeRead{Type: it.ObjectType})
+		}
+	}
+	return out
+}
+
+// readsOfDiff: the object type the question names and the object types of the changes (a link has a type of links, which is no object type), with the attributes whose before and after values came back (a masked one did
+// not). An attribute is used on the type of the change it is in.
+func readsOfDiff(in query.DiffInput, data query.DiffData) []access.TypeRead {
+	var out []access.TypeRead
+	if in.Type != "" && in.Entity != query.DiffLink {
+		out = append(out, access.TypeRead{Type: in.Type})
+	}
+	for _, it := range data.Items {
+		if it.Type == "" || it.Entity != query.DiffObject {
+			continue
+		}
+		r := access.TypeRead{Type: it.Type}
+		for _, a := range it.Attributes {
+			if !a.Masked {
+				r.Attributes = append(r.Attributes, a.Name)
+			}
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// readsOfExpect: the type of the object and the attributes the check looked at. A value that is hidden from the reader was not looked at.
+func readsOfExpect(data query.ExpectData) []access.TypeRead {
+	r := access.TypeRead{Type: data.Object.ObjectType}
+	for _, res := range data.Results {
+		if res.Reason != query.ReasonMasked {
+			r.Attributes = append(r.Attributes, res.Attribute)
+		}
+	}
+	return []access.TypeRead{r}
+}
 
 // readsOfFind: the type the question names and the types the matches are of, and the attributes the conditions name, each on the types that have it.
 func (s *Service) readsOfFind(in query.FindInput, data query.FindData) []access.TypeRead {

@@ -32,6 +32,9 @@ amends:
     what: 결정 5가 미룬 `readers`를 영향 분석에 더한다
 amends_tests: []
 decision_hash: 23ce5913f6d4bee4
+amended_by:
+  - adr: "0209"
+    what: 결정 1의 20만 줄 한도를 기록 종류마다 두고, 결정 2의 REST 읽기 줄을 모든 읽기로 넓힌다
 ---
 # ADR-0201 누가 무엇을 읽나 - 감사 기록의 읽기 줄에서 소비 이력을 합산하고 영향 분석, 읽히지 않는 것, 깜빡임, MCP 버전 표에 쓴다
 

@@ -206,6 +206,7 @@
                       "until": null,
                       "lines_read": 40,
                       "truncated": false,
+                      "truncated_records": [],
                       "ad_hoc_statements": 0
                     }
                   }
@@ -335,7 +336,12 @@
                         "item_id": "item-0123456789abcdee",
                         "attributes": ["name"]
                       }
-                    ]
+                    ],
+                    "undetermined": {
+                      "object_types": [],
+                      "attributes": [],
+                      "feeds": []
+                    }
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
@@ -347,6 +353,7 @@
                     "until": null,
                     "lines_read": 40,
                     "truncated": false,
+                    "truncated_records": [],
                     "ad_hoc_statements": 0
                   }
                 }

@@ -664,14 +664,22 @@
           },
           "truncated": {
             "type": "boolean",
-            "description": "True when the window had more lines than a history reads, so the oldest are not in it."
+            "description": "True when a kind of line had more lines in the window than a history reads (each kind has its own bound), so its oldest are not in it."
+          },
+          "truncated_records": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["mcp_read", "rest_read", "query_audit"]
+            },
+            "description": "Which kinds of line of the audit record were cut, each at its own bound. A use that is in no kept line may still have happened."
           },
           "ad_hoc_statements": {
             "type": "integer",
             "description": "How many free-form statements ran in the window. A statement names no type, so it is in no use."
           }
         },
-        "required": ["since", "until", "lines_read", "truncated", "ad_hoc_statements"]
+        "required": ["since", "until", "lines_read", "truncated", "truncated_records", "ad_hoc_statements"]
       },
       "LineageReaders": {
         "type": "object",

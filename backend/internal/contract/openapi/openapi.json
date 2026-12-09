@@ -6356,7 +6356,7 @@
             "type": "string"
           },
           "wait_timeout": {
-            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S.",
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S. The server waits at most 30 seconds: a longer time is cut to it and the answer says so in meta.warnings (wait_timeout_capped).",
             "type": "string"
           }
         },
@@ -6605,7 +6605,7 @@
             "type": "string"
           },
           "wait_timeout": {
-            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S.",
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S. The server waits at most 30 seconds: a longer time is cut to it and the answer says so in meta.warnings (wait_timeout_capped).",
             "type": "string"
           }
         },
@@ -6867,7 +6867,7 @@
             "type": "string"
           },
           "wait_timeout": {
-            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S.",
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S. The server waits at most 30 seconds: a longer time is cut to it and the answer says so in meta.warnings (wait_timeout_capped).",
             "type": "string"
           }
         },
@@ -11227,7 +11227,7 @@
             "type": "string"
           },
           "wait_timeout": {
-            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S.",
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S. The server waits at most 30 seconds: a longer time is cut to it and the answer says so in meta.warnings (wait_timeout_capped).",
             "type": "string"
           }
         },
@@ -12972,7 +12972,7 @@
             "type": "string"
           },
           "wait_timeout": {
-            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S.",
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S. The server waits at most 30 seconds: a longer time is cut to it and the answer says so in meta.warnings (wait_timeout_capped).",
             "type": "string"
           }
         },
@@ -16499,7 +16499,7 @@
         "type": "object"
       },
       "UnreadItems": {
-        "description": "What the definitions make and no caller read in the window.",
+        "description": "What the definitions make and no caller read in the window. When the history was cut (meta.truncated) nothing is judged unread: what no kept line read is in undetermined, and these lists are empty.",
         "properties": {
           "attributes": {
             "description": "Attributes of the types that were read and that nobody read.",
@@ -16561,12 +16561,16 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "undetermined": {
+            "$ref": "#/components/schemas/UnreadUndetermined"
           }
         },
         "required": [
           "object_types",
           "attributes",
-          "feeds"
+          "feeds",
+          "undetermined"
         ],
         "type": "object"
       },
@@ -16602,8 +16606,20 @@
                 "type": "string"
               },
               "truncated": {
-                "description": "True when the window had more lines than a history reads, so the oldest are not in it.",
+                "description": "True when a kind of line had more lines in the window than a history reads (each kind has its own bound), so its oldest are not in it.",
                 "type": "boolean"
+              },
+              "truncated_records": {
+                "description": "Which kinds of line of the audit record were cut, each at its own bound. A use that is in no kept line may still have happened.",
+                "items": {
+                  "enum": [
+                    "mcp_read",
+                    "rest_read",
+                    "query_audit"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
               },
               "until": {
                 "description": "The end of the window; null is up to now.",
@@ -16621,6 +16637,7 @@
               "until",
               "lines_read",
               "truncated",
+              "truncated_records",
               "ad_hoc_statements"
             ],
             "type": "object"
@@ -16629,6 +16646,78 @@
         "required": [
           "data",
           "meta"
+        ],
+        "type": "object"
+      },
+      "UnreadUndetermined": {
+        "description": "What no kept line of the history read when the history was cut (meta.truncated). That nobody read it is not known; the lists are empty when the history was not cut.",
+        "properties": {
+          "attributes": {
+            "description": "Attributes of the types that were read, that no kept line read.",
+            "items": {
+              "properties": {
+                "attribute": {
+                  "description": "The attribute name.",
+                  "type": "string"
+                },
+                "object_type": {
+                  "description": "The object type name.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "object_type",
+                "attribute"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "feeds": {
+            "description": "Feeds whose type and attributes no kept line read.",
+            "items": {
+              "properties": {
+                "attributes": {
+                  "description": "The attribute names.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "id": {
+                  "description": "The id of the account or of the saved query.",
+                  "type": "string"
+                },
+                "item_id": {
+                  "description": "The id of the definition item.",
+                  "type": "string"
+                },
+                "object_type": {
+                  "description": "The object type name.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "object_type",
+                "attributes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "object_types": {
+            "description": "Types no kept line read.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "object_types",
+          "attributes",
+          "feeds"
         ],
         "type": "object"
       },
@@ -16780,8 +16869,20 @@
             ]
           },
           "truncated": {
-            "description": "True when the window had more lines than a history reads, so the oldest are not in it.",
+            "description": "True when a kind of line had more lines in the window than a history reads (each kind has its own bound), so its oldest are not in it.",
             "type": "boolean"
+          },
+          "truncated_records": {
+            "description": "Which kinds of line of the audit record were cut, each at its own bound. A use that is in no kept line may still have happened.",
+            "items": {
+              "enum": [
+                "mcp_read",
+                "rest_read",
+                "query_audit"
+              ],
+              "type": "string"
+            },
+            "type": "array"
           },
           "until": {
             "description": "The end of the window; null is up to now.",
@@ -16797,6 +16898,7 @@
           "until",
           "lines_read",
           "truncated",
+          "truncated_records",
           "ad_hoc_statements"
         ],
         "type": "object"
@@ -24104,7 +24206,7 @@
             }
           },
           {
-            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S.",
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S. The server waits at most 30 seconds: a longer time is cut to it and the answer says so in meta.warnings (wait_timeout_capped).",
             "in": "query",
             "name": "wait_timeout",
             "required": false,
@@ -24364,7 +24466,7 @@
             }
           },
           {
-            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S.",
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S. The server waits at most 30 seconds: a longer time is cut to it and the answer says so in meta.warnings (wait_timeout_capped).",
             "in": "query",
             "name": "wait_timeout",
             "required": false,
@@ -24735,7 +24837,7 @@
             }
           },
           {
-            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S.",
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S. The server waits at most 30 seconds: a longer time is cut to it and the answer says so in meta.warnings (wait_timeout_capped).",
             "in": "query",
             "name": "wait_timeout",
             "required": false,
@@ -35604,7 +35706,12 @@
                     ],
                     "object_types": [
                       "Switch"
-                    ]
+                    ],
+                    "undetermined": {
+                      "attributes": [],
+                      "feeds": [],
+                      "object_types": []
+                    }
                   },
                   "meta": {
                     "ad_hoc_statements": 0,
@@ -35616,6 +35723,7 @@
                     "since": "2029-12-03T03:04:05Z",
                     "trace_id": "tr-0123456789abcdef",
                     "truncated": false,
+                    "truncated_records": [],
                     "until": null
                   }
                 },
@@ -35862,6 +35970,7 @@
                       "lines_read": 40,
                       "since": "2029-12-03T03:04:05Z",
                       "truncated": false,
+                      "truncated_records": [],
                       "until": null
                     }
                   }

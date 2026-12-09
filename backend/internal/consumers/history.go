@@ -12,11 +12,13 @@ import (
 const (
 	// DefaultDays is the window of a question that names none: a month, the usual period in which a consumer of a feed reads again.
 	DefaultDays = 30
-	// MaxScan is how many lines of the record one history reads at most; a window with more is cut at the oldest lines and says so.
+	// MaxScan is how many lines of each of the three kinds of line (mcp_read, rest_read, query_audit) one history reads at most; a kind that has more in the
+	// window is cut at its oldest lines and the history says which kind it was (ADR-0209). The kinds do not share the bound, so that a kind with many lines does
+	// not take the place of another.
 	MaxScan = 200000
 )
 
-// pageSize is how many lines one read of the record takes (the most the record gives) and maxScan how many a history reads: variables so that a test can
+// pageSize is how many lines one read of the record takes (the most the record gives) and maxScan how many of each kind a history reads: variables so that a test can
 // make a small window long.
 var (
 	pageSize = access.MaxAuditLimit
@@ -35,9 +37,13 @@ const (
 	ChannelMCP        = "mcp"
 	ChannelREST       = "rest"
 	ChannelSavedQuery = "saved_query"
-	targetSavedQuery  = "saved_query"
-	targetStatement   = "statement"
+	targetSavedQuery  = access.TargetSavedQuery
+	targetStatement   = access.TargetStatement
 )
+
+// pathBuiltin is the path of a line of query_audit that a built-in read of the server wrote before ADR-0209 kept those out of the record: the statement of the
+// server is no free-form statement, and the read it was made for is in the line of its route.
+const pathBuiltin = "builtin"
 
 // Use is what one caller read over one channel in a window: a type, an attribute of a type, or a saved query. Reads is the number of calls.
 type Use struct {
@@ -55,41 +61,62 @@ type Use struct {
 // History is the uses of a window.
 type History struct {
 	Since, Until time.Time
-	// Lines is how many lines of the record were read. Truncated says the window had more than MaxScan, so the oldest are not in it.
-	Lines     int
-	Truncated bool
-	// AdHoc is how many free-form statements were run in the window: a statement names no type, so it is in no use.
+	// Lines is how many lines of the record were read. Truncated says that a kind of line had more than MaxScan in the window, so its oldest are not in it,
+	// and TruncatedRecords says which kinds (the names of the actions: mcp_read, rest_read, query_audit). What a cut kind would have shown is not known: a
+	// use that is in no kept line may still have happened.
+	Lines            int
+	Truncated        bool
+	TruncatedRecords []string
+	// AdHoc is how many free-form statements were run in the window: a statement names no type, so it is in no use. A statement of the server for a
+	// built-in read is not one.
 	AdHoc int
 	uses  map[useKey]*Use
 }
 
 type useKey struct{ actor, channel, kind, typ, attr, query string }
 
-// Collect reads the window from the record. A zero Until is the moment of the call's clock-free end: no upper bound.
+// Collect reads the window from the record, each kind of line (mcp_read, rest_read, query_audit) up to maxScan lines, newest first. A zero Until is the
+// moment of the call's clock-free end: no upper bound.
 func Collect(ctx context.Context, log access.AuditLog, since, until time.Time) (*History, error) {
-	h := &History{Since: since, Until: until, uses: map[useKey]*Use{}}
+	h := &History{Since: since, Until: until, uses: map[useKey]*Use{}, TruncatedRecords: []string{}}
 	for _, action := range []string{access.ActionMCPRead, access.ActionRESTRead, access.ActionQueryAudit} {
-		var before int64
-		for {
-			if h.Lines >= maxScan {
-				h.Truncated = true
-				break
-			}
-			rows, err := log.Query(ctx, access.AuditQuery{Action: action, Since: since, Until: until, BeforeSeq: before, Limit: pageSize})
-			if err != nil {
-				return nil, err
-			}
-			for _, e := range rows {
-				h.Lines++
-				h.add(e)
-				before = e.Seq
-			}
-			if len(rows) < pageSize {
-				break
-			}
+		cut, err := h.collectKind(ctx, log, action)
+		if err != nil {
+			return nil, err
+		}
+		if cut {
+			h.Truncated = true
+			h.TruncatedRecords = append(h.TruncatedRecords, action)
 		}
 	}
 	return h, nil
+}
+
+// collectKind reads the lines of one action up to maxScan of them, and says whether there were more.
+func (h *History) collectKind(ctx context.Context, log access.AuditLog, action string) (cut bool, err error) {
+	var before int64
+	n := 0
+	for {
+		limit := min(pageSize, maxScan-n)
+		if limit <= 0 {
+			// the bound is reached: one more line says whether the kind has more than the bound
+			rest, err := log.Query(ctx, access.AuditQuery{Action: action, Since: h.Since, Until: h.Until, BeforeSeq: before, Limit: 1})
+			return len(rest) > 0, err
+		}
+		rows, err := log.Query(ctx, access.AuditQuery{Action: action, Since: h.Since, Until: h.Until, BeforeSeq: before, Limit: limit})
+		if err != nil {
+			return false, err
+		}
+		for _, e := range rows {
+			n++
+			h.Lines++
+			h.add(e)
+			before = e.Seq
+		}
+		if len(rows) < limit {
+			return false, nil
+		}
+	}
 }
 
 // add sums one line into the uses.
@@ -114,7 +141,9 @@ func (h *History) add(e access.AuditEntry) {
 		case targetSavedQuery:
 			h.note(e, ChannelSavedQuery, KindSavedQuery, "", "", e.TargetID)
 		case targetStatement:
-			h.AdHoc++
+			if p, _ := e.Detail["path"].(string); p != pathBuiltin {
+				h.AdHoc++
+			}
 		}
 	}
 }

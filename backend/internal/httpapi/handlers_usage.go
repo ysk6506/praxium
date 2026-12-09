@@ -57,7 +57,8 @@ func (c *call) usageWindow(q map[string]string) (since, until time.Time, ok bool
 }
 
 func windowMeta(h *consumers.History) map[string]any {
-	return map[string]any{"since": timeText(h.Since), "until": timeText(h.Until), "lines_read": h.Lines, "truncated": h.Truncated, "ad_hoc_statements": h.AdHoc}
+	return map[string]any{"since": timeText(h.Since), "until": timeText(h.Until), "lines_read": h.Lines, "truncated": h.Truncated, "truncated_records": h.TruncatedRecords,
+		"ad_hoc_statements": h.AdHoc}
 }
 
 // history reads the window from the audit record; a server with no record answers not found, as the record's own route does.
@@ -160,7 +161,8 @@ func (c *call) isGroupType(name string) bool {
 }
 
 // unreadItems serves GET /v1/unread-items: the types, attributes and feeds of the definitions that no caller read in the window. A saved query that was
-// called counts as reading what its text names; a free-form statement names nothing, so the answer says how many there were.
+// called counts as reading what its text names; a free-form statement names nothing, so the answer says how many there were. When the history lost lines
+// (a kind of line past its bound) nothing is judged unread: what no kept line read is in `undetermined` (ADR-0209).
 func (c *call) unreadItems() {
 	svc, ok := c.itemsService()
 	if !ok {

@@ -34,7 +34,7 @@ HTTP 경로는 [REST API 설계](rest-api.md)가 정하고(`/v1/kgs/{kg}/queries
 |---|---|
 | `kg_version_id` | 조회할 KG 버전의 ID("그 버전 시점"). 없으면 "현재"(변경 시퀀스의 마지막). 어느 변경 번호까지 반영했는지가 엔벨로프에 기록된다 |
 | `view` | 조회 기준. `as_designed`(`configured`와 `declared`만) 또는 `as_observed`(관측이 있으면 관측, 없으면 설계. 기본) |
-| `min_seq`, `wait_timeout` | 적어도 이 변경 번호까지 읽을 수 있게 된 응답을 요구해요. 대규모 적용은 배치가 끝날 때만 읽기 워터마크(`readable_through`)가 올라가서 일부만 반영된 배치를 읽지 않고, `serving_pin`도 이 워터마크를 기준으로 해요. 응답에 변경 번호가 포함돼요. 복제본이 뒤처져 있으면 주 스토리지로 우회하거나 `wait_timeout`까지 기다리거나 거절해요(ADR-0009, postgres-operations.md). 세대(`as_of.generation`)가 바뀌었으면 `conflict.generation_changed`로 응답해요. 기대와 대조(`confirmed`, `not_yet`, `contradicted`, `unverifiable`)는 ingestion-extensions.md 3절 |
+| `min_seq`, `wait_timeout` | 적어도 이 변경 번호까지 읽을 수 있게 된 응답을 요구해요. 대규모 적용은 배치가 끝날 때만 읽기 워터마크(`readable_through`)가 올라가서 일부만 반영된 배치를 읽지 않고, `serving_pin`도 이 워터마크를 기준으로 해요. 응답에 변경 번호가 포함돼요. 기다리는 시간은 서버가 30초로 제한해요(더 긴 `wait_timeout`은 줄여서 기다리고 응답의 `meta.warnings`에 `wait_timeout_capped`를 실어요). 복제본이 뒤처져 있으면 주 스토리지로 우회하거나 `wait_timeout`까지 기다리거나 거절해요(ADR-0009, postgres-operations.md). 세대(`as_of.generation`)가 바뀌었으면 `conflict.generation_changed`로 응답해요. 기대와 대조(`confirmed`, `not_yet`, `contradicted`, `unverifiable`)는 ingestion-extensions.md 3절 |
 | `max_staleness` | **소스에서 관측한 값이 얼마나 오래돼도 되는지** 하나만 의미해요. 이보다 오래된 속성 값과 관측은 쓰지 말라는 한도예요. 복제본이 따라잡기를 기다리는 것은 이 필드가 아니라 `min_seq`와 `wait_timeout`이에요 |
 | `limit`, `cursor` | 페이지네이션. `limit`의 기본 100, 상한 1천은 기본값(설정)이다. `cursor`는 객체 ID(엔진의 내부 번호가 아니다), 정렬 키, `change_seq`, KG의 세대를 포함해서, 페이지 도중에 변경이 들어와도 같은 위치부터 이어지고, 엔진 인스턴스가 바뀌어도 이어진다 |
 | `shape` | `summary`(수와 그룹 먼저, 기본) 또는 `items`. MCP에서는 `detail`로 `brief`와 `full`을 고르고 둘 다 `items`로 대응한다(kg-mcp.md 5.2절) |

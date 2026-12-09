@@ -106,6 +106,9 @@ func (a *pgAudit) Purge(ctx context.Context, before time.Time) (int64, error) {
 	return a.t.Purge(ctx, before)
 }
 
+// PurgeLeft says that a call of Purge that deleted n lines stopped at its limit, and there may be more to delete.
+func (a *pgAudit) PurgeLeft(n int64) bool { return a.t.PurgeLeft(n) }
+
 // auditLogFor gives the audit record of a server: the table of the database when the store has one, else a record in memory that the start says is
 // not durable (the memory and file stores are for development, ADR-0080).
 func auditLogFor(store graph.Store, d wiring, log *slog.Logger) access.AuditLog {
@@ -138,23 +141,40 @@ func (j *auditJobs) runOnce(ctx context.Context) {
 	j.sweepSecrets(ctx)
 }
 
+// purge deletes the lines past the retention. A call of the store deletes a bounded number of them, in batches (ADR-0209): while it says that it stopped at
+// its limit the job calls it again, and what it could not delete (the context ended, a batch failed) is left for the next day. A line that says what was
+// deleted is written for each call that deleted some, also for one that failed after it had.
 func (j *auditJobs) purge(ctx context.Context) {
 	p, ok := j.audit.(access.AuditPurger)
 	if !ok || j.opts.retentionDays <= 0 {
 		return
 	}
+	more, _ := j.audit.(interface{ PurgeLeft(n int64) bool })
 	before := j.clock.Now().AddDate(0, 0, -j.opts.retentionDays)
-	n, err := p.Purge(ctx, before)
-	if err != nil {
-		j.log.Error("praxium could not delete the old lines of the audit record", slog.String("error", err.Error()))
-		return
+	for ctx.Err() == nil {
+		n, err := p.Purge(ctx, before)
+		if n > 0 {
+			j.purged(ctx, n, before, err != nil)
+		}
+		if err != nil {
+			j.log.Error("praxium could not delete the old lines of the audit record; it goes on with the next run", slog.String("error", err.Error()),
+				slog.Int64("deleted", n))
+			return
+		}
+		if more == nil || !more.PurgeLeft(n) {
+			return
+		}
 	}
-	if n == 0 {
-		return
-	}
+}
+
+// purged writes the line that says how many old lines a call of the retention deleted.
+func (j *auditJobs) purged(ctx context.Context, n int64, before time.Time, partial bool) {
 	entry := access.AuditEntry{At: j.clock.Now(), Actor: auditSystem.ID, Action: access.ActionAuditPurged, TargetKind: "audit_record", Outcome: access.OutcomeOK,
 		Detail: map[string]any{"deleted": n, "before": before.UTC().Format(time.RFC3339), "retention_days": j.opts.retentionDays}}
-	if err := j.audit.Append(ctx, entry); err != nil {
+	if partial {
+		entry.Detail["partial"] = true
+	}
+	if err := j.audit.Append(context.WithoutCancel(ctx), entry); err != nil {
 		j.log.Error("praxium could not write that it deleted old lines of the audit record", slog.String("error", err.Error()))
 	}
 }
