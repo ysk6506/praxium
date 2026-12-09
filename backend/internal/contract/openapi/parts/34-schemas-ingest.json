@@ -73,6 +73,10 @@
             "enum": ["full", "since"],
             "description": "For a dataset whose receive_mode is incremental: full (read whole, which can find what is gone) or since (read after the cursor the last run left, which never closes a record). Left out for any other dataset."
           },
+          "post_read": {
+            "type": "boolean",
+            "description": "True when the dataset was read with POST (post_reads): a POST is not retried. Left out for a dataset read with GET or by another adapter."
+          },
           "added": {
             "type": "integer",
             "description": "Records new against the raw records.",

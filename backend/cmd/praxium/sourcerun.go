@@ -274,3 +274,48 @@ func openGraphStoreLogin(ctx context.Context, w wiring, loc secretLocation, s gr
 	}
 	return user, password, nil
 }
+
+// credentialReader is the reader of a source of the command line that is not a file source (REQ-441, ADR-0200): `praxium ingest run` of an http or
+// postgres source with no secret store. The values of its -credential files are put in a store of the memory that lives as long as the command, each
+// secret for this source and its own address only, and the source is read as a run of a server reads it, on the same egress policy (the address of the
+// PostgreSQL of -store-dsn-file is the product's own and no source may reach it). Nothing is written to disk, and the values go to the opener and nowhere
+// else.
+func credentialReader(ctx context.Context, f ingestFlags, src ingest.Source, w wiring) (ingest.PageReader, error) {
+	creds, err := f.credentials.read(src)
+	if err != nil {
+		return nil, err
+	}
+	svc, err := secrets.New(secrets.Config{Store: secrets.NewMemoryStore(), Keys: secrets.StaticKey(secrets.GenerateMasterKey(productBytes())), Clock: w.clock, Bytes: productBytes()})
+	if err != nil {
+		return nil, err
+	}
+	at := targetOf(src, false)
+	host, err := secrets.NormalizeHost(at.Host)
+	if err != nil {
+		return nil, kernel.Wrap(kernel.CodeInvalidValue, err, "the address of source "+src.ID)
+	}
+	for _, c := range creds {
+		if _, err := svc.Create(ctx, secrets.CreateInput{ID: c.id, Kind: c.kind, Fields: c.fields, Scope: []string{src.ID},
+			AllowedHosts: []secrets.Address{{Host: host, Port: at.Port}}}); err != nil {
+			return nil, err
+		}
+	}
+	plain, deny, err := f.ranges.ranges()
+	if err != nil {
+		return nil, err
+	}
+	own, err := ownDatabase(pgLink{dsnFile: f.dsnFile}, w)
+	if err != nil {
+		return nil, err
+	}
+	kit := &sourceKit{w: w, plain: plain, deny: deny, ownDB: own, resolve: systemLookup, rng: kernel.NewSystemRng()}
+	dialer, err := kit.dialer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	opener := svc.Opener()
+	if src.Adapter == ingest.AdapterPostgres {
+		return pgsource.New(pgsource.Config{Source: src, Secrets: opener, Dialer: dialer, Clock: w.clock})
+	}
+	return httpsource.New(httpsource.Config{Source: src, Secrets: opener, Connect: httpsource.ViaDialer(dialer), Clock: w.clock, Rng: kit.rng})
+}

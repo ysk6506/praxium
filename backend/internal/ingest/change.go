@@ -61,6 +61,7 @@ var changeClasses = map[string]string{
 
 	"Connection.BaseURL": classKept, "Connection.CAPEM": classKept, "Connection.TLS": classKept, "Connection.TimeoutSeconds": classLimit, "Connection.RequestsPerSecond": classLimit,
 	"Connection.Headers": classKept, "Connection.Auth": classKept, "Connection.MaxResponseBytes": classLimit, "Connection.MaxRetryWaitSeconds": classLimit,
+	"Connection.MaxDatasetBytes": classLimit, "Connection.MaxRunSeconds": classLimit,
 	"Connection.Host": classKept, "Connection.Port": classKept, "Connection.Database": classKept, "Connection.Credential": classKept, "Connection.SSLMode": classKept,
 	"Connection.ConnectTimeoutSeconds": classLimit, "Connection.StatementTimeoutSeconds": classLimit, "Connection.LockTimeoutSeconds": classLimit,
 
@@ -90,7 +91,7 @@ var changeClasses = map[string]string{
 	"Pagination.FirstPage": classKept, "Pagination.TotalPath": classKept, "Pagination.CursorParam": classKept, "Pagination.CursorIn": classKept, "Pagination.ParamsIn": classKept,
 	"Pagination.NextCursorPath": classKept, "Pagination.NextPath": classKept, "Pagination.Rel": classKept, "Pagination.MaxPages": classLimit,
 	"Limits.MaxUncompressedBytes": classLimit, "Limits.MaxRowsPerSheet": classLimit, "Limits.MaxColumnsPerSheet": classLimit, "Limits.MaxCellChars": classLimit,
-	"Limits.MaxSharedStrings": classLimit, "Limits.MaxRowsPerDataset": classLimit, "Limits.MaxStageBytes": classLimit,
+	"Limits.MaxSharedStrings": classLimit, "Limits.MaxRowsPerDataset": classLimit, "Limits.MaxStageBytes": classLimit, "Limits.MaxDatasetRows": classLimit,
 }
 
 // limitCompared lists the fields of classLimit that a comparison of "is it raised" exists for (connectionLimits, limitReasons,
@@ -102,6 +103,8 @@ var limitCompared = map[string]bool{
 	"Connection.RequestsPerSecond":       true,
 	"Connection.MaxResponseBytes":        true,
 	"Connection.MaxRetryWaitSeconds":     true,
+	"Connection.MaxDatasetBytes":         true,
+	"Connection.MaxRunSeconds":           true,
 	"Connection.ConnectTimeoutSeconds":   true,
 	"Connection.StatementTimeoutSeconds": true,
 	"Connection.LockTimeoutSeconds":      true,
@@ -115,6 +118,7 @@ var limitCompared = map[string]bool{
 	"Limits.MaxSharedStrings":            true,
 	"Limits.MaxRowsPerDataset":           true,
 	"Limits.MaxStageBytes":               true,
+	"Limits.MaxDatasetRows":              true,
 }
 
 // changeClassOf is the class of a field for the comparison: a field of classLimit that has no comparison of a raise is classKept.
@@ -228,6 +232,8 @@ var connectionLimits = []limit{
 	}},
 	{name: "max_response_bytes", def: DefaultMaxResponseBytes, get: func(c *Connection) int { return c.MaxResponseBytes }},
 	{name: "max_retry_wait_seconds", def: DefaultMaxRetryWaitSeconds, get: func(c *Connection) int { return c.MaxRetryWaitSeconds }},
+	{name: "max_dataset_bytes", def: DefaultMaxDatasetBytes, get: func(c *Connection) int { return c.MaxDatasetBytes }},
+	{name: "max_run_seconds", def: DefaultMaxRunSeconds, get: func(c *Connection) int { return c.MaxRunSeconds }},
 	{name: "connect_timeout_seconds", def: DefaultConnectSeconds, get: func(c *Connection) int { return c.ConnectTimeoutSeconds }},
 	{name: "statement_timeout_seconds", def: DefaultStatementSeconds, get: func(c *Connection) int { return c.StatementTimeoutSeconds }},
 	{name: "lock_timeout_seconds", def: DefaultLockSeconds, get: func(c *Connection) int { return c.LockTimeoutSeconds }},

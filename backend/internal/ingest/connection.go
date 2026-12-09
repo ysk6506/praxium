@@ -64,17 +64,27 @@ const (
 	DefaultRequestsPerSecond   = 5.0
 	DefaultMaxResponseBytes    = 16 << 20
 	DefaultMaxRetryWaitSeconds = 60
-	DefaultMaxPages            = 1000
-	DefaultPostgresPort        = 5432
-	DefaultConnectSeconds      = 10
-	DefaultStatementSeconds    = 60
-	DefaultLockSeconds         = 5
+	// DefaultMaxDatasetBytes is the most one dataset may take in over all its responses, after they are unpacked, and DefaultMaxRunSeconds the
+	// longest the reading of a run of the source may take (REQ-488). A definition may set them up to MaxDatasetBytesLimit and MaxRunSecondsLimit.
+	DefaultMaxDatasetBytes  = 2 << 30
+	DefaultMaxRunSeconds    = 2 * 3600
+	DefaultMaxPages         = 1000
+	DefaultPostgresPort     = 5432
+	DefaultConnectSeconds   = 10
+	DefaultStatementSeconds = 60
+	DefaultLockSeconds      = 5
 )
 
 // MaxResponseBytesLimit is the most a definition may set max_response_bytes to (ADR-0097). The adapter reads a response as
 // a stream, so the memory of a read does not depend on it; the limit bounds how long one response holds a connection and
 // how much a source may send.
 const MaxResponseBytesLimit = 256 << 20
+
+// MaxDatasetBytesLimit and MaxRunSecondsLimit are the most a definition may set max_dataset_bytes and max_run_seconds to (REQ-488).
+const (
+	MaxDatasetBytesLimit = 64 << 30
+	MaxRunSecondsLimit   = 6 * 3600
+)
 
 // SecretRef names a secret of the store; the definition holds the name and never the value. It is read where the
 // adapter builds its request, and only there.
@@ -100,6 +110,10 @@ type Connection struct {
 	Auth              *Auth             `json:"auth,omitempty"`
 	// MaxResponseBytes is the most one response may have after it is unpacked.
 	MaxResponseBytes int `json:"max_response_bytes,omitempty"`
+	// MaxDatasetBytes is the most the responses of one dataset may have all together, after they are unpacked, and MaxRunSeconds the longest
+	// the reading of one run of the source may take (REQ-488). A read that passes either ends the dataset as not complete.
+	MaxDatasetBytes int `json:"max_dataset_bytes,omitempty"`
+	MaxRunSeconds   int `json:"max_run_seconds,omitempty"`
 	// MaxRetryWaitSeconds is the longest the reader waits for one retry, whatever Retry-After says.
 	MaxRetryWaitSeconds int `json:"max_retry_wait_seconds,omitempty"`
 

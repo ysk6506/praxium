@@ -113,10 +113,16 @@ func (rn *run) charge() error {
 	case b.requests >= ceil.RunRequests:
 		return &limitError{"the run has sent the most requests it may (" + strconv.Itoa(ceil.RunRequests) + "), so this dataset was not read to its end"}
 	}
+	// the time of the run holds for every read (REQ-488): the shorter of the source's max_run_seconds and the server's ceiling
+	if longest := min(ceil.RunTime, rn.set.maxRun); now.Sub(b.start) >= longest {
+		return &limitError{"the run has taken the longest it may (" + longest.String() + "; max_run_seconds of the source and the server's limit), so this dataset was not read to its end"}
+	}
+	if rn.taken >= rn.set.maxDataset {
+		return &limitError{"the dataset has taken in " + strconv.Itoa(rn.taken) + " bytes after they were unpacked, the most it may (max_dataset_bytes " +
+			strconv.Itoa(rn.set.maxDataset) + "); the rest was not read"}
+	}
 	if c := rn.child; c != nil {
 		switch {
-		case now.Sub(b.start) >= ceil.RunTime:
-			return &limitError{"the run has taken the longest it may (" + ceil.RunTime.String() + "), so this dataset was not read to its end"}
 		case c.requests >= c.max:
 			return &limitError{"the dataset needed more than parent.max_requests (" + strconv.Itoa(c.max) + ") requests, the parent's, the token's and its own; the rest was not read"}
 		case !now.Before(c.deadline):

@@ -121,9 +121,16 @@ func ingestRun(f ingestFlags, stdout, stderr io.Writer, w wiring) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	notes, err := checkInputs(src, f.inputs)
-	if err != nil {
-		return 0, err
+	var notes []string
+	if src.Adapter == ingest.AdapterFile {
+		if len(f.inputs) == 0 || len(f.credentials) > 0 {
+			return 0, inputProblem{"ingest run of a file source needs at least one -input <dataset>=<file>, and takes no -credential"}
+		}
+		if notes, err = checkInputs(src, f.inputs); err != nil {
+			return 0, err
+		}
+	} else if len(f.inputs) > 0 {
+		return 0, inputProblem{"-input is for the datasets of a file source; source " + src.ID + " reads from " + src.Adapter}
 	}
 	r := &cliRun{f: f, w: w, src: src, done: make(chan cliDone, 4)}
 	defer r.close()
@@ -131,11 +138,13 @@ func ingestRun(f ingestFlags, stdout, stderr io.Writer, w wiring) (int, error) {
 	if err := r.compile(mp); err != nil {
 		return 0, err
 	}
-	looked, err := checkFiles(context.Background(), src, r.srcs.reader, f.inputs)
-	if err != nil {
-		return 0, err
+	if src.Adapter == ingest.AdapterFile {
+		looked, err := checkFiles(context.Background(), src, r.srcs.reader, f.inputs)
+		if err != nil {
+			return 0, err
+		}
+		notes = append(notes, looked...)
 	}
-	notes = append(notes, looked...)
 	if f.dsnFile == "" {
 		return 0, inputProblem{"ingest run needs -store-dsn-file <file>: the file with the connection string of the PostgreSQL database the KG is in " +
 			"(a data folder no longer holds a KG)"}
@@ -211,7 +220,16 @@ func oldFolderNote(dir string) []string {
 // -data-dir, of every source and mapping of the definition store with the two files in place of the items of their ids, with the model of
 // the folder (its organization properties). That is the set the folder holds once the two are stored.
 func (r *cliRun) compile(mp ingest.Mapping) error {
-	r.srcs = &cliSources{source: r.src.ID, reader: fileReader(r.f, r.w)}
+	r.srcs = &cliSources{source: r.src.ID}
+	if r.src.Adapter == ingest.AdapterFile {
+		r.srcs.reader = fileReader(r.f, r.w)
+	} else {
+		rd, err := credentialReader(context.Background(), r.f, r.src, r.w)
+		if err != nil {
+			return err
+		}
+		r.srcs.reader = rd
+	}
 	reg, err := loadModel(r.f.dataDir, r.w.deps)
 	if err != nil {
 		return err

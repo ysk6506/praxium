@@ -122,7 +122,10 @@ func setupClass(err error) ingest.EndClass {
 // database is looked up for each run; when it cannot be, the run does not start, so that the database is never left open
 // to a source.
 func (k *sourceKit) dialer(ctx context.Context) (*egress.Dialer, error) {
-	self := []netip.AddrPort{k.self}
+	var self []netip.AddrPort
+	if k.self.IsValid() { // the command line has no address it listens on
+		self = append(self, k.self)
+	}
 	for _, e := range k.ownDB {
 		addrs, err := k.endpointAddrs(ctx, e)
 		if err != nil {

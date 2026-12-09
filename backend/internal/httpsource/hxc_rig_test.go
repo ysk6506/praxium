@@ -115,6 +115,8 @@ func (g *hxcRig) hxcMake() {
 	if err != nil {
 		g.hxcT.Fatal(err)
 	}
+	// the clock of these tests jumps by hours to age a token, which is not time the run took: the limit of the time of a run (REQ-488) is not what they try
+	r.ceil.RunTime, r.set.maxRun = 1<<62-1, 1<<62-1
 	g.hxcReader = r
 }
 
