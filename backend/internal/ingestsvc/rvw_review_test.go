@@ -211,3 +211,65 @@ func TestRvwADiscardACancelAndTheLimitEndTheWait(t *testing.T) {
 		t.Errorf("%d runs are not over", n)
 	}
 }
+
+// [REQ-118] [REQ-416]
+// A dataset whose received shape no longer has a column the definition declares is not read (shape_changed), so the safeguards find the
+// run incomplete: a run applied automatically stops at it, and a run applied after the review shows it with its reasons and applies, once
+// confirmed, what was read.
+func TestRvwAChangedShapeIsFoundByTheSafeguardsAndShownInTheReview(t *testing.T) {
+	e := svcOpen(t)
+	rd := e.svcDefine()
+	rd.texts["ds_servers"] = "asset_id,manufacturer,rack_tag\nSV1,Zorvane,RK1\nSV2,Zorvane,RK2\n"
+	s, _ := e.svcService("srv-a", func(c *ingestsvc.Config) {
+		c.Guards = func(accept []string) ingest.Guard {
+			policy, err := ingest.ServicePolicy(accept)
+			if err != nil {
+				t.Error(err)
+			}
+			return &ingest.Safeguard{Policy: policy, Live: e.store}
+		}
+	})
+	no, err := s.Start(e.ctx, "svc", "src_inv", []string{ingest.GuardFirstApply})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := e.svcAwait(no)
+	run, _ := s.Get(e.ctx, no)
+	if d.err != nil || run.Stage != string(ingest.RunCanceled) || run.End.Code != string(ingest.CodeGuardStop) || e.svcHead(e.kg.ID).Rows != 0 {
+		t.Fatalf("the run with a shape that changed: %+v %+v", run.Stage, d)
+	}
+	incomplete := false
+	for _, g := range run.Guard {
+		incomplete = incomplete || (g.Code == ingest.GuardIncomplete && g.Stop && g.LeftOut == 1)
+	}
+	shape := 0
+	for _, p := range run.Report.Problems {
+		if p.Code == ingest.ProblemShapeChanged {
+			shape = p.Count
+		}
+	}
+	if !incomplete || shape == 0 {
+		t.Fatalf("the reasons %+v and the problems %+v of a dataset that was not read", run.Guard, run.Report.Problems)
+	}
+	no, err = s.StartApply(e.ctx, "svc", "src_inv", nil, ingest.ApplyAfterConfirmation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d = e.svcAwait(no); d.err != nil || d.res.Left != ingest.LeftAwaiting {
+		t.Fatalf("the run to be reviewed: %+v %v", d.res, d.err)
+	}
+	run, _ = s.Get(e.ctx, no)
+	reasons := map[string]bool{}
+	for _, g := range run.Guard {
+		reasons[g.Code] = g.Stop
+	}
+	if !reasons[ingest.GuardIncomplete] || !reasons[ingest.GuardFirstApply] || e.svcHead(e.kg.ID).Rows != 0 {
+		t.Fatalf("the review shows the reasons %v", reasons)
+	}
+	if err := s.Confirm(e.ctx, no); err != nil {
+		t.Fatal(err)
+	}
+	if d = e.svcAwait(no); d.err != nil || d.res.End.Stage != ingest.RunSucceeded || e.svcHead(e.kg.ID).Rows == 0 {
+		t.Fatalf("the confirmed run: %+v %v", d.res, d.err)
+	}
+}

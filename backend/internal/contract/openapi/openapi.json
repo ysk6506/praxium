@@ -9818,6 +9818,112 @@
         ],
         "type": "object"
       },
+      "TimelineEvent": {
+        "description": "What happened to a resource at a time. The sentence is a template of codes and numbers, never a value of a source.",
+        "properties": {
+          "at": {
+            "description": "When it happened, UTC: the end of a run that is over, the last change of one that waits, the start of one that is going on.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "definition_set": {
+            "description": "The definition set the run took when it was opened (D-n); null for a run that keeps none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event_kind": {
+            "description": "What happened: a run is going on, succeeded, failed, waits for a confirm, was canceled (by a person or because it waited too long), was discarded, or was stopped by the safeguards before its apply.",
+            "enum": [
+              "sync_running",
+              "sync_succeeded",
+              "sync_failed",
+              "sync_waiting_confirmation",
+              "sync_canceled",
+              "sync_discarded",
+              "guard_blocked"
+            ],
+            "type": "string"
+          },
+          "ref": {
+            "description": "The record the event is made from.",
+            "properties": {
+              "id": {
+                "description": "The number of the run.",
+                "type": "string"
+              },
+              "kind": {
+                "description": "The kind of the record.",
+                "enum": [
+                  "sync-run"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "resource_id": {
+            "description": "The id of the resource.",
+            "type": "string"
+          },
+          "resource_kind": {
+            "description": "The kind of the resource.",
+            "enum": [
+              "source"
+            ],
+            "type": "string"
+          },
+          "severity": {
+            "description": "How much it asks to be looked at.",
+            "enum": [
+              "info",
+              "warning",
+              "error"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "description": "A short sentence of the template of the kind, with counts.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "resource_kind",
+          "resource_id",
+          "event_kind",
+          "severity",
+          "ref",
+          "summary",
+          "definition_set"
+        ],
+        "type": "object"
+      },
+      "TimelineList": {
+        "description": "The events of a timeline of a page, newest first.",
+        "properties": {
+          "data": {
+            "description": "The events of this page.",
+            "items": {
+              "$ref": "#/components/schemas/TimelineEvent"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SyncRunListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "TokenAnswer": {
         "description": "One access token.",
         "properties": {
@@ -18927,6 +19033,117 @@
           "admin"
         ],
         "x-safe": false
+      }
+    },
+    "/v1/resources/{resource_kind}/{resource_id}/timeline": {
+      "get": {
+        "description": "The events of a resource, newest first. A source has one: an event for each of its runs (a run going on, succeeded, failed, waiting for a confirm, canceled, discarded or stopped by the safeguards), each with the run it is made from and a sentence of counts. A page holds at most 100 events whatever the limit; the cursor goes on from its last event, and a full page has one even when no event follows. The list has no total. A resource kind other than source, and a source that has no run and is not in the definitions, are not_found.resource. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "getResourceTimeline",
+        "parameters": [
+          {
+            "description": "The kind of the resource: source.",
+            "in": "path",
+            "name": "resource_kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "source"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the resource: one of GET /v1/sources.",
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "at": "2030-01-02T03:05:05Z",
+                      "definition_set": "D-2",
+                      "event_kind": "sync_succeeded",
+                      "ref": {
+                        "id": "7",
+                        "kind": "sync-run"
+                      },
+                      "resource_id": "src_inventory",
+                      "resource_kind": "source",
+                      "severity": "info",
+                      "summary": "run 7 succeeded: 12 objects added, 3 changed, 0 closed"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-000001"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Read the timeline of a resource",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
       }
     },
     "/v1/roles": {

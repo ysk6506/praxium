@@ -1236,6 +1236,95 @@
           }
         },
         "required": ["data", "meta"]
+      },
+      "TimelineEvent": {
+        "type": "object",
+        "description": "What happened to a resource at a time. The sentence is a template of codes and numbers, never a value of a source.",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it happened, UTC: the end of a run that is over, the last change of one that waits, the start of one that is going on."
+          },
+          "resource_kind": {
+            "type": "string",
+            "enum": ["source"],
+            "description": "The kind of the resource."
+          },
+          "resource_id": {
+            "type": "string",
+            "description": "The id of the resource."
+          },
+          "event_kind": {
+            "type": "string",
+            "enum": [
+              "sync_running",
+              "sync_succeeded",
+              "sync_failed",
+              "sync_waiting_confirmation",
+              "sync_canceled",
+              "sync_discarded",
+              "guard_blocked"
+            ],
+            "description": "What happened: a run is going on, succeeded, failed, waits for a confirm, was canceled (by a person or because it waited too long), was discarded, or was stopped by the safeguards before its apply."
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["info", "warning", "error"],
+            "description": "How much it asks to be looked at."
+          },
+          "ref": {
+            "type": "object",
+            "description": "The record the event is made from.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["sync-run"],
+                "description": "The kind of the record."
+              },
+              "id": {
+                "type": "string",
+                "description": "The number of the run."
+              }
+            },
+            "required": ["kind", "id"]
+          },
+          "summary": {
+            "type": "string",
+            "description": "A short sentence of the template of the kind, with counts."
+          },
+          "definition_set": {
+            "type": ["string", "null"],
+            "description": "The definition set the run took when it was opened (D-n); null for a run that keeps none."
+          }
+        },
+        "required": [
+          "at",
+          "resource_kind",
+          "resource_id",
+          "event_kind",
+          "severity",
+          "ref",
+          "summary",
+          "definition_set"
+        ]
+      },
+      "TimelineList": {
+        "type": "object",
+        "description": "The events of a timeline of a page, newest first.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The events of this page.",
+            "items": {
+              "$ref": "#/components/schemas/TimelineEvent"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SyncRunListMeta"
+          }
+        },
+        "required": ["data", "meta"]
       }
     },
     "responses": {

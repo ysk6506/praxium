@@ -154,3 +154,51 @@ func TestRvwASourceViewSaysItsSchedule(t *testing.T) {
 		t.Errorf("a source with no schedule has one: %s", r.body)
 	}
 }
+
+// [REQ-185]
+// The timeline of a source has an event for each of its runs, newest first, with the kind its stage and end say, the run it is made from
+// and a sentence of counts; it goes on by a cursor; a resource kind that is not one, and a source that has no run and no definition, are
+// not found.
+func TestRvwTheTimelineOfASourceHasAnEventForEachRun(t *testing.T) {
+	fake := irNewFake()
+	fake.sources = irSources()
+	fake.irPut(irRun(7, "src_inventory", "succeeded"))
+	stopped := irRun(8, "src_inventory", "canceled")
+	stopped.End = ingestsvc.End{Code: "ingest_guard_stop"}
+	fake.irPut(stopped)
+	fake.irPut(irRun(9, "src_inventory", "awaiting_confirmation"))
+	fake.irPut(irRun(10, "src_other", "succeeded"))
+	e := irServer(t, fake, access.RoleViewer)
+	r := e.get("/v1/resources/source/src_inventory/timeline")
+	e.irFits("GET", "/v1/resources/{resource_kind}/{resource_id}/timeline", r)
+	events, _ := r.json(t)["data"].([]any)
+	if r.status != http.StatusOK || len(events) != 3 {
+		t.Fatalf("the timeline: %d %s", r.status, r.body)
+	}
+	kinds := []string{}
+	for _, ev := range events {
+		kinds = append(kinds, ev.(map[string]any)["event_kind"].(string))
+	}
+	if !slices.Equal(kinds, []string{"sync_waiting_confirmation", "guard_blocked", "sync_succeeded"}) {
+		t.Errorf("the kinds of the events: %v", kinds)
+	}
+	if first := events[0].(map[string]any); first["ref"].(map[string]any)["id"] != "9" || first["severity"] != "warning" || first["resource_id"] != "src_inventory" {
+		t.Errorf("the newest event: %v", first)
+	}
+	r = e.get("/v1/resources/source/src_inventory/timeline?limit=2")
+	e.irFits("GET", "/v1/resources/{resource_kind}/{resource_id}/timeline", r)
+	next, _ := r.json(t)["meta"].(map[string]any)["result_complete"].(map[string]any)["next_cursor"].(string)
+	if next == "" || len(r.json(t)["data"].([]any)) != 2 {
+		t.Fatalf("a page of two: %s", r.body)
+	}
+	r = e.get("/v1/resources/source/src_inventory/timeline?limit=2&cursor=" + next)
+	if rest, _ := r.json(t)["data"].([]any); r.status != http.StatusOK || len(rest) != 1 {
+		t.Errorf("the page after the cursor: %d %s", r.status, r.body)
+	}
+	if r = e.get("/v1/resources/object/x/timeline"); r.status != http.StatusNotFound {
+		t.Errorf("a resource kind that is not one: %d %s", r.status, r.body)
+	}
+	if r = e.get("/v1/resources/source/src_none/timeline"); r.status != http.StatusNotFound {
+		t.Errorf("a source that has no run and no definition: %d %s", r.status, r.body)
+	}
+}

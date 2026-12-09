@@ -963,14 +963,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/resources/{resource_kind}/{resource_id}/timeline",
-      "feature": "타임라인",
-      "adr": "ADR-0013",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
       "path": "/v1/schedules",
       "feature": "어댑터, 프리셋, 소스, 데이터셋, 정제, 피드, 기대 조건, 일정 읽기",
       "adr": "ADR-0008",

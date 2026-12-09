@@ -1545,6 +1545,111 @@
           }
         }
       }
+    },
+    "/v1/resources/{resource_kind}/{resource_id}/timeline": {
+      "get": {
+        "operationId": "getResourceTimeline",
+        "summary": "Read the timeline of a resource",
+        "description": "The events of a resource, newest first. A source has one: an event for each of its runs (a run going on, succeeded, failed, waiting for a confirm, canceled, discarded or stopped by the safeguards), each with the run it is made from and a sentence of counts. A page holds at most 100 events whatever the limit; the cursor goes on from its last event, and a full page has one even when no event follows. The list has no total. A resource kind other than source, and a source that has no run and is not in the definitions, are not_found.resource. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["ingest"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "resource_kind",
+            "in": "path",
+            "required": true,
+            "description": "The kind of the resource: source.",
+            "schema": {
+              "type": "string",
+              "enum": ["source"]
+            }
+          },
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the resource: one of GET /v1/sources.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "at": "2030-01-02T03:05:05Z",
+                      "resource_kind": "source",
+                      "resource_id": "src_inventory",
+                      "event_kind": "sync_succeeded",
+                      "severity": "info",
+                      "ref": {
+                        "kind": "sync-run",
+                        "id": "7"
+                      },
+                      "summary": "run 7 succeeded: 12 objects added, 3 changed, 0 closed",
+                      "definition_set": "D-2"
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-000001",
+                    "result_complete": {
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
     }
   }
 }
