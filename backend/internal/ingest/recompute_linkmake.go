@@ -90,7 +90,7 @@ func (c *LinkComputer) end(e *RecomputeEnd) (*LinkEndResult, *LinkCandidate, []R
 	}
 	views, _ := pr.refine(row)
 	v := views[pr.ids[lp.from.feed.Dataset]]
-	if _, ok := lp.linkKey(v.row, lp.def.From.Columns); !ok {
+	if _, ok := lp.linkKey(v.row, "from"); !ok {
 		return nil, nil, nil, nil
 	}
 	res := &LinkEndResult{Rid: e.Rid, Def: e.Def, Hash: e.Hash, Held: v.held}

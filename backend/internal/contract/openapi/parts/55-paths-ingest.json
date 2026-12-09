@@ -229,6 +229,128 @@
         }
       }
     },
+    "/v1/sources/{source_id}/datasets/{dataset_id}/suggestions": {
+      "get": {
+        "operationId": "suggestMapping",
+        "summary": "Suggest a mapping for a dataset of a source",
+        "description": "For one dataset of a source of the definitions and one object type of the model, which column may give which attribute and which columns may identify the object, by the fixed rules: the names of the columns against the names of the attributes and their aliases, and the identity keys of the type whose properties all have a column. The same dataset and type give the same answer, and nothing is applied. It reads the definitions and the model only: no cell of the source, so no sample and no statistics. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["ingest"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the source.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the dataset of the source.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "object_type",
+            "in": "query",
+            "required": true,
+            "description": "The object type of the model to map to, by its name.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The suggestion.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingSuggestionAnswer"
+                },
+                "example": {
+                  "data": {
+                    "source": "src_inventory",
+                    "dataset": "ds_servers",
+                    "object_type": "PhysicalServer",
+                    "attributes": [
+                      {
+                        "attribute": "serial_number",
+                        "column": "serial",
+                        "score": 100,
+                        "reasons": [
+                          "the column has the name of the attribute (serial_number and serial_number)"
+                        ]
+                      }
+                    ],
+                    "identity": [
+                      {
+                        "key": "properties manufacturer + serial_number",
+                        "components": [
+                          {
+                            "property": "manufacturer",
+                            "column": "manufacturer"
+                          },
+                          {
+                            "property": "serial_number",
+                            "column": "serial"
+                          }
+                        ],
+                        "score": 100,
+                        "reasons": [
+                          "manufacturer: the column has the name of the attribute (manufacturer and manufacturer)",
+                          "serial_number: the column has the name of the attribute (serial_number and serial_number)"
+                        ]
+                      }
+                    ],
+                    "unmatched_columns": ["rack_asset_id"]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
     "/v1/sync-runs": {
       "get": {
         "operationId": "listSyncRuns",
