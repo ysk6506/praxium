@@ -15,6 +15,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/mcpapi"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/observe"
 	"github.com/ysk6506/praxium/backend/internal/query"
 	"log/slog"
 )
@@ -134,13 +135,13 @@ type mcpGate struct {
 
 // mcpSourceOf builds the source over the engine of the queries, the store and the desk of the queries (nil without -queries). held gives the model the
 // server holds at a call; nil means reg.
-func mcpSourceOf(engine *query.Engine, store graph.Store, reg *model.Registry, held func() *model.Registry, desk *queryDesk, gate mcpGate) mcpSource {
+func mcpSourceOf(engine *query.Engine, store graph.Store, reg *model.Registry, held func() *model.Registry, desk *queryDesk, obs *observe.Service, gate mcpGate) mcpSource {
 	src := mcpSource{reads: func() *kgread.Service {
 		r := reg
 		if held != nil {
 			r = held()
 		}
-		svc := &kgread.Service{Registry: r, Queries: engine.With(r), KGs: store, Log: gate.log, Grants: gate.grants, Now: gate.now, Cap: gate.cap}
+		svc := &kgread.Service{Registry: r, Queries: engine.With(r), KGs: store, Log: gate.log, Grants: gate.grants, Now: gate.now, Cap: gate.cap, Observe: obs}
 		if desk != nil {
 			svc.Reads = desk.reads.With(r)
 		}

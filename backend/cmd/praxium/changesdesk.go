@@ -83,6 +83,8 @@ func belongingOf(e definitions.BranchEntry) definitions.Belonging {
 		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "query", ID: e.Name}}}
 	case definitions.KindEdgeDefinition:
 		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "edge", ID: e.Name}}}
+	case definitions.KindObjective:
+		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "objective", ID: e.Name}}}
 	}
 	return definitions.Belonging{}
 }

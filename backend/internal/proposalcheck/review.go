@@ -14,12 +14,14 @@ import (
 
 // The codes of the reasons the candidate adds to a grade.
 const (
-	CodeObjectsRemoved  = "objects_removed"
-	CodeRemovedMany     = "removed_many"
-	CodeQueryDefinition = "query_definition"
-	CodeQueryRemoved    = "query_removed"
-	CodeEdgeAdded       = "edge_added"
-	CodeEdgeChanged     = "edge_changed"
+	CodeObjectsRemoved   = "objects_removed"
+	CodeRemovedMany      = "removed_many"
+	CodeQueryDefinition  = "query_definition"
+	CodeQueryRemoved     = "query_removed"
+	CodeEdgeAdded        = "edge_added"
+	CodeEdgeChanged      = "edge_changed"
+	CodeObjectiveAdded   = "objective_added"
+	CodeObjectiveChanged = "objective_changed"
 	// RemovedShareForR3 is the share of the objects or the links of the head that, taken away, makes a change R3 (an assumption until measured).
 	RemovedShareForR3      = 0.10
 	incompleteNeedsPeople  = "the candidate was not computed for every source"

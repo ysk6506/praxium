@@ -150,6 +150,28 @@
               },
               "kg_version_id": {
                 "type": "string"
+              },
+              "health_hint": {
+                "type": "object",
+                "properties": {
+                  "has_unhealthy_inputs": {
+                    "type": "boolean"
+                  },
+                  "worst_state": {
+                    "type": "string"
+                  },
+                  "total": {
+                    "type": "integer"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "required": ["has_unhealthy_inputs", "worst_state", "total", "items"],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -320,6 +342,28 @@
               },
               "kg_version_id": {
                 "type": "string"
+              },
+              "health_hint": {
+                "type": "object",
+                "properties": {
+                  "has_unhealthy_inputs": {
+                    "type": "boolean"
+                  },
+                  "worst_state": {
+                    "type": "string"
+                  },
+                  "total": {
+                    "type": "integer"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "required": ["has_unhealthy_inputs", "worst_state", "total", "items"],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -529,6 +573,28 @@
               },
               "kg_version_id": {
                 "type": "string"
+              },
+              "health_hint": {
+                "type": "object",
+                "properties": {
+                  "has_unhealthy_inputs": {
+                    "type": "boolean"
+                  },
+                  "worst_state": {
+                    "type": "string"
+                  },
+                  "total": {
+                    "type": "integer"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "required": ["has_unhealthy_inputs", "worst_state", "total", "items"],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -704,6 +770,28 @@
               },
               "kg_version_id": {
                 "type": "string"
+              },
+              "health_hint": {
+                "type": "object",
+                "properties": {
+                  "has_unhealthy_inputs": {
+                    "type": "boolean"
+                  },
+                  "worst_state": {
+                    "type": "string"
+                  },
+                  "total": {
+                    "type": "integer"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "required": ["has_unhealthy_inputs", "worst_state", "total", "items"],
+                "additionalProperties": false
               }
             },
             "required": [

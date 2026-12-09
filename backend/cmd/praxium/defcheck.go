@@ -10,6 +10,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/observe"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"github.com/ysk6506/praxium/backend/internal/savedquery"
 )
@@ -127,6 +128,8 @@ func (c setCheck) queryItemProblems(merged []definitions.ResolvedItem) []definit
 		switch it.Kind {
 		case definitions.KindSavedQuery:
 			out = append(out, savedQueryProblems(it, tools)...)
+		case definitions.KindObjective:
+			out = append(out, objectiveProblems(it)...)
 		case definitions.KindEdgeDefinition:
 			ps, ok := edgeDefinitionProblems(it)
 			out = append(out, ps...)
@@ -137,6 +140,19 @@ func (c setCheck) queryItemProblems(merged []definitions.ResolvedItem) []definit
 	}
 	if len(edgeIDs) > 0 {
 		out = append(out, c.edgeNameProblems(merged, edgeIDs)...)
+	}
+	return out
+}
+
+// objectiveProblems judges one objective (ADR-0203): the document is what a document of an objective must be, and its id is the name of the item.
+func objectiveProblems(it definitions.ResolvedItem) []definitions.Problem {
+	obj, ps := observe.ParseObjective(it.Body)
+	var out []definitions.Problem
+	for _, p := range ps {
+		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the objective " + it.Name + p.Pointer + ": " + p.Message})
+	}
+	if len(ps) == 0 && obj.ID != it.Name {
+		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the objective is named " + it.Name + " and its document says " + obj.ID})
 	}
 	return out
 }

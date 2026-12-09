@@ -202,6 +202,8 @@ func classify(e definitions.BranchEntry, old *definitions.ResolvedItem) verdict 
 		return classifyQuery(e)
 	case definitions.KindEdgeDefinition:
 		return classifyEdge(e)
+	case definitions.KindObjective:
+		return classifyObjective(e)
 	}
 	return verdict{R3, CodeKindUnknown, fmt.Sprintf("the items of the kind %q have no grade of their own yet, so a person looks at them", e.Kind), true, true}
 }
@@ -366,4 +368,13 @@ func classifyEdge(e definitions.BranchEntry) verdict {
 		return verdict{R1, CodeEdgeAdded, "an edge definition is added; it becomes a view of the query schema of every KG", false, false}
 	}
 	return verdict{R2, CodeEdgeChanged, "an edge definition is changed or removed; the queries that name its view may break", false, false}
+}
+
+// classifyObjective grades an objective (ADR-0203): a new one only adds a judgement and changes nothing in the KG (R1); one that is changed or removed may
+// loosen what the health of a feed, a type or an attribute is held to, and what the alerts that follow it see, so a person looks at it (R2).
+func classifyObjective(e definitions.BranchEntry) verdict {
+	if e.Op == definitions.OpAdd {
+		return verdict{R1, CodeObjectiveAdded, "an objective is added; the health of its target is judged by it and no result in the KG changes", false, false}
+	}
+	return verdict{R2, CodeObjectiveChanged, "an objective is changed or removed; what the health of its target is held to changes", false, false}
 }

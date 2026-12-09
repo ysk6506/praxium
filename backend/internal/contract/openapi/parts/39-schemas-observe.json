@@ -12,13 +12,7 @@
           "state": {
             "type": "string",
             "description": "The state the check gave.",
-            "enum": [
-              "healthy",
-              "degraded",
-              "failing",
-              "paused",
-              "unknown"
-            ]
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown"]
           },
           "observed": {
             "type": "number",
@@ -29,12 +23,7 @@
             "description": "The number the check compared it with; 0 when it has none."
           }
         },
-        "required": [
-          "check",
-          "state",
-          "observed",
-          "threshold"
-        ]
+        "required": ["check", "state", "observed", "threshold"]
       },
       "HealthCause": {
         "type": "object",
@@ -65,21 +54,10 @@
           "state": {
             "type": "string",
             "description": "Its own state.",
-            "enum": [
-              "healthy",
-              "degraded",
-              "failing",
-              "paused",
-              "unknown"
-            ]
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown"]
           }
         },
-        "required": [
-          "resource_kind",
-          "resource_id",
-          "check",
-          "state"
-        ]
+        "required": ["resource_kind", "resource_id", "check", "state"]
       },
       "HealthRow": {
         "type": "object",
@@ -106,25 +84,12 @@
           "health_state": {
             "type": "string",
             "description": "The state of the resource, with what it depends on counted.",
-            "enum": [
-              "healthy",
-              "degraded",
-              "failing",
-              "paused",
-              "unknown",
-              "affected_upstream"
-            ]
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
           },
           "own_state": {
             "type": "string",
             "description": "The state its own checks give, with what it depends on left out.",
-            "enum": [
-              "healthy",
-              "degraded",
-              "failing",
-              "paused",
-              "unknown"
-            ]
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown"]
           },
           "checks": {
             "type": "array",
@@ -193,21 +158,10 @@
           "health_state": {
             "type": "string",
             "description": "Its state.",
-            "enum": [
-              "healthy",
-              "degraded",
-              "failing",
-              "paused",
-              "unknown",
-              "affected_upstream"
-            ]
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
           }
         },
-        "required": [
-          "resource_kind",
-          "resource_id",
-          "health_state"
-        ]
+        "required": ["resource_kind", "resource_id", "health_state"]
       },
       "HealthDetail": {
         "type": "object",
@@ -234,25 +188,12 @@
           "health_state": {
             "type": "string",
             "description": "The state of the resource, with what it depends on counted.",
-            "enum": [
-              "healthy",
-              "degraded",
-              "failing",
-              "paused",
-              "unknown",
-              "affected_upstream"
-            ]
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
           },
           "own_state": {
             "type": "string",
             "description": "The state its own checks give, with what it depends on left out.",
-            "enum": [
-              "healthy",
-              "degraded",
-              "failing",
-              "paused",
-              "unknown"
-            ]
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown"]
           },
           "checks": {
             "type": "array",
@@ -307,11 +248,7 @@
                 "description": "The resources, with their states."
               }
             },
-            "required": [
-              "count",
-              "by_kind",
-              "items"
-            ]
+            "required": ["count", "by_kind", "items"]
           }
         },
         "required": [
@@ -347,16 +284,10 @@
                 "description": "The id of the KG."
               }
             },
-            "required": [
-              "trace_id",
-              "kg"
-            ]
+            "required": ["trace_id", "kg"]
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "HealthSummary": {
         "type": "object",
@@ -402,20 +333,10 @@
                 "minimum": 0
               }
             },
-            "required": [
-              "healthy",
-              "degraded",
-              "failing",
-              "paused",
-              "unknown",
-              "affected_upstream"
-            ]
+            "required": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
           }
         },
-        "required": [
-          "total",
-          "by_state"
-        ]
+        "required": ["total", "by_state"]
       },
       "HealthList": {
         "type": "object",
@@ -456,19 +377,10 @@
                 "minimum": 0
               }
             },
-            "required": [
-              "trace_id",
-              "result_complete",
-              "kg",
-              "summary",
-              "some_hidden"
-            ]
+            "required": ["trace_id", "result_complete", "kg", "summary", "some_hidden"]
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "HealthQueryRequest": {
         "type": "object",
@@ -515,14 +427,7 @@
             "items": {
               "type": "string",
               "description": "A state.",
-              "enum": [
-                "healthy",
-                "degraded",
-                "failing",
-                "paused",
-                "unknown",
-                "affected_upstream"
-              ]
+              "enum": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
             },
             "description": "Only the resources in these states."
           },
@@ -531,10 +436,7 @@
             "items": {
               "type": "string",
               "description": "What to add to one resource.",
-              "enum": [
-                "checks",
-                "downstream"
-              ]
+              "enum": ["checks", "downstream"]
             },
             "description": "downstream adds what depends on the resource; the checks come with every row."
           },
@@ -621,12 +523,7 @@
                 }
               }
             },
-            "required": [
-              "total",
-              "by_state",
-              "matching",
-              "by_kind"
-            ]
+            "required": ["total", "by_state", "matching", "by_kind"]
           },
           "items": {
             "type": "array",
@@ -667,15 +564,10 @@
                 "minimum": 0
               }
             },
-            "required": [
-              "trace_id"
-            ]
+            "required": ["trace_id"]
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "QualityQueryRequest": {
         "type": "object",
@@ -746,10 +638,7 @@
             "minimum": 0
           },
           "kg_version": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The id of the sealed version when the head was one at that change number."
           },
           "value": {
@@ -765,14 +654,7 @@
             "description": "The denominator of a ratio; 0 for the others."
           }
         },
-        "required": [
-          "at",
-          "change_seq",
-          "kg_version",
-          "value",
-          "numerator",
-          "denominator"
-        ]
+        "required": ["at", "change_seq", "kg_version", "value", "numerator", "denominator"]
       },
       "QualitySeries": {
         "type": "object",
@@ -797,10 +679,7 @@
             "description": "The id of the resource."
           },
           "detail_key": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "What the metric is split by; null when it is not."
           },
           "metric": {
@@ -815,10 +694,7 @@
             "description": "The points."
           },
           "compare": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": ["object", "null"],
             "description": "The newest point with the one before it; null when there are less than two.",
             "properties": {
               "previous": {
@@ -829,20 +705,10 @@
                 "description": "The newest value less the previous one."
               }
             },
-            "required": [
-              "previous",
-              "delta"
-            ]
+            "required": ["previous", "delta"]
           }
         },
-        "required": [
-          "resource_kind",
-          "resource_id",
-          "detail_key",
-          "metric",
-          "points",
-          "compare"
-        ]
+        "required": ["resource_kind", "resource_id", "detail_key", "metric", "points", "compare"]
       },
       "QualityData": {
         "type": "object",
@@ -865,18 +731,11 @@
                   "minimum": 0
                 },
                 "kg_version": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
+                  "type": ["string", "null"],
                   "description": "The sealed version, when the head was one."
                 }
               },
-              "required": [
-                "at",
-                "change_seq",
-                "kg_version"
-              ]
+              "required": ["at", "change_seq", "kg_version"]
             },
             "description": "The points the caller's series were measured at, newest first."
           },
@@ -888,10 +747,7 @@
             "description": "The series, by metric and resource."
           }
         },
-        "required": [
-          "measured",
-          "series"
-        ]
+        "required": ["measured", "series"]
       },
       "QualityAnswer": {
         "type": "object",
@@ -913,16 +769,10 @@
                 "description": "Whether the caller's scope hid some series."
               }
             },
-            "required": [
-              "trace_id",
-              "some_hidden"
-            ]
+            "required": ["trace_id", "some_hidden"]
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "Metric": {
         "type": "object",
@@ -939,11 +789,7 @@
           "kind": {
             "type": "string",
             "description": "counter, gauge or ratio.",
-            "enum": [
-              "counter",
-              "gauge",
-              "ratio"
-            ]
+            "enum": ["counter", "gauge", "ratio"]
           },
           "unit": {
             "type": "string",
@@ -960,26 +806,14 @@
           "window": {
             "type": "string",
             "description": "The window a point is made in: run, version or eval.",
-            "enum": [
-              "run",
-              "version",
-              "eval"
-            ]
+            "enum": ["run", "version", "eval"]
           },
           "meaning": {
             "type": "string",
             "description": "What it says, in one line."
           }
         },
-        "required": [
-          "name",
-          "area",
-          "kind",
-          "unit",
-          "resource_kinds",
-          "window",
-          "meaning"
-        ]
+        "required": ["name", "area", "kind", "unit", "resource_kinds", "window", "meaning"]
       },
       "MetricList": {
         "type": "object",
@@ -1004,16 +838,10 @@
                 "$ref": "#/components/schemas/ResultComplete"
               }
             },
-            "required": [
-              "trace_id",
-              "result_complete"
-            ]
+            "required": ["trace_id", "result_complete"]
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "MetricsQueryRequest": {
         "type": "object",
@@ -1096,10 +924,7 @@
             "description": "The id of the resource."
           },
           "detail_key": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "What the metric is split by."
           },
           "metric": {
@@ -1109,11 +934,7 @@
           "window": {
             "type": "string",
             "description": "run, version or eval.",
-            "enum": [
-              "run",
-              "version",
-              "eval"
-            ]
+            "enum": ["run", "version", "eval"]
           },
           "at": {
             "type": "string",
@@ -1141,10 +962,7 @@
             "description": "The definition set it was made with; 0 when unknown."
           },
           "kg_version": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The sealed version of a point of the quality."
           },
           "change_seq": {
@@ -1196,17 +1014,10 @@
                 "description": "Whether more points matched than the limit."
               }
             },
-            "required": [
-              "trace_id",
-              "kg",
-              "truncated"
-            ]
+            "required": ["trace_id", "kg", "truncated"]
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "Objective": {
         "type": "object",
@@ -1223,31 +1034,19 @@
               "kind": {
                 "type": "string",
                 "description": "feed, object_type or attribute.",
-                "enum": [
-                  "feed",
-                  "object_type",
-                  "attribute"
-                ]
+                "enum": ["feed", "object_type", "attribute"]
               },
               "id": {
                 "type": "string",
                 "description": "The id of the target."
               }
             },
-            "required": [
-              "kind",
-              "id"
-            ]
+            "required": ["kind", "id"]
           },
           "kind": {
             "type": "string",
             "description": "freshness, fill_rate, validity or volume.",
-            "enum": [
-              "freshness",
-              "fill_rate",
-              "validity",
-              "volume"
-            ]
+            "enum": ["freshness", "fill_rate", "validity", "volume"]
           },
           "threshold": {
             "type": "object",
@@ -1271,17 +1070,10 @@
           "severity": {
             "type": "string",
             "description": "info, warning or critical.",
-            "enum": [
-              "info",
-              "warning",
-              "critical"
-            ]
+            "enum": ["info", "warning", "critical"]
           },
           "period": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The period the miss ratio is counted over, as written; null when the default (28d) holds."
           },
           "allowed_miss": {
@@ -1318,17 +1110,10 @@
           "state": {
             "type": "string",
             "description": "healthy, degraded or unknown (no known judgement).",
-            "enum": [
-              "healthy",
-              "degraded",
-              "unknown"
-            ]
+            "enum": ["healthy", "degraded", "unknown"]
           },
           "latest": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": ["object", "null"],
             "description": "The newest judgement; null when there is none.",
             "properties": {
               "at": {
@@ -1339,22 +1124,14 @@
               "outcome": {
                 "type": "string",
                 "description": "met, missed or unknown.",
-                "enum": [
-                  "met",
-                  "missed",
-                  "unknown"
-                ]
+                "enum": ["met", "missed", "unknown"]
               },
               "observed": {
                 "type": "number",
                 "description": "The number it was judged by."
               }
             },
-            "required": [
-              "at",
-              "outcome",
-              "observed"
-            ]
+            "required": ["at", "outcome", "observed"]
           }
         },
         "required": [
@@ -1402,17 +1179,10 @@
                 "description": "The KG the standing is about."
               }
             },
-            "required": [
-              "trace_id",
-              "result_complete",
-              "kg"
-            ]
+            "required": ["trace_id", "result_complete", "kg"]
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "HealthHint": {
         "type": "object",
@@ -1425,14 +1195,7 @@
           "worst_state": {
             "type": "string",
             "description": "The worst state among them.",
-            "enum": [
-              "healthy",
-              "degraded",
-              "failing",
-              "paused",
-              "unknown",
-              "affected_upstream"
-            ]
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
           },
           "total": {
             "type": "integer",
@@ -1476,10 +1239,7 @@
                   ]
                 },
                 "cause": {
-                  "type": [
-                    "object",
-                    "null"
-                  ],
+                  "type": ["object", "null"],
                   "description": "The root cause at the end of the way up the lineage.",
                   "properties": {
                     "resource_kind": {
@@ -1507,39 +1267,18 @@
                     "state": {
                       "type": "string",
                       "description": "Its own state.",
-                      "enum": [
-                        "healthy",
-                        "degraded",
-                        "failing",
-                        "paused",
-                        "unknown"
-                      ]
+                      "enum": ["healthy", "degraded", "failing", "paused", "unknown"]
                     }
                   },
-                  "required": [
-                    "resource_kind",
-                    "resource_id",
-                    "check",
-                    "state"
-                  ]
+                  "required": ["resource_kind", "resource_id", "check", "state"]
                 }
               },
-              "required": [
-                "resource_kind",
-                "resource_id",
-                "health_state",
-                "cause"
-              ]
+              "required": ["resource_kind", "resource_id", "health_state", "cause"]
             },
             "description": "The resources, up to a bound; the brief form (for an agent) keeps the first three."
           }
         },
-        "required": [
-          "has_unhealthy_inputs",
-          "worst_state",
-          "total",
-          "items"
-        ]
+        "required": ["has_unhealthy_inputs", "worst_state", "total", "items"]
       }
     }
   }

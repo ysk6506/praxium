@@ -37,9 +37,6 @@ const (
 	DefaultAllowedMiss = 0.05
 )
 
-// ItemPrefix is the prefix of the id of an objective item of the definition store.
-const ItemPrefix = "ob."
-
 // Target is what an objective is about: a feed, an object type or an attribute (as Type.attribute).
 type Target struct {
 	Kind string `json:"kind"`

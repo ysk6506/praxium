@@ -5,12 +5,8 @@
         "operationId": "listMetrics",
         "summary": "List the metrics",
         "description": "The closed list of the metrics the runs and the measures of a KG give: the name, the area of the eight of the design, the kind (counter, gauge or ratio), the unit, the kinds of resource and the window of each. A name is never renamed or given another meaning. The export in an open format is not served yet; the names here are the ones it will use.",
-        "tags": [
-          "observability"
-        ],
-        "x-required-role": [
-          "read"
-        ],
+        "tags": ["observability"],
+        "x-required-role": ["read"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
@@ -166,9 +162,7 @@
                       "area": "collection",
                       "kind": "counter",
                       "unit": "records",
-                      "resource_kinds": [
-                        "dataset"
-                      ],
+                      "resource_kinds": ["dataset"],
                       "window": "run",
                       "meaning": "records the run received of a dataset"
                     }
@@ -195,12 +189,8 @@
         "operationId": "queryMetrics",
         "summary": "Query the signals",
         "description": "The points of the metrics of a KG, newest first: one point per run for the run metrics, one per measure for the quality, one per evaluation for the freshness. It gives the points of the resources the caller may see, judged by the grants of the caller as the reads of the KG are, and says in meta.truncated whether more matched than the limit.",
-        "tags": [
-          "observability"
-        ],
-        "x-required-role": [
-          "read"
-        ],
+        "tags": ["observability"],
+        "x-required-role": ["read"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [],
@@ -214,9 +204,7 @@
               },
               "example": {
                 "kg": "main",
-                "metrics": [
-                  "records_received"
-                ],
+                "metrics": ["records_received"],
                 "resource_kind": "dataset",
                 "resource_id": "src_inventory/ds_servers",
                 "limit": 20
@@ -302,12 +290,8 @@
         "operationId": "listObjectives",
         "summary": "List the objectives",
         "description": "The objectives of the definition store (the kind objective: a freshness, a fill rate, a validity or a volume that a feed, a type or an attribute has to keep) with where each stands in a KG over its period: the judgements met, missed and unknown, the miss ratio and what is left of the allowed misses. An objective that misses more than it is allowed makes the health of its target degraded. Only the objectives about what the caller may see are given.",
-        "tags": [
-          "observability"
-        ],
-        "x-required-role": [
-          "read"
-        ],
+        "tags": ["observability"],
+        "x-required-role": ["read"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
@@ -517,12 +501,8 @@
         "operationId": "listHealth",
         "summary": "List the health of the data",
         "description": "The health of the sources, datasets, feeds, types, attributes and link types of a KG: the state (healthy, degraded, failing, paused, unknown, or affected_upstream when something it depends on in the lineage is bad), the state its own checks give, the checks, the root causes and since when it is so. The state goes down the lineage: what depends on a bad resource is affected, and the cause points at the resource that is bad itself. It gives what the caller may see, judged by the grants as the reads of the KG are; meta says whether some was hidden.",
-        "tags": [
-          "observability"
-        ],
-        "x-required-role": [
-          "read"
-        ],
+        "tags": ["observability"],
+        "x-required-role": ["read"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
@@ -730,12 +710,8 @@
         "operationId": "getHealth",
         "summary": "Read the health of one resource",
         "description": "One resource with its checks, the root causes of its state and what is downstream of it in the lineage (the resources that depend on it, with their states). A resource that has no row, or that the caller may not see, is not found.",
-        "tags": [
-          "observability"
-        ],
-        "x-required-role": [
-          "read"
-        ],
+        "tags": ["observability"],
+        "x-required-role": ["read"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
@@ -859,12 +835,8 @@
         "operationId": "askHealth",
         "summary": "Ask for the health",
         "description": "The predefined query health: the state of one resource (with what is downstream of it when include says so), or the summary by state and kind and the resources of some kinds and states, up to the limit. The caller sees what its grants let it read.",
-        "tags": [
-          "observability"
-        ],
-        "x-required-role": [
-          "read"
-        ],
+        "tags": ["observability"],
+        "x-required-role": ["read"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
@@ -887,10 +859,7 @@
                 "$ref": "#/components/schemas/HealthQueryRequest"
               },
               "example": {
-                "states": [
-                  "failing",
-                  "affected_upstream"
-                ],
+                "states": ["failing", "affected_upstream"],
                 "limit": 50
               }
             }
@@ -1003,12 +972,8 @@
         "operationId": "askQuality",
         "summary": "Ask for the quality",
         "description": "The predefined query quality: the numbers of the quality of a KG kept at each change number and, when the head was a sealed version, at that version: the share of objects that have a value of an attribute, the shares of fact, assumed and unknown values, the objects no link reaches, the objects that share a name (an assumption of what a duplicate is), the records lost to another source, the freshness and the objects of each type. compare gives the newest point of each series with the one before it, so two versions can be read against each other.",
-        "tags": [
-          "observability"
-        ],
-        "x-required-role": [
-          "read"
-        ],
+        "tags": ["observability"],
+        "x-required-role": ["read"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
@@ -1031,9 +996,7 @@
                 "$ref": "#/components/schemas/QualityQueryRequest"
               },
               "example": {
-                "metrics": [
-                  "attribute_fill"
-                ],
+                "metrics": ["attribute_fill"],
                 "resource_kind": "attribute",
                 "resource_id": "PhysicalServer.serial_number",
                 "compare": true
