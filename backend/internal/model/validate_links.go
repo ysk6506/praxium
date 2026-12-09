@@ -147,7 +147,45 @@ func (c *checker) checkBindings(what string, l *LinkType, bindingIDs map[Binding
 		seen[bindingKey{b.From, b.To}] = true
 		c.checkConstraints(bwhat, l, b)
 		c.checkDefaults(bwhat, l, b)
+		c.checkPointToPoint(bwhat, l, b)
 	}
+}
+
+// checkPointToPoint lets only a binding of a connected_to link type that joins a network port to a network port turn the
+// point-to-point meaning on: an end that is a type of the network layer that is an Interface or one of its subtypes. The
+// neighbour relation of two devices and a power connection are not point-to-point (ADR-0059 decision 5, REQ-424).
+func (c *checker) checkPointToPoint(what string, l *LinkType, b *Binding) {
+	if !b.PointToPoint {
+		return
+	}
+	if l.Meaning != MeaningConnectedTo || !c.isNetworkPort(b.From) || !c.isNetworkPort(b.To) {
+		c.fail(CodeBindingPointToPoint, "%s turns on point-to-point, which only a binding of a connected_to link type from a network port to a network port may", what)
+	}
+}
+
+// networkPortType is the type whose subtypes, with itself, are the network ports.
+const networkPortType = "ot.interface"
+
+// isNetworkPort says whether an end names an Interface or a subtype of it that is in the network layer.
+func (c *checker) isNetworkPort(e Endpoint) bool {
+	if e.Kind != EndpointType {
+		return false
+	}
+	ref, err := kernel.ParseID[ObjectTypeKind](e.Ref)
+	if err != nil {
+		return false
+	}
+	t := c.types[ref]
+	if t == nil || t.Layer != LayerNetwork {
+		return false
+	}
+	for hops := 0; t != nil && hops < 64; hops++ {
+		if t.ID.String() == networkPortType {
+			return true
+		}
+		t = c.types[t.Parent]
+	}
+	return false
 }
 
 // checkEndpoint checks that the type or trait an end names exists. The code is

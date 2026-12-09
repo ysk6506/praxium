@@ -9587,6 +9587,13 @@
           "links": {
             "$ref": "#/components/schemas/SyncRunReportLinks"
           },
+          "notices": {
+            "description": "What passed and still asks a look, counted apart from the problems (general_rule_link: link definitions that no known combination of the model allows and a general rule does); only those that occurred, and left out when there are none.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportCount"
+            },
+            "type": "array"
+          },
           "problems": {
             "description": "How many problems of each kind the rows of this run had; only kinds that occurred.",
             "items": {
