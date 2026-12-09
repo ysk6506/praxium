@@ -1,9 +1,7 @@
 package ingestcheck_test
 
 import (
-	"go/parser"
-	"go/token"
-	"os"
+	"go/build"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -25,30 +23,22 @@ var bndLater = []string{"graph", "model", "ingestsvc", "pgingest", "pgstore", "m
 var bndAdapters = []string{"filesource", "httpsource", "pgsource", "xlsx", "pgingest", "pgstore", "memstore", "pgconn", "pgschema",
 	"filejournal", "identityfile", "definitionsfile", "secretsfile", "httpapi", "mcpapi", "cli", "webui", "devload", "egress", "falkorsink"}
 
-// bndImports gives the packages of this module that the files of a package import, from its files (or only the ones of its tests).
+// bndImports gives the packages of this module that a package imports in its files, or in the files of its tests.
 func bndImports(t *testing.T, pkg string, tests bool) []string {
 	t.Helper()
-	dir := filepath.Join("..", pkg)
-	entries, err := os.ReadDir(dir)
+	info, err := build.ImportDir(filepath.Join("..", pkg), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
+	paths := info.Imports
+	if tests {
+		paths = append(slices.Clone(info.TestImports), info.XTestImports...)
+	}
 	var out []string
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") != tests {
-			continue
-		}
-		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, name), nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, imp := range file.Imports {
-			path := strings.Trim(imp.Path.Value, `"`)
-			if rest, ok := strings.CutPrefix(path, bndModule); ok {
-				if first, _, _ := strings.Cut(rest, "/"); !slices.Contains(out, first) {
-					out = append(out, first)
-				}
+	for _, path := range paths {
+		if rest, ok := strings.CutPrefix(path, bndModule); ok {
+			if first, _, _ := strings.Cut(rest, "/"); !slices.Contains(out, first) {
+				out = append(out, first)
 			}
 		}
 	}
