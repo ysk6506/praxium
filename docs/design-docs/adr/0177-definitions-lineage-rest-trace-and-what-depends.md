@@ -17,6 +17,9 @@ updates_docs:
 amends:
   - adr: "0014"
     what: 결정 11의 계보를 저장하지 않고 문서에서 계산하는 첫 구현의 모양과 범위를 정함
+amended_by:
+  - adr: "0201"
+    what: 결정 5가 미룬 `readers`를 영향 분석에 더한다
 ---
 # ADR-0177 정의의 계보 REST: 계보 그래프, 영향 분석, 값의 규칙 추적
 

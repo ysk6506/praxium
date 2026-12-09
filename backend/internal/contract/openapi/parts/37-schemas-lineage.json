@@ -707,13 +707,15 @@
                 },
                 "last_read_at": {
                   "type": ["string", "null"],
-                  "format": "date-time"
+                  "format": "date-time",
+                  "description": "When it was last read in the window."
                 },
                 "object_types": {
                   "type": "array",
                   "items": {
                     "type": "string"
-                  }
+                  },
+                  "description": "The object type names."
                 },
                 "attributes": {
                   "type": "array",
@@ -732,7 +734,8 @@
                 "object_types",
                 "attributes"
               ]
-            }
+            },
+            "description": "The accounts that read what the change touches in the window."
           },
           "saved_queries": {
             "type": "array",
@@ -741,7 +744,8 @@
               "description": "A saved query whose text reads what the change reaches.",
               "properties": {
                 "id": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The id of the account or of the saved query."
                 },
                 "calls": {
                   "type": "integer",
@@ -749,19 +753,22 @@
                 },
                 "last_called_at": {
                   "type": ["string", "null"],
-                  "format": "date-time"
+                  "format": "date-time",
+                  "description": "When it was last called in the window."
                 },
                 "callers": {
                   "type": "array",
                   "items": {
                     "type": "string"
-                  }
+                  },
+                  "description": "The accounts that called the saved query in the window."
                 },
                 "object_types": {
                   "type": "array",
                   "items": {
                     "type": "string"
-                  }
+                  },
+                  "description": "The object type names."
                 },
                 "groups": {
                   "type": "array",
@@ -772,7 +779,8 @@
                 }
               },
               "required": ["id", "calls", "last_called_at", "callers", "object_types", "groups"]
-            }
+            },
+            "description": "The saved queries that read what the change touches."
           },
           "groups": {
             "type": "array",
@@ -781,23 +789,27 @@
               "description": "A group of redundant parts that the change reaches, with who reads it.",
               "properties": {
                 "object_type": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The object type name."
                 },
                 "consumers": {
                   "type": "array",
                   "items": {
                     "type": "string"
-                  }
+                  },
+                  "description": "The accounts that read what the change touches in the window."
                 },
                 "saved_queries": {
                   "type": "array",
                   "items": {
                     "type": "string"
-                  }
+                  },
+                  "description": "The saved queries that read what the change touches."
                 }
               },
               "required": ["object_type", "consumers", "saved_queries"]
-            }
+            },
+            "description": "The redundancy group types the change touches and who reads them."
           }
         },
         "required": ["window", "consumers", "saved_queries", "groups"]

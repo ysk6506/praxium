@@ -55,51 +55,80 @@ func wordsOf(sql string) map[string]bool {
 	words := map[string]bool{}
 	rs := []rune(sql)
 	for i := 0; i < len(rs); {
-		c := rs[i]
+		i = scanOne(rs, i, words)
+	}
+	return words
+}
+
+// startsWith says whether the two runes at i are a then b.
+func startsWith(rs []rune, i int, a, b rune) bool {
+	return rs[i] == a && i+1 < len(rs) && rs[i+1] == b
+}
+
+// scanOne reads what starts at i, adds the name it holds to words, and gives the index after it.
+func scanOne(rs []rune, i int, words map[string]bool) int {
+	c := rs[i]
+	switch {
+	case startsWith(rs, i, '-', '-'):
+		return skipLine(rs, i)
+	case startsWith(rs, i, '/', '*'):
+		return skipBlockComment(rs, i)
+	case c == '\'':
+		return skipQuoted(rs, i, '\'')
+	case c == '"':
+		j := skipQuoted(rs, i, '"')
+		if j-1 > i+1 {
+			words[strings.ToLower(strings.ReplaceAll(string(rs[i+1:j-1]), `""`, `"`))] = true
+		}
+		return j
+	case startsDollar(rs, i):
+		return skipDollar(rs, i)
+	case isWordRune(c):
+		j := i
+		for j < len(rs) && isWordRune(rs[j]) {
+			j++
+		}
+		words[strings.ToLower(string(rs[i:j]))] = true
+		return j
+	}
+	return i + 1
+}
+
+// startsDollar says whether a dollar-quoted text or a parameter starts at i.
+func startsDollar(rs []rune, i int) bool {
+	if rs[i] != '$' || i+1 >= len(rs) {
+		return false
+	}
+	return rs[i+1] == '$' || isWordRune(rs[i+1]) && !isDigit(rs[i+1])
+}
+
+// skipLine is the index of the end of the line that i is in.
+func skipLine(rs []rune, i int) int {
+	for i < len(rs) && rs[i] != '\n' {
+		i++
+	}
+	return i
+}
+
+// skipBlockComment skips a comment of /* */ that may hold others, and gives the index after it.
+func skipBlockComment(rs []rune, i int) int {
+	depth := 0
+	for i < len(rs) {
 		switch {
-		case c == '-' && i+1 < len(rs) && rs[i+1] == '-':
-			for i < len(rs) && rs[i] != '\n' {
-				i++
-			}
-		case c == '/' && i+1 < len(rs) && rs[i+1] == '*':
-			depth := 0
-			for i < len(rs) {
-				switch {
-				case rs[i] == '/' && i+1 < len(rs) && rs[i+1] == '*':
-					depth++
-					i += 2
-				case rs[i] == '*' && i+1 < len(rs) && rs[i+1] == '/':
-					depth--
-					i += 2
-				default:
-					i++
-				}
-				if depth == 0 {
-					break
-				}
-			}
-		case c == '\'':
-			i = skipQuoted(rs, i, '\'')
-		case c == '"':
-			j := skipQuoted(rs, i, '"')
-			if j-1 > i+1 {
-				words[strings.ToLower(strings.ReplaceAll(string(rs[i+1:j-1]), `""`, `"`))] = true
-			}
-			i = j
-		case c == '$' && i+1 < len(rs) && (rs[i+1] == '$' || isWordRune(rs[i+1]) && !isDigit(rs[i+1])):
-			i = skipDollar(rs, i)
-		case isWordRune(c):
-			j := i
-			for j < len(rs) && isWordRune(rs[j]) {
-				j++
-			}
-			words[strings.ToLower(string(rs[i:j]))] = true
-			i = j
+		case startsWith(rs, i, '/', '*'):
+			depth++
+			i += 2
+		case startsWith(rs, i, '*', '/'):
+			depth--
+			i += 2
 		default:
 			i++
 		}
+		if depth == 0 {
+			break
+		}
 	}
-	return words
+	return i
 }
 
 func isWordRune(r rune) bool {

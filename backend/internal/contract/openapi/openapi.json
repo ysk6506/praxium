@@ -5565,6 +5565,7 @@
         "description": "The flapping of one attribute of one object type.",
         "properties": {
           "attribute": {
+            "description": "The attribute name.",
             "type": "string"
           },
           "example_object_ids": {
@@ -5579,6 +5580,7 @@
             "type": "integer"
           },
           "object_type": {
+            "description": "The object type name.",
             "type": "string"
           },
           "objects": {
@@ -5614,6 +5616,7 @@
             "type": "array"
           },
           "lines_read": {
+            "description": "How many lines of the change feed were read to answer.",
             "type": "integer"
           },
           "to_change_seq": {
@@ -5641,11 +5644,14 @@
             "$ref": "#/components/schemas/FlappingStates"
           },
           "meta": {
+            "description": "What is known about the answer itself: the trace id and the facts the caller needs to read it.",
             "properties": {
               "kg": {
+                "description": "The KG the answer is about, as the caller named it.",
                 "type": "string"
               },
               "trace_id": {
+                "description": "The id of this call, for the audit record and the logs.",
                 "type": "string"
               }
             },
@@ -8691,6 +8697,7 @@
         "description": "Who reads what a change reaches, from the history of the reads in the audit record (ADR-0201): the callers, the saved queries (called in the window or not) and the groups among them.",
         "properties": {
           "consumers": {
+            "description": "The accounts that read what the change touches in the window.",
             "items": {
               "description": "A caller that read what the change reaches.",
               "properties": {
@@ -8720,6 +8727,7 @@
                   "type": "array"
                 },
                 "last_read_at": {
+                  "description": "When it was last read in the window.",
                   "format": "date-time",
                   "type": [
                     "string",
@@ -8727,6 +8735,7 @@
                   ]
                 },
                 "object_types": {
+                  "description": "The object type names.",
                   "items": {
                     "type": "string"
                   },
@@ -8751,19 +8760,23 @@
             "type": "array"
           },
           "groups": {
+            "description": "The redundancy group types the change touches and who reads them.",
             "items": {
               "description": "A group of redundant parts that the change reaches, with who reads it.",
               "properties": {
                 "consumers": {
+                  "description": "The accounts that read what the change touches in the window.",
                   "items": {
                     "type": "string"
                   },
                   "type": "array"
                 },
                 "object_type": {
+                  "description": "The object type name.",
                   "type": "string"
                 },
                 "saved_queries": {
+                  "description": "The saved queries that read what the change touches.",
                   "items": {
                     "type": "string"
                   },
@@ -8780,10 +8793,12 @@
             "type": "array"
           },
           "saved_queries": {
+            "description": "The saved queries that read what the change touches.",
             "items": {
               "description": "A saved query whose text reads what the change reaches.",
               "properties": {
                 "callers": {
+                  "description": "The accounts that called the saved query in the window.",
                   "items": {
                     "type": "string"
                   },
@@ -8801,9 +8816,11 @@
                   "type": "array"
                 },
                 "id": {
+                  "description": "The id of the account or of the saved query.",
                   "type": "string"
                 },
                 "last_called_at": {
+                  "description": "When it was last called in the window.",
                   "format": "date-time",
                   "type": [
                     "string",
@@ -8811,6 +8828,7 @@
                   ]
                 },
                 "object_types": {
+                  "description": "The object type names.",
                   "items": {
                     "type": "string"
                   },
@@ -14831,9 +14849,11 @@
             "items": {
               "properties": {
                 "attribute": {
+                  "description": "The attribute name.",
                   "type": "string"
                 },
                 "object_type": {
+                  "description": "The object type name.",
                   "type": "string"
                 }
               },
@@ -14850,18 +14870,22 @@
             "items": {
               "properties": {
                 "attributes": {
+                  "description": "The attribute names.",
                   "items": {
                     "type": "string"
                   },
                   "type": "array"
                 },
                 "id": {
+                  "description": "The id of the account or of the saved query.",
                   "type": "string"
                 },
                 "item_id": {
+                  "description": "The id of the definition item.",
                   "type": "string"
                 },
                 "object_type": {
+                  "description": "The object type name.",
                   "type": "string"
                 }
               },
@@ -14895,6 +14919,7 @@
             "$ref": "#/components/schemas/UnreadItems"
           },
           "meta": {
+            "description": "What is known about the answer itself: the trace id and the facts the caller needs to read it.",
             "properties": {
               "ad_hoc_statements": {
                 "description": "How many free-form statements ran in the window. A statement names no type, so it is in no use.",
@@ -14916,6 +14941,7 @@
                 ]
               },
               "trace_id": {
+                "description": "The id of this call, for the audit record and the logs.",
                 "type": "string"
               },
               "truncated": {
@@ -14980,6 +15006,7 @@
             "type": "string"
           },
           "first_read_at": {
+            "description": "When it was first read in the window.",
             "format": "date-time",
             "type": "string"
           },
@@ -15000,6 +15027,7 @@
             "type": "string"
           },
           "last_read_at": {
+            "description": "When it was last read in the window.",
             "format": "date-time",
             "type": "string"
           },
@@ -15041,17 +15069,20 @@
         "description": "A page of the history of the reads.",
         "properties": {
           "data": {
+            "description": "The rows of this page.",
             "items": {
               "$ref": "#/components/schemas/UsageRecord"
             },
             "type": "array"
           },
           "meta": {
+            "description": "What is known about the answer itself: the trace id and the facts the caller needs to read it.",
             "properties": {
               "result_complete": {
                 "$ref": "#/components/schemas/ResultComplete"
               },
               "trace_id": {
+                "description": "The id of this call, for the audit record and the logs.",
                 "type": "string"
               },
               "window": {

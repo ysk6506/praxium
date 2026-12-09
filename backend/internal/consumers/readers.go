@@ -69,108 +69,149 @@ func touches(aff []Affected, typ, attr string) bool {
 	return false
 }
 
+// readerSet gathers what ReadersOf sums while it walks the uses.
+type readerSet struct {
+	aff          []Affected
+	isGroup      func(typ string) bool
+	byActor      map[string]*Consumer
+	types        map[string]map[string]bool
+	attrs        map[string]map[string]bool
+	chans        map[string]map[string]bool
+	called       map[string]*QueryUse
+	callers      map[string]map[string]bool
+	groupReaders map[string]map[string]bool
+	groupQueries map[string]map[string]bool
+}
+
+func (r *readerSet) group(typ string) bool { return r.isGroup != nil && r.isGroup(typ) }
+
+// call counts one use of a saved query.
+func (r *readerSet) call(u Use) {
+	q := r.called[u.SavedQuery]
+	if q == nil {
+		q = &QueryUse{ID: u.SavedQuery}
+		r.called[u.SavedQuery] = q
+		r.callers[u.SavedQuery] = map[string]bool{}
+	}
+	q.Calls += u.Reads
+	r.callers[u.SavedQuery][u.Actor] = true
+	if u.LastAt.After(q.LastCalledAt) {
+		q.LastCalledAt = u.LastAt
+	}
+}
+
+// read counts one use of a type or an attribute when the change touches it.
+func (r *readerSet) read(u Use) {
+	if !touches(r.aff, u.Type, u.Attribute) {
+		return
+	}
+	c := r.byActor[u.Actor]
+	if c == nil {
+		c = &Consumer{Actor: u.Actor, ActorKind: u.ActorKind}
+		r.byActor[u.Actor] = c
+		r.types[u.Actor], r.attrs[u.Actor], r.chans[u.Actor] = map[string]bool{}, map[string]bool{}, map[string]bool{}
+	}
+	c.Reads += u.Reads
+	r.chans[u.Actor][u.Channel] = true
+	if u.LastAt.After(c.LastReadAt) {
+		c.LastReadAt = u.LastAt
+	}
+	r.types[u.Actor][u.Type] = true
+	if u.Attribute != "" {
+		r.attrs[u.Actor][u.Type+"."+u.Attribute] = true
+	}
+	if r.group(u.Type) {
+		addTo(r.groupReaders, u.Type, u.Actor)
+	}
+}
+
+// consumers lists the callers by name.
+func (r *readerSet) consumers() []Consumer {
+	var out []Consumer
+	for _, name := range sortedKeys(r.byActor) {
+		c := r.byActor[name]
+		c.Channels, c.Types, c.Attributes = sortedKeys(r.chans[name]), sortedKeys(r.types[name]), sortedKeys(r.attrs[name])
+		out = append(out, *c)
+	}
+	return out
+}
+
+// savedQuery says what one saved query reads of what the change touches, and false when it reads none of it.
+func (r *readerSet) savedQuery(id string, reads []access.TypeRead) (QueryUse, bool) {
+	q := QueryUse{ID: id, Types: []string{}, Groups: []string{}}
+	hit := false
+	for _, rd := range reads {
+		attrs := rd.Attributes
+		if len(attrs) == 0 {
+			attrs = []string{""}
+		}
+		for _, a := range attrs {
+			if !touches(r.aff, rd.Type, a) {
+				continue
+			}
+			hit = true
+			q.Types = appendOnce(q.Types, rd.Type)
+			if r.group(rd.Type) {
+				q.Groups = appendOnce(q.Groups, rd.Type)
+				addTo(r.groupQueries, rd.Type, id)
+			}
+		}
+	}
+	if !hit {
+		return q, false
+	}
+	if c := r.called[id]; c != nil {
+		q.Calls, q.LastCalledAt, q.Callers = c.Calls, c.LastCalledAt, sortedKeys(r.callers[id])
+	}
+	if q.Callers == nil {
+		q.Callers = []string{}
+	}
+	sort.Strings(q.Types)
+	sort.Strings(q.Groups)
+	return q, true
+}
+
+// groups lists the group types the change touches, with who reads them.
+func (r *readerSet) groups(have []Group) []Group {
+	for _, a := range r.aff {
+		if !r.group(a.Type) || slices.ContainsFunc(have, func(g Group) bool { return g.Type == a.Type }) {
+			continue
+		}
+		have = append(have, Group{Type: a.Type, Consumers: sortedKeys(r.groupReaders[a.Type]), SavedQueries: sortedKeys(r.groupQueries[a.Type])})
+	}
+	sort.Slice(have, func(i, j int) bool { return have[i].Type < have[j].Type })
+	return have
+}
+
+func addTo(m map[string]map[string]bool, key, val string) {
+	if m[key] == nil {
+		m[key] = map[string]bool{}
+	}
+	m[key][val] = true
+}
+
 // ReadersOf answers who reads what the affected list names. isGroup says whether a type is a group type.
 func (h *History) ReadersOf(aff []Affected, queries QueryReads, isGroup func(typ string) bool) Readers {
-	var out Readers
-	byActor := map[string]*Consumer{}
-	types := map[string]map[string]bool{}
-	attrs := map[string]map[string]bool{}
-	chans := map[string]map[string]bool{}
-	called := map[string]*QueryUse{}
-	callers := map[string]map[string]bool{}
-	groupReaders := map[string]map[string]bool{}
+	r := &readerSet{
+		aff: aff, isGroup: isGroup,
+		byActor: map[string]*Consumer{}, types: map[string]map[string]bool{}, attrs: map[string]map[string]bool{},
+		chans: map[string]map[string]bool{}, called: map[string]*QueryUse{}, callers: map[string]map[string]bool{},
+		groupReaders: map[string]map[string]bool{}, groupQueries: map[string]map[string]bool{},
+	}
 	for _, u := range h.Uses() {
-		switch u.Kind {
-		case KindSavedQuery:
-			q := called[u.SavedQuery]
-			if q == nil {
-				q = &QueryUse{ID: u.SavedQuery}
-				called[u.SavedQuery] = q
-				callers[u.SavedQuery] = map[string]bool{}
-			}
-			q.Calls += u.Reads
-			callers[u.SavedQuery][u.Actor] = true
-			if u.LastAt.After(q.LastCalledAt) {
-				q.LastCalledAt = u.LastAt
-			}
-			continue
-		}
-		if !touches(aff, u.Type, u.Attribute) {
-			continue
-		}
-		c := byActor[u.Actor]
-		if c == nil {
-			c = &Consumer{Actor: u.Actor, ActorKind: u.ActorKind}
-			byActor[u.Actor] = c
-			types[u.Actor], attrs[u.Actor], chans[u.Actor] = map[string]bool{}, map[string]bool{}, map[string]bool{}
-		}
-		c.Reads += u.Reads
-		chans[u.Actor][u.Channel] = true
-		if u.LastAt.After(c.LastReadAt) {
-			c.LastReadAt = u.LastAt
-		}
-		types[u.Actor][u.Type] = true
-		if u.Attribute != "" {
-			attrs[u.Actor][u.Type+"."+u.Attribute] = true
-		}
-		if isGroup != nil && isGroup(u.Type) {
-			if groupReaders[u.Type] == nil {
-				groupReaders[u.Type] = map[string]bool{}
-			}
-			groupReaders[u.Type][u.Actor] = true
+		if u.Kind == KindSavedQuery {
+			r.call(u)
+		} else {
+			r.read(u)
 		}
 	}
-	for _, name := range sortedKeys(byActor) {
-		c := byActor[name]
-		c.Channels, c.Types, c.Attributes = sortedKeys(chans[name]), sortedKeys(types[name]), sortedKeys(attrs[name])
-		out.Consumers = append(out.Consumers, *c)
-	}
-	groupQueries := map[string]map[string]bool{}
+	out := Readers{Consumers: r.consumers()}
 	for _, id := range sortedKeys(queries) {
-		q := QueryUse{ID: id, Types: []string{}, Groups: []string{}}
-		hit := false
-		for _, r := range queries[id] {
-			rs := r.Attributes
-			if len(rs) == 0 {
-				rs = []string{""}
-			}
-			for _, a := range rs {
-				if touches(aff, r.Type, a) {
-					hit = true
-					q.Types = appendOnce(q.Types, r.Type)
-					if isGroup != nil && isGroup(r.Type) {
-						q.Groups = appendOnce(q.Groups, r.Type)
-						if groupQueries[r.Type] == nil {
-							groupQueries[r.Type] = map[string]bool{}
-						}
-						groupQueries[r.Type][id] = true
-					}
-				}
-			}
+		if q, ok := r.savedQuery(id, queries[id]); ok {
+			out.SavedQueries = append(out.SavedQueries, q)
 		}
-		if !hit {
-			continue
-		}
-		if c := called[id]; c != nil {
-			q.Calls, q.LastCalledAt, q.Callers = c.Calls, c.LastCalledAt, sortedKeys(callers[id])
-		}
-		if q.Callers == nil {
-			q.Callers = []string{}
-		}
-		sort.Strings(q.Types)
-		sort.Strings(q.Groups)
-		out.SavedQueries = append(out.SavedQueries, q)
 	}
-	for _, a := range aff {
-		if isGroup == nil || !isGroup(a.Type) {
-			continue
-		}
-		if slices.ContainsFunc(out.Groups, func(g Group) bool { return g.Type == a.Type }) {
-			continue
-		}
-		out.Groups = append(out.Groups, Group{Type: a.Type, Consumers: sortedKeys(groupReaders[a.Type]), SavedQueries: sortedKeys(groupQueries[a.Type])})
-	}
-	sort.Slice(out.Groups, func(i, j int) bool { return out.Groups[i].Type < out.Groups[j].Type })
+	out.Groups = r.groups(out.Groups)
 	return out
 }
 

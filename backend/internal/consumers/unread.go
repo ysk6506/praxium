@@ -35,6 +35,37 @@ type Unread struct {
 // UnreadOf lists, from what the definitions make, what no use of the window read. A type is read when a caller read it or any attribute of it; an
 // attribute when a caller read it. An attribute of a type that nobody read is not listed again: the type is.
 func (h *History) UnreadOf(p Produced, queries QueryReads) Unread {
+	typeRead, attrRead := h.readMarks(queries)
+	out := Unread{Types: []string{}, Attributes: []AttributeRef{}, Feeds: []FeedRef{}}
+	for _, t := range p.Types {
+		if !typeRead[t] {
+			out.Types = append(out.Types, t)
+		}
+	}
+	for _, a := range p.Attributes {
+		if typeRead[a.Type] && !attrRead[a] {
+			out.Attributes = append(out.Attributes, a)
+		}
+	}
+	for _, f := range p.Feeds {
+		if !feedRead(f, typeRead, attrRead) {
+			f.Attributes = append([]string{}, f.Attributes...)
+			out.Feeds = append(out.Feeds, f)
+		}
+	}
+	sort.Strings(out.Types)
+	sort.Slice(out.Attributes, func(i, j int) bool {
+		if out.Attributes[i].Type != out.Attributes[j].Type {
+			return out.Attributes[i].Type < out.Attributes[j].Type
+		}
+		return out.Attributes[i].Attribute < out.Attributes[j].Attribute
+	})
+	sort.Slice(out.Feeds, func(i, j int) bool { return out.Feeds[i].ID < out.Feeds[j].ID })
+	return out
+}
+
+// readMarks lists the types and the attributes that a use of the window read, a saved query by what its text names.
+func (h *History) readMarks(queries QueryReads) (map[string]bool, map[AttributeRef]bool) {
 	typeRead := map[string]bool{}
 	attrRead := map[AttributeRef]bool{}
 	mark := func(typ, attr string) {
@@ -58,34 +89,18 @@ func (h *History) UnreadOf(p Produced, queries QueryReads) Unread {
 			}
 		}
 	}
-	out := Unread{Types: []string{}, Attributes: []AttributeRef{}, Feeds: []FeedRef{}}
-	for _, t := range p.Types {
-		if !typeRead[t] {
-			out.Types = append(out.Types, t)
+	return typeRead, attrRead
+}
+
+// feedRead says whether the type of a feed or one of the attributes it fills was read.
+func feedRead(f FeedRef, typeRead map[string]bool, attrRead map[AttributeRef]bool) bool {
+	if typeRead[f.ObjectType] {
+		return true
+	}
+	for _, a := range f.Attributes {
+		if attrRead[AttributeRef{f.ObjectType, a}] {
+			return true
 		}
 	}
-	for _, a := range p.Attributes {
-		if typeRead[a.Type] && !attrRead[a] {
-			out.Attributes = append(out.Attributes, a)
-		}
-	}
-	for _, f := range p.Feeds {
-		read := typeRead[f.ObjectType]
-		for _, a := range f.Attributes {
-			read = read || attrRead[AttributeRef{f.ObjectType, a}]
-		}
-		if !read {
-			f.Attributes = append([]string{}, f.Attributes...)
-			out.Feeds = append(out.Feeds, f)
-		}
-	}
-	sort.Strings(out.Types)
-	sort.Slice(out.Attributes, func(i, j int) bool {
-		if out.Attributes[i].Type != out.Attributes[j].Type {
-			return out.Attributes[i].Type < out.Attributes[j].Type
-		}
-		return out.Attributes[i].Attribute < out.Attributes[j].Attribute
-	})
-	sort.Slice(out.Feeds, func(i, j int) bool { return out.Feeds[i].ID < out.Feeds[j].ID })
-	return out
+	return false
 }

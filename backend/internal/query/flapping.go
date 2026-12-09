@@ -69,9 +69,8 @@ type flapState struct {
 	flips      int
 }
 
-// Flapping answers the question over the light change line the feed gives.
-func (e *Engine) Flapping(ctx context.Context, in FlappingInput, feed LightFeed) (FlappingData, error) {
-	var zero FlappingData
+// check fills the defaults and refuses a window or a count that is out of range.
+func (in *FlappingInput) check() error {
 	if in.Changes == 0 {
 		in.Changes = DefaultFlapChanges
 	}
@@ -80,38 +79,33 @@ func (e *Engine) Flapping(ctx context.Context, in FlappingInput, feed LightFeed)
 	}
 	switch {
 	case in.Changes < 1 || in.Changes > MaxFlapChanges:
-		return zero, inputf("changes", "changes %d is outside 1 to %d", in.Changes, MaxFlapChanges)
+		return inputf("changes", "changes %d is outside 1 to %d", in.Changes, MaxFlapChanges)
 	case in.Versions < 0:
-		return zero, inputf("versions", "versions %d is below 0", in.Versions)
+		return inputf("versions", "versions %d is below 0", in.Versions)
 	case in.MinFlips < 1:
-		return zero, inputf("min_flips", "min_flips %d is below 1", in.MinFlips)
+		return inputf("min_flips", "min_flips %d is below 1", in.MinFlips)
 	}
-	kg, err := e.src.GetKG(ctx, in.KG)
+	return nil
+}
+
+// flapWindow gives the change number the window starts after.
+func (e *Engine) flapWindow(ctx context.Context, kg graph.KGID, head int64, in FlappingInput) (int64, error) {
+	if in.Versions == 0 {
+		return max(head-int64(in.Changes), 0), nil
+	}
+	vs, err := e.src.Versions(ctx, kg)
 	if err != nil {
-		return zero, err
+		return 0, err
 	}
-	snap, err := e.src.Snapshot(ctx, graph.ReadPoint{KG: kg.ID, Generation: kg.Generation, Kind: graph.ReadLatest})
-	if err != nil {
-		return zero, err
+	sort.Slice(vs, func(i, j int) bool { return vs[i].No < vs[j].No })
+	if len(vs) >= in.Versions {
+		return vs[len(vs)-in.Versions].SealedSeq, nil
 	}
-	head := snap.Info().Seq
-	after := max(head-int64(in.Changes), 0)
-	if in.Versions > 0 {
-		vs, verr := e.src.Versions(ctx, kg.ID)
-		if verr != nil {
-			return zero, verr
-		}
-		sort.Slice(vs, func(i, j int) bool { return vs[i].No < vs[j].No })
-		after = 0
-		if len(vs) >= in.Versions {
-			after = vs[len(vs)-in.Versions].SealedSeq
-		}
-	}
-	lines, err := feed.LightChanges(ctx, kg.ID, after, MaxFlapLines)
-	if err != nil {
-		return zero, err
-	}
-	out := FlappingData{Groups: []FlappingGroup{}, FromSeq: after, ToSeq: head, LinesRead: len(lines), Truncated: len(lines) >= MaxFlapLines}
+	return 0, nil
+}
+
+// countFlips follows the marks of every object and attribute through the lines.
+func countFlips(lines []graph.LightChange) map[flapKey]*flapState {
 	states := map[flapKey]*flapState{}
 	for _, l := range lines {
 		k := flapKey{l.Object, l.AttrNo}
@@ -126,13 +120,17 @@ func (e *Engine) Flapping(ctx context.Context, in FlappingInput, feed LightFeed)
 		s.prev, s.last = s.last, l.ValueMark
 		s.n++
 	}
+	return states
+}
+
+// rankFlapping lists the pairs with at least min flips, most flips first.
+func rankFlapping(states map[flapKey]*flapState, min int) []flapKey {
 	var flapping []flapKey
 	for k, s := range states {
-		if s.flips >= in.MinFlips {
+		if s.flips >= min {
 			flapping = append(flapping, k)
 		}
 	}
-	out.Flapping = len(flapping)
 	sort.Slice(flapping, func(i, j int) bool {
 		a, b := states[flapping[i]], states[flapping[j]]
 		if a.flips != b.flips {
@@ -143,33 +141,30 @@ func (e *Engine) Flapping(ctx context.Context, in FlappingInput, feed LightFeed)
 		}
 		return flapping[i].obj.String() < flapping[j].obj.String()
 	})
-	if len(flapping) > maxFlapTyped {
-		flapping = flapping[:maxFlapTyped]
-	}
+	return flapping
+}
+
+// groupFlapping looks up the type and the attribute name of the pairs and sums them by type and attribute.
+func (e *Engine) groupFlapping(ctx context.Context, snap graph.Snapshot, pairs []flapKey, states map[flapKey]*flapState) ([]FlappingGroup, error) {
 	groups := map[[2]string]*FlappingGroup{}
-	for _, k := range flapping {
-		row, ok, oerr := snap.Object(ctx, k.obj)
-		if oerr != nil {
-			return zero, oerr
+	for _, k := range pairs {
+		row, ok, err := snap.Object(ctx, k.obj)
+		if err != nil {
+			return nil, err
 		}
 		if !ok {
 			continue
 		}
 		t, ok := e.reg.ObjectTypeByNo(row.TypeNo)
-		if !ok {
+		p, found := e.reg.PropertyByNo(k.attr)
+		if !ok || !found || p.Property.Name == "" {
 			continue
 		}
-		attr := ""
-		if p, found := e.reg.PropertyByNo(k.attr); found {
-			attr = p.Property.Name
-		}
-		if attr == "" {
-			continue
-		}
-		g := groups[[2]string{t.Name, attr}]
+		key := [2]string{t.Name, p.Property.Name}
+		g := groups[key]
 		if g == nil {
-			g = &FlappingGroup{ObjectType: t.Name, Attribute: attr, Examples: []string{}}
-			groups[[2]string{t.Name, attr}] = g
+			g = &FlappingGroup{ObjectType: t.Name, Attribute: p.Property.Name, Examples: []string{}}
+			groups[key] = g
 		}
 		g.Objects++
 		g.Flips += states[k].flips
@@ -177,11 +172,12 @@ func (e *Engine) Flapping(ctx context.Context, in FlappingInput, feed LightFeed)
 			g.Examples = append(g.Examples, k.obj.String())
 		}
 	}
+	out := []FlappingGroup{}
 	for _, g := range groups {
-		out.Groups = append(out.Groups, *g)
+		out = append(out, *g)
 	}
-	sort.Slice(out.Groups, func(i, j int) bool {
-		a, b := out.Groups[i], out.Groups[j]
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
 		switch {
 		case a.Flips != b.Flips:
 			return a.Flips > b.Flips
@@ -190,5 +186,40 @@ func (e *Engine) Flapping(ctx context.Context, in FlappingInput, feed LightFeed)
 		}
 		return a.Attribute < b.Attribute
 	})
+	return out, nil
+}
+
+// Flapping answers the question over the light change line the feed gives.
+func (e *Engine) Flapping(ctx context.Context, in FlappingInput, feed LightFeed) (FlappingData, error) {
+	var zero FlappingData
+	if err := in.check(); err != nil {
+		return zero, err
+	}
+	kg, err := e.src.GetKG(ctx, in.KG)
+	if err != nil {
+		return zero, err
+	}
+	snap, err := e.src.Snapshot(ctx, graph.ReadPoint{KG: kg.ID, Generation: kg.Generation, Kind: graph.ReadLatest})
+	if err != nil {
+		return zero, err
+	}
+	head := snap.Info().Seq
+	after, err := e.flapWindow(ctx, kg.ID, head, in)
+	if err != nil {
+		return zero, err
+	}
+	lines, err := feed.LightChanges(ctx, kg.ID, after, MaxFlapLines)
+	if err != nil {
+		return zero, err
+	}
+	states := countFlips(lines)
+	pairs := rankFlapping(states, in.MinFlips)
+	out := FlappingData{FromSeq: after, ToSeq: head, LinesRead: len(lines), Truncated: len(lines) >= MaxFlapLines, Flapping: len(pairs)}
+	if len(pairs) > maxFlapTyped {
+		pairs = pairs[:maxFlapTyped]
+	}
+	if out.Groups, err = e.groupFlapping(ctx, snap, pairs, states); err != nil {
+		return zero, err
+	}
 	return out, nil
 }

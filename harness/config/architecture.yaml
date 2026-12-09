@@ -155,7 +155,7 @@ go:
   # Standard-library packages that only the listed units may import: the core knows no operating system and no network.
   # An entry that ends in .go is one file: the environment is read through entropy.go and nowhere else in core.kernel (ADR-0028).
   restricted_stdlib:
-    os: [cmd.praxium, backend/internal/kernel/entropy.go]
+    os: [cmd.praxium, backend/internal/kernel/entropy.go, backend/internal/mcpapi/wire_test.go]
     os/exec: [cmd.praxium]
     os/signal: [cmd.praxium]
     os/user: [cmd.praxium]

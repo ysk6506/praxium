@@ -48,11 +48,13 @@
           },
           "first_read_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "When it was first read in the window."
           },
           "last_read_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "When it was last read in the window."
           }
         },
         "required": [
@@ -77,13 +79,15 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageRecord"
-            }
+            },
+            "description": "The rows of this page."
           },
           "meta": {
             "type": "object",
             "properties": {
               "trace_id": {
-                "type": "string"
+                "type": "string",
+                "description": "The id of this call, for the audit record and the logs."
               },
               "result_complete": {
                 "$ref": "#/components/schemas/ResultComplete"
@@ -92,7 +96,8 @@
                 "$ref": "#/components/schemas/UsageWindow"
               }
             },
-            "required": ["trace_id", "result_complete", "window"]
+            "required": ["trace_id", "result_complete", "window"],
+            "description": "What is known about the answer itself: the trace id and the facts the caller needs to read it."
           }
         },
         "required": ["data", "meta"]
@@ -114,10 +119,12 @@
               "type": "object",
               "properties": {
                 "object_type": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The object type name."
                 },
                 "attribute": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The attribute name."
                 }
               },
               "required": ["object_type", "attribute"]
@@ -130,19 +137,23 @@
               "type": "object",
               "properties": {
                 "id": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The id of the account or of the saved query."
                 },
                 "object_type": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The object type name."
                 },
                 "item_id": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The id of the definition item."
                 },
                 "attributes": {
                   "type": "array",
                   "items": {
                     "type": "string"
-                  }
+                  },
+                  "description": "The attribute names."
                 }
               },
               "required": ["id", "object_type", "attributes"]
@@ -162,7 +173,8 @@
             "type": "object",
             "properties": {
               "trace_id": {
-                "type": "string"
+                "type": "string",
+                "description": "The id of this call, for the audit record and the logs."
               },
               "definition_set": {
                 "$ref": "#/components/schemas/DefinitionSetRef"
@@ -198,7 +210,8 @@
               "lines_read",
               "truncated",
               "ad_hoc_statements"
-            ]
+            ],
+            "description": "What is known about the answer itself: the trace id and the facts the caller needs to read it."
           }
         },
         "required": ["data", "meta"]
@@ -208,10 +221,12 @@
         "description": "The flapping of one attribute of one object type.",
         "properties": {
           "object_type": {
-            "type": "string"
+            "type": "string",
+            "description": "The object type name."
           },
           "attribute": {
-            "type": "string"
+            "type": "string",
+            "description": "The attribute name."
           },
           "objects": {
             "type": "integer",
@@ -251,7 +266,8 @@
             "description": "The change number the window ends at."
           },
           "lines_read": {
-            "type": "integer"
+            "type": "integer",
+            "description": "How many lines of the change feed were read to answer."
           },
           "truncated": {
             "type": "boolean",
@@ -281,13 +297,16 @@
             "type": "object",
             "properties": {
               "trace_id": {
-                "type": "string"
+                "type": "string",
+                "description": "The id of this call, for the audit record and the logs."
               },
               "kg": {
-                "type": "string"
+                "type": "string",
+                "description": "The KG the answer is about, as the caller named it."
               }
             },
-            "required": ["trace_id", "kg"]
+            "required": ["trace_id", "kg"],
+            "description": "What is known about the answer itself: the trace id and the facts the caller needs to read it."
           }
         },
         "required": ["data", "meta"]

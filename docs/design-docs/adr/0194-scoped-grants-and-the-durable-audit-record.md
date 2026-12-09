@@ -23,6 +23,9 @@ updates_docs:
   - docs/guides/operate-the-server.md
 amends_tests: []
 decision_hash: f429b8b8a845c7f4
+amended_by:
+  - adr: "0201"
+    what: 결정 9의 "일반 읽기는 쓰지 않는다"를 고쳐 KG를 읽는 호출의 성공마다 한 줄(`rest_read`, `mcp_read`)을 쓴다
 ---
 # ADR-0194 범위를 가진 권한 부여와 오래 남는 감사 기록
 
