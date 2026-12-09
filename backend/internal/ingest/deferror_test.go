@@ -108,12 +108,15 @@ func deMappingCases() []deCase {
 		deMapCase("map without a map", op(`{"op":"replace","column":"asset_id","function":"map"}`), "mapping.refinement.op.map_empty", "/refinements/0/ops/0/map"),
 		deMapCase("function", op(`{"op":"replace","column":"asset_id","function":"reverse"}`), "mapping.refinement.op.function_unsupported", "/refinements/0/ops/0/function"),
 		deMapCase("operation", op(`{"op":"sort","column":"asset_id"}`), "mapping.refinement.op.unsupported", "/refinements/0/ops/0/op"),
+		deMapCase("operation argument", op(`{"op":"cast","column":"total_u","to":"text"}`), "mapping.refinement.op.invalid_argument", "/refinements/0/ops/0/to"),
+		deMapCase("operation makes a column that exists", op(`{"op":"split_column","column":"rack_name","separator":"-","into":["asset_id","b"]}`), "mapping.refinement.op.column_exists", "/refinements/0/ops/0/into"),
 		deMapCase("no feeds", `{"feeds":[]}`, "mapping.feeds.empty", "/feeds"),
 		deMapCase("feed twice", deSub(deMapBase, `{"id":"f_vm_host",`, `{"id":"f_rack",`), "mapping.feed.id_duplicate", "/feeds/4/id"),
 		deMapCase("feed id grammar", deSub(deMapBase, `{"id":"f_cdu",`, `{"id":"F.1",`), "mapping.feed.id_invalid", "/feeds/5/id"),
 		deMapCase("feed without id", deSub(deMapBase, `{"id":"f_cdu",`, `{"id":"",`), "mapping.feed.id_missing", "/feeds/5/id"),
 		deMapCase("link id grammar", deSub(deMapBase, `"id":"l_mounted"`, `"id":"L/1"`), "mapping.link.id_invalid", "/links/0/id"),
 		deMapCase("link without id", deSub(deMapBase, `"id":"l_mounted"`, `"id":""`), "mapping.link.id_missing", "/links/0/id"),
+		deMapCase("link condition argument", deSub(deMapBase, `"condition":"same_key","basis":"declared"`, `"condition":"same_key","target":"RK1","basis":"declared"`), "mapping.link.condition_argument", "/links/0/target"),
 		deMapCase("feed dataset", deSub(deMapBase, `"dataset":"ds_hosts"`, `"dataset":"ds_hostz"`), "mapping.feed.unknown_dataset", "/feeds/3/dataset"),
 		deMapCase("object type", deSub(deMapBase, `"object_type":"HypervisorHost"`, `"object_type":"HypervisorHst"`), "mapping.feed.unknown_object_type", "/feeds/3/object_type"),
 		deMapCase("basis", deSub(deMapBase, `"creates_objects":true,"basis":"observed",
@@ -167,7 +170,10 @@ func deExtraCases(t *testing.T) []deCase {
 	c4.reg = deLinkFaceAsList(t)
 	c5 := deMapCase("deprecated link attribute", deWithLinkAttrs(laFace), "mapping.link.attribute.deprecated", "/links/0/attributes/0/attribute")
 	c5.reg = deLinkFaceDeprecated(t)
-	return []deCase{c1, c2, c3, c4, c5}
+	c6 := deMapCase("fixed value of a parameter outside the binding", laMapping(laLink(needsLink, `{"attribute":"strength","value":"hard"}`)),
+		"mapping.link.attribute.param_outside_binding", "/links/0/attributes/0/value")
+	c6.reg = spsRegistry(t)
+	return []deCase{c1, c2, c3, c4, c5, c6}
 }
 
 // deLinkFaceDeprecated is the standard model with the face of MOUNTED_IN deprecated in favour of position_u.

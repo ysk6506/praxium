@@ -33,7 +33,7 @@ var pathSamples = map[string]string{
 	"trait_id": "tr.common", "scheme_id": "is.array_system_id", "code": "auth.token_missing",
 	"kg": "main", "object_id": sampleRackID,
 	"user_id": "ada", "account_id": "ingest-demo", "token_id": "pxm_0123456789abcdef",
-	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2",
+	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers",
 }
 
 // sampleSpec overrides what a sample would otherwise be.
@@ -66,8 +66,9 @@ var requestSamples = map[string]sampleSpec{
 	// The sources and the runs of the sources (ADR-0135). The samples run as a viewer on a server that was not started with
 	// -source-ingestion: the reads say so with their own code (a server without a service is not a route that is missing), and
 	// the start and the cancel are for operators. Their answers with a service are in ingestrest_test.go.
-	"GET /v1/sources":                    {Status: http.StatusServiceUnavailable},
-	"GET /v1/sources/{source_id}":        {Status: http.StatusServiceUnavailable},
+	"GET /v1/sources":             {Status: http.StatusServiceUnavailable},
+	"GET /v1/sources/{source_id}": {Status: http.StatusServiceUnavailable},
+	"GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions": {Query: "object_type=PhysicalServer", Status: http.StatusServiceUnavailable},
 	"GET /v1/sync-runs":                  {Status: http.StatusServiceUnavailable},
 	"POST /v1/sync-runs":                 {Status: http.StatusForbidden},
 	"GET /v1/sync-runs/{run_id}":         {Status: http.StatusServiceUnavailable},
