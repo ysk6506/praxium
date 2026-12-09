@@ -444,7 +444,11 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if on.held != nil {
 		info = on.held.mcpInfo
 	}
-	mounts, err := mcpMounts(p, kit, d, log, reg, info)
+	var held func() *model.Registry
+	if on.held != nil {
+		held = on.held.registry
+	}
+	mounts, err := mcpMounts(p, kit, d, log, reg, info, mcpSourceOf(queries, store, reg, held, on.queries, log))
 	if err != nil {
 		return nil, err
 	}

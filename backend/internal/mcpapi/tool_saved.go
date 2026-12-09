@@ -1,0 +1,185 @@
+package mcpapi
+
+import (
+	"context"
+	"encoding/json"
+	"sort"
+
+	"github.com/ysk6506/praxium/backend/internal/kgread"
+)
+
+// The tools made of saved queries (REQ-597, saved-queries.md 6): one tool for each saved query that is offered to MCP. The name comes from the id, the
+// description is what the person wrote, the input comes from the params and the output from the columns noted when the query was saved. The
+// tools are not in the registry: the list is read from the saved queries at each tools/list, and it changes only when a definition does, with the
+// same bytes every time the definitions are the same (REQ-598).
+
+const (
+	savedNextWhole = "This is the whole answer of the query."
+	savedNextCut   = "The answer was cut at the limit of rows. Narrow the call with the arguments of the tool."
+	maxSavedRows   = 200
+)
+
+// savedMetaSchema is the schema of meta of the answer of a saved query: where it was read and whether it was cut.
+const savedMetaSchema = `{"type":"object","properties":{"kg":{"type":"string"},"generation":{"type":"integer"},"change_seq":{"type":"integer"},` +
+	`"result_complete":{"type":"boolean"},"truncated":{"type":"boolean"},"returned":{"type":"integer"},"values_truncated":{"type":"boolean"}},` +
+	`"required":["kg","generation","change_seq","result_complete","truncated","returned","values_truncated"],"additionalProperties":false}`
+
+type savedMeta struct {
+	KG              string `json:"kg"`
+	Generation      int64  `json:"generation"`
+	ChangeSeq       int64  `json:"change_seq"`
+	ResultComplete  bool   `json:"result_complete"`
+	Truncated       bool   `json:"truncated"`
+	Returned        int    `json:"returned"`
+	ValuesTruncated bool   `json:"values_truncated"`
+}
+
+// paramSchema is the schema of the value of a param.
+func paramSchema(p QueryParam) map[string]any {
+	s := map[string]any{}
+	switch p.Type {
+	case "string":
+		s["type"] = "string"
+	case "integer":
+		s["type"] = "integer"
+	case "number":
+		s["type"] = "number"
+	case "boolean":
+		s["type"] = "boolean"
+	case "timestamp":
+		s["type"], s["format"] = "string", "date-time"
+	}
+	if p.Description != "" {
+		s["description"] = p.Description
+	}
+	if p.Default != nil {
+		s["default"] = p.Default
+	}
+	if len(p.Values) > 0 {
+		s["enum"] = p.Values
+	}
+	return s
+}
+
+// columnSchema is the schema of one cell of a column by the type the database gave it. A cell may always be empty (null).
+func columnSchema(t string) map[string]any {
+	switch t {
+	case "text", "varchar", "bpchar", "name", "uuid", "timestamptz", "timestamp", "date", "time", "timetz", "interval", "citext":
+		return map[string]any{"type": []string{"string", "null"}}
+	case "int2", "int4", "int8", "oid":
+		return map[string]any{"type": []string{"integer", "null"}}
+	case "float4", "float8":
+		return map[string]any{"type": []string{"number", "null"}}
+	case "numeric":
+		return map[string]any{"type": []string{"number", "string", "null"}}
+	case "bool":
+		return map[string]any{"type": []string{"boolean", "null"}}
+	}
+	return map[string]any{}
+}
+
+// savedInput is the input schema a saved query makes: the KG, the detail and its params.
+func savedInput(q QueryTool) json.RawMessage {
+	props := map[string]any{
+		"kg":     map[string]any{"type": "string", "description": "Name or id of the KG. Default main."},
+		"detail": map[string]any{"type": "string", "enum": []string{"brief", "full"}, "description": "brief is the default; full adds the elapsed time."},
+	}
+	required := []string{}
+	for _, p := range q.Params {
+		props[p.Name] = paramSchema(p)
+		if p.Required && p.Default == nil {
+			required = append(required, p.Name)
+		}
+	}
+	sort.Strings(required)
+	schema := map[string]any{"type": "object", "properties": props, "additionalProperties": false}
+	if len(required) > 0 {
+		schema["required"] = required
+	}
+	b, _ := json.Marshal(schema)
+	return b
+}
+
+// savedOutput is the output schema a saved query makes: its columns, by name and type, and the rows as lists of cells in the order of the columns.
+func savedOutput(q QueryTool) json.RawMessage {
+	cols, cells := []any{}, []any{}
+	for _, c := range q.Columns {
+		cols = append(cols, map[string]any{"type": "object", "properties": map[string]any{"name": map[string]any{"const": c.Name}, "type": map[string]any{"const": c.Type}},
+			"required": []string{"name", "type"}})
+		cells = append(cells, columnSchema(c.Type))
+	}
+	n := len(q.Columns)
+	data := map[string]any{"type": "object", "properties": map[string]any{
+		"columns":   map[string]any{"type": "array", "prefixItems": cols, "minItems": n, "maxItems": n},
+		"rows":      map[string]any{"type": "array", "items": map[string]any{"type": "array", "prefixItems": cells, "minItems": n, "maxItems": n}},
+		"truncated": map[string]any{"type": "boolean"}, "elapsed_ms": map[string]any{"type": "integer"},
+	}, "required": []string{"columns", "rows", "truncated"}, "additionalProperties": false}
+	out := map[string]any{"type": "object", "properties": map[string]any{"meta": json.RawMessage(savedMetaSchema), "next": map[string]any{"type": "string"}, "data": data},
+		"required": []string{"meta", "next", "data"}, "additionalProperties": false}
+	b, _ := json.Marshal(out)
+	return b
+}
+
+// SavedTool makes the tool of a saved query.
+func SavedTool(deps ToolDeps, q QueryTool) Tool {
+	return Tool{Name: q.Name, Description: q.Description, Kind: KindKGRead, Input: savedInput(q), Output: savedOutput(q),
+		Run: func(ctx context.Context, c Call) Result { return runSaved(ctx, deps, q, c) }}
+}
+
+func runSaved(ctx context.Context, deps ToolDeps, q QueryTool, c Call) Result {
+	names := make([]string, len(q.Params))
+	for i, p := range q.Params {
+		names[i] = p.Name
+	}
+	obj, p := argsOf(c.Args, names...)
+	if p != nil {
+		return Result{Problem: p}
+	}
+	kg, full, p := kgAndDetail(obj)
+	if p != nil {
+		return Result{Problem: p}
+	}
+	read := ReadNote{KG: kg}
+	if deps.Queries == nil {
+		return Result{Problem: &kgread.Problem{Code: "server.unavailable", Params: map[string]any{"reason": "queries_not_served"}}, Read: read}
+	}
+	params := make(map[string]any, len(obj))
+	for k, raw := range obj {
+		var v any
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return Result{Problem: fieldProblem("/"+cleanShort(k), "invalid_input.field_format", nil), Read: read}
+		}
+		params[k] = v
+	}
+	ans, p := deps.Queries.RunQuery(ctx, c.Subject, QueryRun{ID: q.ID, KG: kg, Params: params})
+	if p != nil {
+		return Result{Problem: p, Read: read}
+	}
+	rows := ans.Rows
+	if rows == nil {
+		rows = [][]any{}
+	}
+	cut := ans.Truncated
+	for len(rows) > 1 && (len(rows) > maxSavedRows || sizeOf(rows) > deps.maxBytes()) {
+		rows, cut = rows[:len(rows)/2], true
+	}
+	cols := ans.Columns
+	if cols == nil {
+		cols = []QueryColumn{}
+	}
+	data := map[string]any{"columns": cols, "rows": rows, "truncated": cut}
+	if full {
+		data["elapsed_ms"] = ans.ElapsedMS
+	}
+	safe, valuesCut, err := safeData(data)
+	if err != nil {
+		return Result{Problem: &kgread.Problem{Code: "server.internal"}, Read: read}
+	}
+	next := savedNextWhole
+	if cut {
+		next = savedNextCut
+	}
+	read.Count, read.Truncated = len(rows), cut
+	return Result{Structured: envelope{Meta: savedMeta{KG: kg, Generation: ans.Generation, ChangeSeq: ans.ChangeSeq, ResultComplete: !cut, Truncated: cut, Returned: len(rows),
+		ValuesTruncated: valuesCut}, Next: next, Data: safe}, Read: read}
+}

@@ -8,7 +8,7 @@ follows:
 ---
 # KG의 읽기 전용 MCP 인터페이스
 
-KG 조회를 MCP(Model Context Protocol) 툴로 제공하는 인터페이스의 설계예요. **전송과 버전 처리, 첫 툴 `kg_whoami`까지 구현했고, KG를 읽는 나머지 툴과 한도는 아직 아니에요**(ADR-0068, 11절). 무엇을 왜 정했는지는 ADR-0062에 있고, 이 문서는 구현하는 사람이 보는 세부(버전 처리 표, 툴 정의, 코드의 위치, 테스트의 목록)예요. 요구사항은 REQ-500부터 REQ-519까지이고 전송과 버전 처리, 출처와 토큰의 검사, `kg_whoami`가 끝난 것만 "예정"을 뗐어요(11절). 규격의 문장은 2026-11-15에 규격 사이트(modelcontextprotocol.io)에서 직접 읽고 확인했어요. 이 문서에서 말하는 `/mcp`는 모두 읽기 전용 KG 인터페이스예요. 이 문서에서 "버전"은 따로 밝히지 않으면 MCP 규격의 버전(날짜로 불러요)이에요. **예정(ADR-0080)에서 툴 목록이 바뀌어요**: `kg_catalog`는 `kg_schema`로 바뀌고 `kg_reachable`이 더해지며 저장한 질의마다 툴이 하나 더해져요. 임의 SQL 툴은 없어요([저장한 질의와 간선 정의](saved-queries.md) 6절).
+KG 조회를 MCP(Model Context Protocol) 툴로 제공하는 인터페이스의 설계예요. **전송과 버전 처리, 툴 여섯(`kg_whoami`, `kg_schema`, `kg_find`, `kg_get`, `kg_neighbors`, `kg_reachable`), 저장한 질의의 툴, 계정별 한도까지 구현했고 공식 적합성 테스트와 연결 안내의 하네스별 예는 아직 아니에요**(ADR-0068, ADR-0190, 11절). 무엇을 왜 정했는지는 ADR-0062에 있고, 이 문서는 구현하는 사람이 보는 세부(버전 처리 표, 툴 정의, 코드의 위치, 테스트의 목록)예요. 요구사항은 REQ-500부터 REQ-519까지이고 REQ-516(적합성 테스트)과 REQ-517(연결 안내)을 뺀 나머지가 끝났거나 일부 끝났어요(11절). 규격의 문장은 2026-11-15에 규격 사이트(modelcontextprotocol.io)에서 직접 읽고 확인했어요. 이 문서에서 말하는 `/mcp`는 모두 읽기 전용 KG 인터페이스예요. 이 문서에서 "버전"은 따로 밝히지 않으면 MCP 규격의 버전(날짜로 불러요)이에요. **툴 목록은 ADR-0080대로 바뀌었어요(ADR-0190)**: `kg_catalog`는 `kg_schema`로 바뀌었고 `kg_reachable`이 더해졌으며 저장한 질의마다 툴이 하나 더해져요. 임의 SQL 툴은 없어요([저장한 질의와 간선 정의](saved-queries.md) 6절).
 
 ## 1. 범위와 다른 MCP와의 구분
 
@@ -151,7 +151,7 @@ KG 조회를 MCP(Model Context Protocol) 툴로 제공하는 인터페이스의 
 
 ### 4.2 값이 없다는 것의 다섯 가지
 
-없는 것과 모르는 것을 섞지 않도록 고정된 표현으로 구분해요: **알 수 없음**(값을 비우고 등급 `unknown`), **오래됨**(`stale`), **마스킹됨**(`masked`), **그 타입에 없는 속성**, **숨겨진 객체**(`hidden`의 수).
+없는 것과 모르는 것을 섞지 않도록 고정된 표현으로 구분해요: **알 수 없음**(`value: null`과 등급 `unknown`), **오래됨**(`stale: true`와 `value: null`), **마스킹됨**(`masked: true`와 `value: null`), **그 타입에 없는 속성**(속성의 목록에 없음), **숨겨진 객체**(`meta.hidden`). 오래됨은 읽기 조건 `max_staleness`를 툴 인자로 열어야 나오는데 열지 않았어요.
 
 ### 4.3 KG의 값은 믿을 수 없는 입력
 
@@ -174,19 +174,20 @@ KG의 값(사람이 엑셀에 적은 글자 포함)은 에이전트에게 지시
 
 한도 초과를 HTTP 429로 내보내면 클라이언트가 전송 오류로 읽어 에이전트가 "기다렸다 다시"를 못 받아요. 그래서 계정별 한도는 툴 결과로 답하고(대기 시간 포함), HTTP 429는 인증 실패의 제한기에만 남겨요.
 
-## 5. 툴 다섯 개
+## 5. 툴
 
-모든 툴이 `kg`(기본 `main`)와 `detail`(기본 `brief`, 또는 `full`)을 받아요. 설명문과 인자 이름은 영어이고 설명문은 고정된 글이에요(KG의 값이 들어가지 않아요). 모든 툴에 읽기 전용 주석을 달아요(클라이언트의 편의이고 우리 쪽 통제의 근거가 아니에요). `kg_find`, `kg_get`, `kg_neighbors`는 사전 정의 질의와 1:1이에요. `kg_catalog`는 REST의 모델 목록(`/v1/object-types` 등)과 같은 내용이고, `kg_whoami`는 대응하는 REST 경로가 없는 새 유스케이스예요. 범용 질의 툴은 만들지 않아요. 인자의 이름은 REST의 본문 필드와 **같은 이름**이에요. 지금 툴은 다섯(`kg_whoami`, `kg_catalog`, `kg_find`, `kg_get`, `kg_neighbors`)이에요. 예정(ADR-0080)에서는 `kg_catalog`가 `kg_schema`로 바뀌고 `kg_reachable`이 더해져 기본 툴이 여섯이 되며, 이 가운데 `kg_whoami`를 뺀 다섯이 내장 읽기가 돼요(`kg_whoami`는 내장 읽기가 아니에요). 툴 목록은 저장한 질의의 정의가 바뀔 때만 바뀌어요.
+모든 툴이 `kg`(기본 `main`)와 `detail`(기본 `brief`, 또는 `full`)을 받아요. 설명문과 인자 이름은 영어이고 설명문은 고정된 글이에요(KG의 값이 들어가지 않아요). 모든 툴에 읽기 전용 주석을 달아요(클라이언트의 편의이고 우리 쪽 통제의 근거가 아니에요). `kg_find`, `kg_get`, `kg_neighbors`는 REST와 같은 유스케이스(`kgread.Service`)를 불러요. `kg_schema`는 모델의 설명(`kgread.Service.Schema`)이고, `kg_reachable`은 질의 실행기의 그래프 함수를 지나요. `kg_whoami`는 대응하는 REST 경로가 없는 새 유스케이스예요. 범용 질의 툴은 만들지 않아요. 인자의 이름은 REST의 본문 필드와 **같은 이름**이에요. 기본 툴은 여섯이고, `expose`에 `mcp`가 있는 저장한 질의마다 툴이 하나 더해져요(이름 `q_<id>`, `-`는 `_`로). 저장한 질의의 툴은 계약 파일에 없고 `tools/list`가 저장한 질의를 읽어 이름순으로 섞어 줘요. 같은 정의에서는 바이트까지 같고 호출자의 등급으로 거르지 않아요. 깨진 질의도 목록에 두고(목록은 정의가 바뀔 때만 바뀌어요) 부르면 고정된 오류로 답해요. `-queries` 없이 뜬 서버는 `kg_reachable`과 저장한 질의의 툴을 `server.unavailable`로 답해요.
 
 ### 5.1 정의
 
 | 툴 | 한 줄 설명(영어) | 인자(REST의 필드) |
 |---|---|---|
 | `kg_whoami` | "Show the caller's account, the roles of the token, token expiry, limits, and the server and model versions." | 없음(받으면 `invalid_input.field`의 오류 결과예요). 토큰에 대해서는 토큰 ID와 만료일만 답하고 토큰 값은 답하지 않아요. 개발용 인증기의 토큰은 만료일이 없어 비워요. 한도가 아직 없어서 `limits`는 `{enforced: false, note}`로 한도가 없다는 사실을 답해요. `server.requests_by_version`에 시작부터의 버전별 요청 수와 버전 헤더 없이 거절한 수가 있어요 |
-| `kg_catalog` | "List object types, link types, and identifier schemes, or describe one by name." | `name`. 목록은 이름만(`brief`), 설명은 `name`을 주고 `full` |
+| `kg_schema` | "Describe the model: list object types, link types and identifier schemes, search them by a word, or read one by its exact name." | `name`(검색어나 정확한 이름). `brief`는 이름만, `full`은 설명도. 정확한 이름이면 속성과 링크 규칙(조인 예시 문장)을 `data.detail`에 줘요. 민감 등급 밖의 속성은 개수만 알려요 |
 | `kg_find` | "Find objects by type, trait, attribute, identifier, or name text." | `object_type`, `include_subtypes`, `trait`, `attributes`(`name`, `op`, `values`), `identifier`(`scheme`, `value`), `text`, `scope_id`, `limit`, `cursor` |
-| `kg_get` | "Read one object's attributes, identifiers, links count, and evidence." | `object_id` 또는 `identifier`, `include` |
-| `kg_neighbors` | "List the objects linked to an object, grouped by link type." | `object_id`, `link_types`, `meanings`, `direction`, `max_steps`, `peer_types`, `limit`, `cursor` |
+| `kg_get` | "Read one object's attributes with their evidence grade, identifiers, and link counts." | `object_id` 또는 `identifier`, `include`(`attributes`, `identifiers`, `link_counts`, `provenance`. 기본 `brief`는 속성만, `full`은 모두. `evidence`는 ADR-0080대로 없어요) |
+| `kg_neighbors` | "List the objects linked to an object, grouped by link type." | `object_id`, `link_types`, `direction`, `max_steps`, `peer_types`, `limit`, `cursor`(`meanings`는 ADR-0080대로 없어요) |
+| `kg_reachable` | "List the objects reachable from an object by following the named link types, with the distance of each, nearest first." | `object_id`, `link_types`(1~64개), `direction`, `max_depth`, `max_nodes`. 예산(`max_nodes`)을 넘으면 오류(`invalid_input.query_failed`, 이유 `budget`)예요 |
 
 REST의 읽기 조건(`kg_version_id`, `change_seq`, `view`, `min_seq`, `wait_timeout`, `max_staleness`)은 첫 릴리스의 툴 인자로 노출하지 않고 기본값을 써요. 노출할지는 구현 전에 정해요(7절). 이름으로 찾기(`text`)는 REST의 `find`에 이미 있어요.
 
@@ -300,7 +301,7 @@ REST에서 달라지는 것은 이것 하나예요. 본문이 JSON 객체가 아
 3. `kg_find`, `kg_get`, `kg_neighbors`.
 4. 연결 안내의 하네스별 설정 예, 독립 검증(SDK 계열의 클라이언트 몇 가지로).
 
-### 진행 상황 (ADR-0068)
+### 진행 상황 (ADR-0068, ADR-0190)
 
 | 항목 | 상태 |
 |---|---|
@@ -308,5 +309,5 @@ REST에서 달라지는 것은 이것 하나예요. 본문이 JSON 객체가 아
 | 툴 등록부, 계약 파일(`core.contract`)과 대조 검사, `kg_whoami`, 오류의 층(모르는 툴 이름 -32602, 오류 결과), 호출자의 글의 정리, 툴 호출마다의 읽기 기록, 켜고 끄는 플래그 | 끝(REQ-518). REQ-500, 501, 507, 508, 510, 514는 일부라 예정 |
 | 버전 처리 표의 미확인 칸을 실제 클라이언트나 적합성 테스트로 확인 | 6칸 가운데 O8, O9를 확인했어요. 4칸(N11, N12, N13, O5)은 권고 값이고 확인하지 못했어요(REQ-503은 예정) |
 | 민감 등급 상한의 설정과 마스킹 | 아직(REQ-502는 예정). 쓰는 툴이 없어서 플래그도 아직 없어요 |
-| `kg_catalog`, `kg_find`, `kg_get`, `kg_neighbors`, 계정별 한도, 주체별 읽은 객체 수 상한 | 아직(REQ-507, 509, 513, 519) |
+| `kg_schema`, `kg_find`, `kg_get`, `kg_neighbors`, `kg_reachable`, 저장한 질의의 툴, 계정별 한도(동시 호출, 분당 호출, 시간당 읽은 객체 수), 크기에 맞춰 항목 수 줄이기, 값 정리 | 끝(ADR-0190: REQ-500, 507, 508, 509, 510, 512, 519, 596~599. REQ-513은 REST에 거는 일이 남았어요) |
 | 연결 안내의 하네스별 설정 예, 독립 검증 | 아직(REQ-516은 적합성 테스트와 함께, REQ-517은 연결 안내) |

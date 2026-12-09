@@ -8,11 +8,13 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/devauth"
+	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/mcpapi"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/query"
 	"log/slog"
 )
 
@@ -22,6 +24,8 @@ type mcpOptions struct {
 	// on is the value of -mcp; set says whether the flag was given. Not given, the mode decides: production is off,
 	// the development modes (api serve -mode development, local) are on.
 	on, set bool
+	// limits are the limits of an account (-mcp-concurrent, -mcp-calls-per-minute, -mcp-objects-per-hour); a zero is no limit.
+	limits kgread.LimitSettings
 	// origins is the comma-separated list of -mcp-allowed-origins.
 	origins string
 }
@@ -30,6 +34,9 @@ type mcpOptions struct {
 // mode instead (see mcpOptions.set), so it shows the production default.
 func addMCPFlags(fs *flag.FlagSet, o *mcpOptions, defaultOn bool) {
 	fs.BoolVar(&o.on, "mcp", defaultOn, "serve the read-only MCP interface at POST /mcp (default: on in local and -mode development, off in production)")
+	fs.IntVar(&o.limits.Concurrent, "mcp-concurrent", kgread.DefaultLimitSettings.Concurrent, "how many calls of one account /mcp runs at the same time; more are refused at once (0: no limit)")
+	fs.IntVar(&o.limits.PerMinute, "mcp-calls-per-minute", kgread.DefaultLimitSettings.PerMinute, "how many calls of one account /mcp takes in a minute (0: no limit)")
+	fs.IntVar(&o.limits.ObjectsPerHour, "mcp-objects-per-hour", kgread.DefaultLimitSettings.ObjectsPerHour, "how many objects one account may read through /mcp in an hour (0: no limit)")
 	fs.StringVar(&o.origins, "mcp-allowed-origins", "", "origins of browsers that may call /mcp, comma separated, such as https://console.example (default: none)")
 }
 
@@ -66,7 +73,7 @@ func (o mcpOptions) allowedOrigins() ([]string, error) {
 // mcpMounts builds the handler of /mcp for a server and says where to mount it. The interface is built even when it is
 // off, so /mcp and /.well-known/ answer a JSON 404 and never the page of the web UI. info gives what the server tells of itself at a
 // call, with the model it holds then (ADR-0152); nil tells of reg.
-func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model.Registry, info func() mcpapi.Info) ([]httpapi.Mount, error) {
+func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model.Registry, info func() mcpapi.Info, src mcpSource) ([]httpapi.Mount, error) {
 	origins, err := p.opts.mcp.allowedOrigins()
 	if err != nil {
 		return nil, err
@@ -84,10 +91,37 @@ func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model
 		Info:       mcpapi.Info{Name: "praxium", Version: version, ModelVersion: strconv.Itoa(reg.ModelVersion()), ModelHash: reg.Hash().String()},
 		InfoNow:    info,
 		Directory:  kit.dir,
-		Clock:      d.clock, IDs: d.ids, Log: log,
+		ReadsNow:   src.reads, Graph: src.graph, Queries: src.queries,
+		Limits: kgread.NewAccountLimits(p.opts.mcp.limits, d.clock),
+		Clock:  d.clock, IDs: d.ids, Log: log,
 	})
 	if err != nil {
 		return nil, err
 	}
 	return []httpapi.Mount{{Match: h.Match, Handler: h}}, nil
+}
+
+// mcpSource is what the tools read from: the use case of the KG as the server holds it now, and the ports of the queries, which a server started
+// without -queries does not have (the tools of them then say so).
+type mcpSource struct {
+	reads   func() *kgread.Service
+	graph   mcpapi.Graph
+	queries mcpapi.Queries
+}
+
+// mcpSourceOf builds the source over the engine of the queries, the store and the desk of the queries (nil without -queries). held gives the model the
+// server holds at a call; nil means reg.
+func mcpSourceOf(engine *query.Engine, store graph.Store, reg *model.Registry, held func() *model.Registry, desk *queryDesk, log *slog.Logger) mcpSource {
+	src := mcpSource{reads: func() *kgread.Service {
+		r := reg
+		if held != nil {
+			r = held()
+		}
+		return &kgread.Service{Registry: r, Queries: engine.With(r), KGs: store, Log: log}
+	}}
+	if desk != nil {
+		d := &mcpDesk{q: desk, log: log}
+		src.graph, src.queries = d, d
+	}
+	return src
 }

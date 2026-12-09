@@ -26,6 +26,16 @@ type ToolDeps struct {
 	Directory access.Directory
 	// Counts gives the numbers of requests by protocol version since the start; nil means none.
 	Counts func() map[string]int64
+	// Reads gives the use case of the KG the tools of reading ask, at the moment of a call (the model a server holds changes while it runs,
+	// ADR-0152); nil, or a nil service, means the server has no store, and they answer server.unavailable.
+	Reads func() *kgread.Service
+	// Graph reads the objects that can be reached and Queries holds the saved queries; nil means the server does not serve queries (no -queries).
+	Graph   Graph
+	Queries Queries
+	// Limits are the limits of an account that kg_whoami tells; nil means none.
+	Limits *kgread.AccountLimits
+	// MaxResultBytes is the size an answer may have before the page is made smaller; zero means DefaultMaxResultBytes.
+	MaxResultBytes int
 }
 
 // whoamiDescription is a fixed text: no value of the KG is in it (ADR-0062 7).
@@ -40,7 +50,7 @@ const whoamiOutput = `{"type":"object","properties":{` +
 	`"account":{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string"},"display_name":{"type":"string"}},"required":["id","kind","display_name"],"additionalProperties":false},` +
 	`"roles":{"type":"array","items":{"type":"string"}},` +
 	`"token":{"type":"object","properties":{"id":{"type":["string","null"]},"expires_at":{"type":["string","null"]}},"required":["id","expires_at"],"additionalProperties":false},` +
-	`"limits":{"type":"object","properties":{"enforced":{"type":"boolean"},"note":{"type":"string"}},"required":["enforced","note"],"additionalProperties":false},` +
+	`"limits":{"type":"object","properties":{"enforced":{"type":"boolean"},"note":{"type":"string"},"concurrent_calls":{"type":"integer"},"calls_per_minute":{"type":"integer"},"objects_read_per_hour":{"type":"integer"}},"required":["enforced","note"],"additionalProperties":false},` +
 	`"server":{"type":"object","properties":{"name":{"type":"string"},"version":{"type":"string"},"protocol_versions":{"type":"array","items":{"type":"string"}},"read_only":{"type":"boolean"},"requests_by_version":{"type":"object","additionalProperties":{"type":"integer"}}},"required":["name","version","protocol_versions","read_only","requests_by_version"],"additionalProperties":false},` +
 	`"model":{"type":"object","properties":{"version":{"type":"string"},"hash":{"type":"string"}},"required":["version","hash"],"additionalProperties":false}` +
 	`},"required":["account","roles","token","limits","server","model"],"additionalProperties":false}` +
@@ -80,9 +90,13 @@ type whoamiToken struct {
 	ExpiresAt *string `json:"expires_at"`
 }
 
+// whoamiLimits are the limits of the account: a number that is not there is a limit that is off.
 type whoamiLimits struct {
-	Enforced bool   `json:"enforced"`
-	Note     string `json:"note"`
+	Enforced           bool   `json:"enforced"`
+	Note               string `json:"note"`
+	ConcurrentCalls    *int   `json:"concurrent_calls,omitempty"`
+	CallsPerMinute     *int   `json:"calls_per_minute,omitempty"`
+	ObjectsReadPerHour *int   `json:"objects_read_per_hour,omitempty"`
 }
 
 type whoamiServer struct {
@@ -99,8 +113,9 @@ type whoamiModel struct {
 }
 
 const (
-	whoamiNext       = "This is the whole answer. This version of the server has no tool that reads the KG yet."
-	whoamiLimitsNote = "No limit on requests or on reading is enforced for this account in this version of the server."
+	whoamiNext          = "This is the whole answer."
+	whoamiLimitsNote    = "No limit on requests or on reading is enforced for this account."
+	whoamiLimitsEnforce = "These limits are of the account. A call over a limit is refused at once with a rate_limited code and the seconds to wait."
 )
 
 // WhoamiTool is kg_whoami (REQ-518): who the caller is and what the server is. It answers about the token only its id
@@ -137,12 +152,31 @@ func runWhoami(ctx context.Context, deps ToolDeps, c Call) Result {
 			Account: whoamiAccount{ID: cleanShort(s.ID), Kind: string(s.Kind), DisplayName: cleanName(s.DisplayName)},
 			Roles:   roles,
 			Token:   tokenOf(ctx, deps.Directory, s),
-			Limits:  whoamiLimits{Enforced: false, Note: whoamiLimitsNote},
+			Limits:  limitsOf(deps.Limits),
 			Server: whoamiServer{Name: info.Name, Version: info.Version, ProtocolVersions: supportedVersions,
 				ReadOnly: true, RequestsByVersion: counts},
 			Model: whoamiModel{Version: info.ModelVersion, Hash: info.ModelHash},
 		},
 	}}
+}
+
+// limitsOf tells the limits of the account: a limit that is off is not shown.
+func limitsOf(l *kgread.AccountLimits) whoamiLimits {
+	if l == nil || !l.Settings().Enforced() {
+		return whoamiLimits{Enforced: false, Note: whoamiLimitsNote}
+	}
+	set := l.Settings()
+	out := whoamiLimits{Enforced: true, Note: whoamiLimitsEnforce}
+	for _, f := range []struct {
+		n   int
+		dst **int
+	}{{set.Concurrent, &out.ConcurrentCalls}, {set.PerMinute, &out.CallsPerMinute}, {set.ObjectsPerHour, &out.ObjectsReadPerHour}} {
+		if f.n > 0 {
+			n := f.n
+			*f.dst = &n
+		}
+	}
+	return out
 }
 
 func cleanName(s string) string {
@@ -189,5 +223,5 @@ func noArguments(args json.RawMessage) *kgread.Problem {
 
 // DefaultRegistry is the registry of the tools of this version of the server.
 func DefaultRegistry(deps ToolDeps) *Registry {
-	return NewRegistry(WhoamiTool(deps))
+	return NewRegistry(WhoamiTool(deps), SchemaTool(deps), FindTool(deps), GetTool(deps), NeighborsTool(deps), ReachableTool(deps))
 }
