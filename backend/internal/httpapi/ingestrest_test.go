@@ -393,7 +393,7 @@ func TestIngestRestTheContractNamesTheReasonsAndStagesOfTheService(t *testing.T)
 	}
 }
 
-// [REQ-717]
+// [REQ-717] [REQ-653]
 // A run that is over says how it ended: a failure by its class, its code and its words; a run a safeguard stopped by its code alone
 // (it ends as canceled, with ingest_guard_stop); a run that succeeded by nothing (the end is there, with each of the three null). A run
 // going on has no end, and a run that was started with no reason accepted has an accept that is an empty list, not null.

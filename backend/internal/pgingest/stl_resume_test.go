@@ -40,7 +40,7 @@ func stlReversed(texts pgiTexts) pgiTexts {
 	return out
 }
 
-// [REQ-986]
+// [REQ-986] [REQ-637] [REQ-649] [REQ-417]
 func TestStlACleaningCutOffIsTakenOverFromItsBucketAndEndsAsOneThatWasNotAndABucketIsDoneOnce(t *testing.T) {
 	steps := stlSteps()
 	ref := rdfNew(t, pgiPlan(t, rclSourceA, rclMappingA))

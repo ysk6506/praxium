@@ -9,7 +9,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 )
 
-// [REQ-713] [REQ-714]
+// [REQ-713] [REQ-714] [REQ-414]
 // A server drives four runs at once. A fifth start opens its run, which waits for a place with its lease renewed and reads nothing; a
 // cancel while it waits ends it as canceled without a read, and a run that waits takes the place of a run that ended. A server that
 // goes down leaves the runs it drives where they are, none of them ended.

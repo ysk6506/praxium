@@ -69,7 +69,7 @@ const (
 	hldKeepNon = `{"op":"filter","column":"flag","in":["never"]}`
 )
 
-// [REQ-360]
+// [REQ-360] [REQ-643]
 func TestHldTheValueOfARowARuleFiltersOutIsNeverWrittenNotInTheFirstRunNorToAnObjectAnotherFeedMade(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, rclSourceA, hldNoteMapping(hldKeepNon)))
 	v := flwServerOf(s, t, "server-a", nil)

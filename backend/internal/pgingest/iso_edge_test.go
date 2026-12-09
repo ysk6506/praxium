@@ -58,7 +58,7 @@ func isoIdentWorld(t *testing.T, reverse bool) *isoFix {
 	return f
 }
 
-// [REQ-847] [REQ-855]
+// [REQ-847] [REQ-855] [REQ-657]
 func TestIsoAnIdentifierIsKeptByTheObjectTheKGHasItWithElseTheSmallestIDAndTheOthersLoseTheLineOnly(t *testing.T) {
 	f := isoIdentWorld(t, false)
 	counts := f.isoRun(t, 0)
@@ -120,7 +120,7 @@ func isoEndsWorld(t *testing.T) *isoFix {
 	return f
 }
 
-// [REQ-848] [REQ-855]
+// [REQ-848] [REQ-855] [REQ-657]
 func TestIsoALinkWhoseEndIsNotThereIsTakenOutAndOneWhoseEndRetiresGoesWithItAndIsNoProblem(t *testing.T) {
 	f := isoEndsWorld(t)
 	mt := f.m.mounted
@@ -211,7 +211,7 @@ func isoCardWorld(t *testing.T, reverse bool) *isoFix {
 	return f
 }
 
-// [REQ-849] [REQ-855]
+// [REQ-849] [REQ-855] [REQ-657]
 func TestIsoAPlaceHeldToOneLinkIsKeptByTheLinkTheKGHasElseBySmallestIDAndTheOthersAreTakenOut(t *testing.T) {
 	f := isoCardWorld(t, false)
 	counts := f.isoRun(t, 0)

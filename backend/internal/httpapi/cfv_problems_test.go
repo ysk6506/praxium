@@ -184,7 +184,7 @@ func cfvLines(body map[string]any) []string {
 	return out
 }
 
-// [REQ-776]
+// [REQ-776] [REQ-652]
 func TestCfvTheRecordProblemsOfASourceComeAPageAtATimeAndTheCursorGoesOnWithoutAGapOrATwice(t *testing.T) {
 	f := cfvNewFake(cfvProblems)
 	e := cfvServer(t, f, nil, access.RoleViewer)

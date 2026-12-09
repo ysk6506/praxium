@@ -35,7 +35,7 @@ var expOnlyOf = map[string]string{
 	ruleKeyNew: "record:ds_servers/SV3", ruleLimitOut: "record:ds_servers/X3", ruleLimitIn: "record:ds_servers/X4", ruleClaim: "object:SV2",
 }
 
-// [REQ-890] [REQ-891] [REQ-892] [REQ-893] [REQ-894] [REQ-895] [REQ-896]
+// [REQ-890] [REQ-891] [REQ-892] [REQ-893] [REQ-894] [REQ-895] [REQ-896] [REQ-645]
 func TestExpTheExpansionOfARunOfAWorldThatHasACaseForEveryRule(t *testing.T) {
 	w := expMakeWorld(t, expRetiringMapping(t), 0, false)
 	counts, full := w.expRun(t, 0, false)
@@ -284,7 +284,7 @@ func expCheckCalls(t *testing.T, w *expWorld) {
 	}
 }
 
-// [REQ-890] [REQ-895]
+// [REQ-890] [REQ-895] [REQ-645]
 func TestExpTheSetIsTheSameForAnyOrderOfTheRowsReceivedAndOfTheNumbersOfTheRecords(t *testing.T) {
 	a := expMakeWorld(t, expRetiringMapping(t), 0, false)
 	_, want := a.expRun(t, 0, false)

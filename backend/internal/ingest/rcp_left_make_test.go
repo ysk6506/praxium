@@ -238,7 +238,7 @@ func rcpLeftTwoFeeds(t *testing.T) string {
 	return m
 }
 
-// [REQ-930]
+// [REQ-930] [REQ-479]
 func TestRcpTheValueTwoFeedsGiveOfOneRecordIsTheOneOfTheFeedWithTheSmallerNumber(t *testing.T) {
 	c, plan := rcpLeftComputer(t, rcpLeftTwoFeeds(t))
 	feed, typeNo := rcpLeftServerFeed(plan)
@@ -298,7 +298,7 @@ func TestRcpTwoRecordsThatSayTheSameThingAreNotAProblemWhateverTheOrderOfThem(t 
 	}
 }
 
-// [REQ-932]
+// [REQ-932] [REQ-640]
 func TestRcpTheNameAnObjectKeepsWhenNoValueNamesItIsTheFirstPartOfItsKeyThatIsNotItsContext(t *testing.T) {
 	c, plan := rcpLeftComputer(t, mappingJSON)
 	feed, typeNo := rcpLeftServerFeed(plan)

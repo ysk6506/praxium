@@ -67,7 +67,7 @@ func TestRdfRunRawDiffBeginsOnceDoesTheBucketsInOrderAndGoesOnFromTheBucketTheRu
 	}
 }
 
-// [REQ-780]
+// [REQ-780] [REQ-477]
 func TestRdfRunRawDiffStopsAfterTheBucketInHandWhenTheContextIsCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &rdfDiffer{stage: RunComputing, buckets: 5, failAt: -1}

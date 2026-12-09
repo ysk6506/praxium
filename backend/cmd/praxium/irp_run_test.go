@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -213,7 +214,7 @@ func TestIrpARunNoneOfWhoseDatasetsWasReadIsStoppedAsIncomplete(t *testing.T) {
 // A dataset of an Excel workbook is refused before anything is read or opened; an -accept that is not a reason of the safeguards, and a
 // command line without -store-dsn-file, are usage errors.
 //
-// [REQ-998]
+// [REQ-998] [REQ-493]
 func TestIrpAWorkbookIsRefusedBeforeAnythingIsReadAndTheCommandLineNeedsTheDatabase(t *testing.T) {
 	book := "../../internal/ingestcheck/samples-xlsx/"
 	code, _, errOut := cmdRun(t, "ingest", "run", "-store-dsn-file", "/nowhere/dsn", "-source", book+"source.json", "-mapping", book+"mapping.json", "-input", "ds_racks=x.xlsx")
@@ -340,5 +341,58 @@ func TestIrpWithADataDirTheDocumentsAreStoredAndAKGOfOtherSourcesNeedsTheFolder(
 	r.irpAdvance(time.Hour)
 	if code, out, errOut = r.irpExec(append(alone, "-data-dir", folder)...); code != exitOK || !strings.Contains(out, "stored D-2") || !strings.Contains(out, "end=succeeded") {
 		t.Fatalf("another source with the folder: %d %s\n%s", code, errOut, out)
+	}
+}
+
+// The ingestion state is in the tables of PostgreSQL and nowhere in the data folder: after a run with -data-dir the folder holds the
+// definitions and no state file, and the state of the source, its datasets and the run are rows of the database, which a second run of
+// the same files reads (every record unchanged).
+//
+// [REQ-413] [REQ-493]
+func TestIrpTheStateOfTheIngestionIsInThePostgreSQLTablesAndNoStateFileIsMadeInTheDataFolder(t *testing.T) {
+	r := irpNew(t)
+	folder := t.TempDir()
+	if code, out, errOut := r.irpExec(r.irpArgs("-data-dir", folder)...); code != exitOK || !strings.Contains(out, "end=succeeded") {
+		t.Fatalf("the first run: %d %s\n%s", code, errOut, out)
+	}
+	r.irpAdvance(time.Hour)
+	code, out, errOut := r.irpExec(r.irpArgs("-data-dir", folder)...)
+	if code != exitOK || !strings.Contains(out, "diff rows=0 ") || !strings.Contains(out, "unchanged=3") {
+		t.Fatalf("the second run: %d %s\n%s", code, errOut, out)
+	}
+	var files []string
+	if err := filepath.WalkDir(folder, func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files = append(files, strings.ToLower(d.Name()))
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(files) == 0 {
+		t.Fatal("the data folder holds nothing: the definitions were not stored")
+	}
+	for _, name := range files {
+		if strings.Contains(name, "state") || name == ingest.StateFileName || strings.HasSuffix(name, ".tmp") {
+			t.Errorf("the data folder holds %s, which looks like a file of ingestion state", name)
+		}
+	}
+	dsn, err := os.ReadFile(r.dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("postgres", strings.TrimSpace(string(dsn)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	for table, want := range map[string]int{"source_state": 1, "source_dataset": 1, "sync_run": 2} {
+		var n int
+		if err := db.QueryRowContext(context.Background(), `SELECT count(*) FROM `+table).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n < want {
+			t.Errorf("the table %s has %d rows, the state of two runs needs at least %d", table, n, want)
+		}
 	}
 }

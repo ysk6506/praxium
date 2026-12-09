@@ -77,7 +77,7 @@ func svcOutcome(t *testing.T, e *svcEnv, s *ingestsvc.Service, no int64) (string
 	return fmt.Sprintf("%s/%d", h.Sum, h.Rows), string(text)
 }
 
-// [REQ-714]
+// [REQ-714] [REQ-552]
 // A server that goes down while a run computes, applies or cleans leaves the run where it is, not ended; the next server of the same
 // name takes it over at once and drives it to the same KG and the same report as a run that was never stopped.
 func TestSvcARunLeftInTheMiddleIsTakenOverToTheSameEnd(t *testing.T) {
@@ -128,7 +128,7 @@ func TestSvcARunLeftInTheMiddleIsTakenOverToTheSameEnd(t *testing.T) {
 	}
 }
 
-// [REQ-714]
+// [REQ-714] [REQ-552]
 // When a server starts it takes over at once the runs it held under its name, whatever their lease; another server leaves a run whose
 // lease is alive and takes it once the lease ran out. A run that is over and a run of another server that is alive are not touched.
 func TestSvcTheSameNameTakesOverAtOnceAndAnotherOnceTheLeaseRanOut(t *testing.T) {
