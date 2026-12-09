@@ -49,8 +49,8 @@ func (s *Service) Merge(ctx context.Context, in MergeInput) (MergeResult, error)
 	if p.State != ProposalApproved || b.State != BranchOpen || p.ContentHash != b.ContentHash {
 		return MergeResult{}, kernel.Errorf(kernel.CodeConflict, "the proposal %q is %s; only an approved proposal with the content that was approved is merged", p.ID, p.State)
 	}
-	if in.Need != nil && !in.Need.Met(p.Approvals, p.ContentHash, in.Solo && hasSoloApproval(p)) {
-		return MergeResult{}, refuseApproval(RefusedNeed, nil, "the proposal %q needs %d approval(s) by %s and has %d", p.ID, max(in.Need.Count, 1), needRoles(*in.Need), len(p.Approvals))
+	if err := checkNeed(in, p); err != nil {
+		return MergeResult{}, err
 	}
 	head, headNo, err := s.loadHead(ctx)
 	if err != nil {
@@ -190,4 +190,12 @@ func needRoles(n ApprovalNeed) string {
 		return "anyone who may approve"
 	}
 	return "one of " + strings.Join(n.Roles, ", ")
+}
+
+// checkNeed refuses a merge whose proposal has fewer approvals than the risk asks for now.
+func checkNeed(in MergeInput, p Proposal) error {
+	if in.Need == nil || in.Need.Met(p.Approvals, p.ContentHash, in.Solo && hasSoloApproval(p)) {
+		return nil
+	}
+	return refuseApproval(RefusedNeed, nil, "the proposal %q needs %d approval(s) by %s and has %d", p.ID, max(in.Need.Count, 1), needRoles(*in.Need), len(p.Approvals))
 }

@@ -85,39 +85,27 @@ func belongingOf(e definitions.BranchEntry) definitions.Belonging {
 // no source of the head has belongs to its own name only.
 func belongingWith(ctx context.Context, st *modelState) func(definitions.BranchEntry) definitions.Belonging {
 	var owners map[string][]string // dataset id -> names of the sources of the head that define it
-	load := func() {
-		owners = map[string][]string{}
-		if st == nil || st.svc == nil || !st.hasHead {
-			return
-		}
-		items, err := st.svc.SetItems(ctx, st.head.No)
-		if err != nil {
-			return
-		}
-		docs, err := ingestionOf(items)
-		if err != nil {
-			return
-		}
-		for name, src := range docs.sources {
-			for _, d := range src.Datasets {
-				owners[d.ID] = append(owners[d.ID], name)
-			}
-		}
-	}
 	return func(e definitions.BranchEntry) definitions.Belonging {
 		bel := belongingOf(e)
 		if e.Kind != ingest.ItemKindMapping || e.Op == definitions.OpRemove {
 			return bel
 		}
 		if owners == nil {
-			load()
+			owners = datasetOwners(ctx, st)
 		}
 		m, err := ingest.ParseMapping(bytes.NewReader(e.Body))
 		if err != nil {
 			return bel
 		}
+		var read []string
+		for _, f := range m.Feeds {
+			read = append(read, f.Dataset)
+		}
+		for _, r := range m.Refinements {
+			read = append(read, r.Input)
+		}
 		seen := map[string]bool{}
-		read := func(dataset string) {
+		for _, dataset := range read {
 			for _, src := range owners[dataset] {
 				if !seen[src] {
 					seen[src] = true
@@ -125,14 +113,30 @@ func belongingWith(ctx context.Context, st *modelState) func(definitions.BranchE
 				}
 			}
 		}
-		for _, f := range m.Feeds {
-			read(f.Dataset)
-		}
-		for _, r := range m.Refinements {
-			read(r.Input)
-		}
 		return bel
 	}
+}
+
+// datasetOwners names, for each dataset id, the sources of the head that define it.
+func datasetOwners(ctx context.Context, st *modelState) map[string][]string {
+	owners := map[string][]string{}
+	if st == nil || st.svc == nil || !st.hasHead {
+		return owners
+	}
+	items, err := st.svc.SetItems(ctx, st.head.No)
+	if err != nil {
+		return owners
+	}
+	docs, err := ingestionOf(items)
+	if err != nil {
+		return owners
+	}
+	for name, src := range docs.sources {
+		for _, d := range src.Datasets {
+			owners[d.ID] = append(owners[d.ID], name)
+		}
+	}
+	return owners
 }
 
 // impactOf finds what a revert would break: the set it would make is judged by the check of a merge (the model it makes, the

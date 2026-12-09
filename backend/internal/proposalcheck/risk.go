@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 
 	"github.com/ysk6506/praxium/backend/internal/definitions"
@@ -127,38 +128,13 @@ func NeedOf(g Grade) definitions.ApprovalNeed {
 // Assess computes the grade of the entries of a branch: for each entry the grade of its change, and over them the highest. The
 // grade does not depend on who wrote the proposal.
 func Assess(in Input) Risk {
-	lim := in.Limits
-	if lim.WideTypes <= 0 {
-		lim.WideTypes = DefaultLimits.WideTypes
-	}
-	if lim.WideDependents <= 0 {
-		lim.WideDependents = DefaultLimits.WideDependents
-	}
+	lim := in.Limits.withDefaults()
 	r := Risk{Grade: R0}
 	types := map[string]bool{}
 	for _, e := range in.Entries {
-		var old *definitions.ResolvedItem
-		if in.Base != nil {
-			if it, ok := in.Base(e.ItemID); ok {
-				old = &it
-			}
-		}
-		c := classify(e, old)
-		reach := Reach{}
-		if in.Reach != nil && e.Op != definitions.OpAdd {
-			reach = in.Reach(e.ItemID)
-		}
-		for _, t := range reach.Types {
+		c, reach := assessEntry(in, e, lim)
+		for _, t := range append(slices.Clone(reach.Types), writtenTypes(e)...) {
 			types[t] = true
-		}
-		for _, t := range writtenTypes(e) {
-			types[t] = true
-		}
-		if c.effect && (len(reach.Types) > lim.WideTypes || len(reach.Dependents) > lim.WideDependents) {
-			c.grade = R3
-			c.code = CodeWideReach
-			c.msg = fmt.Sprintf("the change reaches %d type(s) and %d dependent item(s), more than %d and %d", len(reach.Types), len(reach.Dependents), lim.WideTypes, lim.WideDependents)
-			c.floor = false
 		}
 		r.Reasons = append(r.Reasons, Reason{ItemID: e.ItemID, Kind: e.Kind, Name: e.Name, Op: string(e.Op), Code: c.code, Grade: c.grade, Message: c.msg, Floor: c.floor})
 		r.Grade = higher(r.Grade, c.grade)
@@ -173,6 +149,36 @@ func Assess(in Input) Risk {
 	sort.Strings(r.Types)
 	r.Need = NeedOf(r.Grade)
 	return r
+}
+
+func (l Limits) withDefaults() Limits {
+	if l.WideTypes <= 0 {
+		l.WideTypes = DefaultLimits.WideTypes
+	}
+	if l.WideDependents <= 0 {
+		l.WideDependents = DefaultLimits.WideDependents
+	}
+	return l
+}
+
+// assessEntry grades one entry, with what a change of its item reaches; a reach above the limits makes it R3.
+func assessEntry(in Input, e definitions.BranchEntry, lim Limits) (verdict, Reach) {
+	var old *definitions.ResolvedItem
+	if in.Base != nil {
+		if it, ok := in.Base(e.ItemID); ok {
+			old = &it
+		}
+	}
+	c := classify(e, old)
+	reach := Reach{}
+	if in.Reach != nil && e.Op != definitions.OpAdd {
+		reach = in.Reach(e.ItemID)
+	}
+	if c.effect && (len(reach.Types) > lim.WideTypes || len(reach.Dependents) > lim.WideDependents) {
+		c = verdict{grade: R3, code: CodeWideReach, effect: true,
+			msg: fmt.Sprintf("the change reaches %d type(s) and %d dependent item(s), more than %d and %d", len(reach.Types), len(reach.Dependents), lim.WideTypes, lim.WideDependents)}
+	}
+	return c, reach
 }
 
 // verdict is the grade of one entry.
@@ -256,18 +262,8 @@ func classifyMapping(e definitions.BranchEntry, old *definitions.ResolvedItem) v
 	if reflect.DeepEqual(b2, a2) {
 		return verdict{R0, CodeTestsOnly, "only the sample tests of the mapping change; no result in the KG changes", false, false}
 	}
-	feeds := map[string]ingest.Feed{}
-	for _, f := range after.Feeds {
-		feeds[f.ID] = f
-	}
-	for _, f := range before.Feeds {
-		nf, ok := feeds[f.ID]
-		switch {
-		case !ok:
-			return verdict{R3, CodeFeedRemoved, fmt.Sprintf("the feed %s is removed; the objects of the type %s are no longer fed by it", f.ID, f.ObjectType), true, true}
-		case nf.ObjectType != f.ObjectType || !reflect.DeepEqual(nf.Identity, f.Identity) || !reflect.DeepEqual(nf.Identifiers, f.Identifiers) || nf.Dataset != f.Dataset:
-			return verdict{R3, CodeIdentityRule, fmt.Sprintf("the identity rule, the type or the dataset of the feed %s changes; objects may be told apart or joined differently", f.ID), true, true}
-		}
+	if v, risky := feedFloor(before, after); risky {
+		return v
 	}
 	return verdict{R2, CodeMappingChange, "the feeds, refinements or links of the mapping change", false, true}
 }
@@ -330,4 +326,22 @@ func writtenTypes(e definitions.BranchEntry) []string {
 		out = append(out, l.LinkType)
 	}
 	return out
+}
+
+// feedFloor finds the change of a feed that is R3 in itself: a feed that is gone, or whose type, dataset or identity rule changes.
+func feedFloor(before, after ingest.Mapping) (verdict, bool) {
+	feeds := map[string]ingest.Feed{}
+	for _, f := range after.Feeds {
+		feeds[f.ID] = f
+	}
+	for _, f := range before.Feeds {
+		nf, ok := feeds[f.ID]
+		switch {
+		case !ok:
+			return verdict{R3, CodeFeedRemoved, fmt.Sprintf("the feed %s is removed; the objects of the type %s are no longer fed by it", f.ID, f.ObjectType), true, true}, true
+		case nf.ObjectType != f.ObjectType || !reflect.DeepEqual(nf.Identity, f.Identity) || !reflect.DeepEqual(nf.Identifiers, f.Identifiers) || nf.Dataset != f.Dataset:
+			return verdict{R3, CodeIdentityRule, fmt.Sprintf("the identity rule, the type or the dataset of the feed %s changes; objects may be told apart or joined differently", f.ID), true, true}, true
+		}
+	}
+	return verdict{}, false
 }

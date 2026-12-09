@@ -2,6 +2,7 @@ package definitions
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -134,10 +135,7 @@ func rationaleKey(r Rationale) string {
 }
 
 func (s *Service) checkRationale(r Rationale) error {
-	text := func(what, v string) error {
-		return s.checkText(what, v, s.limits.MaxMessageLen, "max_message_len", false)
-	}
-	if err := text("a trigger reference", r.TriggerRef); err != nil {
+	if err := s.checkText("a trigger reference", r.TriggerRef, s.limits.MaxMessageLen, "max_message_len", false); err != nil {
 		return err
 	}
 	if err := overLimit("rationale_evidence", maxRationaleList, len(r.Evidence)); err != nil {
@@ -146,34 +144,47 @@ func (s *Service) checkRationale(r Rationale) error {
 	if err := overLimit("rationale_alternatives", maxRationaleList, len(r.Alternatives)); err != nil {
 		return err
 	}
-	for _, e := range r.Evidence {
-		for _, v := range []string{e.KGVersion, e.Query, e.Note} {
-			if err := text("evidence", v); err != nil {
-				return err
-			}
-		}
+	if err := s.checkEvidence(r.Evidence); err != nil {
+		return err
+	}
+	if err := s.checkAlternatives(r.Alternatives); err != nil {
+		return err
+	}
+	return s.checkIntent(r.Intent)
+}
+
+func (s *Service) checkEvidence(list []Evidence) error {
+	for _, e := range list {
 		if e.KGVersion == "" && e.Query == "" && e.Note == "" {
 			return kernel.Errorf(kernel.CodeInvalidValue, "an evidence names a KG version, a query or a note")
 		}
-	}
-	for _, a := range r.Alternatives {
-		if strings.TrimSpace(a.Option) == "" {
-			return kernel.Errorf(kernel.CodeInvalidValue, "an alternative names the option that was weighed")
-		}
-		if err := text("an alternative", a.Option+a.WhyNot); err != nil {
+		if err := s.checkText("evidence", e.KGVersion+e.Query+e.Note, s.limits.MaxMessageLen, "max_message_len", false); err != nil {
 			return err
 		}
 	}
-	in := r.Intent
+	return nil
+}
+
+func (s *Service) checkAlternatives(list []Alternative) error {
+	for _, a := range list {
+		if strings.TrimSpace(a.Option) == "" {
+			return kernel.Errorf(kernel.CodeInvalidValue, "an alternative names the option that was weighed")
+		}
+		if err := s.checkText("an alternative", a.Option+a.WhyNot, s.limits.MaxMessageLen, "max_message_len", false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) checkIntent(in *Intent) error {
 	if in == nil {
 		return nil
 	}
-	if err := text("an intent", in.Summary); err != nil {
+	if err := s.checkText("an intent", in.Summary, s.limits.MaxMessageLen, "max_message_len", false); err != nil {
 		return err
 	}
-	switch in.KGEffect {
-	case "", KGEffectNone, KGEffectChange:
-	default:
+	if in.KGEffect != "" && in.KGEffect != KGEffectNone && in.KGEffect != KGEffectChange {
 		return kernel.Errorf(kernel.CodeInvalidValue, "the effect on the KG is %q or %q, not %q", KGEffectNone, KGEffectChange, in.KGEffect)
 	}
 	for _, n := range []*int{in.Adds, in.Modifies, in.Removes} {
@@ -184,10 +195,8 @@ func (s *Service) checkRationale(r Rationale) error {
 	if err := overLimit("rationale_affects", maxRationaleList*5, len(in.Affects)); err != nil {
 		return err
 	}
-	for _, a := range in.Affects {
-		if strings.TrimSpace(a) == "" {
-			return kernel.Errorf(kernel.CodeInvalidValue, "a type an intent says it reaches has a name")
-		}
+	if slices.ContainsFunc(in.Affects, func(a string) bool { return strings.TrimSpace(a) == "" }) {
+		return kernel.Errorf(kernel.CodeInvalidValue, "a type an intent says it reaches has a name")
 	}
 	return nil
 }

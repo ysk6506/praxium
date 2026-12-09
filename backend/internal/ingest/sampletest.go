@@ -114,27 +114,45 @@ func runSampleTest(p *Plan, name string, t SampleTest, maxRows int) SampleTestRe
 	return res
 }
 
-// judgeSample compares what the rows made with what the test expects.
-func judgeSample(t SampleTest, sp SamplePreview) []string {
-	objects := map[string]int{}
+// sampleCounts is what the rows made, by name.
+type sampleCounts struct {
+	objects, links map[string]int
+	problems       map[string]bool
+}
+
+func countsOf(sp SamplePreview) sampleCounts {
+	c := sampleCounts{objects: map[string]int{}, links: map[string]int{}, problems: map[string]bool{}}
 	for _, d := range sp.Datasets {
 		for _, f := range d.Feeds {
-			objects[f.ObjectType] += f.Distinct
+			c.objects[f.ObjectType] += f.Distinct
 		}
 	}
-	links := map[string]int{}
 	for _, l := range sp.Links {
-		links[l.LinkType] += l.Matched
+		c.links[l.LinkType] += l.Matched
 	}
-	problems := map[string]bool{}
 	for _, pb := range sp.Problems {
-		problems[pb.Kind] = true
+		c.problems[pb.Kind] = true
 	}
+	return c
+}
+
+// judgeSample compares what the rows made with what the test expects.
+func judgeSample(t SampleTest, sp SamplePreview) []string {
+	c := countsOf(sp)
+	fails := judgeObjects(t.Expect.Objects, c)
+	fails = append(fails, judgeLinks(t.Expect.Links, c)...)
+	fails = append(fails, judgeProblems(t.Expect.Problems, c)...)
+	fails = append(fails, judgeAbsent(t.Expect.Absent, c)...)
+	if t.Mode == SampleModeExact {
+		fails = append(fails, judgeExact(t.Expect, c)...)
+	}
+	return fails
+}
+
+func judgeObjects(list []ExpectObjects, c sampleCounts) []string {
 	var fails []string
-	listedObjects, listedLinks, listedProblems := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	for _, e := range t.Expect.Objects {
-		listedObjects[e.ObjectType] = true
-		got := objects[e.ObjectType]
+	for _, e := range list {
+		got := c.objects[e.ObjectType]
 		switch {
 		case e.Count != nil && got != *e.Count:
 			fails = append(fails, fmt.Sprintf("expected %d object(s) of the type %s and the rows make %d", *e.Count, e.ObjectType, got))
@@ -144,41 +162,67 @@ func judgeSample(t SampleTest, sp SamplePreview) []string {
 			fails = append(fails, fmt.Sprintf("expected objects of the type %s and the rows make none", e.ObjectType))
 		}
 	}
-	for _, e := range t.Expect.Links {
-		listedLinks[e.LinkType] = true
-		if got := links[e.LinkType]; got != e.Matched {
+	return fails
+}
+
+func judgeLinks(list []ExpectLinks, c sampleCounts) []string {
+	var fails []string
+	for _, e := range list {
+		if got := c.links[e.LinkType]; got != e.Matched {
 			fails = append(fails, fmt.Sprintf("expected %d matched link end(s) of the type %s and the rows make %d", e.Matched, e.LinkType, got))
 		}
 	}
-	for _, k := range t.Expect.Problems {
-		listedProblems[k] = true
-		if !problems[k] {
+	return fails
+}
+
+func judgeProblems(kinds []string, c sampleCounts) []string {
+	var fails []string
+	for _, k := range kinds {
+		if !c.problems[k] {
 			fails = append(fails, fmt.Sprintf("expected a problem of the kind %s and the rows give none", k))
 		}
 	}
-	for _, a := range t.Expect.Absent {
+	return fails
+}
+
+func judgeAbsent(list []ExpectAbsent, c sampleCounts) []string {
+	var fails []string
+	for _, a := range list {
 		switch {
-		case a.ObjectType != "" && objects[a.ObjectType] > 0:
-			fails = append(fails, fmt.Sprintf("objects of the type %s must not come out and the rows make %d", a.ObjectType, objects[a.ObjectType]))
-		case a.LinkType != "" && links[a.LinkType] > 0:
-			fails = append(fails, fmt.Sprintf("links of the type %s must not come out and the rows make %d", a.LinkType, links[a.LinkType]))
-		case a.Problem != "" && problems[a.Problem]:
+		case a.ObjectType != "" && c.objects[a.ObjectType] > 0:
+			fails = append(fails, fmt.Sprintf("objects of the type %s must not come out and the rows make %d", a.ObjectType, c.objects[a.ObjectType]))
+		case a.LinkType != "" && c.links[a.LinkType] > 0:
+			fails = append(fails, fmt.Sprintf("links of the type %s must not come out and the rows make %d", a.LinkType, c.links[a.LinkType]))
+		case a.Problem != "" && c.problems[a.Problem]:
 			fails = append(fails, fmt.Sprintf("a problem of the kind %s must not come out", a.Problem))
 		}
 	}
-	if t.Mode == SampleModeExact {
-		fails = append(fails, exactRest("object type", objects, listedObjects)...)
-		fails = append(fails, exactRest("link type", links, listedLinks)...)
-		var rest []string
-		for k := range problems {
-			if !listedProblems[k] {
-				rest = append(rest, k)
-			}
+	return fails
+}
+
+// judgeExact finds what the rows made and the test does not list.
+func judgeExact(e SampleExpect, c sampleCounts) []string {
+	listedObjects, listedLinks, listedProblems := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, o := range e.Objects {
+		listedObjects[o.ObjectType] = true
+	}
+	for _, l := range e.Links {
+		listedLinks[l.LinkType] = true
+	}
+	for _, k := range e.Problems {
+		listedProblems[k] = true
+	}
+	fails := exactRest("object type", c.objects, listedObjects)
+	fails = append(fails, exactRest("link type", c.links, listedLinks)...)
+	var rest []string
+	for k := range c.problems {
+		if !listedProblems[k] {
+			rest = append(rest, k)
 		}
-		sort.Strings(rest)
-		if len(rest) > 0 {
-			fails = append(fails, "the test is exact and the rows give problems it does not list: "+strings.Join(rest, ", "))
-		}
+	}
+	sort.Strings(rest)
+	if len(rest) > 0 {
+		fails = append(fails, "the test is exact and the rows give problems it does not list: "+strings.Join(rest, ", "))
 	}
 	return fails
 }

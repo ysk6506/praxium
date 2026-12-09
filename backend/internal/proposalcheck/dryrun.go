@@ -81,27 +81,35 @@ func CompareIntent(in *definitions.Intent, d DryRun) IntentReport {
 			diff(c.field, fmt.Sprint(*c.declared), fmt.Sprint(c.observed), fmt.Sprintf("declared %d item(s) of %s and the change has %d", *c.declared, c.field, c.observed))
 		}
 	}
-	if len(in.Affects) > 0 {
-		declared := slices.Clone(in.Affects)
-		sort.Strings(declared)
-		var notReached, notDeclared []string
-		for _, t := range declared {
-			if !slices.Contains(d.Types, t) {
-				notReached = append(notReached, t)
-			}
-		}
-		for _, t := range d.Types {
-			if !slices.Contains(declared, t) {
-				notDeclared = append(notDeclared, t)
-			}
-		}
-		if len(notReached) > 0 {
-			diff("affects", fmt.Sprint(notReached), "not reached", "declared types that the change does not reach: "+fmt.Sprint(notReached))
-		}
-		if len(notDeclared) > 0 {
-			diff("affects", "not declared", fmt.Sprint(notDeclared), "types the change reaches that were not declared: "+fmt.Sprint(notDeclared))
-		}
-	}
+	rep.Differences = append(rep.Differences, compareAffects(in.Affects, d.Types)...)
 	rep.Matches = len(rep.Differences) == 0
 	return rep
+}
+
+// compareAffects says which declared types the change does not reach and which it reaches without their being declared.
+func compareAffects(affects, reached []string) []Difference {
+	if len(affects) == 0 {
+		return nil
+	}
+	declared := slices.Clone(affects)
+	sort.Strings(declared)
+	var notReached, notDeclared []string
+	for _, t := range declared {
+		if !slices.Contains(reached, t) {
+			notReached = append(notReached, t)
+		}
+	}
+	for _, t := range reached {
+		if !slices.Contains(declared, t) {
+			notDeclared = append(notDeclared, t)
+		}
+	}
+	var out []Difference
+	if len(notReached) > 0 {
+		out = append(out, Difference{Field: "affects", Declared: fmt.Sprint(notReached), Observed: "not reached", Message: "declared types that the change does not reach: " + fmt.Sprint(notReached)})
+	}
+	if len(notDeclared) > 0 {
+		out = append(out, Difference{Field: "affects", Declared: "not declared", Observed: fmt.Sprint(notDeclared), Message: "types the change reaches that were not declared: " + fmt.Sprint(notDeclared)})
+	}
+	return out
 }

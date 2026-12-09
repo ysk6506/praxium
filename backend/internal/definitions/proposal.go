@@ -35,35 +35,28 @@ type ApprovalNeed struct {
 }
 
 // Met tells whether the approvals of one content are enough: Count distinct people (none counts as one) and one of the roles.
-// A solo approval, which the policy of a test deployment allows, needs one approval whatever the count.
+// A solo approval, which the policy of a test deployment allows, needs one approval whatever the count. An emergency approval is enough.
 func (n ApprovalNeed) Met(approvals []Approval, contentHash string, solo bool) bool {
 	count := max(n.Count, 1)
 	if solo {
 		count = 1
 	}
-	got, roleOK := 0, len(n.Roles) == 0
 	var seen []Actor
+	roleOK := len(n.Roles) == 0
 	for _, a := range approvals {
-		if a.ContentHash != contentHash || a.Emergency {
-			if a.Emergency && a.ContentHash == contentHash {
-				return true
-			}
+		if a.ContentHash != contentHash {
 			continue
 		}
-		dup := false
-		for _, o := range seen {
-			dup = dup || sameParty(o, a.By)
+		if a.Emergency {
+			return true
 		}
-		if dup {
+		if slices.ContainsFunc(seen, func(o Actor) bool { return sameParty(o, a.By) }) {
 			continue
 		}
 		seen = append(seen, a.By)
-		got++
-		for _, r := range a.Roles {
-			roleOK = roleOK || slices.Contains(n.Roles, r)
-		}
+		roleOK = roleOK || slices.ContainsFunc(a.Roles, func(r string) bool { return slices.Contains(n.Roles, r) })
 	}
-	return got >= count && roleOK
+	return len(seen) >= count && roleOK
 }
 
 // ScopeRef names a scope: a kind such as "type" or "source" and the id of it.
@@ -213,10 +206,8 @@ func (s *Service) Approve(ctx context.Context, in ApproveInput) (Proposal, error
 	if err := checkApproverReach(p, b, in.Policy); err != nil {
 		return Proposal{}, err
 	}
-	for _, a := range p.Approvals {
-		if a.ContentHash == p.ContentHash && sameParty(a.By, in.Actor) {
-			return Proposal{}, refuseApproval(RefusedDuplicate, nil, "%q or someone on their side already approved the proposal %q", in.Actor.ID, p.ID)
-		}
+	if alreadyApproved(p, in.Actor) {
+		return Proposal{}, refuseApproval(RefusedDuplicate, nil, "%q or someone on their side already approved the proposal %q", in.Actor.ID, p.ID)
 	}
 	now := s.now()
 	return s.saveProposal(ctx, p, func(p *Proposal) {
@@ -226,6 +217,11 @@ func (s *Service) Approve(ctx context.Context, in ApproveInput) (Proposal, error
 			p.State = ProposalApproved
 		}
 	})
+}
+
+// alreadyApproved tells whether the actor, or one on their side, approved this content of the proposal.
+func alreadyApproved(p Proposal, actor Actor) bool {
+	return slices.ContainsFunc(p.Approvals, func(a Approval) bool { return a.ContentHash == p.ContentHash && sameParty(a.By, actor) })
 }
 
 // isAuthor tells whether the actor is an author of the proposal, or acts for one or is acted for by one.

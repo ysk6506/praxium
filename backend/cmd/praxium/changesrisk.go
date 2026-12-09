@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/ysk6506/praxium/backend/internal/definitions"
@@ -27,42 +28,43 @@ func assessOf(st *modelState) func(context.Context, []definitions.BranchEntry) (
 		for _, it := range head {
 			byID[it.ItemID] = it
 		}
-		var graph *lineage.Graph
-		graphErr := error(nil)
-		reach := func(id string) proposalcheck.Reach {
-			it, ok := byID[id]
-			if !ok || (it.Kind != ingest.ItemKindSource && it.Kind != ingest.ItemKindMapping) {
-				return proposalcheck.Reach{}
-			}
-			if graph == nil && graphErr == nil {
-				graph, graphErr = lineageOfHead(ctx, st, head)
-			}
-			if graphErr != nil {
-				return proposalcheck.Reach{}
-			}
-			imp, err := graph.WhatDepends(lineage.Target{Kind: lineage.TargetItem, ItemID: id}, lineage.ActionModify)
-			if err != nil {
-				return proposalcheck.Reach{}
-			}
-			var r proposalcheck.Reach
-			for _, t := range imp.Types {
-				r.Types = append(r.Types, t.Name)
-			}
-			for _, t := range imp.LinkTypes {
-				r.Types = append(r.Types, t.Name)
-			}
-			for _, d := range imp.Depends {
-				r.Dependents = append(r.Dependents, d.ItemID)
-			}
-			sort.Strings(r.Types)
-			return r
-		}
-		risk := proposalcheck.Assess(proposalcheck.Input{
+		reach := lineageReach(ctx, st, head, byID)
+		return proposalcheck.Assess(proposalcheck.Input{
 			Entries: entries,
 			Base:    func(id string) (definitions.ResolvedItem, bool) { it, ok := byID[id]; return it, ok },
 			Reach:   reach,
-		})
-		return risk, nil
+		}), nil
+	}
+}
+
+// lineageReach gives what a change of an item of the head reaches, from a lineage that is built when the first source or mapping asks.
+func lineageReach(ctx context.Context, st *modelState, head []definitions.ResolvedItem, byID map[string]definitions.ResolvedItem) func(string) proposalcheck.Reach {
+	var graph *lineage.Graph
+	var graphErr error
+	return func(id string) proposalcheck.Reach {
+		it, ok := byID[id]
+		if !ok || (it.Kind != ingest.ItemKindSource && it.Kind != ingest.ItemKindMapping) {
+			return proposalcheck.Reach{}
+		}
+		if graph == nil && graphErr == nil {
+			graph, graphErr = lineageOfHead(ctx, st, head)
+		}
+		if graphErr != nil {
+			return proposalcheck.Reach{}
+		}
+		imp, err := graph.WhatDepends(lineage.Target{Kind: lineage.TargetItem, ItemID: id}, lineage.ActionModify)
+		if err != nil {
+			return proposalcheck.Reach{}
+		}
+		var r proposalcheck.Reach
+		for _, t := range append(slices.Clone(imp.Types), imp.LinkTypes...) {
+			r.Types = append(r.Types, t.Name)
+		}
+		for _, d := range imp.Depends {
+			r.Dependents = append(r.Dependents, d.ItemID)
+		}
+		sort.Strings(r.Types)
+		return r
 	}
 }
 
