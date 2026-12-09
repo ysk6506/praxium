@@ -108,6 +108,8 @@ type Source struct {
 	Limits *Limits `json:"limits,omitempty"`
 	// Webhooks are the receiving webhooks of the source (ADR-0107).
 	Webhooks []Webhook `json:"webhooks,omitempty"`
+	// Windows are the times of day (UTC) the source may be read; none is any time (REQ-112).
+	Windows []Window `json:"windows,omitempty"`
 }
 
 // decodeStrict reads one JSON document and refuses a field it does not know: a misspelt field of a definition
@@ -230,6 +232,7 @@ func (s Source) normalize(c *collector, adapters []string, adapterFlow bool) Sou
 		datasetAdapter = s.Adapter
 	}
 	s.Limits.check(c, s.ID)
+	checkWindows(c, s.ID, s.Windows)
 	if s.Rank < 0 {
 		c.add(ecSrcRank, ptr("rank"), Params{"source": s.ID, "value": s.Rank}, "source %s: rank is 0 or more (the lower first), not %d", s.ID, s.Rank)
 	}

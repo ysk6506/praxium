@@ -788,9 +788,14 @@
           "receive_mode": {
             "type": "string",
             "description": "How the dataset is received, as the definition says; empty when it says none."
+          },
+          "capabilities": {
+            "type": "array",
+            "description": "What the server works out the dataset can do (REQ-484): full_read, that it is read whole, from its beginning to its end. A definition never says it, and a document that has the field is refused as one with an unknown field. It is not what a role may do (edit_definitions and the like).",
+            "items": { "type": "string", "description": "A capability." }
           }
         },
-        "required": ["id", "name", "kind", "receive_mode"]
+        "required": ["id", "name", "kind", "receive_mode", "capabilities"]
       },
       "IngestSource": {
         "type": "object",
@@ -851,6 +856,52 @@
               }
             },
             "required": ["id", "kg", "stage", "started_at", "ended_at"]
+          },
+          "windows": {
+            "type": "array",
+            "description": "The times of day (UTC) the source may be read; none means any time.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "days": {
+                  "type": "array",
+                  "description": "The days of the week (mon to sun); none means every day.",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "from": {
+                  "type": "string",
+                  "description": "The first minute, HH:MM."
+                },
+                "to": {
+                  "type": "string",
+                  "description": "The first minute after the window, HH:MM; before from means over midnight."
+                }
+              },
+              "required": ["days", "from", "to"]
+            }
+          },
+          "breaker_open_until": {
+            "type": ["string", "null"],
+            "description": "When a source that failed again and again is let through again; null when it is not left alone.",
+            "format": "date-time"
+          },
+          "connection": {
+            "type": ["object", "null"],
+            "description": "How the last periodic check of the connection came out; null when there was none.",
+            "properties": {
+              "checked_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When it was checked, UTC."
+              },
+              "kind": {
+                "type": "string",
+                "description": "ok, config (the setting is wrong), transient (try again later) or product (the other side answers wrongly)."
+              }
+            },
+            "required": ["checked_at", "kind"]
           }
         },
         "required": ["id", "name", "adapter", "collector", "disabled", "datasets", "last_run"]

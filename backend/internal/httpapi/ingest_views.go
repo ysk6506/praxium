@@ -69,11 +69,23 @@ func guardView(g ingestsvc.GuardReason) map[string]any {
 func sourceView(s ingestsvc.SourceInfo) map[string]any {
 	datasets := make([]map[string]any, 0, len(s.Datasets))
 	for _, d := range s.Datasets {
-		datasets = append(datasets, map[string]any{"id": d.ID, "name": d.Name, "kind": d.Kind, "receive_mode": d.ReceiveMode})
+		datasets = append(datasets, map[string]any{"id": d.ID, "name": d.Name, "kind": d.Kind, "receive_mode": d.ReceiveMode, "capabilities": nonNilStrings(d.Capabilities)})
 	}
 	var last any
 	if r := s.LastRun; r != nil {
 		last = map[string]any{"id": r.ID, "kg": r.KG, "stage": r.Stage, "started_at": timeText(r.StartedAt), "ended_at": timeText(r.EndedAt)}
 	}
-	return map[string]any{"id": s.ID, "name": s.Name, "adapter": s.Adapter, "collector": s.Collector, "disabled": s.Disabled, "datasets": datasets, "last_run": last}
+	windows := make([]map[string]any, 0, len(s.Windows))
+	for _, w := range s.Windows {
+		windows = append(windows, map[string]any{"days": nonNilStrings(w.Days), "from": w.From, "to": w.To})
+	}
+	var until, conn any
+	if !s.BreakerUntil.IsZero() {
+		until = timeText(s.BreakerUntil)
+	}
+	if c := s.Connection; c != nil {
+		conn = map[string]any{"checked_at": timeText(c.CheckedAt), "kind": string(c.Kind)}
+	}
+	return map[string]any{"id": s.ID, "name": s.Name, "adapter": s.Adapter, "collector": s.Collector, "disabled": s.Disabled, "datasets": datasets, "last_run": last,
+		"windows": windows, "breaker_open_until": until, "connection": conn}
 }

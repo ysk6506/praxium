@@ -602,14 +602,18 @@
           },
           "samples": {
             "type": "object",
-            "description": "The records by dataset id: for each dataset of the source a list of JSON objects as the source gives them."
+            "description": "The records by dataset id: for each dataset of the source a list of JSON objects as the source gives them. Either samples or sample_handle is needed."
+          },
+          "sample_handle": {
+            "type": "string",
+            "description": "The handle an introspection gave: the samples it kept for the caller are taken as samples (those of samples take the place of the same dataset). Only the caller's own handle is found, and the right to inspect sources is needed. The samples were read with the values of the columns that have a secret's name left out, and the preview works with them as they are (sample.origin is introspection and masked_values_used is true)."
           },
           "max_rows": {
             "type": "integer",
             "description": "The most rows of one dataset (1 to 1000); 200 when it is left out."
           }
         },
-        "required": ["samples"]
+        "required": []
       },
       "DefinitionPreviewFeed": {
         "type": "object",
@@ -777,11 +781,15 @@
         "properties": {
           "origin": {
             "type": "string",
-            "description": "request: the rows came with the request."
+            "description": "request: the rows came with the request; introspection: they were kept by an introspection (sample_handle), with the values of the columns that have a secret's name left out."
           },
           "selection": {
             "type": "string",
             "description": "How they were chosen: rows as given."
+          },
+          "masked_values_used": {
+            "type": "boolean",
+            "description": "Present and true when the rows came from an introspection: the preview computed from the values as they were shown, with those of the columns that have a secret's name left out."
           },
           "max_rows": {
             "type": "integer",

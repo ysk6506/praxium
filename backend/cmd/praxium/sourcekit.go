@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/netip"
 
@@ -32,6 +33,8 @@ type sourceKit struct {
 	// resolve looks a name up; it is the system's resolver, and a test gives its own.
 	resolve func(ctx context.Context, host string) ([]netip.Addr, error)
 	rng     kernel.Rng
+	// log is where the audit lines of the use of secrets go; nil writes none.
+	log *slog.Logger
 	// take gives the bundle of the definitions a run takes (ADR-0156): a server's follows the head first and gives the bundle it holds
 	// then. Nil reads the head of the folder into a bundle of the run's own (a kit made without a server).
 	take func(ctx context.Context) (*held, error)

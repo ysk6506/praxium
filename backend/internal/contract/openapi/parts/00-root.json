@@ -42,6 +42,10 @@
       "description": "Users, service accounts and access tokens: who may call the API."
     },
     {
+      "name": "secrets",
+      "description": "The secrets the sources sign in with: put in, given a new version, retired by version and bound to the sources and addresses they may be used for. No call gives a value."
+    },
+    {
       "name": "ingest",
       "description": "The sources of the definitions and the runs that read them into a KG, on a server started with -source-ingestion."
     },

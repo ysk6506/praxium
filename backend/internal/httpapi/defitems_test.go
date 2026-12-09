@@ -12,6 +12,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/lineage"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
@@ -25,6 +26,7 @@ type diFake struct {
 	verdict httpapi.ItemsVerdict
 	applied httpapi.ItemsApplied
 	preview httpapi.PreviewResult
+	graph   *lineage.Graph
 	err     error
 
 	gotApply   httpapi.ItemsInput
@@ -48,6 +50,12 @@ func (f *diFake) Check(context.Context, httpapi.ItemsInput) (httpapi.ItemsVerdic
 func (f *diFake) Apply(_ context.Context, in httpapi.ItemsInput, who httpapi.ItemsWho) (httpapi.ItemsApplied, error) {
 	f.gotApply, f.gotWho = in, who
 	return f.applied, f.err
+}
+func (f *diFake) Lineage(context.Context) (*lineage.Graph, error) {
+	if f.graph == nil {
+		return lineage.Build(lineage.Input{}), f.err
+	}
+	return f.graph, f.err
 }
 func (f *diFake) Preview(_ context.Context, in httpapi.PreviewInput) (httpapi.PreviewResult, error) {
 	f.gotPreview = in

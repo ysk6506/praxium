@@ -33,6 +33,14 @@ const (
 // person starts it again by storing the definition without it.
 const CodeSourceDisabled kernel.Code = "ingest_source_disabled"
 
+// The codes of a start that is refused for the source's sake (REQ-112).
+const (
+	// CodeBreakerOpen is a start of a source that failed again and again and is left alone until a time (BreakerOpenUntil says).
+	CodeBreakerOpen kernel.Code = "ingest_source_breaker_open"
+	// CodeOutsideWindow is a start of a source at a time its windows do not allow.
+	CodeOutsideWindow kernel.Code = "ingest_source_outside_window"
+)
+
 // MaxPage is how many runs a page of a list holds at most, whatever limit is asked.
 const MaxPage = ingest.MaxRunListLimit
 
