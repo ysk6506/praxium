@@ -58,6 +58,9 @@ amends:
   - adr: "0035"
     what: 1번의 임시 콘솔이라는 성격과 지우는 조건
 decision_hash: e880daffb7ef2837
+amended_by:
+  - adr: "0202"
+    what: 화면이 이 리포지토리에 있다는 결정의 요구사항 REQ-209를 뺀다. 이미 있는 `apps/web`은 그대로다
 ---
 # ADR-0069 화면은 이 저장소에서 만들고, 교체하기 쉽게 지킨다
 
