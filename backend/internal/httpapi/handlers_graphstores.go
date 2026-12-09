@@ -435,6 +435,9 @@ func (c *call) rebuildKGGraph() {
 	if !ok {
 		return
 	}
+	if out, is := view["graph_export"].(map[string]any); is { // a copy that ended before this answer was made was still asked for now
+		out["running"] = true
+	}
 	c.w.Header().Set("Location", "/v1/kgs/"+kg.ID.String())
 	c.accepted(view, map[string]any{"allowed_actions": c.allowedActions("kg", kg.ID.String())})
 }
