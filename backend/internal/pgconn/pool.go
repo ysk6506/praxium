@@ -28,6 +28,7 @@ type Pool struct {
 	read   *Handle
 	query  *Handle
 	limits map[Role]Limits
+	sizes  map[PoolKind]int
 	hook   func(ctx context.Context, tx *sql.Tx) error
 	closed atomic.Bool
 }
@@ -79,7 +80,8 @@ func build(rc resolved) (*Pool, error) {
 		_ = r.close()
 		return nil, err
 	}
-	return &Pool{db: w, read: r, query: q, limits: rc.limits, hook: rc.BeforeCommit}, nil
+	sizes := map[PoolKind]int{WritePool: rc.MaxOpenConns, ReadPool: rc.ReadConns, QueryPool: rc.QueryConns}
+	return &Pool{db: w, read: r, query: q, limits: rc.limits, sizes: sizes, hook: rc.BeforeCommit}, nil
 }
 
 // start reaches the server(s), applies the version gate and the gate of the old tables, runs the migrations and applies the gate of the storage format.
@@ -121,6 +123,13 @@ func (p *Pool) Generation(kind PoolKind) uint64 {
 	}
 	return 0
 }
+
+// Handle is the pool of that kind, a handle that follows the renewal of its connections, or nil for a kind that is not one. The
+// executor of free-form queries takes its connections from it (REQ-584).
+func (p *Pool) Handle(kind PoolKind) *Handle { return p.handle(kind) }
+
+// Size is how many connections the pool of that kind may have open.
+func (p *Pool) Size(kind PoolKind) int { return p.sizes[kind] }
 
 func (p *Pool) handle(kind PoolKind) *Handle {
 	switch kind {
