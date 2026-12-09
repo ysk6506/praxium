@@ -156,25 +156,32 @@ func (g *Graph) attributeRules(md MappingDoc, mref ItemRef, rec Record, q TraceQ
 			return Rule{Mapping: mref, Feed: f.ID, Role: role, Dataset: f.Dataset, Column: column, Rank: rank, Basis: f.Basis, Approximate: f.Approximate,
 				Refinements: refinementSteps(steps, column), ObjectType: f.ObjectType, Attribute: q.Attribute}
 		}
-		for _, a := range f.Attributes {
-			if a.Attribute == q.Attribute {
-				out = append(out, rule("attribute", a.Column, a.Rank))
+		out = append(out, feedRules(f, q.Attribute, rule)...)
+	}
+	return out
+}
+
+// feedRules are the rules of a feed that give an attribute (or a key part, or an identifier): rule makes one from its role, column and rank.
+func feedRules(f ingest.Feed, attribute string, rule func(role, column string, rank int) Rule) []Rule {
+	var out []Rule
+	for _, a := range f.Attributes {
+		if a.Attribute == attribute {
+			out = append(out, rule("attribute", a.Column, a.Rank))
+		}
+	}
+	for _, key := range f.Identity {
+		if key.Scheme == attribute && key.Column != "" {
+			out = append(out, rule("identity", key.Column, key.Priority))
+		}
+		for _, c := range key.Components {
+			if c.Property == attribute && c.Column != "" {
+				out = append(out, rule("identity", c.Column, key.Priority))
 			}
 		}
-		for _, key := range f.Identity {
-			if key.Scheme == q.Attribute && key.Column != "" {
-				out = append(out, rule("identity", key.Column, key.Priority))
-			}
-			for _, c := range key.Components {
-				if c.Property == q.Attribute && c.Column != "" {
-					out = append(out, rule("identity", c.Column, key.Priority))
-				}
-			}
-		}
-		for _, id := range f.Identifiers {
-			if id.Scheme == q.Attribute {
-				out = append(out, rule("identifier", id.Column, 0))
-			}
+	}
+	for _, id := range f.Identifiers {
+		if id.Scheme == attribute {
+			out = append(out, rule("identifier", id.Column, 0))
 		}
 	}
 	return out

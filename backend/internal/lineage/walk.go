@@ -2,8 +2,6 @@ package lineage
 
 import (
 	"errors"
-	"sort"
-	"strings"
 )
 
 // The directions of a walk of the graph: Down follows the flow of the data (what is made of a thing), Up goes against it (what a thing is
@@ -20,40 +18,42 @@ var ErrNoStart = errors.New("no such node or item in the lineage")
 // Start is where a walk of the whole graph begins: an item (every node it holds) or one node. None is the whole graph.
 type Start struct{ ItemID, NodeID string }
 
-// Walk gives the nodes and edges a start reaches in a direction, or the whole graph for no start.
-func (g *Graph) Walk(start Start, dir string) ([]Node, []Edge, error) {
-	var from []string
+// startNodes are the nodes a walk starts at.
+func (g *Graph) startNodes(start Start) ([]string, error) {
 	switch {
 	case start.NodeID != "":
-		if _, ok := g.nodes[start.NodeID]; !ok {
-			return nil, nil, ErrNoStart
+		if g.firstNode(start.NodeID) == "" {
+			return nil, ErrNoStart
 		}
-		from = []string{start.NodeID}
+		return []string{start.NodeID}, nil
 	case start.ItemID != "":
 		if _, ok := g.items[start.ItemID]; !ok {
-			return nil, nil, ErrNoStart
+			return nil, ErrNoStart
 		}
-		for _, id := range g.order {
-			if g.nodes[id].ItemID == start.ItemID {
-				from = append(from, id)
-			}
-		}
-	default:
+		return g.ownedBy(start.ItemID), nil
+	}
+	return nil, nil
+}
+
+// Walk gives the nodes and edges a start reaches in a direction, or the whole graph for no start.
+func (g *Graph) Walk(start Start, dir string) ([]Node, []Edge, error) {
+	from, err := g.startNodes(start)
+	if err != nil {
+		return nil, nil, err
+	}
+	if start.NodeID == "" && start.ItemID == "" {
 		return g.Nodes(), g.Edges(), nil
 	}
 	reach := map[string]bool{}
-	if dir == Down || dir == Both {
-		for id := range g.reach(from, true) {
-			reach[id] = true
-		}
-	}
-	if dir == Up || dir == Both {
-		for id := range g.reach(from, false) {
-			reach[id] = true
-		}
-	}
 	for _, id := range from {
 		reach[id] = true
+	}
+	for _, down := range []bool{true, false} {
+		if dir == Both || (down && dir == Down) || (!down && dir == Up) {
+			for id := range g.reach(from, down) {
+				reach[id] = true
+			}
+		}
 	}
 	var nodes []Node
 	for _, id := range g.order {
@@ -98,185 +98,6 @@ func (g *Graph) adj(id string, down bool) []int {
 	return g.in[id]
 }
 
-// The kinds of a target of WhatDepends.
-const (
-	TargetItem      = "item"
-	TargetSource    = "source"
-	TargetDataset   = "dataset"
-	TargetColumn    = "column"
-	TargetFeed      = "feed"
-	TargetType      = "object_type"
-	TargetAttribute = "attribute"
-	TargetLinkType  = "link_type"
-)
-
-// The actions a change can be (definitions-lineage.md 12-4).
-const (
-	ActionModify = "modify"
-	ActionRetire = "retire"
-	ActionDelete = "delete"
-)
-
-// Target is the thing a change is about. Which fields it needs depends on Kind: an item an ItemID; a source Source; a dataset (or
-// refinement) Source and Dataset; a column Source, Dataset and Column; a feed Feed; an object type ObjectType; an attribute ObjectType
-// and Attribute; a link type LinkType.
-type Target struct {
-	Kind                                              string
-	ItemID, Source, Dataset, Column, Feed, ObjectType string
-	Attribute, LinkType                               string
-}
-
-// Resolved says which node or item a target is.
-type Resolved struct {
-	Kind string `json:"kind"`
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-// PathStep is one edge of the way from the target to what it reaches.
-type PathStep struct {
-	Edge string `json:"edge"`
-	From string `json:"from"`
-	To   string `json:"to"`
-	Via  string `json:"via,omitempty"`
-}
-
-// Dependent is a definition item a change reaches.
-type Dependent struct {
-	ItemRef
-	Class string `json:"class"`
-	// Nodes are what of the item is reached (the most Limit of them), Paths how the first ones are reached from the target.
-	Nodes []string     `json:"nodes"`
-	Paths [][]PathStep `json:"paths"`
-}
-
-// Affected is an object type or link type a change reaches, with the attributes of it that are reached.
-type Affected struct {
-	Name       string   `json:"name"`
-	Class      string   `json:"class"`
-	Attributes []string `json:"attributes"`
-}
-
-// Impact is the answer of WhatDepends.
-type Impact struct {
-	Target    Resolved    `json:"target"`
-	Action    string      `json:"action"`
-	Depends   []Dependent `json:"depends"`
-	Types     []Affected  `json:"types"`
-	LinkTypes []Affected  `json:"link_types"`
-}
-
-// The most nodes and paths an item of an answer lists.
-const (
-	maxNodesPerItem = 20
-	maxPathsPerItem = 3
-)
-
-// ErrTarget is a target that is incomplete or unknown; its text says which field is wanted.
-type ErrTarget struct{ Field, Reason string }
-
-func (e *ErrTarget) Error() string { return e.Field + ": " + e.Reason }
-
-// resolve finds the nodes a target names and whether the change reaches what is made of them (true) or what makes use of them (false).
-func (g *Graph) resolve(t Target) (r Resolved, starts []string, down bool, err error) {
-	need := func(field, v string) error {
-		if v == "" {
-			return &ErrTarget{Field: field, Reason: "required"}
-		}
-		return nil
-	}
-	node := func(kind, id, name string, fields ...string) (Resolved, []string, error) {
-		if _, ok := g.nodes[id]; !ok {
-			return r, nil, &ErrTarget{Field: fields[0], Reason: "unknown"}
-		}
-		return Resolved{Kind: kind, ID: id, Name: name}, []string{id}, nil
-	}
-	switch t.Kind {
-	case TargetItem:
-		if err = need("item_id", t.ItemID); err != nil {
-			return
-		}
-		it, ok := g.items[t.ItemID]
-		if !ok {
-			return r, nil, false, &ErrTarget{Field: "item_id", Reason: "unknown"}
-		}
-		for _, id := range g.order {
-			if g.nodes[id].ItemID == t.ItemID {
-				starts = append(starts, id)
-			}
-		}
-		return Resolved{Kind: it.Kind, ID: it.ItemID, Name: it.Name}, starts, true, nil
-	case TargetSource:
-		if err = need("source", t.Source); err != nil {
-			return
-		}
-		r, starts, err = node(TargetSource, "source:"+t.Source, t.Source, "source")
-		return r, starts, true, err
-	case TargetDataset:
-		if err = errors.Join(need("source", t.Source), need("dataset", t.Dataset)); err != nil {
-			return
-		}
-		id := "dataset:" + t.Source + "/" + t.Dataset
-		if _, ok := g.nodes[id]; !ok {
-			id = "refinement:" + t.Source + "/" + t.Dataset
-		}
-		r, starts, err = node(TargetDataset, id, t.Dataset, "dataset")
-		return r, starts, true, err
-	case TargetColumn:
-		if err = errors.Join(need("source", t.Source), need("dataset", t.Dataset), need("column", t.Column)); err != nil {
-			return
-		}
-		r, starts, err = node(TargetColumn, colID(t.Source, t.Dataset, t.Column), t.Dataset+"."+t.Column, "column")
-		return r, starts, true, err
-	case TargetFeed:
-		if err = need("feed", t.Feed); err != nil {
-			return
-		}
-		r, starts, err = node(TargetFeed, "feed:"+t.Feed, t.Feed, "feed")
-		return r, starts, true, err
-	case TargetType:
-		if err = need("object_type", t.ObjectType); err != nil {
-			return
-		}
-		r, starts, err = node(TargetType, "type:"+t.ObjectType, t.ObjectType, "object_type")
-		if err != nil {
-			return
-		}
-		for _, id := range g.order {
-			if n := g.nodes[id]; n.ObjectType == t.ObjectType && (n.Kind == NodeAttribute || n.Kind == NodeIdentifier) {
-				starts = append(starts, id)
-			}
-		}
-		return r, starts, false, nil
-	case TargetAttribute:
-		if err = errors.Join(need("object_type", t.ObjectType), need("attribute", t.Attribute)); err != nil {
-			return
-		}
-		id := "attribute:" + t.ObjectType + "." + t.Attribute
-		if _, ok := g.nodes[id]; !ok {
-			id = "identifier:" + t.ObjectType + "." + t.Attribute
-		}
-		r, starts, err = node(TargetAttribute, id, t.ObjectType+"."+t.Attribute, "attribute")
-		return r, starts, false, err
-	case TargetLinkType:
-		if err = need("link_type", t.LinkType); err != nil {
-			return
-		}
-		starts = nil
-		r, starts, err = node(TargetLinkType, "link_type:"+t.LinkType, t.LinkType, "link_type")
-		if err != nil {
-			return
-		}
-		for _, id := range g.order {
-			if n := g.nodes[id]; n.Kind == NodeLinkAttribute && strings.HasPrefix(id, "link_attribute:"+t.LinkType+".") {
-				starts = append(starts, id)
-			}
-		}
-		return r, starts, false, nil
-	}
-	return r, nil, false, &ErrTarget{Field: "kind", Reason: "unknown"}
-}
-
 // reached is a node a change reaches and whether every edge of its way is a direct one (not a filter).
 type reached struct {
 	direct bool
@@ -292,11 +113,11 @@ func (g *Graph) WhatDepends(t Target, action string) (Impact, error) {
 	if action != ActionModify && action != ActionRetire && action != ActionDelete {
 		return Impact{}, &ErrTarget{Field: "action", Reason: "unknown"}
 	}
-	res, starts, down, err := g.resolve(t)
+	r, err := g.resolve(t)
 	if err != nil {
 		return Impact{}, err
 	}
-	out := Impact{Target: res, Action: action, Depends: []Dependent{}, Types: []Affected{}, LinkTypes: []Affected{}}
+	out := Impact{Target: r.res, Action: action, Depends: []Dependent{}, Types: []Affected{}, LinkTypes: []Affected{}}
 	class := func(direct bool) string {
 		if direct && action != ActionModify {
 			return ClassWillBreak
@@ -304,18 +125,30 @@ func (g *Graph) WhatDepends(t Target, action string) (Impact, error) {
 		return ClassMayChange
 	}
 	var hit map[string]reached
-	if down {
-		hit = g.flow(starts)
+	if r.down {
+		hit = g.flow(r.starts)
 	} else {
-		hit = g.makers(starts, t.Kind == TargetType)
+		hit = g.makers(r.starts, t.Kind == TargetType)
 	}
-	own := map[string]bool{}
-	for _, id := range starts {
-		own[id] = true
+	dc := dependCtx{g: g, hit: hit, down: r.down, class: class, skip: g.ownItem(t, r)}
+	dc.own = map[string]bool{}
+	for _, id := range r.starts {
+		dc.own[id] = true
 	}
-	g.listDepends(&out, hit, own, res, t, class, down)
+	out.Depends = dc.dependents()
 	g.listAffected(&out, hit, class)
 	return out, nil
+}
+
+// ownItem is the item that holds the target itself: it is the target's own, not a user of it.
+func (g *Graph) ownItem(t Target, r resolution) string {
+	if t.Kind == TargetItem {
+		return t.ItemID
+	}
+	if n := g.nodes[r.res.ID]; n != nil && r.down {
+		return n.ItemID
+	}
+	return ""
 }
 
 // flow is everything the data of the start nodes flows into, with how it gets there.
@@ -351,29 +184,34 @@ func (g *Graph) makers(starts []string, withLinks bool) map[string]reached {
 	for _, s := range starts {
 		for _, i := range g.in[s] {
 			e := g.edges[i]
-			if e.Kind == EdgeHasColumn || e.Kind == EdgeHasDataset {
-				continue
-			}
-			if _, ok := hit[e.From]; !ok {
+			if _, ok := hit[e.From]; !ok && e.Kind != EdgeHasColumn && e.Kind != EdgeHasDataset {
 				hit[e.From] = reached{direct: true, parent: s, edge: i}
 			}
 		}
 	}
 	if withLinks {
-		for id, h := range hit {
-			if g.nodes[id].Kind != NodeFeed {
-				continue
-			}
-			for _, i := range g.out[id] {
-				if e := g.edges[i]; e.Kind == EdgeDefinesLink {
-					if _, ok := hit[e.To]; !ok {
-						hit[e.To] = reached{direct: h.direct, parent: id, edge: i}
-					}
+		g.linksOfFeeds(hit)
+	}
+	return hit
+}
+
+// linksOfFeeds adds the link types the feeds among the reached nodes are an end of.
+func (g *Graph) linksOfFeeds(hit map[string]reached) {
+	var feeds []string
+	for id := range hit {
+		if g.nodes[id].Kind == NodeFeed {
+			feeds = append(feeds, id)
+		}
+	}
+	for _, id := range feeds {
+		for _, i := range g.out[id] {
+			if e := g.edges[i]; e.Kind == EdgeDefinesLink {
+				if _, ok := hit[e.To]; !ok {
+					hit[e.To] = reached{direct: hit[id].direct, parent: id, edge: i}
 				}
 			}
 		}
 	}
-	return hit
 }
 
 func (g *Graph) pathTo(hit map[string]reached, id string) []PathStep {
@@ -392,120 +230,4 @@ func (g *Graph) pathTo(hit map[string]reached, id string) []PathStep {
 		out = append(out, rev[i])
 	}
 	return out
-}
-
-// refers says whether the document of an edge names the thing it reads: the edge breaks when that is gone. A column that a refinement
-// only passes on, and what a node holds or makes, name nothing.
-func refers(e Edge) bool {
-	switch e.Kind {
-	case EdgeReads, EdgeFilters, EdgeMapsTo, EdgeDefinesLink, EdgeProduces:
-		return true
-	case EdgeColumnFrom:
-		return e.Op != ""
-	}
-	return false
-}
-
-// listDepends names the items whose documents a change reaches. Going with the flow, an item is reached by an edge of its document
-// that leaves a reached node; it breaks when that edge names what is gone (refers) and the way to it was all direct, else it may change.
-// Going against the flow, the items are those that name the target.
-func (g *Graph) listDepends(out *Impact, hit map[string]reached, own map[string]bool, res Resolved, t Target, class func(bool) string, down bool) {
-	skip := ""
-	if t.Kind == TargetItem {
-		skip = t.ItemID
-	} else if n := g.nodes[res.ID]; n != nil && down {
-		// the item that holds the target itself is the target's own, not a user of it
-		skip = n.ItemID
-	}
-	type acc struct {
-		direct bool
-		nodes  map[string]bool
-		first  []PathStep
-		edges  []Edge
-	}
-	byItem := map[string]*acc{}
-	touch := func(e Edge, direct bool, node string) {
-		if e.ItemID == "" || e.ItemID == skip {
-			return
-		}
-		a := byItem[e.ItemID]
-		if a == nil {
-			a = &acc{nodes: map[string]bool{}}
-			byItem[e.ItemID] = a
-		}
-		a.direct = a.direct || direct
-		a.nodes[node] = true
-		a.edges = append(a.edges, e)
-	}
-	for id, h := range hit {
-		for _, i := range g.adjEdges(id, down) {
-			e := g.edges[i]
-			if own[id] && !down {
-				continue
-			}
-			if down {
-				touch(e, h.direct && refers(e), e.To)
-			}
-		}
-		if !down && h.edge >= 0 {
-			touch(g.edges[h.edge], true, id)
-		}
-	}
-	for _, item := range sortedKeys(byItem) {
-		a := byItem[item]
-		d := Dependent{ItemRef: g.items[item], Class: class(a.direct), Nodes: sortedKeys(a.nodes), Paths: [][]PathStep{}}
-		if len(d.Nodes) > maxNodesPerItem {
-			d.Nodes = d.Nodes[:maxNodesPerItem]
-		}
-		for _, e := range a.edges {
-			if len(d.Paths) == maxPathsPerItem {
-				break
-			}
-			path := g.pathTo(hit, e.From)
-			d.Paths = append(d.Paths, append(path, PathStep{Edge: e.Kind, From: e.From, To: e.To, Via: e.Via}))
-		}
-		out.Depends = append(out.Depends, d)
-	}
-}
-
-// adjEdges are the edges that leave a node (with the flow) or that enter it.
-func (g *Graph) adjEdges(id string, down bool) []int { return g.adj(id, down) }
-
-func (g *Graph) listAffected(out *Impact, hit map[string]reached, class func(bool) string) {
-	types, links := map[string]*Affected{}, map[string]*Affected{}
-	add := func(m map[string]*Affected, name, attr string, direct bool) {
-		a := m[name]
-		if a == nil {
-			a = &Affected{Name: name, Class: ClassMayChange, Attributes: []string{}}
-			m[name] = a
-		}
-		if c := class(direct); c == ClassWillBreak {
-			a.Class = c
-		}
-		if attr != "" {
-			a.Attributes = append(a.Attributes, attr)
-		}
-	}
-	for id, h := range hit {
-		n := g.nodes[id]
-		switch n.Kind {
-		case NodeObjectType:
-			add(types, n.ObjectType, "", h.direct)
-		case NodeAttribute, NodeIdentifier:
-			add(types, n.ObjectType, n.Attribute, h.direct)
-		case NodeLinkType:
-			add(links, n.Name, "", h.direct)
-		case NodeLinkAttribute:
-			name := strings.TrimSuffix(strings.TrimPrefix(n.ID, "link_attribute:"), "."+n.Attribute)
-			add(links, name, n.Attribute, h.direct)
-		}
-	}
-	for _, k := range sortedKeys(types) {
-		sort.Strings(types[k].Attributes)
-		out.Types = append(out.Types, *types[k])
-	}
-	for _, k := range sortedKeys(links) {
-		sort.Strings(links[k].Attributes)
-		out.LinkTypes = append(out.LinkTypes, *links[k])
-	}
 }

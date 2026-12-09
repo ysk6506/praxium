@@ -5,31 +5,15 @@ import (
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
-	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/lineage"
 )
 
 // The tests of the routes of the lineage of the definitions over a fake service (REQ-172, REQ-186, REQ-122). The documents and the names
 // are made up.
 
-func lnGraph() *lineage.Graph {
-	col := func(names ...string) []ingest.Column {
-		out := []ingest.Column{}
-		for _, n := range names {
-			out = append(out, ingest.Column{Name: n})
-		}
-		return out
-	}
-	src := ingest.Source{ID: "src_inventory", Adapter: "file", Datasets: []ingest.Dataset{{ID: "ds_servers", NaturalKey: []string{"asset_id"}, Columns: col("asset_id", "hostname")}}}
-	m := ingest.Mapping{ID: "src_inventory", Feeds: []ingest.Feed{{ID: "f_servers", Dataset: "ds_servers", ObjectType: "PhysicalServer", Basis: "configured",
-		Attributes: []ingest.AttrMap{{Attribute: "name", Column: "hostname", Rank: 1}}}}}
-	return lineage.Build(lineage.Input{SetNo: 13, SetHash: diSet, Sources: []lineage.SourceDoc{{ItemID: "item-0000000000000001", Source: src}},
-		Mappings: []lineage.MappingDoc{{ItemID: "item-0000000000000002", Mapping: m, SourceID: "src_inventory"}}})
-}
-
 func lnServer(t *testing.T) *irEnv {
 	f := diNewFake()
-	f.graph = lnGraph()
+	f.graph = lineage.SampleGraph(13, diSet)
 	return diServer(t, f, access.RoleViewer)
 }
 

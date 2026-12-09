@@ -254,61 +254,79 @@ type derived struct {
 	ops  []string
 }
 
+// refiner follows the columns through the operations of a refinement.
+type refiner struct {
+	cols     []derived
+	filtered []string
+}
+
+func (r *refiner) find(name string) *derived {
+	for i := range r.cols {
+		if r.cols[i].name == name {
+			return &r.cols[i]
+		}
+	}
+	return nil
+}
+
+// make adds the columns an operation makes (a name that is already a column is left alone), each made of the input columns from.
+func (r *refiner) make(op ingest.Op, names, from []string) {
+	for _, n := range names {
+		if r.find(n) == nil {
+			r.cols = append(r.cols, derived{name: n, from: slices.Clone(from), ops: []string{op.Op}})
+		}
+	}
+}
+
+// rewrite notes that an operation rewrites a column where it is.
+func (r *refiner) rewrite(op ingest.Op) {
+	if col := r.find(op.Column); col != nil {
+		col.ops = append(col.ops, op.Op)
+	}
+}
+
+func (r *refiner) apply(op ingest.Op) {
+	var from []string
+	if col := r.find(op.Column); col != nil {
+		from = col.from
+	}
+	switch op.Op {
+	case ingest.OpFilter:
+		r.filtered = append(r.filtered, from...)
+	case ingest.OpFillEmpty, ingest.OpReplace, ingest.OpCast:
+		r.rewrite(op)
+	case ingest.OpLookupReplace:
+		if len(op.Into) == 0 {
+			r.rewrite(op)
+		} else {
+			r.make(op, op.Into, from)
+		}
+	case ingest.OpSplitColumn, ingest.OpRegexExtract:
+		r.make(op, op.Into, from)
+	case ingest.OpConcat:
+		var all []string
+		for _, n := range op.Columns {
+			if c := r.find(n); c != nil {
+				all = append(all, c.from...)
+			}
+		}
+		r.make(op, op.Into, all)
+	case ingest.OpSelectRename:
+		r.cols = selectRename(r.cols, op)
+	}
+}
+
 // refine follows the operations of a refinement over the columns of its input (as the compile of a mapping does) and gives the columns
 // they leave, each with the input columns it comes from, and the input columns the filters look at.
 func refine(input []string, ops []ingest.Op) (out []derived, filtered []string) {
+	r := &refiner{}
 	for _, c := range input {
-		out = append(out, derived{name: c, from: []string{c}})
-	}
-	find := func(name string) *derived {
-		for i := range out {
-			if out[i].name == name {
-				return &out[i]
-			}
-		}
-		return nil
-	}
-	add := func(op ingest.Op, names []string, from []string) {
-		for _, n := range names {
-			if find(n) == nil {
-				out = append(out, derived{name: n, from: slices.Clone(from), ops: []string{op.Op}})
-			}
-		}
+		r.cols = append(r.cols, derived{name: c, from: []string{c}})
 	}
 	for _, op := range ops {
-		col := find(op.Column)
-		var from []string
-		if col != nil {
-			from = col.from
-		}
-		switch op.Op {
-		case ingest.OpFilter:
-			filtered = append(filtered, from...)
-		case ingest.OpFillEmpty, ingest.OpReplace, ingest.OpCast:
-			if col != nil {
-				col.ops = append(col.ops, op.Op)
-			}
-		case ingest.OpLookupReplace:
-			if len(op.Into) == 0 && col != nil {
-				col.ops = append(col.ops, op.Op)
-			} else {
-				add(op, op.Into, from)
-			}
-		case ingest.OpSplitColumn, ingest.OpRegexExtract:
-			add(op, op.Into, from)
-		case ingest.OpConcat:
-			var all []string
-			for _, n := range op.Columns {
-				if c := find(n); c != nil {
-					all = append(all, c.from...)
-				}
-			}
-			add(op, op.Into, all)
-		case ingest.OpSelectRename:
-			out = selectRename(out, op)
-		}
+		r.apply(op)
 	}
-	return out, filtered
+	return r.cols, r.filtered
 }
 
 // selectRename keeps the columns an operation names (all when it names none) and gives them their new names.

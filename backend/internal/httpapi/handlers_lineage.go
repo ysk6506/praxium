@@ -32,6 +32,30 @@ func (c *call) lineageParams(names ...string) (map[string]string, bool) {
 	return out, true
 }
 
+// lineageGraphQuery reads and checks the query of GET /v1/definitions-lineage.
+func (c *call) lineageGraphQuery() (start lineage.Start, dir string, ok bool) {
+	q, ok := c.lineageParams("item_id", "node", "direction")
+	if !ok {
+		return start, "", false
+	}
+	dir = q["direction"]
+	if dir == "" {
+		dir = lineage.Both
+	}
+	bad := ""
+	switch {
+	case dir != lineage.Up && dir != lineage.Down && dir != lineage.Both:
+		bad = "direction"
+	case q["item_id"] != "" && q["node"] != "":
+		bad = "node"
+	}
+	if bad != "" {
+		c.fail("invalid_input.param_invalid", map[string]any{"param": bad})
+		return start, "", false
+	}
+	return lineage.Start{ItemID: q["item_id"], NodeID: q["node"]}, dir, true
+}
+
 // lineageGraph serves GET /v1/definitions-lineage: the whole graph, or what an item or a node reaches, with the flow (down), against it
 // (up) or both.
 func (c *call) lineageGraph() {
@@ -39,20 +63,8 @@ func (c *call) lineageGraph() {
 	if !ok {
 		return
 	}
-	q, ok := c.lineageParams("item_id", "node", "direction")
+	start, dir, ok := c.lineageGraphQuery()
 	if !ok {
-		return
-	}
-	dir := q["direction"]
-	if dir == "" {
-		dir = lineage.Both
-	}
-	if dir != lineage.Up && dir != lineage.Down && dir != lineage.Both {
-		c.fail("invalid_input.param_invalid", map[string]any{"param": "direction"})
-		return
-	}
-	if q["item_id"] != "" && q["node"] != "" {
-		c.fail("invalid_input.param_invalid", map[string]any{"param": "node"})
 		return
 	}
 	g, err := svc.Lineage(c.r.Context())
@@ -60,13 +72,13 @@ func (c *call) lineageGraph() {
 		c.itemsError(err)
 		return
 	}
-	nodes, edges, err := g.Walk(lineage.Start{ItemID: q["item_id"], NodeID: q["node"]}, dir)
+	nodes, edges, err := g.Walk(start, dir)
 	if err != nil {
-		resource, id := "definition-item", q["item_id"]
-		if q["node"] != "" {
-			resource, id = "lineage-node", q["node"]
+		if start.NodeID != "" {
+			c.notFound("lineage-node", start.NodeID)
+		} else {
+			c.notFound("definition-item", start.ItemID)
 		}
-		c.notFound(resource, id)
 		return
 	}
 	if nodes == nil {
@@ -153,6 +165,29 @@ func lineageChoices(field string) string {
 	return "item, source, dataset, column, feed, object_type, attribute or link_type"
 }
 
+// traceQuery reads and checks the query of GET /v1/definitions-lineage/trace; kg is the KG to compare with, or "".
+func (c *call) traceQuery() (in lineage.TraceQuery, kg string, ok bool) {
+	q, ok := c.lineageParams("source_ref", "object_type", "attribute", "link_type", "kg")
+	if !ok {
+		return in, "", false
+	}
+	in = lineage.TraceQuery{SourceRef: q["source_ref"], ObjectType: q["object_type"], Attribute: q["attribute"], LinkType: q["link_type"]}
+	bad := ""
+	switch {
+	case in.SourceRef == "":
+		bad = "source_ref"
+	case in.LinkType != "" && in.ObjectType != "", in.LinkType == "" && in.ObjectType == "":
+		bad = "object_type"
+	case in.LinkType == "" && in.Attribute == "":
+		bad = "attribute"
+	}
+	if bad != "" {
+		c.fail("invalid_input.param_invalid", map[string]any{"param": bad})
+		return in, "", false
+	}
+	return in, q["kg"], true
+}
+
 // lineageTrace serves GET /v1/definitions-lineage/trace: which rules of the definitions give a value of the KG (REQ-122). The reference
 // is the source_ref the value keeps (get gives it for an attribute, and for the object as a whole in provenance_refs); the value is
 // named by object_type and attribute, or by link_type (and attribute, for an attribute of the link). With kg, the answer says whether the
@@ -162,24 +197,8 @@ func (c *call) lineageTrace() {
 	if !ok {
 		return
 	}
-	q, ok := c.lineageParams("source_ref", "object_type", "attribute", "link_type", "kg")
+	in, kgName, ok := c.traceQuery()
 	if !ok {
-		return
-	}
-	in := lineage.TraceQuery{SourceRef: q["source_ref"], ObjectType: q["object_type"], Attribute: q["attribute"], LinkType: q["link_type"]}
-	bad := ""
-	switch {
-	case in.SourceRef == "":
-		bad = "source_ref"
-	case in.LinkType != "" && in.ObjectType != "":
-		bad = "object_type"
-	case in.LinkType == "" && in.ObjectType == "":
-		bad = "object_type"
-	case in.LinkType == "" && in.Attribute == "":
-		bad = "attribute"
-	}
-	if bad != "" {
-		c.fail("invalid_input.param_invalid", map[string]any{"param": bad})
 		return
 	}
 	g, err := svc.Lineage(c.r.Context())
@@ -193,16 +212,25 @@ func (c *call) lineageTrace() {
 		return
 	}
 	data := map[string]any{"record": res.Record, "source": res.Source, "rules": res.Rules, "definition_set": setView(DefinitionSetRef{No: g.SetNo, Hash: g.SetHash})}
-	if name := q["kg"]; name != "" {
-		if !c.graphReady() {
+	if kgName != "" {
+		kg, ok := c.traceKG(kgName, g.SetHash)
+		if !ok {
 			return
 		}
-		kg, err := c.s.kgs.GetKG(c.r.Context(), name)
-		if err != nil {
-			c.failErr(err)
-			return
-		}
-		data["kg"] = map[string]any{"kg_id": kg.ID.String(), "definition_set": kg.DefinitionSetHash.String(), "built_with_these_definitions": kg.DefinitionSetHash.String() == g.SetHash}
+		data["kg"] = kg
 	}
 	c.ok(data, nil)
+}
+
+// traceKG says whether a KG was built with the definition set the rules are read from.
+func (c *call) traceKG(name, setHash string) (map[string]any, bool) {
+	if !c.graphReady() {
+		return nil, false
+	}
+	kg, err := c.s.kgs.GetKG(c.r.Context(), name)
+	if err != nil {
+		c.failErr(err)
+		return nil, false
+	}
+	return map[string]any{"kg_id": kg.ID.String(), "definition_set": kg.DefinitionSetHash.String(), "built_with_these_definitions": kg.DefinitionSetHash.String() == setHash}, true
 }
