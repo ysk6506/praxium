@@ -2,6 +2,7 @@ package events
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 )
 
@@ -145,12 +146,7 @@ var (
 func (f Field) Valid(v any) bool {
 	switch f.Type {
 	case FieldInt:
-		switch n := v.(type) {
-		case int:
-			return n >= 0
-		case int64:
-			return n >= 0
-		}
+		return validInt(v)
 	case FieldID:
 		s, ok := v.(string)
 		return ok && idForm.MatchString(s)
@@ -159,22 +155,28 @@ func (f Field) Valid(v any) bool {
 		return ok && codeForm.MatchString(s)
 	case FieldEnum:
 		s, ok := v.(string)
-		for _, x := range f.Values {
-			if ok && s == x {
-				return true
-			}
-		}
+		return ok && slices.Contains(f.Values, s)
 	case FieldCounts:
 		cs, ok := v.([]Count)
-		for _, c := range cs {
-			if c.Rows < 0 || !typeForm.MatchString(c.Type) || (c.Kind != "object" && c.Kind != "link") ||
-				(c.Change != "added" && c.Change != "changed" && c.Change != "retired") {
-				return false
-			}
-		}
-		return ok
+		return ok && slices.IndexFunc(cs, func(c Count) bool { return !c.valid() }) < 0
 	}
 	return false
+}
+
+func validInt(v any) bool {
+	switch n := v.(type) {
+	case int:
+		return n >= 0
+	case int64:
+		return n >= 0
+	}
+	return false
+}
+
+// valid says whether a count is of a kind, a type and a change the lists know.
+func (c Count) valid() bool {
+	return c.Rows >= 0 && typeForm.MatchString(c.Type) && slices.Contains([]string{"object", "link"}, c.Kind) &&
+		slices.Contains([]string{"added", "changed", "retired"}, c.Change)
 }
 
 // ValidCode says whether a text is a code a field of the type code may hold, so that a caller can leave out a code that is not one.

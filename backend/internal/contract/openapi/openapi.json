@@ -3493,16 +3493,8 @@
       "EventListMeta": {
         "description": "The meta of a page of events.",
         "properties": {
-          "has_more": {
-            "description": "True when events are left after next_since.",
-            "type": "boolean"
-          },
-          "next_since": {
-            "description": "Where to go on: give it as since for the next page. It is the place after the last event this read looked at, also when it returned none; null when the log has no event yet and no since was given.",
-            "type": [
-              "string",
-              "null"
-            ]
+          "result_complete": {
+            "$ref": "#/components/schemas/EventResultComplete"
           },
           "trace_id": {
             "description": "The trace id, the same as the X-Trace-Id header.",
@@ -3511,8 +3503,42 @@
         },
         "required": [
           "trace_id",
-          "next_since",
-          "has_more"
+          "result_complete"
+        ],
+        "type": "object"
+      },
+      "EventResultComplete": {
+        "description": "How much of the events this answer holds. There is no total: a total would count the events the caller may not read.",
+        "properties": {
+          "next_cursor": {
+            "description": "Where to go on: give it as cursor (or since) for the next page. It is the place after the last event this read looked at, also when it returned none; null when the log has no event yet and no cursor was given.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "more_events when truncated, else null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "returned": {
+            "description": "How many events this page holds.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "True when events are left after next_cursor.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "returned",
+          "truncated",
+          "reason",
+          "next_cursor"
         ],
         "type": "object"
       },
@@ -13902,13 +13928,22 @@
     },
     "/v1/events": {
       "get": {
-        "description": "The events after since that the caller may read, in the order they were committed in, at most limit of them. The same events, with the same event_id, that GET /v1/events/stream sends (REQ-535). An event is a notice, never a value: read the resource it points at. The server gives only the events up to what is committed, so a read that goes on from next_since misses none (REQ-536). The events about what the caller may not read are not in the answer, and nothing in it says how many they are (REQ-537). The log is kept for a limited time and in the memory of one server.",
+        "description": "The events after since that the caller may read, in the order they were committed in, at most limit of them. The same events, with the same event_id, that GET /v1/events/stream sends (REQ-535). An event is a notice, never a value: read the resource it points at. The server gives only the events up to what is committed, so a read that goes on from next_cursor misses none (REQ-536). The events about what the caller may not read are not in the answer, and nothing in it says how many they are (REQ-537). The log is kept for a limited time and in the memory of one server.",
         "operationId": "listEvents",
         "parameters": [
           {
             "description": "The event_id to go on after: the events after that event. A since the log cannot go on from (its following events are no longer kept, or it is of a server that has gone) is stale.since_too_old: read the state again. Without since a read starts at the oldest event kept, and a stream at the end.",
             "in": "query",
             "name": "since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The same as since: the next_cursor of the previous page.",
+            "in": "query",
+            "name": "cursor",
             "required": false,
             "schema": {
               "type": "string"
@@ -13977,8 +14012,12 @@
                     }
                   ],
                   "meta": {
-                    "has_more": false,
-                    "next_since": "ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41",
+                    "result_complete": {
+                      "next_cursor": "ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41",
+                      "reason": null,
+                      "returned": 1,
+                      "truncated": false
+                    },
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },

@@ -207,15 +207,15 @@ func TestEventsBySinceAreTheSameEventsAsTheStream(t *testing.T) {
 		t.Fatalf("after the first: %v", got)
 	}
 	meta := after["meta"].(map[string]any)
-	if meta["next_since"] != c.ID || meta["has_more"] != false {
-		t.Fatalf("meta %v, want next_since the last event", meta)
+	if complete(meta)["next_cursor"] != c.ID || complete(meta)["truncated"] != false {
+		t.Fatalf("meta %v, want next_cursor the last event", meta)
 	}
 	_, paged := r.page("/v1/events?limit=2")
-	if m := paged["meta"].(map[string]any); m["has_more"] != true || m["next_since"] != b.ID {
+	if m := paged["meta"].(map[string]any); complete(m)["truncated"] != true || complete(m)["next_cursor"] != b.ID {
 		t.Fatalf("a page of two: %v", m)
 	}
 	_, empty := r.page("/v1/events?since=" + c.ID)
-	if len(idsOf(t, empty)) != 0 || empty["meta"].(map[string]any)["next_since"] != c.ID {
+	if len(idsOf(t, empty)) != 0 || complete(empty["meta"].(map[string]any))["next_cursor"] != c.ID {
 		t.Fatalf("after the last: %v", empty)
 	}
 	// the stream sends the same ids, from since
@@ -323,8 +323,7 @@ func TestAnAccountHasALimitOfOpenStreams(t *testing.T) {
 		t.Fatalf("a read by number while the streams are full: %d", status)
 	}
 	closeFirst()
-	deadline := time.Now().Add(3 * time.Second)
-	for {
+	for try := 0; try < 300; try++ {
 		resp, err := r.request(context.Background(), "/v1/events/stream")
 		if err == nil && resp.StatusCode == 200 {
 			resp.Body.Close()
@@ -333,11 +332,9 @@ func TestAnAccountHasALimitOfOpenStreams(t *testing.T) {
 		if err == nil {
 			resp.Body.Close()
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("the place of the closed stream was not given back")
-		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	t.Fatal("the place of the closed stream was not given back")
 }
 
 // [REQ-537] a stream ends when its token is revoked, and sends nothing more
@@ -411,9 +408,11 @@ func TestTheDataOfEveryEventIsInTheCatalogueOfEventCodes(t *testing.T) {
 		}
 	}
 	r.run(events.KindRunFailed, 1, "src_a")
-	r.log.Append(events.KindKGChanged, events.Resource{Type: "kgs", ID: "kg_main"}, "kg_main", map[string]any{ //nolint:errcheck
+	if _, err := r.log.Append(events.KindKGChanged, events.Resource{Type: "kgs", ID: "kg_main"}, "kg_main", map[string]any{
 		"generation": 1, "run_id": int64(1), "from_seq": int64(1), "to_seq": int64(4), "volatile_written": 2,
-		"counts": []events.Count{{Kind: "object", Type: "Rack", Change: "added", Rows: 3}}})
+		"counts": []events.Count{{Kind: "object", Type: "Rack", Change: "added", Rows: 3}}}); err != nil {
+		t.Fatal(err)
+	}
 	_, body := r.page("/v1/events")
 	for _, e := range body["data"].([]any) {
 		ev := e.(map[string]any)
@@ -483,5 +482,27 @@ func TestAnAccountOverItsLimitOfCallsGets429WithRetryAfter(t *testing.T) {
 	}
 	if rec := get(); rec.Code != 200 {
 		t.Fatalf("after a second the bucket has filled by two: %d", rec.Code)
+	}
+}
+
+// complete is meta.result_complete.
+func complete(meta map[string]any) map[string]any { return meta["result_complete"].(map[string]any) }
+
+// [REQ-536]
+// cursor is since under the name of the other lists; two different ones are refused, and the stream takes no cursor.
+func TestTheCursorOfTheEventsIsTheSince(t *testing.T) {
+	r := newEvRig(t, nil)
+	a, b := r.run(events.KindRunSucceeded, 1, "src_a"), r.run(events.KindRunSucceeded, 2, "src_a")
+	_, got := r.page("/v1/events?cursor=" + a.ID)
+	if ids := idsOf(t, got); len(ids) != 1 || ids[0] != b.ID {
+		t.Fatalf("by cursor: %v", ids)
+	}
+	if status, body := r.page("/v1/events?cursor=" + a.ID + "&since=" + b.ID); status != 400 || body["code"] != "invalid_input.param_invalid" {
+		t.Fatalf("two different places: %d %v", status, body)
+	}
+	resp, _ := r.request(context.Background(), "/v1/events/stream?cursor="+a.ID)
+	defer resp.Body.Close()
+	if resp.StatusCode != 400 {
+		t.Fatalf("the stream with a cursor: %d, want 400", resp.StatusCode)
 	}
 }

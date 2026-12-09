@@ -78,45 +78,68 @@ type eventQuery struct {
 	limit    int
 }
 
-// parseEventQuery reads the parameters of the reads of events. A parameter it does not know is refused, as a value out of the lists.
-func (c *call) parseEventQuery(allowLimit bool) (eventQuery, bool) {
+// parseEventQuery reads the parameters of the reads of events. A parameter it does not know is refused, as is a value out of the lists.
+// The list takes limit and cursor (the same event_id as since); the stream takes neither.
+func (c *call) parseEventQuery(list bool) (eventQuery, bool) {
 	q := eventQuery{limit: defaultEventLimit}
 	for key, values := range c.r.URL.Query() {
-		value := values[len(values)-1]
-		switch key {
-		case "since":
-			q.since = value
-		case "kg":
-			q.kg = value
-		case "kinds":
-			q.kinds = map[string]bool{}
-			for _, k := range splitList(value) {
-				if _, ok := events.KindOf(k); !ok {
-					c.fail("invalid_input.param_invalid", map[string]any{"param": "kinds", "value": k})
-					return q, false
-				}
-				q.kinds[k] = true
-			}
-		case "resource":
-			typ, id, ok := strings.Cut(value, ":")
-			if !ok || typ == "" || id == "" {
-				c.fail("invalid_input.param_invalid", map[string]any{"param": "resource", "expected": "<type>:<id>"})
-				return q, false
-			}
-			q.resource = &events.Resource{Type: typ, ID: id}
-		case "limit":
-			n, err := strconv.Atoi(value)
-			if !allowLimit || err != nil || n < 1 || n > maxEventLimit {
-				c.fail("invalid_input.limit_invalid", nil)
-				return q, false
-			}
-			q.limit = n
-		default:
-			c.fail("invalid_input.param_unknown", map[string]any{"param": key})
+		if !c.eventParam(&q, key, values[len(values)-1], list) {
 			return q, false
 		}
 	}
 	return q, true
+}
+
+// eventParam takes one parameter into the query and answers the problem when it cannot.
+func (c *call) eventParam(q *eventQuery, key, value string, list bool) bool {
+	switch {
+	case key == "since" || (key == "cursor" && list):
+		if q.since != "" && q.since != value {
+			return c.badEventParam(key, nil)
+		}
+		q.since = value
+	case key == "kg":
+		q.kg = value
+	case key == "kinds":
+		return c.eventKinds(q, value)
+	case key == "resource":
+		typ, id, ok := strings.Cut(value, ":")
+		if !ok || typ == "" || id == "" {
+			return c.badEventParam(key, map[string]any{"expected": "<type>:<id>"})
+		}
+		q.resource = &events.Resource{Type: typ, ID: id}
+	case key == "limit" && list:
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > maxEventLimit {
+			c.fail("invalid_input.limit_invalid", nil)
+			return false
+		}
+		q.limit = n
+	default:
+		c.fail("invalid_input.param_unknown", map[string]any{"param": key})
+		return false
+	}
+	return true
+}
+
+func (c *call) eventKinds(q *eventQuery, value string) bool {
+	q.kinds = map[string]bool{}
+	for _, k := range splitList(value) {
+		if _, ok := events.KindOf(k); !ok {
+			return c.badEventParam("kinds", map[string]any{"value": k})
+		}
+		q.kinds[k] = true
+	}
+	return true
+}
+
+func (c *call) badEventParam(param string, extra map[string]any) bool {
+	params := map[string]any{"param": param}
+	for k, v := range extra {
+		params[k] = v
+	}
+	c.fail("invalid_input.param_invalid", params)
+	return false
 }
 
 // matches says whether an event is one the query picks.
@@ -249,7 +272,11 @@ func (c *call) listEvents() {
 	if id := c.s.events.ID(to); id != "" {
 		next = id
 	}
-	c.ok(got, map[string]any{"next_since": next, "has_more": more})
+	var reason any
+	if more {
+		reason = "more_events"
+	}
+	c.ok(got, map[string]any{"result_complete": map[string]any{"returned": len(got), "truncated": more, "reason": reason, "next_cursor": next}})
 }
 
 // streamEvents serves GET /v1/events/stream: the events as they are appended, from after the id of Last-Event-ID or since, or from now. The
@@ -315,8 +342,8 @@ func (c *call) pump(rc *http.ResponseController, q eventQuery, p events.Position
 				return
 			}
 		case <-recheck.C:
-			fresh, problem := c.s.gate.Authenticate(ctx, kgread.Caller{Key: c.clientKey(), Path: c.r.URL.Path, Trace: c.trace}, c.r.Header.Get("Authorization"))
-			if problem != nil || c.s.gate.Authorize(fresh, reader) != nil {
+			fresh, ok := c.stillGood()
+			if !ok {
 				return
 			}
 			subject = fresh
@@ -326,6 +353,16 @@ func (c *call) pump(rc *http.ResponseController, q eventQuery, p events.Position
 			return
 		}
 	}
+}
+
+// stillGood asks again whether the token of the stream is accepted and may still read; it gives the subject as it is now.
+func (c *call) stillGood() (access.Subject, bool) {
+	who := kgread.Caller{Key: c.clientKey(), Path: c.r.URL.Path, Trace: c.trace}
+	fresh, problem := c.s.gate.Authenticate(c.r.Context(), who, c.r.Header.Get("Authorization"))
+	if problem != nil || c.s.gate.Authorize(fresh, reader) != nil {
+		return fresh, false
+	}
+	return fresh, true
 }
 
 // send writes one event as a server-sent event: its id, its kind and the event as JSON.

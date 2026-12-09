@@ -115,6 +115,10 @@ func endedHook(p serverPlan, d wiring, on servedStore, kgs ingestsvc.KGs, runs *
 // serveRuns starts the graph stores and then the reading of sources and the service of the runs over it. The function it gives closes the
 // service of the runs first and then the graph stores, which the service copies into after a run.
 func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *servedStore) (func(), error) {
+	var err error
+	if on.events, err = events.NewLog(events.Config{Clock: d.clock, Bytes: productBytes()}); err != nil {
+		return func() {}, err
+	}
 	graphs, closeGraphs, err := serveGraphStores(ctx, p, d, *on)
 	if err != nil {
 		return func() {}, err

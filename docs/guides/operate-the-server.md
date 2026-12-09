@@ -261,7 +261,7 @@ spec:
 실행이 확인 대기가 되거나 끝나거나 KG가 바뀌면 서버가 이벤트를 만들어요. 이벤트는 알림이라서 값이 없고, 받은 쪽이 실행이나 KG를 다시 읽어요. 읽기 역할(`viewer` 등)의 토큰으로 받아요.
 
 ```
-# 번호로 읽기: since 뒤의 이벤트(처음에는 since 없이). meta.next_since를 다음 since로 써요
+# 번호로 읽기: since 뒤의 이벤트(처음에는 since 없이). meta.result_complete.next_cursor를 다음 since(또는 cursor)로 써요
 curl -H "Authorization: Bearer $TOKEN" "https://praxium.example.test/v1/events?kinds=sync_run_failed,kg_changed"
 # 서버가 보내는 이벤트 스트림(SSE). 끊겼다 다시 붙을 때는 마지막 id를 Last-Event-ID로 보내요
 curl -N -H "Authorization: Bearer $TOKEN" -H "Accept: text/event-stream" -H "Last-Event-ID: ev_..." "https://praxium.example.test/v1/events/stream"

@@ -21,7 +21,6 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/cli"
 	"github.com/ysk6506/praxium/backend/internal/devauth"
 	"github.com/ysk6506/praxium/backend/internal/devload"
-	"github.com/ysk6506/praxium/backend/internal/events"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
@@ -384,11 +383,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
 	d, runs := holdService(d)
 	d, theKit := holdKit(d)
-	evlog, err := events.NewLog(events.Config{Clock: d.clock, Bytes: productBytes()})
-	if err != nil {
-		return err
-	}
-	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow, events: evlog}
+	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow}
 	closeRuns, err := serveRuns(stopCtx, p, d, lease.ln.Addr(), &served)
 	if err != nil {
 		return err
