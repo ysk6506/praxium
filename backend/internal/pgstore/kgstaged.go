@@ -191,6 +191,7 @@ func (s *Store) ApplyStagedChunk(ctx context.Context, ap graph.StagedApply, from
 	if err = s.resolve(ctx, a, want, err); err != nil {
 		return graph.StagedProgress{}, err
 	}
+	s.tidyAfterBigApply(ctx, a, out)
 	return out, nil
 }
 

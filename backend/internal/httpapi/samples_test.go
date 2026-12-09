@@ -91,6 +91,9 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/sync-runs/{run_id}:cancel":                       {Status: http.StatusForbidden},
 	"POST /v1/sync-runs/{run_id}:confirm":                      {Status: http.StatusForbidden},
 	"POST /v1/sync-runs/{run_id}:discard":                      {Status: http.StatusForbidden},
+	"POST /v1/ingest/envelopes":                                {Status: http.StatusForbidden},
+	"POST /v1/kgs/{kg}/refreshes":                              {Status: http.StatusForbidden},
+	"POST /v1/kgs/{kg}/raw-record-masks":                       {Status: http.StatusForbidden},
 	"GET /v1/resources/{resource_kind}/{resource_id}/timeline": {Status: http.StatusServiceUnavailable},
 	// The definition items (REQ-496): the reads, the check and the preview are of the service that holds the definition store, which a
 	// server without -source-ingestion lacks (503); the apply is for editors. Their answers with a service are in defitems_test.go.

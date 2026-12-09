@@ -26,8 +26,10 @@ const (
 	GuardMassLoss = ingest.GuardMassLoss
 	// GuardStageLimit is the reason of a run stopped while it received the source for staging more bytes than the source allows.
 	GuardStageLimit = ingest.GuardStageLimit
-	GuardIncomplete = ingest.GuardIncomplete
-	MassLossCount   = ingest.MassLossCount
+	// GuardExpectation is the reason of a run stopped while it received the source for a dataset that violated an expectation that fails.
+	GuardExpectation = ingest.GuardExpectation
+	GuardIncomplete  = ingest.GuardIncomplete
+	MassLossCount    = ingest.MassLossCount
 )
 
 // Run is a run as a reader sees it. EndedAt is zero, and End empty, while the run is not over; CancelAskedAt is zero when no one asked to

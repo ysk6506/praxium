@@ -330,14 +330,6 @@
       "status": "planned"
     },
     {
-      "method": "POST",
-      "path": "/v1/ingest/envelopes",
-      "feature": "수집 엔벨로프(`ingester`)",
-      "adr": "ADR-0008",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
       "method": "GET",
       "path": "/v1/jobs",
       "feature": "작업의 진행, 취소, 결과",
@@ -543,14 +535,6 @@
       "feature": "사전 정의 질의 13종",
       "adr": "ADR-0010",
       "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/kgs/{kg}/refreshes",
-      "feature": "지정 재수집과 그 결과",
-      "adr": "ADR-0008",
-      "phase": "alpha-2",
       "status": "planned"
     },
     {

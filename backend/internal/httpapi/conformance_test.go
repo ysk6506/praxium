@@ -238,6 +238,11 @@ func TestEveryOperationAsksForTheRoleItDeclares(t *testing.T) {
 			if anonymous.status != 401 || asIngester.status != 403 || asViewer.status == 401 || asViewer.status == 403 {
 				t.Errorf("%s: anonymous %d, ingester %d, viewer %d", op.Path, anonymous.status, asIngester.status, asViewer.status)
 			}
+		case slices.Contains(op.Roles, "ingester"):
+			// the entrance of the envelopes: the role of the collectors, which the service account has; a viewer has not
+			if anonymous.status != 401 || asViewer.status != 403 || asIngester.status == 401 || asIngester.status == 403 {
+				t.Errorf("%s: anonymous %d, ingester %d, viewer %d, and a role other than ingester must be refused", op.Path, anonymous.status, asIngester.status, asViewer.status)
+			}
 		case slices.Contains(op.Roles, "admin"):
 			if anonymous.status != 401 || asIngester.status != 403 || asViewer.status != 403 {
 				t.Errorf("%s: anonymous %d, ingester %d, viewer %d, and a role other than admin must be refused", op.Path, anonymous.status, asIngester.status, asViewer.status)
