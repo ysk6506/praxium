@@ -396,3 +396,23 @@ praxium api serve ... -store postgres -store-dsn-file db.dsn -queries -queries-h
 - 모든 호출은 로그에 `praxium query` 한 줄로 남아요(계정, 경로, 등급, 문장의 해시, 행 수, 걸린 시간, 결과). 문장의 글은 남기지 않아요. 로그를 영구 보관하는 감사 저장은 아직 없어요.
 - 임의 질의(`POST /v1/kgs/{kg}/queries:run`)는 사람인 편집자, 운영자, 관리자만 써요. 서비스 계정은 어떤 역할이어도 거절돼요.
 - 저장한 질의는 서버를 올릴 때와 서버가 정의를 따라가 바꿀 때 모두 다시 준비해 봐요(백그라운드). 안 되는 질의는 `broken`으로 표시되고 부르면 고정된 오류로 답해요. 운영자는 `POST /v1/saved-queries:recheck`로 직접 시킬 수 있어요. 깨진 이유는 `GET /v1/saved-queries/{id}`의 `problems`에 있어요.
+
+## 10. 범위가 있는 권한 부여와 감사 기록 (ADR-0194)
+
+역할만 쓰는 설치는 아무것도 바꾸지 않아도 지금까지처럼 동작해요. 어떤 역할의 부여가 하나도 없는 사람은 그 역할을 배포 전체에서 써요. 범위를 좁히려면 관리자가 부여를 만들어요.
+
+```
+# 승인자 ap1이 sales KG의 order 타입 항목만 승인하게 하기(부여가 생기면 그 역할은 이 범위에서만 써요)
+curl -sS -X POST $API/v1/grants -H "Authorization: Bearer $ADMIN_TOKEN" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' \
+  -d '{"subject_id":"ap1","role":"approver","scope":{"kgs":["sales"],"members":[{"kind":"type","id":"order"}]},"max_grade":"restricted","reason":"order 담당"}'
+# 부여 읽기(관리자, 감사자)와 거두기
+curl -sS $API/v1/grants?filter[subject_id][equals]=ap1 -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -sS -X POST $API/v1/grants/g-0123abcd:revoke -H "Authorization: Bearer $ADMIN_TOKEN" -H "Idempotency-Key: $(uuidgen)"
+```
+
+- **한 역할의 부여를 모두 거두면** 그 사람은 그 역할로 아무것도 못 해요(부여가 없는 상태로 돌아가지 않아요). 처음부터 다시 배포 전체로 쓰게 하려면 범위가 없는 부여를 하나 만드세요.
+- **등급 상한**: 부여의 `max_grade`(`open`, `restricted`, `confidential`)가 읽기와 질의의 등급이에요. 모든 타입을 통째로 읽는 부여가 없는 사람은 질의(`queries:run`)를 못 해요(`permission.not_in_scope`). MCP는 `-mcp-max-sensitivity`(기본 `open`)보다 높게 내보내지 않고, 넘는 속성은 값을 가려요.
+- **감사 기록**: `GET /v1/audit-records`(관리자, 감사자)를 `filter[action][equals]=secret_opened`, `filter[target_id][equals]=시크릿id`처럼 걸러 읽어요. PostgreSQL 저장소에서는 데이터베이스의 `audit_record` 표에 남고 고치기와 지우기를 데이터베이스가 거절해요. `-audit-retention-days`(기본 1095, 0은 지우지 않음)가 지난 줄만 서버가 하루에 한 번 지우고 그 일을 기록해요. 파일과 메모리 저장소에서는 서버가 멈추면 사라진다고 시작할 때 알려요.
+- **시크릿이 새어 나갔을 때**: `POST /v1/secrets/{id}:hold-sources`(운영자, 관리자)가 그 시크릿을 쓰는 소스 전부의 시작을 거절하고 돌고 있는 실행에 끝내기를 요청해요. 값을 바꾸고(새 버전을 넣고 옛 버전을 폐기해요) `:release-sources`로 다시 열어요. 중단은 저장소에 남아서 서버를 다시 띄워도 풀리지 않고, 다른 서버는 몇 초 안에 알아봐요.
+- **시크릿 교체 알림**: 쓰고 있는 버전이 `-secret-rotation-days`(기본 90, 0은 보지 않음)에 가까워지면 시크릿 읽기의 `rotation.state`가 `due_soon`, 지나면 `overdue`가 되고 감사 기록에 하루 한 줄 `secret_rotation_due`가 남아요.
+- **질의 끄기**: `POST /v1/query-switches`(`saved_query_id` 또는 감사에 나온 `statement_hash`)로 질의를 끄면 다음 호출부터 거절하고 돌고 있는 호출은 끝내요. 켜기는 `POST /v1/query-switches/{id}:restore`예요. 끈 목록은 재시작해도 남아요(지금은 서버 한 대에만 바로 적용돼요. 여러 대이면 각 서버를 다시 띄워야 반영돼요).

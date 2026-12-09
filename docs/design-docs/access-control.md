@@ -182,6 +182,16 @@ HTTP API, MCP, 워커가 모두 같은 판정을 호출해요. 새 역할은 결
 
 예: `u-narae`(`g-005`)가 소스 `rack_sheet`의 피드를 수정한 제안 `P-31`을 승인하려 하면, 입력은 `approve_proposal`, 대상의 `source_ids`는 `rack_sheet`, `context`의 수정한 사람은 `u-hansol`이에요. 출력은 `allow`, `matched_grants`는 `g-005`, `matched_rule`은 `approve_proposal.item_in_scope`예요. 자기가 수정한 제안을 승인하려 하면 `self_approval_not_allowed`로 거절돼요.
 
+### 6-4. 지금 구현한 부여 (ADR-0194)
+
+위 필드 가운데 지금 구현한 것은 이래요. 결정과 이유는 [ADR-0194](adr/0194-scoped-grants-and-the-durable-audit-record.md)에 있어요.
+
+- **주체**는 사용자(`person`)와 서비스 계정(`system_account`)이에요. 그룹과 `everyone`은 SSO를 연동할 때 와요. 부여는 신원 저장소(`grants` 종류, 주체마다 한 레코드)에 있어서 파일과 PostgreSQL이 같은 규칙을 가져요.
+- **범위**는 KG 이름의 목록과 정의 항목의 소속의 목록이에요(`type`, `layer`, `source`, `mapping`). 둘 다 비면 배포 전체예요. 같은 주체의 같은 역할의 활성 부여는 합쳐요(넓어지기만 해요). 읽기의 등급 상한은 합친 부여 가운데 가장 높은 것이에요.
+- **호환**: 어떤 역할의 부여가 하나도 없는 주체는 그 역할을 지금까지처럼 배포 전체에서 써요. 부여가 하나라도 있으면(회수한 것과 끝난 것 포함) 그 역할은 활성 부여가 덮는 곳에서만 써요. 부여를 읽을 수 없으면 거절해요(`server.unavailable`).
+- **쓰이는 곳**: 승인자의 범위(9절), 읽기의 타입과 등급(REST와 MCP가 같은 사용 사례를 써요), 질의 실행기에 주는 등급(모든 타입을 통째로 읽는 부여가 없으면 질의를 못 해요), MCP의 등급 상한(`-mcp-max-sensitivity`). 권한을 따로 판단하는 장치는 두지 않았어요.
+- **경로**: `GET, POST /v1/grants`, `POST /v1/grants/{grant_id}:revoke`(`admin`만 부여하고 거두고, `admin`과 `auditor`가 읽어요).
+
 ## 7. 읽기
 ### 7-1. 부여의 3요소 조합으로 정해지는 읽기, 링크가 보이는 조건
 
@@ -363,6 +373,12 @@ get  PhysicalServer srv-0042
 - `proposal_id`, `definition_bundle`(정의를 수정한 경우 어느 제안과 정의 세트, `D-142` 같은 번호), `detail`(건수 같은 요약. 값은 넣지 않아요), `request_id`(요청 하나의 식별자)
 
 감사 로그는 추가만 하고 수정하거나 삭제하지 않아요. 잃으면 안 되는 등급이에요(ADR-0011). 보존 기한은 설정 값이고 기본값은 3년이에요([기본값 표](defaults.md) 4절). `auditor`가 읽어요. 스토리지가 중단됐을 때 상태를 바꾸는 운영 액션은 거절하고, 스토리지 없이 수행할 수 있는 긴급 액션만 디스크에 먼저 기록해요(kg-operations.md).
+
+### 12-3. 지금 구현한 감사 기록 (ADR-0194)
+
+감사 기록은 구조화 로그와 따로 데이터베이스의 `audit_record` 표에 남아요(PostgreSQL 저장소. 메모리와 파일 저장소는 개발용이어서 프로세스 안에 100000줄까지만 두고 시작할 때 알려요). 표는 추가만 되고 데이터베이스가 고치기와 지우기를 거절해요. 보존 기간(`-audit-retention-days`, 기본 1095일)이 지난 줄만 서버가 하루에 한 번 지우고, 그 일도 `audit_purged` 줄로 남아요. 읽기는 `GET /v1/audit-records`이고 `admin`과 `auditor`만 해요.
+
+지금 쓰는 작업: `grant_created`, `grant_revoked`, `definition_approved`, `definition_approval_refused`, `secret_opened`(허용과 거절), `query_audit`(문장은 해시만), `query_switched`, `query_restored`, `mcp_read`, `secret_sources_held`, `secret_sources_released`, `secret_rotation_due`, `audit_purged`, 사용자·토큰의 변경, 그리고 서버가 로그에 남기던 운영 액션. 시크릿 값, 토큰, 비밀번호는 어떤 줄에도 쓰지 않아요: 부르는 쪽이 값을 넘기지 않고, 기록 쪽에서도 상세의 키 이름과 토큰 모양의 글자를 걸러 내요.
 
 ## 13. 단계별 구현 시기
 
