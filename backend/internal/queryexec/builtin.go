@@ -41,17 +41,27 @@ func (e *BadReach) Error() string { return e.Field + ": " + e.Reason }
 
 // Check says what is wrong with a call, or nil.
 func (r Reach) Check() *BadReach {
+	if bad := r.checkStart(); bad != nil {
+		return bad
+	}
 	switch {
-	case r.Ref == "":
-		return &BadReach{"object_id", "required"}
-	case len(r.Edges) == 0 || len(r.Edges) > 64:
-		return &BadReach{"link_types", "give one to 64 names"}
 	case r.Direction != "" && r.Direction != "out" && r.Direction != "in" && r.Direction != "both":
 		return &BadReach{"direction", "out, in or both"}
 	case r.MaxDepth < 0 || r.MaxDepth > 64:
 		return &BadReach{"max_depth", "0 to 64"}
 	case r.MaxNodes < 0 || r.MaxNodes > pgschema.GraphHardNodes:
 		return &BadReach{"max_nodes", "1 to " + strconv.Itoa(pgschema.GraphHardNodes)}
+	}
+	return nil
+}
+
+// checkStart checks where the search starts and which links it follows.
+func (r Reach) checkStart() *BadReach {
+	if r.Ref == "" {
+		return &BadReach{"object_id", "required"}
+	}
+	if len(r.Edges) == 0 || len(r.Edges) > 64 {
+		return &BadReach{"link_types", "give one to 64 names"}
 	}
 	for _, e := range r.Edges {
 		if !edgeName.MatchString(e) {

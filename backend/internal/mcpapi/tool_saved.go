@@ -126,43 +126,58 @@ func SavedTool(deps ToolDeps, q QueryTool) Tool {
 		Run: func(ctx context.Context, c Call) Result { return runSaved(ctx, deps, q, c) }}
 }
 
-func runSaved(ctx context.Context, deps ToolDeps, q QueryTool, c Call) Result {
+// savedParams reads the arguments of a saved query tool: the KG, whether the detail is full, and the values of the params.
+func savedParams(q QueryTool, c Call) (kg string, full bool, params map[string]any, p *kgread.Problem) {
 	names := make([]string, len(q.Params))
-	for i, p := range q.Params {
-		names[i] = p.Name
+	for i, param := range q.Params {
+		names[i] = param.Name
 	}
 	obj, p := argsOf(c.Args, names...)
 	if p != nil {
-		return Result{Problem: p}
+		return "", false, nil, p
 	}
-	kg, full, p := kgAndDetail(obj)
+	kg, full, p = kgAndDetail(obj)
 	if p != nil {
-		return Result{Problem: p}
+		return "", false, nil, p
 	}
-	read := ReadNote{KG: kg}
-	if deps.Queries == nil {
-		return Result{Problem: &kgread.Problem{Code: "server.unavailable", Params: map[string]any{"reason": "queries_not_served"}}, Read: read}
-	}
-	params := make(map[string]any, len(obj))
+	params = make(map[string]any, len(obj))
 	for k, raw := range obj {
 		var v any
 		if err := json.Unmarshal(raw, &v); err != nil {
-			return Result{Problem: fieldProblem("/"+cleanShort(k), "invalid_input.field_format", nil), Read: read}
+			return kg, full, nil, fieldProblem("/"+cleanShort(k), "invalid_input.field_format", nil)
 		}
 		params[k] = v
 	}
-	ans, p := deps.Queries.RunQuery(ctx, c.Subject, QueryRun{ID: q.ID, KG: kg, Params: params})
-	if p != nil {
-		return Result{Problem: p, Read: read}
-	}
+	return kg, full, params, nil
+}
+
+// savedRows keeps the rows of the answer within the limits, the first rows first.
+func savedRows(ans QueryAnswer, maxBytes int) ([][]any, bool) {
 	rows := ans.Rows
 	if rows == nil {
 		rows = [][]any{}
 	}
 	cut := ans.Truncated
-	for len(rows) > 1 && (len(rows) > maxSavedRows || sizeOf(rows) > deps.maxBytes()) {
+	for len(rows) > 1 && (len(rows) > maxSavedRows || sizeOf(rows) > maxBytes) {
 		rows, cut = rows[:len(rows)/2], true
 	}
+	return rows, cut
+}
+
+func runSaved(ctx context.Context, deps ToolDeps, q QueryTool, c Call) Result {
+	kg, full, params, p := savedParams(q, c)
+	read := ReadNote{KG: kg}
+	if p != nil {
+		return Result{Problem: p, Read: read}
+	}
+	if deps.Queries == nil {
+		return Result{Problem: &kgread.Problem{Code: "server.unavailable", Params: map[string]any{"reason": "queries_not_served"}}, Read: read}
+	}
+	ans, p := deps.Queries.RunQuery(ctx, c.Subject, QueryRun{ID: q.ID, KG: kg, Params: params})
+	if p != nil {
+		return Result{Problem: p, Read: read}
+	}
+	rows, cut := savedRows(ans, deps.maxBytes())
 	cols := ans.Columns
 	if cols == nil {
 		cols = []QueryColumn{}

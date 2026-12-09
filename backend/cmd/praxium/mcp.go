@@ -72,8 +72,8 @@ func (o mcpOptions) allowedOrigins() ([]string, error) {
 
 // mcpMounts builds the handler of /mcp for a server and says where to mount it. The interface is built even when it is
 // off, so /mcp and /.well-known/ answer a JSON 404 and never the page of the web UI. info gives what the server tells of itself at a
-// call, with the model it holds then (ADR-0152); nil tells of reg.
-func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model.Registry, info func() mcpapi.Info, src mcpSource) ([]httpapi.Mount, error) {
+// call, with the model it holds then (ADR-0152); src.info nil tells of reg.
+func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model.Registry, src mcpSource) ([]httpapi.Mount, error) {
 	origins, err := p.opts.mcp.allowedOrigins()
 	if err != nil {
 		return nil, err
@@ -89,7 +89,7 @@ func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model
 		CheckHost:  isLoopbackAddr(p.opts.addr) && !p.opts.behindProxy,
 		TrustProxy: p.opts.behindProxy,
 		Info:       mcpapi.Info{Name: "praxium", Version: version, ModelVersion: strconv.Itoa(reg.ModelVersion()), ModelHash: reg.Hash().String()},
-		InfoNow:    info,
+		InfoNow:    src.info,
 		Directory:  kit.dir,
 		ReadsNow:   src.reads, Graph: src.graph, Queries: src.queries,
 		Limits: kgread.NewAccountLimits(p.opts.mcp.limits, d.clock),
@@ -107,6 +107,8 @@ type mcpSource struct {
 	reads   func() *kgread.Service
 	graph   mcpapi.Graph
 	queries mcpapi.Queries
+	// info is what the server tells of itself at a call; nil tells of the model the server started with.
+	info func() mcpapi.Info
 }
 
 // mcpSourceOf builds the source over the engine of the queries, the store and the desk of the queries (nil without -queries). held gives the model the

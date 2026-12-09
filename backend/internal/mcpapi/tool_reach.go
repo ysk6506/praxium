@@ -35,14 +35,15 @@ func ReachableTool(deps ToolDeps) Tool {
 		Run: func(ctx context.Context, c Call) Result { return runReachable(ctx, deps, c) }}
 }
 
-func runReachable(ctx context.Context, deps ToolDeps, c Call) Result {
+// reachInputOf reads the arguments of the call; it answers the problem when they are wrong.
+func reachInputOf(c Call) (ReachInput, *kgread.Problem) {
 	obj, p := argsOf(c.Args, "object_id", "link_types", "direction", "max_depth", "max_nodes")
 	if p != nil {
-		return Result{Problem: p}
+		return ReachInput{}, p
 	}
 	kg, _, p := kgAndDetail(obj)
 	if p != nil {
-		return Result{Problem: p}
+		return ReachInput{}, p
 	}
 	in := ReachInput{KG: kg, ObjectID: stringArg(obj, "object_id"), Direction: stringArg(obj, "direction")}
 	var bad []kgread.FieldError
@@ -61,9 +62,17 @@ func runReachable(ctx context.Context, deps ToolDeps, c Call) Result {
 		}
 	}
 	if len(bad) > 0 {
-		return Result{Problem: &kgread.Problem{Code: "invalid_input.field", Fields: bad}}
+		return ReachInput{}, &kgread.Problem{Code: "invalid_input.field", Fields: bad}
 	}
-	read := ReadNote{KG: kg, ObjectIDs: []string{in.ObjectID}}
+	return in, nil
+}
+
+func runReachable(ctx context.Context, deps ToolDeps, c Call) Result {
+	in, p := reachInputOf(c)
+	if p != nil {
+		return Result{Problem: p}
+	}
+	read := ReadNote{KG: in.KG, ObjectIDs: []string{in.ObjectID}}
 	if deps.Graph == nil {
 		return Result{Problem: &kgread.Problem{Code: "server.unavailable", Params: map[string]any{"reason": "queries_not_served"}}, Read: read}
 	}
@@ -84,7 +93,7 @@ func runReachable(ctx context.Context, deps ToolDeps, c Call) Result {
 	if err != nil {
 		return Result{Problem: &kgread.Problem{Code: "server.internal"}, Read: read}
 	}
-	meta := readMeta{KG: kg, Generation: ans.Generation, ChangeSeq: ans.ChangeSeq,
+	meta := readMeta{KG: in.KG, Generation: ans.Generation, ChangeSeq: ans.ChangeSeq,
 		ResultComplete: !cut, Truncated: cut, Returned: len(items), ValuesTruncated: valuesCut}
 	next := reachNextWhole
 	if cut {

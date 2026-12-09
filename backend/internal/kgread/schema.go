@@ -68,60 +68,84 @@ type SchemaData struct {
 	Detail            *SchemaDetail `json:"detail"`
 }
 
-// Schema describes the model for a caller. It reads no KG; the model is the one the server holds.
-func (s *Service) Schema(_ access.Subject, in SchemaInput) SchemaData {
-	reg := s.Registry
-	word := strings.ToLower(strings.TrimSpace(in.Name))
-	out := SchemaData{ObjectTypes: []SchemaEntry{}, LinkTypes: []SchemaEntry{}, IdentifierSchemes: []SchemaEntry{}}
-	if reg == nil {
-		return out
+// schemaLister decides which names a call lists and how an entry looks.
+type schemaLister struct {
+	word string
+	full bool
+}
+
+// keep tells whether a name, its description or one of its aliases holds the word (all of them hold the empty word).
+func (l schemaLister) keep(name, desc string, aliases []string) bool {
+	if l.word == "" {
+		return true
 	}
-	keep := func(name, desc string, aliases []string) bool {
-		if word == "" {
+	for _, t := range append([]string{name, desc}, aliases...) {
+		if strings.Contains(strings.ToLower(t), l.word) {
 			return true
 		}
-		for _, t := range append([]string{name, desc}, aliases...) {
-			if strings.Contains(strings.ToLower(t), word) {
-				return true
-			}
-		}
-		return false
 	}
-	entry := func(name, desc string) SchemaEntry {
-		e := SchemaEntry{Name: name}
-		if in.Full {
-			e.Description = desc
-		}
-		return e
+	return false
+}
+
+func (l schemaLister) entry(name, desc string) SchemaEntry {
+	e := SchemaEntry{Name: name}
+	if l.full {
+		e.Description = desc
 	}
+	return e
+}
+
+func (l schemaLister) objectTypes(reg *model.Registry) []SchemaEntry {
+	out := []SchemaEntry{}
 	for _, t := range reg.ObjectTypes() {
-		if t.Status != model.StatusActive && t.Status != "" || !keep(t.Name, t.Description, t.Aliases) {
+		if t.Status != model.StatusActive && t.Status != "" || !l.keep(t.Name, t.Description, t.Aliases) {
 			continue
 		}
-		e := entry(t.Name, t.Description)
-		if in.Full {
+		e := l.entry(t.Name, t.Description)
+		if l.full {
 			if p, ok := reg.ObjectType(t.Parent); ok {
 				e.Parent = p.Name
 			}
 			e.Layer = string(t.Layer)
 		}
-		out.ObjectTypes = append(out.ObjectTypes, e)
+		out = append(out, e)
 	}
-	for _, l := range reg.LinkTypes() {
-		if l.Status != model.StatusActive && l.Status != "" || !keep(l.Name, l.Description, l.Aliases) {
+	return out
+}
+
+func (l schemaLister) linkTypes(reg *model.Registry) []SchemaEntry {
+	out := []SchemaEntry{}
+	for _, t := range reg.LinkTypes() {
+		if t.Status != model.StatusActive && t.Status != "" || !l.keep(t.Name, t.Description, t.Aliases) {
 			continue
 		}
-		out.LinkTypes = append(out.LinkTypes, entry(l.Name, l.Description))
+		out = append(out, l.entry(t.Name, t.Description))
 	}
+	return out
+}
+
+func (l schemaLister) schemes(reg *model.Registry) []SchemaEntry {
+	out := []SchemaEntry{}
 	for _, c := range reg.IdentifierSchemes() {
-		if keep(c.Name, c.Description, c.Aliases) {
-			out.IdentifierSchemes = append(out.IdentifierSchemes, entry(c.Name, c.Description))
+		if l.keep(c.Name, c.Description, c.Aliases) {
+			out = append(out, l.entry(c.Name, c.Description))
 		}
 	}
+	return out
+}
+
+// Schema describes the model for a caller. It reads no KG; the model is the one the server holds.
+func (s *Service) Schema(_ access.Subject, in SchemaInput) SchemaData {
+	reg := s.Registry
+	if reg == nil {
+		return SchemaData{ObjectTypes: []SchemaEntry{}, LinkTypes: []SchemaEntry{}, IdentifierSchemes: []SchemaEntry{}}
+	}
+	l := schemaLister{word: strings.ToLower(strings.TrimSpace(in.Name)), full: in.Full}
+	out := SchemaData{ObjectTypes: l.objectTypes(reg), LinkTypes: l.linkTypes(reg), IdentifierSchemes: l.schemes(reg)}
 	for _, list := range []*[]SchemaEntry{&out.ObjectTypes, &out.LinkTypes, &out.IdentifierSchemes} {
 		sort.Slice(*list, func(i, j int) bool { return (*list)[i].Name < (*list)[j].Name })
 	}
-	if word != "" {
+	if l.word != "" {
 		out.Detail = s.schemaDetail(strings.TrimSpace(in.Name))
 	}
 	return out

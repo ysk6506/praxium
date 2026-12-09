@@ -242,16 +242,32 @@ func getInclude(obj map[string]json.RawMessage, full bool) ([]string, *kgread.Pr
 	return []string{"attributes"}, nil
 }
 
-func runGet(ctx context.Context, deps ToolDeps, c Call) Result {
-	obj, p := argsOf(c.Args, "object_id", "identifier", "include")
+// getArgs reads the arguments of kg_get: the arguments, the KG and the parts to include.
+func getArgs(c Call) (obj map[string]json.RawMessage, kg string, include []string, p *kgread.Problem) {
+	obj, p = argsOf(c.Args, "object_id", "identifier", "include")
 	if p != nil {
-		return Result{Problem: p}
+		return nil, "", nil, p
 	}
 	kg, full, p := kgAndDetail(obj)
 	if p != nil {
-		return Result{Problem: p}
+		return nil, "", nil, p
 	}
-	include, p := getInclude(obj, full)
+	include, p = getInclude(obj, full)
+	return obj, kg, include, p
+}
+
+// askGet asks the use case for the object with the given parts.
+func askGet(ctx context.Context, svc *kgread.Service, req kgread.Request, obj map[string]json.RawMessage, parts []string) (kgread.Result[any], *kgread.Problem) {
+	withInclude := make(map[string]json.RawMessage, len(obj)+1)
+	for k, v := range obj {
+		withInclude[k] = v
+	}
+	withInclude["include"], _ = json.Marshal(parts)
+	return svc.AskGetAny(ctx, req, bodyOf(withInclude, 0))
+}
+
+func runGet(ctx context.Context, deps ToolDeps, c Call) Result {
+	obj, kg, include, p := getArgs(c)
 	if p != nil {
 		return Result{Problem: p}
 	}
@@ -265,22 +281,14 @@ func runGet(ctx context.Context, deps ToolDeps, c Call) Result {
 	if id != "" {
 		read.ObjectIDs = []string{id}
 	}
-	ask := func(parts []string) (kgread.Result[any], *kgread.Problem) {
-		withInclude := make(map[string]json.RawMessage, len(obj)+1)
-		for k, v := range obj {
-			withInclude[k] = v
-		}
-		withInclude["include"], _ = json.Marshal(parts)
-		return svc.AskGetAny(ctx, req, bodyOf(withInclude, 0))
-	}
-	res, p := ask(include)
+	res, p := askGet(ctx, svc, req, obj, include)
 	if p != nil {
 		return Result{Problem: p, Read: read}
 	}
 	next, narrowed := nextWhole, false
 	if _, has := obj["include"]; !has && sizeOf(res.Data) > deps.maxBytes() && len(include) > 1 {
 		// the object has more than fits: the parts beyond the attributes are asked for one call at a time
-		if res, p = ask([]string{"attributes"}); p != nil {
+		if res, p = askGet(ctx, svc, req, obj, []string{"attributes"}); p != nil {
 			return Result{Problem: p, Read: read}
 		}
 		next, narrowed = nextGetSmaller, true
