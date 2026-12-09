@@ -262,6 +262,7 @@ ingest run=1 source=src_my_servers kg=main end=succeeded at=…
   diff object PhysicalServer added=4
   diff key PhysicalServer added=4
   diff identifier PhysicalServer added=4
+  time read=…ms prepare=…ms stage=…ms rawdiff=…ms identify=…ms expand=…ms recompute=…ms links=…ms isolate=…ms diff=…ms apply=…ms volatile=…ms settle=…ms
   problems invalid_value=1
   problem invalid_value dataset=ds_servers key=S-0004 field=status: attribute power_state: "점검" is none of the values [on off powering_on powering_off unknown] of power_state; the object is made without this value (the attribute is empty)
 completed with 1 problem (see "problem" lines above)
@@ -271,6 +272,7 @@ The result is in the KG main of the PostgreSQL database. Look at it with: praxiu
 - 첫 줄은 실행 번호와 종료 상태다(`succeeded`, 안전장치가 멈춘 `canceled`, `failed`. Ctrl-C로 멈추면 `left (shutdown)`). `-json`을 주면 같은 내용이 실행마다 JSON 하나로 나온다.
 - `dataset` 줄: `records`는 읽은 레코드(자연 키가 있는 행), `unreadable`은 읽을 수 없는 줄, `skipped`는 문제가 아니라 건너뛴 행(`ignore_rows_without_key`의 키 없는 행)이다. `coverage`는 데이터셋을 끝까지 읽었는지(`complete`, `incomplete`)다. 그 뒤는 지난 실행과 비교한 수다: `added`(처음 본 레코드), `modified`(내용이 바뀜), `unchanged`, `deleted`(닫힘), `unseen`(이번 파일에 없고 아직 닫지 않음, 6절), `returned`(다시 나타남), `duplicates`(같은 자연 키가 또 나옴), `released`.
 - `identify`부터 `isolate`까지는 계산이 객체와 키와 링크를 어떻게 만들었는지의 수이고(`recompute`의 `multi_source_attributes`는 두 소스 이상이 값을 준 속성, `decided_by_source_id`는 그 가운데 소스의 `rank`가 같아 소스 id로 정한 속성의 수다), `diff` 줄은 KG에 적용한 차이다. `diff rows`는 차이의 줄 수, `retired_objects`는 이번에 닫은 객체 수이고, 아래의 `diff` 줄들이 종류(객체, 링크, 키, 식별자)와 타입과 변경(added, changed, retired)별로 나눈다. `power_state`처럼 자주 바뀌는 값은 차이의 줄에 들어가지 않는다.
+- `time` 줄은 단계마다 걸린 시간이다(밀리초, 읽기부터 정리까지 단계의 순서대로). 같은 입력이어도 실행마다 달라서 보고의 건수 줄에는 넣지 않았고, 느린 단계를 찾을 때 본다(`-json`에서는 `times`). 큰 입력의 측정은 [수집의 규모 설계](../design-docs/ingestion-at-scale.md) 8절에 있다.
 - `problems kind=N`은 이번 실행에서 생긴 문제를 종류별로 센 것이다. `problem` 줄은 그 소스의 레코드가 지금 가진 문제의 앞 20개(종류, 데이터셋, 키, 필드, 이유)이고, 더 있으면 "... N more problems the records of the source have (M in all)" 한 줄이 남은 수를 말한다. `undeclared_column`은 세기만 하고 줄로 보이지 않는다(2.3). 서버에서는 `GET /v1/kgs/{kg}/sources/{source_id}/record-problems`가 같은 목록을 페이지마다 준다(KG를 읽는 역할).
 - **행이 빠진 문제와 속성만 빠진 문제는 다르다.** `missing_identity`처럼 그 행에서 객체를 만들지 못한 문제와, `invalid_value`처럼 객체는 만들고 그 칸의 속성만 비운 문제가 있다. 문장이 어느 쪽인지 말한다("the object is made without this value").
 - 안전장치가 멈춘 실행에는 `guard mass_loss stop=true type=… closed=… live=…` 같은 줄이 있다(6절). 멈추지 않은 이유는 `guard first_apply stop=false` 줄 아래 `note:` 줄이 무엇을 했는지(전체를 다시 계산함 등) 말한다. 문제가 있어도 실행은 끝나고 종료 코드는 0이다. 코드로 막으려면 `-fail-on-problem`(종료 코드 20)을 쓴다. 안전장치의 멈춤, 실패, Ctrl-C는 종료 코드 1이다.

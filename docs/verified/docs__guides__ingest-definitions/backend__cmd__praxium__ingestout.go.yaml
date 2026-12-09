@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/cmd/praxium/ingestout.go"
-hash: "d6cbb3c54bc95917"
-date: "2026-12-02"
-note: "ingestout.go의 recompute 줄(multi_source_attributes, decided_by_source_id)과 guard 줄 아래 note 줄, source_conflict 문장의 끝과 대조해 5절의 설명, 문제 표, 3.2의 rank 예와 ingest import 알림, 6절의 rank 변경을 고침"
-text_changed: true
-doc_hash: "67c2b21ac8ad01c1"
+hash: "56bd512cd150e8a3"
+date: "2026-12-09"
+note: "ingest run의 time 줄과 -json의 times를 예시 출력과 설명에 반영했고, 다른 대상은 바뀌지 않아 다시 읽어 확인함"
+text_changed: false
+doc_hash: "42b9abd050355a32"

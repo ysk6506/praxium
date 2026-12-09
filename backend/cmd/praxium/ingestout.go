@@ -175,6 +175,10 @@ func printRunJSON(out io.Writer, s cliShown) {
 	if guard == nil {
 		guard = []ingest.GuardReason{}
 	}
+	times := s.res.Times
+	if times == nil {
+		times = []ingest.ReportTime{}
+	}
 	text, _ := json.Marshal(struct {
 		Run           int64                `json:"run"`
 		Source        string               `json:"source"`
@@ -184,11 +188,12 @@ func printRunJSON(out io.Writer, s cliShown) {
 		Reason        string               `json:"reason,omitempty"`
 		Left          string               `json:"left,omitempty"`
 		Report        ingest.RunReport     `json:"report"`
+		Times         []ingest.ReportTime  `json:"times"`
 		Guard         []ingest.GuardReason `json:"guard"`
 		Problems      []cliJSONProblem     `json:"problems"`
 		ProblemsTotal int                  `json:"problems_total"`
 	}{Run: s.no, Source: s.source, KG: s.kg, Stage: string(s.res.End.Stage), Code: s.res.End.Code, Reason: s.res.End.Reason, Left: s.res.Left,
-		Report: s.res.Report, Guard: guard, Problems: problems, ProblemsTotal: s.total})
+		Report: s.res.Report, Times: times, Guard: guard, Problems: problems, ProblemsTotal: s.total})
 	writeLine(out, "%s", text)
 }
 

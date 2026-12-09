@@ -22258,6 +22258,21 @@
    "added": "2026-12-02",
    "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
+  "go:backend/cmd/praxium::TestTimTheOutputOfARunGivesHowLongEachStepTookInOneLineAndInTheJSON": {
+   "kind": "test",
+   "hash": "574dc0658a105830",
+   "asserts": 4,
+   "literals": [
+    "28d24fa0ff1e49b5"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-977"
+   ],
+   "added": "2026-12-09",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestTopLevelHelpListsEveryCommandInGroups": {
    "kind": "test",
    "hash": "4858373c077fbf21",
