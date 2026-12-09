@@ -69,6 +69,12 @@ type Config struct {
 	// GraphStores is the service of the graph stores and of the copy of the KGs into them (ADR-0173). Nil means the store of the server keeps
 	// none (memory, file): the routes answer conflict.state_not_allowed.
 	GraphStores GraphStoreService
+	// SavedQueries is the service of the queries that people write: the free-form query and the saved queries (ADR-0186). Nil means the server was
+	// not started with -queries: the routes answer server.unavailable.
+	SavedQueries QueryService
+	// QueryGrade is the sensitivity grade a caller's queries run in (the role of the grade, query-execution.md 2). Nil gives every caller the
+	// default grant: open.
+	QueryGrade func(access.Subject) model.Sensitivity
 	// Definitions is the following of the definitions the server holds (ADR-0162): the reload and the status, and what the readiness
 	// probe says of it. Nil means a server put together without one, which holds its model as the set 0.
 	Definitions DefinitionsService
@@ -133,6 +139,8 @@ type Server struct {
 	ingest       IngestService
 	accept       KGAcceptance
 	graphs       GraphStoreService
+	qsvc         QueryService
+	queryGrade   func(access.Subject) model.Sensitivity
 	defs         DefinitionsService
 	changes      DefinitionChangesSource
 	items        DefinitionItems
@@ -171,7 +179,7 @@ func New(cfg Config) (*Server, error) {
 		accept: cfg.Accept,
 		defs:   cfg.Definitions,
 		items:  cfg.DefinitionItems,
-		graphs: cfg.GraphStores, changes: cfg.Changes, soloApproval: cfg.SoloApproval,
+		graphs: cfg.GraphStores, qsvc: cfg.SavedQueries, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval,
 		sourceOps: cfg.SourceOps, secrets: cfg.Secrets, samples: newSampleStore(cfg.Clock, cfg.IDs),
 	}
 	if s.authz == nil {

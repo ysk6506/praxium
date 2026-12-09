@@ -99,6 +99,13 @@ const BY_CODE: Readonly<Record<string, Pick<ErrorView, "kind" | "title" | "messa
     message: "서버가 이 데이터를 아직 준비하지 못했습니다.",
     hint: "잠시 후에 다시 시도하십시오.",
   },
+  // The queries that people write (ADR-0186): the stable reason is in params.reason.
+  "invalid_input.query_failed": {
+    kind: "input",
+    title: "질의를 실행하지 못했습니다",
+    message: "서버나 데이터베이스가 이 질의를 거절했거나 도중에 멈췄습니다.",
+    hint: "자세한 이유는 응답의 reason과 value에 있습니다. WHERE로 좁히거나 필요한 열만 고르고 다시 실행하십시오.",
+  },
   // The routes of the runs of the sources (ADR-0135, ADR-0140). They are told in the words of the run screen.
   "invalid_input.accept_invalid": {
     kind: "input",
@@ -221,6 +228,27 @@ const SCHEMA_REASONS: Readonly<Record<string, Pick<ErrorView, "message" | "hint"
   },
 };
 
+/** A run that is not in the stage the action needs: the KG is busy with another run, or the run is already over. */
+function refinedStateNotAllowed(view: ErrorView): ErrorView {
+  if (textParam(view, "reason") === "kg_busy") {
+    return {
+      ...view,
+      title: "KG가 다른 실행 중입니다",
+      message: "같은 KG에 반영하는 다른 실행이 있어 지금은 적용할 수 없습니다.",
+      hint: "그 실행이 끝난 뒤에 다시 적용하십시오. 이 실행은 계속 확인을 기다립니다.",
+    };
+  }
+  const stage = textParam(view, "stage");
+  return {
+    ...view,
+    title: "이미 끝난 실행입니다",
+    message: stage
+      ? `이 실행은 이미 끝났습니다(단계: ${stageName(stage)}). 끝난 실행은 취소할 수 없습니다.`
+      : "이 실행은 이미 끝났습니다. 끝난 실행은 취소할 수 없습니다.",
+    hint: "화면을 다시 읽어 실행의 지금 상태를 확인하십시오.",
+  };
+}
+
 /** What the server said about a run that could not start or be cancelled, when it changes what a person should do. */
 function refinedRun(view: ErrorView): ErrorView {
   if (view.code === "conflict.kg_schema_mismatch") {
@@ -235,15 +263,7 @@ function refinedRun(view: ErrorView): ErrorView {
     };
   }
   if (view.code === "conflict.state_not_allowed" && view.params?.resource === "sync-run") {
-    const stage = textParam(view, "stage");
-    return {
-      ...view,
-      title: "이미 끝난 실행입니다",
-      message: stage
-        ? `이 실행은 이미 끝났습니다(단계: ${stageName(stage)}). 끝난 실행은 취소할 수 없습니다.`
-        : "이 실행은 이미 끝났습니다. 끝난 실행은 취소할 수 없습니다.",
-      hint: "화면을 다시 읽어 실행의 지금 상태를 확인하십시오.",
-    };
+    return refinedStateNotAllowed(view);
   }
   return view;
 }

@@ -1,0 +1,314 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"log/slog"
+	"sort"
+	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/httpapi"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"github.com/ysk6506/praxium/backend/internal/queryexec"
+	"github.com/ysk6506/praxium/backend/internal/savedquery"
+)
+
+// The queries that people write (ADR-0186): the free-form query and the saved queries, over the query executor (ADR-0181). The desk is what the routes
+// are the transport of. It holds a pool of its own, opened by the rules of the other pools of the server, so that its queries never take a connection
+// of the store of the KGs; the executor answers on the query pool of it, in the role of the grade of the caller.
+
+// queriesOptions are the flags of the queries.
+type queriesOptions struct {
+	// enabled is -queries: the server answers the routes of the queries.
+	enabled bool
+	// harden is -queries-harden: the server takes back, from the public, the right to run the functions that can do harm, as the start of the executor
+	// asks (queryexec.Harden). It needs the account of the store to be one that owns the functions of the catalog.
+	harden bool
+}
+
+func addQueryFlags(fs *flag.FlagSet, o *queriesOptions) {
+	fs.BoolVar(&o.enabled, "queries", false, "-store postgres: answer the routes of the free-form query and the saved queries (they run as the grade of the caller, in a read-only transaction); "+
+		"the database has to be hardened first (-queries-harden or praxium's guide to the operation of the server)")
+	fs.BoolVar(&o.harden, "queries-harden", false, "-queries: at the start, take back from the public the right to run the functions of PostgreSQL that can do harm "+
+		"(needs a database account that owns the functions of the catalog); without it the start refuses a database that is not hardened")
+}
+
+// checkQueryFlags refuses the flags that cannot work together before anything is opened.
+func checkQueryFlags(o serveOptions) error {
+	q := o.queries
+	switch {
+	case q.harden && !q.enabled:
+		return kernel.Errorf(kernel.CodeInvalidValue, "-queries-harden belongs to -queries, which is off")
+	case q.enabled && o.store != storePostgres:
+		return kernel.Errorf(kernel.CodeInvalidValue, "-queries needs -store postgres: the queries run on the tables of the KGs in PostgreSQL")
+	}
+	return nil
+}
+
+// queryDesk implements httpapi.QueryService.
+type queryDesk struct {
+	pool *pgconn.Pool
+	exec *queryexec.Executor
+	svc  *savedquery.Service
+	log  *slog.Logger
+	base context.Context
+}
+
+var _ httpapi.QueryService = (*queryDesk)(nil)
+
+// slogAudit writes each line of the audit of the executor to the log of the server: the hash of the statement and never its text.
+type slogAudit struct{ log *slog.Logger }
+
+func (a slogAudit) Record(ctx context.Context, e queryexec.Event) {
+	level := slog.LevelInfo
+	if e.Outcome != queryexec.OutcomeOK {
+		level = slog.LevelWarn
+	}
+	a.log.Log(ctx, level, "praxium query", slog.String("event", "query_audit"), slog.String("account", e.Account), slog.String("path", string(e.Path)),
+		slog.String("channel", string(e.Channel)), slog.Int64("kg_no", e.KGNo), slog.String("grade", e.Grade), slog.String("sql_hash", e.SQLHash),
+		slog.String("saved_id", e.SavedID), slog.String("mode", string(e.Mode)), slog.Int("rows", e.Rows), slog.Duration("elapsed", e.Elapsed),
+		slog.String("outcome", string(e.Outcome)), slog.String("reason", string(e.Reason)), slog.String("sqlstate", e.SQLState), slog.Bool("truncated", e.Truncated))
+}
+
+// serveQueries makes the desk of a PostgreSQL server started with -queries; any other server gets none. The function it gives closes the pool; it is
+// called after the service of the runs is closed. The saved queries are checked again in the background once the desk is made, and every time the
+// definitions the server holds change (saved-queries.md 5).
+func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (*queryDesk, func(), error) {
+	if !p.opts.queries.enabled {
+		return nil, func() {}, nil
+	}
+	pool, err := openPool(ctx, p.opts.pgLink(), d)
+	if err != nil {
+		return nil, func() {}, err
+	}
+	if p.opts.queries.harden {
+		if err = queryexec.Harden(ctx, pool.DB()); err != nil {
+			_ = pool.Close()
+			return nil, func() {}, kernel.Wrap(kernel.CodeInvalidValue, err, "-queries-harden could not take the rights back: the database account has to own the functions of the catalog (a superuser)")
+		}
+	}
+	exec, err := queryexec.New(ctx, queryexec.Config{Pool: pool, Audit: slogAudit{on.log}, Clock: d.clock})
+	if err != nil {
+		_ = pool.Close()
+		return nil, func() {}, kernel.Wrap(kernel.CodeInvalidValue, err, "the database is not ready for the queries: start with -queries-harden, or harden it once (see the guide to the operation of the server)")
+	}
+	svc, err := savedquery.New(savedquery.Config{Pool: pool, Runner: exec, Clock: d.clock, Log: on.log})
+	if err != nil {
+		_ = pool.Close()
+		return nil, func() {}, err
+	}
+	q := &queryDesk{pool: pool, exec: exec, svc: svc, log: on.log, base: ctx}
+	q.recheckLater()
+	if on.follow != nil {
+		on.follow.afterSwap = q.recheckLater
+	}
+	on.log.Info("praxium answers the queries", slog.Bool("harden", p.opts.queries.harden))
+	return q, func() { closeLogged(pool.Close, on.log) }, nil
+}
+
+// offer gives the routes of the queries the desk; a server that has none (a nil desk) leaves them to say so.
+func (q *queryDesk) offer(cfg *httpapi.Config) {
+	if q != nil {
+		cfg.SavedQueries = q
+	}
+}
+
+// recheckLater prepares the saved queries again in the background: the model they were checked against may have changed.
+func (q *queryDesk) recheckLater() {
+	go func() {
+		ctx, cancel := context.WithTimeout(q.base, 5*time.Minute)
+		defer cancel()
+		sum, err := q.svc.Recheck(ctx, "system")
+		switch {
+		case err != nil && q.base.Err() == nil:
+			q.log.Warn("praxium could not check the saved queries", slog.String("error", err.Error()))
+		case err == nil && (len(sum.Broken) > 0 || len(sum.Mended) > 0):
+			q.log.Warn("praxium checked the saved queries", slog.Int("checked", sum.Checked), slog.Any("broken", sum.Broken), slog.Any("mended", sum.Mended))
+		}
+	}()
+}
+
+// serverFields are what a saved query has that the server works out: a caller that sends a definition back as it read it may leave them in.
+var serverFields = []string{"check_kg", "tool_name", "revision", "columns", "min_grade", "status", "problems", "estimate", "checked_kg", "checked_at",
+	"created_by", "created_at", "updated_by", "updated_at"}
+
+// readDoc reads the document of a definition strictly: a field it does not know is a problem of the caller, not a field that is dropped.
+func readDoc(raw json.RawMessage) (savedquery.Doc, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return savedquery.Doc{}, &httpapi.QueryInvalid{Problems: []httpapi.QueryProblem{{Pointer: "", Code: "invalid_input.field_format", Message: "the definition is not a JSON object", Severity: "error"}}}
+	}
+	for _, name := range serverFields {
+		delete(fields, name)
+	}
+	clean, _ := json.Marshal(fields)
+	dec := json.NewDecoder(bytes.NewReader(clean))
+	dec.DisallowUnknownFields()
+	var doc savedquery.Doc
+	if err := dec.Decode(&doc); err != nil {
+		return doc, &httpapi.QueryInvalid{Problems: []httpapi.QueryProblem{{Pointer: "", Code: "invalid_input.field_format", Message: errText(err), Severity: "error"}}}
+	}
+	return doc, nil
+}
+
+func queryProblems(ps []savedquery.Problem) []httpapi.QueryProblem {
+	out := make([]httpapi.QueryProblem, len(ps))
+	for i, p := range ps {
+		out[i] = httpapi.QueryProblem{Pointer: p.Pointer, Code: p.Code, Message: p.Message, Severity: p.Severity, SQLState: p.SQLState, Line: p.Line, Column: p.Column}
+	}
+	return out
+}
+
+func queryColumns(cs []savedquery.Column) []httpapi.QueryColumn {
+	out := make([]httpapi.QueryColumn, len(cs))
+	for i, c := range cs {
+		out[i] = httpapi.QueryColumn{Name: c.Name, Type: c.Type}
+	}
+	return out
+}
+
+func savedInfo(r savedquery.Record) httpapi.SavedQueryInfo {
+	doc, _ := json.Marshal(r.Doc)
+	return httpapi.SavedQueryInfo{Doc: doc, ID: r.Doc.ID, ToolName: savedquery.ToolName(r.Doc.ID), Revision: r.Revision, Columns: queryColumns(r.Columns), MinGrade: r.MinGrade,
+		Status: r.Status, Problems: queryProblems(r.Problems), CostEst: r.Estimate.Cost, RowsEst: r.Estimate.Rows, CheckedKG: r.CheckedKG, CheckedAt: r.CheckedAt,
+		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt}
+}
+
+// refused turns what the services refused into the refusals the routes know. What is not one of them is returned as it is.
+func queryRefusal(err error) error {
+	var (
+		invalid *savedquery.InvalidError
+		broken  *savedquery.BrokenError
+		stale   *savedquery.Stale
+		qe      *queryexec.Error
+	)
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &invalid):
+		return &httpapi.QueryInvalid{Problems: queryProblems(invalid.Problems)}
+	case errors.As(err, &broken):
+		return &httpapi.QueryBroken{ID: broken.ID, Problems: queryProblems(broken.Problems)}
+	case errors.As(err, &stale):
+		return &httpapi.QueryStale{ID: stale.ID}
+	case errors.As(err, &qe):
+		return &httpapi.QueryRefused{Reason: string(qe.Reason), Message: qe.Message, SQLState: qe.SQLState, Value: qe.Value, RetryAfter: qe.RetryAfter}
+	}
+	return err
+}
+
+func (q *queryDesk) SavedQueries(ctx context.Context) ([]httpapi.SavedQueryInfo, error) {
+	recs, err := q.svc.List(ctx)
+	out := make([]httpapi.SavedQueryInfo, 0, len(recs))
+	for _, r := range recs {
+		out = append(out, savedInfo(r))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, queryRefusal(err)
+}
+
+func (q *queryDesk) SavedQuery(ctx context.Context, id string) (httpapi.SavedQueryInfo, error) {
+	r, err := q.svc.Get(ctx, id)
+	if err != nil {
+		return httpapi.SavedQueryInfo{}, queryRefusal(err)
+	}
+	return savedInfo(r), nil
+}
+
+func (q *queryDesk) CheckSavedQuery(ctx context.Context, in httpapi.SavedQueryInput) (httpapi.SavedQueryVerdict, error) {
+	doc, err := readDoc(in.Doc)
+	if err != nil {
+		return httpapi.SavedQueryVerdict{}, err
+	}
+	v, err := q.svc.Check(ctx, doc, in.CheckKG, in.Actor)
+	if err != nil {
+		return httpapi.SavedQueryVerdict{}, queryRefusal(err)
+	}
+	return httpapi.SavedQueryVerdict{Problems: queryProblems(v.Problems), Columns: queryColumns(v.Columns), MinGrade: v.MinGrade}, nil
+}
+
+func (q *queryDesk) SaveSavedQuery(ctx context.Context, id string, in httpapi.SavedQueryInput) (httpapi.SavedQueryInfo, error) {
+	doc, err := readDoc(in.Doc)
+	if err != nil {
+		return httpapi.SavedQueryInfo{}, err
+	}
+	save := savedquery.SaveInput{Doc: doc, CheckKG: in.CheckKG, Actor: in.Actor, IfRevision: in.IfRevision}
+	var rec savedquery.Record
+	if id == "" {
+		rec, err = q.svc.Create(ctx, save)
+	} else {
+		rec, err = q.svc.Replace(ctx, id, save)
+	}
+	if err != nil {
+		return httpapi.SavedQueryInfo{}, queryRefusal(err)
+	}
+	return savedInfo(rec), nil
+}
+
+func (q *queryDesk) DeleteSavedQuery(ctx context.Context, id string) error {
+	return queryRefusal(q.svc.Delete(ctx, id))
+}
+
+func (q *queryDesk) RecheckSavedQueries(ctx context.Context, actor string) (httpapi.RecheckSummary, error) {
+	sum, err := q.svc.Recheck(ctx, actor)
+	return httpapi.RecheckSummary{Checked: sum.Checked, Skipped: sum.Skipped, Broken: sum.Broken, Mended: sum.Mended}, queryRefusal(err)
+}
+
+func queryCallerOf(c httpapi.QueryCaller) queryexec.Caller {
+	return queryexec.Caller{Account: c.Account, Human: c.Human, AdHoc: c.AdHoc}
+}
+
+func queryAnswerOf(res *queryexec.Result) httpapi.QueryAnswer {
+	cols := make([]httpapi.QueryColumn, len(res.Columns))
+	for i, name := range res.Columns {
+		cols[i].Name = name
+		if i < len(res.Types) {
+			cols[i].Type = res.Types[i]
+		}
+	}
+	return httpapi.QueryAnswer{Columns: cols, Rows: res.Rows, Truncated: res.Truncated, Hint: res.Hint, Generation: res.Generation, ChangeSeq: res.ChangeSeq,
+		Watermark: res.Watermark, ElapsedMS: res.Elapsed.Milliseconds()}
+}
+
+func (q *queryDesk) RunSavedQuery(ctx context.Context, c httpapi.QueryCall) (httpapi.QueryAnswer, error) {
+	res, _, err := q.svc.Run(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, MaxRows: c.MaxRows, Grade: c.Caller.Grade, Caller: queryCallerOf(c.Caller),
+		Channel: queryexec.ChannelREST})
+	if err != nil {
+		return httpapi.QueryAnswer{}, queryRefusal(err)
+	}
+	return queryAnswerOf(res), nil
+}
+
+func (q *queryDesk) ExplainSavedQuery(ctx context.Context, c httpapi.QueryCall) (json.RawMessage, error) {
+	plan, err := q.svc.Explain(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, MaxRows: c.MaxRows, Grade: c.Caller.Grade, Caller: queryCallerOf(c.Caller),
+		Channel: queryexec.ChannelREST})
+	if err != nil {
+		return nil, queryRefusal(err)
+	}
+	return plan.JSON, nil
+}
+
+func adHocCallOf(c httpapi.AdHocCall) savedquery.AdHoc {
+	return savedquery.AdHoc{KG: c.KG, SQL: c.SQL, Args: c.Args, MaxRows: c.MaxRows, Timeout: time.Duration(c.TimeoutMS) * time.Millisecond, Grade: c.Caller.Grade,
+		Caller: queryCallerOf(c.Caller)}
+}
+
+func (q *queryDesk) RunQuery(ctx context.Context, c httpapi.AdHocCall) (httpapi.QueryAnswer, error) {
+	res, err := q.svc.RunAdHoc(ctx, adHocCallOf(c))
+	if err != nil {
+		return httpapi.QueryAnswer{}, queryRefusal(err)
+	}
+	return queryAnswerOf(res), nil
+}
+
+func (q *queryDesk) ExplainQuery(ctx context.Context, c httpapi.AdHocCall) (json.RawMessage, error) {
+	plan, err := q.svc.ExplainAdHoc(ctx, adHocCallOf(c))
+	if err != nil {
+		return nil, queryRefusal(err)
+	}
+	return plan.JSON, nil
+}

@@ -19,10 +19,12 @@ import (
 // may take over now (AcquireRun's rule). ReadRun and ListRuns read runs as a reader sees them. PutSource puts a source to a KG and gives
 // its number there, and SourcesOf gives the number of every source of a KG by its id. KeepGuard keeps the reasons of the safeguards of a
 // run they let go on (ADR-0154), and ReadSourceProblems reads a page of the problems the records of a source of a KG have now. KeepRunSet
-// keeps the definition set a run that is taken over reads by now (ADR-0162).
+// keeps the definition set a run that is taken over reads by now (ADR-0162). ConfirmReview takes a run that waits for its review back to
+// computing for the owner and ReviewsOlderThan lists the runs that waited longer than a time (ADR-0183).
 type Store interface {
 	ingest.FlowStore
 	ingest.GuardKeeper
+	ingest.ReviewKeeper
 	ReadSourceProblems(ctx context.Context, kg graph.KGID, source string, q ingest.ProblemQuery) (ingest.ProblemPage, error)
 	OpenRunAsked(ctx context.Context, open ingest.RunOpen, accept []string) (ingest.RunLease, error)
 	AskCancel(ctx context.Context, no int64) error
@@ -33,6 +35,8 @@ type Store interface {
 	PutSource(ctx context.Context, kg graph.KGID, source string, datasets []string) (int64, error)
 	SourcesOf(ctx context.Context, kg graph.KGID) (map[string]int64, error)
 	KeepRunSet(ctx context.Context, l ingest.RunLease, no int64, set kernel.Hash) error
+	ConfirmReview(ctx context.Context, no int64, owner string, term time.Duration, set kernel.Hash) (ingest.RunLease, error)
+	ReviewsOlderThan(ctx context.Context, wait time.Duration) ([]int64, error)
 }
 
 // KGs is the store of the KGs with its staged apply (adapter.pgstore's Store).
@@ -117,6 +121,13 @@ type Config struct {
 	Done func(no int64, res ingest.FlowResult, err error)
 	// Poll is how often the service reads whether a cancel was asked for a run it drives (0 is DefaultPoll).
 	Poll time.Duration
+	// ScheduleTick is how often the service looks for the sources whose schedule says a run is due (0 starts none: the server
+	// does not run sources by itself), and ScheduleKG the KG the runs of schedules write (empty is main).
+	ScheduleTick time.Duration
+	ScheduleKG   string
+	// ReviewLimit is how long a run waits for its review before it ends as canceled (0 is DefaultReviewLimit), and ReviewSweep how often the
+	// service looks for runs that waited too long (0 is DefaultReviewSweep).
+	ReviewLimit, ReviewSweep time.Duration
 	// Wait, Sizes and Pages are given to the runner as they are (zero values are the runner's defaults).
 	Wait  ingest.FlowWait
 	Sizes ingest.FlowSizes
@@ -132,6 +143,13 @@ const (
 	RunTerm = 60 * time.Second
 	// DefaultPoll is how often the service reads whether a cancel was asked for a run it drives, and renews the lease of a run that waits.
 	DefaultPoll = 5 * time.Second
+	// DefaultReviewLimit is how long a run waits for its review (ADR-0183, REQ-416), and DefaultReviewSweep how often the service looks.
+	DefaultReviewLimit = time.Hour
+	DefaultReviewSweep = 30 * time.Second
+	// DefaultScheduleTick is the tick a server looks for due schedules with, and SchedulePause how many runs of a schedule in a row that come
+	// to nothing (canceled or failed) pause it until a person starts a run of the source.
+	DefaultScheduleTick = time.Minute
+	SchedulePause       = 3
 	// Semantic is the semantic version of the engine the service applies with.
 	Semantic = 1
 )

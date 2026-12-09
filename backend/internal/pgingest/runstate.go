@@ -34,7 +34,8 @@ type runStateCounts struct {
 	Run       struct {
 		At string `json:"at"`
 	} `json:"run"`
-	Marks *runMarks `json:"marks"`
+	Marks  *runMarks     `json:"marks"`
+	Review *reviewCounts `json:"review"`
 }
 
 // stlFinished is the mark of a step that says it is finished.
@@ -51,11 +52,12 @@ func (s *Store) RunState(ctx context.Context, no int64) (ingest.RunState, error)
 		counts []byte
 		job    int
 		defSet []byte
+		mode   string
 	)
 	err := s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, "SELECT "+pgschema.ColStage+", "+pgschema.ColKGID+", "+pgschema.ColCalcJob+", "+pgschema.ColCalcPart+", "+pgschema.ColSettleJob+", "+
-			pgschema.ColSettlePart+", "+pgschema.ColCounts+", "+pgschema.ColSrcNo+", "+pgschema.ColDefSetHash+" FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1", no).
-			Scan(&stage, &kgID, &out.CalcJob, &out.CalcPart, &job, &out.SettlePart, &counts, &out.SrcNo, &defSet)
+			pgschema.ColSettlePart+", "+pgschema.ColCounts+", "+pgschema.ColSrcNo+", "+pgschema.ColDefSetHash+", "+pgschema.ColApplyMode+" FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1", no).
+			Scan(&stage, &kgID, &out.CalcJob, &out.CalcPart, &job, &out.SettlePart, &counts, &out.SrcNo, &defSet, &mode)
 		if err != nil {
 			return err
 		}
@@ -71,7 +73,7 @@ func (s *Store) RunState(ctx context.Context, no int64) (ingest.RunState, error)
 	if err != nil {
 		return out, dbErr(err, "read the state of the run")
 	}
-	out.Stage, out.SettleJob = ingest.RunStage(stage), ingest.SettleJob(job)
+	out.Stage, out.SettleJob, out.ApplyMode = ingest.RunStage(stage), ingest.SettleJob(job), mode
 	if out.KG, err = kernel.ParseID[graph.KGKind](kgID); err != nil || len(defSet) != len(out.DefinitionSet) {
 		return out, kernel.Errorf(kernel.CodeInternal, "the record of the run %d names its KG or its definitions in a way this unit did not write", no)
 	}
@@ -88,6 +90,9 @@ func (s *Store) RunState(ctx context.Context, no int64) (ingest.RunState, error)
 	out.Done = in.done(out.OwnsCalc)
 	if in.Marks != nil {
 		out.Marks = in.Marks.marks()
+	}
+	if in.Review != nil {
+		out.Review = in.Review.state()
 	}
 	return out, nil
 }
