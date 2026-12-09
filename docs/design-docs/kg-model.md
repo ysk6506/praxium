@@ -58,6 +58,7 @@ follows:
 | change_class | 변경 속도 `static`(식별자, 일련번호) / `slow`(구성, 위치) / `dynamic`(상태, 배치 위치). 이력의 종류와 기대 신선도의 기본값을 정해요 |
 | sensitivity | 민감 등급 `open` / `restricted` / `confidential` ([ADR-0012](adr/0012-access-control.md)). 비어 있으면 `open`이에요. 객체의 이름을 주는 속성 `name`과 식별 키의 속성은 `open`이어야 해요(모든 등급의 질의 스키마에 보여서예요, [ADR-0113](adr/0113-query-schema-roles-views-functions-and-the-one-place-grades-are-cut.md)) |
 | history_kind | 이력의 종류 `versioned` / `volatile`. 비어 있으면 `change_class`가 정해요(`static`과 `slow`는 `versioned`, `dynamic`은 `volatile`) |
+| fresh_within | 값을 마지막으로 본 때가 이보다 오래되면 값이 `stale`이에요(`90m`, `36h`, `7d`). 비어 있으면 변경 속도의 기본이에요(`static` 없음, `slow` 7일, `dynamic` 1시간, [기본값 표](defaults.md)). 값이 있을 때만 모델 해시에 들어가요([ADR-0199](adr/0199-model-semantics-evidence-freshness-expectation-and-redundancy-evaluation.md)) |
 | status, superseded_by | 속성도 지원 중단할 수 있어요. 조직 속성은 후속 없이 `deprecated`일 수 있어요 |
 
 이력의 종류는 이래요. `versioned`는 바뀔 때마다 이력에 남아요(구조와 구성). `volatile`은 현재 값과 관측 시각만 두고, 내용 해시와 버전 간 차이에 포함되지 않아요(up인지 down인지 같은 상태). 바뀌면 이력 없는 경량 변경 레코드가 기록돼서 프로젝션과 충족 표시와 변경 알림에 반영돼요. 질의의 `as_observed`가 읽는 관측 상태는 `volatile`이어도 돼요. "그 버전 시점"의 응답에는 `volatile` 값이 없어요([KG 질의](kg-queries.md) 4절). **링크는 `volatile`이 될 수 없어요.** 자주 옮겨 다니는 `runs_on`도 일반 변경이에요(그 쓰기 양은 측정해서 확인해요). 수집 방식과 변경 시퀀스는 [ADR-0008](adr/0008-ingestion.md)과 [ADR-0009](adr/0009-kg-storage-and-versions.md)가 정해요.
@@ -210,7 +211,7 @@ follows:
 | `a + u < k` | 장애 |
 | 그 밖 | 알 수 없음 |
 
-상태를 모르는 구성원 때문에 "안전하다"로 해석되지 않아요. 구성원 자신이 정상인지는 구성원이 의존하는 대상까지 내려가서 따지기 때문에, 같은 전원 장치에 연결된 두 구성원이 함께 장애가 나는 경우도 감지돼요(계산은 ADR-0010).
+상태를 모르는 구성원 때문에 "안전하다"로 해석되지 않아요. 질의 스키마의 뷰 `redundancy_status`가 이 판정을 그룹마다 해요(구성원은 `MEMBER_OF`로 모인 것 가운데 KG가 아는 것이고, 상태는 `oper_state`예요. [ADR-0199](adr/0199-model-semantics-evidence-freshness-expectation-and-redundancy-evaluation.md)). 구성원 자신이 정상인지는 구성원이 의존하는 대상까지 내려가서 따지기 때문에, 같은 전원 장치에 연결된 두 구성원이 함께 장애가 나는 경우도 감지돼요(계산은 ADR-0010).
 
 ### 7.3 min_alive의 근거 등급
 | 상황 | 등급 |
@@ -238,7 +239,7 @@ ECMP, LACP, BGP 세션, 전원 A·B, 클러스터 구성 어느 것도 한 가�
 | BGP 세션 | 이웃 설정 | 이웃 테이블 | 피어 목록 |
 | 전원 A·B | 서버가 보고하는 전원 장치 목록 | 급전 상태 테이블 | 엑셀의 급전선 시트 |
 
-같은 대상에 수집 방법이 여럿이면 종류별로 모두 수집해 두고, 질의는 조회 기준을 선택해요(`as_designed`, `as_observed`, [ADR-0010](adr/0010-kg-queries-and-impact.md)). 설정과 관측이 일치하지 않는 것은 버릴 충돌이 아니라 가치 있는 정보예요. 문제 목록에 "의도와 관측의 불일치"로 등록돼요.
+같은 대상에 수집 방법이 여럿이면 종류별로 모두 수집해 두고, 질의는 조회 기준을 선택해요(`as_designed`, `as_observed`, [ADR-0010](adr/0010-kg-queries-and-impact.md)). 설정과 관측이 일치하지 않는 것은 버릴 충돌이 아니라 가치 있는 정보예요. 문제 목록에 "의도와 관측의 불일치"로 등록돼요. 지금은 속성 값의 충돌에서 설정(`configured`)과 관측(`observed`)이 다투면 `source_conflict`의 이유가 `intent and observation differ: `로 시작해요(링크와 그룹 구성원은 예정, ADR-0199).
 
 ### 8.2 예: 설정에서 ECMP 그룹 파생하기
 가상의 스위치 `leaf-1`이에요. 설정에 이렇게 있어요.
@@ -309,6 +310,7 @@ ECMP, LACP, BGP 세션, 전원 A·B, 클러스터 구성 어느 것도 한 가�
 - 사람이 개별로 지정한 "같다 / 다르다"는 파이프라인 정의 안의 예외 목록(버전 관리되는 데이터)으로 남아요. 값을 개별로 덮어쓰는 예외는 없어요.
 
 ### 10.5 식별 이력은 진실의 일부예요
+식별 이력은 질의 스키마의 뷰 `identity_event`로 읽어요(변경 번호, 종류, 흡수된 객체와 남은 객체, 바뀐 링크의 대응. ADR-0199).
 식별 이력은 롤백하지 않아요. 잘못 병합했으면 "이 병합을 리버트"가 분리하는 예외의 제안을 만들어 줘요(definitions.md, ADR-0014).
 다음 상태는 (이전 상태, 수집한 순서대로의 원본 레코드의 변경, 정의의 버전, 실행기의 의미 버전)의 함수예요. 이 네 가지가 같으면 같은 다음 상태가 나오고, KG 버전은 그 변경 시퀀스 위에 붙인 확정된 이름이에요. 내부 ID는 처음 관측한 식별 키에서 생성된 뒤 고정되므로, **식별 이력(어느 식별자가 어느 ID인지, 병합과 분리 기록, 연속으로 관측되지 않은 횟수)은 파생물이 아니라 진실의 일부이고 잃으면 안 돼요.**
 

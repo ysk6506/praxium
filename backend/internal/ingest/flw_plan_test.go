@@ -83,14 +83,14 @@ func flwKeys(prefix string, v any, out map[string]bool) {
 	}
 }
 
-// flwReportFields is the fields of the report, as a REST answer gives them: none is renamed or taken away.
+// flwReportFields is the fields of the report, as a REST answer gives them: none is renamed or taken away (other_sources was added by ADR-0196: the problems of the records of the sources the run did not read).
 const flwReportFields = `at coverage coverage.complete coverage.incomplete coverage.seen_only datasets datasets[].added datasets[].coverage datasets[].dataset ` +
 	`datasets[].deleted datasets[].duplicates datasets[].modified datasets[].pages datasets[].records datasets[].released datasets[].returned ` +
 	`datasets[].skipped datasets[].unchanged datasets[].unreadable datasets[].unseen diff diff.chunks diff.fingerprint diff.retired_objects diff.rows ` +
 	`diff.tally diff.tally[].change diff.tally[].kind diff.tally[].rows diff.tally[].type expand expand.everything expand.expand_retiring_new ` +
 	`expand.old_objects identify identify.bound identify.dropped identify.left identify.lost_claims identify.new_keys identify.new_objects ` +
 	`identify.unresolved identify.unsettled isolate isolate.cardinality isolate.idents isolate.missing isolate.retiring links links.ambiguous ` +
-	`links.conflicts links.links links.lost links.missing problems problems[].code problems[].count recompute recompute.decided_by_source_id ` +
+	`links.conflicts links.links links.lost links.missing other_sources problems problems[].code problems[].count recompute recompute.decided_by_source_id ` +
 	`recompute.empty recompute.isolated recompute.left recompute.multi_source_attributes recompute.objects recompute.recompute_retiring_all ` +
 	`recompute.too_many recompute.unreadable warnings warnings[].code warnings[].count`
 

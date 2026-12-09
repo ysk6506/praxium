@@ -132,6 +132,9 @@ func classifyProperty(old, cur Property) []Change {
 	}
 	classifyEnum(old, cur, add)
 	classifySensitivity(old, cur, add)
+	if old.FreshWithin != cur.FreshWithin {
+		add(ChangeCompatible, "fresh_within", "the expected freshness changes from "+old.FreshWithin+" to "+cur.FreshWithin)
+	}
 	if statusOf(old.Status) != statusOf(cur.Status) {
 		add(ChangeCompatible, "status", "the status changes from "+string(statusOf(old.Status))+" to "+string(statusOf(cur.Status)))
 	}

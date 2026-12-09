@@ -64,6 +64,7 @@ type orgModelPropert struct {
 	Required     bool              `json:"required,omitempty"`
 	ScopeKey     bool              `json:"scope_key,omitempty"`
 	HistoryKind  HistoryKind       `json:"history_kind,omitempty"`
+	FreshWithin  string            `json:"fresh_within,omitempty"`
 	SupersededBy string            `json:"superseded_by,omitempty"`
 }
 
@@ -170,7 +171,7 @@ func (fp orgModelPropert) property(names map[string]ValueTypeID) (Property, erro
 	p := Property{
 		AttrNo: fp.AttrNo, Name: fp.Name, Aliases: fp.Aliases, Unit: fp.Unit, EnumValues: fp.EnumValues,
 		ChangeClass: fp.ChangeClass, Sensitivity: fp.Sensitivity, Status: fp.Status, DisplayNames: fp.DisplayNames,
-		Description: fp.Description, Required: fp.Required, ScopeKey: fp.ScopeKey, HistoryKind: fp.HistoryKind,
+		Description: fp.Description, Required: fp.Required, ScopeKey: fp.ScopeKey, HistoryKind: fp.HistoryKind, FreshWithin: fp.FreshWithin,
 	}
 	if p.ChangeClass == "" {
 		p.ChangeClass = ChangeSlow

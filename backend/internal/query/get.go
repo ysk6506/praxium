@@ -49,9 +49,12 @@ type AttributeValue struct {
 	SeenAt    string `json:"seen_at,omitempty"`
 	SourceRef string `json:"source_ref,omitempty"`
 	Stale     bool   `json:"stale"`
-	Volatile  bool   `json:"volatile,omitempty"`
-	Masked    bool   `json:"masked,omitempty"`
-	Reason    string `json:"reason,omitempty"`
+	// Freshness is how long ago the value was last observed against the period its property expects (REQ-108). It is not there for a
+	// masked value.
+	Freshness *ValueFreshness `json:"freshness,omitempty"`
+	Volatile  bool            `json:"volatile,omitempty"`
+	Masked    bool            `json:"masked,omitempty"`
+	Reason    string          `json:"reason,omitempty"`
 	// Deprecated marks the value of a deprecated property: the value stays readable, the property is retired.
 	Deprecated bool `json:"deprecated,omitempty"`
 }
@@ -289,14 +292,17 @@ func (e *Engine) attribute(r *read, p model.Property, dec Decision, v stored) At
 		av.Masked, av.Reason = true, "sensitivity_above_limit"
 		return av
 	}
-	if r.c.MaxStaleness > 0 {
-		if t, err := time.Parse(time.RFC3339, v.seen); err == nil && e.clock.Now().Sub(t) > r.c.MaxStaleness {
-			av.Stale = true
-			return av
-		}
+	obs := r.observedAt(v.seen, v.ref)
+	now := e.clock.Now()
+	if r.c.MaxStaleness > 0 && !obs.IsZero() && now.Sub(obs) > r.c.MaxStaleness {
+		av.Stale = true
+		return av
 	}
+	fresh := freshOf(p, obs, now)
+	av.Freshness = &fresh
 	av.Value = v.value
 	r.use.add(v.grade, v.basis, v.seen, v.ref)
+	r.use.addFresh(fresh.State)
 	return av
 }
 

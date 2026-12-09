@@ -58,6 +58,8 @@ follows:
 | `object_detail(id)` | 함수. `id`, `ref`, `type`, `name`, `min_grade`, `attributes`(속성을 이름 키로 펼친 `jsonb`, 값은 `v`, 출처는 `g` `b` `t` `r`)를 담은 `jsonb` 하나. 없는 번호는 `null` | 한 객체를 모든 속성과 함께 읽기. 문서의 번호 키를 이름으로 바꾼 것이에요 |
 | `attribute` | `id`, `name`, `value`, `grade`, `basis`, `seen_at` | 속성을 한 행씩 펼친 것. **느린 경로**예요(스캔에 쓰지 않아요) |
 | `identifier` | `id`, `scheme`, `value`, `scope` | 객체가 다른 시스템에서 가진 식별자(일련번호, 관리 시스템의 id) |
+| `redundancy_status` | `id`, `name`, `type`, `members`, `alive`, `down`, `unknown`, `min_alive`, `min_alive_source`, `min_alive_grade`, `spare`, `status`, `status_facts_only` | 이중화 그룹마다의 평가. `status`는 `ok`, `failed`, `unknown`이고, 임계를 소스가 주지 않으면 종류별 기본값(`min_alive_source` = `default`, 등급 `assumed`)을 써요. `status_facts_only`는 가정을 쓰지 않아요. `status = 'ok' AND spare = 0`이 여유 0인 그룹이에요. 그룹, `MEMBER_OF`, `oper_state`가 있는 모델에서만 있어요(ADR-0199) |
+| `identity_event` | `change_seq`, `ord`, `applied_at`, `kind`, `retired`, `survivor`, `link_map` | 객체 식별의 병합, 분리, 되살림 이력(ADR-0199) |
 | `kg_version` | `version_id`, `version_no`, `change_seq`, `sealed_at`, `kind` | 확정한 KG의 버전. 변경 번호이므로 `<타입>_at`에 그대로 써요 |
 | `change`, `value_change` | `change`는 `change_seq`, `applied_at`, `kind`, `entity`, `entity_id`, `change`. `value_change`는 `change_seq`, `applied_at`, `id`, `name` | 변경 기록과, 변동 값이 바뀐 때(값은 없어요: KG는 현재 값만 가져요). `value_change`는 등급이 보는 속성만 보여요 |
 

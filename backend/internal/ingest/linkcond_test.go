@@ -78,7 +78,7 @@ func TestLinkConditionSlotMatchesTheContainerAndTheSlotAsAPosition(t *testing.T)
 // The conditions the design has and this build does not are refused by name, and the fields a condition needs or does not read are told.
 func TestLinkConditionsTheirMistakesAreFoundWhenTheMappingIsCompiled(t *testing.T) {
 	cases := []struct{ name, def, want string }{
-		{"a condition of the design that is not built", lcMountedIn + `,"condition":"in_range"}`, "is not in this build (same_key, slot_matches, in_list)"},
+		{"a condition that is none of the design", lcMountedIn + `,"condition":"nearby"}`, "is not in this build (same_key, slot_matches, in_list, in_range, same_parent, follow_link)"},
 		{"slot_matches with one column", lcMountedIn + `,"condition":"slot_matches"}`, "reads two columns on each end"},
 		{"in_list without values", lcMountedIn + `,"condition":"in_list","target":"RK2"}`, "needs the keys that are listed"},
 		{"in_list without a target", lcMountedIn + `,"condition":"in_list","values":["sn100"]}`, "needs the key of the To feed"},

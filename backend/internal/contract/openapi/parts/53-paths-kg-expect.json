@@ -1,0 +1,163 @@
+{
+  "paths": {
+    "/v1/kgs/{kg}/value-checks": {
+      "post": {
+        "operationId": "checkValues",
+        "summary": "Check expected values",
+        "description": "Expectation check: the values an object is expected to have, each confirmed, not yet seen, contradicted or unverifiable by what the sources observed since a time. Only a value a source observed counts; a configured or declared value does not confirm anything.",
+        "tags": ["kg"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The input of the query.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectRequest"
+              },
+              "example": {
+                "object_id": "obj_00000000000000000000000000000000",
+                "expected": {
+                  "power_state": "on"
+                },
+                "since": "2030-01-01T09:00:00Z"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The verdict of each attribute.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpectAnswer"
+                },
+                "example": {
+                  "data": {
+                    "object": {
+                      "object_id": "obj_0e54625b65d5501a4bdb9af739ac1907",
+                      "object_type": "PhysicalServer",
+                      "display_name": "Server SN-010100"
+                    },
+                    "since": "2030-01-01T09:00:00Z",
+                    "verdict": "confirmed",
+                    "counts": {
+                      "confirmed": 1
+                    },
+                    "results": [
+                      {
+                        "attribute": "power_state",
+                        "verdict": "confirmed",
+                        "expected": "on",
+                        "observed": "on",
+                        "observed_at": "2030-01-01T11:00:00Z",
+                        "basis": "observed",
+                        "grade": "fact"
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "as_of": {
+                      "change_seq": 1,
+                      "generation": 1,
+                      "kg": "kg-63033b0ca389c35a",
+                      "sealed_version": null,
+                      "volatile_as_of": "current"
+                    },
+                    "evidence": {
+                      "counts": {
+                        "assumed": 0,
+                        "fact": 1,
+                        "unknown": 0
+                      },
+                      "kinds": ["configured", "observed"],
+                      "min_grade": "fact",
+                      "observation_age_seconds": 97445
+                    },
+                    "freshness": {
+                      "oldest_age_seconds": 3600,
+                      "state": "fresh",
+                      "worst_source_id": null
+                    },
+                    "hidden": {
+                      "has_hidden": false,
+                      "hidden_passed": false,
+                      "hidden_passed_count": 0,
+                      "hidden_reached": false,
+                      "hidden_reached_count": 0
+                    },
+                    "model_limits": [],
+                    "result_complete": {
+                      "total": 1,
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null
+                    },
+                    "served_by": {
+                      "role": "api_sql"
+                    },
+                    "trace_id": "tr-0123456789abcdef",
+                    "warnings": []
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  }
+}

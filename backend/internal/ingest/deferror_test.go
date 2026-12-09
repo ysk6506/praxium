@@ -121,6 +121,7 @@ func deMappingCases() []deCase {
 		deMapCase("link id grammar", deSub(deMapBase, `"id":"l_mounted"`, `"id":"L/1"`), "mapping.link.id_invalid", "/links/0/id"),
 		deMapCase("link without id", deSub(deMapBase, `"id":"l_mounted"`, `"id":""`), "mapping.link.id_missing", "/links/0/id"),
 		deMapCase("link condition argument", deSub(deMapBase, `"condition":"same_key","basis":"declared"`, `"condition":"same_key","target":"RK1","basis":"declared"`), "mapping.link.condition_argument", "/links/0/target"),
+		deMapCase("feed expectation", deSub(deMapBase, `{"id":"f_rack",`, `{"id":"f_rack","expectations":[{"kind":"not_empty","column":"zz"}],`), "mapping.expectation.argument", "/feeds/0/expectations/0/column"),
 		deMapCase("feed dataset", deSub(deMapBase, `"dataset":"ds_hosts"`, `"dataset":"ds_hostz"`), "mapping.feed.unknown_dataset", "/feeds/3/dataset"),
 		deMapCase("object type", deSub(deMapBase, `"object_type":"HypervisorHost"`, `"object_type":"HypervisorHst"`), "mapping.feed.unknown_object_type", "/feeds/3/object_type"),
 		deMapCase("basis", deSub(deMapBase, `"creates_objects":true,"basis":"observed",

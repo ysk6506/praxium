@@ -8,7 +8,7 @@ import (
 )
 
 func (p *Plan) compileLinks(feeds map[string]*feedPlan) {
-	for i, d := range p.Mapping.Links {
+	for i, d := range p.linkDefs {
 		p.links = append(p.links, p.compileLink(d, i, feeds))
 	}
 }
@@ -17,7 +17,7 @@ func (p *Plan) compileLinks(feeds map[string]*feedPlan) {
 // that is found.
 func (p *Plan) compileLink(d LinkDef, index int, feeds map[string]*feedPlan) *linkPlan {
 	at := ptr("links", index)
-	lp := &linkPlan{def: d, basis: model.BasisDerived}
+	lp := &linkPlan{def: d, basis: model.BasisDerived, cond: p.conds[index]}
 	if d.ID == "" {
 		p.errs.add(ecMapLinkIDMissing, at+ptr("id"), nil, "link definition %d needs an id", index)
 	}
@@ -43,8 +43,8 @@ func (p *Plan) compileLink(d LinkDef, index int, feeds map[string]*feedPlan) *li
 		p.errs.add(ecMapLinkCount, at+ptr("from", "columns"), Params{"link": d.ID, "from_count": len(d.From.Columns), "to_count": len(d.To.Columns)},
 			"link definition %s: both ends need the same number of key columns, at least one", d.ID)
 	}
-	p.checkEndColumns(lp.from, d, "from", at, d.From.Columns)
-	p.checkEndColumns(lp.to, d, "to", at, d.To.Columns)
+	p.checkEndColumns(lp, lp.from, d, "from", at, d.From.Columns)
+	p.checkEndColumns(lp, lp.to, d, "to", at, d.To.Columns)
 	p.checkBasis(lp, at)
 	p.linkKeyType(lp, at)
 	if condOK {
@@ -77,11 +77,14 @@ func (p *Plan) checkLinkFeed(fp *feedPlan, d LinkDef, end, at, feed string) {
 }
 
 // checkEndColumns checks the key columns of one end against the dataset of its feed, when that was found.
-func (p *Plan) checkEndColumns(fp *feedPlan, d LinkDef, end, at string, want []string) {
+func (p *Plan) checkEndColumns(lp *linkPlan, fp *feedPlan, d LinkDef, end, at string, want []string) {
 	if fp == nil || !fp.colsOK {
 		return
 	}
 	for k, c := range want {
+		if c == KeyColumn && lp.cond != nil {
+			continue // the key of the row itself, which a link condition made of pairs looks up
+		}
 		if !slices.Contains(fp.cols, c) {
 			p.errs.add(ecMapLinkColumn, at+ptr(end, "columns", k), Params{"link": d.ID, "end": end, "column": c, "dataset": fp.feed.Dataset},
 				"link definition %s: column %q is not in the dataset", d.ID, c)
@@ -134,6 +137,12 @@ func (p *Plan) checkCondition(lp *linkPlan, at string) {
 		if d.Target != "" {
 			arg("target", "%s does not read a target (only in_list does)", d.Condition)
 		}
+	}
+	if d.Range != "" {
+		arg("range", "%s does not read a range (only in_range does)", d.Condition)
+	}
+	if d.Via != "" {
+		arg("via", "%s does not read via (only follow_link does)", d.Condition)
 	}
 	switch d.Condition {
 	case ConditionSlotMatches:
