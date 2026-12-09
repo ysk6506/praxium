@@ -37,7 +37,7 @@ type RunReviewService interface {
 var operators = []string{string(access.RoleOperator)}
 
 func ingestRoutes() []routeSpec {
-	return []routeSpec{
+	specs := []routeSpec{
 		get("/v1/sources", reader, (*call).listSources),
 		get("/v1/sources/{source_id}", reader, (*call).getSource),
 		get("/v1/sources/{source_id}/datasets/{dataset_id}/suggestions", reader, (*call).suggestMapping),
@@ -49,6 +49,7 @@ func ingestRoutes() []routeSpec {
 		{method: "POST", path: "/v1/sync-runs/{run_id}:discard", roles: operators, handle: (*call).discardSyncRun, mux: "/v1/sync-runs/{run_action}"},
 		get("/v1/kgs/{kg}/sources/{source_id}/record-problems", reader, (*call).listRecordProblems),
 	}
+	return append(specs, pushRoutes()...)
 }
 
 // ingestService is the service of the runs, or the answer of a server that has none: it was not started with -source-ingestion, which is

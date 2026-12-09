@@ -47,7 +47,7 @@ follows:
 | 객체 검색과 객체 하나, 링크, 이웃 조회 | `GET /v1/kgs/{kg}/objects`, `GET /v1/kgs/{kg}/objects/{object_id}`, `GET /v1/kgs/{kg}/objects/{object_id}/links`, `GET /v1/kgs/{kg}/links`, `GET /v1/kgs/{kg}/links/{link_id}` |
 | 여러 객체를 한 번에 읽기 | `POST /v1/kgs/{kg}/objects:batch-get` |
 | 사전 정의 질의 12종 | `POST /v1/kgs/{kg}/queries:find`, `POST /v1/kgs/{kg}/queries:get`, `POST /v1/kgs/{kg}/queries:neighbors`, `POST /v1/kgs/{kg}/queries:containment`, `POST /v1/kgs/{kg}/queries:paths`, `POST /v1/kgs/{kg}/queries:exposure`, `POST /v1/kgs/{kg}/queries:versions`, `POST /v1/kgs/{kg}/queries:quality`, `POST /v1/kgs/{kg}/queries:health`(나머지 9종 가운데 6종. `changes`와 `competency`는 아래 해당 행에 있고, `scopes`는 `GET /v1/kgs/{kg}/scopes`) |
-| 지정 재수집과 그 결과 | `POST /v1/kgs/{kg}/refreshes`, `GET /v1/kgs/{kg}/refreshes/{refresh_id}` |
+| 지정 재수집과 그 결과(요청은 구현, REQ-225: 응답이 실행이라 결과는 `GET /v1/sync-runs/{run_id}`로 읽어요. `refresh_id`로 읽는 경로는 예정) | `POST /v1/kgs/{kg}/refreshes`, `GET /v1/kgs/{kg}/refreshes/{refresh_id}` |
 | 기대와 대조 | `POST /v1/kgs/{kg}/value-checks` |
 | MCP 읽기 인터페이스(재수집과 값 확인은 `/mcp` 밖) | MCP 툴(rest-api.md 5-6, kg-mcp.md) |
 | 이 병합을 리버트와 식별 이력 | `GET /v1/kgs/{kg}/identity-events`, `POST /v1/kgs/{kg}/identity-events/{event_id}:revert` |
@@ -69,6 +69,7 @@ follows:
 | 샘플 문서로 파서 후보와 트리 확인 | `POST /v1/parsers:probe` |
 | 푸시 수집(`ingester`) | `POST /v1/sources/{source_id}:push` |
 | 받는 웹훅(소스가 "바뀌었으니 다시 읽어라"는 신호를 보냄. 웹훅 자체 인증이라 사용자 토큰과 역할을 쓰지 않음. 예정, ADR-0107) | `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive` |
+| 원본 레코드의 내용 지우기(마스킹. 이유가 필수이고 감사 로그에 남아요. REQ-238) | `POST /v1/kgs/{kg}/raw-record-masks` |
 | 수집 엔벨로프(`ingester`) | `POST /v1/ingest/envelopes`, `GET /v1/collectors` |
 | 수집기를 등록하고 토큰 교체하기 | `ingester` 서비스 계정의 경로(`GET /v1/system-accounts`). 수집기 전용 생성 경로는 없음 |
 | 실행, 단계별 건수, 샘플, 재실행 | `GET /v1/sync-runs`, `GET /v1/sync-runs/{run_id}/stages`, `GET /v1/sync-runs/{run_id}/samples`, `POST /v1/sync-runs/{run_id}/replays` |

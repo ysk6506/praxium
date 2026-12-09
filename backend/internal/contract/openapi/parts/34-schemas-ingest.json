@@ -578,7 +578,7 @@
           },
           "trigger": {
             "type": "string",
-            "description": "What started the run; manual is a person's call of this API or of the command line."
+            "description": "What started the run; manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), and refresh a targeted read of the records a call named."
           },
           "apply_mode": {
             "type": "string",
@@ -817,7 +817,10 @@
           "capabilities": {
             "type": "array",
             "description": "What the server works out the dataset can do (REQ-484): full_read, that it is read whole, from its beginning to its end. A definition never says it, and a document that has the field is refused as one with an unknown field. It is not what a role may do (edit_definitions and the like).",
-            "items": { "type": "string", "description": "A capability." }
+            "items": {
+              "type": "string",
+              "description": "A capability."
+            }
           }
         },
         "required": ["id", "name", "kind", "receive_mode", "capabilities"]
@@ -1322,6 +1325,270 @@
           },
           "meta": {
             "$ref": "#/components/schemas/SyncRunListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "IngestEnvelope": {
+        "type": "object",
+        "description": "The ingestion envelope: the records of one dataset of a source as a collector outside the product sends them. The server reads it as the pages of the dataset and a run of the source applies it with the same runner and the same safeguards as any other run.",
+        "properties": {
+          "envelope_version": {
+            "type": "string",
+            "description": "The version of the envelope; 1.",
+            "enum": ["1"]
+          },
+          "source_id": {
+            "type": "string",
+            "description": "The source the records belong to. The caller needs the right to push to it."
+          },
+          "dataset_id": {
+            "type": "string",
+            "description": "The dataset of the source the records are of. A dataset that is not one of the source is refused with not_found.resource."
+          },
+          "capture_id": {
+            "type": "string",
+            "description": "The key of the capture. The same capture_id sent again is received once and answers the run it made; one that came to nothing (the run failed or was canceled before it applied) is let in again. The memory of captures is kept by each server for the dedupe window of the source."
+          },
+          "mode": {
+            "type": "string",
+            "description": "What the records are of the dataset. full is the whole dataset, and with capture_complete and the counts agreeing a record that is not in it is gone; delta and stream are some records, and what is not in them is not said to be gone.",
+            "enum": ["full", "delta", "stream"]
+          },
+          "capture_complete": {
+            "type": "boolean",
+            "description": "The collector read the dataset to its end."
+          },
+          "expected_count": {
+            "type": "integer",
+            "description": "The records the collector says the dataset has.",
+            "minimum": 0
+          },
+          "received_count": {
+            "type": "integer",
+            "description": "The records the collector says it has in this capture.",
+            "minimum": 0
+          },
+          "records": {
+            "type": "array",
+            "description": "The records, at most 100000. A record of the kind deleted is not handled: it is counted as not read and shows in the problems of the records.",
+            "maxItems": 100000,
+            "items": {
+              "$ref": "#/components/schemas/IngestEnvelopeRecord"
+            }
+          }
+        },
+        "required": ["envelope_version", "source_id", "dataset_id", "capture_id", "mode", "records"]
+      },
+      "IngestEnvelopeRecord": {
+        "type": "object",
+        "description": "One record of an envelope.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "What happened to the record.",
+            "enum": ["added", "modified", "deleted"]
+          },
+          "natural_key": {
+            "type": "string",
+            "description": "The natural key of the record, when the collector knows it; a key that differs from the one the body gives is a record problem (natural_key_differs)."
+          },
+          "source_time": {
+            "type": "string",
+            "description": "When the record changed at the source."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The sequence of the record in the capture."
+          },
+          "body": {
+            "type": "object",
+            "description": "The fields of the record, as the dataset's columns read them.",
+            "additionalProperties": true
+          }
+        },
+        "required": ["kind", "seq", "body"]
+      },
+      "IngestEnvelopeReceipt": {
+        "type": "object",
+        "description": "What the server received of an envelope.",
+        "properties": {
+          "capture_id": {
+            "type": "string",
+            "description": "The capture_id of the envelope."
+          },
+          "accepted": {
+            "type": "integer",
+            "description": "The records the flow takes.",
+            "minimum": 0
+          },
+          "rejected": {
+            "type": "integer",
+            "description": "The records the flow does not take, such as the kind deleted.",
+            "minimum": 0
+          },
+          "redacted_again": {
+            "type": "integer",
+            "description": "The values deleted again by the redaction of the dataset; 0 until the envelope's own redaction is read.",
+            "minimum": 0
+          },
+          "run_id": {
+            "type": "integer",
+            "description": "The run that reads the envelope; GET /v1/sync-runs/{run_id} says where it stands. 0 when the capture was received before and its run is no longer known.",
+            "minimum": 0
+          },
+          "duplicate": {
+            "type": "boolean",
+            "description": "The capture was received before: nothing was started."
+          }
+        },
+        "required": ["capture_id", "accepted", "rejected", "redacted_again", "run_id", "duplicate"]
+      },
+      "IngestEnvelopeAnswer": {
+        "type": "object",
+        "description": "What was received of an envelope.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/IngestEnvelopeReceipt"
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "trace_id": {
+                "type": "string",
+                "description": "The trace id, the same as the X-Trace-Id header."
+              }
+            },
+            "required": ["trace_id"]
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "RefreshTarget": {
+        "type": "object",
+        "description": "The records of one dataset a refresh reads again.",
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "description": "A dataset of the source."
+          },
+          "keys": {
+            "type": "array",
+            "description": "The keys of the records, as the record problems of the source show them; at most 1000 over all the targets.",
+            "minItems": 1,
+            "maxItems": 1000,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["dataset_id", "keys"]
+      },
+      "RefreshStart": {
+        "type": "object",
+        "description": "What a refresh is started with.",
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "description": "The source to read again."
+          },
+          "targets": {
+            "type": "array",
+            "description": "The datasets and the keys of the records to read again. Only these records are read and applied; a record that is not read is not said to be gone, so a refresh never deletes.",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/RefreshTarget"
+            }
+          },
+          "accept": {
+            "type": "array",
+            "description": "The safeguard reasons the run goes on despite, as in the start of a run.",
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "enum": [
+                "computation_rules_changed",
+                "definitions_changed",
+                "first_apply",
+                "incomplete",
+                "mass_loss"
+              ]
+            }
+          }
+        },
+        "required": ["source_id", "targets"]
+      },
+      "RawRecordMaskRequest": {
+        "type": "object",
+        "description": "The raw records whose content is taken out.",
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "description": "The source of the records."
+          },
+          "dataset_id": {
+            "type": "string",
+            "description": "The dataset of the records."
+          },
+          "keys": {
+            "type": "array",
+            "description": "The keys of the records, as the record problems of the source show them.",
+            "minItems": 1,
+            "maxItems": 1000,
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the content is taken out; 1 to 200 bytes. It is written in the audit log with who asked and is not kept in the record.",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": ["source_id", "dataset_id", "keys", "reason"]
+      },
+      "RawRecordMask": {
+        "type": "object",
+        "description": "What a mask did.",
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "description": "The source of the records."
+          },
+          "dataset_id": {
+            "type": "string",
+            "description": "The dataset of the records."
+          },
+          "asked": {
+            "type": "integer",
+            "description": "The keys that were asked.",
+            "minimum": 0
+          },
+          "masked": {
+            "type": "integer",
+            "description": "The records whose content was taken out. A record that has no content any more, or is not there, is not counted.",
+            "minimum": 0
+          }
+        },
+        "required": ["source_id", "dataset_id", "asked", "masked"]
+      },
+      "RawRecordMaskAnswer": {
+        "type": "object",
+        "description": "What a mask did.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RawRecordMask"
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "trace_id": {
+                "type": "string",
+                "description": "The trace id, the same as the X-Trace-Id header."
+              }
+            },
+            "required": ["trace_id"]
           }
         },
         "required": ["data", "meta"]

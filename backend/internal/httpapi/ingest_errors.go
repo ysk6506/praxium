@@ -11,7 +11,7 @@ import (
 // request named, and the server log has the words under the trace id.
 
 // ingestRef is what a request named, for the answer that a thing it named is not there.
-type ingestRef struct{ kg, source, run string }
+type ingestRef struct{ kg, source, run, dataset string }
 
 // sourceStops are the reasons a start of a source is refused for the source's own sake: its definition says disabled, it failed again and
 // again (REQ-112), or it is not a time its windows allow (REQ-112).
@@ -34,6 +34,12 @@ func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 		return "conflict.state_not_allowed", map[string]any{"resource": "source", "id": ref.source, "reason": reason}
 	}
 	switch code {
+	case ingestsvc.CodePushClosed:
+		return "conflict.state_not_allowed", map[string]any{"resource": "source", "id": ref.source, "reason": "push_closed"}
+	case ingestsvc.CodePushDataset:
+		return "not_found.resource", map[string]any{"resource": "dataset", "id": ref.dataset}
+	case ingestsvc.CodeMaskUnsupported:
+		return "server.ingest_disabled", nil
 	case ingestsvc.CodeRunOpen:
 		return "conflict.ingest_run_open", nil
 	case ingestsvc.CodeServiceClosed:
@@ -78,3 +84,6 @@ func (c *call) ingestError(err error, ref ingestRef) {
 	}
 	c.fail(code, params)
 }
+
+// kindInvalid says whether an error is the service refusing what a request named (its form is wrong), which is the request's fault.
+func kindInvalid(err error) bool { return kernel.CodeOf(err) == kernel.CodeInvalidValue }

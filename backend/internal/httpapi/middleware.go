@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 )
 
 type ctxKey int
@@ -144,12 +146,17 @@ func (s *Server) recoverMiddleware(next http.Handler) http.Handler {
 func (s *Server) bodyMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c := &call{s: s, w: w, r: r, trace: traceOf(r.Context())}
-		if r.ContentLength > s.maxBody {
-			c.fail("invalid_input.body_too_large", map[string]any{"max_bytes": s.maxBody})
+		limit, tooLarge := s.maxBody, "invalid_input.body_too_large"
+		if r.URL.Path == envelopePath {
+			// an envelope may be larger than the other bodies (REQ-123); what it may not be is larger than its own limit
+			limit, tooLarge = max(limit, ingest.MaxEnvelopeBytes+1), "invalid_input.envelope_too_large"
+		}
+		if r.ContentLength > limit {
+			c.fail(tooLarge, map[string]any{"max_bytes": limit})
 			return
 		}
 		if r.Body != nil && r.Body != http.NoBody {
-			r.Body = http.MaxBytesReader(w, r.Body, s.maxBody)
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			if carriesBody(r.Method) && r.ContentLength != 0 && !jsonBody(r.Header.Get("Content-Type")) {
 				c.fail("invalid_input.unsupported_media_type", map[string]any{"content_type": r.Header.Get("Content-Type")})
 				return
