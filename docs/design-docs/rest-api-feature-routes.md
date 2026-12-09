@@ -96,6 +96,7 @@ follows:
 | 작은 변경을 제안 하나로 | `POST /v1/proposals:from-items` |
 | 메인 브랜치 최신화, 충돌 해결 | `POST /v1/branches/{branch_id}:align`, `GET /v1/branches/{branch_id}/conflicts`, `POST /v1/branches/{branch_id}/conflicts/{conflict_id}:resolve` |
 | 제안, 검사, 드라이 런 | `GET, POST /v1/proposals`, `GET /v1/proposals/{proposal_id}`, `GET /v1/proposals/{proposal_id}/checks`, `POST /v1/proposals/{proposal_id}/candidate-runs`, `GET /v1/candidate-runs/{run_id}` |
+| 변경 이유 기록, 제안의 드라이 런(위험 등급과 선언한 의도 비교) | `POST /v1/proposals/{proposal_id}:record-rationale`, `POST /v1/proposals/{proposal_id}:dry-run` |
 | 검토, 승인, 큐, 닫기 | `POST /v1/proposals/{proposal_id}:request-review`, `POST /v1/proposals/{proposal_id}:approve`, `POST /v1/proposals/{proposal_id}:reject`, `POST /v1/proposals/{proposal_id}:enqueue`, `POST /v1/proposals/{proposal_id}:merge`, `POST /v1/proposals/{proposal_id}:close`, `GET /v1/merge-queue` |
 | 위험 등급, 자동 병합의 정책 | `GET /v1/merge-policies`, 수정은 브랜치의 항목 |
 | 배치 병합(클로즈드 베타 설계) | 해당 없음(서버의 큐 처리). 배치의 상태는 `merge-queue`에 표시돼요 |

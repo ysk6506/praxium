@@ -12,6 +12,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
+	"github.com/ysk6506/praxium/backend/internal/proposalcheck"
 )
 
 // The routes that change the definitions (ADR-0175): a branch with its proposal is opened, edited, put in review,
@@ -33,6 +34,8 @@ type DefinitionChanges struct {
 	Adjust definitions.AdjustFunc
 	// Baseline is the hash of what stands outside the items for a new set; nil keeps the one of the head.
 	Baseline func() string
+	// Assess computes the risk of the entries of a branch on the main line (REQ-220); nil leaves proposals ungraded.
+	Assess func(ctx context.Context, entries []definitions.BranchEntry) (proposalcheck.Risk, error)
 }
 
 var (
@@ -57,6 +60,10 @@ func changeRoutes() []routeSpec {
 		action("/v1/proposals/{proposal_id}:approve", "proposal_action", approvers, (*call).approveProposal),
 		action("/v1/proposals/{proposal_id}:close", "proposal_action", changeEditor, (*call).closeProposal),
 		action("/v1/proposals/{proposal_id}:merge", "proposal_action", mergers, (*call).mergeProposal),
+		action("/v1/proposals/{proposal_id}:record-rationale", "proposal_action", changeEditor, (*call).recordRationale),
+		action("/v1/proposals/{proposal_id}:dry-run", "proposal_action", mergers, (*call).proposalDryRun),
+		get("/v1/merge-queue", reader, (*call).mergeQueue),
+		get("/v1/merge-policies", reader, (*call).mergePolicies),
 		post("/v1/definition-sets/{set_no}/restores", changeEditor, (*call).restoreSet),
 	}
 }
@@ -141,12 +148,9 @@ func (c *call) changesFailed(err error) {
 		c.fail("blocked.proposal", map[string]any{"blockers": []string{"check_failed"}, "problems": problems})
 	case errors.As(err, &impact):
 		c.fail("blocked.proposal", map[string]any{"blockers": []string{"impact"}, "impacts": impactViews(impact.Impacts)})
+	case c.limitFailed(err):
 	case errors.As(err, &approval):
-		code := map[string]string{definitions.RefusedSelf: "permission.self_approval", definitions.RefusedOutOfScope: "permission.not_in_scope"}[approval.Reason]
-		if code == "" {
-			code = "permission.role_missing"
-		}
-		c.fail(code, map[string]any{"reason": approval.Reason, "items": approval.Items})
+		c.approvalFailed(err, approval)
 	default:
 		c.changesFailedByCode(err)
 	}
@@ -248,6 +252,9 @@ func (c *call) getProposal() {
 	}
 	view := proposalView(p)
 	view["blockers"] = []string{}
+	if !c.enrichProposal(ch, p, view) {
+		return
+	}
 	if p.State != definitions.ProposalMerged && p.State != definitions.ProposalClosed {
 		rep, err := ch.Svc.Conflicts(c.r.Context(), p.BranchID, ch.Check)
 		if err != nil {
@@ -361,92 +368,6 @@ func (c *call) requestReview() {
 	})
 }
 
-type proposalBody struct {
-	ContentHash string `json:"content_hash"`
-	CloseReason string `json:"close_reason"`
-	actorFields
-}
-
-func (c *call) approveProposal() {
-	c.proposalStep("approve", "definition_approved", func(ch *DefinitionChanges, id string, actor definitions.Actor, body *proposalBody) (any, error) {
-		pol := definitions.Policy{SoloApproval: c.s.soloApproval, Belongs: ch.Belongs,
-			HoldsOrgStandard:    c.subject.Holds(access.RoleModelSteward),
-			SensitivityApprover: c.subject.Holds(access.RoleAdmin), EmergencyApprover: c.subject.Holds(access.RoleAdmin)}
-		before, err := ch.Svc.Proposal(c.r.Context(), id)
-		if err != nil {
-			return nil, err
-		}
-		if !c.subject.HoldsAny(access.RoleApprover, access.RoleModelSteward) && before.Emergency == "" {
-			return nil, &roleMissing{}
-		}
-		if pol.ApproverScopes, err = c.approverScopes(); err != nil {
-			return nil, err
-		}
-		p, err := ch.Svc.Approve(c.r.Context(), definitions.ApproveInput{ProposalID: id, ContentHash: body.ContentHash, Actor: actor, Policy: pol})
-		if err == nil && len(p.Approvals) > 0 {
-			last := p.Approvals[len(p.Approvals)-1]
-			c.audit("definition_approval_marks", "proposal_id", id, "solo", last.Solo, "emergency", last.Emergency)
-		}
-		var refused *definitions.ApprovalError
-		if errors.As(err, &refused) {
-			c.record(access.ActionApprovalRefused, access.OutcomeDenied, []any{"proposal_id", id, "reason", refused.Reason, "items", refused.Items})
-		}
-		return p, err
-	})
-}
-
-// roleMissing is the refusal of a role that holds the route but not this proposal.
-type roleMissing struct{}
-
-func (*roleMissing) Error() string { return "the role does not approve this proposal" }
-
-func (c *call) closeProposal() {
-	c.proposalStep("close", "definition_proposal_closed", func(ch *DefinitionChanges, id string, actor definitions.Actor, body *proposalBody) (any, error) {
-		if !c.isAdmin() {
-			b, err := c.authorOf(ch, id, actor)
-			if err != nil || !b {
-				return nil, errors.Join(err, &roleMissing{})
-			}
-		}
-		return ch.Svc.Close(c.r.Context(), id, actor, definitions.CloseReason(body.CloseReason))
-	})
-}
-
-// authorOf tells whether the actor wrote the branch of a proposal.
-func (c *call) authorOf(ch *DefinitionChanges, proposalID string, actor definitions.Actor) (bool, error) {
-	p, err := ch.Svc.Proposal(c.r.Context(), proposalID)
-	if err != nil {
-		return false, err
-	}
-	b, err := ch.Svc.Branch(c.r.Context(), p.BranchID)
-	if err != nil {
-		return false, err
-	}
-	for _, a := range b.Authors {
-		if a.ID == actor.ID {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-func (c *call) mergeProposal() {
-	c.proposalStep("merge", "definition_merged", func(ch *DefinitionChanges, id string, actor definitions.Actor, _ *proposalBody) (any, error) {
-		if !actor.IsPerson() {
-			return nil, &roleMissing{}
-		}
-		in := definitions.MergeInput{ProposalID: id, Actor: actor, Check: ch.Check}
-		if ch.Baseline != nil {
-			in.Baseline = ch.Baseline()
-		}
-		res, err := ch.Svc.Merge(c.r.Context(), in)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"proposal": proposalView(res.Proposal), "set_no": res.Set.No, "set_hash": res.Set.Hash, "changed": res.Changed}, nil
-	})
-}
-
 // proposalStep is the shape the actions of a proposal share: the id of the verb, the body, the actor, the step, the
 // audit line and the answer.
 func (c *call) proposalStep(verb string, event string, step func(*DefinitionChanges, string, definitions.Actor, *proposalBody) (any, error)) {
@@ -469,6 +390,8 @@ func (c *call) proposalStep(verb string, event string, step func(*DefinitionChan
 	out, err := step(ch, id, actor, &body)
 	var rm *roleMissing
 	switch {
+	case errors.Is(err, errAnswered):
+		return
 	case errors.As(err, &rm):
 		c.fail("permission.role_missing", map[string]any{"reason": "this proposal is not yours to " + verb})
 		return
@@ -478,7 +401,11 @@ func (c *call) proposalStep(verb string, event string, step func(*DefinitionChan
 	}
 	c.audit(event, "proposal_id", id, "agent_run_id", actor.RunID, "on_behalf_of", actor.OnBehalfOf)
 	if p, isProposal := out.(definitions.Proposal); isProposal {
-		out = proposalView(p)
+		view := proposalView(p)
+		if !c.enrichProposal(ch, p, view) {
+			return
+		}
+		out = view
 	}
 	c.ok(out, nil)
 }

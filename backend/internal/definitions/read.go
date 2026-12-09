@@ -87,3 +87,6 @@ func (s *Service) Draft(ctx context.Context, branchID string) ([]ResolvedItem, e
 	}
 	return overlayItems(items, b.Entries), nil
 }
+
+// Limits are the limits the service keeps, with the defaults filled in.
+func (s *Service) Limits() Limits { return s.limits }

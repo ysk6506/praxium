@@ -16,6 +16,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/proposalcheck"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
@@ -164,6 +165,9 @@ type Server struct {
 	secrets      SecretAdmin
 	samples      *sampleStore
 	soloApproval bool
+	// dryCache keeps the dry runs of proposals under their key, and dryBudget counts the dry runs of each principal (REQ-221).
+	dryCache     *proposalcheck.Cache
+	dryBudget    *proposalcheck.Budget
 	events       *events.Log
 	calls        *callLimits
 	streams      eventStreams
@@ -197,6 +201,7 @@ func New(cfg Config) (*Server, error) {
 		items:  cfg.DefinitionItems,
 		graphs: cfg.GraphStores, qsvc: cfg.SavedQueries, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval,
 		sourceOps: cfg.SourceOps, secrets: cfg.Secrets, samples: newSampleStore(cfg.Clock, cfg.IDs),
+		dryCache: proposalcheck.NewCache(0), dryBudget: proposalcheck.NewBudget(0),
 	}
 	s.grants, s.audits, s.switches, s.holds, s.rotationDays = cfg.Grants, cfg.Audit, cfg.QuerySwitches, cfg.SourceHolds, cfg.SecretRotationDays
 	if s.authz == nil {

@@ -70,6 +70,11 @@ func (s *Service) openBranch(ctx context.Context, in openBranch) (Branch, Propos
 	if err := overLimit("max_open_branches", s.limits.MaxOpenBranches, len(open)+1); err != nil {
 		return Branch{}, Proposal{}, err
 	}
+	if in.emergency == "" {
+		if err := s.checkActorBranchLimits(ctx, in.actor, open); err != nil {
+			return Branch{}, Proposal{}, err
+		}
+	}
 	return s.writeNewBranch(ctx, in)
 }
 

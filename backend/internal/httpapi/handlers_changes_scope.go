@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"errors"
+
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 )
@@ -24,4 +26,12 @@ func (c *call) approverScopes() ([]definitions.ScopeRef, error) {
 		out = append(out, definitions.ScopeRef{Kind: m.Kind, ID: m.ID})
 	}
 	return out, nil
+}
+
+// recordRefusedApproval puts a refused approval into the audit record: which proposal, why and for which items, and no content (ADR-0194 8).
+func (c *call) recordRefusedApproval(proposalID string, err error) {
+	var refused *definitions.ApprovalError
+	if errors.As(err, &refused) {
+		c.record(access.ActionApprovalRefused, access.OutcomeDenied, []any{"proposal_id", proposalID, "reason", refused.Reason, "items", refused.Items})
+	}
 }
