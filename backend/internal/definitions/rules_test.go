@@ -116,7 +116,7 @@ func belongsByKind(e BranchEntry) Belonging {
 	return Belonging{Scopes: []ScopeRef{{"source", e.Name}}}
 }
 
-// [REQ-163] the approver must hold the scope of every changed item, and the organization standard needs its own role.
+// [REQ-163] [REQ-107] the approver must hold the scope of every changed item, and the organization standard needs its own role.
 func TestApproverNeedsTheScopeAndTheStandardRole(t *testing.T) {
 	r := newRig(t)
 	_, p := r.propose("two", put("source", "s1", `{}`), put("overlay", "server", `{}`))
@@ -176,5 +176,20 @@ func TestRevertIsBlockedByWhatItBreaksUnlessEmergency(t *testing.T) {
 	merged, err := r.svc.Merge(ctx, MergeInput{ProposalID: p.ID, Actor: alice})
 	if err != nil || merged.Set.No != 3 {
 		t.Fatalf("the revert makes a new set after the head: %+v %v", merged, err)
+	}
+}
+
+// [REQ-173] an item that lets an attribute be less sensitive than its column is approved by the admin alone.
+func TestLoweringASensitivityNeedsTheAdmin(t *testing.T) {
+	r := newRig(t)
+	_, p := r.propose("lower", put("mapping", "m1", `{}`))
+	p = review(t, r, p)
+	belongs := func(BranchEntry) Belonging { return Belonging{LowersSensitivity: true} }
+	_, err := r.svc.Approve(ctx, ApproveInput{ProposalID: p.ID, ContentHash: p.ContentHash, Actor: bob, Policy: Policy{Belongs: belongs, HoldsOrgStandard: true}})
+	if ae, ok := isErr[*ApprovalError](err); !ok || ae.Reason != RefusedSensitivity || len(ae.Items) != 1 {
+		t.Fatalf("an approver who is not the admin is refused: %v", err)
+	}
+	if _, err := r.svc.Approve(ctx, ApproveInput{ProposalID: p.ID, ContentHash: p.ContentHash, Actor: bob, Policy: Policy{Belongs: belongs, SensitivityApprover: true}}); err != nil {
+		t.Fatalf("the admin approves: %v", err)
 	}
 }

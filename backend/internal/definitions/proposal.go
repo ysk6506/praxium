@@ -19,6 +19,9 @@ type Policy struct {
 	ApproverScopes []ScopeRef
 	// HoldsOrgStandard is true for an approver who may approve items of the organization standard (the model steward).
 	HoldsOrgStandard bool
+	// SensitivityApprover is true for the admin, the only one who approves an item that lets an attribute be less sensitive than the
+	// column it reads (REQ-173).
+	SensitivityApprover bool
 	// EmergencyApprover lets the approver approve an emergency revert whose author they are (the admin, REQ-129).
 	EmergencyApprover bool
 }
@@ -33,6 +36,8 @@ type ScopeRef struct {
 type Belonging struct {
 	Scopes      []ScopeRef
 	OrgStandard bool
+	// LowersSensitivity is true for an item that lets an attribute be less sensitive than the column it reads.
+	LowersSensitivity bool
 }
 
 // The reasons an approval is refused (ApprovalError.Reason).
@@ -41,6 +46,8 @@ const (
 	RefusedNotPerson   = "not_a_person"
 	RefusedOutOfScope  = "out_of_scope"
 	RefusedOrgStandard = "org_standard_role"
+	// RefusedSensitivity is the approval of an item that lowers a sensitivity by someone who is not the admin.
+	RefusedSensitivity = "sensitivity_admin_required"
 )
 
 // ApprovalError is the refusal of an approval for a reason of who approves; Items are the items that are out of the
@@ -67,9 +74,12 @@ func checkApproverReach(p Proposal, b Branch, pol Policy) error {
 	if pol.Belongs == nil {
 		return nil
 	}
-	var scope, org []string
+	var scope, org, lowers []string
 	for _, e := range b.Entries {
 		bel := pol.Belongs(e)
+		if bel.LowersSensitivity && !pol.SensitivityApprover {
+			lowers = append(lowers, e.ItemID)
+		}
 		if bel.OrgStandard && !pol.HoldsOrgStandard {
 			org = append(org, e.ItemID)
 		}
@@ -82,6 +92,9 @@ func checkApproverReach(p Proposal, b Branch, pol Policy) error {
 				break
 			}
 		}
+	}
+	if len(lowers) > 0 {
+		return refuseApproval(RefusedSensitivity, lowers, "the proposal %q lets an attribute be less sensitive than its column (%s); the admin approves it", p.ID, strings.Join(lowers, ", "))
 	}
 	if len(org) > 0 {
 		return refuseApproval(RefusedOrgStandard, org, "the proposal %q changes organization standard items (%s); the model steward approves them", p.ID, strings.Join(org, ", "))

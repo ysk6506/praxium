@@ -175,8 +175,14 @@ func OverlayWarnings(base Definitions, items []Overlay) []OverlayWarning {
 		if status == StatusDeprecated {
 			out = append(out, OverlayWarning{o.ItemID(), "the target " + o.Target.ID + " is deprecated in the standard"})
 		}
-		for _, p := range o.Properties {
+		for i, p := range o.Properties {
 			short := strings.TrimPrefix(p.Name, "org.")
+			// two properties of one target that differ only by the underscores are one property said twice (REQ-107)
+			for _, q := range o.Properties[:i] {
+				if squash(strings.TrimPrefix(q.Name, "org.")) == squash(short) {
+					out = append(out, OverlayWarning{o.ItemID(), "the property " + p.Name + " looks like the property " + q.Name + " of the same target: one of them is enough"})
+				}
+			}
 			for _, name := range standard {
 				if squash(name) == squash(short) {
 					out = append(out, OverlayWarning{o.ItemID(), "the property " + p.Name + " looks like the standard property " + name + " of " + o.Target.ID + ": consider moving to it"})

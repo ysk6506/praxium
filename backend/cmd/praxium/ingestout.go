@@ -88,6 +88,9 @@ func printRun(out io.Writer, s cliShown) {
 	for _, w := range r.Warnings {
 		writeLine(out, "  warning %s=%d", w.Code, w.Count)
 	}
+	for _, n := range r.Notices {
+		writeLine(out, "  notice %s=%d", n.Code, n.Count)
+	}
 	for _, g := range s.res.Guard {
 		writeLine(out, "  guard %s stop=%t%s", g.Code, g.Stop, guardNumbers(g))
 		if !g.Stop {

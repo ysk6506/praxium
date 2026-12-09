@@ -71,16 +71,17 @@ func strs(in []string) []any {
 
 // stateCheck holds what the checks of a batch against the state share.
 type stateCheck struct {
-	snap     Snapshot
-	reg      *model.Registry
-	v        *validator
-	p        *plan
-	retObj   map[ObjectID]bool
-	retLink  map[LinkID]bool
-	byEnd    map[string]map[LinkID]bool
-	planned  map[LinkID]plannedLink
-	bindMemo map[bindKey]*model.Binding
-	typeMemo map[ObjectID]model.ObjectType
+	snap        Snapshot
+	reg         *model.Registry
+	v           *validator
+	p           *plan
+	retObj      map[ObjectID]bool
+	retLink     map[LinkID]bool
+	byEnd       map[string]map[LinkID]bool
+	planned     map[LinkID]plannedLink
+	bindMemo    map[bindKey]*model.Binding
+	generalMemo map[bindKey]generalBind
+	typeMemo    map[ObjectID]model.ObjectType
 }
 
 // checkState checks a batch against the state it will be applied to: ends of
@@ -88,7 +89,7 @@ type stateCheck struct {
 // and identifiers. It reads only what the batch touches.
 func checkState(ctx context.Context, snap Snapshot, reg *model.Registry, v *validator, p *plan) error {
 	c := &stateCheck{snap: withBulk(snap), reg: reg, v: v, p: p, retObj: map[ObjectID]bool{}, retLink: map[LinkID]bool{},
-		byEnd: map[string]map[LinkID]bool{}, planned: map[LinkID]plannedLink{}, bindMemo: map[bindKey]*model.Binding{}, typeMemo: map[ObjectID]model.ObjectType{}}
+		byEnd: map[string]map[LinkID]bool{}, planned: map[LinkID]plannedLink{}, bindMemo: map[bindKey]*model.Binding{}, generalMemo: map[bindKey]generalBind{}, typeMemo: map[ObjectID]model.ObjectType{}}
 	for _, id := range p.retObjs {
 		c.retObj[id] = true
 	}
@@ -154,9 +155,14 @@ func (c *stateCheck) links(ctx context.Context) error {
 		if !okSrc || !okDst {
 			return kernel.Errorf(CodeDanglingLink, "link %s ends at an object that is not live", l.id)
 		}
-		found := c.bindingFor(src.ID, dst.ID, l.typ.ID)
+		found, rule := c.bindingOrGeneral(src.ID, dst.ID, l.typ.ID)
 		if found == nil {
 			return kernel.Errorf(CodeBindingMissing, "%s has no binding from %s to %s", l.typ.Name, src.Name, dst.Name)
+		}
+		if rule == model.RuleGroupInGroup {
+			if err := c.groupCycle(ctx, l); err != nil {
+				return err
+			}
 		}
 		if err := statedParams(l, *found); err != nil {
 			return err
@@ -223,6 +229,64 @@ func (c *stateCheck) onBinding(ctx context.Context, lt model.LinkTypeID, src, ds
 type bindKey struct {
 	src, dst model.ObjectTypeID
 	lt       model.LinkTypeID
+}
+
+type generalBind struct {
+	b    *model.Binding
+	rule model.GeneralRule
+}
+
+// bindingOrGeneral is the binding the link is allowed by: a known combination, or a general rule when none fits (ADR-0059).
+// The rule is empty for a known combination.
+func (c *stateCheck) bindingOrGeneral(src, dst model.ObjectTypeID, lt model.LinkTypeID) (*model.Binding, model.GeneralRule) {
+	if b := c.bindingFor(src, dst, lt); b != nil {
+		return b, ""
+	}
+	key := bindKey{src, dst, lt}
+	if g, ok := c.generalMemo[key]; ok {
+		return g.b, g.rule
+	}
+	var g generalBind
+	if b, rule, ok := c.reg.GeneralBindingFor(src, dst, lt); ok {
+		g = generalBind{&b, rule}
+	}
+	c.generalMemo[key] = g
+	return g.b, g.rule
+}
+
+// groupCycle refuses a link that makes a group a member of a group when the second is already a member of the first,
+// through the links of the state and of the batch (general rule 2: a cycle is forbidden).
+func (c *stateCheck) groupCycle(ctx context.Context, l plannedLink) error {
+	start, goal := l.upsert.Dst, l.upsert.Src
+	seen := map[ObjectID]bool{start: true}
+	queue := []ObjectID{start}
+	for len(queue) > 0 {
+		at := queue[0]
+		queue = queue[1:]
+		if at == goal {
+			return kernel.Errorf(CodeBatchInvalid, "%s from %s to %s would make a group a member of itself", l.typ.Name, l.upsert.Src, l.upsert.Dst)
+		}
+		var next []ObjectID
+		for id := range c.byEnd["out|"+l.typ.ID.String()+"|"+at.String()] {
+			next = append(next, c.planned[id].upsert.Dst)
+		}
+		rows, err := c.snap.LinksOf(ctx, at, Out)
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			if r.TypeNo == l.typ.LinkTypeNo && !c.retLink[r.ID] {
+				next = append(next, r.Dst)
+			}
+		}
+		for _, n := range next {
+			if !seen[n] && !c.retObj[n] {
+				seen[n] = true
+				queue = append(queue, n)
+			}
+		}
+	}
+	return nil
 }
 
 // bindingFor is the binding of the link type that covers the two object types, or nil. The registry copies the

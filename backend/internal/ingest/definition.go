@@ -7,6 +7,8 @@ import (
 	"io"
 	"slices"
 	"strings"
+
+	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // The parsers of the fixed list this slice has (ingestion.md 3.4). The others of the list come later.
@@ -32,6 +34,9 @@ type Column struct {
 	// Value is a value the column has in every row, whatever the source gives: a constant that the answer does not hold (the
 	// vendor of every record of a source). A column with a value has no paths. Only the http and postgres adapters read it.
 	Value *string `json:"value,omitempty"`
+	// Sensitivity is how sensitive the values of the column are: open (the default), restricted or confidential (ADR-0008, REQ-173).
+	// It goes with the values through a refinement, and an attribute that reads the column cannot be less sensitive than it.
+	Sensitivity string `json:"sensitivity,omitempty"`
 	// Note is free text for the person who reads the definition (what `ingest inspect -emit-source` guessed the values
 	// to be); nothing reads it.
 	Note string `json:"note,omitempty"`
@@ -368,6 +373,10 @@ func (d *Dataset) checkColumns(c *collector, at, where, source, adapter string) 
 			c.add(ecSrcColumnName, at+ptr("columns", i, "name"), Params{"dataset": d.ID, "name": col.Name},
 				"%s: column name %q is empty or repeated", where, col.Name)
 			continue
+		}
+		if col.Sensitivity != "" && !model.Sensitivity(col.Sensitivity).Valid() {
+			c.add(ecSrcColumnSensitivity, at+ptr("columns", i, "sensitivity"), Params{"dataset": d.ID, "name": col.Name, "sensitivity": clip(col.Sensitivity, idClipAt), "valid": sensitivityNames},
+				"%s: sensitivity %q of column %q is none of open, restricted, confidential", where, clip(col.Sensitivity, idClipAt), clip(col.Name, idClipAt))
 		}
 		switch {
 		case col.Value != nil && adapter != AdapterHTTP && adapter != AdapterPostgres:
