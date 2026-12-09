@@ -103,22 +103,32 @@ func (c *call) eventParam(q *eventQuery, key, value string, list bool) bool {
 	case key == "kinds":
 		return c.eventKinds(q, value)
 	case key == "resource":
-		typ, id, ok := strings.Cut(value, ":")
-		if !ok || typ == "" || id == "" {
-			return c.badEventParam(key, map[string]any{"expected": "<type>:<id>"})
-		}
-		q.resource = &events.Resource{Type: typ, ID: id}
+		return c.eventResource(q, value)
 	case key == "limit" && list:
-		n, err := strconv.Atoi(value)
-		if err != nil || n < 1 || n > maxEventLimit {
-			c.fail("invalid_input.limit_invalid", nil)
-			return false
-		}
-		q.limit = n
+		return c.eventLimit(q, value)
 	default:
 		c.fail("invalid_input.param_unknown", map[string]any{"param": key})
 		return false
 	}
+	return true
+}
+
+func (c *call) eventResource(q *eventQuery, value string) bool {
+	typ, id, ok := strings.Cut(value, ":")
+	if !ok || typ == "" || id == "" {
+		return c.badEventParam("resource", map[string]any{"expected": "<type>:<id>"})
+	}
+	q.resource = &events.Resource{Type: typ, ID: id}
+	return true
+}
+
+func (c *call) eventLimit(q *eventQuery, value string) bool {
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 1 || n > maxEventLimit {
+		c.fail("invalid_input.limit_invalid", nil)
+		return false
+	}
+	q.limit = n
 	return true
 }
 
@@ -314,7 +324,6 @@ func (c *call) streamEvents() {
 
 // pump sends the events to the client until one of the ends of a stream.
 func (c *call) pump(rc *http.ResponseController, q eventQuery, p events.Position) {
-	ctx := c.r.Context()
 	beat, recheck := time.NewTicker(c.s.eventBeat), time.NewTicker(c.s.eventRecheck)
 	defer beat.Stop()
 	defer recheck.Stop()
@@ -326,33 +335,46 @@ func (c *call) pump(rc *http.ResponseController, q eventQuery, p events.Position
 			c.sendEnd(rc, "stale.since_too_old")
 			return
 		}
-		for _, ev := range got {
-			if !c.send(rc, ev) {
-				return
-			}
+		if !c.sendAll(rc, got) {
+			return
 		}
 		p = to
 		if len(got) == scanBatch {
 			continue
 		}
-		select {
-		case <-changed:
-		case <-beat.C:
-			if _, err := c.w.Write([]byte(": keep-alive\n\n")); err != nil || rc.Flush() != nil {
-				return
-			}
-		case <-recheck.C:
-			fresh, ok := c.stillGood()
-			if !ok {
-				return
-			}
-			subject = fresh
-		case <-c.s.drain:
-			return
-		case <-ctx.Done():
+		var ok bool
+		if subject, ok = c.wait(rc, changed, beat.C, recheck.C, subject); !ok {
 			return
 		}
 	}
+}
+
+func (c *call) sendAll(rc *http.ResponseController, got []events.Event) bool {
+	for _, ev := range got {
+		if !c.send(rc, ev) {
+			return false
+		}
+	}
+	return true
+}
+
+// wait blocks until there may be something to send: an event was appended, or a line is due to keep the stream alive, or the account is
+// asked again (the subject it gives is as it is now). ok is false when the stream is to end.
+func (c *call) wait(rc *http.ResponseController, changed <-chan struct{}, beat, recheck <-chan time.Time, subject access.Subject) (access.Subject, bool) {
+	select {
+	case <-changed:
+	case <-beat:
+		if _, err := c.w.Write([]byte(": keep-alive\n\n")); err != nil || rc.Flush() != nil {
+			return subject, false
+		}
+	case <-recheck:
+		return c.stillGood()
+	case <-c.s.drain:
+		return subject, false
+	case <-c.r.Context().Done():
+		return subject, false
+	}
+	return subject, true
 }
 
 // stillGood asks again whether the token of the stream is accepted and may still read; it gives the subject as it is now.
