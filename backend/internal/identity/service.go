@@ -36,6 +36,8 @@ type Config struct {
 	Random func(n int) string
 	// Log receives the audit events: one structured line each, never a secret.
 	Log *slog.Logger
+	// Audit, when it is set, also keeps each of those events in the audit record (ADR-0194).
+	Audit access.AuditLog
 }
 
 // Service is the built-in authentication: it authenticates tokens and manages principals and tokens. It is safe for
@@ -45,6 +47,7 @@ type Service struct {
 	clock  kernel.Clock
 	random func(n int) string
 	log    *slog.Logger
+	rec    access.AuditLog
 }
 
 var (
@@ -57,13 +60,38 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Store == nil || cfg.Clock == nil || cfg.Random == nil || cfg.Log == nil {
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "the identity service needs a store, a clock, a random source and a log")
 	}
-	return &Service{store: cfg.Store, clock: cfg.Clock, random: cfg.Random, log: cfg.Log}, nil
+	return &Service{store: cfg.Store, clock: cfg.Clock, random: cfg.Random, log: cfg.Log, rec: cfg.Audit}, nil
 }
 
 // audit writes one line of the audit log. Callers pass IDs and names only: no token, no secret, no hash.
 func (s *Service) audit(event string, actor access.Subject, attrs ...any) {
 	base := []any{"audit", true, "event", event, "actor", actor.ID, "actor_kind", string(actor.Kind)}
 	s.log.Info("audit", append(base, attrs...)...)
+	s.record(event, actor, attrs)
+}
+
+// record writes the same event to the audit record. A failure is logged and does not undo the change that was made.
+func (s *Service) record(event string, actor access.Subject, attrs []any) {
+	if s.rec == nil {
+		return
+	}
+	e := access.AuditEntry{At: s.clock.Now(), Actor: actor.ID, ActorKind: string(actor.Kind), Action: event, Outcome: access.OutcomeOK, Detail: map[string]any{}}
+	for i := 0; i+1 < len(attrs); i += 2 {
+		key, _ := attrs[i].(string)
+		switch key {
+		case "target":
+			e.TargetID, _ = attrs[i+1].(string)
+		case "target_kind":
+			e.TargetKind, _ = attrs[i+1].(string)
+		default:
+			e.Detail[key] = attrs[i+1]
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	defer cancel()
+	if err := s.rec.Append(ctx, e); err != nil {
+		s.log.Error("the audit record could not be written", "event", event, "error", err.Error())
+	}
 }
 
 // Authenticate is AuthenticateContext with a time limit, for callers that have no context.

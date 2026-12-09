@@ -147,21 +147,30 @@ func (r *Reader) planWalk(in query.NeighborsInput) (*walk, error) {
 		}
 	}
 	if len(in.PeerTypes) > 0 {
-		set := map[string]bool{}
-		for _, n := range in.PeerTypes {
-			root, ok := r.ix.byName[n]
-			if !ok {
-				return nil, query.InputError("peer_types", "no object type %q", n)
-			}
-			for _, t := range r.ix.all {
-				if t.ancestors[root.typ.ID] {
-					set[t.view] = true
-				}
-			}
+		peers, err := r.peerViews(in.PeerTypes)
+		if err != nil {
+			return nil, err
 		}
-		w.peers = keys(set)
+		w.peers = peers
 	}
 	return w, nil
+}
+
+// peerViews are the views of the types the input names for the far end of a link and of the types below them.
+func (r *Reader) peerViews(names []string) ([]string, error) {
+	set := map[string]bool{}
+	for _, n := range names {
+		root, ok := r.ix.byName[n]
+		if !ok {
+			return nil, query.InputError("peer_types", "no object type %q", n)
+		}
+		for _, t := range r.ix.all {
+			if t.ancestors[root.typ.ID] {
+				set[t.view] = true
+			}
+		}
+	}
+	return keys(set), nil
 }
 
 // namedLinkViews is the set of views of the link types the input names, narrowed by the meanings it asks for; nil when it names neither.

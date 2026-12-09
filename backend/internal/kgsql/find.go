@@ -204,16 +204,9 @@ func (r *Reader) planFind(who kgread.Who, in query.FindInput) (*findPlan, error)
 func (r *Reader) typeCandidates(p *findPlan, in query.FindInput) ([]*typeInfo, error) {
 	cands := r.ix.all
 	if in.ObjectType != "" {
-		root, ok := r.ix.byName[in.ObjectType]
-		if !ok {
-			return nil, query.InputError("object_type", "no object type %q", in.ObjectType)
-		}
-		sub := in.IncludeSubtypes == nil || *in.IncludeSubtypes
-		cands = nil
-		for _, t := range r.ix.all {
-			if t.typ.ID == root.typ.ID || sub && t.ancestors[root.typ.ID] {
-				cands = append(cands, t)
-			}
+		var err error
+		if cands, err = r.underType(in); err != nil {
+			return nil, err
 		}
 		p.types = map[string]bool{}
 		p.typed = true
@@ -235,6 +228,22 @@ func (r *Reader) typeCandidates(p *findPlan, in query.FindInput) ([]*typeInfo, e
 		}
 	}
 	return cands, nil
+}
+
+// underType is the type the input names and, unless the input leaves them out, the types below it.
+func (r *Reader) underType(in query.FindInput) ([]*typeInfo, error) {
+	root, ok := r.ix.byName[in.ObjectType]
+	if !ok {
+		return nil, query.InputError("object_type", "no object type %q", in.ObjectType)
+	}
+	sub := in.IncludeSubtypes == nil || *in.IncludeSubtypes
+	var out []*typeInfo
+	for _, t := range r.ix.all {
+		if t.typ.ID == root.typ.ID || sub && t.ancestors[root.typ.ID] {
+			out = append(out, t)
+		}
+	}
+	return out, nil
 }
 
 // withEveryAttribute keeps the types that have every attribute a condition names.

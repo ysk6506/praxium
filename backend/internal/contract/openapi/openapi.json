@@ -1064,6 +1064,113 @@
         ],
         "type": "object"
       },
+      "AuditRecord": {
+        "description": "One line of the audit record. The record is kept apart from the logs, only added to, and never holds a secret value, a token or the text of a statement.",
+        "properties": {
+          "action": {
+            "description": "What was done, such as grant_created, secret_opened, query_audit, mcp_read, definition_approved.",
+            "type": "string"
+          },
+          "actor": {
+            "description": "Who did it: a principal id or (system).",
+            "type": "string"
+          },
+          "actor_kind": {
+            "description": "person, system_account or null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "description": "When it happened, UTC.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "additionalProperties": true,
+            "description": "More about the event, cleaned of anything secret.",
+            "type": "object"
+          },
+          "id": {
+            "description": "The number of the line, in the order they were written.",
+            "type": "string"
+          },
+          "kg": {
+            "description": "The knowledge graph it concerns.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "description": "allowed, denied, ok, refused or failed.",
+            "enum": [
+              "allowed",
+              "denied",
+              "ok",
+              "refused",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "target_id": {
+            "description": "The id of that thing.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_kind": {
+            "description": "The kind of thing it was done to.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trace_id": {
+            "description": "The trace id of the call.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "actor_kind",
+          "action",
+          "target_kind",
+          "target_id",
+          "kg",
+          "outcome",
+          "trace_id",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "AuditRecordList": {
+        "description": "Lines of the audit record, the newest first.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/AuditRecord"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IdentityListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "Binding": {
         "description": "One pair of ends a link type may join.",
         "properties": {
@@ -5433,6 +5540,310 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Grant": {
+        "description": "A grant: a role given to a user or a service account for a scope, with a cap on the grade of what it may read. A role with no grant holds on the whole deployment.",
+        "properties": {
+          "delegate": {
+            "additionalProperties": false,
+            "description": "The roles the holder may give on to others, inside this scope; null when it may give none.",
+            "properties": {
+              "grantable_roles": {
+                "description": "The roles that may be given on: viewer or editor.",
+                "items": {
+                  "description": "A role name.",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "grantable_roles"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "When it ends, UTC; null when it does not end.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "granted_at": {
+            "description": "When it was made, UTC.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "granted_by": {
+            "description": "Who made it.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The id of the grant.",
+            "type": "string"
+          },
+          "max_grade": {
+            "description": "The highest grade of data the holder may read through the grant.",
+            "enum": [
+              "open",
+              "restricted",
+              "confidential"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the grant was made.",
+            "type": "string"
+          },
+          "revoked_at": {
+            "description": "When it was revoked, UTC; null while it is not.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revoked_by": {
+            "description": "Who revoked it; null while it is not revoked.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "description": "The role the grant gives.",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/GrantScope"
+          },
+          "state": {
+            "description": "active, expired (past expires_at) or revoked.",
+            "enum": [
+              "active",
+              "expired",
+              "revoked"
+            ],
+            "type": "string"
+          },
+          "subject_id": {
+            "description": "The user or service account that holds the grant.",
+            "type": "string"
+          },
+          "subject_kind": {
+            "description": "person or system_account.",
+            "enum": [
+              "person",
+              "system_account"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "subject_id",
+          "subject_kind",
+          "role",
+          "scope",
+          "max_grade",
+          "state",
+          "reason",
+          "granted_by",
+          "granted_at",
+          "expires_at",
+          "revoked_at",
+          "revoked_by",
+          "delegate"
+        ],
+        "type": "object"
+      },
+      "GrantAnswer": {
+        "description": "One grant.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Grant"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "GrantList": {
+        "description": "Grants.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IdentityListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "GrantRequest": {
+        "additionalProperties": false,
+        "description": "A new grant.",
+        "properties": {
+          "delegate": {
+            "additionalProperties": false,
+            "description": "The roles the holder may give on (viewer or editor only).",
+            "properties": {
+              "grantable_roles": {
+                "description": "The roles.",
+                "items": {
+                  "description": "A role name.",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "grantable_roles"
+            ],
+            "type": "object"
+          },
+          "expires_at": {
+            "description": "When it ends, as RFC 3339; it does not end when left out.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "max_grade": {
+            "description": "The highest grade the holder may read; open when left out.",
+            "enum": [
+              "open",
+              "restricted",
+              "confidential"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why, up to 256 characters.",
+            "type": "string"
+          },
+          "role": {
+            "description": "The role to give.",
+            "type": "string"
+          },
+          "scope": {
+            "additionalProperties": false,
+            "description": "What to cover. Leave out for the whole deployment.",
+            "properties": {
+              "kgs": {
+                "description": "The names of the knowledge graphs it covers. None means every knowledge graph.",
+                "items": {
+                  "description": "A knowledge graph name.",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "members": {
+                "description": "The members of definition items the grant covers (types, layers, sources, mappings). None means every member of the kgs.",
+                "items": {
+                  "additionalProperties": false,
+                  "description": "One member.",
+                  "properties": {
+                    "id": {
+                      "description": "The id of the member.",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "The kind of member.",
+                      "enum": [
+                        "source",
+                        "type",
+                        "layer",
+                        "mapping"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "subject_id": {
+            "description": "The user or service account to give the role to. It must exist, be active and hold the role.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject_id",
+          "role"
+        ],
+        "type": "object"
+      },
+      "GrantScope": {
+        "additionalProperties": false,
+        "description": "What the grant covers.",
+        "properties": {
+          "kgs": {
+            "description": "The names of the knowledge graphs it covers. None means every knowledge graph.",
+            "items": {
+              "description": "A knowledge graph name.",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "members": {
+            "description": "The members of definition items the grant covers (types, layers, sources, mappings). None means every member of the kgs.",
+            "items": {
+              "additionalProperties": false,
+              "description": "One member.",
+              "properties": {
+                "id": {
+                  "description": "The id of the member.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "The kind of member.",
+                  "enum": [
+                    "source",
+                    "type",
+                    "layer",
+                    "mapping"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kgs",
+          "members"
+        ],
         "type": "object"
       },
       "GraphDiffAnswer": {
@@ -10564,6 +10975,169 @@
         ],
         "type": "object"
       },
+      "QuerySwitch": {
+        "description": "A query that is turned off.",
+        "properties": {
+          "id": {
+            "description": "saved_<id> for a saved query, statement_<hash> for a statement.",
+            "type": "string"
+          },
+          "key": {
+            "description": "The saved query id, or the hash of the statement as the audit shows it.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "saved_query or statement.",
+            "enum": [
+              "saved_query",
+              "statement"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it was turned off.",
+            "type": "string"
+          },
+          "turned_off_at": {
+            "description": "When, UTC.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "turned_off_by": {
+            "description": "Who turned it off.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "key",
+          "reason",
+          "turned_off_by",
+          "turned_off_at"
+        ],
+        "type": "object"
+      },
+      "QuerySwitchAnswer": {
+        "description": "One switch.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/QuerySwitch"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "QuerySwitchList": {
+        "description": "The queries that are off.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/QuerySwitch"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IdentityListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "QuerySwitchOff": {
+        "description": "A query that is turned off.",
+        "properties": {
+          "ended_calls": {
+            "description": "How many calls that were running were ended.",
+            "type": "integer"
+          },
+          "id": {
+            "description": "saved_<id> for a saved query, statement_<hash> for a statement.",
+            "type": "string"
+          },
+          "key": {
+            "description": "The saved query id, or the hash of the statement as the audit shows it.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "saved_query or statement.",
+            "enum": [
+              "saved_query",
+              "statement"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it was turned off.",
+            "type": "string"
+          },
+          "turned_off_at": {
+            "description": "When, UTC.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "turned_off_by": {
+            "description": "Who turned it off.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "key",
+          "reason",
+          "turned_off_by",
+          "turned_off_at",
+          "ended_calls"
+        ],
+        "type": "object"
+      },
+      "QuerySwitchOffAnswer": {
+        "description": "A switch just turned on, with the number of calls ended.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/QuerySwitchOff"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "QuerySwitchRequest": {
+        "additionalProperties": false,
+        "description": "The query to turn off: a saved query or a statement, not both.",
+        "properties": {
+          "reason": {
+            "description": "Why, up to 256 characters.",
+            "type": "string"
+          },
+          "saved_query_id": {
+            "description": "The id of a saved query.",
+            "type": "string"
+          },
+          "statement_hash": {
+            "description": "The 64 hexadecimal characters of the hash of a statement, as the audit shows it.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
       "RawRecordMask": {
         "description": "What a mask did.",
         "properties": {
@@ -12093,6 +12667,35 @@
             ],
             "type": "string"
           },
+          "rotation": {
+            "additionalProperties": false,
+            "description": "Whether the value is due to be changed, counted from when the version in use was made. Given by the two reads (list and get), not by the changes.",
+            "properties": {
+              "due_at": {
+                "description": "When the value is due to be changed, UTC; null when not watched.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "description": "ok, due_soon (within 14 days), overdue, or not_watched (no version in use).",
+                "enum": [
+                  "ok",
+                  "due_soon",
+                  "overdue",
+                  "not_watched"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "due_at"
+            ],
+            "type": "object"
+          },
           "scope": {
             "description": "The ids of the sources that may use it; none means no source yet.",
             "items": {
@@ -12242,6 +12845,65 @@
           "data",
           "meta"
         ],
+        "type": "object"
+      },
+      "SecretHold": {
+        "description": "The sources a secret holds.",
+        "properties": {
+          "cancel_asked_runs": {
+            "description": "How many runs that were going were asked to end (only when put on hold).",
+            "type": "integer"
+          },
+          "held": {
+            "description": "true while the sources are on hold.",
+            "type": "boolean"
+          },
+          "secret_id": {
+            "description": "The secret.",
+            "type": "string"
+          },
+          "sources": {
+            "description": "The ids of the sources that use the secret.",
+            "items": {
+              "description": "A source id.",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "secret_id",
+          "sources",
+          "held"
+        ],
+        "type": "object"
+      },
+      "SecretHoldAnswer": {
+        "description": "The result of a hold or a release.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SecretHold"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SecretHoldRequest": {
+        "additionalProperties": false,
+        "description": "A hold.",
+        "properties": {
+          "reason": {
+            "description": "Why, up to 256 characters.",
+            "type": "string"
+          }
+        },
+        "required": [],
         "type": "object"
       },
       "SecretHost": {
@@ -14639,6 +15301,211 @@
         "x-long-running": false,
         "x-required-role": [
           "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/audit-records": {
+      "get": {
+        "description": "The audit record, the newest first: who did what, to what, and whether it was allowed. It is only added to, kept apart from the logs, and never holds a secret value, a token or the text of a statement. For administrators and auditors.",
+        "operationId": "listAuditRecords",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "action": {
+                  "description": "Filter on action.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "actor": {
+                  "description": "Filter on actor.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "at": {
+                  "description": "Filter on at.",
+                  "properties": {
+                    "prefix": {
+                      "description": "Starts with this text.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "outcome": {
+                  "description": "Filter on outcome.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "target_id": {
+                  "description": "Filter on target_id.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "target_kind": {
+                  "description": "Filter on target_kind.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: at, seq. The default is the newest line first.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: action, actor, actor_kind, at, detail, id, kg, outcome, target_id, target_kind, trace_id.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "action": "secret_opened",
+                      "actor": "ada",
+                      "actor_kind": "person",
+                      "at": "2030-01-02T03:04:05Z",
+                      "detail": {
+                        "source_id": "crm"
+                      },
+                      "id": "41",
+                      "kg": null,
+                      "outcome": "allowed",
+                      "target_id": "crm",
+                      "target_kind": "secret",
+                      "trace_id": "tr-0123456789abcdef"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRecordList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read the audit record",
+        "tags": [
+          "identity"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "auditor"
         ],
         "x-safe": true
       }
@@ -17917,6 +18784,438 @@
           "read"
         ],
         "x-safe": true
+      }
+    },
+    "/v1/grants": {
+      "get": {
+        "description": "The grants, active, expired and revoked. A role that has no grant holds on the whole deployment, as before. For administrators and auditors.",
+        "operationId": "listGrants",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "max_grade": {
+                  "description": "Filter on max_grade.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "role": {
+                  "description": "Filter on role.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "state": {
+                  "description": "Filter on state.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "subject_id": {
+                  "description": "Filter on subject_id.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: granted_at, subject_id.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: delegate, expires_at, granted_at, granted_by, id, max_grade, reason, revoked_at, revoked_by, role, scope, state, subject_id, subject_kind.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "delegate": null,
+                      "expires_at": null,
+                      "granted_at": "2030-01-02T03:04:05Z",
+                      "granted_by": "root",
+                      "id": "g-0123abcd",
+                      "max_grade": "restricted",
+                      "reason": "approves the order type",
+                      "revoked_at": null,
+                      "revoked_by": null,
+                      "role": "approver",
+                      "scope": {
+                        "kgs": [
+                          "sales"
+                        ],
+                        "members": [
+                          {
+                            "id": "order",
+                            "kind": "type"
+                          }
+                        ]
+                      },
+                      "state": "active",
+                      "subject_id": "ada",
+                      "subject_kind": "person"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrantList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List grants",
+        "tags": [
+          "identity"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "auditor"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Gives the role to a user or service account for the scope: knowledge graphs, and members of definition items (a type, a layer, a source, a mapping). The holder must exist, be active and hold the role. Grants of one subject and role add up; a grant never takes away what a role holds with no grant. The Idempotency-Key is needed. For administrators only.",
+        "operationId": "createGrant",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "max_grade": "restricted",
+                "reason": "approves the order type",
+                "role": "approver",
+                "scope": {
+                  "kgs": [
+                    "sales"
+                  ],
+                  "members": [
+                    {
+                      "id": "order",
+                      "kind": "type"
+                    }
+                  ]
+                },
+                "subject_id": "ada"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/GrantRequest"
+              }
+            }
+          },
+          "description": "The new grant.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "delegate": null,
+                    "expires_at": null,
+                    "granted_at": "2030-01-02T03:04:05Z",
+                    "granted_by": "root",
+                    "id": "g-0123abcd",
+                    "max_grade": "restricted",
+                    "reason": "approves the order type",
+                    "revoked_at": null,
+                    "revoked_by": null,
+                    "role": "approver",
+                    "scope": {
+                      "kgs": [
+                        "sales"
+                      ],
+                      "members": [
+                        {
+                          "id": "order",
+                          "kind": "type"
+                        }
+                      ]
+                    },
+                    "state": "active",
+                    "subject_id": "ada",
+                    "subject_kind": "person"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrantAnswer"
+                }
+              }
+            },
+            "description": "The new grant.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Give a role for a scope",
+        "tags": [
+          "identity"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/grants/{grant_id}:revoke": {
+      "post": {
+        "description": "Takes the grant back from now on. A grant that is revoked stays listed. For administrators only.",
+        "operationId": "revokeGrant",
+        "parameters": [
+          {
+            "description": "The id of the grant.",
+            "in": "path",
+            "name": "grant_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "delegate": null,
+                    "expires_at": null,
+                    "granted_at": "2030-01-02T03:04:05Z",
+                    "granted_by": "root",
+                    "id": "g-0123abcd",
+                    "max_grade": "restricted",
+                    "reason": "approves the order type",
+                    "revoked_at": "2030-01-03T00:00:00Z",
+                    "revoked_by": "root",
+                    "role": "approver",
+                    "scope": {
+                      "kgs": [
+                        "sales"
+                      ],
+                      "members": [
+                        {
+                          "id": "order",
+                          "kind": "type"
+                        }
+                      ]
+                    },
+                    "state": "revoked",
+                    "subject_id": "ada",
+                    "subject_kind": "person"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrantAnswer"
+                }
+              }
+            },
+            "description": "The revoked grant.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Take a grant back",
+        "tags": [
+          "identity"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin"
+        ],
+        "x-safe": false
       }
     },
     "/v1/graph-stores": {
@@ -25518,6 +26817,332 @@
         "x-safe": false
       }
     },
+    "/v1/query-switches": {
+      "get": {
+        "description": "The saved queries and statements the operator turned off. For operators and administrators.",
+        "operationId": "listQuerySwitches",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "kind": {
+                  "description": "Filter on kind.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: turned_off_at.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: id, key, kind, reason, turned_off_at, turned_off_by.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "id": "saved_q-orders",
+                      "key": "q-orders",
+                      "kind": "saved_query",
+                      "reason": "too slow",
+                      "turned_off_at": "2030-01-02T03:04:05Z",
+                      "turned_off_by": "ops"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QuerySwitchList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the queries that are off",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Turns off a saved query (by its id) or a free-form statement (by the hash the audit shows). It is refused from the next call and a call that is running is ended. The refusal is in the audit. The Idempotency-Key is needed. For operators and administrators.",
+        "operationId": "turnQueryOff",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "reason": "too slow",
+                "saved_query_id": "q-orders"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/QuerySwitchRequest"
+              }
+            }
+          },
+          "description": "The query to turn off.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "ended_calls": 1,
+                    "id": "saved_q-orders",
+                    "key": "q-orders",
+                    "kind": "saved_query",
+                    "reason": "too slow",
+                    "turned_off_at": "2030-01-02T03:04:05Z",
+                    "turned_off_by": "ops"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QuerySwitchOffAnswer"
+                }
+              }
+            },
+            "description": "The switch.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Turn a query off",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/query-switches/{switch_id}:restore": {
+      "post": {
+        "description": "Takes the switch away: the query runs again from the next call. For operators and administrators.",
+        "operationId": "turnQueryOn",
+        "parameters": [
+          {
+            "description": "The id of the switch.",
+            "in": "path",
+            "name": "switch_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "saved_q-orders",
+                    "key": "q-orders",
+                    "kind": "saved_query",
+                    "reason": "too slow",
+                    "turned_off_at": "2030-01-02T03:04:05Z",
+                    "turned_off_by": "ops"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QuerySwitchAnswer"
+                }
+              }
+            },
+            "description": "The switch that was taken away.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Turn a query on again",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
     "/v1/resources/{resource_kind}/{resource_id}/timeline": {
       "get": {
         "description": "The events of a resource, newest first. A source has one: an event for each of its runs (a run going on, succeeded, failed, waiting for a confirm, canceled, discarded or stopped by the safeguards), each with the run it is made from and a sentence of counts. A page holds at most 100 events whatever the limit; the cursor goes on from its last event, and a full page has one even when no event follows. The list has no total. A resource kind other than source, and a source that has no run and is not in the definitions, are not_found.resource. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
@@ -27745,6 +29370,205 @@
           }
         },
         "summary": "Retire a version of a secret",
+        "tags": [
+          "secrets"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/secrets/{secret_id}:hold-sources": {
+      "post": {
+        "description": "For a secret that leaked: puts every source that uses it on hold at once. A source on hold is refused at start, and the runs that go on are asked to end. No value is read or shown. The Idempotency-Key is needed. For operators and administrators.",
+        "operationId": "holdSecretSources",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "description": "The id of the secret.",
+            "in": "path",
+            "name": "secret_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "reason": "the value leaked"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SecretHoldRequest"
+              }
+            }
+          },
+          "description": "Why.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "cancel_asked_runs": 1,
+                    "held": true,
+                    "secret_id": "crm",
+                    "sources": [
+                      "crm-orders"
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SecretHoldAnswer"
+                }
+              }
+            },
+            "description": "The sources on hold.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Stop every source that uses a secret",
+        "tags": [
+          "secrets"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/secrets/{secret_id}:release-sources": {
+      "post": {
+        "description": "Takes the hold off the sources that the secret held. Do this after the value was changed. The Idempotency-Key is needed. For operators and administrators.",
+        "operationId": "releaseSecretSources",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "description": "The id of the secret.",
+            "in": "path",
+            "name": "secret_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "held": false,
+                    "secret_id": "crm",
+                    "sources": [
+                      "crm-orders"
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SecretHoldAnswer"
+                }
+              }
+            },
+            "description": "The sources that are free again.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Let the sources of a secret start again",
         "tags": [
           "secrets"
         ],

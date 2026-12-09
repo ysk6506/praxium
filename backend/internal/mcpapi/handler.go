@@ -53,6 +53,8 @@ type Config struct {
 	Queries  Queries
 	// Limits are the limits of an account (REQ-513, REQ-519); nil means none.
 	Limits *kgread.AccountLimits
+	// Audit, when it is set, also keeps the read record of each call in the audit record (REQ-514, ADR-0194).
+	Audit access.AuditLog
 	// MaxResultBytes is the size an answer may have before the page is made smaller; zero means DefaultMaxResultBytes.
 	MaxResultBytes int
 	Tools          []Tool

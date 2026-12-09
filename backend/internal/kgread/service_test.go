@@ -105,6 +105,9 @@ type world struct {
 	fx    *graph.Fixture
 	logs  *bytes.Buffer
 	reads *scripted
+	// store holds the KG with a small world, which the engine of the snapshots reads for a caller that the reader over the query schema cannot serve.
+	store *graph.ScratchStore
+	clock kernel.Clock
 }
 
 func newWorld(t *testing.T) *world {
@@ -117,13 +120,25 @@ func newWorld(t *testing.T) *world {
 	clock := kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
 	ids := kernel.NewRandomIDs(kernel.NewSeededRng(5))
 	store := graph.NewScratchStore()
-	if _, err := graph.NewTestKG(ctx, store, fx.Reg, ids, clock, graph.KGSpec{Name: "main-kg", Role: graph.RoleProduction}); err != nil {
+	kg, err := graph.NewTestKG(ctx, store, fx.Reg, ids, clock, graph.KGSpec{Name: "main-kg", Role: graph.RoleProduction})
+	if err != nil {
+		t.Fatal(err)
+	}
+	applier, err := graph.NewApplier(store, fx.Reg, graph.NewTestKeyProvider("h"), clock, ids, graph.Options{Semantic: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := applier.Acquire(ctx, kg.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := applier.Apply(ctx, kg.ID, lease, fx.World(2, 2, 3)); err != nil {
 		t.Fatal(err)
 	}
 	logs := &bytes.Buffer{}
 	reads := &scripted{}
 	svc := &kgread.Service{Registry: fx.Reg, Reads: reads, KGs: store, Log: slog.New(slog.NewJSONHandler(logs, nil))}
-	return &world{svc: svc, fx: fx, logs: logs, reads: reads}
+	return &world{svc: svc, fx: fx, logs: logs, reads: reads, store: store, clock: clock}
 }
 
 func (w *world) req(kg string) kgread.Request {
@@ -337,7 +352,8 @@ func TestPlainMessage(t *testing.T) {
 
 func TestReadFilterIsTheDefaultGrant(t *testing.T) {
 	w := newWorld(t)
-	if w.svc.ReadFilter(access.Subject{ID: "ada"}) == nil {
+	rf, p := w.svc.ReadFilter(context.Background(), kgread.Request{Subject: access.Subject{ID: "ada"}, KG: "main"})
+	if p != nil || rf == nil {
 		t.Fatal("a read filter is always given")
 	}
 }

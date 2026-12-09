@@ -12,19 +12,18 @@ import (
 // stand-in until the stage of ADR-0080 that takes these stores away. It has no read of the reachable set (that is a statement of the query schema).
 type snapshotReads struct {
 	engine *query.Engine
-	filter query.ReadFilter
 }
 
-func (r snapshotReads) Find(ctx context.Context, _ Who, in query.FindInput) (query.Answer[query.FindData], error) {
-	return r.engine.Find(ctx, in, r.filter)
+func (r snapshotReads) Find(ctx context.Context, who Who, in query.FindInput) (query.Answer[query.FindData], error) {
+	return r.engine.Find(ctx, in, who.Filter)
 }
 
-func (r snapshotReads) Get(ctx context.Context, _ Who, in query.GetInput) (query.Answer[query.GetData], error) {
-	return r.engine.Get(ctx, in, r.filter)
+func (r snapshotReads) Get(ctx context.Context, who Who, in query.GetInput) (query.Answer[query.GetData], error) {
+	return r.engine.Get(ctx, in, who.Filter)
 }
 
-func (r snapshotReads) Neighbors(ctx context.Context, _ Who, in query.NeighborsInput) (query.Answer[query.NeighborsData], error) {
-	return r.engine.Neighbors(ctx, in, r.filter)
+func (r snapshotReads) Neighbors(ctx context.Context, who Who, in query.NeighborsInput) (query.Answer[query.NeighborsData], error) {
+	return r.engine.Neighbors(ctx, in, who.Filter)
 }
 
 func (r snapshotReads) Reach(context.Context, Who, query.ReachInput) (query.Answer[query.ReachData], error) {

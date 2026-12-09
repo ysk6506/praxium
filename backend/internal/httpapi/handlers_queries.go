@@ -191,13 +191,29 @@ func (c *call) queryService() (QueryService, bool) {
 	return c.s.qsvc, true
 }
 
-// queryCaller is who asks, with the grade the server gives the caller (the default grant: open, until the grants of a caller say more).
-func (c *call) queryCaller(adhoc bool) QueryCaller {
-	grade := model.SensitivityOpen
+// queryCaller is who asks, with the grade the server gives the caller in the KG: the highest grade its grants let it read of every type there (the
+// default grant is open). A caller that reads no type whole in the KG has no grade a query could run in, and is refused (ADR-0194 6). The rule
+// Config.QueryGrade, when the server was given one, decides instead of the grants.
+func (c *call) queryCaller(adhoc bool, kg string) (QueryCaller, bool) {
+	who := QueryCaller{Account: c.subject.ID, Human: c.subject.Kind == access.SubjectPerson, AdHoc: adhoc, Grade: model.SensitivityOpen}
 	if c.s.queryGrade != nil {
-		grade = c.s.queryGrade(c.subject)
+		who.Grade = c.s.queryGrade(c.subject)
+		return who, true
 	}
-	return QueryCaller{Account: c.subject.ID, Human: c.subject.Kind == access.SubjectPerson, AdHoc: adhoc, Grade: grade}
+	if kg == "" {
+		kg = "main"
+	}
+	grade, ok, p := c.s.view().read.QueryGrade(c.r.Context(), c.subject, kg)
+	if p != nil {
+		c.failProblem(p)
+		return who, false
+	}
+	if !ok {
+		c.fail("permission.not_in_scope", map[string]any{"reason": "no_whole_read", "kg": kg})
+		return who, false
+	}
+	who.Grade = grade
+	return who, true
 }
 
 // queryError answers an error of the service as a problem. What the database said travels as a value in params, never in the sentence.

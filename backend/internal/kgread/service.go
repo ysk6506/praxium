@@ -29,6 +29,9 @@ type Who struct {
 	Account string
 	Grade   model.Sensitivity
 	Agent   bool
+	// Filter is what the caller may read by the types its grants cover. Only the reader of the snapshots uses it: the schemas of the query executor
+	// have the grade and no type to cut by, so a caller who reads no type whole there is refused (see Service.who).
+	Filter query.ReadFilter
 }
 
 // Reader makes the built-in reads over a KG: find, get, neighbors and the reachable set. The one implementation runs them as statements over the query
@@ -58,6 +61,28 @@ type Service struct {
 	KGs KGSource
 	// Log receives the failures of a read that no code of the catalogue names.
 	Log *slog.Logger
+	// Grants gives the grants of a subject (ADR-0194). Nil means no grants: every caller who may read holds the default grant, the whole scope at open.
+	Grants access.GrantBook
+	// Now gives the moment grants are judged at; nil means the clock of the process.
+	Now func() time.Time
+	// Cap is the highest grade this use of the service lets out whatever the grants say (the setting of the MCP interface); empty means none.
+	Cap access.Grade
+}
+
+// Capped is the service with a cap on the grade it lets out: the lower of the cap it has and the one given.
+func (s *Service) Capped(max access.Grade) *Service {
+	c := *s
+	if max.Valid() {
+		c.Cap = access.LowerGrade(max, orGrade(s.Cap, access.GradeConfidential))
+	}
+	return &c
+}
+
+func orGrade(g, fallback access.Grade) access.Grade {
+	if g.Valid() {
+		return g
+	}
+	return fallback
 }
 
 // Request is who asks and what they name: the subject and the id of the call (for the log), the KG as the caller wrote
@@ -81,20 +106,8 @@ type Result[D any] struct {
 
 // Ready says whether there is something to read the KGs from; without it every built-in read is server.unavailable.
 func (s *Service) Ready() *Problem {
-	if s.reader() == nil || s.KGs == nil {
+	if s.Reads == nil && s.Queries == nil || s.KGs == nil {
 		return &Problem{Code: "server.unavailable", Params: map[string]any{"reason": "queries_not_served"}}
-	}
-	return nil
-}
-
-// reader is what the built-in reads are made by: the reader over the query schema when the server has one, otherwise, for the stores that keep the KG
-// as snapshots in the process, the engine of the snapshots (see snapshotReads); nil when there is neither.
-func (s *Service) reader() Reader {
-	if s.Reads != nil {
-		return s.Reads
-	}
-	if s.Queries != nil {
-		return snapshotReads{engine: s.Queries, filter: s.ReadFilter(access.Subject{})}
 	}
 	return nil
 }
@@ -125,16 +138,99 @@ func (s *Service) WithModel(reg *model.Registry) *Service {
 	return &c
 }
 
-// who is the caller as the reader judges it.
-func (s *Service) who(req Request) Who {
-	return Who{Account: req.Subject.ID, Grade: s.ReadFilter(req.Subject).Floor(), Agent: req.Agent}
+// who is the caller as the reader judges it, and the reader that reads for it (ADR-0194, ADR-0198). The reader over the query schema runs in the role of the
+// highest grade the subject may read of every type. A subject whose grants cover some types only cannot be served by it (a query schema has no type to
+// cut by), so it is read for by the engine of the snapshots, which cuts by the types; and for the read of the reachable set, which only the executor
+// makes, such a subject is refused.
+func (s *Service) who(ctx context.Context, req Request) (Reader, Who, *Problem) {
+	w := Who{Account: req.Subject.ID, Agent: req.Agent}
+	if s.Reads != nil {
+		kg := req.KG
+		if kg == "" {
+			kg = graph.MainAlias
+		}
+		grade, ok, p := s.QueryGrade(ctx, req.Subject, kg)
+		if p != nil {
+			return nil, w, p
+		}
+		if ok {
+			w.Grade = grade
+			return s.Reads, w, nil
+		}
+	}
+	rf, p := s.ReadFilter(ctx, req)
+	if p != nil {
+		return nil, w, p
+	}
+	w.Filter = rf
+	if s.Queries == nil {
+		return nil, w, &Problem{Code: "permission.not_in_scope", Params: map[string]any{"reason": "no_whole_read", "kg": req.KG}}
+	}
+	return snapshotReads{engine: s.Queries}, w, nil
 }
 
-// ReadFilter maps the caller to the read filter of the queries. Until grants are stored, every caller who may read
-// holds the default grant of access-control.md 5-3: every type, sensitivity `open`, the whole scope. The role check
-// itself is the route's (RoleRead).
-func (s *Service) ReadFilter(_ access.Subject) query.ReadFilter {
-	return query.NewGrants(s.Registry, true, query.Grant{Max: model.SensitivityOpen})
+// ReadAccess is what the subject may read in the KG, from its grants and the cap of the use (ADR-0194). A service with no grants gives every caller
+// the default grant of access-control.md 5-3. The role check itself is the route's (RoleRead). A failure to read the grants is server.unavailable:
+// no one reads when what they may read cannot be told.
+func (s *Service) ReadAccess(ctx context.Context, subject access.Subject, kgRef string) (access.ReadAccess, *Problem) {
+	if s.Grants == nil {
+		return access.ReadAccess{Triples: []access.ReadTriple{{Max: access.GradeOpen}}}, nil
+	}
+	grants, err := s.Grants.GrantsOf(ctx, subject.ID)
+	if err != nil {
+		if s.Log != nil {
+			s.Log.Error("the grants of a caller cannot be read", "error", err.Error())
+		}
+		return access.ReadAccess{}, &Problem{Code: "server.unavailable"}
+	}
+	now := kernel.SystemClock{}.Now()
+	if s.Now != nil {
+		now = s.Now()
+	}
+	ra := access.StandingOf(grants, subject.Roles, now).Read(s.kgNames(ctx, kgRef)...)
+	if s.Cap.Valid() {
+		ra = ra.Cap(s.Cap)
+	}
+	return ra, nil
+}
+
+// kgNames are the names a KG goes by: what the caller wrote, and the id and the name the store knows it by.
+func (s *Service) kgNames(ctx context.Context, ref string) []string {
+	names := []string{ref}
+	if s.KGs != nil && ref != "" {
+		if kg, err := s.KGs.GetKG(ctx, ref); err == nil {
+			names = append(names, kg.ID.String(), kg.Name)
+		}
+	}
+	return names
+}
+
+// ReadFilter maps the caller to the read filter of the queries: the types its grants cover, each with the highest grade it lets through.
+func (s *Service) ReadFilter(ctx context.Context, req Request) (query.ReadFilter, *Problem) {
+	ra, p := s.ReadAccess(ctx, req.Subject, req.KG)
+	if p != nil {
+		return nil, p
+	}
+	list := make([]query.Grant, 0, len(ra.Triples))
+	for _, t := range ra.Triples {
+		g := query.Grant{Max: model.Sensitivity(t.Max)}
+		for _, m := range t.Types {
+			g.Types = append(g.Types, query.Selector{Kind: m.Kind, Ref: m.ID})
+		}
+		list = append(list, g)
+	}
+	return query.NewGrants(s.Registry, ra.Whole(), list...), nil
+}
+
+// QueryGrade is the grade a free-form or saved query runs in for the subject in the KG: the highest grade the subject may read of every type. ok
+// is false when the subject reads no type whole there (a query schema has no type to cut by, so such a subject runs no query).
+func (s *Service) QueryGrade(ctx context.Context, subject access.Subject, kgRef string) (model.Sensitivity, bool, *Problem) {
+	ra, p := s.ReadAccess(ctx, subject, kgRef)
+	if p != nil {
+		return "", false, p
+	}
+	g, ok := ra.Grade()
+	return model.Sensitivity(g), ok, nil
 }
 
 // Find asks find with the typed input.
@@ -142,8 +238,11 @@ func (s *Service) Find(ctx context.Context, req Request, in query.FindInput) (Re
 	if p := s.Ready(); p != nil {
 		return Result[query.FindData]{}, p
 	}
-	rd := s.reader()
-	ans, err := rd.Find(ctx, s.who(req), in)
+	rd, who, p := s.who(ctx, req)
+	if p != nil {
+		return Result[query.FindData]{}, p
+	}
+	ans, err := rd.Find(ctx, who, in)
 	if err != nil {
 		return Result[query.FindData]{}, s.Refuse(req, err)
 	}
@@ -161,8 +260,11 @@ func (s *Service) Get(ctx context.Context, req Request, in query.GetInput) (Resu
 			req.Object = in.Identifier.Scheme + ":" + in.Identifier.Value
 		}
 	}
-	rd := s.reader()
-	ans, err := rd.Get(ctx, s.who(req), in)
+	rd, who, p := s.who(ctx, req)
+	if p != nil {
+		return Result[query.GetData]{}, p
+	}
+	ans, err := rd.Get(ctx, who, in)
 	if err != nil {
 		return Result[query.GetData]{}, s.Refuse(req, err)
 	}
@@ -174,8 +276,11 @@ func (s *Service) Neighbors(ctx context.Context, req Request, in query.Neighbors
 	if p := s.Ready(); p != nil {
 		return Result[query.NeighborsData]{}, p
 	}
-	rd := s.reader()
-	ans, err := rd.Neighbors(ctx, s.who(req), in)
+	rd, who, p := s.who(ctx, req)
+	if p != nil {
+		return Result[query.NeighborsData]{}, p
+	}
+	ans, err := rd.Neighbors(ctx, who, in)
 	if err != nil {
 		return Result[query.NeighborsData]{}, s.Refuse(req, err)
 	}
@@ -190,7 +295,14 @@ func (s *Service) Reach(ctx context.Context, req Request, in query.ReachInput) (
 	if s.Reads == nil {
 		return Result[query.ReachData]{}, &Problem{Code: "server.unavailable", Params: map[string]any{"reason": "queries_not_served"}}
 	}
-	ans, err := s.Reads.Reach(ctx, s.who(req), in)
+	rd, who, p := s.who(ctx, req)
+	if p != nil {
+		return Result[query.ReachData]{}, p
+	}
+	if who.Filter != nil {
+		return Result[query.ReachData]{}, &Problem{Code: "permission.not_in_scope", Params: map[string]any{"reason": "no_whole_read", "kg": req.KG}}
+	}
+	ans, err := rd.Reach(ctx, who, in)
 	if err != nil {
 		if req.Object == "" {
 			req.Object = in.ObjectID
@@ -205,7 +317,11 @@ func (s *Service) Diff(ctx context.Context, req Request, in query.DiffInput) (Re
 	if p := s.ReadyHistory(); p != nil {
 		return Result[query.DiffData]{}, p
 	}
-	ans, err := s.Queries.Diff(ctx, in, s.ReadFilter(req.Subject))
+	rf, p := s.ReadFilter(ctx, req)
+	if p != nil {
+		return Result[query.DiffData]{}, p
+	}
+	ans, err := s.Queries.Diff(ctx, in, rf)
 	if err != nil {
 		return Result[query.DiffData]{}, s.Refuse(req, err)
 	}

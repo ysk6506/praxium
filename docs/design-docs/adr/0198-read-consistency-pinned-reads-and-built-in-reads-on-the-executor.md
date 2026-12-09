@@ -37,7 +37,7 @@ breaks_contract:
   - POST /v1/kgs/{kg}/queries:neighbors#200 /meta/hidden
 contract_break_reason: 내장 읽기를 질의 실행기로 옮기면서 숨겨진 것의 수(hidden)를 더는 주지 않기로 했다(REQ-590, ADR-0080). 숨겨진 컬럼은 그 등급의 질의 스키마에 없어서 셀 수도 없다. 필드는 응답에서 선택이 되고 스냅샷 엔진이 답하는 개발 모드에서만 남는다.
 amends_tests: []
-decision_hash: 09e543aca6c4a1b2
+decision_hash: d2d253d227c9d809
 ---
 # ADR-0198 읽기 일관성, 시점에 고정한 읽기와 질의 실행기 위의 내장 읽기
 
@@ -48,12 +48,12 @@ decision_hash: 09e543aca6c4a1b2
 ## 결정
 
 1. **한 길.** 찾기, 객체 읽기, 이웃, 도달 집합은 `adapter.kgsql`이 읽기마다 질의 스키마를 읽는 SQL 한 문장으로 만들어 `adapter.queryexec`로 돌린다. 한 문장이라 한 스냅숏이고, 호출자의 등급 역할과 REST 또는 MCP 채널 한도(MCP는 200행, 10초)가 저장한 질의와 같게 적용된다. 어댑터는 `core.kgread`의 `Reader` 포트를 구현하고, REST와 MCP는 같은 `kgread.Service`를 거쳐 그 포트를 쓴다(REQ-512). 호출자의 등급이 들어오는 자리는 `Who.Grade`(읽기 권한 포트 `ReadFilter(subject).Floor()`)로 그대로 두었다. 권한 판단 코드는 건드리지 않았다.
-2. **시점에 고정한 읽기(REQ-129).** 요청은 `kg_version_id`(확정 버전, 변경 번호로 바뀐다)나 `change_seq`를 줄 수 있다(둘 다는 안 된다). 실행기는 문장을 돌리기 전에 설정 `praxium.read_at`을 트랜잭션 안에서만(`set_config(..., true)`, 등급 역할로 바꾸기 전) 세운다. 질의 스키마의 `_w` 뷰는 읽기 시점을 `COALESCE(NULLIF(current_setting('praxium.read_at', true), '')::bigint, readable_through)`로 정하므로, 같은 뷰가 지금과 지난 시점을 모두 읽는다. 지난 시점에는 되돌릴 수 없는 `volatile` 값의 표를 읽지 않는다. 확정 버전마다 따로 스냅숏을 두지 않는다. 질의 스키마 생성기가 16이 되었고 저장 단계는 없다(KG마다 첫 시작에 뷰를 다시 만든다).
+2. **시점에 고정한 읽기(REQ-129).** 요청은 `kg_version_id`(확정 버전, 변경 번호로 바뀐다)나 `change_seq`를 줄 수 있다(둘 다는 안 된다). 실행기는 문장을 돌리기 전에 설정 `praxium.read_at`을 트랜잭션 안에서만(`set_config(..., true)`, 등급 역할로 바꾸기 전) 세운다. 질의 스키마의 `_w` 뷰는 읽기 시점을 `COALESCE(NULLIF(current_setting('praxium.read_at', true), '')::bigint, readable_through)`로 정하므로, 같은 뷰가 지금과 지난 시점을 모두 읽는다. 지난 시점에는 되돌릴 수 없는 `volatile` 값의 표를 읽지 않는다. 확정 버전마다 따로 스냅숏을 두지 않는다. 질의 스키마 생성기가 16이 되었고 저장 단계는 없다(KG마다 첫 시작에 뷰를 다시 만든다). 생성기의 번호가 올랐으므로 이 빌드는 그 전의 릴리스로 돌아가려면 업그레이드 전의 백업이 필요하다(ADR-0164, `version --compat`; 테스트의 기대를 그에 맞췄다).
 3. **비용 상한.** 고정한 읽기는 지금 읽기보다 비싸다(행의 지난 모습을 건너뛴다). 그래서 실행기가 동시에 도는 고정한 읽기를 둘로 제한하고(`DefaultPinnedReads`), 시한을 절반으로 줄이며, 자리가 없으면 기다리지 않고 "바쁨"으로 답한다. 시점은 `역사가 남은 가장 이른 변경 번호 ≤ 시점 ≤ readable_through`여야 한다. 넘으면 `stale.min_seq_not_reached`, 아래면 `stale.since_too_old`다.
 4. **세대(REQ-237).** 읽기 요청이 `generation`을 주면 KG의 세대와 같을 때만 돈다. 다르면 `conflict.generation_changed`다. 커서는 세대를 싣고, 다른 세대의 커서는 같은 코드로 거절한다. 응답의 `as_of`에는 KG의 ID, 세대, 변경 번호, 확정 버전, 고정했는지(`pinned`)가 있다.
 5. **커서와 순서.** 커서는 변경 번호를 싣지 않고 세대, 질의의 지문, 단계, 마지막 키를 싣는다. 페이지 사이에 KG가 바뀌어도 한 시점으로 읽으려면 읽기를 `change_seq`나 `kg_version_id`로 고정한다. 이웃의 항목은 (단계, 링크 타입 뷰, 시작 객체, 끝 객체) 순서이고, 이미 닿은 두 객체 사이의 링크는 번호가 작은 객체 쪽에서 한 번만 말한다(스냅샷 엔진은 링크 ID 순서였다). 찾기의 항목은 근거를 싣지 않고, `hidden`은 내장 읽기의 응답에서 빠진다(REQ-590). `provenance_refs`는 속성 값의 출처(`r`)를 겹치지 않게 모은 것이다.
 6. **경로(REQ-231, REQ-589).** 새 경로는 `POST /v1/kgs/{kg}/queries:reach`, `GET /v1/kgs/{kg}/schema`, `POST /v1/kgs/{kg}/saved-queries/{query_id}:run`과 `:explain`이다. 저장한 질의와 임의 질의의 본문에도 `kg_version_id`, `change_seq`, `generation`이 있다. 목록과 단건의 GET에는 `generation` 인자가 있다. MCP의 `kg_find`, `kg_get`, `kg_neighbors`, `kg_reachable`은 같은 시점 인자(`kg_version_id`, `change_seq`)를 받는다. `QueryMeta`의 `hidden`은 필수에서 빠졌다.
-7. **스냅샷 엔진을 남긴다.** 대조 테스트(`kgsql`)는 만들어 낸 세계를 PostgreSQL 저장소에 올려 지금과 지난 변경 번호 57곳 넘게서 스냅샷 엔진과 같은 답을 확인한다(위 5의 차이는 알려진 것만). 그러나 엔진을 지우지는 않는다. 메모리와 파일 저장소의 개발 모드에는 질의 스키마가 없어 찾기, 객체 읽기, 이웃을 맡을 길이 이 엔진뿐이고, 같은 엔진이 차이와 버전 목록(`Diff`, `Versions`), `pgcheck`의 두 저장소 비교(REQ-258)와 열 개가 넘는 테스트 묶음의 기준이다. `kgread.Service`는 `Reads`가 없으면 엔진으로 읽는다. 지우는 일은 개발 모드의 저장소를 정리하는 ADR-0080의 5단계로 미룬다.
+7. **스냅샷 엔진을 남긴다.** 대조 테스트(`kgsql`)는 만들어 낸 세계를 PostgreSQL 저장소에 올려 지금과 지난 변경 번호 57곳 넘게서 스냅샷 엔진과 같은 답을 확인한다(위 5의 차이는 알려진 것만). 그러나 엔진을 지우지는 않는다. 메모리와 파일 저장소의 개발 모드에는 질의 스키마가 없어 찾기, 객체 읽기, 이웃을 맡을 길이 이 엔진뿐이고, 같은 엔진이 차이와 버전 목록(`Diff`, `Versions`), `pgcheck`의 두 저장소 비교(REQ-258)와 열 개가 넘는 테스트 묶음의 기준이다. `kgread.Service`는 `Reads`가 없으면 엔진으로 읽는다. 권한 부여(ADR-0194)가 일부 타입만 덮는 호출자도 엔진이 읽는다. 질의 스키마에는 타입으로 자를 길이 없어서 그런 호출자는 질의를 못 돌리는 것과 같기 때문이다(`Service.who`). 전체를 읽는 호출자는 부여가 주는 가장 높은 등급(`QueryGrade`)의 역할로 실행기를 지난다. 일부 타입만 읽는 호출자의 도달 집합은 `permission.not_in_scope`로 거절한다. 지우는 일은 개발 모드의 저장소를 정리하는 ADR-0080의 5단계로 미룬다.
 8. **같은 입력, 같은 버전(REQ-131).** 같은 세계를 두 데이터베이스에 같은 순서로 올려 확정하면 버전 ID, 그래프 해시, 입력 요약, 정의 해시가 같고, 그 버전에 고정한 읽기의 답이 같다는 것을 `kgsql`의 테스트가 확인한다. 변경 시퀀스 기준의 몫(REQ-246)은 저장소 적합성 테스트가 맡는 그대로다.
 9. **드라이 런(REQ-244).** 정의 수락과 복원과 제안의 드라이 런은 있었다. 이 결정은 미리보기가 KG와 정의 기록에 쓰지 않음을 저장소 테스트(`dgr_accept_test.go`)로 고정하고, 시각화에 맞는 형태는 `neighbors`의 `shape=items`로 정하고(간선마다 ID, 방향, 타입, 반대쪽 객체), SSE는 ADR-0184의 `/v1/events/stream`이다.
 10. **경로의 이름.** `schema`는 한 KG의 모델을 하나로 말하는 이름이라 복수로 쓰지 않고 `harness/config/api-contract.yaml`의 `singular_segments`에 올렸다.

@@ -107,6 +107,9 @@ type Config struct {
 	// Guards gives the guard of a run from the safeguards its start accepted (ADR-0134, D5); nil gives none, and no run is stopped before
 	// its apply.
 	Guards func(accept []string) ingest.Guard
+	// Hold says whether an operator put a source on hold (REQ-217): a source on hold starts no run, whatever its definition says. It is asked at every
+	// start, so it must be quick; nil holds no source.
+	Hold func(source string) (held bool)
 	// Log is told what happens to the runs; nil tells nobody.
 	Log *slog.Logger
 	// Ended is called when a run this service drove has come out of the runner, with the KG of the run, before Done. It is for work that

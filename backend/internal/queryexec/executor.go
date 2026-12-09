@@ -180,6 +180,18 @@ func (e *Executor) run(ctx context.Context, req Request, hash string) (*Result, 
 	if e.sw.Killed(req.SavedID, hash) {
 		return nil, newError(ReasonKilled, nil)
 	}
+	ctx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+	defer e.sw.track(req.SavedID, hash, cancelRun)()
+	res, err := e.serve(ctx, req, hash)
+	if err != nil && e.sw.Killed(req.SavedID, hash) {
+		// an operator turned the query off while it ran: that is what ended it, whatever the driver said of the cancel
+		return nil, newError(ReasonKilled, err)
+	}
+	return res, err
+}
+
+func (e *Executor) serve(ctx context.Context, req Request, hash string) (*Result, error) {
 	var scr *Screened
 	if req.Path == PathBuiltin {
 		scr = &Screened{Text: strings.TrimRight(strings.TrimSpace(req.SQL), "; \t\r\n")}
