@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 )
 
@@ -40,9 +39,9 @@ func runView(r ingestsvc.Run) map[string]any {
 }
 
 // timesView is the times of a run as a list, empty and not null for a run that has none.
-func timesView(times []ingest.ReportTime) []ingest.ReportTime {
+func timesView(times []ingestsvc.RunTime) []ingestsvc.RunTime {
 	if times == nil {
-		return []ingest.ReportTime{}
+		return []ingestsvc.RunTime{}
 	}
 	return times
 }

@@ -16,7 +16,7 @@ import (
 // the run to computing, waiting while the gate of the KG is taken. The receiving is not begun again for the gate.
 func (r *flowRun) receive(st RunState) error {
 	if !st.Done.Receive {
-		rep, err := r.f.Store.Receive(r.work, r.lease, Intake{Reader: r.f.Reader, Plan: r.plan, Options: r.f.Pages})
+		rep, err := r.f.Store.Receive(r.work, r.lease, Intake{Reader: r.f.Reader, Plan: r.plan, Options: r.f.Pages, Clock: r.f.Clock})
 		gate := kernel.CodeOf(err) == CodeKGGateTaken
 		if err == nil || gate {
 			for _, t := range []struct {

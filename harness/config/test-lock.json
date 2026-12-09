@@ -47975,22 +47975,22 @@
    "reqs": [
     "REQ-977"
    ],
-   "added": "2026-12-08",
+   "added": "2026-12-09",
    "amended_by": null
   },
   "go:backend/internal/pgingest::TestTimThePageOfLinksReadsTheHoldersAndTheNumbersByTheIndexOfTheRefsWhateverTheSizeOfThePage": {
    "kind": "test",
-   "hash": "425bb5d5616acd24",
-   "asserts": 13,
+   "hash": "d9b1dc5fba7958db",
+   "asserts": 14,
    "literals": [
-    "fc22e8068c996eeb"
+    "d4d72624089863ae"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-978"
    ],
-   "added": "2026-12-08",
+   "added": "2026-12-09",
    "amended_by": null
   },
   "go:backend/internal/pgingest::TestTimThePageThatKeepsTheKeysOfTheToSideMeasuresTheTableThatTheNextPageAsks": {
@@ -48020,7 +48020,7 @@
    "reqs": [
     "REQ-977"
    ],
-   "added": "2026-12-08",
+   "added": "2026-12-09",
    "amended_by": null
   },
   "go:backend/internal/pgingest::TestTplTheDatabaseATestOfTheReceivingStartsFromIsTheOneOpenCreateKGAndAttachSourceMakeTheSlowWay": {

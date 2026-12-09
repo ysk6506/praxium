@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/internal/ingest/errcodes.go"
 hash: "ca273ba326befbea"
-date: "2026-12-02"
-note: "소스 정의의 rank 필드(0 이상, 음수는 source.rank.negative)를 2.1 표에 더하고 3.2의 겹친 값 순서를 속성 rank, 소스의 순서, 같은 소스 안의 나중 레코드, 매핑에서 앞선 피드로 고친 것을 definition.go와 errcodes.go에 대조"
+date: "2026-12-09"
+note: "time 줄 설명을 줄여 400줄 한도에 맞췄고, 출력의 time 줄과 -json의 times 외에 대상은 바뀌지 않아 다시 읽어 확인함"
 text_changed: true
-doc_hash: "29d83394d1f6e869"
+doc_hash: "0cf932fd7fd92670"

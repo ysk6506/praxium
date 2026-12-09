@@ -2,6 +2,6 @@ doc: "docs/guides/ingest-definitions.md"
 target: "backend/cmd/praxium/ingestout.go"
 hash: "56bd512cd150e8a3"
 date: "2026-12-09"
-note: "ingest run의 time 줄과 -json의 times를 예시 출력과 설명에 반영했고, 다른 대상은 바뀌지 않아 다시 읽어 확인함"
-text_changed: false
-doc_hash: "42b9abd050355a32"
+note: "time 줄 설명을 줄여 400줄 한도에 맞췄고, 출력의 time 줄과 -json의 times 외에 대상은 바뀌지 않아 다시 읽어 확인함"
+text_changed: true
+doc_hash: "0cf932fd7fd92670"

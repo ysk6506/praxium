@@ -6,6 +6,7 @@ enforced_by:
   - backend/internal/pgingest/tim_times_test.go
 touches_protected:
   - harness/config/test-lock.json
+  - docs/product-specs/requirements-ingestion.md
 updates_docs:
   - docs/design-docs/ingestion-at-scale.md
 amends: []

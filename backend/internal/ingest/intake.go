@@ -16,6 +16,17 @@ type Intake struct {
 	Sink    StageSink
 	Plan    *Plan
 	Options PageOptions
+	// Clock times the receiving (IntakeReport.Read, Prepare and Stage); without one nothing is timed and the times are zero (REQ-001: the
+	// code outside the kernel never reads the wall clock itself).
+	Clock kernel.Clock
+}
+
+// now is the time on the clock of the intake, the zero time without one.
+func (in Intake) now() time.Time {
+	if in.Clock == nil {
+		return time.Time{}
+	}
+	return in.Clock.Now()
 }
 
 // DatasetIntake says what the receiving of one dataset did: the pages and the rows it gave, whether the dataset was read to
@@ -92,9 +103,9 @@ func (in Intake) receive(ctx context.Context, ds Dataset, rep *IntakeReport) (Da
 		return line, err
 	}
 	// the time between the end of one page's work and the start of the next page's is the reader's
-	mark := time.Now()
+	mark := in.now()
 	for page, err := range in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, in.Options) {
-		got := time.Now()
+		got := in.now()
 		rep.Read += got.Sub(mark)
 		if err != nil {
 			return line, err
@@ -103,13 +114,13 @@ func (in Intake) receive(ctx context.Context, ds Dataset, rep *IntakeReport) (Da
 			return line, err
 		}
 		sp, err := pr.Prepare(page)
-		prepared := time.Now()
+		prepared := in.now()
 		rep.Prepare += prepared.Sub(got)
 		if err != nil {
 			return line, err
 		}
 		err = in.Sink.Stage(ctx, sp)
-		mark = time.Now()
+		mark = in.now()
 		rep.Stage += mark.Sub(prepared)
 		if err != nil {
 			return line, err

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 )
@@ -109,8 +108,16 @@ func TestTimThePageOfLinksReadsTheHoldersAndTheNumbersByTheIndexOfTheRefsWhateve
 	refs := timRefs(asked)
 	for name, query := range map[string]string{"holders": rclHoldersSQL, "numbers": rclRegistrySQL} {
 		query = strings.NewReplacer("{win}", "tim_win", "{link}", "tim_link").Replace(query)
-		start := time.Now()
-		found, err := e.admin.QueryContext(ctx, query, textArray(refs))
+		// one lookup by the index of a ref takes microseconds; a list that is parsed again for every row it looks at takes minutes at this
+		// size, so the statement is given five seconds (the clock is the server's: the code of a test, too, does not read the wall clock)
+		tx, err := e.admin.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = '5s'"); err != nil {
+			t.Fatal(err)
+		}
+		found, err := tx.QueryContext(ctx, query, textArray(refs))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -119,13 +126,10 @@ func TestTimThePageOfLinksReadsTheHoldersAndTheNumbersByTheIndexOfTheRefsWhateve
 			n++
 		}
 		if err := found.Err(); err != nil {
-			t.Fatalf("%s: %v", name, err)
+			t.Fatalf("reading %d refs of %d rows for the %s: %v", asked, size, name, err)
 		}
 		_ = found.Close()
-		// one lookup by the index of a ref takes microseconds; a list that is parsed again for every row it looks at takes minutes at this size
-		if took := time.Since(start); took > 5*time.Second {
-			t.Errorf("reading %d refs of %d rows for the %s took %s", asked, size, name, took)
-		}
+		_ = tx.Rollback()
 		if n != asked {
 			t.Errorf("the %s read %d rows for %d refs", name, n, asked)
 		}

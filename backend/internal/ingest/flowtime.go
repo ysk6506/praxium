@@ -41,11 +41,11 @@ type TimeKeeper interface {
 
 // timed runs the work of a step and keeps how long it took. A step that failed keeps nothing: it is done again.
 func (r *flowRun) timed(step string, work func() error) error {
-	start := time.Now()
+	start := r.f.Clock.Now()
 	if err := work(); err != nil {
 		return err
 	}
-	return r.keepTime(step, time.Since(start))
+	return r.keepTime(step, r.f.Clock.Now().Sub(start))
 }
 
 // keepTime keeps the time of a step, when the store keeps times.
