@@ -145,7 +145,7 @@ func (s *Service) flow(j *job) *ingest.Flow {
 		guard = s.cfg.Guards(j.accept)
 	}
 	return &ingest.Flow{Store: s.cfg.Store, Graph: s.cfg.KGs, KG: j.app, Keys: s.cfg.Keys, Plans: j.plans, Reader: j.reader, Pages: s.cfg.Pages,
-		Sizes: s.cfg.Sizes, Clock: s.cfg.Clock, Guard: guard, Wait: s.cfg.Wait}
+		Sizes: s.cfg.Sizes, Clock: s.cfg.Clock, Guard: guard, Wait: s.cfg.Wait, ReviewOnStop: j.unwatched}
 }
 
 // report says how a run came out.

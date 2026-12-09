@@ -133,6 +133,7 @@ function StartRunForm(props: {
   const [kg, setKg] = useState(DEFAULT_KG);
   const [sourceId, setSourceId] = useState(onlyStartable(sources));
   const [accept, setAccept] = useState<readonly string[]>([]);
+  const [review, setReview] = useState(false);
   const [problems, setProblems] = useState<StartProblems>({});
   const start = useStartRun({ newKey, onStarted: (run) => onOpenRun(run.id) });
   const source = sources.find((s) => s.id === sourceId);
@@ -143,7 +144,7 @@ function StartRunForm(props: {
     const found = startProblems({ kg, sourceId }, sources);
     setProblems(found);
     if (found.kg !== undefined || found.source !== undefined) return false;
-    return start.submit(startBody({ kg, sourceId, accept }));
+    return start.submit(startBody({ kg, sourceId, accept, review }));
   }
 
   const fieldErrors = (pointer: string, own: string | undefined): string[] => [
@@ -184,6 +185,15 @@ function StartRunForm(props: {
       <AcceptReasons
         accept={accept}
         onToggle={(code, on) => setAccept((now) => toggleReason(now, code, on))}
+      />
+      <SelectField
+        label="적용 방식"
+        value={review ? "after_review" : "auto"}
+        onChange={(value) => setReview(value === "after_review")}
+        options={[
+          { value: "auto", label: "바로 적용" },
+          { value: "after_review", label: "확인 후 적용" },
+        ]}
       />
       <div className="flex flex-col gap-2">
         <SubmitButton pending={start.isPending} pendingLabel="시작하는 중">

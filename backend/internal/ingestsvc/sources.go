@@ -29,6 +29,18 @@ type SourceInfo struct {
 	BreakerUntil time.Time
 	// Connection is how the last check of the connection came out; nil when there was none yet.
 	Connection *ConnectionState
+	// Schedule is how often the server runs the source by itself; nil for a source with no schedule.
+	Schedule *SourceSchedule
+}
+
+// SourceSchedule is the schedule of a source as a reader sees it: how often and how the run is applied, the time the next run is due
+// (zero while a run is going on and for a schedule that is paused) and whether the schedule is paused (SchedulePause runs in a row that
+// came to nothing; a person's run of the source starts it again).
+type SourceSchedule struct {
+	Every  time.Duration
+	Apply  string
+	NextAt time.Time
+	Paused bool
 }
 
 // SourceDataset is a dataset of a source by what it is called and how it is received, without its columns.
@@ -133,13 +145,16 @@ func (s *Service) infoOf(ctx context.Context, src ingest.Source) (SourceInfo, er
 	for _, d := range src.Datasets {
 		info.Datasets = append(info.Datasets, SourceDataset{ID: d.ID, Name: d.Name, Kind: d.Kind, ReceiveMode: d.ReceiveMode, Capabilities: DatasetCapabilities(src.Adapter, d)})
 	}
-	last, err := s.cfg.Store.ListRuns(ctx, ingest.RunFilter{Source: src.ID, Limit: 1})
+	recent, err := s.cfg.Store.ListRuns(ctx, ingest.RunFilter{Source: src.ID, Limit: SchedulePause})
 	if err != nil {
 		return SourceInfo{}, err
 	}
-	if len(last) > 0 {
-		r := last[0]
+	if len(recent) > 0 {
+		r := recent[0]
 		info.LastRun = &RunRef{ID: r.No, KG: kgText(r.KG), Stage: string(r.Stage), StartedAt: r.StartedAt, EndedAt: r.EndedAt}
+	}
+	if src.Schedule != nil {
+		info.Schedule = scheduleOf(src, recent)
 	}
 	return info, nil
 }

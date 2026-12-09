@@ -24,6 +24,15 @@ type IngestService interface {
 	Source(ctx context.Context, id string) (ingestsvc.SourceInfo, error)
 }
 
+// RunReviewService is what the routes of the review of a run need besides IngestService (ADR-0183): a start that says how the run is applied,
+// and the confirm and the discard of a run that waits for its review. *ingestsvc.Service is it; a service that is not leaves the routes
+// answering that the server takes no part in the runs of sources, and a start that says nothing of how it is applied goes on as before.
+type RunReviewService interface {
+	StartApply(ctx context.Context, kg, source string, accept []string, mode string) (ingestsvc.RunID, error)
+	Confirm(ctx context.Context, no ingestsvc.RunID) error
+	Discard(ctx context.Context, no ingestsvc.RunID) error
+}
+
 // operators are the roles that may start and cancel a run: the roles of the ability run_sources.
 var operators = []string{string(access.RoleOperator)}
 
@@ -36,6 +45,8 @@ func ingestRoutes() []routeSpec {
 		post("/v1/sync-runs", operators, (*call).startSyncRun),
 		get("/v1/sync-runs/{run_id}", reader, (*call).getSyncRun),
 		{method: "POST", path: "/v1/sync-runs/{run_id}:cancel", roles: operators, handle: (*call).cancelSyncRun, mux: "/v1/sync-runs/{run_action}"},
+		{method: "POST", path: "/v1/sync-runs/{run_id}:confirm", roles: operators, handle: (*call).confirmSyncRun, mux: "/v1/sync-runs/{run_action}"},
+		{method: "POST", path: "/v1/sync-runs/{run_id}:discard", roles: operators, handle: (*call).discardSyncRun, mux: "/v1/sync-runs/{run_action}"},
 		get("/v1/kgs/{kg}/sources/{source_id}/record-problems", reader, (*call).listRecordProblems),
 	}
 }
@@ -94,14 +105,48 @@ func (c *call) runNumber(text string) (ingestsvc.RunID, bool) {
 // runAnswer is the data and the meta of one run, as the caller may act on it.
 func (c *call) runAnswer(run ingestsvc.Run) (map[string]any, map[string]any) {
 	id := strconv.FormatInt(run.ID, 10)
-	return runView(run), map[string]any{"allowed_actions": []allowedAction{c.ingestAction("cancel", "sync-run", id, !ingestsvc.StageOver(run.Stage))}}
+	actions := []allowedAction{c.ingestAction("cancel", "sync-run", id, !ingestsvc.StageOver(run.Stage))}
+	if run.ApplyMode == ingestsvc.ApplyAfterConfirmation {
+		// only a run that is applied after its review has a confirm and a discard to offer
+		waiting := run.Stage == ingestsvc.StageAwaitingConfirmation
+		actions = append(actions, c.reviewAction("confirm", id, waiting), c.reviewAction("discard", id, waiting))
+	}
+	return runView(run), map[string]any{"allowed_actions": actions}
+}
+
+// reviewAction is an entry of meta.allowed_actions of the confirm or the discard of a run: they need the ability confirm_guards.
+func (c *call) reviewAction(action, id string, waiting bool) allowedAction {
+	d := c.s.authz.Decide(c.subject, access.AbilityConfirmGuards, access.Target{Kind: "sync-run", ID: id})
+	entry := allowedAction{Action: action, Allowed: d.Allowed && waiting}
+	switch {
+	case !d.Allowed:
+		reason := d.ReasonCode
+		entry.ReasonCode = &reason
+	case !waiting:
+		reason := access.ReasonConflictState
+		entry.ReasonCode = &reason
+	}
+	return entry
+}
+
+// reviewService is the service of the review of runs, or the answer that the server has none.
+func (c *call) reviewService(svc IngestService) (RunReviewService, bool) {
+	r, ok := svc.(RunReviewService)
+	if !ok {
+		c.fail("server.ingest_disabled", nil)
+	}
+	return r, ok
 }
 
 type syncRunStartBody struct {
 	KG     string   `json:"kg"`
 	Source string   `json:"source_id"`
 	Accept []string `json:"accept"`
+	Apply  string   `json:"apply"`
 }
+
+// applyModes are the ways a start says a run is applied, and the mode of the record of runs each is.
+var applyModes = map[string]string{"": ingestsvc.ApplyAutomatic, "auto": ingestsvc.ApplyAutomatic, "after_review": ingestsvc.ApplyAfterConfirmation}
 
 // startErrors are the wrong fields of a start. A source id that follows no grammar of ids names no source, and is refused as a format.
 func startErrors(b syncRunStartBody) []fieldError {
@@ -114,6 +159,9 @@ func startErrors(b syncRunStartBody) []fieldError {
 		errs = append(errs, field("/source_id", "invalid_input.field_required", map[string]any{}))
 	case !ingestsvc.ValidID(b.Source):
 		errs = append(errs, field("/source_id", "invalid_input.field_format", map[string]any{"expected": "an id of a source"}))
+	}
+	if _, ok := applyModes[b.Apply]; !ok {
+		errs = append(errs, field("/apply", "invalid_input.field_format", map[string]any{"expected": "auto or after_review"}))
 	}
 	return errs
 }
@@ -134,12 +182,20 @@ func (c *call) startSyncRun() {
 		c.fail("invalid_input.field", nil, errs...)
 		return
 	}
-	no, err := svc.Start(c.r.Context(), body.KG, body.Source, body.Accept)
+	var no ingestsvc.RunID
+	var err error
+	if mode := applyModes[body.Apply]; mode == ingestsvc.ApplyAutomatic {
+		no, err = svc.Start(c.r.Context(), body.KG, body.Source, body.Accept)
+	} else if rs, ok := c.reviewService(svc); ok {
+		no, err = rs.StartApply(c.r.Context(), body.KG, body.Source, body.Accept, mode)
+	} else {
+		return
+	}
 	if err != nil {
 		c.ingestError(err, ingestRef{kg: body.KG, source: body.Source})
 		return
 	}
-	c.audit("sync_run_started", "run_id", no, "kg", body.KG, "source_id", body.Source, "accept", body.Accept)
+	c.audit("sync_run_started", "run_id", no, "kg", body.KG, "source_id", body.Source, "accept", body.Accept, "apply", applyModes[body.Apply])
 	run, err := svc.Get(c.r.Context(), no)
 	if err != nil {
 		c.ingestError(err, ingestRef{run: strconv.FormatInt(no, 10)})
@@ -205,6 +261,63 @@ func (c *call) cancelSyncRun() {
 		return
 	}
 	c.audit("sync_run_cancel_asked", "run_id", no, "kg", run.KG, "source_id", run.Source)
+	if run, err = svc.Get(c.r.Context(), no); err != nil {
+		c.ingestError(err, ref)
+		return
+	}
+	data, meta := c.runAnswer(run)
+	c.accepted(data, meta)
+}
+
+// confirmSyncRun serves POST /v1/sync-runs/{run_id}:confirm: a run that waits for its review is computed again and applied if its
+// difference is the one that was shown (ADR-0183). The answer is the run, computing again; the caller reads it until it is over or waits
+// again with a difference that changed. The KG whose gate another run holds is conflict.state_not_allowed with the reason kg_busy.
+func (c *call) confirmSyncRun() {
+	c.reviewVerb("confirm", "sync_run_confirmed", func(rs RunReviewService, no ingestsvc.RunID) error { return rs.Confirm(c.r.Context(), no) })
+}
+
+// discardSyncRun serves POST /v1/sync-runs/{run_id}:discard: a run that waits for its review ends with nothing changed.
+func (c *call) discardSyncRun() {
+	c.reviewVerb("discard", "sync_run_discarded", func(rs RunReviewService, no ingestsvc.RunID) error { return rs.Discard(c.r.Context(), no) })
+}
+
+// reviewVerb is what the confirm and the discard share: the run is read, the idempotent body is read, the state is judged, the service
+// is asked and the run is answered with 202 and audited.
+func (c *call) reviewVerb(verb, event string, do func(RunReviewService, ingestsvc.RunID) error) {
+	svc, ok := c.ingestService()
+	if !ok {
+		return
+	}
+	rs, ok := c.reviewService(svc)
+	if !ok {
+		return
+	}
+	text, ok := c.actionID("run_action", verb)
+	if !ok {
+		return
+	}
+	no, ok := c.runNumber(text)
+	if !ok {
+		return
+	}
+	ref := ingestRef{run: text}
+	run, err := svc.Get(c.r.Context(), no)
+	if err != nil {
+		c.ingestError(err, ref)
+		return
+	}
+	if !c.readIdempotent(&struct{}{}) {
+		return
+	}
+	if run.Stage != ingestsvc.StageAwaitingConfirmation {
+		c.fail("conflict.state_not_allowed", map[string]any{"resource": "sync-run", "id": text, "stage": run.Stage})
+		return
+	}
+	if err := do(rs, no); err != nil {
+		c.ingestError(err, ref)
+		return
+	}
+	c.audit(event, "run_id", no, "kg", run.KG, "source_id", run.Source)
 	if run, err = svc.Get(c.r.Context(), no); err != nil {
 		c.ingestError(err, ref)
 		return

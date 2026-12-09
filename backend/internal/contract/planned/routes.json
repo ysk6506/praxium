@@ -923,14 +923,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/resources/{resource_kind}/{resource_id}/timeline",
-      "feature": "타임라인",
-      "adr": "ADR-0013",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
       "path": "/v1/schedules",
       "feature": "어댑터, 프리셋, 소스, 데이터셋, 정제, 피드, 기대 조건, 일정 읽기",
       "adr": "ADR-0008",
@@ -1063,22 +1055,6 @@
       "feature": "실행, 단계별 수, 샘플, 다시 돌리기",
       "adr": "ADR-0008",
       "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/sync-runs/{run_id}:confirm",
-      "feature": "확인 뒤 적용의 확인",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/sync-runs/{run_id}:discard",
-      "feature": "확인을 기다리는 실행의 버리기",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
       "status": "planned"
     },
     {

@@ -5161,6 +5161,43 @@
             "description": "The name to show; empty when the definition gives none.",
             "type": "string"
           },
+          "schedule": {
+            "description": "How the server runs the source by itself, from the schedule of its definition. Left out for a source that has no schedule. A run that a schedule starts and a safeguard stops waits for a person (POST /v1/sync-runs/{run_id}:confirm).",
+            "properties": {
+              "apply": {
+                "description": "How the runs of the schedule are applied.",
+                "enum": [
+                  "auto",
+                  "after_review"
+                ],
+                "type": "string"
+              },
+              "every_seconds": {
+                "description": "The interval: the next run is due this long after the newest run of the source began.",
+                "minimum": 60,
+                "type": "integer"
+              },
+              "next_at": {
+                "description": "When the next run is due, UTC; null while a run is going on and while the schedule is paused.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "paused": {
+                "description": "True when the last three runs of the source were started by the schedule and came to nothing (canceled or failed): the schedule starts no run until a person runs the source.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "every_seconds",
+              "apply",
+              "next_at",
+              "paused"
+            ],
+            "type": "object"
+          },
           "windows": {
             "description": "The times of day (UTC) the source may be read; none means any time.",
             "items": {
@@ -10703,7 +10740,7 @@
             "type": "array"
           },
           "apply_mode": {
-            "description": "How the run goes on to the apply; automatic applies when the safeguards pass.",
+            "description": "How the run goes on to the apply: automatic applies when the safeguards pass; after_confirmation computes, shows its difference in the report and waits in the stage awaiting_confirmation for POST /v1/sync-runs/{run_id}:confirm or :discard.",
             "type": "string"
           },
           "cancel_asked_at": {
@@ -10747,6 +10784,9 @@
           },
           "report": {
             "$ref": "#/components/schemas/SyncRunReport"
+          },
+          "review": {
+            "$ref": "#/components/schemas/SyncRunReview"
           },
           "source_id": {
             "description": "The id of the source the run reads.",
@@ -10792,7 +10832,8 @@
           "accept",
           "cancel_asked_at",
           "report",
-          "guard"
+          "guard",
+          "review"
         ],
         "type": "object"
       },
@@ -10823,7 +10864,7 @@
             ]
           },
           "code": {
-            "description": "Why the run ended other than by succeeding, as a code of the run: ingest_guard_stop (a safeguard stopped it and the start had not accepted the reason), ingest_run_canceled (a person canceled it), ingest_definitions_changed (the definitions changed while it ran), source_<kind> (the source could not be read), or the code of another failure. Null for a run that succeeded.",
+            "description": "Why the run ended other than by succeeding, as a code of the run: ingest_guard_stop (a safeguard stopped it and the start had not accepted the reason), ingest_run_canceled (a person canceled it), ingest_run_discarded (a person discarded it while it waited for its review), ingest_review_expired (it waited for its review longer than the limit), ingest_definitions_changed (the definitions changed while it ran), source_<kind> (the source could not be read), or the code of another failure. Null for a run that succeeded.",
             "type": [
               "string",
               "null"
@@ -11489,6 +11530,25 @@
         ],
         "type": "object"
       },
+      "SyncRunReview": {
+        "description": "Where the review of a run stands. A run that was never held for its review has round 0.",
+        "properties": {
+          "changed": {
+            "description": "True when the last confirm computed the run again and found a difference other than the one that was shown, so it was not applied and is shown again.",
+            "type": "boolean"
+          },
+          "round": {
+            "description": "How many times the difference of the run was shown and waited for a confirm.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "round",
+          "changed"
+        ],
+        "type": "object"
+      },
       "SyncRunStage": {
         "description": "Where a run stands. The first six are the work of a run, in the order it is done; the last four are how a run ends, and a run in one of them is over. A run that stopped at a safeguard ends as canceled, with the end code ingest_guard_stop.",
         "enum": [
@@ -11523,6 +11583,14 @@
             "maxItems": 16,
             "type": "array"
           },
+          "apply": {
+            "description": "How the run is applied. auto (the default) applies when the safeguards pass. after_review computes, shows its difference in the report and waits in the stage awaiting_confirmation: nothing is written to the KG or to the raw records until POST /v1/sync-runs/{run_id}:confirm, and :discard ends it with nothing changed. It is also the exact preview of a change of definitions: the report says how many objects the apply would close. A run that waits too long ends as canceled with ingest_review_expired.",
+            "enum": [
+              "auto",
+              "after_review"
+            ],
+            "type": "string"
+          },
           "kg": {
             "description": "The KG the run writes: its id, its name or main. main is made from the model of the definitions when the server has no KG yet; any other KG that is not there is refused.",
             "type": "string"
@@ -11554,6 +11622,112 @@
         "required": [
           "step",
           "ms"
+        ],
+        "type": "object"
+      },
+      "TimelineEvent": {
+        "description": "What happened to a resource at a time. The sentence is a template of codes and numbers, never a value of a source.",
+        "properties": {
+          "at": {
+            "description": "When it happened, UTC: the end of a run that is over, the last change of one that waits, the start of one that is going on.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "definition_set": {
+            "description": "The definition set the run took when it was opened (D-n); null for a run that keeps none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event_kind": {
+            "description": "What happened: a run is going on, succeeded, failed, waits for a confirm, was canceled (by a person or because it waited too long), was discarded, or was stopped by the safeguards before its apply.",
+            "enum": [
+              "sync_running",
+              "sync_succeeded",
+              "sync_failed",
+              "sync_waiting_confirmation",
+              "sync_canceled",
+              "sync_discarded",
+              "guard_blocked"
+            ],
+            "type": "string"
+          },
+          "ref": {
+            "description": "The record the event is made from.",
+            "properties": {
+              "id": {
+                "description": "The number of the run.",
+                "type": "string"
+              },
+              "kind": {
+                "description": "The kind of the record.",
+                "enum": [
+                  "sync-run"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "resource_id": {
+            "description": "The id of the resource.",
+            "type": "string"
+          },
+          "resource_kind": {
+            "description": "The kind of the resource.",
+            "enum": [
+              "source"
+            ],
+            "type": "string"
+          },
+          "severity": {
+            "description": "How much it asks to be looked at.",
+            "enum": [
+              "info",
+              "warning",
+              "error"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "description": "A short sentence of the template of the kind, with counts.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "resource_kind",
+          "resource_id",
+          "event_kind",
+          "severity",
+          "ref",
+          "summary",
+          "definition_set"
+        ],
+        "type": "object"
+      },
+      "TimelineList": {
+        "description": "The events of a timeline of a page, newest first.",
+        "properties": {
+          "data": {
+            "description": "The events of this page.",
+            "items": {
+              "$ref": "#/components/schemas/TimelineEvent"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SyncRunListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
         ],
         "type": "object"
       },
@@ -22293,6 +22467,117 @@
         "x-safe": false
       }
     },
+    "/v1/resources/{resource_kind}/{resource_id}/timeline": {
+      "get": {
+        "description": "The events of a resource, newest first. A source has one: an event for each of its runs (a run going on, succeeded, failed, waiting for a confirm, canceled, discarded or stopped by the safeguards), each with the run it is made from and a sentence of counts. A page holds at most 100 events whatever the limit; the cursor goes on from its last event, and a full page has one even when no event follows. The list has no total. A resource kind other than source, and a source that has no run and is not in the definitions, are not_found.resource. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "getResourceTimeline",
+        "parameters": [
+          {
+            "description": "The kind of the resource: source.",
+            "in": "path",
+            "name": "resource_kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "source"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the resource: one of GET /v1/sources.",
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "at": "2030-01-02T03:05:05Z",
+                      "definition_set": "D-2",
+                      "event_kind": "sync_succeeded",
+                      "ref": {
+                        "id": "7",
+                        "kind": "sync-run"
+                      },
+                      "resource_id": "src_inventory",
+                      "resource_kind": "source",
+                      "severity": "info",
+                      "summary": "run 7 succeeded: 12 objects added, 3 changed, 0 closed"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-000001"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Read the timeline of a resource",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
     "/v1/roles": {
       "get": {
         "description": "The eight roles and the abilities of each.",
@@ -25598,6 +25883,10 @@
                         },
                         "warnings": []
                       },
+                      "review": {
+                        "changed": false,
+                        "round": 0
+                      },
                       "source_id": "src_inventory",
                       "stage": "receiving",
                       "started_at": "2030-01-02T03:04:05Z",
@@ -25663,7 +25952,7 @@
         "x-safe": true
       },
       "post": {
-        "description": "Starts a run of the source into the KG and answers at once with the run (202); the run goes on in the background, and GET /v1/sync-runs/{run_id} says where it stands. The Idempotency-Key is needed: the same key and body within ten minutes give the same run again. A source that has a run that is not over is refused with conflict.ingest_run_open and the number of that run. The first run of a source into a KG stops at the safeguard first_apply unless the start accepts it. Start does not read the source: what cannot be read ends the run as failed. For operators only.",
+        "description": "Starts a run of the source into the KG and answers at once with the run (202); the run goes on in the background, and GET /v1/sync-runs/{run_id} says where it stands. The Idempotency-Key is needed: the same key and body within ten minutes give the same run again. A source that has a run that is not over is refused with conflict.ingest_run_open and the number of that run. The first run of a source into a KG stops at the safeguard first_apply unless the start accepts it. Start does not read the source: what cannot be read ends the run as failed. For operators only. With apply after_review the run waits for :confirm or :discard after it computes.",
         "operationId": "startSyncRun",
         "parameters": [
           {
@@ -25761,6 +26050,10 @@
                         "unreadable": 0
                       },
                       "warnings": []
+                    },
+                    "review": {
+                      "changed": false,
+                      "round": 0
                     },
                     "source_id": "src_inventory",
                     "stage": "receiving",
@@ -25975,6 +26268,10 @@
                       },
                       "warnings": []
                     },
+                    "review": {
+                      "changed": false,
+                      "round": 0
+                    },
                     "source_id": "src_inventory",
                     "stage": "succeeded",
                     "started_at": "2030-01-02T03:04:05Z",
@@ -26042,7 +26339,7 @@
     },
     "/v1/sync-runs/{run_id}:cancel": {
       "post": {
-        "description": "Asks the run to cancel and answers with the run (202). The ask is kept in the record, so the server that drives the run sees it at its next read; where the run is taken is the runner's rule, and once the apply is complete the run goes on to its end. A run that is over is refused with conflict.state_not_allowed. The Idempotency-Key is needed. For operators only.",
+        "description": "Asks the run to cancel and answers with the run (202). The ask is kept in the record, so the server that drives the run sees it at its next read; where the run is taken is the runner's rule, and once the apply is complete the run goes on to its end. A run that is over is refused with conflict.state_not_allowed. The Idempotency-Key is needed. For operators only. A run that waits for its review is ended as canceled at once.",
         "operationId": "cancelSyncRun",
         "parameters": [
           {
@@ -26133,6 +26430,10 @@
                       },
                       "warnings": []
                     },
+                    "review": {
+                      "changed": false,
+                      "round": 0
+                    },
                     "source_id": "src_inventory",
                     "stage": "receiving",
                     "started_at": "2030-01-02T03:04:05Z",
@@ -26197,6 +26498,352 @@
           }
         },
         "summary": "Cancel a run",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/sync-runs/{run_id}:confirm": {
+      "post": {
+        "description": "Applies a run that was started with apply after_review and waits in the stage awaiting_confirmation, and answers with the run (202). The run computes again from the comparison with the raw records, as the KG and the definitions are now; it applies only if its difference is the one that was shown. When the difference changed, nothing is applied: the run waits again with the new difference and review.changed true, and the caller confirms that. A run that is not waiting is refused with conflict.state_not_allowed, and a KG whose gate another run holds with conflict.ingest_kg_busy; the run goes on waiting then. When the run succeeds the KG is copied to the graph stores as after any run. The Idempotency-Key is needed. For operators only.",
+        "operationId": "confirmSyncRun",
+        "parameters": [
+          {
+            "description": "The number of the run.",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "accept": [
+                      "first_apply"
+                    ],
+                    "apply_mode": "after_confirmation",
+                    "cancel_asked_at": null,
+                    "end": null,
+                    "ended_at": null,
+                    "guard": [],
+                    "id": 7,
+                    "kg": "kg-63033b0ca389c35a",
+                    "kind": "full",
+                    "report": {
+                      "at": "",
+                      "coverage": {
+                        "complete": 0,
+                        "incomplete": 0,
+                        "seen_only": 0
+                      },
+                      "datasets": [],
+                      "diff": {
+                        "chunks": 0,
+                        "fingerprint": "000000000000",
+                        "retired_objects": 0,
+                        "rows": 0,
+                        "tally": []
+                      },
+                      "expand": {
+                        "everything": 0,
+                        "expand_retiring_new": 0,
+                        "old_objects": 0
+                      },
+                      "identify": {
+                        "bound": 0,
+                        "dropped": 0,
+                        "left": 0,
+                        "lost_claims": 0,
+                        "new_keys": 0,
+                        "new_objects": 0,
+                        "unresolved": 0,
+                        "unsettled": 0
+                      },
+                      "isolate": {
+                        "cardinality": 0,
+                        "idents": 0,
+                        "missing": 0,
+                        "retiring": 0
+                      },
+                      "links": {
+                        "ambiguous": 0,
+                        "conflicts": 0,
+                        "links": 0,
+                        "lost": 0,
+                        "missing": 0
+                      },
+                      "problems": [],
+                      "recompute": {
+                        "decided_by_source_id": 0,
+                        "empty": 0,
+                        "isolated": 0,
+                        "left": 0,
+                        "multi_source_attributes": 0,
+                        "objects": 0,
+                        "recompute_retiring_all": 0,
+                        "too_many": 0,
+                        "unreadable": 0
+                      },
+                      "warnings": []
+                    },
+                    "review": {
+                      "changed": false,
+                      "round": 1
+                    },
+                    "source_id": "src_inventory",
+                    "stage": "computing",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "trigger": "manual",
+                    "updated_at": "2030-01-02T03:04:07Z"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunAnswer"
+                }
+              }
+            },
+            "description": "The run, computing again.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/IngestRunOver"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Confirm a run that waits for its review",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/sync-runs/{run_id}:discard": {
+      "post": {
+        "description": "Ends a run that waits for its review as discarded and answers with the run (202). Nothing was written to the KG, and the raw records of its source are as they were. A run that is not waiting is refused with conflict.state_not_allowed. The Idempotency-Key is needed. For operators only.",
+        "operationId": "discardSyncRun",
+        "parameters": [
+          {
+            "description": "The number of the run.",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "accept": [
+                      "first_apply"
+                    ],
+                    "apply_mode": "after_confirmation",
+                    "cancel_asked_at": null,
+                    "end": {
+                      "class": null,
+                      "code": "ingest_run_discarded",
+                      "reason": null
+                    },
+                    "ended_at": "2030-01-02T03:04:08Z",
+                    "guard": [],
+                    "id": 7,
+                    "kg": "kg-63033b0ca389c35a",
+                    "kind": "full",
+                    "report": {
+                      "at": "",
+                      "coverage": {
+                        "complete": 0,
+                        "incomplete": 0,
+                        "seen_only": 0
+                      },
+                      "datasets": [],
+                      "diff": {
+                        "chunks": 0,
+                        "fingerprint": "000000000000",
+                        "retired_objects": 0,
+                        "rows": 0,
+                        "tally": []
+                      },
+                      "expand": {
+                        "everything": 0,
+                        "expand_retiring_new": 0,
+                        "old_objects": 0
+                      },
+                      "identify": {
+                        "bound": 0,
+                        "dropped": 0,
+                        "left": 0,
+                        "lost_claims": 0,
+                        "new_keys": 0,
+                        "new_objects": 0,
+                        "unresolved": 0,
+                        "unsettled": 0
+                      },
+                      "isolate": {
+                        "cardinality": 0,
+                        "idents": 0,
+                        "missing": 0,
+                        "retiring": 0
+                      },
+                      "links": {
+                        "ambiguous": 0,
+                        "conflicts": 0,
+                        "links": 0,
+                        "lost": 0,
+                        "missing": 0
+                      },
+                      "problems": [],
+                      "recompute": {
+                        "decided_by_source_id": 0,
+                        "empty": 0,
+                        "isolated": 0,
+                        "left": 0,
+                        "multi_source_attributes": 0,
+                        "objects": 0,
+                        "recompute_retiring_all": 0,
+                        "too_many": 0,
+                        "unreadable": 0
+                      },
+                      "warnings": []
+                    },
+                    "review": {
+                      "changed": false,
+                      "round": 1
+                    },
+                    "source_id": "src_inventory",
+                    "stage": "discarded",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "trigger": "manual",
+                    "updated_at": "2030-01-02T03:04:07Z"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunAnswer"
+                }
+              }
+            },
+            "description": "The run, discarded.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/IngestRunOver"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Discard a run that waits for its review",
         "tags": [
           "ingest"
         ],
