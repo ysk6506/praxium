@@ -168,22 +168,42 @@ func number(v any) (any, bool) {
 	return nil, false
 }
 
-// scalar is a value the way a property of a node holds it.
+// scalar is a value the way a property of a node holds it. A list stays a list only when every element is a string, or every one is a
+// boolean, or every one an integer: a list of mixed types is not one a graph can be asked about the same way, and servers differ in whether
+// they take it, so it is kept as JSON text like a map is.
 func scalar(v any) any {
 	switch x := v.(type) {
 	case string, bool, int64:
 		return x
 	case []any:
-		for _, e := range x {
-			switch e.(type) {
-			case string, bool, int64:
-			default:
-				return asJSON(v)
-			}
+		if sameKind(x) {
+			return x
 		}
-		return x
 	}
 	return asJSON(v)
+}
+
+// sameKind says whether the elements of a list are all strings, all booleans or all integers (an empty list is).
+func sameKind(list []any) bool {
+	for _, e := range list {
+		switch e.(type) {
+		case string:
+			if _, ok := list[0].(string); !ok {
+				return false
+			}
+		case bool:
+			if _, ok := list[0].(bool); !ok {
+				return false
+			}
+		case int64:
+			if _, ok := list[0].(int64); !ok {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func asJSON(v any) string {

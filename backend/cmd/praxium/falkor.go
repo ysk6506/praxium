@@ -32,11 +32,16 @@ type falkorOptions struct {
 
 func addFalkorFlags(fs *flag.FlagSet, o *falkorOptions) {
 	fs.StringVar(&o.addr, "falkordb-addr", "", "copy each KG into FalkorDB at host:port after every run (empty: no copy); api serve uses it for the KGs with no graph store of their own")
+	addFalkorConnectionFlags(fs, o)
+	fs.StringVar(&o.graph, "falkordb-graph", defaultGraphName, "-falkordb-addr: the name of the graph of a KG; {kg} is the name of the KG")
+}
+
+// addFalkorConnectionFlags are the flags that say how to log in; the password is only ever a file.
+func addFalkorConnectionFlags(fs *flag.FlagSet, o *falkorOptions) {
 	fs.StringVar(&o.passwordFile, "falkordb-password-file", "", "-falkordb-addr: the file with the password of FalkorDB (the password is never printed or logged)")
 	fs.StringVar(&o.user, "falkordb-user", "", "-falkordb-addr: the user of FalkorDB (Redis ACL); empty logs in with the password alone")
 	fs.BoolVar(&o.tls, "falkordb-tls", false, "-falkordb-addr: speak TLS to FalkorDB; the certificate is always checked")
 	fs.StringVar(&o.caFile, "falkordb-ca-file", "", "-falkordb-tls: the PEM file of the certificate authority FalkorDB's certificate is checked against (default: the system's)")
-	fs.StringVar(&o.graph, "falkordb-graph", defaultGraphName, "-falkordb-addr: the name of the graph of a KG; {kg} is the name of the KG")
 }
 
 func (o falkorOptions) enabled() bool { return o.addr != "" }
@@ -401,8 +406,63 @@ func exportKG(f kgExportFlags, w wiring) (graph.ExportState, error) {
 	return cp.export(ctx, f.kg, true)
 }
 
+// runFalkorDB is `praxium falkordb check`: the checks of a real FalkorDB, which the tests (a fake server) cannot make.
+func runFalkorDB(args []string, stdout, stderr io.Writer, w wiring) int {
+	if len(args) == 0 || args[0] != "check" {
+		return usageFail(stderr, kernel.Errorf(kernel.CodeInvalidValue, "falkordb has one command: check"), "falkordb")
+	}
+	if len(args) > 1 && helpFlagWord(args[1]) {
+		return exitOK
+	}
+	var o falkorOptions
+	fs := newFalkorCheckFlags(&o)
+	if err := fs.Parse(args[1:]); err != nil {
+		return usageFail(stderr, flagProblem(err), "falkordb check")
+	}
+	if fs.NArg() > 0 {
+		return usageFail(stderr, kernel.Errorf(kernel.CodeInvalidValue, "falkordb check takes flags only, not %q", fs.Arg(0)), "falkordb check")
+	}
+	if !o.enabled() {
+		return usageFail(stderr, kernel.Errorf(kernel.CodeInvalidValue, "falkordb check needs -falkordb-addr"), "falkordb check")
+	}
+	cfg, err := o.config(w)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "praxium: %s\n", errText(err))
+		return exitFailure
+	}
+	ctx, stop := commandContext(w)
+	defer stop()
+	report := falkorsink.Check(ctx, cfg)
+	_, _ = fmt.Fprintf(stdout, "praxium falkordb check: %s\n", cfg.Addr)
+	counts := map[string]int{}
+	for _, s := range report.Steps {
+		counts[s.Status]++
+		_, _ = fmt.Fprintf(stdout, "  %-5s %-22s %s\n", s.Status, s.Name, s.Detail)
+	}
+	_, _ = fmt.Fprintf(stdout, "result: %d ok, %d FAIL, %d info\n", counts[falkorsink.StepOK], counts[falkorsink.StepFail], counts[falkorsink.StepInfo])
+	if report.Failed() {
+		return exitFailure
+	}
+	return exitOK
+}
+
+func newFalkorCheckFlags(o *falkorOptions) *flag.FlagSet {
+	fs := flag.NewFlagSet("falkordb check", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&o.addr, "falkordb-addr", "", "the FalkorDB to check, host:port (required)")
+	addFalkorConnectionFlags(fs, o)
+	return fs
+}
+
 // falkorHelpEntries are the help entries of the copy into FalkorDB.
 func falkorHelpEntries(out map[string]helpEntry) {
+	out["falkordb"] = helpEntry{usage: "usage: praxium falkordb check -falkordb-addr HOST:PORT [flags]", body: "Checks of a FalkorDB server (praxium falkordb check --help).\n"}
+	out["falkordb check"] = helpEntry{usage: "usage: praxium falkordb check -falkordb-addr HOST:PORT [flags]", body: `Try a real FalkorDB with the queries the copy of the KGs sends, before the first copy, and after the server is upgraded.
+It makes a graph of its own (praxium_check_...), writes to it and reads it back, and deletes it; no other graph is touched. It says the version of the
+server, whether the user may run each command, how the list of the indexes reads, whether a float stays a float and an integer an integer, whether strings
+and lists read back as written, and whether the deletes work. The exit code is 1 when a step fails (docs/guides/operate-the-server.md, "Exporting to FalkorDB").
+The password is only ever read from a file and is in no line of the output.
+`, flags: func() *flag.FlagSet { return newFalkorCheckFlags(&falkorOptions{}) }}
 	out["kg export falkordb"] = helpEntry{usage: "usage: praxium kg export falkordb -store-dsn-file FILE -falkordb-addr HOST:PORT [-kg NAME] [flags]", body: `Write a KG into its FalkorDB graph whole: the graph is deleted and made again from the KG.
 The KG stays in PostgreSQL; the graph is a copy to read with Cypher (docs/guides/operate-the-server.md, "Exporting to FalkorDB").
 Without this command, api serve -source-ingestion and ingest run copy only what changed after each run when -falkordb-addr is given.

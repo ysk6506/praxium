@@ -16,6 +16,8 @@ import (
 type Runner interface {
 	Query(ctx context.Context, graph, query string, params map[string]any) error
 	DeleteGraph(ctx context.Context, graph string) error
+	// NodeIndexes is the labels that have an index on the property; known is false when the list of indexes could not be read.
+	NodeIndexes(ctx context.Context, graph, prop string) (labels map[string]bool, known bool, err error)
 	Close() error
 }
 
@@ -139,14 +141,21 @@ type pass struct {
 	// types is the type number of the objects seen, by id, so that a link finds the labels of its ends.
 	types   map[string]int
 	indexed map[string]bool
+	// indexes is the labels the server says have the index of the ids; read once, when the first index is wanted. when the list could not be read
+	// an index is made and an error of it is an error.
+	indexes map[string]bool
+	listed  bool
 	bufs    map[string]*buffer
 
 	nodes, rels, removed int64
 }
 
-// buffer holds the rows of one query until a batch is full.
+// buffer holds the rows of one query until a batch is full. A row is kept once for each id: the same id twice in one query is one row, the
+// later one (the writes would have run in this order, and the later wins), for servers do not agree on what a MERGE does with the same
+// key twice in one batch (it may make two nodes).
 type buffer struct {
 	rows  []any
+	at    map[string]int
 	count *int64
 }
 
@@ -156,6 +165,16 @@ func (x *pass) add(ctx context.Context, query string, row map[string]any, count 
 	if b == nil {
 		b = &buffer{count: count}
 		x.bufs[query] = b
+	}
+	if id, ok := row["id"].(string); ok {
+		if i, dup := b.at[id]; dup {
+			b.rows[i] = row
+			return nil
+		}
+		if b.at == nil {
+			b.at = map[string]int{}
+		}
+		b.at[id] = len(b.rows)
 	}
 	b.rows = append(b.rows, row)
 	if len(b.rows) >= x.size {
@@ -172,7 +191,7 @@ func (x *pass) send(ctx context.Context, query string, b *buffer) error {
 		return err
 	}
 	*b.count += int64(len(b.rows))
-	b.rows = b.rows[:0]
+	b.rows, b.at = b.rows[:0], nil
 	return nil
 }
 
@@ -191,14 +210,32 @@ func (x *pass) flush(ctx context.Context) error {
 	return nil
 }
 
-// index makes the index of the ids of a label, once for each pass; an index that is there is no error.
+// index makes the index of the ids of a label, once for each pass. Whether it is there is read from the list of the indexes of the server
+// (never from the words of the error of a second CREATE INDEX, which differ between versions); an index that is there is made no more.
+// When the list cannot be read the index is made and an error of it is an error. When the server refuses the create, the list is read
+// again, for another writer may have made the index in between.
 func (x *pass) index(ctx context.Context, label string) error {
 	if x.indexed[label] {
 		return nil
 	}
-	err := x.cli.Query(ctx, x.graph, "CREATE INDEX FOR (n:"+label+") ON (n."+propID+")", nil)
-	if err != nil && !strings.Contains(err.Error(), "already indexed") {
-		return err
+	if !x.listed {
+		labels, _, err := x.cli.NodeIndexes(ctx, x.graph, propID)
+		if err != nil {
+			return err
+		}
+		x.indexes, x.listed = labels, true
+	}
+	name := strings.Trim(label, "`")
+	if !x.indexes[name] {
+		if err := x.cli.Query(ctx, x.graph, indexQuery(label), nil); err != nil {
+			labels, known, lerr := x.cli.NodeIndexes(ctx, x.graph, propID)
+			switch {
+			case lerr != nil || (known && !labels[name]):
+				return err
+			case !known:
+				return kernel.Errorf(CodeQuery, "%v (the list of the indexes of this server has a shape this client does not read, so it cannot tell whether the index is there: run praxium falkordb check)", err)
+			}
+		}
 	}
 	x.indexed[label] = true
 	return nil
@@ -213,7 +250,7 @@ func (x *pass) putObject(ctx context.Context, row graph.ObjectRow) error {
 	if err := x.index(ctx, t.label); err != nil {
 		return err
 	}
-	return x.add(ctx, "UNWIND $rows AS r MERGE (n:"+t.label+" {"+propID+": r.id}) SET n = r.props",
+	return x.add(ctx, nodeSetQuery(t.label),
 		map[string]any{"id": row.ID.String(), "props": props}, &x.nodes)
 }
 
@@ -258,7 +295,7 @@ func (x *pass) putLink(ctx context.Context, row graph.LinkRow) error {
 	if err != nil {
 		return err
 	}
-	return x.add(ctx, "UNWIND $rows AS r MATCH (a:"+a+" {"+propID+": r.src}), (b:"+b+" {"+propID+": r.dst}) MERGE (a)-[e:"+label+" {"+propID+": r.id}]->(b) SET e = r.props",
+	return x.add(ctx, relSetQuery(a, b, label),
 		map[string]any{"id": row.ID.String(), "src": row.Src.String(), "dst": row.Dst.String(), "props": props}, &x.rels)
 }
 
@@ -411,7 +448,7 @@ func (x *pass) dropObject(ctx context.Context, id graph.ObjectID) error {
 	if err != nil {
 		return err
 	}
-	return x.add(ctx, "UNWIND $rows AS r MATCH (n:"+t.label+" {"+propID+": r.id}) DETACH DELETE n", map[string]any{"id": id.String()}, &x.removed)
+	return x.add(ctx, nodeDeleteQuery(t.label), map[string]any{"id": id.String()}, &x.removed)
 }
 
 // dropLink deletes the relationship of a link that is not in the KG now.
@@ -428,7 +465,7 @@ func (x *pass) dropLink(ctx context.Context, id graph.LinkID) error {
 	if err != nil {
 		return err
 	}
-	return x.add(ctx, "UNWIND $rows AS r MATCH (a:"+a+" {"+propID+": r.src})-[e:"+label+" {"+propID+": r.id}]->(b:"+b+" {"+propID+": r.dst}) DELETE e",
+	return x.add(ctx, relDeleteQuery(a, b, label),
 		map[string]any{"id": id.String(), "src": row.Src.String(), "dst": row.Dst.String()}, &x.removed)
 }
 

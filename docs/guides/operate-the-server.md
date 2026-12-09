@@ -311,6 +311,20 @@ praxium secret webhook-delete crm/changed -data-dir /var/lib/praxium
 
 KG는 언제나 PostgreSQL에 있어요(진실은 하나예요). FalkorDB를 쓰면 KG의 **현재 상태를 사본으로 그래프에 둬서** Cypher로 읽을 수 있어요. 사본이라서 FalkorDB가 멈추거나 실패해도 수집 실행은 성공으로 끝나고, 다음 실행이 이어서 맞춰요. 프락시움이 현실 시스템에 쓰는 일이 아니라, 고른 저장소로 프락시움 자신의 데이터를 내보내는 일이에요.
 
+### 지원하는 버전
+
+FalkorDB는 지금 두 계열이 나란히 나와요. 프락시움은 두 계열을 같은 코드로 다뤄요.
+
+| 계열 | 엔진과 서버 | 프락시움이 맞춰 둔 버전 | 도커 태그(고정) |
+|---|---|---|---|
+| 6.2.x | Rust 엔진. 서버는 Valkey 9.2가 기본이에요(Redis는 `-redis` 태그) | 6.2 | `falkordb/falkordb:6.2.1` (서버를 Valkey로 못 박으려면 `6.2.1-valkey`) |
+| 4.22.x | C 엔진, 유지보수 계열. 서버는 Redis예요 | 4.22 | `falkordb/falkordb:v4.22.6` |
+
+- 태그를 `latest`로 두지 마요. 6.0부터 `latest`는 6.x를 받고, 6.2부터는 서버도 Valkey로 바뀌어서 같은 명령이 다른 서버를 받아요. 4.22.x는 `v4.22.x` 태그를 직접 써야 해요.
+- 4.x 데이터 볼륨을 6.x 이미지에 그대로 붙이지 마요(6.0 발표 글은 4.x 운영 서버를 6.0으로 올리지 말라고 해요. 6.2부터 올리는 길이 생겼다고 하니 올리려면 FalkorDB 문서를 따라요). 프락시움의 그래프는 KG의 사본이라서 새 서버에 `kg export falkordb`로 다시 넣는 길이 가장 안전해요.
+- 표는 가짜 서버 시험과 아래 `praxium falkordb check`가 "표에 있는 버전"으로 보는 계열이에요. 표에 없는 버전은 `check`가 알려 주고, 그래도 돌려는 보지만 확인된 것은 아니에요. 진짜 서버로 돌린 결과는 아래 절차로 사내에서 확인해요.
+- 라이선스: FalkorDB 6.2.0부터 SSPLv1 또는 AGPLv3 중에서 골라요. 프락시움은 서버를 같이 배포하지 않고 접속만 해요. 서버의 라이선스는 서버를 받는 쪽이 따로 확인해요.
+
 ### 켜기
 
 `ingest run`과 `api serve -source-ingestion`에 같은 플래그를 주면 실행이 성공할 때마다 그 KG를 적재해요. 주소가 없으면 꺼져 있어요.
@@ -336,7 +350,7 @@ praxium ingest run ... -store-dsn-file db.dsn \
 ### 그래프의 모양
 
 - 객체 하나가 노드 하나예요. 레이블은 타입 이름(`PhysicalServer`), `praxium_id`는 객체 ID(유일, 인덱스가 있어요), `praxium_name`은 표시 이름이에요.
-- 나머지 속성은 KG의 현재 값이에요. 숫자는 숫자로 넣고 수량은 `<이름>`과 단위를 담은 `<이름>_unit` 둘이에요. 시각은 ISO 8601 글이에요. 값이 없으면 속성을 두지 않아요. 목록은 스칼라일 때만 목록이고, 맵이나 중첩 목록은 JSON 글이에요. 휘발성 값(전원 상태 같은)도 들어가요.
+- 나머지 속성은 KG의 현재 값이에요. 숫자는 숫자로 넣고 수량은 `<이름>`과 단위를 담은 `<이름>_unit` 둘이에요. 정수는 정수로, 소수가 있는 값은 실수로 들어가요(실수 `2.0`은 `2.0`으로 보내서 정수로 저장되지 않아요. 64비트 정수를 넘는 십진수는 실수로 넣어요). 시각은 ISO 8601 글이에요. 값이 없으면 속성을 두지 않아요. 목록은 글만, 참거짓만, 정수만 든 것일 때만 목록이고, 종류가 섞인 목록과 맵, 중첩 목록은 JSON 글이에요. 휘발성 값(전원 상태 같은)도 들어가요.
 - 민감도가 `open`보다 높은(`restricted`, `confidential`) 속성은 **복사하지 않아요.** 그래프에는 KG의 접근 통제가 없기 때문이에요.
 - 링크 하나가 관계 하나예요. 관계 타입은 링크 타입 이름(`MOUNTED_IN`), 방향은 KG의 링크 방향, `praxium_id`는 링크 ID예요.
 - 퇴역한(닫힌) 객체의 노드는 관계와 함께 지워요.
@@ -356,7 +370,7 @@ praxium kg export falkordb -store-dsn-file db.dsn -kg main -falkordb-addr falkor
   falkordb: failed graph=praxium_main code=falkordb_unreachable (the KG is applied; the next run catches the graph up)
 ```
 
-실패 코드는 `falkordb_unreachable`(붙지 못함), `falkordb_tls_failed`, `falkordb_auth_failed`, `falkordb_timeout`, `falkordb_query_failed`(서버가 오류로 답함), `falkordb_protocol_error`예요. 실패하면 변경 번호를 옮기지 않아서 다음 실행이 같은 변경을 다시 보내요.
+실패 코드는 `falkordb_unreachable`(붙지 못함), `falkordb_tls_failed`, `falkordb_auth_failed`, `falkordb_timeout`, `falkordb_query_failed`(서버가 오류로 답함), `falkordb_protocol_error`예요. 실패하면 변경 번호를 옮기지 않아서 다음 실행이 같은 변경을 다시 보내요. 서버가 권한 없음(`NOPERM`), 시간 초과, 아직 불러오는 중(`LOADING`), 바쁨(`BUSY`), 쓰기 대기열 가득 같은 오류로 답해도 모두 `falkordb_query_failed`이고, 서버의 말이 오류 글에 그대로 들어가요. 프락시움은 이 글로 동작을 정하지 않아요: 그래프가 있는지는 `GRAPH.LIST`로, 인덱스가 있는지는 `CALL db.indexes()`로 보고, 버전마다 글이 달라도 같게 동작해요.
 
 ### 읽기 예시
 
@@ -365,6 +379,8 @@ MATCH (s:PhysicalServer) RETURN s.praxium_name, s.model LIMIT 10
 MATCH (s:PhysicalServer)-[:MOUNTED_IN]->(r:Rack) RETURN r.praxium_name, count(s) AS servers ORDER BY servers DESC
 MATCH (n {praxium_id: 'obj_...'})-[*1..2]-(m) RETURN n, m
 ```
+
+마지막 예시의 가변 길이 경로(`[*1..2]`)는 4.20.0에서 의미가 바뀌었다고만 알려져 있어서, 두 계열에서 같은 그래프로 돌려 결과 행이 같은지 확인해 봐요(아래 "진짜 FalkorDB로 확인하기"의 표).
 
 ### 웹이나 REST로 연결과 대상을 고르기 (ADR-0173)
 
@@ -390,15 +406,66 @@ MATCH (n {praxium_id: 'obj_...'})-[*1..2]-(m) RETURN n, m
 
 ### 진짜 FalkorDB로 확인하기
 
-테스트는 가짜 서버로 하니까, 처음에는 진짜 FalkorDB로 한 번 확인해요.
+테스트는 가짜 서버로 하니까, 처음에는 진짜 FalkorDB로 확인해요. 계열이 두 개라서 두 서버를 나란히 띄워요(태그는 위 표대로 고정해요).
 
 ```
-docker run -d --name falkordb -p 6379:6379 falkordb/falkordb
+docker run -d --name falkordb6 -p 6379:6379 falkordb/falkordb:6.2.1
+docker run -d --name falkordb4 -p 6380:6379 falkordb/falkordb:v4.22.6
+```
+
+**1. `praxium falkordb check`로 한 번에 봐요.** 서버마다 한 번씩 돌려요. 서버에 `praxium_check_...`라는 그래프를 하나 만들어 쓰고 지워요. 다른 그래프는 읽지도 쓰지도 않아요. 비밀번호는 파일로만 주고, 어느 줄에도 나오지 않아요. 한 단계라도 실패하면 종료 코드가 1이에요.
+
+```
+praxium falkordb check -falkordb-addr 127.0.0.1:6379
+praxium falkordb check -falkordb-addr falkordb.example.test:6379 -falkordb-password-file falkordb.pw -falkordb-tls -falkordb-ca-file ca.pem
+```
+
+```
+praxium falkordb check: 127.0.0.1:6379
+  ok    connect                connected
+  ok    version                server valkey 9.2.0; graph module 6.2.1, in the table of supported versions
+  ok    index list             the index is in CALL db.indexes() (...)
+  ok    values                 a float written with a point is a float and an integer is an integer; ...
+  ...
+result: 16 ok, 0 FAIL, 3 info
+```
+
+| 단계 | 무엇을 봐요 |
+|---|---|
+| `version` | 서버와 그래프 모듈의 버전, 지원 표에 있는지 |
+| `ping`, `graph list` | 연결과 `GRAPH.LIST` 권한 |
+| `index create`, `index list`, `index twice` | 인덱스를 만들고, `CALL db.indexes()`가 읽히는지(적재는 이 목록을 봐요). 두 번째 만들기에 서버가 뭐라고 답하는지는 알려만 줘요 |
+| `values` | 소수점이 있는 실수가 실수로, 정수가 정수로 저장되는지, 이스케이프가 든 글(줄바꿈, 따옴표, 역슬래시, 제어 문자, 이모지, 한글), 정수와 글의 목록, 빈 목록, 지수 표기, 이름에 점이 든 속성이 그대로 돌아오는지 |
+| `merge twice`, `same id in one batch` | 같은 `praxium_id`를 다시 MERGE해도 노드가 하나인지. 한 묶음 안에 같은 id가 둘일 때 서버가 몇 개를 만드는지(프락시움은 그런 묶음을 보내지 않고 같은 id는 뒤의 행 하나만 남겨요. 서버마다 달라서 알려만 줘요) |
+| `write link`, `link made`, `link gone`, `node gone` | 관계 MERGE(`MATCH`, `MATCH`, `MERGE`)와 `DELETE`, `DETACH DELETE` |
+| `delete graph`, `delete missing graph`, `graph list after` | 그래프 지우기. 없는 그래프를 지워도 오류가 아닌지(글이 아니라 `GRAPH.LIST`로 정해요) |
+
+`NOPERM`이 나오면 그 계정이 그 명령을 못 쓰는 거예요. 프락시움이 보내는 명령은 `AUTH`, `PING`, `GRAPH.LIST`, `GRAPH.QUERY`, `GRAPH.DELETE`이고(`check`는 `INFO`와 `MODULE LIST`를 더 보내 버전을 보는데, 거절돼도 버전만 모르는 것으로 지나가요), 계정을 좁히려면 이렇게 줘요. 키 패턴이 `GRAPH.LIST`에도 먹는지는 서버마다 다를 수 있어서 `check`로 확인해요.
+
+```
+ACL SETUSER praxium on '>비밀번호' '~praxium_*' +PING +GRAPH.QUERY +GRAPH.DELETE +GRAPH.LIST
+```
+
+**2. 적재와 증분 적재.** 같은 KG로 두 서버에 각각 두 번 돌려요.
+
+```
 praxium ingest run ... -store-dsn-file db.dsn -falkordb-addr 127.0.0.1:6379
-docker exec falkordb redis-cli GRAPH.QUERY praxium_main "MATCH (n) RETURN labels(n), count(n)"
+docker exec falkordb6 redis-cli GRAPH.QUERY praxium_main "MATCH (n) RETURN labels(n), count(n)"
 ```
 
-두 번째 실행의 한 줄이 `changes nodes=0 relationships=0`이면 증분 적재가 되는 거예요.
+두 번째 실행의 한 줄이 `changes nodes=0 relationships=0`이면 증분 적재가 되는 거예요. (`redis-cli`는 이미지에 들어 있어요. 6.x 이미지에서도 같아요.)
+
+**3. 서버에서 손으로만 볼 수 있는 것.** `check`가 대신 못 해요.
+
+| 확인 | 어떻게 |
+|---|---|
+| 큰 KG의 적재 시간(6.2.0에는 `UNWIND` 뒤의 둘째 `MATCH`가 인덱스를 못 쓰는 알려진 문제가 있었고 6.2.1에서 되살렸어요) | 합성 데이터로 노드 10만, 관계 30만쯤을 두 서버에 `kg export falkordb`로 넣어 시간을 견줘요. 관계 쓰기는 `GRAPH.PROFILE`로 `Node By Index Scan`이 보이는지 봐요. 6.x가 눈에 띄게 느리면 6.2.1 이상인지부터 봐요 |
+| 서버의 쿼리 시간 제한 | `GRAPH.CONFIG SET TIMEOUT_MAX 1000`처럼 짧게 걸면(6.0.3부터 쓰기에도 걸려요) 1000행 묶음이 잘려서 `falkordb_query_failed`가 나올 수 있어요. 제한을 걸지 않으면(기본 0) 문제없어요. 확인한 뒤 `TIMEOUT_MAX 0`으로 되돌려요 |
+| 가변 길이 경로 예시 | 위 읽기 예시의 마지막 줄을 두 서버에서 같은 그래프로 돌려 결과 행이 같은지 견줘요 |
+| TLS | 쓰는 서버가 TLS면 `-falkordb-tls`(와 `-falkordb-ca-file`)로 `check`를 돌려요. 기본 도커 이미지에는 TLS가 없어요 |
+| 4.22.4부터 쓰기 대기열이 가득 차면 서버가 "다시 시도" 오류로 답해요 | `falkordb_query_failed`로 보이고 다음 실행이 같은 변경을 다시 보내요. 자주 나면 서버의 대기열 설정을 봐요 |
+
+확인한 결과(날짜, 버전, 무엇이 나왔는지)는 "지원하는 버전" 표 아래에 한 줄씩 남겨요.
 
 ## 9. 질의: 임의 질의와 저장한 질의 (ADR-0186)
 

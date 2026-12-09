@@ -18,9 +18,11 @@ type Fake struct {
 	mu       sync.Mutex
 	user     string
 	password string
+	style    FakeStyle
 	fault    func(args []string) string
 	graphs   map[string]*fakeGraph
 	log      []string
+	dupes    int
 	conns    []net.Conn
 	wg       sync.WaitGroup
 }
@@ -41,6 +43,7 @@ type fakeGraph struct {
 	nodes   map[string]FakeNode // by id
 	rels    map[string]FakeRel  // by id
 	indexed map[string]bool
+	labels  map[string]bool
 }
 
 // Cleaner is what NewFake needs of a test.
@@ -57,7 +60,7 @@ func NewFake(t Cleaner, user, password string) *Fake {
 	if err != nil {
 		t.Fatalf("the fake FalkorDB cannot listen: %v", err)
 	}
-	f := &Fake{ln: ln, user: user, password: password, graphs: map[string]*fakeGraph{}}
+	f := &Fake{ln: ln, user: user, password: password, style: FakeC4, graphs: map[string]*fakeGraph{}}
 	f.wg.Add(1)
 	go f.accept()
 	t.Cleanup(func() {
@@ -74,6 +77,21 @@ func NewFake(t Cleaner, user, password string) *Fake {
 
 // Addr is the address to connect to.
 func (f *Fake) Addr() string { return f.ln.Addr().String() }
+
+// SetStyle makes the Fake answer in the words and with the version of a style (the default is FakeC4).
+func (f *Fake) SetStyle(s FakeStyle) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.style = s
+}
+
+// DuplicateBatches is how many queries of the export had the same id twice in their rows (servers do not agree on what a MERGE does then,
+// so the export never sends one). The Fake takes the later row, as a server that runs the rows in order does.
+func (f *Fake) DuplicateBatches() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.dupes
+}
 
 // SetFault makes the Fake answer the commands the function gives a text for with an error reply; nil takes it away.
 func (f *Fake) SetFault(fn func(args []string) string) {
@@ -220,24 +238,44 @@ func (f *Fake) command(name string, args []string) string {
 	switch name {
 	case "PING":
 		return "+PONG\r\n"
+	case "INFO":
+		return f.style.info()
+	case "MODULE":
+		if len(args) == 2 && strings.EqualFold(args[1], "LIST") {
+			return f.style.moduleList()
+		}
 	case "GRAPH.LIST":
-		return "*0\r\n"
+		return rarr(rbulks(f.graphNames()...)...)
 	case "GRAPH.DELETE":
-		if len(args) != 2 || f.graphs[args[1]] == nil {
-			return "-ERR Invalid graph operation on empty key\r\n"
+		if len(args) != 2 {
+			return "-ERR wrong number of arguments for 'graph.delete' command\r\n"
+		}
+		if f.graphs[args[1]] == nil {
+			return "-" + f.style.GraphMissing + "\r\n"
 		}
 		delete(f.graphs, args[1])
 		return "+Graph removed, internal execution time: 0.1 milliseconds\r\n"
 	case "GRAPH.QUERY":
-		if len(args) != 3 {
+		compact := len(args) == 4 && strings.EqualFold(args[3], "--compact")
+		if len(args) != 3 && !compact {
 			return "-ERR wrong number of arguments for 'graph.query' command\r\n"
 		}
-		if err := f.query(args[1], args[2]); err != nil {
-			return "-ERR " + err.Error() + "\r\n"
+		reply, err := f.query(args[1], args[2], compact)
+		if err != nil {
+			return "-" + f.style.errorText(err) + "\r\n"
 		}
-		return "*3\r\n*0\r\n*0\r\n*1\r\n$19\r\nCached execution: 0\r\n"
+		return reply
 	}
 	return "-ERR unknown command '" + args[0] + "'\r\n"
+}
+
+func (f *Fake) graphNames() []string {
+	names := make([]string, 0, len(f.graphs))
+	for k := range f.graphs {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	return names
 }
 
 var (
@@ -251,29 +289,51 @@ var (
 // fakeOps are the queries of the export the fake knows, each by the shape of its text.
 var fakeOps = []struct {
 	re  *regexp.Regexp
-	run func(g *fakeGraph, m []string, rows []any) error
+	run func(g *fakeGraph, m []string, rows []any, st *fakeStats) error
 }{
 	{reIndex, (*fakeGraph).index}, {reNodeSet, (*fakeGraph).setNodes}, {reNodeDel, (*fakeGraph).delNodes},
 	{reRelSet, (*fakeGraph).setRels}, {reRelDel, (*fakeGraph).delRels},
 }
 
-func (f *Fake) query(name, text string) error {
+func (f *Fake) query(name, text string, compact bool) (string, error) {
 	g := f.graphs[name]
 	if g == nil {
-		g = &fakeGraph{nodes: map[string]FakeNode{}, rels: map[string]FakeRel{}, indexed: map[string]bool{}}
+		g = &fakeGraph{nodes: map[string]FakeNode{}, rels: map[string]FakeRel{}, indexed: map[string]bool{}, labels: map[string]bool{}}
 		f.graphs[name] = g
 	}
 	params, query, err := parseParams(text)
 	if err != nil {
-		return errors.New("Failed to parse the parameters: " + err.Error())
+		return "", errors.New("Failed to parse the parameters: " + err.Error())
+	}
+	if reply, ok, err := f.read(g, params, query, compact); ok {
+		return reply, err
 	}
 	rows, _ := params["rows"].([]any)
+	if hasDuplicateIDs(rows) {
+		f.dupes++
+	}
 	for _, op := range fakeOps {
 		if m := op.re.FindStringSubmatch(query); m != nil {
-			return op.run(g, m, rows)
+			var st fakeStats
+			if err := op.run(g, m, rows, &st); err != nil {
+				return "", err
+			}
+			return st.reply(), nil // a query that returns nothing answers the statistics, and nothing else
 		}
 	}
-	return errors.New("the fake FalkorDB does not know this query: " + query)
+	return "", errors.New("the fake FalkorDB does not know this query: " + query)
+}
+
+func hasDuplicateIDs(rows []any) bool {
+	seen := map[string]bool{}
+	for i := range rows {
+		id := strOf(rowAt(rows, i), "id")
+		if id != "" && seen[id] {
+			return true
+		}
+		seen[id] = true
+	}
+	return false
 }
 
 func rowAt(rows []any, i int) map[string]any { m, _ := rows[i].(map[string]any); return m }
@@ -282,29 +342,46 @@ func strOf(m map[string]any, k string) string { s, _ := m[k].(string); return s 
 
 func propsOf(m map[string]any) map[string]any { p, _ := m["props"].(map[string]any); return p }
 
-func (g *fakeGraph) index(m []string, _ []any) error {
+func (g *fakeGraph) index(m []string, _ []any, st *fakeStats) error {
 	if g.indexed[m[1]] {
-		return errors.New("Attribute 'praxium_id' is already indexed")
+		return errIndexExists
 	}
 	g.indexed[m[1]] = true
+	st.indices++
 	return nil
 }
 
-func (g *fakeGraph) setNodes(m []string, rows []any) error {
+func (g *fakeGraph) addLabel(label string, st *fakeStats) {
+	if !g.labels[label] {
+		g.labels[label] = true
+		st.labels++
+	}
+}
+
+func (g *fakeGraph) setNodes(m []string, rows []any, st *fakeStats) error {
 	for i := range rows {
-		g.nodes[strOf(rowAt(rows, i), "id")] = FakeNode{Label: m[1], Props: propsOf(rowAt(rows, i))}
+		id := strOf(rowAt(rows, i), "id")
+		if _, there := g.nodes[id]; !there {
+			st.nodesCreated++
+			g.addLabel(m[1], st)
+		}
+		props := propsOf(rowAt(rows, i))
+		g.nodes[id] = FakeNode{Label: m[1], Props: props}
+		st.props += len(props)
 	}
 	return nil
 }
 
-func (g *fakeGraph) delNodes(m []string, rows []any) error {
+func (g *fakeGraph) delNodes(m []string, rows []any, st *fakeStats) error {
 	for i := range rows {
 		id := strOf(rowAt(rows, i), "id")
 		if n, ok := g.nodes[id]; ok && n.Label == m[1] {
 			delete(g.nodes, id)
+			st.nodesDeleted++
 			for rid, r := range g.rels {
 				if r.Src == id || r.Dst == id {
 					delete(g.rels, rid)
+					st.relsDeleted++
 				}
 			}
 		}
@@ -312,22 +389,29 @@ func (g *fakeGraph) delNodes(m []string, rows []any) error {
 	return nil
 }
 
-func (g *fakeGraph) setRels(m []string, rows []any) error {
+func (g *fakeGraph) setRels(m []string, rows []any, st *fakeStats) error {
 	for i := range rows {
 		r := rowAt(rows, i)
 		a, b := g.nodes[strOf(r, "src")], g.nodes[strOf(r, "dst")]
 		if a.Label == m[1] && b.Label == m[2] {
-			g.rels[strOf(r, "id")] = FakeRel{Type: m[3], Src: strOf(r, "src"), Dst: strOf(r, "dst"), Props: propsOf(r)}
+			id := strOf(r, "id")
+			if _, there := g.rels[id]; !there {
+				st.relsCreated++
+			}
+			props := propsOf(r)
+			g.rels[id] = FakeRel{Type: m[3], Src: strOf(r, "src"), Dst: strOf(r, "dst"), Props: props}
+			st.props += len(props)
 		}
 	}
 	return nil
 }
 
-func (g *fakeGraph) delRels(m []string, rows []any) error {
+func (g *fakeGraph) delRels(m []string, rows []any, st *fakeStats) error {
 	for i := range rows {
 		id := strOf(rowAt(rows, i), "id")
 		if r, ok := g.rels[id]; ok && r.Type == m[2] {
 			delete(g.rels, id)
+			st.relsDeleted++
 		}
 	}
 	return nil
