@@ -206,16 +206,59 @@ func (s *Service) sourceConflicts(ctx context.Context, kg string) (int64, error)
 	return n, nil
 }
 
-// visibility gives the function that says whether a caller sees a resource; the lineage is read once and only when the scope is not the whole.
+// lens is how one caller looks at the observability: the scope it reads by and the lineage the scope reads what a type is made of from (read once, and only
+// when the scope is not the whole).
+type lens struct {
+	sc Scope
+	g  *lineage.Graph
+}
+
+func (s *Service) lens(ctx context.Context, sc Scope) lens {
+	l := lens{sc: sc}
+	if !sc.Whole() && s.cfg.Defs != nil {
+		l.g, _ = s.cfg.Defs.Lineage(ctx)
+	}
+	return l
+}
+
+// sees says whether the caller sees the resource.
+func (l lens) sees(kind, id string) bool { return l.sc.Whole() || l.sc.Visible(kind, id, l.g) }
+
+// counts says whether the caller reads the numbers made over the rows of the resource (rowcut.go).
+func (l lens) counts(kind, id string) bool { return l.sc.Whole() || l.sc.Counts(kind, id, l.g) }
+
+// point says whether the caller reads the point of a signal: it sees the resource and, for a metric made over rows or records, the numbers of it.
+func (l lens) point(sg Signal) bool {
+	if !l.sees(sg.Kind, sg.ID) {
+		return false
+	}
+	return !l.sc.RowCut() || !AggregateMetric(sg.Metric) || l.counts(sg.Kind, sg.ID)
+}
+
+// refuses says whether the caller that names a resource and asks for metrics of the rows of it, which it may not read the numbers of, is refused. A caller that
+// asks for no metric of its own is given the ones it may read.
+func (l lens) refuses(kind, id string, asked []string) bool {
+	if !l.sc.RowCut() || kind == "" || !l.sees(kind, id) || l.counts(kind, id) {
+		return false
+	}
+	for _, m := range asked {
+		if AggregateMetric(m) {
+			return true
+		}
+	}
+	return false
+}
+
+// CodeRowScope is the refusal of a number made over rows to a caller whose grants cut the rows of what it asks about by object conditions.
+const CodeRowScope kernel.Code = "row_scope_aggregate"
+
+func rowScopeRefusal(kind, id string) error {
+	return kernel.Errorf(CodeRowScope, "the numbers of %s %s are made over rows that the grants of the caller cut", kind, id)
+}
+
+// visibility gives the function that says whether a caller sees a resource.
 func (s *Service) visibility(ctx context.Context, sc Scope) func(kind, id string) bool {
-	if sc.Whole() {
-		return func(string, string) bool { return true }
-	}
-	var g *lineage.Graph
-	if s.cfg.Defs != nil {
-		g, _ = s.cfg.Defs.Lineage(ctx)
-	}
-	return func(kind, id string) bool { return sc.Visible(kind, id, g) }
+	return s.lens(ctx, sc).sees
 }
 
 // HealthView is the health a caller sees: the rows it reads, how many there are of each state among them, and whether some were hidden from it (how many
@@ -238,7 +281,8 @@ func (s *Service) Health(ctx context.Context, kgRef string, sc Scope) (HealthVie
 	if err != nil {
 		return HealthView{}, err
 	}
-	vis := s.visibility(ctx, sc)
+	l := s.lens(ctx, sc)
+	vis := l.sees
 	v := HealthView{KG: kg.ID.String(), ByState: map[string]int{}}
 	hidden := 0
 	for _, r := range rows {
@@ -247,6 +291,9 @@ func (s *Service) Health(ctx context.Context, kgRef string, sc Scope) (HealthVie
 			continue
 		}
 		r.Causes = s.visibleCauses(r.Causes, vis)
+		if sc.RowCut() && !l.counts(r.Kind, r.ID) {
+			r = r.withoutCounts()
+		}
 		v.Rows = append(v.Rows, r)
 		v.ByState[r.State]++
 	}
@@ -315,7 +362,7 @@ func (s *Service) Detail(ctx context.Context, kgRef, kind, id string, sc Scope) 
 
 // Hint makes the hint of an answer from the stored health of the KG, for what the answer read. A server that has judged no health gives a hint that knows
 // nothing.
-func (s *Service) Hint(ctx context.Context, kgRef string, reads []Read, brief bool) (Hint, error) {
+func (s *Service) Hint(ctx context.Context, kgRef string, reads []Read, brief bool, sc Scope) (Hint, error) {
 	kg, err := s.KG(ctx, kgRef)
 	if err != nil {
 		return Hint{}, err
@@ -323,6 +370,14 @@ func (s *Service) Hint(ctx context.Context, kgRef string, reads []Read, brief bo
 	rows, err := s.cfg.Store.Health(ctx, kg.ID.String())
 	if err != nil {
 		return Hint{}, err
+	}
+	if sc.RowCut() {
+		l := s.lens(ctx, sc)
+		for i, r := range rows {
+			if !l.counts(r.Kind, r.ID) {
+				rows[i] = r.withoutCounts()
+			}
+		}
 	}
 	return HintOf(rows, reads, brief), nil
 }

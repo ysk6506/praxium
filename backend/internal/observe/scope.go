@@ -16,6 +16,9 @@ type Scope struct {
 	exact  bool
 	reg    *model.Registry
 	decide func(typeName string) (visible bool, cap model.Sensitivity)
+	// rows is set when the grants cut the rows of some type by object conditions (WithRows); typeWhole says for a type whether every object of it is read.
+	rows      bool
+	typeWhole func(typeName string) bool
 }
 
 // WholeScope is the scope of a caller that reads every type at every sensitivity.

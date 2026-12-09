@@ -100,7 +100,7 @@ func TestHealthIsCutByWhatTheCallerReads(t *testing.T) {
 func TestTheHintOnAnAnswer(t *testing.T) {
 	ctx := context.Background()
 	svc, _ := failingInventory(t)
-	h, err := svc.Hint(ctx, "main", []observe.Read{{Type: "Rack", Attributes: []string{"name"}}, {Type: "Switch"}}, false)
+	h, err := svc.Hint(ctx, "main", []observe.Read{{Type: "Rack", Attributes: []string{"name"}}, {Type: "Switch"}}, false, observe.WholeScope())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,15 +110,15 @@ func TestTheHintOnAnAnswer(t *testing.T) {
 	if c := h.Items[0].Cause; c == nil || c.ID != "src_inventory" || c.Check != observe.CheckRunFailed {
 		t.Errorf("the cause: %+v", h.Items[0])
 	}
-	if b, _ := svc.Hint(ctx, "main", []observe.Read{{Type: "Rack", Attributes: []string{"name", "name"}}}, true); b.Total != 2 || len(b.Items) > observe.BriefHintItems {
+	if b, _ := svc.Hint(ctx, "main", []observe.Read{{Type: "Rack", Attributes: []string{"name", "name"}}}, true, observe.WholeScope()); b.Total != 2 || len(b.Items) > observe.BriefHintItems {
 		t.Errorf("a brief hint: %+v", b)
 	}
 	// what is healthy is no item
-	ok, _ := svc.Hint(ctx, "main", []observe.Read{{Type: "PhysicalServer", Attributes: []string{"oper_state"}}}, false)
+	ok, _ := svc.Hint(ctx, "main", []observe.Read{{Type: "PhysicalServer", Attributes: []string{"oper_state"}}}, false, observe.WholeScope())
 	if ok.HasUnhealthyInputs && ok.Items[0].ID != "PhysicalServer" {
 		t.Errorf("a type made of a healthy source: %+v", ok)
 	}
-	none, _ := svc.Hint(ctx, "main", []observe.Read{{Type: "Unheard"}}, false)
+	none, _ := svc.Hint(ctx, "main", []observe.Read{{Type: "Unheard"}}, false, observe.WholeScope())
 	if none.HasUnhealthyInputs || none.WorstState != observe.Unknown || none.Total != 0 {
 		t.Errorf("nothing known: %+v", none)
 	}

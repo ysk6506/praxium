@@ -78,8 +78,12 @@ func (s *Service) Quality(ctx context.Context, kgRef string, q QualityQuery, sc 
 	if err != nil {
 		return QualityAnswer{}, err
 	}
+	l := s.lens(ctx, sc)
+	if l.refuses(q.Kind, q.ID, q.Metrics) {
+		return QualityAnswer{}, rowScopeRefusal(q.Kind, q.ID)
+	}
 	ans := QualityAnswer{KG: kg.ID.String(), Series: []Series{}, Measured: []Measured{}}
-	series := groupSeries(sigs, s.visibility(ctx, sc), &ans)
+	series := groupSeries(sigs, l.point, &ans)
 	limit := q.Limit
 	if limit < 1 {
 		limit = 50
@@ -113,13 +117,13 @@ func qualityMetrics(asked []string) ([]string, error) {
 
 // groupSeries groups the points the caller sees into series, in the order they first appear, and notes in the answer the points the KG was measured at and
 // whether something was hidden.
-func groupSeries(sigs []Signal, vis func(kind, id string) bool, ans *QualityAnswer) []*Series {
+func groupSeries(sigs []Signal, reads func(Signal) bool, ans *QualityAnswer) []*Series {
 	type key struct{ kind, id, detail, metric string }
 	byKey := map[key]*Series{}
 	var order []*Series
 	seenPoint := map[int64]bool{}
 	for _, sg := range sigs {
-		if !vis(sg.Kind, sg.ID) {
+		if !reads(sg) {
 			ans.AnyHid = true
 			continue
 		}
@@ -174,11 +178,11 @@ func (s *Service) Objectives(ctx context.Context, kgRef string, sc Scope) ([]Sta
 	if err != nil {
 		return nil, err
 	}
-	vis := s.visibility(ctx, sc)
+	l := s.lens(ctx, sc)
 	SortObjectives(objs)
 	out := []Status{}
 	for _, o := range objs {
-		if !vis(o.Target.Kind, o.Target.ID) {
+		if !l.sees(o.Target.Kind, o.Target.ID) || sc.RowCut() && AggregateObjective(o.Kind) && !l.counts(o.Target.Kind, o.Target.ID) {
 			continue
 		}
 		out = append(out, StatusOf(o, historyOf(hist, o.ID), now))
@@ -204,6 +208,10 @@ func (s *Service) Signals(ctx context.Context, q SeriesQuery, sc Scope) (points 
 	if err != nil {
 		return nil, false, err
 	}
+	l := s.lens(ctx, sc)
+	if l.refuses(q.Kind, q.ID, q.Metrics) {
+		return nil, false, rowScopeRefusal(q.Kind, q.ID)
+	}
 	limit := q.Limit
 	if limit < 1 || limit > 1000 {
 		limit = 200
@@ -212,10 +220,9 @@ func (s *Service) Signals(ctx context.Context, q SeriesQuery, sc Scope) (points 
 	if err != nil {
 		return nil, false, err
 	}
-	vis := s.visibility(ctx, sc)
 	points = []Signal{}
 	for _, sg := range got {
-		if !vis(sg.Kind, sg.ID) {
+		if !l.point(sg) {
 			continue
 		}
 		if len(points) == limit {

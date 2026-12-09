@@ -58,8 +58,11 @@ func ScopeOf(rf query.ReadFilter, reg *model.Registry) observe.Scope {
 
 // observeProblem turns an error of the observability into a problem of the catalogue.
 func (s *Service) observeProblem(req Request, err error, resource string) *Problem {
-	if kernel.CodeOf(err) == kernel.CodeNotFound {
+	switch kernel.CodeOf(err) {
+	case kernel.CodeNotFound:
 		return NotFound(resource, req.Object)
+	case observe.CodeRowScope:
+		return &Problem{Code: "permission.not_in_scope", Params: map[string]any{"reason": "row_scope_aggregate", "kg": req.KG}}
 	}
 	return s.Refuse(req, err)
 }
@@ -74,7 +77,11 @@ func (s *Service) withHint(ctx context.Context, req Request, meta map[string]any
 	for _, r := range reads {
 		in = append(in, observe.Read{Type: r.Type, Attributes: r.Attributes})
 	}
-	h, err := s.Observe.Hint(ctx, req.KG, in, req.Agent)
+	sc, p := s.ObserveScope(ctx, req)
+	if p != nil {
+		return meta
+	}
+	h, err := s.Observe.Hint(ctx, req.KG, in, req.Agent, sc)
 	if err != nil {
 		if s.Log != nil {
 			s.Log.Warn("the health hint of an answer could not be made", "error", err.Error(), "trace_id", req.Trace)
