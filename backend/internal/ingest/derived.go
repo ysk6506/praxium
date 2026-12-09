@@ -64,11 +64,14 @@ func (p *Plan) DerivedInputs(dataset string) []string {
 const derivedSuffix = "-d"
 
 // derivedID is the id of the derived dataset of a refinement.
-func derivedID(ref string) string {
-	if len(ref)+len(derivedSuffix) > IDMaxLength {
-		ref = ref[:IDMaxLength-len(derivedSuffix)]
+func derivedID(ref string) string { return suffixed(ref, derivedSuffix) }
+
+// suffixed is an id made of another with a suffix, cut so that it is no longer than an id may be.
+func suffixed(ref, suffix string) string {
+	if len(ref)+len(suffix) > IDMaxLength {
+		ref = ref[:IDMaxLength-len(suffix)]
 	}
-	return ref + derivedSuffix
+	return ref + suffix
 }
 
 // compileRowOp checks the first operation of a refinement that is one of RowOps and, when it is whole, makes its derived dataset. It gives the

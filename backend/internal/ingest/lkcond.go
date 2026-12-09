@@ -114,7 +114,7 @@ func (p *Plan) condition(index int, d LinkDef) {
 	if len(d.Values) > 0 || d.Target != "" {
 		arg("values", "%s does not read values or a target (only in_list does)", d.Condition)
 	}
-	spec := &derivedSpec{id: derivedID(d.ID + "-p"), ref: d.ID, pair: &pairSpec{kind: d.Condition},
+	spec := &derivedSpec{id: derivedID(d.ID), ref: d.ID, pair: &pairSpec{kind: d.Condition},
 		inputs: []derivedInput{p.inputOf(from.Dataset, fromCols), p.inputOf(to.Dataset, toCols)}}
 	ps := spec.pair
 	rewritten := d
@@ -147,7 +147,7 @@ func (p *Plan) condition(index int, d LinkDef) {
 		}
 		spec.out = append(spec.out, c)
 	}
-	feed := Feed{ID: derivedID(d.ID + "-f"), Dataset: spec.id, ObjectType: from.ObjectType, Identity: from.Identity, Identifiers: from.Identifiers, Basis: from.Basis, Approximate: from.Approximate}
+	feed := Feed{ID: suffixed(d.ID, "-f"), Dataset: spec.id, ObjectType: from.ObjectType, Identity: from.Identity, Identifiers: from.Identifiers, Basis: from.Basis, Approximate: from.Approximate}
 	if p.columns[spec.id] != nil || slices.ContainsFunc(p.feedDefs, func(f Feed) bool { return f.ID == feed.ID }) {
 		arg("id", "the dataset %q or the feed %q that the condition makes has the id of another one", spec.id, feed.ID)
 		return
@@ -212,6 +212,9 @@ func (p *Plan) checkRange(d LinkDef, ps *pairSpec, from *Feed, fromCols, toCols 
 func (p *Plan) checkParent(d LinkDef, ps *pairSpec, from, to *Feed, fromCols, toCols []string, arg argFunc) model.Sensitivity {
 	ps.extra = []string{pairColumn}
 	ps.parentFrom, ps.parentTo, ps.self = slices.Clone(d.From.Columns), slices.Clone(d.To.Columns), from.Dataset == to.Dataset
+	if len(d.From.Columns) == 0 || len(d.From.Columns) != len(d.To.Columns) {
+		arg("from/columns", "same_parent reads the same number of columns on each end, at least one: the columns that name the parent")
+	}
 	for _, c := range d.From.Columns {
 		if !slices.Contains(fromCols, c) {
 			arg("from/columns", "column %q is not in the dataset of the From feed", c)
