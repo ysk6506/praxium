@@ -84,3 +84,29 @@ func TestSuggestMappingScoresNearNamesLowerAndRefusesWhatDoesNotExist(t *testing
 		t.Errorf("a type that does not exist: %v", err)
 	}
 }
+
+// [REQ-227]
+// Starting from an attribute that has no value, the datasets of a source that have a column for it are found, the surest first; an attribute or a type the
+// model does not have is an invalid value, and a dataset with no column for it is not a candidate.
+func TestSuggestDatasetsFindsTheDatasetsThatMayGiveAnAttribute(t *testing.T) {
+	reg, err := model.LoadStandard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := SuggestDatasets(reg, sgSource(t), "PhysicalServer", "serial_number")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Datasets) != 1 || got.Datasets[0].Dataset != "ds_servers" || got.Datasets[0].Column != "serial" || got.Datasets[0].Score < SuggestMinScore || !got.Datasets[0].HasIdentity {
+		t.Fatalf("%+v", got)
+	}
+	none, err := SuggestDatasets(reg, sgSource(t), "Rack", "total_u")
+	if err != nil || len(none.Datasets) != 1 || none.Datasets[0].Dataset != "ds_racks" {
+		t.Fatalf("the racks give the size of a rack: %+v %v", none, err)
+	}
+	for _, c := range [][2]string{{"NoSuchType", "name"}, {"PhysicalServer", "no_such_attribute"}} {
+		if _, err := SuggestDatasets(reg, sgSource(t), c[0], c[1]); kernel.CodeOf(err) != kernel.CodeInvalidValue {
+			t.Errorf("%v: %v", c, err)
+		}
+	}
+}

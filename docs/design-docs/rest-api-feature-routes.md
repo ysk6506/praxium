@@ -69,6 +69,7 @@ follows:
 | 데이터셋의 샘플 행과 컬럼 통계 | `POST /v1/datasets/{dataset_id}:preview` |
 | 매핑의 미리 보기와 제안 | `POST /v1/definition-items:preview`, `POST /v1/definition-items:suggest`(`kind: feed`) |
 | 데이터셋의 열을 객체 타입의 속성과 키에 맞춘 제안(이름만 보고 정함. REQ-227) | `GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions?object_type=` |
+| 비어 있는 속성에서 시작해 그 값을 줄 수 있는 데이터셋 후보 찾기(이름만 보고 정함. REQ-227) | `GET /v1/sources/{source_id}/dataset-candidates?object_type=&attribute=` |
 | 타입 기준 조회와 빈 속성의 후보 | `GET /v1/object-types/{type_id}/feed-table`, `GET /v1/object-types/{type_id}/feed-candidates` |
 | 샘플 문서로 파서 후보와 트리 확인 | `POST /v1/parsers:probe` |
 | 푸시 수집(`ingester`) | `POST /v1/sources/{source_id}:push` |

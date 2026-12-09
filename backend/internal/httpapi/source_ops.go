@@ -74,6 +74,9 @@ type DatasetSample struct {
 	Rows         []map[string]string
 	Masked       bool
 	Note         string
+	// Stats are what the rows say of each column and KeyCandidates the columns that are unique in them (REQ-227); the sample's only.
+	Stats         []ingestsvc.ColumnStat
+	KeyCandidates []string
 }
 
 // DatabaseTable is a table (or view) of a database source with its columns and the columns of its primary key (a candidate for the

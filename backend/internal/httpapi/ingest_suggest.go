@@ -20,6 +20,54 @@ type IngestSuggestions interface {
 
 var _ IngestSuggestions = (*ingestsvc.Service)(nil)
 
+// IngestDatasetCandidates is the search of the datasets that may give an attribute; *ingestsvc.Service is it.
+type IngestDatasetCandidates interface {
+	SuggestDatasets(ctx context.Context, source, objectType, attribute string) (ingestsvc.DatasetCandidates, error)
+}
+
+var _ IngestDatasetCandidates = (*ingestsvc.Service)(nil)
+
+// datasetCandidates serves GET /v1/sources/{source_id}/dataset-candidates?object_type=&attribute= (REQ-227): which datasets of the source may give the attribute.
+func (c *call) datasetCandidates() {
+	svc, ok := c.ingestService()
+	if !ok {
+		return
+	}
+	finder, ok := svc.(IngestDatasetCandidates)
+	if !ok {
+		c.fail("server.ingest_disabled", nil)
+		return
+	}
+	var objectType, attribute string
+	for key, values := range c.r.URL.Query() {
+		switch key {
+		case "object_type":
+			objectType = values[len(values)-1]
+		case "attribute":
+			attribute = values[len(values)-1]
+		default:
+			c.fail("invalid_input.param_unknown", map[string]any{"param": key})
+			return
+		}
+	}
+	for name, v := range map[string]string{"object_type": objectType, "attribute": attribute} {
+		if v == "" {
+			c.fail("invalid_input.param_invalid", map[string]any{"param": name})
+			return
+		}
+	}
+	source := c.r.PathValue("source_id")
+	got, err := finder.SuggestDatasets(c.r.Context(), source, objectType, attribute)
+	switch {
+	case err == nil:
+		c.ok(got, map[string]any{})
+	case kernel.CodeOf(err) == kernel.CodeInvalidValue:
+		c.fail("invalid_input.param_invalid", map[string]any{"param": "object_type or attribute"})
+	default:
+		c.ingestError(err, ingestRef{source: source})
+	}
+}
+
 // suggestMapping serves GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions.
 func (c *call) suggestMapping() {
 	svc, ok := c.ingestService()

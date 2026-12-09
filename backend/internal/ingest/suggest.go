@@ -213,3 +213,62 @@ func didYouMeanNames(word string, names []string) string {
 	}
 	return ""
 }
+
+// DatasetCandidate says that a dataset of a source may give an attribute: the column that may give it, the score and the reasons of the rules, and whether the
+// dataset also has columns that may identify the objects of the type.
+type DatasetCandidate struct {
+	Dataset     string   `json:"dataset"`
+	Column      string   `json:"column"`
+	Score       int      `json:"score"`
+	Reasons     []string `json:"reasons"`
+	HasIdentity bool     `json:"has_identity"`
+}
+
+// DatasetCandidates is the datasets of a source that may give an attribute of an object type, the surest first.
+type DatasetCandidates struct {
+	Source     string             `json:"source"`
+	ObjectType string             `json:"object_type"`
+	Attribute  string             `json:"attribute"`
+	Datasets   []DatasetCandidate `json:"datasets"`
+}
+
+// SuggestDatasets starts from an attribute of an object type that has no value yet and looks for the datasets of the source that may give it (REQ-227): for each
+// dataset that has columns of its own, the rules of SuggestMapping, and the ones that find a column for the attribute are the candidates, ordered by the score
+// and then by the id. It looks at the names only, as SuggestMapping does. A type or an attribute the model does not have is an invalid value.
+func SuggestDatasets(reg *model.Registry, src Source, objectType, attribute string) (DatasetCandidates, error) {
+	typ, ok := reg.ObjectTypeByName(objectType)
+	if !ok {
+		return DatasetCandidates{}, kernel.Errorf(kernel.CodeInvalidValue, "%q is no object type of the model%s", objectType, didYouMeanNames(objectType, objectTypeNames(reg)))
+	}
+	var names []string
+	for _, p := range reg.EffectiveProperties(typ.ID) {
+		if p.Status != model.StatusDeprecated {
+			names = append(names, p.Name)
+		}
+	}
+	if !slices.Contains(names, attribute) {
+		return DatasetCandidates{}, kernel.Errorf(kernel.CodeInvalidValue, "%q is no attribute of %s%s", attribute, typ.Name, didYouMeanNames(attribute, names))
+	}
+	out := DatasetCandidates{Source: src.ID, ObjectType: typ.Name, Attribute: attribute, Datasets: []DatasetCandidate{}}
+	for _, ds := range src.Datasets {
+		if len(ds.Columns) == 0 {
+			continue
+		}
+		sug, err := SuggestMapping(reg, src, ds.ID, typ.Name)
+		if err != nil {
+			return DatasetCandidates{}, err
+		}
+		for _, a := range sug.Attributes {
+			if a.Attribute == attribute {
+				out.Datasets = append(out.Datasets, DatasetCandidate{Dataset: ds.ID, Column: a.Column, Score: a.Score, Reasons: a.Reasons, HasIdentity: len(sug.Identity) > 0})
+			}
+		}
+	}
+	sort.SliceStable(out.Datasets, func(i, j int) bool {
+		if a, b := out.Datasets[i], out.Datasets[j]; a.Score != b.Score {
+			return a.Score > b.Score
+		}
+		return out.Datasets[i].Dataset < out.Datasets[j].Dataset
+	})
+	return out, nil
+}

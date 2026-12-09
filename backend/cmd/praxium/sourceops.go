@@ -234,6 +234,8 @@ func (o *sourceOps) sample(ctx context.Context, pv ingest.Previewer, source stri
 		}
 		sort.Strings(s.Columns)
 	}
+	s.Stats = ingest.SampleStats(s.Columns, s.Rows)
+	s.KeyCandidates = ingest.KeyCandidates(s.Stats)
 }
 
 // structure is what a database offers, or nothing when it cannot be asked (the sample is the answer then).

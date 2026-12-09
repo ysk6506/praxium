@@ -951,7 +951,7 @@
           },
           "capabilities": {
             "type": "array",
-            "description": "What the server works out the dataset can do (REQ-484): full_read, that it is read whole, from its beginning to its end. A definition never says it, and a document that has the field is refused as one with an unknown field. It is not what a role may do (edit_definitions and the like).",
+            "description": "What the server works out the dataset can do (REQ-484): full_read, that it is read whole, from its beginning to its end; incremental_read, that it is read after a cursor (receive_mode incremental); post_read, that it is read with POST (post_reads), which is not tried again. resume_read and keyed_read are named and no adapter gives them yet. A definition never says them, and a document that has the field is refused as one with an unknown field. It is not what a role may do (edit_definitions and the like).",
             "items": {
               "type": "string",
               "description": "A capability."
@@ -974,11 +974,15 @@
           },
           "adapter": {
             "type": "string",
-            "description": "How the source is read: file, http or postgres. A server reads http and postgres sources only."
+            "description": "How the source is read: file, http or postgres. A file source is read from the input folder of the server (-source-inbox) by the file names of its definition."
           },
           "collector": {
             "type": "string",
             "description": "Who collects the source, as the definition says; empty when it says none."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The revision of the definition of the source: a hash of it as it was written, which a run keeps in its report (source_revision), so that whether a run read this definition is told without the definition. The definition itself, with its address and the names of its secrets, is read with GET /v1/definition-items by the right to read definitions; this answer holds no address and no secret (ADR-0135)."
           },
           "disabled": {
             "type": "boolean",
@@ -1232,6 +1236,75 @@
           "identity",
           "unmatched_columns"
         ]
+      },
+      "DatasetCandidate": {
+        "type": "object",
+        "description": "A dataset that may give an attribute.",
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "description": "The id of the dataset."
+          },
+          "column": {
+            "type": "string",
+            "description": "The column that may give the attribute."
+          },
+          "score": {
+            "type": "integer",
+            "description": "How sure the rules are, 100 at the most."
+          },
+          "reasons": {
+            "type": "array",
+            "description": "Why, in words.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "has_identity": {
+            "type": "boolean",
+            "description": "Whether the dataset also has columns that may identify the objects of the type."
+          }
+        },
+        "required": ["dataset", "column", "score", "reasons", "has_identity"]
+      },
+      "DatasetCandidates": {
+        "type": "object",
+        "description": "The datasets of a source that may give an attribute of an object type, the surest first.",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "The id of the source."
+          },
+          "object_type": {
+            "type": "string",
+            "description": "The object type, by its name in the model."
+          },
+          "attribute": {
+            "type": "string",
+            "description": "The attribute."
+          },
+          "datasets": {
+            "type": "array",
+            "description": "The datasets, the surest first; none when no dataset has a column for it.",
+            "items": {
+              "$ref": "#/components/schemas/DatasetCandidate"
+            }
+          }
+        },
+        "required": ["source", "object_type", "attribute", "datasets"]
+      },
+      "DatasetCandidatesAnswer": {
+        "type": "object",
+        "description": "The datasets that may give an attribute.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DatasetCandidates"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MappingSuggestionMeta"
+          }
+        },
+        "required": ["data", "meta"]
       },
       "MappingSuggestionMeta": {
         "type": "object",

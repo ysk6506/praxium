@@ -254,6 +254,21 @@
           "note": {
             "type": ["string", "null"],
             "description": "What the sample did not do, in the reader's words."
+          },
+          "stats": {
+            "type": "array",
+            "description": "What the rows of the sample say of each column (REQ-227): how many rows are empty, how many values differ, the longest value, what the values look like and whether the column is unique. They are of the sample only: a column that is unique in a sample may repeat outside it. A column whose name is a secret's has none.",
+            "items": {
+              "$ref": "#/components/schemas/IntrospectedColumnStat"
+            }
+          },
+          "key_candidates": {
+            "type": "array",
+            "description": "The columns that are unique in the sample, which a natural key may be made of.",
+            "items": {
+              "type": "string",
+              "description": "A column."
+            }
           }
         },
         "required": [
@@ -264,8 +279,50 @@
           "columns",
           "rows",
           "masked",
-          "note"
+          "note",
+          "stats",
+          "key_candidates"
         ]
+      },
+      "IntrospectedColumnStat": {
+        "type": "object",
+        "description": "What the rows of a sample say of one column.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The column."
+          },
+          "rows": {
+            "type": "integer",
+            "description": "How many rows the sample has.",
+            "minimum": 0
+          },
+          "empty": {
+            "type": "integer",
+            "description": "How many of them have no value in the column.",
+            "minimum": 0
+          },
+          "distinct": {
+            "type": "integer",
+            "description": "How many different values the others have.",
+            "minimum": 0
+          },
+          "max_length": {
+            "type": "integer",
+            "description": "The longest value, in characters.",
+            "minimum": 0
+          },
+          "looks": {
+            "type": "string",
+            "enum": ["empty", "integer", "number", "boolean", "datetime", "text", "mixed"],
+            "description": "What the values look like."
+          },
+          "unique": {
+            "type": "boolean",
+            "description": "Whether every row has a value and no two are the same (in a sample of two rows or more)."
+          }
+        },
+        "required": ["name", "rows", "empty", "distinct", "max_length", "looks", "unique"]
       },
       "IntrospectedColumn": {
         "type": "object",
