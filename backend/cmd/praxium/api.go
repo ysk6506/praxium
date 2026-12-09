@@ -200,6 +200,8 @@ type serveOptions struct {
 	sources sourceOptions
 	// falkor are the flags of the copy of the KGs into FalkorDB after each run the server drives (falkor.go, ADR-0172).
 	falkor falkorOptions
+	// queries are the flags of the queries that people write (querydesk.go, ADR-0186).
+	queries queriesOptions
 	// devFlag is the first development-only flag that was given (without its dash), "" when none was.
 	devFlag string
 	// modeSet is whether -mode was on the command line: a start with no -mode at all is told how to get going.
@@ -237,6 +239,7 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	addSourceFlags(fs, &o.sources)
 	serverSoloFlag(fs, &o.soloApproval)
 	addFalkorFlags(fs, &o.falkor)
+	addQueryFlags(fs, &o.queries)
 	fs.DurationVar(&o.definitionsPoll, "definitions-poll", defaultDefinitionsPoll, "-store postgres with -store-data-dir: how often the server looks whether the head "+
 		"of the definitions changed and follows it without a restart (0: only when POST /v1/definitions:reload asks)")
 	fs.BoolVar(&o.allowUnverifiedDBTLS, "allow-unverified-db-tls", false, "production mode: allow a PostgreSQL connection to another machine that does not check the server certificate (the start log warns)")
@@ -265,36 +268,6 @@ func parseServe(args []string) (serveOptions, error) {
 	return o, nil
 }
 
-// authenticatorFor builds the development authenticator when a token is
-// configured and none otherwise. It refuses mode production with a token.
-func authenticatorFor(o serveOptions, d wiring) (access.Authenticator, error) {
-	token, err := devToken(o, d)
-	if err != nil || token == "" {
-		return nil, err
-	}
-	var roles []access.Role
-	for _, name := range strings.Split(o.roles, ",") {
-		role, ok := access.ParseRole(strings.TrimSpace(name))
-		if !ok {
-			return nil, kernel.Errorf(kernel.CodeInvalidValue, "unknown role %q in -dev-roles", name)
-		}
-		roles = append(roles, role)
-	}
-	return devauth.New(devauth.Config{Mode: o.mode, Token: token, SubjectID: o.subject, Roles: roles})
-}
-
-func devToken(o serveOptions, d wiring) (string, error) {
-	if o.tokenFile != "" {
-		data, err := d.env.ReadFile(o.tokenFile)
-		if err != nil {
-			return "", kernel.Wrap(kernel.CodeInvalidValue, err, "cannot read the development token file")
-		}
-		return strings.TrimSpace(string(data)), nil
-	}
-	token, _ := d.env.Lookup(envDevToken)
-	return strings.TrimSpace(token), nil
-}
-
 func serveAPI(args []string, stderr io.Writer, d wiring) error {
 	o, err := parseServe(args)
 	if err != nil {
@@ -304,6 +277,9 @@ func serveAPI(args []string, stderr io.Writer, d wiring) error {
 		return err
 	}
 	if err := checkSourceFlags(o); err != nil {
+		return err
+	}
+	if err := checkQueryFlags(o); err != nil {
 		return err
 	}
 	plan := serverPlan{opts: o}
@@ -490,6 +466,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 			wireItems(&cfg, dir, d, on.follow, sources)
 		}
 	}
+	on.queries.offer(&cfg)
 	on.graphs.offer(&cfg)                          // the same: a store that keeps no graph stores must say so
 	if accept := acceptFor(on, d); accept != nil { // the same: a store without the record of definitions must say so (ADR-0164)
 		cfg.Accept = accept

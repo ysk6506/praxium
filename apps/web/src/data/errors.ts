@@ -99,6 +99,13 @@ const BY_CODE: Readonly<Record<string, Pick<ErrorView, "kind" | "title" | "messa
     message: "서버가 이 데이터를 아직 준비하지 못했습니다.",
     hint: "잠시 후에 다시 시도하십시오.",
   },
+  // The queries that people write (ADR-0186): the stable reason is in params.reason.
+  "invalid_input.query_failed": {
+    kind: "input",
+    title: "질의를 실행하지 못했습니다",
+    message: "서버나 데이터베이스가 이 질의를 거절했거나 도중에 멈췄습니다.",
+    hint: "자세한 이유는 응답의 reason과 value에 있습니다. WHERE로 좁히거나 필요한 열만 고르고 다시 실행하십시오.",
+  },
   // The routes of the runs of the sources (ADR-0135, ADR-0140). They are told in the words of the run screen.
   "invalid_input.accept_invalid": {
     kind: "input",

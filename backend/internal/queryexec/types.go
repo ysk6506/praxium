@@ -110,8 +110,21 @@ func newError(r Reason, cause error) *Error {
 	return &Error{Reason: r, Message: reasonMessages[r], cause: cause}
 }
 
+// Mode is what a call asks of the query: its rows (the default), the columns it would give, or the plan the database would run.
+type Mode string
+
+// The modes. Describe and Explain run nothing: the first prepares the query with a limit of no rows, the second asks for the plan without
+// running it (EXPLAIN with no ANALYZE). Both go through the same checks, the same transaction and the same role as a run.
+const (
+	ModeRun      Mode = ""
+	ModeDescribe Mode = "describe"
+	ModeExplain  Mode = "explain"
+)
+
 // Request is one call.
 type Request struct {
+	// Mode is what is asked; the default runs the query.
+	Mode    Mode
 	Caller  Caller
 	Path    Path
 	Channel Channel
@@ -136,7 +149,9 @@ type Caller struct {
 
 // Result is what a query gave. Truncated says that the answer was cut at a limit and Hint how to narrow the query.
 type Result struct {
-	Columns   []string
+	Columns []string
+	// Types are the names of the types of the columns by the database (text, int8, timestamptz ...); the same length as Columns.
+	Types     []string
 	Rows      [][]any
 	Truncated bool
 	Hint      string
