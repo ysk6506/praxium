@@ -33,6 +33,8 @@ const (
 	ViewModelAttribute  = "model_attribute"
 	ViewModelLinkType   = "model_link_type"
 	ViewModelLinkRule   = "model_link_rule"
+	ViewRedundancy      = "redundancy_status"
+	ViewIdentityEvent   = "identity_event"
 	FuncObjectDetail    = "object_detail"
 	suffixAtFunction    = "_at"
 	installTokenLength  = 12
@@ -42,7 +44,7 @@ const (
 // reservedViewNames are the names a type or a link type may not take as its view.
 func reservedViewNames() map[string]bool {
 	names := []string{ViewObject, ViewLink, ViewAttribute, ViewIdentifier, ViewKGVersion, ViewChange, ViewValueChange,
-		ViewModelType, ViewModelAttribute, ViewModelLinkType, ViewModelLinkRule, FuncObjectDetail, FuncReachable, FuncShortestPath}
+		ViewModelType, ViewModelAttribute, ViewModelLinkType, ViewModelLinkRule, ViewRedundancy, ViewIdentityEvent, FuncObjectDetail, FuncReachable, FuncShortestPath}
 	out := make(map[string]bool, len(names))
 	for _, n := range names {
 		out[n] = true

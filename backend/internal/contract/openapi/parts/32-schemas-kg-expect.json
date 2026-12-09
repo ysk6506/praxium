@@ -1,0 +1,147 @@
+{
+  "components": {
+    "schemas": {
+      "ExpectRequest": {
+        "type": "object",
+        "description": "The input of expect: an object, the values it is expected to have, and the time before which an observation does not count.",
+        "properties": {
+          "object_id": {
+            "type": "string",
+            "description": "An object id, obj_ and 32 hex digits."
+          },
+          "identifier": {
+            "$ref": "#/components/schemas/IdentifierFilter"
+          },
+          "expected": {
+            "type": "object",
+            "description": "The values by attribute name. One or more.",
+            "additionalProperties": {
+              "type": ["string", "number", "boolean", "array", "object"],
+              "description": "The value the attribute is expected to have."
+            }
+          },
+          "since": {
+            "type": "string",
+            "description": "An RFC 3339 time, such as the time a change was made. A value observed before it is not_yet, whatever it says. Left out, every observation counts."
+          },
+          "kg_version_id": {
+            "type": "string",
+            "description": "Read this sealed KG version."
+          },
+          "change_seq": {
+            "type": "integer",
+            "description": "Read the state at this change number.",
+            "minimum": 0
+          },
+          "view": {
+            "type": "string",
+            "description": "Only as_observed (the default): only what a source observed confirms.",
+            "enum": ["as_observed"]
+          },
+          "min_seq": {
+            "type": "integer",
+            "description": "Wait until this change number is readable.",
+            "minimum": 0
+          },
+          "wait_timeout": {
+            "type": "string",
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S."
+          },
+          "shape": {
+            "type": "string",
+            "description": "summary (default) or items.",
+            "enum": ["summary", "items"]
+          }
+        },
+        "required": ["expected"]
+      },
+      "ExpectResult": {
+        "type": "object",
+        "description": "The verdict of one attribute.",
+        "properties": {
+          "attribute": {
+            "type": "string",
+            "description": "The attribute name."
+          },
+          "verdict": {
+            "type": "string",
+            "description": "confirmed: a value observed since the time is the expected one. not_yet: nothing observed since the time. contradicted: a value observed since the time is another one. unverifiable: observation cannot answer.",
+            "enum": ["confirmed", "not_yet", "contradicted", "unverifiable"]
+          },
+          "expected": {
+            "type": ["string", "number", "boolean", "null", "array", "object"],
+            "description": "The expected value, as asked."
+          },
+          "observed": {
+            "type": ["string", "number", "boolean", "null", "array", "object"],
+            "description": "The value the KG holds; left out when it is hidden from the caller, is not an observed one, or there is none."
+          },
+          "observed_at": {
+            "type": "string",
+            "description": "When the value was last observed."
+          },
+          "basis": {
+            "type": "string",
+            "description": "How the value the KG holds is known."
+          },
+          "grade": {
+            "type": "string",
+            "description": "fact, assumed or unknown."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the verdict is not a plain yes or no: no_value, not_observed, grade_unknown, masked, no_observation_time or not_observed_since."
+          }
+        },
+        "required": ["attribute", "verdict", "expected"]
+      },
+      "ExpectData": {
+        "type": "object",
+        "description": "The body of the answer of expect.",
+        "properties": {
+          "object": {
+            "$ref": "#/components/schemas/ObjectRef"
+          },
+          "since": {
+            "type": "string",
+            "description": "The time asked, as given."
+          },
+          "verdict": {
+            "type": "string",
+            "description": "The verdict of the whole: contradicted when any attribute is, else unverifiable when any is, else not_yet when any is, else confirmed.",
+            "enum": ["confirmed", "not_yet", "contradicted", "unverifiable"]
+          },
+          "counts": {
+            "type": "object",
+            "description": "How many attributes have each verdict.",
+            "additionalProperties": {
+              "type": "integer",
+              "description": "A count."
+            }
+          },
+          "results": {
+            "type": "array",
+            "description": "One result for each expected attribute, by name.",
+            "items": {
+              "$ref": "#/components/schemas/ExpectResult"
+            }
+          }
+        },
+        "required": ["object", "verdict", "counts", "results"]
+      },
+      "ExpectAnswer": {
+        "type": "object",
+        "description": "The answer of expect.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ExpectData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/QueryMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      }
+    }
+  }
+}

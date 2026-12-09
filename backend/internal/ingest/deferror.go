@@ -103,6 +103,9 @@ func (c *collector) add(ec *errCode, pointer string, params Params, format strin
 
 func (c *collector) any() bool { return len(c.list) > 0 }
 
+// count is how many errors were recorded or left out, so that a check can tell whether it found one.
+func (c *collector) count() int { return len(c.list) + c.omitted }
+
 // err is nil when nothing was found.
 func (c *collector) err() error {
 	if !c.any() {

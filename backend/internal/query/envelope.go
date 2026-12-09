@@ -45,18 +45,23 @@ type ServedBy struct {
 }
 
 // Freshness is the worst source among the values the answer used.
+//
+// State is stale when a value the answer used is older than the period its property expects, fresh when every value that has a period is
+// within it, and no_expected_period when none has one (ADR-0199 decision 3). StaleCount counts the stale values used.
 type Freshness struct {
 	WorstSourceID    *string `json:"worst_source_id"`
 	OldestAgeSeconds *int64  `json:"oldest_age_seconds"`
 	State            string  `json:"state"`
+	StaleCount       int     `json:"stale_count,omitempty"`
 }
 
-// Freshness states. No source declares an expected period yet, so only the
-// third occurs; fresh and stale are kept for when periods exist (ADR-0011).
+// Freshness states of a value and of an answer. FreshnessUnknown is a value whose property expects a period and whose observation time
+// is not known: it can be neither fresh nor stale.
 const (
 	FreshnessFresh    = "fresh"
 	FreshnessStale    = "stale"
 	FreshnessNoPeriod = "no_expected_period"
+	FreshnessUnknown  = "unknown"
 )
 
 // Evidence is what the answer stands on: the lowest grade used, the counts per
@@ -102,10 +107,11 @@ type Usage struct {
 	oldestID string
 	oldObs   time.Time
 	now      time.Time
+	fresh    map[string]int
 }
 
 func NewUsage(now time.Time) *Usage {
-	return &Usage{kinds: map[model.Basis]bool{}, now: now}
+	return &Usage{kinds: map[model.Basis]bool{}, now: now, fresh: map[string]int{}}
 }
 
 // add records one value or link: its grade, basis, when the source saw it and which source.
@@ -145,8 +151,19 @@ func (u *Usage) age(t time.Time) *int64 {
 	return &s
 }
 
+// addFresh records the freshness state of one value used.
+func (u *Usage) addFresh(state string) { u.fresh[state]++ }
+
 func (u *Usage) Freshness() Freshness {
-	f := Freshness{State: FreshnessNoPeriod, OldestAgeSeconds: u.age(u.oldest)}
+	f := Freshness{State: FreshnessNoPeriod, OldestAgeSeconds: u.age(u.oldest), StaleCount: u.fresh[FreshnessStale]}
+	switch {
+	case u.fresh[FreshnessStale] > 0:
+		f.State = FreshnessStale
+	case u.fresh[FreshnessFresh] > 0 && u.fresh[FreshnessUnknown] == 0:
+		f.State = FreshnessFresh
+	case u.fresh[FreshnessUnknown] > 0:
+		f.State = FreshnessUnknown
+	}
 	if !u.oldest.IsZero() && u.oldestID != "" {
 		id := u.oldestID
 		f.WorstSourceID = &id

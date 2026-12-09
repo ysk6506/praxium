@@ -177,6 +177,7 @@ func (r *flowRun) endEmptied(end RunEnd) error {
 // server stopped being the primary.
 var runErrorClass = map[kernel.Code]EndClass{
 	CodeDefinitionsChanged:           EndConfig,
+	CodeSourceChanged:                EndTransient,
 	CodeKGDefinitionsAhead:           EndConfig,
 	CodeKGDefinitionsNotMoved:        EndConfig,
 	graph.CodeLeaseDefinitionsDiffer: EndConfig,

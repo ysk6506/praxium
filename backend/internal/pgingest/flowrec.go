@@ -102,10 +102,16 @@ func (s *Store) TallyProblems(ctx context.Context, l ingest.RunLease) (map[strin
 		}
 		// one statement counts and keeps: the table has a line for each problem of the records of the run (I4: it is read once, by kind). The
 		// problems of the definitions made again of records whose rows the run received are left out: the receiving counted them (ADR-0146)
-		err = tx.QueryRowContext(ctx, "UPDATE "+pgschema.TableSyncRun+" SET "+pgschema.ColCounts+" = "+pgschema.ColCounts+" || jsonb_build_object('problems', "+
-			"(SELECT COALESCE(jsonb_object_agg(k, n), '{}'::jsonb) FROM (SELECT "+pgschema.ColKind+" AS k, count(*) - COALESCE(("+pgschema.TableSyncRun+"."+
-			pgschema.ColCounts+" #>> ARRAY['identify', 'reread', "+pgschema.ColKind+"])::int, 0) AS n FROM "+
-			pgschema.TableRef(r.kgNo, pgschema.TableCalcProblem)+" GROUP BY 1) x WHERE n > 0)), "+pgschema.ColLeaseUntil+" = "+lease("$3")+", "+pgschema.ColUpdatedAt+
+		// The problems are split by the source of the record they are of (REQ-480): the run's own are the ones of the datasets it collected, and the ones
+		// that its computation newly gave records of other sources (the objects those read, the links that end in them) are counted apart.
+		calc, rec := pgschema.TableRef(r.kgNo, pgschema.TableCalcProblem), pgschema.TableRef(r.kgNo, pgschema.TableCalcRecord)
+		own := "(SELECT COALESCE(jsonb_object_agg(k, n), '{}'::jsonb) FROM (SELECT p." + pgschema.ColKind + " AS k, count(*) - COALESCE((" + pgschema.TableSyncRun + "." +
+			pgschema.ColCounts + " #>> ARRAY['identify', 'reread', p." + pgschema.ColKind + "])::int, 0) AS n FROM " + calc + " p JOIN " + rec +
+			" c ON c.rid = p.rid WHERE c." + pgschema.ColSrcNo + " = " + pgschema.TableSyncRun + "." + pgschema.ColSrcNo + " GROUP BY 1) x WHERE n > 0)"
+		other := "(SELECT COALESCE(jsonb_object_agg(k, n), '{}'::jsonb) FROM (SELECT p." + pgschema.ColKind + " AS k, count(*) AS n FROM " + calc + " p JOIN " + rec +
+			" c ON c.rid = p.rid WHERE c." + pgschema.ColSrcNo + " <> " + pgschema.TableSyncRun + "." + pgschema.ColSrcNo + " GROUP BY 1) y)"
+		err = tx.QueryRowContext(ctx, "UPDATE "+pgschema.TableSyncRun+" SET "+pgschema.ColCounts+" = "+pgschema.ColCounts+" || jsonb_build_object('problems', "+own+
+			", 'problems_other', "+other+"), "+pgschema.ColLeaseUntil+" = "+lease("$3")+", "+pgschema.ColUpdatedAt+
 			" = now() WHERE "+guard()+" RETURNING "+pgschema.ColCounts+" -> 'problems'", l.No, l.Attempt, l.Term.Seconds()).Scan(&text)
 		return dbErr(err, "count the problems of the run")
 	})
@@ -181,19 +187,25 @@ type runTotalsCounts struct {
 		At string `json:"at"`
 	} `json:"run"`
 	Receive struct {
-		Datasets []datasetCount `json:"datasets"`
+		Datasets       []datasetCount `json:"datasets"`
+		SourceRevision string         `json:"source_revision"`
 	} `json:"receive"`
-	RawDiff   rawDiffState     `json:"raw_diff"`
-	Identify  identState       `json:"identify"`
-	Expand    expState         `json:"expand"`
-	Recompute rcpState         `json:"recompute"`
-	Links     rclState         `json:"recompute_links"`
-	Isolate   isoState         `json:"isolate"`
-	Diff      *diffState       `json:"diff"`
-	Problems  map[string]int   `json:"problems"`
-	Guard     json.RawMessage  `json:"guard"`
-	Time      map[string]int64 `json:"time"`
-	Review    *reviewCounts    `json:"review"`
+	RawDiff   rawDiffState   `json:"raw_diff"`
+	Identify  identState     `json:"identify"`
+	Expand    expState       `json:"expand"`
+	Recompute rcpState       `json:"recompute"`
+	Links     rclState       `json:"recompute_links"`
+	Isolate   isoState       `json:"isolate"`
+	Diff      *diffState     `json:"diff"`
+	Problems  map[string]int `json:"problems"`
+	// ProblemsOther is the problems of the records of other sources that the computation of the run gave (REQ-480).
+	ProblemsOther map[string]int   `json:"problems_other"`
+	Guard         json.RawMessage  `json:"guard"`
+	Time          map[string]int64 `json:"time"`
+	Review        *reviewCounts    `json:"review"`
+	Settle        *struct {
+		Counts ingest.SettleCounts `json:"counts"`
+	} `json:"settle"`
 }
 
 // RunTotals reads what the record of a run counts of its steps: see ingest.RunTotalsReader.
@@ -219,7 +231,7 @@ func totalsOf(counts []byte) (ingest.RunTotals, error) {
 		return ingest.RunTotals{}, kernel.Wrap(kernel.CodeInternal, err, "read the counts of the run")
 	}
 	out := ingest.RunTotals{Identify: in.Identify.Counts, Expand: in.Expand.Counts, Recompute: in.Recompute.Counts, Links: in.Links.Counts,
-		Isolate: in.Isolate.Counts, Problems: in.Problems, Times: in.Time, RawDiff: ingest.RawDiffReport{Counts: in.RawDiff.Totals}, Guard: ingest.GuardReasonsOf(in.Guard)}
+		Isolate: in.Isolate.Counts, Problems: in.Problems, OtherProblems: in.ProblemsOther, Times: in.Time, RawDiff: ingest.RawDiffReport{Counts: in.RawDiff.Totals}, Guard: ingest.GuardReasonsOf(in.Guard), SourceRevision: in.Receive.SourceRevision}
 	if in.Review != nil {
 		out.Review = in.Review.state()
 	}
@@ -231,18 +243,34 @@ func totalsOf(counts []byte) (ingest.RunTotals, error) {
 	for _, d := range in.RawDiff.Datasets {
 		out.RawDiff.Datasets = append(out.RawDiff.Datasets, d.cover())
 	}
-	for _, d := range in.Receive.Datasets {
-		skipped := 0
-		for _, n := range d.Skipped {
-			skipped += n
-		}
-		out.Receive = append(out.Receive, ingest.ReceivedDataset{Dataset: d.Dataset, Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable, Skipped: skipped,
-			Coverage: d.Coverage, Read: d.Read, Problems: d.Problems})
-	}
+	out.Receive = in.receivedOf()
 	if in.Diff != nil && in.Diff.Finished {
 		if out.Diff, err = in.Diff.report(); err != nil {
 			return out, err
 		}
 	}
 	return out, nil
+}
+
+// receivedOf is what the counts of a run say of the datasets it received, with the fates its settling counted for them.
+func (in *runTotalsCounts) receivedOf() []ingest.ReceivedDataset {
+	var out []ingest.ReceivedDataset
+	for _, d := range in.Receive.Datasets {
+		skipped := 0
+		for _, n := range d.Skipped {
+			skipped += n
+		}
+		line := ingest.ReceivedDataset{Dataset: d.Dataset, Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable, Skipped: skipped,
+			Coverage: d.Coverage, Read: d.Read, Problems: d.Problems, Derive: d.Derive}
+		if in.Settle != nil {
+			for _, f := range in.Settle.Counts.Fates {
+				if f.DatasetNo == d.DatasetNo {
+					f := f
+					line.Fates = &f
+				}
+			}
+		}
+		out = append(out, line)
+	}
+	return out
 }

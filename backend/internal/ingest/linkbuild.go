@@ -51,7 +51,9 @@ func (lp *linkPlan) linkKey(row Row, side string) (string, bool) {
 	parts := make([]string, len(columns))
 	for i, c := range columns {
 		var ok bool
-		if lp.def.Condition == ConditionSlotMatches && i == 1 {
+		if c == KeyColumn && lp.cond != nil {
+			parts[i], ok = row.Key, row.Key != ""
+		} else if lp.def.Condition == ConditionSlotMatches && i == 1 {
 			parts[i], ok = slotText(row.Fields[c])
 		} else {
 			parts[i], ok = lp.tidyKey(row.Fields[c])
@@ -136,7 +138,8 @@ func (d *derivation) link(lp *linkPlan, row Row, src string, targets map[string]
 	fromDS, toDS := d.p.roots[lp.from.feed.Dataset], d.p.roots[lp.to.feed.Dataset]
 	switch len(targets) {
 	case 0:
-		d.problem(ProblemLinkTarget, fromDS, lp.def.ID, row, lp.missingTarget(toDS, row))
+		kind, reason := lp.targetProblem(toDS, row)
+		d.problem(kind, fromDS, lp.def.ID, row, reason)
 		return nil
 	case 1:
 	default:

@@ -148,7 +148,7 @@ func (s *Service) flow(j *job) *ingest.Flow {
 		guard = s.cfg.Guards(j.accept)
 	}
 	return &ingest.Flow{Store: s.cfg.Store, Graph: s.cfg.KGs, KG: j.app, Keys: s.cfg.Keys, Plans: j.plans, Reader: j.reader, Pages: s.cfg.Pages,
-		Sizes: s.cfg.Sizes, Clock: s.cfg.Clock, Guard: guard, Wait: s.cfg.Wait, ReviewOnStop: j.unwatched}
+		Sizes: s.cfg.Sizes, Clock: s.cfg.Clock, Guard: guard, Wait: s.cfg.Wait, ReviewOnStop: j.unwatched, Pin: s.pin(), Spool: s.cfg.Spool}
 }
 
 // report says how a run came out.
@@ -187,6 +187,15 @@ func (s *Service) jobFor(ctx context.Context, setup Setup, kg graph.KGID, reader
 	}
 	j.app, err = graph.NewApplier(kgs, setup.Registry(), s.cfg.Keys, s.cfg.Clock, s.cfg.IDs, opts)
 	return j, err
+}
+
+// pin is what holds a run to the definition of its source: the sources of the service when they can say what it is now (ingest.SourcePin), and none
+// otherwise (REQ-481).
+func (s *Service) pin() ingest.SourcePin {
+	if p, ok := s.cfg.Sources.(ingest.SourcePin); ok {
+		return p
+	}
+	return nil
 }
 
 // tell says to Config.Changed that a run came to a state someone waits for. A run that is left for another reason (the server goes down,

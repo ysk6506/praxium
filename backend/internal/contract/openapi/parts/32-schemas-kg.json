@@ -407,7 +407,10 @@
           },
           "stale": {
             "type": "boolean",
-            "description": "Whether the value is older than its period."
+            "description": "True when the value is older than the max_staleness of the request: it is then not given. A value that is past the period its property expects is still given; its freshness says so."
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/ValueFreshness"
           },
           "volatile": {
             "type": "boolean",
@@ -427,6 +430,30 @@
           }
         },
         "required": ["name", "value", "grade", "basis", "stale"]
+      },
+      "ValueFreshness": {
+        "type": "object",
+        "description": "How fresh a value is: when it was last observed and the period its property expects.",
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "fresh, stale, unknown (a period is expected and the time is not known) or no_expected_period.",
+            "enum": ["fresh", "stale", "unknown", "no_expected_period"]
+          },
+          "observed_at": {
+            "type": "string",
+            "description": "When the value was last observed: when its source wrote it, or when the source was last read in full, whichever is later."
+          },
+          "age_seconds": {
+            "type": "integer",
+            "description": "How long ago that was. Left out when the time is not known."
+          },
+          "expected_seconds": {
+            "type": "integer",
+            "description": "The period the property expects. Left out when it has none."
+          }
+        },
+        "required": ["state"]
       },
       "IdentifierItem": {
         "type": "object",

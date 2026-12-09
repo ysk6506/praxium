@@ -104,7 +104,9 @@ type GuardReason struct {
 	SeenOnly int    `json:"seen_only,omitempty"`
 	// Dataset, Expectation and Violations are the numbers of expectation_failed: the dataset, the kind of the expectation, how many records (or
 	// records short, for min_records) violated it.
-	Dataset     string `json:"dataset,omitempty"`
+	Dataset string `json:"dataset,omitempty"`
+	// Feed is the feed of the expectation when it was one of a feed.
+	Feed        string `json:"feed,omitempty"`
 	Expectation string `json:"expectation,omitempty"`
 	Violations  int    `json:"violations,omitempty"`
 	// Bytes and Limit are the numbers of stage_limit.

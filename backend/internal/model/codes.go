@@ -105,6 +105,8 @@ const (
 	CodeOverlayLimit kernel.Code = "model_overlay_limit"
 	// CodeOverlayDuplicate is a target or a property id that two overlays, or one, repeat.
 	CodeOverlayDuplicate kernel.Code = "model_overlay_duplicate"
+	// CodeFreshWithin is a fresh_within that is not a duration of a minute to a year, or a day count.
+	CodeFreshWithin kernel.Code = "model_fresh_within"
 )
 
 var catalogue = map[kernel.Code]string{
@@ -155,6 +157,7 @@ var catalogue = map[kernel.Code]string{
 	CodeOverlayValueType:    "An organisation property takes a text, number, truth, time, enum or quantity value type.",
 	CodeOverlayLimit:        "An overlay is over a size limit.",
 	CodeOverlayDuplicate:    "An overlay target or a property id is used twice.",
+	CodeFreshWithin:         "A fresh_within is not a duration of a minute to a year, or a number of days like 7d.",
 }
 
 // Codes lists the codes of this unit, sorted.

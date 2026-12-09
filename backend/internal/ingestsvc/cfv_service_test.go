@@ -79,3 +79,30 @@ func TestCfvTheServiceGivesTheReasonsOfARunItLetGoOnAndTheRecordProblemsOfASourc
 		t.Errorf("the kinds %v and the text of a key", kinds)
 	}
 }
+
+// [REQ-108]
+// The service tells when a source was last read in full: the start of its newest full run that succeeded, and nothing for a source that
+// has none.
+func TestSvcObservedThroughIsTheStartOfTheLastFullRun(t *testing.T) {
+	e := svcOpen(t)
+	e.svcDefine()
+	s, _ := e.svcService("srv-a", nil)
+	if got, err := s.ObservedThrough(e.ctx, e.kg.ID); err != nil || len(got) != 0 {
+		t.Fatalf("before any run: %v %v", got, err)
+	}
+	no, err := s.Start(e.ctx, "svc", "src_inv", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := e.svcAwait(no); d.res.End.Stage != ingest.RunSucceeded {
+		t.Fatalf("the run came out as %+v: %v", d.res, d.err)
+	}
+	run, err := s.Get(e.ctx, no)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ObservedThrough(e.ctx, e.kg.ID)
+	if err != nil || len(got) != 1 || !got["src_inv"].Equal(run.StartedAt) || run.StartedAt.IsZero() {
+		t.Fatalf("observed through %v (%v), the run started %v", got, err, run.StartedAt)
+	}
+}

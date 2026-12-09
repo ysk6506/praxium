@@ -119,7 +119,10 @@ type Property struct {
 	ChangeClass  ChangeClass       `json:"change_class"`
 	Sensitivity  Sensitivity       `json:"sensitivity,omitempty"`
 	HistoryKind  HistoryKind       `json:"history_kind,omitempty"`
-	ScopeKey     bool              `json:"scope_key,omitempty"`
+	// FreshWithin is how old the last observation of a value may be before the value is stale: a duration ("90m", "36h") or a number
+	// of days ("7d"). Empty takes the default of the change class (EffectiveFreshness, REQ-108). It is in the hash only when set.
+	FreshWithin string `json:"fresh_within,omitempty"`
+	ScopeKey    bool   `json:"scope_key,omitempty"`
 	// SetsParam is, on the property of a link type, the enum parameter of the link's meaning that the value of the
 	// property gives for each link (ADR-0066, REQ-436); empty for a property that sets none.
 	SetsParam    string     `json:"sets_param,omitempty"`

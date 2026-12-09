@@ -80,7 +80,7 @@ func irReport(text string) ingestsvc.Report {
 	return r
 }
 
-const irEmptyReport = `{"at":"","datasets":[],"problems":[],"warnings":[],"diff":{"fingerprint":"000000000000","tally":[]}}`
+const irEmptyReport = `{"at":"","datasets":[],"problems":[],"other_sources":[],"warnings":[],"diff":{"fingerprint":"000000000000","tally":[]}}`
 
 // irRun is a run in a stage, with a report that is empty.
 func irRun(no int64, source, stage string) ingestsvc.Run {

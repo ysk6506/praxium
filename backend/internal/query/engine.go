@@ -64,6 +64,7 @@ type Engine struct {
 	clock kernel.Clock
 	types *typeIndex
 	links map[int]model.LinkType
+	obs   Observer
 }
 
 // New builds an engine over a source, the registry that gives meaning to the
@@ -90,7 +91,9 @@ func (e *Engine) With(reg *model.Registry) *Engine {
 	if reg == nil || reg == e.reg {
 		return e
 	}
-	return newEngine(e.src, reg, e.clock)
+	other := newEngine(e.src, reg, e.clock)
+	other.obs = e.obs
+	return other
 }
 
 // read is one opened read: the KG, the snapshot and the facts the envelope needs.
@@ -104,6 +107,8 @@ type read struct {
 	hid    *hiddenCounts
 	c      Common
 	cache  map[graph.ObjectID]visible
+	// observed is when each source was last seen to read everything it gives (Observer); nil when it is not known or the read is of a past point.
+	observed map[string]time.Time
 }
 
 type visible struct {
@@ -159,6 +164,12 @@ func (e *Engine) open(ctx context.Context, c Common, fp string, f ReadFilter) (*
 		return nil, err
 	}
 	r.info = r.snap.Info()
+	if e.obs != nil && rp.Kind == graph.ReadLatest {
+		// A failure only costs the lift: the values are then as fresh as the time the source wrote them.
+		if got, err := e.obs.ObservedThrough(ctx, kg.ID); err == nil {
+			r.observed = got
+		}
+	}
 	return r, nil
 }
 
