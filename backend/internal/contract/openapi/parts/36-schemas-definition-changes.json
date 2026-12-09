@@ -1,0 +1,801 @@
+{
+  "components": {
+    "schemas": {
+      "DefinitionActor": {
+        "type": "object",
+        "description": "Who acted: a person, or an agent with the run it came from and the person it acts for.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The name of the principal."
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["person", "agent"],
+            "description": "person or agent. Only a person approves."
+          },
+          "on_behalf_of": {
+            "type": ["string", "null"],
+            "description": "The person an agent acts for; null for a person."
+          },
+          "agent_run_id": {
+            "type": ["string", "null"],
+            "description": "The record of the agent run; null for a person."
+          }
+        },
+        "required": ["id", "kind", "on_behalf_of", "agent_run_id"]
+      },
+      "DefinitionBranchItem": {
+        "type": "object",
+        "description": "One item a branch changes. Only changed items are listed.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "op": {
+            "type": "string",
+            "enum": ["add", "modify", "remove"],
+            "description": "What the branch does to the item."
+          },
+          "kind": {
+            "type": ["string", "null"],
+            "description": "The kind of the item."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "The name of the item; it never changes."
+          },
+          "schema_version": {
+            "type": "integer",
+            "description": "The schema version of the body; 0 for a removal."
+          },
+          "content_hash": {
+            "type": ["string", "null"],
+            "description": "The content hash of the body the branch holds."
+          },
+          "base_content_hash": {
+            "type": ["string", "null"],
+            "description": "The content hash the base set holds; null for an item the base does not have."
+          },
+          "body": {
+            "description": "The content of the item, a JSON value. Only in the answer of one branch."
+          }
+        },
+        "required": [
+          "item_id",
+          "op",
+          "kind",
+          "name",
+          "schema_version",
+          "content_hash",
+          "base_content_hash"
+        ]
+      },
+      "DefinitionBranch": {
+        "type": "object",
+        "description": "A draft of changes to the items of a base set. Every edit is saved at once and raises the version.",
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "description": "The id of the branch."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the branch."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["open", "merged", "closed"],
+            "description": "The state of the branch."
+          },
+          "origin": {
+            "type": "string",
+            "enum": ["change", "import", "bootstrap", "restore"],
+            "description": "How the branch came to be."
+          },
+          "base_set_no": {
+            "type": "integer",
+            "description": "The number of the set the branch is made on.",
+            "minimum": 0
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "The hash of the changes of the branch."
+          },
+          "authors": {
+            "type": "array",
+            "description": "Everyone who edited the branch.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionActor"
+            }
+          },
+          "proposal_id": {
+            "type": "string",
+            "description": "The proposal of the branch; the two are one to one."
+          },
+          "restores_set_no": {
+            "type": ["integer", "null"],
+            "description": "The set a restore branch brings back; null for any other."
+          },
+          "version": {
+            "type": "integer",
+            "description": "Goes up at every edit; send it back to edit.",
+            "minimum": 1
+          },
+          "created_at": {
+            "type": "string",
+            "description": "When the branch was opened.",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "When the branch changed last.",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "description": "The items the branch changes.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionBranchItem"
+            }
+          }
+        },
+        "required": [
+          "branch_id",
+          "name",
+          "state",
+          "origin",
+          "base_set_no",
+          "content_hash",
+          "authors",
+          "proposal_id",
+          "restores_set_no",
+          "version",
+          "created_at",
+          "updated_at",
+          "items"
+        ]
+      },
+      "DefinitionApproval": {
+        "type": "object",
+        "description": "One approval of one content of a proposal.",
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/DefinitionActor"
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "The content that was approved."
+          },
+          "at": {
+            "type": "string",
+            "description": "When.",
+            "format": "date-time"
+          },
+          "solo": {
+            "type": "boolean",
+            "description": "True when an author approved their own proposal under solo_approval; the audit shows it."
+          },
+          "emergency": {
+            "type": "boolean",
+            "description": "True when the approval was given for an emergency revert."
+          }
+        },
+        "required": ["by", "content_hash", "at", "solo", "emergency"]
+      },
+      "DefinitionProposal": {
+        "type": "object",
+        "description": "The request to merge a branch. An edit of the branch takes it back to draft and voids its approvals.",
+        "properties": {
+          "proposal_id": {
+            "type": "string",
+            "description": "The id of the proposal."
+          },
+          "branch_id": {
+            "type": "string",
+            "description": "The branch of the proposal."
+          },
+          "title": {
+            "type": "string",
+            "description": "The title."
+          },
+          "summary": {
+            "type": ["string", "null"],
+            "description": "The summary."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["draft", "in_review", "approved", "merged", "closed"],
+            "description": "The state of the proposal."
+          },
+          "origin": {
+            "type": "string",
+            "enum": ["change", "import", "bootstrap", "restore"],
+            "description": "How the proposal came to be."
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/DefinitionActor"
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "The content that is judged and approved."
+          },
+          "approvals": {
+            "type": "array",
+            "description": "The approvals of the content.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionApproval"
+            }
+          },
+          "close_reason": {
+            "type": ["string", "null"],
+            "description": "abandoned, rejected or superseded once closed; null while it is not."
+          },
+          "closed_by": {
+            "type": ["string", "null"],
+            "description": "Who closed it."
+          },
+          "merged_set_no": {
+            "type": ["integer", "null"],
+            "description": "The set the merge made; null before."
+          },
+          "emergency_reason": {
+            "type": ["string", "null"],
+            "description": "Why the proposal is an emergency revert; null for any other proposal."
+          },
+          "version": {
+            "type": "integer",
+            "description": "The version of the proposal.",
+            "minimum": 1
+          },
+          "created_at": {
+            "type": "string",
+            "description": "When.",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "When it changed last.",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "branch_id",
+          "title",
+          "summary",
+          "state",
+          "origin",
+          "created_by",
+          "content_hash",
+          "approvals",
+          "close_reason",
+          "closed_by",
+          "merged_set_no",
+          "emergency_reason",
+          "version",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "DefinitionConflict": {
+        "type": "object",
+        "description": "One thing that stops a merge.",
+        "properties": {
+          "class": {
+            "type": "string",
+            "enum": ["same_item", "semantic", "result"],
+            "description": "same_item: both sides changed the item; semantic: the changes do not fit together (one name held by two items); result: the merged set fails its check."
+          },
+          "item_id": {
+            "type": ["string", "null"],
+            "description": "The item, when one is named."
+          },
+          "code": {
+            "type": "string",
+            "description": "A short code."
+          },
+          "message": {
+            "type": "string",
+            "description": "What is wrong, in words."
+          }
+        },
+        "required": ["class", "item_id", "code", "message"]
+      },
+      "DefinitionConflictReport": {
+        "type": "object",
+        "description": "Every conflict of a branch with the main line now.",
+        "properties": {
+          "base_set_no": {
+            "type": "integer",
+            "description": "The base of the branch.",
+            "minimum": 0
+          },
+          "head_set_no": {
+            "type": "integer",
+            "description": "The head of the main line.",
+            "minimum": 0
+          },
+          "clear": {
+            "type": "boolean",
+            "description": "True when nothing stops the merge."
+          },
+          "conflicts": {
+            "type": "array",
+            "description": "The conflicts.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionConflict"
+            }
+          }
+        },
+        "required": ["base_set_no", "head_set_no", "clear", "conflicts"]
+      },
+      "DefinitionImpact": {
+        "type": "object",
+        "description": "Something in use that a revert would break.",
+        "properties": {
+          "item_id": {
+            "type": ["string", "null"],
+            "description": "The item, when one is named."
+          },
+          "code": {
+            "type": "string",
+            "description": "A short code."
+          },
+          "message": {
+            "type": "string",
+            "description": "What would break, in words."
+          }
+        },
+        "required": ["item_id", "code", "message"]
+      },
+      "DefinitionBranchAndProposal": {
+        "type": "object",
+        "description": "A branch and its proposal.",
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/DefinitionBranch"
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/DefinitionProposal"
+          }
+        },
+        "required": ["branch", "proposal"]
+      },
+      "DefinitionMerged": {
+        "type": "object",
+        "description": "What a merge made.",
+        "properties": {
+          "proposal": {
+            "$ref": "#/components/schemas/DefinitionProposal"
+          },
+          "set_no": {
+            "type": "integer",
+            "description": "The number of the set the merge made, or of the head when nothing changed.",
+            "minimum": 0
+          },
+          "set_hash": {
+            "type": "string",
+            "description": "The hash of that set."
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "False when the branch changed nothing on the head."
+          }
+        },
+        "required": ["proposal", "set_no", "set_hash", "changed"]
+      },
+      "DefinitionRestore": {
+        "type": "object",
+        "description": "What a restore did or, in a dry run, would do.",
+        "properties": {
+          "restores_set_no": {
+            "type": "integer",
+            "description": "The set whose content comes back.",
+            "minimum": 1
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "True when nothing was written."
+          },
+          "items": {
+            "type": "array",
+            "description": "The changes the restore makes.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionBranchItem"
+            }
+          },
+          "impacts": {
+            "type": "array",
+            "description": "What the restore would break; the restore is refused while there is any, unless it is an emergency.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionImpact"
+            }
+          },
+          "branch": {
+            "type": ["object", "null"],
+            "description": "The branch the restore opened (a DefinitionBranch); null in a dry run."
+          },
+          "proposal": {
+            "type": ["object", "null"],
+            "description": "The proposal the restore opened (a DefinitionProposal); null in a dry run."
+          }
+        },
+        "required": ["restores_set_no", "dry_run", "items", "impacts", "branch", "proposal"]
+      },
+      "OpenDefinitionBranchRequest": {
+        "type": "object",
+        "description": "A new branch with its proposal.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the branch."
+          },
+          "title": {
+            "type": "string",
+            "description": "The title of the proposal; the name when empty."
+          },
+          "summary": {
+            "type": "string",
+            "description": "The summary."
+          },
+          "origin": {
+            "type": "string",
+            "enum": ["change", "import"],
+            "description": "change is the default."
+          },
+          "on_behalf_of": {
+            "type": "string",
+            "description": "An agent only: the person it acts for."
+          },
+          "agent_run_id": {
+            "type": "string",
+            "description": "An agent only: the record of its run."
+          }
+        },
+        "required": ["name"]
+      },
+      "EditDefinitionBranchRequest": {
+        "type": "object",
+        "description": "Changes to the items of a branch.",
+        "properties": {
+          "expect_version": {
+            "type": "integer",
+            "description": "The version of the branch that was read.",
+            "minimum": 1
+          },
+          "changes": {
+            "type": "array",
+            "description": "The changes; a request that changes nothing writes nothing.",
+            "items": {
+              "type": "object",
+              "description": "One change of one item.",
+              "properties": {
+                "item_id": {
+                  "type": "string",
+                  "description": "The item; empty makes a new item."
+                },
+                "kind": {
+                  "type": "string",
+                  "description": "The kind of a new item."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The name of a new item."
+                },
+                "schema_version": {
+                  "type": "integer",
+                  "description": "The schema version of the body.",
+                  "minimum": 1
+                },
+                "body": {
+                  "description": "The new content, a JSON value."
+                },
+                "remove": {
+                  "type": "boolean",
+                  "description": "True takes the item out of the set."
+                }
+              },
+              "required": []
+            }
+          },
+          "on_behalf_of": {
+            "type": "string",
+            "description": "An agent only: the person it acts for."
+          },
+          "agent_run_id": {
+            "type": "string",
+            "description": "An agent only: the record of its run."
+          }
+        },
+        "required": ["expect_version", "changes"]
+      },
+      "ApproveDefinitionProposalRequest": {
+        "type": "object",
+        "description": "The approval of the content that was looked at.",
+        "properties": {
+          "content_hash": {
+            "type": "string",
+            "description": "The content_hash of the proposal as it was read; another content is refused."
+          }
+        },
+        "required": ["content_hash"]
+      },
+      "CloseDefinitionProposalRequest": {
+        "type": "object",
+        "description": "Closes a proposal and its branch for good.",
+        "properties": {
+          "close_reason": {
+            "type": "string",
+            "enum": ["abandoned", "rejected", "superseded"],
+            "description": "Why."
+          }
+        },
+        "required": ["close_reason"]
+      },
+      "EmptyDefinitionRequest": {
+        "type": "object",
+        "description": "No fields.",
+        "properties": {},
+        "required": []
+      },
+      "RestoreDefinitionSetRequest": {
+        "type": "object",
+        "description": "Brings the content of an earlier set back as a new proposal.",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "The title of the proposal."
+          },
+          "summary": {
+            "type": "string",
+            "description": "The summary."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "True shows the changes and what they would break and writes nothing."
+          },
+          "emergency_reason": {
+            "type": "string",
+            "description": "Goes ahead although the revert breaks something in use, for this reason. For admins only; the proposal and its approval are marked."
+          }
+        },
+        "required": []
+      },
+      "DefinitionBranchAnswer": {
+        "type": "object",
+        "description": "One branch.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionBranch"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DefinitionBranchList": {
+        "type": "object",
+        "description": "Branches.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionBranch"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IdentityListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DefinitionBranchAndProposalAnswer": {
+        "type": "object",
+        "description": "A branch and its proposal.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionBranchAndProposal"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DefinitionProposalAnswer": {
+        "type": "object",
+        "description": "One proposal.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionProposal"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DefinitionProposalDetailAnswer": {
+        "type": "object",
+        "description": "One proposal with what blocks its merge.",
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "A proposal with its blockers.",
+            "properties": {
+              "proposal_id": {
+                "type": "string",
+                "description": "The id of the proposal."
+              },
+              "branch_id": {
+                "type": "string",
+                "description": "The branch of the proposal."
+              },
+              "title": {
+                "type": "string",
+                "description": "The title."
+              },
+              "summary": {
+                "type": ["string", "null"],
+                "description": "The summary."
+              },
+              "state": {
+                "type": "string",
+                "enum": ["draft", "in_review", "approved", "merged", "closed"],
+                "description": "The state of the proposal."
+              },
+              "origin": {
+                "type": "string",
+                "enum": ["change", "import", "bootstrap", "restore"],
+                "description": "How the proposal came to be."
+              },
+              "created_by": {
+                "$ref": "#/components/schemas/DefinitionActor"
+              },
+              "content_hash": {
+                "type": "string",
+                "description": "The content that is judged and approved."
+              },
+              "approvals": {
+                "type": "array",
+                "description": "The approvals of the content.",
+                "items": {
+                  "$ref": "#/components/schemas/DefinitionApproval"
+                }
+              },
+              "close_reason": {
+                "type": ["string", "null"],
+                "description": "abandoned, rejected or superseded once closed; null while it is not."
+              },
+              "closed_by": {
+                "type": ["string", "null"],
+                "description": "Who closed it."
+              },
+              "merged_set_no": {
+                "type": ["integer", "null"],
+                "description": "The set the merge made; null before."
+              },
+              "emergency_reason": {
+                "type": ["string", "null"],
+                "description": "Why the proposal is an emergency revert; null for any other proposal."
+              },
+              "version": {
+                "type": "integer",
+                "description": "The version of the proposal.",
+                "minimum": 1
+              },
+              "created_at": {
+                "type": "string",
+                "description": "When.",
+                "format": "date-time"
+              },
+              "updated_at": {
+                "type": "string",
+                "description": "When it changed last.",
+                "format": "date-time"
+              },
+              "blockers": {
+                "type": "array",
+                "description": "What stops the merge: stale, conflicts, check_failed, approvals_missing.",
+                "items": {
+                  "type": "string",
+                  "description": "A blocker."
+                }
+              },
+              "conflicts": {
+                "type": "array",
+                "description": "The conflicts behind the blockers; absent once merged or closed.",
+                "items": {
+                  "$ref": "#/components/schemas/DefinitionConflict"
+                }
+              }
+            },
+            "required": [
+              "proposal_id",
+              "branch_id",
+              "title",
+              "summary",
+              "state",
+              "origin",
+              "created_by",
+              "content_hash",
+              "approvals",
+              "close_reason",
+              "closed_by",
+              "merged_set_no",
+              "emergency_reason",
+              "version",
+              "created_at",
+              "updated_at",
+              "blockers"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DefinitionProposalList": {
+        "type": "object",
+        "description": "Proposals.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionProposal"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IdentityListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DefinitionConflictReportAnswer": {
+        "type": "object",
+        "description": "The conflicts of a branch.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionConflictReport"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DefinitionMergedAnswer": {
+        "type": "object",
+        "description": "What a merge made.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionMerged"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DefinitionRestoreAnswer": {
+        "type": "object",
+        "description": "What a restore did.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionRestore"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      }
+    }
+  }
+}

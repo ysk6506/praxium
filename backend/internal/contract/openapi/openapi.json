@@ -866,6 +866,19 @@
         ],
         "type": "object"
       },
+      "ApproveDefinitionProposalRequest": {
+        "description": "The approval of the content that was looked at.",
+        "properties": {
+          "content_hash": {
+            "description": "The content_hash of the proposal as it was read; another content is refused.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_hash"
+        ],
+        "type": "object"
+      },
       "AsOf": {
         "description": "Which state of which KG an answer reads (KG answers only).",
         "properties": {
@@ -1174,6 +1187,24 @@
         ],
         "type": "object"
       },
+      "CloseDefinitionProposalRequest": {
+        "description": "Closes a proposal and its branch for good.",
+        "properties": {
+          "close_reason": {
+            "description": "Why.",
+            "enum": [
+              "abandoned",
+              "rejected",
+              "superseded"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "close_reason"
+        ],
+        "type": "object"
+      },
       "CurrentSubject": {
         "description": "Who the caller is: the subject the token stands for.",
         "properties": {
@@ -1241,6 +1272,416 @@
         "required": [
           "data",
           "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionActor": {
+        "description": "Who acted: a person, or an agent with the run it came from and the person it acts for.",
+        "properties": {
+          "agent_run_id": {
+            "description": "The record of the agent run; null for a person.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The name of the principal.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "person or agent. Only a person approves.",
+            "enum": [
+              "person",
+              "agent"
+            ],
+            "type": "string"
+          },
+          "on_behalf_of": {
+            "description": "The person an agent acts for; null for a person.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "on_behalf_of",
+          "agent_run_id"
+        ],
+        "type": "object"
+      },
+      "DefinitionApproval": {
+        "description": "One approval of one content of a proposal.",
+        "properties": {
+          "at": {
+            "description": "When.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/DefinitionActor"
+          },
+          "content_hash": {
+            "description": "The content that was approved.",
+            "type": "string"
+          },
+          "emergency": {
+            "description": "True when the approval was given for an emergency revert.",
+            "type": "boolean"
+          },
+          "solo": {
+            "description": "True when an author approved their own proposal under solo_approval; the audit shows it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "by",
+          "content_hash",
+          "at",
+          "solo",
+          "emergency"
+        ],
+        "type": "object"
+      },
+      "DefinitionBranch": {
+        "description": "A draft of changes to the items of a base set. Every edit is saved at once and raises the version.",
+        "properties": {
+          "authors": {
+            "description": "Everyone who edited the branch.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionActor"
+            },
+            "type": "array"
+          },
+          "base_set_no": {
+            "description": "The number of the set the branch is made on.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "branch_id": {
+            "description": "The id of the branch.",
+            "type": "string"
+          },
+          "content_hash": {
+            "description": "The hash of the changes of the branch.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "When the branch was opened.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "items": {
+            "description": "The items the branch changes.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionBranchItem"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "The name of the branch.",
+            "type": "string"
+          },
+          "origin": {
+            "description": "How the branch came to be.",
+            "enum": [
+              "change",
+              "import",
+              "bootstrap",
+              "restore"
+            ],
+            "type": "string"
+          },
+          "proposal_id": {
+            "description": "The proposal of the branch; the two are one to one.",
+            "type": "string"
+          },
+          "restores_set_no": {
+            "description": "The set a restore branch brings back; null for any other.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "The state of the branch.",
+            "enum": [
+              "open",
+              "merged",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "When the branch changed last.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "Goes up at every edit; send it back to edit.",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "branch_id",
+          "name",
+          "state",
+          "origin",
+          "base_set_no",
+          "content_hash",
+          "authors",
+          "proposal_id",
+          "restores_set_no",
+          "version",
+          "created_at",
+          "updated_at",
+          "items"
+        ],
+        "type": "object"
+      },
+      "DefinitionBranchAndProposal": {
+        "description": "A branch and its proposal.",
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/DefinitionBranch"
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/DefinitionProposal"
+          }
+        },
+        "required": [
+          "branch",
+          "proposal"
+        ],
+        "type": "object"
+      },
+      "DefinitionBranchAndProposalAnswer": {
+        "description": "A branch and its proposal.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionBranchAndProposal"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionBranchAnswer": {
+        "description": "One branch.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionBranch"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionBranchItem": {
+        "description": "One item a branch changes. Only changed items are listed.",
+        "properties": {
+          "base_content_hash": {
+            "description": "The content hash the base set holds; null for an item the base does not have.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body": {
+            "description": "The content of the item, a JSON value. Only in the answer of one branch."
+          },
+          "content_hash": {
+            "description": "The content hash of the body the branch holds.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_id": {
+            "description": "The id of the item.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of the item.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The name of the item; it never changes.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "op": {
+            "description": "What the branch does to the item.",
+            "enum": [
+              "add",
+              "modify",
+              "remove"
+            ],
+            "type": "string"
+          },
+          "schema_version": {
+            "description": "The schema version of the body; 0 for a removal.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "op",
+          "kind",
+          "name",
+          "schema_version",
+          "content_hash",
+          "base_content_hash"
+        ],
+        "type": "object"
+      },
+      "DefinitionBranchList": {
+        "description": "Branches.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionBranch"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IdentityListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionConflict": {
+        "description": "One thing that stops a merge.",
+        "properties": {
+          "class": {
+            "description": "same_item: both sides changed the item; semantic: the changes do not fit together (one name held by two items); result: the merged set fails its check.",
+            "enum": [
+              "same_item",
+              "semantic",
+              "result"
+            ],
+            "type": "string"
+          },
+          "code": {
+            "description": "A short code.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The item, when one is named.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "description": "What is wrong, in words.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class",
+          "item_id",
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "DefinitionConflictReport": {
+        "description": "Every conflict of a branch with the main line now.",
+        "properties": {
+          "base_set_no": {
+            "description": "The base of the branch.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "clear": {
+            "description": "True when nothing stops the merge.",
+            "type": "boolean"
+          },
+          "conflicts": {
+            "description": "The conflicts.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionConflict"
+            },
+            "type": "array"
+          },
+          "head_set_no": {
+            "description": "The head of the main line.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "base_set_no",
+          "head_set_no",
+          "clear",
+          "conflicts"
+        ],
+        "type": "object"
+      },
+      "DefinitionConflictReportAnswer": {
+        "description": "The conflicts of a branch.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionConflictReport"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionImpact": {
+        "description": "Something in use that a revert would break.",
+        "properties": {
+          "code": {
+            "description": "A short code.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The item, when one is named.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "description": "What would break, in words.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "code",
+          "message"
         ],
         "type": "object"
       },
@@ -1829,6 +2270,50 @@
         ],
         "type": "object"
       },
+      "DefinitionMerged": {
+        "description": "What a merge made.",
+        "properties": {
+          "changed": {
+            "description": "False when the branch changed nothing on the head.",
+            "type": "boolean"
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/DefinitionProposal"
+          },
+          "set_hash": {
+            "description": "The hash of that set.",
+            "type": "string"
+          },
+          "set_no": {
+            "description": "The number of the set the merge made, or of the head when nothing changed.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "proposal",
+          "set_no",
+          "set_hash",
+          "changed"
+        ],
+        "type": "object"
+      },
+      "DefinitionMergedAnswer": {
+        "description": "What a merge made.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionMerged"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "DefinitionPreview": {
         "description": "What the rows of a sample make of a mapping.",
         "properties": {
@@ -2184,6 +2669,380 @@
         ],
         "type": "object"
       },
+      "DefinitionProposal": {
+        "description": "The request to merge a branch. An edit of the branch takes it back to draft and voids its approvals.",
+        "properties": {
+          "approvals": {
+            "description": "The approvals of the content.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionApproval"
+            },
+            "type": "array"
+          },
+          "branch_id": {
+            "description": "The branch of the proposal.",
+            "type": "string"
+          },
+          "close_reason": {
+            "description": "abandoned, rejected or superseded once closed; null while it is not.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closed_by": {
+            "description": "Who closed it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content_hash": {
+            "description": "The content that is judged and approved.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "When.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/DefinitionActor"
+          },
+          "emergency_reason": {
+            "description": "Why the proposal is an emergency revert; null for any other proposal.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "merged_set_no": {
+            "description": "The set the merge made; null before.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "origin": {
+            "description": "How the proposal came to be.",
+            "enum": [
+              "change",
+              "import",
+              "bootstrap",
+              "restore"
+            ],
+            "type": "string"
+          },
+          "proposal_id": {
+            "description": "The id of the proposal.",
+            "type": "string"
+          },
+          "state": {
+            "description": "The state of the proposal.",
+            "enum": [
+              "draft",
+              "in_review",
+              "approved",
+              "merged",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "description": "The summary.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "The title.",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "When it changed last.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the proposal.",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "branch_id",
+          "title",
+          "summary",
+          "state",
+          "origin",
+          "created_by",
+          "content_hash",
+          "approvals",
+          "close_reason",
+          "closed_by",
+          "merged_set_no",
+          "emergency_reason",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "DefinitionProposalAnswer": {
+        "description": "One proposal.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionProposal"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionProposalDetailAnswer": {
+        "description": "One proposal with what blocks its merge.",
+        "properties": {
+          "data": {
+            "description": "A proposal with its blockers.",
+            "properties": {
+              "approvals": {
+                "description": "The approvals of the content.",
+                "items": {
+                  "$ref": "#/components/schemas/DefinitionApproval"
+                },
+                "type": "array"
+              },
+              "blockers": {
+                "description": "What stops the merge: stale, conflicts, check_failed, approvals_missing.",
+                "items": {
+                  "description": "A blocker.",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "branch_id": {
+                "description": "The branch of the proposal.",
+                "type": "string"
+              },
+              "close_reason": {
+                "description": "abandoned, rejected or superseded once closed; null while it is not.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "closed_by": {
+                "description": "Who closed it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "conflicts": {
+                "description": "The conflicts behind the blockers; absent once merged or closed.",
+                "items": {
+                  "$ref": "#/components/schemas/DefinitionConflict"
+                },
+                "type": "array"
+              },
+              "content_hash": {
+                "description": "The content that is judged and approved.",
+                "type": "string"
+              },
+              "created_at": {
+                "description": "When.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "created_by": {
+                "$ref": "#/components/schemas/DefinitionActor"
+              },
+              "emergency_reason": {
+                "description": "Why the proposal is an emergency revert; null for any other proposal.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "merged_set_no": {
+                "description": "The set the merge made; null before.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "origin": {
+                "description": "How the proposal came to be.",
+                "enum": [
+                  "change",
+                  "import",
+                  "bootstrap",
+                  "restore"
+                ],
+                "type": "string"
+              },
+              "proposal_id": {
+                "description": "The id of the proposal.",
+                "type": "string"
+              },
+              "state": {
+                "description": "The state of the proposal.",
+                "enum": [
+                  "draft",
+                  "in_review",
+                  "approved",
+                  "merged",
+                  "closed"
+                ],
+                "type": "string"
+              },
+              "summary": {
+                "description": "The summary.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "description": "The title.",
+                "type": "string"
+              },
+              "updated_at": {
+                "description": "When it changed last.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "version": {
+                "description": "The version of the proposal.",
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "proposal_id",
+              "branch_id",
+              "title",
+              "summary",
+              "state",
+              "origin",
+              "created_by",
+              "content_hash",
+              "approvals",
+              "close_reason",
+              "closed_by",
+              "merged_set_no",
+              "emergency_reason",
+              "version",
+              "created_at",
+              "updated_at",
+              "blockers"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionProposalList": {
+        "description": "Proposals.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionProposal"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IdentityListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionRestore": {
+        "description": "What a restore did or, in a dry run, would do.",
+        "properties": {
+          "branch": {
+            "description": "The branch the restore opened (a DefinitionBranch); null in a dry run.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "dry_run": {
+            "description": "True when nothing was written.",
+            "type": "boolean"
+          },
+          "impacts": {
+            "description": "What the restore would break; the restore is refused while there is any, unless it is an emergency.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionImpact"
+            },
+            "type": "array"
+          },
+          "items": {
+            "description": "The changes the restore makes.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionBranchItem"
+            },
+            "type": "array"
+          },
+          "proposal": {
+            "description": "The proposal the restore opened (a DefinitionProposal); null in a dry run.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "restores_set_no": {
+            "description": "The set whose content comes back.",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "restores_set_no",
+          "dry_run",
+          "items",
+          "impacts",
+          "branch",
+          "proposal"
+        ],
+        "type": "object"
+      },
+      "DefinitionRestoreAnswer": {
+        "description": "What a restore did.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionRestore"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "DefinitionSetRef": {
         "description": "A definition set D-n by its number and its effective hash (the content hash of the set with the standard model of this build as the baseline).",
         "properties": {
@@ -2307,6 +3166,70 @@
           "data",
           "meta"
         ],
+        "type": "object"
+      },
+      "EditDefinitionBranchRequest": {
+        "description": "Changes to the items of a branch.",
+        "properties": {
+          "agent_run_id": {
+            "description": "An agent only: the record of its run.",
+            "type": "string"
+          },
+          "changes": {
+            "description": "The changes; a request that changes nothing writes nothing.",
+            "items": {
+              "description": "One change of one item.",
+              "properties": {
+                "body": {
+                  "description": "The new content, a JSON value."
+                },
+                "item_id": {
+                  "description": "The item; empty makes a new item.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "The kind of a new item.",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "The name of a new item.",
+                  "type": "string"
+                },
+                "remove": {
+                  "description": "True takes the item out of the set.",
+                  "type": "boolean"
+                },
+                "schema_version": {
+                  "description": "The schema version of the body.",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "expect_version": {
+            "description": "The version of the branch that was read.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "on_behalf_of": {
+            "description": "An agent only: the person it acts for.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expect_version",
+          "changes"
+        ],
+        "type": "object"
+      },
+      "EmptyDefinitionRequest": {
+        "description": "No fields.",
+        "properties": {},
+        "required": [],
         "type": "object"
       },
       "Endpoint": {
@@ -2810,6 +3733,28 @@
               "ready"
             ],
             "type": "string"
+          },
+          "warnings": {
+            "description": "What a person should know about this deployment although it is ready. Present only when there is a warning. solo_approval_on: the public setting solo_approval is on, so an author may approve their own definition changes (every such approval is marked in the audit).",
+            "items": {
+              "description": "One warning.",
+              "properties": {
+                "code": {
+                  "description": "A short code, such as solo_approval_on.",
+                  "type": "string"
+                },
+                "message": {
+                  "description": "What it means, in words.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -5726,6 +6671,43 @@
         ],
         "type": "object"
       },
+      "OpenDefinitionBranchRequest": {
+        "description": "A new branch with its proposal.",
+        "properties": {
+          "agent_run_id": {
+            "description": "An agent only: the record of its run.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the branch.",
+            "type": "string"
+          },
+          "on_behalf_of": {
+            "description": "An agent only: the person it acts for.",
+            "type": "string"
+          },
+          "origin": {
+            "description": "change is the default.",
+            "enum": [
+              "change",
+              "import"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "description": "The summary.",
+            "type": "string"
+          },
+          "title": {
+            "description": "The title of the proposal; the name when empty.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "Operation": {
         "description": "A long-running job returned with 202 and a Location header (rest-api.md 3-7).",
         "properties": {
@@ -6558,6 +7540,29 @@
           "reason",
           "next_cursor"
         ],
+        "type": "object"
+      },
+      "RestoreDefinitionSetRequest": {
+        "description": "Brings the content of an earlier set back as a new proposal.",
+        "properties": {
+          "dry_run": {
+            "description": "True shows the changes and what they would break and writes nothing.",
+            "type": "boolean"
+          },
+          "emergency_reason": {
+            "description": "Goes ahead although the revert breaks something in use, for this reason. For admins only; the proposal and its approval are marked.",
+            "type": "string"
+          },
+          "summary": {
+            "description": "The summary.",
+            "type": "string"
+          },
+          "title": {
+            "description": "The title of the proposal.",
+            "type": "string"
+          }
+        },
+        "required": [],
         "type": "object"
       },
       "ResultComplete": {
@@ -8446,6 +9451,646 @@
         "x-safe": true
       }
     },
+    "/v1/branches": {
+      "get": {
+        "description": "The branches of the definitions, open, merged and closed. Filter on state.",
+        "operationId": "listDefinitionBranches",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "state": {
+                  "description": "Filter on state.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "authors": [
+                        {
+                          "agent_run_id": null,
+                          "id": "ada",
+                          "kind": "person",
+                          "on_behalf_of": null
+                        }
+                      ],
+                      "base_set_no": 3,
+                      "branch_id": "B-000001",
+                      "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "items": [
+                        {
+                          "base_content_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+                          "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                          "item_id": "item-000001",
+                          "kind": "overlay",
+                          "name": "server",
+                          "op": "modify",
+                          "schema_version": 1
+                        }
+                      ],
+                      "name": "add-owner",
+                      "origin": "change",
+                      "proposal_id": "P-000001",
+                      "restores_set_no": null,
+                      "state": "open",
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "version": 2
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionBranchList"
+                }
+              }
+            },
+            "description": "A page of the branches.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the branches of the definitions",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Opens a branch on the head of the definitions, with its proposal in the draft state, in one write. An agent (a system account) may state the run it comes from and the person it acts for; a person may not. The Idempotency-Key is needed. For editors.",
+        "operationId": "openDefinitionBranch",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "name": "add-owner",
+                "title": "Add an owner property"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/OpenDefinitionBranchRequest"
+              }
+            }
+          },
+          "description": "The new branch.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "branch": {
+                      "authors": [
+                        {
+                          "agent_run_id": null,
+                          "id": "ada",
+                          "kind": "person",
+                          "on_behalf_of": null
+                        }
+                      ],
+                      "base_set_no": 3,
+                      "branch_id": "B-000001",
+                      "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "items": [],
+                      "name": "add-owner",
+                      "origin": "change",
+                      "proposal_id": "P-000001",
+                      "restores_set_no": null,
+                      "state": "open",
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "version": 2
+                    },
+                    "proposal": {
+                      "approvals": [],
+                      "branch_id": "B-000001",
+                      "close_reason": null,
+                      "closed_by": null,
+                      "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "created_by": {
+                        "agent_run_id": null,
+                        "id": "ada",
+                        "kind": "person",
+                        "on_behalf_of": null
+                      },
+                      "emergency_reason": null,
+                      "merged_set_no": null,
+                      "origin": "change",
+                      "proposal_id": "P-000001",
+                      "state": "draft",
+                      "summary": null,
+                      "title": "Add an owner property",
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "version": 2
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionBranchAndProposalAnswer"
+                }
+              }
+            },
+            "description": "The branch and its proposal.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Open a branch",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/branches/{branch_id}": {
+      "get": {
+        "description": "One branch with the content of the items it changes.",
+        "operationId": "getDefinitionBranch",
+        "parameters": [
+          {
+            "description": "The id of the branch.",
+            "in": "path",
+            "name": "branch_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "authors": [
+                      {
+                        "agent_run_id": null,
+                        "id": "ada",
+                        "kind": "person",
+                        "on_behalf_of": null
+                      }
+                    ],
+                    "base_set_no": 3,
+                    "branch_id": "B-000001",
+                    "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "items": [
+                      {
+                        "base_content_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+                        "body": {
+                          "properties": []
+                        },
+                        "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        "item_id": "item-000001",
+                        "kind": "overlay",
+                        "name": "server",
+                        "op": "modify",
+                        "schema_version": 1
+                      }
+                    ],
+                    "name": "add-owner",
+                    "origin": "change",
+                    "proposal_id": "P-000001",
+                    "restores_set_no": null,
+                    "state": "open",
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "version": 2
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionBranchAnswer"
+                }
+              }
+            },
+            "description": "The branch.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read a branch",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/branches/{branch_id}/conflicts": {
+      "get": {
+        "description": "What stops the merge of the branch now, found before the merge and writing nothing: items both the branch and the main line changed (same_item), changes that do not fit together (semantic: one name held by two items) and what the merged set fails in its check (result).",
+        "operationId": "listDefinitionBranchConflicts",
+        "parameters": [
+          {
+            "description": "The id of the branch.",
+            "in": "path",
+            "name": "branch_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "base_set_no": 3,
+                    "clear": false,
+                    "conflicts": [
+                      {
+                        "class": "same_item",
+                        "code": "changed_on_main",
+                        "item_id": "item-000001",
+                        "message": "the item item-000001 was changed on the main line (D-4) after the base of the branch (D-3)"
+                      }
+                    ],
+                    "head_set_no": 4
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionConflictReportAnswer"
+                }
+              }
+            },
+            "description": "The conflicts.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the conflicts of a branch",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/branches/{branch_id}/items:batch": {
+      "post": {
+        "description": "Puts changes into the branch and saves them at once. expect_version is the version that was read; another version is refused (conflict.version_mismatch). An edit takes the proposal back to draft and voids its approvals. A request that changes nothing writes nothing. The Idempotency-Key is needed. For editors.",
+        "operationId": "editDefinitionBranch",
+        "parameters": [
+          {
+            "description": "The id of the branch.",
+            "in": "path",
+            "name": "branch_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "changes": [
+                  {
+                    "body": {
+                      "properties": []
+                    },
+                    "item_id": "item-000001",
+                    "schema_version": 1
+                  }
+                ],
+                "expect_version": 1
+              },
+              "schema": {
+                "$ref": "#/components/schemas/EditDefinitionBranchRequest"
+              }
+            }
+          },
+          "description": "The changes.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "branch": {
+                      "authors": [
+                        {
+                          "agent_run_id": null,
+                          "id": "ada",
+                          "kind": "person",
+                          "on_behalf_of": null
+                        }
+                      ],
+                      "base_set_no": 3,
+                      "branch_id": "B-000001",
+                      "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "items": [
+                        {
+                          "base_content_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+                          "body": {
+                            "properties": []
+                          },
+                          "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                          "item_id": "item-000001",
+                          "kind": "overlay",
+                          "name": "server",
+                          "op": "modify",
+                          "schema_version": 1
+                        }
+                      ],
+                      "name": "add-owner",
+                      "origin": "change",
+                      "proposal_id": "P-000001",
+                      "restores_set_no": null,
+                      "state": "open",
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "version": 2
+                    },
+                    "proposal": {
+                      "approvals": [],
+                      "branch_id": "B-000001",
+                      "close_reason": null,
+                      "closed_by": null,
+                      "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "created_by": {
+                        "agent_run_id": null,
+                        "id": "ada",
+                        "kind": "person",
+                        "on_behalf_of": null
+                      },
+                      "emergency_reason": null,
+                      "merged_set_no": null,
+                      "origin": "change",
+                      "proposal_id": "P-000001",
+                      "state": "draft",
+                      "summary": null,
+                      "title": "Add an owner property",
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "version": 2
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionBranchAndProposalAnswer"
+                }
+              }
+            },
+            "description": "The branch and its proposal after the edit.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Change the items of a branch",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
     "/v1/catalog": {
       "get": {
         "description": "The index of the catalogues the server serves.",
@@ -9846,6 +11491,223 @@
           "read"
         ],
         "x-safe": true
+      }
+    },
+    "/v1/definition-sets/{set_no}/restores": {
+      "post": {
+        "description": "Opens a proposal that makes the head hold the content an earlier set held; a revert goes forward, no set is rewound. What the revert would break in use is looked for first: while there is any, the revert is refused with the findings (blocked.proposal, blockers impact). dry_run shows the changes and the findings and writes nothing. An admin may go ahead with an emergency_reason; the proposal and its approval are marked and the admin may approve it. The Idempotency-Key is needed. For editors, and for admins in an emergency.",
+        "operationId": "restoreDefinitionSet",
+        "parameters": [
+          {
+            "description": "The number of the set to bring back.",
+            "in": "path",
+            "name": "set_no",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "dry_run": true
+              },
+              "schema": {
+                "$ref": "#/components/schemas/RestoreDefinitionSetRequest"
+              }
+            }
+          },
+          "description": "How to bring it back.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "branch": null,
+                    "dry_run": true,
+                    "impacts": [
+                      {
+                        "code": "in_use",
+                        "item_id": "item-000001",
+                        "message": "a source uses the property owner"
+                      }
+                    ],
+                    "items": [
+                      {
+                        "base_content_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+                        "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        "item_id": "item-000001",
+                        "kind": "overlay",
+                        "name": "server",
+                        "op": "modify",
+                        "schema_version": 1
+                      }
+                    ],
+                    "proposal": null,
+                    "restores_set_no": 2
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionRestoreAnswer"
+                }
+              }
+            },
+            "description": "What the revert would do (dry_run).",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "branch": {
+                      "authors": [
+                        {
+                          "agent_run_id": null,
+                          "id": "ada",
+                          "kind": "person",
+                          "on_behalf_of": null
+                        }
+                      ],
+                      "base_set_no": 3,
+                      "branch_id": "B-000001",
+                      "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "items": [
+                        {
+                          "base_content_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+                          "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                          "item_id": "item-000001",
+                          "kind": "overlay",
+                          "name": "server",
+                          "op": "modify",
+                          "schema_version": 1
+                        }
+                      ],
+                      "name": "restore-D-2",
+                      "origin": "restore",
+                      "proposal_id": "P-000001",
+                      "restores_set_no": 2,
+                      "state": "open",
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "version": 2
+                    },
+                    "dry_run": false,
+                    "impacts": [],
+                    "items": [
+                      {
+                        "base_content_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+                        "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        "item_id": "item-000001",
+                        "kind": "overlay",
+                        "name": "server",
+                        "op": "modify",
+                        "schema_version": 1
+                      }
+                    ],
+                    "proposal": {
+                      "approvals": [],
+                      "branch_id": "B-000001",
+                      "close_reason": null,
+                      "closed_by": null,
+                      "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "created_by": {
+                        "agent_run_id": null,
+                        "id": "ada",
+                        "kind": "person",
+                        "on_behalf_of": null
+                      },
+                      "emergency_reason": null,
+                      "merged_set_no": null,
+                      "origin": "restore",
+                      "proposal_id": "P-000001",
+                      "state": "draft",
+                      "summary": null,
+                      "title": "Add an owner property",
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "version": 2
+                    },
+                    "restores_set_no": 2
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionRestoreAnswer"
+                }
+              }
+            },
+            "description": "The revert was opened as a proposal; with dry_run the answer is 200 and writes nothing.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Bring an earlier set back",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor",
+          "admin"
+        ],
+        "x-safe": false
       }
     },
     "/v1/definitions-lineage": {
@@ -14109,6 +15971,762 @@
           "anonymous"
         ],
         "x-safe": true
+      }
+    },
+    "/v1/proposals": {
+      "get": {
+        "description": "The proposals, in every state. Filter on state.",
+        "operationId": "listDefinitionProposals",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "state": {
+                  "description": "Filter on state.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "approvals": [],
+                      "branch_id": "B-000001",
+                      "close_reason": null,
+                      "closed_by": null,
+                      "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "created_by": {
+                        "agent_run_id": null,
+                        "id": "ada",
+                        "kind": "person",
+                        "on_behalf_of": null
+                      },
+                      "emergency_reason": null,
+                      "merged_set_no": null,
+                      "origin": "change",
+                      "proposal_id": "P-000001",
+                      "state": "in_review",
+                      "summary": null,
+                      "title": "Add an owner property",
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "version": 2
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionProposalList"
+                }
+              }
+            },
+            "description": "A page of the proposals.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the proposals of the definitions",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/proposals/{proposal_id}": {
+      "get": {
+        "description": "One proposal with what blocks its merge: stale, conflicts, check_failed or approvals_missing. Each approval says whether it was solo (an author approving their own proposal under solo_approval) or an emergency.",
+        "operationId": "getDefinitionProposal",
+        "parameters": [
+          {
+            "description": "The id of the proposal.",
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals": [],
+                    "blockers": [
+                      "approvals_missing"
+                    ],
+                    "branch_id": "B-000001",
+                    "close_reason": null,
+                    "closed_by": null,
+                    "conflicts": [],
+                    "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "created_by": {
+                      "agent_run_id": null,
+                      "id": "ada",
+                      "kind": "person",
+                      "on_behalf_of": null
+                    },
+                    "emergency_reason": null,
+                    "merged_set_no": null,
+                    "origin": "change",
+                    "proposal_id": "P-000001",
+                    "state": "in_review",
+                    "summary": null,
+                    "title": "Add an owner property",
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "version": 2
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionProposalDetailAnswer"
+                }
+              }
+            },
+            "description": "The proposal.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read a proposal",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/proposals/{proposal_id}:approve": {
+      "post": {
+        "description": "Approves the content that was looked at and takes the proposal to approved. Only a person approves; an author, and whoever acts for or is acted for by an author, is refused (permission.self_approval) unless solo_approval is on, which marks the approval; an approver must hold the scope of every changed item (permission.not_in_scope) and items of the organization standard need the model steward (permission.role_missing). An admin approves only an emergency revert. The Idempotency-Key is needed.",
+        "operationId": "approveDefinitionProposal",
+        "parameters": [
+          {
+            "description": "The id of the proposal.",
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ApproveDefinitionProposalRequest"
+              }
+            }
+          },
+          "description": "The content that was looked at.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals": [
+                      {
+                        "at": "2030-01-02T03:04:05Z",
+                        "by": {
+                          "agent_run_id": null,
+                          "id": "grace",
+                          "kind": "person",
+                          "on_behalf_of": null
+                        },
+                        "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        "emergency": false,
+                        "solo": false
+                      }
+                    ],
+                    "branch_id": "B-000001",
+                    "close_reason": null,
+                    "closed_by": null,
+                    "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "created_by": {
+                      "agent_run_id": null,
+                      "id": "ada",
+                      "kind": "person",
+                      "on_behalf_of": null
+                    },
+                    "emergency_reason": null,
+                    "merged_set_no": null,
+                    "origin": "change",
+                    "proposal_id": "P-000001",
+                    "state": "approved",
+                    "summary": null,
+                    "title": "Add an owner property",
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "version": 2
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionProposalAnswer"
+                }
+              }
+            },
+            "description": "Approve a proposal.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Approve a proposal",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "approver",
+          "model_steward",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/proposals/{proposal_id}:close": {
+      "post": {
+        "description": "Closes a proposal and its branch for good; a closed proposal does not open again. The editor who wrote it, or an admin, closes. The Idempotency-Key is needed.",
+        "operationId": "closeDefinitionProposal",
+        "parameters": [
+          {
+            "description": "The id of the proposal.",
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "close_reason": "abandoned"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/CloseDefinitionProposalRequest"
+              }
+            }
+          },
+          "description": "Why it is closed.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals": [],
+                    "branch_id": "B-000001",
+                    "close_reason": "abandoned",
+                    "closed_by": "ada",
+                    "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "created_by": {
+                      "agent_run_id": null,
+                      "id": "ada",
+                      "kind": "person",
+                      "on_behalf_of": null
+                    },
+                    "emergency_reason": null,
+                    "merged_set_no": null,
+                    "origin": "change",
+                    "proposal_id": "P-000001",
+                    "state": "closed",
+                    "summary": null,
+                    "title": "Add an owner property",
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "version": 2
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionProposalAnswer"
+                }
+              }
+            },
+            "description": "Close a proposal.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Close a proposal",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/proposals/{proposal_id}:merge": {
+      "post": {
+        "description": "Puts the branch of an approved proposal on the head as one new set after the checks. A branch that touches an item the main line changed since its base is refused (stale.branch_behind_trunk); a change that does not fit, or a merged set that fails its check, is refused with the conflicts (blocked.proposal). Nothing is written when it is refused. The Idempotency-Key is needed.",
+        "operationId": "mergeDefinitionProposal",
+        "parameters": [
+          {
+            "description": "The id of the proposal.",
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {},
+              "schema": {
+                "$ref": "#/components/schemas/EmptyDefinitionRequest"
+              }
+            }
+          },
+          "description": "No fields.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "changed": true,
+                    "proposal": {
+                      "approvals": [
+                        {
+                          "at": "2030-01-02T03:04:05Z",
+                          "by": {
+                            "agent_run_id": null,
+                            "id": "grace",
+                            "kind": "person",
+                            "on_behalf_of": null
+                          },
+                          "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                          "emergency": false,
+                          "solo": false
+                        }
+                      ],
+                      "branch_id": "B-000001",
+                      "close_reason": null,
+                      "closed_by": null,
+                      "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "created_by": {
+                        "agent_run_id": null,
+                        "id": "ada",
+                        "kind": "person",
+                        "on_behalf_of": null
+                      },
+                      "emergency_reason": null,
+                      "merged_set_no": 4,
+                      "origin": "change",
+                      "proposal_id": "P-000001",
+                      "state": "merged",
+                      "summary": null,
+                      "title": "Add an owner property",
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "version": 2
+                    },
+                    "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "set_no": 4
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionMergedAnswer"
+                }
+              }
+            },
+            "description": "Merge a proposal.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Merge a proposal",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor",
+          "approver",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/proposals/{proposal_id}:request-review": {
+      "post": {
+        "description": "Takes a draft to in_review. A proposal that changes nothing cannot be reviewed. The Idempotency-Key is needed. For editors, and for admins on an emergency revert.",
+        "operationId": "requestDefinitionReview",
+        "parameters": [
+          {
+            "description": "The id of the proposal.",
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {},
+              "schema": {
+                "$ref": "#/components/schemas/EmptyDefinitionRequest"
+              }
+            }
+          },
+          "description": "No fields.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals": [],
+                    "branch_id": "B-000001",
+                    "close_reason": null,
+                    "closed_by": null,
+                    "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "created_by": {
+                      "agent_run_id": null,
+                      "id": "ada",
+                      "kind": "person",
+                      "on_behalf_of": null
+                    },
+                    "emergency_reason": null,
+                    "merged_set_no": null,
+                    "origin": "change",
+                    "proposal_id": "P-000001",
+                    "state": "in_review",
+                    "summary": null,
+                    "title": "Add an owner property",
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "version": 2
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionProposalAnswer"
+                }
+              }
+            },
+            "description": "Ask for review.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Ask for review",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor",
+          "admin"
+        ],
+        "x-safe": false
       }
     },
     "/v1/roles": {

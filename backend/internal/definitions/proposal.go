@@ -2,6 +2,8 @@ package definitions
 
 import (
 	"context"
+	"slices"
+	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
@@ -10,6 +12,84 @@ import (
 type Policy struct {
 	// SoloApproval lets an author approve their own proposal. The approval says that it was solo, so the audit shows it.
 	SoloApproval bool
+	// Belongs says what an item of the proposal belongs to (REQ-163): the scopes it is in and whether it is of the
+	// organization standard. Nil means the caller keeps no scope rule.
+	Belongs func(BranchEntry) Belonging
+	// ApproverScopes are the scopes the approver holds; nil is the whole scope (grants with a scope do not exist yet).
+	ApproverScopes []ScopeRef
+	// HoldsOrgStandard is true for an approver who may approve items of the organization standard (the model steward).
+	HoldsOrgStandard bool
+	// EmergencyApprover lets the approver approve an emergency revert whose author they are (the admin, REQ-129).
+	EmergencyApprover bool
+}
+
+// ScopeRef names a scope: a kind such as "type" or "source" and the id of it.
+type ScopeRef struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+}
+
+// Belonging is what an item belongs to: the scopes that must cover it and whether it is of the organization standard.
+type Belonging struct {
+	Scopes      []ScopeRef
+	OrgStandard bool
+}
+
+// The reasons an approval is refused (ApprovalError.Reason).
+const (
+	RefusedSelf        = "self_approval"
+	RefusedNotPerson   = "not_a_person"
+	RefusedOutOfScope  = "out_of_scope"
+	RefusedOrgStandard = "org_standard_role"
+)
+
+// ApprovalError is the refusal of an approval for a reason of who approves; Items are the items that are out of the
+// approver's reach for the last two reasons.
+type ApprovalError struct {
+	Reason string
+	Items  []string
+	err    *kernel.Error
+}
+
+// Error implements error.
+func (e *ApprovalError) Error() string { return e.err.Error() }
+
+// Unwrap gives the kernel error that carries the code (conflict).
+func (e *ApprovalError) Unwrap() error { return e.err }
+
+func refuseApproval(reason string, items []string, format string, args ...any) error {
+	return &ApprovalError{Reason: reason, Items: items, err: kernel.Errorf(kernel.CodeConflict, format, args...)}
+}
+
+// checkApproverReach refuses an approver who does not hold the scope of every changed item, or the role of the
+// organization standard for an item of it.
+func checkApproverReach(p Proposal, b Branch, pol Policy) error {
+	if pol.Belongs == nil {
+		return nil
+	}
+	var scope, org []string
+	for _, e := range b.Entries {
+		bel := pol.Belongs(e)
+		if bel.OrgStandard && !pol.HoldsOrgStandard {
+			org = append(org, e.ItemID)
+		}
+		if pol.ApproverScopes == nil {
+			continue
+		}
+		for _, need := range bel.Scopes {
+			if !slices.Contains(pol.ApproverScopes, need) {
+				scope = append(scope, e.ItemID)
+				break
+			}
+		}
+	}
+	if len(org) > 0 {
+		return refuseApproval(RefusedOrgStandard, org, "the proposal %q changes organization standard items (%s); the model steward approves them", p.ID, strings.Join(org, ", "))
+	}
+	if len(scope) > 0 {
+		return refuseApproval(RefusedOutOfScope, scope, "the proposal %q changes items outside the scope of the approver (%s)", p.ID, strings.Join(scope, ", "))
+	}
+	return nil
 }
 
 // ApproveInput approves one content of a proposal.
@@ -72,18 +152,31 @@ func (s *Service) Approve(ctx context.Context, in ApproveInput) (Proposal, error
 	if err != nil {
 		return Proposal{}, err
 	}
-	solo := sameParty(in.Actor, p.CreatedBy)
-	for _, author := range b.Authors {
-		solo = solo || sameParty(in.Actor, author)
+	if !in.Actor.IsPerson() {
+		return Proposal{}, refuseApproval(RefusedNotPerson, nil, "only a person approves a proposal, and %q is an %s", in.Actor.ID, in.Actor.Kind)
 	}
-	if solo && !in.Policy.SoloApproval {
-		return Proposal{}, kernel.Errorf(kernel.CodeConflict, "an author of the proposal %q cannot approve it", p.ID)
+	solo := isAuthor(in.Actor, p, b)
+	emergency := p.Emergency != "" && in.Policy.EmergencyApprover
+	if solo && !in.Policy.SoloApproval && !emergency {
+		return Proposal{}, refuseApproval(RefusedSelf, nil, "an author of the proposal %q cannot approve it", p.ID)
+	}
+	if err := checkApproverReach(p, b, in.Policy); err != nil {
+		return Proposal{}, err
 	}
 	now := s.now()
 	return s.saveProposal(ctx, p, func(p *Proposal) {
 		p.State = ProposalApproved
-		p.Approvals = append(p.Approvals, Approval{By: in.Actor, ContentHash: p.ContentHash, At: now, Solo: solo})
+		p.Approvals = append(p.Approvals, Approval{By: in.Actor, ContentHash: p.ContentHash, At: now, Solo: solo, Emergency: emergency})
 	})
+}
+
+// isAuthor tells whether the actor is an author of the proposal, or acts for one or is acted for by one.
+func isAuthor(a Actor, p Proposal, b Branch) bool {
+	solo := sameParty(a, p.CreatedBy)
+	for _, author := range b.Authors {
+		solo = solo || sameParty(a, author)
+	}
+	return solo
 }
 
 // Close closes a proposal that is not merged or closed, and its branch with it. It is final: a closed proposal does
