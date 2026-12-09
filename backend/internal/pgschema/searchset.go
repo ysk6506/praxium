@@ -73,6 +73,12 @@ func DefaultSearchSet(reg *model.Registry) (SearchSet, error) {
 				}
 			}
 		}
+		// the scope keys of a type are what a row scope cuts its rows by (ADR-0204): the scoped views read them from the index
+		for _, no := range reg.ScopeSlots(t.ID) {
+			if col, found := findColumn(ts.Docs, no); found && Indexable(col.Kind) {
+				entries = append(entries, SearchEntry{TypeNo: ts.TypeNo, AttrNo: col.AttrNo})
+			}
+		}
 	}
 	return NewSearchSet(entries...), nil
 }

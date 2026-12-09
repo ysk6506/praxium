@@ -65,7 +65,7 @@ func (g qGen) redundancyStatus() (qObject, bool) {
 		statusSQL("CASE WHEN x.grade = 'fact' THEN x.k END") + " AS status_facts_only " +
 		"FROM (" + g.typeView(group).Body + ") gr JOIN (" + g.objectView().Body + ") ot ON ot.id = gr.id " +
 		"CROSS JOIN LATERAL (" + counts + ") c CROSS JOIN LATERAL (" + threshold + ") x"
-	return qObject{What: WhatView, Name: ViewRedundancy, Body: body,
+	return qObject{What: WhatView, Name: ViewRedundancy, Barrier: g.scoped, Body: body,
 		Comment: "Every redundancy group, judged by the state of its members: ok when enough are alive, failed when too few can be, unknown otherwise. A group the source gave no min_alive uses the default of its kind and says so in min_alive_source. A group with a spare of 0 has no member to lose.",
 		Columns: []qComment{{colID, "The number of the group."}, {colName, "The name of the group."}, {"type", "The type of the group."},
 			{"members", "How many members the KG knows of. A member the KG does not know of is not counted."},
@@ -125,10 +125,19 @@ func hasAttr(attrs []qAttr, name string) bool {
 func (g qGen) identityEventView() (qObject, bool) {
 	body := "SELECT e.change_seq AS change_seq, e.ord AS ord, b.applied_at AS applied_at, e.event_kind AS kind, e.retired_obj_no AS retired, " +
 		"e.into_obj_no AS survivor, e.link_ref_map AS link_map FROM " + g.tbl(TableIdentityEvent) + " e JOIN " + g.tbl(TableChangeBatch) + " b ON b.change_seq = e.change_seq"
+	var conds []string
 	if g.watermark {
-		body += " WHERE e.change_seq <= " + g.readWatermark()
+		conds = append(conds, "e.change_seq <= "+g.readWatermark())
 	}
-	return qObject{What: WhatView, Name: ViewIdentityEvent, Body: body,
+	if g.scoped {
+		// an event joins two objects, so it is a row only when the row scope covers both; the references of the links that changed with it name objects too
+		conds = append(conds, g.visibleObjNo("e.retired_obj_no"), g.visibleObjNo("e.into_obj_no"))
+		body = strings.Replace(body, "e.link_ref_map AS link_map", "NULL::jsonb AS link_map", 1)
+	}
+	if len(conds) > 0 {
+		body += " WHERE " + strings.Join(conds, " AND ")
+	}
+	return qObject{What: WhatView, Name: ViewIdentityEvent, Barrier: g.scoped, Body: body,
 		Comment: "The merges, splits and revivals of the identity of objects, in order. An object that was merged is retired and its number is never given again; the survivor holds the identity.",
 		Columns: []qComment{{"change_seq", "The change number the event was made in."}, {"ord", "The place of the event among those of the change."},
 			{"applied_at", "The time the change was applied."}, {"kind", "merge, split or revive."},

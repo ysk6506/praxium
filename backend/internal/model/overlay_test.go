@@ -105,7 +105,6 @@ func TestOverlayErrors(t *testing.T) {
 		{"no number", with(func(p *model.Property) { p.AttrNo = 0 }), model.CodeOverlayNumber},
 		{"number of the standard", with(func(p *model.Property) { p.AttrNo = 99999 }), model.CodeOverlayNumber},
 		{"required", with(func(p *model.Property) { p.Required = true }), model.CodeOverlayField},
-		{"scope key", with(func(p *model.Property) { p.ScopeKey = true }), model.CodeOverlayField},
 		{"history kind", with(func(p *model.Property) { p.HistoryKind = model.HistoryVolatile }), model.CodeOverlayField},
 		{"dynamic", with(func(p *model.Property) { p.ChangeClass = model.ChangeDynamic }), model.CodeOverlayField},
 		{"successor", with(func(p *model.Property) { p.SupersededBy = prID("pr.org.server.other") }), model.CodeOverlayField},

@@ -38,12 +38,22 @@ type rig struct {
 
 var rigStart = time.Date(2031, 3, 1, 0, 0, 0, 0, time.UTC)
 
-func newRig(t *testing.T, seed uint64, scale int64) *rig {
+func newRig(t *testing.T, seed uint64, scale int64) *rig { return newRigWith(t, seed, scale, nil) }
+
+// newRigWith is the world of the tests with the standard model changed by edit (nil: as it is).
+func newRigWith(t *testing.T, seed uint64, scale int64, edit func(*model.Definitions)) *rig {
 	t.Helper()
 	ctx := context.Background()
 	reg, err := model.LoadStandard()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if edit != nil {
+		defs := reg.Definitions().Clone()
+		edit(&defs)
+		if reg, err = model.NewRegistry(defs); err != nil {
+			t.Fatal(err)
+		}
 	}
 	p := worldgen.DefaultParams(seed, scale)
 	p.Imperfections = worldgen.Imperfections{}

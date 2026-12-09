@@ -1,6 +1,7 @@
 package access
 
 import (
+	"regexp"
 	"slices"
 	"time"
 	"unicode"
@@ -14,7 +15,16 @@ const (
 	MaxMembers = 64
 	MaxKGs     = 16
 	MaxReason  = 256
+	// MaxConditionKeys, MaxConditionValues and MaxConditionValueLength bound the object conditions of one grant (ADR-0204): a type has at most four
+	// scope keys, and a value is a short text.
+	MaxConditionKeys        = 4
+	MaxConditionValues      = 256
+	MaxConditionValueLength = 128
 )
+
+// conditionKey is the name of a property that a type may declare as a scope key: the name of an organisation property (org. and snake_case) or of a
+// standard one.
+var conditionKey = regexp.MustCompile(`^[a-z][a-z0-9_.]{0,63}$`)
 
 // CheckGrantRequest says whether a request breaks a rule of the shape of a grant. Whether the subject exists and holds the role is for the
 // service, which knows the subject.
@@ -79,6 +89,33 @@ func checkGrantScope(sc Scope) error {
 			return badGrant("a member of a scope is a source, a type, a layer or a mapping with its id")
 		}
 	}
+	return checkConditions(sc.Conditions)
+}
+
+// checkConditions holds the rules of the object conditions: how many keys and values there are and what they look like. Whether a key is a scope key of
+// a type of the model is for the reader of the grant: the model may change after the grant was made, and a condition on a key that no type has covers nothing.
+func checkConditions(conds map[string][]string) error {
+	if len(conds) > MaxConditionKeys {
+		return badGrant("object_conditions has at most %d keys", MaxConditionKeys)
+	}
+	for key, values := range conds {
+		if !conditionKey.MatchString(key) {
+			return badGrant("%q is not the name of a property", key)
+		}
+		if len(values) == 0 || len(values) > MaxConditionValues {
+			return badGrant("object_conditions.%s takes one to %d values", key, MaxConditionValues)
+		}
+		for _, v := range values {
+			if v == "" || utf8.RuneCountInString(v) > MaxConditionValueLength {
+				return badGrant("a value of object_conditions.%s is empty or longer than %d characters", key, MaxConditionValueLength)
+			}
+			for _, r := range v {
+				if unicode.IsControl(r) {
+					return badGrant("a value of object_conditions.%s holds a control character", key)
+				}
+			}
+		}
+	}
 	return nil
 }
 
@@ -103,10 +140,13 @@ func checkRoleShape(kind SubjectKind, req GrantRequest) error {
 	bad := func(format string, args ...any) error { return kernel.Errorf(kernel.CodeInvalidValue, format, args...) }
 	switch req.Role {
 	case RoleAdmin, RoleAuditor:
-		if len(req.Scope.Members) > 0 {
+		if len(req.Scope.Members) > 0 || len(req.Scope.Conditions) > 0 {
 			return bad("the scope of the %s is always whole: only kgs and max_grade can narrow what it reads", string(req.Role))
 		}
 	case RoleIngester:
+		if len(req.Scope.Conditions) > 0 {
+			return bad("an ingester reads nothing: it has no object_conditions")
+		}
 		if kind != SubjectSystemAccount {
 			return bad("only a service account takes the ingester role")
 		}

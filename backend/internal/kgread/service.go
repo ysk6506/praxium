@@ -28,7 +28,10 @@ type KGSource interface {
 type Who struct {
 	Account string
 	Grade   model.Sensitivity
-	Agent   bool
+	// Scope is the row scope of a caller whose grants cut the objects it reads by conditions on scope keys (ADR-0204); the reader over the query schema reads the
+	// scoped set of the schema for it. Nil is a caller whose rows are not cut.
+	Scope *model.RowScope
+	Agent bool
 	// Filter is what the caller may read by the types its grants cover. Only the reader of the snapshots uses it: the schemas of the query executor
 	// have the grade and no type to cut by, so a caller who reads no type whole there is refused (see Service.who).
 	Filter query.ReadFilter

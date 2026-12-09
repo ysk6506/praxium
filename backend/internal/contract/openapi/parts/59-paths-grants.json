@@ -131,7 +131,8 @@
                             "kind": "type",
                             "id": "order"
                           }
-                        ]
+                        ],
+                        "object_conditions": {}
                       },
                       "max_grade": "restricted",
                       "state": "active",
@@ -215,7 +216,8 @@
                       "kind": "type",
                       "id": "order"
                     }
-                  ]
+                  ],
+                  "object_conditions": {}
                 },
                 "max_grade": "restricted",
                 "reason": "approves the order type"
@@ -249,7 +251,8 @@
                           "kind": "type",
                           "id": "order"
                         }
-                      ]
+                      ],
+                      "object_conditions": {}
                     },
                     "max_grade": "restricted",
                     "state": "active",
@@ -356,7 +359,8 @@
                           "kind": "type",
                           "id": "order"
                         }
-                      ]
+                      ],
+                      "object_conditions": {}
                     },
                     "max_grade": "restricted",
                     "state": "revoked",

@@ -86,7 +86,7 @@ func (a slogAudit) Record(ctx context.Context, e queryexec.Event) {
 	a.log.Log(ctx, level, "praxium query", slog.String("event", "query_audit"), slog.String("account", e.Account), slog.String("path", string(e.Path)),
 		slog.String("channel", string(e.Channel)), slog.Int64("kg_no", e.KGNo), slog.String("grade", e.Grade), slog.String("sql_hash", e.SQLHash),
 		slog.String("saved_id", e.SavedID), slog.String("mode", string(e.Mode)), slog.Int("rows", e.Rows), slog.Duration("elapsed", e.Elapsed),
-		slog.String("outcome", string(e.Outcome)), slog.String("reason", string(e.Reason)), slog.String("sqlstate", e.SQLState), slog.Bool("truncated", e.Truncated))
+		slog.String("outcome", string(e.Outcome)), slog.String("reason", string(e.Reason)), slog.String("sqlstate", e.SQLState), slog.Bool("truncated", e.Truncated), slog.Bool("scoped", e.Scoped))
 }
 
 // queryAudit writes each line of the audit of the executor to the log and to the durable audit record (REQ-586, ADR-0194 9): the hash of the statement and
@@ -121,6 +121,9 @@ func (a queryAudit) Record(ctx context.Context, e queryexec.Event) {
 	}
 	detail := map[string]any{"path": string(e.Path), "channel": string(e.Channel), "kg_no": e.KGNo, "grade": e.Grade, "mode": string(e.Mode), "rows": e.Rows,
 		"elapsed_ms": e.Elapsed.Milliseconds(), "result": string(e.Outcome), "reason": string(e.Reason), "sqlstate": e.SQLState, "truncated": e.Truncated}
+	if e.Scoped {
+		detail["scoped"] = true
+	}
 	if e.SQLHash != "" {
 		detail["sql_hash"] = e.SQLHash
 	}
@@ -421,7 +424,7 @@ func queryAnswerOf(res *queryexec.Result) httpapi.QueryAnswer {
 }
 
 func (q *queryDesk) RunSavedQuery(ctx context.Context, c httpapi.QueryCall) (httpapi.QueryAnswer, error) {
-	res, _, err := q.svc.Run(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, MaxRows: c.MaxRows, Grade: c.Caller.Grade, Caller: queryCallerOf(c.Caller),
+	res, _, err := q.svc.Run(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, MaxRows: c.MaxRows, Grade: c.Caller.Grade, Scope: c.Caller.Scope, Caller: queryCallerOf(c.Caller),
 		Channel: queryexec.ChannelREST, Pin: pinOf(c.Pin)})
 	if err != nil {
 		return httpapi.QueryAnswer{}, queryRefusal(err)
@@ -430,7 +433,7 @@ func (q *queryDesk) RunSavedQuery(ctx context.Context, c httpapi.QueryCall) (htt
 }
 
 func (q *queryDesk) ExplainSavedQuery(ctx context.Context, c httpapi.QueryCall) (json.RawMessage, error) {
-	plan, err := q.svc.Explain(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, MaxRows: c.MaxRows, Grade: c.Caller.Grade, Caller: queryCallerOf(c.Caller),
+	plan, err := q.svc.Explain(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, MaxRows: c.MaxRows, Grade: c.Caller.Grade, Scope: c.Caller.Scope, Caller: queryCallerOf(c.Caller),
 		Channel: queryexec.ChannelREST, Pin: pinOf(c.Pin)})
 	if err != nil {
 		return nil, queryRefusal(err)
@@ -439,7 +442,7 @@ func (q *queryDesk) ExplainSavedQuery(ctx context.Context, c httpapi.QueryCall) 
 }
 
 func adHocCallOf(c httpapi.AdHocCall) savedquery.AdHoc {
-	return savedquery.AdHoc{KG: c.KG, SQL: c.SQL, Args: c.Args, MaxRows: c.MaxRows, Timeout: time.Duration(c.TimeoutMS) * time.Millisecond, Grade: c.Caller.Grade,
+	return savedquery.AdHoc{KG: c.KG, SQL: c.SQL, Args: c.Args, MaxRows: c.MaxRows, Timeout: time.Duration(c.TimeoutMS) * time.Millisecond, Grade: c.Caller.Grade, Scope: c.Caller.Scope,
 		Caller: queryCallerOf(c.Caller), Pin: pinOf(c.Pin)}
 }
 

@@ -71,10 +71,14 @@ type Member struct {
 type Scope struct {
 	KGs     []string `json:"kgs,omitempty"`
 	Members []Member `json:"members,omitempty"`
+	// Conditions narrow the read to the objects whose scope keys have one of the values given (ADR-0204): the name of a property that a type declares
+	// as a scope key, and the values allowed for it. Every condition must hold (and), and any one of the values of a condition is enough (or). They
+	// are for reads only.
+	Conditions map[string][]string `json:"object_conditions,omitempty"`
 }
 
 // Whole says whether the scope is the whole deployment.
-func (s Scope) Whole() bool { return len(s.KGs) == 0 && len(s.Members) == 0 }
+func (s Scope) Whole() bool { return len(s.KGs) == 0 && len(s.Members) == 0 && len(s.Conditions) == 0 }
 
 // Delegate is the field of the delegation inside the scope of a grant (REQ-235): the roles the holder may grant and revoke. It is kept and
 // shown, and has no effect until the closed beta.
@@ -183,7 +187,16 @@ func normalScope(s Scope) Scope {
 	if len(members) == 0 {
 		members = nil
 	}
-	return Scope{KGs: kgs, Members: members}
+	var conds map[string][]string
+	for key, values := range s.Conditions {
+		if conds == nil {
+			conds = map[string][]string{}
+		}
+		v := slices.Clone(values)
+		slices.Sort(v)
+		conds[key] = slices.Compact(v)
+	}
+	return Scope{KGs: kgs, Members: members, Conditions: conds}
 }
 
 // Standing is what the grants of one subject say at a moment, for the roles the subject holds. It is a value: it reads no store and has no clock.
@@ -221,42 +234,71 @@ func (st Standing) active(r Role) []Grant {
 // ReadTriple is what one grant gives to a read: the object types it covers (nil is every type) and the highest grade it lets through.
 type ReadTriple struct {
 	Types []Member
-	Max   Grade
+	// Conditions are the object conditions of the grant (Scope.Conditions): the read covers the objects whose scope keys fit them.
+	Conditions map[string][]string
+	Max        Grade
 }
+
+// Unrestricted says that the triple covers every object of every type.
+func (t ReadTriple) Unrestricted() bool { return t.Types == nil && len(t.Conditions) == 0 }
 
 // ReadAccess is what the subject may read in one KG: the union of the triples. No triple means nothing is readable.
 type ReadAccess struct {
 	Triples []ReadTriple
 }
 
-// Whole says whether some triple covers every type, so nothing is hidden by type.
+// Whole says whether some triple covers every object of every type, so nothing is hidden by type or by the value of a scope key.
 func (a ReadAccess) Whole() bool {
 	for _, t := range a.Triples {
-		if t.Types == nil {
+		if t.Unrestricted() {
 			return true
 		}
 	}
 	return false
 }
 
-// Grade is the highest grade the subject may read of every type in the KG, and false when no triple covers every type. It is the grade a query
-// runs in: a query schema is made of a grade and a KG, and has no type to cut by.
+// Conditioned says whether some triple has object conditions: then the rows a caller may read are cut by the values of scope keys.
+func (a ReadAccess) Conditioned() bool {
+	for _, t := range a.Triples {
+		if len(t.Conditions) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// Grade is the highest grade the subject may read of every object in the KG, and false when no triple covers every object. It is the grade a query
+// runs in when nothing is cut by rows: a query schema is made of a grade and a KG, and has no type to cut by.
 func (a ReadAccess) Grade() (Grade, bool) {
 	var best Grade
 	found := false
 	for _, t := range a.Triples {
-		if t.Types == nil {
+		if t.Unrestricted() {
 			best, found = HigherGrade(best, t.Max), true
 		}
 	}
 	return best, found
 }
 
+// RowGrade is the grade a query runs in for a subject whose rows are cut by conditions (ADR-0204): the lowest cap among its triples. A query has one
+// grade for every row it reads, so the grade that shows every row the triples cover without showing a row above what the triple of the row allows is
+// the lowest of the caps. It is the lowest grade when there is no triple.
+func (a ReadAccess) RowGrade() Grade {
+	low := GradeConfidential
+	for _, t := range a.Triples {
+		low = LowerGrade(low, t.Max)
+	}
+	if len(a.Triples) == 0 {
+		return GradeOpen
+	}
+	return low
+}
+
 // Cap lowers every triple to at most the grade (the cap of a channel).
 func (a ReadAccess) Cap(max Grade) ReadAccess {
 	out := ReadAccess{Triples: make([]ReadTriple, len(a.Triples))}
 	for i, t := range a.Triples {
-		out.Triples[i] = ReadTriple{Types: t.Types, Max: LowerGrade(t.Max, max)}
+		out.Triples[i] = ReadTriple{Types: t.Types, Conditions: t.Conditions, Max: LowerGrade(t.Max, max)}
 	}
 	return out
 }
@@ -292,7 +334,7 @@ func readOf(g Grant) (ReadTriple, bool) {
 		grade = GradeOpen
 	}
 	if len(g.Scope.Members) == 0 {
-		return ReadTriple{Max: grade}, true
+		return ReadTriple{Conditions: g.Scope.Conditions, Max: grade}, true
 	}
 	var types []Member
 	for _, m := range g.Scope.Members {
@@ -304,7 +346,7 @@ func readOf(g Grant) (ReadTriple, bool) {
 	if len(types) == 0 {
 		return ReadTriple{}, false
 	}
-	return ReadTriple{Types: types, Max: grade}, true
+	return ReadTriple{Types: types, Conditions: g.Scope.Conditions, Max: grade}, true
 }
 
 func anyIn(list, names []string) bool {

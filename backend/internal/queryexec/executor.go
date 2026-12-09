@@ -132,7 +132,7 @@ func (e *Executor) Run(ctx context.Context, req Request) (*Result, error) {
 	start := e.clock.Now()
 	hash := HashSQL(req.SQL)
 	ev := Event{At: start, Account: req.Caller.Account, Path: req.Path, Channel: req.Channel, KGNo: req.KGNo, Grade: string(req.Grade),
-		SQLHash: hash, SavedID: req.SavedID, Mode: req.Mode}
+		SQLHash: hash, SavedID: req.SavedID, Mode: req.Mode, Scoped: req.Scope != nil}
 	res, err := e.run(ctx, req, hash)
 	ev.Elapsed = e.clock.Now().Sub(start)
 	if err == nil {
@@ -240,6 +240,10 @@ func (e *Executor) check(r Request) *Error {
 	}
 	if r.Channel != ChannelREST && r.Channel != ChannelMCP {
 		return forbid("the channel is unknown")
+	}
+	if r.Scope != nil && r.Mode == ModeExplain {
+		// the plan of the database holds how many rows it expects of each table, before the scope cuts them: a count of what the caller may not read
+		return forbid("a caller whose rows are cut by conditions gets no plan")
 	}
 	return nil
 }

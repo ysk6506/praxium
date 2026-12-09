@@ -411,3 +411,35 @@ func TestASecretSaysWhenItIsDueToBeChanged(t *testing.T) {
 		t.Fatalf("past the age: %v", r)
 	}
 }
+
+// [REQ-165]
+// A grant with object conditions is given, shown with its conditions, and the conditions are checked.
+func TestAGrantWithObjectConditionsIsGivenAndShown(t *testing.T) {
+	e := grNew(t, nil)
+	body := `{"subject_id":"ap1","role":"viewer","scope":{"kgs":["sales"],"object_conditions":{"org.team":["red-team","blue-team","blue-team"]}},"max_grade":"restricted"}`
+	st, out := e.call("admin", "POST", "/v1/grants", "/v1/grants", body)
+	if st != 201 {
+		t.Fatalf("give: %d %v", st, out)
+	}
+	d := dfcData(out)
+	scope, _ := d["scope"].(map[string]any)
+	cond, _ := scope["object_conditions"].(map[string]any)
+	values, _ := cond["org.team"].([]any)
+	if len(values) != 2 || values[0] != "blue-team" || values[1] != "red-team" {
+		t.Fatalf("the conditions are kept, sorted and without repeats: %v", scope)
+	}
+	if st, out = e.call("auditor", "GET", "/v1/grants?filter[subject_id][equals]=ap1", "/v1/grants", ""); st != 200 || len(out["data"].([]any)) != 1 {
+		t.Fatalf("read: %d %v", st, out)
+	}
+	for name, bad := range map[string]string{
+		"an admin with conditions":  `{"subject_id":"ap1","role":"admin","scope":{"object_conditions":{"org.team":["a"]}}}`,
+		"a key that is no name":     `{"subject_id":"ap1","role":"viewer","scope":{"object_conditions":{"A b":["a"]}}}`,
+		"a key with no value":       `{"subject_id":"ap1","role":"viewer","scope":{"object_conditions":{"org.team":[]}}}`,
+		"too many keys":             `{"subject_id":"ap1","role":"viewer","scope":{"object_conditions":{"a":["x"],"b":["x"],"c":["x"],"d":["x"],"e":["x"]}}}`,
+		"a value that is no string": `{"subject_id":"ap1","role":"viewer","scope":{"object_conditions":{"org.team":[1]}}}`,
+	} {
+		if st, out = e.call("admin", "POST", "/v1/grants", "", bad); st != 422 && st != 400 {
+			t.Errorf("%s: %d %v", name, st, out)
+		}
+	}
+}

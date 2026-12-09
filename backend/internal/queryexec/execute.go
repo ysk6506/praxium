@@ -70,6 +70,9 @@ func (e *Executor) execute(ctx context.Context, req Request, scr *Screened, kind
 		}
 		watermark = true
 	}
+	if err := a.scope(watermark); err != nil {
+		return nil, err
+	}
 	if err := a.enterRole(token, watermark); err != nil {
 		return nil, err
 	}
@@ -92,6 +95,28 @@ func (a *attempt) pin(at int64, h head, res *Result) error {
 		return a.fail(err)
 	}
 	res.ChangeSeq, res.Watermark, res.Pinned = at, true, true
+	return nil
+}
+
+// scope sets the row scope of a caller whose rows are cut (ADR-0204), before the role, as the pin is: no query of a caller can set it. A KG that has no
+// scoped set (its model has no scope key) cannot serve such a caller, and the call is refused: a caller whose rows are cut never reads the usual set.
+func (a *attempt) scope(watermark bool) error {
+	if a.req.Scope == nil {
+		return nil
+	}
+	var have bool
+	if err := a.tx.QueryRowContext(a.ctx, `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)`,
+		pgschema.ScopedSchemaName(a.req.KGNo, a.req.Grade, watermark)).Scan(&have); err != nil {
+		return a.fail(err)
+	}
+	if !have {
+		x := newError(ReasonForbidden, nil)
+		x.Message += ": the KG has no scope key, so a read cut by conditions on scope keys has no schema to read"
+		return x
+	}
+	if _, err := a.tx.ExecContext(a.ctx, `SELECT set_config('`+pgschema.RowScopeSetting+`', $1, true)`, a.req.Scope.Setting()); err != nil {
+		return a.fail(err)
+	}
 	return nil
 }
 
@@ -172,12 +197,16 @@ func (a *attempt) headFailed(err error) error {
 func (a *attempt) enterRole(token string, watermark bool) error {
 	req := a.req
 	if a.scr != nil {
-		if xe := a.scr.CheckSchemas(req.KGNo, req.Grade, watermark); xe != nil {
+		if xe := a.scr.CheckSchemas(req.KGNo, req.Grade, watermark, req.Scope != nil); xe != nil {
 			return xe
 		}
 	}
 	role := pgschema.QuoteIdent(pgschema.QueryRoleName(token, req.KGNo, req.Grade))
-	if _, err := a.tx.ExecContext(a.ctx, "SET LOCAL ROLE "+role+"; SET LOCAL search_path = "+pgschema.SearchPath(req.KGNo, req.Grade, watermark)+
+	path := pgschema.SearchPath(req.KGNo, req.Grade, watermark)
+	if req.Scope != nil {
+		path = pgschema.ScopedSearchPath(req.KGNo, req.Grade, watermark)
+	}
+	if _, err := a.tx.ExecContext(a.ctx, "SET LOCAL ROLE "+role+"; SET LOCAL search_path = "+path+
 		"; SET LOCAL work_mem = '"+strconv.Itoa(workMem(req))+"MB'; SET LOCAL max_parallel_workers_per_gather = "+strconv.Itoa(parallel(req))); err != nil {
 		return a.fail(err)
 	}
