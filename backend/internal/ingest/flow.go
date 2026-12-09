@@ -117,6 +117,10 @@ type Flow struct {
 	// ReviewOnStop makes a run that the safeguards stop wait for its review instead of ending as canceled (ADR-0183). It is for the runs
 	// no person is watching.
 	ReviewOnStop bool
+	// Pin tells what the definition of the source is now, so that a run that collected by a source that was changed meanwhile fails (REQ-481). Nil holds no run to it.
+	Pin SourcePin
+	// Spool is where the spools of the derived datasets keep their sorted pieces (nil: the memory). The server gives it files.
+	Spool SpoolFiles
 }
 
 // FlowResult is how a run came out of Run. A run that ended has its End (succeeded, failed or canceled); a run that was left where it is

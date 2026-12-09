@@ -124,6 +124,7 @@ const report = (patch: Record<string, unknown> = {}) => ({
     tally: [{ kind: "object", type: "Server", change: "added", rows: 120 }],
   },
   problems: [],
+  other_sources: [],
   warnings: [{ code: "identify_left", count: 2 }],
   ...patch,
 });

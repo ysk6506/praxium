@@ -13199,7 +13199,7 @@
             ]
           },
           "code": {
-            "description": "Why the run ended other than by succeeding, as a code of the run: ingest_guard_stop (a safeguard stopped it and the start had not accepted the reason), ingest_run_canceled (a person canceled it), ingest_run_discarded (a person discarded it while it waited for its review), ingest_review_expired (it waited for its review longer than the limit), ingest_definitions_changed (the definitions changed while it ran), source_<kind> (the source could not be read), or the code of another failure. Null for a run that succeeded.",
+            "description": "Why the run ended other than by succeeding, as a code of the run: ingest_guard_stop (a safeguard stopped it and the start had not accepted the reason), ingest_run_canceled (a person canceled it), ingest_run_discarded (a person discarded it while it waited for its review), ingest_review_expired (it waited for its review longer than the limit), ingest_definitions_changed (the definitions changed while it ran), ingest_source_changed (the definition of its source was changed while it collected, so what it collected was thrown away), source_<kind> (the source could not be read), or the code of another failure. Null for a run that succeeded.",
             "type": [
               "string",
               "null"
@@ -13240,11 +13240,11 @@
             ]
           },
           "code": {
-            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes), stage_limit (the run staged more than limits.max_stage_bytes of its source while it received the datasets) or expectation_failed (a dataset violated an expectation of its definition that has on_violation fail); the last two always stop the run and accept does not take them. A code the reader does not know is shown as it is.",
+            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes), stage_limit (the run staged more than limits.max_stage_bytes of its source while it received the datasets) or expectation_failed (a dataset or a feed violated an expectation of its definition that has on_violation fail); the last two always stop the run and accept does not take them. A code the reader does not know is shown as it is.",
             "type": "string"
           },
           "dataset": {
-            "description": "expectation_failed only (absent for the other reasons): the id of the dataset whose expectation was violated.",
+            "description": "expectation_failed only (absent for the other reasons): the id of the dataset whose expectation was violated, or that the feed whose expectation it was reads.",
             "type": "string"
           },
           "datasets": {
@@ -13256,12 +13256,22 @@
             ]
           },
           "expectation": {
-            "description": "expectation_failed only (absent for the other reasons): the kind of the expectation: not_empty, one_of or min_records.",
+            "description": "expectation_failed only (absent for the other reasons): the kind of the expectation: not_empty, one_of, min_records, max_records, in_range, matches_value_type, unique, references or shape.",
             "enum": [
               "not_empty",
               "one_of",
-              "min_records"
+              "min_records",
+              "max_records",
+              "in_range",
+              "matches_value_type",
+              "unique",
+              "references",
+              "shape"
             ],
+            "type": "string"
+          },
+          "feed": {
+            "description": "expectation_failed only, and only when the expectation was one of a feed (absent for one of a dataset): the id of the feed.",
             "type": "string"
           },
           "left_out": {
@@ -13398,6 +13408,13 @@
             },
             "type": "array"
           },
+          "other_sources": {
+            "description": "How many problems of each kind this run newly gave records of other sources (the objects and links they stand in); counted apart from the problems of the rows this run collected, and not part of them. The problems the KG has now, all of them, are listed by the record-problems of a source.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportCount"
+            },
+            "type": "array"
+          },
           "problems": {
             "description": "How many problems of each kind the rows of this run had; only kinds that occurred.",
             "items": {
@@ -13408,8 +13425,12 @@
           "recompute": {
             "$ref": "#/components/schemas/SyncRunReportRecompute"
           },
+          "source_revision": {
+            "description": "The revision of the definition of the source the run collected by: a hash of it as it was written, pinned when the run began to collect and held to when it was done (a run whose source was changed meanwhile ends as failed with ingest_source_changed). It is not the definition set, which is what the run applies by. Left out for a run that kept none.",
+            "type": "string"
+          },
           "warnings": {
-            "description": "What is not a problem of a record and still asks to be looked at (identify_unsettled, identify_left, recompute_left); only those that occurred.",
+            "description": "What is not a problem of a record and still asks to be looked at (identify_unsettled, identify_left, recompute_left, reconcile_mismatch); only those that occurred.",
             "items": {
               "$ref": "#/components/schemas/SyncRunReportCount"
             },
@@ -13427,6 +13448,7 @@
           "isolate",
           "diff",
           "problems",
+          "other_sources",
           "warnings"
         ],
         "type": "object"
@@ -13497,10 +13519,16 @@
             "minimum": 0,
             "type": "integer"
           },
+          "derive": {
+            "$ref": "#/components/schemas/SyncRunReportDerive"
+          },
           "duplicates": {
             "description": "Records that repeat a natural key of the run.",
             "minimum": 0,
             "type": "integer"
+          },
+          "fates": {
+            "$ref": "#/components/schemas/SyncRunReportFates"
           },
           "modified": {
             "description": "Records that changed.",
@@ -13574,6 +13602,65 @@
         ],
         "type": "object"
       },
+      "SyncRunReportDerive": {
+        "description": "What the making of a derived dataset did with its inputs: a line for each input, in which the rows that came are the rows that made a row and the rows that did not, with the reason of each. A derived dataset is one a refinement that changes the number of rows, or a link condition that looks at two rows, made; the line is only on its dataset.",
+        "properties": {
+          "inputs": {
+            "description": "One line for each input of the operation, in the order the operation reads them.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportDeriveInput"
+            },
+            "type": "array"
+          },
+          "op": {
+            "description": "The operation: expand_rows, pivot, join, union, dedupe, or in_range, same_parent, follow_link for the pairs of a link condition.",
+            "type": "string"
+          },
+          "out": {
+            "description": "Rows the dataset was made of.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "op",
+          "inputs",
+          "out"
+        ],
+        "type": "object"
+      },
+      "SyncRunReportDeriveInput": {
+        "properties": {
+          "dropped": {
+            "additionalProperties": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "description": "Rows that made none, by the reason (no_value, no_key, no_match, duplicate_key, duplicate, value_not_listed, duplicate_value, ambiguous_via, invalid_range); only the reasons that occurred.",
+            "type": "object"
+          },
+          "in": {
+            "description": "Rows that came; it is through and the dropped added up.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "input": {
+            "description": "The id of the dataset or refinement the rows came from.",
+            "type": "string"
+          },
+          "through": {
+            "description": "Rows that made a row of the derived dataset.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input",
+          "in",
+          "through"
+        ],
+        "type": "object"
+      },
       "SyncRunReportDiff": {
         "description": "The difference the run made: its rows and chunks, the first 12 hex digits of its fingerprint, the objects it retires and the rows by kind, type and change.",
         "properties": {
@@ -13636,6 +13723,38 @@
           "everything",
           "old_objects",
           "expand_retiring_new"
+        ],
+        "type": "object"
+      },
+      "SyncRunReportFates": {
+        "description": "What became of the rows the run staged of a dataset: each stands for a record that ended as used for an object or a link, filtered by a rule, a problem, or unused. The four add up to the records of the dataset; when they do not the report has the warning reconcile_mismatch. It is there once the run has cleaned.",
+        "properties": {
+          "filtered": {
+            "description": "Rows a filter of the refinements took out.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "problem": {
+            "description": "Rows whose record has a problem and so made nothing.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unused": {
+            "description": "Rows no feed of the mapping reads.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "used": {
+            "description": "Rows whose record made or changed an object or a link.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "used",
+          "filtered",
+          "problem",
+          "unused"
         ],
         "type": "object"
       },
@@ -23165,6 +23284,7 @@
                         "lost": 0,
                         "missing": 0
                       },
+                      "other_sources": [],
                       "problems": [],
                       "recompute": {
                         "decided_by_source_id": 0,
@@ -29883,6 +30003,7 @@
                           "lost": 0,
                           "missing": 0
                         },
+                        "other_sources": [],
                         "problems": [],
                         "recompute": {
                           "decided_by_source_id": 0,
@@ -30051,6 +30172,7 @@
                         "lost": 0,
                         "missing": 0
                       },
+                      "other_sources": [],
                       "problems": [],
                       "recompute": {
                         "decided_by_source_id": 0,
@@ -30268,6 +30390,7 @@
                         "lost": 0,
                         "missing": 0
                       },
+                      "other_sources": [],
                       "problems": [],
                       "recompute": {
                         "decided_by_source_id": 0,
@@ -30430,6 +30553,7 @@
                         "lost": 0,
                         "missing": 0
                       },
+                      "other_sources": [],
                       "problems": [],
                       "recompute": {
                         "decided_by_source_id": 0,
@@ -30601,6 +30725,7 @@
                         "lost": 0,
                         "missing": 0
                       },
+                      "other_sources": [],
                       "problems": [],
                       "recompute": {
                         "decided_by_source_id": 0,
@@ -30776,6 +30901,7 @@
                         "lost": 0,
                         "missing": 0
                       },
+                      "other_sources": [],
                       "problems": [],
                       "recompute": {
                         "decided_by_source_id": 0,

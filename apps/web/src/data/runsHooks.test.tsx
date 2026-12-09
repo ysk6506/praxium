@@ -46,6 +46,7 @@ const emptyReport = {
   isolate: {},
   diff: { rows: 0, chunks: 0, fingerprint: "000000000000", retired_objects: 0, tally: [] },
   problems: [],
+  other_sources: [],
   warnings: [],
 };
 

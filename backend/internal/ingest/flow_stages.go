@@ -17,7 +17,7 @@ import (
 // the run to computing, waiting while the gate of the KG is taken. The receiving is not begun again for the gate.
 func (r *flowRun) receive(st RunState) error {
 	if !st.Done.Receive {
-		rep, err := r.f.Store.Receive(r.work, r.lease, Intake{Reader: r.f.Reader, Plan: r.plan, Options: r.f.Pages, Clock: r.f.Clock})
+		rep, err := r.f.Store.Receive(r.work, r.lease, Intake{Reader: r.f.Reader, Plan: r.plan, Options: r.f.Pages, Clock: r.f.Clock, Pin: r.plan.SourceRevision(), Verify: r.verifyPin, Spool: r.f.Spool})
 		var over *StageLimitError
 		if errors.As(err, &over) {
 			// the run would hold more than its source allows in the staging tables: it stops before the page that goes over, with the tables emptied
