@@ -198,6 +198,10 @@ func classify(e definitions.BranchEntry, old *definitions.ResolvedItem) verdict 
 		return classifyMapping(e, old)
 	case model.OverlayKind:
 		return classifyOverlay(e, old)
+	case definitions.KindSavedQuery:
+		return classifyQuery(e)
+	case definitions.KindEdgeDefinition:
+		return classifyEdge(e)
 	}
 	return verdict{R3, CodeKindUnknown, fmt.Sprintf("the items of the kind %q have no grade of their own yet, so a person looks at them", e.Kind), true, true}
 }
@@ -344,4 +348,22 @@ func feedFloor(before, after ingest.Mapping) (verdict, bool) {
 		}
 	}
 	return verdict{}, false
+}
+
+// classifyQuery grades a saved query: it changes no result in the KG, and it is run by a caller in the role of the caller's grade, so a new or changed one
+// is R1 (a person looks at what a caller may run), and one that is removed is R2 (a caller of it, an agent's tool for one, stops working).
+func classifyQuery(e definitions.BranchEntry) verdict {
+	if e.Op == definitions.OpRemove {
+		return verdict{R2, CodeQueryRemoved, "a saved query is removed; what calls it stops working", false, false}
+	}
+	return verdict{R1, CodeQueryDefinition, "a saved query is added or changed; no result in the KG changes", false, false}
+}
+
+// classifyEdge grades an edge definition: a new one only adds a view to the query schema (R1); one that changes or goes may break the saved queries and the
+// graph functions that name its view (R2).
+func classifyEdge(e definitions.BranchEntry) verdict {
+	if e.Op == definitions.OpAdd {
+		return verdict{R1, CodeEdgeAdded, "an edge definition is added; it becomes a view of the query schema of every KG", false, false}
+	}
+	return verdict{R2, CodeEdgeChanged, "an edge definition is changed or removed; the queries that name its view may break", false, false}
 }

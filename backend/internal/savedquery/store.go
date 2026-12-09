@@ -45,9 +45,13 @@ type Record struct {
 	CreatedAt time.Time
 	UpdatedBy string
 	UpdatedAt time.Time
+	// ItemID and ContentHash say which item of the definition store and which content the record was prepared from (ADR-0195); both are empty for a
+	// record that is not of the store (a record written before the kind existed, or a server that keeps no definition store).
+	ItemID      string
+	ContentHash string
 }
 
-const recordColumns = `doc, revision, columns, min_grade, status, problems, estimate, checked_kg, checked_at, created_by, created_at, updated_by, updated_at`
+const recordColumns = `doc, revision, columns, min_grade, status, problems, estimate, checked_kg, checked_at, created_by, created_at, updated_by, updated_at, item_id, content_hash`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -55,7 +59,7 @@ func scanRecord(r scanner) (Record, error) {
 	var rec Record
 	var doc, cols, probs, est []byte
 	err := r.Scan(&doc, &rec.Revision, &cols, &rec.MinGrade, &rec.Status, &probs, &est, &rec.CheckedKG, &rec.CheckedAt, &rec.CreatedBy, &rec.CreatedAt,
-		&rec.UpdatedBy, &rec.UpdatedAt)
+		&rec.UpdatedBy, &rec.UpdatedAt, &rec.ItemID, &rec.ContentHash)
 	if err != nil {
 		return rec, err
 	}
@@ -116,9 +120,9 @@ func (s *Service) insert(ctx context.Context, rec Record) error {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO saved_query (query_id, tool_name, `+recordColumns+`)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`, rec.Doc.ID, ToolName(rec.Doc.ID), asJSON(rec.Doc), rec.Revision,
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`, rec.Doc.ID, ToolName(rec.Doc.ID), asJSON(rec.Doc), rec.Revision,
 			asJSON(rec.Columns), rec.MinGrade, rec.Status, asJSON(rec.Problems), asJSON(rec.Estimate), rec.CheckedKG, rec.CheckedAt, rec.CreatedBy, rec.CreatedAt,
-			rec.UpdatedBy, rec.UpdatedAt)
+			rec.UpdatedBy, rec.UpdatedAt, rec.ItemID, rec.ContentHash)
 		return err
 	})
 	if pgconn.IsUniqueViolation(err) {
@@ -151,8 +155,9 @@ func (e *ToolNameTaken) Error() string {
 func (s *Service) replace(ctx context.Context, rec Record, read int64) error {
 	return s.pool.Tx(ctx, pgconn.RoleApplier, false, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE saved_query SET doc = $2, revision = $3, columns = $4, min_grade = $5, status = $6, problems = $7, estimate = $8,
-			checked_kg = $9, checked_at = $10, updated_by = $11, updated_at = $12 WHERE query_id = $1 AND revision = $13`, rec.Doc.ID, asJSON(rec.Doc), rec.Revision,
-			asJSON(rec.Columns), rec.MinGrade, rec.Status, asJSON(rec.Problems), asJSON(rec.Estimate), rec.CheckedKG, rec.CheckedAt, rec.UpdatedBy, rec.UpdatedAt, read)
+			checked_kg = $9, checked_at = $10, updated_by = $11, updated_at = $12, item_id = $14, content_hash = $15 WHERE query_id = $1 AND revision = $13`, rec.Doc.ID,
+			asJSON(rec.Doc), rec.Revision, asJSON(rec.Columns), rec.MinGrade, rec.Status, asJSON(rec.Problems), asJSON(rec.Estimate), rec.CheckedKG, rec.CheckedAt,
+			rec.UpdatedBy, rec.UpdatedAt, read, rec.ItemID, rec.ContentHash)
 		if err != nil {
 			return err
 		}

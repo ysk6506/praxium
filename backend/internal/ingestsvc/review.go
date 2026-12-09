@@ -2,6 +2,7 @@ package ingestsvc
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -50,6 +51,12 @@ func (s *Service) Confirm(ctx context.Context, no RunID) error {
 		return err
 	}
 	j.lease, j.accept, j.unwatched = lease, rec.Accept, unwatchedTrigger(rec.Trigger)
+	if s.cfg.FirstApply != nil {
+		// the run that a person confirmed applies the newest set: the wait of the source is over
+		if err := s.cfg.FirstApply.ConfirmFirstApply(ctx, rec.Source, fmt.Sprintf("run %d", no), s.cfg.Clock.Now()); err != nil {
+			s.cfg.Log.Warn("praxium could not end the wait of a first apply", slog.String("source", rec.Source), slog.String("error", err.Error()))
+		}
+	}
 	s.cfg.Log.Info("praxium confirmed a run", slog.Int64("run", no), slog.String("source", rec.Source))
 	return s.launch(j)
 }

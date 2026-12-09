@@ -44,6 +44,9 @@ type SampleDataset struct {
 type SampleFeed struct {
 	Feed, ObjectType                    string
 	Keyed, Distinct, NoIdentity, Claims int
+	// Sigs are the first keys the rows gave, by their hashes, when the rows are those a KG keeps (PreviewRows): two previews of one set of rows tell
+	// which objects the one makes and the other does not. A preview of a sample leaves it nil.
+	Sigs map[KeyHash]struct{}
 }
 
 // SampleLink is what one link definition makes of the sample: the ends of its from side, how many have the end of its to side in
@@ -174,6 +177,11 @@ func previewDataset(p *Plan, id string, recs []any, out *SamplePreview) (SampleD
 	if err != nil {
 		return ds, nil, err
 	}
+	return finishDataset(p, id, sp, ds, out), sp.Ends, nil
+}
+
+// finishDataset counts what the prepared rows of a dataset make: the records that became rows, what each feed makes of them and the problems.
+func finishDataset(p *Plan, id string, sp StagePage, ds SampleDataset, out *SamplePreview) SampleDataset {
 	ds.Records, ds.Unreadable = len(sp.Records), sp.Unreadable
 	for _, r := range sp.Records {
 		if r.Filtered {
@@ -184,7 +192,44 @@ func previewDataset(p *Plan, id string, recs []any, out *SamplePreview) (SampleD
 	for _, pb := range sp.Problems {
 		out.Problems = append(out.Problems, SampleProblem{Dataset: id, Feed: pb.Feed, Kind: pb.Kind, Field: pb.Field, Key: pb.Key, Reason: pb.Reason, Row: pb.Line})
 	}
-	return ds, sp.Ends, nil
+	return ds
+}
+
+// PreviewRows is PreviewSamples for rows that are already rows: the records a KG keeps for a dataset (their cells are the declared columns), one row for
+// each natural key. It makes what a run would make of them by the plan, and nothing else: it reads no source and writes nothing (REQ-219, ADR-0195). The
+// merge with what the KG holds is not shown, as for a sample.
+func PreviewRows(p *Plan, rows map[string][]Row) (SamplePreview, error) {
+	var out SamplePreview
+	ids := make([]string, 0, len(rows))
+	for id := range rows {
+		if !p.hasDataset(id) {
+			return out, kernel.Errorf(kernel.CodeNotFound, "the source has no dataset %s", id)
+		}
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	ends := linkEnds{from: map[int][]string{}, to: map[int]map[string]bool{}}
+	samples := map[string][]any{}
+	for _, id := range ids {
+		pr, err := NewPreparer(p, id)
+		if err != nil {
+			return out, err
+		}
+		sp, err := pr.Prepare(Page{Dataset: id, Rows: rows[id]})
+		if err != nil {
+			return out, err
+		}
+		ds := finishDataset(p, id, sp, SampleDataset{Dataset: id, Rows: len(rows[id])}, &out)
+		for i := range ds.Feeds {
+			ds.Feeds[i].Sigs = feedSigs(p, ds.Feeds[i].Feed, sp)
+		}
+		out.Datasets = append(out.Datasets, ds)
+		ends.add(sp.Ends)
+		samples[id] = nil
+	}
+	out.Links = ends.links(p, samples)
+	out.Unchecked = []string{UncheckedKeyOverlap, UncheckedCardinal, UncheckedMerge}
+	return out, nil
 }
 
 // sampleRows makes the page a run would read from the records given: the rows they make, the ones it cannot read, and the first row of
@@ -260,4 +305,18 @@ func firstKeys(feed int, sp StagePage) map[int]StageKey {
 		}
 	}
 	return first
+}
+
+// feedSigs are the hashes of the first keys of the rows of one feed of the page.
+func feedSigs(p *Plan, feed string, sp StagePage) map[KeyHash]struct{} {
+	out := map[KeyHash]struct{}{}
+	for _, fp := range p.feeds {
+		if fp.feed.ID != feed {
+			continue
+		}
+		for _, k := range firstKeys(fp.index, sp) {
+			out[k.SigHash] = struct{}{}
+		}
+	}
+	return out
 }

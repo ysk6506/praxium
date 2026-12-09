@@ -44,3 +44,20 @@ func savedQueryList(items []SavedQueryInfo) *listDef {
 	return finishFields(d, "id", "title", "description", "sql", "params", "limits", "expose", "engine", "tool_name", "revision", "columns", "min_grade", "status",
 		"problems", "estimate", "checked_kg", "checked_at", "created_by", "created_at", "updated_by", "updated_at")
 }
+
+func edgeDefinitionView(e EdgeDefinitionInfo) map[string]any {
+	kgs := make([]map[string]any, 0, len(e.KGs))
+	for _, k := range e.KGs {
+		kgs = append(kgs, map[string]any{"kg": k.KG, "state": k.State, "min_grade": textOrNil(k.MinGrade), "reason": textOrNil(k.Reason), "checked_at": k.CheckedAt.UTC().Format(time.RFC3339)})
+	}
+	return map[string]any{"id": e.ID, "title": e.Title, "description": e.Description, "sql": e.SQL, "view": e.View, "revision": e.Revision, "item_id": e.ItemID,
+		"content_hash": e.ContentHash, "kgs": kgs}
+}
+
+func edgeDefinitionList(items []EdgeDefinitionInfo) *listDef {
+	d := &listDef{filters: map[string][]string{"id": opsText}, sorts: []string{"id"}, defSort: []string{"id"}}
+	for _, e := range items {
+		d.rows = append(d.rows, row{id: e.ID, out: edgeDefinitionView(e), vals: map[string]any{"id": e.ID}})
+	}
+	return finishFields(d, "id", "title", "description", "sql", "view", "revision", "item_id", "content_hash", "kgs")
+}

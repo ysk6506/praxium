@@ -33,7 +33,7 @@ var pathSamples = map[string]string{
 	"trait_id": "tr.common", "scheme_id": "is.array_system_id", "code": "auth.token_missing",
 	"kg": "main", "object_id": sampleRackID,
 	"user_id": "ada", "account_id": "ingest-demo", "token_id": "pxm_0123456789abcdef",
-	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack", "grant_id": "g-0123abcd", "switch_id": "saved_servers-in-rack",
+	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "edge_id": "next-machine", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack", "grant_id": "g-0123abcd", "switch_id": "saved_servers-in-rack",
 	"resource_kind": "source", "resource_id": "src_inventory",
 	"from_kg_version_id": "kv_00000000000000000000000000000001", "to_kg_version_id": "kv_00000000000000000000000000000002",
 }
@@ -170,6 +170,8 @@ var requestSamples = map[string]sampleSpec{
 	"DELETE /v1/saved-queries/{query_id}":       {Status: http.StatusForbidden},
 	"POST /v1/saved-queries/{query_id}:run":     {Status: http.StatusServiceUnavailable},
 	"POST /v1/saved-queries/{query_id}:explain": {Status: http.StatusServiceUnavailable},
+	"GET /v1/edge-definitions":                  {Status: http.StatusServiceUnavailable},
+	"GET /v1/edge-definitions/{edge_id}":        {Status: http.StatusServiceUnavailable},
 	"POST /v1/kgs/{kg}/queries:run":             {Status: http.StatusForbidden},
 	"POST /v1/kgs/{kg}/queries:explain":         {Status: http.StatusForbidden},
 }
