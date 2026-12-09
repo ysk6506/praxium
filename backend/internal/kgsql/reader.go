@@ -33,6 +33,9 @@ type Config struct {
 	Resolve func(ctx context.Context, ref string) (Target, error)
 	// Clock ages the values for max_staleness.
 	Clock kernel.Clock
+	// Observer tells when each source was last read in full, which the freshness of a value is told from (ADR-0199); nil leaves the values as fresh as the time
+	// their source wrote them.
+	Observer query.Observer
 }
 
 // Reader implements kgread.Reader over the query executor.
@@ -63,6 +66,13 @@ func (r *Reader) With(reg *model.Registry) kgread.Reader {
 	return &Reader{cfg: r.cfg, reg: reg, ix: newIndex(reg)}
 }
 
+// WithObserver is the reader with an observer of the runs of the sources.
+func (r *Reader) WithObserver(o query.Observer) *Reader {
+	c := *r
+	c.cfg.Observer = o
+	return &c
+}
+
 // frame is one question being answered: who asks, the KG, and the point it is read at.
 type frame struct {
 	who    kgread.Who
@@ -72,6 +82,8 @@ type frame struct {
 	readAt int64
 	// version is the sealed version the question pinned by, or empty.
 	version string
+	// observed is when each source was last read in full; nil when it is not known or the question reads a past point (ADR-0199).
+	observed map[string]time.Time
 	// cur is the cursor of a later page.
 	cur *query.Cursor
 }

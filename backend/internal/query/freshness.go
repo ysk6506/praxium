@@ -37,18 +37,25 @@ type ValueFreshness struct {
 
 // observedAt is when a value was last observed: the time its source wrote it, or the start of the last full read of the source when that is
 // later. ref names the record the value came from, its first part being the source. The time is zero when none is known.
-func (r *read) observedAt(seen, ref string) time.Time {
+func (r *read) observedAt(seen, ref string) time.Time { return ObservedAt(r.observed, seen, ref) }
+
+// ObservedAt is when a value written at seen from the record ref was last observed, given the last full read of each source (nil: none known): the later of
+// the two. The reader over the query schema tells freshness by the same rule as the engine of the snapshots (ADR-0198).
+func ObservedAt(observed map[string]time.Time, seen, ref string) time.Time {
 	t, err := time.Parse(time.RFC3339, seen)
 	if err != nil {
 		t = time.Time{}
 	}
-	if src, _, ok := strings.Cut(ref, "/"); ok && r.observed != nil {
-		if o, has := r.observed[src]; has && o.After(t) {
+	if src, _, ok := strings.Cut(ref, "/"); ok && observed != nil {
+		if o, has := observed[src]; has && o.After(t) {
 			t = o
 		}
 	}
 	return t
 }
+
+// FreshOf is the freshness of a value of the property last observed at obs.
+func FreshOf(p model.Property, obs, now time.Time) ValueFreshness { return freshOf(p, obs, now) }
 
 // freshOf is the freshness of a value last observed at obs, by the period its property expects.
 func freshOf(p model.Property, obs, now time.Time) ValueFreshness {

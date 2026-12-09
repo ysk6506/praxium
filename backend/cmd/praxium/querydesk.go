@@ -16,6 +16,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgsql"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"github.com/ysk6506/praxium/backend/internal/query"
 	"github.com/ysk6506/praxium/backend/internal/queryexec"
 	"github.com/ysk6506/praxium/backend/internal/savedquery"
 )
@@ -195,6 +196,13 @@ func (q *queryDesk) offer(cfg *httpapi.Config) {
 		cfg.SavedQueries = q
 		cfg.Reads = q.reads
 		cfg.QuerySwitches = q.book
+	}
+}
+
+// observe gives the built-in reads the last full read of each source, which the freshness of a value is told from; a nil desk has none to give it to.
+func (q *queryDesk) observe(o query.Observer) {
+	if q != nil {
+		q.reads = q.reads.WithObserver(o)
 	}
 }
 

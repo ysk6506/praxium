@@ -154,6 +154,9 @@ func (u *Usage) age(t time.Time) *int64 {
 // addFresh records the freshness state of one value used.
 func (u *Usage) addFresh(state string) { u.fresh[state]++ }
 
+// AddFresh records the freshness state of one value used.
+func (u *Usage) AddFresh(state string) { u.addFresh(state) }
+
 func (u *Usage) Freshness() Freshness {
 	f := Freshness{State: FreshnessNoPeriod, OldestAgeSeconds: u.age(u.oldest), StaleCount: u.fresh[FreshnessStale]}
 	switch {

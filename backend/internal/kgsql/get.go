@@ -4,15 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/ysk6506/praxium/backend/internal/queryexec"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/query"
+	"github.com/ysk6506/praxium/backend/internal/queryexec"
 )
 
 // Get is the read of one object, by its id or by an identifier it holds, with the parts the include list names. The attributes come as the database keeps them:
@@ -37,6 +39,7 @@ func (r *Reader) Get(ctx context.Context, who kgread.Who, in query.GetInput) (qu
 	if err != nil {
 		return zero, err
 	}
+	r.observe(ctx, f, inc)
 	row, info, err := r.getRow(res, in)
 	if err != nil {
 		return zero, err
@@ -64,6 +67,21 @@ func (r *Reader) getScheme(in query.GetInput) (model.IdentifierScheme, error) {
 		}
 	}
 	return scheme, nil
+}
+
+// observe learns when each source was last read in full, when the read is of the head and attributes are asked for: a value that did not change is not
+// written again, so its freshness is told from the last full read of its source and not from when it was written (ADR-0199). A failure only costs the lift.
+func (r *Reader) observe(ctx context.Context, f *frame, inc map[string]bool) {
+	if r.cfg.Observer == nil || f.readAt != 0 || !(inc[query.IncludeAttributes] || inc[query.IncludeEvidence] || inc[query.IncludeProvenance]) {
+		return
+	}
+	id, err := kernel.ParseID[graph.KGKind](f.target.ID)
+	if err != nil {
+		return
+	}
+	if got, err := r.cfg.Observer.ObservedThrough(ctx, id); err == nil {
+		f.observed = got
+	}
 }
 
 // getRow takes the one object the statement found, or refuses: there is none, the identifier names several, or its type is not in this server's model.
@@ -243,20 +261,35 @@ func (r *Reader) attributeValues(f *frame, list []attributeEntry, use *query.Usa
 	for _, e := range list {
 		av := query.AttributeValue{Name: e.prop.Name, Unit: e.prop.Unit, Grade: e.a.G, Basis: e.a.B, SeenAt: e.a.T, SourceRef: e.a.R,
 			Volatile: e.prop.EffectiveHistory() == model.HistoryVolatile, Deprecated: e.prop.IsDeprecated()}
-		if f.c.MaxStaleness > 0 {
-			if t, err := time.Parse(time.RFC3339, e.a.T); err == nil && r.cfg.Clock.Now().Sub(t) > f.c.MaxStaleness {
-				av.Stale = true
-				out = append(out, av)
-				continue
-			}
+		obs, now := query.ObservedAt(f.observed, e.a.T, e.a.R), r.cfg.Clock.Now()
+		if f.c.MaxStaleness > 0 && !obs.IsZero() && now.Sub(obs) > f.c.MaxStaleness {
+			av.Stale = true
+			out = append(out, av)
+			continue
 		}
+		fresh := query.FreshOf(e.prop, obs, now)
+		av.Freshness = &fresh
 		if len(e.a.V) > 0 && string(e.a.V) != "null" {
-			av.Value = json.RawMessage(e.a.V)
+			av.Value = r.shown(e.prop, e.a.V)
 		}
 		use.Add(model.Grade(e.a.G), model.Basis(e.a.B), e.a.T, e.a.R)
+		use.AddFresh(fresh.State)
 		out = append(out, av)
 	}
 	return out
+}
+
+// shown is the value as the snapshots gave it: the number of a volatile value, which the view has as a number, is told as the text of the decimal when it is not
+// a whole number, as a quantity or a number of any other value is.
+func (r *Reader) shown(p model.Property, v []byte) json.RawMessage {
+	k := r.ix.kind(p)
+	if p.EffectiveHistory() != model.HistoryVolatile || (k != model.BaseQuantity && k != model.BaseNumber) {
+		return json.RawMessage(v)
+	}
+	if _, err := strconv.ParseInt(string(v), 10, 64); err == nil || len(v) == 0 || v[0] == '"' {
+		return json.RawMessage(v)
+	}
+	return json.RawMessage(strconv.Quote(string(v)))
 }
 
 // objectEvidence sums up the grades and the worst freshness of the attributes of an object.

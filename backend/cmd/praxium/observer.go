@@ -43,11 +43,13 @@ func (o *cachedObserver) ObservedThrough(ctx context.Context, kg graph.KGID) (ma
 	return read, nil
 }
 
-// observeRuns gives the queries the last full read of each source, which the freshness of a value is told from (ADR-0199); a server
-// that does not hold the runs has none.
-func observeRuns(q *query.Engine, runs *ingestsvc.Service, now func() time.Time) *query.Engine {
+// observeRuns gives the queries, and the built-in reads of the desk, the last full read of each source, which the freshness of a value is told from
+// (ADR-0199, ADR-0198); a server that does not hold the runs has none. The desk may be nil.
+func observeRuns(q *query.Engine, desk *queryDesk, runs *ingestsvc.Service, now func() time.Time) *query.Engine {
 	if runs == nil {
 		return q
 	}
-	return q.WithObserver(newCachedObserver(runs, now))
+	o := newCachedObserver(runs, now)
+	desk.observe(o)
+	return q.WithObserver(o)
 }
