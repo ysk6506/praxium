@@ -80,12 +80,11 @@ func (c *call) kgOne() {
 		c.failErr(err)
 		return
 	}
-	head, err := c.s.kgs.Head(c.r.Context(), kg.ID)
-	if err != nil {
-		c.failErr(err)
+	view, ok := c.kgAnswer(kg)
+	if !ok {
 		return
 	}
-	c.kgOK(kgView(kg, head), map[string]any{"allowed_actions": c.allowedActions("kg", kg.ID.String())})
+	c.kgOK(view, map[string]any{"allowed_actions": c.allowedActions("kg", kg.ID.String())})
 }
 
 // splitFilters takes the filter[..][..] keys out of a query; the rest goes to the list parser.

@@ -64,6 +64,9 @@ type Config struct {
 	// Accept takes a KG back to the definitions the server holds (POST /v1/kgs/{kg}/definitions:accept, ADR-0164). Nil means the store keeps
 	// no record of the definitions of its KGs (memory, file): the route answers conflict.state_not_allowed.
 	Accept KGAcceptance
+	// GraphStores is the service of the graph stores and of the copy of the KGs into them (ADR-0173). Nil means the store of the server keeps
+	// none (memory, file): the routes answer conflict.state_not_allowed.
+	GraphStores GraphStoreService
 	// Definitions is the following of the definitions the server holds (ADR-0162): the reload and the status, and what the readiness
 	// probe says of it. Nil means a server put together without one, which holds its model as the set 0.
 	Definitions DefinitionsService
@@ -118,6 +121,7 @@ type Server struct {
 	kgs          KGSource
 	ingest       IngestService
 	accept       KGAcceptance
+	graphs       GraphStoreService
 	defs         DefinitionsService
 	changes      DefinitionChangesSource
 	items        DefinitionItems
@@ -144,10 +148,10 @@ func New(cfg Config) (*Server, error) {
 		model: current, queries: cfg.Queries, authz: cfg.Authorizer, clock: cfg.Clock,
 		ids: cfg.IDs, log: cfg.Logger, kgs: cfg.KGs, ui: cfg.UI, maxBody: cfg.MaxBodyBytes, grace: cfg.Grace, version: cfg.Version, mounts: cfg.Mounts,
 		mux: http.NewServeMux(), dir: cfg.Directory, trustProxy: cfg.TrustProxy, idem: newIdemCache(cfg.Clock), ingest: cfg.Ingest,
-		accept:  cfg.Accept,
-		defs:    cfg.Definitions,
-		items:   cfg.DefinitionItems,
-		changes: cfg.Changes, soloApproval: cfg.SoloApproval,
+		accept: cfg.Accept,
+		defs:   cfg.Definitions,
+		items:  cfg.DefinitionItems,
+		graphs: cfg.GraphStores, changes: cfg.Changes, soloApproval: cfg.SoloApproval,
 		sourceOps: cfg.SourceOps, secrets: cfg.Secrets, samples: newSampleStore(cfg.Clock, cfg.IDs),
 	}
 	if s.authz == nil {

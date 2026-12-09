@@ -33,7 +33,7 @@ var pathSamples = map[string]string{
 	"trait_id": "tr.common", "scheme_id": "is.array_system_id", "code": "auth.token_missing",
 	"kg": "main", "object_id": sampleRackID,
 	"user_id": "ada", "account_id": "ingest-demo", "token_id": "pxm_0123456789abcdef",
-	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "secret_id": "inventory_login", "version": "1",
+	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1",
 }
 
 // sampleSpec overrides what a sample would otherwise be.
@@ -115,6 +115,16 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/proposals/{proposal_id}:close":          {Status: http.StatusForbidden},
 	"POST /v1/proposals/{proposal_id}:merge":          {Status: http.StatusForbidden},
 	"POST /v1/definition-sets/{set_no}/restores":      {Status: http.StatusForbidden},
+	// The graph stores and the graph store of each KG (ADR-0173) are for administrators and operators. Their answers with a service are in
+	// graphstore_test.go.
+	"GET /v1/graph-stores":                  {Status: http.StatusForbidden},
+	"POST /v1/graph-stores":                 {Status: http.StatusForbidden},
+	"GET /v1/graph-stores/{store_id}":       {Status: http.StatusForbidden},
+	"PATCH /v1/graph-stores/{store_id}":     {Status: http.StatusForbidden},
+	"DELETE /v1/graph-stores/{store_id}":    {Status: http.StatusForbidden},
+	"POST /v1/graph-stores/{store_id}:test": {Status: http.StatusForbidden},
+	"PATCH /v1/kgs/{kg}":                    {Status: http.StatusForbidden},
+	"POST /v1/kgs/{kg}/graph-store:rebuild": {Status: http.StatusForbidden},
 }
 
 // sample is one request for an operation.

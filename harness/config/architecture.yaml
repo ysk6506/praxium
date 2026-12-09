@@ -131,6 +131,8 @@ go:
     adapter.ingestpgcheck: {path: backend/internal/ingestpgcheck, may_import: [], test_may_import: [core.kernel, core.model, core.graph, core.worldgen, core.ingest, core.query, adapter.devload, adapter.filesource, adapter.pgconn, adapter.pgstore, adapter.pgingest]}
     # A package of tests only: a source that is not honest (a server that sends the bytes a test chooses), TLS that works (a terminator in front of the test server), and the HTTP adapter against real servers with TLS of their own (httptls_test.go, ADR-0105). It opens sockets, which no unit with product code may do, so it is here, and its test files are named in restricted_stdlib (ADR-0093).
     adapter.sourcecheck: {path: backend/internal/sourcecheck, may_import: [], test_may_import: [core.kernel, core.ingest, core.secrets, adapter.egress, adapter.pgsource, adapter.httpsource]}
+    # The copy of a KG into a FalkorDB graph (ADR-0172): the small RESP client (connect, AUTH, TLS with the certificate always checked, GRAPH.QUERY with parameters as Cypher literals, time limits, no password in any error), the shaping of objects and links into nodes and relationships by the model, and the Exporter that loads a KG whole or writes the changes after the change number kept for it. The KG stays in PostgreSQL (ADR-0006): a failure here never fails an apply. It reads the KG through core.graph's storage port and keeps its cursor through core.graph's ExportKeeper, so it knows no database. It makes its own connection (a destination the operator chose, not a source: ADR-0091 does not apply) and refuses the addresses that are never a store (link-local, multicast, unspecified). Its fake server is production code of the unit, for the tests of the composition root.
+    adapter.falkorsink: {path: backend/internal/falkorsink, may_import: [core.kernel, core.model, core.graph], test_may_import: [adapter.memstore]}
     cmd.praxium:    {path: backend/cmd/praxium, may_import: ["core.*", "adapter.*"]}
   # The one unit that assembles the program: it picks a role, wires the units and may end the process.
   composition_root: cmd.praxium
@@ -145,11 +147,11 @@ go:
     os/exec: [cmd.praxium]
     os/signal: [cmd.praxium]
     os/user: [cmd.praxium]
-    net: [cmd.praxium, adapter.http, adapter.egress, backend/internal/sourcecheck/fakepg_test.go, backend/internal/sourcecheck/tlsproxy_test.go, backend/internal/sourcecheck/httptls_test.go]
+    net: [cmd.praxium, adapter.http, adapter.egress, adapter.falkorsink, backend/internal/sourcecheck/fakepg_test.go, backend/internal/sourcecheck/tlsproxy_test.go, backend/internal/sourcecheck/httptls_test.go]
     net/http: [cmd.praxium, adapter.http, adapter.cli, adapter.mcp, adapter.egress, adapter.hookin, backend/internal/sourcecheck/httptls_test.go]
     net/rpc: [cmd.praxium]
     # Packages that make a connection themselves, or hand one to the caller, without importing net: only the unit that makes the connections of the sources (and the composition root) may import them (ADR-0091).
-    crypto/tls: [cmd.praxium, adapter.egress, backend/internal/sourcecheck/tlsproxy_test.go, backend/internal/sourcecheck/httptls_test.go]
+    crypto/tls: [cmd.praxium, adapter.egress, adapter.falkorsink, backend/internal/sourcecheck/tlsproxy_test.go, backend/internal/sourcecheck/httptls_test.go]
     net/textproto: [cmd.praxium, adapter.egress]
     net/smtp: [cmd.praxium, adapter.egress]
     net/rpc/jsonrpc: [cmd.praxium, adapter.egress]

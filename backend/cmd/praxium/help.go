@@ -24,7 +24,7 @@ Get started
   local     Serve the KG you built from your own files, with the web UI, on this computer
 
 Look at the data (these ask a running server; see the global flags below)
-  kg        List the KGs of the server and show one
+  kg        List the KGs of the server and show one; kg export falkordb copies a KG into FalkorDB whole
   types     List and show the types of the model (object, link, action types)
   query     Find objects, get one, or walk the links around one
   object    Get one object, or its links, by id
@@ -94,6 +94,7 @@ func commandHelps() map[string]helpEntry {
 	localHelpEntries(out)
 	adminHelpEntries(out)
 	secretHelpEntries(out)
+	falkorHelpEntries(out)
 	return out
 }
 
