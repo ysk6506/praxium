@@ -54,6 +54,7 @@ var requestSamples = map[string]sampleSpec{
 	"GET /v1/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}": {Status: http.StatusNotFound},
 	"POST /v1/kgs/{kg}/queries:get":       {Body: `{"object_id":"` + sampleRackID + `","include":["attributes","link_counts"]}`},
 	"POST /v1/kgs/{kg}/queries:neighbors": {Body: `{"object_id":"` + sampleRackID + `","direction":"in","max_steps":2,"shape":"items"}`},
+	"POST /v1/kgs/{kg}/value-checks":      {Body: `{"object_id":"` + sampleRackID + `","expected":{"name":"Rack 1"},"since":"2030-01-01T00:00:00Z"}`},
 	"POST /v1/kgs/{kg}/queries:find":      {Body: `{"object_type":"Rack","limit":2,"shape":"items"}`},
 	// The management of users, service accounts and tokens (ADR-0044). The samples run as a viewer on a server with
 	// no directory: the routes for administrators answer 403, and the two that any caller may use answer 404 as

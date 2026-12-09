@@ -57,6 +57,10 @@
             "type": "string",
             "description": "How history is kept."
           },
+          "fresh_within_s": {
+            "type": "integer",
+            "description": "How many seconds old the last observation of a value may be before the value is stale: the fresh_within of the property, or the default of its change class. Left out when the property has no expected period."
+          },
           "scope_key": {
             "type": "boolean",
             "description": "Whether the property is a scope key."

@@ -358,7 +358,7 @@ func conflictsOf(o *RecomputeObject, ch *chosen, byAttr map[int][]*valueLine) []
 		for _, l := range byAttr[no][1:] {
 			if l.text != win.text {
 				probs = append(probs, RecomputedProblem{SrcNo: l.srcNo, DatasetNo: l.datasetNo, Key: l.key, Feed: l.feed, Field: l.column, Kind: ProblemSourceConflict,
-					Reason: fmt.Sprintf("attribute %s of the object %s (%s): %q from %s lost to %q from %s (dataset %s, key %s); %s", l.attr.prop.Name, ch.name, o.Ref,
+					Reason: IntentPrefix(win.basis, l.basis) + fmt.Sprintf("attribute %s of the object %s (%s): %q from %s lost to %q from %s (dataset %s, key %s); %s", l.attr.prop.Name, ch.name, o.Ref,
 						l.text, l.feedID, win.text, win.feedID, win.dataset, strings.ReplaceAll(win.key, keySep, "|"), decidedText(win, l))})
 			}
 		}

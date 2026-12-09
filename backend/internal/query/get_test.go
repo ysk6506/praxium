@@ -197,7 +197,7 @@ func TestGetEnvelopeGolden(t *testing.T) {
 	}
 	want := `{"as_of":{"kg_id":"` + r.kg.ID.String() + `","generation":1,"change_seq":` + strconv.FormatInt(r.headSeq(), 10) + `,"sealed_version":null},` +
 		`"volatile_as_of":"current","served_by":{"role":"api_sql"},` +
-		`"freshness":{"worst_source_id":"src-inventory","oldest_age_seconds":7200,"state":"no_expected_period"},` +
+		`"freshness":{"worst_source_id":"src-inventory","oldest_age_seconds":7200,"state":"stale","stale_count":1},` +
 		`"evidence":{"min_grade":"fact","counts":{"fact":2,"assumed":0,"unknown":0},"kinds":["configured","observed"],"observation_age_seconds":7200},` +
 		`"result_complete":{"total":1,"returned":1,"truncated":false,"reason":null,"next_cursor":null},` +
 		`"hidden":{"hidden_passed_count":0,"hidden_reached_count":0,"hidden_passed":false,"hidden_reached":false},` +

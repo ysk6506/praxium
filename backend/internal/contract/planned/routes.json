@@ -626,14 +626,6 @@
       "status": "planned"
     },
     {
-      "method": "POST",
-      "path": "/v1/kgs/{kg}/value-checks",
-      "feature": "기대와 대조",
-      "adr": "ADR-0010",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
       "method": "GET",
       "path": "/v1/master-keys",
       "feature": "마스터 키의 목록, 다시 감싸기, 물리기",
