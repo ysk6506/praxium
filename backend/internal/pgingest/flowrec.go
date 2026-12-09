@@ -243,6 +243,18 @@ func totalsOf(counts []byte) (ingest.RunTotals, error) {
 	for _, d := range in.RawDiff.Datasets {
 		out.RawDiff.Datasets = append(out.RawDiff.Datasets, d.cover())
 	}
+	out.Receive = in.receivedOf()
+	if in.Diff != nil && in.Diff.Finished {
+		if out.Diff, err = in.Diff.report(); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// receivedOf is what the counts of a run say of the datasets it received, with the fates its settling counted for them.
+func (in *runTotalsCounts) receivedOf() []ingest.ReceivedDataset {
+	var out []ingest.ReceivedDataset
 	for _, d := range in.Receive.Datasets {
 		skipped := 0
 		for _, n := range d.Skipped {
@@ -258,12 +270,7 @@ func totalsOf(counts []byte) (ingest.RunTotals, error) {
 				}
 			}
 		}
-		out.Receive = append(out.Receive, line)
+		out = append(out, line)
 	}
-	if in.Diff != nil && in.Diff.Finished {
-		if out.Diff, err = in.Diff.report(); err != nil {
-			return out, err
-		}
-	}
-	return out, nil
+	return out
 }

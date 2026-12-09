@@ -24,9 +24,9 @@ type Intake struct {
 	// Reads says how each incremental dataset is read this time (PlanRead); a dataset it has no line of is read whole. It is made by whoever
 	// holds the cursors of the source (the store), before the receiving begins.
 	Reads map[string]ReadPlan
-	// SpoolDir is the directory the spools of the derived datasets keep their files in (none: the temporary directory of the system), and SpoolRows,
-	// SpoolBytes and GroupRows the size of a sorted piece of a spool and the most rows of one key a derived dataset holds at once (0: the defaults).
-	SpoolDir   string
+	// Spool makes the place the spools of the derived datasets keep their sorted pieces in (nil: the memory), and SpoolRows, SpoolBytes and
+	// GroupRows the size of a sorted piece of a spool and the most rows of one key a derived dataset holds at once (0: the defaults).
+	Spool      SpoolFiles
 	SpoolRows  int
 	SpoolBytes int
 	GroupRows  int
@@ -187,18 +187,26 @@ func (in Intake) byEvents() bool {
 func (in Intake) receiveDataset(ctx context.Context, ds Dataset, rep *IntakeReport, staged *stageBudget, dv *deriver) (DatasetIntake, error) {
 	line := DatasetIntake{Dataset: ds.ID, Collected: true}
 	if ds.Derived() {
-		err := in.receive(ctx, ds, &line, rep, staged, dv, dv.pages(ctx, ds), nil)
+		err := in.receive(ctx, ds, &line, receiving{rep, staged, dv}, dv.pages(ctx, ds), nil)
 		line.Derive = dv.counts[ds.ID]
 		return line, err
 	}
 	opts := in.Options
 	track := in.readOf(ds, &line, &opts)
-	err := in.receive(ctx, ds, &line, rep, staged, dv, in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, opts), track)
+	err := in.receive(ctx, ds, &line, receiving{rep, staged, dv}, in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, opts), track)
 	return line, err
 }
 
+// receiving is what the receiving of one run holds while it goes through the datasets: its report, the bytes it has staged and the making of its derived datasets.
+type receiving struct {
+	rep    *IntakeReport
+	staged *stageBudget
+	dv     *deriver
+}
+
 // receive stages the pages of a dataset one at a time: each is prepared, put in the places the derived datasets read it from, and stored.
-func (in Intake) receive(ctx context.Context, ds Dataset, line *DatasetIntake, rep *IntakeReport, staged *stageBudget, dv *deriver, pages iter.Seq2[Page, error], track *cursorTrack) error {
+func (in Intake) receive(ctx context.Context, ds Dataset, line *DatasetIntake, run receiving, pages iter.Seq2[Page, error], track *cursorTrack) error {
+	rep, staged, dv := run.rep, run.staged, run.dv
 	pr, err := NewPreparer(in.Plan, ds.ID)
 	if err != nil {
 		return err

@@ -264,7 +264,6 @@ type joinRight struct {
 // says whether the row made a row and, when it did not, why. The rows of the right side that are held are one key's worth; the rest go by. What the two sides did
 // is counted for the dataset: a row of the right side made a row when onLeft marked it used.
 func (d *deriver) joinRows(spec *derivedSpec, ls, rs *spool, onLeft func(l spoolRec, group []*joinRight) (made bool, reason string, err error)) error {
-	ln, rn := &d.counts[spec.id].Inputs[0], &d.counts[spec.id].Inputs[1]
 	lsrc, err := ls.open()
 	if err != nil {
 		return err
@@ -275,79 +274,106 @@ func (d *deriver) joinRows(spec *derivedSpec, ls, rs *spool, onLeft func(l spool
 		return err
 	}
 	defer rsrc.close()
-	L, R := newPeeked(lsrc), newPeeked(rsrc)
-	var group []*joinRight
-	groupKey := ""
-	flush := func() {
-		for _, g := range group {
-			if g.used {
-				rn.Through++
-			} else {
-				rn.drop(DropNoMatch, 1)
-			}
-		}
-		group = group[:0]
-	}
-	lonely := func(r spoolRec) {
-		if r.sort == "" {
-			rn.drop(DropNoKey, 1)
-		} else {
-			rn.drop(DropNoMatch, 1)
-		}
-	}
+	j := &joiner{d: d, spec: spec, L: newPeeked(lsrc), R: newPeeked(rsrc), ln: &d.counts[spec.id].Inputs[0], rn: &d.counts[spec.id].Inputs[1]}
 	for {
-		l, ok := L.head()
+		l, ok := j.L.head()
 		if !ok {
 			break
 		}
-		if l.sort == "" || len(group) == 0 || groupKey != l.sort {
-			flush()
-			for {
-				r, ok := R.head()
-				if !ok || r.sort >= l.sort {
-					break
-				}
-				lonely(R.take())
-			}
-			groupKey = l.sort
-			for l.sort != "" {
-				r, ok := R.head()
-				if !ok || r.sort != l.sort {
-					break
-				}
-				if len(group) >= d.group {
-					return &incompleteMaking{reason: "more than " + strconv.Itoa(d.group) + " rows of " + spec.inputs[1].id + " have the same key, more than a derived dataset holds at once"}
-				}
-				group = append(group, &joinRight{rec: R.take()})
+		if l.sort == "" || len(j.group) == 0 || j.groupKey != l.sort {
+			if err := j.regroup(l.sort); err != nil {
+				return err
 			}
 		}
-		L.take()
-		made, reason, err := onLeft(l, group)
+		j.L.take()
+		made, reason, err := onLeft(l, j.group)
 		if err != nil {
 			return err
 		}
-		switch {
-		case made:
-			ln.Through++
-		case reason != "":
-			ln.drop(reason, 1)
-		case l.sort == "":
-			ln.drop(DropNoKey, 1)
-		default:
-			ln.drop(DropNoMatch, 1)
-		}
+		j.count(l, made, reason)
 	}
-	flush()
+	j.flush()
 	for {
-		if _, ok := R.head(); !ok {
+		if _, ok := j.R.head(); !ok {
 			break
 		}
-		lonely(R.take())
+		j.lonely(j.R.take())
 	}
-	if L.err != nil {
-		return L.err
+	if j.L.err != nil {
+		return j.L.err
 	}
-	return R.err
+	return j.R.err
+}
+
+// joiner is the state of a merge of two inputs: the rows of the right side that have the key being looked at.
+type joiner struct {
+	d      *deriver
+	spec   *derivedSpec
+	L, R   *peeked
+	ln, rn *DeriveInput
+	group  []*joinRight
+	// groupKey is the key the group is of.
+	groupKey string
+}
+
+// flush counts the rows of the group as used or not and empties it.
+func (j *joiner) flush() {
+	for _, g := range j.group {
+		if g.used {
+			j.rn.Through++
+		} else {
+			j.rn.drop(DropNoMatch, 1)
+		}
+	}
+	j.group = j.group[:0]
+}
+
+// lonely counts a row of the right side that no row of the left side has the key of.
+func (j *joiner) lonely(r spoolRec) {
+	if r.sort == "" {
+		j.rn.drop(DropNoKey, 1)
+	} else {
+		j.rn.drop(DropNoMatch, 1)
+	}
+}
+
+// regroup moves to the rows of the right side that have the key: those before it have no row of the left side, and those of the key are held (none for a row of
+// the left side that has no key).
+func (j *joiner) regroup(key string) error {
+	j.flush()
+	for {
+		r, ok := j.R.head()
+		if !ok || r.sort >= key {
+			break
+		}
+		j.lonely(j.R.take())
+	}
+	j.groupKey = key
+	for key != "" {
+		r, ok := j.R.head()
+		if !ok || r.sort != key {
+			break
+		}
+		if len(j.group) >= j.d.group {
+			return &incompleteMaking{reason: "more than " + strconv.Itoa(j.d.group) + " rows of " + j.spec.inputs[1].id + " have the same key, more than a derived dataset holds at once"}
+		}
+		j.group = append(j.group, &joinRight{rec: j.R.take()})
+	}
+	return nil
+}
+
+// count counts a row of the left side: used, dropped for the reason, or dropped for having no key or no match.
+func (j *joiner) count(l spoolRec, made bool, reason string) {
+	switch {
+	case made:
+		j.ln.Through++
+	case reason != "":
+		j.ln.drop(reason, 1)
+	case l.sort == "":
+		j.ln.drop(DropNoKey, 1)
+	default:
+		j.ln.drop(DropNoMatch, 1)
+	}
 }
 
 // keyedBy makes the order of a pass: a row whose columns have all a value is under "1" and the text of them, and one that has not is under "" (first), the key

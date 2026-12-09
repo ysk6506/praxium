@@ -1,11 +1,6 @@
 package ingest
 
 import (
-	"context"
-	"encoding/binary"
-	"fmt"
-	"math"
-	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,7 +29,7 @@ const (
 	PairAmbiguous = "~ambiguous~"
 )
 
-// How the To rows of in_range give a range.
+// How the To rows of in_range give a range (the pairs are made in lkpair.go).
 const (
 	RangeCIDR = "cidr"
 	RangeSpan = "span"
@@ -91,23 +86,43 @@ func (p *Plan) feedByID(id string) *Feed {
 	return nil
 }
 
-// condition turns one link definition into pairs.
-func (p *Plan) condition(index int, d LinkDef) {
+// condEnds are the two feeds of a link definition of a condition and the columns of their datasets.
+type condEnds struct {
+	from, to         *Feed
+	fromCols, toCols []string
+}
+
+// endsOf gives the feeds of a definition and the columns of their datasets, and false when one is not there (the check of the definition tells a feed that is
+// not there).
+func (p *Plan) endsOf(d LinkDef) (condEnds, bool) {
+	from, to := p.feedByID(d.From.Feed), p.feedByID(d.To.Feed)
+	if from == nil || to == nil {
+		return condEnds{}, false
+	}
+	fromCols, ok1 := p.columns[from.Dataset]
+	toCols, ok2 := p.columns[to.Dataset]
+	return condEnds{from: from, to: to, fromCols: fromCols, toCols: toCols}, ok1 && ok2
+}
+
+type argFunc = func(field, format string, args ...any)
+
+// condArg is the way the checks of the link definition number index tell what is wrong with it.
+func (p *Plan) condArg(index int, d LinkDef) argFunc {
 	at := ptr("links", index)
-	arg := func(field, format string, args ...any) {
+	return func(field, format string, args ...any) {
 		where := at + ptr(field)
 		if field == "from/columns" || field == "to/columns" {
 			where = at + ptr(strings.TrimSuffix(field, "/columns"), "columns")
 		}
 		p.errs.add(ecMapLinkArg, where, Params{"link": d.ID, "condition": d.Condition, "field": field}, "link definition %s: "+format, append([]any{d.ID}, args...)...)
 	}
-	from, to := p.feedByID(d.From.Feed), p.feedByID(d.To.Feed)
-	if from == nil || to == nil {
-		return // the check of the definition tells a feed that is not there
-	}
-	fromCols, ok1 := p.columns[from.Dataset]
-	toCols, ok2 := p.columns[to.Dataset]
-	if !ok1 || !ok2 {
+}
+
+// condition turns one link definition into pairs.
+func (p *Plan) condition(index int, d LinkDef) {
+	arg := p.condArg(index, d)
+	e, ok := p.endsOf(d)
+	if !ok {
 		return
 	}
 	before := p.errs.count()
@@ -115,33 +130,44 @@ func (p *Plan) condition(index int, d LinkDef) {
 		arg("values", "%s does not read values or a target (only in_list does)", d.Condition)
 	}
 	spec := &derivedSpec{id: derivedID(d.ID), ref: d.ID, pair: &pairSpec{kind: d.Condition},
-		inputs: []derivedInput{p.inputOf(from.Dataset, fromCols), p.inputOf(to.Dataset, toCols)}}
-	ps := spec.pair
-	rewritten := d
-	rewritten.Condition, rewritten.Range, rewritten.Via = ConditionSameKey, "", ""
-	var sens model.Sensitivity
-	switch d.Condition {
-	case ConditionInRange:
-		sens = p.checkRange(d, ps, from, fromCols, toCols, arg)
-		rewritten.To.Columns, rewritten.KeyType = []string{KeyColumn}, ""
-	case ConditionSameParent:
-		sens = p.checkParent(d, ps, from, to, fromCols, toCols, arg)
-		rewritten.To.Columns, rewritten.KeyType = []string{KeyColumn}, ""
-	default:
-		var via *Feed
-		if via, sens = p.checkFollow(index, d, ps, from, fromCols, spec, arg); via == nil {
-			return
-		}
+		inputs: []derivedInput{p.inputOf(e.from.Dataset, e.fromCols), p.inputOf(e.to.Dataset, e.toCols)}}
+	rewritten, sens, ok := p.shapeOf(index, d, spec, e, arg)
+	if !ok {
+		return
 	}
 	for _, in := range spec.inputs {
-		(opCheck{c: p.errs, ref: Refinement{ID: d.ID}, at: at}).checkInputRead(p, in)
+		(opCheck{c: p.errs, ref: Refinement{ID: d.ID}, at: ptr("links", index)}).checkInputRead(p, in)
 	}
 	if p.errs.count() > before {
 		return
 	}
-	spec.out = slices.Clone(fromCols)
+	p.addPairs(index, d, spec, e, sens, rewritten, arg)
+}
+
+// shapeOf checks the definition of the condition and gives the same_key definition that stands for it and the sensitivity of the values the pairs read; false when
+// the definition cannot be turned into pairs at all.
+func (p *Plan) shapeOf(index int, d LinkDef, spec *derivedSpec, e condEnds, arg argFunc) (LinkDef, model.Sensitivity, bool) {
+	ps := spec.pair
+	rewritten := d
+	rewritten.Condition, rewritten.Range, rewritten.Via = ConditionSameKey, "", ""
+	switch d.Condition {
+	case ConditionInRange:
+		rewritten.To.Columns, rewritten.KeyType = []string{KeyColumn}, ""
+		return rewritten, p.checkRange(d, ps, e, arg), true
+	case ConditionSameParent:
+		rewritten.To.Columns, rewritten.KeyType = []string{KeyColumn}, ""
+		return rewritten, p.checkParent(d, ps, e, arg), true
+	}
+	via, sens := p.checkFollow(index, d, ps, e, spec, arg)
+	return rewritten, sens, via != nil
+}
+
+// addPairs makes the derived dataset of the pairs, the feed over it and the definition that reads the feed, and puts them in the plan.
+func (p *Plan) addPairs(index int, d LinkDef, spec *derivedSpec, e condEnds, sens model.Sensitivity, rewritten LinkDef, arg argFunc) {
+	ps, from := spec.pair, e.from
+	spec.out = slices.Clone(e.fromCols)
 	for _, c := range ps.extra {
-		if slices.Contains(fromCols, c) {
+		if slices.Contains(e.fromCols, c) {
 			arg("from/columns", "the dataset of the feed %s has a column %q, a name the pairs of a condition use", from.ID, c)
 			return
 		}
@@ -152,9 +178,8 @@ func (p *Plan) condition(index int, d LinkDef) {
 		arg("id", "the dataset %q or the feed %q that the condition makes has the id of another one", spec.id, feed.ID)
 		return
 	}
-	in := p.sens[from.Dataset]
 	out := colSens{}
-	for k, v := range in {
+	for k, v := range p.sens[from.Dataset] {
 		out[k] = v
 	}
 	for _, c := range ps.extra {
@@ -170,10 +195,17 @@ func (p *Plan) condition(index int, d LinkDef) {
 	p.conds[index] = &condPlan{orig: d}
 }
 
-type argFunc = func(field, format string, args ...any)
+// checkColumns tells each of the columns that the dataset does not have; what names the dataset in the sentence.
+func checkColumns(arg argFunc, field string, cols, have []string, what string) {
+	for _, c := range cols {
+		if !slices.Contains(have, c) {
+			arg(field, "column %q is not in the dataset of %s", c, what)
+		}
+	}
+}
 
 // checkRange checks in_range and reads what the pairs are made of; it gives the sensitivity of the value.
-func (p *Plan) checkRange(d LinkDef, ps *pairSpec, from *Feed, fromCols, toCols []string, arg argFunc) model.Sensitivity {
+func (p *Plan) checkRange(d LinkDef, ps *pairSpec, e condEnds, arg argFunc) model.Sensitivity {
 	ps.extra = []string{pairColumn}
 	if len(d.From.Columns) != 1 {
 		arg("from/columns", "in_range reads one column of the From feed: the value that is looked for")
@@ -182,6 +214,18 @@ func (p *Plan) checkRange(d LinkDef, ps *pairSpec, from *Feed, fromCols, toCols 
 		arg("key_type", "in_range needs key_type, the type of the values: %s", strings.Join(rangeKinds, ", "))
 	}
 	ps.valueType, ps.rangeKind, ps.rangeCols = d.KeyType, d.Range, slices.Clone(d.To.Columns)
+	checkRangeShape(d, arg)
+	checkColumns(arg, "from/columns", d.From.Columns, e.fromCols, "the From feed")
+	checkColumns(arg, "to/columns", d.To.Columns, e.toCols, "the To feed")
+	if len(d.From.Columns) == 1 {
+		ps.valueCol = d.From.Columns[0]
+		return p.sens[e.from.Dataset].of(ps.valueCol)
+	}
+	return model.SensitivityOpen
+}
+
+// checkRangeShape checks how the To rows give a range: cidr in one column, span in two.
+func checkRangeShape(d LinkDef, arg argFunc) {
 	want := map[string]int{RangeCIDR: 1, RangeSpan: 2}[d.Range]
 	switch {
 	case want == 0:
@@ -191,88 +235,60 @@ func (p *Plan) checkRange(d LinkDef, ps *pairSpec, from *Feed, fromCols, toCols 
 	case d.Range == RangeCIDR && d.KeyType != "ipv4_address":
 		arg("key_type", "a range written as cidr is a range of addresses: key_type is ipv4_address")
 	}
-	for _, c := range d.From.Columns {
-		if !slices.Contains(fromCols, c) {
-			arg("from/columns", "column %q is not in the dataset of the From feed", c)
-		}
-	}
-	for _, c := range d.To.Columns {
-		if !slices.Contains(toCols, c) {
-			arg("to/columns", "column %q is not in the dataset of the To feed", c)
-		}
-	}
-	if len(d.From.Columns) == 1 {
-		ps.valueCol = d.From.Columns[0]
-		return p.sens[from.Dataset].of(ps.valueCol)
-	}
-	return model.SensitivityOpen
 }
 
 // checkParent checks same_parent: the same number of parent columns on each end, which are columns of the datasets of the feeds.
-func (p *Plan) checkParent(d LinkDef, ps *pairSpec, from, to *Feed, fromCols, toCols []string, arg argFunc) model.Sensitivity {
+func (p *Plan) checkParent(d LinkDef, ps *pairSpec, e condEnds, arg argFunc) model.Sensitivity {
 	ps.extra = []string{pairColumn}
-	ps.parentFrom, ps.parentTo, ps.self = slices.Clone(d.From.Columns), slices.Clone(d.To.Columns), from.Dataset == to.Dataset
+	ps.parentFrom, ps.parentTo, ps.self = slices.Clone(d.From.Columns), slices.Clone(d.To.Columns), e.from.Dataset == e.to.Dataset
 	if len(d.From.Columns) == 0 || len(d.From.Columns) != len(d.To.Columns) {
 		arg("from/columns", "same_parent reads the same number of columns on each end, at least one: the columns that name the parent")
 	}
-	for _, c := range d.From.Columns {
-		if !slices.Contains(fromCols, c) {
-			arg("from/columns", "column %q is not in the dataset of the From feed", c)
-		}
-	}
-	for _, c := range d.To.Columns {
-		if !slices.Contains(toCols, c) {
-			arg("to/columns", "column %q is not in the dataset of the To feed", c)
-		}
-	}
-	return p.sens[from.Dataset].highest(d.From.Columns...)
+	checkColumns(arg, "from/columns", d.From.Columns, e.fromCols, "the From feed")
+	checkColumns(arg, "to/columns", d.To.Columns, e.toCols, "the To feed")
+	return p.sens[e.from.Dataset].highest(d.From.Columns...)
 }
 
-// checkFollow checks follow_link: the link it follows is another definition, a same_key one, that leaves the same From feed, and the columns it reads are columns of
-// the feed that link arrives at. It gives that feed (nil when the condition is wrong) and the sensitivity of the columns it reads.
-func (p *Plan) checkFollow(index int, d LinkDef, ps *pairSpec, from *Feed, fromCols []string, spec *derivedSpec, arg argFunc) (*Feed, model.Sensitivity) {
+// followedLink finds the link follow_link follows: another definition of the mapping, a same_key one, that leaves the same From feed, and the feed it arrives at with the
+// columns of its dataset. ok is false when the condition is wrong or what it needs is not there.
+func (p *Plan) followedLink(index int, d LinkDef, arg argFunc) (via LinkDef, target *Feed, targetCols []string, ok bool) {
 	viaAt := slices.IndexFunc(p.Mapping.Links, func(x LinkDef) bool { return x.ID == d.Via })
 	switch {
 	case d.Via == "":
 		arg("via", "follow_link needs via, the id of the link definition it follows")
-		return nil, ""
+		return via, nil, nil, false
 	case viaAt < 0 || viaAt == index:
 		arg("via", "follow_link follows %q, which is no other link definition of the mapping", d.Via)
-		return nil, ""
+		return via, nil, nil, false
 	}
-	via := p.Mapping.Links[viaAt]
+	via = p.Mapping.Links[viaAt]
 	switch {
 	case via.Condition != ConditionSameKey:
 		arg("via", "follow_link follows a same_key link, and %s has the condition %s", d.Via, via.Condition)
 	case via.From.Feed != d.From.Feed:
 		arg("via", "follow_link follows a link that leaves the From feed %s, and %s leaves %s", d.From.Feed, d.Via, via.From.Feed)
 	}
-	target := p.feedByID(via.To.Feed)
-	if target == nil {
-		return nil, ""
+	if target = p.feedByID(via.To.Feed); target == nil {
+		return via, nil, nil, false
 	}
-	targetCols, ok := p.columns[target.Dataset]
+	targetCols, ok = p.columns[target.Dataset]
+	return via, target, targetCols, ok
+}
+
+// checkFollow checks follow_link and reads what the pairs are made of. It gives the feed the followed link arrives at (nil when the condition is wrong) and the
+// sensitivity of the columns it reads.
+func (p *Plan) checkFollow(index int, d LinkDef, ps *pairSpec, e condEnds, spec *derivedSpec, arg argFunc) (*Feed, model.Sensitivity) {
+	via, target, targetCols, ok := p.followedLink(index, d, arg)
 	if !ok {
 		return nil, ""
 	}
 	if len(d.From.Columns) == 0 || len(d.From.Columns) != len(d.To.Columns) {
 		arg("from/columns", "follow_link reads the same number of columns on each end, at least one: the columns of the row the followed link arrives at, and those of the To feed")
 	}
-	for _, c := range d.From.Columns {
-		if !slices.Contains(targetCols, c) {
-			arg("from/columns", "column %q is not in the dataset of %s, the feed the followed link arrives at", c, target.ID)
-		}
-	}
+	checkColumns(arg, "from/columns", d.From.Columns, targetCols, target.ID+", the feed the followed link arrives at")
 	ps.viaFrom, ps.viaTo, ps.take = slices.Clone(via.From.Columns), slices.Clone(via.To.Columns), slices.Clone(d.From.Columns)
-	for _, c := range via.From.Columns {
-		if !slices.Contains(fromCols, c) {
-			return nil, ""
-		}
-	}
-	for _, c := range via.To.Columns {
-		if !slices.Contains(targetCols, c) {
-			return nil, ""
-		}
+	if !containsAll(e.fromCols, via.From.Columns) || !containsAll(targetCols, via.To.Columns) {
+		return nil, ""
 	}
 	if via.KeyType != "" {
 		for _, vt := range p.reg.ValueTypes() {
@@ -286,6 +302,16 @@ func (p *Plan) checkFollow(index int, d LinkDef, ps *pairSpec, from *Feed, fromC
 	}
 	spec.inputs = append(spec.inputs[:1], p.inputOf(target.Dataset, targetCols))
 	return target, p.sens[target.Dataset].highest(d.From.Columns...)
+}
+
+// containsAll says whether every one of the wanted columns is one of the columns.
+func containsAll(cols, wanted []string) bool {
+	for _, c := range wanted {
+		if !slices.Contains(cols, c) {
+			return false
+		}
+	}
+	return true
 }
 
 // targetProblem is the kind and the sentence of a link that found no one object: the definition of a condition that is made of pairs tells it in its own words.
@@ -311,306 +337,4 @@ func (lp *linkPlan) targetProblem(toDS string, row Row) (kind, reason string) {
 			strings.Join(o.From.Columns, ", ") + "; a misspelt value, or the row is missing in that file"
 	}
 	return ProblemLinkTarget, lp.missingTarget(toDS, row)
-}
-
-// The pairs: the rows a link condition's derived dataset is made of (derivedrun.go calls makePairs).
-
-func (d *deriver) makePairs(ctx context.Context, spec *derivedSpec, emit func(derivedRow) error) error {
-	switch spec.pair.kind {
-	case ConditionInRange:
-		return d.pairRange(ctx, spec, emit)
-	case ConditionSameParent:
-		return d.pairParent(spec, emit)
-	}
-	return d.pairFollow(spec, emit)
-}
-
-// pairParent pairs every row of the From view with every other row that has the same parent.
-func (d *deriver) pairParent(spec *derivedSpec, emit func(derivedRow) error) error {
-	ps := spec.pair
-	fAt, tAt := placesOf(colIndex(spec.inputs[0].cols), ps.parentFrom), placesOf(colIndex(spec.inputs[1].cols), ps.parentTo)
-	ls, err := d.resorted(spec, 0, keyedBy(fAt))
-	if err != nil {
-		return err
-	}
-	defer ls.remove()
-	rs, err := d.resorted(spec, 1, keyedBy(tAt))
-	if err != nil {
-		return err
-	}
-	defer rs.remove()
-	return d.joinRows(spec, ls, rs, func(l spoolRec, group []*joinRight) (bool, string, error) {
-		made := false
-		for _, g := range group {
-			if ps.self && g.rec.key == l.key {
-				continue
-			}
-			g.used, made = true, true
-			if err := emit(derivedRow{key: l.key + keySep + g.rec.key, cells: append(slices.Clone(l.cells), g.rec.key)}); err != nil {
-				return false, "", err
-			}
-		}
-		return made, "", nil
-	})
-}
-
-// pairFollow pairs every row of the From view with the one row of the view the followed link arrives at that has its key, and reads the columns it needs of that row.
-func (d *deriver) pairFollow(spec *derivedSpec, emit func(derivedRow) error) error {
-	ps := spec.pair
-	via := &linkPlan{keyType: ps.viaType}
-	keyed := func(at []int) func(c []string) string {
-		return func(c []string) string {
-			parts := make([]string, len(at))
-			for i, a := range at {
-				t, ok := via.tidyKey(c[a])
-				if !ok {
-					return ""
-				}
-				parts[i] = t
-			}
-			return "1" + strings.Join(parts, keySep)
-		}
-	}
-	fAt, tAt := placesOf(colIndex(spec.inputs[0].cols), ps.viaFrom), placesOf(colIndex(spec.inputs[1].cols), ps.viaTo)
-	takeAt := placesOf(colIndex(spec.inputs[1].cols), ps.take)
-	ls, err := d.resorted(spec, 0, keyed(fAt))
-	if err != nil {
-		return err
-	}
-	defer ls.remove()
-	rs, err := d.resorted(spec, 1, keyed(tAt))
-	if err != nil {
-		return err
-	}
-	defer rs.remove()
-	return d.joinRows(spec, ls, rs, func(l spoolRec, group []*joinRight) (bool, string, error) {
-		switch {
-		case len(group) == 0:
-			return false, "", nil
-		case len(group) > 1:
-			return false, DropAmbiguousVia, nil
-		}
-		g := group[0]
-		cells := slices.Clone(l.cells)
-		for _, a := range takeAt {
-			v := strings.TrimSpace(g.rec.cells[a])
-			if v == "" {
-				return false, DropNoValue, nil
-			}
-			cells = append(cells, g.rec.cells[a])
-		}
-		g.used = true
-		return true, "", emit(derivedRow{key: l.key + keySep + g.rec.key, cells: cells})
-	})
-}
-
-// DropAmbiguousVia and DropInvalidRange are the reasons a row of a pair of a link condition did not make a row.
-const (
-	DropAmbiguousVia = "ambiguous_via"
-	DropInvalidRange = "invalid_range"
-)
-
-// rangeKey is the text that orders the values of a type by their value, of fixed width, and false for a text that is no value of the type.
-func rangeKey(kind, text string) (string, bool) {
-	text = strings.TrimSpace(text)
-	switch kind {
-	case "ipv4_address":
-		a, err := netip.ParseAddr(text)
-		if err != nil || !a.Is4() {
-			return "", false
-		}
-		b := a.As4()
-		return fmt.Sprintf("%08x", binary.BigEndian.Uint32(b[:])), true
-	case "integer":
-		n, err := strconv.ParseInt(text, 10, 64)
-		if err != nil {
-			return "", false
-		}
-		return fmt.Sprintf("%016x", uint64(n)^(1<<63)), true
-	}
-	f, err := strconv.ParseFloat(text, 64)
-	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-		return "", false
-	}
-	bits := math.Float64bits(f)
-	if bits>>63 == 1 {
-		bits = ^bits
-	} else {
-		bits |= 1 << 63
-	}
-	return fmt.Sprintf("%016x", bits), true
-}
-
-// rangeOf is the first and the last value of the range a row of the To view gives, as rangeKey texts, and false for a range that is none.
-func (ps *pairSpec) rangeOf(cells []string, at []int) (lo, hi string, ok bool) {
-	if ps.rangeKind == RangeCIDR {
-		pfx, err := netip.ParsePrefix(strings.TrimSpace(cells[at[0]]))
-		if err != nil || !pfx.Addr().Is4() {
-			return "", "", false
-		}
-		b := pfx.Masked().Addr().As4()
-		first := binary.BigEndian.Uint32(b[:])
-		last := uint32(uint64(first) | (uint64(1)<<(32-pfx.Bits()) - 1))
-		return fmt.Sprintf("%08x", first), fmt.Sprintf("%08x", last), true
-	}
-	lo, ok1 := rangeKey(ps.valueType, cells[at[0]])
-	hi, ok2 := rangeKey(ps.valueType, cells[at[1]])
-	return lo, hi, ok1 && ok2 && lo <= hi
-}
-
-// rangeActive is a range of the To view that holds the values being looked at.
-type rangeActive struct {
-	rec  spoolRec
-	hi   string
-	used bool
-}
-
-// pairRange pairs every row of the From view with the row of the To view whose range holds its value: the values and the ranges are read in order of their first
-// value, and the ranges that hold the value being looked at are the only ones held in memory. A value that no range holds, and one that more than one holds, make a
-// pair with the text that says it, so that the link says why it has no end.
-func (d *deriver) pairRange(ctx context.Context, spec *derivedSpec, emit func(derivedRow) error) error {
-	ps := spec.pair
-	valueAt := colIndex(spec.inputs[0].cols)[ps.valueCol]
-	rangeAt := placesOf(colIndex(spec.inputs[1].cols), ps.rangeCols)
-	width := map[string]int{"ipv4_address": 8}[ps.valueType]
-	if width == 0 {
-		width = 16
-	}
-	ls, err := d.resorted(spec, 0, func(c []string) string {
-		switch k, ok := rangeKey(ps.valueType, c[valueAt]); {
-		case strings.TrimSpace(c[valueAt]) == "":
-			return ""
-		case !ok:
-			return "0"
-		default:
-			return "1" + k
-		}
-	})
-	if err != nil {
-		return err
-	}
-	defer ls.remove()
-	rs, err := d.resorted(spec, 1, func(c []string) string {
-		lo, hi, ok := ps.rangeOf(c, rangeAt)
-		if !ok {
-			return "0"
-		}
-		return "1" + lo + hi
-	})
-	if err != nil {
-		return err
-	}
-	defer rs.remove()
-	ln, rn := &d.counts[spec.id].Inputs[0], &d.counts[spec.id].Inputs[1]
-	lsrc, err := ls.open()
-	if err != nil {
-		return err
-	}
-	defer lsrc.close()
-	rsrc, err := rs.open()
-	if err != nil {
-		return err
-	}
-	defer rsrc.close()
-	L, R := newPeeked(lsrc), newPeeked(rsrc)
-	var active []*rangeActive
-	retire := func(a *rangeActive) {
-		if a.used {
-			rn.Through++
-		} else {
-			rn.drop(DropNoMatch, 1)
-		}
-	}
-	paired := func(l spoolRec, link string) error {
-		ln.Through++
-		return emit(derivedRow{key: l.key, cells: append(slices.Clone(l.cells), link)})
-	}
-	for {
-		l, ok := L.head()
-		if !ok {
-			break
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		L.take()
-		if l.sort == "" {
-			ln.drop(DropNoValue, 1)
-			continue
-		}
-		if l.sort == "0" {
-			if err := paired(l, PairNoMatch+strings.TrimSpace(l.cells[valueAt])); err != nil {
-				return err
-			}
-			continue
-		}
-		v := l.sort[1:]
-		for {
-			r, ok := R.head()
-			if !ok {
-				break
-			}
-			if r.sort == "0" {
-				rn.drop(DropInvalidRange, 1)
-				R.take()
-				continue
-			}
-			if r.sort[1:1+width] > v {
-				break
-			}
-			R.take()
-			if hi := r.sort[1+width:]; hi >= v {
-				if len(active) >= d.group {
-					return &incompleteMaking{reason: "more than " + strconv.Itoa(d.group) + " ranges of " + spec.inputs[1].id + " hold one value, more than a derived dataset holds at once"}
-				}
-				active = append(active, &rangeActive{rec: r, hi: hi})
-			} else {
-				rn.drop(DropNoMatch, 1)
-			}
-		}
-		kept := active[:0]
-		for _, a := range active {
-			if a.hi < v {
-				retire(a)
-			} else {
-				kept = append(kept, a)
-			}
-		}
-		active = kept
-		for _, a := range active {
-			a.used = true
-		}
-		value := strings.TrimSpace(l.cells[valueAt])
-		var err error
-		switch len(active) {
-		case 0:
-			err = paired(l, PairNoMatch+value)
-		case 1:
-			err = paired(l, active[0].rec.key)
-		default:
-			err = paired(l, PairAmbiguous+value)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	for _, a := range active {
-		retire(a)
-	}
-	for {
-		r, ok := R.head()
-		if !ok {
-			break
-		}
-		R.take()
-		if r.sort == "0" {
-			rn.drop(DropInvalidRange, 1)
-		} else {
-			rn.drop(DropNoMatch, 1)
-		}
-	}
-	if L.err != nil {
-		return L.err
-	}
-	return R.err
 }

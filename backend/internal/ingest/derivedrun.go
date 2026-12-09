@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"iter"
-	"os"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -73,7 +72,7 @@ const DefaultDerivedGroup = 100_000
 // deriver is the state of the derived datasets of one receiving.
 type deriver struct {
 	plan   *Plan
-	dir    string
+	store  SpoolStore
 	rows   int
 	bytes  int
 	group  int
@@ -101,11 +100,15 @@ type tapTarget struct {
 }
 
 func newDeriver(p *Plan, opts PageOptions, in Intake, budget *stageBudget) (*deriver, error) {
-	dir, err := tempSpoolDir(in.SpoolDir)
-	if err != nil {
-		return nil, err
+	files := in.Spool
+	if files == nil {
+		files = new(MemorySpools).Files()
 	}
-	d := &deriver{plan: p, dir: dir, rows: in.SpoolRows, bytes: in.SpoolBytes, group: in.GroupRows, opts: opts, budget: budget,
+	store, err := files()
+	if err != nil {
+		return nil, kernel.Errorf(kernel.CodeInternal, "the receiving could not make a place for the spools of the derived datasets: %v", err)
+	}
+	d := &deriver{plan: p, store: store, rows: in.SpoolRows, bytes: in.SpoolBytes, group: in.GroupRows, opts: opts, budget: budget,
 		spools: map[derivedAt]*spool{}, counts: map[string]*DeriveCount{}, whole: map[string]string{}, taps: map[string][]*tapTarget{}}
 	if d.group <= 0 {
 		d.group = DefaultDerivedGroup
@@ -118,7 +121,7 @@ func newDeriver(p *Plan, opts PageOptions, in Intake, budget *stageBudget) (*der
 		c := &DeriveCount{Op: spec.opName(), Inputs: make([]DeriveInput, len(spec.inputs))}
 		d.counts[spec.id] = c
 		for i, in := range spec.inputs {
-			sp := newSpool(dir, d.rows, d.bytes)
+			sp := newSpool(store, d.rows, d.bytes)
 			sp.onWrite = budget.addBytes
 			d.spools[derivedAt{spec.id, i}] = sp
 			c.Inputs[i].Input = in.id
@@ -136,7 +139,7 @@ func (d *deriver) close() {
 	for _, sp := range d.spools {
 		sp.remove()
 	}
-	_ = os.RemoveAll(d.dir)
+	d.store.Close()
 }
 
 func (s *derivedSpec) opName() string {
@@ -319,7 +322,7 @@ func (d *deriver) uniqueRows(spec *derivedSpec, at int, each func(spoolRec) erro
 
 // resorted puts the unique rows of an input in a spool of its own, ordered by what the operation groups by.
 func (d *deriver) resorted(spec *derivedSpec, at int, sortKey func(cells []string) string) (*spool, error) {
-	sp := newSpool(d.dir, d.rows, d.bytes)
+	sp := newSpool(d.store, d.rows, d.bytes)
 	sp.onWrite = d.budget.addBytes
 	err := d.uniqueRows(spec, at, func(r spoolRec) error { return sp.add(sortKey(r.cells), r.key, r.cells) })
 	if err != nil {

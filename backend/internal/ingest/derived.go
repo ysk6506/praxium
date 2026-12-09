@@ -300,52 +300,70 @@ const (
 // derivedSens is the sensitivity of the columns of a derived dataset: a column that is carried keeps its own, a column an operation makes from a cell takes the one of its source.
 func derivedSens(p *Plan, spec *derivedSpec) colSens {
 	in := p.sens[spec.inputs[0].id]
-	out := colSens{}
 	switch spec.op.Op {
-	case OpExpandRows:
-		for k, v := range in {
-			out[k] = v
-		}
-		if len(spec.op.Into) == 1 {
-			out[spec.op.Into[0]] = in.of(spec.op.Column)
-		}
 	case OpPivot:
-		for _, c := range spec.op.GroupBy {
-			out[c] = in.of(c)
-		}
-		names := spec.op.Into
-		if len(names) == 0 {
-			names = spec.op.PivotValues
-		}
-		for _, n := range names {
-			out[n] = in.highest(spec.op.ValueColumn, spec.op.PivotColumn)
-		}
+		return pivotSens(spec.op, in)
 	case OpJoin:
-		for k, v := range in {
-			out[k] = v
-		}
-		right := p.sens[spec.op.With]
-		for _, c := range joinTaken(spec.op, spec.inputs[1].cols) {
-			to := c
-			if r, ok := spec.op.Rename[c]; ok {
-				to = r
-			}
-			out[to] = right.of(c)
-		}
+		return joinSens(p, spec, in)
 	case OpUnion:
-		for _, c := range spec.out {
-			s := in.of(c)
-			for _, x := range spec.inputs[1:] {
-				if t := p.sens[x.id].of(c); t.Rank() > s.Rank() {
-					s = t
-				}
+		return unionSens(p, spec, in)
+	}
+	out := copySens(in)
+	if spec.op.Op == OpExpandRows && len(spec.op.Into) == 1 {
+		out[spec.op.Into[0]] = in.of(spec.op.Column)
+	}
+	return out
+}
+
+func copySens(in colSens) colSens {
+	out := colSens{}
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
+// pivotSens: a group column keeps its own, and a column made of the values takes the highest of the value column and the column that names it.
+func pivotSens(op Op, in colSens) colSens {
+	out := colSens{}
+	for _, c := range op.GroupBy {
+		out[c] = in.of(c)
+	}
+	names := op.Into
+	if len(names) == 0 {
+		names = op.PivotValues
+	}
+	for _, n := range names {
+		out[n] = in.highest(op.ValueColumn, op.PivotColumn)
+	}
+	return out
+}
+
+// joinSens: the columns of the left side keep theirs and those taken from the right side take the ones they have there.
+func joinSens(p *Plan, spec *derivedSpec, in colSens) colSens {
+	out := copySens(in)
+	right := p.sens[spec.op.With]
+	for _, c := range joinTaken(spec.op, spec.inputs[1].cols) {
+		to := c
+		if r, ok := spec.op.Rename[c]; ok {
+			to = r
+		}
+		out[to] = right.of(c)
+	}
+	return out
+}
+
+// unionSens: a column takes the highest of the sensitivities it has in the inputs.
+func unionSens(p *Plan, spec *derivedSpec, in colSens) colSens {
+	out := colSens{}
+	for _, c := range spec.out {
+		s := in.of(c)
+		for _, x := range spec.inputs[1:] {
+			if t := p.sens[x.id].of(c); t.Rank() > s.Rank() {
+				s = t
 			}
-			out[c] = s
 		}
-	default:
-		for k, v := range in {
-			out[k] = v
-		}
+		out[c] = s
 	}
 	return out
 }

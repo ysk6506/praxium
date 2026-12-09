@@ -6,8 +6,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -66,7 +64,7 @@ func cmpRec(a, b spoolRec) int {
 
 // spool is an external sort of records.
 type spool struct {
-	dir      string
+	store    SpoolStore
 	maxRows  int
 	maxBytes int
 	buf      []spoolRec
@@ -79,15 +77,15 @@ type spool struct {
 	onWrite func(n int64) error
 }
 
-// newSpool makes a spool that keeps its files in dir; limits of 0 are the defaults.
-func newSpool(dir string, rows, bytes int) *spool {
+// newSpool makes a spool that keeps its pieces in the store; limits of 0 are the defaults.
+func newSpool(store SpoolStore, rows, bytes int) *spool {
 	if rows <= 0 {
 		rows = DefaultSpoolRows
 	}
 	if bytes <= 0 {
 		bytes = DefaultSpoolBytes
 	}
-	return &spool{dir: dir, maxRows: rows, maxBytes: bytes}
+	return &spool{store: store, maxRows: rows, maxBytes: bytes}
 }
 
 // add puts one record in. The record's cells are kept, not copied: the caller gives a slice it does not use again.
@@ -113,7 +111,7 @@ func (s *spool) flush() error {
 		return nil
 	}
 	s.sortBuf()
-	f, err := os.CreateTemp(s.dir, "spool-*.run")
+	f, err := s.store.Create()
 	if err != nil {
 		return kernel.Errorf(kernel.CodeInternal, "the spool of a derived dataset could not make a file: %v", err)
 	}
@@ -142,7 +140,7 @@ func (s *spool) flush() error {
 	if s.onWrite != nil {
 		if err := s.onWrite(n); err != nil {
 			_ = f.Close()
-			_ = os.Remove(f.Name())
+			s.store.Remove(f.Name())
 			return err
 		}
 	}
@@ -151,7 +149,7 @@ func (s *spool) flush() error {
 		err = cerr
 	}
 	if err != nil {
-		_ = os.Remove(f.Name())
+		s.store.Remove(f.Name())
 		return kernel.Errorf(kernel.CodeInternal, "the spool of a derived dataset could not write a file: %v", err)
 	}
 	s.runs = append(s.runs, f.Name())
@@ -177,7 +175,7 @@ func (s *spool) open() (recSource, error) {
 	}
 	m := &mergeSource{}
 	for _, name := range s.runs {
-		f, err := os.Open(name)
+		f, err := s.store.Open(name)
 		if err != nil {
 			m.close()
 			return nil, kernel.Errorf(kernel.CodeInternal, "the spool of a derived dataset could not read a file: %v", err)
@@ -195,7 +193,7 @@ func (s *spool) open() (recSource, error) {
 // remove deletes the files of the spool.
 func (s *spool) remove() {
 	for _, name := range s.runs {
-		_ = os.Remove(name)
+		s.store.Remove(name)
 	}
 	s.runs, s.buf = nil, nil
 }
@@ -216,7 +214,7 @@ func (m *memSource) next() (spoolRec, bool, error) {
 func (m *memSource) close() {}
 
 type fileSource struct {
-	f *os.File
+	f io.ReadCloser
 	r *bufio.Reader
 }
 
@@ -355,16 +353,4 @@ func (p *peeked) take() spoolRec {
 	rec := p.cur
 	p.advance()
 	return rec
-}
-
-// tempSpoolDir makes the directory a run's spools keep their files in.
-func tempSpoolDir(base string) (string, error) {
-	if base == "" {
-		base = os.TempDir()
-	}
-	dir, err := os.MkdirTemp(base, "praxium-derived-*")
-	if err != nil {
-		return "", kernel.Errorf(kernel.CodeInternal, "the receiving could not make a directory for the spools of the derived datasets: %v", err)
-	}
-	return filepath.Clean(dir), nil
 }

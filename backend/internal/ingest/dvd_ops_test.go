@@ -3,8 +3,6 @@ package ingest
 import (
 	"context"
 	"fmt"
-	"math/rand"
-	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -43,15 +41,14 @@ func dvRun(t *testing.T, plan *Plan, texts sxTexts, in Intake) (map[string]map[s
 	t.Helper()
 	mem := &sxMemory{}
 	in.Reader, in.Sink, in.Plan = texts, mem, plan
-	if in.SpoolDir == "" {
-		in.SpoolDir = t.TempDir()
-	}
+	spools := &MemorySpools{}
+	in.Spool = spools.Files()
 	rep, err := in.Run(context.Background())
 	if err != nil {
 		t.Fatalf("receive: %v", err)
 	}
-	if left, _ := os.ReadDir(in.SpoolDir); len(left) != 0 {
-		t.Fatalf("the receiving left %d files of its spools", len(left))
+	if left := spools.Left(); left != 0 {
+		t.Fatalf("the receiving left %d pieces of its spools", left)
 	}
 	out := map[string]map[string]string{}
 	for _, p := range mem.pages {
@@ -260,7 +257,25 @@ func dvText(rows []dvRow) string {
 	return b.String()
 }
 
-func dvRandom(rnd *rand.Rand, prefix string, n int) []dvRow {
+// dvRnd is a small deterministic generator, so that a failing seed can be run again (the code outside the kernel reads no system randomness).
+type dvRnd struct{ s uint64 }
+
+func newDvRnd(seed int64) *dvRnd { return &dvRnd{s: uint64(seed)*0x9E3779B97F4A7C15 + 1} }
+
+func (r *dvRnd) Intn(n int) int {
+	r.s ^= r.s << 13
+	r.s ^= r.s >> 7
+	r.s ^= r.s << 17
+	return int(r.s % uint64(n))
+}
+
+func (r *dvRnd) Shuffle(n int, swap func(i, j int)) {
+	for i := n - 1; i > 0; i-- {
+		swap(i, r.Intn(i+1))
+	}
+}
+
+func dvRandom(rnd *dvRnd, prefix string, n int) []dvRow {
 	var out []dvRow
 	for i := 0; i < n; i++ {
 		tags := ""
@@ -297,7 +312,7 @@ func TestDerivedRowsAreThoseOfTheModelWhateverTheOrderThePagesAndTheSpoolAre(t *
 		t.Run(name, func(t *testing.T) {
 			plan := dvPlan(t, ref)
 			for seed := int64(1); seed <= 8; seed++ {
-				rnd := rand.New(rand.NewSource(seed))
+				rnd := newDvRnd(seed)
 				a, b := dvRandom(rnd, "a", 40+rnd.Intn(40)), dvRandom(rnd, "b", 20+rnd.Intn(20))
 				racks := "rack,room,owner\nrk1,r1,o\nrk2,r2,o\nrk4,r4,o\n"
 				want := dvModel(name, a, b)

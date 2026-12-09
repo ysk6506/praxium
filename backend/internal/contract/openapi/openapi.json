@@ -11154,6 +11154,7 @@
         "description": "What the making of a derived dataset did with its inputs: a line for each input, in which the rows that came are the rows that made a row and the rows that did not, with the reason of each. A derived dataset is one a refinement that changes the number of rows, or a link condition that looks at two rows, made; the line is only on its dataset.",
         "properties": {
           "inputs": {
+            "description": "One line for each input of the operation, in the order the operation reads them.",
             "items": {
               "$ref": "#/components/schemas/SyncRunReportDeriveInput"
             },
@@ -11277,18 +11278,22 @@
         "description": "What became of the rows the run staged of a dataset: each stands for a record that ended as used for an object or a link, filtered by a rule, a problem, or unused. The four add up to the records of the dataset; when they do not the report has the warning reconcile_mismatch. It is there once the run has cleaned.",
         "properties": {
           "filtered": {
+            "description": "Rows a filter of the refinements took out.",
             "minimum": 0,
             "type": "integer"
           },
           "problem": {
+            "description": "Rows whose record has a problem and so made nothing.",
             "minimum": 0,
             "type": "integer"
           },
           "unused": {
+            "description": "Rows no feed of the mapping reads.",
             "minimum": 0,
             "type": "integer"
           },
           "used": {
+            "description": "Rows whose record made or changed an object or a link.",
             "minimum": 0,
             "type": "integer"
           }

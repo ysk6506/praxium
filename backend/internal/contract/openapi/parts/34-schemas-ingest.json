@@ -147,6 +147,7 @@
           },
           "inputs": {
             "type": "array",
+            "description": "One line for each input of the operation, in the order the operation reads them.",
             "items": {
               "$ref": "#/components/schemas/SyncRunReportDeriveInput"
             }
@@ -193,18 +194,22 @@
         "properties": {
           "used": {
             "type": "integer",
+            "description": "Rows whose record made or changed an object or a link.",
             "minimum": 0
           },
           "filtered": {
             "type": "integer",
+            "description": "Rows a filter of the refinements took out.",
             "minimum": 0
           },
           "problem": {
             "type": "integer",
+            "description": "Rows whose record has a problem and so made nothing.",
             "minimum": 0
           },
           "unused": {
             "type": "integer",
+            "description": "Rows no feed of the mapping reads.",
             "minimum": 0
           }
         },

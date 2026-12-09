@@ -3,8 +3,6 @@ package ingest
 import (
 	"errors"
 	"fmt"
-	"math/rand"
-	"os"
 	"slices"
 	"testing"
 )
@@ -13,9 +11,10 @@ import (
 // A spool gives the rows back in order whatever order they came in and however many pieces they were written in, holds no more than a piece in memory, and leaves
 // no file behind.
 func TestDerivedSpoolGivesRowsInOrderFromManyPiecesAndLeavesNoFile(t *testing.T) {
-	dir := t.TempDir()
-	rnd := rand.New(rand.NewSource(7))
-	sp := newSpool(dir, 50, 0)
+	files := &MemorySpools{}
+	store, _ := files.Files()()
+	rnd := newDvRnd(7)
+	sp := newSpool(store, 50, 0)
 	var want []string
 	most := 0
 	for i := 0; i < 1000; i++ {
@@ -59,17 +58,18 @@ func TestDerivedSpoolGivesRowsInOrderFromManyPiecesAndLeavesNoFile(t *testing.T)
 		t.Fatal("the rows that came out are not the rows that went in")
 	}
 	sp.remove()
-	if left, _ := os.ReadDir(dir); len(left) != 0 {
-		t.Fatalf("%d files are left", len(left))
+	if left := files.Left(); left != 0 {
+		t.Fatalf("%d pieces are left", left)
 	}
 }
 
 // [REQ-115]
 // The bytes a spool writes are counted against the stage limit of the run, and a piece that would go over it is not written.
 func TestDerivedSpoolIsRefusedByTheBudgetBeforeItWritesTooMuch(t *testing.T) {
-	dir := t.TempDir()
+	files := &MemorySpools{}
+	store, _ := files.Files()()
 	budget := &stageBudget{limit: 500}
-	sp := newSpool(dir, 5, 0)
+	sp := newSpool(store, 5, 0)
 	sp.onWrite = budget.addBytes
 	var err error
 	for i := 0; i < 100 && err == nil; i++ {
@@ -83,7 +83,7 @@ func TestDerivedSpoolIsRefusedByTheBudgetBeforeItWritesTooMuch(t *testing.T) {
 		t.Fatalf("%d bytes were written, the limit is 500", budget.used)
 	}
 	sp.remove()
-	if left, _ := os.ReadDir(dir); len(left) != 0 {
-		t.Fatalf("%d files are left", len(left))
+	if left := files.Left(); left != 0 {
+		t.Fatalf("%d pieces are left", left)
 	}
 }
