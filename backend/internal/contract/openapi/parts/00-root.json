@@ -52,6 +52,10 @@
     {
       "name": "graph-stores",
       "description": "The graph stores (FalkorDB) the KGs are copied into, and the choice of the store of each KG."
+    },
+    {
+      "name": "queries",
+      "description": "The queries that people write: a free-form query and its plan, and the saved queries with their check and their call."
     }
   ]
 }
