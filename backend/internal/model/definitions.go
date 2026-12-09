@@ -213,6 +213,10 @@ type Binding struct {
 	Cardinality      Cardinality         `json:"cardinality"`
 	ParamConstraints map[string][]string `json:"param_constraints,omitempty"`
 	ParamDefaults    map[string]string   `json:"param_defaults,omitempty"`
+	// PointToPoint turns on the meaning of a point-to-point connection for the links of this binding (ADR-0059 decision 5,
+	// REQ-424): the two ends need each other. It is a property of the binding, not of the link type, and only a binding
+	// that joins a network port to a network port may have it (the check says so).
+	PointToPoint bool `json:"point_to_point,omitempty"`
 }
 
 // LinkType is a kind of link: one name, one meaning, many bindings.

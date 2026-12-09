@@ -99,6 +99,24 @@ func (s *Service) Neighbors(ctx context.Context, req Request, in query.Neighbors
 	return Result[query.NeighborsData]{Data: ans.Data, Meta: MetaOf(ans.Meta)}, nil
 }
 
+// Diff asks for the difference of two versions of a KG with the typed input.
+func (s *Service) Diff(ctx context.Context, req Request, in query.DiffInput) (Result[query.DiffData], *Problem) {
+	ans, err := s.Queries.Diff(ctx, in, s.ReadFilter(req.Subject))
+	if err != nil {
+		return Result[query.DiffData]{}, s.Refuse(req, err)
+	}
+	return Result[query.DiffData]{Data: ans.Data, Meta: MetaOf(ans.Meta)}, nil
+}
+
+// Versions lists the sealed versions of a KG, oldest first.
+func (s *Service) Versions(ctx context.Context, req Request) (graph.KG, []graph.Version, *Problem) {
+	kg, vs, err := s.Queries.Versions(ctx, req.KG)
+	if err != nil {
+		return kg, nil, s.Refuse(req, err)
+	}
+	return kg, vs, nil
+}
+
 // Refuse maps an error of the storage or of the queries to the problem of the catalogue. An error that names no code
 // is logged with the trace id and becomes server.internal.
 func (s *Service) Refuse(req Request, err error) *Problem {
@@ -112,6 +130,8 @@ func (s *Service) Refuse(req Request, err error) *Problem {
 	switch code {
 	case query.CodeObjectNotFound:
 		return NotFound("object", req.Object)
+	case query.CodeVersionNotFound:
+		return NotFound("graph_version", query.MissingVersionOf(err))
 	case graph.CodeKGNotFound:
 		return NotFound("kg", req.KG)
 	case graph.CodeGenerationChanged:

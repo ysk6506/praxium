@@ -1,0 +1,293 @@
+{
+  "components": {
+    "schemas": {
+      "GraphVersion": {
+        "type": "object",
+        "description": "One sealed version of a KG. A version never changes.",
+        "properties": {
+          "kg_version_id": {
+            "type": "string",
+            "description": "The id of the version."
+          },
+          "no": {
+            "type": "integer",
+            "description": "The number of the version in its KG, from 1."
+          },
+          "previous_kg_version_id": {
+            "type": ["string", "null"],
+            "description": "The version this one follows; null for the first."
+          },
+          "change_seq": {
+            "type": "integer",
+            "description": "The change number the version was sealed at."
+          },
+          "generation": {
+            "type": "integer",
+            "description": "The generation of the KG the version was sealed in."
+          },
+          "definition_set": {
+            "type": "string",
+            "description": "The effective hash of the definition set the KG wrote with when the version was sealed."
+          },
+          "input_digest": {
+            "type": "string",
+            "description": "The chain of the inputs since the version before."
+          },
+          "graph_hash": {
+            "type": "string",
+            "description": "The hash of the whole graph at the version."
+          },
+          "executor_version": {
+            "type": "integer",
+            "description": "The semantic version of the engine that sealed it."
+          },
+          "hash_rule_version": {
+            "type": "integer",
+            "description": "The version of the rule the content hashes follow."
+          },
+          "seal_kind": {
+            "type": "string",
+            "enum": ["sync", "merge", "periodic"],
+            "description": "Why it was sealed."
+          },
+          "created_at": {
+            "type": "string",
+            "description": "When it was sealed, UTC."
+          }
+        },
+        "required": [
+          "kg_version_id",
+          "no",
+          "previous_kg_version_id",
+          "change_seq",
+          "generation",
+          "definition_set",
+          "input_digest",
+          "graph_hash",
+          "executor_version",
+          "hash_rule_version",
+          "seal_kind",
+          "created_at"
+        ]
+      },
+      "GraphVersionList": {
+        "type": "object",
+        "description": "A page of the sealed versions of a KG, oldest first.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The versions of this page.",
+            "items": {
+              "$ref": "#/components/schemas/GraphVersion"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/KGListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "GraphVersionRef": {
+        "type": "object",
+        "description": "One side of a difference.",
+        "properties": {
+          "kg_version_id": {
+            "type": "string",
+            "description": "The id of the version."
+          },
+          "change_seq": {
+            "type": "integer",
+            "description": "The change number it was sealed at."
+          }
+        },
+        "required": ["kg_version_id", "change_seq"]
+      },
+      "GraphDiffCount": {
+        "type": "object",
+        "description": "The changes of one kind of entity, without what the caller may not read.",
+        "properties": {
+          "added": {
+            "type": "integer",
+            "description": "How many were added."
+          },
+          "changed": {
+            "type": "integer",
+            "description": "How many changed."
+          },
+          "retired": {
+            "type": "integer",
+            "description": "How many were retired."
+          }
+        },
+        "required": ["added", "changed", "retired"]
+      },
+      "GraphDiffCounts": {
+        "type": "object",
+        "description": "The counts of a difference.",
+        "properties": {
+          "objects": {
+            "$ref": "#/components/schemas/GraphDiffCount"
+          },
+          "links": {
+            "$ref": "#/components/schemas/GraphDiffCount"
+          }
+        },
+        "required": ["objects", "links"]
+      },
+      "GraphDiffField": {
+        "type": "object",
+        "description": "A field of an object or a link that is not an attribute: display_name, grade or basis.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The field."
+          },
+          "before": {
+            "type": "string",
+            "description": "Its value in the first version."
+          },
+          "after": {
+            "type": "string",
+            "description": "Its value in the second."
+          }
+        },
+        "required": ["name", "before", "after"]
+      },
+      "GraphDiffAttribute": {
+        "type": "object",
+        "description": "One attribute of a changed entity. A value above what the caller may read is masked: the change is there, the values are null.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the attribute."
+          },
+          "change": {
+            "type": "string",
+            "enum": ["added", "changed", "removed"],
+            "description": "added: it has a value in the second version only; removed: in the first only."
+          },
+          "before": {
+            "type": ["string", "number", "boolean", "null", "array", "object"],
+            "description": "The value in the first version; null when added or masked."
+          },
+          "after": {
+            "type": ["string", "number", "boolean", "null", "array", "object"],
+            "description": "The value in the second version; null when removed or masked."
+          },
+          "masked": {
+            "type": "boolean",
+            "description": "True when the caller may not read the values."
+          },
+          "before_grade": {
+            "type": "string",
+            "description": "The grade in the first version."
+          },
+          "after_grade": {
+            "type": "string",
+            "description": "The grade in the second."
+          },
+          "before_basis": {
+            "type": "string",
+            "description": "The basis in the first version."
+          },
+          "after_basis": {
+            "type": "string",
+            "description": "The basis in the second."
+          },
+          "grade_changed": {
+            "type": "boolean",
+            "description": "True when only the grade or the basis changed, not the value."
+          }
+        },
+        "required": ["name", "change", "before", "after"]
+      },
+      "GraphDiffItem": {
+        "type": "object",
+        "description": "One object or link that differs. A changed one lists what changed; an added or retired one is only named.",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "enum": ["object", "link"],
+            "description": "Object or link."
+          },
+          "id": {
+            "type": "string",
+            "description": "The object id or the link id."
+          },
+          "type": {
+            "type": "string",
+            "description": "The object type or the link type."
+          },
+          "change": {
+            "type": "string",
+            "enum": ["added", "changed", "retired"],
+            "description": "What happened to it from the first version to the second."
+          },
+          "display_name": {
+            "type": "string",
+            "description": "The display name of an object."
+          },
+          "src_id": {
+            "type": "string",
+            "description": "The object a link starts at."
+          },
+          "dst_id": {
+            "type": "string",
+            "description": "The object a link ends at."
+          },
+          "fields": {
+            "type": "array",
+            "description": "The fields that changed, apart from the attributes.",
+            "items": {
+              "$ref": "#/components/schemas/GraphDiffField"
+            }
+          },
+          "attributes": {
+            "type": "array",
+            "description": "The attributes that changed, by attribute number.",
+            "items": {
+              "$ref": "#/components/schemas/GraphDiffAttribute"
+            }
+          }
+        },
+        "required": ["entity", "id", "type", "change"]
+      },
+      "GraphDiffData": {
+        "type": "object",
+        "description": "The difference of two versions of a KG.",
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/GraphVersionRef"
+          },
+          "to": {
+            "$ref": "#/components/schemas/GraphVersionRef"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/GraphDiffCounts"
+          },
+          "items": {
+            "type": "array",
+            "description": "The objects and links of this page: the objects by id, then the links by id; absent in the summary shape.",
+            "items": {
+              "$ref": "#/components/schemas/GraphDiffItem"
+            }
+          }
+        },
+        "required": ["from", "to", "counts"]
+      },
+      "GraphDiffAnswer": {
+        "type": "object",
+        "description": "The answer of the difference of two versions.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GraphDiffData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/QueryMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      }
+    }
+  }
+}

@@ -69,6 +69,9 @@ func (s *Service) takeOne(ctx context.Context, no int64) (bool, error) {
 	if err != nil {
 		return false, passOver(err)
 	}
+	if rec.Stage == ingest.RunAwaitingConfirmation {
+		return false, nil // it waits for a person, in the record, and no server drives it until it is confirmed (ADR-0183)
+	}
 	lease, err := s.cfg.Store.AcquireRun(ctx, no, s.cfg.Owner, RunTerm)
 	if err != nil {
 		return false, passOver(err)
@@ -81,7 +84,7 @@ func (s *Service) takeOne(ctx context.Context, no int64) (bool, error) {
 		_ = j.setup.Close()
 		return false, passOver(err)
 	}
-	j.lease, j.accept = lease, rec.Accept
+	j.lease, j.accept, j.unwatched = lease, rec.Accept, rec.Trigger == ingest.TriggerSchedule
 	s.cfg.Log.Info("praxium took over a run", slog.Int64("run", no), slog.String("stage", string(rec.Stage)), slog.String("source", rec.Source))
 	return true, s.launch(j)
 }

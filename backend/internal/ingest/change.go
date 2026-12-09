@@ -51,6 +51,8 @@ var changeClasses = map[string]string{
 	"Source.Rank": classMapping,
 	// The windows say when a source may be read, never where: a change of them reaches nothing new (REQ-112).
 	"Source.Windows": classMapping,
+	// The schedule says when the server runs the source: it asks nothing of the source.
+	"Source.Schedule": classMapping,
 	// The webhooks have their own comparison (webhookReasons) and their own table (webhookClasses): a webhook is the place
 	// a call is let in, so every change of one is a change of the connection but a limit that is lowered.
 	"Source.Webhooks": classKept,

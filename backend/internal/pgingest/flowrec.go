@@ -193,6 +193,7 @@ type runTotalsCounts struct {
 	Problems  map[string]int   `json:"problems"`
 	Guard     json.RawMessage  `json:"guard"`
 	Time      map[string]int64 `json:"time"`
+	Review    *reviewCounts    `json:"review"`
 }
 
 // RunTotals reads what the record of a run counts of its steps: see ingest.RunTotalsReader.
@@ -219,6 +220,9 @@ func totalsOf(counts []byte) (ingest.RunTotals, error) {
 	}
 	out := ingest.RunTotals{Identify: in.Identify.Counts, Expand: in.Expand.Counts, Recompute: in.Recompute.Counts, Links: in.Links.Counts,
 		Isolate: in.Isolate.Counts, Problems: in.Problems, Times: in.Time, RawDiff: ingest.RawDiffReport{Counts: in.RawDiff.Totals}, Guard: ingest.GuardReasonsOf(in.Guard)}
+	if in.Review != nil {
+		out.Review = in.Review.state()
+	}
 	if in.Run.At != "" {
 		if out.At, err = parseRunTime(in.Run.At); err != nil {
 			return out, err

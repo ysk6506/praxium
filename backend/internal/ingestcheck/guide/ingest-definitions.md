@@ -52,6 +52,7 @@ praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 | `windows` | 아니오 | 없음(언제나) | 서버가 이 소스를 읽어도 되는 시간대 목록. 각 항목은 `from`과 `to`(UTC, `HH:MM`, 끝 시각은 포함하지 않는다. `to`가 `from`보다 이르면 자정을 넘으며 시작한 날의 시간대다)와 선택 `days`(`mon`~`sun`, 없으면 매일). 시간대 밖의 시작은 거절하고 주기적 연결 점검도 건너뛴다. 모양이 틀리면 `source.window.invalid` |
 | `limits` | 아니오 | 2.7의 기본값 | 파일의 안전 한도(엑셀의 크기와 시트 한도, CSV와 JSON Lines의 행 수) |
 | `webhooks` | 아니오 | | 다른 제품이 부르는 받는 웹훅(`id`, `kind`, `auth`, `allow_ips`, `limits`). 파일 어댑터의 소스는 둘 수 없다(`source.webhook.not_for_adapter`). 모양과 규칙은 [소스와 어댑터](../design-docs/sources-and-adapters.md) 2.6 |
+| `schedule` | 아니오 | | 서버가 이 소스를 주기로 실행하는 설정(`every`: `15m`, `6h`처럼 1분 이상 31일 이하, `apply`: `auto` 또는 `after_review`). 서버가 읽는 소스(`http`, `postgres`)에만 쓰고 `ingest run`은 읽지 않는다. 스케줄이 시작한 실행을 안전장치가 멈추면 취소하지 않고 확인을 기다리며, 실행 화면에서 ‘적용’이나 ‘버리기’를 누른다. 스케줄이 시작한 실행이 3번 연속 취소나 실패로 끝나면 스케줄이 멈춘다 |
 
 ### 2.2 데이터셋
 
@@ -79,6 +80,7 @@ praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 | `paths` | 아니오 | `[name]` | 파일에서 이 컬럼을 찾는 이름의 목록. 앞에서부터 처음 있는 것을 쓴다. 머리글 이름이 바뀐 파일도 이전 이름을 뒤에 두면 읽는다 |
 | `value` | 아니오 | | 모든 행에서 같은 값(상수)이다. 응답에 없는 고정 값(예: 행이 어느 업체에서 왔는지 적는 `{"name": "vendor", "value": "acme"}`)에 쓴다. `paths`와 함께 쓸 수 없고, 서버가 읽는 소스(`http`, `postgres`)의 컬럼에만 쓸 수 있다. 매핑에서는 다른 컬럼처럼 쓴다 |
 | `optional` | 아니오 | `false` | `true`면 파일에 없어도 된다(값은 빈 칸). 아니면 없을 때 데이터셋 전체를 쓰지 않는다(`shape_changed`). 메시지에 실제로 읽은 머리글 컬럼이 나온다 |
+| `sensitivity` | 아니오 | `open` | 컬럼 값의 민감 등급. `open`, `restricted`, `confidential` 가운데 하나다. 정제가 새로 만든 컬럼은 읽은 컬럼 가운데 가장 높은 등급을 갖고, 이름이 바뀌어도 등급이 따라간다. 이 컬럼을 읽는 속성의 등급이 컬럼보다 낮으면 매핑을 거절한다(`mapping.attribute.sensitivity_below_column`). 낮추려면 매핑의 그 속성에 `lower_sensitivity`로 이유를 적고, 그 정의 변경은 admin만 승인한다 |
 | `note` | 아니오 | | 정의를 읽는 사람을 위한 메모. 동작에 영향이 없다 |
 
 선언하지 않은 컬럼이 파일 머리글에 있으면 `undeclared_column` 문제로 센다. 이 문제는 줄로 보이지 않고 수만 나온다("N undeclared_column problems are counted and not listed" 줄이 `ignore_undeclared_columns` 옵션을 알려 준다. 이전 버전은 "N more undeclared_column problems are not listed (M in all)"였다). 쓰지 않을 컬럼도 선언해 두면 문제가 나오지 않는다. 컬럼이 많은 대장에서 일부만 쓸 때는 데이터셋에 `ignore_undeclared_columns: true`를 쓴다. 선언한 컬럼이 파일에서 사라진 것은 이 옵션과 상관없이 `shape_changed`로 계속 보고한다.

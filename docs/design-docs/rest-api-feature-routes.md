@@ -21,6 +21,7 @@ follows:
 | KG 자원(운영, 후보, 테스트, 시스템), 세대, 읽기 워터마크 | `GET /v1/kgs`, `GET /v1/kgs/{kg}` |
 | 새 KG 생성(테스트 KG) | 없음. 후보 KG는 드라이 런이 만들어요. 사람이 테스트 KG를 만드는 방법은 정하지 않았어요 |
 | 확정 버전의 목록과 한 버전(실행기의 의미 버전, 해시 규칙의 버전 포함) | `GET /v1/kgs/{kg}/graph-versions`, `GET /v1/kgs/{kg}/graph-versions/{kg_version_id}` |
+| 두 확정 버전의 차이: 객체·속성·링크의 추가, 변경, 폐기와 속성의 앞뒤 값, 개수, 페이지 나눔, 거름 조건(읽을 수 없는 객체는 세지도 보이지도 않아요. ADR-0182) | `GET /v1/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}` |
 | 변경 시퀀스를 번호로 조회하기 | `GET /v1/kgs/{kg}/changes`, `POST /v1/kgs/{kg}/queries:changes` |
 | `min_seq`, `wait_timeout`으로 복제본 읽기 | 질의와 읽기의 공통 입력(rest-api.md 3-15) |
 | 질의를 이전 버전에 고정 | `POST /v1/kgs/{kg}/serving-pins`, `DELETE /v1/kgs/{kg}/serving-pins/{pin_id}` |

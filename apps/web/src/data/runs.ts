@@ -169,6 +169,8 @@ export interface StartForm {
   readonly kg: string;
   readonly sourceId: string;
   readonly accept: readonly string[];
+  /** Apply only after a person confirms the difference (`apply: "after_review"`). */
+  readonly review?: boolean;
 }
 
 /** The words for what is wrong with the form, by field; empty when nothing is. */
@@ -216,7 +218,8 @@ export function startProblems(
 /** The body of a start. The reasons are in a fixed order and left out when none is chosen, so one attempt is one body. */
 export function startBody(form: StartForm): SyncRunStart {
   const accept = acceptedReasons(form.accept);
-  const body = { kg: form.kg.trim(), source_id: form.sourceId };
+  const base = { kg: form.kg.trim(), source_id: form.sourceId };
+  const body = form.review === true ? { ...base, apply: "after_review" as const } : base;
   return accept.length === 0 ? body : { ...body, accept };
 }
 
@@ -390,11 +393,13 @@ export const hasOpenRun = (runs: readonly Pick<SyncRun, "stage">[]): boolean =>
   runs.some((run) => !isRunOver(run.stage));
 
 /** What an error of these routes came from: a start, a cancel, or a read. */
-export type RunAction = "start" | "cancel" | "read";
+export type RunAction = "start" | "cancel" | "confirm" | "discard" | "read";
 
 const ROLE_VERB: Readonly<Record<Exclude<RunAction, "read">, string>> = {
   start: "시작하",
   cancel: "취소하",
+  confirm: "적용하",
+  discard: "버리",
 };
 
 /** The number of the run an error says is open (`conflict.ingest_run_open`), when it says one. */

@@ -114,6 +114,9 @@ type Flow struct {
 	Guard  Guard
 	Wait   FlowWait
 	KGTerm time.Duration
+	// ReviewOnStop makes a run that the safeguards stop wait for its review instead of ending as canceled (ADR-0183). It is for the runs
+	// no person is watching.
+	ReviewOnStop bool
 }
 
 // FlowResult is how a run came out of Run. A run that ended has its End (succeeded, failed or canceled); a run that was left where it is
@@ -341,4 +344,26 @@ func (r *flowRun) result(err error) (FlowResult, error) {
 }
 
 // Report is the report of a run of the bundle's KG, the types named by the model of the bundle.
-func (b *PlanBundle) Report(t RunTotals) RunReport { return RunReportOf(t, b.first().reg) }
+func (b *PlanBundle) Report(t RunTotals) RunReport {
+	r := RunReportOf(t, b.first().reg)
+	r.Notices = noticeCounts(b.Notices())
+	return r
+}
+
+// Notices lists the notices of every plan of the bundle, in the order of the sources.
+func (b *PlanBundle) Notices() []Notice {
+	var out []Notice
+	for _, src := range b.srcs {
+		out = append(out, b.plans[src].Notices()...)
+	}
+	return out
+}
+
+// noticeCounts counts the notices by code, the way a report counts problems.
+func noticeCounts(ns []Notice) []ReportCount {
+	by := map[string]int{}
+	for _, n := range ns {
+		by[n.Code]++
+	}
+	return reportCounts(by)
+}
