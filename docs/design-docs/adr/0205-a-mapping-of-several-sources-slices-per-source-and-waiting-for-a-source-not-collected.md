@@ -23,7 +23,7 @@ amends:
   - adr: "0200"
     what: 결정 10이 미룬 REQ-478(한 매핑이 여러 소스를 가리키는 일)을 한다
 amends_tests: []
-decision_hash: 86c9c052717df065
+decision_hash: 53651537a9c7ec98
 ---
 # ADR-0205 한 매핑이 여러 소스를 쓴다 - 소스마다 조각으로 자르고 아직 수집하지 않은 소스를 기다림으로 센다
 
@@ -40,7 +40,7 @@ decision_hash: 86c9c052717df065
 5. **아직 수집하지 않은 소스는 기다림으로 센다.** 정의에는 있으나 KG에 한 번도 올리지 않은 소스의 피드가 만드는 객체 타입이 필요한 값(`value_without_object`), 링크 끝(`link_target_missing`), 부모(`context_parent_missing`)는 문제가 아니라 "기다림"이다. 계산이 쓴 그 문제들을 문제 집계 전에 `calc_problem`에서 덜어 실행 기록의 `waiting` 개수로 센다. 참조는 풀리지 않은 채로 남아 있어 그 소스의 실행이 풀어 준다. 보고(`RunReport`, REST의 `SyncRunReport`)는 `waiting`(종류별)과 `waiting_sources`(소스 id)를 싣고, 기다리는 것이 없으면 둘 다 뺀다. 집계와 보고서는 기다림을 문제 수에 넣지 않는다. 필요한 객체를 만들 소스가 정의에 없으면 지금처럼 문제이다.
 6. **계보, 후보 KG 시험 계산, 첫 적용 확인은 조각을 따른다.** 셋 다 이미 소스별 계획을 돈다. 계보 그래프는 조각마다 `MappingDoc`을 두어 소스마다 열과 데이터셋에서 속성까지 이어지고(같은 매핑 문서가 두 번 나타나도 된다), 후보 계산은 소스마다 조각을 계산해 합산하고, 첫 적용은 매핑이 바뀌면 그 매핑이 읽는 모든 소스를 붙든다(`reachedByMapping`). 매핑 하나의 미리보기(`POST ...:preview`)는 한 소스의 계획이므로 매핑이 여러 소스를 읽으면 샘플의 데이터셋이 가리키는 한 소스를 고르고, 둘 이상이거나 없으면 어느 소스의 샘플을 줄지 말하는 문장으로 거절한다.
 7. **지금 막는 것.** 링크 정의의 양쪽 피드가 서로 다른 소스의 데이터셋을 읽는 것(`mapping.link.across_sources`), 합치기와 이어붙이기의 입력이 서로 다른 소스인 것(`mapping.refinement.across_sources`), 여러 소스를 읽는 매핑에 매핑 자신의 시험(`tests`)을 두는 것(`mapping.tests.across_sources`)은 오류로 거절한다. 다른 소스의 객체에 닿는 일은 값만 붙이는 피드가 키 색인으로 한다. 소스를 가로지르는 파생 데이터셋(`-d`)의 입력은 같은 소스여야 한다.
-8. **DB와 계약.** 마이그레이션은 없다(0024는 쓰지 않는다). REST는 `SyncRunReport`에 `waiting`, `waiting_sources`를 더한다(없으면 빠지는 선택 필드). CLI의 실행 출력은 `waiting`을 보이고 소스 이름을 적는다.
+8. **DB와 계약.** 마이그레이션은 없다. REST는 `SyncRunReport`에 `waiting`, `waiting_sources`를 더한다(없으면 빠지는 선택 필드). CLI의 실행 출력은 `waiting`을 보이고 소스 이름을 적는다.
 
 ## 이유
 
