@@ -66,38 +66,6 @@
       "status": "planned"
     },
     {
-      "method": "GET",
-      "path": "/v1/branches",
-      "feature": "브랜치 열기, 항목 쓰기, 한 번에 쓰기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/branches",
-      "feature": "브랜치 열기, 항목 쓰기, 한 번에 쓰기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/branches/{branch_id}",
-      "feature": "브랜치 열기, 항목 쓰기, 한 번에 쓰기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/branches/{branch_id}/conflicts",
-      "feature": "메인 브랜치 최신화, 충돌 풀기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
       "method": "POST",
       "path": "/v1/branches/{branch_id}/conflicts/{conflict_id}:resolve",
       "feature": "메인 브랜치 최신화, 충돌 풀기",
@@ -132,14 +100,6 @@
     {
       "method": "PATCH",
       "path": "/v1/branches/{branch_id}/items/{item_id}",
-      "feature": "브랜치 열기, 항목 쓰기, 한 번에 쓰기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/branches/{branch_id}/items:batch",
       "feature": "브랜치 열기, 항목 쓰기, 한 번에 쓰기",
       "adr": "ADR-0014",
       "phase": "alpha-2",
@@ -317,14 +277,6 @@
       "method": "POST",
       "path": "/v1/definition-sets/{set_no}/exports",
       "feature": "정의 내보내기와 들이기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/definition-sets/{set_no}/restores",
-      "feature": "리버트, 판으로 돌리기, 긴급 리버트",
       "adr": "ADR-0014",
       "phase": "alpha-2",
       "status": "planned"
@@ -954,24 +906,8 @@
       "status": "planned"
     },
     {
-      "method": "GET",
-      "path": "/v1/proposals",
-      "feature": "제안, 검사, 드라이 런, 미리 돌리기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
       "method": "POST",
       "path": "/v1/proposals",
-      "feature": "제안, 검사, 드라이 런, 미리 돌리기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/proposals/{proposal_id}",
       "feature": "제안, 검사, 드라이 런, 미리 돌리기",
       "adr": "ADR-0014",
       "phase": "alpha-2",
@@ -1011,22 +947,6 @@
     },
     {
       "method": "POST",
-      "path": "/v1/proposals/{proposal_id}:approve",
-      "feature": "검토, 승인, 줄, 닫기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/proposals/{proposal_id}:close",
-      "feature": "검토, 승인, 줄, 닫기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
       "path": "/v1/proposals/{proposal_id}:enqueue",
       "feature": "검토, 승인, 줄, 닫기",
       "adr": "ADR-0014",
@@ -1036,14 +956,6 @@
     {
       "method": "POST",
       "path": "/v1/proposals/{proposal_id}:reject",
-      "feature": "검토, 승인, 줄, 닫기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/proposals/{proposal_id}:request-review",
       "feature": "검토, 승인, 줄, 닫기",
       "adr": "ADR-0014",
       "phase": "alpha-2",

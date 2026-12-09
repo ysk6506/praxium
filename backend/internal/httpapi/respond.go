@@ -25,6 +25,8 @@ type call struct {
 	idem *idemSlot
 	// m is the view of the model the call reads with, taken when it starts (ADR-0152).
 	m *modelView
+	// release lets go of what the call opened (the definitions of a request that change them); it runs when the handler ends.
+	release func()
 }
 
 // v is the view of the model the call reads with: the one it took when it started, or, for a call made outside a route, the one the

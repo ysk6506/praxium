@@ -50,6 +50,13 @@ func (s *Service) Merge(ctx context.Context, in MergeInput) (MergeResult, error)
 	if err := s.checkStale(ctx, b, head, headNo); err != nil {
 		return MergeResult{}, err
 	}
+	semantic, err := s.semanticConflicts(ctx, b, head)
+	if err != nil {
+		return MergeResult{}, err
+	}
+	if len(semantic) > 0 {
+		return MergeResult{}, conflictRefusal(semantic)
+	}
 	if err := s.runCheck(ctx, in.Check, head, b); err != nil {
 		return MergeResult{}, err
 	}
