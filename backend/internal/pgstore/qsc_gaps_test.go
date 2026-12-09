@@ -72,9 +72,14 @@ func TestQscEveryFunctionOfTheQuerySchemaHasAFixedSearchPathAndNoRightForThePubl
 	if n := sxInt(t, w.admin, `SELECT count(*) `+functions); n < 6 {
 		t.Fatalf("the query schemas have %d functions", n)
 	}
+	// The two graph functions are the exception, and they are held to the opposite: they run as their caller, with the search path of
+	// the caller, and they set none ([REQ-580]).
+	graph := `p.proname IN ('reachable', 'shortest_path')`
 	for _, c := range []struct{ what, cond string }{
-		{"has no fixed search path", `NOT COALESCE(p.proconfig @> ARRAY['search_path=pg_catalog, pg_temp'], false)`},
-		{"does not run as its owner", `NOT p.prosecdef`},
+		{"has no fixed search path", `NOT ` + graph + ` AND NOT COALESCE(p.proconfig @> ARRAY['search_path=pg_catalog, pg_temp'], false)`},
+		{"does not run as its owner", `NOT ` + graph + ` AND NOT p.prosecdef`},
+		{"is a graph function that does not run as its caller", graph + ` AND p.prosecdef`},
+		{"is a graph function that fixes its search path", graph + ` AND p.proconfig IS NOT NULL`},
 		{"may be run by the public", `has_function_privilege('public', p.oid, 'EXECUTE')`},
 		{"has an acl that gives the public", `EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE')`},
 	} {
