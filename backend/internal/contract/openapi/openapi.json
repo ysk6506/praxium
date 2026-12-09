@@ -5134,6 +5134,754 @@
         ],
         "type": "object"
       },
+      "LineageAffected": {
+        "description": "An object type or link type a change reaches.",
+        "properties": {
+          "attributes": {
+            "description": "The attributes of it that are reached.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "class": {
+            "description": "As of a definition item, for the type.",
+            "enum": [
+              "will_break",
+              "may_change"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the type.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "class",
+          "attributes"
+        ],
+        "type": "object"
+      },
+      "LineageDependent": {
+        "description": "A definition item a change reaches.",
+        "properties": {
+          "class": {
+            "description": "will_break when the document of the item names what is deleted or retired and the way to it is direct; may_change when the item only gets other rows or values (and for every modification).",
+            "enum": [
+              "will_break",
+              "may_change"
+            ],
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id of the item.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "source or mapping.",
+            "enum": [
+              "source",
+              "mapping"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the item.",
+            "type": "string"
+          },
+          "nodes": {
+            "description": "What of the item is reached, the first 20 by id.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "paths": {
+            "description": "How the first three of them are reached from the target, edge by edge.",
+            "items": {
+              "description": "The edges of one way.",
+              "items": {
+                "$ref": "#/components/schemas/LineageStep"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "class",
+          "nodes",
+          "paths"
+        ],
+        "type": "object"
+      },
+      "LineageEdge": {
+        "description": "One dependency. It runs the way the data flows: from is what is read, to is what it is read into.",
+        "properties": {
+          "from": {
+            "description": "The id of the node that is read.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The definition item whose document says it.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What the dependency is: has_dataset and has_column (what a source or dataset holds), reads (a refinement or feed reads a dataset or refinement), column_from (a column of a refinement comes from a column of its input; op says which operations rewrite it), filters (a refinement keeps rows by a column), maps_to (a column gives a value to an attribute, key part, identifier or link attribute), produces (a feed makes an object type, attribute or identifier), defines_link (a column or feed is an end of a link definition).",
+            "enum": [
+              "has_dataset",
+              "has_column",
+              "reads",
+              "column_from",
+              "filters",
+              "maps_to",
+              "produces",
+              "defines_link"
+            ],
+            "type": "string"
+          },
+          "op": {
+            "description": "The operations of a refinement that rewrite the column, comma separated.",
+            "type": "string"
+          },
+          "role": {
+            "description": "What the column is for: attribute, identity, identifier, link_attribute, from, to, from_feed or to_feed.",
+            "type": "string"
+          },
+          "to": {
+            "description": "The id of the node it is read into.",
+            "type": "string"
+          },
+          "via": {
+            "description": "The id of the refinement, feed or link definition that makes the dependency.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "LineageGraph": {
+        "description": "The nodes and edges of the lineage that were asked for.",
+        "properties": {
+          "edges": {
+            "description": "The edges between them.",
+            "items": {
+              "$ref": "#/components/schemas/LineageEdge"
+            },
+            "type": "array"
+          },
+          "nodes": {
+            "description": "The nodes.",
+            "items": {
+              "$ref": "#/components/schemas/LineageNode"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "nodes",
+          "edges"
+        ],
+        "type": "object"
+      },
+      "LineageGraphAnswer": {
+        "description": "The lineage.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LineageGraph"
+          },
+          "meta": {
+            "description": "The meta of the lineage: the definition set it is computed from.",
+            "properties": {
+              "definition_set": {
+                "$ref": "#/components/schemas/DefinitionSetRef"
+              },
+              "trace_id": {
+                "description": "The trace id, the same as the X-Trace-Id header.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "trace_id",
+              "definition_set"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "LineageImpact": {
+        "description": "What a change reaches.",
+        "properties": {
+          "action": {
+            "description": "The action that was asked about.",
+            "enum": [
+              "modify",
+              "retire",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "depends": {
+            "description": "The definition items it reaches. For a source, dataset, column, feed or item the items that read what comes from it; for an object type, attribute or link type the mappings that make it.",
+            "items": {
+              "$ref": "#/components/schemas/LineageDependent"
+            },
+            "type": "array"
+          },
+          "link_types": {
+            "description": "The link types it reaches.",
+            "items": {
+              "$ref": "#/components/schemas/LineageAffected"
+            },
+            "type": "array"
+          },
+          "target": {
+            "description": "The node or item the target is.",
+            "properties": {
+              "id": {
+                "description": "The id of the node or item.",
+                "type": "string"
+              },
+              "kind": {
+                "description": "The kind of the target.",
+                "type": "string"
+              },
+              "name": {
+                "description": "The name to show.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "types": {
+            "description": "The object types it reaches with their attributes.",
+            "items": {
+              "$ref": "#/components/schemas/LineageAffected"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "target",
+          "action",
+          "depends",
+          "types",
+          "link_types"
+        ],
+        "type": "object"
+      },
+      "LineageNode": {
+        "description": "One thing of the lineage: a source, dataset, column, refinement or feed of the definitions, or an object type, attribute, identifier, link type or link attribute they make.",
+        "properties": {
+          "attribute": {
+            "description": "The attribute or identifier scheme, or the attribute of a link type.",
+            "type": "string"
+          },
+          "column": {
+            "description": "The name of the column.",
+            "type": "string"
+          },
+          "dataset": {
+            "description": "The id of the dataset or refinement.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The id of the node, such as column:src_inventory/ds_servers/hostname.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The definition item that holds the node: a source for its datasets and columns, a mapping for its refinements and feeds. Types, attributes and link types belong to the model and have none.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What the node is.",
+            "enum": [
+              "source",
+              "dataset",
+              "column",
+              "refinement",
+              "feed",
+              "object_type",
+              "attribute",
+              "identifier",
+              "link_type",
+              "link_attribute"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The name to show.",
+            "type": "string"
+          },
+          "object_type": {
+            "description": "The object type of an object type, attribute or identifier.",
+            "type": "string"
+          },
+          "source": {
+            "description": "The id of the source, for a node of a source or a mapping.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "LineageOp": {
+        "description": "One operation of a refinement the value passed.",
+        "properties": {
+          "affects_value": {
+            "description": "Whether it rewrites or fills the column of the value (a filter never does).",
+            "type": "boolean"
+          },
+          "column": {
+            "description": "The column it works on.",
+            "type": "string"
+          },
+          "function": {
+            "description": "The function of a replace.",
+            "type": "string"
+          },
+          "op": {
+            "description": "The operation: filter, fill_empty or replace.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "column",
+          "affects_value"
+        ],
+        "type": "object"
+      },
+      "LineageRecord": {
+        "description": "The record a source reference names.",
+        "properties": {
+          "dataset": {
+            "description": "The id of the dataset the record was read from.",
+            "type": "string"
+          },
+          "row_key": {
+            "description": "The natural key of the row, the parts joined by a vertical bar.",
+            "type": "string"
+          },
+          "source": {
+            "description": "The id of the source.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "dataset",
+          "row_key"
+        ],
+        "type": "object"
+      },
+      "LineageRefinement": {
+        "description": "A refinement between the dataset and the feed.",
+        "properties": {
+          "id": {
+            "description": "The id of the refinement.",
+            "type": "string"
+          },
+          "ops": {
+            "description": "Its operations, in order.",
+            "items": {
+              "$ref": "#/components/schemas/LineageOp"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "ops"
+        ],
+        "type": "object"
+      },
+      "LineageRule": {
+        "description": "One rule of the definitions that can give the value.",
+        "properties": {
+          "approximate": {
+            "description": "Whether the feed says its values are approximate.",
+            "type": "boolean"
+          },
+          "attribute": {
+            "description": "The attribute asked for.",
+            "type": "string"
+          },
+          "basis": {
+            "description": "The basis of the value the definition gives.",
+            "type": "string"
+          },
+          "column": {
+            "description": "The column the value is read from.",
+            "type": "string"
+          },
+          "dataset": {
+            "description": "What the feed reads: a dataset or the last refinement.",
+            "type": "string"
+          },
+          "feed": {
+            "description": "The feed of the value; for a link the feed of its from end.",
+            "type": "string"
+          },
+          "fixed": {
+            "description": "True for a link attribute that has a fixed value in the definition and no column.",
+            "type": "boolean"
+          },
+          "from_columns": {
+            "description": "The columns of the from end of a link definition.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "link_def": {
+            "description": "The link definition, for a link.",
+            "type": "string"
+          },
+          "link_type": {
+            "description": "The link type, for a link.",
+            "type": "string"
+          },
+          "mapping": {
+            "description": "The mapping item that holds the rule.",
+            "properties": {
+              "item_id": {
+                "description": "The id of the item.",
+                "type": "string"
+              },
+              "kind": {
+                "description": "mapping.",
+                "type": "string"
+              },
+              "name": {
+                "description": "The name of the item.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id",
+              "kind",
+              "name"
+            ],
+            "type": "object"
+          },
+          "object_type": {
+            "description": "The object type, for an attribute.",
+            "type": "string"
+          },
+          "rank": {
+            "description": "The rank of the attribute among the feeds that give it (the lower wins), or the priority of an identity key.",
+            "type": "integer"
+          },
+          "refinements": {
+            "description": "The refinements between the dataset and the feed, in the order the rows pass them.",
+            "items": {
+              "$ref": "#/components/schemas/LineageRefinement"
+            },
+            "type": "array"
+          },
+          "role": {
+            "description": "What the rule is: attribute, identity, identifier, link_attribute or link.",
+            "enum": [
+              "attribute",
+              "identity",
+              "identifier",
+              "link_attribute",
+              "link"
+            ],
+            "type": "string"
+          },
+          "to_columns": {
+            "description": "The columns of the to end of a link definition.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "to_feed": {
+            "description": "The feed of the to end of a link definition.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mapping",
+          "feed",
+          "role",
+          "dataset",
+          "rank",
+          "refinements"
+        ],
+        "type": "object"
+      },
+      "LineageStep": {
+        "description": "One edge of the way from the target to what it reaches.",
+        "properties": {
+          "edge": {
+            "description": "The kind of the edge.",
+            "enum": [
+              "has_dataset",
+              "has_column",
+              "reads",
+              "column_from",
+              "filters",
+              "maps_to",
+              "produces",
+              "defines_link"
+            ],
+            "type": "string"
+          },
+          "from": {
+            "description": "The node it leaves.",
+            "type": "string"
+          },
+          "to": {
+            "description": "The node it reaches.",
+            "type": "string"
+          },
+          "via": {
+            "description": "The refinement, feed or link definition that makes it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "edge",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "LineageTarget": {
+        "description": "The thing a change is about. kind says which of the other fields are needed: item (item_id), source (source), dataset (source and dataset; a refinement is a dataset here), column (source, dataset and column), feed (feed), object_type (object_type), attribute (object_type and attribute) or link_type (link_type).",
+        "properties": {
+          "attribute": {
+            "description": "The name of an attribute or identifier scheme of the object type.",
+            "type": "string"
+          },
+          "column": {
+            "description": "The name of a column.",
+            "type": "string"
+          },
+          "dataset": {
+            "description": "The id of a dataset or refinement of the source.",
+            "type": "string"
+          },
+          "feed": {
+            "description": "The id of a feed.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id of a source or mapping item.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What the target is.",
+            "enum": [
+              "item",
+              "source",
+              "dataset",
+              "column",
+              "feed",
+              "object_type",
+              "attribute",
+              "link_type"
+            ],
+            "type": "string"
+          },
+          "link_type": {
+            "description": "The name of a link type.",
+            "type": "string"
+          },
+          "object_type": {
+            "description": "The name of an object type.",
+            "type": "string"
+          },
+          "source": {
+            "description": "The id of a source.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "LineageTrace": {
+        "description": "Where a value of the KG comes from.",
+        "properties": {
+          "definition_set": {
+            "$ref": "#/components/schemas/DefinitionSetRef"
+          },
+          "kg": {
+            "description": "Present when kg was asked: whether the KG was built with the definitions the rules are read from. When it was not, the rules may differ from the ones that made the value.",
+            "properties": {
+              "built_with_these_definitions": {
+                "description": "Whether it is the set of the rules.",
+                "type": "boolean"
+              },
+              "definition_set": {
+                "description": "The hash of the definition set the KG is built with.",
+                "type": "string"
+              },
+              "kg_id": {
+                "description": "The id of the KG.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kg_id",
+              "definition_set",
+              "built_with_these_definitions"
+            ],
+            "type": "object"
+          },
+          "record": {
+            "$ref": "#/components/schemas/LineageRecord"
+          },
+          "rules": {
+            "description": "The rules that can give the value, none when no feed or link definition of the definitions reads that dataset for it.",
+            "items": {
+              "$ref": "#/components/schemas/LineageRule"
+            },
+            "type": "array"
+          },
+          "source": {
+            "description": "The source item of the record, or null when the definitions have no source of that id.",
+            "properties": {
+              "item_id": {
+                "description": "The id of the item.",
+                "type": "string"
+              },
+              "kind": {
+                "description": "source.",
+                "type": "string"
+              },
+              "name": {
+                "description": "The name of the item.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id",
+              "kind",
+              "name"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "record",
+          "source",
+          "rules",
+          "definition_set"
+        ],
+        "type": "object"
+      },
+      "LineageTraceAnswer": {
+        "description": "Where a value comes from.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LineageTrace"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/LineageTraceMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "LineageTraceMeta": {
+        "description": "The meta of a trace.",
+        "properties": {
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id"
+        ],
+        "type": "object"
+      },
+      "LineageWhatDependsAnswer": {
+        "description": "What a change reaches.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LineageImpact"
+          },
+          "meta": {
+            "description": "The meta of the answer: the definition set it is computed from.",
+            "properties": {
+              "definition_set": {
+                "$ref": "#/components/schemas/DefinitionSetRef"
+              },
+              "trace_id": {
+                "description": "The trace id, the same as the X-Trace-Id header.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "trace_id",
+              "definition_set"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "LineageWhatDependsInput": {
+        "description": "A change to look at before it is made.",
+        "properties": {
+          "action": {
+            "description": "What is done to the target; modify when left out.",
+            "enum": [
+              "modify",
+              "retire",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/LineageTarget"
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "type": "object"
+      },
       "LinkCountGroup": {
         "description": "Links of one type and direction.",
         "properties": {
@@ -11387,6 +12135,428 @@
           "admin"
         ],
         "x-safe": false
+      }
+    },
+    "/v1/definitions-lineage": {
+      "get": {
+        "description": "The graph from the columns of the sources, through the refinements of the mappings, to the attributes, identifiers and link types they make (definitions-lineage.md). With no parameter it is the whole graph; with item_id the nodes of that source or mapping and what they reach; with node one node and what it reaches. direction says whether to go with the data (down), against it (up) or both (the default). The edges run the way the data flows. It is computed from the definitions of the head and stores nothing; the meta says which set it is. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "getDefinitionsLineage",
+        "parameters": [
+          {
+            "description": "Start at the nodes of this source or mapping item.",
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Start at this node id.",
+            "in": "query",
+            "name": "node",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "With the data (down), against it (up) or both; both when left out.",
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "enum": [
+                "up",
+                "down",
+                "both"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "edges": [
+                      {
+                        "from": "column:src_inventory/ds_servers/hostname",
+                        "item_id": "item-0123456789abcdee",
+                        "kind": "maps_to",
+                        "role": "attribute",
+                        "to": "attribute:PhysicalServer.name",
+                        "via": "f_servers"
+                      }
+                    ],
+                    "nodes": [
+                      {
+                        "column": "hostname",
+                        "dataset": "ds_servers",
+                        "id": "column:src_inventory/ds_servers/hostname",
+                        "item_id": "item-0123456789abcdef",
+                        "kind": "column",
+                        "name": "hostname",
+                        "source": "src_inventory"
+                      },
+                      {
+                        "attribute": "name",
+                        "id": "attribute:PhysicalServer.name",
+                        "kind": "attribute",
+                        "name": "PhysicalServer.name",
+                        "object_type": "PhysicalServer"
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "definition_set": {
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "set_no": 13
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/LineageGraphAnswer"
+                }
+              }
+            },
+            "description": "The lineage.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Read the lineage of the definitions",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/definitions-lineage/trace": {
+      "get": {
+        "description": "Says which record and which rules of the definitions a value comes from. source_ref is the reference the value keeps: source_ref of an attribute in get, or one of provenance_refs of the object or link; it names the source, the dataset and the row key. The value is named by object_type and attribute, or by link_type (and attribute for an attribute of the link). The rules are found by reading the mappings of that source for that dataset again, as a run reads them: the feed or link definition, the column, the refinements between and the rank. Values are not stored with their rules, so the answer holds for the definitions of the head; give kg to learn whether the KG was built with them (built_with_these_definitions). Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "traceDefinitionsLineage",
+        "parameters": [
+          {
+            "description": "The reference the value keeps: <source>/<dataset>/<row key>.",
+            "in": "query",
+            "name": "source_ref",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The object type, for an attribute of an object.",
+            "in": "query",
+            "name": "object_type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The attribute (or key part or identifier scheme); for a link, an attribute of the link.",
+            "in": "query",
+            "name": "attribute",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The link type, for a link or an attribute of a link.",
+            "in": "query",
+            "name": "link_type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A KG whose definitions to compare with: an id, a name or main.",
+            "in": "query",
+            "name": "kg",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "definition_set": {
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "set_no": 13
+                    },
+                    "record": {
+                      "dataset": "ds_servers",
+                      "row_key": "a-1",
+                      "source": "src_inventory"
+                    },
+                    "rules": [
+                      {
+                        "attribute": "name",
+                        "basis": "configured",
+                        "column": "hostname",
+                        "dataset": "r_active",
+                        "feed": "f_servers",
+                        "mapping": {
+                          "item_id": "item-0123456789abcdee",
+                          "kind": "mapping",
+                          "name": "src_inventory"
+                        },
+                        "object_type": "PhysicalServer",
+                        "rank": 1,
+                        "refinements": [
+                          {
+                            "id": "r_active",
+                            "ops": [
+                              {
+                                "affects_value": false,
+                                "column": "status",
+                                "op": "filter"
+                              },
+                              {
+                                "affects_value": true,
+                                "column": "hostname",
+                                "function": "lower",
+                                "op": "replace"
+                              }
+                            ]
+                          }
+                        ],
+                        "role": "attribute"
+                      }
+                    ],
+                    "source": {
+                      "item_id": "item-0123456789abcdef",
+                      "kind": "source",
+                      "name": "src_inventory"
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/LineageTraceAnswer"
+                }
+              }
+            },
+            "description": "The record and the rules.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Find the rule of the definitions that gives a value of the KG",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/definitions-lineage/what-depends": {
+      "post": {
+        "description": "Takes a target (an item, source, dataset, column, feed, object type, attribute or link type) and an action (modify, retire or delete) and says which definition items, object types, attributes and link types it reaches. For a thing the data flows out of, those that are made of it; for an object type, attribute or link type, the mappings that make it. will_break is an item whose document names what is deleted or retired; may_change is what only gets other rows or values, and every item of a modification. Nothing is changed, so the role that reads is enough. A target the definitions do not have is not_found.resource; the readers of the types (saved scopes and service accounts) and the object counts are not part of the answer yet. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "operationId": "whatDependsDefinitionsLineage",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "action": "delete",
+                "target": {
+                  "column": "hostname",
+                  "dataset": "ds_servers",
+                  "kind": "column",
+                  "source": "src_inventory"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/LineageWhatDependsInput"
+              }
+            }
+          },
+          "description": "The target and the action.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "action": "delete",
+                    "depends": [
+                      {
+                        "class": "will_break",
+                        "item_id": "item-0123456789abcdee",
+                        "kind": "mapping",
+                        "name": "src_inventory",
+                        "nodes": [
+                          "attribute:PhysicalServer.name"
+                        ],
+                        "paths": [
+                          [
+                            {
+                              "edge": "maps_to",
+                              "from": "column:src_inventory/ds_servers/hostname",
+                              "to": "attribute:PhysicalServer.name",
+                              "via": "f_servers"
+                            }
+                          ]
+                        ]
+                      }
+                    ],
+                    "link_types": [],
+                    "target": {
+                      "id": "column:src_inventory/ds_servers/hostname",
+                      "kind": "column",
+                      "name": "ds_servers.hostname"
+                    },
+                    "types": [
+                      {
+                        "attributes": [
+                          "name"
+                        ],
+                        "class": "will_break",
+                        "name": "PhysicalServer"
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "definition_set": {
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "set_no": 13
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/LineageWhatDependsAnswer"
+                }
+              }
+            },
+            "description": "What the change reaches.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "See what a change of a definition reaches before it is made",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
       }
     },
     "/v1/definitions-status": {
