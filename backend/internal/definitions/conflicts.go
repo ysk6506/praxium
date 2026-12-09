@@ -90,11 +90,11 @@ func (s *Service) Conflicts(ctx context.Context, branchID string, check CheckFun
 	return rep, nil
 }
 
+type nameSlot struct{ kind, name string }
+
 // semanticConflicts finds items of the merged set that hold one kind and name under two IDs, where the branch put one
 // of them (an added item whose name the main line took meanwhile, or a name taken twice by the branch).
 func (s *Service) semanticConflicts(ctx context.Context, b Branch, head *Set) ([]Conflict, error) {
-	type slot struct{ kind, name string }
-	owners := map[slot][]string{}
 	var ids []string
 	for _, e := range headEntries(head) {
 		ids = append(ids, e.ItemID)
@@ -103,28 +103,7 @@ func (s *Service) semanticConflicts(ctx context.Context, b Branch, head *Set) ([
 	if err != nil {
 		return nil, err
 	}
-	gone := map[string]bool{}
-	for _, e := range b.Entries {
-		if e.Op == OpRemove {
-			gone[e.ItemID] = true
-		}
-	}
-	for id, it := range known {
-		if !gone[id] {
-			owners[slot{it.Kind, it.Name}] = append(owners[slot{it.Kind, it.Name}], id)
-		}
-	}
-	mine := map[string]bool{}
-	for _, e := range b.Entries {
-		if e.Op == OpRemove {
-			continue
-		}
-		if _, held := known[e.ItemID]; held && e.Op == OpModify {
-			continue // a modification keeps the name of the item
-		}
-		mine[e.ItemID] = true
-		owners[slot{e.Kind, e.Name}] = append(owners[slot{e.Kind, e.Name}], e.ItemID)
-	}
+	owners, mine := nameOwners(known, b.Entries)
 	var out []Conflict
 	for sl, list := range owners {
 		if len(list) < 2 {
@@ -140,6 +119,29 @@ func (s *Service) semanticConflicts(ctx context.Context, b Branch, head *Set) ([
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ItemID < out[j].ItemID })
 	return out, nil
+}
+
+// nameOwners lists, for each kind and name, the items of the merged set that hold it, and which of them the branch put.
+func nameOwners(known map[string]Item, entries []BranchEntry) (map[nameSlot][]string, map[string]bool) {
+	owners := map[nameSlot][]string{}
+	gone := map[string]bool{}
+	for _, e := range entries {
+		gone[e.ItemID] = gone[e.ItemID] || e.Op == OpRemove
+	}
+	for id, it := range known {
+		if !gone[id] {
+			owners[nameSlot{it.Kind, it.Name}] = append(owners[nameSlot{it.Kind, it.Name}], id)
+		}
+	}
+	mine := map[string]bool{}
+	for _, e := range entries {
+		if _, held := known[e.ItemID]; e.Op == OpRemove || held && e.Op == OpModify {
+			continue // a removal leaves, and a modification keeps the name of the item
+		}
+		mine[e.ItemID] = true
+		owners[nameSlot{e.Kind, e.Name}] = append(owners[nameSlot{e.Kind, e.Name}], e.ItemID)
+	}
+	return owners, mine
 }
 
 func conflictRefusal(list []Conflict) error {

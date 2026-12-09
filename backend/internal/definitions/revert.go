@@ -52,6 +52,26 @@ type RevertResult struct {
 	Proposal Proposal
 }
 
+// impactOf asks what the changes of a revert would break in the head; no function finds nothing.
+func (s *Service) impactOf(ctx context.Context, find ImpactFunc, entries []BranchEntry) ([]Impact, error) {
+	if find == nil {
+		return []Impact{}, nil
+	}
+	head, _, err := s.loadHead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, err := s.resolve(ctx, headEntries(head))
+	if err != nil {
+		return nil, err
+	}
+	found := find(ctx, items, entries)
+	if found == nil {
+		found = []Impact{}
+	}
+	return found, nil
+}
+
 // Revert opens a restore branch like Restore, after it has looked for what the revert would break. A revert that
 // breaks something is refused with the findings (ImpactBlockedError) unless an emergency reason is given; a dry run
 // gives the findings and writes nothing.
@@ -67,18 +87,8 @@ func (s *Service) Revert(ctx context.Context, in RevertInput) (RevertResult, err
 		}
 		return res, ErrNothingToRestore
 	}
-	if in.Impact != nil {
-		head, _, err := s.loadHead(ctx)
-		if err != nil {
-			return RevertResult{}, err
-		}
-		items, err := s.resolve(ctx, headEntries(head))
-		if err != nil {
-			return RevertResult{}, err
-		}
-		if found := in.Impact(ctx, items, entries); len(found) > 0 {
-			res.Impacts = found
-		}
+	if res.Impacts, err = s.impactOf(ctx, in.Impact, entries); err != nil {
+		return RevertResult{}, err
 	}
 	if in.DryRun {
 		return res, nil

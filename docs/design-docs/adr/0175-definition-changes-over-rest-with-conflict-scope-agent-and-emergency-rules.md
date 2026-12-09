@@ -7,10 +7,12 @@ enforced_by:
   - backend/internal/httpapi/dfc_changes_test.go
   - backend/cmd/praxium/dfc_desk_test.go
 touches_protected:
+  - harness/config/architecture.yaml
   - docs/product-specs/requirements-definitions.md
   - docs/product-specs/requirements-access.md
 updates_docs:
   - docs/design-docs/rest-api-resources-data.md
+  - docs/design-docs/rest-api-feature-routes.md
 amends_tests: []
 ---
 # ADR-0175 정의의 브랜치, 제안, 병합을 REST로 열고 충돌, 승인 범위, 에이전트 승인 금지, 긴급 리버트, solo 표시를 더한다
@@ -25,3 +27,4 @@ amends_tests: []
 4. **리버트.** 영향(병합 검사가 거절하는 것)이 있으면 막고 보여 준다(`blocked.proposal`, `dry_run`으로 미리 본다). `admin`만 `emergency_reason`을 붙여 진행하고, 제안과 승인에 긴급 표시가 남으며 `admin`이 그 제안을 승인할 수 있다. 리버트는 언제나 새 제안이다. 질의 측을 이전 KG 버전에 고정하는 것은 이 결정 밖이다.
 5. **solo.** 공개 설정 `-solo-approval`(기본 꺼짐)을 켜면 승인에 `solo`가 표시되고 감사 줄에 남으며 준비 상태(`/v1/health/ready`)에 `warnings`가 나온다.
 6. **서버 연결.** 데이터 폴더가 있으면 요청마다 폴더를 열고, 바꾸는 요청은 명령과 같은 잠금을 잡는다. 잠금이 잡혀 있으면(파일 저장소를 쓰는 서버 자신이 잡은 경우 포함) `server.unavailable`로 답한다. 새 헤드는 서버의 기존 따라가기가 받는다.
+7. **구조.** 경로는 `definitions` 서비스를 그대로 쓰므로 `adapter.http`가 `core.definitions`를 가져올 수 있게 `harness/config/architecture.yaml`의 허용 목록에 더한다(아래 방향으로만 가져오고, 서비스는 HTTP를 모른다).

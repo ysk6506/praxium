@@ -210,8 +210,7 @@ type serveOptions struct {
 	// definitionsPoll is how often a PostgreSQL server with a data folder follows the head of the definitions (ADR-0162); 0 only when a
 	// reload is asked.
 	definitionsPoll time.Duration
-	// soloApproval is -solo-approval: an author may approve their own definition changes (REQ-236); off by default.
-	soloApproval bool
+	soloApproval    bool // -solo-approval (REQ-236)
 }
 
 // usageProblem is an error of the command line of api serve: the message is followed by the usage line.
@@ -239,8 +238,7 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	fs.BoolVar(&o.behindProxy, "behind-proxy", false, "a reverse proxy in front ends TLS and sets X-Forwarded-For; allows plain HTTP on a non-loopback address")
 	addMCPFlags(fs, &o.mcp, false)
 	addSourceFlags(fs, &o.sources)
-	fs.BoolVar(&o.soloApproval, "solo-approval", false, "an author may approve their own changes of the definitions, as a test deployment of one person needs; every such approval is marked in "+
-		"the audit and the readiness probe warns (default off)")
+	serverSoloFlag(fs, &o.soloApproval)
 	fs.DurationVar(&o.definitionsPoll, "definitions-poll", defaultDefinitionsPoll, "-store postgres with -store-data-dir: how often the server looks whether the head "+
 		"of the definitions changed and follows it without a restart (0: only when POST /v1/definitions:reload asks)")
 	fs.BoolVar(&o.allowUnverifiedDBTLS, "allow-unverified-db-tls", false, "production mode: allow a PostgreSQL connection to another machine that does not check the server certificate (the start log warns)")
@@ -486,10 +484,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if on.follow != nil {
 		cfg.Definitions = definitionsDesk{f: on.follow, h: on.held, folder: modelFolder(p.opts) != ""}
 	}
-	cfg.SoloApproval = p.opts.soloApproval
-	if dir := modelFolder(p.opts); dir != "" { // the routes that change the definitions need the data folder of the definitions
-		cfg.Changes = changesDesk{dir: dir, d: deps{clock: d.clock, ids: d.ids}}
-	}
+	cfg.SoloApproval, cfg.Changes = p.opts.soloApproval, changesFor(p.opts, d)
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so
 		cfg.Ingest = runs
 		if dir := modelFolder(p.opts); dir != "" {

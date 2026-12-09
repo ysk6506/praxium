@@ -155,10 +155,7 @@ func (s *Service) Approve(ctx context.Context, in ApproveInput) (Proposal, error
 	if !in.Actor.IsPerson() {
 		return Proposal{}, refuseApproval(RefusedNotPerson, nil, "only a person approves a proposal, and %q is an %s", in.Actor.ID, in.Actor.Kind)
 	}
-	solo := sameParty(in.Actor, p.CreatedBy)
-	for _, author := range b.Authors {
-		solo = solo || sameParty(in.Actor, author)
-	}
+	solo := isAuthor(in.Actor, p, b)
 	emergency := p.Emergency != "" && in.Policy.EmergencyApprover
 	if solo && !in.Policy.SoloApproval && !emergency {
 		return Proposal{}, refuseApproval(RefusedSelf, nil, "an author of the proposal %q cannot approve it", p.ID)
@@ -171,6 +168,15 @@ func (s *Service) Approve(ctx context.Context, in ApproveInput) (Proposal, error
 		p.State = ProposalApproved
 		p.Approvals = append(p.Approvals, Approval{By: in.Actor, ContentHash: p.ContentHash, At: now, Solo: solo, Emergency: emergency})
 	})
+}
+
+// isAuthor tells whether the actor is an author of the proposal, or acts for one or is acted for by one.
+func isAuthor(a Actor, p Proposal, b Branch) bool {
+	solo := sameParty(a, p.CreatedBy)
+	for _, author := range b.Authors {
+		solo = solo || sameParty(a, author)
+	}
+	return solo
 }
 
 // Close closes a proposal that is not merged or closed, and its branch with it. It is final: a closed proposal does

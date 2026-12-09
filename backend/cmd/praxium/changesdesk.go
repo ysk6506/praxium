@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"os"
 
 	"github.com/ysk6506/praxium/backend/internal/definitions"
@@ -92,4 +93,18 @@ func impactOf(st *modelState) definitions.ImpactFunc {
 		}
 		return out
 	}
+}
+
+// serverSoloFlag is -solo-approval of the server: the public setting solo_approval (REQ-236).
+func serverSoloFlag(fs *flag.FlagSet, on *bool) {
+	fs.BoolVar(on, "solo-approval", false, "an author may approve their own changes of the definitions, as a test deployment of one person needs; "+
+		"every such approval is marked in the audit and the readiness probe warns (default off)")
+}
+
+// changesFor is the source of the routes that change the definitions: they need the data folder of the definitions; nil without one.
+func changesFor(o serveOptions, d wiring) httpapi.DefinitionChangesSource {
+	if dir := modelFolder(o); dir != "" {
+		return changesDesk{dir: dir, d: deps{clock: d.clock, ids: d.ids}}
+	}
+	return nil
 }
