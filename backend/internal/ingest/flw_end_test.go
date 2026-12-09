@@ -36,7 +36,7 @@ func flwCloseOn(k *flwKit, name string, fails bool) chan struct{} {
 	return ch
 }
 
-// [REQ-990]
+// [REQ-990] [REQ-477]
 func TestFlwACanceledRunEndsBeforeItsApplyAndBetweenItsChunksAndGoesOnToItsEndOnceItsApplyIsComplete(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -116,7 +116,7 @@ func TestFlwAServerThatGoesDownOrLostTheRunLeavesItAndARunThatIsOverOrWaitsIsLef
 	}
 }
 
-// [REQ-990]
+// [REQ-990] [REQ-653]
 func TestFlwAFailedRunEndsByTheClassOfItsErrorWithItsApplyAbandonedAndIsNotEndedOnceItsApplyIsComplete(t *testing.T) {
 	other := kernel.HashBytes([]byte("other definitions"))
 	cases := []struct {

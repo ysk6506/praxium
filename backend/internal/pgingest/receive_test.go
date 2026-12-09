@@ -37,7 +37,7 @@ func pgiJSONStrings(t *testing.T, e *pgiEnv, query string, args ...any) []string
 	return out
 }
 
-// [REQ-701]
+// [REQ-701] [REQ-414]
 func TestPgiReceiveStoresEveryPageWithItsPlaceAndMovesTheRunToComputing(t *testing.T) {
 	e := pgiOpen(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
@@ -207,7 +207,7 @@ func TestPgiARecordIsNewChangedOrTheSameAndOnlyNewAndChangedOnesCarryCellsKeysEn
 	}
 }
 
-// [REQ-701]
+// [REQ-701] [REQ-643]
 func TestPgiARowThatARuleFilteredOutGivesNoKeyNoEndAndNoClaimSoItFeedsNothing(t *testing.T) {
 	filter := `{"op":"filter","column":"power_state","in":["on"]}`
 	mapping := strings.Replace(pgiMappingJSON, `{"feeds":[`, `{"refinements":[{"id":"r_on","input":"ds_servers","ops":[`+filter+`]}],"feeds":[`, 1)

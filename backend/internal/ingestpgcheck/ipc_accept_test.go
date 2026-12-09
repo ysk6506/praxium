@@ -57,7 +57,7 @@ func ipcCleanRun(t *testing.T) (*ipcEnv, *ipcSource, ipcFiles, []byte, ingest.Ru
 // The clean files give the graph hash the old pipeline gave for them (frozen), and a second run over the same files changes nothing: no
 // row of the difference, no change number, the same hash, every record unchanged.
 //
-// [REQ-997] [REQ-265] [REQ-266]
+// [REQ-997] [REQ-265] [REQ-266] [REQ-643] [REQ-650]
 func TestIpcTheFilesOfTheWorldGiveTheGraphHashTheOldPipelineGaveAndASecondRunChangesNothing(t *testing.T) {
 	e, s, files, _, first := ipcCleanRun(t)
 	sum, rows := ipcGraphHash(e)
@@ -110,7 +110,7 @@ func ipcCounts(e *ipcEnv, kg string) string {
 // The KG the files make is the one the development loader makes from the same world: the same objects of every type the files describe,
 // with the same values, the same links, and the query engine counts the same.
 //
-// [REQ-997] [REQ-265]
+// [REQ-997] [REQ-265] [REQ-640]
 func TestIpcTheKGTheFilesMakeIsTheOneTheDevelopmentLoaderMakesFromTheSameWorld(t *testing.T) {
 	e, _, _, truth, _ := ipcCleanRun(t)
 	dev := ipcDeveloped(e, truth)
@@ -158,7 +158,7 @@ func TestIpcChangingOneRowChangesOnlyThatObject(t *testing.T) {
 // A row that is gone closes its object only after three complete runs that do not show it and a day: before that the KG does not move,
 // and then the object and its links close.
 //
-// [REQ-997] [REQ-267]
+// [REQ-997] [REQ-267] [REQ-646]
 func TestIpcAVanishedRowIsRetiredAfterThreeCompleteRunsAndADay(t *testing.T) {
 	e, s, files, _, _ := ipcCleanRun(t)
 	before := ipcView(e, e.kg.ID)
@@ -194,7 +194,7 @@ func TestIpcAVanishedRowIsRetiredAfterThreeCompleteRunsAndADay(t *testing.T) {
 // A row without its identity and a line that is not JSON are problems of their kinds; every other row is used, so the KG is the one the
 // clean files give (the frozen graph hash).
 //
-// [REQ-997] [REQ-268]
+// [REQ-997] [REQ-268] [REQ-657]
 func TestIpcBadRowsAreReportedAndTheRestIsApplied(t *testing.T) {
 	e := ipcOpen(t)
 	files, _ := ipcWorld(t, e.reg, 7, 500, true)

@@ -63,7 +63,7 @@ func TestIngestSharedTablesHaveTheColumnsTheNamesSay(t *testing.T) {
 	}
 }
 
-// [REQ-682]
+// [REQ-682] [REQ-648]
 func TestIngestTheGateOfTheRunsAllowsOneOpenRunPerSourceAndOneWorkingRunPerKG(t *testing.T) {
 	_, admin := sxOpen(t)
 	a, b, c := igrSource(t, admin, "kg-a", "s1"), igrSource(t, admin, "kg-a", "s2"), igrSource(t, admin, "kg-b", "s3")
@@ -103,7 +103,7 @@ func TestIngestTheGateOfTheRunsAllowsOneOpenRunPerSourceAndOneWorkingRunPerKG(t 
 	}
 }
 
-// [REQ-682]
+// [REQ-682] [REQ-653]
 func TestIngestARunKeepsToTheClosedStagesAndSaysHowItFailedInThreeWays(t *testing.T) {
 	_, admin := sxOpen(t)
 	src := igrSource(t, admin, "kg-a", "s1")

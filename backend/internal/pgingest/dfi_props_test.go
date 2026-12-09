@@ -60,7 +60,7 @@ func dfiI1Run(t *testing.T, source string, change func(pgiTexts) pgiTexts, pageR
 	return out
 }
 
-// [REQ-965] [REQ-970]
+// [REQ-965] [REQ-970] [REQ-635]
 func TestDfiTheDifferenceAndTheKGHangNeitherOnTheOrderOfTheRowsNorOnThePagesNorOnTheUnits(t *testing.T) {
 	same := func(x pgiTexts) pgiTexts { return x }
 	want := dfiI1Run(t, rclSourceA, same, 2, 0)
@@ -72,7 +72,7 @@ func TestDfiTheDifferenceAndTheKGHangNeitherOnTheOrderOfTheRowsNorOnThePagesNorO
 	}
 }
 
-// [REQ-965] [REQ-970]
+// [REQ-965] [REQ-970] [REQ-635]
 func TestDfiTheDifferenceAndTheKGHangNotOnTheOrderOfTheDatasets(t *testing.T) {
 	same := func(x pgiTexts) pgiTexts { return x }
 	want := dfiI1Run(t, rclSourceA, same, 2, 2)
@@ -105,7 +105,7 @@ func dfiProblemsOf(s *rdfSetup, t *testing.T, kinds []string) (map[string][]stri
 	return out, records
 }
 
-// [REQ-970]
+// [REQ-970] [REQ-634] [REQ-114]
 func TestDfiAfterRandomChangesTheComputationOfEverythingFindsNothingToChangeAndTheSameProblems(t *testing.T) {
 	rng := kernel.NewSeededRng(27)
 	pick := func(n int) int { return int(rng.Uint64() % uint64(n)) }

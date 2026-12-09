@@ -245,7 +245,7 @@ func TestGrdARestoreMarksTheSourcesAndTheFirstRunAfterItComputesEverythingAndPut
 	}
 }
 
-// [REQ-995] [REQ-993]
+// [REQ-995] [REQ-993] [REQ-415]
 func TestGrdARunWithOtherDefinitionsComputesEverythingAndARestoreToTheRunOfTheFormerOnesReceivesTheSourceWhole(t *testing.T) {
 	steps := dfiParitySteps()
 	s := rdfNew(t, pgiPlan(t, rclSourceA, rclMappingA))
@@ -270,7 +270,7 @@ func TestGrdARunWithOtherDefinitionsComputesEverythingAndARestoreToTheRunOfTheFo
 	}
 }
 
-// [REQ-995]
+// [REQ-995] [REQ-415]
 func TestGrdASourceReceivedWholeTakesAgainTheRecordsKeptUnderAnotherDeclarationAndTheMarkStaysWhileADatasetIsLeftOut(t *testing.T) {
 	texts := dfiParitySteps()[0]
 	s := rdfNew(t, pgiPlan(t, rclSourceA, dfiMappingRetire))

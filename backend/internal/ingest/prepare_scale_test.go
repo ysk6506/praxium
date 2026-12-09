@@ -399,6 +399,7 @@ func TestPrepareMarksTheRowsARefinementFiltersOutAndGivesNoKeyEndOrClaimOfThem(t
 	}
 }
 
+// [REQ-647]
 func TestPrepareTellsTheProblemsOfThePageThatAreAboutNoRecord(t *testing.T) {
 	ds := `{"id":"src_p","adapter":"file","datasets":[{"id":"ds_p","parser":"csv","natural_key":["id"],"columns":[{"name":"id"},{"name":"name"}]}]}`
 	mapping := `{"feeds":[{"id":"f_p","dataset":"ds_p","object_type":"Rack","creates_objects":true,"basis":"declared","attributes":[{"attribute":"name","column":"name"}],"identity":[{"components":[{"property":"asset_tag","column":"id"}]}]}]}`
