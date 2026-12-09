@@ -10,7 +10,7 @@ touches_protected:
 updates_docs:
   - docs/design-docs/ingestion-at-scale.md
 amends: []
-decision_hash: e0a9ee40e96e0508
+decision_hash: cdffb9c4f933c229
 ---
 # ADR-0180 수집 실행의 단계별 시간을 기록하고, 첫 실행에서 가장 오래 걸리는 문장 넷을 고친다
 
