@@ -44,7 +44,7 @@ func grdLeave(v *flwServer, t *testing.T, texts pgiTexts, at time.Time, set func
 func grdIdentSeen(st *Store, o identObserver) { st.identSeen = o }
 func grdStlSeen(st *Store, o identObserver)   { st.stlSeen = o }
 
-// [REQ-996]
+// [REQ-996] [REQ-477] [REQ-417]
 func TestGrdARunDiscardedInItsCleaningKeepsWhatItAppliedAndTheNextRunComputesEverythingWithoutUndoingIt(t *testing.T) {
 	steps := dfiParitySteps()
 	s := rdfNew(t, pgiPlan(t, rclSourceA, dfiMappingRetire))
@@ -82,7 +82,7 @@ func TestGrdARunDiscardedInItsCleaningKeepsWhatItAppliedAndTheNextRunComputesEve
 	flwHead(w, t) // the KG is what its head says
 }
 
-// [REQ-996]
+// [REQ-996] [REQ-477]
 func TestGrdARunDiscardedBeforeItsApplyLeavesWhatIsKeptAndTheMarksAsTheyWere(t *testing.T) {
 	steps := dfiParitySteps()
 	s := rdfNew(t, pgiPlan(t, rclSourceA, dfiMappingRetire))

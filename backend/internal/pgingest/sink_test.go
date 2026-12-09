@@ -91,7 +91,7 @@ func TestPgiAPageThatFailsHalfWayLeavesNothingNotEvenItsPlaceAndNoRowIsHalfWritt
 	}
 }
 
-// [REQ-701]
+// [REQ-701] [REQ-648]
 func TestPgiAWriteOfAnOldAttemptAfterAnotherServerTookTheRunOverWritesNothing(t *testing.T) {
 	e := pgiOpen(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)

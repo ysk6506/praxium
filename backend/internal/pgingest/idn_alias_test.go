@@ -18,7 +18,7 @@ func idnServers(rows ...string) pgiTexts {
 	return pgiTexts{"ds_s": "asset_id,serial,manufacturer,uuid\n" + idnJoin(rows...)}
 }
 
-// [REQ-881] [REQ-882]
+// [REQ-881] [REQ-882] [REQ-642] [REQ-641]
 func TestIdnTheKeysOfARecordFindNoObjectOneObjectOrSeveralAndTheGroupsAreMadeWhateverTheOrder(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, idnServerSource, idnServerMapping))
 	first := []string{"A,sn1,Zorvane,u1", "B,sn2,Zorvane,u2"}

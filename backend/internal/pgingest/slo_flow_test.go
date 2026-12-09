@@ -44,7 +44,7 @@ func sloDecided(server, lost, kept, why string) string {
 		"the link from " + server + " to " + kept + " keeps the place, as " + why
 }
 
-// [REQ-778] [REQ-001]
+// [REQ-778] [REQ-001] [REQ-479]
 func TestSloTheRackTwoSourcesSayIsTheOneOfTheSourceFirstInTheOrderWhicheverWasReceivedFirstAndTheOtherRecordIsToldWhy(t *testing.T) {
 	rankFirst := "its source src_rcl_a comes first in the order of the sources (its rank 0 is before the rank 1 of src_rcl_b)"
 	for _, c := range []struct {
@@ -207,7 +207,7 @@ func sloRacksSorted(s *rdfSetup, t *testing.T) string {
 	return strings.Join(lines, "\n")
 }
 
-// [REQ-778] [REQ-970]
+// [REQ-778] [REQ-970] [REQ-634]
 func TestSloAfterRandomChangesOfTwoSourcesEveryServerHasTheRackOfTheSourceFirstInTheOrderAndTheComputationOfEverythingChangesNothing(t *testing.T) {
 	rng := kernel.NewSeededRng(41)
 	pick := func(n int) int { return int(rng.Uint64() % uint64(n)) }
