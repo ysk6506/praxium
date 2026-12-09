@@ -100,6 +100,23 @@ func (d Dataset) checkIncremental(c *collector, source, adapter, at string) {
 
 // check says what is wrong with the block: the column, the kind, the parameter and the durations.
 func (n *Incremental) check(d Dataset, adapter string, bad func(field, reason string)) {
+	n.checkColumn(d, bad)
+	switch n.Kind {
+	case "", CursorTime, CursorNumber:
+	default:
+		bad("incremental.kind", "is time or number")
+	}
+	n.checkDurations(bad)
+	if adapter == AdapterPostgres {
+		if n.Param != "" || n.In != "" {
+			bad("incremental.param", "belongs to an http dataset: a postgres dataset is read with a condition on the column")
+		}
+		return
+	}
+	n.checkHTTP(d, bad)
+}
+
+func (n *Incremental) checkColumn(d Dataset, bad func(field, reason string)) {
 	col, found := columnNamed(d, n.Cursor)
 	switch {
 	case n.Cursor == "" || !found:
@@ -107,11 +124,9 @@ func (n *Incremental) check(d Dataset, adapter string, bad func(field, reason st
 	case col.Value != nil:
 		bad("incremental.cursor", "is a column that has a constant value, which tells nothing of a change")
 	}
-	switch n.Kind {
-	case "", CursorTime, CursorNumber:
-	default:
-		bad("incremental.kind", "is time or number")
-	}
+}
+
+func (n *Incremental) checkDurations(bad func(field, reason string)) {
 	if n.Overlap != "" {
 		if dur, err := time.ParseDuration(n.Overlap); err != nil || dur < 0 || dur > MaxOverlap {
 			bad("incremental.overlap", "is a duration from 0 to 744h such as 5m")
@@ -124,13 +139,6 @@ func (n *Incremental) check(d Dataset, adapter string, bad func(field, reason st
 			bad("incremental.full_every", "is a duration from 1m to 8784h such as 168h")
 		}
 	}
-	if adapter == AdapterPostgres {
-		if n.Param != "" || n.In != "" {
-			bad("incremental.param", "belongs to an http dataset: a postgres dataset is read with a condition on the column")
-		}
-		return
-	}
-	n.checkHTTP(d, bad)
 }
 
 func (n *Incremental) checkHTTP(d Dataset, bad func(field, reason string)) {

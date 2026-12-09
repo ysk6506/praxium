@@ -107,22 +107,46 @@ func (d *DatasetIntake) count(sp StagePage) {
 	}
 }
 
-func (in Intake) receive(ctx context.Context, ds Dataset, rep *IntakeReport, staged *stageBudget) (DatasetIntake, error) {
-	line := DatasetIntake{Dataset: ds.ID, Collected: true}
-	opts := in.Options
-	var track *cursorTrack
+// readOf says how the dataset is read this time: by events, after a cursor, or whole. track follows the cursor of an incremental read.
+func (in Intake) readOf(ds Dataset, line *DatasetIntake, opts *PageOptions) (track *cursorTrack) {
 	if ev, ok := in.Reader.(interface{ ByEvents() bool }); ok && ev.ByEvents() {
 		// the pages come from events: they are what was seen, and no cursor of the source moves by them
 		line.Read = ReadEvents
-	} else if ds.IsIncremental() {
-		plan := in.Reads[ds.ID]
-		if plan.Read == "" {
-			plan.Read = ReadFull
-		}
-		line.Read, line.CursorIn = plan.Read, plan.CursorIn
-		opts.Since = plan.Since
-		track = &cursorTrack{col: ds.Incremental.Cursor, kind: ds.Incremental.CursorKind(), max: plan.CursorIn}
+		return nil
 	}
+	if !ds.IsIncremental() {
+		return nil
+	}
+	plan := in.Reads[ds.ID]
+	if plan.Read == "" {
+		plan.Read = ReadFull
+	}
+	line.Read, line.CursorIn = plan.Read, plan.CursorIn
+	opts.Since = plan.Since
+	return &cursorTrack{col: ds.Incremental.Cursor, kind: ds.Incremental.CursorKind(), max: plan.CursorIn}
+}
+
+// endOf records how the last page ended: what a read after a cursor shows is true and is not the whole dataset, so it closes nothing, and
+// a read that did not reach its end whole leaves no cursor (the rows it did not see may be before the biggest it saw).
+func (line *DatasetIntake) endOf(page Page, track *cursorTrack) error {
+	if err := page.End.Check(); err != nil {
+		return err
+	}
+	end := page.End
+	if line.Read == ReadSince && end.Complete {
+		end = Completeness{SeenOnly: true}
+	}
+	line.Complete, line.Reason, line.SeenOnly = end.Complete, end.Reason, end.SeenOnly
+	if track != nil && page.End.Complete {
+		line.CursorOut = track.max
+	}
+	return nil
+}
+
+func (in Intake) receive(ctx context.Context, ds Dataset, rep *IntakeReport, staged *stageBudget) (DatasetIntake, error) {
+	line := DatasetIntake{Dataset: ds.ID, Collected: true}
+	opts := in.Options
+	track := in.readOf(ds, &line, &opts)
 	pr, err := NewPreparer(in.Plan, ds.ID)
 	if err != nil {
 		return line, err
@@ -159,20 +183,7 @@ func (in Intake) receive(ctx context.Context, ds Dataset, rep *IntakeReport, sta
 			line.NotRead = shapeReason(Table{Missing: page.Shape.Missing, Header: page.Shape.Header, Hint: page.Shape.Hint})
 		}
 		if page.Last {
-			if err := page.End.Check(); err != nil {
-				return line, err
-			}
-			end := page.End
-			if line.Read == ReadSince && end.Complete {
-				// what comes after a cursor is true and is not the whole dataset: it closes nothing
-				end = Completeness{SeenOnly: true}
-			}
-			line.Complete, line.Reason, line.SeenOnly = end.Complete, end.Reason, end.SeenOnly
-			if track != nil && page.End.Complete {
-				// a read that did not reach its end whole leaves no cursor: the rows it did not see may be before the biggest it saw
-				line.CursorOut = track.max
-			}
-			return line, nil
+			return line, line.endOf(page, track)
 		}
 	}
 	return line, kernel.Errorf(kernel.CodeInternal, "the reader of dataset %s ended without a last page", ds.ID)

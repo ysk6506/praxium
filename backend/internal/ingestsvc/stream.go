@@ -194,7 +194,7 @@ func (s *Service) FlushStream(ctx context.Context, kg, source string) (run RunID
 		return 0, false, nil
 	}
 	defer release()
-	run, err = s.startRun(ctx, kg, source, nil, ingest.ApplyAutomatic, ingest.TriggerStream, false, ingest.NewEventReader(batch))
+	run, err = s.startRun(ctx, runStart{kg: kg, source: source, mode: ingest.ApplyAutomatic, trigger: ingest.TriggerStream, events: ingest.NewEventReader(batch)})
 	if _, open := ExistingRun(err); open {
 		return 0, false, nil
 	}

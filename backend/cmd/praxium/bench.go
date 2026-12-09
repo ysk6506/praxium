@@ -2,25 +2,16 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
-	"iter"
-	"os"
-	"runtime"
-	"strconv"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
-	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
-	"github.com/ysk6506/praxium/backend/internal/pgconn"
 )
 
 // `praxium bench ingest` (REQ-134, REQ-618, REQ-619, REQ-633, ADR-0189): makes a synthetic source of N objects (racks and the servers mounted
@@ -169,132 +160,25 @@ type benchEstimate struct {
 	Note    string  `json:"note"`
 }
 
-// benchSource is the synthetic source: racks, and servers that are mounted in them. The servers are read after a cursor, the racks whole.
-const benchSourceJSON = `{"id":"src_bench","name":"bench","adapter":"http","connection":{"base_url":"https://bench.example.test/v1","auth":{"kind":"none"}},"datasets":[
- {"id":"ds_racks","request":{"path":"/racks"},"records_path":"items","natural_key":["rack_id"],
-  "columns":[{"name":"rack_id"},{"name":"name"},{"name":"tag"}]},
- {"id":"ds_servers","receive_mode":"incremental","incremental":{"cursor":"changed","param":"changed_since"},"request":{"path":"/servers"},"records_path":"items",
-  "natural_key":["asset_id"],
-  "columns":[{"name":"asset_id"},{"name":"serial"},{"name":"manufacturer"},{"name":"name"},{"name":"rack_tag"},{"name":"changed"}]}]}`
-
-const benchMappingJSON = `{"id":"map_bench","feeds":[
- {"id":"f_rack","dataset":"ds_racks","object_type":"Rack","creates_objects":true,"basis":"declared",
-  "attributes":[{"attribute":"name","column":"name"},{"attribute":"asset_tag","column":"tag"}],
-  "identity":[{"components":[{"property":"asset_tag","column":"tag"}],"priority":1}]},
- {"id":"f_server","dataset":"ds_servers","object_type":"PhysicalServer","creates_objects":true,"basis":"observed",
-  "attributes":[{"attribute":"name","column":"name"}],
-  "identity":[{"components":[{"property":"manufacturer","column":"manufacturer"},{"property":"serial_number","column":"serial"}],"priority":1}]}],
-"links":[{"id":"l_mounted","link_type":"MOUNTED_IN","from":{"feed":"f_server","columns":["rack_tag"]},"to":{"feed":"f_rack","columns":["tag"]},"condition":"same_key","basis":"declared"}]}`
-
-// benchWorld is the synthetic source's records, made when a page is asked for and kept nowhere: the reader holds a page at a time, as the
-// pipeline does, so that what the command measures is the pipeline's memory and not the generator's.
-type benchWorld struct {
-	racks, servers, stride int
-	// changed says that the servers whose number is a multiple of stride have changed since the first run.
-	mu      sync.Mutex
-	changed bool
-}
-
-var (
-	benchEarly = time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
-	benchLate  = time.Date(2030, 6, 1, 0, 0, 0, 0, time.UTC)
-)
-
-func (b *benchWorld) change() { b.mu.Lock(); b.changed = true; b.mu.Unlock() }
-
-func (b *benchWorld) isChanged() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.changed }
-
-func benchRack(i int) map[string]any {
-	return map[string]any{"rack_id": fmt.Sprintf("RK%09d", i), "name": fmt.Sprintf("rack-%09d", i), "tag": fmt.Sprintf("RT%09d", i)}
-}
-
-// server is the record of server i; v2 says it is read after it changed.
-func (b *benchWorld) server(i int, v2 bool) map[string]any {
-	name := fmt.Sprintf("server-%09d", i)
-	at := benchEarly.Add(time.Duration(i/1000) * time.Second)
-	if v2 {
-		name += "-v2"
-		at = benchLate.Add(time.Duration(i/1000) * time.Second)
+// benchPlans compiles the synthetic source and its mapping.
+func benchPlans(reg *model.Registry) (ingest.Source, []*ingest.Plan, error) {
+	src, err := ingest.ParseAdapterSource(strings.NewReader(benchSourceJSON))
+	if err != nil {
+		return src, nil, err
 	}
-	return map[string]any{"asset_id": fmt.Sprintf("SV%09d", i), "serial": fmt.Sprintf("SN%09d", i), "manufacturer": "Zorvane", "name": name,
-		"rack_tag": fmt.Sprintf("RT%09d", i%b.racks), "changed": at.Format(time.RFC3339)}
-}
-
-// ReadPages gives the records of a dataset, after the cursor when it is asked to.
-func (b *benchWorld) ReadPages(ctx context.Context, _ string, ds ingest.Dataset, opts ingest.PageOptions) iter.Seq2[ingest.Page, error] {
-	return func(yield func(ingest.Page, error) bool) {
-		rb, err := ingest.NewRowBuilder(ds)
-		if err != nil {
-			yield(ingest.Page{}, err)
-			return
-		}
-		w := ingest.NewPageWriter(ds, opts)
-		line := 0
-		add := func(rec map[string]any) bool {
-			line++
-			return w.Add(ctx, rb.Record(rec, line, ""), nil, yield)
-		}
-		switch ds.ID {
-		case "ds_racks":
-			for i := 0; i < b.racks; i++ {
-				if !add(benchRack(i)) {
-					return
-				}
-			}
-		default:
-			if !b.servers2(ctx, opts.Since, add) {
-				return
-			}
-		}
-		w.Finish(yield, ingest.Completeness{Complete: true})
+	mp, err := ingest.ParseMapping(strings.NewReader(benchMappingJSON))
+	if err != nil {
+		return src, nil, err
 	}
+	plans, err := ingest.CompileSet(reg, ingest.DefinitionSet{Sources: []ingest.Source{src}, Mappings: []ingest.Mapping{mp}})
+	return src, plans, err
 }
 
-// servers2 gives the servers after the cursor: all of them, or after the first run only the ones that changed, as a source with an index on
-// the cursor gives them (the time to find them is not the pipeline's).
-func (b *benchWorld) servers2(ctx context.Context, since string, add func(map[string]any) bool) bool {
-	changed := b.isChanged()
-	after := time.Time{}
-	if since != "" {
-		t, err := time.Parse(time.RFC3339Nano, since)
-		if err == nil {
-			after = t
-		}
-	}
-	for i := 0; i < b.servers; i++ {
-		if ctx.Err() != nil {
-			return false
-		}
-		v2 := changed && i%b.stride == 0
-		if since != "" {
-			if !v2 || !benchLate.Add(time.Duration(i/1000)*time.Second).After(after) {
-				if i%b.stride != 0 && changed {
-					continue
-				}
-				if !v2 && !changed {
-					if !benchEarly.Add(time.Duration(i/1000) * time.Second).After(after) {
-						continue
-					}
-				}
-				if !v2 {
-					continue
-				}
-			}
-		}
-		if !add(b.server(i, v2)) {
-			return false
-		}
-	}
-	return true
-}
-
-func (b *benchWorld) Check(ctx context.Context, source string, ds ingest.Dataset) ingest.CheckResult {
-	return ingest.CheckFirstPage(ctx, b, source, ds)
-}
-
-// benchSources is what the runs of the command read by: the plans of the synthetic source and its reader.
-type benchSources struct {
-	cliSources
+// benchStep is one of the runs: the change made before it, and whether it reads everything.
+type benchStep struct {
+	name  string
+	prep  func()
+	whole bool
 }
 
 func benchIngest(f benchFlags, w wiring) (benchResult, error) {
@@ -304,15 +188,7 @@ func benchIngest(f benchFlags, w wiring) (benchResult, error) {
 	if err != nil {
 		return benchResult{}, err
 	}
-	src, err := ingest.ParseAdapterSource(strings.NewReader(benchSourceJSON))
-	if err != nil {
-		return benchResult{}, err
-	}
-	mp, err := ingest.ParseMapping(strings.NewReader(benchMappingJSON))
-	if err != nil {
-		return benchResult{}, err
-	}
-	plans, err := ingest.CompileSet(reg, ingest.DefinitionSet{Sources: []ingest.Source{src}, Mappings: []ingest.Mapping{mp}})
+	src, plans, err := benchPlans(reg)
 	if err != nil {
 		return benchResult{}, err
 	}
@@ -335,19 +211,9 @@ func benchIngest(f benchFlags, w wiring) (benchResult, error) {
 	}
 	defer db.close()
 	res := benchResult{Conditions: db.conditions(ctx, f, racks, world.servers, w)}
-	steps := []struct {
-		name  string
-		prep  func()
-		read  string
-		whole bool
-	}{{"first run", nil, "", false}, {"run after a change", world.change, "", false}}
+	steps := []benchStep{{name: "first run"}, {name: "run after a change", prep: world.change}}
 	if !f.skipFull {
-		steps = append(steps, struct {
-			name  string
-			prep  func()
-			read  string
-			whole bool
-		}{"run that reads everything again", nil, "", true})
+		steps = append(steps, benchStep{name: "run that reads everything again", whole: true})
 	}
 	for _, st := range steps {
 		if st.prep != nil {
@@ -359,12 +225,17 @@ func benchIngest(f benchFlags, w wiring) (benchResult, error) {
 		}
 		res.Runs = append(res.Runs, run)
 	}
-	if f.estimate > 0 && len(res.Runs) > 0 {
-		first := res.Runs[0]
-		res.Estimates = append(res.Estimates, benchEstimate{Basis: "estimate", Objects: f.estimate, Seconds: first.Seconds * float64(f.estimate) / float64(f.objects),
-			Note: "the time of the first run if it grew in a line with the objects measured; it is not a measurement, and it says nothing of memory, which is not meant to grow"})
-	}
+	res.Estimates = benchEstimates(f, res.Runs)
 	return res, nil
+}
+
+// benchEstimates is the line of -estimate-objects: the time of the first run grown in a line, marked as an estimate.
+func benchEstimates(f benchFlags, runs []benchRun) []benchEstimate {
+	if f.estimate == 0 || len(runs) == 0 {
+		return nil
+	}
+	return []benchEstimate{{Basis: "estimate", Objects: f.estimate, Seconds: runs[0].Seconds * float64(f.estimate) / float64(f.objects),
+		Note: "the time of the first run if it grew in a line with the objects measured; it is not a measurement, and it says nothing of memory, which is not meant to grow"}}
 }
 
 // benchOne makes one run and measures it.
@@ -413,118 +284,6 @@ func benchOne(ctx context.Context, r *cliRun, db *benchDB, w wiring, name string
 	return out, nil
 }
 
-func mib(b uint64) float64 { return float64(b) / (1 << 20) }
-
-// memorySampler follows the biggest heap this program has while a run goes: the heap in use, every 20 milliseconds.
-type memorySampler struct {
-	done chan struct{}
-	peak uint64
-	wg   sync.WaitGroup
-}
-
-func startSampling() *memorySampler {
-	m := &memorySampler{done: make(chan struct{})}
-	m.wg.Add(1)
-	go func() {
-		defer m.wg.Done()
-		t := time.NewTicker(20 * time.Millisecond)
-		defer t.Stop()
-		var ms runtime.MemStats
-		for {
-			runtime.ReadMemStats(&ms)
-			m.peak = max(m.peak, ms.HeapInuse)
-			select {
-			case <-m.done:
-				return
-			case <-t.C:
-			}
-		}
-	}()
-	return m
-}
-
-func (m *memorySampler) stop() uint64 {
-	close(m.done)
-	m.wg.Wait()
-	return m.peak
-}
-
-// resetPeakRSS makes the peak of the resident memory of this process start again (Linux; it does nothing elsewhere), and peakRSS reads it.
-func resetPeakRSS() { _ = os.WriteFile("/proc/self/clear_refs", []byte("5"), 0o200) }
-
-func peakRSS() uint64 {
-	text, err := os.ReadFile("/proc/self/status")
-	if err != nil {
-		return 0
-	}
-	for _, line := range strings.Split(string(text), "\n") {
-		if rest, ok := strings.CutPrefix(line, "VmHWM:"); ok {
-			if kb, err := strconv.ParseUint(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(rest), "kB")), 10, 64); err == nil {
-				return kb << 10
-			}
-		}
-	}
-	return 0
-}
-
-// benchDB reads what the database says of itself: its version and settings, its size and how much WAL it wrote.
-type benchDB struct {
-	pool *pgconn.Pool
-}
-
-type benchStats struct {
-	ok        bool
-	size, wal uint64
-}
-
-func openBenchDB(ctx context.Context, dsnFile string, w wiring) (*benchDB, error) {
-	dsn, _, err := pgLink{dsnFile: dsnFile}.dsns(w)
-	if err != nil {
-		return nil, err
-	}
-	pool, err := pgconn.Open(ctx, pgconn.Config{DSN: dsn})
-	if err != nil {
-		return nil, err
-	}
-	return &benchDB{pool: pool}, nil
-}
-
-func (b *benchDB) close() { _ = b.pool.Close() }
-
-func (b *benchDB) stats(ctx context.Context) benchStats {
-	var s benchStats
-	err := b.pool.Tx(ctx, pgconn.RoleAPIRead, true, func(tx *sql.Tx) error {
-		var size, wal sql.NullInt64
-		if err := tx.QueryRowContext(ctx, `SELECT pg_database_size(current_database()), pg_wal_lsn_diff(pg_current_wal_lsn(), '0/0')::bigint`).Scan(&size, &wal); err != nil {
-			return err
-		}
-		s.size, s.wal = uint64(size.Int64), uint64(wal.Int64)
-		return nil
-	})
-	s.ok = err == nil
-	return s
-}
-
-func (b *benchDB) conditions(ctx context.Context, f benchFlags, racks, servers int, w wiring) benchConditions {
-	c := benchConditions{Program: "praxium " + version, Go: runtime.Version(), OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Objects: f.objects,
-		Racks: racks, Servers: servers, Links: servers, ChangedPct: f.changed, PageRows: ingest.DefaultPageRows, StartedAt: w.clock.Now().UTC().Format(time.RFC3339),
-		Measured: "measured on this machine, with the database server and the settings below",
-		NotMeasured: []string{"the time of the questions asked of the KG after the load (REQ-619 gate queries)", "the memory of the database server",
-			"the load of a source of a real shape: the records are synthetic, of four columns"}}
-	_ = b.pool.Tx(ctx, pgconn.RoleAPIRead, true, func(tx *sql.Tx) error {
-		_ = tx.QueryRowContext(ctx, `SHOW server_version`).Scan(&c.Server)
-		c.ServerSet = map[string]string{}
-		for _, name := range []string{"shared_buffers", "work_mem", "maintenance_work_mem", "max_wal_size", "synchronous_commit", "max_connections"} {
-			var v string
-			if err := tx.QueryRowContext(ctx, `SELECT current_setting($1)`, name).Scan(&v); err == nil {
-				c.ServerSet[name] = v
-			}
-		}
-		return nil
-	})
-	return c
-}
-
 func printBench(out io.Writer, r benchResult) {
 	c := r.Conditions
 	writeLine(out, "conditions (%s)", c.Measured)
@@ -563,5 +322,3 @@ func orUnknown(s string) string {
 	}
 	return s
 }
-
-var _ = ingestsvc.CodeServiceClosed

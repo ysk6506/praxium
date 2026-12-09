@@ -143,6 +143,12 @@ func (p *plan) validate() error {
 	return nil
 }
 
+// cursorTimeTypes and cursorNumberTypes are the column types a cursor of the kind time or number may have.
+var (
+	cursorTimeTypes   = map[string]bool{"TIMESTAMP": true, "TIMESTAMPTZ": true, "DATE": true}
+	cursorNumberTypes = map[string]bool{"INT2": true, "INT4": true, "INT8": true, "NUMERIC": true, "FLOAT4": true, "FLOAT8": true}
+)
+
 // validateCursor says whether the column an incremental dataset is read after has a type that grows with time or with a count, and is of
 // the kind the dataset says (a time, or a number).
 func (p *plan) validateCursor() error {
@@ -154,8 +160,8 @@ func (p *plan) validateCursor() error {
 		return planError("the cursor column is not in the result of the statement")
 	}
 	switch kind := p.ds.Incremental.CursorKind(); {
-	case kind == ingest.CursorTime && (typ == "TIMESTAMP" || typ == "TIMESTAMPTZ" || typ == "DATE"):
-	case kind == ingest.CursorNumber && (typ == "INT2" || typ == "INT4" || typ == "INT8" || typ == "NUMERIC" || typ == "FLOAT4" || typ == "FLOAT8"):
+	case kind == ingest.CursorTime && cursorTimeTypes[typ]:
+	case kind == ingest.CursorNumber && cursorNumberTypes[typ]:
 	default:
 		return planError("the cursor column has to be a " + kind + " column of the source (a timestamp or a date; a whole number, a numeric or a float)").
 			WithDetail("the cursor column has the type " + typeWords("", typ))
