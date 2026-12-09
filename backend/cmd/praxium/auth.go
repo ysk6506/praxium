@@ -61,6 +61,12 @@ type authKit struct {
 	authn   access.Authenticator
 	dir     access.Directory
 	limiter access.FailureLimiter
+	// grants is the management of the grants of the built-in authentication (ADR-0194); nil without it, where every role holds on the whole deployment.
+	grants access.GrantStore
+	// audit is the durable audit record; authFor gives a server that has none a record in memory.
+	audit access.AuditLog
+	// control keeps the lists of the sources on hold and of the queries that are off (controlbook.go); nil means the memory.
+	control identity.Store
 	// name says which one it is, for the start log.
 	name  string
 	close func() error
@@ -138,7 +144,8 @@ func productionAuth(o serveOptions, d wiring) func(context.Context, graph.Store,
 		if err != nil {
 			return authKit{}, err
 		}
-		svc, err := identity.New(identity.Config{Store: ids, Clock: d.clock, Random: randomOf(d), Log: log})
+		audit := auditLogFor(store, d, log)
+		svc, err := identity.New(identity.Config{Store: ids, Clock: d.clock, Random: randomOf(d), Log: log, Audit: audit})
 		if err != nil {
 			return authKit{}, err
 		}
@@ -149,7 +156,8 @@ func productionAuth(o serveOptions, d wiring) func(context.Context, graph.Store,
 		if !has {
 			return authKit{}, kernel.Errorf(kernel.CodeInvalidValue, "there is no administrator in this store, so nobody could manage the server: %s", bootstrapHint(o))
 		}
-		return authKit{authn: svc, dir: svc, limiter: identity.NewLimiter(d.clock, identity.LimiterConfig{}), name: "built-in", close: func() error { return nil }}, nil
+		return authKit{authn: svc, dir: svc, grants: svc, audit: audit, control: ids, limiter: identity.NewLimiter(d.clock, identity.LimiterConfig{}), name: "built-in",
+			close: func() error { return nil }}, nil
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/devauth"
@@ -28,6 +29,16 @@ type mcpOptions struct {
 	limits kgread.LimitSettings
 	// origins is the comma-separated list of -mcp-allowed-origins.
 	origins string
+	// maxSensitivity is -mcp-max-sensitivity: the highest grade the interface lets out whatever the grants of an account say (REQ-502); empty means open.
+	maxSensitivity string
+}
+
+// grantCap is the cap of the grade of the interface.
+func (o mcpOptions) grantCap() access.Grade {
+	if g := access.Grade(strings.ToLower(strings.TrimSpace(o.maxSensitivity))); g.Valid() {
+		return g
+	}
+	return access.GradeOpen
 }
 
 // addMCPFlags puts the flags on a command. defaultOn is the default of -mcp for the command; api serve decides by
@@ -37,6 +48,8 @@ func addMCPFlags(fs *flag.FlagSet, o *mcpOptions, defaultOn bool) {
 	fs.IntVar(&o.limits.Concurrent, "mcp-concurrent", kgread.DefaultLimitSettings.Concurrent, "how many calls of one account /mcp runs at the same time; more are refused at once (0: no limit)")
 	fs.IntVar(&o.limits.PerMinute, "mcp-calls-per-minute", kgread.DefaultLimitSettings.PerMinute, "how many calls of one account /mcp takes in a minute (0: no limit)")
 	fs.IntVar(&o.limits.ObjectsPerHour, "mcp-objects-per-hour", kgread.DefaultLimitSettings.ObjectsPerHour, "how many objects one account may read through /mcp in an hour (0: no limit)")
+	fs.StringVar(&o.maxSensitivity, "mcp-max-sensitivity", "open", "the highest grade of data /mcp lets out whatever the grants of an account say: open, restricted or confidential; "+
+		"an attribute above it is masked and a query runs at most at it")
 	fs.StringVar(&o.origins, "mcp-allowed-origins", "", "origins of browsers that may call /mcp, comma separated, such as https://console.example (default: none)")
 }
 
@@ -91,7 +104,7 @@ func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model
 		Info:       mcpapi.Info{Name: "praxium", Version: version, ModelVersion: strconv.Itoa(reg.ModelVersion()), ModelHash: reg.Hash().String()},
 		InfoNow:    src.info,
 		Directory:  kit.dir,
-		ReadsNow:   src.reads, Graph: src.graph, Queries: src.queries,
+		ReadsNow:   src.reads, Graph: src.graph, Queries: src.queries, Audit: kit.audit,
 		Limits: kgread.NewAccountLimits(p.opts.mcp.limits, d.clock),
 		Clock:  d.clock, IDs: d.ids, Log: log,
 	})
@@ -111,18 +124,27 @@ type mcpSource struct {
 	info func() mcpapi.Info
 }
 
+// mcpGate is what judges a call of the MCP interface: the log, the grants of the accounts, the clock they are judged by and the cap of the grade
+// (ADR-0194).
+type mcpGate struct {
+	log    *slog.Logger
+	grants access.GrantBook
+	now    func() time.Time
+	cap    access.Grade
+}
+
 // mcpSourceOf builds the source over the engine of the queries, the store and the desk of the queries (nil without -queries). held gives the model the
 // server holds at a call; nil means reg.
-func mcpSourceOf(engine *query.Engine, store graph.Store, reg *model.Registry, held func() *model.Registry, desk *queryDesk, log *slog.Logger) mcpSource {
+func mcpSourceOf(engine *query.Engine, store graph.Store, reg *model.Registry, held func() *model.Registry, desk *queryDesk, gate mcpGate) mcpSource {
 	src := mcpSource{reads: func() *kgread.Service {
 		r := reg
 		if held != nil {
 			r = held()
 		}
-		return &kgread.Service{Registry: r, Queries: engine.With(r), KGs: store, Log: log}
+		return &kgread.Service{Registry: r, Queries: engine.With(r), KGs: store, Log: gate.log, Grants: gate.grants, Now: gate.now, Cap: gate.cap}
 	}}
 	if desk != nil {
-		d := &mcpDesk{q: desk, log: log}
+		d := &mcpDesk{q: desk, log: gate.log, reads: src.reads}
 		src.graph, src.queries = d, d
 	}
 	return src

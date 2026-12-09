@@ -33,7 +33,7 @@ var pathSamples = map[string]string{
 	"trait_id": "tr.common", "scheme_id": "is.array_system_id", "code": "auth.token_missing",
 	"kg": "main", "object_id": sampleRackID,
 	"user_id": "ada", "account_id": "ingest-demo", "token_id": "pxm_0123456789abcdef",
-	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack",
+	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack", "grant_id": "g-0123abcd", "switch_id": "saved_servers-in-rack",
 	"resource_kind": "source", "resource_id": "src_inventory",
 	"from_kg_version_id": "kv_00000000000000000000000000000001", "to_kg_version_id": "kv_00000000000000000000000000000002",
 }
@@ -49,6 +49,17 @@ type sampleSpec struct {
 }
 
 var requestSamples = map[string]sampleSpec{
+	// The grants, the audit record, the switches of the queries and the hold of the sources of a secret (ADR-0194): the samples run as a viewer,
+	// who holds none of the roles of these routes. Their answers are in grants_rest_test.go and audit_rest_test.go.
+	"GET /v1/grants":                               {Status: http.StatusForbidden},
+	"POST /v1/grants":                              {Status: http.StatusForbidden},
+	"POST /v1/grants/{grant_id}:revoke":            {Status: http.StatusForbidden},
+	"GET /v1/audit-records":                        {Status: http.StatusForbidden},
+	"GET /v1/query-switches":                       {Status: http.StatusForbidden},
+	"POST /v1/query-switches":                      {Status: http.StatusForbidden},
+	"POST /v1/query-switches/{switch_id}:restore":  {Status: http.StatusForbidden},
+	"POST /v1/secrets/{secret_id}:hold-sources":    {Status: http.StatusForbidden},
+	"POST /v1/secrets/{secret_id}:release-sources": {Status: http.StatusForbidden},
 	// The difference of two versions (REQ-130): the world of the samples has sealed none, so the versions are not found. Its answers
 	// with versions are in kg_versions_test.go.
 	"GET /v1/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}": {Status: http.StatusNotFound},

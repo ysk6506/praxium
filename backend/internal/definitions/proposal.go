@@ -15,7 +15,7 @@ type Policy struct {
 	// Belongs says what an item of the proposal belongs to (REQ-163): the scopes it is in and whether it is of the
 	// organization standard. Nil means the caller keeps no scope rule.
 	Belongs func(BranchEntry) Belonging
-	// ApproverScopes are the scopes the approver holds; nil is the whole scope (grants with a scope do not exist yet).
+	// ApproverScopes are the scopes the approver holds; nil is the whole scope (the server reads them from the grants of the approver role, ADR-0194).
 	ApproverScopes []ScopeRef
 	// HoldsOrgStandard is true for an approver who may approve items of the organization standard (the model steward).
 	HoldsOrgStandard bool

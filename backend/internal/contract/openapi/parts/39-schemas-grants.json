@@ -1,0 +1,519 @@
+{
+  "components": {
+    "schemas": {
+      "GrantScope": {
+        "type": "object",
+        "description": "What the grant covers.",
+        "properties": {
+          "kgs": {
+            "type": "array",
+            "description": "The names of the knowledge graphs it covers. None means every knowledge graph.",
+            "items": {
+              "type": "string",
+              "description": "A knowledge graph name."
+            }
+          },
+          "members": {
+            "type": "array",
+            "description": "The members of definition items the grant covers (types, layers, sources, mappings). None means every member of the kgs.",
+            "items": {
+              "type": "object",
+              "description": "One member.",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "description": "The kind of member.",
+                  "enum": ["source", "type", "layer", "mapping"]
+                },
+                "id": {
+                  "type": "string",
+                  "description": "The id of the member."
+                }
+              },
+              "required": ["kind", "id"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["kgs", "members"],
+        "additionalProperties": false
+      },
+      "Grant": {
+        "type": "object",
+        "description": "A grant: a role given to a user or a service account for a scope, with a cap on the grade of what it may read. A role with no grant holds on the whole deployment.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the grant."
+          },
+          "subject_id": {
+            "type": "string",
+            "description": "The user or service account that holds the grant."
+          },
+          "subject_kind": {
+            "type": "string",
+            "description": "person or system_account.",
+            "enum": ["person", "system_account"]
+          },
+          "role": {
+            "type": "string",
+            "description": "The role the grant gives."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/GrantScope"
+          },
+          "max_grade": {
+            "type": "string",
+            "description": "The highest grade of data the holder may read through the grant.",
+            "enum": ["open", "restricted", "confidential"]
+          },
+          "state": {
+            "type": "string",
+            "description": "active, expired (past expires_at) or revoked.",
+            "enum": ["active", "expired", "revoked"]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the grant was made."
+          },
+          "granted_by": {
+            "type": "string",
+            "description": "Who made it."
+          },
+          "granted_at": {
+            "type": "string",
+            "description": "When it was made, UTC.",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": ["string", "null"],
+            "description": "When it ends, UTC; null when it does not end.",
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": ["string", "null"],
+            "description": "When it was revoked, UTC; null while it is not.",
+            "format": "date-time"
+          },
+          "revoked_by": {
+            "type": ["string", "null"],
+            "description": "Who revoked it; null while it is not revoked."
+          },
+          "delegate": {
+            "type": ["object", "null"],
+            "description": "The roles the holder may give on to others, inside this scope; null when it may give none.",
+            "properties": {
+              "grantable_roles": {
+                "type": "array",
+                "description": "The roles that may be given on: viewer or editor.",
+                "items": {
+                  "type": "string",
+                  "description": "A role name."
+                }
+              }
+            },
+            "required": ["grantable_roles"],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "subject_id",
+          "subject_kind",
+          "role",
+          "scope",
+          "max_grade",
+          "state",
+          "reason",
+          "granted_by",
+          "granted_at",
+          "expires_at",
+          "revoked_at",
+          "revoked_by",
+          "delegate"
+        ]
+      },
+      "GrantList": {
+        "type": "object",
+        "description": "Grants.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IdentityListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "GrantAnswer": {
+        "type": "object",
+        "description": "One grant.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Grant"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "GrantRequest": {
+        "type": "object",
+        "description": "A new grant.",
+        "properties": {
+          "subject_id": {
+            "type": "string",
+            "description": "The user or service account to give the role to. It must exist, be active and hold the role."
+          },
+          "role": {
+            "type": "string",
+            "description": "The role to give."
+          },
+          "scope": {
+            "type": "object",
+            "description": "What to cover. Leave out for the whole deployment.",
+            "properties": {
+              "kgs": {
+                "type": "array",
+                "description": "The names of the knowledge graphs it covers. None means every knowledge graph.",
+                "items": {
+                  "type": "string",
+                  "description": "A knowledge graph name."
+                }
+              },
+              "members": {
+                "type": "array",
+                "description": "The members of definition items the grant covers (types, layers, sources, mappings). None means every member of the kgs.",
+                "items": {
+                  "type": "object",
+                  "description": "One member.",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "description": "The kind of member.",
+                      "enum": ["source", "type", "layer", "mapping"]
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "The id of the member."
+                    }
+                  },
+                  "required": ["kind", "id"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "max_grade": {
+            "type": "string",
+            "description": "The highest grade the holder may read; open when left out.",
+            "enum": ["open", "restricted", "confidential"]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, up to 256 characters."
+          },
+          "expires_at": {
+            "type": "string",
+            "description": "When it ends, as RFC 3339; it does not end when left out.",
+            "format": "date-time"
+          },
+          "delegate": {
+            "type": "object",
+            "description": "The roles the holder may give on (viewer or editor only).",
+            "properties": {
+              "grantable_roles": {
+                "type": "array",
+                "description": "The roles.",
+                "items": {
+                  "type": "string",
+                  "description": "A role name."
+                }
+              }
+            },
+            "required": ["grantable_roles"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["subject_id", "role"],
+        "additionalProperties": false
+      },
+      "AuditRecord": {
+        "type": "object",
+        "description": "One line of the audit record. The record is kept apart from the logs, only added to, and never holds a secret value, a token or the text of a statement.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The number of the line, in the order they were written."
+          },
+          "at": {
+            "type": "string",
+            "description": "When it happened, UTC.",
+            "format": "date-time"
+          },
+          "actor": {
+            "type": "string",
+            "description": "Who did it: a principal id or (system)."
+          },
+          "actor_kind": {
+            "type": ["string", "null"],
+            "description": "person, system_account or null."
+          },
+          "action": {
+            "type": "string",
+            "description": "What was done, such as grant_created, secret_opened, query_audit, mcp_read, definition_approved."
+          },
+          "target_kind": {
+            "type": ["string", "null"],
+            "description": "The kind of thing it was done to."
+          },
+          "target_id": {
+            "type": ["string", "null"],
+            "description": "The id of that thing."
+          },
+          "kg": {
+            "type": ["string", "null"],
+            "description": "The knowledge graph it concerns."
+          },
+          "outcome": {
+            "type": "string",
+            "description": "allowed, denied, ok, refused or failed.",
+            "enum": ["allowed", "denied", "ok", "refused", "failed"]
+          },
+          "trace_id": {
+            "type": ["string", "null"],
+            "description": "The trace id of the call."
+          },
+          "detail": {
+            "type": "object",
+            "description": "More about the event, cleaned of anything secret.",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "actor_kind",
+          "action",
+          "target_kind",
+          "target_id",
+          "kg",
+          "outcome",
+          "trace_id",
+          "detail"
+        ]
+      },
+      "AuditRecordList": {
+        "type": "object",
+        "description": "Lines of the audit record, the newest first.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/AuditRecord"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IdentityListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "QuerySwitch": {
+        "type": "object",
+        "description": "A query that is turned off.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "saved_<id> for a saved query, statement_<hash> for a statement."
+          },
+          "kind": {
+            "type": "string",
+            "description": "saved_query or statement.",
+            "enum": ["saved_query", "statement"]
+          },
+          "key": {
+            "type": "string",
+            "description": "The saved query id, or the hash of the statement as the audit shows it."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it was turned off."
+          },
+          "turned_off_by": {
+            "type": "string",
+            "description": "Who turned it off."
+          },
+          "turned_off_at": {
+            "type": "string",
+            "description": "When, UTC.",
+            "format": "date-time"
+          }
+        },
+        "required": ["id", "kind", "key", "reason", "turned_off_by", "turned_off_at"]
+      },
+      "QuerySwitchOff": {
+        "type": "object",
+        "description": "A query that is turned off.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "saved_<id> for a saved query, statement_<hash> for a statement."
+          },
+          "kind": {
+            "type": "string",
+            "description": "saved_query or statement.",
+            "enum": ["saved_query", "statement"]
+          },
+          "key": {
+            "type": "string",
+            "description": "The saved query id, or the hash of the statement as the audit shows it."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it was turned off."
+          },
+          "turned_off_by": {
+            "type": "string",
+            "description": "Who turned it off."
+          },
+          "turned_off_at": {
+            "type": "string",
+            "description": "When, UTC.",
+            "format": "date-time"
+          },
+          "ended_calls": {
+            "type": "integer",
+            "description": "How many calls that were running were ended."
+          }
+        },
+        "required": ["id", "kind", "key", "reason", "turned_off_by", "turned_off_at", "ended_calls"]
+      },
+      "QuerySwitchList": {
+        "type": "object",
+        "description": "The queries that are off.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/QuerySwitch"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IdentityListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "QuerySwitchAnswer": {
+        "type": "object",
+        "description": "One switch.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/QuerySwitch"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "QuerySwitchOffAnswer": {
+        "type": "object",
+        "description": "A switch just turned on, with the number of calls ended.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/QuerySwitchOff"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "QuerySwitchRequest": {
+        "type": "object",
+        "description": "The query to turn off: a saved query or a statement, not both.",
+        "properties": {
+          "saved_query_id": {
+            "type": "string",
+            "description": "The id of a saved query."
+          },
+          "statement_hash": {
+            "type": "string",
+            "description": "The 64 hexadecimal characters of the hash of a statement, as the audit shows it."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, up to 256 characters."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "SecretHold": {
+        "type": "object",
+        "description": "The sources a secret holds.",
+        "properties": {
+          "secret_id": {
+            "type": "string",
+            "description": "The secret."
+          },
+          "sources": {
+            "type": "array",
+            "description": "The ids of the sources that use the secret.",
+            "items": {
+              "type": "string",
+              "description": "A source id."
+            }
+          },
+          "held": {
+            "type": "boolean",
+            "description": "true while the sources are on hold."
+          },
+          "cancel_asked_runs": {
+            "type": "integer",
+            "description": "How many runs that were going were asked to end (only when put on hold)."
+          }
+        },
+        "required": ["secret_id", "sources", "held"]
+      },
+      "SecretHoldAnswer": {
+        "type": "object",
+        "description": "The result of a hold or a release.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SecretHold"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SecretHoldRequest": {
+        "type": "object",
+        "description": "A hold.",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why, up to 256 characters."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  }
+}

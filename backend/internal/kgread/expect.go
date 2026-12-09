@@ -23,7 +23,11 @@ func (s *Service) Expect(ctx context.Context, req Request, in query.ExpectInput)
 			req.Object = in.Identifier.Scheme + ":" + in.Identifier.Value
 		}
 	}
-	ans, err := s.Queries.Expect(ctx, in, s.ReadFilter(req.Subject))
+	rf, p := s.ReadFilter(ctx, req)
+	if p != nil {
+		return Result[query.ExpectData]{}, p
+	}
+	ans, err := s.Queries.Expect(ctx, in, rf)
 	if err != nil {
 		return Result[query.ExpectData]{}, s.Refuse(req, err)
 	}

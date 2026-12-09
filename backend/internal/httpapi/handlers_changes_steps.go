@@ -52,11 +52,15 @@ func (c *call) approveProposal() {
 		} else if has {
 			pol.Need = ans.DryRun.Risk.Need
 		}
+		if pol.ApproverScopes, err = c.approverScopes(); err != nil {
+			return nil, err
+		}
 		p, err := ch.Svc.Approve(c.r.Context(), definitions.ApproveInput{ProposalID: id, ContentHash: body.ContentHash, Actor: actor, Policy: pol})
 		if err == nil && len(p.Approvals) > 0 {
 			last := p.Approvals[len(p.Approvals)-1]
 			c.audit("definition_approval_marks", "proposal_id", id, "solo", last.Solo, "emergency", last.Emergency, "roles", strings.Join(last.Roles, ","))
 		}
+		c.recordRefusedApproval(id, err)
 		return p, err
 	})
 }

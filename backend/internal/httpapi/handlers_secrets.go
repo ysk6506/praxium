@@ -74,9 +74,11 @@ func (c *call) listSecrets() {
 		return
 	}
 	d := &listDef{filters: map[string][]string{"kind": opsEqIn}, sorts: []string{"id"}, defSort: []string{"id"},
-		outFields: []string{"allowed_hosts", "created_at", "field_names", "id", "kind", "scope", "version", "versions"}}
+		outFields: []string{"allowed_hosts", "created_at", "field_names", "id", "kind", "rotation", "scope", "version", "versions"}}
 	for _, m := range all {
-		d.rows = append(d.rows, row{id: m.ID, out: secretView(m), vals: map[string]any{"id": m.ID, "kind": m.Kind}})
+		view := secretView(m)
+		view["rotation"] = rotationOf(m, c.s.rotationDays, c.s.clock.Now())
+		d.rows = append(d.rows, row{id: m.ID, out: view, vals: map[string]any{"id": m.ID, "kind": m.Kind}})
 	}
 	c.serveList(d, "secrets", "", nil)
 }
@@ -96,7 +98,9 @@ func (c *call) getSecret() {
 		return
 	}
 	c.w.Header().Set("ETag", secretETag(m))
-	c.ok(secretView(m), nil)
+	view := secretView(m)
+	view["rotation"] = rotationOf(m, c.s.rotationDays, c.s.clock.Now())
+	c.ok(view, nil)
 }
 
 type hostBody struct {
