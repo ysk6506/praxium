@@ -1,0 +1,772 @@
+{
+  "components": {
+    "schemas": {
+      "QueryColumn": {
+        "type": "object",
+        "description": "A column of the answer of a query: its name and the type the database gives it.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the column."
+          },
+          "type": {
+            "type": "string",
+            "description": "The type by the database (text, int8, numeric, timestamptz ...)."
+          }
+        },
+        "required": ["name", "type"]
+      },
+      "QueryProblem": {
+        "type": "object",
+        "description": "One thing wrong in a definition: where it is, a stable code and the sentence. A warning does not break the query.",
+        "properties": {
+          "pointer": {
+            "type": "string",
+            "description": "A pointer into the document, such as /params/0/name or /sql."
+          },
+          "code": {
+            "type": "string",
+            "description": "The stable code, saved_query.<where>.<what>."
+          },
+          "message": {
+            "type": "string",
+            "description": "The sentence."
+          },
+          "severity": {
+            "type": "string",
+            "description": "error breaks the query; warning does not.",
+            "enum": ["error", "warning"]
+          },
+          "line": {
+            "type": "integer",
+            "description": "For a problem in the text of the SQL: the line, from 1.",
+            "minimum": 1
+          },
+          "column": {
+            "type": "integer",
+            "description": "For a problem in the text of the SQL: the column, from 1.",
+            "minimum": 1
+          },
+          "sqlstate": {
+            "type": "string",
+            "description": "For a refusal of the database: its SQLSTATE."
+          }
+        },
+        "required": ["pointer", "code", "message", "severity"]
+      },
+      "SavedQueryParam": {
+        "type": "object",
+        "description": "A named value of a saved query, written :name in its SQL.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "a to z, 0 to 9 and _, starting with a letter. kg is taken: every query takes it without declaring it."
+          },
+          "type": {
+            "type": "string",
+            "description": "The type of the value.",
+            "enum": ["string", "integer", "number", "boolean", "timestamp"]
+          },
+          "description": {
+            "type": "string",
+            "description": "What the value is, for the one who calls."
+          },
+          "default": {
+            "description": "The value used when a call gives none; a required param has none."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Whether a call has to give it."
+          },
+          "values": {
+            "type": "array",
+            "description": "The only values a call may give, when there is a list.",
+            "items": {}
+          }
+        },
+        "required": ["name", "type"]
+      },
+      "SavedQueryLimits": {
+        "type": "object",
+        "description": "The time and the rows a call may take, inside the limits of the executor (30 seconds and 10000 rows for REST; 10 seconds and 200 rows when it is offered through mcp). A limit that is left out is the one of mcp.",
+        "properties": {
+          "timeout_ms": {
+            "type": "integer",
+            "description": "Milliseconds.",
+            "minimum": 0
+          },
+          "max_rows": {
+            "type": "integer",
+            "description": "Rows.",
+            "minimum": 0
+          }
+        }
+      },
+      "SavedQueryRequest": {
+        "type": "object",
+        "description": "A saved query as a person writes it. What the server works out (the columns, the lowest grade, the state) is not in it. The check is made when it is saved: the query is prepared by the database at every grade, and a query the database cannot prepare is refused with every problem told, where each is.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "a to z, 0 to 9, _ and -, starting with a letter, at most 64 characters. The id never changes."
+          },
+          "title": {
+            "type": "string",
+            "description": "The title, for people."
+          },
+          "description": {
+            "type": "string",
+            "description": "What the query is for, in the words an agent reads to choose it. It is the description of the tool."
+          },
+          "sql": {
+            "type": "string",
+            "description": "One SELECT. The values are :name, only where a value stands; no SELECT *; no more than one statement."
+          },
+          "params": {
+            "type": "array",
+            "description": "The named values.",
+            "items": {
+              "$ref": "#/components/schemas/SavedQueryParam"
+            }
+          },
+          "limits": {
+            "$ref": "#/components/schemas/SavedQueryLimits"
+          },
+          "expose": {
+            "type": "array",
+            "description": "Where the query is offered: rest, mcp. The default is rest.",
+            "items": {
+              "type": "string",
+              "enum": ["rest", "mcp"]
+            }
+          },
+          "engine": {
+            "type": "string",
+            "description": "sql, the one engine there is.",
+            "enum": ["sql"]
+          },
+          "check_kg": {
+            "type": "string",
+            "description": "The KG the query is prepared against; the default is main. It says nothing of where the query may run: that is the kg of a call."
+          },
+          "plan": {
+            "$ref": "#/components/schemas/SavedQueryPlan"
+          }
+        },
+        "required": ["id", "title", "description", "sql"]
+      },
+      "SavedQuery": {
+        "type": "object",
+        "description": "A saved query: the definition as it was written, and what the server worked out.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "a to z, 0 to 9, _ and -, starting with a letter, at most 64 characters. The id never changes."
+          },
+          "title": {
+            "type": "string",
+            "description": "The title, for people."
+          },
+          "description": {
+            "type": "string",
+            "description": "What the query is for, in the words an agent reads to choose it. It is the description of the tool."
+          },
+          "sql": {
+            "type": "string",
+            "description": "One SELECT. The values are :name, only where a value stands; no SELECT *; no more than one statement."
+          },
+          "params": {
+            "type": "array",
+            "description": "The named values.",
+            "items": {
+              "$ref": "#/components/schemas/SavedQueryParam"
+            }
+          },
+          "limits": {
+            "$ref": "#/components/schemas/SavedQueryLimits"
+          },
+          "expose": {
+            "type": "array",
+            "description": "Where the query is offered: rest, mcp. The default is rest.",
+            "items": {
+              "type": "string",
+              "enum": ["rest", "mcp"]
+            }
+          },
+          "engine": {
+            "type": "string",
+            "description": "sql, the one engine there is.",
+            "enum": ["sql"]
+          },
+          "tool_name": {
+            "type": "string",
+            "description": "The name an MCP tool made of the query would have: q_ and the id with - written _. Two queries never have the same one."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The revision, from 1; the ETag is made of it.",
+            "minimum": 1
+          },
+          "columns": {
+            "type": "array",
+            "description": "The columns the database gave the query when it was prepared.",
+            "items": {
+              "$ref": "#/components/schemas/QueryColumn"
+            }
+          },
+          "min_grade": {
+            "type": ["string", "null"],
+            "description": "The lowest sensitivity grade that can call the query (the first at which the database prepared it)."
+          },
+          "status": {
+            "type": "string",
+            "description": "ok, or broken when a check found that the query does not work with the model now.",
+            "enum": ["ok", "broken"]
+          },
+          "problems": {
+            "type": "array",
+            "description": "What the last check found: the reasons a broken query is broken, and warnings.",
+            "items": {
+              "$ref": "#/components/schemas/QueryProblem"
+            }
+          },
+          "estimate": {
+            "type": "object",
+            "description": "What the plan expected when the query was saved. A later plan that is far from it is a warning.",
+            "properties": {
+              "cost": {
+                "type": "number",
+                "description": "The total cost."
+              },
+              "rows": {
+                "type": "number",
+                "description": "The rows."
+              }
+            },
+            "required": ["cost", "rows"]
+          },
+          "checked_kg": {
+            "type": "string",
+            "description": "The KG the last check prepared the query against."
+          },
+          "checked_at": {
+            "type": "string",
+            "description": "When the last check was made.",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Who saved it first."
+          },
+          "created_at": {
+            "type": "string",
+            "description": "When.",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": "string",
+            "description": "Who saved the last revision."
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "When.",
+            "format": "date-time"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/SavedQueryPlan"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "sql",
+          "params",
+          "limits",
+          "expose",
+          "engine",
+          "tool_name",
+          "revision",
+          "columns",
+          "min_grade",
+          "status",
+          "problems",
+          "estimate",
+          "checked_kg",
+          "checked_at",
+          "created_by",
+          "created_at",
+          "updated_by",
+          "updated_at"
+        ]
+      },
+      "SavedQueryAnswer": {
+        "type": "object",
+        "description": "One saved query.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SavedQuery"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SavedQueryList": {
+        "type": "object",
+        "description": "The saved queries.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/SavedQuery"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SavedQueryListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SavedQueryListMeta": {
+        "type": "object",
+        "description": "The meta of the list of saved queries. The answer is never cached.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          }
+        },
+        "required": ["trace_id", "result_complete"]
+      },
+      "SavedQueryCheck": {
+        "type": "object",
+        "description": "What a check says of a definition. valid is false when a problem breaks it; the problems are told in either case.",
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "description": "Whether the definition would be saved."
+          },
+          "problems": {
+            "type": "array",
+            "description": "Every problem, with where it is.",
+            "items": {
+              "$ref": "#/components/schemas/QueryProblem"
+            }
+          },
+          "columns": {
+            "type": "array",
+            "description": "The columns the database gave, when it prepared the query.",
+            "items": {
+              "$ref": "#/components/schemas/QueryColumn"
+            }
+          },
+          "min_grade": {
+            "type": ["string", "null"],
+            "description": "The lowest sensitivity grade that can call the query, when the database prepared it."
+          }
+        },
+        "required": ["valid", "problems", "columns", "min_grade"]
+      },
+      "SavedQueryCheckAnswer": {
+        "type": "object",
+        "description": "The check of a definition.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SavedQueryCheck"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SavedQueryDeleted": {
+        "type": "object",
+        "description": "A saved query that was deleted.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id."
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "Always true."
+          }
+        },
+        "required": ["id", "deleted"]
+      },
+      "SavedQueryDeletedAnswer": {
+        "type": "object",
+        "description": "A saved query that was deleted.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SavedQueryDeleted"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SavedQueryRecheck": {
+        "type": "object",
+        "description": "What the check of all the saved queries found.",
+        "properties": {
+          "checked": {
+            "type": "integer",
+            "description": "How many queries were prepared again.",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "description": "How many could not be checked now (the KG is not there, the executor was busy); they stay as they were.",
+            "minimum": 0
+          },
+          "broken": {
+            "type": "array",
+            "description": "The ids that do not work with the model now.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mended": {
+            "type": "array",
+            "description": "The ids that were broken and work again.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["checked", "skipped", "broken", "mended"]
+      },
+      "SavedQueryRecheckAnswer": {
+        "type": "object",
+        "description": "The check of all the saved queries.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SavedQueryRecheck"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SavedQueryCall": {
+        "type": "object",
+        "description": "A call of a saved query. The query runs in the role of the sensitivity grade of the caller, never in the role of the one who saved it.",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "The KG to run on; the default is main."
+          },
+          "params": {
+            "type": "object",
+            "description": "The values by the name of the param."
+          },
+          "max_rows": {
+            "type": "integer",
+            "description": "Fewer rows than the query allows.",
+            "minimum": 1
+          }
+        }
+      },
+      "AdHocQuery": {
+        "type": "object",
+        "description": "A free-form query. Only a person whose role may write queries (editor, operator, admin) runs one; a service account is refused whatever role it has.",
+        "properties": {
+          "sql": {
+            "type": "string",
+            "description": "One statement that reads: SELECT, WITH, VALUES or TABLE. A value is $1, $2 ... by the position in args."
+          },
+          "args": {
+            "type": "array",
+            "description": "The values of $1, $2 ...",
+            "items": {}
+          },
+          "max_rows": {
+            "type": "integer",
+            "description": "Fewer rows than the 10000 a REST answer holds.",
+            "minimum": 1
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "description": "A longer time than the 10 seconds it starts at, up to 30 seconds.",
+            "minimum": 1
+          }
+        },
+        "required": ["sql"]
+      },
+      "QueryResult": {
+        "type": "object",
+        "description": "The rows of a query.",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "description": "The columns.",
+            "items": {
+              "$ref": "#/components/schemas/QueryColumn"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "description": "The rows, each a list of values in the order of the columns.",
+            "items": {
+              "type": "array",
+              "items": {}
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Whether the answer was cut at a limit of rows or of bytes."
+          },
+          "hint": {
+            "type": ["string", "null"],
+            "description": "When it was cut, how to narrow the query."
+          },
+          "elapsed_ms": {
+            "type": "integer",
+            "description": "How long the query took.",
+            "minimum": 0
+          }
+        },
+        "required": ["columns", "rows", "truncated", "hint", "elapsed_ms"]
+      },
+      "QueryResultMeta": {
+        "type": "object",
+        "description": "The meta of the rows of a query: the KG they were read from, at which generation and change number, and how much was returned.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "as_of": {
+            "type": "object",
+            "description": "Which state of which KG the query read.",
+            "properties": {
+              "kg": {
+                "type": "string",
+                "description": "The KG of the call."
+              },
+              "generation": {
+                "type": "integer",
+                "description": "The generation."
+              },
+              "change_seq": {
+                "type": "integer",
+                "description": "The last change number the answer includes."
+              },
+              "watermark": {
+                "type": "boolean",
+                "description": "True while a large apply is under way: the KG is shown as of the change number that can be read."
+              }
+            },
+            "required": ["kg", "generation", "change_seq", "watermark"]
+          },
+          "result_complete": {
+            "type": "object",
+            "description": "How much was returned.",
+            "properties": {
+              "returned": {
+                "type": "integer",
+                "description": "How many rows.",
+                "minimum": 0
+              },
+              "truncated": {
+                "type": "boolean",
+                "description": "Whether the answer was cut."
+              },
+              "reason": {
+                "type": ["string", "null"],
+                "description": "Why it was cut, with how to narrow the query."
+              },
+              "next_cursor": {
+                "type": "null",
+                "description": "Always null: a query has no pages."
+              }
+            },
+            "required": ["returned", "truncated", "reason", "next_cursor"]
+          }
+        },
+        "required": ["trace_id", "as_of", "result_complete"]
+      },
+      "QueryResultAnswer": {
+        "type": "object",
+        "description": "The rows of a query.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/QueryResult"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/QueryResultMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "QueryPlan": {
+        "type": "object",
+        "description": "The plan the database would run, as it gave it (EXPLAIN in JSON, with no ANALYZE: the query was not run).",
+        "properties": {
+          "plan": {
+            "type": "array",
+            "description": "The plan, as PostgreSQL writes it in JSON.",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": ["plan"]
+      },
+      "QueryPlanAnswer": {
+        "type": "object",
+        "description": "The plan of a query.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/QueryPlan"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "EdgeDefinitionKG": {
+        "type": "object",
+        "description": "What became of an edge definition in one KG: the view is made (ok, readable from min_grade) or it cannot be made there (unusable, with the reason). A KG that cannot make it does not hold the others back.",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "The name of the KG."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["ok", "unusable"],
+            "description": "ok: the view is in the query schemas of the KG. unusable: it cannot be written there."
+          },
+          "min_grade": {
+            "type": ["string", "null"],
+            "description": "The lowest grade whose query schema holds the view; null when unusable."
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "description": "Why the view cannot be made in the KG, in plain words; null when it is made."
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the KG was last tried."
+          }
+        },
+        "required": ["kg", "state", "min_grade", "reason", "checked_at"]
+      },
+      "EdgeDefinition": {
+        "type": "object",
+        "description": "An edge definition: a SELECT that gives src and dst, kept in the definition store. Every KG makes it a view of its query schemas under the name in view, and the graph functions take that name as an edge.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the edge definition."
+          },
+          "title": {
+            "type": "string",
+            "description": "A short name for people."
+          },
+          "description": {
+            "type": "string",
+            "description": "What an edge of it means."
+          },
+          "sql": {
+            "type": "string",
+            "description": "The SELECT, which gives the columns src and dst."
+          },
+          "view": {
+            "type": "string",
+            "description": "The name of the view in the query schemas: the id with each hyphen written as an underscore."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The revision of the item in the definition store."
+          },
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item in the definition store."
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "The hash of the content of the revision."
+          },
+          "kgs": {
+            "type": "array",
+            "description": "What became of it in each KG.",
+            "items": {
+              "$ref": "#/components/schemas/EdgeDefinitionKG"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "sql",
+          "view",
+          "revision",
+          "item_id",
+          "content_hash",
+          "kgs"
+        ]
+      },
+      "EdgeDefinitionAnswer": {
+        "type": "object",
+        "description": "One edge definition.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/EdgeDefinition"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "EdgeDefinitionList": {
+        "type": "object",
+        "description": "The edge definitions.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/EdgeDefinition"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SavedQueryListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SavedQueryPlan": {
+        "type": "object",
+        "description": "The two settings of the plan a query may ask for. Nothing else of the plan is set by a query: the plan is the database's, and a query that has drifted from it is warned of. Each is a number inside the bounds of the executor; a value outside them is refused (saved_query.limits.over_executor). Left out, the setting of the executor holds.",
+        "properties": {
+          "work_mem_mb": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The memory, in megabytes, one sort or hash of the query may use."
+          },
+          "parallel_workers": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The workers one node of the plan may start."
+          }
+        }
+      }
+    }
+  }
+}

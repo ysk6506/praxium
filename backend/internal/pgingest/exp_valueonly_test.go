@@ -87,7 +87,7 @@ func (v *expVoSetup) expVoMakers(t *testing.T) []ingest.ExpandFeed {
 
 // the record of B leaves the object (it says another serial, so it makes another server), and the record of the feed that adds values
 // changes and is bound to the object again: no record of a feed that makes objects stands under it, and it is a candidate
-// [REQ-892] [REQ-952] [REQ-980]
+// [REQ-892] [REQ-952] [REQ-980] [REQ-643]
 func TestExpAnObjectThatOnlyAChangedRecordOfAFeedThatAddsValuesIsBoundToIsACandidateWhoeverGoesOnWithTheExpansion(t *testing.T) {
 	v := expVoRuns(t, expStep{"ds_a": expA("A,sn1,Zorvane", "B,sn9,Zorvane"), "ds_v": expV("vB,sn2,Zorvane,b1")})
 	if bound := idnRefOf(idnBounds(v.s, t), "ds_v", "vB"); bound == "" || bound != expRefOf(v.s, t, "ds_v", "vB") {
@@ -150,7 +150,7 @@ func TestExpAnObjectThatOnlyAChangedRecordOfAFeedThatAddsValuesIsBoundToIsACandi
 
 // the object stays out of the candidates when a record of a feed that makes objects stands under it: one that is bound to it in the same
 // run as the changed record of the feed that adds values, or one that is not in the run
-// [REQ-892] [REQ-980]
+// [REQ-892] [REQ-980] [REQ-643]
 func TestExpAnObjectThatARecordOfAFeedThatMakesObjectsStandsUnderBesideAChangedRecordOfAFeedThatAddsValuesIsNoCandidate(t *testing.T) {
 	pgiParallel(t) // each case runs on a database of its own (ADR-0159)
 	cases := []struct {

@@ -26,7 +26,7 @@ func idnClaims(rows ...string) pgiTexts {
 	return pgiTexts{"ds_s": "asset_id,serial,manufacturer,mac,flag\n" + idnJoin(rows...)}
 }
 
-// [REQ-885]
+// [REQ-885] [REQ-644] [REQ-643]
 func TestIdnTwoObjectsThatSayTheyHaveOneIdentifierGetItByTheRuleAndTheLoserIsToldAndAFeedThatMakesNoObjectFindsTheOnesThereAre(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, idnClaimSource, idnClaimMapping))
 	l1, _ := idnPipeline(s, t, idnClaims("A,sn1,Zorvane,aa:aa:aa:aa:aa:01,on", "B,sn2,Zorvane,aa:aa:aa:aa:aa:02,on"), rdfT0, 0)

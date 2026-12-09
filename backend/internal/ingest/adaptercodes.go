@@ -81,6 +81,7 @@ var (
 	ecAdTableSQL     = regAdapter("source.dataset.table_or_sql", inv, "A dataset of a postgres source has both table and sql, or neither.", "source,dataset,reason")
 	ecAdTable        = regAdapter("source.dataset.table_invalid", inv, "The table is not a name, or a schema and a name, of plain identifiers.", "source,dataset,table")
 	ecAdSQL          = regAdapter("source.dataset.sql_invalid", inv, "The statement is empty or has a character a statement cannot have.", "source,dataset,reason")
+	ecAdIncremental  = regAdapter("source.dataset.incremental_invalid", inv, "A dataset received as incremental has no valid incremental block (the cursor column, its kind, the parameter it is sent in, the overlap, full_every), or has one without that receive mode, or is not one an incremental read can be for.", "source,dataset,field,reason")
 	ecAdCollation    = regAdapter("source.dataset.key_collation_invalid", inv, "The key_collation is not a name of plain identifiers.", "source,dataset,key_collation")
 
 	// The datasets that ask with the values of another dataset (ADR-0111).

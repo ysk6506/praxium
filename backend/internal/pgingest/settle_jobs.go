@@ -147,6 +147,9 @@ func (r *stlRun) waitsBucket(ctx context.Context, tx *sql.Tx) (bool, error) {
 // applied by (the one the run read the marks by, ADR-0150), the marks the run did the work of put out (ADR-0130), and the time of the run for
 // every dataset the run read whole. The capture hash stays as it is: the receiving reads a source by pages and makes none.
 func (r *stlRun) source(ctx context.Context, tx *sql.Tx) error {
+	if err := r.census(ctx, tx); err != nil {
+		return err
+	}
 	if _, err := r.exec(ctx, tx, "write the definition set the source applied", "UPDATE "+pgschema.TableSourceState+" AS s SET applied_definition_set = $2, "+
 		pgschema.ColAppliedRules+" = $3 WHERE s."+pgschema.ColSrcNo+" = $1", r.srcNo, r.defSet, r.marks.Rules); err != nil {
 		return err
@@ -164,6 +167,50 @@ func (r *stlRun) source(ctx context.Context, tx *sql.Tx) error {
 		pgschema.ColSrcNo+" = $3 AND d."+pgschema.ColDatasetNo+" = ANY($1::text::int[])", textArray(complete), r.at, r.srcNo)
 	r.st.Counts.DatasetsMarked += n
 	return err
+}
+
+// stlFatesSQL counts the rows the run staged by the fate of the record each stands for: one index lookup of the raw records for a row.
+const stlFatesSQL = "SELECT s.dataset_no, w.fate, count(*) FROM {stage} s CROSS JOIN LATERAL (SELECT x.fate FROM {rawp} x WHERE x.src_no = $1 AND x.dataset_no = s.dataset_no " +
+	"AND x.key = s.key OFFSET 0) w GROUP BY 1, 2 ORDER BY 1, 2"
+
+// census counts what became of the records the run staged: the fate of every staged row's record, which the raw records have written by now (②), by dataset
+// (REQ-117, REQ-480). The four fates add up to the rows staged; the report says so, or says that they do not.
+func (r *stlRun) census(ctx context.Context, tx *sql.Tx) error {
+	q := r.q(stlFatesSQL)
+	r.saw(tx, "count the fates of the records the run staged", q, r.srcNo)
+	rows, err := tx.QueryContext(ctx, q, r.srcNo)
+	if err != nil {
+		return dbErr(err, "count the fates of the records the run staged")
+	}
+	defer func() { _ = rows.Close() }()
+	var out []ingest.SettleFates
+	for rows.Next() {
+		var ds int64
+		var fate int16
+		var n int
+		if err := rows.Scan(&ds, &fate, &n); err != nil {
+			return dbErr(err, "count the fates of the records the run staged")
+		}
+		if len(out) == 0 || out[len(out)-1].DatasetNo != ds {
+			out = append(out, ingest.SettleFates{DatasetNo: ds})
+		}
+		f := &out[len(out)-1]
+		switch fate {
+		case pgschema.FateUsed:
+			f.Used += n
+		case pgschema.FateFiltered:
+			f.Filtered += n
+		case pgschema.FateProblem:
+			f.Problem += n
+		default:
+			f.Unused += n
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return dbErr(err, "count the fates of the records the run staged")
+	}
+	r.st.Counts.Fates = out
+	return nil
 }
 
 // truncate empties the tables of the computation of the KG and the partitions the source was received into (⑥). The run holds the gate of

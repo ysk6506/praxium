@@ -99,7 +99,22 @@ type SettleCounts struct {
 	Tables         int `json:"tables"`
 	Buckets        int `json:"buckets"`
 	DatasetsMarked int `json:"datasets_marked"`
+	// Fates is what became of the records the run staged, by dataset (the census of ADR-0196): the fate of the record each staged row stands for.
+	Fates []SettleFates `json:"fates,omitempty"`
 }
+
+// SettleFates is the census of one dataset: how many of the rows the run staged stand for a record that ended as used, filtered, a problem or unused. Every row
+// has one of the four, so the four add up to the rows the run staged and a record the staging has and the raw records lack (Missing) is a mismatch to be told.
+type SettleFates struct {
+	DatasetNo int64 `json:"dataset_no"`
+	Used      int   `json:"used"`
+	Filtered  int   `json:"filtered"`
+	Problem   int   `json:"problem"`
+	Unused    int   `json:"unused"`
+}
+
+// Total is the rows the census counted.
+func (f SettleFates) Total() int { return f.Used + f.Filtered + f.Problem + f.Unused }
 
 // SettleStep is what a bucket did: where the cleaning stands after it, what the cleaning has done so far, and whether the run is over (the
 // last job ended it).
@@ -212,6 +227,9 @@ type RunState struct {
 	Done          RunStepsDone
 	// Marks is what the marks of the source said when the run began to receive (ADR-0130); zero until then.
 	Marks SourceMarks
+	// ApplyMode is how the run is applied (ApplyAutomatic or ApplyAfterConfirmation) and Review where its review stands (ADR-0183).
+	ApplyMode string
+	Review    ReviewState
 }
 
 // RunStepsDone says which steps of a run are done, as the counts of the run keep them. A step of the computing is done only while the

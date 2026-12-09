@@ -19,10 +19,12 @@ import (
 // may take over now (AcquireRun's rule). ReadRun and ListRuns read runs as a reader sees them. PutSource puts a source to a KG and gives
 // its number there, and SourcesOf gives the number of every source of a KG by its id. KeepGuard keeps the reasons of the safeguards of a
 // run they let go on (ADR-0154), and ReadSourceProblems reads a page of the problems the records of a source of a KG have now. KeepRunSet
-// keeps the definition set a run that is taken over reads by now (ADR-0162).
+// keeps the definition set a run that is taken over reads by now (ADR-0162). ConfirmReview takes a run that waits for its review back to
+// computing for the owner and ReviewsOlderThan lists the runs that waited longer than a time (ADR-0183).
 type Store interface {
 	ingest.FlowStore
 	ingest.GuardKeeper
+	ingest.ReviewKeeper
 	ReadSourceProblems(ctx context.Context, kg graph.KGID, source string, q ingest.ProblemQuery) (ingest.ProblemPage, error)
 	OpenRunAsked(ctx context.Context, open ingest.RunOpen, accept []string) (ingest.RunLease, error)
 	AskCancel(ctx context.Context, no int64) error
@@ -33,6 +35,8 @@ type Store interface {
 	PutSource(ctx context.Context, kg graph.KGID, source string, datasets []string) (int64, error)
 	SourcesOf(ctx context.Context, kg graph.KGID) (map[string]int64, error)
 	KeepRunSet(ctx context.Context, l ingest.RunLease, no int64, set kernel.Hash) error
+	ConfirmReview(ctx context.Context, no int64, owner string, term time.Duration, set kernel.Hash) (ingest.RunLease, error)
+	ReviewsOlderThan(ctx context.Context, wait time.Duration) ([]int64, error)
 }
 
 // KGs is the store of the KGs with its staged apply (adapter.pgstore's Store).
@@ -103,20 +107,46 @@ type Config struct {
 	// Guards gives the guard of a run from the safeguards its start accepted (ADR-0134, D5); nil gives none, and no run is stopped before
 	// its apply.
 	Guards func(accept []string) ingest.Guard
+	// FirstApply holds the first run of a source that a high-risk definition set reaches for its review (REQ-220, REQ-418, ADR-0195); nil holds none.
+	FirstApply FirstApplies
+	// Hold says whether an operator put a source on hold (REQ-217): a source on hold starts no run, whatever its definition says. It is asked at every
+	// start, so it must be quick; nil holds no source.
+	Hold func(source string) (held bool)
 	// Log is told what happens to the runs; nil tells nobody.
 	Log *slog.Logger
 	// Ended is called when a run this service drove has come out of the runner, with the KG of the run, before Done. It is for work that
 	// follows an apply and may not fail it, as the copy of the KG into a graph of another store does (ADR-0172); it keeps its own
 	// failures. It runs on the goroutine of the run, so it holds the place of the run while it works; nil does nothing.
 	Ended func(ctx context.Context, no int64, kg graph.KGID, res ingest.FlowResult)
+	// Changed is told when a run this service drove came to a state that someone waits for: it ended as succeeded, failed or canceled, or it
+	// waits for a confirmation (REQ-538). It is for the events of the server; it runs on the goroutine that reports the run, may not fail the
+	// run and keeps its own failures. Nil tells nobody.
+	Changed func(RunChange)
 	// Done is told how each run that this service drove came out of the runner (nil tells nobody). The tests wait on it.
 	Done func(no int64, res ingest.FlowResult, err error)
 	// Poll is how often the service reads whether a cancel was asked for a run it drives (0 is DefaultPoll).
 	Poll time.Duration
+	// ScheduleTick is how often the service looks for the sources whose schedule says a run is due (0 starts none: the server
+	// does not run sources by itself), and ScheduleKG the KG the runs of schedules write (empty is main).
+	ScheduleTick time.Duration
+	// StreamTick is how often the service looks for sources whose gathered events are due to be applied (0 applies none by itself: FlushStream
+	// does it), StreamBatch how many events one run applies at the most (0 is DefaultStreamBatch), StreamWait how long the oldest gathered event waits
+	// for more before its run is started (0 is DefaultStreamWait), and StreamBuffer how many events the service holds for all sources before it
+	// refuses more (0 is DefaultStreamBuffer).
+	StreamTick   time.Duration
+	StreamBatch  int
+	StreamWait   time.Duration
+	StreamBuffer int
+	ScheduleKG   string
+	// ReviewLimit is how long a run waits for its review before it ends as canceled (0 is DefaultReviewLimit), and ReviewSweep how often the
+	// service looks for runs that waited too long (0 is DefaultReviewSweep).
+	ReviewLimit, ReviewSweep time.Duration
 	// Wait, Sizes and Pages are given to the runner as they are (zero values are the runner's defaults).
 	Wait  ingest.FlowWait
 	Sizes ingest.FlowSizes
 	Pages ingest.PageOptions
+	// Spool is where the receiving of a run keeps the sorted pieces of the derived datasets (nil: the memory, which is for small sources and tests).
+	Spool ingest.SpoolFiles
 }
 
 // The rules of the service.
@@ -128,6 +158,13 @@ const (
 	RunTerm = 60 * time.Second
 	// DefaultPoll is how often the service reads whether a cancel was asked for a run it drives, and renews the lease of a run that waits.
 	DefaultPoll = 5 * time.Second
+	// DefaultReviewLimit is how long a run waits for its review (ADR-0183, REQ-416), and DefaultReviewSweep how often the service looks.
+	DefaultReviewLimit = time.Hour
+	DefaultReviewSweep = 30 * time.Second
+	// DefaultScheduleTick is the tick a server looks for due schedules with, and SchedulePause how many runs of a schedule in a row that come
+	// to nothing (canceled or failed) pause it until a person starts a run of the source.
+	DefaultScheduleTick = time.Minute
+	SchedulePause       = 3
 	// Semantic is the semantic version of the engine the service applies with.
 	Semantic = 1
 )
@@ -152,4 +189,23 @@ func ClassOf(err error) ingest.EndClass {
 	}
 	class, _ := ingest.ClassifyRunError(err)
 	return class
+}
+
+// FirstApplies is what the service asks of the record of the sets that were merged with a high grade: does the source wait for the review of its first run
+// with such a set, and the end of that wait when a person confirmed a run of it. A run that is held waits in the record like any run applied after confirmation.
+type FirstApplies interface {
+	FirstApplyPending(ctx context.Context, source string) (grade string, pending bool, err error)
+	ConfirmFirstApply(ctx context.Context, source, by string, at time.Time) error
+}
+
+// RunChange is a run that came to a state someone waits for: the run, the KG and the source it is of, how it ended (End.Stage is empty
+// while it waits for a confirmation, and Left says so), and where its apply took the KG (Applied) with what it changed (Report).
+type RunChange struct {
+	Run     int64
+	KG      graph.KGID
+	Source  string
+	End     ingest.RunEnd
+	Left    string
+	Applied ingest.AppliedRange
+	Report  ingest.RunReport
 }

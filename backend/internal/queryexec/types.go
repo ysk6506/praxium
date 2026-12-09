@@ -110,8 +110,21 @@ func newError(r Reason, cause error) *Error {
 	return &Error{Reason: r, Message: reasonMessages[r], cause: cause}
 }
 
+// Mode is what a call asks of the query: its rows (the default), the columns it would give, or the plan the database would run.
+type Mode string
+
+// The modes. Describe and Explain run nothing: the first prepares the query with a limit of no rows, the second asks for the plan without
+// running it (EXPLAIN with no ANALYZE). Both go through the same checks, the same transaction and the same role as a run.
+const (
+	ModeRun      Mode = ""
+	ModeDescribe Mode = "describe"
+	ModeExplain  Mode = "explain"
+)
+
 // Request is one call.
 type Request struct {
+	// Mode is what is asked; the default runs the query.
+	Mode    Mode
 	Caller  Caller
 	Path    Path
 	Channel Channel
@@ -124,7 +137,19 @@ type Request struct {
 	// MaxRows asks for fewer rows than the channel gives; Timeout asks for a shorter time (or, for a free-form query, a longer one up to its largest).
 	MaxRows int
 	Timeout time.Duration
+	// WorkMemMB and ParallelWorkers are the settings of the plan that a saved query carries (REQ-624, ADR-0195): the memory of one sort or hash of the query and
+	// the workers one node of it may start. They are numbers inside the bounds below, never text, so the executor writes them into its own statement; 0 keeps the
+	// executor's value (DefaultWorkMemMB, no parallel workers).
+	WorkMemMB       int
+	ParallelWorkers int
 }
+
+// The settings of the plan and their bounds: a saved query may ask for more memory or for workers, inside these.
+const (
+	DefaultWorkMemMB   = 16
+	MaxWorkMemMB       = 64
+	MaxParallelWorkers = 4
+)
 
 // Caller is who asks. Account is the id the audit and the share of the pool are kept by; a free-form query needs a person (Human) who has the
 // ability (AdHoc): the token of a service account never does, whatever role it has (query-execution.md 1).
@@ -136,7 +161,9 @@ type Caller struct {
 
 // Result is what a query gave. Truncated says that the answer was cut at a limit and Hint how to narrow the query.
 type Result struct {
-	Columns   []string
+	Columns []string
+	// Types are the names of the types of the columns by the database (text, int8, timestamptz ...); the same length as Columns.
+	Types     []string
 	Rows      [][]any
 	Truncated bool
 	Hint      string

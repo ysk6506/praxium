@@ -8,8 +8,11 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/events"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
+	"github.com/ysk6506/praxium/backend/internal/identity"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -35,8 +38,21 @@ type servedStore struct {
 	// follow is the following of the head of the server, which a run calls before it takes the bundle the server holds (ADR-0156);
 	// nil with held nil.
 	follow *following
+	// events is the log of events the routes of events read and the runs append to (ADR-0184); nil makes none (the tests that make the parts alone).
+	events *events.Log
 	// graphs is the desk of the graph stores of a PostgreSQL server (ADR-0173); nil for the other stores.
 	graphs *graphDesk
+	// queries is the desk of the queries of a PostgreSQL server started with -queries (ADR-0186); nil for the other servers.
+	queries *queryDesk
+	// records is where the dry run of a proposal reads the stored records from (ADR-0195); the service of the runs fills it when it has the record of runs.
+	records *recordsHolder
+	// audit is the durable audit record (ADR-0194); nil only in the tests that make a part alone.
+	audit access.AuditLog
+	// control keeps the lists of the sources on hold and of the queries that are off; holds is the list of the holds over it.
+	control identity.Store
+	holds   *holdBook
+	// jobs are the daily jobs of the audit record; newServer gives them the secrets of the sources.
+	jobs *auditJobs
 }
 
 // serveSources puts the reading of sources together (assembleSources) and, with -source-ingestion, starts the service of the runs over
@@ -60,8 +76,14 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		return func() {}, err
 	}
 	takeHeld(kit, on)
+	on.records.set(on.store, runs.StoredRecords)
+	on.records.setFirstApply(runs.RecordFirstApply)
+	kit.audit = on.audit
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
-		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs)}
+		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, Spool: diskSpools(""), Hold: on.holdFunc()}
+	if on.events != nil {
+		cfg.Changed = (&eventSink{log: on.events, kgs: on.store, lg: on.log}).changed
+	}
 	if cfg.Ended, err = endedHook(p, d, on, kgs, runs); err != nil {
 		_ = closeRuns()
 		return func() {}, err
@@ -109,18 +131,30 @@ func endedHook(p serverPlan, d wiring, on servedStore, kgs ingestsvc.KGs, runs *
 // serveRuns starts the graph stores and then the reading of sources and the service of the runs over it. The function it gives closes the
 // service of the runs first and then the graph stores, which the service copies into after a run.
 func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *servedStore) (func(), error) {
+	var err error
+	if on.events, err = events.NewLog(events.Config{Clock: d.clock, Bytes: productBytes()}); err != nil {
+		return func() {}, err
+	}
 	graphs, closeGraphs, err := serveGraphStores(ctx, p, d, *on)
 	if err != nil {
 		return func() {}, err
 	}
 	on.graphs = graphs
+	queries, closeQueries, err := serveQueries(ctx, p, d, *on)
+	if err != nil {
+		closeGraphs()
+		return func() {}, err
+	}
+	on.queries = queries
 	closeSources, err := serveSources(ctx, p, d, addr, *on)
 	if err != nil {
+		closeQueries()
 		closeGraphs()
 		return func() {}, err
 	}
 	return func() {
 		closeSources()
+		closeQueries()
 		closeGraphs()
 	}, nil
 }
@@ -214,6 +248,25 @@ func (k *sourceKit) Begin(ctx context.Context) (ingestsvc.Setup, error) {
 		return nil, err
 	}
 	return run, nil
+}
+
+// SourceRevision is the revision of a source as the definitions are now (ingest.SourcePin): the definitions are read and compiled as a run reads them
+// and nothing else is opened. A source that is not in them has none.
+func (k *sourceKit) SourceRevision(ctx context.Context, source string) (string, error) {
+	run, err := k.readDefinitions(ctx)
+	var none *noSourcesError
+	if errors.As(err, &none) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	for _, p := range run.plans {
+		if p.Source.ID == source {
+			return p.SourceRevision(), nil
+		}
+	}
+	return "", nil
 }
 
 // Defined is the sources of the definitions as they are now that have a mapping (ingestsvc.Catalog). The definitions are read and

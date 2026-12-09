@@ -186,7 +186,7 @@ follows:
 | 필드 | 값 |
 |---|---|
 | `id` | 소스 안에서 하나뿐인 이름(소문자, 숫자, `_`, `-`, 64자까지) |
-| `kind` | `signal`만 처리해요. `records`, `alarms`는 설계에 있지만 아직 처리하는 길이 없어서 정의 오류예요(`source.webhook.kind_not_handled_yet`) |
+| `kind` | `signal`과 `records`를 처리해요. `records`의 본문은 수집 엔벨로프(`POST /v1/ingest/envelopes`와 같은 모양)이고 소스의 `source_id`가 경로의 소스와 같아야 해요. 메시지 ID(`Webhook-Id`)가 이벤트 ID라서 같은 메시지는 한 번만 반영되고(없으면 `capture_id`), 같은 실행기와 안전장치를 거쳐요. 웹훅이 그 소스의 푸시를 여는 정의예요. `url_token`과 `body_only`는 `signal`만 써요. `alarms`는 설계에 있지만 아직 처리하는 길이 없어서 정의 오류예요(`source.webhook.kind_not_handled_yet`) |
 | `auth.type` | `hmac`(서명), `header_token`(`X-Webhook-Token` 헤더), `basic`(사용자 이름은 웹훅 id, 비밀번호는 서버가 만든 값), `url_token`(`?token=`, 질의에만) |
 | `auth.profile` | `hmac`일 때만. `standard_webhooks`(권장)와 `body_only`(약함) |
 | `allow_ips` | 선택. 주소나 CIDR 네트워크(256개까지). IPv4 주소는 IPv4 형식으로 써요(`::ffff:`로 매핑한 형식은 정의 오류예요). 없으면 어디서든 받아요 |
@@ -206,6 +206,44 @@ follows:
 | `url_token` | 추측 | 주소의 질의가 프록시와 보낸 쪽 설정에 남아요. 새어도 가장 나쁜 결과는 신호 한 번이라 `signal`에만 써요 |
 
 신호(`signal`)는 정보를 담지 않아요. 본문은 JSON인지만 보고 버려요. 인증된 신호는 그 소스의 `source_state.signal_pending_at`이 비었을 때만 채워요(반복해도 비용이 거의 없어요). 실행을 여는 일은 상태 머신이 생기는 뒤의 변경이에요. 수신함(`webhook_inbox`)과 요청 계층 필터링, 서버 배선도 그렇고 이번에는 없어요.
+
+### 2.7 바깥에서 보내는 레코드 `push` (ADR-0188)
+
+```json
+"push": {"enabled": true, "dedupe_window": "168h"}
+```
+
+`enabled`가 참이면 서비스 계정(역할 `ingester`)이 `POST /v1/ingest/envelopes`로 이 소스의 데이터셋 레코드를 엔벨로프로 보낼 수 있어요. 엔벨로프는 데이터셋의 페이지로 읽혀 다른 실행과 같은 실행기와 안전장치를 거쳐요(트리거 `push`. 안전장치가 멈추면 검토를 기다려요). 같은 이벤트 ID(`Webhook-Id`, 없으면 `capture_id`)는 `dedupe_window`(기본 7일, 1시간~90일) 안에 한 번만 반영돼요. 중복 방지의 기억은 서버마다 따로예요. `push`를 열고 닫는 것은 접속 등급의 변경이에요. `records` 웹훅은 이 필드 없이도 그 웹훅으로 오는 엔벨로프를 받아요.
+
+### 2.8 기대 조건 `expectations[]` (ADR-0188, ADR-0196)
+
+```json
+"expectations": [
+  {"kind": "not_empty", "column": "rack_name", "on_violation": "fail"},
+  {"kind": "one_of", "column": "power_state", "values": ["on", "off"]},
+  {"kind": "min_records", "min": 100},
+  {"kind": "unique", "column": "serial"},
+  {"kind": "references", "column": "rack_id", "references": {"dataset": "ds_racks", "column": "asset_id"}}
+]
+```
+
+피드(`mapping.json`의 `feeds[]`)에도 같은 모양의 `expectations[]`를 붙일 수 있어요(`shape`는 빼고요).
+
+데이터셋에 붙이는 고정된 아홉 종류예요. 한 데이터셋과 한 피드에 16개까지예요.
+
+| 종류 | 필드 | 위반 |
+|---|---|---|
+| `not_empty` | `column` | 그 열에 값이 없는 레코드 |
+| `one_of` | `column`, `values` | 값이 있는데 `values` 중 하나가 아닌 레코드(빈 값은 `not_empty`의 몫이에요) |
+| `min_records` | `min` | 실행이 받은 레코드가 `min`개에 모자란 수 |
+| `max_records` | `max` | `max`개를 넘은 수 |
+| `in_range` | `column`, `from`, `to` | 값이 있는데 숫자가 아니거나 범위 밖인 레코드. 한쪽만 적어도 돼요 |
+| `matches_value_type` | `column`, `value_type` | 값이 있는데 모델의 값 타입(이름)에 맞지 않는 레코드. 이름 있는 값 타입(IPv4 주소, MAC 주소 같은 것)은 그 규칙으로, `integer`·`number`·`boolean`은 그렇게 읽히는지로 봐요 |
+| `unique` | `column` | 같은 값을 되풀이한 레코드(값마다 처음 하나는 세지 않아요) |
+| `references` | `column`, `references`(`dataset`, `column`) | 그 값이 같은 소스의 다른 데이터셋의 컬럼에 없는 레코드. 그 데이터셋이 이번 실행에서 끝까지 받아지지 않았으면 판정하지 못하고 `expectation_unjudged`를 1로 올려요 |
+| `shape` | `values` | 파일에 없는 컬럼의 수(데이터셋만) |
+
+받는 단계에서 한 번에 한 페이지씩 세요. `unique`와 `references`는 값을 외부 정렬 스풀에 넣고 끝에 한 번 훑어서 메모리가 행 수에 비례하지 않아요(바이트는 `limits.max_stage_bytes`에 세요). 피드의 `expectations[]`는 그 피드가 읽는 행을 세요: 정제를 거친 뒤의 행이고 규칙이 걸러낸 행은 세지 않아요. 정제 결과나 행 수를 바꾸는 정제의 결과를 읽는 피드는 그 행을 세요. `on_violation`은 `warn`(기본)과 `fail`이에요. `warn`은 실행 보고서의 `problems`에 `expectation_<종류>`로 위반한 레코드 수를 올리고(피드의 것도 그 피드가 읽는 데이터셋 몫이에요) 실행은 계속돼요. `fail`은 그 데이터셋을 다 받은 뒤(`references`는 모든 데이터셋을 받은 뒤) 실행을 계산 전에 멈춰요: 실행은 `canceled`(`ingest_guard_stop`)로 끝나고 이유는 `expectation_failed`(데이터셋, 피드, 종류, 위반 수)이며 올려 둔 것은 비워져요. 새 흐름에는 피드 단위의 적용이 없어서 멈추는 단위는 피드가 아니라 실행이에요. 이 이유는 `accept`로 넘길 수 없어요. 값은 어디에도 남기지 않고 수와 정의의 이름만 남겨요. 값 타입의 이름과 `references`의 대상은 컴파일이 모델과 소스에 견주어 검사해요(`mapping.expectation.argument`). 바꾸는 것은 매핑 등급의 변경이에요(ADR-0196).
 
 ## 3. 변수와 경로의 문법
 

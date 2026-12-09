@@ -7,6 +7,9 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // The parsers of the fixed list this slice has (ingestion.md 3.4). The others of the list come later.
@@ -32,6 +35,9 @@ type Column struct {
 	// Value is a value the column has in every row, whatever the source gives: a constant that the answer does not hold (the
 	// vendor of every record of a source). A column with a value has no paths. Only the http and postgres adapters read it.
 	Value *string `json:"value,omitempty"`
+	// Sensitivity is how sensitive the values of the column are: open (the default), restricted or confidential (ADR-0008, REQ-173).
+	// It goes with the values through a refinement, and an attribute that reads the column cannot be less sensitive than it.
+	Sensitivity string `json:"sensitivity,omitempty"`
 	// Note is free text for the person who reads the definition (what `ingest inspect -emit-source` guessed the values
 	// to be); nothing reads it.
 	Note string `json:"note,omitempty"`
@@ -49,6 +55,8 @@ type Dataset struct {
 	NaturalKey  []string `json:"natural_key"`
 	Deletion    string   `json:"deletion,omitempty"`
 	Columns     []Column `json:"columns"`
+	// Expectations are what the receiving judges the records of a run of the dataset by (REQ-170); a violation warns or fails the run.
+	Expectations []Expectation `json:"expectations,omitempty"`
 	// Delimiter is the separator of the fields of a CSV file: a comma (default), a tab, a semicolon or a vertical
 	// bar, written as the character or as comma, tab, semicolon or pipe. Only the csv parser has it.
 	Delimiter string `json:"delimiter,omitempty"`
@@ -86,6 +94,8 @@ type Dataset struct {
 	Table        string `json:"table,omitempty"`
 	SQL          string `json:"sql,omitempty"`
 	KeyCollation string `json:"key_collation,omitempty"`
+	// Incremental says how a dataset with receive_mode incremental is read after a cursor (REQ-124, ADR-0189). Only http and postgres have it.
+	Incremental *Incremental `json:"incremental,omitempty"`
 }
 
 // Source is a place data comes from (ingestion.md 3.1) with the datasets it gives.
@@ -102,7 +112,12 @@ type Source struct {
 	Disabled bool `json:"disabled,omitempty"`
 	// Rank orders the sources of a KG where they give the same value (ADR-0148 decision 1): 0 or more, the lower first, 0 when it
 	// is left out. Sources of one rank are ordered by their ids (SourcePlaces).
-	Rank     int       `json:"rank,omitempty"`
+	Rank int `json:"rank,omitempty"`
+	// Schedule makes the server run the source by itself, every so often (ADR-0183, REQ-121).
+	Schedule *Schedule `json:"schedule,omitempty"`
+	// Push opens the way for something outside to push the records of the source in an ingestion envelope (REQ-224). It is shut when it is
+	// left out.
+	Push     *Push     `json:"push,omitempty"`
 	Datasets []Dataset `json:"datasets"`
 	// Limits are the safety limits of the readers of workbook files; an unset one is the default.
 	Limits *Limits `json:"limits,omitempty"`
@@ -110,6 +125,76 @@ type Source struct {
 	Webhooks []Webhook `json:"webhooks,omitempty"`
 	// Windows are the times of day (UTC) the source may be read; none is any time (REQ-112).
 	Windows []Window `json:"windows,omitempty"`
+}
+
+// Schedule is how often the server runs a source by itself. Every is a duration of a minute or more and at most 31 days, as Go writes
+// one ("15m", "6h", "24h"); the next run is due that long after the last run of the source started, whoever started it. Apply is how the
+// run is applied: auto (the default) or after_review. A run that a schedule starts and a safeguard stops waits for a person to confirm
+// it instead of ending as canceled (ADR-0183).
+type Schedule struct {
+	Every string `json:"every"`
+	Apply string `json:"apply,omitempty"`
+}
+
+// The least and the most a schedule may ask for.
+const (
+	MinScheduleEvery = time.Minute
+	MaxScheduleEvery = 31 * 24 * time.Hour
+)
+
+// EveryDuration is the interval of the schedule; it is only the one of a schedule that was checked.
+func (sc Schedule) EveryDuration() time.Duration {
+	d, _ := time.ParseDuration(sc.Every)
+	return d
+}
+
+// check says what is wrong with the schedule of the source, as definition.wrong_kind of the field.
+func (sc *Schedule) check(c *collector, source string) {
+	if sc == nil {
+		return
+	}
+	if d, err := time.ParseDuration(sc.Every); err != nil || d < MinScheduleEvery || d > MaxScheduleEvery {
+		c.add(ecDefWrongKind, ptr("schedule", "every"), Params{"field": "schedule.every", "wanted": "a duration from 1m to 744h, such as 15m or 6h", "given": sc.Every, "line": 0},
+			"source %s: schedule.every is a duration from 1m to 744h such as 15m or 6h, not %q", source, sc.Every)
+	}
+	if sc.Apply != "" && sc.Apply != "auto" && sc.Apply != "after_review" {
+		c.add(ecDefWrongKind, ptr("schedule", "apply"), Params{"field": "schedule.apply", "wanted": "auto or after_review", "given": sc.Apply, "line": 0},
+			"source %s: schedule.apply is auto or after_review, not %q", source, sc.Apply)
+	}
+}
+
+// Push is the way pushed records come into a source. Enabled opens it; DedupeWindow is how long the id of an event that was received is
+// remembered, so that the same event sent again within it is received once ("168h" is the default, 7 days). After it the keys and the hashes
+// of the contents keep a record that is sent again from changing anything.
+type Push struct {
+	Enabled      bool   `json:"enabled"`
+	DedupeWindow string `json:"dedupe_window,omitempty"`
+}
+
+// The default, the least and the most of the window in which the id of a pushed event is remembered.
+const (
+	DefaultDedupeWindow = 7 * 24 * time.Hour
+	MinDedupeWindow     = time.Hour
+	MaxDedupeWindow     = 90 * 24 * time.Hour
+)
+
+// Window is the time the id of a pushed event is remembered: the default when none is given.
+func (p Push) Window() time.Duration {
+	if d, err := time.ParseDuration(p.DedupeWindow); err == nil {
+		return d
+	}
+	return DefaultDedupeWindow
+}
+
+// check says what is wrong with the push of the source, as definition.wrong_kind of the field.
+func (p *Push) check(c *collector, source string) {
+	if p == nil || p.DedupeWindow == "" {
+		return
+	}
+	if d, err := time.ParseDuration(p.DedupeWindow); err != nil || d < MinDedupeWindow || d > MaxDedupeWindow {
+		c.add(ecDefWrongKind, ptr("push", "dedupe_window"), Params{"field": "push.dedupe_window", "wanted": "a duration from 1h to 2160h, such as 168h", "given": p.DedupeWindow, "line": 0},
+			"source %s: push.dedupe_window is a duration from 1h to 2160h such as 168h, not %q", source, p.DedupeWindow)
+	}
 }
 
 // decodeStrict reads one JSON document and refuses a field it does not know: a misspelt field of a definition
@@ -236,6 +321,8 @@ func (s Source) normalize(c *collector, adapters []string, adapterFlow bool) Sou
 	if s.Rank < 0 {
 		c.add(ecSrcRank, ptr("rank"), Params{"source": s.ID, "value": s.Rank}, "source %s: rank is 0 or more (the lower first), not %d", s.ID, s.Rank)
 	}
+	s.Schedule.check(c, s.ID)
+	s.Push.check(c, s.ID)
 	if len(s.Datasets) == 0 {
 		c.add(ecSrcNoDatasets, ptr("datasets"), Params{"source": s.ID}, "source %s has no dataset", s.ID)
 	}
@@ -276,7 +363,7 @@ func (d Dataset) normalize(c *collector, source, adapter string, i int) Dataset 
 		d.Kind = "raw"
 	}
 	if d.ReceiveMode == "" {
-		d.ReceiveMode = "snapshot"
+		d.ReceiveMode = ReceiveSnapshot
 	}
 	helper := d.Helper()
 	if helper {
@@ -290,12 +377,14 @@ func (d Dataset) normalize(c *collector, source, adapter string, i int) Dataset 
 		cols = d.checkColumns(c, at, where, source, adapter)
 	}
 	d = d.checkPlaces(c, source, adapter, at)
+	d.checkIncremental(c, source, adapter, at)
 	if parserOK {
 		d.Sheet = d.Sheet.normalize(c, at+ptr("sheet"), d, where)
 		d.Delimiter = normalizedDelimiterTo(c, at+ptr("delimiter"), d.Delimiter, d.Parser, d.ID, where)
 	}
 	if len(d.Columns) > 0 && !helper {
 		d.checkNaturalKey(c, at, cols, where)
+		d.checkExpectations(c, source, at)
 	}
 	return d
 }
@@ -337,9 +426,8 @@ func (d Dataset) checkHelper(c *collector, source, at string) {
 
 // checkSupported refuses what this build does not have. It tells whether the parser is one of the build's.
 func (d Dataset) checkSupported(c *collector, at, where, adapter string) bool {
-	if d.Kind != "raw" || d.ReceiveMode != "snapshot" {
-		c.add(ecSrcMode, at+ptr("kind"), Params{"dataset": d.ID, "kind": d.Kind, "receive_mode": d.ReceiveMode},
-			"%s: only raw datasets received as snapshot exist in this build", where)
+	if d.Kind != "raw" || (d.ReceiveMode != ReceiveSnapshot && d.ReceiveMode != ReceiveIncremental) {
+		c.add(ecSrcMode, at+ptr("kind"), Params{"dataset": d.ID, "kind": d.Kind, "receive_mode": d.ReceiveMode}, "%s: only raw datasets received as snapshot or incremental exist in this build", where)
 	}
 	parserOK := d.Parser == ParserCSV || d.Parser == ParserJSONLines || d.Parser == ParserXLSX
 	if adapter == AdapterHTTP || adapter == AdapterPostgres {
@@ -369,6 +457,7 @@ func (d *Dataset) checkColumns(c *collector, at, where, source, adapter string) 
 				"%s: column name %q is empty or repeated", where, col.Name)
 			continue
 		}
+		col.checkSensitivity(c, at+ptr("columns", i, "sensitivity"), where, d.ID)
 		switch {
 		case col.Value != nil && adapter != AdapterHTTP && adapter != AdapterPostgres:
 			c.add(ecAdDsField, at+ptr("columns", i, "value"), Params{"source": source, "dataset": d.ID, "adapter": adapter, "field": "columns.value"},
@@ -399,4 +488,13 @@ func (d Dataset) checkNaturalKey(c *collector, at string, cols []string, where s
 				"%s: natural_key names column %q that the dataset does not have; %s. The columns are: %s", where, k, what, columnList(cols))
 		}
 	}
+}
+
+// checkSensitivity tells a sensitivity that is none of the three.
+func (col Column) checkSensitivity(c *collector, at, where, dataset string) {
+	if col.Sensitivity == "" || model.Sensitivity(col.Sensitivity).Valid() {
+		return
+	}
+	c.add(ecSrcColumnSensitivity, at, Params{"dataset": dataset, "name": col.Name, "sensitivity": clip(col.Sensitivity, idClipAt), "valid": sensitivityNames},
+		"%s: sensitivity %q of column %q is none of open, restricted, confidential", where, clip(col.Sensitivity, idClipAt), clip(col.Name, idClipAt))
 }

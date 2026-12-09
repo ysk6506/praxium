@@ -37,6 +37,7 @@ func (s *Store) Receive(ctx context.Context, lease ingest.RunLease, in ingest.In
 		return ingest.IntakeReport{}, err
 	}
 	in.Sink = sink
+	in.Reads = sink.readsOf(in)
 	rep, err := in.Run(ctx)
 	if err != nil {
 		return rep, err
@@ -62,11 +63,11 @@ func (s *Store) newSink(ctx context.Context, lease ingest.RunLease, plan *ingest
 // starts it again from the first page: the receiving partition is emptied and the place is reset in one transaction.
 func (s *Store) begin(ctx context.Context, sink *Sink, plan *ingest.Plan) error {
 	return s.tx(ctx, roleBulk, func(tx *sql.Tx) error {
-		var kgID, sourceID, stage string
+		var kgID, sourceID, stage, kind string
 		var attempt int64
 		err := tx.QueryRowContext(ctx, "SELECT r."+pgschema.ColKGID+", r."+pgschema.ColSrcNo+", r."+pgschema.ColStage+", r."+pgschema.ColAttempt+", s."+pgschema.ColSourceID+
-			" FROM "+pgschema.TableSyncRun+" r JOIN "+pgschema.TableSourceState+" s ON s."+pgschema.ColSrcNo+" = r."+pgschema.ColSrcNo+
-			" WHERE r."+pgschema.ColRunNo+" = $1", sink.lease.No).Scan(&kgID, &sink.srcNo, &stage, &attempt, &sourceID)
+			", r."+pgschema.ColKind+" FROM "+pgschema.TableSyncRun+" r JOIN "+pgschema.TableSourceState+" s ON s."+pgschema.ColSrcNo+" = r."+pgschema.ColSrcNo+
+			" WHERE r."+pgschema.ColRunNo+" = $1", sink.lease.No).Scan(&kgID, &sink.srcNo, &stage, &attempt, &sourceID, &kind)
 		switch {
 		case isNoRows(err):
 			return kernel.Errorf(ingest.CodeRunLeaseLost, "the run %d is not there any more", sink.lease.No)
@@ -85,6 +86,10 @@ func (s *Store) begin(ctx context.Context, sink *Sink, plan *ingest.Plan) error 
 		if err := loadMarks(ctx, tx, sink); err != nil {
 			return err
 		}
+		sink.whole = sink.whole || kind == ingest.RunKindFull
+		if err := loadCursors(ctx, tx, sink); err != nil {
+			return err
+		}
 		return restart(ctx, tx, sink)
 	})
 }
@@ -94,8 +99,13 @@ func (s *Store) begin(ctx context.Context, sink *Sink, plan *ingest.Plan) error 
 // record is kept under another one is received whole (sink.go, whole).
 func loadMarks(ctx context.Context, tx *sql.Tx, sink *Sink) error {
 	m, err := fixMarks(ctx, tx, sink.kgNo, sink.lease)
-	if err != nil || !(m.FullReceive || m.SetChanged) {
+	if err != nil {
 		return err
+	}
+	// a source that is new, marked to be received whole, or whose definitions changed reads every dataset whole, whatever its cursor says
+	sink.whole = m.FullReceive || m.SetChanged || m.First
+	if !(m.FullReceive || m.SetChanged) {
+		return nil
 	}
 	sink.decl = map[int64]int64{}
 	rows, err := tx.QueryContext(ctx, "SELECT "+pgschema.ColDatasetNo+", "+pgschema.ColDeclRev+" FROM "+pgschema.TableSourceDataset+" WHERE "+pgschema.ColSrcNo+" = $1", sink.srcNo)
@@ -171,6 +181,13 @@ type datasetCount struct {
 	Coverage ingest.Coverage `json:"coverage"`
 	// Problems is how many problems of each kind the pages of the dataset had (ADR-0129).
 	Problems map[string]int `json:"problems,omitempty"`
+	// Read, CursorIn and CursorOut are the read of an incremental dataset (ingest.DatasetIntake): the cleaning keeps CursorOut as the cursor of the
+	// dataset when the run succeeds, and the time of the run as the time of its last whole read when Read is full and Complete.
+	Read      string `json:"read,omitempty"`
+	CursorIn  string `json:"cursor_in,omitempty"`
+	CursorOut string `json:"cursor_out,omitempty"`
+	// Derive is what the making of a derived dataset did with its inputs (ingest.DeriveCount), for the run report (ADR-0196).
+	Derive *ingest.DeriveCount `json:"derive,omitempty"`
 }
 
 // saveCounts writes what the receiving did to the counts of the run, under "receive". The condition is the attempt.
@@ -179,10 +196,11 @@ func (s *Store) saveCounts(ctx context.Context, sink *Sink, rep ingest.IntakeRep
 	complete := true
 	for _, d := range rep.Datasets {
 		lines = append(lines, datasetCount{Dataset: d.Dataset, DatasetNo: sink.datasets[d.Dataset], Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable,
-			Skipped: sink.skipped[d.Dataset], Complete: d.Complete, Reason: d.Reason, NotRead: d.NotRead, Coverage: d.Coverage(), Problems: d.Problems})
+			Skipped: sink.skipped[d.Dataset], Complete: d.Complete, Reason: d.Reason, NotRead: d.NotRead, Coverage: d.Coverage(), Problems: d.Problems,
+			Read: d.Read, CursorIn: d.CursorIn, CursorOut: d.CursorOut, Derive: d.Derive})
 		complete = complete && d.Complete
 	}
-	text, err := json.Marshal(map[string]any{"receive": map[string]any{"datasets": lines, "complete": complete}})
+	text, err := json.Marshal(map[string]any{"receive": map[string]any{"datasets": lines, "complete": complete, "source_revision": rep.SourceRevision}})
 	if err != nil {
 		return kernel.Wrap(kernel.CodeInternal, err, "write the counts of the receiving")
 	}

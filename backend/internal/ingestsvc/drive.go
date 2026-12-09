@@ -53,6 +53,9 @@ func (s *Service) drive(j *job, d *driven) {
 	waiting.Store(false)
 	res, err := s.flow(j).Run(s.ctx, j.lease, d.cancel)
 	s.settle(j.source, res, err)
+	if res.End.Stage != "" {
+		s.dropVia(j.lease.No)
+	}
 	if s.cfg.Ended != nil {
 		s.cfg.Ended(s.ctx, j.lease.No, j.kg, res)
 	}
@@ -145,7 +148,7 @@ func (s *Service) flow(j *job) *ingest.Flow {
 		guard = s.cfg.Guards(j.accept)
 	}
 	return &ingest.Flow{Store: s.cfg.Store, Graph: s.cfg.KGs, KG: j.app, Keys: s.cfg.Keys, Plans: j.plans, Reader: j.reader, Pages: s.cfg.Pages,
-		Sizes: s.cfg.Sizes, Clock: s.cfg.Clock, Guard: guard, Wait: s.cfg.Wait}
+		Sizes: s.cfg.Sizes, Clock: s.cfg.Clock, Guard: guard, Wait: s.cfg.Wait, ReviewOnStop: j.unwatched, Pin: s.pin(), Spool: s.cfg.Spool}
 }
 
 // report says how a run came out.
@@ -161,6 +164,7 @@ func (s *Service) report(no int64, res ingest.FlowResult, err error) {
 		attrs = append(attrs, slog.String("error", err.Error()))
 	}
 	s.cfg.Log.Info("praxium is done with a run for now", attrs...)
+	s.tell(no, res)
 	if s.cfg.Done != nil {
 		s.cfg.Done(no, res, err)
 	}
@@ -183,4 +187,33 @@ func (s *Service) jobFor(ctx context.Context, setup Setup, kg graph.KGID, reader
 	}
 	j.app, err = graph.NewApplier(kgs, setup.Registry(), s.cfg.Keys, s.cfg.Clock, s.cfg.IDs, opts)
 	return j, err
+}
+
+// pin is what holds a run to the definition of its source: the sources of the service when they can say what it is now (ingest.SourcePin), and none
+// otherwise (REQ-481).
+func (s *Service) pin() ingest.SourcePin {
+	if p, ok := s.cfg.Sources.(ingest.SourcePin); ok {
+		return p
+	}
+	return nil
+}
+
+// tell says to Config.Changed that a run came to a state someone waits for. A run that is left for another reason (the server goes down,
+// another server holds it) tells nothing: the next server tells its end.
+func (s *Service) tell(no int64, res ingest.FlowResult) {
+	if s.cfg.Changed == nil || s.ctx.Err() != nil {
+		return
+	}
+	switch {
+	case res.End.Stage == ingest.RunSucceeded, res.End.Stage == ingest.RunFailed, res.End.Stage == ingest.RunCanceled:
+	case res.End.Stage == "" && res.Left == ingest.LeftAwaiting:
+	default:
+		return
+	}
+	rec, err := s.cfg.Store.ReadRun(s.ctx, no)
+	if err != nil {
+		s.cfg.Log.Warn("praxium could not read a run to tell of it", slog.Int64("run", no), slog.String("error", err.Error()))
+		return
+	}
+	s.cfg.Changed(RunChange{Run: no, KG: rec.KG, Source: rec.Source, End: res.End, Left: res.Left, Applied: res.Applied, Report: res.Report})
 }

@@ -102,6 +102,13 @@ type GuardReason struct {
 	Datasets int    `json:"datasets,omitempty"`
 	LeftOut  int    `json:"left_out,omitempty"`
 	SeenOnly int    `json:"seen_only,omitempty"`
+	// Dataset, Expectation and Violations are the numbers of expectation_failed: the dataset, the kind of the expectation, how many records (or
+	// records short, for min_records) violated it.
+	Dataset string `json:"dataset,omitempty"`
+	// Feed is the feed of the expectation when it was one of a feed.
+	Feed        string `json:"feed,omitempty"`
+	Expectation string `json:"expectation,omitempty"`
+	Violations  int    `json:"violations,omitempty"`
 	// Bytes and Limit are the numbers of stage_limit.
 	Bytes int64 `json:"bytes,omitempty"`
 	Limit int64 `json:"limit,omitempty"`
@@ -216,16 +223,22 @@ func GuardReasons(ctx context.Context, in GuardInput, live LiveCounter) ([]Guard
 // incompleteReason is the reason of the datasets of the source that were not read whole: a dataset the receiving has no line of was not
 // given, one that is incomplete was left out whole, and one that is seen only was read without its absences.
 func incompleteReason(in GuardInput) (GuardReason, bool) {
-	got := map[string]string{}
+	got, since, events := map[string]string{}, map[string]bool{}, false
 	for _, d := range in.Received {
-		got[d.Dataset] = d.Coverage
+		got[d.Dataset], since[d.Dataset] = d.Coverage, d.Read == ReadSince || d.Read == ReadEvents
+		events = events || d.Read == ReadEvents
 	}
 	r := GuardReason{Code: GuardIncomplete, Datasets: len(in.Datasets)}
 	for _, id := range in.Datasets {
+		if _, given := got[id]; !given && events {
+			continue // a run of events gives the datasets that have events: the others are not left out, they had no change to give
+		}
 		switch got[id] {
 		case string(CoverageComplete):
 		case string(CoverageSeenOnly):
-			r.SeenOnly++
+			if !since[id] { // a read after a cursor is seen only by its design (REQ-124): it is no reason to stop
+				r.SeenOnly++
+			}
 		default:
 			r.LeftOut++
 		}

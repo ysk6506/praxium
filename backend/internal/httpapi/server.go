@@ -7,10 +7,12 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/events"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
@@ -45,8 +47,19 @@ type Config struct {
 	// TrustProxy says that a reverse proxy in front appends the caller's address to X-Forwarded-For, so the limiter
 	// counts that address and not the proxy's.
 	TrustProxy bool
-	// Authorizer judges abilities; nil means the role table.
+	// Authorizer judges abilities; nil means the role table, with the scope of the grants when Grants is set.
 	Authorizer access.Authorizer
+	// Grants is the management and the reading of the grants (ADR-0194). Nil means the server has none (the development authenticator): the routes of the
+	// grants answer not_found, and every role holds the whole scope at open as it always did.
+	Grants access.GrantStore
+	// Audit is the audit record (ADR-0194). Nil means the server keeps none: the routes answer not_found and the log lines are all there is.
+	Audit access.AuditLog
+	// QuerySwitches turns queries off and on (REQ-586). Nil means the server was not started with -queries.
+	QuerySwitches QuerySwitches
+	// SourceHolds keeps the sources that a leaked secret put on hold (REQ-217). Nil means the server keeps none.
+	SourceHolds SourceHolds
+	// SecretRotationDays is the age after which the version of a secret in use is overdue; zero means the server does not watch it (REQ-213).
+	SecretRotationDays int
 	// Clock times the access log; IDs issue trace ids.
 	Clock kernel.Clock
 	IDs   kernel.IDGenerator
@@ -68,6 +81,12 @@ type Config struct {
 	// GraphStores is the service of the graph stores and of the copy of the KGs into them (ADR-0173). Nil means the store of the server keeps
 	// none (memory, file): the routes answer conflict.state_not_allowed.
 	GraphStores GraphStoreService
+	// SavedQueries is the service of the queries that people write: the free-form query and the saved queries (ADR-0186). Nil means the server was
+	// not started with -queries: the routes answer server.unavailable.
+	SavedQueries QueryService
+	// QueryGrade is the sensitivity grade a caller's queries run in (the role of the grade, query-execution.md 2). Nil gives every caller the
+	// default grant: open.
+	QueryGrade func(access.Subject) model.Sensitivity
 	// Definitions is the following of the definitions the server holds (ADR-0162): the reload and the status, and what the readiness
 	// probe says of it. Nil means a server put together without one, which holds its model as the set 0.
 	Definitions DefinitionsService
@@ -84,6 +103,18 @@ type Config struct {
 	// SoloApproval is the public setting solo_approval (REQ-236): an author may approve their own proposal. Off by default; when on, every
 	// such approval is marked in the audit and the readiness probe warns.
 	SoloApproval bool
+	// AutoMerge makes the server merge the approved proposals of the merge queue itself, in the order of the queue, each one that is ready (REQ-221, ADR-0195). Off by
+	// default: a person merges.
+	AutoMerge bool
+	// Events is the log of events the routes of events read (ADR-0184). Nil means the server keeps a log of its own, which nothing appends to.
+	Events *events.Log
+	// EventConnections is how many streams of events one account may keep open (zero is DefaultEventConnections); EventHeartbeat and
+	// EventRecheck are how often a stream sends a line to keep alive and asks again if its account is still good (zero is the default).
+	EventConnections int
+	EventHeartbeat   time.Duration
+	EventRecheck     time.Duration
+	// Limits are the limits of the calls of one account (zero is the defaults).
+	Limits Limits
 	// UI is the built web UI, served at / next to the API. Nil means the server serves the API only (ADR-0035).
 	UI fs.FS
 	// Version is the build version, reported by capabilities later and logged now.
@@ -106,6 +137,11 @@ type Server struct {
 	views        atomic.Pointer[modelView]
 	queries      *query.Engine
 	authz        access.Authorizer
+	grants       access.GrantStore
+	audits       access.AuditLog
+	switches     QuerySwitches
+	holds        SourceHolds
+	rotationDays int
 	dir          access.Directory
 	idem         *idemCache
 	trustProxy   bool
@@ -123,6 +159,8 @@ type Server struct {
 	ingest       IngestService
 	accept       KGAcceptance
 	graphs       GraphStoreService
+	qsvc         QueryService
+	queryGrade   func(access.Subject) model.Sensitivity
 	defs         DefinitionsService
 	changes      DefinitionChangesSource
 	items        DefinitionItems
@@ -130,9 +168,21 @@ type Server struct {
 	secrets      SecretAdmin
 	samples      *sampleStore
 	soloApproval bool
+	// autoMerge says that the server merges the approved proposals of the queue itself (REQ-221); queueKick asks its loop to look over the queue now.
+	autoMerge bool
+	queueKick chan struct{}
 	// dryCache keeps the dry runs of proposals under their key, and dryBudget counts the dry runs of each principal (REQ-221).
-	dryCache  *proposalcheck.Cache
-	dryBudget *proposalcheck.Budget
+	dryCache     *proposalcheck.Cache
+	dryBudget    *proposalcheck.Budget
+	events       *events.Log
+	calls        *callLimits
+	streams      eventStreams
+	eventConns   int
+	eventBeat    time.Duration
+	eventRecheck time.Duration
+	// drain is closed when the server goes down, so that the streams end before the wait of the shutdown.
+	drain     chan struct{}
+	drainOnce sync.Once
 	ui        fs.FS
 	started   atomic.Bool
 	draining  atomic.Bool
@@ -155,12 +205,20 @@ func New(cfg Config) (*Server, error) {
 		accept: cfg.Accept,
 		defs:   cfg.Definitions,
 		items:  cfg.DefinitionItems,
-		graphs: cfg.GraphStores, changes: cfg.Changes, soloApproval: cfg.SoloApproval,
+		graphs: cfg.GraphStores, qsvc: cfg.SavedQueries, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval, autoMerge: cfg.AutoMerge, queueKick: make(chan struct{}, 1),
 		sourceOps: cfg.SourceOps, secrets: cfg.Secrets, samples: newSampleStore(cfg.Clock, cfg.IDs),
 		dryCache: proposalcheck.NewCache(0), dryBudget: proposalcheck.NewBudget(0),
 	}
+	s.grants, s.audits, s.switches, s.holds, s.rotationDays = cfg.Grants, cfg.Audit, cfg.QuerySwitches, cfg.SourceHolds, cfg.SecretRotationDays
 	if s.authz == nil {
 		s.authz = access.RoleTable{}
+		if s.grants != nil {
+			s.authz = access.GrantAuthorizer{Base: access.RoleTable{}, Book: s.grants, Now: cfg.Clock.Now}
+		}
+	}
+	s.calls = newCallLimits(cfg.Limits)
+	if err := s.setEvents(cfg); err != nil {
+		return nil, err
 	}
 	if s.maxBody <= 0 {
 		s.maxBody = DefaultMaxBodyBytes
@@ -192,7 +250,10 @@ func (s *Server) view() *modelView {
 	if v := s.views.Load(); v != nil && v.reg == reg {
 		return v
 	}
-	v := &modelView{reg: reg, lists: buildRegistryLists(reg), read: &kgread.Service{Registry: reg, KGs: s.kgs, Log: s.log}}
+	v := &modelView{reg: reg, lists: buildRegistryLists(reg), read: &kgread.Service{Registry: reg, KGs: s.kgs, Log: s.log, Now: s.clock.Now}}
+	if s.grants != nil {
+		v.read.Grants = s.grants
+	}
 	if s.queries != nil {
 		v.read.Queries = s.queries.With(reg)
 	}
@@ -220,6 +281,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	// started is set before the first request can be served: a request that waited in the listener's queue (one sent right
 	// after the program said it was ready) is answered 200, not "starting".
 	s.started.Store(true)
+	if s.autoMerge && s.changes != nil {
+		go s.runMergeQueue(ctx)
+	}
 	go func() { done <- srv.Serve(ln) }()
 	select {
 	case err := <-done:
@@ -227,6 +291,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	case <-ctx.Done():
 	}
 	s.draining.Store(true)
+	s.drainOnce.Do(func() { close(s.drain) })
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), s.grace)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
@@ -242,13 +307,18 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 func (s *Server) wrap(spec routeSpec) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c := &call{s: s, w: w, r: r, trace: traceOf(r.Context()), m: s.view()}
-		if !acceptsJSON(r.Header.Get("Accept")) {
+		if !acceptsMedia(r.Header.Get("Accept"), spec.stream) {
 			c.fail("invalid_input.not_acceptable", map[string]any{"accept": r.Header.Get("Accept")})
 			return
 		}
 		if !c.authorize(spec.roles) {
 			return
 		}
+		release, ok := c.limitCalls(spec)
+		if !ok {
+			return
+		}
+		defer release()
 		defer func() {
 			if c.release != nil {
 				c.release()
@@ -333,4 +403,27 @@ func (s *Server) register(specs []routeSpec) {
 			(&call{s: s, w: w, r: r, trace: traceOf(r.Context())}).notFound("route", r.URL.Path)
 		})
 	}
+}
+
+// setEvents sets the log of events and the limits of the streams from the configuration.
+func (s *Server) setEvents(cfg Config) error {
+	s.events, s.drain = cfg.Events, make(chan struct{})
+	if s.events == nil {
+		l, err := events.NewLog(events.Config{Clock: cfg.Clock, Bytes: kernel.SystemBytes{}})
+		if err != nil {
+			return err
+		}
+		s.events = l
+	}
+	s.eventConns, s.eventBeat, s.eventRecheck = cfg.EventConnections, cfg.EventHeartbeat, cfg.EventRecheck
+	if s.eventConns <= 0 {
+		s.eventConns = DefaultEventConnections
+	}
+	if s.eventBeat <= 0 {
+		s.eventBeat = DefaultEventHeartbeat
+	}
+	if s.eventRecheck <= 0 {
+		s.eventRecheck = DefaultEventRecheck
+	}
+	return nil
 }

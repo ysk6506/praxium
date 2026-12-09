@@ -35,8 +35,7 @@ import (
 const exitFailure = 1
 
 // wiring is everything the commands that talk to the outside world need on top of the kernel's parts:
-// the environment and files, the listener and the stop signal of the server, and the client's HTTP client.
-// The tests pass fixed ones.
+// the environment and files, the listener and the stop signal of the server, and the client's HTTP client. The tests pass fixed ones.
 type wiring struct {
 	deps
 	env cli.Env
@@ -106,12 +105,11 @@ func execute(args []string, stdout, stderr io.Writer, w wiring) int {
 	return run(args, stdout, stderr, w.deps)
 }
 
-// runCommand handles the commands that are more than a bare role name. handled
-// is false for everything else, which the caller leaves to run.
+// runCommand handles the commands that are more than a bare role name; handled is false for everything else.
 func runCommand(args []string, stdout, stderr io.Writer, w wiring) (code int, handled bool) {
 	// the commands that take the words after their own name
 	commands := map[string]func([]string, io.Writer, io.Writer, wiring) int{
-		"local": runLocal, "dev": runDev, "ingest": runIngest, "model": runModel, "definitions": runDefinitions, "secret": runSecret,
+		"local": runLocal, "dev": runDev, "ingest": runIngest, "model": runModel, "definitions": runDefinitions, "secret": runSecret, "bench": runBench,
 		"contract": func(a []string, o, e io.Writer, _ wiring) int { return runContract(a, o, e) },
 	}
 	switch run, isCommand := commands[args[0]]; {
@@ -200,6 +198,10 @@ type serveOptions struct {
 	sources sourceOptions
 	// falkor are the flags of the copy of the KGs into FalkorDB after each run the server drives (falkor.go, ADR-0172).
 	falkor falkorOptions
+	// queries are the flags of the queries that people write (querydesk.go, ADR-0186).
+	queries queriesOptions
+	// audit are the flags of the audit record and of the age of secrets (auditwire.go, ADR-0194).
+	audit auditOptions
 	// devFlag is the first development-only flag that was given (without its dash), "" when none was.
 	devFlag string
 	// modeSet is whether -mode was on the command line: a start with no -mode at all is told how to get going.
@@ -208,6 +210,7 @@ type serveOptions struct {
 	// reload is asked.
 	definitionsPoll time.Duration
 	soloApproval    bool // -solo-approval (REQ-236)
+	autoMerge       bool // -auto-merge (REQ-221)
 }
 
 // usageProblem is an error of the command line of api serve: the message is followed by the usage line.
@@ -236,7 +239,11 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	addMCPFlags(fs, &o.mcp, false)
 	addSourceFlags(fs, &o.sources)
 	serverSoloFlag(fs, &o.soloApproval)
+	fs.BoolVar(&o.autoMerge, "auto-merge", false, "the server merges the approved proposals of the merge queue itself, in the order of the queue, each one that is ready (its approvals met, its migration written); "+
+		"the first run of what a change of a high risk grade reaches still waits for its review")
 	addFalkorFlags(fs, &o.falkor)
+	addQueryFlags(fs, &o.queries)
+	addAuditFlags(fs, &o.audit)
 	fs.DurationVar(&o.definitionsPoll, "definitions-poll", defaultDefinitionsPoll, "-store postgres with -store-data-dir: how often the server looks whether the head "+
 		"of the definitions changed and follows it without a restart (0: only when POST /v1/definitions:reload asks)")
 	fs.BoolVar(&o.allowUnverifiedDBTLS, "allow-unverified-db-tls", false, "production mode: allow a PostgreSQL connection to another machine that does not check the server certificate (the start log warns)")
@@ -265,36 +272,6 @@ func parseServe(args []string) (serveOptions, error) {
 	return o, nil
 }
 
-// authenticatorFor builds the development authenticator when a token is
-// configured and none otherwise. It refuses mode production with a token.
-func authenticatorFor(o serveOptions, d wiring) (access.Authenticator, error) {
-	token, err := devToken(o, d)
-	if err != nil || token == "" {
-		return nil, err
-	}
-	var roles []access.Role
-	for _, name := range strings.Split(o.roles, ",") {
-		role, ok := access.ParseRole(strings.TrimSpace(name))
-		if !ok {
-			return nil, kernel.Errorf(kernel.CodeInvalidValue, "unknown role %q in -dev-roles", name)
-		}
-		roles = append(roles, role)
-	}
-	return devauth.New(devauth.Config{Mode: o.mode, Token: token, SubjectID: o.subject, Roles: roles})
-}
-
-func devToken(o serveOptions, d wiring) (string, error) {
-	if o.tokenFile != "" {
-		data, err := d.env.ReadFile(o.tokenFile)
-		if err != nil {
-			return "", kernel.Wrap(kernel.CodeInvalidValue, err, "cannot read the development token file")
-		}
-		return strings.TrimSpace(string(data)), nil
-	}
-	token, _ := d.env.Lookup(envDevToken)
-	return strings.TrimSpace(token), nil
-}
-
 func serveAPI(args []string, stderr io.Writer, d wiring) error {
 	o, err := parseServe(args)
 	if err != nil {
@@ -304,6 +281,12 @@ func serveAPI(args []string, stderr io.Writer, d wiring) error {
 		return err
 	}
 	if err := checkSourceFlags(o); err != nil {
+		return err
+	}
+	if err := checkQueryFlags(o); err != nil {
+		return err
+	}
+	if err := checkAuditFlags(o); err != nil {
 		return err
 	}
 	plan := serverPlan{opts: o}
@@ -361,7 +344,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	}
 	resumeWork(stopCtx, store, log)
 	reg := h.registry()
-	kit, err := authFor(stopCtx, p, store, log)
+	kit, err := authFor(stopCtx, p, d, store, log)
 	if err != nil {
 		return err
 	}
@@ -383,7 +366,8 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
 	d, runs := holdService(d)
 	d, theKit := holdKit(d)
-	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow}
+	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow, records: &recordsHolder{}}
+	served.keepControl(kit, p.opts.audit, d, log)
 	closeRuns, err := serveRuns(stopCtx, p, d, lease.ln.Addr(), &served)
 	if err != nil {
 		return err
@@ -394,6 +378,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	if err != nil {
 		return err
 	}
+	defer startAuditJobs(stopCtx, served.jobs)()
 	if tlsCfg != nil {
 		lease.ln = tls.NewListener(lease.ln, tlsCfg)
 	}
@@ -425,13 +410,21 @@ func modelFolder(o serveOptions) string {
 
 // authFor settles who may call the server: the built-in authentication of a production plan, else the development
 // authenticator (nil: only the open routes answer).
-func authFor(ctx context.Context, p serverPlan, store graph.Store, log *slog.Logger) (authKit, error) {
+func authFor(ctx context.Context, p serverPlan, d wiring, store graph.Store, log *slog.Logger) (authKit, error) {
+	var kit authKit
 	if p.auth != nil {
-		return p.auth(ctx, store, log)
+		var err error
+		if kit, err = p.auth(ctx, store, log); err != nil {
+			return kit, err
+		}
+	} else {
+		kit = authKit{authn: p.authn, name: "none", close: func() error { return nil }}
+		if p.authn != nil {
+			kit.name = "development"
+		}
 	}
-	kit := authKit{authn: p.authn, name: "none", close: func() error { return nil }}
-	if p.authn != nil {
-		kit.name = "development"
+	if kit.audit == nil {
+		kit.audit = auditLogFor(store, d, log)
 	}
 	return kit, nil
 }
@@ -464,18 +457,25 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if err != nil {
 		return nil, err
 	}
+	queries = observeRuns(queries, runs, d.clock.Now)
 	var info func() mcpapi.Info
 	if on.held != nil {
 		info = on.held.mcpInfo
 	}
-	mounts, err := mcpMounts(p, kit, d, log, reg, info)
+	var held func() *model.Registry
+	if on.held != nil {
+		held = on.held.registry
+	}
+	src := mcpSourceOf(queries, store, reg, held, on.queries, mcpGate{log: log, grants: kit.grants, now: d.clock.Now, cap: p.opts.mcp.grantCap()})
+	src.info = info
+	mounts, err := mcpMounts(p, kit, d, log, reg, src)
 	if err != nil {
 		return nil, err
 	}
 	cfg := httpapi.Config{
 		Mounts:   mounts,
 		Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
-		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts),
+		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events,
 	}
 	if on.held != nil {
 		cfg.Model = on.held.registry
@@ -483,13 +483,15 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if on.follow != nil {
 		cfg.Definitions = definitionsDesk{f: on.follow, h: on.held, folder: modelFolder(p.opts) != ""}
 	}
-	cfg.SoloApproval, cfg.Changes = p.opts.soloApproval, changesFor(p.opts, d)
+	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records), p.opts.autoMerge
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so
 		cfg.Ingest = runs
 		if dir := modelFolder(p.opts); dir != "" {
 			wireItems(&cfg, dir, d, on.follow, sources)
 		}
 	}
+	on.offerControl(&cfg, kit, p.opts.audit)
+	on.queries.offer(&cfg)
 	on.graphs.offer(&cfg)                          // the same: a store that keeps no graph stores must say so
 	if accept := acceptFor(on, d); accept != nil { // the same: a store without the record of definitions must say so (ADR-0164)
 		cfg.Accept = accept

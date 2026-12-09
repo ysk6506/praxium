@@ -50,14 +50,6 @@
       "status": "planned"
     },
     {
-      "method": "GET",
-      "path": "/v1/audit-records",
-      "feature": "감사 로그, 사용 기록",
-      "adr": "ADR-0012",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
       "method": "POST",
       "path": "/v1/blocked-items/{id}:resolve",
       "feature": "막힌 일 풀기",
@@ -148,14 +140,6 @@
     {
       "method": "GET",
       "path": "/v1/catalog/defaults",
-      "feature": "이벤트 코드, 오류 코드, 기본값",
-      "adr": "ADR-0016",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/catalog/event-codes",
       "feature": "이벤트 코드, 오류 코드, 기본값",
       "adr": "ADR-0016",
       "phase": "alpha-1",
@@ -299,22 +283,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/events",
-      "feature": "사건의 흐름과 이어 수집",
-      "adr": "ADR-0016",
-      "phase": "closed-beta",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/events/stream",
-      "feature": "사건의 흐름과 이어 수집",
-      "adr": "ADR-0016",
-      "phase": "closed-beta",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
       "path": "/v1/expectations",
       "feature": "어댑터, 프리셋, 소스, 데이터셋, 정제, 피드, 기대 조건, 일정 읽기",
       "adr": "ADR-0008",
@@ -354,43 +322,11 @@
       "status": "planned"
     },
     {
-      "method": "GET",
-      "path": "/v1/grants",
-      "feature": "권한 부여(KG, 객체 조건, 범위 한정 위임의 자리)와 거두기",
-      "adr": "ADR-0012",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/grants",
-      "feature": "권한 부여(KG, 객체 조건, 범위 한정 위임의 자리)와 거두기",
-      "adr": "ADR-0012",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/grants/{grant_id}:revoke",
-      "feature": "권한 부여(KG, 객체 조건, 범위 한정 위임의 자리)와 거두기",
-      "adr": "ADR-0012",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
       "method": "POST",
       "path": "/v1/guard-confirmations",
       "feature": "안전장치에 걸린 적용의 확인",
       "adr": "ADR-0008",
       "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/ingest/envelopes",
-      "feature": "수집 엔벨로프(`ingester`)",
-      "adr": "ADR-0008",
-      "phase": "alpha-1",
       "status": "planned"
     },
     {
@@ -439,14 +375,6 @@
       "feature": "완전성 선언과 상태",
       "adr": "ADR-0008",
       "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/kgs/{kg}/graph-versions",
-      "feature": "확정 버전의 목록과 한 버전(실행기의 의미 버전, 해시 규칙의 버전 포함)",
-      "adr": "ADR-0009",
-      "phase": "alpha-1",
       "status": "planned"
     },
     {
@@ -610,14 +538,6 @@
       "status": "planned"
     },
     {
-      "method": "POST",
-      "path": "/v1/kgs/{kg}/refreshes",
-      "feature": "지정 재수집과 그 결과",
-      "adr": "ADR-0008",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
       "method": "GET",
       "path": "/v1/kgs/{kg}/refreshes/{refresh_id}",
       "feature": "지정 재수집과 그 결과",
@@ -671,14 +591,6 @@
       "feature": "묻는 쪽을 옛 버전에 고정",
       "adr": "ADR-0009",
       "phase": "closed-beta",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/kgs/{kg}/value-checks",
-      "feature": "기대와 대조",
-      "adr": "ADR-0010",
-      "phase": "alpha-2",
       "status": "planned"
     },
     {
@@ -947,14 +859,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/resources/{resource_kind}/{resource_id}/timeline",
-      "feature": "타임라인",
-      "adr": "ADR-0013",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
       "path": "/v1/schedules",
       "feature": "어댑터, 프리셋, 소스, 데이터셋, 정제, 피드, 기대 조건, 일정 읽기",
       "adr": "ADR-0008",
@@ -1087,22 +991,6 @@
       "feature": "실행, 단계별 수, 샘플, 다시 돌리기",
       "adr": "ADR-0008",
       "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/sync-runs/{run_id}:confirm",
-      "feature": "확인 뒤 적용의 확인",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/sync-runs/{run_id}:discard",
-      "feature": "확인을 기다리는 실행의 버리기",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
       "status": "planned"
     },
     {

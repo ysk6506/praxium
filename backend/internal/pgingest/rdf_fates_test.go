@@ -153,7 +153,7 @@ func rdfCheckFateWaits(t *testing.T, s *rdfSetup) {
 	}
 }
 
-// [REQ-780]
+// [REQ-780] [REQ-646]
 func TestRdfAKeyHasOneReasonByOrderOfWeightAndAFilteredKeyIsWaitedForNoMore(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, pgiMappingJSON))
 	const ds = "ds_places"

@@ -37,7 +37,7 @@ var ctlFirstLinks = []string{
 // parent is not found, makes none and keeps the problem the identification gives; keys of one row that name two parents in one context
 // make none and say so.
 //
-// [REQ-735]
+// [REQ-735] [REQ-638]
 func TestCtlTheContextOfAKeyMakesTheLinkToTheNearestParentOfItsTypeWithTheBasisAndTheRecordOfTheFeed(t *testing.T) {
 	s, v := ctlNew(t)
 	rep := ctlRun(v, t, ctlFirst(), 0)
@@ -78,7 +78,7 @@ func ctlLinesWith(lines []string, old, repl string, out ...string) []string {
 // more retires with its link; a room and a floor that retire take the links to them along, and the rack keyed in that room keeps its object
 // and no link (its row names a parent that is gone, which the computation says each time), and a capture again changes nothing.
 //
-// [REQ-735]
+// [REQ-735] [REQ-638]
 func TestCtlTheLinkOfAContextFollowsItsObjectAndItsParentAndTheSameCaptureAgainChangesNothing(t *testing.T) {
 	s, v := ctlNew(t)
 	first := ctlFirst()

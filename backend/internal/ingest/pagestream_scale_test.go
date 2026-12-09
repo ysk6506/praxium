@@ -247,6 +247,7 @@ func TestStreamPagesWhoseSourceBreaksEndsIncompleteAfterTheRowsRead(t *testing.T
 	}
 }
 
+// [REQ-477]
 func TestStreamPagesSeesCancelBetweenPages(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

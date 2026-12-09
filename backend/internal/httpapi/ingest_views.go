@@ -35,6 +35,7 @@ func runView(r ingestsvc.Run) map[string]any {
 		"id": r.ID, "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "apply_mode": r.ApplyMode, "stage": r.Stage,
 		"started_at": timeText(r.StartedAt), "updated_at": timeText(r.UpdatedAt), "ended_at": timeText(r.EndedAt), "end": end,
 		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": r.Report, "guard": guard, "times": timesView(r.Times),
+		"review": map[string]any{"round": r.Review.Round, "changed": r.Review.Changed},
 	}
 }
 
@@ -61,6 +62,8 @@ func guardView(g ingestsvc.GuardReason) map[string]any {
 		out["datasets"], out["left_out"], out["seen_only"] = g.Datasets, g.LeftOut, g.SeenOnly
 	case ingestsvc.GuardStageLimit:
 		out["bytes"], out["limit"] = g.Bytes, g.Limit
+	case ingestsvc.GuardExpectation:
+		out["dataset"], out["expectation"], out["violations"] = g.Dataset, g.Expectation, g.Violations
 	}
 	return out
 }
@@ -86,6 +89,10 @@ func sourceView(s ingestsvc.SourceInfo) map[string]any {
 	if c := s.Connection; c != nil {
 		conn = map[string]any{"checked_at": timeText(c.CheckedAt), "kind": string(c.Kind)}
 	}
-	return map[string]any{"id": s.ID, "name": s.Name, "adapter": s.Adapter, "collector": s.Collector, "disabled": s.Disabled, "datasets": datasets, "last_run": last,
+	out := map[string]any{"id": s.ID, "name": s.Name, "adapter": s.Adapter, "collector": s.Collector, "disabled": s.Disabled, "datasets": datasets, "last_run": last,
 		"windows": windows, "breaker_open_until": until, "connection": conn}
+	if sc := s.Schedule; sc != nil {
+		out["schedule"] = map[string]any{"every_seconds": int64(sc.Every.Seconds()), "apply": sc.Apply, "next_at": timeText(sc.NextAt), "paused": sc.Paused}
+	}
+	return out
 }

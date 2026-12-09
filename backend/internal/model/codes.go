@@ -81,6 +81,8 @@ const (
 	CodeBindingEndpoint kernel.Code = "model_binding_endpoint"
 	// CodeBindingDuplicate is a binding that a link type has twice.
 	CodeBindingDuplicate kernel.Code = "model_binding_duplicate"
+	// CodeBindingPointToPoint is a binding that turns on the point-to-point meaning where it is not allowed.
+	CodeBindingPointToPoint kernel.Code = "model_binding_point_to_point"
 	// CodeBindingConstraint is a parameter constraint that the meaning does not allow or that widens the link type.
 	CodeBindingConstraint kernel.Code = "model_binding_constraint"
 	// CodeActionRisk is a risk axis that does not fit the others.
@@ -103,6 +105,8 @@ const (
 	CodeOverlayLimit kernel.Code = "model_overlay_limit"
 	// CodeOverlayDuplicate is a target or a property id that two overlays, or one, repeat.
 	CodeOverlayDuplicate kernel.Code = "model_overlay_duplicate"
+	// CodeFreshWithin is a fresh_within that is not a duration of a minute to a year, or a day count.
+	CodeFreshWithin kernel.Code = "model_fresh_within"
 )
 
 var catalogue = map[kernel.Code]string{
@@ -142,6 +146,7 @@ var catalogue = map[kernel.Code]string{
 	CodeBindingEndpoint:     "A binding end does not exist.",
 	CodeBindingDuplicate:    "A link type has the same binding twice.",
 	CodeBindingConstraint:   "A parameter constraint is not allowed or widens the link type.",
+	CodeBindingPointToPoint: "The point-to-point meaning is on for a binding that does not join a network port to a network port.",
 	CodeActionRisk:          "The risk axes of an action do not fit each other.",
 	CodeActionRef:           "An action points at something that does not exist.",
 	CodeValueInvalid:        "A value type rejects the value.",
@@ -152,6 +157,7 @@ var catalogue = map[kernel.Code]string{
 	CodeOverlayValueType:    "An organisation property takes a text, number, truth, time, enum or quantity value type.",
 	CodeOverlayLimit:        "An overlay is over a size limit.",
 	CodeOverlayDuplicate:    "An overlay target or a property id is used twice.",
+	CodeFreshWithin:         "A fresh_within is not a duration of a minute to a year, or a number of days like 7d.",
 }
 
 // Codes lists the codes of this unit, sorted.

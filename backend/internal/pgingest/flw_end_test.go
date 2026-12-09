@@ -31,7 +31,7 @@ func flwBefore(t *testing.T) (*rdfSetup, *flwServer) {
 // flwSecond is the time of the second capture.
 var flwSecond = rdfT0.Add(13 * time.Hour)
 
-// [REQ-990]
+// [REQ-990] [REQ-477]
 func TestFlwACanceledRunEndsAsCanceledBeforeItsApplyAndBetweenItsChunksAndGoesOnToItsEndOnceTheApplyIsComplete(t *testing.T) {
 	// the cases run one after another on one KG: a canceled run leaves the KG as it was, and the ones that go on are the second capture and
 	// the third (which is the second again)
@@ -190,7 +190,7 @@ func TestFlwARunTakenOverAfterTheDefinitionsOfItsKGChangedFailsAsConfigWithItsSt
 	flwWhole(changed, t, dfiParitySteps()[0], rdfT0)
 }
 
-// [REQ-989]
+// [REQ-989] [REQ-650]
 func TestFlwARunThatChangesNothingAppliesNothingAndStillCleans(t *testing.T) {
 	s, v := flwBefore(t)
 	head, err := s.e.pst.Head(s.e.ctx, s.kg.ID)

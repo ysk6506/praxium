@@ -48,7 +48,7 @@ func TestIdnAnUnresolvedRecordOfASourceThatHasNoPlanInTheRunIsLeftAloneAndCounte
 	}
 }
 
-// [REQ-880] [REQ-884]
+// [REQ-880] [REQ-884] [REQ-645] [REQ-638]
 func TestIdnAnUnresolvedRecordOfAnotherSourceIsIdentifiedByTheFeedsOfItsOwnSourceAndFindsTheObjectOfThisRun(t *testing.T) {
 	// B1 gives the key of a server of this run, and its feed only finds: it is bound to that object and makes none
 	s, ref, other, l := idnWithOtherSource(t, "A,snB,Zorvane,u1")
@@ -68,7 +68,7 @@ func TestIdnAnUnresolvedRecordOfAnotherSourceIsIdentifiedByTheFeedsOfItsOwnSourc
 	}
 }
 
-// [REQ-880] [REQ-884]
+// [REQ-880] [REQ-884] [REQ-643]
 func TestIdnAnUnresolvedRecordOfAnotherSourceWhoseFeedMakesNoObjectAndFindsNoneStaysUnresolvedWhileTheFeedOfThisSourceThatMakesObjectsDoesNotRead(t *testing.T) {
 	s, ref, other, l := idnWithOtherSource(t, "A,sn1,Zorvane,u1")
 	plans := map[int64]*ingest.Plan{s.ref.SrcNo: s.plan, ref.SrcNo: other}

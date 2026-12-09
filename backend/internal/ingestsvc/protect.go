@@ -21,6 +21,9 @@ type ConnectionState struct {
 
 // mayReach says whether a source may be reached now: inside its windows, and not cut off by its breaker.
 func (s *Service) mayReach(src ingest.Source) error {
+	if s.cfg.Hold != nil && s.cfg.Hold(src.ID) {
+		return kernel.Errorf(CodeSourceHeld, "the source %q is on hold: an operator stopped it, and lets it go again", src.ID)
+	}
 	now := s.cfg.Clock.Now()
 	if !ingest.InWindows(src.Windows, now) {
 		return kernel.Errorf(CodeOutsideWindow, "the source %q may be read only in its windows, and it is not in one now", src.ID)

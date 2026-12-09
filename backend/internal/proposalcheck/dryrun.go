@@ -19,11 +19,15 @@ type DryRun struct {
 	// Types are the object types and link types the change makes or reaches.
 	Types []string `json:"types"`
 	Risk  Risk     `json:"risk"`
+	// Candidate is what the candidate KG shows (computed from the records the KG keeps, ADR-0195); nil when the server cannot compute one.
+	Candidate *Candidate `json:"candidate,omitempty"`
+	// Queries are the saved queries the change may break (REQ-594).
+	Queries []BrokenQuery `json:"queries"`
 }
 
 // DryRunOf makes the dry run of a risk and the entries it was computed from.
 func DryRunOf(entries []definitions.BranchEntry, r Risk) DryRun {
-	d := DryRun{KGEffect: definitions.KGEffectNone, Types: r.Types, Risk: r}
+	d := DryRun{KGEffect: definitions.KGEffectNone, Types: r.Types, Risk: r, Queries: []BrokenQuery{}}
 	if r.KGEffect {
 		d.KGEffect = definitions.KGEffectChange
 	}
@@ -82,6 +86,7 @@ func CompareIntent(in *definitions.Intent, d DryRun) IntentReport {
 		}
 	}
 	rep.Differences = append(rep.Differences, compareAffects(in.Affects, d.Types)...)
+	rep.Differences = append(rep.Differences, deltaDiffs(in, d.Candidate)...)
 	rep.Matches = len(rep.Differences) == 0
 	return rep
 }

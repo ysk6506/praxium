@@ -89,11 +89,11 @@ func flwRenewal(n int) func(*flwServer, context.CancelFunc) {
 }
 
 // flwFrozenReport is the report of the first capture of the parity steps run to its end at rdfT0, as a REST answer gives it (ADR-0129): a
-// run that was cut off and taken over has it too.
-const flwFrozenReport = `{"at":"2031-01-01T00:00:00Z","datasets":[` +
-	`{"dataset":"ds_rk","pages":2,"records":3,"unreadable":0,"skipped":0,"coverage":"complete","added":3,"modified":0,"unchanged":0,"deleted":0,"unseen":0,"returned":0,"duplicates":0,"released":0},` +
-	`{"dataset":"ds_sv","pages":2,"records":3,"unreadable":0,"skipped":0,"coverage":"complete","added":3,"modified":0,"unchanged":0,"deleted":0,"unseen":0,"returned":0,"duplicates":0,"released":0},` +
-	`{"dataset":"ds_vm","pages":1,"records":2,"unreadable":0,"skipped":0,"coverage":"complete","added":2,"modified":0,"unchanged":0,"deleted":0,"unseen":0,"returned":0,"duplicates":0,"released":0}],` +
+// run that was cut off and taken over has it too. source_revision, fates and other_sources are the fields of ADR-0196.
+const flwFrozenReport = `{"at":"2031-01-01T00:00:00Z","source_revision":"a6c8a1a0c86205095dad27e05321e141c20d77fcdee6b6324b93948d089614c0","datasets":[` +
+	`{"dataset":"ds_rk","pages":2,"records":3,"unreadable":0,"skipped":0,"coverage":"complete","added":3,"modified":0,"unchanged":0,"deleted":0,"unseen":0,"returned":0,"duplicates":0,"released":0,"fates":{"used":3,"filtered":0,"problem":0,"unused":0}},` +
+	`{"dataset":"ds_sv","pages":2,"records":3,"unreadable":0,"skipped":0,"coverage":"complete","added":3,"modified":0,"unchanged":0,"deleted":0,"unseen":0,"returned":0,"duplicates":0,"released":0,"fates":{"used":3,"filtered":0,"problem":0,"unused":0}},` +
+	`{"dataset":"ds_vm","pages":1,"records":2,"unreadable":0,"skipped":0,"coverage":"complete","added":2,"modified":0,"unchanged":0,"deleted":0,"unseen":0,"returned":0,"duplicates":0,"released":0,"fates":{"used":2,"filtered":0,"problem":0,"unused":0}}],` +
 	`"coverage":{"complete":3,"seen_only":0,"incomplete":0},` +
 	`"identify":{"bound":8,"new_objects":8,"new_keys":8,"dropped":0,"unresolved":0,"lost_claims":0,"left":0,"unsettled":0},` +
 	`"expand":{"everything":0,"old_objects":0,"expand_retiring_new":0},` +
@@ -104,7 +104,7 @@ const flwFrozenReport = `{"at":"2031-01-01T00:00:00Z","datasets":[` +
 	`{"kind":"object","type":"VirtualMachine","change":"added","rows":2},{"kind":"key","type":"Rack","change":"added","rows":3},` +
 	`{"kind":"key","type":"PhysicalServer","change":"added","rows":3},{"kind":"key","type":"VirtualMachine","change":"added","rows":2},` +
 	`{"kind":"link","type":"MOUNTED_IN","change":"added","rows":3},{"kind":"identifier","type":"VirtualMachine","change":"added","rows":2}]},` +
-	`"problems":[],"warnings":[]}`
+	`"problems":[],"other_sources":[],"warnings":[]}`
 
 // flwReportText is a report as the JSON a REST answer would give.
 func flwReportText(t *testing.T, r ingest.RunReport) string {
@@ -159,7 +159,7 @@ func flwChain(t *testing.T, cuts []flwCut) {
 	}
 }
 
-// [REQ-989] [REQ-990]
+// [REQ-989] [REQ-990] [REQ-637]
 func TestFlwARunCutOffInEachStepOfItsComputingIsTakenOverAndEndsWithTheKGAndTheReportOfARunThatWasNot(t *testing.T) {
 	flwChain(t, []flwCut{
 		{"the first statement of the identification", ingest.RunComputing, flwWatch(func(st *Store, o identObserver) { st.identSeen = o }, 1)},
@@ -171,7 +171,7 @@ func TestFlwARunCutOffInEachStepOfItsComputingIsTakenOverAndEndsWithTheKGAndTheR
 	})
 }
 
-// [REQ-989] [REQ-990]
+// [REQ-989] [REQ-990] [REQ-637] [REQ-649] [REQ-417]
 func TestFlwARunCutOffBeforeItsApplyBetweenItsChunksAndInItsCleaningIsTakenOverAndEndsWithTheKGAndTheReportOfARunThatWasNot(t *testing.T) {
 	// the first capture has 13 chunks: the cuts are before the first, after the first, after the third, after the last
 	flwChain(t, []flwCut{
@@ -185,7 +185,7 @@ func TestFlwARunCutOffBeforeItsApplyBetweenItsChunksAndInItsCleaningIsTakenOverA
 	})
 }
 
-// [REQ-989]
+// [REQ-989] [REQ-637] [REQ-649]
 func TestFlwARunCutOffInItsVolatileValuesIsTakenOverAndWritesThemAllOnce(t *testing.T) {
 	plan := func() *ingest.Plan { return pgiPlan(t, pgiSourceJSON, rcpVolatileMapping(t)) }
 	ref := rdfNew(t, plan())

@@ -20,6 +20,8 @@ import (
 type changesDesk struct {
 	dir string
 	d   deps
+	// records is where the candidate KG of a dry run reads the stored records from (ADR-0195); nil, or one that has none, computes no candidate.
+	records *recordsHolder
 }
 
 var _ httpapi.DefinitionChangesSource = changesDesk{}
@@ -49,7 +51,8 @@ func (k changesDesk) Open(ctx context.Context, write bool) (*httpapi.DefinitionC
 		return nil, nil, err
 	}
 	ch := &httpapi.DefinitionChanges{Svc: st.svc, Check: setCheck{st: st}.mergeCheck(), Belongs: belongingWith(ctx, st),
-		Baseline: func() string { return st.std.Hash().String() }, Assess: assessOf(st)}
+		Baseline: func() string { return st.std.Hash().String() }, Assess: assessOf(st), Candidate: candidateOf(st, k.records.records), Broken: brokenOf(st),
+		Merged: firstApplyOf(st, k.records.firstApply(), k.d.clock)}
 	if write {
 		hist, err := readDefHistory(ctx, st)
 		if err != nil {
@@ -75,7 +78,11 @@ func belongingOf(e definitions.BranchEntry) definitions.Belonging {
 	case ingest.ItemKindSource:
 		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "source", ID: e.Name}}}
 	case ingest.ItemKindMapping:
-		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "mapping", ID: e.Name}}}
+		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "mapping", ID: e.Name}}, LowersSensitivity: ingest.MappingLowersSensitivity(e.Body)}
+	case definitions.KindSavedQuery:
+		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "query", ID: e.Name}}}
+	case definitions.KindEdgeDefinition:
+		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "edge", ID: e.Name}}}
 	}
 	return definitions.Belonging{}
 }
@@ -162,9 +169,9 @@ func serverSoloFlag(fs *flag.FlagSet, on *bool) {
 }
 
 // changesFor is the source of the routes that change the definitions: they need the data folder of the definitions; nil without one.
-func changesFor(o serveOptions, d wiring) httpapi.DefinitionChangesSource {
+func changesFor(o serveOptions, d wiring, records *recordsHolder) httpapi.DefinitionChangesSource {
 	if dir := modelFolder(o); dir != "" {
-		return changesDesk{dir: dir, d: deps{clock: d.clock, ids: d.ids}}
+		return changesDesk{dir: dir, d: deps{clock: d.clock, ids: d.ids}, records: records}
 	}
 	return nil
 }

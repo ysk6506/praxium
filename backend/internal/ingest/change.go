@@ -51,6 +51,10 @@ var changeClasses = map[string]string{
 	"Source.Rank": classMapping,
 	// The windows say when a source may be read, never where: a change of them reaches nothing new (REQ-112).
 	"Source.Windows": classMapping,
+	// The schedule says when the server runs the source: it asks nothing of the source.
+	"Source.Schedule": classMapping,
+	// The push opens a way in: whoever is let in changes what the source says, so opening it or changing it is a change of the connection.
+	"Source.Push": classKept,
 	// The webhooks have their own comparison (webhookReasons) and their own table (webhookClasses): a webhook is the place
 	// a call is let in, so every change of one is a change of the connection but a limit that is lowered.
 	"Source.Webhooks": classKept,
@@ -67,7 +71,7 @@ var changeClasses = map[string]string{
 	"SecretRef.SecretID": classKept,
 
 	"Dataset.ID": classKept, "Dataset.Name": classMapping, "Dataset.Kind": classMapping, "Dataset.ReceiveMode": classMapping, "Dataset.Parser": classMapping,
-	"Dataset.NaturalKey": classMapping, "Dataset.Deletion": classMapping, "Dataset.Columns": classMapping, "Dataset.Delimiter": classMapping,
+	"Dataset.NaturalKey": classMapping, "Dataset.Deletion": classMapping, "Dataset.Columns": classMapping, "Dataset.Expectations": classMapping, "Dataset.Delimiter": classMapping,
 	"Dataset.IgnoreUndeclaredColumns": classMapping, "Dataset.IgnoreRowsWithoutKey": classMapping, "Dataset.Sheet": classMapping,
 	// The request, the pages and post_reads of a dataset that reads with GET are the mapping (where in the source the records
 	// are); of a dataset that reads with POST they are kept (what is sent with the secret). Which it is, is decided in datasetForm.
@@ -78,7 +82,9 @@ var changeClasses = map[string]string{
 	"Dataset.ResponseFormat": classMapping, "Dataset.MissingArray": classMapping, "Dataset.MaxElements": classLimit,
 	// Which dataset gives the values a request asks with, whether a dataset is only read for them, and what a 404 for one of them is,
 	// decide what is asked of the source: they are kept. A limit of the parent block that is lowered is not (parentFolded, below).
-	"Dataset.Collect": classKept, "Dataset.Parent": classKept, "Dataset.OnNotFound": classKept,
+	// Which column is the cursor, and what it is sent in, decide what is asked of the source: they are kept.
+	"Dataset.Incremental": classKept,
+	"Dataset.Collect":     classKept, "Dataset.Parent": classKept, "Dataset.OnNotFound": classKept,
 	"Request.Method": classKept, "Request.Path": classKept, "Request.Query": classKept, "Request.Body": classKept,
 	"Pagination.Kind": classKept, "Pagination.PageParam": classKept, "Pagination.OffsetParam": classKept, "Pagination.SizeParam": classKept, "Pagination.Size": classLimit,
 	"Pagination.FirstPage": classKept, "Pagination.TotalPath": classKept, "Pagination.CursorParam": classKept, "Pagination.CursorIn": classKept, "Pagination.ParamsIn": classKept,

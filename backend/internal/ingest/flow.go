@@ -114,6 +114,13 @@ type Flow struct {
 	Guard  Guard
 	Wait   FlowWait
 	KGTerm time.Duration
+	// ReviewOnStop makes a run that the safeguards stop wait for its review instead of ending as canceled (ADR-0183). It is for the runs
+	// no person is watching.
+	ReviewOnStop bool
+	// Pin tells what the definition of the source is now, so that a run that collected by a source that was changed meanwhile fails (REQ-481). Nil holds no run to it.
+	Pin SourcePin
+	// Spool is where the spools of the derived datasets keep their sorted pieces (nil: the memory). The server gives it files.
+	Spool SpoolFiles
 }
 
 // FlowResult is how a run came out of Run. A run that ended has its End (succeeded, failed or canceled); a run that was left where it is
@@ -126,6 +133,17 @@ type FlowResult struct {
 	Guard  []GuardReason
 	// Times is how long each step of the run took (ADR-0180), as its record keeps them.
 	Times []ReportTime
+	// Applied is where the change numbers of the KG went while this call of the runner applied the run (REQ-144).
+	Applied AppliedRange
+}
+
+// AppliedRange is the change numbers of the KG a call of the runner moved it through. FromSeq is the head the first chunk it applied was planned
+// against and ToSeq the head after the last one; both are 0 when the call applied nothing (the run was taken over after its apply). A run that
+// is taken over in the middle of its apply says the head it found, which is later than where the apply began. VolatileWritten is how many
+// volatile values the call wrote (they take no change number of the KG, ADR-0080).
+type AppliedRange struct {
+	FromSeq, ToSeq  int64
+	VolatileWritten int
 }
 
 // Why a run was left where it is.
@@ -257,6 +275,7 @@ type flowRun struct {
 	held    bool
 	gen     int
 	ended   RunEnd
+	applied AppliedRange
 }
 
 // drive goes from stage to stage until the run ends or is left.
@@ -331,7 +350,7 @@ func (r *flowRun) result(err error) (FlowResult, error) {
 	if err != nil {
 		return FlowResult{}, err
 	}
-	out := FlowResult{End: r.ended}
+	out := FlowResult{End: r.ended, Applied: r.applied}
 	totals, err := r.f.Store.RunTotals(r.base, r.lease.No)
 	if err != nil {
 		return out, err
@@ -341,4 +360,26 @@ func (r *flowRun) result(err error) (FlowResult, error) {
 }
 
 // Report is the report of a run of the bundle's KG, the types named by the model of the bundle.
-func (b *PlanBundle) Report(t RunTotals) RunReport { return RunReportOf(t, b.first().reg) }
+func (b *PlanBundle) Report(t RunTotals) RunReport {
+	r := RunReportOf(t, b.first().reg)
+	r.Notices = noticeCounts(b.Notices())
+	return r
+}
+
+// Notices lists the notices of every plan of the bundle, in the order of the sources.
+func (b *PlanBundle) Notices() []Notice {
+	var out []Notice
+	for _, src := range b.srcs {
+		out = append(out, b.plans[src].Notices()...)
+	}
+	return out
+}
+
+// noticeCounts counts the notices by code, the way a report counts problems.
+func noticeCounts(ns []Notice) []ReportCount {
+	by := map[string]int{}
+	for _, n := range ns {
+		by[n.Code]++
+	}
+	return reportCounts(by)
+}

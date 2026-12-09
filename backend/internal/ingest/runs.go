@@ -100,6 +100,11 @@ const (
 	ApplyAutomatic         = "automatic"
 	ApplyAfterConfirmation = "after_confirmation"
 	TriggerManual          = "manual"
+	TriggerSchedule        = "schedule"
+	// TriggerPush is a run that rows sent from outside made (an ingestion envelope), TriggerRefresh one that a person made to read some
+	// objects of a source again. Their rows are in the memory of the server that started them.
+	TriggerPush    = "push"
+	TriggerRefresh = "refresh"
 )
 
 // RunOpen is what opens a run: the source of a KG, what starts it, and the server that does it for the term of a lease. The

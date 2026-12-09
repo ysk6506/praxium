@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -28,14 +29,16 @@ const (
 // Event is one line of the audit: who, by which path, which statement (its hash, never its text, which may hold values), how many rows,
 // how long (REQ-586).
 type Event struct {
-	At       time.Time
-	Account  string
-	Path     Path
-	Channel  Channel
-	KGNo     int64
-	Grade    string
-	SQLHash  string
-	SavedID  string
+	At      time.Time
+	Account string
+	Path    Path
+	Channel Channel
+	KGNo    int64
+	Grade   string
+	SQLHash string
+	SavedID string
+	// Mode is what was asked: the rows (empty), the columns (describe) or the plan (explain).
+	Mode     Mode
 	Rows     int
 	Elapsed  time.Duration
 	Outcome  Outcome
@@ -94,33 +97,84 @@ type Switches struct {
 	mu     sync.RWMutex
 	saved  map[string]bool
 	hashes map[string]bool
+	// running are the calls that are being served, so that turning a query off ends the ones of it that run now (REQ-586, ADR-0194 10).
+	running map[uint64]runner
+	nextRun uint64
+}
+
+type runner struct {
+	savedID, hash string
+	cancel        context.CancelFunc
 }
 
 // NewSwitches makes an empty list.
 func NewSwitches() *Switches {
-	return &Switches{saved: map[string]bool{}, hashes: map[string]bool{}}
+	return &Switches{saved: map[string]bool{}, hashes: map[string]bool{}, running: map[uint64]runner{}}
 }
 
 // KillSaved turns a saved query off by its id; Restore turns it on again.
-func (s *Switches) KillSaved(id string) { s.set(s.saved, id, true) }
+func (s *Switches) KillSaved(id string) int {
+	return s.set(s.saved, id, true, func(r runner) bool { return r.savedID == id })
+}
 
 // KillHash turns the statement with that hash off.
-func (s *Switches) KillHash(hash string) { s.set(s.hashes, strings.ToLower(hash), true) }
+func (s *Switches) KillHash(hash string) int {
+	hash = strings.ToLower(hash)
+	return s.set(s.hashes, hash, true, func(r runner) bool { return r.hash == hash })
+}
 
 // RestoreSaved and RestoreHash turn a query on again.
-func (s *Switches) RestoreSaved(id string) { s.set(s.saved, id, false) }
+func (s *Switches) RestoreSaved(id string) { s.set(s.saved, id, false, nil) }
 
 // RestoreHash turns the statement with that hash on again.
-func (s *Switches) RestoreHash(hash string) { s.set(s.hashes, strings.ToLower(hash), false) }
+func (s *Switches) RestoreHash(hash string) { s.set(s.hashes, strings.ToLower(hash), false, nil) }
 
-func (s *Switches) set(m map[string]bool, key string, on bool) {
+// set turns a key on or off. Turning one on cancels the calls that run now and match, and says how many.
+func (s *Switches) set(m map[string]bool, key string, on bool, match func(runner) bool) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if on {
-		m[key] = true
-	} else {
+	if !on {
 		delete(m, key)
+		return 0
 	}
+	m[key] = true
+	n := 0
+	for _, r := range s.running {
+		if match != nil && match(r) {
+			r.cancel()
+			n++
+		}
+	}
+	return n
+}
+
+// track puts a call that is served among the running ones; the function it gives takes it out again.
+func (s *Switches) track(savedID, hash string, cancel context.CancelFunc) func() {
+	s.mu.Lock()
+	s.nextRun++
+	id := s.nextRun
+	s.running[id] = runner{savedID: savedID, hash: hash, cancel: cancel}
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		delete(s.running, id)
+		s.mu.Unlock()
+	}
+}
+
+// Off lists what is turned off now: the ids of the saved queries and the hashes of the statements, each sorted.
+func (s *Switches) Off() (saved, hashes []string) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for k := range s.saved {
+		saved = append(saved, k)
+	}
+	for k := range s.hashes {
+		hashes = append(hashes, k)
+	}
+	sort.Strings(saved)
+	sort.Strings(hashes)
+	return saved, hashes
 }
 
 // Killed says whether a saved query or a statement is off.

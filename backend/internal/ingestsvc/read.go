@@ -26,8 +26,10 @@ const (
 	GuardMassLoss = ingest.GuardMassLoss
 	// GuardStageLimit is the reason of a run stopped while it received the source for staging more bytes than the source allows.
 	GuardStageLimit = ingest.GuardStageLimit
-	GuardIncomplete = ingest.GuardIncomplete
-	MassLossCount   = ingest.MassLossCount
+	// GuardExpectation is the reason of a run stopped while it received the source for a dataset that violated an expectation that fails.
+	GuardExpectation = ingest.GuardExpectation
+	GuardIncomplete  = ingest.GuardIncomplete
+	MassLossCount    = ingest.MassLossCount
 )
 
 // Run is a run as a reader sees it. EndedAt is zero, and End empty, while the run is not over; CancelAskedAt is zero when no one asked to
@@ -52,6 +54,8 @@ type Run struct {
 	Times []RunTime
 	// Definitions is the definition set the run took when it was opened (ADR-0156); zero for a run that keeps none.
 	Definitions Definitions
+	// Review is where the review of a run applied after confirmation stands (ADR-0183).
+	Review Review
 }
 
 // End is how a run ended: the class only for a failure, the code and the words.
@@ -123,7 +127,7 @@ func (s *Service) view(r ingest.RunRecord) Run {
 	return Run{ID: r.No, KG: kgText(r.KG), Source: r.Source, Kind: r.Kind, Trigger: r.Trigger, ApplyMode: r.ApplyMode, Stage: string(r.Stage),
 		StartedAt: r.StartedAt, UpdatedAt: r.UpdatedAt, EndedAt: r.EndedAt, End: End{Class: string(r.EndClass), Code: r.EndCode, Reason: r.EndReason},
 		Accept: r.Accept, CancelAskedAt: r.CancelAskedAt, Report: ingest.RunReportOf(r.Totals, s.cfg.Registry), Guard: r.Totals.Guard, Times: ingest.ReportTimes(r.Totals.Times),
-		Definitions: Definitions{No: r.SetNo, Hash: r.SetHash}}
+		Definitions: Definitions{No: r.SetNo, Hash: r.SetHash}, Review: Review{Round: r.Totals.Review.Round, Changed: r.Totals.Review.Changed}}
 }
 
 func kgText(id graph.KGID) string { return id.String() }

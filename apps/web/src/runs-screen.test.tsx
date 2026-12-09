@@ -124,6 +124,7 @@ const report = (patch: Record<string, unknown> = {}) => ({
     tally: [{ kind: "object", type: "Server", change: "added", rows: 120 }],
   },
   problems: [],
+  other_sources: [],
   warnings: [{ code: "identify_left", count: 2 }],
   ...patch,
 });
@@ -142,14 +143,22 @@ const run = (id: number, stage: string, patch: Record<string, unknown> = {}) => 
   end: null,
   accept: [],
   cancel_asked_at: null,
+  review: { round: 0, changed: false },
   report: report(),
   ...patch,
 });
 
-const one = (r: unknown, cancel: boolean): Reply => ({
+const one = (r: unknown, cancel: boolean, review = false): Reply => ({
   body: {
     data: r,
-    meta: { ...meta, allowed_actions: [{ action: "cancel", allowed: cancel, reason_code: null }] },
+    meta: {
+      ...meta,
+      allowed_actions: [
+        { action: "cancel", allowed: cancel, reason_code: null },
+        { action: "confirm", allowed: review, reason_code: null },
+        { action: "discard", allowed: review, reason_code: null },
+      ],
+    },
   },
 });
 
@@ -816,6 +825,89 @@ describe("[REQ-736] cancelling a run", () => {
     await show(<RunScreen id={7} />, "#/runs/7");
     expect(text()).toContain("2030-01-02 03:04:09 UTC에 요청했습니다");
     expect(button("실행 취소")).toBeUndefined();
+  });
+});
+
+describe("[REQ-449] confirming or discarding a run that waits for its review", () => {
+  const waiting = (
+    allowed: boolean,
+    patch: Record<string, unknown> = {},
+  ): Record<string, Handler> => ({
+    "GET /v1/sync-runs/7": one(
+      run(7, "awaiting_confirmation", { apply_mode: "after_confirmation", ...patch }),
+      true,
+      allowed,
+    ),
+  });
+
+  it("shows the buttons only when the server says the caller may answer", async () => {
+    api(["operator"], waiting(true));
+    await show(<RunScreen id={7} />, "#/runs/7");
+    expect(button("적용")).toBeDefined();
+    expect(button("버리기")).toBeDefined();
+    await act(async () => root?.unmount());
+    host.remove();
+    api(["viewer"], waiting(false));
+    await show(<RunScreen id={7} />, "#/runs/7");
+    expect(button("적용")).toBeUndefined();
+    expect(button("버리기")).toBeUndefined();
+    expect(text()).toContain("operator 역할이 있어야 합니다");
+  });
+
+  it("asks before it applies, then sends the confirm with a key", async () => {
+    api(["operator"], {
+      ...waiting(true),
+      "POST /v1/sync-runs/7:confirm": {
+        status: 202,
+        body: { data: run(7, "computing"), meta },
+      },
+    });
+    await show(<RunScreen id={7} newKey={counter("review-key")} />, "#/runs/7");
+    await click(button("적용"));
+    expect(dialog()?.textContent).toContain("실행 7을 적용할까요?");
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    await click(button("적용", dialog() ?? host));
+    await settle();
+    const post = calls.find((c) => c.method === "POST");
+    expect(post?.path).toBe("/v1/sync-runs/7:confirm");
+    expect(post?.headers["idempotency-key"]).toBe("review-key-0001");
+    expect(dialog()).toBeNull();
+  });
+
+  it("sends the discard after the question", async () => {
+    api(["operator"], {
+      ...waiting(true),
+      "POST /v1/sync-runs/7:discard": { body: { data: run(7, "discarded"), meta } },
+    });
+    await show(<RunScreen id={7} newKey={counter("review-key")} />, "#/runs/7");
+    await click(button("버리기"));
+    expect(dialog()?.textContent).toContain("실행 7을 버릴까요?");
+    await click(button("버리기", dialog() ?? host));
+    await settle();
+    expect(calls.find((c) => c.method === "POST")?.path).toBe("/v1/sync-runs/7:discard");
+  });
+
+  it("says when the difference changed after the confirm, and offers the answer again", async () => {
+    api(["operator"], waiting(true, { review: { round: 2, changed: true } }));
+    await show(<RunScreen id={7} />, "#/runs/7");
+    expect(text()).toContain("차이가 달라져 적용하지 않았습니다");
+    expect(button("적용")).toBeDefined();
+  });
+
+  it("tells a confirm that the KG is busy with another run", async () => {
+    api(["operator"], {
+      ...waiting(true),
+      "POST /v1/sync-runs/7:confirm": problem(409, "conflict.state_not_allowed", {
+        resource: "sync-run",
+        id: "7",
+        reason: "kg_busy",
+      }),
+    });
+    await show(<RunScreen id={7} />, "#/runs/7");
+    await click(button("적용"));
+    await click(button("적용", dialog() ?? host));
+    await settle();
+    expect(alerts()).toContain("KG가 다른 실행 중입니다");
   });
 });
 

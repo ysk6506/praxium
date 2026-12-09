@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -152,7 +153,7 @@ func (a *attempt) enterRole(token string, watermark bool) error {
 	}
 	role := pgschema.QuoteIdent(pgschema.QueryRoleName(token, req.KGNo, req.Grade))
 	if _, err := a.tx.ExecContext(a.ctx, "SET LOCAL ROLE "+role+"; SET LOCAL search_path = "+pgschema.SearchPath(req.KGNo, req.Grade, watermark)+
-		"; SET LOCAL work_mem = '16MB'; SET LOCAL max_parallel_workers_per_gather = 0"); err != nil {
+		"; SET LOCAL work_mem = '"+strconv.Itoa(workMem(req))+"MB'; SET LOCAL max_parallel_workers_per_gather = "+strconv.Itoa(parallel(req))); err != nil {
 		return a.fail(err)
 	}
 	return nil
@@ -160,13 +161,24 @@ func (a *attempt) enterRole(token string, watermark bool) error {
 
 // readRows sends the wrapped query and reads its rows into the result, up to the limits of the plan.
 func (a *attempt) readRows(res *Result) error {
-	args := append(append([]any(nil), a.req.Args...), int64(a.pl.rows+1))
-	rows, err := a.tx.QueryContext(a.ctx, Wrap(a.scr.Text, len(a.req.Args)+1), args...)
+	limit := int64(a.pl.rows + 1)
+	if a.req.Mode == ModeDescribe {
+		limit = 0
+	}
+	args := append(append([]any(nil), a.req.Args...), limit)
+	text := Wrap(a.scr.Text, len(a.req.Args)+1)
+	if a.req.Mode == ModeExplain {
+		text = "EXPLAIN (FORMAT JSON) " + text
+	}
+	rows, err := a.tx.QueryContext(a.ctx, text, args...)
 	if err != nil {
 		return a.fail(err)
 	}
 	defer rows.Close()
 	if res.Columns, err = rows.Columns(); err != nil {
+		return a.fail(err)
+	}
+	if res.Types, err = typeNames(rows); err != nil {
 		return a.fail(err)
 	}
 	if err := a.collect(rows, res); err != nil {
@@ -207,6 +219,19 @@ func (a *attempt) collect(rows *sql.Rows, res *Result) error {
 	return nil
 }
 
+// typeNames are the names the database gives the types of the columns of the rows.
+func typeNames(rows *sql.Rows) ([]string, error) {
+	cts, err := rows.ColumnTypes()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(cts))
+	for i, ct := range cts {
+		out[i] = strings.ToLower(ct.DatabaseTypeName())
+	}
+	return out, nil
+}
+
 func (a *attempt) cut(res *Result) {
 	res.Truncated, a.discard = true, true
 }
@@ -245,4 +270,17 @@ func plain(v any, size int) (any, int) {
 		return x.UTC().Format(time.RFC3339Nano), size + 32
 	}
 	return v, size + 16
+}
+
+// workMem is the memory of one sort or hash for the call: the number the request asks for inside the bounds, else the default.
+func workMem(r Request) int {
+	if r.WorkMemMB < 1 {
+		return DefaultWorkMemMB
+	}
+	return min(r.WorkMemMB, MaxWorkMemMB)
+}
+
+// parallel is the workers one node may start for the call: the number the request asks for inside the bounds, else none.
+func parallel(r Request) int {
+	return max(0, min(r.ParallelWorkers, MaxParallelWorkers))
 }

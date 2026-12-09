@@ -119,7 +119,10 @@ type Property struct {
 	ChangeClass  ChangeClass       `json:"change_class"`
 	Sensitivity  Sensitivity       `json:"sensitivity,omitempty"`
 	HistoryKind  HistoryKind       `json:"history_kind,omitempty"`
-	ScopeKey     bool              `json:"scope_key,omitempty"`
+	// FreshWithin is how old the last observation of a value may be before the value is stale: a duration ("90m", "36h") or a number
+	// of days ("7d"). Empty takes the default of the change class (EffectiveFreshness, REQ-108). It is in the hash only when set.
+	FreshWithin string `json:"fresh_within,omitempty"`
+	ScopeKey    bool   `json:"scope_key,omitempty"`
 	// SetsParam is, on the property of a link type, the enum parameter of the link's meaning that the value of the
 	// property gives for each link (ADR-0066, REQ-436); empty for a property that sets none.
 	SetsParam    string     `json:"sets_param,omitempty"`
@@ -213,6 +216,10 @@ type Binding struct {
 	Cardinality      Cardinality         `json:"cardinality"`
 	ParamConstraints map[string][]string `json:"param_constraints,omitempty"`
 	ParamDefaults    map[string]string   `json:"param_defaults,omitempty"`
+	// PointToPoint turns on the meaning of a point-to-point connection for the links of this binding (ADR-0059 decision 5,
+	// REQ-424): the two ends need each other. It is a property of the binding, not of the link type, and only a binding
+	// that joins a network port to a network port may have it (the check says so).
+	PointToPoint bool `json:"point_to_point,omitempty"`
 }
 
 // LinkType is a kind of link: one name, one meaning, many bindings.

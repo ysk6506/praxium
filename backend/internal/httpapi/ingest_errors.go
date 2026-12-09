@@ -11,7 +11,7 @@ import (
 // request named, and the server log has the words under the trace id.
 
 // ingestRef is what a request named, for the answer that a thing it named is not there.
-type ingestRef struct{ kg, source, run string }
+type ingestRef struct{ kg, source, run, dataset string }
 
 // sourceStops are the reasons a start of a source is refused for the source's own sake: its definition says disabled, it failed again and
 // again (REQ-112), or it is not a time its windows allow (REQ-112).
@@ -19,6 +19,7 @@ var sourceStops = map[kernel.Code]string{
 	ingestsvc.CodeSourceDisabled: "disabled",
 	ingestsvc.CodeBreakerOpen:    "breaker_open",
 	ingestsvc.CodeOutsideWindow:  "outside_window",
+	ingestsvc.CodeSourceHeld:     "held",
 }
 
 // ingestProblem is the code and the params an error of the service is answered with.
@@ -30,8 +31,8 @@ func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 		return "invalid_input.accept_invalid", map[string]any{"allowed": ingestsvc.AcceptCodes()}
 	}
 	code := kernel.CodeOf(err)
-	if reason, ok := sourceStops[code]; ok {
-		return "conflict.state_not_allowed", map[string]any{"resource": "source", "id": ref.source, "reason": reason}
+	if problem, params, ok := entranceProblem(code, ref); ok {
+		return problem, params
 	}
 	switch code {
 	case ingestsvc.CodeRunOpen:
@@ -40,6 +41,8 @@ func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 		return "server.ingest_service_closed", nil
 	case ingestsvc.CodeRunStage:
 		return "conflict.state_not_allowed", map[string]any{"resource": "sync-run", "id": ref.run}
+	case ingestsvc.CodeKGGateTaken, ingestsvc.CodeRunHeld:
+		return "conflict.state_not_allowed", map[string]any{"resource": "sync-run", "id": ref.run, "reason": "kg_busy"}
 	case graph.CodeKGNotFound:
 		return "not_found.resource", map[string]any{"resource": "kg", "id": ref.kg}
 	case kernel.CodeNotFound:
@@ -52,6 +55,23 @@ func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 		return "server.unavailable", nil
 	}
 	return "server.internal", nil
+}
+
+// entranceProblem is the answer to what is refused for the source or the entrance: a source that is stopped (sourceStops), one that takes no push, a dataset it does not
+// have, and a store that cannot mask.
+func entranceProblem(code kernel.Code, ref ingestRef) (string, map[string]any, bool) {
+	if reason, ok := sourceStops[code]; ok {
+		return "conflict.state_not_allowed", map[string]any{"resource": "source", "id": ref.source, "reason": reason}, true
+	}
+	switch code {
+	case ingestsvc.CodePushClosed:
+		return "conflict.state_not_allowed", map[string]any{"resource": "source", "id": ref.source, "reason": "push_closed"}, true
+	case ingestsvc.CodePushDataset:
+		return "not_found.resource", map[string]any{"resource": "dataset", "id": ref.dataset}, true
+	case ingestsvc.CodeMaskUnsupported:
+		return "server.ingest_disabled", nil, true
+	}
+	return "", nil, false
 }
 
 // missing is the params of a not_found.resource for a run or a source the request named.
@@ -76,3 +96,6 @@ func (c *call) ingestError(err error, ref ingestRef) {
 	}
 	c.fail(code, params)
 }
+
+// kindInvalid says whether an error is the service refusing what a request named (its form is wrong), which is the request's fault.
+func kindInvalid(err error) bool { return kernel.CodeOf(err) == kernel.CodeInvalidValue }

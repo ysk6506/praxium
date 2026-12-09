@@ -17,7 +17,14 @@ const (
 	CodeRunOpen = ingest.CodeRunOpen
 	// CodeRunStage is a cancel of a run that is over.
 	CodeRunStage = ingest.CodeRunStage
+	// CodeKGGateTaken is a confirm of a run whose KG has another run at work: the run goes on waiting.
+	CodeKGGateTaken = ingest.CodeKGGateTaken
+	// CodeRunHeld is a confirm of a run another server has just taken.
+	CodeRunHeld = ingest.CodeRunHeld
 )
+
+// StageAwaitingConfirmation is the stage of a run that waits for its review.
+const StageAwaitingConfirmation = string(ingest.RunAwaitingConfirmation)
 
 // The codes of a run that cannot start for a reason of the assembly of a server (the composition root gives the error).
 const (
@@ -32,6 +39,9 @@ const (
 // CodeSourceDisabled is a start of a source whose definition says "disabled": true. A source is stopped and not deleted (REQ-438); the
 // person starts it again by storing the definition without it.
 const CodeSourceDisabled kernel.Code = "ingest_source_disabled"
+
+// CodeSourceHeld is a start of a source that an operator put on hold, as when a secret it uses may have leaked (REQ-217). The operator lets it go.
+const CodeSourceHeld kernel.Code = "ingest_source_held"
 
 // The codes of a start that is refused for the source's sake (REQ-112).
 const (
@@ -85,3 +95,9 @@ func StageOver(stage string) bool { return ingest.RunStage(stage).Over() }
 
 // ValidID says whether the text follows the grammar of the id of a source (a dataset, a feed).
 func ValidID(id string) bool { return ingest.ValidID(id) }
+
+// The ways a run is applied (StartApply).
+const (
+	ApplyAutomatic         = ingest.ApplyAutomatic
+	ApplyAfterConfirmation = ingest.ApplyAfterConfirmation
+)

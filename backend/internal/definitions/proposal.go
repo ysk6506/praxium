@@ -15,10 +15,13 @@ type Policy struct {
 	// Belongs says what an item of the proposal belongs to (REQ-163): the scopes it is in and whether it is of the
 	// organization standard. Nil means the caller keeps no scope rule.
 	Belongs func(BranchEntry) Belonging
-	// ApproverScopes are the scopes the approver holds; nil is the whole scope (grants with a scope do not exist yet).
+	// ApproverScopes are the scopes the approver holds; nil is the whole scope (the server reads them from the grants of the approver role, ADR-0194).
 	ApproverScopes []ScopeRef
 	// HoldsOrgStandard is true for an approver who may approve items of the organization standard (the model steward).
 	HoldsOrgStandard bool
+	// SensitivityApprover is true for the admin, the only one who approves an item that lets an attribute be less sensitive than the
+	// column it reads (REQ-173).
+	SensitivityApprover bool
 	// EmergencyApprover lets the approver approve an emergency revert whose author they are (the admin, REQ-129).
 	EmergencyApprover bool
 	// Need is what the risk of the proposal asks of its approvals (REQ-220); the zero value is one approval of anyone who may approve.
@@ -69,6 +72,8 @@ type ScopeRef struct {
 type Belonging struct {
 	Scopes      []ScopeRef
 	OrgStandard bool
+	// LowersSensitivity is true for an item that lets an attribute be less sensitive than the column it reads.
+	LowersSensitivity bool
 }
 
 // The reasons an approval is refused (ApprovalError.Reason).
@@ -79,6 +84,8 @@ const (
 	RefusedOrgStandard = "org_standard_role"
 	RefusedDuplicate   = "already_approved"
 	RefusedNeed        = "approvals_missing"
+	// RefusedSensitivity is the approval of an item that lowers a sensitivity by someone who is not the admin.
+	RefusedSensitivity = "sensitivity_admin_required"
 )
 
 // ApprovalError is the refusal of an approval for a reason of who approves; Items are the items that are out of the
@@ -105,21 +112,21 @@ func checkApproverReach(p Proposal, b Branch, pol Policy) error {
 	if pol.Belongs == nil {
 		return nil
 	}
-	var scope, org []string
+	var scope, org, lowers []string
 	for _, e := range b.Entries {
 		bel := pol.Belongs(e)
+		if bel.LowersSensitivity && !pol.SensitivityApprover {
+			lowers = append(lowers, e.ItemID)
+		}
 		if bel.OrgStandard && !pol.HoldsOrgStandard {
 			org = append(org, e.ItemID)
 		}
-		if pol.ApproverScopes == nil {
-			continue
+		if outOfScope(bel, pol) {
+			scope = append(scope, e.ItemID)
 		}
-		for _, need := range bel.Scopes {
-			if !slices.Contains(pol.ApproverScopes, need) {
-				scope = append(scope, e.ItemID)
-				break
-			}
-		}
+	}
+	if len(lowers) > 0 {
+		return refuseApproval(RefusedSensitivity, lowers, "the proposal %q lets an attribute be less sensitive than its column (%s); the admin approves it", p.ID, strings.Join(lowers, ", "))
 	}
 	if len(org) > 0 {
 		return refuseApproval(RefusedOrgStandard, org, "the proposal %q changes organization standard items (%s); the model steward approves them", p.ID, strings.Join(org, ", "))
@@ -128,6 +135,19 @@ func checkApproverReach(p Proposal, b Branch, pol Policy) error {
 		return refuseApproval(RefusedOutOfScope, scope, "the proposal %q changes items outside the scope of the approver (%s)", p.ID, strings.Join(scope, ", "))
 	}
 	return nil
+}
+
+// outOfScope says whether an item needs a scope the approver does not hold.
+func outOfScope(bel Belonging, pol Policy) bool {
+	if pol.ApproverScopes == nil {
+		return false
+	}
+	for _, need := range bel.Scopes {
+		if !slices.Contains(pol.ApproverScopes, need) {
+			return true
+		}
+	}
+	return false
 }
 
 // ApproveInput approves one content of a proposal.

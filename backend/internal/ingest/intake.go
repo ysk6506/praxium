@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"iter"
 	"strconv"
 	"time"
 
@@ -20,6 +21,19 @@ type Intake struct {
 	// Clock times the receiving (IntakeReport.Read, Prepare and Stage); without one nothing is timed and the times are zero (REQ-001: the
 	// code outside the kernel never reads the wall clock itself).
 	Clock kernel.Clock
+	// Reads says how each incremental dataset is read this time (PlanRead); a dataset it has no line of is read whole. It is made by whoever
+	// holds the cursors of the source (the store), before the receiving begins.
+	Reads map[string]ReadPlan
+	// Spool makes the place the spools of the derived datasets keep their sorted pieces in (nil: the memory), and SpoolRows, SpoolBytes and
+	// GroupRows the size of a sorted piece of a spool and the most rows of one key a derived dataset holds at once (0: the defaults).
+	Spool      SpoolFiles
+	SpoolRows  int
+	SpoolBytes int
+	GroupRows  int
+	// Pin is the revision of the definition of the source the run collects by (REQ-481), kept in the report; Verify, when set, is asked once every dataset is
+	// received and before the report is kept, and an error from it ends the receiving with the pages that were staged to be thrown away.
+	Pin    string
+	Verify func(ctx context.Context) error
 }
 
 // now is the time on the clock of the intake, the zero time without one.
@@ -43,8 +57,16 @@ type DatasetIntake struct {
 	NotRead    string
 	// SeenOnly is the dataset read as what the source showed (Completeness.SeenOnly), with Complete false.
 	SeenOnly bool
+	// Read says how an incremental dataset was read (ReadFull or ReadSince); empty for a dataset that is not incremental. CursorIn is the cursor
+	// the read began from and CursorOut the biggest value of the cursor column it saw, at least CursorIn: what the next run begins from once this
+	// one is applied (empty when the read found no value of it).
+	Read      string
+	CursorIn  string
+	CursorOut string
 	// Problems is how many problems of each kind the pages of the dataset had (the report of a run counts them, ADR-0129).
 	Problems map[string]int
+	// Derive is what the making of a derived dataset did with its inputs (derivedrun.go); nil for a dataset of the source.
+	Derive *DeriveCount
 }
 
 // Coverage is what the comparison with the raw records may count of the dataset: a dataset whose header lacks a declared column
@@ -58,7 +80,9 @@ func (d DatasetIntake) Coverage() Coverage {
 
 // IntakeReport is what one receiving did, a line for every dataset of the source in the order of the definition.
 type IntakeReport struct {
-	Datasets []DatasetIntake
+	// SourceRevision is the revision of the definition of the source the datasets were received by (Intake.Pin).
+	SourceRevision string
+	Datasets       []DatasetIntake
 	// Read, Prepare and Stage are how long the receiving spent reading and parsing the files, making the keys and hashes of the records, and
 	// storing the pages (ADR-0180).
 	Read, Prepare, Stage time.Duration
@@ -69,20 +93,54 @@ type IntakeReport struct {
 func (in Intake) Run(ctx context.Context) (IntakeReport, error) {
 	var rep IntakeReport
 	staged := stageBudget{limit: stageLimitOf(in.Plan.Source.Limits)}
+	env := &judgeEnv{plan: in.Plan, files: &spoolHolder{files: in.Spool}, budget: &staged, refs: newRefChecks(in.Plan), rows: in.SpoolRows, bytes: in.SpoolBytes}
+	defer env.files.close()
+	if err := env.prepare(); err != nil {
+		return rep, err
+	}
+	dv, err := in.deriverFor(&staged)
+	if err != nil {
+		return rep, err
+	}
+	defer dv.close()
 	for _, ds := range in.Plan.Source.Datasets {
-		if ds.Helper() {
-			continue // read for its values by the dataset that has it as its parent, and no rows of its own (ADR-0111)
+		if ds.Helper() || (ds.Derived() && dv == nil) {
+			// a helper is read for its values by the dataset that has it as its parent, and has no rows of its own (ADR-0111); the events of a stream give no
+			// whole input to make a derived dataset of, so it stays as it is until a read of the whole
+			continue
 		}
-		line, err := in.receive(ctx, ds, &rep, &staged)
+		line, err := in.receiveDataset(ctx, ds, receiving{rep: &rep, staged: &staged, dv: dv, env: env})
 		if err != nil {
 			if kernel.CodeOf(err) == kernel.CodeNotFound {
 				continue
 			}
 			return rep, err
 		}
+		dv.received(ds.ID, line)
 		rep.Datasets = append(rep.Datasets, line)
 	}
-	return rep, nil
+	return rep, in.finishRun(ctx, &rep, env)
+}
+
+// deriverFor makes the deriver of the derived datasets of the plan; nil when there are none, or when the reader gives events (no whole input to make them of).
+func (in Intake) deriverFor(staged *stageBudget) (*deriver, error) {
+	if len(in.Plan.derived) == 0 || in.byEvents() {
+		return nil, nil
+	}
+	return newDeriver(in.Plan, in.Options.WithDefaults(), in, staged)
+}
+
+// finishRun judges what needs every dataset (the references expectations), keeps the revision of the source the run collected by, and asks whether the
+// definition of the source is still that one.
+func (in Intake) finishRun(ctx context.Context, rep *IntakeReport, env *judgeEnv) error {
+	if err := env.refs.finish(rep); err != nil {
+		return err
+	}
+	rep.SourceRevision = in.Pin
+	if in.Verify != nil {
+		return in.Verify(ctx)
+	}
+	return nil
 }
 
 // count adds a page that was stored: its records, its lines that could not be read and its problems by kind.
@@ -98,51 +156,135 @@ func (d *DatasetIntake) count(sp StagePage) {
 	}
 }
 
-func (in Intake) receive(ctx context.Context, ds Dataset, rep *IntakeReport, staged *stageBudget) (DatasetIntake, error) {
+// readOf says how the dataset is read this time: by events, after a cursor, or whole. track follows the cursor of an incremental read.
+func (in Intake) readOf(ds Dataset, line *DatasetIntake, opts *PageOptions) (track *cursorTrack) {
+	if in.byEvents() {
+		// the pages come from events: they are what was seen, and no cursor of the source moves by them
+		line.Read = ReadEvents
+		return nil
+	}
+	if !ds.IsIncremental() {
+		return nil
+	}
+	plan := in.Reads[ds.ID]
+	if plan.Read == "" {
+		plan.Read = ReadFull
+	}
+	line.Read, line.CursorIn = plan.Read, plan.CursorIn
+	opts.Since = plan.Since
+	return &cursorTrack{col: ds.Incremental.Cursor, kind: ds.Incremental.CursorKind(), max: plan.CursorIn}
+}
+
+// endOf records how the last page ended: what a read after a cursor shows is true and is not the whole dataset, so it closes nothing, and
+// a read that did not reach its end whole leaves no cursor (the rows it did not see may be before the biggest it saw).
+func (line *DatasetIntake) endOf(page Page, track *cursorTrack) error {
+	if err := page.End.Check(); err != nil {
+		return err
+	}
+	end := page.End
+	if line.Read == ReadSince && end.Complete {
+		end = Completeness{SeenOnly: true}
+	}
+	line.Complete, line.Reason, line.SeenOnly = end.Complete, end.Reason, end.SeenOnly
+	if track != nil && page.End.Complete {
+		line.CursorOut = track.max
+	}
+	return nil
+}
+
+// byEvents says that the reader gives events that were seen and not the datasets.
+func (in Intake) byEvents() bool {
+	ev, ok := in.Reader.(interface{ ByEvents() bool })
+	return ok && ev.ByEvents()
+}
+
+// receiveDataset receives a dataset of the source from the reader, or a derived dataset from its spools.
+func (in Intake) receiveDataset(ctx context.Context, ds Dataset, run receiving) (DatasetIntake, error) {
+	dv := run.dv
 	line := DatasetIntake{Dataset: ds.ID, Collected: true}
-	pr, err := NewPreparer(in.Plan, ds.ID)
-	if err != nil {
+	if ds.Derived() {
+		err := in.receive(ctx, ds, &line, run, dv.pages(ctx, ds), nil)
+		line.Derive = dv.counts[ds.ID]
 		return line, err
 	}
+	opts := in.Options
+	track := in.readOf(ds, &line, &opts)
+	err := in.receive(ctx, ds, &line, run, in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, opts), track)
+	return line, err
+}
+
+// receiving is what the receiving of one run holds while it goes through the datasets: its report, the bytes it has staged and the making of its derived datasets.
+type receiving struct {
+	rep    *IntakeReport
+	staged *stageBudget
+	dv     *deriver
+	env    *judgeEnv
+}
+
+// judged judges what a page stored and notes the columns a page was seen to lack.
+func (run receiving) judged(ds Dataset, judged *judge, line *DatasetIntake, page Page, sp StagePage) error {
+	if err := run.env.judgePage(ds, judged, sp); err != nil {
+		return err
+	}
+	if page.Shape != nil && len(page.Shape.Missing) > 0 {
+		judged.missing(page.Shape.Missing)
+		line.NotRead = shapeReason(Table{Missing: page.Shape.Missing, Header: page.Shape.Header, Hint: page.Shape.Hint})
+	}
+	return nil
+}
+
+// receive stages the pages of a dataset one at a time: each is prepared, put in the places the derived datasets read it from, and stored.
+func (in Intake) receive(ctx context.Context, ds Dataset, line *DatasetIntake, run receiving, pages iter.Seq2[Page, error], track *cursorTrack) error {
+	rep, staged, dv := run.rep, run.staged, run.dv
+	pr, err := NewPreparer(in.Plan, ds.ID)
+	if err != nil {
+		return err
+	}
+	pr.taps = dv.tapsOf(ds.ID)
 	// the time between the end of one page's work and the start of the next page's is the reader's
 	mark := in.now()
-	for page, err := range in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, in.Options) {
+	judged, fjudges, err := run.env.judgesOf(ds)
+	if err != nil {
+		return err
+	}
+	pr.setFeedJudges(fjudges)
+	for page, err := range pages {
 		got := in.now()
 		rep.Read += got.Sub(mark)
 		if err != nil {
-			return line, err
+			return err
 		}
 		if err := ctx.Err(); err != nil {
-			return line, err
+			return err
 		}
 		sp, err := pr.Prepare(page)
 		prepared := in.now()
 		rep.Prepare += prepared.Sub(got)
 		if err != nil {
-			return line, err
+			return err
 		}
+		track.see(page.Rows)
 		if err := staged.add(sp); err != nil {
-			return line, err
+			return err
 		}
 		err = in.Sink.Stage(ctx, sp)
 		mark = in.now()
 		rep.Stage += mark.Sub(prepared)
 		if err != nil {
-			return line, err
+			return err
 		}
 		line.count(sp)
-		if page.Shape != nil && len(page.Shape.Missing) > 0 {
-			line.NotRead = shapeReason(Table{Missing: page.Shape.Missing, Header: page.Shape.Header, Hint: page.Shape.Hint})
+		if err := run.judged(ds, judged, line, page, sp); err != nil {
+			return err
 		}
 		if page.Last {
-			if err := page.End.Check(); err != nil {
-				return line, err
+			if err := line.endOf(page, track); err != nil {
+				return err
 			}
-			line.Complete, line.Reason, line.SeenOnly = page.End.Complete, page.End.Reason, page.End.SeenOnly
-			return line, nil
+			return doneJudging(line, judged, fjudges)
 		}
 	}
-	return line, kernel.Errorf(kernel.CodeInternal, "the reader of dataset %s ended without a last page", ds.ID)
+	return kernel.Errorf(kernel.CodeInternal, "the reader of dataset %s ended without a last page", ds.ID)
 }
 
 // stageBudget is the bytes one run has put in its staging tables so far, against the limit of its source (Limits.MaxStageBytes).
@@ -155,6 +297,16 @@ func stageLimitOf(l *Limits) int64 {
 		return DefaultMaxStageBytes
 	}
 	return l.WithDefaults().MaxStageBytes
+}
+
+// addBytes counts bytes a spool is about to write to disk against the same limit as the staged pages (a derived dataset's inputs are kept until the
+// receiving ends), and refuses them when the run would go over it.
+func (b *stageBudget) addBytes(n int64) error {
+	if b.used+n > b.limit {
+		return &StageLimitError{Bytes: b.used + n, Limit: b.limit}
+	}
+	b.used += n
+	return nil
 }
 
 // add counts a page that is about to be staged, or refuses it with a StageLimitError when the run would go over its limit: the
@@ -181,4 +333,20 @@ func (e *StageLimitError) Error() string {
 // Reason is the reason of the safeguards that the run is ended with.
 func (e *StageLimitError) Reason() GuardReason {
 	return GuardReason{Code: GuardStageLimit, Bytes: e.Bytes, Limit: e.Limit, Stop: true}
+}
+
+// cursorTrack follows the biggest value of the cursor column over the rows a read gives.
+type cursorTrack struct {
+	col, kind, max string
+}
+
+func (t *cursorTrack) see(rows []Row) {
+	if t == nil {
+		return
+	}
+	for _, r := range rows {
+		if v, ok := r.Fields[t.col]; ok {
+			t.max = CursorMax(t.kind, t.max, v)
+		}
+	}
 }

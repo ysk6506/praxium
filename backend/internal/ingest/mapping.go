@@ -3,9 +3,9 @@ package ingest
 import "io"
 
 // The operations of a refinement that this build has. The design's fourteen are a closed list (pipeline.md 2.2; ADR-0008
-// decision 9). These nine read one row and give one row, so they need no state between rows. The other five (expand,
-// pivot, join, union and dedupe) change the number of rows or read two inputs: they need the state of the new flow's
-// database and are not in this build.
+// decision 9). The first nine read one row and give one row, so they need no state between rows. The other five (expand_rows,
+// pivot, join, union and dedupe) change the number of rows or read two inputs: a refinement that begins with one of them is a
+// derived dataset (derived.go, ADR-0196).
 const (
 	OpFilter        = "filter"
 	OpFillEmpty     = "fill_empty"
@@ -16,10 +16,16 @@ const (
 	OpRegexExtract  = "regex_extract"
 	OpConcat        = "concat"
 	OpLookupReplace = "lookup_replace"
+	OpExpandRows    = "expand_rows"
+	OpPivot         = "pivot"
+	OpJoin          = "join"
+	OpUnion         = "union"
+	OpDedupe        = "dedupe"
 )
 
 // SupportedOps are the operations this build has, in the order the guide lists them.
-var SupportedOps = []string{OpFilter, OpFillEmpty, OpReplace, OpSplitColumn, OpSelectRename, OpCast, OpRegexExtract, OpConcat, OpLookupReplace}
+var SupportedOps = []string{OpFilter, OpFillEmpty, OpReplace, OpSplitColumn, OpSelectRename, OpCast, OpRegexExtract, OpConcat, OpLookupReplace,
+	OpExpandRows, OpPivot, OpJoin, OpUnion, OpDedupe}
 
 // The pure functions of the replace operation (a closed list; pipeline.md 2.2).
 const (
@@ -59,6 +65,25 @@ type Op struct {
 	// Table is what lookup_replace looks a cell up in, by the cell as it is; Default is what a cell it does not have becomes (none: the cell stays).
 	Table   map[string]string `json:"table,omitempty"`
 	Default *string           `json:"default,omitempty"`
+	// The fields of the operations that make a derived dataset (derived.go). With is the second input of join, Inputs the inputs union
+	// puts after the refinement's own, On the pairs of columns join matches, Kind inner or left, GroupBy, PivotColumn, ValueColumn and
+	// Values what pivot gathers, OrderBy and Keep what dedupe keeps (Columns says which rows are the same).
+	With        string   `json:"with,omitempty"`
+	Inputs      []string `json:"inputs,omitempty"`
+	On          []JoinOn `json:"on,omitempty"`
+	Kind        string   `json:"kind,omitempty"`
+	GroupBy     []string `json:"group_by,omitempty"`
+	PivotColumn string   `json:"pivot_column,omitempty"`
+	ValueColumn string   `json:"value_column,omitempty"`
+	PivotValues []string `json:"pivot_values,omitempty"`
+	OrderBy     string   `json:"order_by,omitempty"`
+	Keep        string   `json:"keep,omitempty"`
+}
+
+// JoinOn is one pair of columns a join matches: the column of the left input and the column of the right one.
+type JoinOn struct {
+	Left  string `json:"left"`
+	Right string `json:"right"`
 }
 
 // Refinement is a refined dataset: the rows of an input dataset (or of an earlier refinement) after the
@@ -75,6 +100,9 @@ type AttrMap struct {
 	Attribute string `json:"attribute"`
 	Column    string `json:"column"`
 	Rank      int    `json:"rank,omitempty"`
+	// LowerSensitivity is the reason to let the attribute be less sensitive than the column it reads (ADR-0008, REQ-173). It
+	// has to be asked for: a change of the definitions that has it is approved by the admin alone (definitions.Belonging).
+	LowerSensitivity string `json:"lower_sensitivity,omitempty"`
 }
 
 // KeyComponent maps a column to one property that is a component of an identity key. A component that is a
@@ -125,6 +153,8 @@ type Feed struct {
 	RetiresObjects bool            `json:"retires_objects,omitempty"`
 	Basis          string          `json:"basis"`
 	Approximate    bool            `json:"approximate,omitempty"`
+	// Expectations are what the receiving judges the rows this feed reads by (REQ-170); a violation warns or fails the run.
+	Expectations []Expectation `json:"expectations,omitempty"`
 }
 
 // LinkEnd says which rows of which feed one end of a link definition reads: the feed and the columns whose
@@ -134,18 +164,21 @@ type LinkEnd struct {
 	Columns []string `json:"columns"`
 }
 
-// The conditions of a link definition that this build has; the design lists six (pipeline.md 5.2). Each finds the other
-// end of a link by one key a row gives for its side, so a link is made by looking up a key in the index of the To side: the
-// three that are here are the ones that need no more than that. in_range (an address in a range), same_parent (the
-// parts of one parent) and follow_link (the end of another link) need a search that is not by one key, and they are not here.
+// The conditions of a link definition; the design lists six (pipeline.md 5.2). The first three find the other end of a link by one
+// key a row gives for its side, a lookup in the index of the To side. The other three (in_range: an address in a range, same_parent:
+// the parts of one parent, follow_link: the end of another link) are not a lookup by one key: the compilation turns each into a
+// derived dataset of the pairs it finds and a same_key link over it (lkcond.go, ADR-0196).
 const (
 	ConditionSameKey     = "same_key"
 	ConditionSlotMatches = "slot_matches"
 	ConditionInList      = "in_list"
+	ConditionInRange     = "in_range"
+	ConditionSameParent  = "same_parent"
+	ConditionFollowLink  = "follow_link"
 )
 
 // SupportedConditions are the link conditions this build has.
-var SupportedConditions = []string{ConditionSameKey, ConditionSlotMatches, ConditionInList}
+var SupportedConditions = []string{ConditionSameKey, ConditionSlotMatches, ConditionInList, ConditionInRange, ConditionSameParent, ConditionFollowLink}
 
 // LinkAttrMap gives one attribute of the link type a value: the cell of a column of the From feed's row, or a fixed
 // value the same for every link of the definition. It is one of the two: Column and Value together, or neither, is
@@ -174,6 +207,10 @@ type LinkDef struct {
 	// the link goes to the object of the row of the To feed whose key is Target. They are for no other condition.
 	Values []string `json:"values,omitempty"`
 	Target string   `json:"target,omitempty"`
+	// Range and Via are the arguments of in_range and follow_link. Range says how the To rows give their range: cidr (one column, 10.1.2.0/24) or
+	// span (two columns, the first and the last value). Via is the id of the same_key link definition follow_link follows.
+	Range string `json:"range,omitempty"`
+	Via   string `json:"via,omitempty"`
 }
 
 // Mapping is the whole mapping definition: what the refinements, the feeds and the link definitions are.

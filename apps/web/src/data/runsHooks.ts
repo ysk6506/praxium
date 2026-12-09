@@ -7,6 +7,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type AllowedAction,
   cancelSyncRun,
+  confirmSyncRun,
+  discardSyncRun,
   getSyncRun,
   getToken,
   type IngestSource,
@@ -142,6 +144,29 @@ export function useCancelRun(options: RunWriteOptions = {}): Mutation<number, Sy
     run: async (client, runId, context) =>
       (
         await cancelSyncRun(client, {
+          path: { run_id: runId },
+          headers: { "Idempotency-Key": context.idempotencyKey },
+        })
+      ).data,
+    newKey: options.newKey,
+    invalidates: [TOPIC_RUNS],
+  });
+}
+
+/**
+ * The answer to a run that waits for its review (REQ-449): `confirm` applies the difference shown to the KG, `discard`
+ * drops the run without applying it. The answer is the run as it stands; a confirm that finds the difference changed
+ * leaves the run waiting again, with `review.changed` set.
+ */
+export function useReviewRun(
+  verb: "confirm" | "discard",
+  options: RunWriteOptions = {},
+): Mutation<number, SyncRun> {
+  const send = verb === "confirm" ? confirmSyncRun : discardSyncRun;
+  return useMutation<number, SyncRun>({
+    run: async (client, runId, context) =>
+      (
+        await send(client, {
           path: { run_id: runId },
           headers: { "Idempotency-Key": context.idempotencyKey },
         })

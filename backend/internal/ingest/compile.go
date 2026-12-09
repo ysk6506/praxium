@@ -21,6 +21,8 @@ type Plan struct {
 	links   []*linkPlan
 	// columns of every dataset and refinement by id.
 	columns map[string][]string
+	// sens is the sensitivity of the columns of every dataset and refinement by id (sensitivity.go).
+	sens map[string]colSens
 	// roots is the dataset a refinement comes from, through all the refinements before it.
 	roots map[string]string
 	// errs gathers the errors of the check that is going on; broken are the refinements whose own input was refused.
@@ -30,6 +32,18 @@ type Plan struct {
 	// is how deep the parents of the context key being compiled nest.
 	contexts bool
 	depth    int
+	// derived are the datasets the plan made of refinements and link conditions, by id (derived.go); ownsDatasets says that Source.Datasets
+	// is a slice the plan made itself.
+	derived      map[string]*derivedSpec
+	ownsDatasets bool
+	// feedDefs and linkDefs are the feeds and link definitions that are compiled: the ones of the mapping, with the feeds a link condition made
+	// at the end of the first, and the definitions with such a condition made a same_key one (lkcond.go).
+	feedDefs []Feed
+	linkDefs []LinkDef
+	// conds are the link definitions of conditions that are not a lookup of one key, by the number of the definition.
+	conds map[int]*condPlan
+	// srcRev is the revision of the definition of the source as it was written (pin.go).
+	srcRev string
 }
 
 type valueSpec struct {
@@ -96,10 +110,15 @@ type linkPlan struct {
 	// the types and the link type are known and a binding allows it (hasBinding).
 	binding    model.Binding
 	hasBinding bool
+	// general is the general rule the link passed by when no known combination fits (ADR-0059, REQ-422); it is empty for a
+	// known combination. A link of it is not refused: it is told as a notice (REQ-431).
+	general model.GeneralRule
 	// listed and target are the in_list condition with its keys tidied by the key type: the keys a row of the From feed may have, and the key
 	// of the To feed it leads to.
 	listed map[string]bool
 	target string
+	// cond is the definition of a condition that is made of pairs (lkcond.go) as it was written; nil for the others.
+	cond *condPlan
 }
 
 // Compile checks the mapping against the source and the registry and returns the plan. It is the one place the
@@ -111,23 +130,31 @@ func Compile(reg *model.Registry, src Source, m Mapping) (*Plan, error) {
 }
 
 func compile(reg *model.Registry, src Source, m Mapping, contexts bool) (*Plan, error) {
-	p := &Plan{Source: src, Mapping: m, reg: reg, columns: map[string][]string{}, roots: map[string]string{}, errs: newCollector(DocumentMapping), broken: map[string]bool{}, contexts: contexts}
+	p := &Plan{Source: src, Mapping: m, reg: reg, columns: map[string][]string{}, sens: map[string]colSens{}, roots: map[string]string{}, errs: newCollector(DocumentMapping), broken: map[string]bool{}, contexts: contexts, srcRev: revisionOf(src)}
 	for _, d := range src.Datasets {
 		p.roots[d.ID] = d.ID
 		for _, c := range d.Columns {
 			p.columns[d.ID] = append(p.columns[d.ID], c.Name)
 		}
+		p.sens[d.ID] = datasetSens(d)
 	}
 	p.errs.checkVersion(m.Version, "mapping definition")
 	p.errs.checkID(ecMapIDInvalid, ptr("id"), "mapping", m.ID, nil)
 	p.compileRefinements()
+	p.compileConditions()
+	p.compileExpectations()
 	if len(m.Feeds) == 0 {
 		p.errs.add(ecMapNoFeeds, ptr("feeds"), nil, "the mapping has no feed")
 	}
 	byID := map[string]*feedPlan{}
 	firstAt := map[string]int{}
-	for i, f := range m.Feeds {
+	for i, f := range p.feedDefs {
+		errs := p.errs
+		if i >= len(m.Feeds) {
+			p.errs = newCollector(DocumentMapping) // a feed a condition made is its own: what is wrong with it was told for the feed it was made of
+		}
 		fp := p.compileFeed(f, i)
+		p.errs = errs
 		if at, dup := firstAt[f.ID]; dup && f.ID != "" {
 			p.errs.add(ecMapFeedDup, ptr("feeds", i, "id"), Params{"id": f.ID, "first": at}, "feed %s appears twice", f.ID)
 		} else if f.ID != "" {
@@ -171,12 +198,23 @@ func (p *Plan) compileRefinements() {
 			p.broken[r.ID] = idOK
 			continue
 		}
-		for i := range r.Ops {
+		stored, first := r, 0
+		if len(r.Ops) > 0 && IsRowOp(r.Ops[0].Op) {
+			// the refinement makes a derived dataset (derived.go): the refinement that is kept reads it and has the operations after the first
+			var made bool
+			if cols, made = p.compileRowOp(r, ri, cols); made {
+				stored.Input, stored.Ops, first = derivedID(r.ID), r.Ops[1:], 1
+			} else {
+				first = len(r.Ops)
+			}
+		}
+		for i := first; i < len(r.Ops); i++ {
 			cols = checkOp(p.errs, r, ri, i, cols)
 		}
 		if idOK {
-			p.columns[r.ID], p.roots[r.ID] = cols, p.roots[r.Input]
-			p.refs = append(p.refs, r)
+			p.columns[r.ID], p.roots[r.ID] = cols, p.roots[stored.Input]
+			p.sens[r.ID] = refineSens(stored, p.sens[stored.Input])
+			p.refs = append(p.refs, stored)
 		}
 	}
 }
@@ -255,6 +293,7 @@ func (p *Plan) compileAttrs(fp *feedPlan, at string) {
 				"feed %s: attribute %s has a value of kind %s, which a flat file cell does not give", fp.feed.ID, a.Attribute, vt.Base)
 			continue
 		}
+		p.checkSensitivity(fp, a, pr, aat, colOK)
 		if colOK {
 			fp.attrs = append(fp.attrs, attrPlan{valueSpec: valueSpec{prop: pr, base: vt.Base, volatile: pr.EffectiveHistory() == model.HistoryVolatile}, column: a.Column, rank: a.Rank})
 		}

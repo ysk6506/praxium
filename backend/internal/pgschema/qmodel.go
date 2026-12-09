@@ -76,6 +76,8 @@ type qModel struct {
 	Links  []qLink
 	Rules  []qRule
 	Search map[[2]int]bool
+	// Assumed is, by number of type, how the default min_alive of the groups of the type is worked out (model.Registry.AssumedRuleOf).
+	Assumed map[int]model.AssumedRule
 }
 
 const (
@@ -148,7 +150,12 @@ func gatherType(reg *model.Registry, grades map[int]model.Sensitivity, t model.O
 // views of one schema: a name that is taken, one that is too long for PostgreSQL, one that a column of the view already has, or
 // a text that PostgreSQL cannot keep.
 func gatherModel(reg *model.Registry, sh shape, search SearchSet) (qModel, error) {
-	qm := qModel{Search: map[[2]int]bool{}}
+	qm := qModel{Search: map[[2]int]bool{}, Assumed: map[int]model.AssumedRule{}}
+	for _, t := range reg.ObjectTypes() {
+		if rule, ok := reg.AssumedRuleOf(t.ID); ok {
+			qm.Assumed[t.TypeNo] = rule
+		}
+	}
 	for _, e := range search {
 		qm.Search[[2]int{e.TypeNo, e.AttrNo}] = true
 	}

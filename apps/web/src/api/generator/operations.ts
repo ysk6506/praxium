@@ -189,8 +189,43 @@ export function generateOperationFiles(doc: OpenApiDocument): Record<string, str
   return files;
 }
 
-/** The body of `operation-table.ts`: the method, path, safety and roles of every operation, by operation id. */
-export function generateOperationTable(doc: OpenApiDocument): string {
-  const entries = operationsOf(doc).map(tableEntry);
-  return `export const operationTable = {\n${entries.join("\n")}\n} as const;\n`;
+/** How many operations one file of the table holds: the files stay under the size limit however many there are. */
+export const TABLE_ENTRIES_PER_FILE = 64;
+
+const tableFileName = (index: number): string =>
+  `operation-table-${String(index + 1).padStart(2, "0")}.ts`;
+
+/** The body of a table of operations: the method, path, safety and roles of every operation, by operation id. */
+export function generateOperationTable(
+  doc: OpenApiDocument,
+  entries: readonly OperationEntry[] = operationsOf(doc),
+  name = "operationTable",
+): string {
+  void doc;
+  return `export const ${name} = {\n${entries.map(tableEntry).join("\n")}\n} as const;\n`;
+}
+
+/**
+ * The table files: `operation-table-01.ts`, `operation-table-02.ts`... hold the entries in order of operation id, and
+ * `operation-table.ts` joins them into the one `operationTable`, so callers import from one place.
+ */
+export function generateOperationTableFiles(doc: OpenApiDocument): Record<string, string> {
+  const entries = operationsOf(doc);
+  const files: Record<string, string> = {};
+  const imports: string[] = [];
+  const names: string[] = [];
+  for (let i = 0; i * TABLE_ENTRIES_PER_FILE < entries.length; i++) {
+    const name = `operationTable${String(i + 1).padStart(2, "0")}`;
+    const own = tableFileName(i);
+    files[own] = generateOperationTable(
+      doc,
+      entries.slice(i * TABLE_ENTRIES_PER_FILE, (i + 1) * TABLE_ENTRIES_PER_FILE),
+      name,
+    );
+    imports.push(`import { ${name} } from "./${own.replace(/\.ts$/, "")}";`);
+    names.push(`...${name}`);
+  }
+  files["operation-table.ts"] =
+    `${imports.join("\n")}\n\nexport const operationTable = { ${names.join(", ")} } as const;\n`;
+  return files;
 }

@@ -748,7 +748,7 @@
       "get": {
         "operationId": "getDefinitionProposal",
         "summary": "Read a proposal",
-        "description": "One proposal with what blocks its merge: stale, conflicts, check_failed or approvals_missing. Each approval says whether it was solo (an author approving their own proposal under solo_approval) or an emergency. The answer carries the reason, the risk grade with what it asks of the approvals, and the declared intent set against the dry run.",
+        "description": "One proposal with what blocks its merge: stale, conflicts, check_failed, approvals_missing or migration_required (a change that breaks compatibility has no migration written). Each approval says whether it was solo (an author approving their own proposal under solo_approval) or an emergency. The answer carries the reason, the risk grade with what it asks of the approvals, and the declared intent set against the dry run.",
         "tags": ["definitions"],
         "x-required-role": ["read"],
         "x-safe": true,

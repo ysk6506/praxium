@@ -97,7 +97,7 @@ func TestIsoTheLinksTheCardinalityTakesOutAreTheOnesTheOldPipelineSetsAsideFromT
 	}
 }
 
-// [REQ-854]
+// [REQ-854] [REQ-657]
 func TestIsoARecordWhoseLinkWasTakenOutIsReadAgainByTheNextRunAsOneThatIsNotSolved(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, rclSourceA, rclMappingA))
 	plans := rclPlans(s)
