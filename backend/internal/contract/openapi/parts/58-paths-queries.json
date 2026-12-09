@@ -971,10 +971,7 @@
                         "type": "text"
                       }
                     ],
-                    "rows": [
-                      ["SN-0001", "srv-0001"],
-                      ["SN-0002", "srv-0002"]
-                    ],
+                    "rows": [["SN-0001", "srv-0001"], ["SN-0002", "srv-0002"]],
                     "truncated": false,
                     "hint": null,
                     "elapsed_ms": 4
@@ -1207,10 +1204,7 @@
                         "type": "text"
                       }
                     ],
-                    "rows": [
-                      ["SN-0001", "srv-0001"],
-                      ["SN-0002", "srv-0002"]
-                    ],
+                    "rows": [["SN-0001", "srv-0001"], ["SN-0002", "srv-0002"]],
                     "truncated": false,
                     "hint": null,
                     "elapsed_ms": 4
@@ -1452,10 +1446,7 @@
                         "type": "text"
                       }
                     ],
-                    "rows": [
-                      ["SN-0001", "srv-0001"],
-                      ["SN-0002", "srv-0002"]
-                    ],
+                    "rows": [["SN-0001", "srv-0001"], ["SN-0002", "srv-0002"]],
                     "truncated": false,
                     "hint": null,
                     "elapsed_ms": 4

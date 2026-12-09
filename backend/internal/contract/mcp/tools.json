@@ -745,12 +745,7 @@
                       "type": "integer"
                     }
                   },
-                  "required": [
-                    "object_id",
-                    "object_type",
-                    "display_name",
-                    "depth"
-                  ]
+                  "required": ["object_id", "object_type", "display_name", "depth"]
                 }
               }
             },
@@ -939,12 +934,7 @@
                 }
               }
             },
-            "required": [
-              "object_types",
-              "link_types",
-              "identifier_schemes",
-              "detail"
-            ]
+            "required": ["object_types", "link_types", "identifier_schemes", "detail"]
           }
         },
         "required": ["meta", "next", "data"],
@@ -1092,14 +1082,7 @@
                 "additionalProperties": false
               }
             },
-            "required": [
-              "account",
-              "roles",
-              "token",
-              "limits",
-              "server",
-              "model"
-            ],
+            "required": ["account", "roles", "token", "limits", "server", "model"],
             "additionalProperties": false
           }
         },

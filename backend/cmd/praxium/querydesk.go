@@ -33,6 +33,10 @@ type queriesOptions struct {
 	harden bool
 }
 
+// builtinReadsPerAccount is how many built-in reads one account may run at once: a screen asks for a list, an object and its
+// neighbors together.
+const builtinReadsPerAccount = 8
+
 func addQueryFlags(fs *flag.FlagSet, o *queriesOptions) {
 	fs.BoolVar(&o.enabled, "queries", false, "-store postgres: answer the routes of the free-form query and the saved queries (they run as the grade of the caller, in a read-only transaction); "+
 		"the database has to be hardened first (-queries-harden or praxium's guide to the operation of the server)")
@@ -155,7 +159,15 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 		_ = pool.Close()
 		return nil, func() {}, err
 	}
-	reads, err := kgsql.New(kgsql.Config{Exec: exec, Registry: on.reg, Resolve: kgsql.Catalog(pool), Clock: d.clock})
+	// the built-in reads (find, get, neighbors, reach) are what a screen asks several of at once: they run on an executor of their own over
+	// the same pool, with a larger share per account than the free-form queries, which keep the small share of ADR-0181
+	readExec, err := queryexec.New(ctx, queryexec.Config{Pool: pool, Audit: queryAudit{slogAudit: slogAudit{on.log}, audit: on.audit, clock: d.clock},
+		Clock: d.clock, Switches: switches, PerAccount: builtinReadsPerAccount})
+	if err != nil {
+		_ = pool.Close()
+		return nil, func() {}, err
+	}
+	reads, err := kgsql.New(kgsql.Config{Exec: readExec, Registry: on.reg, Resolve: kgsql.Catalog(pool), Clock: d.clock})
 	if err != nil {
 		_ = pool.Close()
 		return nil, func() {}, err

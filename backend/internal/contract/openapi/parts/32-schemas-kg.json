@@ -1036,15 +1036,7 @@
             }
           }
         },
-        "required": [
-          "kg",
-          "dry_run",
-          "outcome",
-          "from",
-          "to",
-          "from_change_seq",
-          "leaving"
-        ]
+        "required": ["kg", "dry_run", "outcome", "from", "to", "from_change_seq", "leaving"]
       },
       "KGDefinitionsAcceptAnswer": {
         "type": "object",
@@ -1345,14 +1337,7 @@
             "description": "The description."
           }
         },
-        "required": [
-          "name",
-          "value_type",
-          "unit",
-          "enum_values",
-          "required",
-          "description"
-        ]
+        "required": ["name", "value_type", "unit", "enum_values", "required", "description"]
       },
       "SchemaLinkRule": {
         "type": "object",

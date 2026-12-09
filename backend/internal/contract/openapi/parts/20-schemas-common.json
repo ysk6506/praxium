@@ -291,14 +291,7 @@
           "state": {
             "type": "string",
             "description": "Where the job is.",
-            "enum": [
-              "queued",
-              "running",
-              "succeeded",
-              "failed",
-              "cancel_requested",
-              "canceled"
-            ]
+            "enum": ["queued", "running", "succeeded", "failed", "cancel_requested", "canceled"]
           },
           "created_at": {
             "type": "string",
