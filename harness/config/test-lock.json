@@ -47948,6 +47948,51 @@
    "added": "2026-12-01",
    "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
   },
+  "go:backend/internal/pgingest::TestTimARunGivesHowLongEachStepTookInTheOrderOfTheSteps": {
+   "kind": "test",
+   "hash": "8855302191ba1d93",
+   "asserts": 10,
+   "literals": [
+    "e1034e95344db799"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-977"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestTimThePageOfLinksReadsTheHoldersAndTheNumbersByTheIndexOfTheRefsWhateverTheSizeOfThePage": {
+   "kind": "test",
+   "hash": "425bb5d5616acd24",
+   "asserts": 13,
+   "literals": [
+    "fc22e8068c996eeb"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-978"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestTimTheTimeOfAStepIsAddedUpWhenAServerTakesTheRunOverAndIsKeptOnlyForTheAttemptThatHoldsTheRun": {
+   "kind": "test",
+   "hash": "b6d1dbab580df4b6",
+   "asserts": 12,
+   "literals": [
+    "bc563734bda276c1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-977"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
+  },
   "go:backend/internal/pgingest::TestTplTheDatabaseATestOfTheReceivingStartsFromIsTheOneOpenCreateKGAndAttachSourceMakeTheSlowWay": {
    "kind": "test",
    "hash": "22d06e67e0555950",

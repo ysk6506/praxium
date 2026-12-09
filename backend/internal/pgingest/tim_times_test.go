@@ -13,7 +13,7 @@ import (
 // report gives in the order of the steps. And the lookups of a page by a list of refs, which the first run of a large source made the
 // slowest statements of the run. Every helper, type and field these tests add starts with tim.
 
-// [REQ-1180]
+// [REQ-977]
 func TestTimARunGivesHowLongEachStepTookInTheOrderOfTheSteps(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, rcpVolatileMapping(t)))
 	v := flwServerOf(s, t, "server-a", nil)
@@ -43,7 +43,7 @@ func TestTimARunGivesHowLongEachStepTookInTheOrderOfTheSteps(t *testing.T) {
 	}
 }
 
-// [REQ-1180]
+// [REQ-977]
 func TestTimTheTimeOfAStepIsAddedUpWhenAServerTakesTheRunOverAndIsKeptOnlyForTheAttemptThatHoldsTheRun(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, rcpVolatileMapping(t)))
 	v := flwServerOf(s, t, "server-a", nil)
@@ -87,7 +87,7 @@ func timRefs(n int) []string {
 	return out
 }
 
-// [REQ-1181]
+// [REQ-978]
 func TestTimThePageOfLinksReadsTheHoldersAndTheNumbersByTheIndexOfTheRefsWhateverTheSizeOfThePage(t *testing.T) {
 	e := pgiOpen(t)
 	ctx := e.ctx
