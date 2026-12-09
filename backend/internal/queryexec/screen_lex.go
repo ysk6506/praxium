@@ -160,46 +160,55 @@ func (lx *lexer) dollar(i int) (int, string) {
 		return j, ""
 	}
 	j := i + 1
-	if j < n && isIdentStart(sql[j]) {
-		for j < n && (isIdentStart(sql[j]) || isDigit(sql[j])) {
-			j++
-		}
+	for j < n && (isIdentStart(sql[j]) || isDigit(sql[j])) {
+		j++
 	}
 	if j < n && sql[j] == '$' {
-		tag := sql[i : j+1]
-		closing := strings.Index(sql[j+1:], tag)
-		if closing < 0 {
-			return i, "a dollar-quoted string is not closed"
-		}
-		end := j + 1 + closing + len(tag)
-		lx.add(tString, sql[i:end], i, end)
-		return end, ""
+		return lx.dollarQuote(i, j)
 	}
 	lx.add(tPunct, "$", i, i+1)
 	return i + 1, ""
 }
 
+// dollarQuote reads the string whose opening tag is sql[i:j+1].
+func (lx *lexer) dollarQuote(i, j int) (int, string) {
+	tag := lx.sql[i : j+1]
+	closing := strings.Index(lx.sql[j+1:], tag)
+	if closing < 0 {
+		return i, "a dollar-quoted string is not closed"
+	}
+	end := j + 1 + closing + len(tag)
+	lx.add(tString, lx.sql[i:end], i, end)
+	return end, ""
+}
+
 // word reads a bare word, or the string it introduces (E'..', B'..', X'..', N'..').
 func (lx *lexer) word(i int) (int, string) {
-	sql, n := lx.sql, len(lx.sql)
 	j := i
-	for j < n && isIdentCont(sql[j]) {
+	for j < len(lx.sql) && isIdentCont(lx.sql[j]) {
 		j++
 	}
-	word := strings.ToLower(sql[i:j])
-	if j < n && sql[j] == '\'' && (word == "e" || word == "b" || word == "x" || word == "n") {
-		end, ok := scanString(sql, j, word == "e")
+	word := strings.ToLower(lx.sql[i:j])
+	if lx.quoteFollows(j) && (word == "e" || word == "b" || word == "x" || word == "n") {
+		end, ok := scanString(lx.sql, j, word == "e")
 		if !ok {
 			return i, "a string is not closed"
 		}
-		lx.add(tString, sql[i:end], i, end)
+		lx.add(tString, lx.sql[i:end], i, end)
 		return end, ""
 	}
-	if word == "u" && j+1 < n && sql[j] == '&' && (sql[j+1] == '\'' || sql[j+1] == '"') {
+	if word == "u" && lx.unicodeEscapeFollows(j) {
 		return i, "a Unicode escape string or name is not accepted"
 	}
 	lx.add(tWord, word, i, j)
 	return j, ""
+}
+
+func (lx *lexer) quoteFollows(j int) bool { return j < len(lx.sql) && lx.sql[j] == '\'' }
+
+// unicodeEscapeFollows says whether U& and a quote stand at j: the form U&'..' or U&".." .
+func (lx *lexer) unicodeEscapeFollows(j int) bool {
+	return j+1 < len(lx.sql) && lx.sql[j] == '&' && (lx.sql[j+1] == '\'' || lx.sql[j+1] == '"')
 }
 
 func (lx *lexer) number(i int) int {
