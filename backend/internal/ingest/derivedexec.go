@@ -292,6 +292,11 @@ func (d *deriver) joinRows(spec *derivedSpec, ls, rs *spool, onLeft func(l spool
 		}
 		j.count(l, made, reason)
 	}
+	return j.finish()
+}
+
+// finish counts the rows of the right side that are left and gives the error of a side that could not be read to its end.
+func (j *joiner) finish() error {
 	j.flush()
 	for {
 		if _, ok := j.R.head(); !ok {

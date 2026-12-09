@@ -60,6 +60,8 @@ type pairSpec struct {
 	viaType        model.ValueTypeID
 	take           []string
 	extra          []string
+	// sens is the sensitivity of the values the pairs read: the columns the pairs add have it.
+	sens model.Sensitivity
 }
 
 func (s *pairSpec) name() string { return s.kind }
@@ -132,6 +134,7 @@ func (p *Plan) condition(index int, d LinkDef) {
 	spec := &derivedSpec{id: derivedID(d.ID), ref: d.ID, pair: &pairSpec{kind: d.Condition},
 		inputs: []derivedInput{p.inputOf(e.from.Dataset, e.fromCols), p.inputOf(e.to.Dataset, e.toCols)}}
 	rewritten, sens, ok := p.shapeOf(index, d, spec, e, arg)
+	spec.pair.sens = sens
 	if !ok {
 		return
 	}
@@ -141,7 +144,7 @@ func (p *Plan) condition(index int, d LinkDef) {
 	if p.errs.count() > before {
 		return
 	}
-	p.addPairs(index, d, spec, e, sens, rewritten, arg)
+	p.addPairs(index, d, spec, e, rewritten, arg)
 }
 
 // shapeOf checks the definition of the condition and gives the same_key definition that stands for it and the sensitivity of the values the pairs read; false when
@@ -163,7 +166,7 @@ func (p *Plan) shapeOf(index int, d LinkDef, spec *derivedSpec, e condEnds, arg 
 }
 
 // addPairs makes the derived dataset of the pairs, the feed over it and the definition that reads the feed, and puts them in the plan.
-func (p *Plan) addPairs(index int, d LinkDef, spec *derivedSpec, e condEnds, sens model.Sensitivity, rewritten LinkDef, arg argFunc) {
+func (p *Plan) addPairs(index int, d LinkDef, spec *derivedSpec, e condEnds, rewritten LinkDef, arg argFunc) {
 	ps, from := spec.pair, e.from
 	spec.out = slices.Clone(e.fromCols)
 	for _, c := range ps.extra {
@@ -183,7 +186,7 @@ func (p *Plan) addPairs(index int, d LinkDef, spec *derivedSpec, e condEnds, sen
 		out[k] = v
 	}
 	for _, c := range ps.extra {
-		out[c] = sens
+		out[c] = ps.sens
 	}
 	p.addDerived(spec, out)
 	p.feedDefs = append(p.feedDefs, feed)

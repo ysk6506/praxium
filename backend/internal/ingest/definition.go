@@ -91,11 +91,10 @@ type Dataset struct {
 	OnNotFound string  `json:"on_not_found,omitempty"`
 	// Table and SQL say what a dataset of a PostgreSQL source reads: a table or view, or one statement; and
 	// KeyCollation is the collation the natural key is ordered by, when it is not the column's own (sources-and-adapters.md 2.3).
-	Table        string `json:"table,omitempty"`
-	SQL          string `json:"sql,omitempty"`
-	KeyCollation string `json:"key_collation,omitempty"`
-	// Incremental says how a dataset with receive_mode incremental is read after a cursor (REQ-124, ADR-0189). Only http and postgres have it.
-	Incremental *Incremental `json:"incremental,omitempty"`
+	Table        string       `json:"table,omitempty"`
+	SQL          string       `json:"sql,omitempty"`
+	KeyCollation string       `json:"key_collation,omitempty"`
+	Incremental  *Incremental `json:"incremental,omitempty"` // how a dataset with receive_mode incremental is read after a cursor (REQ-124, ADR-0189); http and postgres only
 }
 
 // Source is a place data comes from (ingestion.md 3.1) with the datasets it gives.
