@@ -91,10 +91,11 @@ type Dataset struct {
 	OnNotFound string  `json:"on_not_found,omitempty"`
 	// Table and SQL say what a dataset of a PostgreSQL source reads: a table or view, or one statement; and
 	// KeyCollation is the collation the natural key is ordered by, when it is not the column's own (sources-and-adapters.md 2.3).
-	Table        string       `json:"table,omitempty"`
-	SQL          string       `json:"sql,omitempty"`
-	KeyCollation string       `json:"key_collation,omitempty"`
-	Incremental  *Incremental `json:"incremental,omitempty"` // how a dataset with receive_mode incremental is read after a cursor (REQ-124, ADR-0189); http and postgres only
+	Table        string `json:"table,omitempty"`
+	SQL          string `json:"sql,omitempty"`
+	KeyCollation string `json:"key_collation,omitempty"`
+	// Incremental says how a dataset with receive_mode incremental is read after a cursor (REQ-124, ADR-0189). Only http and postgres have it.
+	Incremental *Incremental `json:"incremental,omitempty"`
 }
 
 // Source is a place data comes from (ingestion.md 3.1) with the datasets it gives.
@@ -426,8 +427,7 @@ func (d Dataset) checkHelper(c *collector, source, at string) {
 // checkSupported refuses what this build does not have. It tells whether the parser is one of the build's.
 func (d Dataset) checkSupported(c *collector, at, where, adapter string) bool {
 	if d.Kind != "raw" || (d.ReceiveMode != ReceiveSnapshot && d.ReceiveMode != ReceiveIncremental) {
-		c.add(ecSrcMode, at+ptr("kind"), Params{"dataset": d.ID, "kind": d.Kind, "receive_mode": d.ReceiveMode},
-			"%s: only raw datasets received as snapshot or incremental exist in this build", where)
+		c.add(ecSrcMode, at+ptr("kind"), Params{"dataset": d.ID, "kind": d.Kind, "receive_mode": d.ReceiveMode}, "%s: only raw datasets received as snapshot or incremental exist in this build", where)
 	}
 	parserOK := d.Parser == ParserCSV || d.Parser == ParserJSONLines || d.Parser == ParserXLSX
 	if adapter == AdapterHTTP || adapter == AdapterPostgres {

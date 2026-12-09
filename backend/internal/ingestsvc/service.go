@@ -158,28 +158,31 @@ func (s *Service) Start(ctx context.Context, kg, source string, accept []string)
 // StartApply is Start with the way the run is applied: ingest.ApplyAutomatic (or empty), or ingest.ApplyAfterConfirmation, where the run
 // computes and shows its difference and waits for Confirm or Discard (ADR-0183).
 func (s *Service) StartApply(ctx context.Context, kg, source string, accept []string, mode string) (RunID, error) {
-	return s.startRun(ctx, kg, source, accept, runAsk{mode: mode, trigger: ingest.TriggerManual})
+	return s.startRun(ctx, runStart{kg: kg, source: source, accept: accept, mode: mode, trigger: ingest.TriggerManual})
 }
 
 // StartRead is StartApply with whether every dataset is read whole: whole true reads the incremental datasets of the source whole too, which
 // is the comparison that finds what is gone from them (REQ-124). A source that has no incremental dataset is read whole whatever it says.
 func (s *Service) StartRead(ctx context.Context, kg, source string, accept []string, mode string, whole bool) (RunID, error) {
-	return s.startRun(ctx, kg, source, accept, runAsk{mode: mode, trigger: ingest.TriggerManual, whole: whole})
+	return s.startRun(ctx, runStart{kg: kg, source: source, accept: accept, mode: mode, trigger: ingest.TriggerManual, whole: whole})
 }
 
-// runAsk is how a run is asked for: the way it is applied, what started it (a person, a schedule, the events of a stream, an envelope, a
-// refresh) and, for a run that does not read its source the usual way, where its pages come from (nil for the usual). whole reads every dataset
-// whole, and events are the events of a stream run (ingest.TriggerStream).
-type runAsk struct {
-	mode, trigger string
-	via           *readVia
-	whole         bool
-	events        *ingest.EventReader
+// runStart is what a run is started with. trigger is who started it: a person (ingest.TriggerManual), a schedule (ingest.TriggerSchedule), an
+// envelope (ingest.TriggerPush), a refresh (ingest.TriggerRefresh) or the events of a stream (ingest.TriggerStream, with events). whole reads
+// every dataset whole. via is where the pages come from for a run that does not read its source the usual way (nil for the usual).
+type runStart struct {
+	kg, source string
+	accept     []string
+	mode       string
+	trigger    string
+	whole      bool
+	events     *ingest.EventReader
+	via        *readVia
 }
 
-// startRun is Start of a run that something started: a person (ingest.TriggerManual), a schedule (ingest.TriggerSchedule), a stream, an envelope or a refresh.
-func (s *Service) startRun(ctx context.Context, kg, source string, accept []string, ask runAsk) (RunID, error) {
-	mode, trigger, via, events := ask.mode, ask.trigger, ask.via, ask.events
+// startRun is Start of a run that something started.
+func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
+	kg, source, accept, mode, trigger, events, via := rs.kg, rs.source, rs.accept, rs.mode, rs.trigger, rs.events, rs.via
 	if err := s.open(); err != nil {
 		return 0, err
 	}
@@ -201,7 +204,7 @@ func (s *Service) startRun(ctx context.Context, kg, source string, accept []stri
 		_ = setup.Close()
 		return 0, err
 	}
-	kind := runKindOf(planOf(setup.Plans(), source), ask.whole)
+	kind := runKindOf(planOf(setup.Plans(), source), rs.whole)
 	if events != nil {
 		j.reader, kind = events, ingest.RunKindStream
 	}
