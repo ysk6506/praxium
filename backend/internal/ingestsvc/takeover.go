@@ -84,7 +84,7 @@ func (s *Service) takeOne(ctx context.Context, no int64) (bool, error) {
 		_ = j.setup.Close()
 		return false, passOver(err)
 	}
-	j.lease, j.accept, j.unwatched = lease, rec.Accept, rec.Trigger == ingest.TriggerSchedule
+	j.lease, j.accept, j.unwatched = lease, rec.Accept, unwatchedTrigger(rec.Trigger)
 	s.cfg.Log.Info("praxium took over a run", slog.Int64("run", no), slog.String("stage", string(rec.Stage)), slog.String("source", rec.Source))
 	return true, s.launch(j)
 }
@@ -125,7 +125,13 @@ func (s *Service) resumeWith(ctx context.Context, setup Setup, rec ingest.RunRec
 	if planOf(setup.Plans(), rec.Source) == nil {
 		return nil, kernel.Errorf(ingest.CodeDefinitionsChanged, "the definitions have no source %q any more", rec.Source)
 	}
-	reader, err := setup.Reader(rec.Source)
+	var via *readVia
+	if ofMemoryTrigger(rec.Trigger) {
+		if via = s.viaOf(rec.No); via == nil {
+			return nil, lostRows{}
+		}
+	}
+	reader, err := via.readerOf(setup, rec.Source)
 	if err != nil {
 		return nil, err
 	}

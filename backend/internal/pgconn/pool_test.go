@@ -144,3 +144,51 @@ func TestAPoolOfALimitedRoleStopsASlowStatementAndSaysSo(t *testing.T) {
 		t.Fatalf("a slow statement: %v", err)
 	}
 }
+
+// [REQ-571]
+func TestATransactionOfTheApplierThatTakesMoreThanItsTimeIsEndedByTheDatabaseAndTheDefaultIsSixtySeconds(t *testing.T) {
+	if got := DefaultLimits(RoleApplier).Transaction; got != 60*time.Second {
+		t.Fatalf("the applier has %v for a transaction, not 60 seconds", got)
+	}
+	for _, r := range Roles() {
+		if DefaultLimits(r).IdleInTx <= 0 {
+			t.Errorf("the role %s has no limit for an idle transaction", r)
+		}
+	}
+	ctx := context.Background()
+	pool := NewTestPoolWith(t, Config{Limits: map[Role]Limits{RoleApplier: {Statement: time.Minute, LockWait: time.Second, IdleInTx: time.Minute, Transaction: 300 * time.Millisecond}}})
+	err := pool.Tx(ctx, RoleApplier, false, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `SELECT 1`); err != nil {
+			return DBErr(err, "first")
+		}
+		time.Sleep(900 * time.Millisecond)
+		_, err := tx.ExecContext(ctx, `SELECT 2`)
+		return DBErr(err, "after the time")
+	})
+	if err == nil {
+		t.Fatal("a transaction that took three times its time was not ended")
+	}
+	if err := pool.Tx(ctx, RoleApplier, false, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `SELECT 3`)
+		return DBErr(err, "later")
+	}); err != nil {
+		t.Fatalf("the pool does not give a good connection after the ended one: %v", err)
+	}
+}
+
+// [REQ-571]
+func TestATransactionThatIsLeftIdleIsEndedByTheDatabase(t *testing.T) {
+	ctx := context.Background()
+	pool := NewTestPoolWith(t, Config{Limits: map[Role]Limits{RoleApplier: {Statement: time.Minute, LockWait: time.Second, IdleInTx: 200 * time.Millisecond}}})
+	err := pool.Tx(ctx, RoleApplier, false, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `SELECT 1`); err != nil {
+			return DBErr(err, "first")
+		}
+		time.Sleep(800 * time.Millisecond)
+		_, err := tx.ExecContext(ctx, `SELECT 2`)
+		return DBErr(err, "after the idle time")
+	})
+	if err == nil {
+		t.Fatal("a transaction that sat idle for four times its limit was not ended")
+	}
+}

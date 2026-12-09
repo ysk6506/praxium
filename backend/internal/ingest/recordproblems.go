@@ -41,6 +41,9 @@ type RecordProblem struct {
 // KeyText is a natural key as a person reads it: its parts joined with | (as the report of a run writes the keys of its problems).
 func KeyText(key string) string { return strings.ReplaceAll(key, keySep, "|") }
 
+// KeyFromText is KeyText the other way: a natural key as a person writes it, with | between its parts, as the record has it.
+func KeyFromText(text string) string { return strings.ReplaceAll(text, "|", keySep) }
+
 // ProblemBefore is the order of the problems of a source: the dataset, the key, the field, the kind and the reason, each by its bytes (the
 // store sorts and goes on by the same, in the collation "C"). Two problems the same in all five are one line.
 func ProblemBefore(a, b RecordProblem) bool {
