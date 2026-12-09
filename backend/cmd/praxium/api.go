@@ -200,6 +200,8 @@ type serveOptions struct {
 	sources sourceOptions
 	// falkor are the flags of the copy of the KGs into FalkorDB after each run the server drives (falkor.go, ADR-0172).
 	falkor falkorOptions
+	// queries are the flags of the queries that people write (querydesk.go, ADR-0186).
+	queries queriesOptions
 	// devFlag is the first development-only flag that was given (without its dash), "" when none was.
 	devFlag string
 	// modeSet is whether -mode was on the command line: a start with no -mode at all is told how to get going.
@@ -237,6 +239,7 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	addSourceFlags(fs, &o.sources)
 	serverSoloFlag(fs, &o.soloApproval)
 	addFalkorFlags(fs, &o.falkor)
+	addQueryFlags(fs, &o.queries)
 	fs.DurationVar(&o.definitionsPoll, "definitions-poll", defaultDefinitionsPoll, "-store postgres with -store-data-dir: how often the server looks whether the head "+
 		"of the definitions changed and follows it without a restart (0: only when POST /v1/definitions:reload asks)")
 	fs.BoolVar(&o.allowUnverifiedDBTLS, "allow-unverified-db-tls", false, "production mode: allow a PostgreSQL connection to another machine that does not check the server certificate (the start log warns)")
@@ -304,6 +307,9 @@ func serveAPI(args []string, stderr io.Writer, d wiring) error {
 		return err
 	}
 	if err := checkSourceFlags(o); err != nil {
+		return err
+	}
+	if err := checkQueryFlags(o); err != nil {
 		return err
 	}
 	plan := serverPlan{opts: o}
@@ -489,6 +495,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 			cfg.DefinitionItems = newItemsDesk(dir, d, on.follow)
 		}
 	}
+	on.queries.offer(&cfg)
 	on.graphs.offer(&cfg)                          // the same: a store that keeps no graph stores must say so
 	if accept := acceptFor(on, d); accept != nil { // the same: a store without the record of definitions must say so (ADR-0164)
 		cfg.Accept = accept

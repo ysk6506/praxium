@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -378,6 +379,9 @@ func (c *call) definitionBody(create bool) (SavedQueryInput, bool) {
 	}
 	if !read(&raw) {
 		return SavedQueryInput{}, false
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		raw = json.RawMessage("{}") // an empty body is a definition with nothing in it: the check says which fields it lacks
 	}
 	var head struct {
 		CheckKG string `json:"check_kg"`

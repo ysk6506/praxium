@@ -28,9 +28,9 @@ type Param struct {
 	Name        string `json:"name"`
 	Type        string `json:"type"`
 	Description string `json:"description"`
-	Default     any    `json:"default"`
+	Default     any    `json:"default,omitempty"`
 	Required    bool   `json:"required"`
-	Values      []any  `json:"values"`
+	Values      []any  `json:"values,omitempty"`
 }
 
 // Limits are the time and the rows a call of the query may take, inside the limits of the executor.

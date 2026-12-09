@@ -9,6 +9,7 @@ covers:
   - backend/cmd/praxium/auth.go
   - backend/cmd/praxium/secretcmd.go
   - backend/cmd/praxium/falkor.go
+  - backend/cmd/praxium/querydesk.go
 ---
 # 서버 운영하기
 
@@ -379,3 +380,18 @@ docker exec falkordb redis-cli GRAPH.QUERY praxium_main "MATCH (n) RETURN labels
 ```
 
 두 번째 실행의 한 줄이 `changes nodes=0 relationships=0`이면 증분 적재가 되는 거예요.
+
+## 9. 질의: 임의 질의와 저장한 질의 (ADR-0186)
+
+`-store postgres`로 띄운 서버는 `-queries`를 주면 REST로 질의를 받아요. 주지 않으면 그 경로는 `server.unavailable`(이유 `queries_not_served`)로 답하고 기존 설치는 그대로 떠요.
+
+```
+praxium api serve ... -store postgres -store-dsn-file db.dsn -queries -queries-harden
+```
+
+- 질의는 읽기 전용 트랜잭션에서 부르는 사람의 민감 등급 역할로 돌아요. 한도와 거절은 [질의 실행](../design-docs/query-execution.md)에 있어요.
+- 질의 실행기는 시작할 때 데이터베이스가 회수되었는지 확인해요. 회수가 안 된 데이터베이스에서는 서버가 뜨지 않고 이유를 알려요. `-queries-harden`은 시작할 때 그 회수를 해 줘요. 이 플래그는 카탈로그 함수의 소유자인 계정(슈퍼유저)이 필요하고, 그런 계정이 아니면 서버가 뜨지 않아요. 회수는 여러 번 해도 같아요. 슈퍼유저로 한 번 해 두고 `-queries`만 줘도 돼요.
+- 질의는 서버의 다른 풀과 같은 규칙으로 연 풀을 따로 써요(`-store-query-conns`, `-store-read-conns`의 크기를 따라요).
+- 모든 호출은 로그에 `praxium query` 한 줄로 남아요(계정, 경로, 등급, 문장의 해시, 행 수, 걸린 시간, 결과). 문장의 글은 남기지 않아요. 로그를 영구 보관하는 감사 저장은 아직 없어요.
+- 임의 질의(`POST /v1/kgs/{kg}/queries:run`)는 사람인 편집자, 운영자, 관리자만 써요. 서비스 계정은 어떤 역할이어도 거절돼요.
+- 저장한 질의는 서버를 올릴 때와 서버가 정의를 따라가 바꿀 때 모두 다시 준비해 봐요(백그라운드). 안 되는 질의는 `broken`으로 표시되고 부르면 고정된 오류로 답해요. 운영자는 `POST /v1/saved-queries:recheck`로 직접 시킬 수 있어요. 깨진 이유는 `GET /v1/saved-queries/{id}`의 `problems`에 있어요.

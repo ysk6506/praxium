@@ -62,7 +62,9 @@ type BrokenError struct {
 	Problems []Problem
 }
 
-func (e *BrokenError) Error() string { return "the saved query " + e.ID + " does not work with the model now" }
+func (e *BrokenError) Error() string {
+	return "the saved query " + e.ID + " does not work with the model now"
+}
 
 // List gives the saved queries by id.
 func (s *Service) List(ctx context.Context) ([]Record, error) { return s.list(ctx) }

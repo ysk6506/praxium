@@ -19,7 +19,9 @@ const (
 	bootSQL  = `SELECT serial, boot FROM machine WHERE serial = :serial`
 )
 
-func serialParam() Param { return Param{Name: "serial", Type: TypeString, Description: "the serial", Required: true} }
+func serialParam() Param {
+	return Param{Name: "serial", Type: TypeString, Description: "the serial", Required: true}
+}
 
 // [REQ-592] A definition without the fields it needs is refused with the place of each mistake, all of them at once.
 func TestADefinitionWithoutItsFieldsIsRefusedWithThePlaceOfEach(t *testing.T) {

@@ -37,6 +37,8 @@ type servedStore struct {
 	follow *following
 	// graphs is the desk of the graph stores of a PostgreSQL server (ADR-0173); nil for the other stores.
 	graphs *graphDesk
+	// queries is the desk of the queries of a PostgreSQL server started with -queries (ADR-0186); nil for the other servers.
+	queries *queryDesk
 }
 
 // serveSources puts the reading of sources together (assembleSources) and, with -source-ingestion, starts the service of the runs over
@@ -113,13 +115,21 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 		return func() {}, err
 	}
 	on.graphs = graphs
+	queries, closeQueries, err := serveQueries(ctx, p, d, *on)
+	if err != nil {
+		closeGraphs()
+		return func() {}, err
+	}
+	on.queries = queries
 	closeSources, err := serveSources(ctx, p, d, addr, *on)
 	if err != nil {
+		closeQueries()
 		closeGraphs()
 		return func() {}, err
 	}
 	return func() {
 		closeSources()
+		closeQueries()
 		closeGraphs()
 	}, nil
 }
