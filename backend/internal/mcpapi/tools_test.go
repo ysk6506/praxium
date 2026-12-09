@@ -12,7 +12,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/contract"
 )
 
-// The code and the contract file say the same: names, descriptions, schemas, annotations.
+// [REQ-501] The code and the contract file say the same: names, descriptions, schemas, annotations.
 func TestRegistryMatchesTheContractFile(t *testing.T) {
 	doc, err := contract.MCPTools()
 	if err != nil {
@@ -96,7 +96,7 @@ func TestToolsListOrderIsFixed(t *testing.T) {
 		}
 	}
 	names := toolNames(t, rg.do(modernCall(t, tokViewer, "tools/list", nil)).result(t))
-	if strings.Join(names, ",") != "kg_alpha,kg_mid,kg_whoami,kg_zeta" {
+	if strings.Join(names, ",") != "kg_alpha,kg_find,kg_get,kg_mid,kg_neighbors,kg_reachable,kg_schema,kg_whoami,kg_zeta" {
 		t.Errorf("order = %v; want by name", names)
 	}
 }
@@ -204,7 +204,7 @@ func TestResultShapeIsMetaNextData(t *testing.T) {
 	}
 }
 
-// A tool's refusal is a result with isError, a text and no structuredContent; the words of the caller in it
+// [REQ-508] A tool's refusal is a result with isError, a text and no structuredContent; the words of the caller in it
 // are cleaned.
 func TestToolRefusalIsAnErrorResult(t *testing.T) {
 	rg := newRig(t)

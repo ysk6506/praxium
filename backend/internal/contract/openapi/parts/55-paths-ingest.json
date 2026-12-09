@@ -1656,6 +1656,438 @@
           }
         }
       }
+    },
+    "/v1/ingest/envelopes": {
+      "post": {
+        "operationId": "pushIngestEnvelope",
+        "summary": "Push an ingestion envelope",
+        "description": "Receives the records of one dataset of a source and answers at once (202) with what was received and the run that reads them. The envelope is read as the pages of its dataset and the run goes through the same runner and the same safeguards as any other run of the source, so an envelope that the safeguards stop waits for a person (awaiting_confirmation) as a run of the source does. The capture_id is the key, so the Idempotency-Key is not needed (and is not read): the same capture sent again is received once, answers duplicate true and the run it made, and one whose run came to nothing is let in again. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). The body is at most 8 MiB and 100000 records, or invalid_input.envelope_too_large. For the service accounts of the role ingester that have the right to push to the source.",
+        "tags": ["ingest"],
+        "x-required-role": ["ingester"],
+        "x-safe": false,
+        "x-long-running": true,
+        "requestBody": {
+          "required": true,
+          "description": "The envelope.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngestEnvelope"
+              },
+              "example": {
+                "envelope_version": "1",
+                "source_id": "src_inventory",
+                "dataset_id": "ds_servers",
+                "capture_id": "cap_0007",
+                "mode": "delta",
+                "capture_complete": true,
+                "expected_count": 2,
+                "received_count": 2,
+                "records": [
+                  {
+                    "kind": "added",
+                    "natural_key": "srv-0417",
+                    "seq": 41,
+                    "body": {
+                      "hostname": "srv-0417",
+                      "rack": "r-12"
+                    }
+                  },
+                  {
+                    "kind": "modified",
+                    "natural_key": "srv-0418",
+                    "seq": 42,
+                    "body": {
+                      "hostname": "srv-0418",
+                      "rack": "r-13"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The envelope, received. Location is the address of the run.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Location": {
+                "description": "The address of the run: /v1/sync-runs/{run_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestEnvelopeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "capture_id": "cap_0007",
+                    "accepted": 2,
+                    "rejected": 0,
+                    "redacted_again": 0,
+                    "run_id": 7,
+                    "duplicate": false
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/v1/kgs/{kg}/refreshes": {
+      "post": {
+        "operationId": "startRefresh",
+        "summary": "Read named records of a source again",
+        "description": "Reads again only the records the call names, by their keys, and applies them with a run of the source; answers at once with the run (202), which GET /v1/sync-runs/{run_id} follows. The run has the trigger refresh, goes through the same safeguards as any run and never deletes: a record that was not named is not said to be gone. A dataset that is not one of the source is not_found.resource; at most 1000 keys. The Idempotency-Key is needed. A source that has a run that is not over is refused with conflict.ingest_run_open. For operators only.",
+        "tags": ["ingest"],
+        "x-required-role": ["operator"],
+        "x-safe": false,
+        "x-long-running": true,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The source and the records to read again.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshStart"
+              },
+              "example": {
+                "source_id": "src_inventory",
+                "targets": [
+                  {
+                    "dataset_id": "ds_servers",
+                    "keys": ["srv-0417"]
+                  }
+                ],
+                "accept": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The run, started. Location is its address.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Location": {
+                "description": "The address of the run: /v1/sync-runs/{run_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunAnswer"
+                },
+                "example": {
+                  "data": {
+                    "id": 7,
+                    "kg": "kg-63033b0ca389c35a",
+                    "source_id": "src_inventory",
+                    "kind": "full",
+                    "trigger": "manual",
+                    "apply_mode": "automatic",
+                    "stage": "receiving",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "ended_at": null,
+                    "end": null,
+                    "accept": ["first_apply"],
+                    "cancel_asked_at": null,
+                    "report": {
+                      "at": "",
+                      "datasets": [],
+                      "coverage": {
+                        "complete": 0,
+                        "seen_only": 0,
+                        "incomplete": 0
+                      },
+                      "identify": {
+                        "bound": 0,
+                        "new_objects": 0,
+                        "new_keys": 0,
+                        "dropped": 0,
+                        "unresolved": 0,
+                        "lost_claims": 0,
+                        "left": 0,
+                        "unsettled": 0
+                      },
+                      "expand": {
+                        "everything": 0,
+                        "old_objects": 0,
+                        "expand_retiring_new": 0
+                      },
+                      "recompute": {
+                        "objects": 0,
+                        "recompute_retiring_all": 0,
+                        "empty": 0,
+                        "left": 0,
+                        "too_many": 0,
+                        "unreadable": 0,
+                        "isolated": 0,
+                        "multi_source_attributes": 0,
+                        "decided_by_source_id": 0
+                      },
+                      "links": {
+                        "links": 0,
+                        "missing": 0,
+                        "ambiguous": 0,
+                        "conflicts": 0,
+                        "lost": 0
+                      },
+                      "isolate": {
+                        "idents": 0,
+                        "missing": 0,
+                        "retiring": 0,
+                        "cardinality": 0
+                      },
+                      "diff": {
+                        "rows": 0,
+                        "chunks": 0,
+                        "fingerprint": "000000000000",
+                        "retired_objects": 0,
+                        "tally": []
+                      },
+                      "problems": [],
+                      "other_sources": [],
+                      "warnings": []
+                    },
+                    "guard": [],
+                    "review": {
+                      "round": 0,
+                      "changed": false
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/IngestRunOpen"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/raw-record-masks": {
+      "post": {
+        "operationId": "maskRawRecords",
+        "summary": "Take the content out of raw records",
+        "description": "Takes the content out of the raw records of one dataset that the keys name: what stays of a record is its place and its hash, so the same row read again does not bring it back as a change and the KG keeps its values. The reason is needed; it goes in the audit log with who asked and is not kept in the record. A source that has a run that is not over is refused with conflict.ingest_run_open. A server whose store does not mask answers server.ingest_disabled. The Idempotency-Key is needed. For administrators only.",
+        "tags": ["ingest"],
+        "x-required-role": ["admin"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The records and the reason.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RawRecordMaskRequest"
+              },
+              "example": {
+                "source_id": "src_inventory",
+                "dataset_id": "ds_servers",
+                "keys": ["srv-0417"],
+                "reason": "personal data sent by mistake"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was masked.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawRecordMaskAnswer"
+                },
+                "example": {
+                  "data": {
+                    "source_id": "src_inventory",
+                    "dataset_id": "ds_servers",
+                    "asked": 1,
+                    "masked": 1
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/IngestRunOpen"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
     }
   }
 }

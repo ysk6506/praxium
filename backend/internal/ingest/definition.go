@@ -55,6 +55,8 @@ type Dataset struct {
 	NaturalKey  []string `json:"natural_key"`
 	Deletion    string   `json:"deletion,omitempty"`
 	Columns     []Column `json:"columns"`
+	// Expectations are what the receiving judges the records of a run of the dataset by (REQ-170); a violation warns or fails the run.
+	Expectations []Expectation `json:"expectations,omitempty"`
 	// Delimiter is the separator of the fields of a CSV file: a comma (default), a tab, a semicolon or a vertical
 	// bar, written as the character or as comma, tab, semicolon or pipe. Only the csv parser has it.
 	Delimiter string `json:"delimiter,omitempty"`
@@ -113,6 +115,9 @@ type Source struct {
 	Rank int `json:"rank,omitempty"`
 	// Schedule makes the server run the source by itself, every so often (ADR-0183, REQ-121).
 	Schedule *Schedule `json:"schedule,omitempty"`
+	// Push opens the way for something outside to push the records of the source in an ingestion envelope (REQ-224). It is shut when it is
+	// left out.
+	Push     *Push     `json:"push,omitempty"`
 	Datasets []Dataset `json:"datasets"`
 	// Limits are the safety limits of the readers of workbook files; an unset one is the default.
 	Limits *Limits `json:"limits,omitempty"`
@@ -155,6 +160,40 @@ func (sc *Schedule) check(c *collector, source string) {
 	if sc.Apply != "" && sc.Apply != "auto" && sc.Apply != "after_review" {
 		c.add(ecDefWrongKind, ptr("schedule", "apply"), Params{"field": "schedule.apply", "wanted": "auto or after_review", "given": sc.Apply, "line": 0},
 			"source %s: schedule.apply is auto or after_review, not %q", source, sc.Apply)
+	}
+}
+
+// Push is the way pushed records come into a source. Enabled opens it; DedupeWindow is how long the id of an event that was received is
+// remembered, so that the same event sent again within it is received once ("168h" is the default, 7 days). After it the keys and the hashes
+// of the contents keep a record that is sent again from changing anything.
+type Push struct {
+	Enabled      bool   `json:"enabled"`
+	DedupeWindow string `json:"dedupe_window,omitempty"`
+}
+
+// The default, the least and the most of the window in which the id of a pushed event is remembered.
+const (
+	DefaultDedupeWindow = 7 * 24 * time.Hour
+	MinDedupeWindow     = time.Hour
+	MaxDedupeWindow     = 90 * 24 * time.Hour
+)
+
+// Window is the time the id of a pushed event is remembered: the default when none is given.
+func (p Push) Window() time.Duration {
+	if d, err := time.ParseDuration(p.DedupeWindow); err == nil {
+		return d
+	}
+	return DefaultDedupeWindow
+}
+
+// check says what is wrong with the push of the source, as definition.wrong_kind of the field.
+func (p *Push) check(c *collector, source string) {
+	if p == nil || p.DedupeWindow == "" {
+		return
+	}
+	if d, err := time.ParseDuration(p.DedupeWindow); err != nil || d < MinDedupeWindow || d > MaxDedupeWindow {
+		c.add(ecDefWrongKind, ptr("push", "dedupe_window"), Params{"field": "push.dedupe_window", "wanted": "a duration from 1h to 2160h, such as 168h", "given": p.DedupeWindow, "line": 0},
+			"source %s: push.dedupe_window is a duration from 1h to 2160h such as 168h, not %q", source, p.DedupeWindow)
 	}
 }
 
@@ -283,6 +322,7 @@ func (s Source) normalize(c *collector, adapters []string, adapterFlow bool) Sou
 		c.add(ecSrcRank, ptr("rank"), Params{"source": s.ID, "value": s.Rank}, "source %s: rank is 0 or more (the lower first), not %d", s.ID, s.Rank)
 	}
 	s.Schedule.check(c, s.ID)
+	s.Push.check(c, s.ID)
 	if len(s.Datasets) == 0 {
 		c.add(ecSrcNoDatasets, ptr("datasets"), Params{"source": s.ID}, "source %s has no dataset", s.ID)
 	}
@@ -344,6 +384,7 @@ func (d Dataset) normalize(c *collector, source, adapter string, i int) Dataset 
 	}
 	if len(d.Columns) > 0 && !helper {
 		d.checkNaturalKey(c, at, cols, where)
+		d.checkExpectations(c, source, at)
 	}
 	return d
 }

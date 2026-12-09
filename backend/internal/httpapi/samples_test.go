@@ -80,6 +80,9 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/sync-runs/{run_id}:cancel":                       {Status: http.StatusForbidden},
 	"POST /v1/sync-runs/{run_id}:confirm":                      {Status: http.StatusForbidden},
 	"POST /v1/sync-runs/{run_id}:discard":                      {Status: http.StatusForbidden},
+	"POST /v1/ingest/envelopes":                                {Status: http.StatusForbidden},
+	"POST /v1/kgs/{kg}/refreshes":                              {Status: http.StatusForbidden},
+	"POST /v1/kgs/{kg}/raw-record-masks":                       {Status: http.StatusForbidden},
 	"GET /v1/resources/{resource_kind}/{resource_id}/timeline": {Status: http.StatusServiceUnavailable},
 	// The definition items (REQ-496): the reads, the check and the preview are of the service that holds the definition store, which a
 	// server without -source-ingestion lacks (503); the apply is for editors. Their answers with a service are in defitems_test.go.
@@ -129,6 +132,8 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/definition-sets/{set_no}/restores":      {Status: http.StatusForbidden},
 	// The graph stores and the graph store of each KG (ADR-0173) are for administrators and operators. Their answers with a service are in
 	// graphstore_test.go.
+	// The stream of events cannot be sampled with a body that ends; its sample is a request the server refuses. Its answers are in events_test.go.
+	"GET /v1/events/stream":                 {Query: "kinds=no_such_kind", Status: http.StatusBadRequest},
 	"GET /v1/graph-stores":                  {Status: http.StatusForbidden},
 	"POST /v1/graph-stores":                 {Status: http.StatusForbidden},
 	"GET /v1/graph-stores/{store_id}":       {Status: http.StatusForbidden},

@@ -30,7 +30,7 @@ func igtHash(s string) []byte {
 
 func igtHex(b []byte) string { return hex.EncodeToString(b) }
 
-// [REQ-680]
+// [REQ-680] [REQ-622]
 func TestIngestTablesAreInThePlanInTheOrderTheNamesSay(t *testing.T) {
 	plan := igtPlan(t)
 	got := plan.Tables()
@@ -64,7 +64,7 @@ func igtStep(plan pgschema.Plan, name string) string {
 	return ""
 }
 
-// [REQ-680]
+// [REQ-680] [REQ-622]
 func TestIngestTablesThatHaveAPartitionPerSourceAreListPartitionedBySource(t *testing.T) {
 	plan := igtPlan(t)
 	for _, name := range pgschema.SourceTables() {
@@ -83,7 +83,7 @@ func TestIngestTablesThatHaveAPartitionPerSourceAreListPartitionedBySource(t *te
 	}
 }
 
-// [REQ-680]
+// [REQ-680] [REQ-622]
 func TestIngestProblemTablesRefuseAKindThatIsNotInTheClosedList(t *testing.T) {
 	plan := igtPlan(t)
 	kinds := pgschema.ProblemKinds()
@@ -104,7 +104,7 @@ func TestIngestProblemTablesRefuseAKindThatIsNotInTheClosedList(t *testing.T) {
 	}
 }
 
-// [REQ-680]
+// [REQ-680] [REQ-622]
 func TestIngestIndexesOfTheKeptTablesAreInThePlan(t *testing.T) {
 	plan := igtPlan(t)
 	want := map[string]string{
@@ -121,7 +121,7 @@ func TestIngestIndexesOfTheKeptTablesAreInThePlan(t *testing.T) {
 	}
 }
 
-// [REQ-680]
+// [REQ-680] [REQ-622]
 func TestIngestDiffFollowsTheStepFromTheGeneratorBeforeByAddingOnly(t *testing.T) {
 	plan := igtPlan(t)
 	next := plan.Manifest
@@ -161,7 +161,7 @@ func TestIngestDiffFollowsTheStepFromTheGeneratorBeforeByAddingOnly(t *testing.T
 	}
 }
 
-// [REQ-680]
+// [REQ-680] [REQ-622]
 func TestIngestDiffRefusesAGeneratorItCannotFollowByAdding(t *testing.T) {
 	next := igtPlan(t).Manifest
 	for name, from := range map[string]int{"too old": 1, "newer": pgschema.GeneratorVersion + 1} {
@@ -179,7 +179,7 @@ func TestIngestDiffRefusesAGeneratorItCannotFollowByAdding(t *testing.T) {
 	}
 }
 
-// [REQ-680]
+// [REQ-680] [REQ-622]
 func TestIngestSourcePartitionsAreMadeThenAttachedAndDropped(t *testing.T) {
 	steps, err := pgschema.SourcePartitionSteps(7, 12)
 	if err != nil {
@@ -230,7 +230,7 @@ func TestIngestSourcePartitionsAreMadeThenAttachedAndDropped(t *testing.T) {
 	}
 }
 
-// [REQ-680]
+// [REQ-680] [REQ-622]
 func TestIngestComputeTablesAreEmptiedTogetherAndTheirNumbersStartAgain(t *testing.T) {
 	sql, err := pgschema.TruncateComputeSQL(7)
 	if err != nil {
@@ -386,7 +386,7 @@ func TestIngestRunNamesAreAClosedSet(t *testing.T) {
 	}
 }
 
-// [REQ-680]
+// [REQ-680] [REQ-622]
 func TestIngestHeldDiffFromGeneratorThreeAddsTheColumnHeldToTheThreeTablesOfTheRowsReceivedAndNothingElse(t *testing.T) {
 	next := igtPlan(t).Manifest
 	next.GeneratorVersion = 4 // the step of version 4 alone: what a later version adds is in the tests of that version

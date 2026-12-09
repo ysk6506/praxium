@@ -88,13 +88,23 @@ type SignalSink interface {
 	Signal(ctx context.Context, sourceID string) error
 }
 
+// RecordSink takes the envelope in the body of a webhook of the kind records, the same way the entrance of the envelopes of the REST API does
+// (REQ-123, REQ-224): the event is the id of the message (the header Webhook-Id), or else the capture_id of the envelope, and an event that came
+// before is received once; the answer is the run that reads it and whether the event came before. The envelope is judged by the service, not by the webhook: its dataset, its form and the run it starts.
+type RecordSink interface {
+	Receive(ctx context.Context, sourceID string, env ingest.Envelope, event string) (run int64, duplicate bool, err error)
+}
+
 // Config of a Handler.
 type Config struct {
 	Directory Directory
 	Sink      SignalSink
-	Verifier  secrets.Verifier
-	Clock     kernel.Clock
-	Logger    *slog.Logger
+	// Records takes the envelopes of the webhooks of the kind records. Without it the entrance does not know such a webhook: it is
+	// not there, as a webhook of a kind it does not handle is not.
+	Records  RecordSink
+	Verifier secrets.Verifier
+	Clock    kernel.Clock
+	Logger   *slog.Logger
 	// TrustProxy reads the address of the caller from the last X-Forwarded-For a proxy of the operator appended.
 	TrustProxy bool
 	// MaxInFlight is how many calls the whole entrance takes at once (default 128); MaxBodyMemory is the sum of the memory
@@ -288,7 +298,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) lookup(w http.ResponseWriter, r *http.Request) *request {
 	q := &request{h: h, w: w, r: r, key: "unknown", limit: unknownBodyBytes}
 	if source, webhook, ok := ids(r.URL.Path); ok {
-		if hook, found := h.cfg.Directory.Hook(source, webhook); found && hook.Kind == ingest.WebhookSignal {
+		if hook, found := h.cfg.Directory.Hook(source, webhook); found && (hook.Kind == ingest.WebhookSignal || hook.Kind == ingest.WebhookRecords && h.cfg.Records != nil) {
 			q.source, q.webhook, q.hook, q.known = source, webhook, hook, true
 			q.key = source + "/" + webhook
 			q.limit = int64(hook.Limits.BodyBytes)
@@ -345,6 +355,10 @@ func (q *request) afterProof() {
 		h.problem(q.w, "rate_limited.webhook_rate", nil, wait)
 		return
 	}
+	if q.hook.Kind == ingest.WebhookRecords {
+		q.receiveRecords()
+		return
+	}
 	if err := h.cfg.Sink.Signal(ctx, q.source); err != nil {
 		h.cfg.Logger.Error("a signal could not be marked", "webhook", q.key, "error", kernel.CodeOf(err))
 		q.w.Header().Set("Retry-After", "5")
@@ -355,6 +369,50 @@ func (q *request) afterProof() {
 	q.w.Header().Set("Content-Type", "application/json")
 	q.w.WriteHeader(http.StatusAccepted)
 	_, _ = io.WriteString(q.w, `{"data":{"accepted":true,"duplicate":false},"meta":{}}`)
+}
+
+// receiveRecords is step 9 of a webhook of the kind records: the body is an envelope, of the source the path names, and the service takes it.
+// The answer says whether the event came before and the run that reads it; what is not an envelope is refused with the reason, and a source
+// that has a run that is not over is asked to send again.
+func (q *request) receiveRecords() {
+	h := q.h
+	env, err := ingest.ParseEnvelope(bytes.NewReader(q.body), int64(len(q.body)))
+	if err != nil {
+		h.counts.add("bad_envelope")
+		h.problem(q.w, "invalid_input.webhook_body", map[string]any{"reason": "not_an_envelope"}, 0)
+		return
+	}
+	if env.SourceID != q.source {
+		h.counts.add("bad_envelope")
+		h.problem(q.w, "invalid_input.webhook_body", map[string]any{"reason": "source_differs"}, 0)
+		return
+	}
+	event := strings.TrimSpace(q.r.Header.Get(HeaderMessageID))
+	if len(event) > maxHeaderValue {
+		event = ""
+	}
+	run, duplicate, err := h.cfg.Records.Receive(q.r.Context(), q.source, env, event)
+	switch {
+	case err == nil:
+	case kernel.CodeOf(err) == ingest.CodeRunOpen:
+		h.counts.add("run_open")
+		q.w.Header().Set("Retry-After", "30")
+		h.problem(q.w, "server.unavailable", nil, 0)
+		return
+	case kernel.CodeOf(err) == kernel.CodeInvalidValue || kernel.CodeOf(err) == kernel.CodeNotFound:
+		h.counts.add("bad_envelope")
+		h.problem(q.w, "invalid_input.webhook_body", map[string]any{"reason": "envelope_refused"}, 0)
+		return
+	default:
+		h.cfg.Logger.Error("an envelope of a webhook could not be received", "webhook", q.key, "error", kernel.CodeOf(err))
+		q.w.Header().Set("Retry-After", "5")
+		h.problem(q.w, "server.unavailable", nil, 0)
+		return
+	}
+	h.counts.add("accepted")
+	q.w.Header().Set("Content-Type", "application/json")
+	q.w.WriteHeader(http.StatusAccepted)
+	_ = json.NewEncoder(q.w).Encode(map[string]any{"data": map[string]any{"accepted": true, "duplicate": duplicate, "run_id": run}, "meta": map[string]any{}})
 }
 
 // checkJSON reads the body as a stream and keeps nothing of it: one JSON value, not deeper and not longer than the caps.

@@ -444,14 +444,20 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if on.held != nil {
 		info = on.held.mcpInfo
 	}
-	mounts, err := mcpMounts(p, kit, d, log, reg, info)
+	var held func() *model.Registry
+	if on.held != nil {
+		held = on.held.registry
+	}
+	src := mcpSourceOf(queries, store, reg, held, on.queries, log)
+	src.info = info
+	mounts, err := mcpMounts(p, kit, d, log, reg, src)
 	if err != nil {
 		return nil, err
 	}
 	cfg := httpapi.Config{
 		Mounts:   mounts,
 		Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
-		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts),
+		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events,
 	}
 	if on.held != nil {
 		cfg.Model = on.held.registry

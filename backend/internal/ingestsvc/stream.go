@@ -10,7 +10,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
-// The smallest stream (REQ-125, REQ-126, REQ-127, ADR-0189). Push gathers the changes of the records of a source as events; FlushStream (and
+// The smallest stream (REQ-125, REQ-126, REQ-127, ADR-0189). PushEvents gathers the changes of the records of a source as events; FlushStream (and
 // the tick of the service) applies what is gathered as a small run of the source: its pages are the events, its definition is the one the
 // source's batch reads by, and it is read as what was seen, so it closes nothing. One run of a source is open at a time, so while a run waits
 // (for a place, or for a person to confirm what a safeguard stopped) the events go on being gathered, up to the buffer, and the next run takes
@@ -39,8 +39,8 @@ const CodeStreamFull kernel.Code = "ingest_stream_full"
 // that server's memory, so no other server can go on. The senders' next events, and the whole read that goes with the stream, make up for them.
 const CodeStreamLost kernel.Code = "ingest_stream_lost"
 
-// PushResult says what a push did with its events: how many were gathered, and how many were an event the service had already (the same id).
-type PushResult struct {
+// EventsResult says what PushEvents did with its events: how many were gathered, and how many were an event the service had already (the same id).
+type EventsResult struct {
 	Accepted  int
 	Duplicate int
 }
@@ -82,20 +82,20 @@ func (b *streamBuffers) init(cfg Config) {
 	}
 }
 
-// Push gathers the events of a source: each names the dataset it is of and is the record as the source gives it. An event of a dataset the
+// PushEvents gathers the events of a source: each names the dataset it is of and is the record as the source gives it. An event of a dataset the
 // source does not have, of a dataset that is read only for the values of another, or without a record, refuses the whole push. The events
 // that are already gathered (the same id of the same source) are passed over. The source has to be one the service reads and not a disabled
-// one. Nothing is applied by Push: the run that applies them is started by FlushStream, or by the tick of the service.
-func (s *Service) Push(ctx context.Context, kg, source string, events []ingest.ChangeEvent) (PushResult, error) {
+// one. Nothing is applied by PushEvents: the run that applies them is started by FlushStream, or by the tick of the service.
+func (s *Service) PushEvents(ctx context.Context, kg, source string, events []ingest.ChangeEvent) (EventsResult, error) {
 	if err := s.open(); err != nil {
-		return PushResult{}, err
+		return EventsResult{}, err
 	}
 	plan, err := s.planFor(ctx, source)
 	if err != nil {
-		return PushResult{}, err
+		return EventsResult{}, err
 	}
 	if err := checkEvents(plan, events); err != nil {
-		return PushResult{}, err
+		return EventsResult{}, err
 	}
 	return s.streams.add(streamKey{kg, source}, events, s.cfg.Clock.Now())
 }
@@ -137,7 +137,7 @@ func checkEvents(plan *ingest.Plan, events []ingest.ChangeEvent) error {
 	return nil
 }
 
-func (b *streamBuffers) add(k streamKey, events []ingest.ChangeEvent, now time.Time) (PushResult, error) {
+func (b *streamBuffers) add(k streamKey, events []ingest.ChangeEvent, now time.Time) (EventsResult, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	var fresh []ingest.ChangeEvent
@@ -151,7 +151,7 @@ func (b *streamBuffers) add(k streamKey, events []ingest.ChangeEvent, now time.T
 		fresh = append(fresh, e)
 	}
 	if b.total+len(fresh) > b.cfg.buffer {
-		return PushResult{}, kernel.Errorf(CodeStreamFull, "the service holds %d events and may hold %d: the push of %d events is not taken; send it again later", b.total, b.cfg.buffer, len(fresh))
+		return EventsResult{}, kernel.Errorf(CodeStreamFull, "the service holds %d events and may hold %d: the push of %d events is not taken; send it again later", b.total, b.cfg.buffer, len(fresh))
 	}
 	buf := b.by[k]
 	if buf == nil {
@@ -172,7 +172,7 @@ func (b *streamBuffers) add(k streamKey, events []ingest.ChangeEvent, now time.T
 	}
 	buf.events = append(buf.events, fresh...)
 	b.total += len(fresh)
-	return PushResult{Accepted: len(fresh), Duplicate: len(events) - len(fresh)}, nil
+	return EventsResult{Accepted: len(fresh), Duplicate: len(events) - len(fresh)}, nil
 }
 
 // Gathered is how many events of the source are gathered and not yet in a run.
@@ -194,7 +194,7 @@ func (s *Service) FlushStream(ctx context.Context, kg, source string) (run RunID
 		return 0, false, nil
 	}
 	defer release()
-	run, err = s.startRun(ctx, runStart{kg: kg, source: source, mode: ingest.ApplyAutomatic, trigger: ingest.TriggerStream, events: ingest.NewEventReader(batch)})
+	run, err = s.startRun(ctx, kg, source, nil, runAsk{mode: ingest.ApplyAutomatic, trigger: ingest.TriggerStream, events: ingest.NewEventReader(batch)})
 	if _, open := ExistingRun(err); open {
 		return 0, false, nil
 	}

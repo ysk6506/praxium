@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"net/http"
 	"strings"
 )
@@ -144,12 +145,17 @@ func (s *Server) recoverMiddleware(next http.Handler) http.Handler {
 func (s *Server) bodyMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c := &call{s: s, w: w, r: r, trace: traceOf(r.Context())}
-		if r.ContentLength > s.maxBody {
-			c.fail("invalid_input.body_too_large", map[string]any{"max_bytes": s.maxBody})
+		limit, tooLarge := s.maxBody, "invalid_input.body_too_large"
+		if r.URL.Path == envelopePath {
+			// an envelope may be larger than the other bodies (REQ-123); what it may not be is larger than its own limit
+			limit, tooLarge = max(limit, ingestsvc.MaxEnvelopeBytes+1), "invalid_input.envelope_too_large"
+		}
+		if r.ContentLength > limit {
+			c.fail(tooLarge, map[string]any{"max_bytes": limit})
 			return
 		}
 		if r.Body != nil && r.Body != http.NoBody {
-			r.Body = http.MaxBytesReader(w, r.Body, s.maxBody)
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			if carriesBody(r.Method) && r.ContentLength != 0 && !jsonBody(r.Header.Get("Content-Type")) {
 				c.fail("invalid_input.unsupported_media_type", map[string]any{"content_type": r.Header.Get("Content-Type")})
 				return
@@ -171,14 +177,18 @@ func jsonBody(contentType string) bool {
 // acceptsJSON implements the part of content negotiation this API needs: it
 // answers only in JSON, so a request that lists media types must list one of
 // them (with a quality above zero), and a request without Accept takes JSON.
-func acceptsJSON(header string) bool {
+func acceptsJSON(header string) bool { return acceptsMedia(header, false) }
+
+// acceptsMedia is acceptsJSON, and with stream also a header that asks for text/event-stream or text/*.
+func acceptsMedia(header string, stream bool) bool {
 	if strings.TrimSpace(header) == "" {
 		return true
 	}
 	for _, part := range strings.Split(header, ",") {
 		media, params, _ := strings.Cut(strings.TrimSpace(part), ";")
 		media = strings.ToLower(strings.TrimSpace(media))
-		if (media == "*/*" || media == "application/*" || media == "application/json" || media == problemMediaType) && qualityOf(params) > 0 {
+		if (media == "*/*" || media == "application/*" || media == "application/json" || media == problemMediaType ||
+			(stream && (media == "text/event-stream" || media == "text/*"))) && qualityOf(params) > 0 {
 			return true
 		}
 	}

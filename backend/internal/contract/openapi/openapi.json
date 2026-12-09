@@ -3335,6 +3335,241 @@
         ],
         "type": "object"
       },
+      "Event": {
+        "description": "One event: a notice that something happened, never a value. Its data holds only the fields its kind lists in GET /v1/catalog/event-codes (REQ-535).",
+        "properties": {
+          "at": {
+            "description": "When the event was made.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "data": {
+            "description": "The fields of the kind: numbers, ids, codes and values out of closed lists, counts by type. No value of a source and no free text.",
+            "type": "object"
+          },
+          "event_id": {
+            "description": "The id of the event, the place in the stream. Opaque: compare it for equality and give it back as since or Last-Event-ID, nothing else.",
+            "type": "string"
+          },
+          "kg": {
+            "description": "The KG the event is about; missing for an event of no KG.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of the event, one of the codes of GET /v1/catalog/event-codes.",
+            "type": "string"
+          },
+          "resource": {
+            "description": "What the event points at; read it from the route of its type.",
+            "properties": {
+              "id": {
+                "description": "The id of the resource.",
+                "type": "string"
+              },
+              "type": {
+                "description": "The type of the resource as its path names it (sync-runs, kgs).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "event_id",
+          "kind",
+          "at",
+          "resource",
+          "data"
+        ],
+        "type": "object"
+      },
+      "EventCode": {
+        "description": "One kind of event: what it means, how serious it is, what to check and what an operator may do (REQ-203).",
+        "properties": {
+          "action": {
+            "description": "What an operator may do about it; empty when there is nothing to do.",
+            "type": "string"
+          },
+          "check": {
+            "description": "What to look at when it comes.",
+            "type": "string"
+          },
+          "code": {
+            "description": "The kind, as in the kind of an event.",
+            "type": "string"
+          },
+          "fields": {
+            "description": "The fields of its data.",
+            "items": {
+              "$ref": "#/components/schemas/EventField"
+            },
+            "type": "array"
+          },
+          "group": {
+            "description": "The group of kinds it belongs to.",
+            "type": "string"
+          },
+          "meaning": {
+            "description": "What the event tells.",
+            "type": "string"
+          },
+          "resource": {
+            "description": "The type of the resource the event points at, as its path names it.",
+            "type": "string"
+          },
+          "severity": {
+            "description": "info, warning or error.",
+            "enum": [
+              "info",
+              "warning",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "group",
+          "severity",
+          "meaning",
+          "check",
+          "action",
+          "resource",
+          "fields"
+        ],
+        "type": "object"
+      },
+      "EventCodeList": {
+        "description": "The kinds of events.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/EventCode"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EventField": {
+        "description": "One field an event of a kind may carry.",
+        "properties": {
+          "meaning": {
+            "description": "What it is.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name in data.",
+            "type": "string"
+          },
+          "optional": {
+            "description": "True when an event may leave it out.",
+            "type": "boolean"
+          },
+          "type": {
+            "description": "integer, id, code, enum or counts.",
+            "enum": [
+              "integer",
+              "id",
+              "code",
+              "enum",
+              "counts"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "optional",
+          "meaning"
+        ],
+        "type": "object"
+      },
+      "EventList": {
+        "description": "A page of events.",
+        "properties": {
+          "data": {
+            "description": "The events the caller may read, in the order they were committed in.",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/EventListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EventListMeta": {
+        "description": "The meta of a page of events.",
+        "properties": {
+          "result_complete": {
+            "$ref": "#/components/schemas/EventResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
+        ],
+        "type": "object"
+      },
+      "EventResultComplete": {
+        "description": "How much of the events this answer holds. There is no total: a total would count the events the caller may not read.",
+        "properties": {
+          "next_cursor": {
+            "description": "Where to go on: give it as cursor (or since) for the next page. It is the place after the last event this read looked at, also when it returned none; null when the log has no event yet and no cursor was given.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "more_events when truncated, else null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "returned": {
+            "description": "How many events this page holds.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "True when events are left after next_cursor.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "returned",
+          "truncated",
+          "reason",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
       "Evidence": {
         "description": "The grade of the facts behind an answer (KG answers only).",
         "properties": {
@@ -4625,6 +4860,175 @@
         "required": [
           "trace_id",
           "result_complete"
+        ],
+        "type": "object"
+      },
+      "IngestEnvelope": {
+        "description": "The ingestion envelope: the records of one dataset of a source as a collector outside the product sends them. The server reads it as the pages of the dataset and a run of the source applies it with the same runner and the same safeguards as any other run.",
+        "properties": {
+          "capture_complete": {
+            "description": "The collector read the dataset to its end.",
+            "type": "boolean"
+          },
+          "capture_id": {
+            "description": "The key of the capture. The same capture_id sent again is received once and answers the run it made; one that came to nothing (the run failed or was canceled before it applied) is let in again. The memory of captures is kept by each server for the dedupe window of the source.",
+            "type": "string"
+          },
+          "dataset_id": {
+            "description": "The dataset of the source the records are of. A dataset that is not one of the source is refused with not_found.resource.",
+            "type": "string"
+          },
+          "envelope_version": {
+            "description": "The version of the envelope; 1.",
+            "enum": [
+              "1"
+            ],
+            "type": "string"
+          },
+          "expected_count": {
+            "description": "The records the collector says the dataset has.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mode": {
+            "description": "What the records are of the dataset. full is the whole dataset, and with capture_complete and the counts agreeing a record that is not in it is gone; delta and stream are some records, and what is not in them is not said to be gone.",
+            "enum": [
+              "full",
+              "delta",
+              "stream"
+            ],
+            "type": "string"
+          },
+          "received_count": {
+            "description": "The records the collector says it has in this capture.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "records": {
+            "description": "The records, at most 100000. A record of the kind deleted is not handled: it is counted as not read and shows in the problems of the records.",
+            "items": {
+              "$ref": "#/components/schemas/IngestEnvelopeRecord"
+            },
+            "maxItems": 100000,
+            "type": "array"
+          },
+          "source_id": {
+            "description": "The source the records belong to. The caller needs the right to push to it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "envelope_version",
+          "source_id",
+          "dataset_id",
+          "capture_id",
+          "mode",
+          "records"
+        ],
+        "type": "object"
+      },
+      "IngestEnvelopeAnswer": {
+        "description": "What was received of an envelope.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/IngestEnvelopeReceipt"
+          },
+          "meta": {
+            "description": "The meta of the answer: the trace id.",
+            "properties": {
+              "trace_id": {
+                "description": "The trace id, the same as the X-Trace-Id header.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "trace_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "IngestEnvelopeReceipt": {
+        "description": "What the server received of an envelope.",
+        "properties": {
+          "accepted": {
+            "description": "The records the flow takes.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "capture_id": {
+            "description": "The capture_id of the envelope.",
+            "type": "string"
+          },
+          "duplicate": {
+            "description": "The capture was received before: nothing was started.",
+            "type": "boolean"
+          },
+          "redacted_again": {
+            "description": "The values deleted again by the redaction of the dataset; 0 until the envelope's own redaction is read.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rejected": {
+            "description": "The records the flow does not take, such as the kind deleted.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "run_id": {
+            "description": "The run that reads the envelope; GET /v1/sync-runs/{run_id} says where it stands. 0 when the capture was received before and its run is no longer known.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "capture_id",
+          "accepted",
+          "rejected",
+          "redacted_again",
+          "run_id",
+          "duplicate"
+        ],
+        "type": "object"
+      },
+      "IngestEnvelopeRecord": {
+        "description": "One record of an envelope.",
+        "properties": {
+          "body": {
+            "additionalProperties": true,
+            "description": "The fields of the record, as the dataset's columns read them.",
+            "type": "object"
+          },
+          "kind": {
+            "description": "What happened to the record.",
+            "enum": [
+              "added",
+              "modified",
+              "deleted"
+            ],
+            "type": "string"
+          },
+          "natural_key": {
+            "description": "The natural key of the record, when the collector knows it; a key that differs from the one the body gives is a record problem (natural_key_differs).",
+            "type": "string"
+          },
+          "seq": {
+            "description": "The sequence of the record in the capture.",
+            "type": "integer"
+          },
+          "source_time": {
+            "description": "When the record changed at the source.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "seq",
+          "body"
         ],
         "type": "object"
       },
@@ -8648,6 +9052,97 @@
         ],
         "type": "object"
       },
+      "RawRecordMask": {
+        "description": "What a mask did.",
+        "properties": {
+          "asked": {
+            "description": "The keys that were asked.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dataset_id": {
+            "description": "The dataset of the records.",
+            "type": "string"
+          },
+          "masked": {
+            "description": "The records whose content was taken out. A record that has no content any more, or is not there, is not counted.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "source_id": {
+            "description": "The source of the records.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "dataset_id",
+          "asked",
+          "masked"
+        ],
+        "type": "object"
+      },
+      "RawRecordMaskAnswer": {
+        "description": "What a mask did.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RawRecordMask"
+          },
+          "meta": {
+            "description": "The meta of the answer: the trace id.",
+            "properties": {
+              "trace_id": {
+                "description": "The trace id, the same as the X-Trace-Id header.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "trace_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "RawRecordMaskRequest": {
+        "description": "The raw records whose content is taken out.",
+        "properties": {
+          "dataset_id": {
+            "description": "The dataset of the records.",
+            "type": "string"
+          },
+          "keys": {
+            "description": "The keys of the records, as the record problems of the source show them.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          },
+          "reason": {
+            "description": "Why the content is taken out; 1 to 200 bytes. It is written in the audit log with who asked and is not kept in the record.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "source_id": {
+            "description": "The source of the records.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "dataset_id",
+          "keys",
+          "reason"
+        ],
+        "type": "object"
+      },
       "ReasonCode": {
         "description": "One reason an action is refused.",
         "properties": {
@@ -8797,6 +9292,66 @@
           "truncated",
           "reason",
           "next_cursor"
+        ],
+        "type": "object"
+      },
+      "RefreshStart": {
+        "description": "What a refresh is started with.",
+        "properties": {
+          "accept": {
+            "description": "The safeguard reasons the run goes on despite, as in the start of a run.",
+            "items": {
+              "enum": [
+                "computation_rules_changed",
+                "definitions_changed",
+                "first_apply",
+                "incomplete",
+                "mass_loss"
+              ],
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
+          "source_id": {
+            "description": "The source to read again.",
+            "type": "string"
+          },
+          "targets": {
+            "description": "The datasets and the keys of the records to read again. Only these records are read and applied; a record that is not read is not said to be gone, so a refresh never deletes.",
+            "items": {
+              "$ref": "#/components/schemas/RefreshTarget"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "source_id",
+          "targets"
+        ],
+        "type": "object"
+      },
+      "RefreshTarget": {
+        "description": "The records of one dataset a refresh reads again.",
+        "properties": {
+          "dataset_id": {
+            "description": "A dataset of the source.",
+            "type": "string"
+          },
+          "keys": {
+            "description": "The keys of the records, as the record problems of the source show them; at most 1000 over all the targets.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "keys"
         ],
         "type": "object"
       },
@@ -10146,7 +10701,7 @@
             "type": "array"
           },
           "trigger": {
-            "description": "What started the run; manual is a person's call of this API or of the command line.",
+            "description": "What started the run; manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), and refresh a targeted read of the records a call named.",
             "type": "string"
           },
           "updated_at": {
@@ -10243,7 +10798,11 @@
             ]
           },
           "code": {
-            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes), or stage_limit (the run staged more than limits.max_stage_bytes of its source while it received the datasets; it always stops the run and accept does not take it). A code the reader does not know is shown as it is.",
+            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes), stage_limit (the run staged more than limits.max_stage_bytes of its source while it received the datasets) or expectation_failed (a dataset violated an expectation of its definition that has on_violation fail); the last two always stop the run and accept does not take them. A code the reader does not know is shown as it is.",
+            "type": "string"
+          },
+          "dataset": {
+            "description": "expectation_failed only (absent for the other reasons): the id of the dataset whose expectation was violated.",
             "type": "string"
           },
           "datasets": {
@@ -10253,6 +10812,15 @@
               "integer",
               "null"
             ]
+          },
+          "expectation": {
+            "description": "expectation_failed only (absent for the other reasons): the kind of the expectation: not_empty, one_of or min_records.",
+            "enum": [
+              "not_empty",
+              "one_of",
+              "min_records"
+            ],
+            "type": "string"
           },
           "left_out": {
             "description": "incomplete: how many datasets were not read or not given; null for the other reasons.",
@@ -10293,6 +10861,11 @@
               "string",
               "null"
             ]
+          },
+          "violations": {
+            "description": "expectation_failed only (absent for the other reasons): how many records violated it, or for min_records how many records the dataset gave short of its minimum.",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -13121,6 +13694,119 @@
         "x-safe": true
       }
     },
+    "/v1/catalog/event-codes": {
+      "get": {
+        "description": "The kinds of events of GET /v1/events and the stream: for each its meaning, severity, what to check, what an operator may do and the fields of its data. The list is the contract of the events (REQ-203): an event carries no field outside it.",
+        "operationId": "listEventCodes",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: action, check, code, fields, group, meaning, resource, severity.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "action": "",
+                      "check": "Read the run for its report.",
+                      "code": "sync_run_succeeded",
+                      "fields": [
+                        {
+                          "meaning": "The id of the run, as GET /v1/sync-runs/{run_id} reads it.",
+                          "name": "run_id",
+                          "optional": false,
+                          "type": "integer"
+                        }
+                      ],
+                      "group": "sync_run",
+                      "meaning": "A run of a source ended and its changes are in the KG.",
+                      "resource": "sync-runs",
+                      "severity": "info"
+                    }
+                  ],
+                  "meta": {
+                    "model_hash": "712b5ae602cd347a",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/EventCodeList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "summary": "The event codes",
+        "tags": [
+          "catalog"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "authenticated"
+        ],
+        "x-safe": true
+      }
+    },
     "/v1/catalog/link-meanings": {
       "get": {
         "description": "The closed meanings of a link and how each spreads state.",
@@ -14980,6 +15666,291 @@
         "x-safe": false
       }
     },
+    "/v1/events": {
+      "get": {
+        "description": "The events after since that the caller may read, in the order they were committed in, at most limit of them. The same events, with the same event_id, that GET /v1/events/stream sends (REQ-535). An event is a notice, never a value: read the resource it points at. The server gives only the events up to what is committed, so a read that goes on from next_cursor misses none (REQ-536). The events about what the caller may not read are not in the answer, and nothing in it says how many they are (REQ-537). The log is kept for a limited time and in the memory of one server.",
+        "operationId": "listEvents",
+        "parameters": [
+          {
+            "description": "The event_id to go on after: the events after that event. A since the log cannot go on from (its following events are no longer kept, or it is of a server that has gone) is stale.since_too_old: read the state again. Without since a read starts at the oldest event kept, and a stream at the end.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The same as since: the next_cursor of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated kinds out of GET /v1/catalog/event-codes.",
+            "in": "query",
+            "name": "kinds",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only events that point at this resource, as <type>:<id> (sync-runs:7).",
+            "in": "query",
+            "name": "resource",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only events of this KG.",
+            "in": "query",
+            "name": "kg",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many events at most, from 1 to 500; 100 without it.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "at": "2030-01-02T03:04:05Z",
+                      "data": {
+                        "kg": "kg_main",
+                        "run_id": 7,
+                        "source_id": "src_inventory",
+                        "state": "succeeded"
+                      },
+                      "event_id": "ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41",
+                      "kg": "kg_main",
+                      "kind": "sync_run_succeeded",
+                      "resource": {
+                        "id": "7",
+                        "type": "sync-runs"
+                      }
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": "ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41",
+                      "reason": null,
+                      "returned": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/EventList"
+                }
+              }
+            },
+            "description": "A page of events.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "410": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "code": "stale.since_too_old",
+                  "status": 410,
+                  "title": "Stale",
+                  "trace_id": "tr-0123456789abcdef",
+                  "type": "/v1/problems/stale.since_too_old"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The event id is older than the events kept: read the state again and go on from the end.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read the events",
+        "tags": [
+          "events"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/events/stream": {
+      "get": {
+        "description": "The events as they are committed, as server-sent events (text/event-stream): each event has id (its event_id), event (its kind) and data (the event as JSON). A client that reconnects sends the last id it got as Last-Event-ID (or since) and goes on after it. A line starting with a colon is a keep-alive. The stream ends when the account is disabled or its token is revoked or expires (within 30 seconds), and when the server goes down. An account has a limited number of streams open (rate_limited.concurrency), counted apart from the concurrent requests. The token goes in the Authorization header, so a browser reads the stream by fetch, not by EventSource.",
+        "operationId": "streamEvents",
+        "parameters": [
+          {
+            "description": "The event_id to go on after: the events after that event. A since the log cannot go on from (its following events are no longer kept, or it is of a server that has gone) is stale.since_too_old: read the state again. Without since a read starts at the oldest event kept, and a stream at the end.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated kinds out of GET /v1/catalog/event-codes.",
+            "in": "query",
+            "name": "kinds",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only events that point at this resource, as <type>:<id> (sync-runs:7).",
+            "in": "query",
+            "name": "resource",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only events of this KG.",
+            "in": "query",
+            "name": "kg",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The event_id of the last event the client got; it wins over since.",
+            "in": "header",
+            "name": "Last-Event-ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "example": "id: ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41\nevent: sync_run_succeeded\ndata: {\"event_id\":\"ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41\",\"kind\":\"sync_run_succeeded\",\"at\":\"2030-01-02T03:04:05Z\",\"kg\":\"kg_main\",\"resource\":{\"type\":\"sync-runs\",\"id\":\"7\"},\"data\":{\"run_id\":7,\"source_id\":\"src_inventory\",\"state\":\"succeeded\",\"kg\":\"kg_main\"}}\n\n",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The stream of events.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "410": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "code": "stale.since_too_old",
+                  "status": 410,
+                  "title": "Stale",
+                  "trace_id": "tr-0123456789abcdef",
+                  "type": "/v1/problems/stale.since_too_old"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The event id is older than the events kept: read the state again and go on from the end.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Stream the events",
+        "tags": [
+          "events"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
     "/v1/graph-stores": {
       "get": {
         "description": "The graph stores registered at the server, by id: where each is and how it logs in, never the password. For administrators and operators.",
@@ -16038,6 +17009,140 @@
           "read"
         ],
         "x-safe": true
+      }
+    },
+    "/v1/ingest/envelopes": {
+      "post": {
+        "description": "Receives the records of one dataset of a source and answers at once (202) with what was received and the run that reads them. The envelope is read as the pages of its dataset and the run goes through the same runner and the same safeguards as any other run of the source, so an envelope that the safeguards stop waits for a person (awaiting_confirmation) as a run of the source does. The capture_id is the key, so the Idempotency-Key is not needed (and is not read): the same capture sent again is received once, answers duplicate true and the run it made, and one whose run came to nothing is let in again. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). The body is at most 8 MiB and 100000 records, or invalid_input.envelope_too_large. For the service accounts of the role ingester that have the right to push to the source.",
+        "operationId": "pushIngestEnvelope",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "capture_complete": true,
+                "capture_id": "cap_0007",
+                "dataset_id": "ds_servers",
+                "envelope_version": "1",
+                "expected_count": 2,
+                "mode": "delta",
+                "received_count": 2,
+                "records": [
+                  {
+                    "body": {
+                      "hostname": "srv-0417",
+                      "rack": "r-12"
+                    },
+                    "kind": "added",
+                    "natural_key": "srv-0417",
+                    "seq": 41
+                  },
+                  {
+                    "body": {
+                      "hostname": "srv-0418",
+                      "rack": "r-13"
+                    },
+                    "kind": "modified",
+                    "natural_key": "srv-0418",
+                    "seq": 42
+                  }
+                ],
+                "source_id": "src_inventory"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/IngestEnvelope"
+              }
+            }
+          },
+          "description": "The envelope.",
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "accepted": 2,
+                    "capture_id": "cap_0007",
+                    "duplicate": false,
+                    "redacted_again": 0,
+                    "rejected": 0,
+                    "run_id": 7
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IngestEnvelopeAnswer"
+                }
+              }
+            },
+            "description": "The envelope, received. Location is the address of the run.",
+            "headers": {
+              "Location": {
+                "description": "The address of the run: /v1/sync-runs/{run_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Push an ingestion envelope",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "ingester"
+        ],
+        "x-safe": false
       }
     },
     "/v1/kgs": {
@@ -18839,6 +19944,322 @@
           "admin"
         ],
         "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/raw-record-masks": {
+      "post": {
+        "description": "Takes the content out of the raw records of one dataset that the keys name: what stays of a record is its place and its hash, so the same row read again does not bring it back as a change and the KG keeps its values. The reason is needed; it goes in the audit log with who asked and is not kept in the record. A source that has a run that is not over is refused with conflict.ingest_run_open. A server whose store does not mask answers server.ingest_disabled. The Idempotency-Key is needed. For administrators only.",
+        "operationId": "maskRawRecords",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "dataset_id": "ds_servers",
+                "keys": [
+                  "srv-0417"
+                ],
+                "reason": "personal data sent by mistake",
+                "source_id": "src_inventory"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/RawRecordMaskRequest"
+              }
+            }
+          },
+          "description": "The records and the reason.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "asked": 1,
+                    "dataset_id": "ds_servers",
+                    "masked": 1,
+                    "source_id": "src_inventory"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RawRecordMaskAnswer"
+                }
+              }
+            },
+            "description": "What was masked.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/IngestRunOpen"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Take the content out of raw records",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/kgs/{kg}/refreshes": {
+      "post": {
+        "description": "Reads again only the records the call names, by their keys, and applies them with a run of the source; answers at once with the run (202), which GET /v1/sync-runs/{run_id} follows. The run has the trigger refresh, goes through the same safeguards as any run and never deletes: a record that was not named is not said to be gone. A dataset that is not one of the source is not_found.resource; at most 1000 keys. The Idempotency-Key is needed. A source that has a run that is not over is refused with conflict.ingest_run_open. For operators only.",
+        "operationId": "startRefresh",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "accept": [],
+                "source_id": "src_inventory",
+                "targets": [
+                  {
+                    "dataset_id": "ds_servers",
+                    "keys": [
+                      "srv-0417"
+                    ]
+                  }
+                ]
+              },
+              "schema": {
+                "$ref": "#/components/schemas/RefreshStart"
+              }
+            }
+          },
+          "description": "The source and the records to read again.",
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "accept": [
+                      "first_apply"
+                    ],
+                    "apply_mode": "automatic",
+                    "cancel_asked_at": null,
+                    "end": null,
+                    "ended_at": null,
+                    "guard": [],
+                    "id": 7,
+                    "kg": "kg-63033b0ca389c35a",
+                    "kind": "full",
+                    "report": {
+                      "at": "",
+                      "coverage": {
+                        "complete": 0,
+                        "incomplete": 0,
+                        "seen_only": 0
+                      },
+                      "datasets": [],
+                      "diff": {
+                        "chunks": 0,
+                        "fingerprint": "000000000000",
+                        "retired_objects": 0,
+                        "rows": 0,
+                        "tally": []
+                      },
+                      "expand": {
+                        "everything": 0,
+                        "expand_retiring_new": 0,
+                        "old_objects": 0
+                      },
+                      "identify": {
+                        "bound": 0,
+                        "dropped": 0,
+                        "left": 0,
+                        "lost_claims": 0,
+                        "new_keys": 0,
+                        "new_objects": 0,
+                        "unresolved": 0,
+                        "unsettled": 0
+                      },
+                      "isolate": {
+                        "cardinality": 0,
+                        "idents": 0,
+                        "missing": 0,
+                        "retiring": 0
+                      },
+                      "links": {
+                        "ambiguous": 0,
+                        "conflicts": 0,
+                        "links": 0,
+                        "lost": 0,
+                        "missing": 0
+                      },
+                      "other_sources": [],
+                      "problems": [],
+                      "recompute": {
+                        "decided_by_source_id": 0,
+                        "empty": 0,
+                        "isolated": 0,
+                        "left": 0,
+                        "multi_source_attributes": 0,
+                        "objects": 0,
+                        "recompute_retiring_all": 0,
+                        "too_many": 0,
+                        "unreadable": 0
+                      },
+                      "warnings": []
+                    },
+                    "review": {
+                      "changed": false,
+                      "round": 0
+                    },
+                    "source_id": "src_inventory",
+                    "stage": "receiving",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "trigger": "manual",
+                    "updated_at": "2030-01-02T03:04:05Z"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunAnswer"
+                }
+              }
+            },
+            "description": "The run, started. Location is its address.",
+            "headers": {
+              "Location": {
+                "description": "The address of the run: /v1/sync-runs/{run_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/IngestRunOpen"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Read named records of a source again",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "operator"
+        ],
+        "x-safe": false
       }
     },
     "/v1/kgs/{kg}/sources/{source_id}/record-problems": {
@@ -26997,6 +28418,10 @@
     {
       "description": "The queries that people write: a free-form query and its plan, and the saved queries with their check and their call.",
       "name": "queries"
+    },
+    {
+      "description": "The events of the server: what happened that a screen or an always-on agent waits for, as notices, by number and as a stream.",
+      "name": "events"
     }
   ]
 }
