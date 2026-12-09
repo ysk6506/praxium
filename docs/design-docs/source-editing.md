@@ -160,12 +160,17 @@ follows:
 
 `api serve`의 `-source-ingestion`, `-secrets-key-file`, `-source-plaintext-ranges`, `-source-deny-ranges`는 이 이름으로 구현했어요([ADR-0133](adr/0133-server-reads-definitions-and-secrets-and-assembles-source-readers.md)). 지금은 `-store postgres`에서만 켤 수 있고 기본은 모든 모드에서 꺼짐이에요(표의 개발 모드와 `local`의 켜짐은 그 서버들이 PostgreSQL로 뜰 때 정해요). 켜면 `-store-data-dir`(정의와 시크릿의 폴더. 서버는 읽기만 하고 잠그지 않아요)과 `-secrets-key-file`이 있어야 해요. 서버가 듣는 주소와 서버 자신의 PostgreSQL은 어느 소스도 접속할 수 없어요. `-source-inbox`의 이름은 예정이에요. 옛 이름 `-allow-insecure-sources`는 쓰지 않아요(모두 허락의 뜻이 조용히 바뀌지 않게, 범위를 적게 했어요). TLS 확인을 끄는 플래그는 없어요(인증서를 검증할 수 없는 서버는 정의의 `tls.pins`로 받아요. [ADR-0091](adr/0091-egress-defence-in-one-unit-adapter-egress.md)). 운영 모드에서 화면(`-web`)의 기본값은 이 설계가 정하지 않아요([ADR-0069](adr/0069-screens-live-in-this-repo-and-stay-replaceable.md)). 마스터 키의 위치와 만드는 때는 [ADR-0076](adr/0076-secret-store-assembly-key-file-and-command-line.md)이 정했어요(데이터 폴더 밖의 사용자 설정 폴더 아래, 폴더 안의 `FOLDER_ID`가 이름이 되고, 시크릿을 처음 넣을 때 만들고, 설정 폴더를 얻지 못하는 환경에서는 키 파일을 명시하라는 오류로 답해요). `api serve`는 실행마다 시크릿 저장소를 잠금 없이 읽기만 하는 방식으로 새로 열어요(키는 있어야 하고 만들지 않아요, ADR-0133). `local`이 저장소를 여는 것은 `local`이 소스를 읽는 단계가 해요.
 
+표의 `local`과 개발 모드의 켜짐, `local`의 키와 입력 폴더 위치는 하지 않아요([ADR-0202](adr/0202-drop-remaining-web-screen-and-local-collection-default-requirements.md)).
+
+
 ### 5.4 감사 로그
 인증 쪽의 `audit: true` 구조화 로그와 같은 방식이에요. 남기는 것: 시크릿의 등록, 새 버전, 폐기, 복호화해 쓴 일(누가 시켰나, 어느 소스, 어느 주소, 목적), 실행의 시작, 취소, 확인, 버리기, 정의의 저장, 소스를 새로 만들거나 접속을 바꾼 저장, 시크릿의 범위와 허용 주소의 변경.
 
 이 로그는 한 줄의 구조화 로그예요. 조회나 추가 전용 저장은 없고(REQ-164는 예정) `local`에서는 터미널로 나가요. 그래서 "감사에 남는다"는 "로그에 한 줄이 남는다"는 뜻이에요.
 
 ## 6. 화면
+
+소스와 매핑을 편집하는 화면은 요구사항에서 뺐어요. 화면은 사내에서 백엔드를 검증한 뒤 따로 만들어요([ADR-0202](adr/0202-drop-remaining-web-screen-and-local-collection-default-requirements.md)). 아래는 이미 있는 화면 코드의 설명이에요.
 
 ### 6.1 기반
 화면보다 먼저 별도의 변경이 만들어요: 생성기가 헤더 인자를 다룸, 변경용 훅(진행, 성공, 실패, 중복 제출 방지), 다시 읽기(실행 상태의 조회), 폼 부품(필드와 오류 연결, 여러 줄 입력, 목록 편집, 확인 대화상자, 저장 결과 알림, 떠날 때의 경고), 412와 409의 한국어 문구, 한글 조합 중의 Enter. **편집기의 논리(폼과 JSON의 왕복)는 `data` 계층의 순수 함수**로 두고 속성 테스트로 잠가요. 임의의 유효한 문서를 폼 모델로 바꿨다가 되돌리면 같은 문서여야 해요.
@@ -227,4 +232,4 @@ follows:
 - 미결(어느 단계 전에 정하나): 매핑 종류의 소속(범위가 생기는 단계), 작업 자원이 필요해지는 때(뒤), 번들의 전체 상한(화면 기반 단계), 입력 폴더의 기본 위치(15), 플래그와 명령줄 명령의 이름(그 단계의 결정 기록. 명령줄의 `-o json`, 소스 탐색 명령, 시크릿 명령, 정의의 가져오기와 내보내기 명령이 들어 있어요).
 
 ## 11. 관련 결정과 요구사항
-[ADR-0058](adr/0058-sources-from-db-and-api-worker-ingestion-and-editing-screens.md), [ADR-0014](adr/0014-definitions-branches-revert.md), [ADR-0016](adr/0016-frontend-separate-rest-api-contract.md), [ADR-0018](adr/0018-secrets-and-encryption.md), [ADR-0069](adr/0069-screens-live-in-this-repo-and-stay-replaceable.md). 요구사항: REQ-210, REQ-212, REQ-294, REQ-402, REQ-438부터 REQ-446까지, REQ-448, REQ-449, REQ-474, REQ-475, REQ-476, REQ-483, REQ-485, REQ-492, REQ-495부터 REQ-497까지. 앞 문서: [소스와 어댑터](sources-and-adapters.md), [수집 서비스와 실행](ingestion-service.md).
+[ADR-0058](adr/0058-sources-from-db-and-api-worker-ingestion-and-editing-screens.md), [ADR-0014](adr/0014-definitions-branches-revert.md), [ADR-0016](adr/0016-frontend-separate-rest-api-contract.md), [ADR-0018](adr/0018-secrets-and-encryption.md), [ADR-0069](adr/0069-screens-live-in-this-repo-and-stay-replaceable.md). 요구사항: REQ-210, REQ-212, REQ-294, REQ-402, REQ-438부터 REQ-446까지, REQ-449, REQ-474, REQ-475, REQ-476, REQ-483, REQ-485, REQ-492, REQ-495부터 REQ-497까지. 앞 문서: [소스와 어댑터](sources-and-adapters.md), [수집 서비스와 실행](ingestion-service.md).
