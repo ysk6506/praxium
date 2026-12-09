@@ -62,6 +62,8 @@ func guardView(g ingestsvc.GuardReason) map[string]any {
 		out["datasets"], out["left_out"], out["seen_only"] = g.Datasets, g.LeftOut, g.SeenOnly
 	case ingestsvc.GuardStageLimit:
 		out["bytes"], out["limit"] = g.Bytes, g.Limit
+	case ingestsvc.GuardExpectation:
+		out["dataset"], out["expectation"], out["violations"] = g.Dataset, g.Expectation, g.Violations
 	}
 	return out
 }

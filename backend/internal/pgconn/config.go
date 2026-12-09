@@ -39,6 +39,10 @@ type Limits struct {
 	LockWait time.Duration
 	// IdleInTx is the longest a transaction may sit idle between two statements.
 	IdleInTx time.Duration
+	// Transaction is the longest a whole transaction may take (PostgreSQL's transaction_timeout): the session that goes over it is
+	// ended by the database (REQ-571). The applier has 60 seconds; the roles that load a lot or change the shape keep their own
+	// longer statement limit and none for the whole transaction.
+	Transaction time.Duration
 }
 
 // DefaultLimits returns the limits a role gets when the configuration names none. The values are assumptions
@@ -55,8 +59,13 @@ func DefaultLimits(r Role) Limits {
 	case RoleMigration:
 		return Limits{Statement: 5 * time.Minute, LockWait: 3 * time.Second, IdleInTx: time.Minute}
 	}
-	return Limits{Statement: time.Minute, LockWait: 5 * time.Second, IdleInTx: 30 * time.Second}
+	return Limits{Statement: time.Minute, LockWait: 5 * time.Second, IdleInTx: 30 * time.Second, Transaction: AppliedTransactionLimit}
 }
+
+// AppliedTransactionLimit is how long a transaction of an apply (a small apply, and a chunk of a large one) may take: 60 seconds
+// (REQ-571). The online index build, the bulk load and the filling of a shadow schema have limits of their own (RoleMigration,
+// RoleBulk).
+const AppliedTransactionLimit = 60 * time.Second
 
 // Config is what Open needs. DSN is a secret: it never appears in an error or in the text of the Config. What only
 // one user of the connection cares about (how often the KG store looks at a head, say) is not here: it stays with
@@ -123,7 +132,7 @@ func (c Config) resolve() (resolved, error) {
 		if !known[r] {
 			return resolved{}, kernel.Errorf(kernel.CodeInvalidValue, "unknown role %q in the limits", r)
 		}
-		if l.Statement < 0 || l.LockWait < 0 || l.IdleInTx < 0 {
+		if l.Statement < 0 || l.LockWait < 0 || l.IdleInTx < 0 || l.Transaction < 0 {
 			return resolved{}, kernel.Errorf(kernel.CodeInvalidValue, "the limits of role %q cannot be negative", r)
 		}
 		limits[r] = l
