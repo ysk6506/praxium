@@ -4369,6 +4369,43 @@
             "description": "The name to show; empty when the definition gives none.",
             "type": "string"
           },
+          "schedule": {
+            "description": "How the server runs the source by itself, from the schedule of its definition. Left out for a source that has no schedule. A run that a schedule starts and a safeguard stops waits for a person (POST /v1/sync-runs/{run_id}:confirm).",
+            "properties": {
+              "apply": {
+                "description": "How the runs of the schedule are applied.",
+                "enum": [
+                  "auto",
+                  "after_review"
+                ],
+                "type": "string"
+              },
+              "every_seconds": {
+                "description": "The interval: the next run is due this long after the newest run of the source began.",
+                "minimum": 60,
+                "type": "integer"
+              },
+              "next_at": {
+                "description": "When the next run is due, UTC; null while a run is going on and while the schedule is paused.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "paused": {
+                "description": "True when the last three runs of the source were started by the schedule and came to nothing (canceled or failed): the schedule starts no run until a person runs the source.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "every_seconds",
+              "apply",
+              "next_at",
+              "paused"
+            ],
+            "type": "object"
+          },
           "windows": {
             "description": "The times of day (UTC) the source may be read; none means any time.",
             "items": {

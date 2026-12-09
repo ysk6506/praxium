@@ -29,21 +29,9 @@ func (c *call) resourceTimeline() {
 		c.notFound("resource_kind", kind)
 		return
 	}
-	lq, fail := parseListQuery(c.r.URL.Query(), timelineListDef)
-	if fail != nil {
-		c.fail(fail.code, fail.params)
+	f, fp, ok := c.timelineFilter(id)
+	if !ok {
 		return
-	}
-	f := ingestsvc.Filter{Source: id, Limit: min(lq.limit, ingestsvc.MaxPage)}
-	fp := lq.fingerprint() + "|" + id
-	if lq.cursor != "" {
-		cur, status := decodeCursor(lq.cursor, timelineCursorGeneration, fp)
-		before, err := strconv.ParseInt(cur.ID, 10, 64)
-		if status != cursorOK || err != nil || before < 1 {
-			c.fail("invalid_input.cursor_invalid", nil)
-			return
-		}
-		f.Before = before
 	}
 	page, err := svc.List(c.r.Context(), f)
 	if err != nil {
@@ -66,6 +54,28 @@ func (c *call) resourceTimeline() {
 		next = encodeCursor(cursorBody{Gen: timelineCursorGeneration, Query: fp, ID: strconv.FormatInt(page.Next, 10)})
 	}
 	c.ok(items, map[string]any{"result_complete": map[string]any{"returned": len(items), "truncated": false, "reason": nil, "next_cursor": next}})
+}
+
+// timelineFilter reads the query of a timeline into the filter of the runs it is made of, and the fingerprint its cursors are issued
+// under. It answers the call itself when the query or the cursor is not right.
+func (c *call) timelineFilter(id string) (ingestsvc.Filter, string, bool) {
+	lq, fail := parseListQuery(c.r.URL.Query(), timelineListDef)
+	if fail != nil {
+		c.fail(fail.code, fail.params)
+		return ingestsvc.Filter{}, "", false
+	}
+	f := ingestsvc.Filter{Source: id, Limit: min(lq.limit, ingestsvc.MaxPage)}
+	fp := lq.fingerprint() + "|" + id
+	if lq.cursor != "" {
+		cur, status := decodeCursor(lq.cursor, timelineCursorGeneration, fp)
+		before, err := strconv.ParseInt(cur.ID, 10, 64)
+		if status != cursorOK || err != nil || before < 1 {
+			c.fail("invalid_input.cursor_invalid", nil)
+			return ingestsvc.Filter{}, "", false
+		}
+		f.Before = before
+	}
+	return f, fp, true
 }
 
 // timelineView is an event of a timeline as the contract says it.

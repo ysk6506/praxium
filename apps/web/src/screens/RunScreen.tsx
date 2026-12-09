@@ -98,6 +98,37 @@ function CancelRun(props: {
   );
 }
 
+type ResultView = Parameters<typeof ResultNotice>[0]["result"];
+
+/** What to say after an answer to a review: the words of the error, or that the discard or the confirm was sent. */
+function reviewResult(
+  error:
+    | { readonly title: string; readonly message: string; readonly hint?: ReactNode }
+    | undefined,
+  discarded: boolean,
+  confirmed: boolean,
+): ResultView {
+  if (error) {
+    return { tone: "error", title: error.title, message: error.message, hint: error.hint };
+  }
+  if (discarded) {
+    return {
+      tone: "success",
+      title: "실행을 버렸습니다",
+      message: "KG에는 아무것도 반영하지 않았습니다.",
+    };
+  }
+  if (confirmed) {
+    return {
+      tone: "success",
+      title: "적용을 요청했습니다",
+      message: "서버가 KG에 반영하고 있습니다. 끝나면 단계가 ‘성공’으로 바뀝니다.",
+      hint: "이 화면은 몇 초마다 자동으로 새로 읽습니다.",
+    };
+  }
+  return undefined;
+}
+
 /**
  * The two answers to a run that waits for its review (REQ-449): apply the difference the report shows, or discard the
  * run. Each asks first. A confirm that finds the difference changed leaves the run waiting, and the notice says so.
@@ -122,24 +153,13 @@ function ReviewRun(props: {
     setAsking(undefined);
   }
 
-  let result: Parameters<typeof ResultNotice>[0]["result"];
-  if (error) {
-    const view = describeRunError(error, failed === discard ? "discard" : "confirm");
-    result = { tone: "error", title: view.title, message: view.message, hint: view.hint };
-  } else if (discard.state.status === "success") {
-    result = {
-      tone: "success",
-      title: "실행을 버렸습니다",
-      message: "KG에는 아무것도 반영하지 않았습니다.",
-    };
-  } else if (confirm.state.status === "success") {
-    result = {
-      tone: "success",
-      title: "적용을 요청했습니다",
-      message: "서버가 KG에 반영하고 있습니다. 끝나면 단계가 ‘성공’으로 바뀝니다.",
-      hint: "이 화면은 몇 초마다 자동으로 새로 읽습니다.",
-    };
-  }
+  const result = reviewResult(
+    error === undefined
+      ? undefined
+      : describeRunError(error, failed === discard ? "discard" : "confirm"),
+    discard.state.status === "success",
+    confirm.state.status === "success",
+  );
   const done = discard.state.status === "success";
   return (
     <div className="flex flex-col gap-2">

@@ -29,7 +29,7 @@ func TestRvwASourceWithAScheduleIsRunWhenItIsDue(t *testing.T) {
 	e := svcOpen(t)
 	e.rvwScheduled("sch", `{"every":"1h"}`)
 	e.svcDefineSmall("plain")
-	clock := kernel.NewManualClock(time.Now())
+	clock := kernel.NewManualClock(svcT0)
 	s, _ := e.svcService("srv-a", func(c *ingestsvc.Config) {
 		c.Clock, c.ScheduleKG = clock, "svc"
 		c.Guards = func(accept []string) ingest.Guard {
@@ -75,18 +75,18 @@ func TestRvwASourceWithAScheduleIsRunWhenItIsDue(t *testing.T) {
 		t.Error("the confirmed run applied nothing")
 	}
 	infos, err := s.Source(e.ctx, "sch")
-	if err != nil || infos.Schedule == nil || infos.Schedule.Every != time.Hour || infos.Schedule.Apply != "auto" || infos.Schedule.Paused || infos.Schedule.NextAt.IsZero() {
+	if err != nil || infos.Schedule == nil || infos.Schedule.Every != time.Hour || infos.Schedule.Apply != "auto" || infos.Schedule.Paused || infos.Schedule.NextAt.IsZero() || infos.LastRun == nil {
 		t.Fatalf("the source tells its schedule: %+v %v", infos.Schedule, err)
 	}
 	if plain, _ := s.Source(e.ctx, "plain"); plain.Schedule != nil {
 		t.Errorf("a source with no schedule has %+v", plain.Schedule)
 	}
 	// not due until the interval has passed since the newest run began
-	clock.Set(time.Now())
+	clock.Set(infos.LastRun.StartedAt) // the record's own time, set by the database
 	if started, _ = s.RunSchedules(e.ctx); len(started) != 0 {
 		t.Fatalf("a run was started %v before the interval was over", started)
 	}
-	clock.Set(time.Now().Add(2 * time.Hour))
+	clock.Set(infos.LastRun.StartedAt.Add(2 * time.Hour))
 	if started, _ = s.RunSchedules(e.ctx); !slices.Equal(started, []string{"sch"}) {
 		t.Fatalf("a run was not started when due: %v", started)
 	}
@@ -105,7 +105,7 @@ func TestRvwASourceWithAScheduleIsRunWhenItIsDue(t *testing.T) {
 func TestRvwAScheduleOfRunsThatComeToNothingIsPaused(t *testing.T) {
 	e := svcOpen(t)
 	e.rvwScheduled("sch", `{"every":"1m","apply":"after_review"}`)
-	clock := kernel.NewManualClock(time.Now())
+	clock := kernel.NewManualClock(svcT0)
 	s, _ := e.svcService("srv-a", func(c *ingestsvc.Config) { c.Clock, c.ScheduleKG = clock, "svc" })
 	for i := 1; i <= ingestsvc.SchedulePause; i++ {
 		clock.Advance(time.Hour)
