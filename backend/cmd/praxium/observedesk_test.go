@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -24,6 +25,23 @@ import (
 
 const obGood = `{"id":"racks-named","target":{"kind":"object_type","id":"Rack"},"kind":"fill_rate","threshold":{"min":0.9},"severity":"warning"}`
 
+// obStore puts objectives into the definition store the way a merged change does, as test setup: the desk of the saved queries refuses them.
+func obStore(t *testing.T, q *queryDefs, items map[string]string) error {
+	t.Helper()
+	st, unlock, err := q.desk.lockedState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	var changes []definitions.Change
+	for name, body := range items {
+		changes = append(changes, definitions.Change{ItemID: definitions.ObjectiveItemPrefix + name, Kind: definitions.KindObjective, Name: name, SchemaVersion: 1, Body: []byte(body)})
+	}
+	_, err = proposeOnce(context.Background(), st, q.desk.d.clock, oneShot{command: "test objectives", origin: definitions.OriginChange, actor: definitions.Actor{ID: "ada"},
+		message: "an objective", changes: changes, check: setCheck{st: st}})
+	return err
+}
+
 func obFolder(t *testing.T) (*queryDefs, observeDefs) {
 	t.Helper()
 	d := modelWiring(t)
@@ -39,12 +57,11 @@ func TestObjectivesAreItemsOfTheDefinitionStore(t *testing.T) {
 	if objs, err := defs.Objectives(ctx); err != nil || len(objs) != 0 {
 		t.Fatalf("a folder with no definitions: %v %v", objs, err)
 	}
-	got, err := q.Put(ctx, []savedquery.DefChange{{Kind: definitions.KindObjective, Name: "racks-named", Body: []byte(obGood), MustBeNew: true}}, "ada", "an objective")
-	if err != nil {
+	if err := obStore(t, q, map[string]string{"racks-named": obGood}); err != nil {
 		t.Fatal(err)
 	}
-	if it := got["racks-named"]; it.ItemID != "ob.racks-named" || it.RevNo != 1 {
-		t.Fatalf("the item: %+v", it)
+	if items, err := q.Items(ctx, definitions.KindObjective); err != nil || len(items) != 1 || items[0].ItemID != "ob.racks-named" || items[0].RevNo != 1 {
+		t.Fatalf("the item: %+v %v", items, err)
 	}
 	objs, err := defs.Objectives(ctx)
 	if err != nil || len(objs) != 1 || objs[0].ID != "racks-named" || objs[0].Kind != observe.ObjFillRate || objs[0].MissAllowed != observe.DefaultAllowedMiss {
@@ -54,12 +71,30 @@ func TestObjectivesAreItemsOfTheDefinitionStore(t *testing.T) {
 		t.Errorf("the kinds are listed apart: %+v", items)
 	}
 	// a document that is not an objective is refused when the change is merged, so the head holds none
-	if _, err := q.Put(ctx, []savedquery.DefChange{{Kind: definitions.KindObjective, Name: "broken", Body: []byte(`{"id":"broken","kind":"speed"}`), MustBeNew: true}}, "ada", ""); err == nil ||
+	if err := obStore(t, q, map[string]string{"broken": `{"id":"broken","kind":"speed"}`}); err == nil ||
 		!strings.Contains(err.Error(), "the objective broken/kind") {
 		t.Fatalf("a document of no objective was stored: %v", err)
 	}
 	if objs, err := defs.Objectives(ctx); err != nil || len(objs) != 1 {
 		t.Fatalf("the objectives of the head after the refusal: %+v %v", objs, err)
+	}
+}
+
+// [REQ-182] the desk of the saved queries stores a change under the approval of its author alone, so it keeps no objective: an objective is stored by a change
+// that another party approves.
+func TestTheDeskOfTheSavedQueriesRefusesObjectives(t *testing.T) {
+	q, defs := obFolder(t)
+	ctx := context.Background()
+	if _, err := q.Put(ctx, []savedquery.DefChange{{Kind: definitions.KindObjective, Name: "racks-named", Body: []byte(obGood), MustBeNew: true}}, "ada", "a try"); err == nil {
+		t.Fatal("an objective was stored under the approval of its author alone")
+	}
+	// nor does the save of the items over REST, which is under the same approval, take one
+	_, err := q.desk.Apply(ctx, httpapi.ItemsInput{Items: []httpapi.ItemInput{{Kind: definitions.KindObjective, Name: "racks-named", Body: json.RawMessage(obGood)}}}, httpapi.ItemsWho{ID: "ada"})
+	if !errors.As(err, new(*httpapi.ItemsInvalid)) {
+		t.Fatalf("the save of the items took an objective: %v", err)
+	}
+	if objs, err := defs.Objectives(ctx); err != nil || len(objs) != 0 {
+		t.Fatalf("the head holds an objective: %+v %v", objs, err)
 	}
 }
 

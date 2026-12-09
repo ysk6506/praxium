@@ -29,18 +29,15 @@ func newQueryDefs(dir string, w wiring, f *following) *queryDefs {
 	return &queryDefs{desk: newItemsDesk(dir, w, f)}
 }
 
-// queryKind says whether the desk keeps the items of the kind: the saved queries and the edge definitions, and the objectives of the observability (ADR-0203),
-// which are items of the same store with a document of their own.
+// queryKind says whether the desk keeps the items of the kind: the saved queries and the edge definitions. An objective of the observability (ADR-0203) is not
+// one: this desk stores a change under the one-shot approval of its author, and an objective is stored by a change that another party approves.
 func queryKind(kind string) bool {
-	return kind == definitions.KindSavedQuery || kind == definitions.KindEdgeDefinition || kind == definitions.KindObjective
+	return kind == definitions.KindSavedQuery || kind == definitions.KindEdgeDefinition
 }
 
 func prefixOf(kind string) string {
-	switch kind {
-	case definitions.KindEdgeDefinition:
+	if kind == definitions.KindEdgeDefinition {
 		return definitions.EdgeItemPrefix
-	case definitions.KindObjective:
-		return definitions.ObjectiveItemPrefix
 	}
 	return definitions.SavedQueryItemPrefix
 }
