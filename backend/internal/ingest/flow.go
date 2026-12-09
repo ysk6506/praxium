@@ -114,6 +114,9 @@ type Flow struct {
 	Guard  Guard
 	Wait   FlowWait
 	KGTerm time.Duration
+	// ReviewOnStop makes a run that the safeguards stop wait for its review instead of ending as canceled (ADR-0183). It is for the runs
+	// no person is watching.
+	ReviewOnStop bool
 }
 
 // FlowResult is how a run came out of Run. A run that ended has its End (succeeded, failed or canceled); a run that was left where it is
