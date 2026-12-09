@@ -132,6 +132,7 @@ follows:
 | 서비스 계정(`ingester` 포함), 토큰 교체, 비활성화 | `GET, POST /v1/system-accounts`, `POST /v1/system-accounts/{account_id}:rotate-token`, `POST /v1/system-accounts/{account_id}:disable` |
 | 담당자 모아 보기 | `GET /v1/owners` |
 | 감사 로그, 사용 이력 | `GET /v1/audit-records`, `GET /v1/usage-records` |
+| 실행 중인 질의 끄기와 다시 켜기(저장한 질의 또는 문장 해시, ADR-0194) | `GET, POST /v1/query-switches`, `POST /v1/query-switches/{switch_id}:restore` |
 | 차단된 항목 해결 | `POST /v1/blocked-items/{id}:resolve` |
 | 읽기 범위에서 제외된 항목 수 | 응답의 `hidden`(있음/없음, 범위가 전체이면 수) |
 
@@ -151,6 +152,7 @@ follows:
 | 프락시움 구성 요소를 운영 KG에 내보내기(기본 비활성) | 없음. 설정으로 제공할지 정하지 않았어요 |
 | 시크릿 등록, 메타 정보 조회, 버전 교체와 테스트와 폐기, 삭제(ADR-0058 단계 11에서 연다) | `GET, POST /v1/secrets`, `GET, DELETE /v1/secrets/{secret_id}`, `GET, POST /v1/secrets/{secret_id}/versions`, `POST /v1/secrets/{secret_id}/versions/{version}:check`, `POST /v1/secrets/{secret_id}/versions/{version}:retire` |
 | `allowed_hosts` 변경 | `PATCH /v1/secrets/{secret_id}` |
+| 새어 나간 시크릿을 쓰는 소스를 한꺼번에 멈추기와 다시 열기(ADR-0194) | `POST /v1/secrets/{secret_id}:hold-sources`, `POST /v1/secrets/{secret_id}:release-sources` |
 | FalkorDB 연결(그래프 저장소)의 등록, 목록, 읽기, 수정, 삭제, 연결 시험(`admin`, `operator`. 비밀번호는 시크릿 저장소의 비밀을 가리켜요. 수정과 삭제는 `If-Match`가 필요해요. ADR-0173) | `GET, POST /v1/graph-stores`, `GET, PATCH, DELETE /v1/graph-stores/{store_id}`, `POST /v1/graph-stores/{store_id}:test` |
 | KG마다 적재할 그래프 저장소 고르기와 그래프 다시 적재(`admin`, `operator`. 고르기는 `If-Match`가 필요해요. ADR-0173) | `PATCH /v1/kgs/{kg}`, `POST /v1/kgs/{kg}/graph-store:rebuild` |
 | 마스터 키의 목록, 재암호화(rewrap), 폐기 | `GET /v1/master-keys`, `POST /v1/master-keys/{key_id}:rewrap`, `POST /v1/master-keys/{key_id}:rewrap:retire` |

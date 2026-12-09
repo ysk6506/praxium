@@ -202,6 +202,8 @@ type serveOptions struct {
 	falkor falkorOptions
 	// queries are the flags of the queries that people write (querydesk.go, ADR-0186).
 	queries queriesOptions
+	// audit are the flags of the audit record and of the age of secrets (auditwire.go, ADR-0194).
+	audit auditOptions
 	// devFlag is the first development-only flag that was given (without its dash), "" when none was.
 	devFlag string
 	// modeSet is whether -mode was on the command line: a start with no -mode at all is told how to get going.
@@ -240,6 +242,7 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	serverSoloFlag(fs, &o.soloApproval)
 	addFalkorFlags(fs, &o.falkor)
 	addQueryFlags(fs, &o.queries)
+	addAuditFlags(fs, &o.audit)
 	fs.DurationVar(&o.definitionsPoll, "definitions-poll", defaultDefinitionsPoll, "-store postgres with -store-data-dir: how often the server looks whether the head "+
 		"of the definitions changed and follows it without a restart (0: only when POST /v1/definitions:reload asks)")
 	fs.BoolVar(&o.allowUnverifiedDBTLS, "allow-unverified-db-tls", false, "production mode: allow a PostgreSQL connection to another machine that does not check the server certificate (the start log warns)")
@@ -280,6 +283,9 @@ func serveAPI(args []string, stderr io.Writer, d wiring) error {
 		return err
 	}
 	if err := checkQueryFlags(o); err != nil {
+		return err
+	}
+	if err := checkAuditFlags(o); err != nil {
 		return err
 	}
 	plan := serverPlan{opts: o}
@@ -337,7 +343,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	}
 	resumeWork(stopCtx, store, log)
 	reg := h.registry()
-	kit, err := authFor(stopCtx, p, store, log)
+	kit, err := authFor(stopCtx, p, d, store, log)
 	if err != nil {
 		return err
 	}
@@ -360,6 +366,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	d, runs := holdService(d)
 	d, theKit := holdKit(d)
 	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow}
+	served.keepControl(kit, p.opts.audit, d, log)
 	closeRuns, err := serveRuns(stopCtx, p, d, lease.ln.Addr(), &served)
 	if err != nil {
 		return err
@@ -370,6 +377,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	if err != nil {
 		return err
 	}
+	defer startAuditJobs(stopCtx, served.jobs)()
 	if tlsCfg != nil {
 		lease.ln = tls.NewListener(lease.ln, tlsCfg)
 	}
@@ -401,13 +409,21 @@ func modelFolder(o serveOptions) string {
 
 // authFor settles who may call the server: the built-in authentication of a production plan, else the development
 // authenticator (nil: only the open routes answer).
-func authFor(ctx context.Context, p serverPlan, store graph.Store, log *slog.Logger) (authKit, error) {
+func authFor(ctx context.Context, p serverPlan, d wiring, store graph.Store, log *slog.Logger) (authKit, error) {
+	var kit authKit
 	if p.auth != nil {
-		return p.auth(ctx, store, log)
+		var err error
+		if kit, err = p.auth(ctx, store, log); err != nil {
+			return kit, err
+		}
+	} else {
+		kit = authKit{authn: p.authn, name: "none", close: func() error { return nil }}
+		if p.authn != nil {
+			kit.name = "development"
+		}
 	}
-	kit := authKit{authn: p.authn, name: "none", close: func() error { return nil }}
-	if p.authn != nil {
-		kit.name = "development"
+	if kit.audit == nil {
+		kit.audit = auditLogFor(store, d, log)
 	}
 	return kit, nil
 }
@@ -448,7 +464,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if on.held != nil {
 		held = on.held.registry
 	}
-	src := mcpSourceOf(queries, store, reg, held, on.queries, log)
+	src := mcpSourceOf(queries, store, reg, held, on.queries, mcpGate{log: log, grants: kit.grants, now: d.clock.Now, cap: p.opts.mcp.grantCap()})
 	src.info = info
 	mounts, err := mcpMounts(p, kit, d, log, reg, src)
 	if err != nil {
@@ -472,6 +488,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 			wireItems(&cfg, dir, d, on.follow, sources)
 		}
 	}
+	on.offerControl(&cfg, kit, p.opts.audit)
 	on.queries.offer(&cfg)
 	on.graphs.offer(&cfg)                          // the same: a store that keeps no graph stores must say so
 	if accept := acceptFor(on, d); accept != nil { // the same: a store without the record of definitions must say so (ADR-0164)

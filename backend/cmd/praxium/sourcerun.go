@@ -8,6 +8,7 @@ import (
 	"net"
 	"strconv"
 
+	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/egress"
 	"github.com/ysk6506/praxium/backend/internal/falkorsink"
 	"github.com/ysk6506/praxium/backend/internal/filesource"
@@ -169,7 +170,7 @@ func (r *sourceRun) newReader(src ingest.Source) (ingest.PageReader, error) {
 			return nil, err
 		}
 	}
-	opener := secrets.Opener(auditedOpener{inner: r.secrets.svc.Opener(), log: r.kit.log, actor: r.actor()})
+	opener := secrets.Opener(auditedOpener{inner: r.secrets.svc.Opener(), log: r.kit.log, actor: r.actor(), audit: r.kit.audit, clock: r.kit.w.clock})
 	return open(src, readerDeps{opener: opener, dialer: r.dialer, observer: r.observer, clock: r.kit.w.clock, rng: r.kit.rng, inbox: r.kit.inbox})
 }
 
@@ -252,30 +253,65 @@ type auditedOpener struct {
 	log   *slog.Logger
 	// actor is who asked for the use: the person of a check or a sample, or the server for a run.
 	actor string
+	// audit is the durable record (nil: only the log); clock gives the time of a line.
+	audit access.AuditLog
+	clock kernel.Clock
 }
 
 var _ secrets.Opener = auditedOpener{}
 
 func (o auditedOpener) Open(ctx context.Context, id string, use secrets.Use) (*secrets.Opened, error) {
 	opened, err := o.inner.Open(ctx, id, use)
-	if o.log == nil {
-		return opened, err
-	}
 	attrs := []any{"audit", true, "event", secrets.EventSecretOpened, "actor", o.actor, "secret_id", id, "source_id", use.SourceID, "host", use.Host, "port", use.Port,
 		"purpose", string(use.Purpose)}
 	if err != nil {
-		o.log.Warn("audit", append(attrs, "outcome", "refused", "code", string(kernel.CodeOf(err)))...)
+		if o.log != nil {
+			o.log.Warn("audit", append(attrs, "outcome", "refused", "code", string(kernel.CodeOf(err)))...)
+		}
+		// A refusal is a line of the record too; it fails nothing more, the open is refused already.
+		_ = o.record(ctx, id, use, access.OutcomeRefused, string(kernel.CodeOf(err)), 0)
 		return opened, err
 	}
-	o.log.Info("audit", append(attrs, "outcome", "opened", "version", opened.Version())...)
+	if o.log != nil {
+		o.log.Info("audit", append(attrs, "outcome", "opened", "version", opened.Version())...)
+	}
+	// A value that was opened and not written to the record is not given out: the use is closed and refused (ADR-0194 7, REQ-212).
+	if rerr := o.record(ctx, id, use, access.OutcomeAllowed, "", opened.Version()); rerr != nil {
+		opened.Close()
+		return nil, kernel.Wrap(kernel.CodeInternal, rerr, "the use of a secret could not be written to the audit record, so the secret was not given out")
+	}
 	return opened, nil
+}
+
+// record writes the line of one use: who, which secret, which source, which address and for what, never a value.
+func (o auditedOpener) record(ctx context.Context, id string, use secrets.Use, outcome, code string, version int) error {
+	if o.audit == nil {
+		return nil
+	}
+	detail := map[string]any{"source_id": use.SourceID, "host": use.Host, "port": use.Port, "purpose": string(use.Purpose)}
+	if version > 0 {
+		detail["version"] = version
+	}
+	if code != "" {
+		detail["code"] = code
+	}
+	at := kernel.SystemClock{}.Now()
+	if o.clock != nil {
+		at = o.clock.Now()
+	}
+	kind := ""
+	if o.actor != "" && o.actor != "server" {
+		kind = string(access.SubjectPerson)
+	}
+	return o.audit.Append(ctx, access.AuditEntry{At: at, Actor: o.actor, ActorKind: kind, Action: access.ActionSecretOpened, TargetKind: "secret", TargetID: id,
+		Outcome: outcome, Detail: detail})
 }
 
 // openGraphStoreLogin opens the secret of a graph store (ADR-0173) for the one connection of a copy of a KG, as a run opens the secret of a
 // source: the secret store as it is now, the master key, and the same checks of the scope (it has to hold the id of the store) and of the
 // allowed addresses (the address of the store). It is here, with the reading of sources, because this file is the one place of the program that
 // reaches the decryption of a secret (REQ-710). The user and the password go to the connection and nowhere else.
-func openGraphStoreLogin(ctx context.Context, w wiring, loc secretLocation, s graph.GraphStore) (user, password string, err error) {
+func openGraphStoreLogin(ctx context.Context, w wiring, loc secretLocation, s graph.GraphStore, audit access.AuditLog) (user, password string, err error) {
 	if loc.dataDir == "" {
 		return "", "", kernel.Errorf(falkorsink.CodeConfig, "the graph store %q has a password in a secret: start the server with -store-data-dir, where the secrets are", s.ID)
 	}
@@ -289,7 +325,7 @@ func openGraphStoreLogin(ctx context.Context, w wiring, loc secretLocation, s gr
 	}
 	host, portText, _ := net.SplitHostPort(s.Addr)
 	port, _ := strconv.Atoi(portText)
-	opened, err := sec.svc.Opener().Open(ctx, s.PasswordSecret, secrets.Use{SourceID: s.ID, Host: host, Port: port, Purpose: secrets.PurposeRun})
+	opened, err := auditedOpener{inner: sec.svc.Opener(), actor: "server", audit: audit, clock: w.clock}.Open(ctx, s.PasswordSecret, secrets.Use{SourceID: s.ID, Host: host, Port: port, Purpose: secrets.PurposeRun})
 	if err != nil {
 		return "", "", kernel.Wrap(falkorsink.CodeConfig, err, fmt.Sprintf("cannot open the secret %q for the graph store %q: its scope has to hold %q and its allowed addresses %s",
 			s.PasswordSecret, s.ID, s.ID, s.Addr))

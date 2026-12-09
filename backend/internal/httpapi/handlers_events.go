@@ -183,7 +183,11 @@ func (s seeing) see(ev events.Event) (events.Event, bool) {
 	if !has || len(counts) == 0 {
 		return ev, true
 	}
-	filter := s.c.v().read.ReadFilter(s.subject)
+	// The counts are judged by the grants the subject has in the KG of the event; grants that cannot be read show nothing (ADR-0194).
+	filter, problem := s.c.v().read.ReadFilter(s.c.r.Context(), kgread.Request{Subject: s.subject, KG: ev.KG})
+	if problem != nil {
+		return ev, false
+	}
 	shown := []events.Count{}
 	for _, n := range counts {
 		if s.countVisible(n, filter) {

@@ -20,6 +20,8 @@ import (
 type mcpDesk struct {
 	q   *queryDesk
 	log *slog.Logger
+	// reads gives the use case of the KG, which judges the grants of the caller and the cap of the MCP interface (ADR-0194).
+	reads func() *kgread.Service
 }
 
 var (
@@ -27,10 +29,19 @@ var (
 	_ mcpapi.Queries = (*mcpDesk)(nil)
 )
 
-// agent is who asks, as the executor judges: an account that is never a person with the ability of a free-form query. The grade is the one of the REST
-// routes: open, until the grants of an account say more.
-func agent(who access.Subject) (queryexec.Caller, model.Sensitivity) {
-	return queryexec.Caller{Account: who.ID}, model.SensitivityOpen
+// agent is who asks, as the executor judges: an account that is never a person with the ability of a free-form query. The grade is the highest the
+// grants of the account give for every type of the KG, kept under the cap of the MCP interface (-mcp-max-sensitivity); an account that reads no type whole
+// runs no query, and one whose grants cannot be read runs none either (ADR-0194).
+func (d *mcpDesk) agent(ctx context.Context, who access.Subject, kg string) (queryexec.Caller, model.Sensitivity, *kgread.Problem) {
+	caller := queryexec.Caller{Account: who.ID}
+	grade, ok, p := d.reads().QueryGrade(ctx, who, kg)
+	if p != nil {
+		return caller, "", p
+	}
+	if !ok {
+		return caller, "", &kgread.Problem{Code: "permission.not_in_scope", Params: map[string]any{"reason": "no_whole_read", "kg": kg}}
+	}
+	return caller, grade, nil
 }
 
 // refused turns an error of the executor or of the saved queries into the problem, and logs the one that no code names.
@@ -43,7 +54,10 @@ func (d *mcpDesk) refused(err error, resource, id, kg string) *kgread.Problem {
 }
 
 func (d *mcpDesk) Reachable(ctx context.Context, who access.Subject, in mcpapi.ReachInput) (mcpapi.ReachAnswer, *kgread.Problem) {
-	caller, grade := agent(who)
+	caller, grade, denied := d.agent(ctx, who, in.KG)
+	if denied != nil {
+		return mcpapi.ReachAnswer{}, denied
+	}
 	reach := queryexec.Reach{Caller: caller, Channel: queryexec.ChannelMCP, Grade: grade, Ref: in.ObjectID, Edges: in.LinkTypes, Direction: in.Direction,
 		MaxDepth: in.MaxDepth, MaxNodes: in.MaxNodes}
 	if bad := reach.Check(); bad != nil {
@@ -139,7 +153,10 @@ func (d *mcpDesk) QueryTool(ctx context.Context, name string) (mcpapi.QueryTool,
 }
 
 func (d *mcpDesk) RunQuery(ctx context.Context, who access.Subject, c mcpapi.QueryRun) (mcpapi.QueryAnswer, *kgread.Problem) {
-	caller, grade := agent(who)
+	caller, grade, denied := d.agent(ctx, who, c.KG)
+	if denied != nil {
+		return mcpapi.QueryAnswer{}, denied
+	}
 	res, _, err := d.q.svc.Run(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, Grade: grade, Caller: caller, Channel: queryexec.ChannelMCP})
 	if err != nil {
 		return mcpapi.QueryAnswer{}, d.refused(err, "saved-query", c.ID, c.KG)

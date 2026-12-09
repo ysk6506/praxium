@@ -19,6 +19,7 @@ var sourceStops = map[kernel.Code]string{
 	ingestsvc.CodeSourceDisabled: "disabled",
 	ingestsvc.CodeBreakerOpen:    "breaker_open",
 	ingestsvc.CodeOutsideWindow:  "outside_window",
+	ingestsvc.CodeSourceHeld:     "held",
 }
 
 // ingestProblem is the code and the params an error of the service is answered with.

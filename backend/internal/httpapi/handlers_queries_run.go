@@ -29,7 +29,11 @@ func (c *call) savedCall(verb string) (QueryService, QueryCall, bool) {
 		c.fail("invalid_input.field", nil, field("/max_rows", "invalid_input.field_format", map[string]any{"expected": "a whole number, 1 or more"}))
 		return nil, QueryCall{}, false
 	}
-	return svc, QueryCall{ID: id, KG: body.KG, Params: body.Params, MaxRows: body.MaxRows, Caller: c.queryCaller(false)}, true
+	who, ok := c.queryCaller(false, body.KG)
+	if !ok {
+		return nil, QueryCall{}, false
+	}
+	return svc, QueryCall{ID: id, KG: body.KG, Params: body.Params, MaxRows: body.MaxRows, Caller: who}, true
 }
 
 // runSavedQuery serves POST /v1/saved-queries/{query_id}:run. The query runs in the role of the grade of the caller.
@@ -91,7 +95,11 @@ func (c *call) adHocCall() (QueryService, AdHocCall, bool) {
 		c.fail("invalid_input.field", nil, errs...)
 		return nil, AdHocCall{}, false
 	}
-	return svc, AdHocCall{KG: c.r.PathValue("kg"), SQL: body.SQL, Args: body.Args, MaxRows: body.MaxRows, TimeoutMS: body.TimeoutMS, Caller: c.queryCaller(true)}, true
+	who, ok := c.queryCaller(true, c.r.PathValue("kg"))
+	if !ok {
+		return nil, AdHocCall{}, false
+	}
+	return svc, AdHocCall{KG: c.r.PathValue("kg"), SQL: body.SQL, Args: body.Args, MaxRows: body.MaxRows, TimeoutMS: body.TimeoutMS, Caller: who}, true
 }
 
 // runQuery serves POST /v1/kgs/{kg}/queries:run: a free-form query of a person who has the ability. A service account is refused whatever role it has.

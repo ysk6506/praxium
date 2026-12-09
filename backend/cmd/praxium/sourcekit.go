@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 
+	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/egress"
 	"github.com/ysk6506/praxium/backend/internal/filesource"
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -38,6 +39,8 @@ type sourceKit struct {
 	inbox *filesource.Inbox
 	// log is where the audit lines of the use of secrets go; nil writes none.
 	log *slog.Logger
+	// audit is the durable audit record, where each open of a secret is written as well (ADR-0194 7); nil writes none.
+	audit access.AuditLog
 	// take gives the bundle of the definitions a run takes (ADR-0156): a server's follows the head first and gives the bundle it holds
 	// then. Nil reads the head of the folder into a bundle of the run's own (a kit made without a server).
 	take func(ctx context.Context) (*held, error)

@@ -75,6 +75,7 @@ func (c *call) accepted(data any, meta map[string]any) {
 func (c *call) audit(event string, attrs ...any) {
 	base := []any{"audit", true, "event", event, "actor", c.subject.ID, "actor_kind", string(c.subject.Kind), "trace_id", c.trace}
 	c.s.log.Info("audit", append(base, attrs...)...)
+	c.record(event, access.OutcomeOK, attrs)
 }
 
 // ingestAction is one entry of meta.allowed_actions of an action that needs the ability run_sources: refused with the reason of the role
