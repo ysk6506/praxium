@@ -49,7 +49,7 @@ func (s *Service) Confirm(ctx context.Context, no RunID) error {
 		_ = j.setup.Close()
 		return err
 	}
-	j.lease, j.accept, j.unwatched = lease, rec.Accept, rec.Trigger == ingest.TriggerSchedule
+	j.lease, j.accept, j.unwatched = lease, rec.Accept, rec.Trigger == ingest.TriggerSchedule || rec.Trigger == ingest.TriggerStream
 	s.cfg.Log.Info("praxium confirmed a run", slog.Int64("run", no), slog.String("source", rec.Source))
 	return s.launch(j)
 }

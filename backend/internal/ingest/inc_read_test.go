@@ -145,3 +145,15 @@ func TestIncAReadAfterTheCursorIsNoReasonToStopTheRun(t *testing.T) {
 func (r *incReader) Check(ctx context.Context, source string, ds Dataset) CheckResult {
 	return CheckFirstPage(ctx, r, source, ds)
 }
+
+// [REQ-127] A run of events gives the datasets that have events: a dataset it does not give is not one that was left out.
+func TestIncARunOfEventsLeavesNoDatasetOutByNotGivingIt(t *testing.T) {
+	in := GuardInput{Datasets: []string{"ds_a", "ds_b"}, Received: []ReportDataset{{Dataset: "ds_a", Coverage: string(CoverageSeenOnly), Read: ReadEvents}}}
+	if r, ok := incompleteReason(in); ok {
+		t.Fatalf("a run of events: %+v", r)
+	}
+	in.Received[0].Read = ""
+	if r, ok := incompleteReason(in); !ok || r.LeftOut != 1 || r.SeenOnly != 1 {
+		t.Fatalf("a run that is not of events leaves the dataset it does not give out: %+v", r)
+	}
+}

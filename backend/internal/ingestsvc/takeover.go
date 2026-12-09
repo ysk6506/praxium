@@ -76,6 +76,9 @@ func (s *Service) takeOne(ctx context.Context, no int64) (bool, error) {
 	if err != nil {
 		return false, passOver(err)
 	}
+	if rec.Kind == ingest.RunKindStream && rec.Stage == ingest.RunReceiving {
+		return false, s.streamLost(ctx, lease, rec)
+	}
 	j, err := s.resumeJob(ctx, rec)
 	if err != nil {
 		return false, s.notResumed(ctx, lease, rec, err)
@@ -84,7 +87,7 @@ func (s *Service) takeOne(ctx context.Context, no int64) (bool, error) {
 		_ = j.setup.Close()
 		return false, passOver(err)
 	}
-	j.lease, j.accept, j.unwatched = lease, rec.Accept, rec.Trigger == ingest.TriggerSchedule
+	j.lease, j.accept, j.unwatched = lease, rec.Accept, rec.Trigger == ingest.TriggerSchedule || rec.Trigger == ingest.TriggerStream
 	s.cfg.Log.Info("praxium took over a run", slog.Int64("run", no), slog.String("stage", string(rec.Stage)), slog.String("source", rec.Source))
 	return true, s.launch(j)
 }
@@ -159,4 +162,14 @@ func reasonOf(class ingest.EndClass) string {
 		return "the trouble may pass: run again"
 	}
 	return "the product met a state it cannot be in"
+}
+
+// streamLost ends a run of events that was left receiving: its events were in the memory of the server that went down (REQ-125).
+func (s *Service) streamLost(ctx context.Context, lease ingest.RunLease, rec ingest.RunRecord) error {
+	end := ingest.RunEnd{Stage: ingest.RunCanceled, Code: string(CodeStreamLost), Reason: "the events this run applied were in the memory of a server that went down"}
+	if err := s.cfg.Store.EndRunEmptied(ctx, lease, end); err != nil {
+		return passOver(err)
+	}
+	s.report(rec.No, ingest.FlowResult{End: end}, nil)
+	return nil
 }

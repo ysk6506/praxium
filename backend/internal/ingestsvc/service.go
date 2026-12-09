@@ -34,6 +34,8 @@ type Service struct {
 	breaker *ingest.Breaker
 	// health is how the last check of each source came out (CheckSources); it is in memory.
 	health map[string]ConnectionState
+	// streams are the events gathered for each source of a KG that no run applies yet (stream.go); they are in memory.
+	streams streamBuffers
 }
 
 // driven is a run this service drives: the person's cancel, closed once.
@@ -65,8 +67,13 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	life, stop := context.WithCancel(ctx)
 	s := &Service{cfg: cfg, ctx: life, stop: stop, slots: make(chan struct{}, MaxRunning), driven: map[int64]*driven{},
 		breaker: ingest.NewBreaker(0, 0), health: map[string]ConnectionState{}}
+	s.streams.init(cfg)
 	s.wg.Add(1)
 	go s.sweepReviews()
+	if cfg.StreamTick > 0 {
+		s.wg.Add(1)
+		go s.runStreams()
+	}
 	if cfg.ScheduleTick > 0 {
 		s.wg.Add(1)
 		go s.runSchedules()
@@ -146,17 +153,17 @@ func (s *Service) Start(ctx context.Context, kg, source string, accept []string)
 // StartApply is Start with the way the run is applied: ingest.ApplyAutomatic (or empty), or ingest.ApplyAfterConfirmation, where the run
 // computes and shows its difference and waits for Confirm or Discard (ADR-0183).
 func (s *Service) StartApply(ctx context.Context, kg, source string, accept []string, mode string) (RunID, error) {
-	return s.startRun(ctx, kg, source, accept, mode, ingest.TriggerManual, false)
+	return s.startRun(ctx, kg, source, accept, mode, ingest.TriggerManual, false, nil)
 }
 
 // StartRead is StartApply with whether every dataset is read whole: whole true reads the incremental datasets of the source whole too, which
 // is the comparison that finds what is gone from them (REQ-124). A source that has no incremental dataset is read whole whatever it says.
 func (s *Service) StartRead(ctx context.Context, kg, source string, accept []string, mode string, whole bool) (RunID, error) {
-	return s.startRun(ctx, kg, source, accept, mode, ingest.TriggerManual, whole)
+	return s.startRun(ctx, kg, source, accept, mode, ingest.TriggerManual, whole, nil)
 }
 
 // startRun is Start of a run that something started: a person (ingest.TriggerManual) or a schedule (ingest.TriggerSchedule).
-func (s *Service) startRun(ctx context.Context, kg, source string, accept []string, mode, trigger string, whole bool) (RunID, error) {
+func (s *Service) startRun(ctx context.Context, kg, source string, accept []string, mode, trigger string, whole bool, events *ingest.EventReader) (RunID, error) {
 	if err := s.open(); err != nil {
 		return 0, err
 	}
@@ -178,8 +185,12 @@ func (s *Service) startRun(ctx context.Context, kg, source string, accept []stri
 		_ = setup.Close()
 		return 0, err
 	}
+	kind := runKindOf(planOf(setup.Plans(), source), whole)
+	if events != nil {
+		j.reader, kind = events, ingest.RunKindStream
+	}
 	open := ingest.RunOpen{KG: j.kg, Source: source, DefinitionSet: j.plans.DefinitionSet(), Owner: s.cfg.Owner, Term: RunTerm, ApplyMode: mode, Trigger: trigger,
-		Kind: runKindOf(planOf(setup.Plans(), source), whole)}
+		Kind: kind}
 	if j.held != nil {
 		open.SetNo, open.SetHash = j.set.No, j.set.Hash
 	}
@@ -188,7 +199,7 @@ func (s *Service) startRun(ctx context.Context, kg, source string, accept []stri
 		_ = setup.Close()
 		return 0, s.openRefused(ctx, err, j.kg, source)
 	}
-	j.lease, j.accept, j.unwatched = lease, accepted, trigger == ingest.TriggerSchedule
+	j.lease, j.accept, j.unwatched = lease, accepted, trigger == ingest.TriggerSchedule || trigger == ingest.TriggerStream
 	s.cfg.Log.Info("praxium started a run of a source", slog.Int64("run", lease.No), slog.String("kg", j.kg.String()), slog.String("source", source))
 	return lease.No, s.launch(j)
 }

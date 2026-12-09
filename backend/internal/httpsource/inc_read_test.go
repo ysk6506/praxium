@@ -12,7 +12,9 @@ import (
 func TestHxsAReadAfterACursorSendsItInTheQueryOrTheBody(t *testing.T) {
 	doc := strings.Replace(hsDoc("", "", "", ""), `"records_path":"items"`,
 		`"receive_mode":"incremental","incremental":{"cursor":"rack","param":"updated_since"},"records_path":"items"`, 1)
-	g := hsNew(t, doc, func(n int, r hsRequest) hsReply { return hsJSON(`{"items":[{"serial":"s-1","location":{"rack":"r1"}}]}`) })
+	g := hsNew(t, doc, func(n int, r hsRequest) hsReply {
+		return hsJSON(`{"items":[{"serial":"s-1","location":{"rack":"r1"}}]}`)
+	})
 	if _, err := g.hsRead(ingest.PageOptions{Since: "2026-01-02T03:04:05Z"}); err != nil {
 		t.Fatal(err)
 	}

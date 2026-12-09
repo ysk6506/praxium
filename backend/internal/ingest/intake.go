@@ -111,7 +111,10 @@ func (in Intake) receive(ctx context.Context, ds Dataset, rep *IntakeReport, sta
 	line := DatasetIntake{Dataset: ds.ID, Collected: true}
 	opts := in.Options
 	var track *cursorTrack
-	if ds.IsIncremental() {
+	if ev, ok := in.Reader.(interface{ ByEvents() bool }); ok && ev.ByEvents() {
+		// the pages come from events: they are what was seen, and no cursor of the source moves by them
+		line.Read = ReadEvents
+	} else if ds.IsIncremental() {
 		plan := in.Reads[ds.ID]
 		if plan.Read == "" {
 			plan.Read = ReadFull
