@@ -1,0 +1,253 @@
+{
+  "components": {
+    "schemas": {
+      "GraphStore": {
+        "type": "object",
+        "description": "A FalkorDB that the server copies KGs into. The password is never here: a store names a secret of the secret store.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the store."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of the store: falkordb.",
+            "enum": ["falkordb"]
+          },
+          "addr": {
+            "type": "string",
+            "description": "Where it listens, host:port."
+          },
+          "user": {
+            "type": "string",
+            "description": "The user it logs in as; empty logs in with the password alone."
+          },
+          "tls": {
+            "type": "boolean",
+            "description": "Whether it is spoken to over TLS; the certificate is always checked."
+          },
+          "has_ca": {
+            "type": "boolean",
+            "description": "Whether a certificate authority of its own is set; the PEM is not shown."
+          },
+          "password_secret": {
+            "type": ["string", "null"],
+            "description": "The id of the secret of the secret store that holds the password; null for a store without one."
+          },
+          "has_password": {
+            "type": "boolean",
+            "description": "Whether the store logs in with a password."
+          },
+          "created_at": {
+            "type": "string",
+            "description": "When the store was registered, UTC."
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "When the store was last changed, UTC."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "addr",
+          "user",
+          "tls",
+          "has_ca",
+          "password_secret",
+          "has_password",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "GraphStoreRequest": {
+        "type": "object",
+        "description": "A graph store to register. There is no password field: make the secret with praxium secret and name it in password_secret (its scope holds the id of the store and its allowed addresses hold addr).",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the store: a to z, 0 to 9, _ and -, starting with a letter, at most 63 characters."
+          },
+          "addr": {
+            "type": "string",
+            "description": "Where it listens, host:port. A name, or an address of the loopback or of a private network, is allowed; link-local, multicast and unspecified addresses are refused when the server connects."
+          },
+          "user": {
+            "type": "string",
+            "description": "The user to log in as; empty logs in with the password alone."
+          },
+          "tls": {
+            "type": "boolean",
+            "description": "Speak TLS; the certificate is always checked."
+          },
+          "ca_pem": {
+            "type": "string",
+            "description": "The certificate authority, PEM, that its certificate is checked against; needs tls. Empty uses the system's."
+          },
+          "password_secret": {
+            "type": "string",
+            "description": "The id of the secret of kind password that holds the password."
+          }
+        },
+        "required": ["id", "addr"]
+      },
+      "GraphStorePatch": {
+        "type": "object",
+        "description": "A change of a graph store. A field that is left out stays; an empty user, ca_pem or password_secret clears it.",
+        "properties": {
+          "addr": {
+            "type": "string",
+            "description": "Where it listens, host:port."
+          },
+          "user": {
+            "type": "string",
+            "description": "The user to log in as."
+          },
+          "tls": {
+            "type": "boolean",
+            "description": "Speak TLS."
+          },
+          "ca_pem": {
+            "type": "string",
+            "description": "The certificate authority, PEM."
+          },
+          "password_secret": {
+            "type": "string",
+            "description": "The id of the secret that holds the password."
+          }
+        },
+        "required": []
+      },
+      "GraphStoreListMeta": {
+        "type": "object",
+        "description": "The meta of the list of graph stores. The answer is never cached.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          }
+        },
+        "required": ["trace_id", "result_complete"]
+      },
+      "GraphStoreList": {
+        "type": "object",
+        "description": "The graph stores.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/GraphStore"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/GraphStoreListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "GraphStoreAnswer": {
+        "type": "object",
+        "description": "One graph store.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GraphStore"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "GraphStoreDeleted": {
+        "type": "object",
+        "description": "A graph store that was deleted.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the store."
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "Always true."
+          }
+        },
+        "required": ["id", "deleted"]
+      },
+      "GraphStoreDeletedAnswer": {
+        "type": "object",
+        "description": "The graph store that was deleted.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GraphStoreDeleted"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "GraphStoreTest": {
+        "type": "object",
+        "description": "How a try to connect went. A store that cannot be reached is a result, not an error of the call.",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the connection was made and the login was taken."
+          },
+          "code": {
+            "type": ["string", "null"],
+            "description": "Why not: falkordb_config_invalid, falkordb_unreachable, falkordb_tls_failed, falkordb_auth_failed, falkordb_timeout, falkordb_query_failed or falkordb_protocol_error; null when ok."
+          },
+          "message": {
+            "type": ["string", "null"],
+            "description": "The refusal in words, which never holds the password; null when ok."
+          },
+          "checked_at": {
+            "type": "string",
+            "description": "When the try was made, UTC."
+          }
+        },
+        "required": ["ok", "code", "message", "checked_at"]
+      },
+      "GraphStoreTestAnswer": {
+        "type": "object",
+        "description": "The result of a connection test.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GraphStoreTest"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "KGPatch": {
+        "type": "object",
+        "description": "A change of a KG. graph_store says into which graph store the KG is copied; null takes the KG off its store, which then follows the default of the server (the -falkordb flags).",
+        "properties": {
+          "graph_store": {
+            "type": ["object", "null"],
+            "description": "The graph store and the name of the graph; null for none.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The id of a graph store that is registered."
+              },
+              "graph": {
+                "type": "string",
+                "description": "The name of the graph in the store; {kg} is the name of the KG. Empty is praxium_{kg}. A name without {kg} is fixed and belongs to this KG alone."
+              }
+            },
+            "required": ["id"]
+          }
+        },
+        "required": ["graph_store"]
+      }
+    }
+  }
+}

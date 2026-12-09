@@ -105,6 +105,10 @@ type Config struct {
 	Guards func(accept []string) ingest.Guard
 	// Log is told what happens to the runs; nil tells nobody.
 	Log *slog.Logger
+	// Ended is called when a run this service drove has come out of the runner, with the KG of the run, before Done. It is for work that
+	// follows an apply and may not fail it, as the copy of the KG into a graph of another store does (ADR-0172); it keeps its own
+	// failures. It runs on the goroutine of the run, so it holds the place of the run while it works; nil does nothing.
+	Ended func(ctx context.Context, no int64, kg graph.KGID, res ingest.FlowResult)
 	// Done is told how each run that this service drove came out of the runner (nil tells nobody). The tests wait on it.
 	Done func(no int64, res ingest.FlowResult, err error)
 	// Poll is how often the service reads whether a cancel was asked for a run it drives (0 is DefaultPoll).

@@ -3663,6 +3663,268 @@
         },
         "type": "object"
       },
+      "GraphStore": {
+        "description": "A FalkorDB that the server copies KGs into. The password is never here: a store names a secret of the secret store.",
+        "properties": {
+          "addr": {
+            "description": "Where it listens, host:port.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "When the store was registered, UTC.",
+            "type": "string"
+          },
+          "has_ca": {
+            "description": "Whether a certificate authority of its own is set; the PEM is not shown.",
+            "type": "boolean"
+          },
+          "has_password": {
+            "description": "Whether the store logs in with a password.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The id of the store.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of the store: falkordb.",
+            "enum": [
+              "falkordb"
+            ],
+            "type": "string"
+          },
+          "password_secret": {
+            "description": "The id of the secret of the secret store that holds the password; null for a store without one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tls": {
+            "description": "Whether it is spoken to over TLS; the certificate is always checked.",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "description": "When the store was last changed, UTC.",
+            "type": "string"
+          },
+          "user": {
+            "description": "The user it logs in as; empty logs in with the password alone.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "addr",
+          "user",
+          "tls",
+          "has_ca",
+          "password_secret",
+          "has_password",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "GraphStoreAnswer": {
+        "description": "One graph store.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GraphStore"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "GraphStoreDeleted": {
+        "description": "A graph store that was deleted.",
+        "properties": {
+          "deleted": {
+            "description": "Always true.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The id of the store.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "GraphStoreDeletedAnswer": {
+        "description": "The graph store that was deleted.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GraphStoreDeleted"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "GraphStoreList": {
+        "description": "The graph stores.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/GraphStore"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/GraphStoreListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "GraphStoreListMeta": {
+        "description": "The meta of the list of graph stores. The answer is never cached.",
+        "properties": {
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
+        ],
+        "type": "object"
+      },
+      "GraphStorePatch": {
+        "description": "A change of a graph store. A field that is left out stays; an empty user, ca_pem or password_secret clears it.",
+        "properties": {
+          "addr": {
+            "description": "Where it listens, host:port.",
+            "type": "string"
+          },
+          "ca_pem": {
+            "description": "The certificate authority, PEM.",
+            "type": "string"
+          },
+          "password_secret": {
+            "description": "The id of the secret that holds the password.",
+            "type": "string"
+          },
+          "tls": {
+            "description": "Speak TLS.",
+            "type": "boolean"
+          },
+          "user": {
+            "description": "The user to log in as.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "GraphStoreRequest": {
+        "description": "A graph store to register. There is no password field: make the secret with praxium secret and name it in password_secret (its scope holds the id of the store and its allowed addresses hold addr).",
+        "properties": {
+          "addr": {
+            "description": "Where it listens, host:port. A name, or an address of the loopback or of a private network, is allowed; link-local, multicast and unspecified addresses are refused when the server connects.",
+            "type": "string"
+          },
+          "ca_pem": {
+            "description": "The certificate authority, PEM, that its certificate is checked against; needs tls. Empty uses the system's.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The id of the store: a to z, 0 to 9, _ and -, starting with a letter, at most 63 characters.",
+            "type": "string"
+          },
+          "password_secret": {
+            "description": "The id of the secret of kind password that holds the password.",
+            "type": "string"
+          },
+          "tls": {
+            "description": "Speak TLS; the certificate is always checked.",
+            "type": "boolean"
+          },
+          "user": {
+            "description": "The user to log in as; empty logs in with the password alone.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "addr"
+        ],
+        "type": "object"
+      },
+      "GraphStoreTest": {
+        "description": "How a try to connect went. A store that cannot be reached is a result, not an error of the call.",
+        "properties": {
+          "checked_at": {
+            "description": "When the try was made, UTC.",
+            "type": "string"
+          },
+          "code": {
+            "description": "Why not: falkordb_config_invalid, falkordb_unreachable, falkordb_tls_failed, falkordb_auth_failed, falkordb_timeout, falkordb_query_failed or falkordb_protocol_error; null when ok.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "description": "The refusal in words, which never holds the password; null when ok.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ok": {
+            "description": "Whether the connection was made and the login was taken.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "code",
+          "message",
+          "checked_at"
+        ],
+        "type": "object"
+      },
+      "GraphStoreTestAnswer": {
+        "description": "The result of a connection test.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GraphStoreTest"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "HealthLive": {
         "description": "The answer of a liveness probe.",
         "properties": {
@@ -4326,6 +4588,116 @@
             "description": "The generation, which rises on every point-in-time restore.",
             "type": "integer"
           },
+          "graph_export": {
+            "description": "How the copy of the KG into FalkorDB went, when the KG is copied (by its graph store or by the default of the server); null when it is copied nowhere. Only a read of one KG says it.",
+            "properties": {
+              "at": {
+                "description": "When the last try was made, UTC; null before the first.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "change_seq": {
+                "description": "The change number of the KG the graph holds.",
+                "type": "integer"
+              },
+              "code": {
+                "description": "Why the last try failed: falkordb_config_invalid, falkordb_unreachable, falkordb_tls_failed, falkordb_auth_failed, falkordb_timeout, falkordb_query_failed, falkordb_protocol_error or falkordb_model_unknown; null when it did not.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "generation": {
+                "description": "The generation of the KG the graph holds.",
+                "type": "integer"
+              },
+              "graph": {
+                "description": "The name of the graph.",
+                "type": "string"
+              },
+              "loaded": {
+                "description": "Whether a whole copy went through, so that the graph holds the KG.",
+                "type": "boolean"
+              },
+              "nodes": {
+                "description": "The nodes the last try wrote.",
+                "type": "integer"
+              },
+              "ok": {
+                "description": "Whether the last try went through; null before the first try.",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "relationships": {
+                "description": "The relationships the last try wrote.",
+                "type": "integer"
+              },
+              "removed": {
+                "description": "The nodes and relationships the last try deleted.",
+                "type": "integer"
+              },
+              "running": {
+                "description": "Whether this server is copying the KG whole now (a rebuild).",
+                "type": "boolean"
+              },
+              "via": {
+                "description": "graph_store when the KG is bound to a graph store, server_default when the flags of the server put it there.",
+                "enum": [
+                  "graph_store",
+                  "server_default"
+                ],
+                "type": "string"
+              },
+              "whole": {
+                "description": "Whether the last try wrote the KG whole (true) or only what changed.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "via",
+              "graph",
+              "loaded",
+              "ok",
+              "code",
+              "whole",
+              "nodes",
+              "relationships",
+              "removed",
+              "change_seq",
+              "generation",
+              "at",
+              "running"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "graph_store": {
+            "description": "The graph store the KG is bound to and the graph in it; null when the KG has none of its own. Only a read of one KG says it.",
+            "properties": {
+              "graph": {
+                "description": "The name of the graph, with {kg} filled in.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The id of the graph store.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "graph"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "head_change_seq": {
             "description": "The last applied change number.",
             "type": "integer"
@@ -4659,6 +5031,35 @@
         "required": [
           "trace_id",
           "result_complete"
+        ],
+        "type": "object"
+      },
+      "KGPatch": {
+        "description": "A change of a KG. graph_store says into which graph store the KG is copied; null takes the KG off its store, which then follows the default of the server (the -falkordb flags).",
+        "properties": {
+          "graph_store": {
+            "description": "The graph store and the name of the graph; null for none.",
+            "properties": {
+              "graph": {
+                "description": "The name of the graph in the store; {kg} is the name of the KG. Empty is praxium_{kg}. A name without {kg} is fixed and belongs to this KG alone.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The id of a graph store that is registered.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "graph_store"
         ],
         "type": "object"
       },
@@ -11185,6 +11586,647 @@
         "x-safe": false
       }
     },
+    "/v1/graph-stores": {
+      "get": {
+        "description": "The graph stores registered at the server, by id: where each is and how it logs in, never the password. For administrators and operators.",
+        "operationId": "listGraphStores",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "id": {
+                  "description": "Filter on id.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "prefix": {
+                      "description": "Starts with this text.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: id, created_at.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: addr, created_at, has_ca, has_password, id, kind, password_secret, tls, updated_at, user.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "addr": "falkor.example.test:6379",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "has_ca": false,
+                      "has_password": true,
+                      "id": "falkor-main",
+                      "kind": "falkordb",
+                      "password_secret": "sec_falkor",
+                      "tls": true,
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "user": "reader"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GraphStoreList"
+                }
+              }
+            },
+            "description": "The graph stores.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List graph stores",
+        "tags": [
+          "graph-stores"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Registers a FalkorDB the server may copy KGs into. The body has no password: the password is a secret of the secret store (praxium secret put), named in password_secret; its scope holds the id of the store and its allowed addresses hold addr. The address has to be host:port; a link-local, multicast or unspecified address is refused when the server connects. The Idempotency-Key is needed; the same key and body within ten minutes replay the first answer. For administrators and operators.",
+        "operationId": "createGraphStore",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "addr": "falkor.example.test:6379",
+                "id": "falkor-main",
+                "password_secret": "sec_falkor",
+                "tls": true,
+                "user": "reader"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/GraphStoreRequest"
+              }
+            }
+          },
+          "description": "The graph store.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "addr": "falkor.example.test:6379",
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "has_ca": false,
+                    "has_password": true,
+                    "id": "falkor-main",
+                    "kind": "falkordb",
+                    "password_secret": "sec_falkor",
+                    "tls": true,
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "user": "reader"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GraphStoreAnswer"
+                }
+              }
+            },
+            "description": "The graph store, registered.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "description": "The address of the new resource.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Register a graph store",
+        "tags": [
+          "graph-stores"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/graph-stores/{store_id}": {
+      "delete": {
+        "description": "Deletes a graph store. A store that a KG is copied into is refused (conflict.state_not_allowed): take the KG off it first (PATCH /v1/kgs/{kg} with graph_store null). The graphs in the store itself are left as they are. Needs If-Match with the ETag of the store as read (428 without it, 412 when the store changed since). For administrators and operators.",
+        "operationId": "deleteGraphStore",
+        "parameters": [
+          {
+            "description": "The id of a graph store.",
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "deleted": true,
+                    "id": "falkor-main"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GraphStoreDeletedAnswer"
+                }
+              }
+            },
+            "description": "The graph store that was deleted.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Delete a graph store",
+        "tags": [
+          "graph-stores"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": false
+      },
+      "get": {
+        "description": "One graph store. For administrators and operators.",
+        "operationId": "getGraphStore",
+        "parameters": [
+          {
+            "description": "The id of a graph store.",
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "addr": "falkor.example.test:6379",
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "has_ca": false,
+                    "has_password": true,
+                    "id": "falkor-main",
+                    "kind": "falkordb",
+                    "password_secret": "sec_falkor",
+                    "tls": true,
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "user": "reader"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GraphStoreAnswer"
+                }
+              }
+            },
+            "description": "The graph store.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Get a graph store",
+        "tags": [
+          "graph-stores"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": true
+      },
+      "patch": {
+        "description": "Changes what a graph store holds: its address, user, TLS, certificate authority or the secret of its password. A field that is left out stays. The next copy of every KG that uses the store connects with the new settings. Needs If-Match with the ETag of the store as read (428 without it, 412 when the store changed since). For administrators and operators.",
+        "operationId": "changeGraphStore",
+        "parameters": [
+          {
+            "description": "The id of a graph store.",
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "addr": "falkor2.example.test:6379",
+                "tls": true
+              },
+              "schema": {
+                "$ref": "#/components/schemas/GraphStorePatch"
+              }
+            }
+          },
+          "description": "What to change.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "addr": "falkor.example.test:6379",
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "has_ca": false,
+                    "has_password": true,
+                    "id": "falkor-main",
+                    "kind": "falkordb",
+                    "password_secret": "sec_falkor",
+                    "tls": true,
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "user": "reader"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GraphStoreAnswer"
+                }
+              }
+            },
+            "description": "The graph store, changed.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Change a graph store",
+        "tags": [
+          "graph-stores"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/graph-stores/{store_id}:test": {
+      "post": {
+        "description": "Connects to the graph store, logs in with the password of its secret and says how it went. A store that cannot be reached is a result (ok false with a code), not an error of the call; the secret store is opened as a run opens it, so a secret that is missing or that is not for this store is told here too. The Idempotency-Key is needed. For administrators and operators.",
+        "operationId": "testGraphStore",
+        "parameters": [
+          {
+            "description": "The id of a graph store.",
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "checked_at": "2030-01-02T03:04:05Z",
+                    "code": "falkordb_unreachable",
+                    "message": "cannot reach FalkorDB at falkor.example.test:6379",
+                    "ok": false
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GraphStoreTestAnswer"
+                }
+              }
+            },
+            "description": "How the try went.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Test a graph store",
+        "tags": [
+          "graph-stores"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
     "/v1/health/live": {
       "get": {
         "description": "Answers 200 while the process runs. Needs no login.",
@@ -11854,6 +12896,154 @@
           "read"
         ],
         "x-safe": true
+      },
+      "patch": {
+        "description": "Chooses the graph store the KG is copied into (graph_store {id, graph}), or takes it off its store (null), after which the default of the server (the -falkordb flags) applies, if it has one. Every run that ends on the KG copies it into the store it has then. A KG that is not there is made when it is main (as a run would make it); any other name is not found. Only graph_store can be changed here. Needs If-Match with the ETag that GET /v1/kgs/{kg} gave (428 without it, 412 when the answer changed since); * holds as well, and is the only one for main before it is made. For administrators and operators.",
+        "operationId": "changeKG",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "graph_store": {
+                  "graph": "praxium_main",
+                  "id": "falkor-main"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/KGPatch"
+              }
+            }
+          },
+          "description": "The change.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "alias": "main",
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "generation": 1,
+                    "graph_export": {
+                      "at": "2030-01-02T03:04:05Z",
+                      "change_seq": 41,
+                      "code": null,
+                      "generation": 1,
+                      "graph": "praxium_main",
+                      "loaded": true,
+                      "nodes": 3,
+                      "ok": true,
+                      "relationships": 1,
+                      "removed": 0,
+                      "running": false,
+                      "via": "graph_store",
+                      "whole": false
+                    },
+                    "graph_store": {
+                      "graph": "praxium_main",
+                      "id": "falkor-main"
+                    },
+                    "head_change_seq": 41,
+                    "kg_id": "kg-63033b0ca389c35a",
+                    "name": "main-kg",
+                    "projection_state": "none",
+                    "readable_through": 41,
+                    "role": "production",
+                    "state": "serving"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": false,
+                        "reason_code": "forbidden.role"
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGAnswer"
+                }
+              }
+            },
+            "description": "The KG, changed.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Change a KG",
+        "tags": [
+          "graph-stores"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": false
       }
     },
     "/v1/kgs/{kg}/definitions:accept": {
@@ -11982,6 +13172,137 @@
         ],
         "x-long-running": false,
         "x-required-role": [
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/kgs/{kg}/graph-store:rebuild": {
+      "post": {
+        "description": "Starts the whole copy of the KG into its graph again in the background and answers at once with the KG (202): the graph is deleted and made again from the KG, as praxium kg export falkordb does. The KG is copied by its graph store or by the default of the server; a KG that is copied nowhere is refused (conflict.state_not_allowed). A rebuild that is running is not started twice: the answer says running true. The KG says how it went in graph_export. The Idempotency-Key is needed. For administrators and operators.",
+        "operationId": "rebuildKGGraph",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "alias": "main",
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "generation": 1,
+                    "graph_export": {
+                      "at": "2030-01-02T03:04:05Z",
+                      "change_seq": 41,
+                      "code": null,
+                      "generation": 1,
+                      "graph": "praxium_main",
+                      "loaded": true,
+                      "nodes": 3,
+                      "ok": true,
+                      "relationships": 1,
+                      "removed": 0,
+                      "running": true,
+                      "via": "graph_store",
+                      "whole": false
+                    },
+                    "graph_store": {
+                      "graph": "praxium_main",
+                      "id": "falkor-main"
+                    },
+                    "head_change_seq": 41,
+                    "kg_id": "kg-63033b0ca389c35a",
+                    "name": "main-kg",
+                    "projection_state": "none",
+                    "readable_through": 41,
+                    "role": "production",
+                    "state": "serving"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": false,
+                        "reason_code": "forbidden.role"
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGAnswer"
+                }
+              }
+            },
+            "description": "The KG, with the copy running.",
+            "headers": {
+              "Location": {
+                "description": "The address of the KG: /v1/kgs/{kg_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Copy a KG into its graph again",
+        "tags": [
+          "graph-stores"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "admin",
           "operator"
         ],
         "x-safe": false
@@ -18628,6 +19949,10 @@
     {
       "description": "The definitions a server holds: following the head of the definitions without a restart, and the set each KG writes with.",
       "name": "definitions"
+    },
+    {
+      "description": "The graph stores (FalkorDB) the KGs are copied into, and the choice of the store of each KG.",
+      "name": "graph-stores"
     }
   ]
 }

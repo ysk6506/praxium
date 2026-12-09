@@ -6,6 +6,8 @@ import (
 	"io"
 	"slices"
 
+	"github.com/ysk6506/praxium/backend/internal/falkorsink"
+	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgingest"
@@ -28,6 +30,8 @@ type cliShown struct {
 	res      ingest.FlowResult
 	problems []pgingest.RecordProblem
 	total    int
+	// falkor is how the copy of the KG into FalkorDB went after the run, when the command copies (ADR-0172).
+	falkor *graph.ExportState
 }
 
 // endText is how a run came out: its end, or why it was left.
@@ -91,6 +95,9 @@ func printRun(out io.Writer, s cliShown) {
 		}
 	}
 	printProblems(out, s.problems, s.total)
+	if s.falkor != nil {
+		writeLine(out, "  %s", falkorsink.Line(*s.falkor))
+	}
 }
 
 // printProblems prints the first problems of the source, and how many more there are.
@@ -196,9 +203,28 @@ func printRunJSON(out io.Writer, s cliShown) {
 		Guard         []ingest.GuardReason `json:"guard"`
 		Problems      []cliJSONProblem     `json:"problems"`
 		ProblemsTotal int                  `json:"problems_total"`
+		FalkorDB      *cliJSONFalkor       `json:"falkordb,omitempty"`
 	}{Run: s.no, Source: s.source, KG: s.kg, Stage: string(s.res.End.Stage), Code: s.res.End.Code, Reason: s.res.End.Reason, Left: s.res.Left,
-		Report: s.res.Report, Times: times, Guard: guard, Problems: problems, ProblemsTotal: s.total})
+		Report: s.res.Report, Times: times, Guard: guard, Problems: problems, ProblemsTotal: s.total, FalkorDB: jsonFalkor(s.falkor)})
 	writeLine(out, "%s", text)
+}
+
+// cliJSONFalkor is the copy into FalkorDB as -json gives it.
+type cliJSONFalkor struct {
+	OK            bool   `json:"ok"`
+	Code          string `json:"code,omitempty"`
+	Graph         string `json:"graph"`
+	Whole         bool   `json:"whole"`
+	Nodes         int64  `json:"nodes"`
+	Relationships int64  `json:"relationships"`
+	Removed       int64  `json:"removed"`
+}
+
+func jsonFalkor(s *graph.ExportState) *cliJSONFalkor {
+	if s == nil {
+		return nil
+	}
+	return &cliJSONFalkor{OK: s.OK, Code: s.Code, Graph: s.Graph, Whole: s.Full, Nodes: s.Nodes, Relationships: s.Relations, Removed: s.Removed}
 }
 
 // printEnd is the last lines of the runs: the verdict, and where the result is.

@@ -52,6 +52,9 @@ func (s *Service) drive(j *job, d *driven) {
 	defer func() { <-s.slots }()
 	waiting.Store(false)
 	res, err := s.flow(j).Run(s.ctx, j.lease, d.cancel)
+	if s.cfg.Ended != nil {
+		s.cfg.Ended(s.ctx, j.lease.No, j.kg, res)
+	}
 	s.report(j.lease.No, res, err)
 }
 
