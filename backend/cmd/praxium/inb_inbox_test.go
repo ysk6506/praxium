@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ysk6506/praxium/backend/internal/filesource"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -76,7 +75,7 @@ func TestInbAFileSourceReadsTheNamesOfItsDefinitionFromTheInputFolder(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	in, err := filesource.OpenInbox(dir)
+	in, err := openInboxFolder(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

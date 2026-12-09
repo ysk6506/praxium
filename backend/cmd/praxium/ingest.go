@@ -224,12 +224,17 @@ func runIngest(args []string, stdout, stderr io.Writer, w wiring) int {
 		fmt.Fprint(stderr, "praxium: ingest needs init, inspect, run or import\n"+commandHelps()["ingest"].usage+"\nFor details: praxium ingest --help\n")
 		return exitUsage
 	}
-	f, err := parseIngestRun(args[1:])
+	return runIngestRun(args[1:], stdout, stderr, w)
+}
+
+// runIngestRun is `praxium ingest run`: the flags, the run, and the code of how it ended.
+func runIngestRun(args []string, stdout, stderr io.Writer, w wiring) int {
+	f, err := parseIngestRun(args)
+	if err == nil && len(f.inputs) == 0 && !readsWithoutInput(f, w) {
+		err = kernel.Errorf(kernel.CodeInvalidValue, "ingest run needs at least one -input for a file source")
+	}
 	if err != nil {
 		return usageFail(stderr, err, "ingest run")
-	}
-	if len(f.inputs) == 0 && !readsWithoutInput(f, w) {
-		return usageFail(stderr, kernel.Errorf(kernel.CodeInvalidValue, "ingest run needs at least one -input for a file source"), "ingest run")
 	}
 	problems, err := ingestRun(f, stdout, stderr, w)
 	var bad inputProblem

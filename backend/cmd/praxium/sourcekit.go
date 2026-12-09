@@ -9,7 +9,6 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/egress"
-	"github.com/ysk6506/praxium/backend/internal/filesource"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
@@ -36,7 +35,7 @@ type sourceKit struct {
 	resolve func(ctx context.Context, host string) ([]netip.Addr, error)
 	rng     kernel.Rng
 	// inbox is the input folder the file sources read from (-source-inbox); nil when there is none.
-	inbox *filesource.Inbox
+	inbox *inboxFolder
 	// log is where the audit lines of the use of secrets go; nil writes none.
 	log *slog.Logger
 	// audit is the durable audit record, where each open of a secret is written as well (ADR-0194 7); nil writes none.
@@ -67,7 +66,7 @@ func newSourceKit(o serveOptions, w wiring, addr net.Addr) (*sourceKit, error) {
 	kit := &sourceKit{w: w, loc: secretLocation{dataDir: o.storeDataDir, keyFile: o.sources.keyFile}, self: self, plain: plain, deny: deny,
 		ownDB: own, resolve: systemLookup, rng: kernel.NewSystemRng()}
 	if o.sources.inbox != "" {
-		if kit.inbox, err = filesource.OpenInbox(o.sources.inbox); err != nil {
+		if kit.inbox, err = openInboxFolder(o.sources.inbox); err != nil {
 			return nil, err
 		}
 	}

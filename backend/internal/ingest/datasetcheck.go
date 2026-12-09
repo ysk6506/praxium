@@ -412,3 +412,22 @@ func (d Dataset) checkSQL(c *collector, source, at string) {
 	}
 	c.checkText(source, at+ptr("sql"), "sql of dataset "+d.ID, d.SQL)
 }
+
+// checkSupported refuses what this build does not have. It tells whether the parser is one of the build's.
+func (d Dataset) checkSupported(c *collector, at, where, adapter string) bool {
+	if d.Kind != "raw" || (d.ReceiveMode != ReceiveSnapshot && d.ReceiveMode != ReceiveIncremental) {
+		c.add(ecSrcMode, at+ptr("kind"), Params{"dataset": d.ID, "kind": d.Kind, "receive_mode": d.ReceiveMode}, "%s: only raw datasets received as snapshot or incremental exist in this build", where)
+	}
+	parserOK := d.Parser == ParserCSV || d.Parser == ParserJSONLines || d.Parser == ParserXLSX || d.Parser == ParserLines
+	if adapter == AdapterHTTP || adapter == AdapterPostgres {
+		parserOK = false // the records of these adapters are JSON objects already, and there is no parser to check
+	} else if !parserOK {
+		c.add(ecSrcParser, at+ptr("parser"), Params{"dataset": d.ID, "parser": d.Parser, "supported": []string{ParserCSV, ParserJSONLines, ParserXLSX, ParserLines}},
+			"%s: parser %q is not in this build (csv, json_lines, xlsx, lines)", where, d.Parser)
+	}
+	if d.Deletion != DeletionAbsentInFull && d.Deletion != DeletionNone {
+		c.add(ecSrcDeletion, at+ptr("deletion"), Params{"dataset": d.ID, "deletion": d.Deletion, "supported": []string{DeletionAbsentInFull, DeletionNone}},
+			"%s: deletion %q is not in this build", where, d.Deletion)
+	}
+	return parserOK
+}

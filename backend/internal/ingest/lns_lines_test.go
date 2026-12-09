@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// [REQ-228] A text file that is not a table is read by the shape of one line: places for the values, a space for a run of white
-// space, a blank line passed over and a line of another shape reported as unreadable.
-
 func lnsDataset(tpl string, cols ...string) Dataset {
 	d := Dataset{ID: "log", Parser: ParserLines, LineTemplate: tpl, NaturalKey: []string{cols[0]}}
 	for _, c := range cols {
@@ -17,6 +14,8 @@ func lnsDataset(tpl string, cols ...string) Dataset {
 	return d
 }
 
+// [REQ-228] A text file that is not a table is read by the shape of one line: places for the values, a space for a run of white
+// space, a blank line passed over and a line of another shape reported as unreadable (and counted).
 func TestLnsTemplateReadsALogLine(t *testing.T) {
 	d := lnsDataset("{at:word} [{level}] {host:word} {ms:number}ms {msg}", "at", "level", "host", "ms", "msg")
 	data := "2026-01-02T03:04:05Z [WARN] host-1.example.test 12.5ms disk   is almost full\n" +
@@ -39,6 +38,7 @@ func TestLnsTemplateReadsALogLine(t *testing.T) {
 	}
 }
 
+// [REQ-228] Reading page by page gives the rows and the unreadable lines that reading the whole file gives.
 func TestLnsStreamGivesTheSameRowsAsParse(t *testing.T) {
 	d := lnsDataset("{id:word}  =  {value}", "id", "value")
 	data := "a = 1\nb   =   two words\nbroken\n\nc = 3\n"
@@ -59,6 +59,7 @@ func TestLnsStreamGivesTheSameRowsAsParse(t *testing.T) {
 	}
 }
 
+// [REQ-228] A template that is empty, too long, has no place, repeats a name or has an unclosed brace is refused, and the checks of a definition name the place.
 func TestLnsTemplateIsCheckedAtDefinition(t *testing.T) {
 	for _, bad := range []string{"", "{a", "a}", "{a}{b}", "{a} {a}", "{1a}", "{a:date}", "no places", "{x:}"} {
 		if _, err := CompileLineTemplate(bad); err == nil {

@@ -182,7 +182,7 @@ type readerDeps struct {
 	observer ingest.Observer
 	clock    kernel.Clock
 	rng      kernel.Rng
-	inbox    *filesource.Inbox
+	inbox    *inboxFolder
 }
 
 // readerOpeners are the adapters of this assembly, by the name of their kind and the function that opens the reader of a source of it (REQ-486): the

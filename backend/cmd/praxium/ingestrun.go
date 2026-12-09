@@ -121,16 +121,9 @@ func ingestRun(f ingestFlags, stdout, stderr io.Writer, w wiring) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	var notes []string
-	if src.Adapter == ingest.AdapterFile {
-		if len(f.inputs) == 0 || len(f.credentials) > 0 {
-			return 0, inputProblem{"ingest run of a file source needs at least one -input <dataset>=<file>, and takes no -credential"}
-		}
-		if notes, err = checkInputs(src, f.inputs); err != nil {
-			return 0, err
-		}
-	} else if len(f.inputs) > 0 {
-		return 0, inputProblem{"-input is for the datasets of a file source; source " + src.ID + " reads from " + src.Adapter}
+	notes, err := inputNotes(f, src)
+	if err != nil {
+		return 0, err
 	}
 	r := &cliRun{f: f, w: w, src: src, done: make(chan cliDone, 4)}
 	defer r.close()
@@ -168,6 +161,21 @@ func ingestRun(f ingestFlags, stdout, stderr io.Writer, w wiring) (int, error) {
 		return 0, err
 	}
 	return r.loop(ctx, stdout)
+}
+
+// inputNotes checks the -input and -credential flags against the adapter of the source and gives the notes about the inputs: a file source needs inputs
+// and no credential, any other source takes no input.
+func inputNotes(f ingestFlags, src ingest.Source) ([]string, error) {
+	if src.Adapter != ingest.AdapterFile {
+		if len(f.inputs) > 0 {
+			return nil, inputProblem{"-input is for the datasets of a file source; source " + src.ID + " reads from " + src.Adapter}
+		}
+		return nil, nil
+	}
+	if len(f.inputs) == 0 || len(f.credentials) > 0 {
+		return nil, inputProblem{"ingest run of a file source needs at least one -input <dataset>=<file>, and takes no -credential"}
+	}
+	return checkInputs(src, f.inputs)
 }
 
 // codeFileNotRead is a file of a dataset that cannot be read as the dataset says (it cannot be opened, or is not UTF-8).

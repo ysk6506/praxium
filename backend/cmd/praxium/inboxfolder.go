@@ -1,4 +1,4 @@
-package filesource
+package main
 
 import (
 	"errors"
@@ -12,35 +12,35 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
-// Inbox is the input folder of a server (-source-inbox, REQ-447, ADR-0200): the one folder the file sources of the definitions read from, by the plain
+// inboxFolder is the input folder of a server (-source-inbox, REQ-447, ADR-0200): the one folder the file sources of the definitions read from, by the plain
 // file names the definitions give. A definition can reach nothing outside it: a name that holds a path is refused (ingest.FileNameProblem), and the open is
 // bound to the folder by the standard library (os.Root), which refuses a link that leads out of it. The file must be a plain file, and a file that changes
 // while it is read ends the dataset as not complete.
-type Inbox struct {
+type inboxFolder struct {
 	dir  string
 	root *os.Root
 }
 
-// OpenInbox opens the folder. It has to exist and to be a folder.
-func OpenInbox(dir string) (*Inbox, error) {
+// openInboxFolder opens the folder. It has to exist and to be a folder.
+func openInboxFolder(dir string) (*inboxFolder, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, kernel.Wrap(kernel.CodeInvalidValue, err, "cannot open the input folder")
 	}
-	return &Inbox{dir: dir, root: root}, nil
+	return &inboxFolder{dir: dir, root: root}, nil
 }
 
 // Dir is where the folder is, as it was given.
-func (b *Inbox) Dir() string { return b.dir }
+func (b *inboxFolder) Dir() string { return b.dir }
 
 // Close lets go of the folder.
-func (b *Inbox) Close() error { return b.root.Close() }
+func (b *inboxFolder) Close() error { return b.root.Close() }
 
-// ErrChanged is the error of a read of a file that changed while it was read.
-var ErrChanged = errors.New("the file changed while it was read")
+// errInboxChanged is the error of a read of a file that changed while it was read.
+var errInboxChanged = errors.New("the file changed while it was read")
 
-// Open opens the file of the folder by its name (an Opener of this package).
-func (b *Inbox) Open(name string) (io.ReadCloser, error) {
+// Open opens the file of the folder by its name (a filesource.Opener).
+func (b *inboxFolder) Open(name string) (io.ReadCloser, error) {
 	if reason := ingest.FileNameProblem(name); reason != "" {
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "the file name %s", reason)
 	}
@@ -67,7 +67,7 @@ func (s *steadyFile) Read(p []byte) (int, error) {
 	n, err := s.f.Read(p)
 	if err == io.EOF {
 		if info, serr := s.f.Stat(); serr != nil || info.Size() != s.size || !info.ModTime().Equal(s.mod) {
-			return n, ErrChanged
+			return n, errInboxChanged
 		}
 	}
 	return n, err
@@ -75,18 +75,18 @@ func (s *steadyFile) Read(p []byte) (int, error) {
 
 func (s *steadyFile) Close() error { return s.f.Close() }
 
-// InboxFile is a plain file of the folder: what a person writing a source can name.
-type InboxFile struct {
+// inboxFile is a plain file of the folder: what a person writing a source can name.
+type inboxFile struct {
 	Name     string
 	Size     int64
 	Modified time.Time
 }
 
-// MaxListed is the most files List gives.
-const MaxListed = 1000
+// inboxMaxListed is the most files List gives.
+const inboxMaxListed = 1000
 
-// List gives the plain files of the folder (not its subfolders), by name, up to MaxListed. A file whose name no definition could give is left out.
-func (b *Inbox) List() ([]InboxFile, error) {
+// List gives the plain files of the folder (not its subfolders), by name, up to inboxMaxListed. A file whose name no definition could give is left out.
+func (b *inboxFolder) List() ([]inboxFile, error) {
 	d, err := b.root.Open(".")
 	if err != nil {
 		return nil, kernel.Wrap(kernel.CodeInternal, err, "cannot read the input folder")
@@ -96,7 +96,7 @@ func (b *Inbox) List() ([]InboxFile, error) {
 	if err != nil {
 		return nil, kernel.Wrap(kernel.CodeInternal, err, "cannot read the input folder")
 	}
-	var out []InboxFile
+	var out []inboxFile
 	for _, e := range entries {
 		if ingest.FileNameProblem(e.Name()) != "" || !e.Type().IsRegular() {
 			continue
@@ -105,11 +105,11 @@ func (b *Inbox) List() ([]InboxFile, error) {
 		if err != nil || info.Mode().Type() != fs.FileMode(0) {
 			continue
 		}
-		out = append(out, InboxFile{Name: e.Name(), Size: info.Size(), Modified: info.ModTime().UTC()})
+		out = append(out, inboxFile{Name: e.Name(), Size: info.Size(), Modified: info.ModTime().UTC()})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	if len(out) > MaxListed {
-		out = out[:MaxListed]
+	if len(out) > inboxMaxListed {
+		out = out[:inboxMaxListed]
 	}
 	return out, nil
 }

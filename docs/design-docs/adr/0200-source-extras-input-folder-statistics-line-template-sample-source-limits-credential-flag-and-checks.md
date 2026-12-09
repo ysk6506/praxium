@@ -3,7 +3,7 @@ title: ADR-0200 소스 쪽의 남은 요구 — 입력 폴더, 샘플 통계와 
 kind: decision
 status: active
 enforced_by:
-  - backend/internal/filesource/inbox_test.go
+  - backend/cmd/praxium/inb_folder_test.go
   - backend/cmd/praxium/inb_inbox_test.go
   - backend/cmd/praxium/crd_credential_test.go
   - backend/cmd/praxium/sops_secretmissing_test.go
@@ -20,6 +20,7 @@ enforced_by:
   - backend/internal/pgingest/ledger_test.go
 touches_protected:
   - docs/design-docs/adr/**
+  - harness/config/architecture.yaml
   - docs/product-specs/requirements-ingestion.md
 updates_docs:
   - docs/guides/ingest-definitions.md
@@ -30,7 +31,7 @@ updates_docs:
   - docs/product-specs/requirements-definitions.md
   - docs/product-specs/requirements-operations.md
   - docs/product-specs/requirements-ingestion-usability.md
-decision_hash: ab460a3ddf526258
+decision_hash: 0609fdd448a44e6a
 ---
 # ADR-0200 소스 쪽의 남은 요구 — 입력 폴더, 샘플 통계와 후보, 줄 템플릿, 샘플 소스, 한도, -credential, 구조 검사, 소스 읽기 답
 
@@ -45,7 +46,7 @@ ADR-0058이 정한 소스 쪽 요구 가운데 새 흐름(ADR-0086)에 아직 �
 3. **데이터셋의 행 수 한도(REQ-656)와 실행 기록 정리(REQ-494).** `limits.max_dataset_rows`(기본 5천만, 위쪽 한계 20억)를 새 흐름의 받는 단계가 데이터셋마다 센다. 넘으면 그 데이터셋은 불완전한 수집이고 아무것도 쓰지 않으며 사라진 행으로 세지 않는다. 설정을 바꾸면 한도를 바꾸는 변경으로 분류한다(`change.go`의 `classLimit`). 실행을 열 때(`pgingest.openIn`) 소스마다 가장 최근 50개 실행만 남기고 나머지는 실행 기록과 문제 샘플까지 지운다(`ingest.RunsKept`). 지우는 일은 돌고 있는 실행과 그 실행을 가리키는 현재 값에는 닿지 않는다.
 4. **HTTP의 한도와 검사(REQ-411, REQ-412, REQ-488).** 메서드는 `GET`과 `POST`만이고, `POST`로 읽은 데이터셋은 실행 보고의 데이터셋 줄에 `post_read: true`(출력은 `read_with=POST`)로 남는다. 경로, 헤더 거절 목록, 같은 출처의 다음 주소, 리디렉션 거절은 이미 있던 것을 시험으로 고정했다. 데이터셋 전체의 바이트(`connection.max_dataset_bytes`)와 실행 전체의 시간(`connection.max_run_seconds`)을 더했다. 둘 다 넘으면 응답 하나가 크기 한도를 넘는 설정 오류와 달리 불완전한 수집이다. 두 값은 `limit`로 분류한다.
 5. **명령줄의 `-credential`(REQ-441).** `ingest run -credential <시크릿 id>.<필드>=<파일>`(필드는 `token`, `username`, `password`)는 시크릿 저장소 없이 그 실행에서만 값을 쓴다. 값은 파일에서만 받고(명령줄에 값을 적으면 거절), 소스가 이름 짓지 않은 시크릿이나 모르는 필드는 읽기 전에 거절한다. 어떤 출력과 오류에도 값이 나오지 않고 시크릿 id만 나온다. 저장된 시크릿을 쓰는 서버는 이전과 같다.
-6. **구조 검사(REQ-442, REQ-486).** 어댑터는 `cmd/praxium`의 `readerOpeners` 등록표 한 곳에서 이름으로 열린다(`file`, `http`, `postgres`). 조립부 밖의 단위는 다른 어댑터를 가져오지 않고, 핵심은 어댑터를 가져오지 않으며, 시크릿 열기는 `secrets.Opener` 한 길이라는 것을 `ingestcheck/boundary_test.go`가 소스로 확인한다(`harness/config/architecture.yaml`이 이미 가진 경계에 더한 시험).
+6. **구조 검사(REQ-442, REQ-486).** 어댑터는 `cmd/praxium`의 `readerOpeners` 등록표 한 곳에서 이름으로 열린다(`file`, `http`, `postgres`). 조립부 밖의 단위는 다른 어댑터를 가져오지 않고, 핵심은 어댑터를 가져오지 않으며, 시크릿 열기는 `secrets.Opener` 한 길이라는 것을 `ingestcheck/boundary_test.go`가 소스로 확인한다(`harness/config/architecture.yaml`이 이미 가진 경계에 더한 시험이다. 이 시험은 소스 파일을 읽으려고 `os`를 쓰므로 `restricted_stdlib`의 `os`에 이 파일 하나만 더했다. 입력 폴더를 여는 코드(`os.Root`)도 파일 어댑터 단위가 아니라 조립부 `cmd/praxium`에 둔다).
 7. **소스 읽기 답(REQ-485, ADR-0135).** `GET /v1/sources`와 `/{source_id}`는 접속 정보를 계속 싣지 않는다. 정의 전체는 정의 항목 읽기(`/v1/definition-items`)의 몫이고, 소스 답에는 정의의 리비전(`revision`, `ingest.SourceRevisionOf`)과 데이터셋별 `capabilities`(`full_read`, `incremental_read`, `post_read`)를 더한다. 요구사항 글의 `last_sync_run`은 코드와 계약에 있는 `last_run`으로 통일한다.
 8. **줄 템플릿 파서(REQ-228).** 표가 아닌 텍스트 파일(로그, 고정된 모양의 출력)을 위해 파서 `lines`와 데이터셋 필드 `line_template`를 더한다. 템플릿은 글자 그대로의 글에 값 자리 `{이름}`(아무 글), `{이름:word}`(공백 없는 글), `{이름:number}`(부호와 소수점이 있는 수)를 둔 한 줄의 모양이다. 템플릿의 공백은 공백 문자 한 번 이상, `{{`와 `}}`는 글자 `{`와 `}`이다. 템플릿은 처음과 끝이 붙은 하나의 RE2 정규식으로 컴파일해(길이 1000바이트, 자리 64개까지. 사이에 글이 없는 이웃한 두 자리와 같은 이름은 정의 오류) 줄의 길이에 비례하는 시간에 맞춘다. 컬럼의 `paths`는 자리의 이름이고 비우면 컬럼 이름이다. 빈 줄은 건너뛰고 모양이 안 맞는 줄(너무 긴 줄도)은 버리지 않고 읽을 수 없는 줄(`line_not_matching`)로 센다. "고정된 파서 목록으로 트리를 만든다"는 요구의 첫 걸음이다: 줄 단위가 아닌 트리(여러 줄에 걸친 장비 설정)는 이 결정의 몫이 아니다.
 9. **샘플 소스(REQ-419).** `praxium sample-source`가 worldgen의 합성 세계(랙과 서버)를 셋으로 낸다. `serve`는 읽기만 하는 HTTP API(루프백 주소만. `POST /v1/oauth2/token`이 클라이언트 자격으로 토큰을 주고, `/v1/racks`는 페이지 번호와 `total`, `/v1/servers`는 본문의 `next`로 쓴다)이고, 클라이언트의 비밀은 `-secret-file`에 무작위로 만들어(0600) 출력하지 않는다. `sql`은 테이블과 행과 읽기만 되는 역할을 만드는 문장을 내고, 역할의 비밀번호는 쓰지 않는다. `definitions http-source|postgres-source|mapping`은 두 소스가 같은 데이터셋 id와 컬럼을 가져 하나의 매핑으로 읽히는 정의의 예시를 낸다. 코드는 `cmd/praxium`에 둔다: 네트워크 표준 라이브러리는 조립부에만 허용되므로 새 단위를 만들지 않았다.

@@ -59,78 +59,105 @@ func CompileLineTemplate(text string) (*LineTemplate, error) {
 	if len(text) > MaxLineTemplate {
 		return nil, &LineTemplateError{Reason: "the template is longer than " + itoa(MaxLineTemplate) + " bytes"}
 	}
-	var re strings.Builder
-	re.WriteString(`^`)
-	t := &LineTemplate{}
-	var lit strings.Builder
-	flush := func() {
-		if lit.Len() > 0 {
-			re.WriteString(regexp.QuoteMeta(lit.String()))
-			lit.Reset()
-		}
-	}
-	prevPlace := false
-	space := false
+	b := &tplScan{t: &LineTemplate{}}
+	b.re.WriteString(`^`)
 	for i := 0; i < len(text); i++ {
-		ch := text[i]
-		switch {
-		case ch == ' ' || ch == '\t':
-			if !space {
-				flush()
-				re.WriteString(`\s+`)
-				space = true
-			}
-			prevPlace = false
-			continue
-		case ch == '{' && i+1 < len(text) && text[i+1] == '{':
-			lit.WriteByte('{')
-			i++
-		case ch == '}' && i+1 < len(text) && text[i+1] == '}':
-			lit.WriteByte('}')
-			i++
-		case ch == '{':
-			end := strings.IndexByte(text[i:], '}')
-			if end < 0 {
-				return nil, &LineTemplateError{Reason: "a { has no } after it; write {{ for the character {", At: i}
-			}
-			if prevPlace && !space && lit.Len() == 0 {
-				return nil, &LineTemplateError{Reason: "two places follow each other with nothing between them, so where the first ends is not known", At: i}
-			}
-			pat, name, err := linePlace(text[i+1:i+end], i)
-			if err != nil {
-				return nil, err
-			}
-			for _, n := range t.names {
-				if n == name {
-					return nil, &LineTemplateError{Reason: "the place " + name + " is written twice", At: i}
-				}
-			}
-			if len(t.names) >= MaxLinePlaces {
-				return nil, &LineTemplateError{Reason: "more than " + itoa(MaxLinePlaces) + " places", At: i}
-			}
-			flush()
-			re.WriteString(pat)
-			t.names = append(t.names, name)
-			i += end
-			prevPlace, space = true, false
-			continue
-		case ch == '}':
-			return nil, &LineTemplateError{Reason: "a } with no { before it; write }} for the character }", At: i}
-		default:
-			lit.WriteByte(ch)
+		last, err := b.step(text, i)
+		if err != nil {
+			return nil, err
 		}
-		prevPlace, space = false, false
+		i = last
 	}
-	flush()
-	if len(t.names) == 0 {
+	return b.finish()
+}
+
+// tplScan is the state of reading a template: the expression made so far, the literal text not yet written into it, and what the last thing read was.
+type tplScan struct {
+	re        strings.Builder
+	lit       strings.Builder
+	t         *LineTemplate
+	prevPlace bool
+	space     bool
+}
+
+// step reads what begins at text[i] and gives the index of the last byte it used.
+func (b *tplScan) step(text string, i int) (int, error) {
+	ch := text[i]
+	switch {
+	case ch == ' ' || ch == '\t':
+		b.blank()
+	case (ch == '{' || ch == '}') && i+1 < len(text) && text[i+1] == ch:
+		b.literal(ch)
+		return i + 1, nil
+	case ch == '{':
+		return b.place(text, i)
+	case ch == '}':
+		return i, &LineTemplateError{Reason: "a } with no { before it; write }} for the character }", At: i}
+	default:
+		b.literal(ch)
+	}
+	return i, nil
+}
+
+func (b *tplScan) flush() {
+	if b.lit.Len() > 0 {
+		b.re.WriteString(regexp.QuoteMeta(b.lit.String()))
+		b.lit.Reset()
+	}
+}
+
+func (b *tplScan) literal(ch byte) {
+	b.lit.WriteByte(ch)
+	b.prevPlace, b.space = false, false
+}
+
+// blank is a space of the template: any run of white space.
+func (b *tplScan) blank() {
+	if !b.space {
+		b.flush()
+		b.re.WriteString(`\s+`)
+		b.space = true
+	}
+	b.prevPlace = false
+}
+
+// place reads the place that begins at text[i] ({).
+func (b *tplScan) place(text string, i int) (int, error) {
+	end := strings.IndexByte(text[i:], '}')
+	if end < 0 {
+		return i, &LineTemplateError{Reason: "a { has no } after it; write {{ for the character {", At: i}
+	}
+	if b.prevPlace && !b.space && b.lit.Len() == 0 {
+		return i, &LineTemplateError{Reason: "two places follow each other with nothing between them, so where the first ends is not known", At: i}
+	}
+	pat, name, err := linePlace(text[i+1:i+end], i)
+	if err != nil {
+		return i, err
+	}
+	if slices.Contains(b.t.names, name) {
+		return i, &LineTemplateError{Reason: "the place " + name + " is written twice", At: i}
+	}
+	if len(b.t.names) >= MaxLinePlaces {
+		return i, &LineTemplateError{Reason: "more than " + itoa(MaxLinePlaces) + " places", At: i}
+	}
+	b.flush()
+	b.re.WriteString(pat)
+	b.t.names = append(b.t.names, name)
+	b.prevPlace, b.space = true, false
+	return i + end, nil
+}
+
+func (b *tplScan) finish() (*LineTemplate, error) {
+	b.flush()
+	if len(b.t.names) == 0 {
 		return nil, &LineTemplateError{Reason: "the template has no place {name} to read a value into"}
 	}
-	re.WriteString(`$`)
+	b.re.WriteString(`$`)
 	var err error
-	if t.re, err = regexp.Compile(re.String()); err != nil {
+	if b.t.re, err = regexp.Compile(b.re.String()); err != nil {
 		return nil, &LineTemplateError{Reason: "the template cannot be matched"}
 	}
-	return t, nil
+	return b.t, nil
 }
 
 // linePlace reads the inside of a place: name or name:word or name:number.

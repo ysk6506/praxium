@@ -1,4 +1,4 @@
-package filesource_test
+package main
 
 import (
 	"errors"
@@ -6,17 +6,15 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/ysk6506/praxium/backend/internal/filesource"
 )
 
-func inboxWith(t *testing.T) (string, *filesource.Inbox) {
+func inboxWith(t *testing.T) (string, *inboxFolder) {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "racks.csv"), []byte("id,name\nRK-1,a\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	in, err := filesource.OpenInbox(dir)
+	in, err := openInboxFolder(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +68,7 @@ func TestInboxFileThatChangesWhileItIsReadSaysSo(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "racks.csv"), []byte("id,name\nRK-1,a\nRK-2,b\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := io.ReadAll(f); !errors.Is(err, filesource.ErrChanged) {
+	if _, err := io.ReadAll(f); !errors.Is(err, errInboxChanged) {
 		t.Fatalf("%v", err)
 	}
 }
