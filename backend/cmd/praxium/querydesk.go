@@ -70,7 +70,10 @@ type queryDesk struct {
 	base  context.Context
 }
 
-var _ httpapi.QueryService = (*queryDesk)(nil)
+var (
+	_ httpapi.QueryService         = (*queryDesk)(nil)
+	_ httpapi.EdgeDefinitionReader = (*queryDesk)(nil)
+)
 
 // slogAudit writes each line of the audit of the executor to the log of the server: the hash of the statement and never its text.
 type slogAudit struct{ log *slog.Logger }
@@ -138,11 +141,9 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 	if err != nil {
 		return nil, func() {}, err
 	}
-	if p.opts.queries.harden {
-		if err = queryexec.Harden(ctx, pool.DB()); err != nil {
-			_ = pool.Close()
-			return nil, func() {}, kernel.Wrap(kernel.CodeInvalidValue, err, "-queries-harden could not take the rights back: the database account has to own the functions of the catalog (a superuser)")
-		}
+	if err = hardenIf(ctx, p, pool); err != nil {
+		_ = pool.Close()
+		return nil, func() {}, err
 	}
 	switches := queryexec.NewSwitches()
 	book, err := newSwitchBook(ctx, switches, switchStore(on, d), d.clock)
@@ -155,31 +156,53 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 		_ = pool.Close()
 		return nil, func() {}, kernel.Wrap(kernel.CodeInvalidValue, err, "the database is not ready for the queries: start with -queries-harden, or harden it once (see the guide to the operation of the server)")
 	}
-	svc, err := savedquery.New(savedquery.Config{Pool: pool, Runner: exec, Clock: d.clock, Log: on.log})
+	cfg := savedquery.Config{Pool: pool, Runner: exec, Clock: d.clock, Log: on.log}
+	if dir := modelFolder(p.opts); dir != "" && definitionsExist(dir) {
+		// with a data folder the saved queries and the edge definitions are items of its definition store (ADR-0195)
+		cfg.Defs = newQueryDefs(dir, d, on.follow)
+	}
+	svc, err := savedquery.New(cfg)
 	if err != nil {
 		_ = pool.Close()
 		return nil, func() {}, err
 	}
-	// the built-in reads (find, get, neighbors, reach) are what a screen asks several of at once: they run on an executor of their own over
-	// the same pool, with a larger share per account than the free-form queries, which keep the small share of ADR-0181
-	readExec, err := queryexec.New(ctx, queryexec.Config{Pool: pool, Audit: queryAudit{slogAudit: slogAudit{on.log}, audit: on.audit, clock: d.clock},
-		Clock: d.clock, Switches: switches, PerAccount: builtinReadsPerAccount})
-	if err != nil {
-		_ = pool.Close()
-		return nil, func() {}, err
-	}
-	reads, err := kgsql.New(kgsql.Config{Exec: readExec, Registry: on.reg, Resolve: kgsql.Catalog(pool), Clock: d.clock})
+	reads, err := builtinReads(ctx, pool, on, d, switches)
 	if err != nil {
 		_ = pool.Close()
 		return nil, func() {}, err
 	}
 	q := &queryDesk{book: book, pool: pool, exec: exec, reads: reads, svc: svc, log: on.log, base: ctx}
 	q.recheckLater()
+	if cfg.Defs != nil {
+		go q.followEvery(time.Minute)
+	}
 	if on.follow != nil {
 		on.follow.afterSwap = q.recheckLater
 	}
 	on.log.Info("praxium answers the queries", slog.Bool("harden", p.opts.queries.harden))
 	return q, func() { closeLogged(pool.Close, on.log) }, nil
+}
+
+// hardenIf takes the rights of the catalog back when the server was started with -queries-harden.
+func hardenIf(ctx context.Context, p serverPlan, pool *pgconn.Pool) error {
+	if !p.opts.queries.harden {
+		return nil
+	}
+	if err := queryexec.Harden(ctx, pool.DB()); err != nil {
+		return kernel.Wrap(kernel.CodeInvalidValue, err, "-queries-harden could not take the rights back: the database account has to own the functions of the catalog (a superuser)")
+	}
+	return nil
+}
+
+// builtinReads makes the built-in reads (find, get, neighbors, reach): what a screen asks several of at once, so they run on an executor of their own over
+// the same pool, with a larger share per account than the free-form queries, which keep the small share of ADR-0181.
+func builtinReads(ctx context.Context, pool *pgconn.Pool, on servedStore, d wiring, switches *queryexec.Switches) (*kgsql.Reader, error) {
+	readExec, err := queryexec.New(ctx, queryexec.Config{Pool: pool, Audit: queryAudit{slogAudit: slogAudit{on.log}, audit: on.audit, clock: d.clock},
+		Clock: d.clock, Switches: switches, PerAccount: builtinReadsPerAccount})
+	if err != nil {
+		return nil, err
+	}
+	return kgsql.New(kgsql.Config{Exec: readExec, Registry: on.reg, Resolve: kgsql.Catalog(pool), Clock: d.clock})
 }
 
 // switchStore is where the switches are kept: the store of the control records of the server, or the memory.
@@ -206,19 +229,44 @@ func (q *queryDesk) observe(o query.Observer) {
 	}
 }
 
-// recheckLater prepares the saved queries again in the background: the model they were checked against may have changed.
+// recheckLater follows the definitions and prepares the saved queries again in the background: the items of the main line may have changed, and so may the
+// model the queries were checked against. The edge definitions are made views of every KG after (ADR-0195).
 func (q *queryDesk) recheckLater() {
-	go func() {
-		ctx, cancel := context.WithTimeout(q.base, 5*time.Minute)
-		defer cancel()
-		sum, err := q.svc.Recheck(ctx, "system")
-		switch {
-		case err != nil && q.base.Err() == nil:
-			q.log.Warn("praxium could not check the saved queries", slog.String("error", err.Error()))
-		case err == nil && (len(sum.Broken) > 0 || len(sum.Mended) > 0):
-			q.log.Warn("praxium checked the saved queries", slog.Int("checked", sum.Checked), slog.Any("broken", sum.Broken), slog.Any("mended", sum.Mended))
+	go q.refresh()
+}
+
+// followEvery makes the table follow the definition store once in a while: a merge made by another process (a command, a merge of the queue) is seen
+// within the period without the server having followed a head.
+func (q *queryDesk) followEvery(period time.Duration) {
+	t := time.NewTicker(period)
+	defer t.Stop()
+	for {
+		select {
+		case <-q.base.Done():
+			return
+		case <-t.C:
+			q.refresh()
 		}
-	}()
+	}
+}
+
+// refresh is the work of recheckLater, done now: the table follows the items, every query is checked against the model of the KG, and the views of the edge
+// definitions follow the items.
+func (q *queryDesk) refresh() {
+	ctx, cancel := context.WithTimeout(q.base, 5*time.Minute)
+	defer cancel()
+	fail := func(what string, err error) {
+		if err != nil && q.base.Err() == nil {
+			q.log.Warn("praxium could not "+what, slog.String("error", err.Error()))
+		}
+	}
+	fail("follow the saved queries of the definitions", q.svc.Sync(ctx, "system"))
+	sum, err := q.svc.Recheck(ctx, "system")
+	fail("check the saved queries", err)
+	if err == nil && (len(sum.Broken) > 0 || len(sum.Mended) > 0) {
+		q.log.Warn("praxium checked the saved queries", slog.Int("checked", sum.Checked), slog.Any("broken", sum.Broken), slog.Any("mended", sum.Mended))
+	}
+	fail("make the views of the edge definitions", q.svc.ReconcileEdges(ctx))
 }
 
 // serverFields are what a saved query has that the server works out: a caller that sends a definition back as it read it may leave them in.
@@ -341,12 +389,18 @@ func (q *queryDesk) SaveSavedQuery(ctx context.Context, id string, in httpapi.Sa
 	return savedInfo(rec), nil
 }
 
-func (q *queryDesk) DeleteSavedQuery(ctx context.Context, id string) error {
-	return queryRefusal(q.svc.Delete(ctx, id))
+func (q *queryDesk) DeleteSavedQuery(ctx context.Context, id, actor string) error {
+	return queryRefusal(q.svc.Delete(ctx, id, actor))
 }
 
 func (q *queryDesk) RecheckSavedQueries(ctx context.Context, actor string) (httpapi.RecheckSummary, error) {
+	if err := q.svc.Sync(ctx, actor); err != nil {
+		return httpapi.RecheckSummary{}, queryRefusal(err)
+	}
 	sum, err := q.svc.Recheck(ctx, actor)
+	if err == nil {
+		err = q.svc.ReconcileEdges(ctx)
+	}
 	return httpapi.RecheckSummary{Checked: sum.Checked, Skipped: sum.Skipped, Broken: sum.Broken, Mended: sum.Mended}, queryRefusal(err)
 }
 
@@ -407,4 +461,31 @@ func (q *queryDesk) ExplainQuery(ctx context.Context, c httpapi.AdHocCall) (json
 		return nil, queryRefusal(err)
 	}
 	return plan.JSON, nil
+}
+
+func edgeInfo(e savedquery.EdgeRecord) httpapi.EdgeDefinitionInfo {
+	out := httpapi.EdgeDefinitionInfo{ID: e.Doc.ID, Title: e.Doc.Title, Description: e.Doc.Description, SQL: e.Doc.SQL, ItemID: e.ItemID, ContentHash: e.ContentHash, View: e.View, Revision: e.Revision}
+	for _, k := range e.KGs {
+		out.KGs = append(out.KGs, httpapi.EdgeKGInfo{KG: k.KG, State: k.State, MinGrade: k.MinGrade, Reason: k.Reason, CheckedAt: k.CheckedAt})
+	}
+	return out
+}
+
+// EdgeDefinitions implements httpapi.EdgeDefinitionReader: the edge definitions of the definition store with their state in every KG (REQ-600).
+func (q *queryDesk) EdgeDefinitions(ctx context.Context) ([]httpapi.EdgeDefinitionInfo, error) {
+	recs, err := q.svc.Edges(ctx)
+	out := make([]httpapi.EdgeDefinitionInfo, 0, len(recs))
+	for _, r := range recs {
+		out = append(out, edgeInfo(r))
+	}
+	return out, queryRefusal(err)
+}
+
+// EdgeDefinition implements httpapi.EdgeDefinitionReader.
+func (q *queryDesk) EdgeDefinition(ctx context.Context, id string) (httpapi.EdgeDefinitionInfo, error) {
+	r, err := q.svc.Edge(ctx, id)
+	if err != nil {
+		return httpapi.EdgeDefinitionInfo{}, queryRefusal(err)
+	}
+	return edgeInfo(r), nil
 }

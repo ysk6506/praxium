@@ -77,7 +77,7 @@ func (f *qrFake) SaveSavedQuery(ctx context.Context, id string, in httpapi.Saved
 	return s, nil
 }
 
-func (f *qrFake) DeleteSavedQuery(ctx context.Context, id string) error {
+func (f *qrFake) DeleteSavedQuery(ctx context.Context, id, _ string) error {
 	if _, err := f.SavedQuery(ctx, id); err != nil {
 		return err
 	}
@@ -409,5 +409,50 @@ func TestQrASavedQueryRunsUnderTheKGPathAndKeepsItsPin(t *testing.T) {
 		if r.status != http.StatusUnprocessableEntity && r.status != http.StatusBadRequest {
 			t.Errorf("%s: %d %s", name, r.status, r.body)
 		}
+	}
+}
+
+func (f *qrFake) edge() httpapi.EdgeDefinitionInfo {
+	return httpapi.EdgeDefinitionInfo{ID: "next-machine", Title: "Next machine", Description: "A machine and the one after it.", SQL: "SELECT a.id AS src, b.id AS dst FROM machine a JOIN machine b ON b.id = a.id + 1",
+		ItemID: "ed.next-machine", ContentHash: "h1", View: "next_machine", Revision: 2, KGs: []httpapi.EdgeKGInfo{
+			{KG: "main", State: "ok", MinGrade: "open", CheckedAt: qrAt},
+			{KG: "trial", State: "unusable", Reason: "column \"rack\" does not exist", CheckedAt: qrAt}}}
+}
+
+func (f *qrFake) EdgeDefinitions(context.Context) ([]httpapi.EdgeDefinitionInfo, error) {
+	return []httpapi.EdgeDefinitionInfo{f.edge()}, nil
+}
+
+func (f *qrFake) EdgeDefinition(_ context.Context, id string) (httpapi.EdgeDefinitionInfo, error) {
+	if id != "next-machine" {
+		return httpapi.EdgeDefinitionInfo{}, kernel.Errorf(kernel.CodeNotFound, "no edge definition %q", id)
+	}
+	return f.edge(), nil
+}
+
+// [REQ-600]
+// The edge definitions are listed and read with their state in each KG: a KG that cannot make the view says unusable with the reason, and the others are not
+// held back. A caller of the read role may read them; one that is not there is not found.
+func TestQrTheEdgeDefinitionsSayWhatBecameOfThemInEachKG(t *testing.T) {
+	e := qrServer(t, qrNew(), access.SubjectPerson, nil, access.RoleViewer)
+	r := qrSend(e, http.MethodGet, "/v1/edge-definitions", "")
+	e.irFits("GET", "/v1/edge-definitions", r)
+	list, _ := r.json(t)["data"].([]any)
+	if r.status != http.StatusOK || len(list) != 1 {
+		t.Fatalf("the list: %d %s", r.status, r.body)
+	}
+	r = qrSend(e, http.MethodGet, "/v1/edge-definitions/next-machine", "")
+	e.irFits("GET", "/v1/edge-definitions/{edge_id}", r)
+	d, _ := r.json(t)["data"].(map[string]any)
+	kgs, _ := d["kgs"].([]any)
+	if r.status != http.StatusOK || d["view"] != "next_machine" || r.header.Get("ETag") != `"2"` || len(kgs) != 2 {
+		t.Fatalf("the read: %d %s", r.status, r.body)
+	}
+	bad := kgs[1].(map[string]any)
+	if bad["state"] != "unusable" || bad["min_grade"] != nil || !strings.Contains(bad["reason"].(string), "rack") || kgs[0].(map[string]any)["min_grade"] != "open" {
+		t.Fatalf("the state of each KG: %v", kgs)
+	}
+	if r = qrSend(e, http.MethodGet, "/v1/edge-definitions/none", ""); r.status != http.StatusNotFound {
+		t.Fatalf("one that is not there: %d %s", r.status, r.body)
 	}
 }

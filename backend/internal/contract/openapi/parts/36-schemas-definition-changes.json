@@ -320,6 +320,14 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "objects_delta": {
+                    "type": ["integer", "null"],
+                    "description": "The net change of the number of objects the author expects; the dry run sets it against the candidate KG."
+                  },
+                  "links_delta": {
+                    "type": ["integer", "null"],
+                    "description": "The net change of the number of links the author expects."
                   }
                 },
                 "required": ["summary", "kg_effect", "adds", "modifies", "removes", "affects"]
@@ -341,6 +349,23 @@
                     }
                   },
                   "required": ["option", "why_not"]
+                }
+              },
+              "migration": {
+                "type": ["object", "null"],
+                "description": "The migration the author wrote for a change that breaks compatibility: what readers do to move to the new definition. Without it, the approval and the merge of such a change are refused (blocked.proposal, blockers migration_required).",
+                "properties": {
+                  "summary": {
+                    "type": "string",
+                    "description": "What the readers of the old definition do, in words."
+                  },
+                  "steps": {
+                    "type": "array",
+                    "description": "The steps, in order.",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             },
@@ -476,7 +501,7 @@
                   "properties": {
                     "field": {
                       "type": "string",
-                      "description": "kg_effect, adds, modifies, removes or affects."
+                      "description": "kg_effect, adds, modifies, removes, affects, objects_delta or links_delta."
                     },
                     "declared": {
                       "type": "string",
@@ -496,6 +521,196 @@
               }
             },
             "required": ["declared", "matches", "differences"]
+          },
+          "candidate": {
+            "type": ["object", "null"],
+            "description": "The candidate KG: what the objects and the links would be if the set the change makes were applied, computed from the records the KG keeps and from nothing the sources hold now. null when the server computed none (reason says why when it is there).",
+            "properties": {
+              "computed": {
+                "type": "boolean",
+                "description": "False when it was not computed."
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why it was not computed."
+              },
+              "sampled": {
+                "type": "boolean",
+                "description": "True when a dataset was a sample, so the numbers are estimates."
+              },
+              "datasets": {
+                "type": "array",
+                "description": "The datasets the candidate was computed from.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Source the dataset belongs to."
+                    },
+                    "dataset": {
+                      "type": "string",
+                      "description": "ID of the dataset."
+                    },
+                    "stored": {
+                      "type": "integer",
+                      "description": "How many records the KG keeps of the dataset."
+                    },
+                    "used": {
+                      "type": "integer",
+                      "description": "How many of them the candidate was computed from."
+                    },
+                    "sampled": {
+                      "type": "boolean",
+                      "description": "True when only a sample was used, so the numbers are estimates."
+                    }
+                  }
+                }
+              },
+              "incomplete": {
+                "type": "array",
+                "description": "The sources that were not computed, and why. Their objects are taken to be what they are now.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Source the candidate could not be computed for."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "Why it could not be computed."
+                    },
+                    "datasets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Datasets that caused it."
+                    }
+                  }
+                }
+              },
+              "objects": {
+                "type": "array",
+                "description": "For each object type: the number now, the number in the candidate, and what is added and removed.",
+                "items": {
+                  "$ref": "#/components/schemas/DefinitionTypeDelta"
+                }
+              },
+              "links": {
+                "type": "array",
+                "description": "The same for each link type.",
+                "items": {
+                  "$ref": "#/components/schemas/DefinitionTypeDelta"
+                }
+              },
+              "objects_base": {
+                "type": "integer",
+                "description": "How many objects the current definitions make."
+              },
+              "objects_next": {
+                "type": "integer",
+                "description": "How many objects the candidate makes."
+              },
+              "links_base": {
+                "type": "integer",
+                "description": "How many links the current definitions make."
+              },
+              "links_next": {
+                "type": "integer",
+                "description": "How many links the candidate makes."
+              },
+              "changed": {
+                "type": "boolean",
+                "description": "True when an object or a link is added or removed."
+              },
+              "unchecked": {
+                "type": "array",
+                "description": "What the candidate does not compute, such as attribute_values.",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "queries": {
+            "type": ["array", "null"],
+            "description": "The saved queries and edge definitions that name something the change takes away: they may break. A reading of the text; the check after the merge says which do.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "ID of the saved query that would break."
+                },
+                "names": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The names the query reads that the change takes away."
+                },
+                "certainty": {
+                  "type": "string",
+                  "description": "may_break."
+                }
+              },
+              "required": ["id", "names", "certainty"]
+            }
+          },
+          "migration_check": {
+            "type": ["object", "null"],
+            "description": "Whether the change breaks compatibility, whether its migration is written and whether the candidate KG shows what the author declared of it (REQ-109).",
+            "properties": {
+              "required": {
+                "type": "boolean",
+                "description": "True when the change breaks compatibility, so a migration must be written."
+              },
+              "breaking": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "What breaks compatibility, in words."
+              },
+              "declared": {
+                "type": "boolean",
+                "description": "True when the author wrote the migration."
+              },
+              "verified": {
+                "type": "boolean",
+                "description": "True when the candidate KG was computed for every source and shows what the migration declares."
+              },
+              "differences": {
+                "type": "array",
+                "description": "Where what the author declared of the change differs from the candidate KG, or why it could not be set against it.",
+                "items": {
+                  "type": "object",
+                  "description": "A place where they differ.",
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "description": "kg_effect, adds, modifies, removes, affects, objects_delta or links_delta."
+                    },
+                    "declared": {
+                      "type": "string",
+                      "description": "What was declared."
+                    },
+                    "observed": {
+                      "type": "string",
+                      "description": "What the dry run shows."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "In words."
+                    }
+                  },
+                  "required": ["field", "declared", "observed", "message"]
+                }
+              }
+            },
+            "required": ["required", "breaking", "declared", "verified", "differences"]
           }
         },
         "required": [
@@ -938,7 +1153,7 @@
               },
               "blockers": {
                 "type": "array",
-                "description": "What stops the merge: stale, conflicts, check_failed, approvals_missing.",
+                "description": "What stops the merge: stale, conflicts, check_failed, approvals_missing, migration_required.",
                 "items": {
                   "type": "string",
                   "description": "A blocker."
@@ -1012,6 +1227,14 @@
                         "items": {
                           "type": "string"
                         }
+                      },
+                      "objects_delta": {
+                        "type": ["integer", "null"],
+                        "description": "The net change of the number of objects the author expects; the dry run sets it against the candidate KG."
+                      },
+                      "links_delta": {
+                        "type": ["integer", "null"],
+                        "description": "The net change of the number of links the author expects."
                       }
                     },
                     "required": ["summary", "kg_effect", "adds", "modifies", "removes", "affects"]
@@ -1033,6 +1256,23 @@
                         }
                       },
                       "required": ["option", "why_not"]
+                    }
+                  },
+                  "migration": {
+                    "type": ["object", "null"],
+                    "description": "The migration the author wrote for a change that breaks compatibility: what readers do to move to the new definition. Without it, the approval and the merge of such a change are refused (blocked.proposal, blockers migration_required).",
+                    "properties": {
+                      "summary": {
+                        "type": "string",
+                        "description": "What the readers of the old definition do, in words."
+                      },
+                      "steps": {
+                        "type": "array",
+                        "description": "The steps, in order.",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
                     }
                   }
                 },
@@ -1177,7 +1417,7 @@
                       "properties": {
                         "field": {
                           "type": "string",
-                          "description": "kg_effect, adds, modifies, removes or affects."
+                          "description": "kg_effect, adds, modifies, removes, affects, objects_delta or links_delta."
                         },
                         "declared": {
                           "type": "string",
@@ -1197,6 +1437,196 @@
                   }
                 },
                 "required": ["declared", "matches", "differences"]
+              },
+              "candidate": {
+                "type": ["object", "null"],
+                "description": "The candidate KG: what the objects and the links would be if the set the change makes were applied, computed from the records the KG keeps and from nothing the sources hold now. null when the server computed none (reason says why when it is there).",
+                "properties": {
+                  "computed": {
+                    "type": "boolean",
+                    "description": "False when it was not computed."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "Why it was not computed."
+                  },
+                  "sampled": {
+                    "type": "boolean",
+                    "description": "True when a dataset was a sample, so the numbers are estimates."
+                  },
+                  "datasets": {
+                    "type": "array",
+                    "description": "The datasets the candidate was computed from.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "description": "Source the dataset belongs to."
+                        },
+                        "dataset": {
+                          "type": "string",
+                          "description": "ID of the dataset."
+                        },
+                        "stored": {
+                          "type": "integer",
+                          "description": "How many records the KG keeps of the dataset."
+                        },
+                        "used": {
+                          "type": "integer",
+                          "description": "How many of them the candidate was computed from."
+                        },
+                        "sampled": {
+                          "type": "boolean",
+                          "description": "True when only a sample was used, so the numbers are estimates."
+                        }
+                      }
+                    }
+                  },
+                  "incomplete": {
+                    "type": "array",
+                    "description": "The sources that were not computed, and why. Their objects are taken to be what they are now.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "description": "Source the candidate could not be computed for."
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Why it could not be computed."
+                        },
+                        "datasets": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Datasets that caused it."
+                        }
+                      }
+                    }
+                  },
+                  "objects": {
+                    "type": "array",
+                    "description": "For each object type: the number now, the number in the candidate, and what is added and removed.",
+                    "items": {
+                      "$ref": "#/components/schemas/DefinitionTypeDelta"
+                    }
+                  },
+                  "links": {
+                    "type": "array",
+                    "description": "The same for each link type.",
+                    "items": {
+                      "$ref": "#/components/schemas/DefinitionTypeDelta"
+                    }
+                  },
+                  "objects_base": {
+                    "type": "integer",
+                    "description": "How many objects the current definitions make."
+                  },
+                  "objects_next": {
+                    "type": "integer",
+                    "description": "How many objects the candidate makes."
+                  },
+                  "links_base": {
+                    "type": "integer",
+                    "description": "How many links the current definitions make."
+                  },
+                  "links_next": {
+                    "type": "integer",
+                    "description": "How many links the candidate makes."
+                  },
+                  "changed": {
+                    "type": "boolean",
+                    "description": "True when an object or a link is added or removed."
+                  },
+                  "unchecked": {
+                    "type": "array",
+                    "description": "What the candidate does not compute, such as attribute_values.",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "queries": {
+                "type": ["array", "null"],
+                "description": "The saved queries and edge definitions that name something the change takes away: they may break. A reading of the text; the check after the merge says which do.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "ID of the saved query that would break."
+                    },
+                    "names": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The names the query reads that the change takes away."
+                    },
+                    "certainty": {
+                      "type": "string",
+                      "description": "may_break."
+                    }
+                  },
+                  "required": ["id", "names", "certainty"]
+                }
+              },
+              "migration_check": {
+                "type": ["object", "null"],
+                "description": "Whether the change breaks compatibility, whether its migration is written and whether the candidate KG shows what the author declared of it (REQ-109).",
+                "properties": {
+                  "required": {
+                    "type": "boolean",
+                    "description": "True when the change breaks compatibility, so a migration must be written."
+                  },
+                  "breaking": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "What breaks compatibility, in words."
+                  },
+                  "declared": {
+                    "type": "boolean",
+                    "description": "True when the author wrote the migration."
+                  },
+                  "verified": {
+                    "type": "boolean",
+                    "description": "True when the candidate KG was computed for every source and shows what the migration declares."
+                  },
+                  "differences": {
+                    "type": "array",
+                    "description": "Where what the author declared of the change differs from the candidate KG, or why it could not be set against it.",
+                    "items": {
+                      "type": "object",
+                      "description": "A place where they differ.",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "description": "kg_effect, adds, modifies, removes, affects, objects_delta or links_delta."
+                        },
+                        "declared": {
+                          "type": "string",
+                          "description": "What was declared."
+                        },
+                        "observed": {
+                          "type": "string",
+                          "description": "What the dry run shows."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "In words."
+                        }
+                      },
+                      "required": ["field", "declared", "observed", "message"]
+                    }
+                  }
+                },
+                "required": ["required", "breaking", "declared", "verified", "differences"]
               }
             },
             "required": [
@@ -1342,6 +1772,14 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "objects_delta": {
+                "type": ["integer", "null"],
+                "description": "The net change of the number of objects the author expects; the dry run sets it against the candidate KG."
+              },
+              "links_delta": {
+                "type": ["integer", "null"],
+                "description": "The net change of the number of links the author expects."
               }
             },
             "required": ["summary", "kg_effect", "adds", "modifies", "removes", "affects"]
@@ -1363,6 +1801,23 @@
                 }
               },
               "required": ["option", "why_not"]
+            }
+          },
+          "migration": {
+            "type": ["object", "null"],
+            "description": "The migration the author wrote for a change that breaks compatibility: what readers do to move to the new definition. Without it, the approval and the merge of such a change are refused (blocked.proposal, blockers migration_required).",
+            "properties": {
+              "summary": {
+                "type": "string",
+                "description": "What the readers of the old definition do, in words."
+              },
+              "steps": {
+                "type": "array",
+                "description": "The steps, in order.",
+                "items": {
+                  "type": "string"
+                }
+              }
             }
           }
         },
@@ -1498,7 +1953,7 @@
               "properties": {
                 "field": {
                   "type": "string",
-                  "description": "kg_effect, adds, modifies, removes or affects."
+                  "description": "kg_effect, adds, modifies, removes, affects, objects_delta or links_delta."
                 },
                 "declared": {
                   "type": "string",
@@ -1584,6 +2039,14 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "objects_delta": {
+                "type": ["integer", "null"],
+                "description": "The net change of the number of objects the author expects; the dry run sets it against the candidate KG."
+              },
+              "links_delta": {
+                "type": ["integer", "null"],
+                "description": "The net change of the number of links the author expects."
               }
             },
             "required": []
@@ -1614,6 +2077,23 @@
           "agent_run_id": {
             "type": "string",
             "description": "The agent run."
+          },
+          "migration": {
+            "type": ["object", "null"],
+            "description": "The migration the author wrote for a change that breaks compatibility: what readers do to move to the new definition. Without it, the approval and the merge of such a change are refused (blocked.proposal, blockers migration_required).",
+            "properties": {
+              "summary": {
+                "type": "string",
+                "description": "What the readers of the old definition do, in words."
+              },
+              "steps": {
+                "type": "array",
+                "description": "The steps, in order.",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "required": []
@@ -1720,6 +2200,14 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "objects_delta": {
+                    "type": ["integer", "null"],
+                    "description": "The net change of the number of objects the author expects; the dry run sets it against the candidate KG."
+                  },
+                  "links_delta": {
+                    "type": ["integer", "null"],
+                    "description": "The net change of the number of links the author expects."
                   }
                 },
                 "required": ["summary", "kg_effect", "adds", "modifies", "removes", "affects"]
@@ -1742,13 +2230,30 @@
                   },
                   "required": ["option", "why_not"]
                 }
+              },
+              "migration": {
+                "type": ["object", "null"],
+                "description": "The migration the author wrote for a change that breaks compatibility: what readers do to move to the new definition. Without it, the approval and the merge of such a change are refused (blocked.proposal, blockers migration_required).",
+                "properties": {
+                  "summary": {
+                    "type": "string",
+                    "description": "What the readers of the old definition do, in words."
+                  },
+                  "steps": {
+                    "type": "array",
+                    "description": "The steps, in order.",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             },
             "required": ["trigger_ref", "evidence", "intent", "alternatives"]
           },
           "blockers": {
             "type": "array",
-            "description": "What stops the merge: stale, conflicts, check_failed or approvals_missing.",
+            "description": "What stops the merge: stale, conflicts, check_failed, approvals_missing or migration_required (a change that breaks compatibility has no migration written).",
             "items": {
               "type": "string"
             }
@@ -1759,6 +2264,196 @@
             "items": {
               "$ref": "#/components/schemas/DefinitionConflict"
             }
+          },
+          "candidate": {
+            "type": ["object", "null"],
+            "description": "The candidate KG: what the objects and the links would be if the set the change makes were applied, computed from the records the KG keeps and from nothing the sources hold now. null when the server computed none (reason says why when it is there).",
+            "properties": {
+              "computed": {
+                "type": "boolean",
+                "description": "False when it was not computed."
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why it was not computed."
+              },
+              "sampled": {
+                "type": "boolean",
+                "description": "True when a dataset was a sample, so the numbers are estimates."
+              },
+              "datasets": {
+                "type": "array",
+                "description": "The datasets the candidate was computed from.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Source the dataset belongs to."
+                    },
+                    "dataset": {
+                      "type": "string",
+                      "description": "ID of the dataset."
+                    },
+                    "stored": {
+                      "type": "integer",
+                      "description": "How many records the KG keeps of the dataset."
+                    },
+                    "used": {
+                      "type": "integer",
+                      "description": "How many of them the candidate was computed from."
+                    },
+                    "sampled": {
+                      "type": "boolean",
+                      "description": "True when only a sample was used, so the numbers are estimates."
+                    }
+                  }
+                }
+              },
+              "incomplete": {
+                "type": "array",
+                "description": "The sources that were not computed, and why. Their objects are taken to be what they are now.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Source the candidate could not be computed for."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "Why it could not be computed."
+                    },
+                    "datasets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Datasets that caused it."
+                    }
+                  }
+                }
+              },
+              "objects": {
+                "type": "array",
+                "description": "For each object type: the number now, the number in the candidate, and what is added and removed.",
+                "items": {
+                  "$ref": "#/components/schemas/DefinitionTypeDelta"
+                }
+              },
+              "links": {
+                "type": "array",
+                "description": "The same for each link type.",
+                "items": {
+                  "$ref": "#/components/schemas/DefinitionTypeDelta"
+                }
+              },
+              "objects_base": {
+                "type": "integer",
+                "description": "How many objects the current definitions make."
+              },
+              "objects_next": {
+                "type": "integer",
+                "description": "How many objects the candidate makes."
+              },
+              "links_base": {
+                "type": "integer",
+                "description": "How many links the current definitions make."
+              },
+              "links_next": {
+                "type": "integer",
+                "description": "How many links the candidate makes."
+              },
+              "changed": {
+                "type": "boolean",
+                "description": "True when an object or a link is added or removed."
+              },
+              "unchecked": {
+                "type": "array",
+                "description": "What the candidate does not compute, such as attribute_values.",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "queries": {
+            "type": "array",
+            "description": "The saved queries and edge definitions that name something the change takes away: they may break. A reading of the text; the check after the merge says which do.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "ID of the saved query that would break."
+                },
+                "names": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The names the query reads that the change takes away."
+                },
+                "certainty": {
+                  "type": "string",
+                  "description": "may_break."
+                }
+              },
+              "required": ["id", "names", "certainty"]
+            }
+          },
+          "migration_check": {
+            "type": ["object", "null"],
+            "description": "Whether the change breaks compatibility, whether its migration is written and whether the candidate KG shows what the author declared of it (REQ-109).",
+            "properties": {
+              "required": {
+                "type": "boolean",
+                "description": "True when the change breaks compatibility, so a migration must be written."
+              },
+              "breaking": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "What breaks compatibility, in words."
+              },
+              "declared": {
+                "type": "boolean",
+                "description": "True when the author wrote the migration."
+              },
+              "verified": {
+                "type": "boolean",
+                "description": "True when the candidate KG was computed for every source and shows what the migration declares."
+              },
+              "differences": {
+                "type": "array",
+                "description": "Where what the author declared of the change differs from the candidate KG, or why it could not be set against it.",
+                "items": {
+                  "type": "object",
+                  "description": "A place where they differ.",
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "description": "kg_effect, adds, modifies, removes, affects, objects_delta or links_delta."
+                    },
+                    "declared": {
+                      "type": "string",
+                      "description": "What was declared."
+                    },
+                    "observed": {
+                      "type": "string",
+                      "description": "What the dry run shows."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "In words."
+                    }
+                  },
+                  "required": ["field", "declared", "observed", "message"]
+                }
+              }
+            },
+            "required": ["required", "breaking", "declared", "verified", "differences"]
           }
         },
         "required": [
@@ -1979,6 +2674,33 @@
           }
         },
         "required": ["data", "meta"]
+      },
+      "DefinitionTypeDelta": {
+        "type": "object",
+        "description": "What a candidate makes of one type against the main line.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Name of the object type or link type."
+          },
+          "base": {
+            "type": "integer",
+            "description": "How many the current definitions make of it."
+          },
+          "next": {
+            "type": "integer",
+            "description": "How many the candidate definitions make of it."
+          },
+          "added": {
+            "type": "integer",
+            "description": "How many the candidate makes that the current definitions do not."
+          },
+          "removed": {
+            "type": "integer",
+            "description": "How many the current definitions make that the candidate does not."
+          }
+        },
+        "required": ["type", "base", "next", "added", "removed"]
       }
     }
   }

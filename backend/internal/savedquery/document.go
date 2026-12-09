@@ -21,6 +21,17 @@ type Doc struct {
 	Limits      Limits   `json:"limits"`
 	Expose      []string `json:"expose"`
 	Engine      string   `json:"engine"`
+	// Plan is the settings of the plan the query asks for (REQ-624, ADR-0195); left out, the executor's own settings hold.
+	Plan *PlanSettings `json:"plan,omitempty"`
+}
+
+// PlanSettings are the two settings of the plan a saved query may carry: the memory of one sort or hash, and the workers one node may start. They are the
+// settings that change how a query is run and not what it gives, they are numbers inside the bounds of the executor, and nothing else about the plan
+// (the use of an index, the order of a join) is set by a query: the plan is the database's, and a query that has drifted from it is warned of
+// (CodePlanDrift) rather than forced.
+type PlanSettings struct {
+	WorkMemMB       int `json:"work_mem_mb,omitempty"`
+	ParallelWorkers int `json:"parallel_workers,omitempty"`
 }
 
 // Param is a named value of the query. Default and Values are JSON values of the type of the param.
@@ -253,6 +264,14 @@ func (d Doc) limitProblems() []Problem {
 	}
 	if l.MaxRows < 0 || l.MaxRows > rows {
 		ps = append(ps, problem("/limits/max_rows", CodeLimit, "the row limit is at most %d for a query offered through %s", rows, channelWord(mcp)))
+	}
+	if p := d.Plan; p != nil {
+		if p.WorkMemMB < 0 || p.WorkMemMB > queryexec.MaxWorkMemMB {
+			ps = append(ps, problem("/plan/work_mem_mb", CodeLimit, "the memory of a sort or a hash is at most %d MB (0 keeps the executor's %d)", queryexec.MaxWorkMemMB, queryexec.DefaultWorkMemMB))
+		}
+		if p.ParallelWorkers < 0 || p.ParallelWorkers > queryexec.MaxParallelWorkers {
+			ps = append(ps, problem("/plan/parallel_workers", CodeLimit, "a node of the plan starts at most %d workers (0 keeps none)", queryexec.MaxParallelWorkers))
+		}
 	}
 	return ps
 }

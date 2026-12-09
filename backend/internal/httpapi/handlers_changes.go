@@ -36,6 +36,22 @@ type DefinitionChanges struct {
 	Baseline func() string
 	// Assess computes the risk of the entries of a branch on the main line (REQ-220); nil leaves proposals ungraded.
 	Assess func(ctx context.Context, entries []definitions.BranchEntry) (proposalcheck.Risk, error)
+	// Candidate computes the candidate KG of the entries from the records the KG keeps (REQ-219, ADR-0195); nil computes none, and the dry run has the static
+	// grade alone.
+	Candidate func(ctx context.Context, entries []definitions.BranchEntry) proposalcheck.Candidate
+	// Broken finds the saved queries the entries may break (REQ-594); nil finds none.
+	Broken func(ctx context.Context, entries []definitions.BranchEntry) []proposalcheck.BrokenQuery
+	// Merged is told of a proposal after its merge, with the grade it was merged at, so that the first run of what a change of a high grade reaches waits for
+	// its review (REQ-220, REQ-418, ADR-0195). It may fail without undoing the merge: the failure is logged. Nil does nothing.
+	Merged func(ctx context.Context, m MergedProposal) error
+}
+
+// MergedProposal is what the hook after a merge is told: the proposal, the set it made, the grade it had at the merge and the entries of its branch.
+type MergedProposal struct {
+	Proposal definitions.Proposal
+	Set      definitions.Set
+	Grade    string
+	Entries  []definitions.BranchEntry
 }
 
 var (
@@ -362,6 +378,13 @@ func (c *call) requestReview() {
 			before, err := ch.Svc.Proposal(c.r.Context(), id) // an admin takes only an emergency revert to review
 			if err != nil || before.Emergency == "" {
 				return nil, errors.Join(err, &roleMissing{})
+			}
+		}
+		if p, err := ch.Svc.Proposal(c.r.Context(), id); err == nil {
+			if ans, has, ok := c.dryRun(ch, p, false); !ok {
+				return nil, errAnswered
+			} else if has && !c.migrationGate(ans) {
+				return nil, errAnswered
 			}
 		}
 		return ch.Svc.RequestReview(c.r.Context(), id, actor)

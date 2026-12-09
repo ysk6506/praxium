@@ -107,6 +107,9 @@ type Config struct {
 	// SoloApproval is the public setting solo_approval (REQ-236): an author may approve their own proposal. Off by default; when on, every
 	// such approval is marked in the audit and the readiness probe warns.
 	SoloApproval bool
+	// AutoMerge makes the server merge the approved proposals of the merge queue itself, in the order of the queue, each one that is ready (REQ-221, ADR-0195). Off by
+	// default: a person merges.
+	AutoMerge bool
 	// Events is the log of events the routes of events read (ADR-0184). Nil means the server keeps a log of its own, which nothing appends to.
 	Events *events.Log
 	// EventConnections is how many streams of events one account may keep open (zero is DefaultEventConnections); EventHeartbeat and
@@ -170,6 +173,9 @@ type Server struct {
 	secrets      SecretAdmin
 	samples      *sampleStore
 	soloApproval bool
+	// autoMerge says that the server merges the approved proposals of the queue itself (REQ-221); queueKick asks its loop to look over the queue now.
+	autoMerge bool
+	queueKick chan struct{}
 	// dryCache keeps the dry runs of proposals under their key, and dryBudget counts the dry runs of each principal (REQ-221).
 	dryCache     *proposalcheck.Cache
 	dryBudget    *proposalcheck.Budget
@@ -204,7 +210,7 @@ func New(cfg Config) (*Server, error) {
 		accept: cfg.Accept,
 		defs:   cfg.Definitions,
 		items:  cfg.DefinitionItems,
-		graphs: cfg.GraphStores, qsvc: cfg.SavedQueries, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval,
+		graphs: cfg.GraphStores, qsvc: cfg.SavedQueries, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval, autoMerge: cfg.AutoMerge, queueKick: make(chan struct{}, 1),
 		sourceOps: cfg.SourceOps, secrets: cfg.Secrets, samples: newSampleStore(cfg.Clock, cfg.IDs),
 		dryCache: proposalcheck.NewCache(0), dryBudget: proposalcheck.NewBudget(0),
 	}
@@ -286,6 +292,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	// started is set before the first request can be served: a request that waited in the listener's queue (one sent right
 	// after the program said it was ready) is answered 200, not "starting".
 	s.started.Store(true)
+	if s.autoMerge && s.changes != nil {
+		go s.runMergeQueue(ctx)
+	}
 	go func() { done <- srv.Serve(ln) }()
 	select {
 	case err := <-done:

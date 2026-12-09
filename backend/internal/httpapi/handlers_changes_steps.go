@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -38,8 +39,7 @@ func (c *call) approveProposal() {
 	c.proposalStep("approve", "definition_approved", func(ch *DefinitionChanges, id string, actor definitions.Actor, body *proposalBody) (any, error) {
 		pol := definitions.Policy{SoloApproval: c.s.soloApproval, Belongs: ch.Belongs,
 			HoldsOrgStandard:    c.subject.Holds(access.RoleModelSteward),
-			SensitivityApprover: c.subject.Holds(access.RoleAdmin),
-			EmergencyApprover:   c.subject.Holds(access.RoleAdmin), Roles: c.rolesOfApprover()}
+			SensitivityApprover: c.subject.Holds(access.RoleAdmin), EmergencyApprover: c.subject.Holds(access.RoleAdmin), Roles: c.rolesOfApprover()}
 		before, err := ch.Svc.Proposal(c.r.Context(), id)
 		if err != nil {
 			return nil, err
@@ -51,11 +51,17 @@ func (c *call) approveProposal() {
 			return nil, errAnswered
 		} else if has {
 			pol.Need = ans.DryRun.Risk.Need
+			if !c.migrationGate(ans) {
+				return nil, errAnswered
+			}
 		}
 		if pol.ApproverScopes, err = c.approverScopes(); err != nil {
 			return nil, err
 		}
 		p, err := ch.Svc.Approve(c.r.Context(), definitions.ApproveInput{ProposalID: id, ContentHash: body.ContentHash, Actor: actor, Policy: pol})
+		if err == nil {
+			c.s.kickQueue()
+		}
 		if err == nil && len(p.Approvals) > 0 {
 			last := p.Approvals[len(p.Approvals)-1]
 			c.audit("definition_approval_marks", "proposal_id", id, "solo", last.Solo, "emergency", last.Emergency, "roles", strings.Join(last.Roles, ","))
@@ -112,6 +118,7 @@ func (c *call) mergeProposal() {
 		if ch.Baseline != nil {
 			in.Baseline = ch.Baseline()
 		}
+		grade := ""
 		if before, err := ch.Svc.Proposal(c.r.Context(), id); err == nil && before.Emergency == "" {
 			// the risk is computed again at the merge: the main line may have moved since the approval
 			if ans, has, ok := c.dryRun(ch, before, false); !ok {
@@ -119,6 +126,10 @@ func (c *call) mergeProposal() {
 			} else if has {
 				need := ans.DryRun.Risk.Need
 				in.Need = &need
+				grade = string(ans.DryRun.Risk.Grade)
+				if !c.migrationGate(ans) {
+					return nil, errAnswered
+				}
 			}
 			waits, err := ch.Svc.NextInQueue(c.r.Context(), id)
 			if err == nil && len(waits) > 0 {
@@ -130,6 +141,30 @@ func (c *call) mergeProposal() {
 		if err != nil {
 			return nil, err
 		}
+		c.noteMerged(ch, res, grade)
 		return map[string]any{"proposal": proposalView(res.Proposal), "set_no": res.Set.No, "set_hash": res.Set.Hash, "changed": res.Changed}, nil
 	})
+}
+
+// noteMerged tells the hook after a merge of the grade the proposal had, so that the first run of what it reaches waits for its review. A hook that fails
+// leaves the merge as it is and is logged; the hold is then the work of whoever reads the log, as any step that follows a merge is.
+func (c *call) noteMerged(ch *DefinitionChanges, res definitions.MergeResult, grade string) {
+	c.s.noteMerged(c.r.Context(), ch, res, grade, c.trace)
+}
+
+func (s *Server) noteMerged(ctx context.Context, ch *DefinitionChanges, res definitions.MergeResult, grade, trace string) {
+	if ch.Merged == nil || !res.Changed {
+		return
+	}
+	p, err := ch.Svc.Proposal(ctx, res.Proposal.ID)
+	if err != nil {
+		return
+	}
+	b, err := ch.Svc.Branch(ctx, p.BranchID)
+	if err != nil {
+		return
+	}
+	if err := ch.Merged(ctx, MergedProposal{Proposal: res.Proposal, Set: res.Set, Grade: grade, Entries: b.Entries}); err != nil {
+		s.log.Error("the first apply of a merged set could not be held", "proposal", res.Proposal.ID, "error", err.Error(), "trace_id", trace)
+	}
 }

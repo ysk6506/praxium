@@ -53,6 +53,7 @@ follows:
 | 임의 질의(사람이 쓴 SQL)의 실행과 실행 계획(`editor`, `operator`, `admin`인 사람만. 서버를 `-queries`로 띄워야 해요. ADR-0186) | `POST /v1/kgs/{kg}/queries:run`, `POST /v1/kgs/{kg}/queries:explain` |
 | 저장한 질의의 목록, 읽기, 저장, 바꾸기(`If-Match`), 지우기(`If-Match`)와 저장하지 않고 검사하기(`editor`. ADR-0186) | `GET, POST /v1/saved-queries`, `GET, PUT, DELETE /v1/saved-queries/{query_id}`, `POST /v1/saved-queries:check` |
 | 저장한 질의를 모두 다시 준비해 보기(`operator`, `admin`), 저장한 질의의 실행과 실행 계획(부르는 사람의 등급으로 돌아요) | `POST /v1/saved-queries:recheck`, `POST /v1/saved-queries/{query_id}:run`, `POST /v1/saved-queries/{query_id}:explain` |
+| 간선 정의의 목록과 읽기(정의 저장소의 항목이고 KG마다 뷰의 상태가 `ok`나 `unusable`과 이유로 나온다. ADR-0195) | `GET /v1/edge-definitions`, `GET /v1/edge-definitions/{edge_id}` |
 | 기대와 대조 | `POST /v1/kgs/{kg}/value-checks` |
 | MCP 읽기 인터페이스(재수집과 값 확인은 `/mcp` 밖) | MCP 툴(rest-api.md 5-6, kg-mcp.md) |
 | 이 병합을 리버트와 식별 이력 | `GET /v1/kgs/{kg}/identity-events`, `POST /v1/kgs/{kg}/identity-events/{event_id}:revert` |

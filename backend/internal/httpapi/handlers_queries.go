@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,13 +28,38 @@ type QueryService interface {
 	CheckSavedQuery(ctx context.Context, in SavedQueryInput) (SavedQueryVerdict, error)
 	// SaveSavedQuery keeps a new query (IfRevision 0) or a new revision of one (the revision read), when its check finds nothing wrong.
 	SaveSavedQuery(ctx context.Context, id string, in SavedQueryInput) (SavedQueryInfo, error)
-	DeleteSavedQuery(ctx context.Context, id string) error
+	// DeleteSavedQuery removes a saved query; actor is who removes it, for the change of the definition store.
+	DeleteSavedQuery(ctx context.Context, id, actor string) error
 	// RecheckSavedQueries prepares every saved query again with the model the KG has now.
 	RecheckSavedQueries(ctx context.Context, actor string) (RecheckSummary, error)
 	RunSavedQuery(ctx context.Context, c QueryCall) (QueryAnswer, error)
 	ExplainSavedQuery(ctx context.Context, c QueryCall) (json.RawMessage, error)
 	RunQuery(ctx context.Context, c AdHocCall) (QueryAnswer, error)
 	ExplainQuery(ctx context.Context, c AdHocCall) (json.RawMessage, error)
+}
+
+// EdgeDefinitionReader is what a QueryService may also offer: the edge definitions of the definition store and what became of each in every KG (REQ-600). A service
+// that does not have it leaves the routes to say so.
+type EdgeDefinitionReader interface {
+	EdgeDefinitions(ctx context.Context) ([]EdgeDefinitionInfo, error)
+	EdgeDefinition(ctx context.Context, id string) (EdgeDefinitionInfo, error)
+}
+
+// EdgeDefinitionInfo is an edge definition with its view and its state in each KG.
+type EdgeDefinitionInfo struct {
+	ID, Title, Description, SQL string
+	ItemID, ContentHash, View   string
+	Revision                    int64
+	KGs                         []EdgeKGInfo
+}
+
+// EdgeKGInfo is what became of an edge definition in one KG: ok (with the lowest grade that reads it) or unusable (with the reason).
+type EdgeKGInfo struct {
+	KG        string
+	State     string
+	MinGrade  string
+	Reason    string
+	CheckedAt time.Time
 }
 
 // SavedQueryInput is a definition as a caller wrote it: the document as it came (the service reads it) and the KG the check prepares it against.
@@ -170,6 +196,8 @@ func queryRoutes() []routeSpec {
 		post("/v1/saved-queries:check", editors, (*call).checkSavedQuery),
 		post("/v1/saved-queries:recheck", queryOperators, (*call).recheckSavedQueries),
 		get("/v1/saved-queries/{query_id}", reader, (*call).getSavedQuery),
+		get("/v1/edge-definitions", reader, (*call).listEdgeDefinitions),
+		get("/v1/edge-definitions/{edge_id}", reader, (*call).getEdgeDefinition),
 		{method: http.MethodPut, path: "/v1/saved-queries/{query_id}", roles: editors, handle: (*call).replaceSavedQuery},
 		{method: http.MethodDelete, path: "/v1/saved-queries/{query_id}", roles: editors, handle: (*call).deleteSavedQuery},
 		action("/v1/saved-queries/{query_id}:run", (*call).runSavedQuery),
@@ -349,7 +377,7 @@ func (c *call) deleteSavedQuery() {
 	if !c.ifMatch(cur.ETag()) {
 		return
 	}
-	if err := svc.DeleteSavedQuery(c.r.Context(), id); err != nil {
+	if err := svc.DeleteSavedQuery(c.r.Context(), id, c.subject.ID); err != nil {
 		c.queryError(err, "saved-query", id)
 		return
 	}
@@ -401,4 +429,47 @@ func (c *call) recheckSavedQueries() {
 	}
 	c.audit("saved_queries_rechecked", "checked", sum.Checked, "broken", len(sum.Broken))
 	c.ok(map[string]any{"checked": sum.Checked, "skipped": sum.Skipped, "broken": nonNilStrings(sum.Broken), "mended": nonNilStrings(sum.Mended)}, nil)
+}
+
+func (c *call) edgeReader() (EdgeDefinitionReader, bool) {
+	svc, ok := c.queryService()
+	if !ok {
+		return nil, false
+	}
+	r, ok := svc.(EdgeDefinitionReader)
+	if !ok {
+		c.fail("server.unavailable", map[string]any{"reason": "edge_definitions_not_served"})
+		return nil, false
+	}
+	return r, true
+}
+
+// listEdgeDefinitions serves GET /v1/edge-definitions.
+func (c *call) listEdgeDefinitions() {
+	r, ok := c.edgeReader()
+	if !ok {
+		return
+	}
+	items, err := r.EdgeDefinitions(c.r.Context())
+	if err != nil {
+		c.queryError(err, "edge-definition", "")
+		return
+	}
+	c.serveList(edgeDefinitionList(items), "edge-definitions", "", nil)
+}
+
+// getEdgeDefinition serves GET /v1/edge-definitions/{edge_id}.
+func (c *call) getEdgeDefinition() {
+	r, ok := c.edgeReader()
+	if !ok {
+		return
+	}
+	id := c.r.PathValue("edge_id")
+	e, err := r.EdgeDefinition(c.r.Context(), id)
+	if err != nil {
+		c.queryError(err, "edge-definition", id)
+		return
+	}
+	c.w.Header().Set("ETag", `"`+strconv.FormatInt(e.Revision, 10)+`"`)
+	c.ok(edgeDefinitionView(e), nil)
 }

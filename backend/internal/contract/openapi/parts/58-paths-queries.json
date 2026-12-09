@@ -971,7 +971,10 @@
                         "type": "text"
                       }
                     ],
-                    "rows": [["SN-0001", "srv-0001"], ["SN-0002", "srv-0002"]],
+                    "rows": [
+                      ["SN-0001", "srv-0001"],
+                      ["SN-0002", "srv-0002"]
+                    ],
                     "truncated": false,
                     "hint": null,
                     "elapsed_ms": 4
@@ -1204,7 +1207,10 @@
                         "type": "text"
                       }
                     ],
-                    "rows": [["SN-0001", "srv-0001"], ["SN-0002", "srv-0002"]],
+                    "rows": [
+                      ["SN-0001", "srv-0001"],
+                      ["SN-0002", "srv-0002"]
+                    ],
                     "truncated": false,
                     "hint": null,
                     "elapsed_ms": 4
@@ -1446,7 +1452,10 @@
                         "type": "text"
                       }
                     ],
-                    "rows": [["SN-0001", "srv-0001"], ["SN-0002", "srv-0002"]],
+                    "rows": [
+                      ["SN-0001", "srv-0001"],
+                      ["SN-0002", "srv-0002"]
+                    ],
                     "truncated": false,
                     "hint": null,
                     "elapsed_ms": 4
@@ -1614,6 +1623,248 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/edge-definitions": {
+      "get": {
+        "operationId": "listEdgeDefinitions",
+        "summary": "List edge definitions",
+        "description": "The edge definitions of the definition store by id, each with its view name and what became of it in every KG (ok from a grade, or unusable with the reason). Saved over a branch and a proposal like any definition; a KG that cannot make the view does not keep the others from having it.",
+        "tags": ["queries"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "object",
+                  "description": "Filter on id.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "prefix": {
+                      "type": "string",
+                      "description": "Starts with this text."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: content_hash, description, id, item_id, kgs, revision, sql, title, view.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The edge definitions.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EdgeDefinitionList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "next-machine",
+                      "title": "Next machine",
+                      "description": "A machine and the one that follows it.",
+                      "sql": "SELECT a.id AS src, b.id AS dst FROM machine a JOIN machine b ON b.id = a.id + 1",
+                      "view": "next_machine",
+                      "revision": 1,
+                      "item_id": "ed.next-machine",
+                      "content_hash": "h-0123456789abcdef",
+                      "kgs": [
+                        {
+                          "kg": "main",
+                          "state": "ok",
+                          "min_grade": "open",
+                          "reason": null,
+                          "checked_at": "2030-01-02T03:04:05Z"
+                        },
+                        {
+                          "kg": "trial",
+                          "state": "unusable",
+                          "min_grade": null,
+                          "reason": "column \"rack\" does not exist",
+                          "checked_at": "2030-01-02T03:04:05Z"
+                        }
+                      ]
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "total": 1,
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/edge-definitions/{edge_id}": {
+      "get": {
+        "operationId": "getEdgeDefinition",
+        "summary": "Read an edge definition",
+        "description": "One edge definition with its view name and its state in every KG. The ETag is its revision.",
+        "tags": ["queries"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "edge_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of an edge definition.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The edge definition.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EdgeDefinitionAnswer"
+                },
+                "example": {
+                  "data": {
+                    "id": "next-machine",
+                    "title": "Next machine",
+                    "description": "A machine and the one that follows it.",
+                    "sql": "SELECT a.id AS src, b.id AS dst FROM machine a JOIN machine b ON b.id = a.id + 1",
+                    "view": "next_machine",
+                    "revision": 1,
+                    "item_id": "ed.next-machine",
+                    "content_hash": "h-0123456789abcdef",
+                    "kgs": [
+                      {
+                        "kg": "main",
+                        "state": "ok",
+                        "min_grade": "open",
+                        "reason": null,
+                        "checked_at": "2030-01-02T03:04:05Z"
+                      },
+                      {
+                        "kg": "trial",
+                        "state": "unusable",
+                        "min_grade": null,
+                        "reason": "column \"rack\" does not exist",
+                        "checked_at": "2030-01-02T03:04:05Z"
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

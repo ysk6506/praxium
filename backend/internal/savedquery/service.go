@@ -27,6 +27,8 @@ type Config struct {
 	Runner Runner
 	Clock  kernel.Clock
 	Log    *slog.Logger
+	// Defs is the definition store the saved queries live in (ADR-0195); nil keeps them in the table alone, as a server without a data folder does.
+	Defs Definitions
 }
 
 // Service keeps the saved queries and runs them.
@@ -35,6 +37,7 @@ type Service struct {
 	runner Runner
 	clock  kernel.Clock
 	log    *slog.Logger
+	defs   Definitions
 }
 
 // New makes the service.
@@ -42,7 +45,7 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Pool == nil || cfg.Runner == nil || cfg.Clock == nil || cfg.Log == nil {
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "the saved queries need a pool, an executor, a clock and a log")
 	}
-	return &Service{pool: cfg.Pool, runner: cfg.Runner, clock: cfg.Clock, log: cfg.Log}, nil
+	return &Service{pool: cfg.Pool, runner: cfg.Runner, clock: cfg.Clock, log: cfg.Log, defs: cfg.Defs}, nil
 }
 
 // InvalidError is a definition or a call that is wrong: every problem of it, with the place of each.
@@ -72,8 +75,13 @@ func (s *Service) List(ctx context.Context) ([]Record, error) { return s.list(ct
 // Get gives one saved query.
 func (s *Service) Get(ctx context.Context, id string) (Record, error) { return s.read(ctx, id) }
 
-// Delete takes a saved query away.
-func (s *Service) Delete(ctx context.Context, id string) error { return s.remove(ctx, id) }
+// Delete takes a saved query away: its item is removed from the definition store, and its row with it.
+func (s *Service) Delete(ctx context.Context, id, actor string) error {
+	if s.defs != nil {
+		return s.deleteItem(ctx, id, actor)
+	}
+	return s.remove(ctx, id)
+}
 
 // KGNo is the number of the KG a name, an id or "main" stands for; a KG that is not there is graph.CodeKGNotFound's kernel.CodeNotFound.
 func (s *Service) KGNo(ctx context.Context, ref string) (int64, error) {
@@ -179,8 +187,12 @@ type target struct {
 }
 
 func saved(doc Doc, named *queryexec.Named, at target, mode queryexec.Mode) queryexec.Request {
-	return queryexec.Request{Mode: mode, Caller: queryexec.Caller{Account: at.actor}, Path: queryexec.PathSaved, Channel: queryexec.ChannelREST, KGNo: at.kgNo, Grade: at.grade,
+	req := queryexec.Request{Mode: mode, Caller: queryexec.Caller{Account: at.actor}, Path: queryexec.PathSaved, Channel: queryexec.ChannelREST, KGNo: at.kgNo, Grade: at.grade,
 		SQL: named.SQL, Args: at.args, MaxRows: doc.Limits.MaxRows, Timeout: time.Duration(doc.Limits.TimeoutMS) * time.Millisecond}
+	if p := doc.Plan; p != nil {
+		req.WorkMemMB, req.ParallelWorkers = p.WorkMemMB, p.ParallelWorkers
+	}
+	return req
 }
 
 func columnsOf(res *queryexec.Result) []Column {
@@ -279,6 +291,9 @@ func (s *Service) save(ctx context.Context, in SaveInput, old *Record) (Record, 
 	now := s.clock.Now().UTC()
 	rec := Record{Doc: doc, Revision: 1, Columns: nonNilColumns(v.Columns), MinGrade: v.MinGrade, Status: StatusOK, Problems: nonNilProblems(v.Problems),
 		Estimate: v.Estimate, CheckedKG: kg, CheckedAt: now, CreatedBy: in.Actor, CreatedAt: now, UpdatedBy: in.Actor, UpdatedAt: now}
+	if s.defs != nil {
+		return s.saveItem(ctx, in, doc, rec, old)
+	}
 	if old == nil {
 		return rec, s.refuse(s.insert(ctx, rec))
 	}
