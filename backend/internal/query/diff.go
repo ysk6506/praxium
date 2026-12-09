@@ -2,12 +2,10 @@ package query
 
 import (
 	"context"
-	"reflect"
 	"sort"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
-	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // The difference of two KG versions (ADR-0009 decision 3, kg-storage.md 6, REQ-130): what an object, an attribute or a link was
@@ -142,33 +140,13 @@ func (e *Engine) Diff(ctx context.Context, in DiffInput, f ReadFilter) (Answer[D
 	if err := e.checkDiffInput(in); err != nil {
 		return zero, err
 	}
-	kg, err := e.src.GetKG(ctx, c.KG)
+	kg, from, to, err := e.diffVersions(ctx, in)
 	if err != nil {
 		return zero, err
 	}
-	vs, err := e.src.Versions(ctx, kg.ID)
-	if err != nil {
+	d := &differ{e: e, in: in, fp: fingerprint("diff", in.From, in.To, in.Entity, in.Type, in.Changes, in.Shape), want: wantSet(in.Changes)}
+	if d.after, err = diffAfter(in, d.fp, kg); err != nil {
 		return zero, err
-	}
-	from, err := findVersion(vs, in.From)
-	if err != nil {
-		return zero, err
-	}
-	to, err := findVersion(vs, in.To)
-	if err != nil {
-		return zero, err
-	}
-	fp := fingerprint("diff", in.From, in.To, in.Entity, in.Type, in.Changes, in.Shape)
-	d := &differ{e: e, in: in, fp: fp, want: wantSet(in.Changes), gen: kg.Generation}
-	if c.Cursor != "" {
-		cur, err := decodeCursor(c.Cursor, fp)
-		if err != nil {
-			return zero, err
-		}
-		if cur.Gen != kg.Generation {
-			return zero, kernel.Errorf(graph.CodeGenerationChanged, "the cursor is of generation %d, the KG is at %d", cur.Gen, kg.Generation)
-		}
-		d.after = cur.After
 	}
 	if d.rFrom, err = e.openVersion(ctx, kg, c, from, f); err != nil {
 		return zero, err
@@ -176,11 +154,10 @@ func (e *Engine) Diff(ctx context.Context, in DiffInput, f ReadFilter) (Answer[D
 	if d.rTo, err = e.openVersion(ctx, kg, c, to, f); err != nil {
 		return zero, err
 	}
-	data := DiffData{From: DiffVersion{from.ID.String(), from.SealedSeq}, To: DiffVersion{to.ID.String(), to.SealedSeq}}
 	if err := d.run(ctx); err != nil {
 		return zero, err
 	}
-	data.Counts, data.Items = d.counts, d.items
+	data := DiffData{From: DiffVersion{from.ID.String(), from.SealedSeq}, To: DiffVersion{to.ID.String(), to.SealedSeq}, Counts: d.counts, Items: d.items}
 	if in.Shape == ShapeItems && data.Items == nil {
 		data.Items = []DiffItem{}
 	}
@@ -188,7 +165,7 @@ func (e *Engine) Diff(ctx context.Context, in DiffInput, f ReadFilter) (Answer[D
 	if d.more {
 		reason := "limit"
 		rc.Truncated, rc.Reason = true, &reason
-		next := cursor{Gen: kg.Generation, Seq: to.SealedSeq, Version: to.ID.String(), Query: fp, After: d.items[len(d.items)-1].key()}.encode()
+		next := cursor{Gen: kg.Generation, Seq: to.SealedSeq, Version: to.ID.String(), Query: d.fp, After: d.items[len(d.items)-1].key()}.encode()
 		rc.NextCursor = &next
 	}
 	env, err := e.envelope(ctx, d.rTo, rc)
@@ -196,6 +173,37 @@ func (e *Engine) Diff(ctx context.Context, in DiffInput, f ReadFilter) (Answer[D
 		return zero, err
 	}
 	return Answer[DiffData]{Meta: env, Data: data}, nil
+}
+
+// diffVersions finds the KG and the two versions of the input in it.
+func (e *Engine) diffVersions(ctx context.Context, in DiffInput) (kg graph.KG, from, to graph.Version, err error) {
+	if kg, err = e.src.GetKG(ctx, in.KG); err != nil {
+		return
+	}
+	vs, err := e.src.Versions(ctx, kg.ID)
+	if err != nil {
+		return
+	}
+	if from, err = findVersion(vs, in.From); err != nil {
+		return
+	}
+	to, err = findVersion(vs, in.To)
+	return
+}
+
+// diffAfter is the place after which the page of a cursor starts, or "" for the first page.
+func diffAfter(in DiffInput, fp string, kg graph.KG) (string, error) {
+	if in.Cursor == "" {
+		return "", nil
+	}
+	cur, err := decodeCursor(in.Cursor, fp)
+	if err != nil {
+		return "", err
+	}
+	if cur.Gen != kg.Generation {
+		return "", kernel.Errorf(graph.CodeGenerationChanged, "the cursor is of generation %d, the KG is at %d", cur.Gen, kg.Generation)
+	}
+	return cur.After, nil
 }
 
 func (e *Engine) checkDiffInput(in DiffInput) error {
@@ -207,20 +215,15 @@ func (e *Engine) checkDiffInput(in DiffInput) error {
 	case in.KGVersionID != "" || in.ChangeSeq != nil:
 		return inputf("kg_version_id", "a difference is read between the two versions of its path, not at kg_version_id or change_seq")
 	}
-	switch in.Entity {
-	case "", DiffObject, DiffLink:
-	default:
+	return e.checkDiffFilters(in)
+}
+
+func (e *Engine) checkDiffFilters(in DiffInput) error {
+	if in.Entity != "" && in.Entity != DiffObject && in.Entity != DiffLink {
 		return inputf("entity", "entity %q is not object or link", in.Entity)
 	}
-	if in.Type != "" {
-		_, isObject := e.types.byName[in.Type]
-		isLink := false
-		for _, lt := range e.links {
-			isLink = isLink || lt.Name == in.Type
-		}
-		if !isObject && !isLink {
-			return inputf("type", "no object type or link type %q", in.Type)
-		}
+	if in.Type != "" && !e.knowsType(in.Type) {
+		return inputf("type", "no object type or link type %q", in.Type)
 	}
 	for _, ch := range in.Changes {
 		if ch != DiffAdded && ch != DiffChanged && ch != DiffRetired {
@@ -228,6 +231,19 @@ func (e *Engine) checkDiffInput(in DiffInput) error {
 		}
 	}
 	return nil
+}
+
+// knowsType says whether the name is an object type or a link type.
+func (e *Engine) knowsType(name string) bool {
+	if _, ok := e.types.byName[name]; ok {
+		return true
+	}
+	for _, lt := range e.links {
+		if lt.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 func wantSet(changes []string) map[string]bool {
@@ -268,314 +284,6 @@ func diffKey(entity, id string) string {
 		return "1:" + id
 	}
 	return "2:" + id
-}
-
-// differ is one pass over the two versions.
-type differ struct {
-	e          *Engine
-	in         DiffInput
-	fp         string
-	want       map[string]bool
-	gen        int
-	after      string
-	rFrom, rTo *read
-	counts     DiffCounts
-	items      []DiffItem
-	total      int
-	more       bool
-}
-
-func (d *differ) run(ctx context.Context) error {
-	if d.in.Entity != DiffLink {
-		if err := d.objects(ctx); err != nil {
-			return err
-		}
-	}
-	if d.in.Entity != DiffObject {
-		return d.links(ctx)
-	}
-	return nil
-}
-
-// walker reads one side of a walk in id order, a page at a time.
-type pairWalker[R any] struct {
-	fetch func(ctx context.Context, last *R) ([]R, error)
-	buf   []R
-	pos   int
-	last  *R
-	end   bool
-}
-
-func (w *pairWalker[R]) peek(ctx context.Context) (*R, error) {
-	if w.pos >= len(w.buf) {
-		if w.end {
-			return nil, nil
-		}
-		page, err := w.fetch(ctx, w.last)
-		if err != nil {
-			return nil, err
-		}
-		w.end = len(page) < scanPage
-		w.buf, w.pos = page, 0
-		if len(page) == 0 {
-			return nil, nil
-		}
-	}
-	return &w.buf[w.pos], nil
-}
-
-func (w *pairWalker[R]) pop() {
-	row := w.buf[w.pos]
-	w.last = &row
-	w.pos++
-}
-
-// walk joins two sides by id and calls one for the rows that are on one side only and both for the rows on both.
-func walk[R any](ctx context.Context, a, b *pairWalker[R], id func(R) string, one func(old, now *R) error) error {
-	for {
-		x, err := a.peek(ctx)
-		if err != nil {
-			return err
-		}
-		y, err := b.peek(ctx)
-		if err != nil {
-			return err
-		}
-		switch {
-		case x == nil && y == nil:
-			return nil
-		case y == nil || x != nil && id(*x) < id(*y):
-			err = one(x, nil)
-			a.pop()
-		case x == nil || id(*y) < id(*x):
-			err = one(nil, y)
-			b.pop()
-		default:
-			err = one(x, y)
-			a.pop()
-			b.pop()
-		}
-		if err != nil {
-			return err
-		}
-	}
-}
-
-func (d *differ) objects(ctx context.Context) error {
-	side := func(r *read) *pairWalker[graph.ObjectRow] {
-		return &pairWalker[graph.ObjectRow]{fetch: func(ctx context.Context, last *graph.ObjectRow) ([]graph.ObjectRow, error) {
-			var after graph.ObjectID
-			if last != nil {
-				after = last.ID
-			}
-			return r.snap.ScanObjects(ctx, after, scanPage)
-		}}
-	}
-	return walk(ctx, side(d.rFrom), side(d.rTo), func(r graph.ObjectRow) string { return r.ID.String() },
-		func(old, now *graph.ObjectRow) error { return d.object(old, now) })
-}
-
-func (d *differ) object(old, now *graph.ObjectRow) error {
-	change := changeOf(old != nil, now != nil, func() bool { return old.ContentHash != now.ContentHash })
-	if change == "" || !d.want[change] {
-		return nil
-	}
-	row, r := now, d.rTo
-	if row == nil {
-		row, r = old, d.rFrom
-	}
-	info := d.e.types.byNo[row.TypeNo]
-	if info == nil || d.in.Type != "" && d.in.Type != info.typ.Name {
-		return nil
-	}
-	dec := d.e.judge(r, *row)
-	if old != nil && now != nil {
-		dec = lowest(dec, d.e.judge(d.rFrom, *old))
-	}
-	if !dec.Visible {
-		d.rTo.hid.reached[row.ID.String()] = true
-		return nil
-	}
-	it := DiffItem{Entity: DiffObject, ID: row.ID.String(), Type: info.typ.Name, Change: change, DisplayName: row.Name}
-	if change == DiffChanged {
-		if old.Name != now.Name {
-			it.Fields = append(it.Fields, DiffField{"display_name", old.Name, now.Name})
-		}
-		it.Attributes = d.e.attributeChanges(old.Attrs, now.Attrs, dec)
-	}
-	d.add(it)
-	return nil
-}
-
-func (d *differ) links(ctx context.Context) error {
-	side := func(r *read) *pairWalker[graph.LinkRow] {
-		return &pairWalker[graph.LinkRow]{fetch: func(ctx context.Context, last *graph.LinkRow) ([]graph.LinkRow, error) {
-			var after graph.LinkID
-			if last != nil {
-				after = last.ID
-			}
-			return r.snap.ScanLinks(ctx, after, scanPage)
-		}}
-	}
-	return walk(ctx, side(d.rFrom), side(d.rTo), func(r graph.LinkRow) string { return r.ID.String() },
-		func(old, now *graph.LinkRow) error { return d.link(ctx, old, now) })
-}
-
-func (d *differ) link(ctx context.Context, old, now *graph.LinkRow) error {
-	change := changeOf(old != nil, now != nil, func() bool { return old.ContentHash != now.ContentHash })
-	if change == "" || !d.want[change] {
-		return nil
-	}
-	row := now
-	if row == nil {
-		row = old
-	}
-	lt, ok := d.e.links[row.TypeNo]
-	if !ok || d.in.Type != "" && d.in.Type != lt.Name {
-		return nil
-	}
-	dec, err := d.ends(ctx, *row)
-	if err != nil {
-		return err
-	}
-	if !dec.Visible {
-		return nil
-	}
-	it := DiffItem{Entity: DiffLink, ID: row.ID.String(), Type: lt.Name, Change: change, SrcID: row.Src.String(), DstID: row.Dst.String()}
-	if change == DiffChanged {
-		if old.Grade != now.Grade {
-			it.Fields = append(it.Fields, DiffField{"grade", string(old.Grade), string(now.Grade)})
-		}
-		if old.Basis != now.Basis {
-			it.Fields = append(it.Fields, DiffField{"basis", string(old.Basis), string(now.Basis)})
-		}
-		it.Attributes = d.e.attributeChanges(old.Attrs, now.Attrs, dec)
-	}
-	d.add(it)
-	return nil
-}
-
-// ends judges the two ends of a link: it is seen only when both are, and its values are readable up to the lower cap. An end
-// that is gone from the later version is read in the earlier one; an end in neither is not seen.
-func (d *differ) ends(ctx context.Context, l graph.LinkRow) (Decision, error) {
-	out := Decision{Visible: true, Cap: model.SensitivityConfidential}
-	for _, id := range []graph.ObjectID{l.Src, l.Dst} {
-		v, err := d.e.object(ctx, d.rTo, id)
-		if err != nil {
-			return out, err
-		}
-		if !v.ok {
-			if v, err = d.e.object(ctx, d.rFrom, id); err != nil {
-				return out, err
-			}
-		}
-		if !v.ok {
-			return Decision{}, nil
-		}
-		if !v.dec.Visible {
-			d.rTo.hid.reached[id.String()] = true
-		}
-		out = lowest(out, v.dec)
-	}
-	return out, nil
-}
-
-// lowest is the decision that allows the least of two.
-func lowest(a, b Decision) Decision {
-	if !a.Visible || !b.Visible {
-		return Decision{}
-	}
-	if SensitivityRank(b.Cap) < SensitivityRank(a.Cap) {
-		a.Cap = b.Cap
-	}
-	return a
-}
-
-// changeOf says what happened to an entity from its presence on the two sides; differs is asked when it is on both.
-func changeOf(before, after bool, differs func() bool) string {
-	switch {
-	case !before:
-		return DiffAdded
-	case !after:
-		return DiffRetired
-	case differs():
-		return DiffChanged
-	}
-	return ""
-}
-
-// add counts an item and puts it on the page when it falls there.
-func (d *differ) add(it DiffItem) {
-	count := &d.counts.Objects
-	if it.Entity == DiffLink {
-		count = &d.counts.Links
-	}
-	switch it.Change {
-	case DiffAdded:
-		count.Added++
-	case DiffChanged:
-		count.Changed++
-	default:
-		count.Retired++
-	}
-	d.total++
-	if d.in.Shape != ShapeItems || it.key() <= d.after {
-		return
-	}
-	if len(d.items) == d.in.Limit {
-		d.more = true
-		return
-	}
-	d.items = append(d.items, it)
-}
-
-// attributeChanges lists the attributes that differ between the two states of an entity, by attribute number.
-func (e *Engine) attributeChanges(old, now map[int]graph.Attr, dec Decision) []DiffAttribute {
-	nos := map[int]bool{}
-	for no := range old {
-		nos[no] = true
-	}
-	for no := range now {
-		nos[no] = true
-	}
-	sorted := make([]int, 0, len(nos))
-	for no := range nos {
-		sorted = append(sorted, no)
-	}
-	sort.Ints(sorted)
-	var out []DiffAttribute
-	for _, no := range sorted {
-		ref, known := e.reg.PropertyByNo(no)
-		if !known {
-			continue // a number the model does not know yet: the row is newer than the model, as in get
-		}
-		a, had := old[no]
-		b, has := now[no]
-		if had && has && reflect.DeepEqual(a.Value, b.Value) && a.Grade == b.Grade && a.Basis == b.Basis {
-			continue
-		}
-		at := DiffAttribute{Name: ref.Property.Name, Change: DiffChanged}
-		switch {
-		case !had:
-			at.Change = DiffAdded
-		case !has:
-			at.Change = "removed"
-		}
-		if had {
-			at.Before, at.BeforeGrade, at.BeforeBasis = a.Value, string(a.Grade), string(a.Basis)
-		}
-		if has {
-			at.After, at.AfterGrade, at.AfterBasis = b.Value, string(b.Grade), string(b.Basis)
-		}
-		if had && has && reflect.DeepEqual(a.Value, b.Value) {
-			at.GradeChanged = true
-		}
-		if SensitivityRank(ref.Property.EffectiveSensitivity()) > SensitivityRank(dec.Cap) {
-			at.Masked, at.Before, at.After = true, nil, nil
-		}
-		out = append(out, at)
-	}
-	return out
 }
 
 // Versions lists the sealed versions of a KG, oldest first (the versions query, kg-queries.md 3).
