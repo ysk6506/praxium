@@ -56,7 +56,7 @@
             "name": "fields",
             "in": "query",
             "required": false,
-            "description": "Comma-separated fields to keep in each item. Selectable: adapter, breaker_open_until, collector, connection, datasets, disabled, id, last_run, name, windows.",
+            "description": "Comma-separated fields to keep in each item. Selectable: adapter, breaker_open_until, collector, connection, datasets, disabled, id, last_run, name, revision, windows.",
             "schema": {
               "type": "string"
             }
@@ -318,6 +318,108 @@
                       }
                     ],
                     "unmatched_columns": ["rack_asset_id"]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/sources/{source_id}/dataset-candidates": {
+      "get": {
+        "operationId": "suggestDatasets",
+        "summary": "Find the datasets of a source that may give an attribute",
+        "description": "Starts from an attribute of an object type that has no value yet and lists the datasets of the source that have a column that may give it, the surest first, by the same fixed rules as the suggestion of a mapping (the names of the columns against the name of the attribute and its aliases). Nothing is applied, and no cell of the source is read. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["ingest"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the source.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "object_type",
+            "in": "query",
+            "required": true,
+            "description": "The object type of the model, by its name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attribute",
+            "in": "query",
+            "required": true,
+            "description": "The attribute of the type to find a dataset for, by its name.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The datasets that may give the attribute.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetCandidatesAnswer"
+                },
+                "example": {
+                  "data": {
+                    "source": "src_inventory",
+                    "object_type": "PhysicalServer",
+                    "attribute": "serial_number",
+                    "datasets": [
+                      {
+                        "dataset": "ds_servers",
+                        "column": "serial",
+                        "score": 100,
+                        "reasons": [
+                          "the column has the name of the attribute (serial_number and serial_number)"
+                        ],
+                        "has_identity": true
+                      }
+                    ]
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"

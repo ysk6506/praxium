@@ -121,7 +121,7 @@ func ingestRun(f ingestFlags, stdout, stderr io.Writer, w wiring) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	notes, err := checkInputs(src, f.inputs)
+	notes, err := inputNotes(f, src)
 	if err != nil {
 		return 0, err
 	}
@@ -131,11 +131,13 @@ func ingestRun(f ingestFlags, stdout, stderr io.Writer, w wiring) (int, error) {
 	if err := r.compile(mp); err != nil {
 		return 0, err
 	}
-	looked, err := checkFiles(context.Background(), src, r.srcs.reader, f.inputs)
-	if err != nil {
-		return 0, err
+	if src.Adapter == ingest.AdapterFile {
+		looked, err := checkFiles(context.Background(), src, r.srcs.reader, f.inputs)
+		if err != nil {
+			return 0, err
+		}
+		notes = append(notes, looked...)
 	}
-	notes = append(notes, looked...)
 	if f.dsnFile == "" {
 		return 0, inputProblem{"ingest run needs -store-dsn-file <file>: the file with the connection string of the PostgreSQL database the KG is in " +
 			"(a data folder no longer holds a KG)"}
@@ -159,30 +161,6 @@ func ingestRun(f ingestFlags, stdout, stderr io.Writer, w wiring) (int, error) {
 		return 0, err
 	}
 	return r.loop(ctx, stdout)
-}
-
-// codeFileNotRead is a file of a dataset that cannot be read as the dataset says (it cannot be opened, or is not UTF-8).
-const codeFileNotRead kernel.Code = "ingest_file_not_read"
-
-// checkFiles reads the first page of the file of every dataset given, before anything is opened or stored: a file that cannot be read
-// stops the command with what the reader says (the encoding and what to do about it), and a file whose header lacks a column the dataset
-// declares is a note with the columns the header has (and a delimiter it seems to use): the run leaves that dataset out.
-func checkFiles(ctx context.Context, src ingest.Source, reader ingest.PageReader, inputs inputList) ([]string, error) {
-	var notes []string
-	for _, ds := range src.Datasets {
-		if _, given := inputs[ds.ID]; !given {
-			continue
-		}
-		res := ingest.CheckFirstPage(ctx, reader, src.ID, ds)
-		switch {
-		case res.Kind == ingest.CheckOK:
-		case res.Kind == ingest.CheckConfig && strings.HasPrefix(res.Message, "the file lacks the columns"):
-			notes = append(notes, "note: dataset "+ds.ID+" is not read in this run (shape_changed): "+res.Message)
-		default:
-			return nil, kernel.Errorf(codeFileNotRead, "dataset %s: %s", ds.ID, strings.TrimPrefix(res.Message, "dataset "+ds.ID+": "))
-		}
-	}
-	return notes, nil
 }
 
 // commandContext is the context of the command: it ends on Ctrl-C (and the stop signal), which leaves the run where it is. The
@@ -211,7 +189,16 @@ func oldFolderNote(dir string) []string {
 // -data-dir, of every source and mapping of the definition store with the two files in place of the items of their ids, with the model of
 // the folder (its organization properties). That is the set the folder holds once the two are stored.
 func (r *cliRun) compile(mp ingest.Mapping) error {
-	r.srcs = &cliSources{source: r.src.ID, reader: fileReader(r.f, r.w)}
+	r.srcs = &cliSources{source: r.src.ID}
+	if r.src.Adapter == ingest.AdapterFile {
+		r.srcs.reader = fileReader(r.f, r.w)
+	} else {
+		rd, err := credentialReader(context.Background(), r.f, r.src, r.w)
+		if err != nil {
+			return err
+		}
+		r.srcs.reader = rd
+	}
 	reg, err := loadModel(r.f.dataDir, r.w.deps)
 	if err != nil {
 		return err

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 const exitProblems = 20
 
 const ingestRunUsage = "usage: praxium ingest run -store-dsn-file <file> -source <source.json> -mapping <mapping.json> -input <dataset>=<file> [-input ...] " +
+	"(or, for an http or postgres source, [-credential <secret id>.<field>=<file> ...] [-source-plaintext-ranges <cidr,...>] [-source-deny-ranges <cidr,...>] without -input) " +
 	"[-kg main] [-data-dir <folder>] [-accept <reason>,...] [-json] [-fail-on-problem] [-times N]"
 
 const ingestRunBody = `Reads files into a KG of the PostgreSQL store with the ingestion flow of the server (ADR-0139): receiving, the comparison with the
@@ -35,6 +37,10 @@ that stays away from complete runs is retired only after 3 of them and 24 hours.
 Without -data-dir the run computes with the two files only, and refuses a KG that has other sources (their definitions would be
 missing). With -data-dir <folder> the two documents are first stored in the definition store of the folder, as "praxium ingest
 import" does, and the run computes with every source and mapping stored there (the folder of "praxium api serve -store-data-dir").
+
+An http or postgres source is read as a server reads it, with no -input and no secret store: the values of the secrets it names come
+from files, -credential <secret id>.<field>=<file> (token; or username and password), never from an argument, and are kept in memory
+for the run only.
 
 A dataset with no -input is not collected in this run and keeps what it had. A -input that names a dataset the source does not define
 is an error. When the definitions have mistakes, every mistake is told, one to a line (the source definition first), and the last
@@ -121,6 +127,10 @@ type ingestFlags struct {
 	failOnProblem            bool
 	dsnFile, kg, accept      string
 	jsonOut                  bool
+	// credentials and ranges are what a run of a source that is not a file source reads by, without a secret store (REQ-441): the files of the fields of
+	// the secrets it names, and the operator's address lists.
+	credentials credentialList
+	ranges      sourceOptions
 	// falkor are the flags of the copy of the KG into FalkorDB after each run (falkor.go, ADR-0172).
 	falkor falkorOptions
 }
@@ -136,6 +146,9 @@ func newIngestRunFlags(f *ingestFlags) *flag.FlagSet {
 	fs.StringVar(&f.dataDir, "data-dir", "", "store the two documents in the definition store of this folder first and compute with every source stored there (default: the two files only)")
 	fs.StringVar(&f.accept, "accept", "", "let the run apply although these reasons of the safeguards were found, comma separated (mass_loss, incomplete, first_apply, definitions_changed, computation_rules_changed)")
 	fs.BoolVar(&f.jsonOut, "json", false, "print each run as one JSON object a line instead of the lines for a person")
+	fs.Var(&f.credentials, "credential", "a field of a secret an http or postgres source names, <secret id>.<field>=<file> (the value is read from the file, never from the argument); repeat it for every field")
+	fs.StringVar(&f.ranges.plaintextRanges, "source-plaintext-ranges", "", "an http or postgres source: IP addresses and ranges (CIDR, comma separated) it may be reached at without TLS, besides the loopback")
+	fs.StringVar(&f.ranges.denyRanges, "source-deny-ranges", "", "an http or postgres source: IP addresses and ranges (CIDR, comma separated) it may not be reached at, besides those always refused")
 	fs.IntVar(&f.times, "times", 1, "run N times on the same files, to show that a second run changes nothing (1 to 20)")
 	fs.BoolVar(&f.failOnProblem, "fail-on-problem", false, "exit with code 20 when the run set problems aside (default: exit 0)")
 	addFalkorFlags(fs, &f.falkor)
@@ -170,8 +183,8 @@ func parseIngestRun(args []string) (ingestFlags, error) {
 	if f.times < 1 || f.times > 20 {
 		return f, kernel.Errorf(kernel.CodeInvalidValue, "-times wants a number from 1 to 20, got %d", f.times)
 	}
-	if f.source == "" || f.mapping == "" || len(f.inputs) == 0 {
-		return f, kernel.Errorf(kernel.CodeInvalidValue, "ingest run needs -source, -mapping and at least one -input")
+	if f.source == "" || f.mapping == "" {
+		return f, kernel.Errorf(kernel.CodeInvalidValue, "ingest run needs -source and -mapping, and for a file source at least one -input")
 	}
 	if _, err := ingest.CommandLinePolicy(acceptList(f.accept)); err != nil {
 		return f, kernel.Errorf(kernel.CodeInvalidValue, "-accept: %s", errText(err))
@@ -211,7 +224,15 @@ func runIngest(args []string, stdout, stderr io.Writer, w wiring) int {
 		fmt.Fprint(stderr, "praxium: ingest needs init, inspect, run or import\n"+commandHelps()["ingest"].usage+"\nFor details: praxium ingest --help\n")
 		return exitUsage
 	}
-	f, err := parseIngestRun(args[1:])
+	return runIngestRun(args[1:], stdout, stderr, w)
+}
+
+// runIngestRun is `praxium ingest run`: the flags, the run, and the code of how it ended.
+func runIngestRun(args []string, stdout, stderr io.Writer, w wiring) int {
+	f, err := parseIngestRun(args)
+	if err == nil && len(f.inputs) == 0 && !readsWithoutInput(f, w) {
+		err = kernel.Errorf(kernel.CodeInvalidValue, "ingest run needs at least one -input for a file source")
+	}
 	if err != nil {
 		return usageFail(stderr, err, "ingest run")
 	}
@@ -253,7 +274,11 @@ func loadDefinitions(f ingestFlags, w wiring) (ingest.Source, ingest.Mapping, er
 	if err != nil {
 		return ingest.Source{}, ingest.Mapping{}, kernel.Wrap(kernel.CodeInvalidValue, err, "cannot read "+f.source)
 	}
-	src, srcErr := ingest.ParseSource(bytes.NewReader(text))
+	parse := ingest.ParseSource
+	if readsOnServer(adapterOf(text)) {
+		parse = ingest.ParseAdapterSource // an http or postgres source, which the command reads with its -credential files (REQ-441)
+	}
+	src, srcErr := parse(bytes.NewReader(text))
 	if srcErr != nil {
 		srcErr = withKeyCandidates(srcErr, text, f, w)
 	}
@@ -315,6 +340,34 @@ func printFailure(stderr io.Writer, err error) {
 		return
 	}
 	fmt.Fprintf(stderr, "praxium: %d problems found in the definitions\n", len(de.List))
+}
+
+// readsWithoutInput says whether the source of the command line is one that is read with no -input: an http or postgres source. A source file that
+// cannot be read is not, so the command line is the mistake that is told first.
+func readsWithoutInput(f ingestFlags, w wiring) bool {
+	in, err := readDefinition(w, f.source)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = in.Close() }()
+	text, err := io.ReadAll(io.LimitReader(in, 1<<20))
+	return err == nil && readsOnServer(adapterOf(text))
+}
+
+// readsOnServer says whether a source of the adapter is read by the adapters of the server and not from -input files.
+func readsOnServer(adapter string) bool {
+	return adapter == ingest.AdapterHTTP || adapter == ingest.AdapterPostgres
+}
+
+// adapterOf is the adapter a source document says, "file" when it says none or cannot be read (the parser tells what is wrong).
+func adapterOf(text []byte) string {
+	var head struct {
+		Adapter string `json:"adapter"`
+	}
+	if json.Unmarshal(text, &head) != nil || head.Adapter == "" {
+		return ingest.AdapterFile
+	}
+	return head.Adapter
 }
 
 // checkInputs compares the -input datasets with the datasets the source defines: a name the source does not define

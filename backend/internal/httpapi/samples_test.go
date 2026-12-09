@@ -89,6 +89,7 @@ var requestSamples = map[string]sampleSpec{
 	"GET /v1/sources":             {Status: http.StatusServiceUnavailable},
 	"GET /v1/sources/{source_id}": {Status: http.StatusServiceUnavailable},
 	"GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions": {Query: "object_type=PhysicalServer", Status: http.StatusServiceUnavailable},
+	"GET /v1/sources/{source_id}/dataset-candidates":                {Query: "object_type=PhysicalServer&attribute=serial_number", Status: http.StatusServiceUnavailable},
 	"GET /v1/sync-runs":                                        {Status: http.StatusServiceUnavailable},
 	"POST /v1/sync-runs":                                       {Status: http.StatusForbidden},
 	"GET /v1/sync-runs/{run_id}":                               {Status: http.StatusServiceUnavailable},

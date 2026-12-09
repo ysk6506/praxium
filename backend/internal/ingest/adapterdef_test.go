@@ -53,7 +53,9 @@ func adpCases(t *testing.T) []adpCase {
 	_ = conn
 	return []adpCase{
 		{"no connection", `{"id":"s","adapter":"http","datasets":[{"id":"d","request":{"path":"/a"},"natural_key":["a"],"columns":[{"name":"a"}]}]}`, "source.connection.missing", "/connection"},
-		{"a file with a connection", adpSwap(t, adpFile, `"datasets"`, `"connection":{},"datasets"`), "source.connection.not_for_adapter", "/connection"},
+		{"a file with a field of another adapter", adpSwap(t, adpFile, `"datasets"`, `"connection":{"base_url":"https://h.example.test"},"datasets"`), "source.connection.not_for_adapter", "/connection/base_url"},
+		{"a file name that holds a path", adpSwap(t, adpFile, `"datasets"`, `"connection":{"files":{"d":"../etc/racks.csv"}},"datasets"`), "source.connection.file_name", "/connection/files/d"},
+		{"a file of a dataset that is not defined", adpSwap(t, adpFile, `"datasets"`, `"connection":{"files":{"ds_none":"racks.csv"}},"datasets"`), "source.connection.file_dataset", "/connection/files/ds_none"},
 		{"postgres field in http", h(`"timeout_seconds":30`, `"timeout_seconds":30,"host":"h.example.test"`), "source.connection.field_not_for_adapter", "/connection/host"},
 		{"http field in postgres", p(`"database":"cmdb"`, `"database":"cmdb","base_url":"https://h.example.test"`), "source.connection.field_not_for_adapter", "/connection/base_url"},
 		{"no base_url", h(`"base_url":"https://inventory.example.test/api/v2",`, ""), "source.connection.field_missing", "/connection/base_url"},

@@ -25,7 +25,7 @@ follows:
 | `version` | 문서의 스키마 버전이에요(구현됨, [ADR-0075](adr/0075-definition-id-grammar-and-schema-version.md)). 지금은 `1`이고 없으면 1로 읽어요. 모르는 필드는 지금처럼 거절해요. 정의 저장소의 리비전이 가진 `schema_version`과의 관계는 미결이에요(12절) |
 | `id`, `name` | 소스의 id(아래 문법)와 사람이 읽는 이름이에요 |
 | `adapter` | `file`, `http`, `postgres` |
-| `connection` | 어댑터마다 달라요(2.2부터 2.4. 구현됨, ADR-0090). 파일 소스는 적지 않아요 |
+| `connection` | 어댑터마다 달라요(2.2부터 2.4. 구현됨, ADR-0090). 파일 소스는 `files`(데이터셋 id와 입력 폴더의 파일 이름)만 적어요(ADR-0200). HTTP는 `max_dataset_bytes`와 `max_run_seconds`도 가져요 |
 | `datasets` | 데이터셋의 목록. 데이터셋의 `id`는 소스 안에서 하나뿐이에요 |
 | `disabled`, `rank` | `disabled`(구현됨, ADR-0090)가 `true`이면 이 소스의 실행을 막아요. 소스의 삭제는 이번에 없어요. 삭제의 뜻(객체를 닫는 마지막 실행, 상태의 정리)은 뒤에 정해요. `rank`(구현됨, [ADR-0150](adr/0150-source-rank-order-of-sources-and-computation-rules.md))는 한 KG에 소스가 여럿일 때 이 소스의 순위예요. 0 이상의 정수이고 낮을수록 먼저이고 생략하면 0이에요. 규칙은 [수집 서비스](ingestion-service.md) 3.4와 [안내서](../guides/ingest-definitions.md) 3.2예요 |
 
@@ -38,7 +38,7 @@ follows:
 | 필드 | 뜻 |
 |---|---|
 | `receive_mode` | 데이터셋의 수집 방식이에요. 지금 값은 `snapshot`(전체 수집)뿐이에요 |
-| `parser` | 파일 소스에만 적어요. DB와 API의 데이터셋이 적으면 정의 오류예요(레코드가 이미 JSON 객체라서 파싱을 건너뛰어요) |
+| `parser` | 파일 소스에만 적어요(`csv`, `json_lines`, `xlsx`, `lines`. `lines`는 `line_template`으로 줄마다 같은 모양인 텍스트를 읽어요. ADR-0200). DB와 API의 데이터셋이 적으면 정의 오류예요(레코드가 이미 JSON 객체라서 파싱을 건너뛰어요) |
 | `columns[].paths` | 레코드 안의 경로(3.2). 지금처럼 `name`이 기본 경로예요 `columns[].value`는 HTTP와 PostgreSQL의 컬럼만 쓰고 모든 행에서 같은 값(상수)이에요. 레코드를 읽지 않고 `paths`와 함께 쓸 수 없어요(ADR-0171) |
 | `table`, `sql`, `key_collation` | PostgreSQL의 데이터셋만. `table`과 `sql`은 둘 중 하나예요(2.3). `key_collation`은 자연 키를 정렬할 때 컬럼의 정렬 규칙 대신 쓸 이름이에요(선택) |
 | `request`, `records_path`, `pagination` | HTTP의 데이터셋만(2.2). `records_path`는 응답 안의 레코드 배열의 경로이고 비우면 응답 자체가 배열이에요 |
@@ -419,11 +419,11 @@ follows:
 [수집 설계](ingestion.md) 12절의 "선언만으로 되는 것은 단순한 요청까지"를 이 표가 구체적으로 적은 거예요. 까다로운 소스는 어댑터가 따로 필요해요.
 
 ## 11. 샘플 소스
-DB와 API는 연결할 곳이 있어야 해 볼 수 있어요. 합성 세계(작은 세계)를 읽기 전용 HTTP API로 내는 명령과 PostgreSQL에 넣는 SQL을 내는 명령을 둬요(작업 이름 `praxium sample-source`, 아직 없어요).
+DB와 API는 연결할 곳이 있어야 해 볼 수 있어요. 합성 세계(작은 세계)를 읽기 전용 HTTP API로 내는 명령과 PostgreSQL에 넣는 SQL을 내는 명령을 둬요(`praxium sample-source serve|sql|definitions`, [ADR-0200](adr/0200-source-extras-input-folder-statistics-line-template-sample-source-limits-credential-flag-and-checks.md)).
 
 - API는 토큰 발급, 페이지 번호와 전체 개수, 본문의 다음 주소를 가진 경로를 함께 내요. 안내서, 독립 검증, E2E 테스트가 모두 이것을 써요.
 - 그 소스에 맞는 소스 정의와 매핑 정의의 예시를 함께 내요. PostgreSQL용 SQL에는 읽기 전용 역할을 만드는 문장을 넣어요.
-- API를 내는 코드는 새 어댑터 유닛에 둬요. 구조 계약의 변경이고 그 단계의 결정 기록에 적어요.
+- API를 내는 코드는 조립부(`cmd/praxium`)에 둬요. 네트워크 표준 라이브러리는 조립부에만 허용되고 코드가 작아서 새 유닛을 만들지 않았어요(ADR-0200).
 - 테스트의 주소는 문서용으로 예약된 `example.test` 같은 이름만 써요. 특정 제품의 경로나 헤더 접두어를 쓰지 않고, 지어낸 이름으로 같은 모양을 만들어요.
 
 ## 12. 알려진 한계와 미결

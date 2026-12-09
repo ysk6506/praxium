@@ -2,7 +2,9 @@ package ingestcheck_test
 
 import (
 	"go/build"
+	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -86,6 +88,59 @@ func TestBndTheServiceOfTheRunsImportsNoAdapterAndNoConnectorIsImportedByTheServ
 		for _, connector := range bndConnectors {
 			if slices.Contains(bndImports(t, pkg, false), connector) {
 				t.Errorf("%s imports the connector %s", pkg, connector)
+			}
+		}
+	}
+}
+
+// bndSource gives the text of the Go files of a package that are no tests.
+func bndSource(t *testing.T, pkg string) map[string]string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join("..", pkg, "*.go"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no files of %s: %v", pkg, err)
+	}
+	out := map[string]string{}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[filepath.Base(f)] = string(raw)
+	}
+	return out
+}
+
+// [REQ-442] The assembly of a connector has no port that decrypts: the connectors, the service of the runs and REST know the secrets only by the port that
+// opens one for one use (secrets.Opener) and by the wrapped values it gives, and no code of theirs makes the service of the secrets or reads the master key.
+func TestBndNoConnectorAndNoServiceHasThePortThatDecryptsASecret(t *testing.T) {
+	banned := []string{"secrets.Service", "secrets.New(", "MasterKey", "secrets.Writer", "secrets.Store", "secretsfile"}
+	for _, pkg := range []string{"httpsource", "pgsource", "filesource", "ingestsvc", "httpapi", "ingest", "pgingest"} {
+		for name, text := range bndSource(t, pkg) {
+			for _, word := range banned {
+				if strings.Contains(text, word) {
+					t.Errorf("%s/%s has %q: a connector reads a secret by the port that opens it for one use and nothing else", pkg, name, word)
+				}
+			}
+		}
+	}
+	for _, pkg := range []string{"httpsource", "pgsource"} {
+		if !slices.Contains(bndImports(t, pkg, false), "secrets") {
+			t.Errorf("%s does not import the secrets unit it opens its secret by", pkg)
+		}
+	}
+}
+
+// [REQ-486] A connector has no method that writes to its source: no exported method of the readers has the name of a write.
+func TestBndNoReaderOfASourceHasAMethodThatWrites(t *testing.T) {
+	method := regexp.MustCompile(`(?m)^func \([a-z]+ \*?[A-Za-z]+\) (Write|Put|Delete|Update|Insert|Exec|Send|Post|Set)[A-Za-z]*\(`)
+	for _, pkg := range []string{"filesource", "httpsource", "pgsource"} {
+		for name, text := range bndSource(t, pkg) {
+			if m := method.FindString(text); m != "" {
+				t.Errorf("%s/%s has %q: the port of a source has no way to write to it", pkg, name, m)
 			}
 		}
 	}

@@ -54,8 +54,12 @@ func printRun(out io.Writer, s cliShown) {
 		return
 	}
 	for _, d := range r.Datasets {
-		writeLine(out, "  dataset %s coverage=%s pages=%d records=%d unreadable=%d skipped=%d added=%d modified=%d unchanged=%d deleted=%d unseen=%d returned=%d duplicates=%d released=%d",
-			d.Dataset, d.Coverage, d.Pages, d.Records, d.Unreadable, d.Skipped, d.Added, d.Modified, d.Unchanged, d.Deleted, d.Unseen, d.Returned, d.Duplicates, d.Released)
+		post := ""
+		if d.PostRead {
+			post = " read_with=POST" // REQ-411: a dataset that is read with POST says so, as a POST is not tried again
+		}
+		writeLine(out, "  dataset %s coverage=%s pages=%d records=%d unreadable=%d skipped=%d added=%d modified=%d unchanged=%d deleted=%d unseen=%d returned=%d duplicates=%d released=%d%s",
+			d.Dataset, d.Coverage, d.Pages, d.Records, d.Unreadable, d.Skipped, d.Added, d.Modified, d.Unchanged, d.Deleted, d.Unseen, d.Returned, d.Duplicates, d.Released, post)
 	}
 	i := r.Identify
 	writeLine(out, "  identify bound=%d new_objects=%d new_keys=%d dropped=%d unresolved=%d lost_claims=%d left=%d unsettled=%d",

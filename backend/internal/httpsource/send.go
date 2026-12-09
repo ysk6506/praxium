@@ -179,6 +179,9 @@ func (rn *run) once(ctx context.Context, p plan, attempt int) (*reply, error) {
 
 // after tells the observer and the preview that an answer came, when its body has been read.
 func (rn *run) after(p plan, rep *reply, size int) {
+	if !p.token {
+		rn.taken += size
+	}
 	rn.emit(ingest.Event{Kind: ingest.EventResponse, Method: p.method, Path: p.logPath(), Status: rep.status, Bytes: size,
 		ElapsedMillis: rn.r.cfg.Clock.Now().Sub(rep.started).Milliseconds()})
 	rn.record(p, rep)
