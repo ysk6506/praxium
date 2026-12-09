@@ -206,7 +206,13 @@ func TestSmpTheSQLMakesTheTablesAndARoleThatOnlyReads(t *testing.T) {
 		_, _ = db.ExecContext(ctx, "DROP OWNED BY smp_reader_role")
 		_, _ = db.ExecContext(ctx, "DROP ROLE IF EXISTS smp_reader_role")
 	})
-	if _, err := db.ExecContext(ctx, script); err != nil {
+	// The setting of the role is kept for the whole server, where a test of another package counts the settings it finds; the grants alone are what this test
+	// runs, and the statement of the setting is only looked for in the script.
+	const setting = "ALTER ROLE smp_reader_role SET default_transaction_read_only = on;\n"
+	if !strings.Contains(script, setting) {
+		t.Fatal("the role is not made read only by default")
+	}
+	if _, err := db.ExecContext(ctx, strings.Replace(script, setting, "", 1)); err != nil {
 		t.Fatalf("the script: %v", err)
 	}
 	var racks, servers int

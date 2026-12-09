@@ -228,6 +228,9 @@ func runIngest(args []string, stdout, stderr io.Writer, w wiring) int {
 	if err != nil {
 		return usageFail(stderr, err, "ingest run")
 	}
+	if len(f.inputs) == 0 && !readsWithoutInput(f, w) {
+		return usageFail(stderr, kernel.Errorf(kernel.CodeInvalidValue, "ingest run needs at least one -input for a file source"), "ingest run")
+	}
 	problems, err := ingestRun(f, stdout, stderr, w)
 	var bad inputProblem
 	switch {
@@ -267,7 +270,7 @@ func loadDefinitions(f ingestFlags, w wiring) (ingest.Source, ingest.Mapping, er
 		return ingest.Source{}, ingest.Mapping{}, kernel.Wrap(kernel.CodeInvalidValue, err, "cannot read "+f.source)
 	}
 	parse := ingest.ParseSource
-	if adapterOf(text) != ingest.AdapterFile {
+	if readsOnServer(adapterOf(text)) {
 		parse = ingest.ParseAdapterSource // an http or postgres source, which the command reads with its -credential files (REQ-441)
 	}
 	src, srcErr := parse(bytes.NewReader(text))
@@ -332,6 +335,23 @@ func printFailure(stderr io.Writer, err error) {
 		return
 	}
 	fmt.Fprintf(stderr, "praxium: %d problems found in the definitions\n", len(de.List))
+}
+
+// readsWithoutInput says whether the source of the command line is one that is read with no -input: an http or postgres source. A source file that
+// cannot be read is not, so the command line is the mistake that is told first.
+func readsWithoutInput(f ingestFlags, w wiring) bool {
+	in, err := readDefinition(w, f.source)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = in.Close() }()
+	text, err := io.ReadAll(io.LimitReader(in, 1<<20))
+	return err == nil && readsOnServer(adapterOf(text))
+}
+
+// readsOnServer says whether a source of the adapter is read by the adapters of the server and not from -input files.
+func readsOnServer(adapter string) bool {
+	return adapter == ingest.AdapterHTTP || adapter == ingest.AdapterPostgres
 }
 
 // adapterOf is the adapter a source document says, "file" when it says none or cannot be read (the parser tells what is wrong).
