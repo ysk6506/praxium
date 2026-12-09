@@ -3,6 +3,7 @@ package ingest
 import (
 	"context"
 	"strconv"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
@@ -16,6 +17,17 @@ type Intake struct {
 	Sink    StageSink
 	Plan    *Plan
 	Options PageOptions
+	// Clock times the receiving (IntakeReport.Read, Prepare and Stage); without one nothing is timed and the times are zero (REQ-001: the
+	// code outside the kernel never reads the wall clock itself).
+	Clock kernel.Clock
+}
+
+// now is the time on the clock of the intake, the zero time without one.
+func (in Intake) now() time.Time {
+	if in.Clock == nil {
+		return time.Time{}
+	}
+	return in.Clock.Now()
 }
 
 // DatasetIntake says what the receiving of one dataset did: the pages and the rows it gave, whether the dataset was read to
@@ -47,6 +59,9 @@ func (d DatasetIntake) Coverage() Coverage {
 // IntakeReport is what one receiving did, a line for every dataset of the source in the order of the definition.
 type IntakeReport struct {
 	Datasets []DatasetIntake
+	// Read, Prepare and Stage are how long the receiving spent reading and parsing the files, making the keys and hashes of the records, and
+	// storing the pages (ADR-0180).
+	Read, Prepare, Stage time.Duration
 }
 
 // Run receives every dataset of the source of the plan. A dataset the reader does not give this time (the error not_found)
@@ -58,7 +73,7 @@ func (in Intake) Run(ctx context.Context) (IntakeReport, error) {
 		if ds.Helper() {
 			continue // read for its values by the dataset that has it as its parent, and no rows of its own (ADR-0111)
 		}
-		line, err := in.receive(ctx, ds, &staged)
+		line, err := in.receive(ctx, ds, &rep, &staged)
 		if err != nil {
 			if kernel.CodeOf(err) == kernel.CodeNotFound {
 				continue
@@ -83,13 +98,17 @@ func (d *DatasetIntake) count(sp StagePage) {
 	}
 }
 
-func (in Intake) receive(ctx context.Context, ds Dataset, staged *stageBudget) (DatasetIntake, error) {
+func (in Intake) receive(ctx context.Context, ds Dataset, rep *IntakeReport, staged *stageBudget) (DatasetIntake, error) {
 	line := DatasetIntake{Dataset: ds.ID, Collected: true}
 	pr, err := NewPreparer(in.Plan, ds.ID)
 	if err != nil {
 		return line, err
 	}
+	// the time between the end of one page's work and the start of the next page's is the reader's
+	mark := in.now()
 	for page, err := range in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, in.Options) {
+		got := in.now()
+		rep.Read += got.Sub(mark)
 		if err != nil {
 			return line, err
 		}
@@ -97,13 +116,18 @@ func (in Intake) receive(ctx context.Context, ds Dataset, staged *stageBudget) (
 			return line, err
 		}
 		sp, err := pr.Prepare(page)
+		prepared := in.now()
+		rep.Prepare += prepared.Sub(got)
 		if err != nil {
 			return line, err
 		}
 		if err := staged.add(sp); err != nil {
 			return line, err
 		}
-		if err := in.Sink.Stage(ctx, sp); err != nil {
+		err = in.Sink.Stage(ctx, sp)
+		mark = in.now()
+		rep.Stage += mark.Sub(prepared)
+		if err != nil {
 			return line, err
 		}
 		line.count(sp)

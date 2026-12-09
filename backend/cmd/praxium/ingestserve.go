@@ -14,6 +14,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgingest"
 )
 
 // The service of the runs of the sources of a server started with -source-ingestion (ADR-0134): it is made of the kit of the sources
@@ -34,6 +35,8 @@ type servedStore struct {
 	// follow is the following of the head of the server, which a run calls before it takes the bundle the server holds (ADR-0156);
 	// nil with held nil.
 	follow *following
+	// graphs is the desk of the graph stores of a PostgreSQL server (ADR-0173); nil for the other stores.
+	graphs *graphDesk
 }
 
 // serveSources puts the reading of sources together (assembleSources) and, with -source-ingestion, starts the service of the runs over
@@ -59,6 +62,10 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	takeHeld(kit, on)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs)}
+	if cfg.Ended, err = endedHook(p, d, on, kgs, runs); err != nil {
+		_ = closeRuns()
+		return func() {}, err
+	}
 	service, err := ingestsvc.New(ctx, cfg)
 	if err != nil {
 		_ = closeRuns()
@@ -80,6 +87,51 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		}
 		closeLogged(closeRuns, on.log)
 	}, nil
+}
+
+// endedHook is the hook after a run that copies the KG into FalkorDB: that of the desk of the graph stores when the server has one, else one
+// over the flags of the server alone, else none (ADR-0172, ADR-0173).
+func endedHook(p serverPlan, d wiring, on servedStore, kgs ingestsvc.KGs, runs *pgingest.Store) (func(context.Context, int64, graph.KGID, ingest.FlowResult), error) {
+	if on.graphs != nil {
+		return on.graphs.cp.ended, nil
+	}
+	if !p.opts.falkor.enabled() {
+		return nil, nil
+	}
+	cp, err := newFalkorCopy(p.opts.falkor, d, kgs, runs, func() *model.Registry { return servedRegistry(on) }, on.log)
+	if err != nil {
+		return nil, err
+	}
+	return cp.ended, nil
+}
+
+// serveRuns starts the graph stores and then the reading of sources and the service of the runs over it. The function it gives closes the
+// service of the runs first and then the graph stores, which the service copies into after a run.
+func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *servedStore) (func(), error) {
+	graphs, closeGraphs, err := serveGraphStores(ctx, p, d, *on)
+	if err != nil {
+		return func() {}, err
+	}
+	on.graphs = graphs
+	closeSources, err := serveSources(ctx, p, d, addr, *on)
+	if err != nil {
+		closeGraphs()
+		return func() {}, err
+	}
+	return func() {
+		closeSources()
+		closeGraphs()
+	}, nil
+}
+
+// servedRegistry is the model the server holds now, which the copy into FalkorDB names the rows by (ADR-0172).
+func servedRegistry(on servedStore) *model.Registry {
+	if on.held != nil {
+		if h := on.held.now(); h != nil {
+			return h.reg
+		}
+	}
+	return on.reg
 }
 
 // takeHeld makes the runs of the kit take the bundle the server holds once it followed the head, and bring their KG to it (ADR-0156):

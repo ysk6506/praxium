@@ -54,6 +54,8 @@ func CodeMeaning(code kernel.Code) (string, bool) {
 // SQLSTATE codes this unit tells apart.
 const (
 	sqlUniqueViolation = "23505"
+	sqlForeignKey      = "23503"
+	sqlRestrictKey     = "23001"
 	sqlLockNotAvail    = "55P03"
 	sqlQueryCanceled   = "57014"
 	sqlIdleInTxTimeout = "25P03"
@@ -169,6 +171,19 @@ func CommitOutcome(err error) Outcome {
 func IsUniqueViolation(err error) bool {
 	var pe *pq.Error
 	return errors.As(err, &pe) && string(pe.Code) == sqlUniqueViolation
+}
+
+// IsMissingReference says whether an error is the server's answer that a row points at a row that is not there (SQLSTATE 23503).
+func IsMissingReference(err error) bool {
+	var pe *pq.Error
+	return errors.As(err, &pe) && string(pe.Code) == sqlForeignKey
+}
+
+// IsStillReferenced says whether an error is the server's answer that a row cannot go because another row still points at it: the foreign key
+// (SQLSTATE 23503) or the RESTRICT of it (23001).
+func IsStillReferenced(err error) bool {
+	var pe *pq.Error
+	return errors.As(err, &pe) && (string(pe.Code) == sqlForeignKey || string(pe.Code) == sqlRestrictKey)
 }
 
 // DBErr gives an error from the database or the driver a code of this backend. An error that already has a code

@@ -242,6 +242,149 @@
             "$ref": "#/components/responses/Unavailable"
           }
         }
+      },
+      "patch": {
+        "operationId": "changeKG",
+        "summary": "Change a KG",
+        "description": "Chooses the graph store the KG is copied into (graph_store {id, graph}), or takes it off its store (null), after which the default of the server (the -falkordb flags) applies, if it has one. Every run that ends on the KG copies it into the store it has then. A KG that is not there is made when it is main (as a run would make it); any other name is not found. Only graph_store can be changed here. Needs If-Match with the ETag that GET /v1/kgs/{kg} gave (428 without it, 412 when the answer changed since); * holds as well, and is the only one for main before it is made. For administrators and operators.",
+        "tags": ["graph-stores"],
+        "x-required-role": ["admin", "operator"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The change.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KGPatch"
+              },
+              "example": {
+                "graph_store": {
+                  "id": "falkor-main",
+                  "graph": "praxium_main"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The KG, changed.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KGAnswer"
+                },
+                "example": {
+                  "data": {
+                    "alias": "main",
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "generation": 1,
+                    "head_change_seq": 41,
+                    "kg_id": "kg-63033b0ca389c35a",
+                    "name": "main-kg",
+                    "projection_state": "none",
+                    "readable_through": 41,
+                    "role": "production",
+                    "state": "serving",
+                    "graph_store": {
+                      "id": "falkor-main",
+                      "graph": "praxium_main"
+                    },
+                    "graph_export": {
+                      "via": "graph_store",
+                      "graph": "praxium_main",
+                      "loaded": true,
+                      "ok": true,
+                      "code": null,
+                      "whole": false,
+                      "nodes": 3,
+                      "relationships": 1,
+                      "removed": 0,
+                      "change_seq": 41,
+                      "generation": 1,
+                      "at": "2030-01-02T03:04:05Z",
+                      "running": false
+                    }
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": false,
+                        "reason_code": "forbidden.role"
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
       }
     },
     "/v1/kgs/{kg}/definitions:accept": {

@@ -49,6 +49,95 @@
           "created_at": {
             "type": "string",
             "description": "When the KG was created, UTC."
+          },
+          "graph_store": {
+            "type": ["object", "null"],
+            "description": "The graph store the KG is bound to and the graph in it; null when the KG has none of its own. Only a read of one KG says it.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The id of the graph store."
+              },
+              "graph": {
+                "type": "string",
+                "description": "The name of the graph, with {kg} filled in."
+              }
+            },
+            "required": ["id", "graph"]
+          },
+          "graph_export": {
+            "type": ["object", "null"],
+            "description": "How the copy of the KG into FalkorDB went, when the KG is copied (by its graph store or by the default of the server); null when it is copied nowhere. Only a read of one KG says it.",
+            "properties": {
+              "via": {
+                "type": "string",
+                "description": "graph_store when the KG is bound to a graph store, server_default when the flags of the server put it there.",
+                "enum": ["graph_store", "server_default"]
+              },
+              "graph": {
+                "type": "string",
+                "description": "The name of the graph."
+              },
+              "loaded": {
+                "type": "boolean",
+                "description": "Whether a whole copy went through, so that the graph holds the KG."
+              },
+              "ok": {
+                "type": ["boolean", "null"],
+                "description": "Whether the last try went through; null before the first try."
+              },
+              "code": {
+                "type": ["string", "null"],
+                "description": "Why the last try failed: falkordb_config_invalid, falkordb_unreachable, falkordb_tls_failed, falkordb_auth_failed, falkordb_timeout, falkordb_query_failed, falkordb_protocol_error or falkordb_model_unknown; null when it did not."
+              },
+              "whole": {
+                "type": "boolean",
+                "description": "Whether the last try wrote the KG whole (true) or only what changed."
+              },
+              "nodes": {
+                "type": "integer",
+                "description": "The nodes the last try wrote."
+              },
+              "relationships": {
+                "type": "integer",
+                "description": "The relationships the last try wrote."
+              },
+              "removed": {
+                "type": "integer",
+                "description": "The nodes and relationships the last try deleted."
+              },
+              "change_seq": {
+                "type": "integer",
+                "description": "The change number of the KG the graph holds."
+              },
+              "generation": {
+                "type": "integer",
+                "description": "The generation of the KG the graph holds."
+              },
+              "at": {
+                "type": ["string", "null"],
+                "description": "When the last try was made, UTC; null before the first."
+              },
+              "running": {
+                "type": "boolean",
+                "description": "Whether this server is copying the KG whole now (a rebuild)."
+              }
+            },
+            "required": [
+              "via",
+              "graph",
+              "loaded",
+              "ok",
+              "code",
+              "whole",
+              "nodes",
+              "relationships",
+              "removed",
+              "change_seq",
+              "generation",
+              "at",
+              "running"
+            ]
           }
         },
         "required": [
