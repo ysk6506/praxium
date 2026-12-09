@@ -94,7 +94,7 @@ func prkOK(t *testing.T, what string, res ingest.FlowResult) {
 	}
 }
 
-// [REQ-766] [REQ-767]
+// [REQ-766] [REQ-767] [REQ-479]
 func TestPrkTheSourceFirstInOrderWinsWhicheverSourceWasPutToTheKGOrReceivedFirstAndWhicheverRecordChangedLast(t *testing.T) {
 	planA, planB := prkPlans(t, -1, -1) // one rank: src_rcl_a is before src_rcl_b by its id
 	ab := prkNew(t, planA, planB, false)
@@ -176,7 +176,7 @@ func TestPrkARankThatChangesIsADefinitionsChangedRunThatComputesWhatAKGMadeWithT
 	}
 }
 
-// [REQ-771]
+// [REQ-771] [REQ-114] [REQ-479]
 func TestPrkTheValueOfASourceThatWasStoppedOrReadInPartOrIsDisabledStillWinsWhenAnotherSourceComputesEverything(t *testing.T) {
 	planA, planB := prkPlans(t, -1, -1)
 	k := prkNew(t, planA, planB, false)

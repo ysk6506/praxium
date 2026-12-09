@@ -41,7 +41,7 @@ func rdfSeedModes(t *testing.T, s *rdfSetup) {
 	)
 }
 
-// [REQ-781]
+// [REQ-781] [REQ-646]
 func TestRdfADatasetReadAsWhatWasSeenCountsNoAbsenceAndADatasetLeftOutWholeCountsNothingAndADatasetThatNeverRetiresWaitsForNothingAndNoFilteredKeyIsWaitedFor(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, pgiMappingJSON))
 	rdfSeedModes(t, s)
@@ -93,7 +93,7 @@ func TestRdfADatasetReadAsWhatWasSeenCountsNoAbsenceAndADatasetLeftOutWholeCount
 	}
 }
 
-// [REQ-781]
+// [REQ-781] [REQ-646]
 func TestRdfADatasetTheReceivingDidNotGiveIsLeftOutWhole(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, pgiMappingJSON))
 	s.rdfPutRaw(t, rdfRaw{"ds_places", "p1", "a", pgschema.FateUsed})

@@ -14,7 +14,7 @@ import (
 // The tests of the definition set a run keeps and of the gate it gives way (ADR-0156). Every helper they add starts with rhs, and they
 // declare no method.
 
-// [REQ-795]
+// [REQ-795] [REQ-415]
 // A run opened with a definition set keeps its number and effective hash beside its record (migration 0014), in the transaction that opens
 // it, and a reader is given them; a run opened without one keeps none, and a negative number is refused. The hash of the plans the run is
 // held to (definition_set_hash of the record) stays what it was. The rows go with the run.
@@ -74,7 +74,7 @@ func rhsEnd(t *testing.T, e *pgiEnv, l ingest.RunLease) {
 	}
 }
 
-// [REQ-795]
+// [REQ-795] [REQ-415]
 // The gate of a KG goes to the runs of older definition sets first (ADR-0156): a run that keeps a set gives it way, as if it were taken, to
 // a run of its KG that is not over and keeps an older set or none, and stays receiving; the older run takes it, and once that run is over
 // the newer one does. A run that keeps no set gives way to nobody. So a run of a newer set never holds the gate while it waits for an

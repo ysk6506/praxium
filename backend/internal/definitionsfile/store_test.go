@@ -61,7 +61,7 @@ func TestAFolderWithoutTheFileIsEmptyAndNothingIsWrittenUntilTheFirstWrite(t *te
 	}
 }
 
-// [REQ-340]
+// [REQ-340] [REQ-552]
 func TestTheStateIsTheSameAfterTheFileIsOpenedAgain(t *testing.T) {
 	disk := NewMemDisk()
 	svc := newService(t, open(t, disk))
