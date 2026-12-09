@@ -23,6 +23,11 @@ func (r *flowRun) receive(st RunState) error {
 			// the run would hold more than its source allows in the staging tables: it stops before the page that goes over, with the tables emptied
 			return r.endEmptied(RunEnd{Stage: RunCanceled, Code: string(CodeGuardStop), Verdict: VerdictText([]GuardReason{over.Reason()})})
 		}
+		var broken *ExpectationError
+		if errors.As(err, &broken) {
+			// a failing expectation of a dataset was violated: the run stops before it computes, with the tables emptied
+			return r.endEmptied(RunEnd{Stage: RunCanceled, Code: string(CodeGuardStop), Verdict: VerdictText([]GuardReason{broken.Reason()})})
+		}
 		gate := kernel.CodeOf(err) == CodeKGGateTaken
 		if err == nil || gate {
 			for _, t := range []struct {
@@ -184,6 +189,9 @@ func (r *flowRun) apply() error {
 		return err
 	}
 	p, err := r.f.Graph.StagedProgress(r.work, r.applyOf())
+	if err == nil {
+		r.applied.FromSeq, r.applied.ToSeq = p.AppliedSeq, p.AppliedSeq
+	}
 	for moved := 0; err == nil && (p.State == graph.StagedPending || p.State == graph.StagedOpen); {
 		if err = r.work.Err(); err != nil {
 			break
@@ -197,6 +205,7 @@ func (r *flowRun) apply() error {
 			err = cerr
 		default:
 			p, moved = next, 0
+			r.applied.ToSeq = p.AppliedSeq
 			err = r.renew(r.work)
 		}
 	}
@@ -224,6 +233,7 @@ func (r *flowRun) volatile() error {
 		if err != nil {
 			return err
 		}
+		r.applied.VolatileWritten += step.Written
 		if step.Done {
 			return r.f.Store.AdvanceRun(r.base, r.lease, RunVolatile, RunSettling)
 		}

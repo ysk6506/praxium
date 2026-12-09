@@ -59,6 +59,7 @@ const (
 	sqlLockNotAvail    = "55P03"
 	sqlQueryCanceled   = "57014"
 	sqlIdleInTxTimeout = "25P03"
+	sqlTxTimeout       = "25P04"
 	sqlReadOnlyTx      = "25006"
 	sqlStartingUp      = "57P03"
 )
@@ -201,7 +202,7 @@ func DBErr(err error, what string) error {
 		switch string(pe.Code) {
 		case sqlUniqueViolation:
 			return kernel.Wrap(kernel.CodeConflict, err, what+": a row with that key is already there")
-		case sqlLockNotAvail, sqlQueryCanceled, sqlIdleInTxTimeout:
+		case sqlLockNotAvail, sqlQueryCanceled, sqlIdleInTxTimeout, sqlTxTimeout:
 			return kernel.Wrap(kernel.CodeInternal, err, what+": a time limit of the role passed")
 		}
 	}

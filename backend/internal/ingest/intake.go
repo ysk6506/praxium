@@ -153,6 +153,7 @@ func (in Intake) receive(ctx context.Context, ds Dataset, rep *IntakeReport, sta
 	}
 	// the time between the end of one page's work and the start of the next page's is the reader's
 	mark := in.now()
+	judged := newJudge(ds) // nil for a dataset without expectations, which the judge takes as having none to judge
 	for page, err := range in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, opts) {
 		got := in.now()
 		rep.Read += got.Sub(mark)
@@ -179,11 +180,15 @@ func (in Intake) receive(ctx context.Context, ds Dataset, rep *IntakeReport, sta
 			return line, err
 		}
 		line.count(sp)
+		judged.page(sp)
 		if page.Shape != nil && len(page.Shape.Missing) > 0 {
 			line.NotRead = shapeReason(Table{Missing: page.Shape.Missing, Header: page.Shape.Header, Hint: page.Shape.Hint})
 		}
 		if page.Last {
-			return line, line.endOf(page, track)
+			if err := line.endOf(page, track); err != nil {
+				return line, err
+			}
+			return line, judged.done(&line)
 		}
 	}
 	return line, kernel.Errorf(kernel.CodeInternal, "the reader of dataset %s ended without a last page", ds.ID)

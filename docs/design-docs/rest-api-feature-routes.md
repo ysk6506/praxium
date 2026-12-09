@@ -48,7 +48,10 @@ follows:
 | 객체 검색과 객체 하나, 링크, 이웃 조회 | `GET /v1/kgs/{kg}/objects`, `GET /v1/kgs/{kg}/objects/{object_id}`, `GET /v1/kgs/{kg}/objects/{object_id}/links`, `GET /v1/kgs/{kg}/links`, `GET /v1/kgs/{kg}/links/{link_id}` |
 | 여러 객체를 한 번에 읽기 | `POST /v1/kgs/{kg}/objects:batch-get` |
 | 사전 정의 질의 12종 | `POST /v1/kgs/{kg}/queries:find`, `POST /v1/kgs/{kg}/queries:get`, `POST /v1/kgs/{kg}/queries:neighbors`, `POST /v1/kgs/{kg}/queries:containment`, `POST /v1/kgs/{kg}/queries:paths`, `POST /v1/kgs/{kg}/queries:exposure`, `POST /v1/kgs/{kg}/queries:versions`, `POST /v1/kgs/{kg}/queries:quality`, `POST /v1/kgs/{kg}/queries:health`(나머지 9종 가운데 6종. `changes`와 `competency`는 아래 해당 행에 있고, `scopes`는 `GET /v1/kgs/{kg}/scopes`) |
-| 지정 재수집과 그 결과 | `POST /v1/kgs/{kg}/refreshes`, `GET /v1/kgs/{kg}/refreshes/{refresh_id}` |
+| 지정 재수집과 그 결과(요청은 구현, REQ-225: 응답이 실행이라 결과는 `GET /v1/sync-runs/{run_id}`로 읽어요. `refresh_id`로 읽는 경로는 예정) | `POST /v1/kgs/{kg}/refreshes`, `GET /v1/kgs/{kg}/refreshes/{refresh_id}` |
+| 임의 질의(사람이 쓴 SQL)의 실행과 실행 계획(`editor`, `operator`, `admin`인 사람만. 서버를 `-queries`로 띄워야 해요. ADR-0186) | `POST /v1/kgs/{kg}/queries:run`, `POST /v1/kgs/{kg}/queries:explain` |
+| 저장한 질의의 목록, 읽기, 저장, 바꾸기(`If-Match`), 지우기(`If-Match`)와 저장하지 않고 검사하기(`editor`. ADR-0186) | `GET, POST /v1/saved-queries`, `GET, PUT, DELETE /v1/saved-queries/{query_id}`, `POST /v1/saved-queries:check` |
+| 저장한 질의를 모두 다시 준비해 보기(`operator`, `admin`), 저장한 질의의 실행과 실행 계획(부르는 사람의 등급으로 돌아요) | `POST /v1/saved-queries:recheck`, `POST /v1/saved-queries/{query_id}:run`, `POST /v1/saved-queries/{query_id}:explain` |
 | 기대와 대조 | `POST /v1/kgs/{kg}/value-checks` |
 | MCP 읽기 인터페이스(재수집과 값 확인은 `/mcp` 밖) | MCP 툴(rest-api.md 5-6, kg-mcp.md) |
 | 이 병합을 리버트와 식별 이력 | `GET /v1/kgs/{kg}/identity-events`, `POST /v1/kgs/{kg}/identity-events/{event_id}:revert` |
@@ -70,6 +73,7 @@ follows:
 | 샘플 문서로 파서 후보와 트리 확인 | `POST /v1/parsers:probe` |
 | 푸시 수집(`ingester`) | `POST /v1/sources/{source_id}:push` |
 | 받는 웹훅(소스가 "바뀌었으니 다시 읽어라"는 신호를 보냄. 웹훅 자체 인증이라 사용자 토큰과 역할을 쓰지 않음. 예정, ADR-0107) | `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive` |
+| 원본 레코드의 내용 지우기(마스킹. 이유가 필수이고 감사 로그에 남아요. REQ-238) | `POST /v1/kgs/{kg}/raw-record-masks` |
 | 수집 엔벨로프(`ingester`) | `POST /v1/ingest/envelopes`, `GET /v1/collectors` |
 | 수집기를 등록하고 토큰 교체하기 | `ingester` 서비스 계정의 경로(`GET /v1/system-accounts`). 수집기 전용 생성 경로는 없음 |
 | 실행, 단계별 건수, 샘플, 재실행 | `GET /v1/sync-runs`, `GET /v1/sync-runs/{run_id}/stages`, `GET /v1/sync-runs/{run_id}/samples`, `POST /v1/sync-runs/{run_id}/replays` |
@@ -159,7 +163,7 @@ follows:
 | 계약 문서, 서버의 기능, 오류 설명 | `GET /v1/contract`, `GET /v1/capabilities`, `GET /v1/problems/{code}` |
 | 카탈로그(정제 연산, 파서, 수집 방식, 링크 의미와 채널, 값 타입, 순수 함수, 질의, 역할, 오류와 이벤트 코드, 기본값) | `GET /v1/catalog`, `GET /v1/catalog/refinement-ops`, `GET /v1/catalog/parsers`, `GET /v1/catalog/receive-modes`, `GET /v1/catalog/link-meanings`, `GET /v1/catalog/channels`, `GET /v1/value-types`, `GET /v1/catalog/pure-functions`, `GET /v1/catalog/queries`, `GET /v1/roles`, `GET /v1/catalog/error-codes`, `GET /v1/catalog/event-codes`, `GET /v1/catalog/event-codes/{code}`, `GET /v1/catalog/reason-codes`, `GET /v1/catalog/defaults`(rest-api-resources-additions.md 1절) |
 | 작업의 진행 상황, 취소, 결과 | `GET /v1/jobs`, `GET /v1/jobs/{job_id}`, `POST /v1/jobs/{job_id}:cancel`, `GET /v1/jobs/{job_id}/result` |
-| 이벤트 스트림과 이어서 조회 | `GET /v1/events/stream`, `GET /v1/events`(`since`로 이어서 조회해요) |
+| 이벤트 스트림과 이어서 조회(구현했어요. ADR-0184) | `GET /v1/events/stream`, `GET /v1/events`(`since`로 이어서 조회해요) |
 | 자원마다 가능한 액션과 불가 사유 | `meta.allowed_actions`, `GET /v1/catalog/reason-codes` |
 | 시각화용 형태와 집계 요약 | 질의의 `shape` 입력 |
 

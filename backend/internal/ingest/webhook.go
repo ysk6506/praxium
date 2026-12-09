@@ -16,10 +16,12 @@ import (
 const (
 	// WebhookSignal says "the source changed, read it again". It carries no data: its body is thrown away.
 	WebhookSignal = "signal"
-	// WebhookRecords and WebhookAlarms are named in the design and have no way to be handled yet: a definition that
-	// has one is refused until the change that handles them.
+	// WebhookRecords carries an ingestion envelope in its body: the records of a dataset of the source, which a run reads like any
+	// other (REQ-123, REQ-224). The webhook is the definition that opens the push of the source.
 	WebhookRecords = "records"
-	WebhookAlarms  = "alarms"
+	// WebhookAlarms is named in the design and has no way to be handled yet: a definition that has one is refused until the change
+	// that handles it.
+	WebhookAlarms = "alarms"
 )
 
 // The types of the proof of a webhook, and the profiles of a signature.
@@ -177,10 +179,10 @@ func (l WebhookLimits) check(c *collector, source, webhook, at string) {
 
 func (w Webhook) checkKind(c *collector, source, at string) {
 	switch w.Kind {
-	case WebhookSignal:
-	case WebhookRecords, WebhookAlarms:
+	case WebhookSignal, WebhookRecords:
+	case WebhookAlarms:
 		c.add(ecWhNotOpen, at+ptr("kind"), Params{"source": source, "webhook": w.ID, "kind": w.Kind},
-			"source %s, webhook %s: the kind %s has no way to be handled yet; only signal is", source, w.ID, w.Kind)
+			"source %s, webhook %s: the kind %s has no way to be handled yet; only signal and records are", source, w.ID, w.Kind)
 	default:
 		c.add(ecWhKind, at+ptr("kind"), Params{"source": source, "webhook": w.ID, "kind": clip(w.Kind, idClipAt), "supported": []string{WebhookSignal, WebhookRecords, WebhookAlarms}},
 			"source %s, webhook %s: the kind %q is none of signal, records, alarms", source, w.ID, clip(w.Kind, idClipAt))

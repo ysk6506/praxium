@@ -9,6 +9,8 @@ covers:
   - backend/cmd/praxium/auth.go
   - backend/cmd/praxium/secretcmd.go
   - backend/cmd/praxium/falkor.go
+  - backend/cmd/praxium/querydesk.go
+  - backend/cmd/praxium/eventsink.go
 ---
 # 서버 운영하기
 
@@ -255,6 +257,23 @@ spec:
 - 시작이 409 `conflict.ingest_run_open`이면 앞의 실행이 아직 도는 것이에요. Job은 실패로 남고 로그에 그 번호가 있어요. 그 실행이 끝나면 다음 일정이 시작해요. 시작이 202이면 Job은 끝나고 실행은 서버가 돌려요. 서버가 내려가면 실행은 끝나지 않고 남았다가 같은 `-instance-name`으로 뜬 서버가 이어받아요(위 ADR-0134).
 - 토큰은 `operator` 역할이어야 해요. 값은 Secret에 두고 매니페스트에 적지 않아요. 읽기 경로는 읽을 수 있는 역할이면 돼요.
 
+### 실행의 상태 변화와 KG의 변경을 이벤트로 받기 (ADR-0184)
+
+실행이 확인 대기가 되거나 끝나거나 KG가 바뀌면 서버가 이벤트를 만들어요. 이벤트는 알림이라서 값이 없고, 받은 쪽이 실행이나 KG를 다시 읽어요. 읽기 역할(`viewer` 등)의 토큰으로 받아요.
+
+```
+# 번호로 읽기: since 뒤의 이벤트(처음에는 since 없이). meta.result_complete.next_cursor를 다음 since(또는 cursor)로 써요
+curl -H "Authorization: Bearer $TOKEN" "https://praxium.example.test/v1/events?kinds=sync_run_failed,kg_changed"
+# 서버가 보내는 이벤트 스트림(SSE). 끊겼다 다시 붙을 때는 마지막 id를 Last-Event-ID로 보내요
+curl -N -H "Authorization: Bearer $TOKEN" -H "Accept: text/event-stream" -H "Last-Event-ID: ev_..." "https://praxium.example.test/v1/events/stream"
+# 이벤트 종류와 실리는 필드
+curl -H "Authorization: Bearer $TOKEN" https://praxium.example.test/v1/catalog/event-codes
+```
+
+- `sync_run_awaiting_confirmation`, `sync_run_succeeded`, `sync_run_failed`, `sync_run_canceled`는 실행(`run_id`)의 상태 변화이고, `kg_changed`는 적용된 변경 번호의 구간(`from_seq`, `to_seq`)과 타입별 건수예요. 실행이 성공하면 `kg_changed`가 실행의 이벤트보다 먼저 나와요.
+- 이벤트는 서버 한 대의 메모리에 하루, 1만 개까지 둬요(가정). 서버가 다시 시작하면 이전 `event_id`는 `stale.since_too_old`(410)라서, 실행 목록과 KG를 다시 읽고 이어 받아요.
+- 계정마다 열어 둘 수 있는 스트림은 5개예요(넘으면 429 `rate_limited.concurrency`). 토큰을 지우거나 계정을 끄면 30초 안에 스트림이 끊겨요.
+
 ### 수집 실행을 화면에서 하기 (ADR-0140)
 
 `-source-ingestion`으로 뜬 서버의 웹 화면에는 왼쪽 메뉴에 "수집 실행"이 있어요(주소는 `#/runs`). 위의 REST 경로를 화면으로 부르는 것이라서 규칙은 같아요. 이 화면은 기능을 확인하는 수준의 임시 화면이에요. 켜지 않은 서버에서는 화면이 "이 서버는 `-source-ingestion` 없이 시작되어 수집을 하지 않습니다"라고 말해요.
@@ -379,3 +398,18 @@ docker exec falkordb redis-cli GRAPH.QUERY praxium_main "MATCH (n) RETURN labels
 ```
 
 두 번째 실행의 한 줄이 `changes nodes=0 relationships=0`이면 증분 적재가 되는 거예요.
+
+## 9. 질의: 임의 질의와 저장한 질의 (ADR-0186)
+
+`-store postgres`로 띄운 서버는 `-queries`를 주면 REST로 질의를 받아요. 주지 않으면 그 경로는 `server.unavailable`(이유 `queries_not_served`)로 답하고 기존 설치는 그대로 떠요.
+
+```
+praxium api serve ... -store postgres -store-dsn-file db.dsn -queries -queries-harden
+```
+
+- 질의는 읽기 전용 트랜잭션에서 부르는 사람의 민감 등급 역할로 돌아요. 한도와 거절은 [질의 실행](../design-docs/query-execution.md)에 있어요.
+- 질의 실행기는 시작할 때 데이터베이스가 회수되었는지 확인해요. 회수가 안 된 데이터베이스에서는 서버가 뜨지 않고 이유를 알려요. `-queries-harden`은 시작할 때 그 회수를 해 줘요. 이 플래그는 카탈로그 함수의 소유자인 계정(슈퍼유저)이 필요하고, 그런 계정이 아니면 서버가 뜨지 않아요. 회수는 여러 번 해도 같아요. 슈퍼유저로 한 번 해 두고 `-queries`만 줘도 돼요.
+- 질의는 서버의 다른 풀과 같은 규칙으로 연 풀을 따로 써요(`-store-query-conns`, `-store-read-conns`의 크기를 따라요).
+- 모든 호출은 로그에 `praxium query` 한 줄로 남아요(계정, 경로, 등급, 문장의 해시, 행 수, 걸린 시간, 결과). 문장의 글은 남기지 않아요. 로그를 영구 보관하는 감사 저장은 아직 없어요.
+- 임의 질의(`POST /v1/kgs/{kg}/queries:run`)는 사람인 편집자, 운영자, 관리자만 써요. 서비스 계정은 어떤 역할이어도 거절돼요.
+- 저장한 질의는 서버를 올릴 때와 서버가 정의를 따라가 바꿀 때 모두 다시 준비해 봐요(백그라운드). 안 되는 질의는 `broken`으로 표시되고 부르면 고정된 오류로 답해요. 운영자는 `POST /v1/saved-queries:recheck`로 직접 시킬 수 있어요. 깨진 이유는 `GET /v1/saved-queries/{id}`의 `problems`에 있어요.

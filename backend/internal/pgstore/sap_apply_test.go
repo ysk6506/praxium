@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -304,4 +305,50 @@ func TestSapAbandonBetweenChunksUndoesKeysAndTheApplyCanStartAgain(t *testing.T)
 	}
 	sapVolatile(t, k, "sap-run", 1000)
 	sapSameState(t, p, "after the abandon")
+}
+
+// A staged apply of more than one chunk ends with the tables of the KG vacuumed and analyzed; one chunk is a small apply and is not.
+//
+// [REQ-622]
+func TestSapALargeStagedApplyIsFollowedByAVacuumAndAnalyzeOfTheTablesOfTheKG(t *testing.T) {
+	p := sapStaged(t)
+	ctx := context.Background()
+	k := p.staged
+	a, err := k.st.access(ctx, k.kg.ID)
+	noErr(t, "access", err)
+	cleaned := func(table string) int {
+		var n int
+		noErr(t, "stat", a.sh.tx(ctx, RoleAPIRead, true, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT count(*) FROM pg_stat_user_tables WHERE schemaname = $1 AND relname = $2 AND last_vacuum IS NOT NULL AND last_analyze IS NOT NULL`,
+				a.rec.Schema(), table).Scan(&n)
+		}))
+		return n
+	}
+	if cleaned("object_hist") != 0 {
+		t.Fatal("the table was vacuumed before the apply")
+	}
+	before := tidied.Load()
+	cur, err := k.st.StagedProgress(ctx, k.sapApply("sap-run"))
+	noErr(t, "progress", err)
+	if cur.ChunkCount < bigApplyChunks {
+		t.Fatalf("the apply has %d chunks, the test wants a large one", cur.ChunkCount)
+	}
+	for i := 0; cur.State != graph.StagedDone; i++ {
+		if i > 0 && tidied.Load() != before {
+			t.Fatalf("the tables were cleaned before the last chunk, at chunk %d", i)
+		}
+		cur, err = k.st.ApplyStagedChunk(ctx, k.sapApply("sap-run"), cur)
+		noErr(t, "chunk", err)
+	}
+	if tidied.Load() != before+1 || tidyFailed.Load() != 0 {
+		t.Fatalf("cleaned %d times (failed %d) after the large apply, wanted once", tidied.Load()-before, tidyFailed.Load())
+	}
+	for waits := 0; cleaned("object_hist") == 0 && waits < 50; waits++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	for _, table := range []string{"object_hist", "object", "change_entry"} {
+		if cleaned(table) != 1 {
+			t.Errorf("the table %s has no vacuum and no analyze after the large apply", table)
+		}
+	}
 }

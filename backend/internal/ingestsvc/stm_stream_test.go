@@ -154,8 +154,8 @@ func TestStmTheRecordsGiveTheSameKGAsABatchAndAsEventsInPieces(t *testing.T) {
 	pieces := svcOpen(t)
 	pieces.stmDefine(map[string][]map[string]any{}) // a source that gives nothing when it is read
 	s2, _ := pieces.svcService("srv-a", func(c *ingestsvc.Config) { c.StreamBatch = 3 })
-	push := func(events ...ingest.ChangeEvent) ingestsvc.PushResult {
-		res, err := s2.Push(pieces.ctx, "svc", "src_stm", events)
+	push := func(events ...ingest.ChangeEvent) ingestsvc.StreamPushResult {
+		res, err := s2.PushEvents(pieces.ctx, "svc", "src_stm", events)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -205,7 +205,7 @@ func TestStmBatchAndEventsGiveTheirOwnAttributesAndDoNotOverwriteEachOther(t *te
 		}
 	}
 	run()
-	if _, err := s.Push(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_state", "s1", stmRec("SV1", "rack")), stmEvent("ds_state", "s2", stmRec("SV2", "blade"))}); err != nil {
+	if _, err := s.PushEvents(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_state", "s1", stmRec("SV1", "rack")), stmEvent("ds_state", "s2", stmRec("SV2", "blade"))}); err != nil {
 		t.Fatal(err)
 	}
 	stmFlush(t, e, s)
@@ -219,7 +219,7 @@ func TestStmBatchAndEventsGiveTheirOwnAttributesAndDoNotOverwriteEachOther(t *te
 		t.Fatalf("a batch run that does not read the dataset of the events changed what they gave:\n%s\nwas\n%s", got, after)
 	}
 	// a later event changes the state of one server, and the batch's values stay
-	if _, err := s.Push(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_state", "s3", stmRec("SV1", "blade"))}); err != nil {
+	if _, err := s.PushEvents(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_state", "s3", stmRec("SV1", "blade"))}); err != nil {
 		t.Fatal(err)
 	}
 	stmFlush(t, e, s)
@@ -249,7 +249,7 @@ func TestStmASafeguardHoldsTheApplyOfTheSourceAndTheGatheringGoesOn(t *testing.T
 			return &ingest.Safeguard{Policy: policy, Live: e.store}
 		}
 	})
-	if _, err := s.Push(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "a1", stmRec("SV1", ""))}); err != nil {
+	if _, err := s.PushEvents(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "a1", stmRec("SV1", ""))}); err != nil {
 		t.Fatal(err)
 	}
 	held, started, err := s.FlushStream(e.ctx, "svc", "src_stm")
@@ -264,7 +264,7 @@ func TestStmASafeguardHoldsTheApplyOfTheSourceAndTheGatheringGoesOn(t *testing.T
 		t.Fatalf("the held run: %+v", run)
 	}
 	// the gathering goes on: events are taken, and no run of the source starts while the held one is open
-	if r, err := s.Push(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "a2", stmRec("SV2", "")), stmEvent("ds_sv", "a3", stmRec("SV3", ""))}); err != nil || r.Accepted != 2 {
+	if r, err := s.PushEvents(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "a2", stmRec("SV2", "")), stmEvent("ds_sv", "a3", stmRec("SV3", ""))}); err != nil || r.Accepted != 2 {
 		t.Fatalf("a push while a run is held: %+v %v", r, err)
 	}
 	if _, started, err := s.FlushStream(e.ctx, "svc", "src_stm"); err != nil || started || s.Gathered("svc", "src_stm") != 2 {
@@ -296,13 +296,13 @@ func TestStmASafeguardHoldsTheApplyOfTheSourceAndTheGatheringGoesOn(t *testing.T
 			return &ingest.Safeguard{Policy: policy, Live: e2.store}
 		}
 	})
-	_, _ = s2.Push(e2.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "b1", stmRec("SV1", ""))})
+	_, _ = s2.PushEvents(e2.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "b1", stmRec("SV1", ""))})
 	h2, _, _ := s2.FlushStream(e2.ctx, "svc", "src_stm")
 	svcEventually(t, "the second run of events waits", func() bool {
 		run, err := s2.Get(e2.ctx, h2)
 		return err == nil && run.Stage == string(ingest.RunAwaitingConfirmation)
 	})
-	_, _ = s2.Push(e2.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "b2", stmRec("SV2", ""))})
+	_, _ = s2.PushEvents(e2.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "b2", stmRec("SV2", ""))})
 	if err := s2.Discard(e2.ctx, h2); err != nil {
 		t.Fatal(err)
 	}
@@ -324,23 +324,23 @@ func TestStmAPushIsCheckedAndTheBufferIsBounded(t *testing.T) {
 		"no record":                          {stmEvent("ds_sv", "x", nil)},
 	}
 	for name, events := range bad {
-		if _, err := s.Push(e.ctx, "svc", "src_stm", events); kernel.CodeOf(err) != kernel.CodeInvalidValue {
+		if _, err := s.PushEvents(e.ctx, "svc", "src_stm", events); kernel.CodeOf(err) != kernel.CodeInvalidValue {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := s.Push(e.ctx, "svc", "src_none", []ingest.ChangeEvent{stmEvent("ds_sv", "x", stmRec("SV1", ""))}); kernel.CodeOf(err) != kernel.CodeNotFound {
+	if _, err := s.PushEvents(e.ctx, "svc", "src_none", []ingest.ChangeEvent{stmEvent("ds_sv", "x", stmRec("SV1", ""))}); kernel.CodeOf(err) != kernel.CodeNotFound {
 		t.Errorf("a source that is not there: %v", err)
 	}
-	if _, err := s.Push(e.ctx, "svc", "filesrc", []ingest.ChangeEvent{stmEvent("ds_filesrc", "x", stmRec("SV1", ""))}); kernel.CodeOf(err) != kernel.CodeInvalidValue {
+	if _, err := s.PushEvents(e.ctx, "svc", "filesrc", []ingest.ChangeEvent{stmEvent("ds_filesrc", "x", stmRec("SV1", ""))}); kernel.CodeOf(err) != kernel.CodeInvalidValue {
 		t.Errorf("a dataset of a file is read as a file: %v", err)
 	}
-	if _, err := s.Push(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "1", stmRec("SV1", "")), stmEvent("ds_sv", "2", stmRec("SV2", "")), stmEvent("ds_sv", "3", stmRec("SV3", ""))}); err != nil {
+	if _, err := s.PushEvents(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "1", stmRec("SV1", "")), stmEvent("ds_sv", "2", stmRec("SV2", "")), stmEvent("ds_sv", "3", stmRec("SV3", ""))}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Push(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "4", stmRec("SV4", ""))}); kernel.CodeOf(err) != ingestsvc.CodeStreamFull || s.Gathered("svc", "src_stm") != 3 {
+	if _, err := s.PushEvents(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "4", stmRec("SV4", ""))}); kernel.CodeOf(err) != ingestsvc.CodeStreamFull || s.Gathered("svc", "src_stm") != 3 {
 		t.Fatalf("a full buffer takes nothing of the push: %v gathered %d", err, s.Gathered("svc", "src_stm"))
 	}
-	if r, err := s.Push(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "1", stmRec("SV1", ""))}); err != nil || r.Duplicate != 1 {
+	if r, err := s.PushEvents(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "1", stmRec("SV1", ""))}); err != nil || r.Duplicate != 1 {
 		t.Fatalf("a repeat takes no room: %+v %v", r, err)
 	}
 	if _, started, err := s.FlushStream(e.ctx, "svc", "no_events_here"); err != nil || started {

@@ -133,3 +133,42 @@ func TestRsmTheServerEndsTheWorkOfEveryKGAndOneThatCannotBeEndedDoesNotStopTheOt
 		t.Fatalf("after the repair: resumed %v, %v, work %q", done, err, rsmWork(t, r))
 	}
 }
+
+// [REQ-631]
+func TestRsmARestoreTakesTheNumbersOutOneByOneBackwardsAndEachStepIsItsOwnTransaction(t *testing.T) {
+	r := v2wRigOf(t, graph.Options{ChunkRows: 1000})
+	r.v2wApply(t, r.fx.World(1, 1, 1))
+	mid := v2wState(t, r, false)
+	r.v2wApply(t, r.fx.World(1, 2, 2))
+	r.v2wApply(t, graph.Batch{Objects: []graph.ObjectUpsert{r.fx.Server("SN-000000", "M9")}})
+	head, err := r.st.Head(r.ctx, r.kg.ID)
+	noErr(t, "head", err)
+	if head.AppliedSeq != 3 {
+		t.Fatalf("the KG is at %d, the test wants three change numbers", head.AppliedSeq)
+	}
+	var steps, committed []int64
+	r.st.hook = func(stage string, seq int64) error {
+		steps = append(steps, seq)
+		var at int64
+		noErr(t, "the number the work is at", r.admin.QueryRow(`SELECT work_seq FROM `+r.v2wTable("head")).Scan(&at))
+		committed = append(committed, at)
+		return nil
+	}
+	_, err = r.app.Restore(r.ctx, r.kg.ID, 1)
+	noErr(t, "restore", err)
+	r.st.hook = nil
+	if len(steps) != 2 || steps[0] != 3 || steps[1] != 2 {
+		t.Fatalf("the numbers were taken out in the order %v, wanted 3 then 2", steps)
+	}
+	if len(committed) != 2 || committed[0] != 2 || committed[1] != 1 {
+		t.Fatalf("the head of the work after each transaction was %v, wanted 2 then 1: a number is one transaction", committed)
+	}
+	if got := v2wState(t, r, false); got != mid {
+		t.Fatalf("the restore ended in another state:\n%s\n%s", got, mid)
+	}
+	// Called again after it ended, it has nothing to do and the KG is the same.
+	noErr(t, "resume of nothing", r.st.ResumeWork(r.ctx, r.kg.ID))
+	if got := v2wState(t, r, false); got != mid {
+		t.Fatal("a resume of a restore that ended changed the KG")
+	}
+}

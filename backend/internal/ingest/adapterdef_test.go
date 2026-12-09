@@ -158,7 +158,7 @@ func adpCases(t *testing.T) []adpCase {
 		{"webhook id", h(`"datasets"`, `"webhooks":[{"id":"Bad","kind":"signal","auth":{"type":"hmac"}}],"datasets"`), "source.webhook.id_invalid", "/webhooks/0/id"},
 		{"webhook id repeated", h(`"datasets"`, `"webhooks":[{"id":"w","kind":"signal","auth":{"type":"hmac"}},{"id":"w","kind":"signal","auth":{"type":"basic"}}],"datasets"`), "source.webhook.id_repeated", "/webhooks/1/id"},
 		{"webhook kind", h(`"datasets"`, `"webhooks":[{"id":"w","kind":"poll","auth":{"type":"hmac"}}],"datasets"`), "source.webhook.kind_unsupported", "/webhooks/0/kind"},
-		{"webhook kind records", h(`"datasets"`, `"webhooks":[{"id":"w","kind":"records","auth":{"type":"hmac"}}],"datasets"`), "source.webhook.kind_not_handled_yet", "/webhooks/0/kind"},
+		{"webhook kind alarms", h(`"datasets"`, `"webhooks":[{"id":"w","kind":"alarms","auth":{"type":"hmac"}}],"datasets"`), "source.webhook.kind_not_handled_yet", "/webhooks/0/kind"},
 		{"webhook auth type", h(`"datasets"`, `"webhooks":[{"id":"w","kind":"signal","auth":{"type":"digest"}}],"datasets"`), "source.webhook.auth_unsupported", "/webhooks/0/auth/type"},
 		{"webhook profile on a token", h(`"datasets"`, `"webhooks":[{"id":"w","kind":"signal","auth":{"type":"header_token","profile":"standard_webhooks"}}],"datasets"`), "source.webhook.profile_invalid", "/webhooks/0/auth/profile"},
 		{"webhook unknown profile", h(`"datasets"`, `"webhooks":[{"id":"w","kind":"signal","auth":{"type":"hmac","profile":"md5"}}],"datasets"`), "source.webhook.profile_invalid", "/webhooks/0/auth/profile"},

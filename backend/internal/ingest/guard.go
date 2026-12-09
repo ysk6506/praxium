@@ -102,6 +102,11 @@ type GuardReason struct {
 	Datasets int    `json:"datasets,omitempty"`
 	LeftOut  int    `json:"left_out,omitempty"`
 	SeenOnly int    `json:"seen_only,omitempty"`
+	// Dataset, Expectation and Violations are the numbers of expectation_failed: the dataset, the kind of the expectation, how many records (or
+	// records short, for min_records) violated it.
+	Dataset     string `json:"dataset,omitempty"`
+	Expectation string `json:"expectation,omitempty"`
+	Violations  int    `json:"violations,omitempty"`
 	// Bytes and Limit are the numbers of stage_limit.
 	Bytes int64 `json:"bytes,omitempty"`
 	Limit int64 `json:"limit,omitempty"`

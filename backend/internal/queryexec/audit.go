@@ -28,14 +28,16 @@ const (
 // Event is one line of the audit: who, by which path, which statement (its hash, never its text, which may hold values), how many rows,
 // how long (REQ-586).
 type Event struct {
-	At       time.Time
-	Account  string
-	Path     Path
-	Channel  Channel
-	KGNo     int64
-	Grade    string
-	SQLHash  string
-	SavedID  string
+	At      time.Time
+	Account string
+	Path    Path
+	Channel Channel
+	KGNo    int64
+	Grade   string
+	SQLHash string
+	SavedID string
+	// Mode is what was asked: the rows (empty), the columns (describe) or the plan (explain).
+	Mode     Mode
 	Rows     int
 	Elapsed  time.Duration
 	Outcome  Outcome

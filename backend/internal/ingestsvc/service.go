@@ -36,6 +36,11 @@ type Service struct {
 	health map[string]ConnectionState
 	// streams are the events gathered for each source of a KG that no run applies yet (stream.go); they are in memory.
 	streams streamBuffers
+	// pushes remembers the ids of the events of the envelopes that were received (REQ-224); it is in memory.
+	pushes *pushLedger
+	// kept are the rows that runs of an envelope or of a refresh read by, for the runs that are not over: a run that waits for its review
+	// is taken up again by its number, and its rows are not in the record of runs (keepVia, viaOf).
+	kept map[int64]*readVia
 }
 
 // driven is a run this service drives: the person's cancel, closed once.
@@ -66,7 +71,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	}
 	life, stop := context.WithCancel(ctx)
 	s := &Service{cfg: cfg, ctx: life, stop: stop, slots: make(chan struct{}, MaxRunning), driven: map[int64]*driven{},
-		breaker: ingest.NewBreaker(0, 0), health: map[string]ConnectionState{}}
+		breaker: ingest.NewBreaker(0, 0), health: map[string]ConnectionState{}, pushes: newPushLedger(), kept: map[int64]*readVia{}}
 	s.streams.init(cfg)
 	s.wg.Add(1)
 	go s.sweepReviews()
@@ -162,8 +167,9 @@ func (s *Service) StartRead(ctx context.Context, kg, source string, accept []str
 	return s.startRun(ctx, runStart{kg: kg, source: source, accept: accept, mode: mode, trigger: ingest.TriggerManual, whole: whole})
 }
 
-// runStart is what a run is started with. trigger is who started it: a person (ingest.TriggerManual), a schedule (ingest.TriggerSchedule) or
-// the events of a stream (ingest.TriggerStream, with events). whole reads every dataset whole.
+// runStart is what a run is started with. trigger is who started it: a person (ingest.TriggerManual), a schedule (ingest.TriggerSchedule), an
+// envelope (ingest.TriggerPush), a refresh (ingest.TriggerRefresh) or the events of a stream (ingest.TriggerStream, with events). whole reads
+// every dataset whole. via is where the pages come from for a run that does not read its source the usual way (nil for the usual).
 type runStart struct {
 	kg, source string
 	accept     []string
@@ -171,11 +177,12 @@ type runStart struct {
 	trigger    string
 	whole      bool
 	events     *ingest.EventReader
+	via        *readVia
 }
 
 // startRun is Start of a run that something started.
 func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
-	kg, source, accept, mode, trigger, events := rs.kg, rs.source, rs.accept, rs.mode, rs.trigger, rs.events
+	kg, source, accept, mode, trigger, events, via := rs.kg, rs.source, rs.accept, rs.mode, rs.trigger, rs.events, rs.via
 	if err := s.open(); err != nil {
 		return 0, err
 	}
@@ -192,7 +199,7 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 	if err != nil {
 		return 0, err
 	}
-	j, err := s.prepare(ctx, setup, kg, source)
+	j, err := s.prepare(ctx, setup, kg, source, via)
 	if err != nil {
 		_ = setup.Close()
 		return 0, err
@@ -211,7 +218,8 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 		_ = setup.Close()
 		return 0, s.openRefused(ctx, err, j.kg, source)
 	}
-	j.lease, j.accept, j.unwatched = lease, accepted, trigger == ingest.TriggerSchedule || trigger == ingest.TriggerStream
+	j.lease, j.accept, j.unwatched = lease, accepted, unwatchedTrigger(trigger)
+	s.keepVia(ctx, lease.No, via)
 	s.cfg.Log.Info("praxium started a run of a source", slog.Int64("run", lease.No), slog.String("kg", j.kg.String()), slog.String("source", source))
 	return lease.No, s.launch(j)
 }
@@ -236,7 +244,7 @@ type job struct {
 
 // prepare makes what a start drives the run with: the plan of the source, its reader, the KG (brought to the set of the run), the source
 // put to it, the bundle of the plans of the sources of the KG and the writer of the KG.
-func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string) (*job, error) {
+func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string, via *readVia) (*job, error) {
 	plan := planOf(setup.Plans(), source)
 	if plan == nil {
 		return nil, kernel.Errorf(kernel.CodeNotFound, "the definitions have no source %q with a mapping; import it with praxium ingest import", source)
@@ -244,10 +252,13 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 	if plan.Source.Disabled {
 		return nil, kernel.Errorf(CodeSourceDisabled, "the source %q is disabled in its definition; store it without \"disabled\": true to run it", source)
 	}
-	if err := s.mayReach(plan.Source); err != nil {
-		return nil, err
+	reaches := via.reaches()
+	if reaches {
+		if err := s.mayReach(plan.Source); err != nil {
+			return nil, err
+		}
 	}
-	reader, err := setup.Reader(source)
+	reader, err := via.readerOf(setup, source)
 	if err != nil {
 		return nil, err
 	}
@@ -263,7 +274,7 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 		return nil, err
 	}
 	j, err := s.jobFor(ctx, setup, kg, reader)
-	if j != nil {
+	if j != nil && reaches {
 		j.source = source
 	}
 	return j, err

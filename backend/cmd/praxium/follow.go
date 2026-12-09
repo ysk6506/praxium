@@ -33,6 +33,9 @@ type following struct {
 	pg *pgFollow
 	// clock times the followings for the status; nil keeps no time.
 	clock kernel.Clock
+	// afterSwap is called, without waiting, after a following swapped the bundle: the saved queries are checked again with the model it holds
+	// (ADR-0186). It is set before the server answers; nil does nothing.
+	afterSwap func()
 
 	mu       sync.Mutex
 	inflight *followCall
@@ -202,6 +205,9 @@ func (f *following) followOnce(ctx context.Context, c *followCall, atStart bool)
 		out.kgs = append(out.kgs, f.kgs.moveDefinitions(ctx, next, leftOf(out.kgs))...)
 	}
 	f.note(mark, out, nil)
+	if f.afterSwap != nil {
+		f.afterSwap()
+	}
 	return out, nil
 }
 
