@@ -79,13 +79,11 @@ func TestRdfEveryFateOfAKeyIsToldAndTheWaitsAreCountedAtTheTimeOfTheRun(t *testi
 		"new":        {pgschema.CalcWhyNew, "0", "2"},
 		"changed":    {pgschema.CalcWhyChanged, "0", "1"},
 		"back":       {pgschema.CalcWhyReturned, "-", "-"},
-		"freed":      {pgschema.CalcWhyReleased, "-", "-"},
 		"unheld":     {pgschema.CalcWhyChanged, "0", "6"},
 		"dup":        {pgschema.CalcWhyDuplicates, "-", "-"},
 		"undup":      {pgschema.CalcWhyDuplicates, "-", "-"},
 		"twice":      {pgschema.CalcWhyNew, "2", "4"},
 		"gone2":      {pgschema.CalcWhyClosed, "-", "-"},
-		"gonef":      {pgschema.CalcWhyReleased, "-", "-"},
 		"goneclosed": {pgschema.CalcWhyClosed, "-", "-"},
 	}
 	if len(recs) != len(want) {
@@ -106,12 +104,9 @@ func TestRdfEveryFateOfAKeyIsToldAndTheWaitsAreCountedAtTheTimeOfTheRun(t *testi
 	if r := recs["changed"]; r.Fate != pgschema.FateUsed || recs["unheld"].Fate != pgschema.FateUsed {
 		t.Errorf("a changed row that is not filtered is used until the computation says more: %+v", r)
 	}
-	if r := recs["gonef"]; r.Fields != `{v1}` || r.Opened != 100 || r.Fate != pgschema.FateFiltered {
-		t.Errorf("a filtered record that is not shown and whose time is up is let go of with what the raw record had: %+v", r)
-	}
 	counts := rep.Counts[0]
 	if counts.Dataset != "ds_places" || counts.Added != 2 || counts.Modified != 2 || counts.Unchanged != 6 || counts.Deleted != 2 || counts.Unseen != 3 ||
-		counts.Returned != 2 || counts.Duplicates != 3 || counts.Released != 2 || counts.Starting != 11 {
+		counts.Returned != 1 || counts.Duplicates != 3 || counts.Released != 0 || counts.Starting != 9 {
 		t.Errorf("%+v", counts)
 	}
 	rdfCheckFateWaits(t, s)
@@ -132,13 +127,13 @@ func rdfCheckFateWaits(t *testing.T, s *rdfSetup) {
 		expired bool
 	}
 	want := map[string][]w{
-		"gone1": {{pgschema.WaitUnseen, 1, truncated, false}, {pgschema.WaitFiltered, 2, rdfT0.Add(2 * time.Hour), false}}, // not shown, and still a record a rule filters
+		// a record a rule filters is not waited for (ADR-0170): the waits of the filtered rows that an earlier program wrote (held, freed, and
+		// the filtered waits of gone1, gonef and goneclosed in the seed) are not kept
+		"gone1": {{pgschema.WaitUnseen, 1, truncated, false}},
 		"gone2": {{pgschema.WaitUnseen, 3, rdfT0.Add(2 * time.Hour), true}},
 		"gone3": {{pgschema.WaitUnseen, 3, rdfT0.Add(40 * time.Hour), false}},
-		"held":  {{pgschema.WaitFiltered, 2, rdfT0.Add(47 * time.Hour), false}},
-		"freed": {{pgschema.WaitFiltered, 3, rdfT0.Add(2 * time.Hour), true}},
-		"gonef": {{pgschema.WaitUnseen, 1, truncated, false}, {pgschema.WaitFiltered, 3, rdfT0.Add(2 * time.Hour), true}},
-		// the record is closed by its absence, so what a rule filters of it is no more counted
+		"gonef": {{pgschema.WaitUnseen, 1, truncated, false}},
+		// the record is closed by its absence
 		"goneclosed": {{pgschema.WaitUnseen, 3, rdfT0.Add(2 * time.Hour), true}},
 	}
 	if len(got) != len(want) {
@@ -159,13 +154,13 @@ func rdfCheckFateWaits(t *testing.T, s *rdfSetup) {
 }
 
 // [REQ-780]
-func TestRdfAKeyHasOneReasonByOrderOfWeightSoWhatIsLetGoOfIsToldByTheWaitAndWhatIsShownAgainByTheCounts(t *testing.T) {
+func TestRdfAKeyHasOneReasonByOrderOfWeightAndAFilteredKeyIsWaitedForNoMore(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, pgiMappingJSON))
 	const ds = "ds_places"
 	s.rdfPutRaw(t,
-		rdfRaw{ds, "chg_exp", "v1", pgschema.FateFiltered}, // changed and let go of in the same run
+		rdfRaw{ds, "chg_exp", "v1", pgschema.FateFiltered}, // changed, and still filtered
 		rdfRaw{ds, "chg_ret", "v1", pgschema.FateUsed},     // changed and shown again in the same run
-		rdfRaw{ds, "ret_exp", "v1", pgschema.FateFiltered}, // shown again and let go of in the same run
+		rdfRaw{ds, "ret_exp", "v1", pgschema.FateFiltered}, // shown again, and filtered
 		rdfRaw{ds, "exp_next", "v1", pgschema.FateFiltered},
 	)
 	s.rdfPutWaits(t,
@@ -173,7 +168,7 @@ func TestRdfAKeyHasOneReasonByOrderOfWeightSoWhatIsLetGoOfIsToldByTheWaitAndWhat
 		rdfWaitRow{ds, "chg_ret", pgschema.WaitUnseen, 1, rdfT0, false},
 		rdfWaitRow{ds, "ret_exp", pgschema.WaitUnseen, 1, rdfT0, false},
 		rdfWaitRow{ds, "ret_exp", pgschema.WaitFiltered, 2, rdfT0, false},
-		rdfWaitRow{ds, "exp_next", pgschema.WaitFiltered, 5, rdfT0, true}, // let go of by an earlier run
+		rdfWaitRow{ds, "exp_next", pgschema.WaitFiltered, 5, rdfT0, true}, // the wait of a filtered row that an earlier program wrote
 	)
 	s.rdfPutStage(t,
 		rdfStaged{ds, 0, 0, "chg_exp", "v2", pgschema.ReceiveChanged, true},
@@ -193,17 +188,14 @@ func TestRdfAKeyHasOneReasonByOrderOfWeightSoWhatIsLetGoOfIsToldByTheWaitAndWhat
 			t.Errorf("%s: the reason is %d, not %d", key, recs[key].Why, why)
 		}
 	}
-	// a key that a wait lets go of is told by the wait, whatever its reason is; the one that was let go of before is not told again
-	expired := map[string]bool{}
+	// a row a rule filters is not waited for, whatever its content does (ADR-0170): no wait of that kind is kept or made, the wait for the
+	// absence of ret_exp is the one that gives its reason, and nothing is let go of
 	for _, w := range s.rdfCalcWaits(t) {
 		if w.Kind == pgschema.WaitFiltered {
-			expired[w.Key] = w.Expired
+			t.Errorf("a wait for a filtered key is kept: %+v", w)
 		}
 	}
-	if !expired["chg_exp"] || !expired["ret_exp"] || !expired["exp_next"] {
-		t.Errorf("the waits that are up: %v", expired)
-	}
-	if c := rep.Counts[0]; c.Released != 2 || c.Returned != 2 || c.Modified != 2 || c.Starting != 3 {
-		t.Errorf("what is let go of and what is shown again is counted whatever the reason of the record is: %+v", c)
+	if c := rep.Counts[0]; c.Released != 0 || c.Returned != 2 || c.Modified != 2 || c.Starting != 3 {
+		t.Errorf("what is shown again is counted whatever the reason of the record is, and nothing is let go of: %+v", c)
 	}
 }

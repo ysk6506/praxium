@@ -61,7 +61,7 @@ func rclWhole(t *testing.T, texts pgiTexts, lines int) rclOutcome {
 // [REQ-873] [REQ-875]
 func TestRclThePageSizeAndTheOrderOfTheRowsDoNotChangeWhatIsStagedAndTheReportCountsTheRowsThatWereWritten(t *testing.T) {
 	want := rclWhole(t, rclRich(false), 0)
-	if want.counts.Links != 4 || want.counts.Lost != 3 || want.counts.Missing == 0 || want.counts.Ambiguous == 0 || want.counts.Conflicts == 0 || want.counts.Cells == 0 {
+	if want.counts.Links != 4 || want.counts.Lost != 2 || want.counts.Missing == 0 || want.counts.Ambiguous == 0 || want.counts.Conflicts == 0 || want.counts.Cells == 0 {
 		t.Fatalf("the world does not have every kind of end: %+v", want.counts)
 	}
 	for name, got := range map[string]rclOutcome{

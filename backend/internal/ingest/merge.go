@@ -126,3 +126,15 @@ func rowPlace(r Row) string {
 	}
 	return "row " + key
 }
+
+// waitingObjects counts the objects that wait to be closed: a feed that retires them made them and no row that is shown and not on its
+// way out is left to say they are there. A row a rule filters out is not waited for: its object is closed in the run (ADR-0170).
+func (d *derivation) waitingObjects() int {
+	n := 0
+	for _, acc := range d.objects {
+		if acc.creates && acc.retires && !acc.live {
+			n++
+		}
+	}
+	return n
+}

@@ -220,7 +220,7 @@ func (p *rdfParity) rdfNewRun(n int, st rdfStep, at time.Time, plan *ingest.Plan
 }
 
 // track follows which objects the comparison leaves alive: a shown row that is not filtered makes its object, a record that a rule
-// filters keeps the object that is there until the wait is up (shown or not), and a record that is closed takes its object away.
+// filters feeds nothing so its object is not alive (ADR-0170), and a record that is closed takes its object away.
 func (p *rdfParity) rdfTrack(st rdfStep, recs []rdfRecord, waits []rdfWaitOut) {
 	for _, ds := range []string{"ds_racks", "ds_pods"} {
 		if st.rdfRows(ds) == nil || st.rdfCut(ds) {
@@ -228,14 +228,7 @@ func (p *rdfParity) rdfTrack(st rdfStep, recs []rdfRecord, waits []rdfWaitOut) {
 		}
 		for _, row := range st.rdfRows(ds) {
 			f := strings.Split(row, "/")
-			if f[1] == "on" || st.loose {
-				p.alive[ds+"/"+f[0]] = true
-			}
-		}
-		for _, w := range waits {
-			if w.Dataset == ds && w.Kind == pgschema.WaitFiltered && w.Expired {
-				p.alive[ds+"/"+w.Key] = false
-			}
+			p.alive[ds+"/"+f[0]] = f[1] == "on" || st.loose
 		}
 		for _, r := range recs {
 			if r.Dataset == ds && r.Why == pgschema.CalcWhyClosed {
@@ -252,17 +245,14 @@ func (p *rdfParity) rdfCompareDataset(n int, ds string, st rdfStep, oldRep inges
 		p.t.Fatal(err)
 	}
 	old := state.Datasets[ds]
-	wantUnseen, wantFiltered := map[string]string{}, map[string]string{}
+	wantUnseen := map[string]string{}
 	if old != nil {
 		for k, u := range old.Unseen {
 			wantUnseen[k] = fmt.Sprintf("%d@%s", u.Runs, u.First)
 		}
-		for k, u := range old.Filtered {
-			wantFiltered[k] = fmt.Sprintf("%d@%s", u.Runs, u.First)
-		}
 	}
 	p.rdfCompareRaw(n, ds, st, old)
-	p.rdfCompareWaits(n, ds, map[int16]map[string]string{pgschema.WaitUnseen: wantUnseen, pgschema.WaitFiltered: wantFiltered})
+	p.rdfCompareWaits(n, ds, map[int16]map[string]string{pgschema.WaitUnseen: wantUnseen, pgschema.WaitFiltered: {}})
 	p.rdfCompareCounts(n, ds, oldRep, rep)
 	p.checks++
 }

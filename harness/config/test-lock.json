@@ -18412,6 +18412,21 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/cmd/praxium::TestIngestRunClosesTheObjectsOnlyARowThatARuleFiltersOutHeldInTheRunAndNotAfterAWait": {
+   "kind": "test",
+   "hash": "8599163fe398ed73",
+   "asserts": 8,
+   "literals": [
+    "bece6506315bfa48"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-360"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestIngestRunExitCodesAndTheLastLine": {
    "kind": "test",
    "hash": "8bd246d69c7d268f",
@@ -33032,34 +33047,19 @@
    "added": "2026-11-14",
    "amended_by": null
   },
-  "go:backend/internal/ingest::TestAFilteredRowIsNotRetiredWhereAVanishedRowIsNot": {
+  "go:backend/internal/ingest::TestAFilteredRowIsClosedWhereAVanishedRowIsNotBecauseTheRowIsThereAndTheRuleTookItOut": {
    "kind": "test",
-   "hash": "8304ea1d281ee3d7",
-   "asserts": 2,
+   "hash": "9fa76b79fc12a4a9",
+   "asserts": 3,
    "literals": [
-    "fbb440b78666979a"
+    "0f983495683d776e"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-360"
    ],
-   "added": "2026-11-14",
-   "amended_by": null
-  },
-  "go:backend/internal/ingest::TestAFilterTypoDoesNotCloseObjectsAtOnceButAfterTheWaitOfAVanishedRow": {
-   "kind": "test",
-   "hash": "0fcfcb36e6fc5464",
-   "asserts": 7,
-   "literals": [
-    "a717da091415fdc4"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-360"
-   ],
-   "added": "2026-11-14",
+   "added": "2026-12-08",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestAKeyNameThatOneFeedGivesAndAnotherLacksStillFindsTheObject": {
@@ -33302,6 +33302,21 @@
    "added": "2026-11-16",
    "amended_by": null
   },
+  "go:backend/internal/ingest::TestARowAFilterTakesOutFeedsNothingSoTheObjectsOnlyItHeldAreClosedInTheRunWithTheirLinks": {
+   "kind": "test",
+   "hash": "a7c9371549764b49",
+   "asserts": 5,
+   "literals": [
+    "f24fc5a88628862c"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-360"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
+  },
   "go:backend/internal/ingest::TestARowIsPlacedByItsSheetRangeOrItsLine": {
    "kind": "test",
    "hash": "b52e8de0a890e6ba",
@@ -33392,6 +33407,21 @@
    "added": "2026-11-14",
    "amended_by": null
   },
+  "go:backend/internal/ingest::TestAValueOfAFilteredRowIsNeverWrittenAndTheValueAFilteredRowGaveBeforeIsGoneInTheNextRun": {
+   "kind": "test",
+   "hash": "641d7cba31ca341f",
+   "asserts": 4,
+   "literals": [
+    "9985a9f1c20d760c"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-360"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
+  },
   "go:backend/internal/ingest::TestAValueOfTheWrongKindIsSaidInPlainWords": {
    "kind": "test",
    "hash": "043221f06305c0a8",
@@ -33422,9 +33452,9 @@
    "added": "2026-11-14",
    "amended_by": null
   },
-  "go:backend/internal/ingest::TestAVanishedRowAndAFilteredRowAreWaitingObjectsInTheSameCount": {
+  "go:backend/internal/ingest::TestAVanishedRowIsAWaitingObjectAndIsNotClosedAtOnce": {
    "kind": "test",
-   "hash": "d1df49048ee865ff",
+   "hash": "7d0b113d54ef9982",
    "asserts": 2,
    "literals": [
     "f61bcfc5cf7a8527"
@@ -33434,7 +33464,7 @@
    "reqs": [
     "REQ-360"
    ],
-   "added": "2026-11-14",
+   "added": "2026-12-08",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestAWorkbookThatCannotBeReadStopsTheRunWithTheDatasetAndTheReason": {
@@ -35925,18 +35955,18 @@
   },
   "go:backend/internal/ingest::TestIsrTheOrderOfTheCheckIsThePlaceOfTheSourceThenTheLinkTheKGHasThenTheIDByItsBytes": {
    "kind": "test",
-   "hash": "d1f2110fa258f0a9",
+   "hash": "d46249ae5eaa89a4",
    "asserts": 3,
    "literals": [
-    "0d837dda006604a7"
+    "14d8d4459dbd2b9d"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-778"
    ],
-   "added": "2026-12-03",
-   "amended_by": null
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/ingest::TestLinkAttributeNamesFollowTheRulesOfObjectAttributes": {
    "kind": "test",
@@ -36063,18 +36093,18 @@
   },
   "go:backend/internal/ingest::TestLkoTheStartOfTheLinksCarriesTheOrderOfTheSourcesOfTheBundleAndRefusesTwoOrdersOfOneSource": {
    "kind": "test",
-   "hash": "9be260e0a5bc02fb",
+   "hash": "2ac7c0161ff65ceb",
    "asserts": 13,
    "literals": [
-    "160f56a395de2964"
+    "78453de31c186faa"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-769"
    ],
-   "added": "2026-12-03",
-   "amended_by": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md"
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/ingest::TestMappingWithoutContextFieldsReadsAndWritesAsBefore": {
    "kind": "test",
@@ -36091,19 +36121,19 @@
    "added": "2026-11-19",
    "amended_by": null
   },
-  "go:backend/internal/ingest::TestMendingTheFilterInTimeKeepsEverythingAndRestartsTheCount": {
+  "go:backend/internal/ingest::TestMendingTheFilterAfterItClosedTheObjectsMakesThemAgain": {
    "kind": "test",
-   "hash": "8a878bbb027fe373",
-   "asserts": 3,
+   "hash": "cfda74a49461133d",
+   "asserts": 2,
    "literals": [
-    "bde7ce7932bfa0a9"
+    "58c3127b64c8f9a9"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-360"
    ],
-   "added": "2026-11-14",
+   "added": "2026-12-08",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestMergedCellsAreFilledOrKeptInTheFirstCell": {
@@ -36324,19 +36354,19 @@
    "added": "2026-11-19",
    "amended_by": null
   },
-  "go:backend/internal/ingest::TestPrepareMarksTheRowsARefinementFiltersOutAndGivesTheirKeysAsHeldWithTheRewritesAfterTheFilter": {
+  "go:backend/internal/ingest::TestPrepareMarksTheRowsARefinementFiltersOutAndGivesNoKeyEndOrClaimOfThem": {
    "kind": "test",
-   "hash": "99df946945f1fade",
+   "hash": "094a837b3ed01550",
    "asserts": 10,
    "literals": [
-    "fd9fedaed8f73f65"
+    "d9b7cd7ee781cc3e"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-360"
    ],
-   "added": "2026-11-19",
+   "added": "2026-12-08",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestPrepareNamesTheFieldThatKeepsAContextKeyFromBeingFormed": {
@@ -37966,19 +37996,19 @@
    "added": "2026-11-14",
    "amended_by": null
   },
-  "go:backend/internal/ingest::TestTheLinkOfAFilteredRowIsMadeFromItsCellsAndReportsNothing": {
+  "go:backend/internal/ingest::TestTheLinkOfAFilteredRowIsNotMadeAndNothingIsReported": {
    "kind": "test",
-   "hash": "6b3c2329d693b2a1",
-   "asserts": 5,
+   "hash": "25e13e91b35864c9",
+   "asserts": 4,
    "literals": [
-    "844deb5889fe0300"
+    "ce6c8d1449ef2806"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-435"
    ],
-   "added": "2026-11-15",
+   "added": "2026-12-08",
    "amended_by": null
   },
   "go:backend/internal/ingest::TestTheListOfErrorsHasALimitAndSaysHowManyAreLeftOut": {
@@ -44913,10 +44943,10 @@
   },
   "go:backend/internal/pgingest::TestFrzRdfTheComparisonGivesTheRawRecordsTheWaitsTheCountsAndTheLiveObjectsTheOldPipelineGaveAsFrozen": {
    "kind": "test",
-   "hash": "8b576a39cebd5c38",
+   "hash": "45bcee0e6dcd780d",
    "asserts": 5,
    "literals": [
-    "ec91b6358f81eeb2"
+    "44cadf28c00f95ed"
    ],
    "precision": [],
    "skips": 0,
@@ -44924,8 +44954,8 @@
     "REQ-784",
     "REQ-997"
    ],
-   "added": "2026-12-01",
-   "amended_by": null
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/pgingest::TestGrdARestoreMarksTheSourcesAndTheFirstRunAfterItComputesEverythingAndPutsTheMarksOut": {
    "kind": "test",
@@ -45156,6 +45186,51 @@
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
   },
+  "go:backend/internal/pgingest::TestHldARowARuleFiltersOutIsClosedInTheRunWithItsObjectAndLinkAndNotAfterAWait": {
+   "kind": "test",
+   "hash": "ed55b7df10879b23",
+   "asserts": 21,
+   "literals": [
+    "05d588a59d2dcf04"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-360"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestHldAValueARowARuleFiltersOutWroteBeforeIsGoneInTheNextRunWhichComputesEverythingByTheNewRules": {
+   "kind": "test",
+   "hash": "089735f2d49d8b23",
+   "asserts": 19,
+   "literals": [
+    "9377bf892349fd62"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-360"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestHldTheValueOfARowARuleFiltersOutIsNeverWrittenNotInTheFirstRunNorToAnObjectAnotherFeedMade": {
+   "kind": "test",
+   "hash": "5feb77e250367cd7",
+   "asserts": 7,
+   "literals": [
+    "a37fe455c54c41dc"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-360"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
+  },
   "go:backend/internal/pgingest::TestIdnAChainOfRecordsInAnyOrderIsOneObjectWhenTheTurnsEndBeforeItsEndAndGoEndsTheSearchAndNothingIsLeftWhenItCannotHoldIt": {
    "kind": "test",
    "hash": "6c21acc2f6f11f15",
@@ -45372,12 +45447,12 @@
    "added": "2026-11-26",
    "amended_by": null
   },
-  "go:backend/internal/pgingest::TestIdnARecordTheComparisonClosedOrLetGoOfTakesNoPartAndMakesNoObjectKeyOrIdentifierWhileTheOtherRecordsAreIdentified": {
+  "go:backend/internal/pgingest::TestIdnARecordTheComparisonClosedTakesNoPartAndMakesNoObjectKeyOrIdentifierWhileTheOtherRecordsAreIdentified": {
    "kind": "test",
-   "hash": "c599982d75e5a93e",
-   "asserts": 13,
+   "hash": "ad46e0f80aa674d8",
+   "asserts": 12,
    "literals": [
-    "7432939517ea4464"
+    "35b2605910ad6372"
    ],
    "precision": [],
    "skips": 0,
@@ -45385,8 +45460,8 @@
     "REQ-880",
     "REQ-883"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-08",
+   "amended_by": null
   },
   "go:backend/internal/pgingest::TestIdnARecordWhoseReferenceIsNotSolvedIsReadAgainFromItsCellsAndBoundWithoutTouchingTheOnesThatAre": {
    "kind": "test",
@@ -45847,18 +45922,18 @@
   },
   "go:backend/internal/pgingest::TestIdnTwoObjectsThatSayTheyHaveOneIdentifierGetItByTheRuleAndTheLoserIsToldAndAFeedThatMakesNoObjectFindsTheOnesThereAre": {
    "kind": "test",
-   "hash": "b9e392c16ef13ca6",
+   "hash": "2c5d23de030339de",
    "asserts": 19,
    "literals": [
-    "793ec728e747852c"
+    "ed7a82585172f1aa"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-885"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/pgingest::TestIdnWhatTheTestsWatchOfTheStatementsOfAUnitIsOfTheStoreTheyAskItOfAndNotOfAnother": {
    "kind": "test",
@@ -46214,21 +46289,6 @@
    "added": "2026-12-03",
    "amended_by": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md"
   },
-  "go:backend/internal/pgingest::TestPgiAKeyAnEndAndAClaimOfARowThatARuleFilteredOutAreHeldAndKeepTheNumberOfTheirFeed": {
-   "kind": "test",
-   "hash": "9834dd921e60e3e7",
-   "asserts": 15,
-   "literals": [
-    "d0ed09d7dca7295c"
-   ],
-   "precision": [],
-   "skips": 0,
-   "reqs": [
-    "REQ-701"
-   ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
-  },
   "go:backend/internal/pgingest::TestPgiAKGBeingDeletedRefusesTheIngestionFromTheFirstStepOfTheDeleteUntilItEnds": {
    "kind": "test",
    "hash": "d33bb4cf944c41a9",
@@ -46318,6 +46378,21 @@
    ],
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
+  },
+  "go:backend/internal/pgingest::TestPgiARowThatARuleFilteredOutGivesNoKeyNoEndAndNoClaimSoItFeedsNothing": {
+   "kind": "test",
+   "hash": "a6298213425e91fa",
+   "asserts": 16,
+   "literals": [
+    "a88355da449f9241"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-701"
+   ],
+   "added": "2026-12-08",
+   "amended_by": null
   },
   "go:backend/internal/pgingest::TestPgiArraysAreWrittenInTheTextFormPostgreSQLReads": {
    "kind": "test",
@@ -46895,10 +46970,10 @@
   },
   "go:backend/internal/pgingest::TestRclTheLinkOfADuplicateIsMadeByTheRecordThatComesLastACellThatGaveNoValueIsSaidAndAHeldRecordOrABlankKeyIsNoProblem": {
    "kind": "test",
-   "hash": "be0a3b61f2a8f383",
+   "hash": "18be14efa9c582d4",
    "asserts": 14,
    "literals": [
-    "8f068298ae2fa52a"
+    "00ecaa38e9033edb"
    ],
    "precision": [],
    "skips": 0,
@@ -46907,15 +46982,15 @@
     "REQ-870",
     "REQ-872"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0128-cleaning-step-of-the-new-ingestion-flow-and-the-apply-side.md"
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/pgingest::TestRclThePageSizeAndTheOrderOfTheRowsDoNotChangeWhatIsStagedAndTheReportCountsTheRowsThatWereWritten": {
    "kind": "test",
-   "hash": "a21a0aaa01e6970e",
+   "hash": "44a33c9731d1c030",
    "asserts": 8,
    "literals": [
-    "02d3471b4c17cbf8"
+    "56467ed93a0f135f"
    ],
    "precision": [],
    "skips": 0,
@@ -46923,23 +46998,23 @@
     "REQ-873",
     "REQ-875"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/pgingest::TestRclTheStagedLinksAreTheOnesTheOldPipelineMakesFromTheSameCaptures": {
    "kind": "test",
-   "hash": "40fff6cfbf30759e",
+   "hash": "acd521df8d4ac543",
    "asserts": 21,
    "literals": [
-    "6285e4d118bc821f"
+    "9f1a9b39866c60f6"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-864"
    ],
-   "added": "2026-11-26",
-   "amended_by": null
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/pgingest::TestRclWhatManyEndsOfOneKeyShareIsReadOnceSoTheRowsReadGoWithTheNumberOfEnds": {
    "kind": "test",
@@ -47361,20 +47436,20 @@
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
   },
-  "go:backend/internal/pgingest::TestRdfADatasetReadAsWhatWasSeenCountsNoAbsenceAndADatasetLeftOutWholeCountsNothingAndADatasetThatNeverRetiresWaitsForNothing": {
+  "go:backend/internal/pgingest::TestRdfADatasetReadAsWhatWasSeenCountsNoAbsenceAndADatasetLeftOutWholeCountsNothingAndADatasetThatNeverRetiresWaitsForNothingAndNoFilteredKeyIsWaitedFor": {
    "kind": "test",
-   "hash": "f1d4533b3e55eebe",
+   "hash": "0a9872ed9a8e82e2",
    "asserts": 12,
    "literals": [
-    "189d0faa346b2d8b"
+    "36ff53116f96afdd"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-781"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-08",
+   "amended_by": null
   },
   "go:backend/internal/pgingest::TestRdfADatasetTheReceivingDidNotGiveIsLeftOutWhole": {
    "kind": "test",
@@ -47391,50 +47466,50 @@
    "added": "2026-11-26",
    "amended_by": "0120-test-databases-copied-from-templates.md"
   },
-  "go:backend/internal/pgingest::TestRdfAKeyHasOneReasonByOrderOfWeightSoWhatIsLetGoOfIsToldByTheWaitAndWhatIsShownAgainByTheCounts": {
+  "go:backend/internal/pgingest::TestRdfAKeyHasOneReasonByOrderOfWeightAndAFilteredKeyIsWaitedForNoMore": {
    "kind": "test",
-   "hash": "9a566ed3ebe2c2ea",
+   "hash": "cdc5eacc7efa5084",
    "asserts": 13,
    "literals": [
-    "6d4a2cb6d4f880f9"
+    "4a9068d80ad67da6"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-780"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-08",
+   "amended_by": null
   },
   "go:backend/internal/pgingest::TestRdfAKeyThatRepeatsKeepsItsProblemFromItsStartThroughTheRunsThatDoNotChangeItToItsEnd": {
    "kind": "test",
-   "hash": "d1270947f231c8fd",
+   "hash": "3ed8dab547ae7ecb",
    "asserts": 7,
    "literals": [
-    "ed081f8e3bd53422"
+    "8bd572e12e42249e"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-784"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/pgingest::TestRdfARowWhoseHashIsTheSameAndWhoseFilteringTurnsOverMakesTheObjectsTheOldPipelineMakes": {
    "kind": "test",
-   "hash": "83a4152218ce75dd",
+   "hash": "d4c8ee43b8ea1659",
    "asserts": 4,
    "literals": [
-    "783e4ef2e35ad446"
+    "b8381b8268e984ff"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-784"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/pgingest::TestRdfARunThatFindsTheTablesOfTheComputationAnotherRunsHasNotBegunAndDoesTheComparisonAgainFromItsStart": {
    "kind": "test",
@@ -47498,18 +47573,18 @@
   },
   "go:backend/internal/pgingest::TestRdfEveryFateOfAKeyIsToldAndTheWaitsAreCountedAtTheTimeOfTheRun": {
    "kind": "test",
-   "hash": "e94f6e73261259bf",
-   "asserts": 16,
+   "hash": "35df57291668f2f8",
+   "asserts": 15,
    "literals": [
-    "fa2414bd279e33da"
+    "7e64b6f7d6110386"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-780"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/pgingest::TestRdfTheBucketsAreRangesOfDatasetAndKeyThatFollowOneAnotherAndTheLastHasNoEnd": {
    "kind": "test",
@@ -47543,33 +47618,33 @@
   },
   "go:backend/internal/pgingest::TestRdfTheComparisonGivesTheRawRecordsTheWaitsTheCountsAndTheLiveObjectsTheOldPipelineGivesForTheSameCaptures": {
    "kind": "test",
-   "hash": "d3668218ef3b86b1",
+   "hash": "84b0a7d1296d987a",
    "asserts": 3,
    "literals": [
-    "a6d6d76ba66187a3"
+    "d69e31b1188d8c0c"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-784"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/pgingest::TestRdfTheComparisonGivesWhatTheOldPipelineGivesForRandomCapturesAndAnyCutOfTheBuckets": {
    "kind": "test",
-   "hash": "0a23dfd944ac8367",
+   "hash": "393e08ca206ca552",
    "asserts": 3,
    "literals": [
-    "e4f6024a8910e522"
+    "e770a8a886109c1f"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-784"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/pgingest::TestRdfTheComparisonReadsTheCoverageOfTheReceivingFromTheCountsAndTakesTheOldFlagWhereThereIsNone": {
    "kind": "test",
@@ -47603,18 +47678,18 @@
   },
   "go:backend/internal/pgingest::TestRdfWhatIsMadeDoesNotDependOnHowTheWorkIsCutIntoBuckets": {
    "kind": "test",
-   "hash": "3c28c5044be4df6b",
+   "hash": "672e8d459f5e83de",
    "asserts": 14,
    "literals": [
-    "50187597fbf46ab2"
+    "54f67fdaff1e0677"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-782"
    ],
-   "added": "2026-11-26",
-   "amended_by": "0120-test-databases-copied-from-templates.md"
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/pgingest::TestRdfWhatTheComparisonMadeOfARunIsWhatTheNextRunStartsFrom": {
    "kind": "test",
@@ -47755,10 +47830,10 @@
   },
   "go:backend/internal/pgingest::TestSloAKGWhereTheLinkTheKGHadKeptTheEndIsStoppedForTheRules3AndTheRunAcceptedTakesTheRackOfTheSourceFirstInTheOrder": {
    "kind": "test",
-   "hash": "59c9f09d227ef016",
+   "hash": "d6a72ab6ebceb13b",
    "asserts": 37,
    "literals": [
-    "4ec6bf191bed501c"
+    "5138d4dd40ae2cf7"
    ],
    "precision": [],
    "skips": 0,
@@ -47766,8 +47841,8 @@
     "REQ-773",
     "REQ-778"
    ],
-   "added": "2026-12-03",
-   "amended_by": null
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/pgingest::TestSloARecordOfASourceTheOrderOfTheRunDoesNotHaveStopsTheStepWithAnInternalErrorAndChangesNothing": {
    "kind": "test",
@@ -47893,18 +47968,18 @@
   },
   "go:backend/internal/pgingest::TestStlADatasetLeftOutWholeKeepsItsRawRecordsAndWaitsAndARunThatChangedNothingIsStillCleaned": {
    "kind": "test",
-   "hash": "c4138ca8f75f3a17",
+   "hash": "8fe8df0cc23e0cf9",
    "asserts": 12,
    "literals": [
-    "67a57c22739aea2e"
+    "f9bb7325230f4e58"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-986"
    ],
-   "added": "2026-12-01",
-   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/pgingest::TestStlAfterTheCleaningTheRecordsNotSolvedAreTheStartOfTheNextRunAndNoReferencePointsAtWhatTheKGHasNot": {
    "kind": "test",
@@ -48016,18 +48091,18 @@
   },
   "go:backend/internal/pgingest::TestStlTheCleaningLeavesTheRawRecordsTheWaitsAndTheRepeatedKeysTheTestCleaningOfTheComparisonLeft": {
    "kind": "test",
-   "hash": "3948fa8599da018a",
+   "hash": "2dfe14d3f3327065",
    "asserts": 19,
    "literals": [
-    "dbbe9445169bdf16"
+    "bae972af3777ce37"
    ],
    "precision": [],
    "skips": 0,
    "reqs": [
     "REQ-985"
    ],
-   "added": "2026-12-01",
-   "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
+   "added": "2026-12-08",
+   "amended_by": "0170-filtered-rows-feed-nothing.md"
   },
   "go:backend/internal/pgingest::TestStlTheProblemsOfALinkDefinitionKeepANumberBelowZeroAndTheOnesOfAFeedOneOfZeroAndUp": {
    "kind": "test",
@@ -84701,13 +84776,23 @@
   "go:backend/internal/cli::TestImpactCommandUpstreamTakesATargetAndRefusesAMixedOrEmptyQuestion": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/httpapi::TestImpactOverHTTPAnswersASiteFailureAndAnUpstreamQuestion": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/httpapi::TestImpactOverHTTPRefusesWhatItCannotAnswerWithAProblem": "0078-remove-impact-computation-users-ask-by-query.md",
+  "go:backend/internal/ingest::TestAFilteredRowIsNotRetiredWhereAVanishedRowIsNot": "0170-filtered-rows-feed-nothing.md",
+  "go:backend/internal/ingest::TestAFilterTypoDoesNotCloseObjectsAtOnceButAfterTheWaitOfAVanishedRow": "0170-filtered-rows-feed-nothing.md",
+  "go:backend/internal/ingest::TestAVanishedRowAndAFilteredRowAreWaitingObjectsInTheSameCount": "0170-filtered-rows-feed-nothing.md",
+  "go:backend/internal/ingest::TestMendingTheFilterInTimeKeepsEverythingAndRestartsTheCount": "0170-filtered-rows-feed-nothing.md",
   "go:backend/internal/ingest::TestOsmAModelWithOrganizationPropertiesIsRefusedAsASetting": "0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md",
+  "go:backend/internal/ingest::TestPrepareMarksTheRowsARefinementFiltersOutAndGivesTheirKeysAsHeldWithTheRewritesAfterTheFilter": "0170-filtered-rows-feed-nothing.md",
+  "go:backend/internal/ingest::TestTheLinkOfAFilteredRowIsMadeFromItsCellsAndReportsNothing": "0170-filtered-rows-feed-nothing.md",
   "go:backend/internal/ingestpgcheck::TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectAndTheLinksOfTheContextsAreNotMadeYet": "0138-links-the-contexts-declare-and-keys-of-a-scheme-and-properties.md",
   "go:backend/internal/ingestsvc::TestSvcAStartOnAModelWithOrgPropertiesIsRefusedBeforeMainIsMade": "0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md",
   "go:backend/internal/kgread::TestAskNeighborsAndImpact": "0078-remove-impact-computation-users-ask-by-query.md",
   "go:backend/internal/pgingest::TestDfiTheLinksTheDifferenceClosesAreTheOnesTheCheckOfTheCardinalityLetsGoAndTheKGKeepsItsPlaces": "0160-links-that-compete-for-an-end-held-to-one-by-the-order-of-the-sources.md",
+  "go:backend/internal/pgingest::TestIdnARecordTheComparisonClosedOrLetGoOfTakesNoPartAndMakesNoObjectKeyOrIdentifierWhileTheOtherRecordsAreIdentified": "0170-filtered-rows-feed-nothing.md",
   "go:backend/internal/pgingest::TestIdnWhenEveryRecordIsInTheSamePlaceAUnitReadsOfTheRegistryWhatItDidWhenTheyWereInManyAndNoMore": "0159-measurement-tests-side-by-side-and-the-serial-tests-that-need-not-be.md",
+  "go:backend/internal/pgingest::TestPgiAKeyAnEndAndAClaimOfARowThatARuleFilteredOutAreHeldAndKeepTheNumberOfTheirFeed": "0170-filtered-rows-feed-nothing.md",
   "go:backend/internal/pgingest::TestRclTheSameLinkMadeByTheRecordsOfTwoSourcesIsMadeByTheLaterSourceAndTheOtherIsUnresolvedAndTold": "0153-order-of-the-records-of-one-link-by-the-order-of-the-sources.md",
+  "go:backend/internal/pgingest::TestRdfADatasetReadAsWhatWasSeenCountsNoAbsenceAndADatasetLeftOutWholeCountsNothingAndADatasetThatNeverRetiresWaitsForNothing": "0170-filtered-rows-feed-nothing.md",
+  "go:backend/internal/pgingest::TestRdfAKeyHasOneReasonByOrderOfWeightSoWhatIsLetGoOfIsToldByTheWaitAndWhatIsShownAgainByTheCounts": "0170-filtered-rows-feed-nothing.md",
   "go:backend/internal/pgstore::TestConfigDefaultsAndRoleOrder": "0083-split-the-postgresql-adapter-into-connection-base-and-port-implementations.md",
   "go:backend/internal/pgstore::TestConfigFillsDefaultsAndRefusesWhatIsWrong": "0083-split-the-postgresql-adapter-into-connection-base-and-port-implementations.md",
   "go:backend/internal/pgstore::TestConfigNeverPrintsItsDSN": "0083-split-the-postgresql-adapter-into-connection-base-and-port-implementations.md",

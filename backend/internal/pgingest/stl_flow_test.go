@@ -100,9 +100,8 @@ func TestStlADatasetLeftOutWholeKeepsItsRawRecordsAndWaitsAndARunThatChangedNoth
 	if a, b := of(before["raw"], "ds_vm/"), of(after["raw"], "ds_vm/"); a != b || a == "" {
 		t.Errorf("the raw records of the dataset left out:\n%s\n---\n%s", a, b)
 	}
-	// the run changed nothing of the servers, and the cleaning still counts the wait of the one a rule filters out and marks the time
-	waits := of(after["wait"], "ds_sv/SV3/")
-	if !strings.Contains(waits, fmt.Sprintf("/%d/2/", pgschema.WaitFiltered)) {
+	// the run changed nothing of the servers, and the cleaning waits for nothing of the one a rule filters out (ADR-0170) and marks the time
+	if waits := of(after["wait"], "ds_sv/SV3/"); waits != "" {
 		t.Errorf("the wait of the filtered server after the second run: %s", waits)
 	}
 	var set []byte
@@ -217,7 +216,7 @@ func TestStlTheCleaningLeavesTheRawRecordsTheWaitsAndTheRepeatedKeysTheTestClean
 	if left := b.e.count(t, fmt.Sprintf(`SELECT count(*) FROM "s_%d".raw_record WHERE key = 'u2'`, b.ref.KGNo)); closed != 1 || left != 0 {
 		t.Errorf("the machine that was gone for three runs: %d closed, %d raw records left", closed, left)
 	}
-	if dups != 1 || waits < 3 {
+	if dups != 1 || waits < 2 {
 		t.Errorf("the case compares %d lines of a repeated key and %d waits", dups, waits)
 	}
 	if got := stlFate(b, t, "ds_sv", "SV3"); got != int(pgschema.FateFiltered) {

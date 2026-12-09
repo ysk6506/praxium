@@ -23,32 +23,30 @@ func idnMadeBy(s *rdfSetup, t *testing.T, table, key string) int {
 }
 
 // [REQ-880] [REQ-883]
-func TestIdnARecordTheComparisonClosedOrLetGoOfTakesNoPartAndMakesNoObjectKeyOrIdentifierWhileTheOtherRecordsAreIdentified(t *testing.T) {
+func TestIdnARecordTheComparisonClosedTakesNoPartAndMakesNoObjectKeyOrIdentifierWhileTheOtherRecordsAreIdentified(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, idnClaimSource, idnClaimMapping))
-	// Z is not shown any more, and its wait for that is up; F is filtered by a rule, is not shown, and its wait for that is up
+	// Z is not shown any more, and its wait for that is up
 	idnPutClaimRaw(s, t, "Z", pgschema.FateUsed, "Z", "snZ", "Zorvane", "aa:aa:aa:aa:aa:0a", "on")
-	idnPutClaimRaw(s, t, "F", pgschema.FateFiltered, "F", "snF", "Zorvane", "aa:aa:aa:aa:aa:0b", "off")
 	s.rdfPutWaits(t,
 		rdfWaitRow{"ds_s", "Z", pgschema.WaitUnseen, 50, rdfT0.Add(-1000 * time.Hour), false},
-		rdfWaitRow{"ds_s", "F", pgschema.WaitFiltered, 2, rdfT0.Add(-1000 * time.Hour), false},
 	)
 	_, counts := idnPipeline(s, t, idnClaims("A,sn1,Zorvane,aa:aa:aa:aa:aa:01,on"), rdfT0, 0)
 	why := map[string]int16{}
 	for _, r := range s.rdfRecords(t) {
 		why[r.Key] = r.Why
 	}
-	if why["Z"] != pgschema.CalcWhyClosed || why["F"] != pgschema.CalcWhyReleased || why["A"] != pgschema.CalcWhyNew {
+	if why["Z"] != pgschema.CalcWhyClosed || why["A"] != pgschema.CalcWhyNew {
 		t.Fatalf("the comparison made %v", why)
 	}
-	for _, key := range []string{"Z", "F"} {
+	for _, key := range []string{"Z"} {
 		for _, table := range []string{"calc_key", "calc_end", "calc_claim", "calc_bind", "calc_ref", "calc_problem", "calc_newobj"} {
 			if n := idnMadeBy(s, t, table, key); n != 0 {
 				t.Errorf("the record %s has %d rows in %s", key, n, table)
 			}
 		}
 	}
-	// the one that is shown makes its object, and the two that are left are told as records that were left out
-	if counts.NewObjects != 1 || counts.Bound != 2 || counts.Skipped != 2 || counts.Rebuilt != 0 || counts.Unresolved != 0 {
+	// the one that is shown makes its object, and the one that is closed is told as a record that was left out
+	if counts.NewObjects != 1 || counts.Bound != 2 || counts.Skipped != 1 || counts.Rebuilt != 0 || counts.Unresolved != 0 {
 		t.Errorf("%+v", counts)
 	}
 	// the keys that are bound are the ones of the record that is identified

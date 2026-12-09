@@ -129,28 +129,23 @@ func TestADroppedLinkReportsNoWrongCell(t *testing.T) {
 }
 
 // [REQ-435]
-// A row that a rule filtered out and whose object is waited for still makes its links and the values of its cells are
-// read, but nothing is reported about it, as for the attributes of an object (ADR-0052): a wrong cell leaves out its value only.
-func TestTheLinkOfAFilteredRowIsMadeFromItsCellsAndReportsNothing(t *testing.T) {
+// A row that a rule filtered out makes no link and reports nothing (ADR-0170): its object is closed with its links in the run.
+func TestTheLinkOfAFilteredRowIsNotMadeAndNothingIsReported(t *testing.T) {
 	filtered := func(filter string) string {
 		mp := strings.Replace(laMapping(laLink(laRackLink, laPos)), `{"feeds":[`, `{"refinements":[{"id":"r_servers","input":"ds_servers","ops":[`+filter+`]}],"feeds":[`, 1)
 		return strings.Replace(mp, `"id":"f_server","dataset":"ds_servers"`, `"id":"f_server","dataset":"r_servers"`, 1)
 	}
 	r := laRig(t, laLink(laRackLink, laPos), "SV1,sn100,Zorvane,RK1,on,5,,,,\nSV2,sn200,Zorvane,RK2,off,6,,,,\n")
 	useMapping(r, filtered(keepAll))
-	r.run()
+	if rep := r.run(); rep.Links != 2 {
+		t.Fatalf("links %d", rep.Links)
+	}
 	useMapping(r, filtered(typoFilter))
 	r.clock.Advance(time.Hour)
 	r.files["ds_servers"] = laServersHeader + "SV1,sn100,Zorvane,RK1,on,tall,,,,\nSV2,sn200,Zorvane,RK2,off,8,,,,\n"
 	rep := r.run()
-	if len(rep.Problems) != 0 || rep.RetiredLinks != 0 || rep.Links != 2 {
+	if len(rep.Problems) != 0 || rep.RetiredLinks != 2 || rep.Links != 0 {
 		t.Fatalf("problems %+v, links %d, retired %d", rep.Problems, rep.Links, rep.RetiredLinks)
-	}
-	if _, ok := linkAttr(r, onlyLink(r, "SV1"), "position_u"); ok {
-		t.Error("the wrong cell of a waiting row was kept")
-	}
-	if pos, _ := linkAttr(r, onlyLink(r, "SV2"), "position_u"); pos.Value != int64(8) {
-		t.Errorf("the value of a waiting row was not read: %+v", pos)
 	}
 	if d := dataset(r, rep, "ds_servers"); d.Filtered != 2 || d.CellsLeftOut != 0 || !d.Balanced() {
 		t.Errorf("%+v", d)

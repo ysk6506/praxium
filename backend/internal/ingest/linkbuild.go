@@ -1,7 +1,6 @@
 package ingest
 
 import (
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -37,7 +36,7 @@ func (lp *linkPlan) linkKey(row Row, columns []string) (string, bool) {
 func (d *derivation) buildLinks() error {
 	for _, lp := range d.p.links {
 		index := map[string]map[string]bool{}
-		for _, row := range d.withHeld(lp.to.feed.Dataset) {
+		for _, row := range d.rows[lp.to.feed.Dataset] {
 			obj, ok := d.rowObj[lp.to.feed.ID][row.Key]
 			if !ok {
 				continue
@@ -56,25 +55,19 @@ func (d *derivation) buildLinks() error {
 	return nil
 }
 
-// linksFrom makes the links of a definition from the rows of its From feed: the rows that are shown first, then the
-// rows a rule filtered out whose object is waited for (a row of the second kind makes its links but reports nothing).
+// linksFrom makes the links of a definition from the rows of its From feed. A row a rule filtered out makes none (ADR-0170).
 func (d *derivation) linksFrom(lp *linkPlan, index map[string]map[string]bool) error {
-	for _, set := range []struct {
-		rows []Row
-		held bool
-	}{{d.rows[lp.from.feed.Dataset], false}, {d.held[lp.from.feed.Dataset], true}} {
-		for _, row := range set.rows {
-			src, ok := d.rowObj[lp.from.feed.ID][row.Key]
-			if !ok {
-				continue
-			}
-			k, ok := lp.linkKey(row, lp.def.From.Columns)
-			if !ok {
-				continue
-			}
-			if err := d.link(lp, row, src, index[k], set.held); err != nil {
-				return err
-			}
+	for _, row := range d.rows[lp.from.feed.Dataset] {
+		src, ok := d.rowObj[lp.from.feed.ID][row.Key]
+		if !ok {
+			continue
+		}
+		k, ok := lp.linkKey(row, lp.def.From.Columns)
+		if !ok {
+			continue
+		}
+		if err := d.link(lp, row, src, index[k]); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -96,7 +89,7 @@ func (lp *linkPlan) missingTarget(toDS string, row Row) string {
 		" in its column " + strings.Join(lp.def.To.Columns, ", ") + "; a misspelt value, or the row is missing in that file"
 }
 
-func (d *derivation) link(lp *linkPlan, row Row, src string, targets map[string]bool, held bool) error {
+func (d *derivation) link(lp *linkPlan, row Row, src string, targets map[string]bool) error {
 	fromDS, toDS := d.p.roots[lp.from.feed.Dataset], d.p.roots[lp.to.feed.Dataset]
 	switch len(targets) {
 	case 0:
@@ -125,11 +118,8 @@ func (d *derivation) link(lp *linkPlan, row Row, src string, targets map[string]
 	}
 	ref := d.p.Source.ID + "/" + fromDS + "/" + strings.ReplaceAll(row.Key, keySep, "|")
 	attrs, left := lp.attrValues(row, ref)
-	next := desiredLink{from: srcID, dataset: fromDS, row: row, defID: lp.def.ID, held: held, up: graph.LinkUpsert{Type: lp.lt.ID, Src: srcID, Dst: dstID,
+	next := desiredLink{from: srcID, dataset: fromDS, row: row, defID: lp.def.ID, left: left, up: graph.LinkUpsert{Type: lp.lt.ID, Src: srcID, Dst: dstID,
 		Grade: lp.grade(), Basis: lp.basis, Attrs: attrs, SourceRefs: []string{ref}}}
-	if !held {
-		next.left = left
-	}
 	if prev, again := d.links[id.String()]; again {
 		d.linkMadeAgain(prev, next)
 	}
@@ -186,13 +176,4 @@ func (d *derivation) bindingOf(u graph.LinkUpsert) (model.Binding, bool) {
 		return model.Binding{}, false
 	}
 	return d.p.reg.BindingFor(from.typ.ID, to.typ.ID, u.Type)
-}
-
-// withHeld is the rows of a dataset or refinement and, after them, the rows a rule filtered out whose object is
-// waited for: the links of such an object stay as they were until it is closed.
-func (d *derivation) withHeld(id string) []Row {
-	if len(d.held[id]) == 0 {
-		return d.rows[id]
-	}
-	return append(slices.Clone(d.rows[id]), d.held[id]...)
 }

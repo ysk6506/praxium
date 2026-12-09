@@ -358,34 +358,41 @@ func TestPrepareNamesTheFieldThatKeepsAContextKeyFromBeingFormed(t *testing.T) {
 }
 
 // [REQ-360]
-func TestPrepareMarksTheRowsARefinementFiltersOutAndGivesTheirKeysAsHeldWithTheRewritesAfterTheFilter(t *testing.T) {
+func TestPrepareMarksTheRowsARefinementFiltersOutAndGivesNoKeyEndOrClaimOfThem(t *testing.T) {
 	filter := `{"op":"filter","column":"power_state","in":["on"]}`
 	rewrite := `{"op":"replace","column":"serial","function":"upper"}`
 	mapping := strings.Replace(mappingJSON, `{"feeds":[`, `{"refinements":[{"id":"r_on","input":"ds_servers","ops":[`+filter+`]},{"id":"r_up","input":"r_on","ops":[`+rewrite+`]}],"feeds":[`, 1)
 	mapping = strings.Replace(mapping, `"id":"f_server","dataset":"ds_servers"`, `"id":"f_server","dataset":"r_up"`, 1)
-	plain := strings.Replace(mapping, `ops":[`+filter+`]`, `ops":[`+strings.Replace(filter, `"in":["on"]`, `"not_in":["never"]`, 1)+`]`, 1)
 	texts := sxTexts{"ds_racks": racksV1, "ds_servers": "asset_id,serial_no,manufacturer,rack_asset_id,power_state\nSV1,sn100,Zorvane,RK1,on\nSV2,sn200,Zorvane,RK2,off\n", "ds_vms": vmsV1}
-	rep, st := sxOldRun(t, mapping, texts)
+	rep, _ := sxOldRun(t, mapping, texts)
 	filtered, _ := sxReceive(t, sxScalePlan(t, sourceJSON, mapping), texts, PageOptions{})
-	unfiltered, _ := sxReceive(t, sxScalePlan(t, sourceJSON, plain), texts, PageOptions{})
 	recs := filtered.records("ds_servers")
 	if recs[0].Filtered || recs[0].FilteredBy != "" || !recs[1].Filtered || recs[1].FilteredBy != "r_on#1" {
 		t.Fatalf("the row of SV2 is the one the rule filtered out: %+v", recs)
 	}
-	if len(st.Datasets["ds_servers"].Filtered) != 1 || rep.Datasets[1].Filtered != 1 {
+	if rep.Datasets[1].Filtered != 1 {
 		t.Fatalf("the current flow filters the same row: %+v", rep.Datasets)
 	}
-	keys := sxKeysOf(filtered.pages, "ds_servers", 1, 1)
-	same := sxKeysOf(unfiltered.pages, "ds_servers", 1, 1)
-	if len(keys) != 1 || !keys[0].Held || keys[0].Sig != same[0].Sig || keys[0].Cand != same[0].Cand || sxKeysOf(filtered.pages, "ds_servers", 1, 0)[0].Held {
-		t.Fatalf("a filtered row still gives its key, held, the rewrite of the later refinement done: %+v against %+v", keys, same)
+	if keys := sxKeysOf(filtered.pages, "ds_servers", 1, 1); len(keys) != 0 || len(sxKeysOf(filtered.pages, "ds_servers", 1, 0)) != 1 {
+		t.Fatalf("a filtered row gives no key (ADR-0170): %+v", keys)
 	}
 	for _, p := range filtered.pages {
+		if p.Dataset != "ds_servers" {
+			continue
+		}
 		for _, e := range p.Ends {
-			if e.Def == 0 && e.Side == "from" && (e.No == 1) != e.Held {
-				t.Errorf("an end of a filtered row is held: %+v", e)
+			if e.No == 1 {
+				t.Errorf("a filtered row gives no end of a link: %+v", e)
 			}
 		}
+		for _, c := range p.Claims {
+			if c.No == 1 {
+				t.Errorf("a filtered row gives no claim: %+v", c)
+			}
+		}
+	}
+	if ends := sxEndsOf(filtered.pages, "ds_servers"); ends != 1 {
+		t.Fatalf("the row that is not filtered gives its end: %d", ends)
 	}
 	if len(filtered.sxProblemsOf("ds_servers")) != 0 {
 		t.Fatalf("a filtered row has no problem: %+v", filtered.sxProblemsOf("ds_servers"))
@@ -430,4 +437,15 @@ func TestNewPreparerOfADatasetTheSourceLacksIsNotFound(t *testing.T) {
 	if _, err := NewPreparer(plan, "ds_nothing"); kernel.CodeOf(err) != kernel.CodeNotFound {
 		t.Fatalf("%v", err)
 	}
+}
+
+// sxEndsOf counts the ends of links the pages of a dataset give.
+func sxEndsOf(pages []StagePage, dataset string) int {
+	n := 0
+	for _, p := range pages {
+		if p.Dataset == dataset {
+			n += len(p.Ends)
+		}
+	}
+	return n
 }

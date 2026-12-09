@@ -37,15 +37,12 @@ w AS (
   ORDER BY s.dataset_no, s.key, s.page DESC, s.row_no DESC
 ),
 wt AS (
-  -- what is waited for, by key: unseen is 0 and filtered is 1
+  -- what is waited for, by key: the absence of a record (a row a rule filters out is not waited for, ADR-0170)
   SELECT dataset_no, key,
-         max(runs) FILTER (WHERE kind = {unseen}) AS u_runs,
-         max(first_at) FILTER (WHERE kind = {unseen}) AS u_first,
-         max(runs) FILTER (WHERE kind = {filtered}) AS f_runs,
-         max(first_at) FILTER (WHERE kind = {filtered}) AS f_first,
-         coalesce(bool_or(expired) FILTER (WHERE kind = {filtered}), false) AS f_expired
+         max(runs) AS u_runs,
+         max(first_at) AS u_first
   FROM {wait}
-  WHERE src_no = $1 AND {in_range}
+  WHERE src_no = $1 AND {in_range} AND kind = {unseen}
   GROUP BY dataset_no, key
 ),
 hd AS MATERIALIZED (
@@ -54,36 +51,26 @@ hd AS MATERIALIZED (
   WHERE src_no = $1 AND kind = 'duplicate_key' AND {in_range}
 ),
 pres AS (
-  -- a key that is shown: what it was waited for as, and what the wait for a rule that filters it makes of this run
+  -- a key that is shown: whether it was waited for as absent
   SELECT w.dataset_no, w.key, w.page, w.row_no, w.filtered, w.change_kind, w.raw_hash, w.fields, w.rows_n,
          cfg.retire, cfg.decl_rev,
          (wt.u_runs IS NOT NULL) AS was_unseen,
-         (wt.f_runs IS NOT NULL) AS was_filtered,
-         coalesce(wt.f_expired, false) AS was_expired,
-         (hd.key IS NOT NULL) AS had_dup,
-         CASE WHEN w.filtered THEN coalesce(wt.f_runs, 0) + 1 END AS f_runs,
-         CASE WHEN w.filtered THEN coalesce(wt.f_first, date_trunc('second', $6::timestamptz)) END AS f_first
+         (hd.key IS NOT NULL) AS had_dup
   FROM w
   JOIN cfg ON cfg.dataset_no = w.dataset_no
   LEFT JOIN wt ON wt.dataset_no = w.dataset_no AND wt.key = w.key
   LEFT JOIN hd ON hd.dataset_no = w.dataset_no AND hd.key = w.key
 ),
-judged AS (
-  -- why a shown key is a record of the run, if it is: new, changed, shown again, let go of, or its repeating began or ended
-  SELECT p.*,
-         (p.filtered AND p.retire AND p.f_runs >= $12 AND $6::timestamptz - p.f_first >= make_interval(secs => $11::float8)) AS f_over
-  FROM pres p
-),
 why AS (
+  -- why a shown key is a record of the run, if it is: new, changed, shown again, or its repeating began or ended
   SELECT f.*,
          CASE
            WHEN f.change_kind = {c_new} THEN {w_new}
            WHEN f.change_kind = {c_changed} THEN {w_changed}
-           WHEN f.was_unseen OR (f.was_filtered AND NOT f.filtered) THEN {w_returned}
-           WHEN f.f_over AND NOT f.was_expired THEN {w_released}
+           WHEN f.was_unseen THEN {w_returned}
            WHEN (f.rows_n > 1) <> f.had_dup THEN {w_duplicates}
          END AS why
-  FROM judged f
+  FROM pres f
 ),
 absent AS (
   -- a key that is kept and is not shown, in a dataset that was read whole and that retires: one more run of the wait
@@ -100,27 +87,11 @@ absent2 AS (
   SELECT a.*, (a.runs >= $12 AND $6::timestamptz - a.first_at >= make_interval(secs => $11::float8)) AS expired
   FROM absent a
 ),
-absent_f AS (
-  -- a key that is kept, is not shown and is waited for as filtered, in a dataset that was read whole: its record is open, so the wait
-  -- goes on (one more run, the first time kept), as the code that was there counts every open record that a rule filters. A record
-  -- that the absence closes in this run is not counted
-  SELECT r.dataset_no, r.key, wt.f_runs + 1 AS runs, wt.f_first AS first_at, wt.f_expired AS was_expired,
-         (cfg.retire AND wt.f_runs + 1 >= $12 AND $6::timestamptz - wt.f_first >= make_interval(secs => $11::float8)) AS over
-  FROM {raw} r
-  JOIN cfg ON cfg.dataset_no = r.dataset_no AND cfg.cover = 'complete'
-  JOIN wt ON wt.dataset_no = r.dataset_no AND wt.key = r.key AND wt.f_runs IS NOT NULL
-  WHERE r.src_no = $1 AND {in_range_r}
-    AND NOT EXISTS (SELECT 1 FROM w WHERE w.dataset_no = r.dataset_no AND w.key = r.key)
-    AND NOT EXISTS (SELECT 1 FROM absent2 a WHERE a.dataset_no = r.dataset_no AND a.key = r.key AND a.expired)
-),
 starts AS (
-  -- the records the run goes on with: the shown ones that have a reason, the ones that are closed, and the ones a rule filters that
-  -- are not shown and whose wait is up
+  -- the records the run goes on with: the shown ones that have a reason, and the ones that are closed
   SELECT dataset_no, key, fields, raw_hash, decl_rev, filtered, why, page, row_no, rows_n FROM why WHERE why IS NOT NULL
   UNION ALL
   SELECT dataset_no, key, NULL::text[], NULL::bytea, NULL::int, false, {w_closed}::smallint, NULL::int, NULL::int, 0 FROM absent2 WHERE expired
-  UNION ALL
-  SELECT dataset_no, key, NULL::text[], NULL::bytea, NULL::int, false, {w_released}::smallint, NULL::int, NULL::int, 0 FROM absent_f WHERE over AND NOT was_expired
 ),
 ins_rec AS (
   INSERT INTO {calc_record} (src_no, dataset_no, key, fields, raw_hash, decl_rev, opened_seq, fate, why, page, row_no)
@@ -147,20 +118,15 @@ ins_prob AS (
 ),
 ins_wait AS (
   INSERT INTO {calc_wait} (src_no, dataset_no, key, kind, runs, first_at, expired)
-  -- a shown key that a rule filters is waited for, and one that is not filtered is waited for no more
-  SELECT $1, dataset_no, key, {filtered}, f_runs, f_first, f_over FROM why WHERE filtered
-  UNION ALL
-  -- a key that is not shown is waited for as absent, and as filtered too when it is open and a rule filters it
+  -- a key that is not shown is waited for as absent (a key that a rule filters out is not waited for, it feeds nothing: ADR-0170)
   SELECT $1, dataset_no, key, {unseen}, runs, first_at, expired FROM absent2
   UNION ALL
-  SELECT $1, dataset_no, key, {filtered}, runs, first_at, over FROM absent_f
-  UNION ALL
   -- what is not counted stays as it is: a dataset left out whole, a key that a read of what is seen does not show, and an absence
-  -- in a dataset that never retires (a filtered key that is not shown is counted above, in a dataset that never retires too)
+  -- in a dataset that never retires. The wait for a filtered row that an earlier program wrote is not kept
   SELECT x.src_no, x.dataset_no, x.key, x.kind, x.runs, x.first_at, x.expired
   FROM {wait} x
   LEFT JOIN cfg ON cfg.dataset_no = x.dataset_no
-  WHERE x.src_no = $1 AND {in_range_x}
+  WHERE x.src_no = $1 AND {in_range_x} AND x.kind = {unseen}
     AND (coalesce(cfg.cover, 'incomplete') = 'incomplete'
          OR (cfg.cover = 'seen_only' AND NOT EXISTS (SELECT 1 FROM w WHERE w.dataset_no = x.dataset_no AND w.key = x.key))
          OR (cfg.cover = 'complete' AND NOT cfg.retire AND x.kind = {unseen}
@@ -169,13 +135,11 @@ ins_wait AS (
 ),
 facts AS (
   SELECT dataset_no, (change_kind = {c_new}) AS added, (change_kind = {c_changed}) AS modified, (change_kind = {c_same}) AS unchanged,
-         false AS deleted, false AS unseen, (was_unseen OR (was_filtered AND NOT filtered)) AS returned, rows_n - 1 AS dups,
-         (f_over AND NOT was_expired) AS released, (why IS NOT NULL) AS starting
+         false AS deleted, false AS unseen, was_unseen AS returned, rows_n - 1 AS dups,
+         false AS released, (why IS NOT NULL) AS starting
   FROM why
   UNION ALL
   SELECT dataset_no, false, false, false, expired, NOT expired, false, 0, false, expired FROM absent2
-  UNION ALL
-  SELECT dataset_no, false, false, false, false, false, false, 0, (over AND NOT was_expired), (over AND NOT was_expired) FROM absent_f
 )
 SELECT dataset_no,
        count(*) FILTER (WHERE added), count(*) FILTER (WHERE modified), count(*) FILTER (WHERE unchanged),
