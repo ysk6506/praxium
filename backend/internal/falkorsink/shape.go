@@ -76,17 +76,8 @@ func (s *shaper) typeOf(no int) (*typeShape, error) {
 	}
 	t := &typeShape{label: label}
 	t.indexes = append(t.indexes, labelIndex{label, propID}, labelIndex{label, propDisplay})
-	for _, aid := range s.reg.Ancestors(ot.ID) {
-		at, ok := s.reg.ObjectType(aid)
-		if !ok {
-			continue
-		}
-		al, err := s.label(at.Name)
-		if err != nil {
-			return nil, err
-		}
-		t.extra = append(t.extra, al)
-		t.indexes = append(t.indexes, labelIndex{al, propID}, labelIndex{al, propDisplay})
+	if err := s.addAncestors(t, ot.ID); err != nil {
+		return nil, err
 	}
 	props := s.reg.EffectiveProperties(ot.ID)
 	for _, p := range props {
@@ -94,20 +85,43 @@ func (s *shaper) typeOf(no int) (*typeShape, error) {
 			t.volatile = append(t.volatile, p)
 		}
 	}
-	// the properties of the identity keys of the type are what a reader looks an object up by besides its id and its name
+	t.indexes = append(t.indexes, s.keyIndexes(label, ot, props)...)
+	s.shapes[no] = t
+	return t, nil
+}
+
+// addAncestors gives the shape the labels of the ancestors of a type, and their indexes.
+func (s *shaper) addAncestors(t *typeShape, id model.ObjectTypeID) error {
+	for _, aid := range s.reg.Ancestors(id) {
+		at, ok := s.reg.ObjectType(aid)
+		if !ok {
+			continue
+		}
+		al, err := s.label(at.Name)
+		if err != nil {
+			return err
+		}
+		t.extra = append(t.extra, al)
+		t.indexes = append(t.indexes, labelIndex{al, propID}, labelIndex{al, propDisplay})
+	}
+	return nil
+}
+
+// keyIndexes are the indexes on the properties of the identity keys of the type: what a reader looks an object up by besides its id and its name.
+func (s *shaper) keyIndexes(label string, ot model.ObjectType, props []model.Property) []labelIndex {
+	var out []labelIndex
 	seen := map[string]bool{}
 	for _, key := range ot.IdentityKeys {
 		for _, c := range key.Components {
 			for _, p := range props {
 				if c.Property.String() != "" && p.ID == c.Property && s.allowed(p) && propName.MatchString(p.Name) && !seen[p.Name] {
 					seen[p.Name] = true
-					t.indexes = append(t.indexes, labelIndex{label, p.Name})
+					out = append(out, labelIndex{label, p.Name})
 				}
 			}
 		}
 	}
-	s.shapes[no] = t
-	return t, nil
+	return out
 }
 
 // label is the name of a type of the model as a label: the name of the meta node is reserved.

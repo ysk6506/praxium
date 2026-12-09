@@ -101,26 +101,8 @@ func Check(ctx context.Context, cfg Config, bytes kernel.ByteSource) CheckReport
 }
 
 func checkVersion(ctx context.Context, c *Client, r *CheckReport) {
-	product := "unknown"
-	if reply, err := c.Do(ctx, "INFO", "server"); err == nil {
-		if text, ok := reply.(string); ok {
-			for _, line := range strings.Split(text, "\n") {
-				if k, v, ok := strings.Cut(strings.TrimSpace(line), ":"); ok && (k == "valkey_version" || k == "redis_version") {
-					product = strings.TrimSuffix(k, "_version") + " " + v
-				}
-			}
-		}
-	}
-	module, line := "unknown", ""
-	if reply, err := c.Do(ctx, "MODULE", "LIST"); err == nil {
-		if mods, ok := reply.([]any); ok {
-			for _, m := range mods {
-				if v, ok := moduleVersion(m); ok {
-					module, line = fmt.Sprintf("%d.%d.%d", v/10000, v/100%100, v%100), fmt.Sprintf("%d.%d", v/10000, v/100%100)
-				}
-			}
-		}
-	}
+	product := serverProduct(ctx, c)
+	module, line := graphModule(ctx, c)
 	if line == "" {
 		r.add("version", StepInfo, "server "+product+"; the module of the graphs did not say its version (MODULE LIST may be refused): check it by hand")
 		return
@@ -130,6 +112,38 @@ func checkVersion(ctx context.Context, c *Client, r *CheckReport) {
 		return
 	}
 	r.add("version", StepInfo, "server "+product+"; graph module "+module+", not in the table of supported versions ("+strings.Join(SupportedLines, ", ")+"): it may work, this check says what it did")
+}
+
+// serverProduct is the server and its version from INFO, or "unknown".
+func serverProduct(ctx context.Context, c *Client) string {
+	product := "unknown"
+	reply, err := c.Do(ctx, "INFO", "server")
+	if err != nil {
+		return product
+	}
+	text, _ := reply.(string)
+	for _, line := range strings.Split(text, "\n") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(line), ":"); ok && (k == "valkey_version" || k == "redis_version") {
+			product = strings.TrimSuffix(k, "_version") + " " + v
+		}
+	}
+	return product
+}
+
+// graphModule is the version of the graph module from MODULE LIST, and its line (4.22, 6.2); both are "unknown" and empty when it is not said.
+func graphModule(ctx context.Context, c *Client) (module, line string) {
+	module = "unknown"
+	reply, err := c.Do(ctx, "MODULE", "LIST")
+	if err != nil {
+		return module, ""
+	}
+	mods, _ := reply.([]any)
+	for _, m := range mods {
+		if v, ok := moduleVersion(m); ok {
+			module, line = fmt.Sprintf("%d.%d.%d", v/10000, v/100%100, v%100), fmt.Sprintf("%d.%d", v/10000, v/100%100)
+		}
+	}
+	return module, line
 }
 
 // moduleVersion reads one entry of MODULE LIST ([name, graph, ver, 42206, ...]).
@@ -183,35 +197,9 @@ func checkValues(ctx context.Context, c *Client, graph string, r *CheckReport) {
 		r.done("read back", err, "")
 		return
 	}
-	cells, ok := firstRow(reply)
-	if !ok || len(cells) != 10 {
-		r.add("read back", StepFail, "the answer to the read of the node is not the row of ten values that was asked for")
+	if !checkReadBack(r, reply) {
 		return
 	}
-	var bad []string
-	want := func(label string, cell any, typ int64, ok func(any) bool) {
-		if t, v := compactCell(cell); t != typ || !ok(v) {
-			bad = append(bad, fmt.Sprintf("%s (type %d, value %v)", label, t, truncate(fmt.Sprint(v), 40)))
-		}
-	}
-	isNum := func(x float64) func(any) bool {
-		return func(v any) bool { f, err := strconv.ParseFloat(fmt.Sprint(v), 64); return err == nil && f == x }
-	}
-	want("string with escapes", cells[0], 2, func(v any) bool { return v == checkText })
-	want("float written 2.0", cells[1], 5, isNum(2))
-	want("integer written 2", cells[2], 3, func(v any) bool { return v == int64(2) })
-	want("negative float", cells[3], 5, isNum(-0.5))
-	want("float 1.5e-7", cells[4], 5, isNum(1.5e-7))
-	want("float 1e21", cells[5], 5, isNum(1e21))
-	want("list of integers", cells[6], 6, func(v any) bool { return listOf(v, 3, 2) })
-	want("list of strings", cells[7], 6, func(v any) bool { return listOf(v, 2, 2) })
-	want("empty list", cells[8], 6, func(v any) bool { return listOf(v, 0, 0) })
-	want("property with a dot in its name", cells[9], 4, func(v any) bool { return v == "true" })
-	if len(bad) > 0 {
-		r.add("values", StepFail, "read back differently from what was written: "+strings.Join(bad, "; "))
-		return
-	}
-	r.add("values", StepOK, "a float written with a point is a float and an integer is an integer; strings, lists (also an empty one) and exponents read back as written")
 	row["props"] = map[string]any{propID: "chk_a", "s": "again"}
 	r.done("merge again", c.Query(ctx, graph, nodeSetQuery(checkLabel), map[string]any{"rows": []any{row}}), "")
 	n, err := c.count(ctx, graph, "MATCH (n:"+checkLabel+") RETURN count(n)")
@@ -237,6 +225,40 @@ func checkValues(ctx context.Context, c *Client, graph string, r *CheckReport) {
 
 // checkAncestors writes a node with the labels of its ancestors (SET n:`A`:`B`), as the export does for a type that has a parent, and finds it
 // by the label of the parent.
+// checkReadBack compares the ten values that were written (see checkValues) with what the server read back; false when it did not pass.
+func checkReadBack(r *CheckReport, reply any) bool {
+	cells, ok := firstRow(reply)
+	if !ok || len(cells) != 10 {
+		r.add("read back", StepFail, "the answer to the read of the node is not the row of ten values that was asked for")
+		return false
+	}
+	var bad []string
+	want := func(label string, cell any, typ int64, ok func(any) bool) {
+		if t, v := compactCell(cell); t != typ || !ok(v) {
+			bad = append(bad, fmt.Sprintf("%s (type %d, value %v)", label, t, truncate(fmt.Sprint(v), 40)))
+		}
+	}
+	isNum := func(x float64) func(any) bool {
+		return func(v any) bool { f, err := strconv.ParseFloat(fmt.Sprint(v), 64); return err == nil && f == x }
+	}
+	want("string with escapes", cells[0], 2, func(v any) bool { return v == checkText })
+	want("float written 2.0", cells[1], 5, isNum(2))
+	want("integer written 2", cells[2], 3, func(v any) bool { return v == int64(2) })
+	want("negative float", cells[3], 5, isNum(-0.5))
+	want("float 1.5e-7", cells[4], 5, isNum(1.5e-7))
+	want("float 1e21", cells[5], 5, isNum(1e21))
+	want("list of integers", cells[6], 6, func(v any) bool { return listOf(v, 3, 2) })
+	want("list of strings", cells[7], 6, func(v any) bool { return listOf(v, 2, 2) })
+	want("empty list", cells[8], 6, func(v any) bool { return listOf(v, 0, 0) })
+	want("property with a dot in its name", cells[9], 4, func(v any) bool { return v == "true" })
+	if len(bad) > 0 {
+		r.add("values", StepFail, "read back differently from what was written: "+strings.Join(bad, "; "))
+		return false
+	}
+	r.add("values", StepOK, "a float written with a point is a float and an integer is an integer; strings, lists (also an empty one) and exponents read back as written")
+	return true
+}
+
 func checkAncestors(ctx context.Context, c *Client, graph string, r *CheckReport) {
 	row := map[string]any{"id": "chk_c", "props": map[string]any{propID: "chk_c"}}
 	if err := c.Query(ctx, graph, nodeSetQuery(checkChild, checkParent, checkGrand), map[string]any{"rows": []any{row}}); err != nil {

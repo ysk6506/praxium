@@ -77,28 +77,9 @@ func runCypher(ctx context.Context, deps ToolDeps, c Call) Result {
 		return Result{Problem: p}
 	}
 	read := ReadNote{KG: kg}
-	if p := wholeNumbers(obj, "max_rows", "timeout_ms"); p != nil {
-		return Result{Problem: p, Read: read}
-	}
-	var in struct {
-		Query     string `json:"query"`
-		MaxRows   int    `json:"max_rows"`
-		TimeoutMS int    `json:"timeout_ms"`
-	}
-	raw, _ := json.Marshal(obj)
-	if err := json.Unmarshal(raw, &in); err != nil {
-		return Result{Problem: fieldProblem("", "invalid_input.field_format", map[string]any{"expected": "an object of the arguments of the tool"}), Read: read}
-	}
-	params, p := kgread.CypherParams(obj["params"])
+	req, p := cypherRequest(c, obj, kg)
 	if p != nil {
 		return Result{Problem: p, Read: read}
-	}
-	req := kgread.CypherRequest{Subject: c.Subject, KG: kg, Query: in.Query, Params: params, MaxRows: in.MaxRows, TimeoutMS: in.TimeoutMS, Trace: c.Trace, Channel: kgread.CypherMCP}
-	if p := req.Normalize(); p != nil {
-		return Result{Problem: p, Read: read}
-	}
-	if req.MaxRows > cypherMaxRows || req.TimeoutMS > cypherMaxMS {
-		return Result{Problem: fieldProblem("/max_rows", "invalid_input.field_format", map[string]any{"expected": "at most 200 rows and 10000 ms through MCP"}), Read: read}
 	}
 	if deps.Cypher == nil {
 		return Result{Problem: &kgread.Problem{Code: "server.unavailable", Params: map[string]any{"reason": "graph_query_not_served"}}, Read: read}
@@ -116,7 +97,41 @@ func runCypher(ctx context.Context, deps ToolDeps, c Call) Result {
 	if p != nil {
 		return Result{Problem: p, Read: read}
 	}
-	rows, cut := cypherRows(ans, deps.maxBytes())
+	return cypherResult(ans, kg, full, deps.maxBytes(), read)
+}
+
+// cypherRequest reads the arguments of the call into a request that is checked and within what an agent may ask.
+func cypherRequest(c Call, obj map[string]json.RawMessage, kg string) (kgread.CypherRequest, *kgread.Problem) {
+	var none kgread.CypherRequest
+	if p := wholeNumbers(obj, "max_rows", "timeout_ms"); p != nil {
+		return none, p
+	}
+	var in struct {
+		Query     string `json:"query"`
+		MaxRows   int    `json:"max_rows"`
+		TimeoutMS int    `json:"timeout_ms"`
+	}
+	raw, _ := json.Marshal(obj)
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return none, fieldProblem("", "invalid_input.field_format", map[string]any{"expected": "an object of the arguments of the tool"})
+	}
+	params, p := kgread.CypherParams(obj["params"])
+	if p != nil {
+		return none, p
+	}
+	req := kgread.CypherRequest{Subject: c.Subject, KG: kg, Query: in.Query, Params: params, MaxRows: in.MaxRows, TimeoutMS: in.TimeoutMS, Trace: c.Trace, Channel: kgread.CypherMCP}
+	if p := req.Normalize(); p != nil {
+		return none, p
+	}
+	if req.MaxRows > cypherMaxRows || req.TimeoutMS > cypherMaxMS {
+		return none, fieldProblem("/max_rows", "invalid_input.field_format", map[string]any{"expected": "at most 200 rows and 10000 ms through MCP"})
+	}
+	return req, nil
+}
+
+// cypherResult is the answer of the tool: the rows within the limits, and the meta that says how old the copy is.
+func cypherResult(ans kgread.CypherAnswer, kg string, full bool, maxBytes int, read ReadNote) Result {
+	rows, cut := cypherRows(ans, maxBytes)
 	cols := ans.Columns
 	if cols == nil {
 		cols = []string{}

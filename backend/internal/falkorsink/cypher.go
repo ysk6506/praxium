@@ -107,12 +107,7 @@ func indexedProps(reply any) (map[string]map[string]bool, bool) {
 	if !ok {
 		return nil, false
 	}
-	col := map[string]int{}
-	for i, h := range header {
-		if name, ok := h.(string); ok {
-			col[strings.ToLower(name)] = i
-		}
-	}
+	col := columnsOf(header)
 	li, lok := col["label"]
 	pi, pok := col["properties"]
 	if !lok || !pok {
@@ -125,23 +120,42 @@ func indexedProps(reply any) (map[string]map[string]bool, bool) {
 		if li >= len(row) || pi >= len(row) {
 			return nil, false
 		}
-		if eok && ei < len(row) {
-			if kind, _ := row[ei].(string); kind != "" && !strings.EqualFold(kind, "NODE") {
-				continue
-			}
+		if eok && ei < len(row) && !isNodeIndex(row[ei]) {
+			continue
 		}
 		label, _ := row[li].(string)
 		props, _ := row[pi].([]any)
-		for _, p := range props {
-			if name, ok := p.(string); ok {
-				if out[label] == nil {
-					out[label] = map[string]bool{}
-				}
-				out[label][name] = true
-			}
-		}
+		addIndexed(out, label, props)
 	}
 	return out, true
+}
+
+// columnsOf is the place of each column of a header by its lowercase name.
+func columnsOf(header []any) map[string]int {
+	col := map[string]int{}
+	for i, h := range header {
+		if name, ok := h.(string); ok {
+			col[strings.ToLower(name)] = i
+		}
+	}
+	return col
+}
+
+// isNodeIndex is false for an index of relationships: its column says an entity type other than NODE (an empty one is a node).
+func isNodeIndex(entityType any) bool {
+	kind, _ := entityType.(string)
+	return kind == "" || strings.EqualFold(kind, "NODE")
+}
+
+func addIndexed(out map[string]map[string]bool, label string, props []any) {
+	for _, p := range props {
+		if name, ok := p.(string); ok {
+			if out[label] == nil {
+				out[label] = map[string]bool{}
+			}
+			out[label][name] = true
+		}
+	}
 }
 
 func withParams(query string, params map[string]any) (string, error) {

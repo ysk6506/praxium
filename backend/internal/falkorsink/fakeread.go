@@ -74,27 +74,35 @@ func idOf(list *[]string, name string) int {
 	return len(*list) - 1
 }
 
-// roQuery answers GRAPH.RO_QUERY: the arguments after the query are TIMEOUT and its number, and --compact, in any order.
-func (f *Fake) roQuery(args []string) (string, error) {
-	if len(args) < 3 {
-		return "", rawError("ERR wrong number of arguments for 'graph.ro_query' command")
-	}
-	compact := false
+// roArgs reads the arguments of GRAPH.RO_QUERY after the query: TIMEOUT and its number, and --compact, in any order.
+func roArgs(args []string) (compact bool, err error) {
 	for i := 3; i < len(args); i++ {
 		switch strings.ToUpper(args[i]) {
 		case "--COMPACT":
 			compact = true
 		case "TIMEOUT":
 			if i+1 >= len(args) {
-				return "", rawError("ERR Failed to parse query timeout value")
+				return false, rawError("ERR Failed to parse query timeout value")
 			}
 			if n, err := strconv.Atoi(args[i+1]); err != nil || n < 0 {
-				return "", rawError("ERR Failed to parse query timeout value")
+				return false, rawError("ERR Failed to parse query timeout value")
 			}
 			i++
 		default:
-			return "", rawError("ERR Unknown argument '" + args[i] + "'")
+			return false, rawError("ERR Unknown argument '" + args[i] + "'")
 		}
+	}
+	return compact, nil
+}
+
+// roQuery answers GRAPH.RO_QUERY: the arguments after the query are TIMEOUT and its number, and --compact, in any order.
+func (f *Fake) roQuery(args []string) (string, error) {
+	if len(args) < 3 {
+		return "", rawError("ERR wrong number of arguments for 'graph.ro_query' command")
+	}
+	compact, err := roArgs(args)
+	if err != nil {
+		return "", err
 	}
 	g := f.graphs[args[1]]
 	if g == nil {
@@ -108,33 +116,14 @@ func (f *Fake) roQuery(args []string) (string, error) {
 		return "", rawError("ERR the fake FalkorDB answers a read in the compact form only")
 	}
 	names := f.namesOf(args[1])
-	switch query {
-	case "CALL db.labels()":
-		return f.nameList(g, "label", names.labels), nil
-	case "CALL db.relationshipTypes()":
-		return f.nameList(g, "relationshipType", names.rels), nil
-	case "CALL db.propertyKeys()":
-		return f.nameList(g, "propertyKey", names.keys), nil
-	case metaQuery:
-		return f.metaReply(g, names), nil
+	if reply, ok := f.roKnown(g, query, names); ok {
+		return reply, nil
 	}
 	if reply, ok, err := f.read(g, params, query, true); ok {
 		return reply, err
 	}
 	if m := reFirstNode.FindStringSubmatch(query); m != nil {
-		res := FakeResult{Columns: []string{"n"}}
-		ids := make([]string, 0, len(g.nodes))
-		for id := range g.nodes {
-			ids = append(ids, id)
-		}
-		sort.Strings(ids)
-		for _, id := range ids {
-			if n := g.nodes[id]; n.Label == m[1] || slices.Contains(n.Labels, m[1]) {
-				res.Rows = [][]any{{FakeNodeValue{ID: len(res.Rows), Labels: append([]string{n.Label}, n.Labels...), Props: n.Props}}}
-				break
-			}
-		}
-		return f.resultReply(res, names), nil
+		return f.resultReply(firstNodeOf(g, m[1]), names), nil
 	}
 	if f.reader == nil {
 		return "", errors.New("the fake FalkorDB does not know this read: " + query)
@@ -144,6 +133,38 @@ func (f *Fake) roQuery(args []string) (string, error) {
 		return "", errors.New(text)
 	}
 	return f.resultReply(res, names), nil
+}
+
+// roKnown answers the reads of the client itself: the names of the labels, relationship types and properties, and the meta node.
+func (f *Fake) roKnown(g *fakeGraph, query string, names *fakeNames) (string, bool) {
+	switch query {
+	case "CALL db.labels()":
+		return f.nameList(g, "label", names.labels), true
+	case "CALL db.relationshipTypes()":
+		return f.nameList(g, "relationshipType", names.rels), true
+	case "CALL db.propertyKeys()":
+		return f.nameList(g, "propertyKey", names.keys), true
+	case metaQuery:
+		return f.metaReply(g, names), true
+	}
+	return "", false
+}
+
+// firstNodeOf is the first node (by id) that has a label.
+func firstNodeOf(g *fakeGraph, label string) FakeResult {
+	res := FakeResult{Columns: []string{"n"}}
+	ids := make([]string, 0, len(g.nodes))
+	for id := range g.nodes {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		if n := g.nodes[id]; n.Label == label || slices.Contains(n.Labels, label) {
+			res.Rows = [][]any{{FakeNodeValue{ID: 0, Labels: append([]string{n.Label}, n.Labels...), Props: n.Props}}}
+			break
+		}
+	}
+	return res
 }
 
 func (f *Fake) namesOf(graph string) *fakeNames {
@@ -213,16 +234,7 @@ func fakeCell(v any, names *fakeNames) string {
 	case bool:
 		return pair(4, rbulk(strconv.FormatBool(x)))
 	case float64:
-		if math.IsInf(x, 1) {
-			return pair(5, rbulk("inf"))
-		}
-		if math.IsInf(x, -1) {
-			return pair(5, rbulk("-inf"))
-		}
-		if math.IsNaN(x) {
-			return pair(5, rbulk("nan"))
-		}
-		return pair(5, rbulk(strconv.FormatFloat(x, 'g', -1, 64)))
+		return pair(5, rbulk(fakeDouble(x)))
 	case []any:
 		items := make([]string, len(x))
 		for i, e := range x {
@@ -230,16 +242,40 @@ func fakeCell(v any, names *fakeNames) string {
 		}
 		return pair(6, rarr(items...))
 	case map[string]any:
-		keys := make([]string, 0, len(x))
-		for k := range x {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		var items []string
-		for _, k := range keys {
-			items = append(items, rbulk(k), fakeCell(x[k], names))
-		}
-		return pair(10, rarr(items...))
+		return pair(10, fakeMap(x, names))
+	}
+	return fakeEntity(v, names, pair)
+}
+
+// fakeDouble is the text of a double: the infinities and NaN the way the server says them.
+func fakeDouble(x float64) string {
+	switch {
+	case math.IsInf(x, 1):
+		return "inf"
+	case math.IsInf(x, -1):
+		return "-inf"
+	case math.IsNaN(x):
+		return "nan"
+	}
+	return strconv.FormatFloat(x, 'g', -1, 64)
+}
+
+func fakeMap(x map[string]any, names *fakeNames) string {
+	keys := make([]string, 0, len(x))
+	for k := range x {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var items []string
+	for _, k := range keys {
+		items = append(items, rbulk(k), fakeCell(x[k], names))
+	}
+	return rarr(items...)
+}
+
+// fakeEntity writes a point, a node or a relationship.
+func fakeEntity(v any, names *fakeNames, pair func(int, string) string) string {
+	switch x := v.(type) {
 	case FakePoint:
 		return pair(11, rarr(rbulk(strconv.FormatFloat(x.Lat, 'f', -1, 64)), rbulk(strconv.FormatFloat(x.Lon, 'f', -1, 64))))
 	case FakeNodeValue:

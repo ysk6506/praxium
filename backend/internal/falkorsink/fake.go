@@ -282,33 +282,44 @@ func (f *Fake) command(name string, args []string) string {
 		}
 	case "GRAPH.LIST":
 		return rarr(rbulks(f.graphNames()...)...)
+	default:
+		if reply, ok := f.graphCommand(name, args); ok {
+			return reply
+		}
+	}
+	return "-ERR unknown command '" + args[0] + "'\r\n"
+}
+
+// graphCommand answers the commands that act on a graph; false is a command it does not know.
+func (f *Fake) graphCommand(name string, args []string) (string, bool) {
+	switch name {
 	case "GRAPH.DELETE":
 		if len(args) != 2 {
-			return "-ERR wrong number of arguments for 'graph.delete' command\r\n"
+			return "-ERR wrong number of arguments for 'graph.delete' command\r\n", true
 		}
 		if f.graphs[args[1]] == nil {
-			return "-" + f.style.GraphMissing + "\r\n"
+			return "-" + f.style.GraphMissing + "\r\n", true
 		}
 		delete(f.graphs, args[1])
-		return "+Graph removed, internal execution time: 0.1 milliseconds\r\n"
+		return "+Graph removed, internal execution time: 0.1 milliseconds\r\n", true
 	case "GRAPH.RO_QUERY":
 		reply, err := f.roQuery(args)
 		if err != nil {
-			return "-" + f.style.errorText(err) + "\r\n"
+			return "-" + f.style.errorText(err) + "\r\n", true
 		}
-		return reply
+		return reply, true
 	case "GRAPH.QUERY":
 		compact := len(args) == 4 && strings.EqualFold(args[3], "--compact")
 		if len(args) != 3 && !compact {
-			return "-ERR wrong number of arguments for 'graph.query' command\r\n"
+			return "-ERR wrong number of arguments for 'graph.query' command\r\n", true
 		}
 		reply, err := f.query(args[1], args[2], compact)
 		if err != nil {
-			return "-" + f.style.errorText(err) + "\r\n"
+			return "-" + f.style.errorText(err) + "\r\n", true
 		}
-		return reply
+		return reply, true
 	}
-	return "-ERR unknown command '" + args[0] + "'\r\n"
+	return "", false
 }
 
 func (f *Fake) graphNames() []string {

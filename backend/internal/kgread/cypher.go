@@ -79,18 +79,8 @@ var cypherParamName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 
 // Normalize checks the call and fills in what it left out; a problem is a wrong field.
 func (r *CypherRequest) Normalize() *Problem {
-	var bad []FieldError
 	q := strings.TrimSpace(r.Query)
-	switch {
-	case q == "":
-		bad = append(bad, field("/query", "invalid_input.field_required", map[string]any{}))
-	case len(q) > CypherMaxQueryBytes:
-		bad = append(bad, field("/query", "invalid_input.field_format", map[string]any{"expected": "a query of at most 8192 bytes"}))
-	case strings.ContainsRune(q, 0):
-		bad = append(bad, field("/query", "invalid_input.field_format", map[string]any{"expected": "text without a NUL"}))
-	case len(q) >= 7 && strings.EqualFold(q[:7], "CYPHER "):
-		bad = append(bad, field("/query", "invalid_input.field_format", map[string]any{"expected": "a query that does not start with CYPHER: give the parameters in params"}))
-	}
+	bad := queryErrors(q)
 	for name := range r.Params {
 		if !cypherParamName.MatchString(name) {
 			bad = append(bad, field("/params/"+name, "invalid_input.field_format", map[string]any{"expected": "a name of a parameter: a to z, 0 to 9 and _, starting with a letter, at most 32"}))
@@ -111,6 +101,21 @@ func (r *CypherRequest) Normalize() *Problem {
 	}
 	if r.TimeoutMS == 0 {
 		r.TimeoutMS = CypherDefaultTimeoutMS
+	}
+	return nil
+}
+
+// queryErrors are the wrong fields of the text of a query (already trimmed).
+func queryErrors(q string) []FieldError {
+	switch {
+	case q == "":
+		return []FieldError{field("/query", "invalid_input.field_required", map[string]any{})}
+	case len(q) > CypherMaxQueryBytes:
+		return []FieldError{field("/query", "invalid_input.field_format", map[string]any{"expected": "a query of at most 8192 bytes"})}
+	case strings.ContainsRune(q, 0):
+		return []FieldError{field("/query", "invalid_input.field_format", map[string]any{"expected": "text without a NUL"})}
+	case len(q) >= 7 && strings.EqualFold(q[:7], "CYPHER "):
+		return []FieldError{field("/query", "invalid_input.field_format", map[string]any{"expected": "a query that does not start with CYPHER: give the parameters in params"})}
 	}
 	return nil
 }
@@ -147,14 +152,7 @@ func paramValue(v any, depth int) (any, bool) {
 	case nil, bool, string:
 		return x, true
 	case json.Number:
-		if n, err := x.Int64(); err == nil {
-			return n, true
-		}
-		f, err := x.Float64()
-		if err != nil || math.IsInf(f, 0) || math.IsNaN(f) {
-			return nil, false
-		}
-		return f, true
+		return paramNumber(x)
 	case []any:
 		out := make([]any, len(x))
 		for i, e := range x {
@@ -177,6 +175,18 @@ func paramValue(v any, depth int) (any, bool) {
 		return out, true
 	}
 	return nil, false
+}
+
+// paramNumber is an integer when the number fits one and has no point or exponent, a float otherwise; the infinities and NaN are not numbers.
+func paramNumber(x json.Number) (any, bool) {
+	if n, err := x.Int64(); err == nil {
+		return n, true
+	}
+	f, err := x.Float64()
+	if err != nil || math.IsInf(f, 0) || math.IsNaN(f) {
+		return nil, false
+	}
+	return f, true
 }
 
 // CypherGrade is the grade a Cypher call is judged by: the highest grade the subject may read of every type of the KG. A subject that reads no type

@@ -83,61 +83,106 @@ func (d *cypherDesk) Cypher(ctx context.Context, req kgread.CypherRequest) (kgre
 	return ans, p
 }
 
+// halt is why a call stopped: how the record says it ended, the reason, and what the caller is told.
+type halt struct {
+	outcome, reason string
+	p               *kgread.Problem
+}
+
+func stop(outcome, reason string, p *kgread.Problem) *halt { return &halt{outcome, reason, p} }
+
 // run is the call after the request is known to be well formed; p is what the caller is told, and run what the record says.
 func (d *cypherDesk) run(ctx context.Context, req kgread.CypherRequest, run *graphQueryRun) (kgread.CypherAnswer, *kgread.Problem) {
-	refuse := func(outcome, reason string, p *kgread.Problem) (kgread.CypherAnswer, *kgread.Problem) {
-		run.outcome, run.reason = outcome, reason
-		return kgread.CypherAnswer{}, p
+	ans, h := d.attempt(ctx, req, run)
+	if h != nil {
+		run.outcome, run.reason = h.outcome, h.reason
+		return kgread.CypherAnswer{}, h.p
 	}
+	return ans, nil
+}
+
+func (d *cypherDesk) attempt(ctx context.Context, req kgread.CypherRequest, run *graphQueryRun) (kgread.CypherAnswer, *halt) {
+	kg, place, h := d.locate(ctx, req, run)
+	if h != nil {
+		return kgread.CypherAnswer{}, h
+	}
+	release, p := d.enter(req)
+	if p != nil {
+		return kgread.CypherAnswer{}, stop(access.OutcomeRefused, p.Code, p)
+	}
+	if release != nil {
+		defer release()
+	}
+	cfg, err := d.cp.connection(ctx, place)
+	if err != nil {
+		return kgread.CypherAnswer{}, stop(access.OutcomeFailed, string(kernel.CodeOf(err)), d.unavailable(err))
+	}
+	cfg.Timeout = time.Duration(req.TimeoutMS)*time.Millisecond + graphQueryGrace
+	callCtx, cancel := context.WithTimeout(ctx, cfg.Timeout)
+	defer cancel()
+	cli, err := falkorsink.Dial(callCtx, cfg)
+	if err != nil {
+		return kgread.CypherAnswer{}, stop(access.OutcomeFailed, string(kernel.CodeOf(err)), d.unavailable(err))
+	}
+	defer func() { _ = cli.Close() }()
+	g, h := d.loaded(callCtx, cli, kg.Name, place, req, run)
+	if h != nil {
+		return kgread.CypherAnswer{}, h
+	}
+	began := d.clock.Now()
+	res, err := cli.ReadQuery(callCtx, place.graph, req.Query, req.Params, req.MaxRows, time.Duration(req.TimeoutMS)*time.Millisecond)
+	elapsed := d.clock.Now().Sub(began)
+	if err != nil {
+		reason, p := d.queryFailure(err, elapsed, req.TimeoutMS)
+		return kgread.CypherAnswer{}, stop(access.OutcomeFailed, reason, p)
+	}
+	run.outcome, run.rows, run.truncated = access.OutcomeOK, len(res.Rows), res.Truncated
+	if req.Channel == kgread.CypherREST && d.limits != nil {
+		d.limits.Read(req.Subject.ID, len(res.Rows)) // the rows count against the objects the account may read in an hour
+	}
+	return kgread.CypherAnswer{Columns: res.Columns, Rows: res.Rows, Truncated: res.Truncated, ElapsedMS: elapsed.Milliseconds(), Graph: g}, nil
+}
+
+// locate finds the KG and the place of its graph and checks the grade of the caller against what the place allows, before any connection is made.
+func (d *cypherDesk) locate(ctx context.Context, req kgread.CypherRequest, run *graphQueryRun) (graph.KG, falkorPlace, *halt) {
+	var none falkorPlace
 	kg, err := d.cp.kgs.GetKG(ctx, req.KG)
 	if err != nil {
 		if kernel.CodeOf(err) == graph.CodeKGNotFound || kernel.CodeOf(err) == kernel.CodeNotFound {
-			return refuse(access.OutcomeRefused, "kg_not_found", kgread.NotFound("kg", req.KG))
+			return kg, none, stop(access.OutcomeRefused, "kg_not_found", kgread.NotFound("kg", req.KG))
 		}
 		d.log.Error("the KG of a Cypher query cannot be read", slog.String("error", err.Error()))
-		return refuse(access.OutcomeFailed, "kg_read_failed", &kgread.Problem{Code: "server.unavailable"})
+		return kg, none, stop(access.OutcomeFailed, "kg_read_failed", &kgread.Problem{Code: "server.unavailable"})
 	}
 	run.kgID, run.kgName = kg.ID.String(), kg.Name
 	place, ok, err := d.cp.place(ctx, kg)
 	switch {
 	case err != nil && !ok:
 		d.log.Error("the place of a Cypher query cannot be read", slog.String("error", err.Error()))
-		return refuse(access.OutcomeFailed, "place_failed", &kgread.Problem{Code: "server.unavailable"})
+		return kg, none, stop(access.OutcomeFailed, "place_failed", &kgread.Problem{Code: "server.unavailable"})
 	case !ok:
-		return refuse(access.OutcomeRefused, "kg_not_copied", &kgread.Problem{Code: "conflict.state_not_allowed",
+		return kg, none, stop(access.OutcomeRefused, "kg_not_copied", &kgread.Problem{Code: "conflict.state_not_allowed",
 			Params: map[string]any{"resource": "kg", "id": kg.Name, "reason": "kg_not_copied"}})
 	case err != nil:
-		return refuse(access.OutcomeRefused, "graph_name", &kgread.Problem{Code: "conflict.state_not_allowed",
+		return kg, none, stop(access.OutcomeRefused, "graph_name", &kgread.Problem{Code: "conflict.state_not_allowed",
 			Params: map[string]any{"resource": "kg", "id": kg.Name, "reason": "graph_name_invalid"}})
 	}
 	run.graph, run.level = place.graph, place.max
 	if !kgread.CypherAllowed(req.Grade, place.max) {
-		return refuse(access.OutcomeDenied, "grade_below_graph", gradeProblem(kg.Name, place.max))
+		return kg, none, stop(access.OutcomeDenied, "grade_below_graph", gradeProblem(kg.Name, place.max))
 	}
-	if release, p := d.enter(req); p != nil {
-		return refuse(access.OutcomeRefused, p.Code, p)
-	} else if release != nil {
-		defer release()
-	}
-	cfg, err := d.cp.connection(ctx, place)
+	return kg, place, nil
+}
+
+// loaded reads the meta node of the graph, which says what the graph holds, and checks the grade of the caller against the higher of that and the place.
+func (d *cypherDesk) loaded(ctx context.Context, cli *falkorsink.Client, kg string, place falkorPlace, req kgread.CypherRequest, run *graphQueryRun) (kgread.CypherGraph, *halt) {
+	meta, found, err := cli.MetaRead(ctx, place.graph)
 	if err != nil {
-		return refuse(access.OutcomeFailed, string(kernel.CodeOf(err)), d.unavailable(err))
-	}
-	cfg.Timeout = time.Duration(req.TimeoutMS)*time.Millisecond + graphQueryGrace
-	callCtx, stop := context.WithTimeout(ctx, cfg.Timeout)
-	defer stop()
-	cli, err := falkorsink.Dial(callCtx, cfg)
-	if err != nil {
-		return refuse(access.OutcomeFailed, string(kernel.CodeOf(err)), d.unavailable(err))
-	}
-	defer func() { _ = cli.Close() }()
-	meta, found, err := cli.MetaRead(callCtx, place.graph)
-	if err != nil {
-		return refuse(access.OutcomeFailed, string(kernel.CodeOf(err)), d.unavailable(err))
+		return kgread.CypherGraph{}, stop(access.OutcomeFailed, string(kernel.CodeOf(err)), d.unavailable(err))
 	}
 	if !found {
-		return refuse(access.OutcomeRefused, "graph_not_loaded", &kgread.Problem{Code: "conflict.state_not_allowed",
-			Params: map[string]any{"resource": "kg", "id": kg.Name, "reason": "graph_not_loaded"}})
+		return kgread.CypherGraph{}, stop(access.OutcomeRefused, "graph_not_loaded", &kgread.Problem{Code: "conflict.state_not_allowed",
+			Params: map[string]any{"resource": "kg", "id": kg, "reason": "graph_not_loaded"}})
 	}
 	g := graphOf(place.graph, meta)
 	run.seq = g.AppliedSeq
@@ -146,20 +191,9 @@ func (d *cypherDesk) run(ctx context.Context, req kgread.CypherRequest, run *gra
 		run.level = level
 	}
 	if !kgread.CypherAllowed(req.Grade, run.level) {
-		return refuse(access.OutcomeDenied, "grade_below_graph", gradeProblem(kg.Name, run.level))
+		return g, stop(access.OutcomeDenied, "grade_below_graph", gradeProblem(kg, run.level))
 	}
-	began := d.clock.Now()
-	res, err := cli.ReadQuery(callCtx, place.graph, req.Query, req.Params, req.MaxRows, time.Duration(req.TimeoutMS)*time.Millisecond)
-	elapsed := d.clock.Now().Sub(began)
-	if err != nil {
-		reason, p := d.queryFailure(err, elapsed, req.TimeoutMS)
-		return refuse(access.OutcomeFailed, reason, p)
-	}
-	run.outcome, run.rows, run.truncated = access.OutcomeOK, len(res.Rows), res.Truncated
-	if req.Channel == kgread.CypherREST && d.limits != nil {
-		d.limits.Read(req.Subject.ID, len(res.Rows)) // the rows count against the objects the account may read in an hour
-	}
-	return kgread.CypherAnswer{Columns: res.Columns, Rows: res.Rows, Truncated: res.Truncated, ElapsedMS: elapsed.Milliseconds(), Graph: g}, nil
+	return g, nil
 }
 
 func gradeProblem(kg string, level model.Sensitivity) *kgread.Problem {

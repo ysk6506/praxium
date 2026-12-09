@@ -148,25 +148,11 @@ func decodeRead(reply any, maxRows int, names *nameTables) (ReadResult, error) {
 	if len(parts) < 2 {
 		return ReadResult{Columns: []string{}, Rows: [][]any{}}, nil
 	}
-	header, ok := parts[0].([]any)
-	if !ok {
-		return ReadResult{}, fmt.Errorf("the header is not a list")
+	cols, err := decodeHeader(parts[0])
+	if err != nil {
+		return ReadResult{}, err
 	}
-	res := ReadResult{Columns: make([]string, 0, len(header)), Rows: [][]any{}}
-	for _, h := range header {
-		switch x := h.(type) {
-		case []any:
-			name := ""
-			if len(x) >= 2 {
-				name, _ = x[1].(string)
-			}
-			res.Columns = append(res.Columns, name)
-		case string:
-			res.Columns = append(res.Columns, x)
-		default:
-			return ReadResult{}, fmt.Errorf("a column of the header is not a name")
-		}
-	}
+	res := ReadResult{Columns: cols, Rows: [][]any{}}
 	rows, ok := parts[1].([]any)
 	if !ok {
 		return ReadResult{}, fmt.Errorf("the rows are not a list")
@@ -176,21 +162,52 @@ func decodeRead(reply any, maxRows int, names *nameTables) (ReadResult, error) {
 			res.Truncated = true
 			break
 		}
-		row, ok := r.([]any)
-		if !ok {
-			return ReadResult{}, fmt.Errorf("a row is not a list")
-		}
-		out := make([]any, len(row))
-		for j, cell := range row {
-			v, err := decodeCell(cell, names, 0)
-			if err != nil {
-				return ReadResult{}, err
-			}
-			out[j] = v
+		out, err := decodeRow(r, names)
+		if err != nil {
+			return ReadResult{}, err
 		}
 		res.Rows = append(res.Rows, out)
 	}
 	return res, nil
+}
+
+func decodeHeader(raw any) ([]string, error) {
+	header, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("the header is not a list")
+	}
+	cols := make([]string, 0, len(header))
+	for _, h := range header {
+		switch x := h.(type) {
+		case []any:
+			name := ""
+			if len(x) >= 2 {
+				name, _ = x[1].(string)
+			}
+			cols = append(cols, name)
+		case string:
+			cols = append(cols, x)
+		default:
+			return nil, fmt.Errorf("a column of the header is not a name")
+		}
+	}
+	return cols, nil
+}
+
+func decodeRow(raw any, names *nameTables) ([]any, error) {
+	row, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("a row is not a list")
+	}
+	out := make([]any, len(row))
+	for j, cell := range row {
+		v, err := decodeCell(cell, names, 0)
+		if err != nil {
+			return nil, err
+		}
+		out[j] = v
+	}
+	return out, nil
 }
 
 // The types of a value in the compact form.
@@ -220,130 +237,175 @@ func decodeCell(cell any, names *nameTables, depth int) (any, error) {
 	return decodeValue(kind, pair[1], names, depth+1)
 }
 
+type decoder func(raw any, names *nameTables, depth int) (any, error)
+
+// decoderOf is how a value of a type is read; nil is a type of a newer server.
+func decoderOf(kind int64) decoder {
+	switch kind {
+	case vNull:
+		return func(any, *nameTables, int) (any, error) { return nil, nil }
+	case vString:
+		return decodeString
+	case vInteger:
+		return decodeInteger
+	case vBoolean:
+		return func(raw any, _ *nameTables, _ int) (any, error) { s, _ := raw.(string); return s == "true", nil }
+	case vDouble:
+		return decodeDouble
+	case vArray:
+		return decodeArray
+	case vMap:
+		return decodeMap
+	case vNode:
+		return decodeNode
+	case vEdge:
+		return decodeEdge
+	case vPath:
+		return decodePath
+	case vPoint:
+		return decodePoint
+	}
+	return nil
+}
+
 func decodeValue(kind int64, raw any, names *nameTables, depth int) (any, error) {
 	if depth > 16 {
 		return nil, fmt.Errorf("a value is nested too deep")
 	}
-	switch kind {
-	case vNull:
-		return nil, nil
-	case vString:
-		s, ok := raw.(string)
-		if !ok {
-			return nil, fmt.Errorf("a string value is not text")
-		}
-		return s, nil
-	case vInteger:
-		n, ok := raw.(int64)
-		if !ok {
-			return nil, fmt.Errorf("an integer value is not a number")
-		}
-		return n, nil
-	case vBoolean:
-		s, _ := raw.(string)
-		return s == "true", nil
-	case vDouble:
-		s, ok := raw.(string)
-		if !ok {
-			return nil, fmt.Errorf("a double value is not text")
-		}
-		f, err := strconv.ParseFloat(s, 64)
-		if err != nil {
-			return nil, fmt.Errorf("a double value is not a number")
-		}
-		if math.IsInf(f, 0) || math.IsNaN(f) {
-			return s, nil // JSON has no infinity and no NaN: the text says it
-		}
-		return f, nil
-	case vArray:
-		list, ok := raw.([]any)
-		if !ok {
-			return nil, fmt.Errorf("an array value is not a list")
-		}
-		out := make([]any, len(list))
-		for i, e := range list {
-			v, err := decodeCell(e, names, depth)
-			if err != nil {
-				return nil, err
-			}
-			out[i] = v
-		}
-		return out, nil
-	case vMap:
-		list, ok := raw.([]any)
-		if !ok || len(list)%2 != 0 {
-			return nil, fmt.Errorf("a map value is not a list of pairs")
-		}
-		out := make(map[string]any, len(list)/2)
-		for i := 0; i < len(list); i += 2 {
-			k, _ := list[i].(string)
-			v, err := decodeCell(list[i+1], names, depth)
-			if err != nil {
-				return nil, err
-			}
-			out[k] = v
-		}
-		return out, nil
-	case vNode:
-		f, ok := raw.([]any)
-		if !ok || len(f) != 3 {
-			return nil, fmt.Errorf("a node value has not three parts")
-		}
-		id, _ := f[0].(int64)
-		labels := []any{}
-		ids, _ := f[1].([]any)
-		for _, l := range ids {
-			n, _ := l.(int64)
-			labels = append(labels, names.label(n))
-		}
-		props, err := decodeProps(f[2], names, depth)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"_type": "node", "id": id, "labels": labels, "properties": props}, nil
-	case vEdge:
-		f, ok := raw.([]any)
-		if !ok || len(f) != 5 {
-			return nil, fmt.Errorf("a relationship value has not five parts")
-		}
-		id, _ := f[0].(int64)
-		t, _ := f[1].(int64)
-		src, _ := f[2].(int64)
-		dst, _ := f[3].(int64)
-		props, err := decodeProps(f[4], names, depth)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"_type": "relationship", "id": id, "type": names.relType(t), "src": src, "dst": dst, "properties": props}, nil
-	case vPath:
-		f, ok := raw.([]any)
-		if !ok || len(f) != 2 {
-			return nil, fmt.Errorf("a path value has not two parts")
-		}
-		nodes, err := decodeCell(f[0], names, depth)
-		if err != nil {
-			return nil, err
-		}
-		edges, err := decodeCell(f[1], names, depth)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"_type": "path", "nodes": nodes, "relationships": edges}, nil
-	case vPoint:
-		f, ok := raw.([]any)
-		if !ok || len(f) != 2 {
-			return nil, fmt.Errorf("a point value has not two parts")
-		}
-		lat, _ := f[0].(string)
-		lon, _ := f[1].(string)
-		la, err1 := strconv.ParseFloat(lat, 64)
-		lo, err2 := strconv.ParseFloat(lon, 64)
-		if err1 != nil || err2 != nil {
-			return nil, fmt.Errorf("a point value is not two numbers")
-		}
-		return map[string]any{"_type": "point", "latitude": la, "longitude": lo}, nil
+	if dec := decoderOf(kind); dec != nil {
+		return dec(raw, names, depth)
 	}
 	return map[string]any{"_type": "unsupported", "code": kind}, nil // a type of a newer server: said, not guessed
+}
+
+func decodeString(raw any, _ *nameTables, _ int) (any, error) {
+	s, ok := raw.(string)
+	if !ok {
+		return nil, fmt.Errorf("a string value is not text")
+	}
+	return s, nil
+}
+
+func decodeInteger(raw any, _ *nameTables, _ int) (any, error) {
+	n, ok := raw.(int64)
+	if !ok {
+		return nil, fmt.Errorf("an integer value is not a number")
+	}
+	return n, nil
+}
+
+func decodeDouble(raw any, _ *nameTables, _ int) (any, error) {
+	s, ok := raw.(string)
+	if !ok {
+		return nil, fmt.Errorf("a double value is not text")
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return nil, fmt.Errorf("a double value is not a number")
+	}
+	if math.IsInf(f, 0) || math.IsNaN(f) {
+		return s, nil // JSON has no infinity and no NaN: the text says it
+	}
+	return f, nil
+}
+
+func decodeArray(raw any, names *nameTables, depth int) (any, error) {
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("an array value is not a list")
+	}
+	out := make([]any, len(list))
+	for i, e := range list {
+		v, err := decodeCell(e, names, depth)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = v
+	}
+	return out, nil
+}
+
+func decodeMap(raw any, names *nameTables, depth int) (any, error) {
+	list, ok := raw.([]any)
+	if !ok || len(list)%2 != 0 {
+		return nil, fmt.Errorf("a map value is not a list of pairs")
+	}
+	out := make(map[string]any, len(list)/2)
+	for i := 0; i < len(list); i += 2 {
+		k, _ := list[i].(string)
+		v, err := decodeCell(list[i+1], names, depth)
+		if err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, nil
+}
+
+func decodeNode(raw any, names *nameTables, depth int) (any, error) {
+	f, ok := raw.([]any)
+	if !ok || len(f) != 3 {
+		return nil, fmt.Errorf("a node value has not three parts")
+	}
+	id, _ := f[0].(int64)
+	labels := []any{}
+	ids, _ := f[1].([]any)
+	for _, l := range ids {
+		n, _ := l.(int64)
+		labels = append(labels, names.label(n))
+	}
+	props, err := decodeProps(f[2], names, depth)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"_type": "node", "id": id, "labels": labels, "properties": props}, nil
+}
+
+func decodeEdge(raw any, names *nameTables, depth int) (any, error) {
+	f, ok := raw.([]any)
+	if !ok || len(f) != 5 {
+		return nil, fmt.Errorf("a relationship value has not five parts")
+	}
+	id, _ := f[0].(int64)
+	t, _ := f[1].(int64)
+	src, _ := f[2].(int64)
+	dst, _ := f[3].(int64)
+	props, err := decodeProps(f[4], names, depth)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"_type": "relationship", "id": id, "type": names.relType(t), "src": src, "dst": dst, "properties": props}, nil
+}
+
+func decodePath(raw any, names *nameTables, depth int) (any, error) {
+	f, ok := raw.([]any)
+	if !ok || len(f) != 2 {
+		return nil, fmt.Errorf("a path value has not two parts")
+	}
+	nodes, err := decodeCell(f[0], names, depth)
+	if err != nil {
+		return nil, err
+	}
+	edges, err := decodeCell(f[1], names, depth)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"_type": "path", "nodes": nodes, "relationships": edges}, nil
+}
+
+func decodePoint(raw any, _ *nameTables, _ int) (any, error) {
+	f, ok := raw.([]any)
+	if !ok || len(f) != 2 {
+		return nil, fmt.Errorf("a point value has not two parts")
+	}
+	lat, _ := f[0].(string)
+	lon, _ := f[1].(string)
+	la, err1 := strconv.ParseFloat(lat, 64)
+	lo, err2 := strconv.ParseFloat(lon, 64)
+	if err1 != nil || err2 != nil {
+		return nil, fmt.Errorf("a point value is not two numbers")
+	}
+	return map[string]any{"_type": "point", "latitude": la, "longitude": lo}, nil
 }
 
 // decodeProps reads the properties of a node or a relationship: [[key number, type, value], ...].
