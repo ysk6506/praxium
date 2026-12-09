@@ -18,6 +18,10 @@ import (
 // ends, and a run in one of them is over.
 type RunStage string
 
+// RunsKept is how many runs of a source the record of runs keeps (REQ-494): the newest ones; older ones that are over are let go when a run of the
+// source is opened.
+const RunsKept = 50
+
 // The stages of a run (ingestion-at-scale.md 4).
 const (
 	RunReceiving            RunStage = "receiving"

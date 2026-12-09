@@ -261,7 +261,7 @@ func (in *runTotalsCounts) receivedOf() []ingest.ReceivedDataset {
 			skipped += n
 		}
 		line := ingest.ReceivedDataset{Dataset: d.Dataset, Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable, Skipped: skipped,
-			Coverage: d.Coverage, Read: d.Read, Problems: d.Problems, Derive: d.Derive}
+			Coverage: d.Coverage, Read: d.Read, PostRead: d.PostRead, Problems: d.Problems, Derive: d.Derive}
 		if in.Settle != nil {
 			for _, f := range in.Settle.Counts.Fates {
 				if f.DatasetNo == d.DatasetNo {

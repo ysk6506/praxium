@@ -48,6 +48,8 @@ type run struct {
 	pager     *pager
 	maxPages  int
 	prog      progress
+	// taken is the bytes of the responses of the dataset read so far, after they were unpacked (REQ-488).
+	taken int
 	// keep says that the exchanges are kept, for a preview.
 	keep      bool
 	exchanges []ingest.Exchange

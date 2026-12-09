@@ -7,8 +7,8 @@ import "github.com/ysk6506/praxium/backend/internal/ingest"
 // build and holds no value of any source.
 type AdapterInfo struct {
 	ID, Name string
-	// RunsOnServer says that a server started with -source-ingestion reads sources of this adapter: the file adapter has no input
-	// folder on a server yet (the command line reads files).
+	// RunsOnServer says that a server started with -source-ingestion reads sources of this adapter: the file adapter reads the input
+	// folder of the server (-source-inbox, REQ-447), so a server started without one reads no file source.
 	RunsOnServer bool
 	// ConnectionFields are the fields of the connection of a source, DatasetFields those of a dataset that are the adapter's own.
 	ConnectionFields, DatasetFields []string
@@ -21,12 +21,13 @@ type AdapterInfo struct {
 // Adapters are the adapters of this build, in the order of their ids.
 func Adapters() []AdapterInfo {
 	return []AdapterInfo{
-		{ID: ingest.AdapterFile, Name: "File", RunsOnServer: false,
-			DatasetFields: []string{"parser", "delimiter", "sheet", "natural_key", "columns"},
-			Parsers:       []string{ingest.ParserCSV, ingest.ParserJSONLines, ingest.ParserXLSX},
-			Capabilities:  []string{"full_snapshot"}},
+		{ID: ingest.AdapterFile, Name: "File", RunsOnServer: true,
+			ConnectionFields: []string{"files"},
+			DatasetFields:    []string{"parser", "delimiter", "line_template", "sheet", "natural_key", "columns"},
+			Parsers:          []string{ingest.ParserCSV, ingest.ParserJSONLines, ingest.ParserXLSX, ingest.ParserLines},
+			Capabilities:     []string{"full_snapshot"}},
 		{ID: ingest.AdapterHTTP, Name: "HTTP API", RunsOnServer: true,
-			ConnectionFields: []string{"base_url", "ca_pem", "tls", "timeout_seconds", "requests_per_second", "headers", "auth", "max_response_bytes", "max_retry_wait_seconds"},
+			ConnectionFields: []string{"base_url", "ca_pem", "tls", "timeout_seconds", "requests_per_second", "headers", "auth", "max_response_bytes", "max_retry_wait_seconds", "max_dataset_bytes", "max_run_seconds"},
 			DatasetFields:    []string{"request", "records_path", "pagination", "post_reads", "response_format", "parent", "natural_key", "columns"},
 			AuthKinds:        []string{ingest.AuthNone, ingest.AuthBearer, ingest.AuthBasic, ingest.AuthHeader, ingest.AuthTokenRequest, ingest.AuthCustom},
 			PaginationKinds:  []string{ingest.PageNone, ingest.PagePage, ingest.PageOffset, ingest.PageCursor, ingest.PageNextURL, ingest.PageLinkHeader},
@@ -38,14 +39,33 @@ func Adapters() []AdapterInfo {
 	}
 }
 
+// ColumnStat is what the rows of a sample say of one column (ingest.ColumnStat), under a name the routes can use without the package of the rules.
+type ColumnStat = ingest.ColumnStat
+
 // CapabilityFullRead is what a dataset can do now: be read whole, from the beginning to the end (REQ-484). The reading of what changed,
 // of where a run left off and of one record by its key are named by the design and not made yet.
 const CapabilityFullRead = "full_read"
+
+// The other capabilities of a dataset (REQ-484, REQ-486, ADR-0200). CapabilityIncrementalRead is that the dataset is read after a cursor (its receive_mode is
+// incremental, ADR-0189), and CapabilityPostRead that it is read with POST (post_reads), which is not sent again when it fails. CapabilityResumeRead (go on from
+// the token of a page) and CapabilityKeyedRead (one record by its key) are named so that a port can be made for them, and no adapter says them yet.
+const (
+	CapabilityIncrementalRead = "incremental_read"
+	CapabilityPostRead        = "post_read"
+	CapabilityResumeRead      = "resume_read"
+	CapabilityKeyedRead       = "keyed_read"
+)
 
 // DatasetCapabilities are what a dataset of a source can do. The server works them out from the adapter and the settings of the dataset;
 // a definition never says them (a document that has the field is refused as one that has an unknown field). They are not the abilities of
 // a role (edit_definitions and the like).
 func DatasetCapabilities(adapter string, ds ingest.Dataset) []string {
-	_, _ = adapter, ds
-	return []string{CapabilityFullRead}
+	out := []string{CapabilityFullRead}
+	if ds.IsIncremental() && adapter != ingest.AdapterFile {
+		out = append(out, CapabilityIncrementalRead)
+	}
+	if ds.PostReads || (ds.Request != nil && ds.Request.Method == ingest.MethodPost) {
+		out = append(out, CapabilityPostRead)
+	}
+	return out
 }

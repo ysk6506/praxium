@@ -185,7 +185,19 @@
                           }
                         ],
                         "masked": false,
-                        "note": null
+                        "note": null,
+                        "stats": [
+                          {
+                            "name": "asset_id",
+                            "rows": 1,
+                            "empty": 0,
+                            "distinct": 1,
+                            "max_length": 3,
+                            "looks": "text",
+                            "unique": false
+                          }
+                        ],
+                        "key_candidates": []
                       }
                     ],
                     "tables": []
@@ -401,7 +413,19 @@
                           }
                         ],
                         "masked": false,
-                        "note": null
+                        "note": null,
+                        "stats": [
+                          {
+                            "name": "asset_id",
+                            "rows": 1,
+                            "empty": 0,
+                            "distinct": 1,
+                            "max_length": 3,
+                            "looks": "text",
+                            "unique": false
+                          }
+                        ],
+                        "key_candidates": []
                       }
                     ],
                     "tables": []

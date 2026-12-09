@@ -168,3 +168,29 @@ func TestPgiTheTokenOfAPageIsWrittenAsTextAndReadBack(t *testing.T) {
 		t.Errorf("%q %v %v", tok, last, err)
 	}
 }
+
+// [REQ-494] The record of runs keeps the newest fifty runs of a source: a run that is over and older is let go when the next is opened, one that
+// is not over never is, and another source keeps its own.
+func TestPgiARunOfASourceLetsGoOfTheOldestEndedRunsBeyondFifty(t *testing.T) {
+	e := pgiOpen(t)
+	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
+	kg := e.kg(t, 1)
+	e.attach(t, kg, plan)
+	var first int64
+	for i := 0; i < ingest.RunsKept+5; i++ {
+		l := e.open(t, kg, plan.Source.ID, "server-a")
+		if i == 0 {
+			first = l.No
+		}
+		if err := e.st.EndRun(e.ctx, l, ingest.RunEnd{Stage: ingest.RunCanceled}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	live := e.open(t, kg, plan.Source.ID, "server-a")
+	if got := e.text(t, `SELECT count(*)::text FROM sync_run`); got != "50" {
+		t.Fatalf("a source keeps its newest %d runs, the one open among them: %s", ingest.RunsKept, got)
+	}
+	if got := e.text(t, `SELECT count(*)::text FROM sync_run WHERE run_no = $1 OR run_no = $2`, first, live.No); got != "1" {
+		t.Fatalf("the oldest run is gone and the open one is there: %s", got)
+	}
+}

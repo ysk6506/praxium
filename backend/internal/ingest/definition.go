@@ -60,6 +60,9 @@ type Dataset struct {
 	// Delimiter is the separator of the fields of a CSV file: a comma (default), a tab, a semicolon or a vertical
 	// bar, written as the character or as comma, tab, semicolon or pipe. Only the csv parser has it.
 	Delimiter string `json:"delimiter,omitempty"`
+	// LineTemplate is the shape of one line of a text file read by the lines parser, with places {name}, {name:word} and {name:number}
+	// for the values (REQ-228). Only the lines parser has it, and the paths of the columns are the names of its places.
+	LineTemplate string `json:"line_template,omitempty"`
 	// IgnoreUndeclaredColumns leaves out the columns of the file that no column of the dataset reads, instead of
 	// reporting each as undeclared_column. A declared column that is gone is still reported.
 	IgnoreUndeclaredColumns bool `json:"ignore_undeclared_columns,omitempty"`
@@ -381,6 +384,7 @@ func (d Dataset) normalize(c *collector, source, adapter string, i int) Dataset 
 	if parserOK {
 		d.Sheet = d.Sheet.normalize(c, at+ptr("sheet"), d, where)
 		d.Delimiter = normalizedDelimiterTo(c, at+ptr("delimiter"), d.Delimiter, d.Parser, d.ID, where)
+		d.checkLineTemplate(c, at, where)
 	}
 	if len(d.Columns) > 0 && !helper {
 		d.checkNaturalKey(c, at, cols, where)
@@ -422,25 +426,6 @@ func (d Dataset) checkHelper(c *collector, source, at string) {
 				"source %s, dataset %s: a dataset with collect false is read only for its values, and has no %s", source, d.ID, f.name)
 		}
 	}
-}
-
-// checkSupported refuses what this build does not have. It tells whether the parser is one of the build's.
-func (d Dataset) checkSupported(c *collector, at, where, adapter string) bool {
-	if d.Kind != "raw" || (d.ReceiveMode != ReceiveSnapshot && d.ReceiveMode != ReceiveIncremental) {
-		c.add(ecSrcMode, at+ptr("kind"), Params{"dataset": d.ID, "kind": d.Kind, "receive_mode": d.ReceiveMode}, "%s: only raw datasets received as snapshot or incremental exist in this build", where)
-	}
-	parserOK := d.Parser == ParserCSV || d.Parser == ParserJSONLines || d.Parser == ParserXLSX
-	if adapter == AdapterHTTP || adapter == AdapterPostgres {
-		parserOK = false // the records of these adapters are JSON objects already, and there is no parser to check
-	} else if !parserOK {
-		c.add(ecSrcParser, at+ptr("parser"), Params{"dataset": d.ID, "parser": d.Parser, "supported": []string{ParserCSV, ParserJSONLines, ParserXLSX}},
-			"%s: parser %q is not in this build (csv, json_lines, xlsx)", where, d.Parser)
-	}
-	if d.Deletion != DeletionAbsentInFull && d.Deletion != DeletionNone {
-		c.add(ecSrcDeletion, at+ptr("deletion"), Params{"dataset": d.ID, "deletion": d.Deletion, "supported": []string{DeletionAbsentInFull, DeletionNone}},
-			"%s: deletion %q is not in this build", where, d.Deletion)
-	}
-	return parserOK
 }
 
 // checkColumns checks the names and returns the good ones. A column with no path is read by its own name.

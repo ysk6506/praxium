@@ -22,7 +22,9 @@ type SourceInfo struct {
 	Collector string
 	Disabled  bool
 	Datasets  []SourceDataset
-	LastRun   *RunRef
+	// Revision is the revision of the definition (ingest.SourceRevisionOf): what a run is pinned to, so a person sees whether a run read this definition.
+	Revision string
+	LastRun  *RunRef
 	// Windows are the times of day (UTC) the source may be read; none is any time.
 	Windows []ingest.Window
 	// BreakerUntil is when a source that failed again and again is let through again; zero when it is not cut off.
@@ -134,7 +136,7 @@ func (s *Service) defined(ctx context.Context) ([]ingest.Source, error) {
 
 // infoOf is what a reader sees of a source: the summary of its definition and its newest run.
 func (s *Service) infoOf(ctx context.Context, src ingest.Source) (SourceInfo, error) {
-	info := SourceInfo{ID: src.ID, Name: src.Name, Adapter: src.Adapter, Collector: src.Collector, Disabled: src.Disabled,
+	info := SourceInfo{ID: src.ID, Name: src.Name, Adapter: src.Adapter, Collector: src.Collector, Disabled: src.Disabled, Revision: ingest.SourceRevisionOf(src),
 		Datasets: make([]SourceDataset, 0, len(src.Datasets)), Windows: src.Windows}
 	if until, open := s.BreakerOpenUntil(src.ID); open {
 		info.BreakerUntil = until
@@ -161,6 +163,24 @@ func (s *Service) infoOf(ctx context.Context, src ingest.Source) (SourceInfo, er
 
 // MappingSuggestion is what Suggest gives: the suggestion of the rules of ingest, under a name the routes can use without the package of the rules.
 type MappingSuggestion = ingest.MappingSuggestion
+
+// DatasetCandidates is what SuggestDatasets gives, under a name the routes can use.
+type DatasetCandidates = ingest.DatasetCandidates
+
+// SuggestDatasets finds the datasets of a source of the definitions that may give an attribute of an object type (REQ-227). It reads the definitions and the model
+// only, as Suggest does; a source that is not in the definitions is not found.
+func (s *Service) SuggestDatasets(ctx context.Context, sourceID, objectType, attribute string) (DatasetCandidates, error) {
+	defined, err := s.defined(ctx)
+	if err != nil {
+		return DatasetCandidates{}, err
+	}
+	for _, src := range defined {
+		if src.ID == sourceID {
+			return ingest.SuggestDatasets(s.cfg.Registry, src, objectType, attribute)
+		}
+	}
+	return DatasetCandidates{}, kernel.Errorf(kernel.CodeNotFound, "the definitions have no source %q with a mapping", sourceID)
+}
 
 // AttributeSuggestion and IdentitySuggestion are the parts of a MappingSuggestion.
 type (
