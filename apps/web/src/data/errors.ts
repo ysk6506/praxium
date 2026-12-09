@@ -234,6 +234,18 @@ function refinedRun(view: ErrorView): ErrorView {
       message: `서버가 받는 이유는 ${view.params.allowed.join(", ")}뿐입니다.`,
     };
   }
+  if (
+    view.code === "conflict.state_not_allowed" &&
+    view.params?.resource === "sync-run" &&
+    textParam(view, "reason") === "kg_busy"
+  ) {
+    return {
+      ...view,
+      title: "KG가 다른 실행 중입니다",
+      message: "같은 KG에 반영하는 다른 실행이 있어 지금은 적용할 수 없습니다.",
+      hint: "그 실행이 끝난 뒤에 다시 적용하십시오. 이 실행은 계속 확인을 기다립니다.",
+    };
+  }
   if (view.code === "conflict.state_not_allowed" && view.params?.resource === "sync-run") {
     const stage = textParam(view, "stage");
     return {

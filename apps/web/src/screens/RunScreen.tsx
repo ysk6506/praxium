@@ -17,6 +17,7 @@ import {
   titleOf,
   triggerName,
   useCancelRun,
+  useReviewRun,
   useRun,
   useScreenTitle,
   useStageAnnouncement,
@@ -97,6 +98,87 @@ function CancelRun(props: {
   );
 }
 
+/**
+ * The two answers to a run that waits for its review (REQ-449): apply the difference the report shows, or discard the
+ * run. Each asks first. A confirm that finds the difference changed leaves the run waiting, and the notice says so.
+ */
+function ReviewRun(props: {
+  readonly run: SyncRun;
+  readonly confirmAllowed: boolean;
+  readonly discardAllowed: boolean;
+  readonly newKey?: () => string;
+}) {
+  const { run, confirmAllowed, discardAllowed, newKey } = props;
+  const [asking, setAsking] = useState<"confirm" | "discard" | undefined>(undefined);
+  const confirm = useReviewRun("confirm", { newKey });
+  const discard = useReviewRun("discard", { newKey });
+  const sent = asking === "discard" ? discard : confirm;
+  const failed = [confirm, discard].find((m) => m.state.status === "error");
+  const error = failed?.state.status === "error" ? failed.state.error : undefined;
+
+  async function answer(): Promise<void> {
+    if (asking === "discard") await discard.submit(run.id);
+    else if (asking === "confirm") await confirm.submit(run.id);
+    setAsking(undefined);
+  }
+
+  let result: Parameters<typeof ResultNotice>[0]["result"];
+  if (error) {
+    const view = describeRunError(error, failed === discard ? "discard" : "confirm");
+    result = { tone: "error", title: view.title, message: view.message, hint: view.hint };
+  } else if (discard.state.status === "success") {
+    result = {
+      tone: "success",
+      title: "실행을 버렸습니다",
+      message: "KG에는 아무것도 반영하지 않았습니다.",
+    };
+  } else if (confirm.state.status === "success") {
+    result = {
+      tone: "success",
+      title: "적용을 요청했습니다",
+      message: "서버가 KG에 반영하고 있습니다. 끝나면 단계가 ‘성공’으로 바뀝니다.",
+      hint: "이 화면은 몇 초마다 자동으로 새로 읽습니다.",
+    };
+  }
+  const done = discard.state.status === "success";
+  return (
+    <div className="flex flex-col gap-2">
+      {run.review.changed ? (
+        <Notice tone="warn">
+          확인한 뒤에 차이가 달라져 적용하지 않았습니다. 아래 보고서의 새 차이를 확인하고 다시
+          적용하거나 버리십시오.
+        </Notice>
+      ) : null}
+      {done ? null : (
+        <div className="flex flex-wrap gap-2">
+          {confirmAllowed ? <Button onClick={() => setAsking("confirm")}>적용</Button> : null}
+          {discardAllowed ? (
+            <Button variant="danger" onClick={() => setAsking("discard")}>
+              버리기
+            </Button>
+          ) : null}
+        </div>
+      )}
+      <ConfirmDialog
+        open={asking !== undefined}
+        onOpenChange={(open) => setAsking(open ? asking : undefined)}
+        onConfirm={answer}
+        pending={sent.isPending}
+        danger={asking === "discard"}
+        title={asking === "discard" ? `실행 ${run.id}을 버릴까요?` : `실행 ${run.id}을 적용할까요?`}
+        description={
+          asking === "discard"
+            ? "버리면 이 실행의 차이는 KG에 반영되지 않습니다. 필요하면 새 실행을 시작해야 합니다."
+            : "아래 보고서의 차이를 KG에 반영합니다. 그 사이 차이가 달라지면 적용하지 않고 새 차이를 다시 보여 줍니다."
+        }
+        confirmLabel={asking === "discard" ? "버리기" : "적용"}
+        cancelLabel="닫기"
+      />
+      <ResultNotice result={result} />
+    </div>
+  );
+}
+
 function RunFacts({ run }: { readonly run: SyncRun }) {
   const end = describeEnd(run);
   const items: (readonly [string, ReactNode])[] = [
@@ -135,10 +217,12 @@ function RunFacts({ run }: { readonly run: SyncRun }) {
 function RunBody(props: {
   readonly run: SyncRun;
   readonly cancelAllowed: boolean;
+  readonly confirmAllowed: boolean;
+  readonly discardAllowed: boolean;
   readonly permission: StartPermission;
   readonly newKey?: () => string;
 }) {
-  const { run, cancelAllowed, permission, newKey } = props;
+  const { run, cancelAllowed, confirmAllowed, discardAllowed, permission, newKey } = props;
   const over = isRunOver(run.stage);
   return (
     <>
@@ -152,7 +236,10 @@ function RunBody(props: {
         {run.stage === "awaiting_confirmation" ? (
           <div className="mb-3">
             <Notice>
-              이 실행은 확인을 기다립니다. 이 화면에서는 아직 확인하거나 버릴 수 없습니다.
+              이 실행은 확인을 기다립니다.{" "}
+              {confirmAllowed || discardAllowed
+                ? "아래 보고서의 차이를 확인한 뒤 적용하거나 버리십시오."
+                : "적용하거나 버리려면 operator 역할이 있어야 합니다."}
             </Notice>
           </div>
         ) : null}
@@ -163,6 +250,16 @@ function RunBody(props: {
               실행을 취소하려면 operator 역할이 있어야 합니다. operator 역할이 있는 토큰으로
               접속하십시오.
             </Notice>
+          </div>
+        ) : null}
+        {run.stage === "awaiting_confirmation" ? (
+          <div className="mt-4">
+            <ReviewRun
+              run={run}
+              confirmAllowed={confirmAllowed}
+              discardAllowed={discardAllowed}
+              newKey={newKey}
+            />
           </div>
         ) : null}
         {cancelAllowed ? (
@@ -214,6 +311,8 @@ export function RunScreen({ id, newKey }: RunScreenProps) {
           <RunBody
             run={detail.run}
             cancelAllowed={actionAllowed(detail.actions, "cancel")}
+            confirmAllowed={actionAllowed(detail.actions, "confirm")}
+            discardAllowed={actionAllowed(detail.actions, "discard")}
             permission={permission}
             newKey={newKey}
           />

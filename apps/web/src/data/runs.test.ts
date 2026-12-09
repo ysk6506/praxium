@@ -193,6 +193,18 @@ describe("[REQ-736] the body of a start and what is checked before it is sent", 
     expect(toggleReason(["first_apply", "mass_loss"], "first_apply", false)).toEqual(["mass_loss"]);
   });
 
+  it("[REQ-449] asks for the apply after the review only when the form says so", () => {
+    expect(startBody({ kg: "main", sourceId: "src_a", accept: [], review: true })).toEqual({
+      kg: "main",
+      source_id: "src_a",
+      apply: "after_review",
+    });
+    expect(startBody({ kg: "main", sourceId: "src_a", accept: [], review: false })).toEqual({
+      kg: "main",
+      source_id: "src_a",
+    });
+  });
+
   it("makes one body of one attempt, with the KG trimmed and no accept when none is chosen", () => {
     expect(startBody({ kg: " main ", sourceId: "src_a", accept: [] })).toEqual({
       kg: "main",
