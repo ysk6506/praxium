@@ -748,7 +748,7 @@
       "get": {
         "operationId": "getDefinitionProposal",
         "summary": "Read a proposal",
-        "description": "One proposal with what blocks its merge: stale, conflicts, check_failed or approvals_missing. Each approval says whether it was solo (an author approving their own proposal under solo_approval) or an emergency.",
+        "description": "One proposal with what blocks its merge: stale, conflicts, check_failed or approvals_missing. Each approval says whether it was solo (an author approving their own proposal under solo_approval) or an emergency. The answer carries the reason, the risk grade with what it asks of the approvals, and the declared intent set against the dry run.",
         "tags": ["definitions"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -801,7 +801,60 @@
                     "created_at": "2030-01-02T03:04:05Z",
                     "updated_at": "2030-01-02T03:04:05Z",
                     "blockers": ["approvals_missing"],
-                    "conflicts": []
+                    "conflicts": [],
+                    "rationale": {
+                      "trigger_ref": "PROB-12",
+                      "evidence": [
+                        {
+                          "kg_version": "K-7",
+                          "query": "servers without an owner",
+                          "note": null
+                        }
+                      ],
+                      "intent": {
+                        "summary": "Servers get an owner",
+                        "kg_effect": "change",
+                        "adds": null,
+                        "modifies": 1,
+                        "removes": null,
+                        "affects": ["Server"]
+                      },
+                      "alternatives": [
+                        {
+                          "option": "Keep the owner in a spreadsheet",
+                          "why_not": "It is not queried"
+                        }
+                      ]
+                    },
+                    "risk": {
+                      "grade": "R1",
+                      "floor": null,
+                      "kg_effect": true,
+                      "types": ["Server"],
+                      "reasons": [
+                        {
+                          "item_id": "item-1",
+                          "kind": "type_overlay",
+                          "name": "Server",
+                          "op": "modify",
+                          "code": "overlay_change",
+                          "grade": "R1",
+                          "message": "organization properties change; none is removed or opened up",
+                          "floor": false
+                        }
+                      ],
+                      "approvals_needed": {
+                        "count": 1,
+                        "roles": []
+                      },
+                      "approvals_given": 0,
+                      "human_confirmation": false
+                    },
+                    "intent_check": {
+                      "declared": true,
+                      "matches": true,
+                      "differences": []
+                    }
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
@@ -1543,6 +1596,505 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/proposals/{proposal_id}:record-rationale": {
+      "post": {
+        "operationId": "recordDefinitionRationale",
+        "summary": "Write the reason of a proposal",
+        "description": "Records why the change is made: the trigger, the evidence (a KG version and a query), the expected effect and the alternatives that were weighed. It replaces the reason there was, and voids the approvals if it changes, because an approver looked at the other. Only the author of the branch or an admin writes it, while the proposal is a draft or in review. The answer is the proposal with its risk and the declared intent set against the dry run. The Idempotency-Key is needed.",
+        "tags": ["definitions"],
+        "x-required-role": ["editor", "admin"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the proposal.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "No fields.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordDefinitionRationaleRequest"
+              },
+              "example": {
+                "trigger_ref": "PROB-12",
+                "intent": {
+                  "kg_effect": "change",
+                  "modifies": 1,
+                  "affects": ["Server"]
+                },
+                "alternatives": [
+                  {
+                    "option": "Keep the owner in a spreadsheet",
+                    "why_not": "It is not queried"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Write the reason of a proposal",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionProposalAnswer"
+                },
+                "example": {
+                  "data": {
+                    "proposal_id": "P-000001",
+                    "branch_id": "B-000001",
+                    "title": "Add an owner property",
+                    "summary": null,
+                    "state": "in_review",
+                    "origin": "change",
+                    "created_by": {
+                      "id": "ada",
+                      "kind": "person",
+                      "on_behalf_of": null,
+                      "agent_run_id": null
+                    },
+                    "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "approvals": [],
+                    "close_reason": null,
+                    "closed_by": null,
+                    "merged_set_no": null,
+                    "emergency_reason": null,
+                    "version": 2,
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "rationale": {
+                      "trigger_ref": "PROB-12",
+                      "evidence": [
+                        {
+                          "kg_version": "K-7",
+                          "query": "servers without an owner",
+                          "note": null
+                        }
+                      ],
+                      "intent": {
+                        "summary": "Servers get an owner",
+                        "kg_effect": "change",
+                        "adds": null,
+                        "modifies": 1,
+                        "removes": null,
+                        "affects": ["Server"]
+                      },
+                      "alternatives": [
+                        {
+                          "option": "Keep the owner in a spreadsheet",
+                          "why_not": "It is not queried"
+                        }
+                      ]
+                    },
+                    "risk": {
+                      "grade": "R1",
+                      "floor": null,
+                      "kg_effect": true,
+                      "types": ["Server"],
+                      "reasons": [
+                        {
+                          "item_id": "item-1",
+                          "kind": "type_overlay",
+                          "name": "Server",
+                          "op": "modify",
+                          "code": "overlay_change",
+                          "grade": "R1",
+                          "message": "organization properties change; none is removed or opened up",
+                          "floor": false
+                        }
+                      ],
+                      "approvals_needed": {
+                        "count": 1,
+                        "roles": []
+                      },
+                      "approvals_given": 0,
+                      "human_confirmation": false
+                    },
+                    "intent_check": {
+                      "declared": true,
+                      "matches": true,
+                      "differences": []
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/proposals/{proposal_id}:dry-run": {
+      "post": {
+        "operationId": "dryRunDefinitionProposal",
+        "summary": "Run a proposal dry",
+        "description": "Computes what the change does on the main line as it is now: the items added, modified and removed, the types it reaches, the risk grade and what it asks of the approvals, and the declared intent set against it. The answer is kept under the key of the branch content, the main line and the baseline, so asking again is free until one of them moves; a computation that is not answered from the cache is taken from the dry run budget of the principal (rate_limited.compute_budget). It writes nothing.",
+        "tags": ["definitions"],
+        "x-required-role": ["editor", "approver", "admin"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the proposal.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "No fields.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyDefinitionRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Run a proposal dry",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionDryRunAnswer"
+                },
+                "example": {
+                  "data": {
+                    "proposal_id": "P-000001",
+                    "adds": 0,
+                    "modifies": 1,
+                    "removes": 0,
+                    "kg_effect": "change",
+                    "types": ["Server"],
+                    "risk": {
+                      "grade": "R1",
+                      "floor": null,
+                      "kg_effect": true,
+                      "types": ["Server"],
+                      "reasons": [
+                        {
+                          "item_id": "item-1",
+                          "kind": "type_overlay",
+                          "name": "Server",
+                          "op": "modify",
+                          "code": "overlay_change",
+                          "grade": "R1",
+                          "message": "organization properties change; none is removed or opened up",
+                          "floor": false
+                        }
+                      ],
+                      "approvals_needed": {
+                        "count": 1,
+                        "roles": []
+                      },
+                      "approvals_given": 0,
+                      "human_confirmation": false
+                    },
+                    "intent_check": {
+                      "declared": true,
+                      "matches": true,
+                      "differences": []
+                    },
+                    "rationale": {
+                      "trigger_ref": "PROB-12",
+                      "evidence": [
+                        {
+                          "kg_version": "K-7",
+                          "query": "servers without an owner",
+                          "note": null
+                        }
+                      ],
+                      "intent": {
+                        "summary": "Servers get an owner",
+                        "kg_effect": "change",
+                        "adds": null,
+                        "modifies": 1,
+                        "removes": null,
+                        "affects": ["Server"]
+                      },
+                      "alternatives": [
+                        {
+                          "option": "Keep the owner in a spreadsheet",
+                          "why_not": "It is not queried"
+                        }
+                      ]
+                    },
+                    "blockers": ["approvals_missing"],
+                    "conflicts": []
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/merge-queue": {
+      "get": {
+        "operationId": "getDefinitionMergeQueue",
+        "summary": "Read the merge queue",
+        "description": "The approved proposals in the order their merges go (the oldest approval first), with what each waits for: a proposal ahead that changes one of the same items, or a main line that moved. There is one queue and one merge at a time.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Read the merge queue",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionMergeQueueAnswer"
+                },
+                "example": {
+                  "data": {
+                    "queue": [
+                      {
+                        "position": 1,
+                        "proposal_id": "P-000001",
+                        "title": "Add an owner property",
+                        "approved_at": "2030-01-02T03:04:05Z",
+                        "items": ["item-1"],
+                        "stale": false,
+                        "waits_for": [],
+                        "ready": true
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/merge-policies": {
+      "get": {
+        "operationId": "getDefinitionMergePolicies",
+        "summary": "Read the merge policies",
+        "description": "The table of the risk grades and what each asks of the approvals, the item changes that are R3 whatever the KG says, the limits of one principal and the state of the automatic merge, which is off.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Read the merge policies",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionMergePoliciesAnswer"
+                },
+                "example": {
+                  "data": {
+                    "grades": [
+                      {
+                        "grade": "R0",
+                        "approvals": 1,
+                        "roles": [],
+                        "human_confirmation": false
+                      },
+                      {
+                        "grade": "R3",
+                        "approvals": 2,
+                        "roles": ["admin"],
+                        "human_confirmation": true
+                      }
+                    ],
+                    "floors": ["source connection"],
+                    "limits": {
+                      "open_branches_per_actor": 20,
+                      "pending_proposals_per_actor": 20,
+                      "proposals_per_actor_per_day": 200,
+                      "dry_runs_per_actor_per_day": 500
+                    },
+                    "auto_merge": {
+                      "enabled": false,
+                      "grades": []
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

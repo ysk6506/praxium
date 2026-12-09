@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 
+	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/lineage"
 )
@@ -14,6 +15,11 @@ func (s *itemsDesk) Lineage(ctx context.Context) (*lineage.Graph, error) {
 	if err != nil {
 		return nil, err
 	}
+	return lineageOfHead(ctx, st, items)
+}
+
+// lineageOfHead is the lineage of the items of the head of a model state.
+func lineageOfHead(ctx context.Context, st *modelState, items []definitions.ResolvedItem) (*lineage.Graph, error) {
 	if st == nil || !st.hasHead {
 		return lineage.Build(lineage.Input{}), nil
 	}

@@ -1,0 +1,347 @@
+package proposalcheck
+
+import (
+	"bytes"
+	"fmt"
+	"reflect"
+	"slices"
+	"sort"
+
+	"github.com/ysk6506/praxium/backend/internal/definitions"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/model"
+)
+
+// Grade is the risk of a proposal: R0 changes no result in the KG, R1 a little, R2 the mapping and the feeds, R3 what can
+// break or loosen something. R3 is always seen by a person.
+type Grade string
+
+// The grades.
+const (
+	R0 Grade = "R0"
+	R1 Grade = "R1"
+	R2 Grade = "R2"
+	R3 Grade = "R3"
+)
+
+// Rank is the order of a grade: 0 for R0 to 3 for R3. A grade that is none of them ranks as R3.
+func (g Grade) Rank() int {
+	switch g {
+	case R0:
+		return 0
+	case R1:
+		return 1
+	case R2:
+		return 2
+	}
+	return 3
+}
+
+func higher(a, b Grade) Grade {
+	if a == "" || b.Rank() > a.Rank() {
+		return b
+	}
+	return a
+}
+
+// The codes of the reasons of a grade.
+const (
+	CodeDisplayOnly     = "display_only"
+	CodeTestsOnly       = "tests_only"
+	CodeSourceSwitch    = "source_switch"
+	CodeSourceDatasets  = "source_datasets"
+	CodeConnection      = "connection"
+	CodeMappingChange   = "mapping_change"
+	CodeIdentityRule    = "identity_rule"
+	CodeFeedRemoved     = "feed_removed"
+	CodeItemRemoved     = "item_removed"
+	CodeOverlayChange   = "overlay_change"
+	CodeSensitivityDown = "sensitivity_lowered"
+	CodePropertyGone    = "property_removed"
+	CodeKindUnknown     = "kind_unclassified"
+	CodeUnreadable      = "unreadable_body"
+	CodeWideReach       = "wide_reach"
+)
+
+// Reason says why one item gives the grade it gives: a floor of its kind, or the change itself.
+type Reason struct {
+	ItemID  string `json:"item_id"`
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	Op      string `json:"op"`
+	Code    string `json:"code"`
+	Grade   Grade  `json:"grade"`
+	Message string `json:"message"`
+	// Floor is true for a reason that holds whatever the KG says: the item is of a kind that is risky in itself.
+	Floor bool `json:"floor,omitempty"`
+}
+
+// Reach is what a change of one item reaches among the definitions, as the lineage computes it from the head: the object types and
+// link types and the definition items that depend on it.
+type Reach struct {
+	Types      []string
+	Dependents []string
+}
+
+// Limits are the sizes of a reach above which a change is R3. The values are assumptions until they are measured (defaults.md).
+type Limits struct {
+	// WideTypes is the most object types and link types a change may reach and stay below R3.
+	WideTypes int
+	// WideDependents is the most dependent items.
+	WideDependents int
+}
+
+// DefaultLimits are the limits a zero Limits takes.
+var DefaultLimits = Limits{WideTypes: 5, WideDependents: 10}
+
+// Input is what the grade is computed from.
+type Input struct {
+	Entries []definitions.BranchEntry
+	// Base gives the item of the main line the entry is made on, for the old content of a modification or a removal.
+	Base func(itemID string) (definitions.ResolvedItem, bool)
+	// Reach gives what a change of the item reaches; nil reaches nothing.
+	Reach  func(itemID string) Reach
+	Limits Limits
+}
+
+// Risk is the grade of a proposal with what it rests on and what it asks of the approvals.
+type Risk struct {
+	Grade   Grade    `json:"grade"`
+	Reasons []Reason `json:"reasons"`
+	// Floor is the highest grade a floor of a kind gives; empty when no floor holds.
+	Floor Grade `json:"floor,omitempty"`
+	// KGEffect is false when no change of the proposal can change a result in the KG.
+	KGEffect bool `json:"kg_effect"`
+	// Types are the object types and link types the change makes or reaches.
+	Types []string `json:"types"`
+	Need  definitions.ApprovalNeed
+}
+
+// NeedOf is what a grade asks of the approvals: one approval of anyone who may approve, and for R3 two people, one of them an admin.
+func NeedOf(g Grade) definitions.ApprovalNeed {
+	if g == R3 {
+		return definitions.ApprovalNeed{Count: 2, Roles: []string{"admin"}}
+	}
+	return definitions.ApprovalNeed{Count: 1}
+}
+
+// Assess computes the grade of the entries of a branch: for each entry the grade of its change, and over them the highest. The
+// grade does not depend on who wrote the proposal.
+func Assess(in Input) Risk {
+	lim := in.Limits.withDefaults()
+	r := Risk{Grade: R0}
+	types := map[string]bool{}
+	for _, e := range in.Entries {
+		c, reach := assessEntry(in, e, lim)
+		for _, t := range append(slices.Clone(reach.Types), writtenTypes(e)...) {
+			types[t] = true
+		}
+		r.Reasons = append(r.Reasons, Reason{ItemID: e.ItemID, Kind: e.Kind, Name: e.Name, Op: string(e.Op), Code: c.code, Grade: c.grade, Message: c.msg, Floor: c.floor})
+		r.Grade = higher(r.Grade, c.grade)
+		if c.floor {
+			r.Floor = higher(r.Floor, c.grade)
+		}
+		r.KGEffect = r.KGEffect || c.effect
+	}
+	for t := range types {
+		r.Types = append(r.Types, t)
+	}
+	sort.Strings(r.Types)
+	r.Need = NeedOf(r.Grade)
+	return r
+}
+
+func (l Limits) withDefaults() Limits {
+	if l.WideTypes <= 0 {
+		l.WideTypes = DefaultLimits.WideTypes
+	}
+	if l.WideDependents <= 0 {
+		l.WideDependents = DefaultLimits.WideDependents
+	}
+	return l
+}
+
+// assessEntry grades one entry, with what a change of its item reaches; a reach above the limits makes it R3.
+func assessEntry(in Input, e definitions.BranchEntry, lim Limits) (verdict, Reach) {
+	var old *definitions.ResolvedItem
+	if in.Base != nil {
+		if it, ok := in.Base(e.ItemID); ok {
+			old = &it
+		}
+	}
+	c := classify(e, old)
+	reach := Reach{}
+	if in.Reach != nil && e.Op != definitions.OpAdd {
+		reach = in.Reach(e.ItemID)
+	}
+	if c.effect && (len(reach.Types) > lim.WideTypes || len(reach.Dependents) > lim.WideDependents) {
+		c = verdict{grade: R3, code: CodeWideReach, effect: true,
+			msg: fmt.Sprintf("the change reaches %d type(s) and %d dependent item(s), more than %d and %d", len(reach.Types), len(reach.Dependents), lim.WideTypes, lim.WideDependents)}
+	}
+	return c, reach
+}
+
+// verdict is the grade of one entry.
+type verdict struct {
+	grade  Grade
+	code   string
+	msg    string
+	floor  bool
+	effect bool
+}
+
+func classify(e definitions.BranchEntry, old *definitions.ResolvedItem) verdict {
+	switch e.Kind {
+	case ingest.ItemKindSource:
+		return classifySource(e, old)
+	case ingest.ItemKindMapping:
+		return classifyMapping(e, old)
+	case model.OverlayKind:
+		return classifyOverlay(e, old)
+	}
+	return verdict{R3, CodeKindUnknown, fmt.Sprintf("the items of the kind %q have no grade of their own yet, so a person looks at them", e.Kind), true, true}
+}
+
+func unreadable(e definitions.BranchEntry, err error) verdict {
+	return verdict{R3, CodeUnreadable, "the body cannot be read as its kind to tell how risky the change is: " + err.Error(), true, true}
+}
+
+func classifySource(e definitions.BranchEntry, old *definitions.ResolvedItem) verdict {
+	if e.Op == definitions.OpRemove {
+		return verdict{R3, CodeItemRemoved, "a source is removed; what reads it stops", false, true}
+	}
+	after, err := ingest.ParseAdapterSource(bytes.NewReader(e.Body))
+	if err != nil {
+		return unreadable(e, err)
+	}
+	if e.Op == definitions.OpAdd || old == nil {
+		if after.Connection != nil || len(after.Webhooks) > 0 {
+			return verdict{R3, CodeConnection, "a new source says where it is reached (its connection or webhooks)", true, true}
+		}
+		return verdict{R2, CodeSourceDatasets, "a new source with datasets", false, true}
+	}
+	before, err := ingest.ParseAdapterSource(bytes.NewReader(old.Body))
+	if err != nil {
+		return unreadable(e, err)
+	}
+	if ch := ingest.ClassifyChange(before, after); ch.Kind == ingest.ChangeConnection {
+		return verdict{R3, CodeConnection, fmt.Sprintf("the change touches where the source is reached or how (%v)", ch.Reasons), true, true}
+	}
+	if sameWithout(before, after, func(s *ingest.Source) { s.Name, s.Windows = "", nil }) {
+		return verdict{R0, CodeDisplayOnly, "only the name or the times of day of the source change; no result in the KG changes", false, false}
+	}
+	if sameWithout(before, after, func(s *ingest.Source) { s.Name, s.Windows, s.Disabled, s.Rank = "", nil, false, 0 }) {
+		return verdict{R1, CodeSourceSwitch, "the source is switched on or off or ranked differently; the datasets are the same", false, true}
+	}
+	return verdict{R2, CodeSourceDatasets, "the datasets or limits of the source change", false, true}
+}
+
+func sameWithout(a, b ingest.Source, clear func(*ingest.Source)) bool {
+	clear(&a)
+	clear(&b)
+	return reflect.DeepEqual(a, b)
+}
+
+func classifyMapping(e definitions.BranchEntry, old *definitions.ResolvedItem) verdict {
+	if e.Op == definitions.OpRemove {
+		return verdict{R3, CodeItemRemoved, "a mapping is removed; the objects and links it makes are no longer fed", false, true}
+	}
+	after, err := ingest.ParseMapping(bytes.NewReader(e.Body))
+	if err != nil {
+		return unreadable(e, err)
+	}
+	if e.Op == definitions.OpAdd || old == nil {
+		return verdict{R2, CodeMappingChange, "a new mapping makes objects and links", false, true}
+	}
+	before, err := ingest.ParseMapping(bytes.NewReader(old.Body))
+	if err != nil {
+		return unreadable(e, err)
+	}
+	b2, a2 := before, after
+	b2.Tests, a2.Tests = nil, nil
+	if reflect.DeepEqual(b2, a2) {
+		return verdict{R0, CodeTestsOnly, "only the sample tests of the mapping change; no result in the KG changes", false, false}
+	}
+	if v, risky := feedFloor(before, after); risky {
+		return v
+	}
+	return verdict{R2, CodeMappingChange, "the feeds, refinements or links of the mapping change", false, true}
+}
+
+func classifyOverlay(e definitions.BranchEntry, old *definitions.ResolvedItem) verdict {
+	if e.Op == definitions.OpRemove {
+		return verdict{R3, CodeItemRemoved, "the organization properties of a type are removed", false, true}
+	}
+	after, err := model.ParseOverlay(e.Body)
+	if err != nil {
+		return unreadable(e, err)
+	}
+	if e.Op == definitions.OpAdd || old == nil {
+		return verdict{R1, CodeOverlayChange, "organization properties are added", false, true}
+	}
+	before, err := model.ParseOverlay(old.Body)
+	if err != nil {
+		return unreadable(e, err)
+	}
+	now := map[model.PropertyID]model.Property{}
+	for _, p := range after.Properties {
+		now[p.ID] = p
+	}
+	for _, p := range before.Properties {
+		np, ok := now[p.ID]
+		switch {
+		case !ok:
+			return verdict{R3, CodePropertyGone, fmt.Sprintf("the property %s is removed", p.Name), true, true}
+		case sensitivityRank(np.EffectiveSensitivity()) < sensitivityRank(p.EffectiveSensitivity()):
+			return verdict{R3, CodeSensitivityDown, fmt.Sprintf("the sensitivity of the property %s is lowered from %s to %s", p.Name, p.EffectiveSensitivity(), np.EffectiveSensitivity()), true, true}
+		}
+	}
+	return verdict{R1, CodeOverlayChange, "organization properties change; none is removed or opened up", false, true}
+}
+
+func sensitivityRank(s model.Sensitivity) int {
+	switch s {
+	case model.SensitivityConfidential:
+		return 2
+	case model.SensitivityRestricted:
+		return 1
+	}
+	return 0
+}
+
+// writtenTypes are the object types and link types a mapping entry makes, from its body.
+func writtenTypes(e definitions.BranchEntry) []string {
+	if e.Kind != ingest.ItemKindMapping || e.Op == definitions.OpRemove {
+		return nil
+	}
+	m, err := ingest.ParseMapping(bytes.NewReader(e.Body))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, f := range m.Feeds {
+		out = append(out, f.ObjectType)
+	}
+	for _, l := range m.Links {
+		out = append(out, l.LinkType)
+	}
+	return out
+}
+
+// feedFloor finds the change of a feed that is R3 in itself: a feed that is gone, or whose type, dataset or identity rule changes.
+func feedFloor(before, after ingest.Mapping) (verdict, bool) {
+	feeds := map[string]ingest.Feed{}
+	for _, f := range after.Feeds {
+		feeds[f.ID] = f
+	}
+	for _, f := range before.Feeds {
+		nf, ok := feeds[f.ID]
+		switch {
+		case !ok:
+			return verdict{R3, CodeFeedRemoved, fmt.Sprintf("the feed %s is removed; the objects of the type %s are no longer fed by it", f.ID, f.ObjectType), true, true}, true
+		case nf.ObjectType != f.ObjectType || !reflect.DeepEqual(nf.Identity, f.Identity) || !reflect.DeepEqual(nf.Identifiers, f.Identifiers) || nf.Dataset != f.Dataset:
+			return verdict{R3, CodeIdentityRule, fmt.Sprintf("the identity rule, the type or the dataset of the feed %s changes; objects may be told apart or joined differently", f.ID), true, true}, true
+		}
+	}
+	return verdict{}, false
+}

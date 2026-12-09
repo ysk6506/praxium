@@ -1687,6 +1687,237 @@
         ],
         "type": "object"
       },
+      "DefinitionDryRun": {
+        "description": "What a change does on the main line as it is now, with the risk and the declared intent set against it.",
+        "properties": {
+          "adds": {
+            "description": "Items added.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "blockers": {
+            "description": "What stops the merge: stale, conflicts, check_failed or approvals_missing.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "conflicts": {
+            "description": "The conflicts.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionConflict"
+            },
+            "type": "array"
+          },
+          "intent_check": {
+            "$ref": "#/components/schemas/DefinitionIntentCheck"
+          },
+          "kg_effect": {
+            "description": "Whether the results in the KG can change.",
+            "enum": [
+              "none",
+              "change"
+            ],
+            "type": "string"
+          },
+          "modifies": {
+            "description": "Items modified.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "proposal_id": {
+            "description": "The proposal.",
+            "type": "string"
+          },
+          "rationale": {
+            "description": "The reason.",
+            "properties": {
+              "alternatives": {
+                "description": "The alternatives that were weighed.",
+                "items": {
+                  "description": "A way that was weighed and not taken.",
+                  "properties": {
+                    "option": {
+                      "description": "The option.",
+                      "type": "string"
+                    },
+                    "why_not": {
+                      "description": "Why it was not taken.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "option",
+                    "why_not"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "evidence": {
+                "description": "The evidence.",
+                "items": {
+                  "description": "What the author looked at.",
+                  "properties": {
+                    "kg_version": {
+                      "description": "The KG version.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "note": {
+                      "description": "A note.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "query": {
+                      "description": "The query that was asked of it.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kg_version",
+                    "query",
+                    "note"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "intent": {
+                "description": "The intent; null when none was declared.",
+                "properties": {
+                  "adds": {
+                    "description": "The items the change adds, when declared.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "affects": {
+                    "description": "The object types and link types the change is expected to reach.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "kg_effect": {
+                    "description": "none or change: whether the results in the KG change.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "modifies": {
+                    "description": "The items the change modifies, when declared.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "removes": {
+                    "description": "The items the change removes, when declared.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "summary": {
+                    "description": "The effect in words.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "summary",
+                  "kg_effect",
+                  "adds",
+                  "modifies",
+                  "removes",
+                  "affects"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "trigger_ref": {
+                "description": "The ID of the problem, the gap of a competency question, the alert or the diagnosis that set the change off.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "trigger_ref",
+              "evidence",
+              "intent",
+              "alternatives"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "removes": {
+            "description": "Items removed.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/DefinitionRisk"
+          },
+          "types": {
+            "description": "The object types and link types made or reached.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "adds",
+          "modifies",
+          "removes",
+          "kg_effect",
+          "types",
+          "risk",
+          "intent_check",
+          "rationale",
+          "blockers",
+          "conflicts"
+        ],
+        "type": "object"
+      },
+      "DefinitionDryRunAnswer": {
+        "description": "One proposal.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionDryRun"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "DefinitionImpact": {
         "description": "Something in use that a revert would break.",
         "properties": {
@@ -1710,6 +1941,57 @@
           "item_id",
           "code",
           "message"
+        ],
+        "type": "object"
+      },
+      "DefinitionIntentCheck": {
+        "description": "The declared intent set against the dry run.",
+        "properties": {
+          "declared": {
+            "description": "False when the author declared nothing.",
+            "type": "boolean"
+          },
+          "differences": {
+            "description": "The differences.",
+            "items": {
+              "description": "A place where they differ.",
+              "properties": {
+                "declared": {
+                  "description": "What was declared.",
+                  "type": "string"
+                },
+                "field": {
+                  "description": "kg_effect, adds, modifies, removes or affects.",
+                  "type": "string"
+                },
+                "message": {
+                  "description": "In words.",
+                  "type": "string"
+                },
+                "observed": {
+                  "description": "What the dry run shows.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "field",
+                "declared",
+                "observed",
+                "message"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "matches": {
+            "description": "True when nothing declared differs from the dry run.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "declared",
+          "matches",
+          "differences"
         ],
         "type": "object"
       },
@@ -2298,6 +2580,168 @@
         ],
         "type": "object"
       },
+      "DefinitionMergePolicies": {
+        "description": "The table of risk grades, the floors, the limits of one principal and the automatic merge.",
+        "properties": {
+          "auto_merge": {
+            "description": "The automatic merge by policy, which is off until an admin turns it on (closed beta).",
+            "properties": {
+              "enabled": {
+                "description": "Whether it is on.",
+                "type": "boolean"
+              },
+              "grades": {
+                "description": "The grades it merges.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "enabled",
+              "grades"
+            ],
+            "type": "object"
+          },
+          "floors": {
+            "description": "The item changes that are R3 whatever the KG says.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "grades": {
+            "description": "The grades.",
+            "items": {
+              "description": "One grade.",
+              "properties": {
+                "approvals": {
+                  "description": "How many people approve.",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "grade": {
+                  "description": "The grade.",
+                  "enum": [
+                    "R0",
+                    "R1",
+                    "R2",
+                    "R3"
+                  ],
+                  "type": "string"
+                },
+                "human_confirmation": {
+                  "description": "Whether a person confirms the first application.",
+                  "type": "boolean"
+                },
+                "roles": {
+                  "description": "One approval needs one of these roles; none means any.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "grade",
+                "approvals",
+                "roles",
+                "human_confirmation"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "limits": {
+            "description": "The limits of one principal.",
+            "properties": {
+              "dry_runs_per_actor_per_day": {
+                "description": "Dry runs in a day (UTC).",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "open_branches_per_actor": {
+                "description": "Open branches.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "pending_proposals_per_actor": {
+                "description": "Proposals in review or approved.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "proposals_per_actor_per_day": {
+                "description": "Proposals in 24 hours.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "open_branches_per_actor",
+              "pending_proposals_per_actor",
+              "proposals_per_actor_per_day",
+              "dry_runs_per_actor_per_day"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "grades",
+          "floors",
+          "limits",
+          "auto_merge"
+        ],
+        "type": "object"
+      },
+      "DefinitionMergePoliciesAnswer": {
+        "description": "One proposal.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionMergePolicies"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionMergeQueue": {
+        "description": "The merge queue.",
+        "properties": {
+          "queue": {
+            "description": "In the order the merges go.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionQueueEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "queue"
+        ],
+        "type": "object"
+      },
+      "DefinitionMergeQueueAnswer": {
+        "description": "One proposal.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionMergeQueue"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "DefinitionMerged": {
         "description": "What a merge made.",
         "properties": {
@@ -2750,6 +3194,60 @@
               "null"
             ]
           },
+          "intent_check": {
+            "description": "The declared intent set against the dry run; null once it is merged or closed.",
+            "properties": {
+              "declared": {
+                "description": "False when the author declared nothing.",
+                "type": "boolean"
+              },
+              "differences": {
+                "description": "The differences.",
+                "items": {
+                  "description": "A place where they differ.",
+                  "properties": {
+                    "declared": {
+                      "description": "What was declared.",
+                      "type": "string"
+                    },
+                    "field": {
+                      "description": "kg_effect, adds, modifies, removes or affects.",
+                      "type": "string"
+                    },
+                    "message": {
+                      "description": "In words.",
+                      "type": "string"
+                    },
+                    "observed": {
+                      "description": "What the dry run shows.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "declared",
+                    "observed",
+                    "message"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "matches": {
+                "description": "True when nothing declared differs from the dry run.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "declared",
+              "matches",
+              "differences"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "merged_set_no": {
             "description": "The set the merge made; null before.",
             "type": [
@@ -2770,6 +3268,297 @@
           "proposal_id": {
             "description": "The id of the proposal.",
             "type": "string"
+          },
+          "rationale": {
+            "description": "The reason of the change; null when none was written. Only in the answer of one proposal and of its steps.",
+            "properties": {
+              "alternatives": {
+                "description": "The alternatives that were weighed.",
+                "items": {
+                  "description": "A way that was weighed and not taken.",
+                  "properties": {
+                    "option": {
+                      "description": "The option.",
+                      "type": "string"
+                    },
+                    "why_not": {
+                      "description": "Why it was not taken.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "option",
+                    "why_not"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "evidence": {
+                "description": "The evidence.",
+                "items": {
+                  "description": "What the author looked at.",
+                  "properties": {
+                    "kg_version": {
+                      "description": "The KG version.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "note": {
+                      "description": "A note.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "query": {
+                      "description": "The query that was asked of it.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kg_version",
+                    "query",
+                    "note"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "intent": {
+                "description": "The intent; null when none was declared.",
+                "properties": {
+                  "adds": {
+                    "description": "The items the change adds, when declared.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "affects": {
+                    "description": "The object types and link types the change is expected to reach.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "kg_effect": {
+                    "description": "none or change: whether the results in the KG change.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "modifies": {
+                    "description": "The items the change modifies, when declared.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "removes": {
+                    "description": "The items the change removes, when declared.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "summary": {
+                    "description": "The effect in words.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "summary",
+                  "kg_effect",
+                  "adds",
+                  "modifies",
+                  "removes",
+                  "affects"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "trigger_ref": {
+                "description": "The ID of the problem, the gap of a competency question, the alert or the diagnosis that set the change off.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "trigger_ref",
+              "evidence",
+              "intent",
+              "alternatives"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "risk": {
+            "description": "The risk of an open proposal; null once it is merged or closed. Only in the answer of one proposal and of its steps.",
+            "properties": {
+              "approvals_given": {
+                "description": "The approvals of the content that is judged.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "approvals_needed": {
+                "description": "What the grade asks of the approvals.",
+                "properties": {
+                  "count": {
+                    "description": "How many people approve.",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "roles": {
+                    "description": "One approval must be given with one of these roles; none means any.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "count",
+                  "roles"
+                ],
+                "type": "object"
+              },
+              "floor": {
+                "description": "The highest grade a floor of an item kind gives (a connection, a removal, an identity rule); null when none holds.",
+                "enum": [
+                  "R0",
+                  "R1",
+                  "R2",
+                  "R3",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "grade": {
+                "description": "R0 changes no result in the KG, R1 a little, R2 the mapping and the feeds, R3 what can break or loosen something; a person always sees R3.",
+                "enum": [
+                  "R0",
+                  "R1",
+                  "R2",
+                  "R3"
+                ],
+                "type": "string"
+              },
+              "human_confirmation": {
+                "description": "True from R2: a person confirms the first application; R0 and R1 are applied and told.",
+                "type": "boolean"
+              },
+              "kg_effect": {
+                "description": "False when no change can change a result in the KG.",
+                "type": "boolean"
+              },
+              "reasons": {
+                "description": "One reason for each changed item.",
+                "items": {
+                  "description": "Why one item gives its grade.",
+                  "properties": {
+                    "code": {
+                      "description": "A short stable name of the reason.",
+                      "type": "string"
+                    },
+                    "floor": {
+                      "description": "True when the grade holds whatever the KG says.",
+                      "type": "boolean"
+                    },
+                    "grade": {
+                      "description": "The grade of this item.",
+                      "enum": [
+                        "R0",
+                        "R1",
+                        "R2",
+                        "R3"
+                      ],
+                      "type": "string"
+                    },
+                    "item_id": {
+                      "description": "The item.",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "Its kind.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "message": {
+                      "description": "The reason in words.",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "Its name.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "op": {
+                      "description": "add, modify or remove.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "item_id",
+                    "kind",
+                    "name",
+                    "op",
+                    "code",
+                    "grade",
+                    "message",
+                    "floor"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "types": {
+                "description": "The object types and link types the change makes or reaches.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "grade",
+              "floor",
+              "kg_effect",
+              "types",
+              "reasons",
+              "approvals_needed",
+              "approvals_given",
+              "human_confirmation"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
           },
           "state": {
             "description": "The state of the proposal.",
@@ -2905,6 +3694,60 @@
                   "null"
                 ]
               },
+              "intent_check": {
+                "description": "The declared intent set against the dry run; null once it is merged or closed.",
+                "properties": {
+                  "declared": {
+                    "description": "False when the author declared nothing.",
+                    "type": "boolean"
+                  },
+                  "differences": {
+                    "description": "The differences.",
+                    "items": {
+                      "description": "A place where they differ.",
+                      "properties": {
+                        "declared": {
+                          "description": "What was declared.",
+                          "type": "string"
+                        },
+                        "field": {
+                          "description": "kg_effect, adds, modifies, removes or affects.",
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "In words.",
+                          "type": "string"
+                        },
+                        "observed": {
+                          "description": "What the dry run shows.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "declared",
+                        "observed",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "matches": {
+                    "description": "True when nothing declared differs from the dry run.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "declared",
+                  "matches",
+                  "differences"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "merged_set_no": {
                 "description": "The set the merge made; null before.",
                 "type": [
@@ -2925,6 +3768,297 @@
               "proposal_id": {
                 "description": "The id of the proposal.",
                 "type": "string"
+              },
+              "rationale": {
+                "description": "The reason of the change; null when none was written. Only in the answer of one proposal and of its steps.",
+                "properties": {
+                  "alternatives": {
+                    "description": "The alternatives that were weighed.",
+                    "items": {
+                      "description": "A way that was weighed and not taken.",
+                      "properties": {
+                        "option": {
+                          "description": "The option.",
+                          "type": "string"
+                        },
+                        "why_not": {
+                          "description": "Why it was not taken.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "option",
+                        "why_not"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "evidence": {
+                    "description": "The evidence.",
+                    "items": {
+                      "description": "What the author looked at.",
+                      "properties": {
+                        "kg_version": {
+                          "description": "The KG version.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "note": {
+                          "description": "A note.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "query": {
+                          "description": "The query that was asked of it.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kg_version",
+                        "query",
+                        "note"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "intent": {
+                    "description": "The intent; null when none was declared.",
+                    "properties": {
+                      "adds": {
+                        "description": "The items the change adds, when declared.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "affects": {
+                        "description": "The object types and link types the change is expected to reach.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "kg_effect": {
+                        "description": "none or change: whether the results in the KG change.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "modifies": {
+                        "description": "The items the change modifies, when declared.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "removes": {
+                        "description": "The items the change removes, when declared.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "summary": {
+                        "description": "The effect in words.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "summary",
+                      "kg_effect",
+                      "adds",
+                      "modifies",
+                      "removes",
+                      "affects"
+                    ],
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "trigger_ref": {
+                    "description": "The ID of the problem, the gap of a competency question, the alert or the diagnosis that set the change off.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "trigger_ref",
+                  "evidence",
+                  "intent",
+                  "alternatives"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "risk": {
+                "description": "The risk of an open proposal; null once it is merged or closed. Only in the answer of one proposal and of its steps.",
+                "properties": {
+                  "approvals_given": {
+                    "description": "The approvals of the content that is judged.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "approvals_needed": {
+                    "description": "What the grade asks of the approvals.",
+                    "properties": {
+                      "count": {
+                        "description": "How many people approve.",
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "roles": {
+                        "description": "One approval must be given with one of these roles; none means any.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "count",
+                      "roles"
+                    ],
+                    "type": "object"
+                  },
+                  "floor": {
+                    "description": "The highest grade a floor of an item kind gives (a connection, a removal, an identity rule); null when none holds.",
+                    "enum": [
+                      "R0",
+                      "R1",
+                      "R2",
+                      "R3",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "grade": {
+                    "description": "R0 changes no result in the KG, R1 a little, R2 the mapping and the feeds, R3 what can break or loosen something; a person always sees R3.",
+                    "enum": [
+                      "R0",
+                      "R1",
+                      "R2",
+                      "R3"
+                    ],
+                    "type": "string"
+                  },
+                  "human_confirmation": {
+                    "description": "True from R2: a person confirms the first application; R0 and R1 are applied and told.",
+                    "type": "boolean"
+                  },
+                  "kg_effect": {
+                    "description": "False when no change can change a result in the KG.",
+                    "type": "boolean"
+                  },
+                  "reasons": {
+                    "description": "One reason for each changed item.",
+                    "items": {
+                      "description": "Why one item gives its grade.",
+                      "properties": {
+                        "code": {
+                          "description": "A short stable name of the reason.",
+                          "type": "string"
+                        },
+                        "floor": {
+                          "description": "True when the grade holds whatever the KG says.",
+                          "type": "boolean"
+                        },
+                        "grade": {
+                          "description": "The grade of this item.",
+                          "enum": [
+                            "R0",
+                            "R1",
+                            "R2",
+                            "R3"
+                          ],
+                          "type": "string"
+                        },
+                        "item_id": {
+                          "description": "The item.",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "description": "Its kind.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "message": {
+                          "description": "The reason in words.",
+                          "type": "string"
+                        },
+                        "name": {
+                          "description": "Its name.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "op": {
+                          "description": "add, modify or remove.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "item_id",
+                        "kind",
+                        "name",
+                        "op",
+                        "code",
+                        "grade",
+                        "message",
+                        "floor"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "types": {
+                    "description": "The object types and link types the change makes or reaches.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "grade",
+                  "floor",
+                  "kg_effect",
+                  "types",
+                  "reasons",
+                  "approvals_needed",
+                  "approvals_given",
+                  "human_confirmation"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
               },
               "state": {
                 "description": "The state of the proposal.",
@@ -3010,6 +4144,201 @@
         ],
         "type": "object"
       },
+      "DefinitionQueueEntry": {
+        "description": "An approved proposal that waits for its merge.",
+        "properties": {
+          "approved_at": {
+            "description": "When it was approved.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "items": {
+            "description": "The items it changes.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "position": {
+            "description": "The place in the queue.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "proposal_id": {
+            "description": "The proposal.",
+            "type": "string"
+          },
+          "ready": {
+            "description": "True when it can be merged now.",
+            "type": "boolean"
+          },
+          "stale": {
+            "description": "True when the main line changed one of its items since its base.",
+            "type": "boolean"
+          },
+          "title": {
+            "description": "Its title.",
+            "type": "string"
+          },
+          "waits_for": {
+            "description": "The proposals ahead of it that change one of the same items.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "position",
+          "proposal_id",
+          "title",
+          "approved_at",
+          "items",
+          "stale",
+          "waits_for",
+          "ready"
+        ],
+        "type": "object"
+      },
+      "DefinitionRationale": {
+        "description": "The reason of a proposal: what set the change off, what the author looked at, what they expect and what they weighed.",
+        "properties": {
+          "alternatives": {
+            "description": "The alternatives that were weighed.",
+            "items": {
+              "description": "A way that was weighed and not taken.",
+              "properties": {
+                "option": {
+                  "description": "The option.",
+                  "type": "string"
+                },
+                "why_not": {
+                  "description": "Why it was not taken.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "option",
+                "why_not"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "evidence": {
+            "description": "The evidence.",
+            "items": {
+              "description": "What the author looked at.",
+              "properties": {
+                "kg_version": {
+                  "description": "The KG version.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "note": {
+                  "description": "A note.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "query": {
+                  "description": "The query that was asked of it.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "kg_version",
+                "query",
+                "note"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "intent": {
+            "description": "The intent; null when none was declared.",
+            "properties": {
+              "adds": {
+                "description": "The items the change adds, when declared.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "affects": {
+                "description": "The object types and link types the change is expected to reach.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "kg_effect": {
+                "description": "none or change: whether the results in the KG change.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "modifies": {
+                "description": "The items the change modifies, when declared.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "removes": {
+                "description": "The items the change removes, when declared.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "summary": {
+                "description": "The effect in words.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "summary",
+              "kg_effect",
+              "adds",
+              "modifies",
+              "removes",
+              "affects"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "trigger_ref": {
+            "description": "The ID of the problem, the gap of a competency question, the alert or the diagnosis that set the change off.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "trigger_ref",
+          "evidence",
+          "intent",
+          "alternatives"
+        ],
+        "type": "object"
+      },
       "DefinitionRestore": {
         "description": "What a restore did or, in a dry run, would do.",
         "properties": {
@@ -3074,6 +4403,152 @@
         "required": [
           "data",
           "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionRisk": {
+        "description": "The risk grade of a proposal, computed from the change and not claimed by its author, with what the grade asks of the approvals.",
+        "properties": {
+          "approvals_given": {
+            "description": "The approvals of the content that is judged.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "approvals_needed": {
+            "description": "What the grade asks of the approvals.",
+            "properties": {
+              "count": {
+                "description": "How many people approve.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "roles": {
+                "description": "One approval must be given with one of these roles; none means any.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "count",
+              "roles"
+            ],
+            "type": "object"
+          },
+          "floor": {
+            "description": "The highest grade a floor of an item kind gives (a connection, a removal, an identity rule); null when none holds.",
+            "enum": [
+              "R0",
+              "R1",
+              "R2",
+              "R3",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grade": {
+            "description": "R0 changes no result in the KG, R1 a little, R2 the mapping and the feeds, R3 what can break or loosen something; a person always sees R3.",
+            "enum": [
+              "R0",
+              "R1",
+              "R2",
+              "R3"
+            ],
+            "type": "string"
+          },
+          "human_confirmation": {
+            "description": "True from R2: a person confirms the first application; R0 and R1 are applied and told.",
+            "type": "boolean"
+          },
+          "kg_effect": {
+            "description": "False when no change can change a result in the KG.",
+            "type": "boolean"
+          },
+          "reasons": {
+            "description": "One reason for each changed item.",
+            "items": {
+              "description": "Why one item gives its grade.",
+              "properties": {
+                "code": {
+                  "description": "A short stable name of the reason.",
+                  "type": "string"
+                },
+                "floor": {
+                  "description": "True when the grade holds whatever the KG says.",
+                  "type": "boolean"
+                },
+                "grade": {
+                  "description": "The grade of this item.",
+                  "enum": [
+                    "R0",
+                    "R1",
+                    "R2",
+                    "R3"
+                  ],
+                  "type": "string"
+                },
+                "item_id": {
+                  "description": "The item.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "Its kind.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "message": {
+                  "description": "The reason in words.",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "Its name.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "op": {
+                  "description": "add, modify or remove.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "item_id",
+                "kind",
+                "name",
+                "op",
+                "code",
+                "grade",
+                "message",
+                "floor"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "types": {
+            "description": "The object types and link types the change makes or reaches.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "grade",
+          "floor",
+          "kg_effect",
+          "types",
+          "reasons",
+          "approvals_needed",
+          "approvals_given",
+          "human_confirmation"
         ],
         "type": "object"
       },
@@ -9179,6 +10654,110 @@
           "data",
           "meta"
         ],
+        "type": "object"
+      },
+      "RecordDefinitionRationaleRequest": {
+        "description": "The reason of a proposal; it replaces the one there was.",
+        "properties": {
+          "agent_run_id": {
+            "description": "The agent run.",
+            "type": "string"
+          },
+          "alternatives": {
+            "description": "The alternatives.",
+            "items": {
+              "description": "A way that was weighed.",
+              "properties": {
+                "option": {
+                  "description": "The option.",
+                  "type": "string"
+                },
+                "why_not": {
+                  "description": "Why not.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "option"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "evidence": {
+            "description": "The evidence.",
+            "items": {
+              "description": "What the author looked at.",
+              "properties": {
+                "kg_version": {
+                  "description": "The KG version.",
+                  "type": "string"
+                },
+                "note": {
+                  "description": "A note.",
+                  "type": "string"
+                },
+                "query": {
+                  "description": "The query.",
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "intent": {
+            "description": "The declared effect.",
+            "properties": {
+              "adds": {
+                "description": "Items added.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "affects": {
+                "description": "Types the change is expected to reach.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "kg_effect": {
+                "description": "Whether the results in the KG change.",
+                "enum": [
+                  "none",
+                  "change"
+                ],
+                "type": "string"
+              },
+              "modifies": {
+                "description": "Items modified.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "removes": {
+                "description": "Items removed.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "summary": {
+                "description": "In words.",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "on_behalf_of": {
+            "description": "The person an agent acts for.",
+            "type": "string"
+          },
+          "trigger_ref": {
+            "description": "What set the change off.",
+            "type": "string"
+          }
+        },
+        "required": [],
         "type": "object"
       },
       "RecordProblem": {
@@ -20909,6 +22488,177 @@
         "x-safe": true
       }
     },
+    "/v1/merge-policies": {
+      "get": {
+        "description": "The table of the risk grades and what each asks of the approvals, the item changes that are R3 whatever the KG says, the limits of one principal and the state of the automatic merge, which is off.",
+        "operationId": "getDefinitionMergePolicies",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "auto_merge": {
+                      "enabled": false,
+                      "grades": []
+                    },
+                    "floors": [
+                      "source connection"
+                    ],
+                    "grades": [
+                      {
+                        "approvals": 1,
+                        "grade": "R0",
+                        "human_confirmation": false,
+                        "roles": []
+                      },
+                      {
+                        "approvals": 2,
+                        "grade": "R3",
+                        "human_confirmation": true,
+                        "roles": [
+                          "admin"
+                        ]
+                      }
+                    ],
+                    "limits": {
+                      "dry_runs_per_actor_per_day": 500,
+                      "open_branches_per_actor": 20,
+                      "pending_proposals_per_actor": 20,
+                      "proposals_per_actor_per_day": 200
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionMergePoliciesAnswer"
+                }
+              }
+            },
+            "description": "Read the merge policies",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read the merge policies",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/merge-queue": {
+      "get": {
+        "description": "The approved proposals in the order their merges go (the oldest approval first), with what each waits for: a proposal ahead that changes one of the same items, or a main line that moved. There is one queue and one merge at a time.",
+        "operationId": "getDefinitionMergeQueue",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "queue": [
+                      {
+                        "approved_at": "2030-01-02T03:04:05Z",
+                        "items": [
+                          "item-1"
+                        ],
+                        "position": 1,
+                        "proposal_id": "P-000001",
+                        "ready": true,
+                        "stale": false,
+                        "title": "Add an owner property",
+                        "waits_for": []
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionMergeQueueAnswer"
+                }
+              }
+            },
+            "description": "Read the merge queue",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read the merge queue",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
     "/v1/object-types": {
       "get": {
         "description": "The object types of the model. subtype_of is reflexive and includes the type itself; trait counts inherited traits.",
@@ -21636,7 +23386,7 @@
     },
     "/v1/proposals/{proposal_id}": {
       "get": {
-        "description": "One proposal with what blocks its merge: stale, conflicts, check_failed or approvals_missing. Each approval says whether it was solo (an author approving their own proposal under solo_approval) or an emergency.",
+        "description": "One proposal with what blocks its merge: stale, conflicts, check_failed or approvals_missing. Each approval says whether it was solo (an author approving their own proposal under solo_approval) or an emergency. The answer carries the reason, the risk grade with what it asks of the approvals, and the declared intent set against the dry run.",
         "operationId": "getDefinitionProposal",
         "parameters": [
           {
@@ -21672,9 +23422,66 @@
                       "on_behalf_of": null
                     },
                     "emergency_reason": null,
+                    "intent_check": {
+                      "declared": true,
+                      "differences": [],
+                      "matches": true
+                    },
                     "merged_set_no": null,
                     "origin": "change",
                     "proposal_id": "P-000001",
+                    "rationale": {
+                      "alternatives": [
+                        {
+                          "option": "Keep the owner in a spreadsheet",
+                          "why_not": "It is not queried"
+                        }
+                      ],
+                      "evidence": [
+                        {
+                          "kg_version": "K-7",
+                          "note": null,
+                          "query": "servers without an owner"
+                        }
+                      ],
+                      "intent": {
+                        "adds": null,
+                        "affects": [
+                          "Server"
+                        ],
+                        "kg_effect": "change",
+                        "modifies": 1,
+                        "removes": null,
+                        "summary": "Servers get an owner"
+                      },
+                      "trigger_ref": "PROB-12"
+                    },
+                    "risk": {
+                      "approvals_given": 0,
+                      "approvals_needed": {
+                        "count": 1,
+                        "roles": []
+                      },
+                      "floor": null,
+                      "grade": "R1",
+                      "human_confirmation": false,
+                      "kg_effect": true,
+                      "reasons": [
+                        {
+                          "code": "overlay_change",
+                          "floor": false,
+                          "grade": "R1",
+                          "item_id": "item-1",
+                          "kind": "type_overlay",
+                          "message": "organization properties change; none is removed or opened up",
+                          "name": "Server",
+                          "op": "modify"
+                        }
+                      ],
+                      "types": [
+                        "Server"
+                      ]
+                    },
                     "state": "in_review",
                     "summary": null,
                     "title": "Add an owner property",
@@ -21997,6 +23804,178 @@
         "x-safe": false
       }
     },
+    "/v1/proposals/{proposal_id}:dry-run": {
+      "post": {
+        "description": "Computes what the change does on the main line as it is now: the items added, modified and removed, the types it reaches, the risk grade and what it asks of the approvals, and the declared intent set against it. The answer is kept under the key of the branch content, the main line and the baseline, so asking again is free until one of them moves; a computation that is not answered from the cache is taken from the dry run budget of the principal (rate_limited.compute_budget). It writes nothing.",
+        "operationId": "dryRunDefinitionProposal",
+        "parameters": [
+          {
+            "description": "The id of the proposal.",
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {},
+              "schema": {
+                "$ref": "#/components/schemas/EmptyDefinitionRequest"
+              }
+            }
+          },
+          "description": "No fields.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "adds": 0,
+                    "blockers": [
+                      "approvals_missing"
+                    ],
+                    "conflicts": [],
+                    "intent_check": {
+                      "declared": true,
+                      "differences": [],
+                      "matches": true
+                    },
+                    "kg_effect": "change",
+                    "modifies": 1,
+                    "proposal_id": "P-000001",
+                    "rationale": {
+                      "alternatives": [
+                        {
+                          "option": "Keep the owner in a spreadsheet",
+                          "why_not": "It is not queried"
+                        }
+                      ],
+                      "evidence": [
+                        {
+                          "kg_version": "K-7",
+                          "note": null,
+                          "query": "servers without an owner"
+                        }
+                      ],
+                      "intent": {
+                        "adds": null,
+                        "affects": [
+                          "Server"
+                        ],
+                        "kg_effect": "change",
+                        "modifies": 1,
+                        "removes": null,
+                        "summary": "Servers get an owner"
+                      },
+                      "trigger_ref": "PROB-12"
+                    },
+                    "removes": 0,
+                    "risk": {
+                      "approvals_given": 0,
+                      "approvals_needed": {
+                        "count": 1,
+                        "roles": []
+                      },
+                      "floor": null,
+                      "grade": "R1",
+                      "human_confirmation": false,
+                      "kg_effect": true,
+                      "reasons": [
+                        {
+                          "code": "overlay_change",
+                          "floor": false,
+                          "grade": "R1",
+                          "item_id": "item-1",
+                          "kind": "type_overlay",
+                          "message": "organization properties change; none is removed or opened up",
+                          "name": "Server",
+                          "op": "modify"
+                        }
+                      ],
+                      "types": [
+                        "Server"
+                      ]
+                    },
+                    "types": [
+                      "Server"
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionDryRunAnswer"
+                }
+              }
+            },
+            "description": "Run a proposal dry",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Run a proposal dry",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor",
+          "approver",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
     "/v1/proposals/{proposal_id}:merge": {
       "post": {
         "description": "Puts the branch of an approved proposal on the head as one new set after the checks. A branch that touches an item the main line changed since its base is refused (stale.branch_behind_trunk); a change that does not fit, or a merged set that fails its check, is refused with the conflicts (blocked.proposal). Nothing is written when it is refused. The Idempotency-Key is needed.",
@@ -22134,6 +24113,201 @@
         "x-required-role": [
           "editor",
           "approver",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/proposals/{proposal_id}:record-rationale": {
+      "post": {
+        "description": "Records why the change is made: the trigger, the evidence (a KG version and a query), the expected effect and the alternatives that were weighed. It replaces the reason there was, and voids the approvals if it changes, because an approver looked at the other. Only the author of the branch or an admin writes it, while the proposal is a draft or in review. The answer is the proposal with its risk and the declared intent set against the dry run. The Idempotency-Key is needed.",
+        "operationId": "recordDefinitionRationale",
+        "parameters": [
+          {
+            "description": "The id of the proposal.",
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "alternatives": [
+                  {
+                    "option": "Keep the owner in a spreadsheet",
+                    "why_not": "It is not queried"
+                  }
+                ],
+                "intent": {
+                  "affects": [
+                    "Server"
+                  ],
+                  "kg_effect": "change",
+                  "modifies": 1
+                },
+                "trigger_ref": "PROB-12"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/RecordDefinitionRationaleRequest"
+              }
+            }
+          },
+          "description": "No fields.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals": [],
+                    "branch_id": "B-000001",
+                    "close_reason": null,
+                    "closed_by": null,
+                    "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "created_by": {
+                      "agent_run_id": null,
+                      "id": "ada",
+                      "kind": "person",
+                      "on_behalf_of": null
+                    },
+                    "emergency_reason": null,
+                    "intent_check": {
+                      "declared": true,
+                      "differences": [],
+                      "matches": true
+                    },
+                    "merged_set_no": null,
+                    "origin": "change",
+                    "proposal_id": "P-000001",
+                    "rationale": {
+                      "alternatives": [
+                        {
+                          "option": "Keep the owner in a spreadsheet",
+                          "why_not": "It is not queried"
+                        }
+                      ],
+                      "evidence": [
+                        {
+                          "kg_version": "K-7",
+                          "note": null,
+                          "query": "servers without an owner"
+                        }
+                      ],
+                      "intent": {
+                        "adds": null,
+                        "affects": [
+                          "Server"
+                        ],
+                        "kg_effect": "change",
+                        "modifies": 1,
+                        "removes": null,
+                        "summary": "Servers get an owner"
+                      },
+                      "trigger_ref": "PROB-12"
+                    },
+                    "risk": {
+                      "approvals_given": 0,
+                      "approvals_needed": {
+                        "count": 1,
+                        "roles": []
+                      },
+                      "floor": null,
+                      "grade": "R1",
+                      "human_confirmation": false,
+                      "kg_effect": true,
+                      "reasons": [
+                        {
+                          "code": "overlay_change",
+                          "floor": false,
+                          "grade": "R1",
+                          "item_id": "item-1",
+                          "kind": "type_overlay",
+                          "message": "organization properties change; none is removed or opened up",
+                          "name": "Server",
+                          "op": "modify"
+                        }
+                      ],
+                      "types": [
+                        "Server"
+                      ]
+                    },
+                    "state": "in_review",
+                    "summary": null,
+                    "title": "Add an owner property",
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "version": 2
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionProposalAnswer"
+                }
+              }
+            },
+            "description": "Write the reason of a proposal",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Write the reason of a proposal",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor",
           "admin"
         ],
         "x-safe": false

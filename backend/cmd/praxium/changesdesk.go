@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"flag"
 	"os"
@@ -47,8 +48,8 @@ func (k changesDesk) Open(ctx context.Context, write bool) (*httpapi.DefinitionC
 		release()
 		return nil, nil, err
 	}
-	ch := &httpapi.DefinitionChanges{Svc: st.svc, Check: setCheck{st: st}.mergeCheck(), Belongs: belongingOf,
-		Baseline: func() string { return st.std.Hash().String() }}
+	ch := &httpapi.DefinitionChanges{Svc: st.svc, Check: setCheck{st: st}.mergeCheck(), Belongs: belongingWith(ctx, st),
+		Baseline: func() string { return st.std.Hash().String() }, Assess: assessOf(st)}
 	if write {
 		hist, err := readDefHistory(ctx, st)
 		if err != nil {
@@ -77,6 +78,65 @@ func belongingOf(e definitions.BranchEntry) definitions.Belonging {
 		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "mapping", ID: e.Name}}, LowersSensitivity: ingest.MappingLowersSensitivity(e.Body)}
 	}
 	return definitions.Belonging{}
+}
+
+// belongingWith is belongingOf with the sources a mapping reads: a mapping belongs to the sources of the datasets it reads as well, so
+// the approver of it holds the scope of those sources (REQ-221). The sources are the ones of the head; a mapping that reads a dataset
+// no source of the head has belongs to its own name only.
+func belongingWith(ctx context.Context, st *modelState) func(definitions.BranchEntry) definitions.Belonging {
+	var owners map[string][]string // dataset id -> names of the sources of the head that define it
+	return func(e definitions.BranchEntry) definitions.Belonging {
+		bel := belongingOf(e)
+		if e.Kind != ingest.ItemKindMapping || e.Op == definitions.OpRemove {
+			return bel
+		}
+		if owners == nil {
+			owners = datasetOwners(ctx, st)
+		}
+		m, err := ingest.ParseMapping(bytes.NewReader(e.Body))
+		if err != nil {
+			return bel
+		}
+		var read []string
+		for _, f := range m.Feeds {
+			read = append(read, f.Dataset)
+		}
+		for _, r := range m.Refinements {
+			read = append(read, r.Input)
+		}
+		seen := map[string]bool{}
+		for _, dataset := range read {
+			for _, src := range owners[dataset] {
+				if !seen[src] {
+					seen[src] = true
+					bel.Scopes = append(bel.Scopes, definitions.ScopeRef{Kind: "source", ID: src})
+				}
+			}
+		}
+		return bel
+	}
+}
+
+// datasetOwners names, for each dataset id, the sources of the head that define it.
+func datasetOwners(ctx context.Context, st *modelState) map[string][]string {
+	owners := map[string][]string{}
+	if st == nil || st.svc == nil || !st.hasHead {
+		return owners
+	}
+	items, err := st.svc.SetItems(ctx, st.head.No)
+	if err != nil {
+		return owners
+	}
+	docs, err := ingestionOf(items)
+	if err != nil {
+		return owners
+	}
+	for name, src := range docs.sources {
+		for _, d := range src.Datasets {
+			owners[d.ID] = append(owners[d.ID], name)
+		}
+	}
+	return owners
 }
 
 // impactOf finds what a revert would break: the set it would make is judged by the check of a merge (the model it makes, the
