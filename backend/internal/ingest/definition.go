@@ -427,8 +427,7 @@ func (d Dataset) checkHelper(c *collector, source, at string) {
 // checkSupported refuses what this build does not have. It tells whether the parser is one of the build's.
 func (d Dataset) checkSupported(c *collector, at, where, adapter string) bool {
 	if d.Kind != "raw" || (d.ReceiveMode != ReceiveSnapshot && d.ReceiveMode != ReceiveIncremental) {
-		c.add(ecSrcMode, at+ptr("kind"), Params{"dataset": d.ID, "kind": d.Kind, "receive_mode": d.ReceiveMode},
-			"%s: only raw datasets received as snapshot or incremental exist in this build", where)
+		c.add(ecSrcMode, at+ptr("kind"), Params{"dataset": d.ID, "kind": d.Kind, "receive_mode": d.ReceiveMode}, "%s: only raw datasets received as snapshot or incremental exist in this build", where)
 	}
 	parserOK := d.Parser == ParserCSV || d.Parser == ParserJSONLines || d.Parser == ParserXLSX
 	if adapter == AdapterHTTP || adapter == AdapterPostgres {
