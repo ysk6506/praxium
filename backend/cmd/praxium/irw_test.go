@@ -138,12 +138,18 @@ func irwRunID(t *testing.T, a irwAnswer) string {
 func (s *irwServer) irwAwait(t *testing.T, id string) irwAnswer {
 	t.Helper()
 	var a irwAnswer
-	for i := 0; i < 1000; i++ { // 20 seconds
+	// it polls as a well-behaved client does: a few times a second, and when the server says too many requests it waits the time the
+	// answer gives (the calls of an account are limited, ADR-0184), so that a slow machine does not turn the wait into a refusal
+	for i := 0; i < 600; i++ { // about 30 seconds
 		a = s.irwCall(t, http.MethodGet, "/v1/sync-runs/"+id, "", "")
 		if stage, _ := irwAt(a.doc, "data", "stage").(string); a.status == http.StatusOK && ingest.RunStage(stage).Over() {
 			return a
 		}
-		time.Sleep(20 * time.Millisecond)
+		wait := 50 * time.Millisecond
+		if a.status == http.StatusTooManyRequests {
+			wait = time.Second
+		}
+		time.Sleep(wait)
 	}
 	t.Fatalf("the run %s is not over: %s", id, a.text)
 	return a
