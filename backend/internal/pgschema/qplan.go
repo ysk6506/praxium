@@ -19,6 +19,12 @@ func (g qGen) objects() []qObject {
 	}
 	out = append(out, g.linkAll(), g.objectView(), g.attributeView(), g.identifierView(), g.versionView(), g.changeView(), g.valueChangeView())
 	out = append(out, g.modelViews()...)
+	if v, ok := g.redundancyStatus(); ok {
+		out = append(out, v)
+	}
+	if v, ok := g.identityEventView(); ok {
+		out = append(out, v)
+	}
 	for _, t := range g.qm.Types {
 		out = append(out, g.atFunction(t))
 	}

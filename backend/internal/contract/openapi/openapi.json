@@ -989,6 +989,9 @@
             "description": "Whether the property is deprecated: the value stays readable, the property is retired and no longer filtered on.",
             "type": "boolean"
           },
+          "freshness": {
+            "$ref": "#/components/schemas/ValueFreshness"
+          },
           "grade": {
             "description": "fact, assumed or unknown.",
             "type": "string"
@@ -1014,7 +1017,7 @@
             "type": "string"
           },
           "stale": {
-            "description": "Whether the value is older than its period.",
+            "description": "True when the value is older than the max_staleness of the request: it is then not given. A value that is past the period its property expects is still given; its freshness says so.",
             "type": "boolean"
           },
           "unit": {
@@ -5190,6 +5193,196 @@
         ],
         "type": "object"
       },
+      "ExpectAnswer": {
+        "description": "The answer of expect.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ExpectData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/QueryMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "ExpectData": {
+        "description": "The body of the answer of expect.",
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "description": "A count.",
+              "type": "integer"
+            },
+            "description": "How many attributes have each verdict.",
+            "type": "object"
+          },
+          "object": {
+            "$ref": "#/components/schemas/ObjectRef"
+          },
+          "results": {
+            "description": "One result for each expected attribute, by name.",
+            "items": {
+              "$ref": "#/components/schemas/ExpectResult"
+            },
+            "type": "array"
+          },
+          "since": {
+            "description": "The time asked, as given.",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "The verdict of the whole: contradicted when any attribute is, else unverifiable when any is, else not_yet when any is, else confirmed.",
+            "enum": [
+              "confirmed",
+              "not_yet",
+              "contradicted",
+              "unverifiable"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "verdict",
+          "counts",
+          "results"
+        ],
+        "type": "object"
+      },
+      "ExpectRequest": {
+        "description": "The input of expect: an object, the values it is expected to have, and the time before which an observation does not count.",
+        "properties": {
+          "change_seq": {
+            "description": "Read the state at this change number.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "expected": {
+            "additionalProperties": {
+              "description": "The value the attribute is expected to have.",
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "array",
+                "object"
+              ]
+            },
+            "description": "The values by attribute name. One or more.",
+            "type": "object"
+          },
+          "identifier": {
+            "$ref": "#/components/schemas/IdentifierFilter"
+          },
+          "kg_version_id": {
+            "description": "Read this sealed KG version.",
+            "type": "string"
+          },
+          "min_seq": {
+            "description": "Wait until this change number is readable.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "object_id": {
+            "description": "An object id, obj_ and 32 hex digits.",
+            "type": "string"
+          },
+          "shape": {
+            "description": "summary (default) or items.",
+            "enum": [
+              "summary",
+              "items"
+            ],
+            "type": "string"
+          },
+          "since": {
+            "description": "An RFC 3339 time, such as the time a change was made. A value observed before it is not_yet, whatever it says. Left out, every observation counts.",
+            "type": "string"
+          },
+          "view": {
+            "description": "Only as_observed (the default): only what a source observed confirms.",
+            "enum": [
+              "as_observed"
+            ],
+            "type": "string"
+          },
+          "wait_timeout": {
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected"
+        ],
+        "type": "object"
+      },
+      "ExpectResult": {
+        "description": "The verdict of one attribute.",
+        "properties": {
+          "attribute": {
+            "description": "The attribute name.",
+            "type": "string"
+          },
+          "basis": {
+            "description": "How the value the KG holds is known.",
+            "type": "string"
+          },
+          "expected": {
+            "description": "The expected value, as asked.",
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null",
+              "array",
+              "object"
+            ]
+          },
+          "grade": {
+            "description": "fact, assumed or unknown.",
+            "type": "string"
+          },
+          "observed": {
+            "description": "The value the KG holds; left out when it is hidden from the caller, is not an observed one, or there is none.",
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null",
+              "array",
+              "object"
+            ]
+          },
+          "observed_at": {
+            "description": "When the value was last observed.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the verdict is not a plain yes or no: no_value, not_observed, grade_unknown, masked, no_observation_time or not_observed_since.",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "confirmed: a value observed since the time is the expected one. not_yet: nothing observed since the time. contradicted: a value observed since the time is another one. unverifiable: observation cannot answer.",
+            "enum": [
+              "confirmed",
+              "not_yet",
+              "contradicted",
+              "unverifiable"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "attribute",
+          "verdict",
+          "expected"
+        ],
+        "type": "object"
+      },
       "FieldError": {
         "description": "One wrong field of a request.",
         "properties": {
@@ -5378,8 +5571,12 @@
               "null"
             ]
           },
+          "stale_count": {
+            "description": "How many values used are stale. Left out when none is.",
+            "type": "integer"
+          },
           "state": {
-            "description": "The worst state among the sources.",
+            "description": "stale when a value the answer used is older than the period its property expects, fresh when every value that has a period is within it, unknown when a period is expected and the time is not known, no_expected_period when no value has a period.",
             "type": "string"
           },
           "worst_source_id": {
@@ -10575,6 +10772,10 @@
             },
             "type": "array"
           },
+          "fresh_within_s": {
+            "description": "How many seconds old the last observation of a value may be before the value is stale: the fresh_within of the property, or the default of its change class. Left out when the property has no expected period.",
+            "type": "integer"
+          },
           "history_kind": {
             "description": "How history is kept.",
             "type": "string"
@@ -14371,6 +14572,37 @@
         "required": [
           "from_change_seq",
           "to_change_seq"
+        ],
+        "type": "object"
+      },
+      "ValueFreshness": {
+        "description": "How fresh a value is: when it was last observed and the period its property expects.",
+        "properties": {
+          "age_seconds": {
+            "description": "How long ago that was. Left out when the time is not known.",
+            "type": "integer"
+          },
+          "expected_seconds": {
+            "description": "The period the property expects. Left out when it has none.",
+            "type": "integer"
+          },
+          "observed_at": {
+            "description": "When the value was last observed: when its source wrote it, or when the source was last read in full, whichever is later.",
+            "type": "string"
+          },
+          "state": {
+            "description": "fresh, stale, unknown (a period is expected and the time is not known) or no_expected_period.",
+            "enum": [
+              "fresh",
+              "stale",
+              "unknown",
+              "no_expected_period"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
         ],
         "type": "object"
       },
@@ -23277,6 +23509,172 @@
         "summary": "List the record problems of a source of a KG",
         "tags": [
           "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/value-checks": {
+      "post": {
+        "description": "Expectation check: the values an object is expected to have, each confirmed, not yet seen, contradicted or unverifiable by what the sources observed since a time. Only a value a source observed counts; a configured or declared value does not confirm anything.",
+        "operationId": "checkValues",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "expected": {
+                  "power_state": "on"
+                },
+                "object_id": "obj_00000000000000000000000000000000",
+                "since": "2030-01-01T09:00:00Z"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ExpectRequest"
+              }
+            }
+          },
+          "description": "The input of the query.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "counts": {
+                      "confirmed": 1
+                    },
+                    "object": {
+                      "display_name": "Server SN-010100",
+                      "object_id": "obj_0e54625b65d5501a4bdb9af739ac1907",
+                      "object_type": "PhysicalServer"
+                    },
+                    "results": [
+                      {
+                        "attribute": "power_state",
+                        "basis": "observed",
+                        "expected": "on",
+                        "grade": "fact",
+                        "observed": "on",
+                        "observed_at": "2030-01-01T11:00:00Z",
+                        "verdict": "confirmed"
+                      }
+                    ],
+                    "since": "2030-01-01T09:00:00Z",
+                    "verdict": "confirmed"
+                  },
+                  "meta": {
+                    "as_of": {
+                      "change_seq": 1,
+                      "generation": 1,
+                      "kg": "kg-63033b0ca389c35a",
+                      "sealed_version": null,
+                      "volatile_as_of": "current"
+                    },
+                    "evidence": {
+                      "counts": {
+                        "assumed": 0,
+                        "fact": 1,
+                        "unknown": 0
+                      },
+                      "kinds": [
+                        "configured",
+                        "observed"
+                      ],
+                      "min_grade": "fact",
+                      "observation_age_seconds": 97445
+                    },
+                    "freshness": {
+                      "oldest_age_seconds": 3600,
+                      "state": "fresh",
+                      "worst_source_id": null
+                    },
+                    "hidden": {
+                      "has_hidden": false,
+                      "hidden_passed": false,
+                      "hidden_passed_count": 0,
+                      "hidden_reached": false,
+                      "hidden_reached_count": 0
+                    },
+                    "model_limits": [],
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "served_by": {
+                      "role": "api_sql"
+                    },
+                    "trace_id": "tr-0123456789abcdef",
+                    "warnings": []
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ExpectAnswer"
+                }
+              }
+            },
+            "description": "The verdict of each attribute.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Check expected values",
+        "tags": [
+          "kg"
         ],
         "x-long-running": false,
         "x-required-role": [

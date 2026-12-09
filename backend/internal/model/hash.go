@@ -137,6 +137,9 @@ func propertyTree(p Property) (string, any) {
 	if p.SetsParam != "" {
 		tree["sets_param"] = p.SetsParam
 	}
+	if p.FreshWithin != "" {
+		tree["fresh_within"] = p.FreshWithin
+	}
 	return p.ID.String(), tree
 }
 

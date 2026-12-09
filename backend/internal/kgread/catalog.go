@@ -12,22 +12,25 @@ import (
 // the same while the model changes inside.
 
 type propertyView struct {
-	ID           string   `json:"id"`
-	AttrNo       int      `json:"attr_no"`
-	Name         string   `json:"name"`
-	Aliases      []string `json:"aliases"`
-	ValueType    string   `json:"value_type"`
-	Unit         *string  `json:"unit"`
-	EnumValues   []string `json:"enum_values"`
-	Required     bool     `json:"required"`
-	ChangeClass  string   `json:"change_class"`
-	Sensitivity  string   `json:"sensitivity"`
-	HistoryKind  string   `json:"history_kind"`
-	ScopeKey     bool     `json:"scope_key"`
-	SetsParam    string   `json:"sets_param,omitempty"`
-	Status       string   `json:"status"`
-	SupersededBy *string  `json:"superseded_by"`
-	Description  string   `json:"description"`
+	ID          string   `json:"id"`
+	AttrNo      int      `json:"attr_no"`
+	Name        string   `json:"name"`
+	Aliases     []string `json:"aliases"`
+	ValueType   string   `json:"value_type"`
+	Unit        *string  `json:"unit"`
+	EnumValues  []string `json:"enum_values"`
+	Required    bool     `json:"required"`
+	ChangeClass string   `json:"change_class"`
+	Sensitivity string   `json:"sensitivity"`
+	HistoryKind string   `json:"history_kind"`
+	// FreshWithinSeconds is how old the last observation of a value may be before it is stale, from fresh_within or the change class;
+	// left out when the property has no expected period (REQ-108).
+	FreshWithinSeconds *int64  `json:"fresh_within_s,omitempty"`
+	ScopeKey           bool    `json:"scope_key"`
+	SetsParam          string  `json:"sets_param,omitempty"`
+	Status             string  `json:"status"`
+	SupersededBy       *string `json:"superseded_by"`
+	Description        string  `json:"description"`
 }
 
 type needView struct {
@@ -93,8 +96,14 @@ func propertyOf(p model.Property) propertyView {
 	if status == "" {
 		status = string(model.StatusActive)
 	}
+	var fresh *int64
+	if d, ok := p.EffectiveFreshness(); ok {
+		sec := int64(d.Seconds())
+		fresh = &sec
+	}
 	return propertyView{
-		ID: p.ID.String(), AttrNo: p.AttrNo, Name: p.Name, Aliases: Strs(p.Aliases),
+		FreshWithinSeconds: fresh,
+		ID:                 p.ID.String(), AttrNo: p.AttrNo, Name: p.Name, Aliases: Strs(p.Aliases),
 		ValueType: p.ValueType.String(), Unit: Opt(p.Unit), EnumValues: Strs(p.EnumValues),
 		Required: p.Required, ChangeClass: string(p.ChangeClass), Sensitivity: string(p.EffectiveSensitivity()),
 		HistoryKind: string(p.EffectiveHistory()), ScopeKey: p.ScopeKey, SetsParam: p.SetsParam, Status: status,
