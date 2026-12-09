@@ -42,6 +42,8 @@ type Plan struct {
 	linkDefs []LinkDef
 	// conds are the link definitions of conditions that are not a lookup of one key, by the number of the definition.
 	conds map[int]*condPlan
+	// srcRev is the revision of the definition of the source as it was written (pin.go).
+	srcRev string
 }
 
 type valueSpec struct {
@@ -128,7 +130,7 @@ func Compile(reg *model.Registry, src Source, m Mapping) (*Plan, error) {
 }
 
 func compile(reg *model.Registry, src Source, m Mapping, contexts bool) (*Plan, error) {
-	p := &Plan{Source: src, Mapping: m, reg: reg, columns: map[string][]string{}, sens: map[string]colSens{}, roots: map[string]string{}, errs: newCollector(DocumentMapping), broken: map[string]bool{}, contexts: contexts}
+	p := &Plan{Source: src, Mapping: m, reg: reg, columns: map[string][]string{}, sens: map[string]colSens{}, roots: map[string]string{}, errs: newCollector(DocumentMapping), broken: map[string]bool{}, contexts: contexts, srcRev: revisionOf(src)}
 	for _, d := range src.Datasets {
 		p.roots[d.ID] = d.ID
 		for _, c := range d.Columns {

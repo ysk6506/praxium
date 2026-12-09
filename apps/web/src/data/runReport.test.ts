@@ -67,6 +67,7 @@ const report = (patch: Partial<SyncRunReport> = {}): SyncRunReport => ({
     ],
   },
   problems: [],
+  other_sources: [],
   warnings: [],
   ...patch,
 });

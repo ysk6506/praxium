@@ -24,6 +24,10 @@ type ReceivedDataset struct {
 	// Read says how an incremental dataset was read (ReadFull or ReadSince); empty for any other.
 	Read     string
 	Problems map[string]int
+	// Derive is what the making of a derived dataset did with its inputs (ADR-0196); nil for a dataset of the source.
+	Derive *DeriveCount
+	// Fates is what became of the rows the run staged of the dataset (the census of the cleaning); nil while the run has not got that far.
+	Fates *SettleFates
 }
 
 // RunTotals is what the record of a run counts of its steps (the counts the steps wrote to it), as a store reads them: the time of the run,
@@ -31,17 +35,21 @@ type ReceivedDataset struct {
 // difference was done). A step that has not written its counts has zero counts. Guard is the reasons the safeguards found, each with
 // whether it stopped the run (none before they judged it, and none for a run they found none for: ADR-0154).
 type RunTotals struct {
-	At        time.Time
-	Receive   []ReceivedDataset
-	RawDiff   RawDiffReport
-	Identify  IdentifyCounts
-	Expand    ExpandCounts
-	Recompute RecomputeCounts
-	Links     RecomputeLinksCounts
-	Isolate   IsolateCounts
-	Diff      DiffCounts
-	Problems  map[string]int
-	Guard     []GuardReason
+	// SourceRevision is the revision of the definition of the source the run collected by (pin.go); empty for a run that did not keep one.
+	SourceRevision string
+	At             time.Time
+	Receive        []ReceivedDataset
+	RawDiff        RawDiffReport
+	Identify       IdentifyCounts
+	Expand         ExpandCounts
+	Recompute      RecomputeCounts
+	Links          RecomputeLinksCounts
+	Isolate        IsolateCounts
+	Diff           DiffCounts
+	Problems       map[string]int
+	// OtherProblems is the problems of the records of other sources that the computation of the run gave, by kind (REQ-480).
+	OtherProblems map[string]int
+	Guard         []GuardReason
 	// Times is how many milliseconds each step took (by TimedSteps), as the runners of the run kept them (ADR-0180).
 	Times map[string]int64
 	// Review is where the review of a run applied after confirmation stands (ADR-0183); zero for a run that was never held for it.
@@ -55,17 +63,22 @@ type RunTotalsReader interface {
 
 // RunReport is the report of a run. The meaning of every field is in ADR-0129; a field is never renamed or given another meaning.
 type RunReport struct {
-	At        string          `json:"at"`
-	Datasets  []ReportDataset `json:"datasets"`
-	Coverage  ReportCoverage  `json:"coverage"`
-	Identify  ReportIdentify  `json:"identify"`
-	Expand    ReportExpand    `json:"expand"`
-	Recompute ReportRecompute `json:"recompute"`
-	Links     ReportLinks     `json:"links"`
-	Isolate   ReportIsolate   `json:"isolate"`
-	Diff      ReportDiff      `json:"diff"`
-	Problems  []ReportCount   `json:"problems"`
-	Warnings  []ReportCount   `json:"warnings"`
+	At string `json:"at"`
+	// SourceRevision is the revision of the definition of the source the run collected by: the hash of the definition as it was written, pinned when the
+	// run began to collect and held to when it was done (REQ-481). It is not the definition set, which is what the run applies by.
+	SourceRevision string          `json:"source_revision,omitempty"`
+	Datasets       []ReportDataset `json:"datasets"`
+	Coverage       ReportCoverage  `json:"coverage"`
+	Identify       ReportIdentify  `json:"identify"`
+	Expand         ReportExpand    `json:"expand"`
+	Recompute      ReportRecompute `json:"recompute"`
+	Links          ReportLinks     `json:"links"`
+	Isolate        ReportIsolate   `json:"isolate"`
+	Diff           ReportDiff      `json:"diff"`
+	Problems       []ReportCount   `json:"problems"`
+	// OtherSources is the problems this run newly gave records of other sources, by kind, counted apart from the problems of the rows it collected (REQ-480).
+	OtherSources []ReportCount `json:"other_sources"`
+	Warnings     []ReportCount `json:"warnings"`
 	// Notices are the things that passed and still ask a look: a link that only a general rule of the bindings allows. They are not
 	// problems and are counted apart from them; -fail-on-problem does not fail for them (ADR-0059, REQ-431).
 	Notices []ReportCount `json:"notices,omitempty"`
@@ -89,7 +102,25 @@ type ReportDataset struct {
 	Returned   int    `json:"returned"`
 	Duplicates int    `json:"duplicates"`
 	Released   int    `json:"released"`
+	// Derive is what the making of a derived dataset did with every input: the rows that came, the rows that made a row and the rows that did not and
+	// why (ADR-0196). It is only on the line of a derived dataset.
+	Derive *DeriveCount `json:"derive,omitempty"`
+	// Fates is what became of the rows the run staged of the dataset: used, filtered by a rule, a problem, or unused, which add up to Records (REQ-117, REQ-480).
+	// It is there once the run has cleaned.
+	Fates *ReportFates `json:"fates,omitempty"`
 }
+
+// ReportFates is the four ends a record has: the number of staged rows whose record was used for an object or a link, was filtered by a rule, has a problem or
+// was not used.
+type ReportFates struct {
+	Used     int `json:"used"`
+	Filtered int `json:"filtered"`
+	Problem  int `json:"problem"`
+	Unused   int `json:"unused"`
+}
+
+// Total is the four added up.
+func (f ReportFates) Total() int { return f.Used + f.Filtered + f.Problem + f.Unused }
 
 // ReportCoverage is how many datasets were read whole, as what was seen, and not to their end.
 type ReportCoverage struct {
@@ -180,6 +211,9 @@ const (
 	WarnIdentifyUnsettled = "identify_unsettled"
 	// WarnIdentifyLeft is the records of the unresolved references that were not looked at, because their source had no plan.
 	WarnIdentifyLeft = "identify_left"
+	// WarnReconcileMismatch is the datasets whose rows do not add up: the rows the run staged are not the used, filtered, problem and unused of the
+	// records they stand for (REQ-480). It is a fault of the product to be reported, and no run is stopped by it.
+	WarnReconcileMismatch = "reconcile_mismatch"
 	// WarnRecomputeLeft is the objects the computation left as they are (too many lines, or a record that cannot be read).
 	WarnRecomputeLeft = "recompute_left"
 )
@@ -189,7 +223,7 @@ const FingerprintDigits = 12
 
 // RunReportOf makes the report of a run from what its record counts, with the model the types are named by.
 func RunReportOf(t RunTotals, reg *model.Registry) RunReport {
-	r := RunReport{Datasets: []ReportDataset{}, Problems: []ReportCount{}, Warnings: []ReportCount{}}
+	r := RunReport{Datasets: []ReportDataset{}, Problems: []ReportCount{}, OtherSources: reportCounts(t.OtherProblems), Warnings: []ReportCount{}, SourceRevision: t.SourceRevision}
 	if !t.At.IsZero() {
 		r.At = t.At.UTC().Format(time.RFC3339Nano)
 	}
@@ -198,11 +232,19 @@ func RunReportOf(t RunTotals, reg *model.Registry) RunReport {
 		diffs[c.Dataset] = c
 	}
 	problems := map[string]int{}
+	mismatch := 0
 	for _, d := range t.Receive {
 		c := diffs[d.Dataset]
-		r.Datasets = append(r.Datasets, ReportDataset{Dataset: d.Dataset, Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable, Skipped: d.Skipped,
+		line := ReportDataset{Dataset: d.Dataset, Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable, Skipped: d.Skipped,
 			Coverage: string(d.Coverage), Read: d.Read, Added: c.Added, Modified: c.Modified, Unchanged: c.Unchanged, Deleted: c.Deleted, Unseen: c.Unseen, Returned: c.Returned,
-			Duplicates: c.Duplicates, Released: c.Released})
+			Duplicates: c.Duplicates, Released: c.Released, Derive: d.Derive}
+		if f := d.Fates; f != nil {
+			line.Fates = &ReportFates{Used: f.Used, Filtered: f.Filtered, Problem: f.Problem, Unused: f.Unused}
+			if f.Total() != d.Records {
+				mismatch++
+			}
+		}
+		r.Datasets = append(r.Datasets, line)
 		switch d.Coverage {
 		case CoverageComplete:
 			r.Coverage.Complete++
@@ -231,7 +273,7 @@ func RunReportOf(t RunTotals, reg *model.Registry) RunReport {
 	s := t.Isolate
 	r.Isolate = ReportIsolate{Idents: s.Idents, Missing: s.Missing, Retiring: s.Retiring, Cardinality: s.Cardinality}
 	r.Diff = reportDiff(t.Diff, reg)
-	r.Warnings = reportCounts(map[string]int{WarnIdentifyUnsettled: i.Unsettled, WarnIdentifyLeft: i.Left, WarnRecomputeLeft: o.Left})
+	r.Warnings = reportCounts(map[string]int{WarnIdentifyUnsettled: i.Unsettled, WarnIdentifyLeft: i.Left, WarnRecomputeLeft: o.Left, WarnReconcileMismatch: mismatch})
 	return r
 }
 

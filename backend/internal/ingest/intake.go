@@ -30,6 +30,10 @@ type Intake struct {
 	SpoolRows  int
 	SpoolBytes int
 	GroupRows  int
+	// Pin is the revision of the definition of the source the run collects by (REQ-481), kept in the report; Verify, when set, is asked once every dataset is
+	// received and before the report is kept, and an error from it ends the receiving with the pages that were staged to be thrown away.
+	Pin    string
+	Verify func(ctx context.Context) error
 }
 
 // now is the time on the clock of the intake, the zero time without one.
@@ -76,7 +80,9 @@ func (d DatasetIntake) Coverage() Coverage {
 
 // IntakeReport is what one receiving did, a line for every dataset of the source in the order of the definition.
 type IntakeReport struct {
-	Datasets []DatasetIntake
+	// SourceRevision is the revision of the definition of the source the datasets were received by (Intake.Pin).
+	SourceRevision string
+	Datasets       []DatasetIntake
 	// Read, Prepare and Stage are how long the receiving spent reading and parsing the files, making the keys and hashes of the records, and
 	// storing the pages (ADR-0180).
 	Read, Prepare, Stage time.Duration
@@ -112,6 +118,12 @@ func (in Intake) Run(ctx context.Context) (IntakeReport, error) {
 		}
 		dv.received(ds.ID, line)
 		rep.Datasets = append(rep.Datasets, line)
+	}
+	rep.SourceRevision = in.Pin
+	if in.Verify != nil {
+		if err := in.Verify(ctx); err != nil {
+			return rep, err
+		}
 	}
 	return rep, nil
 }

@@ -77,6 +77,7 @@ const report = (patch: Record<string, unknown> = {}) => ({
     { code: "cell_error", count: 2 },
     { code: "cardinality", count: 0 },
   ],
+  other_sources: [],
   warnings: [],
   ...patch,
 });

@@ -216,6 +216,25 @@ func (k *sourceKit) Begin(ctx context.Context) (ingestsvc.Setup, error) {
 	return run, nil
 }
 
+// SourceRevision is the revision of a source as the definitions are now (ingest.SourcePin): the definitions are read and compiled as a run reads them
+// and nothing else is opened. A source that is not in them has none.
+func (k *sourceKit) SourceRevision(ctx context.Context, source string) (string, error) {
+	run, err := k.readDefinitions(ctx)
+	var none *noSourcesError
+	if errors.As(err, &none) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	for _, p := range run.plans {
+		if p.Source.ID == source {
+			return p.SourceRevision(), nil
+		}
+	}
+	return "", nil
+}
+
 // Defined is the sources of the definitions as they are now that have a mapping (ingestsvc.Catalog). The definitions are read and
 // compiled as a run reads them, and nothing else is opened: a read of the sources needs no secret, no key and no name looked up. A
 // definition store that holds no source has none.
