@@ -146,11 +146,17 @@ func (s *Service) Start(ctx context.Context, kg, source string, accept []string)
 // StartApply is Start with the way the run is applied: ingest.ApplyAutomatic (or empty), or ingest.ApplyAfterConfirmation, where the run
 // computes and shows its difference and waits for Confirm or Discard (ADR-0183).
 func (s *Service) StartApply(ctx context.Context, kg, source string, accept []string, mode string) (RunID, error) {
-	return s.startRun(ctx, kg, source, accept, mode, ingest.TriggerManual)
+	return s.startRun(ctx, kg, source, accept, mode, ingest.TriggerManual, false)
+}
+
+// StartRead is StartApply with whether every dataset is read whole: whole true reads the incremental datasets of the source whole too, which
+// is the comparison that finds what is gone from them (REQ-124). A source that has no incremental dataset is read whole whatever it says.
+func (s *Service) StartRead(ctx context.Context, kg, source string, accept []string, mode string, whole bool) (RunID, error) {
+	return s.startRun(ctx, kg, source, accept, mode, ingest.TriggerManual, whole)
 }
 
 // startRun is Start of a run that something started: a person (ingest.TriggerManual) or a schedule (ingest.TriggerSchedule).
-func (s *Service) startRun(ctx context.Context, kg, source string, accept []string, mode, trigger string) (RunID, error) {
+func (s *Service) startRun(ctx context.Context, kg, source string, accept []string, mode, trigger string, whole bool) (RunID, error) {
 	if err := s.open(); err != nil {
 		return 0, err
 	}
@@ -172,7 +178,8 @@ func (s *Service) startRun(ctx context.Context, kg, source string, accept []stri
 		_ = setup.Close()
 		return 0, err
 	}
-	open := ingest.RunOpen{KG: j.kg, Source: source, DefinitionSet: j.plans.DefinitionSet(), Owner: s.cfg.Owner, Term: RunTerm, ApplyMode: mode, Trigger: trigger}
+	open := ingest.RunOpen{KG: j.kg, Source: source, DefinitionSet: j.plans.DefinitionSet(), Owner: s.cfg.Owner, Term: RunTerm, ApplyMode: mode, Trigger: trigger,
+		Kind: runKindOf(planOf(setup.Plans(), source), whole)}
 	if j.held != nil {
 		open.SetNo, open.SetHash = j.set.No, j.set.Hash
 	}
@@ -388,4 +395,18 @@ func (s *Service) Close(wait time.Duration) error {
 	case <-t.C:
 		return kernel.Errorf(kernel.CodeInternal, "the runs did not come back within %s; they are left where they are", wait)
 	}
+}
+
+// runKindOf is the kind of a run: incremental when the source has a dataset that is read after a cursor and the run is not asked to read
+// everything whole, full otherwise (ingest.RunKindFull, which reads every dataset whole).
+func runKindOf(plan *ingest.Plan, whole bool) string {
+	if whole || plan == nil {
+		return ingest.RunKindFull
+	}
+	for _, ds := range plan.Source.Datasets {
+		if ds.IsIncremental() {
+			return ingest.RunKindIncremental
+		}
+	}
+	return ingest.RunKindFull
 }

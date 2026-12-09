@@ -216,16 +216,18 @@ func GuardReasons(ctx context.Context, in GuardInput, live LiveCounter) ([]Guard
 // incompleteReason is the reason of the datasets of the source that were not read whole: a dataset the receiving has no line of was not
 // given, one that is incomplete was left out whole, and one that is seen only was read without its absences.
 func incompleteReason(in GuardInput) (GuardReason, bool) {
-	got := map[string]string{}
+	got, since := map[string]string{}, map[string]bool{}
 	for _, d := range in.Received {
-		got[d.Dataset] = d.Coverage
+		got[d.Dataset], since[d.Dataset] = d.Coverage, d.Read == ReadSince
 	}
 	r := GuardReason{Code: GuardIncomplete, Datasets: len(in.Datasets)}
 	for _, id := range in.Datasets {
 		switch got[id] {
 		case string(CoverageComplete):
 		case string(CoverageSeenOnly):
-			r.SeenOnly++
+			if !since[id] { // a read after a cursor is seen only by its design (REQ-124): it is no reason to stop
+				r.SeenOnly++
+			}
 		default:
 			r.LeftOut++
 		}

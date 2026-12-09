@@ -87,6 +87,8 @@ type Dataset struct {
 	Table        string `json:"table,omitempty"`
 	SQL          string `json:"sql,omitempty"`
 	KeyCollation string `json:"key_collation,omitempty"`
+	// Incremental says how a dataset with receive_mode incremental is read after a cursor (REQ-124, ADR-0189). Only http and postgres have it.
+	Incremental *Incremental `json:"incremental,omitempty"`
 }
 
 // Source is a place data comes from (ingestion.md 3.1) with the datasets it gives.
@@ -316,7 +318,7 @@ func (d Dataset) normalize(c *collector, source, adapter string, i int) Dataset 
 		d.Kind = "raw"
 	}
 	if d.ReceiveMode == "" {
-		d.ReceiveMode = "snapshot"
+		d.ReceiveMode = ReceiveSnapshot
 	}
 	helper := d.Helper()
 	if helper {
@@ -330,6 +332,7 @@ func (d Dataset) normalize(c *collector, source, adapter string, i int) Dataset 
 		cols = d.checkColumns(c, at, where, source, adapter)
 	}
 	d = d.checkPlaces(c, source, adapter, at)
+	d.checkIncremental(c, source, adapter, at)
 	if parserOK {
 		d.Sheet = d.Sheet.normalize(c, at+ptr("sheet"), d, where)
 		d.Delimiter = normalizedDelimiterTo(c, at+ptr("delimiter"), d.Delimiter, d.Parser, d.ID, where)
@@ -377,9 +380,9 @@ func (d Dataset) checkHelper(c *collector, source, at string) {
 
 // checkSupported refuses what this build does not have. It tells whether the parser is one of the build's.
 func (d Dataset) checkSupported(c *collector, at, where, adapter string) bool {
-	if d.Kind != "raw" || d.ReceiveMode != "snapshot" {
+	if d.Kind != "raw" || (d.ReceiveMode != ReceiveSnapshot && d.ReceiveMode != ReceiveIncremental) {
 		c.add(ecSrcMode, at+ptr("kind"), Params{"dataset": d.ID, "kind": d.Kind, "receive_mode": d.ReceiveMode},
-			"%s: only raw datasets received as snapshot exist in this build", where)
+			"%s: only raw datasets received as snapshot or incremental exist in this build", where)
 	}
 	parserOK := d.Parser == ParserCSV || d.Parser == ParserJSONLines || d.Parser == ParserXLSX
 	if adapter == AdapterHTTP || adapter == AdapterPostgres {

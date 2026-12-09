@@ -27,6 +27,9 @@ type plan struct {
 	// keyKinds says of each key column what the catalog of the source says its type is: "listed" (a type of the list, or a
 	// domain over one), "enum", or the name of the type that is neither (known after the description).
 	keyKinds map[string]string
+	// cursor is the column of the source an incremental dataset is read after, and since the value it is asked with (empty reads every row).
+	cursor string
+	since  string
 }
 
 // keyColumnName is the name of the column that carries the text of key column i, which the next page starts after.
@@ -59,6 +62,9 @@ func newPlan(ds ingest.Dataset) (*plan, error) {
 		return nil, err
 	}
 	if err := p.readKeys(); err != nil {
+		return nil, err
+	}
+	if err := p.readCursor(); err != nil {
 		return nil, err
 	}
 	p.from = fromOf(ds)
@@ -108,6 +114,39 @@ func (p *plan) readKeys() error {
 		p.keys = append(p.keys, path[0])
 	}
 	return nil
+}
+
+// readCursor finds the column of the source that the cursor column of an incremental dataset reads: one column of the source, as a key
+// column, because the condition is on that column and a path into a json column has no order.
+func (p *plan) readCursor() error {
+	if !p.ds.IsIncremental() {
+		return nil
+	}
+	col, ok := columnNamed(p.ds, p.ds.Incremental.Cursor)
+	if !ok {
+		return planError("the cursor column is not a column of the dataset")
+	}
+	paths := col.Paths
+	if len(paths) == 0 {
+		paths = []string{col.Name}
+	}
+	path, err := ingest.ParsePath(paths[0])
+	if len(paths) != 1 || err != nil || len(path) != 1 {
+		return planError("the cursor column has to read one column of the source")
+	}
+	p.cursor = path[0]
+	return nil
+}
+
+// sinceCond is the condition that keeps the rows after the cursor, asking with the argument n.
+func (p *plan) sinceCond(n int) string { return quoted(p.cursor) + " > $" + strconv.Itoa(n) }
+
+// sinceArgs adds the value the cursor is read after to the arguments of a statement that has the condition (sinceCond).
+func (p *plan) sinceArgs(args []any) []any {
+	if p.since == "" || p.cursor == "" {
+		return args
+	}
+	return append(args, p.since)
 }
 
 func columnNamed(ds ingest.Dataset, name string) (ingest.Column, bool) {
@@ -235,15 +274,24 @@ func (p *plan) describeSQL() string { return "SELECT q.* FROM " + p.from + " LIM
 // not in it (they cannot be placed in the order); they are counted by nullKeySQL.
 func (p *plan) pageSQL(after bool, limit int) string {
 	where := p.notNull()
+	n := 0
 	if after {
 		where += " AND (" + p.keyExprs() + ") > (" + p.placeholders() + ")"
+		n = len(p.keys)
+	}
+	if p.since != "" && p.cursor != "" {
+		where += " AND " + p.sinceCond(n+1)
 	}
 	return "SELECT " + p.selectList() + " FROM " + p.from + " WHERE " + where + " ORDER BY " + p.keyExprs() + " LIMIT " + strconv.Itoa(limit)
 }
 
 // groupSQL is the rows of one key, all of them (up to limit), for a key that fills a whole batch.
 func (p *plan) groupSQL(limit int) string {
-	return "SELECT " + p.selectList() + " FROM " + p.from + " WHERE " + p.notNull() + " AND (" + p.keyExprs() + ") = (" + p.placeholders() + ") LIMIT " + strconv.Itoa(limit)
+	where := p.notNull() + " AND (" + p.keyExprs() + ") = (" + p.placeholders() + ")"
+	if p.since != "" && p.cursor != "" {
+		where += " AND " + p.sinceCond(len(p.keys)+1)
+	}
+	return "SELECT " + p.selectList() + " FROM " + p.from + " WHERE " + where + " LIMIT " + strconv.Itoa(limit)
 }
 
 // nullKeySQL counts the rows that have a NULL in a key column, by the first key column that is NULL and by whether every
@@ -255,8 +303,12 @@ func (p *plan) nullKeySQL() string {
 		first = append(first, "WHEN "+quoted(k)+" IS NULL THEN "+strconv.Itoa(i))
 		nulls[i] = quoted(k) + " IS NULL"
 	}
+	since := ""
+	if p.since != "" && p.cursor != "" {
+		since = " AND " + p.sinceCond(1)
+	}
 	return "SELECT CASE " + strings.Join(first, " ") + " END, (" + strings.Join(nulls, " AND ") + "), pg_catalog.count(*) FROM " + p.from +
-		" WHERE " + strings.Join(nulls, " OR ") + " GROUP BY 1, 2"
+		" WHERE (" + strings.Join(nulls, " OR ") + ")" + since + " GROUP BY 1, 2"
 }
 
 // readsOnly says whether a statement begins with a word that only reads (REQ-671): SELECT, WITH, TABLE or VALUES, after any opening

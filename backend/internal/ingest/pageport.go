@@ -33,6 +33,10 @@ type PageOptions struct {
 	// Resume is the token of the page after which to go on. It is opaque and only the source reads it; a reader that
 	// cannot go on from a token reads from the first page and ignores it.
 	Resume []byte
+	// Since is the value an incremental dataset is asked for the rows after: the source gives only the rows whose cursor column is past it
+	// (REQ-124). It is the value to ask with already (the overlap is taken off), and a reader that does not read after a value does not
+	// have to: the intake reads what comes as what was seen and not as the whole dataset.
+	Since string
 }
 
 // WithDefaults gives the options with the default for every value that is not set.

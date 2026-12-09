@@ -137,11 +137,19 @@ func (c *call) reviewService(svc IngestService) (RunReviewService, bool) {
 	return r, ok
 }
 
+// RunReadService is what a start needs that says how much is read (REQ-124): StartRead with whole true reads the incremental datasets of the
+// source whole, for the comparison that finds what is gone. *ingestsvc.Service is it.
+type RunReadService interface {
+	StartRead(ctx context.Context, kg, source string, accept []string, mode string, whole bool) (ingestsvc.RunID, error)
+}
+
 type syncRunStartBody struct {
 	KG     string   `json:"kg"`
 	Source string   `json:"source_id"`
 	Accept []string `json:"accept"`
 	Apply  string   `json:"apply"`
+	// Read is "" or "incremental" (the incremental datasets are read after their cursors) or "full" (every dataset is read whole).
+	Read string `json:"read"`
 }
 
 // applyModes are the ways a start says a run is applied, and the mode of the record of runs each is.
@@ -161,6 +169,9 @@ func startErrors(b syncRunStartBody) []fieldError {
 	}
 	if _, ok := applyModes[b.Apply]; !ok {
 		errs = append(errs, field("/apply", "invalid_input.field_format", map[string]any{"expected": "auto or after_review"}))
+	}
+	if b.Read != "" && b.Read != "incremental" && b.Read != "full" {
+		errs = append(errs, field("/read", "invalid_input.field_format", map[string]any{"expected": "incremental or full"}))
 	}
 	return errs
 }
@@ -183,7 +194,14 @@ func (c *call) startSyncRun() {
 	}
 	var no ingestsvc.RunID
 	var err error
-	if mode := applyModes[body.Apply]; mode == ingestsvc.ApplyAutomatic {
+	if body.Read == "full" {
+		rs, ok := svc.(RunReadService)
+		if !ok {
+			c.fail("server.ingest_disabled", nil)
+			return
+		}
+		no, err = rs.StartRead(c.r.Context(), body.KG, body.Source, body.Accept, applyModes[body.Apply], true)
+	} else if mode := applyModes[body.Apply]; mode == ingestsvc.ApplyAutomatic {
 		no, err = svc.Start(c.r.Context(), body.KG, body.Source, body.Accept)
 	} else if rs, ok := c.reviewService(svc); ok {
 		no, err = rs.StartApply(c.r.Context(), body.KG, body.Source, body.Accept, mode)
@@ -194,7 +212,7 @@ func (c *call) startSyncRun() {
 		c.ingestError(err, ingestRef{kg: body.KG, source: body.Source})
 		return
 	}
-	c.audit("sync_run_started", "run_id", no, "kg", body.KG, "source_id", body.Source, "accept", body.Accept, "apply", applyModes[body.Apply])
+	c.audit("sync_run_started", "run_id", no, "kg", body.KG, "source_id", body.Source, "accept", body.Accept, "apply", applyModes[body.Apply], "read", body.Read)
 	run, err := svc.Get(c.r.Context(), no)
 	if err != nil {
 		c.ingestError(err, ingestRef{run: strconv.FormatInt(no, 10)})

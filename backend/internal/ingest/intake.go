@@ -20,6 +20,9 @@ type Intake struct {
 	// Clock times the receiving (IntakeReport.Read, Prepare and Stage); without one nothing is timed and the times are zero (REQ-001: the
 	// code outside the kernel never reads the wall clock itself).
 	Clock kernel.Clock
+	// Reads says how each incremental dataset is read this time (PlanRead); a dataset it has no line of is read whole. It is made by whoever
+	// holds the cursors of the source (the store), before the receiving begins.
+	Reads map[string]ReadPlan
 }
 
 // now is the time on the clock of the intake, the zero time without one.
@@ -43,6 +46,12 @@ type DatasetIntake struct {
 	NotRead    string
 	// SeenOnly is the dataset read as what the source showed (Completeness.SeenOnly), with Complete false.
 	SeenOnly bool
+	// Read says how an incremental dataset was read (ReadFull or ReadSince); empty for a dataset that is not incremental. CursorIn is the cursor
+	// the read began from and CursorOut the biggest value of the cursor column it saw, at least CursorIn: what the next run begins from once this
+	// one is applied (empty when the read found no value of it).
+	Read      string
+	CursorIn  string
+	CursorOut string
 	// Problems is how many problems of each kind the pages of the dataset had (the report of a run counts them, ADR-0129).
 	Problems map[string]int
 }
@@ -100,13 +109,24 @@ func (d *DatasetIntake) count(sp StagePage) {
 
 func (in Intake) receive(ctx context.Context, ds Dataset, rep *IntakeReport, staged *stageBudget) (DatasetIntake, error) {
 	line := DatasetIntake{Dataset: ds.ID, Collected: true}
+	opts := in.Options
+	var track *cursorTrack
+	if ds.IsIncremental() {
+		plan := in.Reads[ds.ID]
+		if plan.Read == "" {
+			plan.Read = ReadFull
+		}
+		line.Read, line.CursorIn = plan.Read, plan.CursorIn
+		opts.Since = plan.Since
+		track = &cursorTrack{col: ds.Incremental.Cursor, kind: ds.Incremental.CursorKind(), max: plan.CursorIn}
+	}
 	pr, err := NewPreparer(in.Plan, ds.ID)
 	if err != nil {
 		return line, err
 	}
 	// the time between the end of one page's work and the start of the next page's is the reader's
 	mark := in.now()
-	for page, err := range in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, in.Options) {
+	for page, err := range in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, opts) {
 		got := in.now()
 		rep.Read += got.Sub(mark)
 		if err != nil {
@@ -121,6 +141,7 @@ func (in Intake) receive(ctx context.Context, ds Dataset, rep *IntakeReport, sta
 		if err != nil {
 			return line, err
 		}
+		track.see(page.Rows)
 		if err := staged.add(sp); err != nil {
 			return line, err
 		}
@@ -138,7 +159,16 @@ func (in Intake) receive(ctx context.Context, ds Dataset, rep *IntakeReport, sta
 			if err := page.End.Check(); err != nil {
 				return line, err
 			}
-			line.Complete, line.Reason, line.SeenOnly = page.End.Complete, page.End.Reason, page.End.SeenOnly
+			end := page.End
+			if line.Read == ReadSince && end.Complete {
+				// what comes after a cursor is true and is not the whole dataset: it closes nothing
+				end = Completeness{SeenOnly: true}
+			}
+			line.Complete, line.Reason, line.SeenOnly = end.Complete, end.Reason, end.SeenOnly
+			if track != nil && page.End.Complete {
+				// a read that did not reach its end whole leaves no cursor: the rows it did not see may be before the biggest it saw
+				line.CursorOut = track.max
+			}
 			return line, nil
 		}
 	}
@@ -181,4 +211,20 @@ func (e *StageLimitError) Error() string {
 // Reason is the reason of the safeguards that the run is ended with.
 func (e *StageLimitError) Reason() GuardReason {
 	return GuardReason{Code: GuardStageLimit, Bytes: e.Bytes, Limit: e.Limit, Stop: true}
+}
+
+// cursorTrack follows the biggest value of the cursor column over the rows a read gives.
+type cursorTrack struct {
+	col, kind, max string
+}
+
+func (t *cursorTrack) see(rows []Row) {
+	if t == nil {
+		return
+	}
+	for _, r := range rows {
+		if v, ok := r.Fields[t.col]; ok {
+			t.max = CursorMax(t.kind, t.max, v)
+		}
+	}
 }
