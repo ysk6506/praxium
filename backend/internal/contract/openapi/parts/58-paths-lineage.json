@@ -1,0 +1,406 @@
+{
+  "paths": {
+    "/v1/definitions-lineage": {
+      "get": {
+        "operationId": "getDefinitionsLineage",
+        "summary": "Read the lineage of the definitions",
+        "description": "The graph from the columns of the sources, through the refinements of the mappings, to the attributes, identifiers and link types they make (definitions-lineage.md). With no parameter it is the whole graph; with item_id the nodes of that source or mapping and what they reach; with node one node and what it reaches. direction says whether to go with the data (down), against it (up) or both (the default). The edges run the way the data flows. It is computed from the definitions of the head and stores nothing; the meta says which set it is. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "query",
+            "required": false,
+            "description": "Start at the nodes of this source or mapping item.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "node",
+            "in": "query",
+            "required": false,
+            "description": "Start at this node id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "description": "With the data (down), against it (up) or both; both when left out.",
+            "schema": {
+              "type": "string",
+              "enum": ["up", "down", "both"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The lineage.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineageGraphAnswer"
+                },
+                "example": {
+                  "data": {
+                    "nodes": [
+                      {
+                        "id": "column:src_inventory/ds_servers/hostname",
+                        "kind": "column",
+                        "name": "hostname",
+                        "item_id": "item-0123456789abcdef",
+                        "source": "src_inventory",
+                        "dataset": "ds_servers",
+                        "column": "hostname"
+                      },
+                      {
+                        "id": "attribute:PhysicalServer.name",
+                        "kind": "attribute",
+                        "name": "PhysicalServer.name",
+                        "object_type": "PhysicalServer",
+                        "attribute": "name"
+                      }
+                    ],
+                    "edges": [
+                      {
+                        "kind": "maps_to",
+                        "from": "column:src_inventory/ds_servers/hostname",
+                        "to": "attribute:PhysicalServer.name",
+                        "via": "f_servers",
+                        "item_id": "item-0123456789abcdee",
+                        "role": "attribute"
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "definition_set": {
+                      "set_no": 13,
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/definitions-lineage/what-depends": {
+      "post": {
+        "operationId": "whatDependsDefinitionsLineage",
+        "summary": "See what a change of a definition reaches before it is made",
+        "description": "Takes a target (an item, source, dataset, column, feed, object type, attribute or link type) and an action (modify, retire or delete) and says which definition items, object types, attributes and link types it reaches. For a thing the data flows out of, those that are made of it; for an object type, attribute or link type, the mappings that make it. will_break is an item whose document names what is deleted or retired; may_change is what only gets other rows or values, and every item of a modification. Nothing is changed, so the role that reads is enough. A target the definitions do not have is not_found.resource; the readers of the types (saved scopes and service accounts) and the object counts are not part of the answer yet. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "The target and the action.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LineageWhatDependsInput"
+              },
+              "example": {
+                "target": {
+                  "kind": "column",
+                  "source": "src_inventory",
+                  "dataset": "ds_servers",
+                  "column": "hostname"
+                },
+                "action": "delete"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the change reaches.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineageWhatDependsAnswer"
+                },
+                "example": {
+                  "data": {
+                    "target": {
+                      "kind": "column",
+                      "id": "column:src_inventory/ds_servers/hostname",
+                      "name": "ds_servers.hostname"
+                    },
+                    "action": "delete",
+                    "depends": [
+                      {
+                        "item_id": "item-0123456789abcdee",
+                        "kind": "mapping",
+                        "name": "src_inventory",
+                        "class": "will_break",
+                        "nodes": ["attribute:PhysicalServer.name"],
+                        "paths": [
+                          [
+                            {
+                              "edge": "maps_to",
+                              "from": "column:src_inventory/ds_servers/hostname",
+                              "to": "attribute:PhysicalServer.name",
+                              "via": "f_servers"
+                            }
+                          ]
+                        ]
+                      }
+                    ],
+                    "types": [
+                      {
+                        "name": "PhysicalServer",
+                        "class": "will_break",
+                        "attributes": ["name"]
+                      }
+                    ],
+                    "link_types": []
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "definition_set": {
+                      "set_no": 13,
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/definitions-lineage/trace": {
+      "get": {
+        "operationId": "traceDefinitionsLineage",
+        "summary": "Find the rule of the definitions that gives a value of the KG",
+        "description": "Says which record and which rules of the definitions a value comes from. source_ref is the reference the value keeps: source_ref of an attribute in get, or one of provenance_refs of the object or link; it names the source, the dataset and the row key. The value is named by object_type and attribute, or by link_type (and attribute for an attribute of the link). The rules are found by reading the mappings of that source for that dataset again, as a run reads them: the feed or link definition, the column, the refinements between and the rank. Values are not stored with their rules, so the answer holds for the definitions of the head; give kg to learn whether the KG was built with them (built_with_these_definitions). Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "source_ref",
+            "in": "query",
+            "required": true,
+            "description": "The reference the value keeps: <source>/<dataset>/<row key>.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "object_type",
+            "in": "query",
+            "required": false,
+            "description": "The object type, for an attribute of an object.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attribute",
+            "in": "query",
+            "required": false,
+            "description": "The attribute (or key part or identifier scheme); for a link, an attribute of the link.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link_type",
+            "in": "query",
+            "required": false,
+            "description": "The link type, for a link or an attribute of a link.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kg",
+            "in": "query",
+            "required": false,
+            "description": "A KG whose definitions to compare with: an id, a name or main.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The record and the rules.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineageTraceAnswer"
+                },
+                "example": {
+                  "data": {
+                    "record": {
+                      "source": "src_inventory",
+                      "dataset": "ds_servers",
+                      "row_key": "a-1"
+                    },
+                    "source": {
+                      "item_id": "item-0123456789abcdef",
+                      "kind": "source",
+                      "name": "src_inventory"
+                    },
+                    "rules": [
+                      {
+                        "mapping": {
+                          "item_id": "item-0123456789abcdee",
+                          "kind": "mapping",
+                          "name": "src_inventory"
+                        },
+                        "feed": "f_servers",
+                        "role": "attribute",
+                        "dataset": "r_active",
+                        "column": "hostname",
+                        "rank": 1,
+                        "basis": "configured",
+                        "refinements": [
+                          {
+                            "id": "r_active",
+                            "ops": [
+                              {
+                                "op": "filter",
+                                "column": "status",
+                                "affects_value": false
+                              },
+                              {
+                                "op": "replace",
+                                "column": "hostname",
+                                "function": "lower",
+                                "affects_value": true
+                              }
+                            ]
+                          }
+                        ],
+                        "object_type": "PhysicalServer",
+                        "attribute": "name"
+                      }
+                    ],
+                    "definition_set": {
+                      "set_no": 13,
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        }
+      }
+    }
+  }
+}

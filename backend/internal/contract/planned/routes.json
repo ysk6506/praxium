@@ -331,22 +331,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/definitions-lineage",
-      "feature": "계보와 누가 쓰나",
-      "adr": "ADR-0014",
-      "phase": "open-beta",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/definitions-lineage/what-depends",
-      "feature": "계보와 누가 쓰나",
-      "adr": "ADR-0014",
-      "phase": "open-beta",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
       "path": "/v1/definitions-overview",
       "feature": "개요, 묶음, 차이, 항목의 이력",
       "adr": "ADR-0014",

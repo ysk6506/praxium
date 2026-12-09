@@ -1,0 +1,636 @@
+{
+  "components": {
+    "schemas": {
+      "LineageNode": {
+        "type": "object",
+        "description": "One thing of the lineage: a source, dataset, column, refinement or feed of the definitions, or an object type, attribute, identifier, link type or link attribute they make.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the node, such as column:src_inventory/ds_servers/hostname."
+          },
+          "kind": {
+            "type": "string",
+            "description": "What the node is.",
+            "enum": [
+              "source",
+              "dataset",
+              "column",
+              "refinement",
+              "feed",
+              "object_type",
+              "attribute",
+              "identifier",
+              "link_type",
+              "link_attribute"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The name to show."
+          },
+          "item_id": {
+            "type": "string",
+            "description": "The definition item that holds the node: a source for its datasets and columns, a mapping for its refinements and feeds. Types, attributes and link types belong to the model and have none."
+          },
+          "source": {
+            "type": "string",
+            "description": "The id of the source, for a node of a source or a mapping."
+          },
+          "dataset": {
+            "type": "string",
+            "description": "The id of the dataset or refinement."
+          },
+          "column": {
+            "type": "string",
+            "description": "The name of the column."
+          },
+          "object_type": {
+            "type": "string",
+            "description": "The object type of an object type, attribute or identifier."
+          },
+          "attribute": {
+            "type": "string",
+            "description": "The attribute or identifier scheme, or the attribute of a link type."
+          }
+        },
+        "required": ["id", "kind", "name"]
+      },
+      "LineageEdge": {
+        "type": "object",
+        "description": "One dependency. It runs the way the data flows: from is what is read, to is what it is read into.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "What the dependency is: has_dataset and has_column (what a source or dataset holds), reads (a refinement or feed reads a dataset or refinement), column_from (a column of a refinement comes from a column of its input; op says which operations rewrite it), filters (a refinement keeps rows by a column), maps_to (a column gives a value to an attribute, key part, identifier or link attribute), produces (a feed makes an object type, attribute or identifier), defines_link (a column or feed is an end of a link definition).",
+            "enum": [
+              "has_dataset",
+              "has_column",
+              "reads",
+              "column_from",
+              "filters",
+              "maps_to",
+              "produces",
+              "defines_link"
+            ]
+          },
+          "from": {
+            "type": "string",
+            "description": "The id of the node that is read."
+          },
+          "to": {
+            "type": "string",
+            "description": "The id of the node it is read into."
+          },
+          "via": {
+            "type": "string",
+            "description": "The id of the refinement, feed or link definition that makes the dependency."
+          },
+          "item_id": {
+            "type": "string",
+            "description": "The definition item whose document says it."
+          },
+          "op": {
+            "type": "string",
+            "description": "The operations of a refinement that rewrite the column, comma separated."
+          },
+          "role": {
+            "type": "string",
+            "description": "What the column is for: attribute, identity, identifier, link_attribute, from, to, from_feed or to_feed."
+          }
+        },
+        "required": ["kind", "from", "to"]
+      },
+      "LineageGraph": {
+        "type": "object",
+        "description": "The nodes and edges of the lineage that were asked for.",
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "description": "The nodes.",
+            "items": {
+              "$ref": "#/components/schemas/LineageNode"
+            }
+          },
+          "edges": {
+            "type": "array",
+            "description": "The edges between them.",
+            "items": {
+              "$ref": "#/components/schemas/LineageEdge"
+            }
+          }
+        },
+        "required": ["nodes", "edges"]
+      },
+      "LineageGraphAnswer": {
+        "type": "object",
+        "description": "The lineage.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LineageGraph"
+          },
+          "meta": {
+            "type": "object",
+            "description": "The meta of the lineage: the definition set it is computed from.",
+            "properties": {
+              "trace_id": {
+                "type": "string",
+                "description": "The trace id, the same as the X-Trace-Id header."
+              },
+              "definition_set": {
+                "$ref": "#/components/schemas/DefinitionSetRef"
+              }
+            },
+            "required": ["trace_id", "definition_set"]
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "LineageTarget": {
+        "type": "object",
+        "description": "The thing a change is about. kind says which of the other fields are needed: item (item_id), source (source), dataset (source and dataset; a refinement is a dataset here), column (source, dataset and column), feed (feed), object_type (object_type), attribute (object_type and attribute) or link_type (link_type).",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "What the target is.",
+            "enum": [
+              "item",
+              "source",
+              "dataset",
+              "column",
+              "feed",
+              "object_type",
+              "attribute",
+              "link_type"
+            ]
+          },
+          "item_id": {
+            "type": "string",
+            "description": "The id of a source or mapping item."
+          },
+          "source": {
+            "type": "string",
+            "description": "The id of a source."
+          },
+          "dataset": {
+            "type": "string",
+            "description": "The id of a dataset or refinement of the source."
+          },
+          "column": {
+            "type": "string",
+            "description": "The name of a column."
+          },
+          "feed": {
+            "type": "string",
+            "description": "The id of a feed."
+          },
+          "object_type": {
+            "type": "string",
+            "description": "The name of an object type."
+          },
+          "attribute": {
+            "type": "string",
+            "description": "The name of an attribute or identifier scheme of the object type."
+          },
+          "link_type": {
+            "type": "string",
+            "description": "The name of a link type."
+          }
+        },
+        "required": ["kind"]
+      },
+      "LineageWhatDependsInput": {
+        "type": "object",
+        "description": "A change to look at before it is made.",
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/LineageTarget"
+          },
+          "action": {
+            "type": "string",
+            "description": "What is done to the target; modify when left out.",
+            "enum": ["modify", "retire", "delete"]
+          }
+        },
+        "required": ["target"]
+      },
+      "LineageStep": {
+        "type": "object",
+        "description": "One edge of the way from the target to what it reaches.",
+        "properties": {
+          "edge": {
+            "type": "string",
+            "description": "The kind of the edge.",
+            "enum": [
+              "has_dataset",
+              "has_column",
+              "reads",
+              "column_from",
+              "filters",
+              "maps_to",
+              "produces",
+              "defines_link"
+            ]
+          },
+          "from": {
+            "type": "string",
+            "description": "The node it leaves."
+          },
+          "to": {
+            "type": "string",
+            "description": "The node it reaches."
+          },
+          "via": {
+            "type": "string",
+            "description": "The refinement, feed or link definition that makes it."
+          }
+        },
+        "required": ["edge", "from", "to"]
+      },
+      "LineageDependent": {
+        "type": "object",
+        "description": "A definition item a change reaches.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "kind": {
+            "type": "string",
+            "description": "source or mapping.",
+            "enum": ["source", "mapping"]
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the item."
+          },
+          "class": {
+            "type": "string",
+            "description": "will_break when the document of the item names what is deleted or retired and the way to it is direct; may_change when the item only gets other rows or values (and for every modification).",
+            "enum": ["will_break", "may_change"]
+          },
+          "nodes": {
+            "type": "array",
+            "description": "What of the item is reached, the first 20 by id.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "paths": {
+            "type": "array",
+            "description": "How the first three of them are reached from the target, edge by edge.",
+            "items": {
+              "type": "array",
+              "description": "The edges of one way.",
+              "items": {
+                "$ref": "#/components/schemas/LineageStep"
+              }
+            }
+          }
+        },
+        "required": ["item_id", "kind", "name", "class", "nodes", "paths"]
+      },
+      "LineageAffected": {
+        "type": "object",
+        "description": "An object type or link type a change reaches.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the type."
+          },
+          "class": {
+            "type": "string",
+            "description": "As of a definition item, for the type.",
+            "enum": ["will_break", "may_change"]
+          },
+          "attributes": {
+            "type": "array",
+            "description": "The attributes of it that are reached.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["name", "class", "attributes"]
+      },
+      "LineageImpact": {
+        "type": "object",
+        "description": "What a change reaches.",
+        "properties": {
+          "target": {
+            "type": "object",
+            "description": "The node or item the target is.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "The kind of the target."
+              },
+              "id": {
+                "type": "string",
+                "description": "The id of the node or item."
+              },
+              "name": {
+                "type": "string",
+                "description": "The name to show."
+              }
+            },
+            "required": ["kind", "id", "name"]
+          },
+          "action": {
+            "type": "string",
+            "description": "The action that was asked about.",
+            "enum": ["modify", "retire", "delete"]
+          },
+          "depends": {
+            "type": "array",
+            "description": "The definition items it reaches. For a source, dataset, column, feed or item the items that read what comes from it; for an object type, attribute or link type the mappings that make it.",
+            "items": {
+              "$ref": "#/components/schemas/LineageDependent"
+            }
+          },
+          "types": {
+            "type": "array",
+            "description": "The object types it reaches with their attributes.",
+            "items": {
+              "$ref": "#/components/schemas/LineageAffected"
+            }
+          },
+          "link_types": {
+            "type": "array",
+            "description": "The link types it reaches.",
+            "items": {
+              "$ref": "#/components/schemas/LineageAffected"
+            }
+          }
+        },
+        "required": ["target", "action", "depends", "types", "link_types"]
+      },
+      "LineageWhatDependsAnswer": {
+        "type": "object",
+        "description": "What a change reaches.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LineageImpact"
+          },
+          "meta": {
+            "type": "object",
+            "description": "The meta of the answer: the definition set it is computed from.",
+            "properties": {
+              "trace_id": {
+                "type": "string",
+                "description": "The trace id, the same as the X-Trace-Id header."
+              },
+              "definition_set": {
+                "$ref": "#/components/schemas/DefinitionSetRef"
+              }
+            },
+            "required": ["trace_id", "definition_set"]
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "LineageRecord": {
+        "type": "object",
+        "description": "The record a source reference names.",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "The id of the source."
+          },
+          "dataset": {
+            "type": "string",
+            "description": "The id of the dataset the record was read from."
+          },
+          "row_key": {
+            "type": "string",
+            "description": "The natural key of the row, the parts joined by a vertical bar."
+          }
+        },
+        "required": ["source", "dataset", "row_key"]
+      },
+      "LineageOp": {
+        "type": "object",
+        "description": "One operation of a refinement the value passed.",
+        "properties": {
+          "op": {
+            "type": "string",
+            "description": "The operation: filter, fill_empty or replace."
+          },
+          "column": {
+            "type": "string",
+            "description": "The column it works on."
+          },
+          "function": {
+            "type": "string",
+            "description": "The function of a replace."
+          },
+          "affects_value": {
+            "type": "boolean",
+            "description": "Whether it rewrites or fills the column of the value (a filter never does)."
+          }
+        },
+        "required": ["op", "column", "affects_value"]
+      },
+      "LineageRefinement": {
+        "type": "object",
+        "description": "A refinement between the dataset and the feed.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the refinement."
+          },
+          "ops": {
+            "type": "array",
+            "description": "Its operations, in order.",
+            "items": {
+              "$ref": "#/components/schemas/LineageOp"
+            }
+          }
+        },
+        "required": ["id", "ops"]
+      },
+      "LineageRule": {
+        "type": "object",
+        "description": "One rule of the definitions that can give the value.",
+        "properties": {
+          "mapping": {
+            "type": "object",
+            "description": "The mapping item that holds the rule.",
+            "properties": {
+              "item_id": {
+                "type": "string",
+                "description": "The id of the item."
+              },
+              "kind": {
+                "type": "string",
+                "description": "mapping."
+              },
+              "name": {
+                "type": "string",
+                "description": "The name of the item."
+              }
+            },
+            "required": ["item_id", "kind", "name"]
+          },
+          "feed": {
+            "type": "string",
+            "description": "The feed of the value; for a link the feed of its from end."
+          },
+          "link_def": {
+            "type": "string",
+            "description": "The link definition, for a link."
+          },
+          "role": {
+            "type": "string",
+            "description": "What the rule is: attribute, identity, identifier, link_attribute or link.",
+            "enum": ["attribute", "identity", "identifier", "link_attribute", "link"]
+          },
+          "dataset": {
+            "type": "string",
+            "description": "What the feed reads: a dataset or the last refinement."
+          },
+          "column": {
+            "type": "string",
+            "description": "The column the value is read from."
+          },
+          "fixed": {
+            "type": "boolean",
+            "description": "True for a link attribute that has a fixed value in the definition and no column."
+          },
+          "rank": {
+            "type": "integer",
+            "description": "The rank of the attribute among the feeds that give it (the lower wins), or the priority of an identity key."
+          },
+          "basis": {
+            "type": "string",
+            "description": "The basis of the value the definition gives."
+          },
+          "approximate": {
+            "type": "boolean",
+            "description": "Whether the feed says its values are approximate."
+          },
+          "refinements": {
+            "type": "array",
+            "description": "The refinements between the dataset and the feed, in the order the rows pass them.",
+            "items": {
+              "$ref": "#/components/schemas/LineageRefinement"
+            }
+          },
+          "from_columns": {
+            "type": "array",
+            "description": "The columns of the from end of a link definition.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "to_columns": {
+            "type": "array",
+            "description": "The columns of the to end of a link definition.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "to_feed": {
+            "type": "string",
+            "description": "The feed of the to end of a link definition."
+          },
+          "object_type": {
+            "type": "string",
+            "description": "The object type, for an attribute."
+          },
+          "link_type": {
+            "type": "string",
+            "description": "The link type, for a link."
+          },
+          "attribute": {
+            "type": "string",
+            "description": "The attribute asked for."
+          }
+        },
+        "required": ["mapping", "feed", "role", "dataset", "rank", "refinements"]
+      },
+      "LineageTrace": {
+        "type": "object",
+        "description": "Where a value of the KG comes from.",
+        "properties": {
+          "record": {
+            "$ref": "#/components/schemas/LineageRecord"
+          },
+          "source": {
+            "type": ["object", "null"],
+            "description": "The source item of the record, or null when the definitions have no source of that id.",
+            "properties": {
+              "item_id": {
+                "type": "string",
+                "description": "The id of the item."
+              },
+              "kind": {
+                "type": "string",
+                "description": "source."
+              },
+              "name": {
+                "type": "string",
+                "description": "The name of the item."
+              }
+            },
+            "required": ["item_id", "kind", "name"]
+          },
+          "rules": {
+            "type": "array",
+            "description": "The rules that can give the value, none when no feed or link definition of the definitions reads that dataset for it.",
+            "items": {
+              "$ref": "#/components/schemas/LineageRule"
+            }
+          },
+          "definition_set": {
+            "$ref": "#/components/schemas/DefinitionSetRef"
+          },
+          "kg": {
+            "type": "object",
+            "description": "Present when kg was asked: whether the KG was built with the definitions the rules are read from. When it was not, the rules may differ from the ones that made the value.",
+            "properties": {
+              "kg_id": {
+                "type": "string",
+                "description": "The id of the KG."
+              },
+              "definition_set": {
+                "type": "string",
+                "description": "The hash of the definition set the KG is built with."
+              },
+              "built_with_these_definitions": {
+                "type": "boolean",
+                "description": "Whether it is the set of the rules."
+              }
+            },
+            "required": ["kg_id", "definition_set", "built_with_these_definitions"]
+          }
+        },
+        "required": ["record", "source", "rules", "definition_set"]
+      },
+      "LineageTraceMeta": {
+        "type": "object",
+        "description": "The meta of a trace.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          }
+        },
+        "required": ["trace_id"]
+      },
+      "LineageTraceAnswer": {
+        "type": "object",
+        "description": "Where a value comes from.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LineageTrace"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/LineageTraceMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      }
+    }
+  }
+}

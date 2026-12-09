@@ -1,0 +1,208 @@
+package httpapi
+
+import (
+	"errors"
+	"slices"
+
+	"github.com/ysk6506/praxium/backend/internal/lineage"
+)
+
+// The routes of the lineage of the definitions (definitions-lineage.md, REQ-172, REQ-186, REQ-122): the graph from the columns of the
+// sources to the attributes and link types, what a change of a definition reaches, and which rule gives a value of the KG. They read the
+// head of the definitions and the role that reads is enough. They are on the servers that have the definition items.
+
+func lineageRoutes() []routeSpec {
+	return []routeSpec{
+		get("/v1/definitions-lineage", reader, (*call).lineageGraph),
+		get("/v1/definitions-lineage/trace", reader, (*call).lineageTrace),
+		post("/v1/definitions-lineage/what-depends", reader, (*call).lineageWhatDepends),
+	}
+}
+
+// lineageParams reads the query of a lineage GET: only the names it lists are taken, each once.
+func (c *call) lineageParams(names ...string) (map[string]string, bool) {
+	out := map[string]string{}
+	for key, values := range c.r.URL.Query() {
+		if !slices.Contains(names, key) {
+			c.fail("invalid_input.param_unknown", map[string]any{"param": key})
+			return nil, false
+		}
+		out[key] = values[len(values)-1]
+	}
+	return out, true
+}
+
+// lineageGraph serves GET /v1/definitions-lineage: the whole graph, or what an item or a node reaches, with the flow (down), against it
+// (up) or both.
+func (c *call) lineageGraph() {
+	svc, ok := c.itemsService()
+	if !ok {
+		return
+	}
+	q, ok := c.lineageParams("item_id", "node", "direction")
+	if !ok {
+		return
+	}
+	dir := q["direction"]
+	if dir == "" {
+		dir = lineage.Both
+	}
+	if dir != lineage.Up && dir != lineage.Down && dir != lineage.Both {
+		c.fail("invalid_input.param_invalid", map[string]any{"param": "direction"})
+		return
+	}
+	if q["item_id"] != "" && q["node"] != "" {
+		c.fail("invalid_input.param_invalid", map[string]any{"param": "node"})
+		return
+	}
+	g, err := svc.Lineage(c.r.Context())
+	if err != nil {
+		c.itemsError(err)
+		return
+	}
+	nodes, edges, err := g.Walk(lineage.Start{ItemID: q["item_id"], NodeID: q["node"]}, dir)
+	if err != nil {
+		resource, id := "definition-item", q["item_id"]
+		if q["node"] != "" {
+			resource, id = "lineage-node", q["node"]
+		}
+		c.notFound(resource, id)
+		return
+	}
+	if nodes == nil {
+		nodes = []lineage.Node{}
+	}
+	if edges == nil {
+		edges = []lineage.Edge{}
+	}
+	c.ok(map[string]any{"nodes": nodes, "edges": edges}, map[string]any{"definition_set": setView(DefinitionSetRef{No: g.SetNo, Hash: g.SetHash})})
+}
+
+// whatDependsBody is the body of what-depends.
+type whatDependsBody struct {
+	Target struct {
+		Kind       string `json:"kind"`
+		ItemID     string `json:"item_id"`
+		Source     string `json:"source"`
+		Dataset    string `json:"dataset"`
+		Column     string `json:"column"`
+		Feed       string `json:"feed"`
+		ObjectType string `json:"object_type"`
+		Attribute  string `json:"attribute"`
+		LinkType   string `json:"link_type"`
+	} `json:"target"`
+	Action string `json:"action"`
+}
+
+// lineageWhatDepends serves POST /v1/definitions-lineage/what-depends: the definitions, object types, attributes and link types a change
+// of the target reaches, each with whether it breaks or may change.
+func (c *call) lineageWhatDepends() {
+	svc, ok := c.itemsService()
+	if !ok {
+		return
+	}
+	var body whatDependsBody
+	if !c.readBody(&body) {
+		return
+	}
+	t := body.Target
+	target := lineage.Target{Kind: t.Kind, ItemID: t.ItemID, Source: t.Source, Dataset: t.Dataset, Column: t.Column, Feed: t.Feed, ObjectType: t.ObjectType,
+		Attribute: t.Attribute, LinkType: t.LinkType}
+	if body.Action == "" {
+		body.Action = lineage.ActionModify
+	}
+	g, err := svc.Lineage(c.r.Context())
+	if err != nil {
+		c.itemsError(err)
+		return
+	}
+	impact, err := g.WhatDepends(target, body.Action)
+	if err != nil {
+		c.lineageTargetError(err, t.Kind)
+		return
+	}
+	c.ok(impact, map[string]any{"definition_set": setView(DefinitionSetRef{No: g.SetNo, Hash: g.SetHash})})
+}
+
+// lineageTargetError says what is wrong in a target: a field that is missing or of no kind is a wrong request, and a thing the
+// definitions do not have is not found.
+func (c *call) lineageTargetError(err error, kind string) {
+	var et *lineage.ErrTarget
+	if !errors.As(err, &et) {
+		c.itemsError(err)
+		return
+	}
+	pointer := "/target/" + et.Field
+	if et.Field == "action" {
+		pointer = "/action"
+	}
+	switch {
+	case et.Reason == "required":
+		c.fail("invalid_input.field", nil, field(pointer, "invalid_input.field_required", map[string]any{}))
+	case et.Field == "kind" || et.Field == "action":
+		c.fail("invalid_input.field", nil, field(pointer, "invalid_input.field_format", map[string]any{"expected": lineageChoices(et.Field)}))
+	default:
+		c.notFound("lineage-target", "")
+	}
+}
+
+func lineageChoices(field string) string {
+	if field == "action" {
+		return lineage.ActionModify + ", " + lineage.ActionRetire + " or " + lineage.ActionDelete
+	}
+	return "item, source, dataset, column, feed, object_type, attribute or link_type"
+}
+
+// lineageTrace serves GET /v1/definitions-lineage/trace: which rules of the definitions give a value of the KG (REQ-122). The reference
+// is the source_ref the value keeps (get gives it for an attribute, and for the object as a whole in provenance_refs); the value is
+// named by object_type and attribute, or by link_type (and attribute, for an attribute of the link). With kg, the answer says whether the
+// KG was built with the definitions the rules are read from.
+func (c *call) lineageTrace() {
+	svc, ok := c.itemsService()
+	if !ok {
+		return
+	}
+	q, ok := c.lineageParams("source_ref", "object_type", "attribute", "link_type", "kg")
+	if !ok {
+		return
+	}
+	in := lineage.TraceQuery{SourceRef: q["source_ref"], ObjectType: q["object_type"], Attribute: q["attribute"], LinkType: q["link_type"]}
+	bad := ""
+	switch {
+	case in.SourceRef == "":
+		bad = "source_ref"
+	case in.LinkType != "" && in.ObjectType != "":
+		bad = "object_type"
+	case in.LinkType == "" && in.ObjectType == "":
+		bad = "object_type"
+	case in.LinkType == "" && in.Attribute == "":
+		bad = "attribute"
+	}
+	if bad != "" {
+		c.fail("invalid_input.param_invalid", map[string]any{"param": bad})
+		return
+	}
+	g, err := svc.Lineage(c.r.Context())
+	if err != nil {
+		c.itemsError(err)
+		return
+	}
+	res, err := g.Trace(in)
+	if err != nil {
+		c.fail("invalid_input.param_invalid", map[string]any{"param": "source_ref"})
+		return
+	}
+	data := map[string]any{"record": res.Record, "source": res.Source, "rules": res.Rules, "definition_set": setView(DefinitionSetRef{No: g.SetNo, Hash: g.SetHash})}
+	if name := q["kg"]; name != "" {
+		if !c.graphReady() {
+			return
+		}
+		kg, err := c.s.kgs.GetKG(c.r.Context(), name)
+		if err != nil {
+			c.failErr(err)
+			return
+		}
+		data["kg"] = map[string]any{"kg_id": kg.ID.String(), "definition_set": kg.DefinitionSetHash.String(), "built_with_these_definitions": kg.DefinitionSetHash.String() == g.SetHash}
+	}
+	c.ok(data, nil)
+}

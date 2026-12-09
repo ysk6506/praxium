@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/lineage"
 )
 
 // The definition items of the kinds source and mapping (REQ-438, REQ-485, REQ-496, source-editing.md 1.2 and 4): a document is an
@@ -28,6 +30,8 @@ type DefinitionItems interface {
 	Apply(ctx context.Context, in ItemsInput, who ItemsWho) (ItemsApplied, error)
 	// Preview computes what the rows of a sample make of a mapping, with no secret and no request to a source.
 	Preview(ctx context.Context, in PreviewInput) (PreviewResult, error)
+	// Lineage is the lineage of the sources and mappings of the head of the definitions, with the definition set it is of (REQ-172).
+	Lineage(ctx context.Context) (*lineage.Graph, error)
 }
 
 // ItemsInput is a change to the items: the message of the whole and the items it changes. An item that exists is named by its id with

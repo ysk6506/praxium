@@ -168,6 +168,7 @@ POST /v1/branches/br_12/items    Idempotency-Key: 31c9...
 | `/v1/definition-sets/{set_no}/restores` | POST | 정의 세트 `D-N`의 버전으로 복원하는 새 제안(`origin: restore`). `scope`(소스, 객체 타입, 항목의 목록)를 받아요 | `editor` | - | definitions 8 |
 | `/v1/definitions-lineage` | GET | 정의의 계보 그래프(항목에서 항목으로, 컬럼과 속성 단위). 입력은 시작 항목 | 읽기(정의의 소속) | - | definitions 12 |
 | `/v1/definitions-lineage/what-depends` | POST | **누가 쓰나**: 대상(항목, 컬럼, 속성, 타입)과 수행하려는 작업(수정, 폐기, 삭제)을 받아 `depends`, `readers`, `open_proposals`, `object_count`, `unreadable`을 반환해요. 안전함 | 읽기 | - | definitions 12-4 |
+| `/v1/definitions-lineage/trace` | GET | **값의 규칙 추적**(ADR-0177): 값이 가진 `source_ref`와 `object_type`·`attribute`나 `link_type`을 받아 레코드와, 그 레코드를 읽는 피드나 링크 정의의 규칙(컬럼, 순위, 사이의 정제 연산)을 줘요. `kg`를 주면 그 KG가 같은 정의 세트로 만들어졌는지도 답해요 | 읽기 | - | ADR-0008 |
 | `/v1/definition-sets/{set_no}/exports` | POST | 정의 세트를 텍스트 파일로 내보내요(정규 JSON, 항목 하나당 파일 하나, 시크릿은 참조만). 자기 범위만큼 | `editor` | 작업 | definitions 13 |
 | `/v1/definition-imports` | POST | 파일을 가져와요. 항상 새 브랜치와 제안(`origin: import`)을 만들어요. 메인 브랜치를 덮어쓰지 않아요 | `editor` | - | definitions 13 |
 
