@@ -117,3 +117,32 @@ type Preview struct {
 type Previewer interface {
 	Preview(ctx context.Context, source string, dataset Dataset, opts PreviewOptions) (Preview, error)
 }
+
+// StructureOptions says how much of the structure of a database to read; a value that is not set is the default.
+type StructureOptions struct {
+	// MaxColumns is the most columns in all (0 is DefaultStructureColumns).
+	MaxColumns int
+}
+
+// DefaultStructureColumns is how many columns of the tables of a database an introspection lists at most.
+const DefaultStructureColumns = 5000
+
+// TableInfo is a table or view the account of a source may read, with its columns and the columns of its primary key in the order of the
+// key (a candidate for the natural key of a dataset).
+type TableInfo struct {
+	Schema, Name string
+	Columns      []ColumnInfo
+	PrimaryKey   []string
+}
+
+// ColumnInfo is a column of a table: its name, its type as the database writes it, and whether it may be empty.
+type ColumnInfo struct {
+	Name, Type string
+	Nullable   bool
+}
+
+// Structurer is the optional port of a reader of a database that can tell what the account of the source can read: the tables, their
+// columns and their primary keys (REQ-671). It reads the catalog and no table.
+type Structurer interface {
+	Structure(ctx context.Context, source string, opts StructureOptions) ([]TableInfo, error)
+}

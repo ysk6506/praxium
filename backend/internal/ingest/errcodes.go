@@ -64,6 +64,7 @@ var (
 	ecSrcIDInvalid        = reg("source.id.invalid", kernel.CodeInvalidValue, "source", "The id of the source is not empty but does not follow the grammar of an id.", "id,pattern,max_length")
 	ecSrcAdapter          = reg("source.adapter.unsupported", kernel.CodeUnsupported, "source", "The adapter is not one this build has.", "source,adapter,supported")
 	ecSrcLimit            = reg("source.limits.negative", kernel.CodeInvalidValue, "source", "A safety limit is below 0.", "source,field,value")
+	ecSrcWindow           = reg("source.window.invalid", kernel.CodeInvalidValue, "source", "A window of the source is wrong: a time that is not HH:MM, a window that is empty, or a day that is not one.", "source,reason")
 	ecSrcRank             = reg("source.rank.negative", kernel.CodeInvalidValue, "source", "The rank of the source is below 0.", "source,value")
 	ecSrcNoDatasets       = reg("source.datasets.empty", kernel.CodeInvalidValue, "source", "The source has no dataset.", "source")
 	ecSrcDatasetID        = reg("source.dataset.id_missing", kernel.CodeInvalidValue, "source", "A dataset has no id.", "source")

@@ -13,6 +13,14 @@ import (
 // ingestRef is what a request named, for the answer that a thing it named is not there.
 type ingestRef struct{ kg, source, run string }
 
+// sourceStops are the reasons a start of a source is refused for the source's own sake: its definition says disabled, it failed again and
+// again (REQ-112), or it is not a time its windows allow (REQ-112).
+var sourceStops = map[kernel.Code]string{
+	ingestsvc.CodeSourceDisabled: "disabled",
+	ingestsvc.CodeBreakerOpen:    "breaker_open",
+	ingestsvc.CodeOutsideWindow:  "outside_window",
+}
+
 // ingestProblem is the code and the params an error of the service is answered with.
 func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 	if no, ok := ingestsvc.ExistingRun(err); ok {
@@ -22,13 +30,14 @@ func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 		return "invalid_input.accept_invalid", map[string]any{"allowed": ingestsvc.AcceptCodes()}
 	}
 	code := kernel.CodeOf(err)
+	if reason, ok := sourceStops[code]; ok {
+		return "conflict.state_not_allowed", map[string]any{"resource": "source", "id": ref.source, "reason": reason}
+	}
 	switch code {
 	case ingestsvc.CodeRunOpen:
 		return "conflict.ingest_run_open", nil
 	case ingestsvc.CodeServiceClosed:
 		return "server.ingest_service_closed", nil
-	case ingestsvc.CodeSourceDisabled:
-		return "conflict.state_not_allowed", map[string]any{"resource": "source", "id": ref.source, "reason": "disabled"}
 	case ingestsvc.CodeRunStage:
 		return "conflict.state_not_allowed", map[string]any{"resource": "sync-run", "id": ref.run}
 	case graph.CodeKGNotFound:

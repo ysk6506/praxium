@@ -19,15 +19,16 @@ const (
 )
 
 // Check reads the first page of the dataset for real, step by step, so that it tells which step a trouble is in: the
-// secret, the name and the connection, the TLS, the sign-in, the statement, the key columns, and the first page. It does
-// not look at what the account may write and does not discover what the source offers (the next change does).
+// secret, the name and the connection, the TLS, the sign-in, the statement, the key columns, and the first page. It also
+// asks the database what the account may write and says so in a note when it may write anything (REQ-671); what the source offers is
+// Structure's.
 //
 // The result carries the notes of the source (no TLS, a pinned certificate accepted whatever its dates are), and when the
 // certificate of the server was the reason it failed, what the server presented, found by one more handshake that sends
 // no password and no statement (ADR-0105).
 func (r *Reader) Check(ctx context.Context, source string, ds ingest.Dataset) (res ingest.CheckResult) {
-	defer func() { res.Notes = r.notes() }()
 	c := &checker{r: r}
+	defer func() { res.Notes = append(r.notes(), c.notes...) }()
 	pl, err := r.checkSetup(ctx, source, ds, c)
 	if err != nil {
 		return c.fail(ctx, err)
@@ -46,6 +47,8 @@ type checker struct {
 	r     *Reader
 	steps []ingest.CheckStep
 	sess  *session
+	// notes are what the check found of the account besides how it went (what it may write).
+	notes []ingest.CheckNote
 	step  string // the step being made, which a failure belongs to
 }
 
@@ -136,6 +139,9 @@ func (r *Reader) checkSetup(ctx context.Context, source string, ds ingest.Datase
 		return nil, err
 	}
 	c.ok(stepKeys, "the natural key columns are in the statement, and have a type the pages can follow")
+	if n := writeNote(ctx, sess); n != nil {
+		c.notes = append(c.notes, *n)
+	}
 	return pl, nil
 }
 

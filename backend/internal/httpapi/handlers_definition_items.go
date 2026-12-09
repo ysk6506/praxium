@@ -312,7 +312,10 @@ type previewBody struct {
 	Items     []itemBody                   `json:"items"`
 	MappingID string                       `json:"mapping_id"`
 	Samples   map[string][]json.RawMessage `json:"samples"`
-	MaxRows   int                          `json:"max_rows"`
+	// SampleHandle names the samples an introspection kept for the caller (REQ-483); rows given in samples take the place of those of
+	// the same dataset.
+	SampleHandle string `json:"sample_handle"`
+	MaxRows      int    `json:"max_rows"`
 }
 
 // previewDefinitionItems serves POST /v1/definition-items:preview: what the rows of a sample make of a mapping. It computes from the
@@ -331,6 +334,10 @@ func (c *call) previewDefinitionItems() {
 		c.fail("invalid_input.field", nil, field("/max_rows", "invalid_input.field_format", map[string]any{"expected": "a number from 1 to 1000"}))
 		return
 	}
+	viaHandle := body.SampleHandle != ""
+	if viaHandle && !c.mergeHandleSamples(&body) {
+		return
+	}
 	if len(body.Samples) == 0 {
 		c.fail("invalid_input.field_required", map[string]any{"field": "samples"}, field("/samples", "invalid_input.field_required", map[string]any{}))
 		return
@@ -345,7 +352,30 @@ func (c *call) previewDefinitionItems() {
 		return
 	}
 	shown := c.s.authz.Decide(c.subject, access.AbilityInspectSources, access.Target{Kind: "source", ID: res.SourceID}).Allowed
-	c.ok(previewView(res, body.Samples, shown), nil)
+	view := previewView(res, body.Samples, shown)
+	if viaHandle {
+		// a sample that was read from a source has the values of the columns with a secret's name left out, and the preview computes from them as they are
+		view["sample"].(map[string]any)["origin"] = "introspection"
+		view["sample"].(map[string]any)["masked_values_used"] = true
+	}
+	c.ok(view, nil)
+}
+
+// mergeHandleSamples puts the rows a sample handle keeps into the samples of the request; the rows of the request win for a dataset both give.
+func (c *call) mergeHandleSamples(body *previewBody) bool {
+	kept, ok := c.handleSamples(body.SampleHandle)
+	if !ok {
+		return false
+	}
+	merged := map[string][]json.RawMessage{}
+	for id, rows := range kept {
+		merged[id] = rows
+	}
+	for id, rows := range body.Samples {
+		merged[id] = rows
+	}
+	body.Samples = merged
+	return true
 }
 
 // previewView is the answer of a preview. The counts of the problems by kind are always there; the problems themselves (with the key
