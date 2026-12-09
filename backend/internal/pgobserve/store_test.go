@@ -10,7 +10,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgobserve"
 )
 
-// The same checks run on the memory store of core.observe and on PostgreSQL (migration 0022): what the one keeps, the other keeps the same way.
+// The same checks run on the memory store of core.observe and on PostgreSQL (migration 0023): what the one keeps, the other keeps the same way.
 
 var epoch = time.Date(2026, 12, 1, 8, 0, 0, 123456789, time.UTC)
 

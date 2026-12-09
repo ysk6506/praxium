@@ -1,7 +1,7 @@
 -- praxium:lock_timeout=3s
 -- praxium:statement_timeout=60s
 --
--- 0022: the observability of the data (REQ-180, REQ-181, REQ-150, REQ-182, ADR-0203).
+-- 0023: the observability of the data (REQ-180, REQ-181, REQ-150, REQ-182, ADR-0203).
 --
 -- metric_point keeps the signals of the runs and the points of the quality of a KG, each under a metric of the closed list of the product and
 -- the id of a definition (a source, a dataset, a feed, a type, an attribute); the quality points carry the change number they were measured at

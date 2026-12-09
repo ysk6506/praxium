@@ -102,7 +102,7 @@ type SignalQuery struct {
 // MaxSignals is the most signals one read gives.
 const MaxSignals = 5000
 
-// Store keeps the rows of the observability. The memory store of this unit and the PostgreSQL adapter (migration 0022) implement it and the same tests run
+// Store keeps the rows of the observability. The memory store of this unit and the PostgreSQL adapter (migration 0023) implement it and the same tests run
 // on both. Appending a signal that has the key of one that is there replaces it, so a run told twice leaves one set of signals.
 type Store interface {
 	AppendSignals(ctx context.Context, signals []Signal) error
