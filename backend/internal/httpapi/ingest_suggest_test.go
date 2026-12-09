@@ -3,45 +3,41 @@ package httpapi_test
 import (
 	"context"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
-	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
-	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
-// sgService is a fake service of the runs that also suggests mappings, with the real rules over one source.
+// sgService is a fake service of the runs that also suggests mappings: one source with one dataset and two object types it knows. The
+// rules that find the suggestions are tested where they are, in the ingest package; here is the route.
 type sgService struct {
 	*irFake
-	src ingest.Source
-	reg *model.Registry
 }
 
-func (s sgService) Suggest(_ context.Context, source, dataset, objectType string) (ingest.MappingSuggestion, error) {
-	if source != s.src.ID {
-		return ingest.MappingSuggestion{}, kernel.Errorf(kernel.CodeNotFound, "no source %s", source)
+func (s sgService) Suggest(_ context.Context, source, dataset, objectType string) (ingestsvc.MappingSuggestion, error) {
+	switch {
+	case source != "src_inventory", dataset != "ds_servers":
+		return ingestsvc.MappingSuggestion{}, kernel.Errorf(kernel.CodeNotFound, "no dataset %s of source %s", dataset, source)
+	case objectType != "PhysicalServer" && objectType != "Rack":
+		return ingestsvc.MappingSuggestion{}, kernel.Errorf(kernel.CodeInvalidValue, "%q is no object type of the model", objectType)
 	}
-	return ingest.SuggestMapping(s.reg, s.src, dataset, objectType)
+	return ingestsvc.MappingSuggestion{
+		Source: source, Dataset: dataset, ObjectType: objectType,
+		Attributes: []ingestsvc.AttributeSuggestion{{Attribute: "serial_number", Column: "serial", Score: 90, Reasons: []string{"alias"}}},
+		Identity:   []ingestsvc.IdentitySuggestion{{Key: "asset_id", Column: "asset_id", Score: 100, Reasons: []string{"same name"}}},
+		Unmatched:  []string{"rack_asset_id"},
+	}, nil
 }
 
 // [REQ-227]
 // The suggestion route answers what the contract says for the columns of a dataset and a type, and refuses what it cannot answer with the
 // code of the thing that is wrong: no type asked, a type that does not exist, a dataset or a source that is not there, a param it does not know.
 func TestSuggestRouteAnswersTheContractAndRefusesWhatIsWrong(t *testing.T) {
-	reg, err := model.LoadStandard()
-	if err != nil {
-		t.Fatal(err)
-	}
-	src, err := ingest.ParseSource(strings.NewReader(`{"id":"src_inventory","name":"Inventory","adapter":"file","datasets":[
-	 {"id":"ds_servers","parser":"csv","natural_key":["asset_id"],"columns":[{"name":"asset_id"},{"name":"serial","paths":["serial_number"]},{"name":"manufacturer"},{"name":"rack_asset_id"}]}]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
 	fake := irNewFake()
 	fake.sources = irSources()
-	e := irServer(t, sgService{irFake: fake, src: src, reg: reg}, access.RoleViewer)
+	e := irServer(t, sgService{irFake: fake}, access.RoleViewer)
 	const route = "/v1/sources/{source_id}/datasets/{dataset_id}/suggestions"
 
 	r := e.get("/v1/sources/src_inventory/datasets/ds_servers/suggestions?object_type=PhysicalServer")

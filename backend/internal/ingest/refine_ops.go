@@ -26,14 +26,7 @@ func (o opCheck) checkColumnOp(op Op, cols []string) []string {
 	o.unusedFields(op)
 	switch op.Op {
 	case OpSplitColumn:
-		o.inputColumn("column", op.Column, cols)
-		if op.Separator == "" {
-			o.arg("separator", "split_column needs a separator")
-		}
-		if len(op.Into) < 2 {
-			o.arg("into", "split_column needs at least two columns to cut the cell into")
-		}
-		return o.newColumns(cols, op.Into)
+		return o.checkSplit(op, cols)
 	case OpSelectRename:
 		return o.checkSelectRename(op, cols)
 	case OpCast:
@@ -42,41 +35,62 @@ func (o opCheck) checkColumnOp(op Op, cols []string) []string {
 			o.arg("to", "cast to %q: the value types are %s", op.To, strings.Join(castTypes, ", "))
 		}
 	case OpRegexExtract:
-		o.inputColumn("column", op.Column, cols)
-		groups := -1
-		if re, err := compiledPattern(op.Pattern); err != nil {
-			o.arg("pattern", "the pattern does not compile: %s", err)
-		} else {
-			groups = re.NumSubexp()
-		}
-		if groups == 0 {
-			o.arg("pattern", "the pattern has no group (...) to take a value from")
-		} else if groups > 0 && groups != len(op.Into) {
-			o.arg("into", "the pattern has %d groups and into names %d columns: one column for each group, in order", groups, len(op.Into))
-		}
-		return o.newColumns(cols, op.Into)
+		return o.checkRegex(op, cols)
 	case OpConcat:
-		if len(op.Columns) < 2 {
-			o.arg("columns", "concat joins at least two columns")
-		}
-		for _, name := range op.Columns {
-			o.inputColumn("columns", name, cols)
-		}
-		if len(op.Into) != 1 {
-			o.arg("into", "concat makes one column: name it in into")
-		}
-		return o.newColumns(cols, op.Into)
+		return o.checkConcat(op, cols)
 	case OpLookupReplace:
-		o.inputColumn("column", op.Column, cols)
-		if len(op.Table) == 0 {
-			o.arg("table", "lookup_replace needs a table to look the cell up in")
-		}
-		if len(op.Into) > 1 {
-			o.arg("into", "lookup_replace makes at most one column")
-		}
-		return o.newColumns(cols, op.Into)
+		return o.checkLookup(op, cols)
 	}
 	return cols
+}
+
+func (o opCheck) checkSplit(op Op, cols []string) []string {
+	o.inputColumn("column", op.Column, cols)
+	if op.Separator == "" {
+		o.arg("separator", "split_column needs a separator")
+	}
+	if len(op.Into) < 2 {
+		o.arg("into", "split_column needs at least two columns to cut the cell into")
+	}
+	return o.newColumns(cols, op.Into)
+}
+
+func (o opCheck) checkRegex(op Op, cols []string) []string {
+	o.inputColumn("column", op.Column, cols)
+	re, err := compiledPattern(op.Pattern)
+	switch {
+	case err != nil:
+		o.arg("pattern", "the pattern does not compile: %s", err)
+	case re.NumSubexp() == 0:
+		o.arg("pattern", "the pattern has no group (...) to take a value from")
+	case re.NumSubexp() != len(op.Into):
+		o.arg("into", "the pattern has %d groups and into names %d columns: one column for each group, in order", re.NumSubexp(), len(op.Into))
+	}
+	return o.newColumns(cols, op.Into)
+}
+
+func (o opCheck) checkConcat(op Op, cols []string) []string {
+	if len(op.Columns) < 2 {
+		o.arg("columns", "concat joins at least two columns")
+	}
+	for _, name := range op.Columns {
+		o.inputColumn("columns", name, cols)
+	}
+	if len(op.Into) != 1 {
+		o.arg("into", "concat makes one column: name it in into")
+	}
+	return o.newColumns(cols, op.Into)
+}
+
+func (o opCheck) checkLookup(op Op, cols []string) []string {
+	o.inputColumn("column", op.Column, cols)
+	if len(op.Table) == 0 {
+		o.arg("table", "lookup_replace needs a table to look the cell up in")
+	}
+	if len(op.Into) > 1 {
+		o.arg("into", "lookup_replace makes at most one column")
+	}
+	return o.newColumns(cols, op.Into)
 }
 
 func (o opCheck) arg(field, format string, args ...any) {
@@ -114,29 +128,30 @@ func (o opCheck) checkSelectRename(op Op, cols []string) []string {
 			}
 		}
 	}
-	renamed := make([]string, 0, len(kept))
-	for _, name := range kept {
-		renamed = append(renamed, name)
-	}
-	for _, from := range sortedNames(op.Rename) {
-		i := slices.Index(kept, from)
-		if i < 0 {
-			o.arg("rename", "rename names column %q, which is not one of the columns kept", from)
-			continue
-		}
-		to := op.Rename[from]
-		if strings.TrimSpace(to) == "" {
-			o.arg("rename", "column %q cannot be renamed to an empty name", from)
-			continue
-		}
-		renamed[i] = to
-	}
+	renamed := o.renameKept(op, kept)
 	seen := map[string]bool{}
 	for _, name := range renamed {
 		if seen[name] {
 			o.add(ecMapOpInto, "rename", Params{"column": name}, "column %q would be the name of two columns", name)
 		}
 		seen[name] = true
+	}
+	return renamed
+}
+
+// renameKept gives the kept columns under their new names, and tells a rename of a column that is not kept or to an empty name.
+func (o opCheck) renameKept(op Op, kept []string) []string {
+	renamed := slices.Clone(kept)
+	for _, from := range sortedNames(op.Rename) {
+		i := slices.Index(kept, from)
+		switch to := op.Rename[from]; {
+		case i < 0:
+			o.arg("rename", "rename names column %q, which is not one of the columns kept", from)
+		case strings.TrimSpace(to) == "":
+			o.arg("rename", "column %q cannot be renamed to an empty name", from)
+		default:
+			renamed[i] = to
+		}
 	}
 	return renamed
 }
@@ -188,13 +203,7 @@ func compiledPattern(text string) (*regexp.Regexp, error) {
 func (op Op) applyColumns(row Row) Row {
 	switch op.Op {
 	case OpSplitColumn:
-		parts := strings.SplitN(row.Fields[op.Column], op.Separator, len(op.Into))
-		return row.withCells(op.Into, func(i int) string {
-			if i < len(parts) {
-				return strings.TrimSpace(parts[i])
-			}
-			return ""
-		})
+		return op.split(row)
 	case OpSelectRename:
 		return row.selectRename(op)
 	case OpCast:
@@ -202,29 +211,48 @@ func (op Op) applyColumns(row Row) Row {
 			return row.with(op.Column, to)
 		}
 	case OpRegexExtract:
-		re, err := compiledPattern(op.Pattern)
-		if err != nil {
-			return row
-		}
-		found := re.FindStringSubmatch(row.Fields[op.Column])
-		return row.withCells(op.Into, func(i int) string {
-			if found != nil && i+1 < len(found) {
-				return found[i+1]
-			}
-			return ""
-		})
+		return op.extract(row)
 	case OpConcat:
-		parts := make([]string, len(op.Columns))
-		for i, name := range op.Columns {
-			if parts[i] = strings.TrimSpace(row.Fields[name]); parts[i] == "" {
-				return row.with(op.Into[0], "") // a part that is missing makes no value: half a name is not a name
-			}
-		}
-		return row.with(op.Into[0], strings.Join(parts, op.Separator))
+		return op.concat(row)
 	case OpLookupReplace:
 		return op.lookup(row)
 	}
 	return row
+}
+
+func (op Op) split(row Row) Row {
+	parts := strings.SplitN(row.Fields[op.Column], op.Separator, len(op.Into))
+	return row.withCells(op.Into, func(i int) string {
+		if i < len(parts) {
+			return strings.TrimSpace(parts[i])
+		}
+		return ""
+	})
+}
+
+func (op Op) extract(row Row) Row {
+	re, err := compiledPattern(op.Pattern)
+	if err != nil {
+		return row
+	}
+	found := re.FindStringSubmatch(row.Fields[op.Column])
+	return row.withCells(op.Into, func(i int) string {
+		if found != nil && i+1 < len(found) {
+			return found[i+1]
+		}
+		return ""
+	})
+}
+
+// concat joins the columns; a part that is missing makes no value: half a name is not a name.
+func (op Op) concat(row Row) Row {
+	parts := make([]string, len(op.Columns))
+	for i, name := range op.Columns {
+		if parts[i] = strings.TrimSpace(row.Fields[name]); parts[i] == "" {
+			return row.with(op.Into[0], "")
+		}
+	}
+	return row.with(op.Into[0], strings.Join(parts, op.Separator))
 }
 
 // lookup gives the row after a lookup_replace: an empty cell has nothing to look up and stays empty, a cell the table has
@@ -302,37 +330,55 @@ func castText(to, cell string) string {
 	if text == "" {
 		return cell
 	}
-	switch to {
-	case "integer":
-		if n, err := strconv.ParseInt(text, 10, 64); err == nil {
-			return strconv.FormatInt(n, 10)
-		}
-		if f, err := strconv.ParseFloat(text, 64); err == nil && f == float64(int64(f)) { // 12.0 of a sheet
-			return strconv.FormatInt(int64(f), 10)
-		}
-	case "number":
-		if f, err := strconv.ParseFloat(text, 64); err == nil {
-			return strconv.FormatFloat(f, 'f', -1, 64)
-		}
-	case "boolean":
-		switch strings.ToLower(text) {
-		case "true", "yes", "y", "1", "on":
-			return "true"
-		case "false", "no", "n", "0", "off":
-			return "false"
-		}
-	case "time":
-		for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02"} {
-			if t, err := time.Parse(layout, text); err == nil {
-				return t.UTC().Truncate(time.Microsecond).Format(time.RFC3339Nano)
-			}
-		}
-	default:
-		if id, ok := castTypeIDs()[to]; ok {
-			if tidy, err := model.NormalizeValue(id, text); err == nil {
-				return tidy
-			}
-		}
+	cast := map[string]func(string) (string, bool){"integer": castInteger, "number": castNumber, "boolean": castBoolean, "time": castTime}[to]
+	if cast == nil {
+		cast = func(t string) (string, bool) { return castNamed(to, t) }
+	}
+	if tidy, ok := cast(text); ok {
+		return tidy
 	}
 	return cell
+}
+
+func castInteger(text string) (string, bool) {
+	if n, err := strconv.ParseInt(text, 10, 64); err == nil {
+		return strconv.FormatInt(n, 10), true
+	}
+	if f, err := strconv.ParseFloat(text, 64); err == nil && f == float64(int64(f)) { // 12.0 of a sheet
+		return strconv.FormatInt(int64(f), 10), true
+	}
+	return "", false
+}
+
+func castNumber(text string) (string, bool) {
+	f, err := strconv.ParseFloat(text, 64)
+	return strconv.FormatFloat(f, 'f', -1, 64), err == nil
+}
+
+func castBoolean(text string) (string, bool) {
+	switch strings.ToLower(text) {
+	case "true", "yes", "y", "1", "on":
+		return "true", true
+	case "false", "no", "n", "0", "off":
+		return "false", true
+	}
+	return "", false
+}
+
+func castTime(text string) (string, bool) {
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02"} {
+		if t, err := time.Parse(layout, text); err == nil {
+			return t.UTC().Truncate(time.Microsecond).Format(time.RFC3339Nano), true
+		}
+	}
+	return "", false
+}
+
+func castNamed(to, text string) (string, bool) {
+	id, ok := castTypeIDs()[to]
+	if !ok {
+		return "", false
+	}
+	tidy, err := model.NormalizeValue(id, text)
+	return tidy, err == nil
 }

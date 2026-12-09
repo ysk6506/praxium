@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -63,15 +64,11 @@ type MappingSuggestion struct {
 // SuggestMapping suggests how the columns of a dataset of the source map to an object type of the model. An object type or a dataset that
 // does not exist is the error of the one the caller named (not_found for the dataset, invalid_value with the close names for the type).
 func SuggestMapping(reg *model.Registry, src Source, datasetID, objectType string) (MappingSuggestion, error) {
-	var ds *Dataset
-	for i := range src.Datasets {
-		if src.Datasets[i].ID == datasetID {
-			ds = &src.Datasets[i]
-		}
-	}
-	if ds == nil {
+	i := slices.IndexFunc(src.Datasets, func(d Dataset) bool { return d.ID == datasetID })
+	if i < 0 {
 		return MappingSuggestion{}, kernel.Errorf(kernel.CodeNotFound, "the source %q has no dataset %q", src.ID, datasetID)
 	}
+	ds := src.Datasets[i]
 	typ, ok := reg.ObjectTypeByName(objectType)
 	if !ok {
 		return MappingSuggestion{}, kernel.Errorf(kernel.CodeInvalidValue, "%q is no object type of the model%s", objectType, didYouMeanNames(objectType, objectTypeNames(reg)))
@@ -82,32 +79,41 @@ func SuggestMapping(reg *model.Registry, src Source, datasetID, objectType strin
 		if p.Status == model.StatusDeprecated {
 			continue
 		}
-		if s, ok := bestColumn(ds.Columns, append([]string{p.Name}, p.Aliases...), p.Name); ok {
+		if s, ok := bestColumn(ds.Columns, append([]string{p.Name}, p.Aliases...)); ok {
 			s.Attribute = p.Name
 			best[p.Name] = s
 			out.Attributes = append(out.Attributes, s)
 		}
 	}
 	sort.Slice(out.Attributes, func(i, j int) bool { return out.Attributes[i].Attribute < out.Attributes[j].Attribute })
-	used := map[string]bool{}
-	for _, a := range out.Attributes {
-		used[a.Column] = true
-	}
 	for _, k := range reg.IdentityKeys(typ.ID) {
 		if s, ok := suggestKey(reg, k, ds.Columns, best); ok {
 			out.Identity = append(out.Identity, s)
-			used[s.Column] = true
-			for _, c := range s.Components {
-				used[c.Column] = true
-			}
 		}
 	}
-	for _, c := range ds.Columns {
-		if !used[c.Name] {
-			out.Unmatched = append(out.Unmatched, c.Name)
-		}
-	}
+	out.Unmatched = out.unusedColumns(ds.Columns)
 	return out, nil
+}
+
+// unusedColumns are the columns of the dataset that no suggestion of the answer uses.
+func (m MappingSuggestion) unusedColumns(cols []Column) []string {
+	used := map[string]bool{}
+	for _, a := range m.Attributes {
+		used[a.Column] = true
+	}
+	for _, s := range m.Identity {
+		used[s.Column] = true
+		for _, c := range s.Components {
+			used[c.Column] = true
+		}
+	}
+	out := []string{}
+	for _, c := range cols {
+		if !used[c.Name] {
+			out = append(out, c.Name)
+		}
+	}
+	return out
 }
 
 // suggestKey suggests a column for the identifier of a key that is a scheme, or the columns of a key that is made of properties; a
@@ -118,7 +124,7 @@ func suggestKey(reg *model.Registry, k model.IdentityKey, cols []Column, attrs m
 		if !ok {
 			return IdentitySuggestion{}, false
 		}
-		s, ok := bestColumn(cols, append([]string{scheme.Name}, scheme.Aliases...), scheme.Name)
+		s, ok := bestColumn(cols, append([]string{scheme.Name}, scheme.Aliases...))
 		if !ok {
 			return IdentitySuggestion{}, false
 		}
@@ -146,7 +152,7 @@ func suggestKey(reg *model.Registry, k model.IdentityKey, cols []Column, attrs m
 
 // bestColumn is the column whose name is closest to one of the names (the first is the name itself, the others its aliases), when any is
 // close enough. Of two columns with the same score the one that comes first in the dataset wins.
-func bestColumn(cols []Column, names []string, canonical string) (AttributeSuggestion, bool) {
+func bestColumn(cols []Column, names []string) (AttributeSuggestion, bool) {
 	var best AttributeSuggestion
 	for _, c := range cols {
 		for _, text := range columnTexts(c) {

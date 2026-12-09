@@ -869,12 +869,7 @@
             }
           }
         },
-        "required": [
-          "attribute",
-          "column",
-          "score",
-          "reasons"
-        ]
+        "required": ["attribute", "column", "score", "reasons"]
       },
       "MappingSuggestionComponent": {
         "type": "object",
@@ -889,10 +884,7 @@
             "description": "The column."
           }
         },
-        "required": [
-          "property",
-          "column"
-        ]
+        "required": ["property", "column"]
       },
       "MappingSuggestionIdentity": {
         "type": "object",
@@ -929,11 +921,7 @@
             }
           }
         },
-        "required": [
-          "key",
-          "score",
-          "reasons"
-        ]
+        "required": ["key", "score", "reasons"]
       },
       "MappingSuggestion": {
         "type": "object",
@@ -991,9 +979,7 @@
             "description": "The trace id, the same as the X-Trace-Id header."
           }
         },
-        "required": [
-          "trace_id"
-        ]
+        "required": ["trace_id"]
       },
       "MappingSuggestionAnswer": {
         "type": "object",
@@ -1006,10 +992,7 @@
             "$ref": "#/components/schemas/MappingSuggestionMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "IngestSourceListMeta": {
         "type": "object",

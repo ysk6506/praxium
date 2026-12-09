@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 
-	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
@@ -16,7 +15,7 @@ import (
 // IngestSuggestions is the suggestion a service of the runs gives; *ingestsvc.Service is it. A service of the runs that is not one answers
 // the route as a server without the service.
 type IngestSuggestions interface {
-	Suggest(ctx context.Context, source, dataset, objectType string) (ingest.MappingSuggestion, error)
+	Suggest(ctx context.Context, source, dataset, objectType string) (ingestsvc.MappingSuggestion, error)
 }
 
 var _ IngestSuggestions = (*ingestsvc.Service)(nil)

@@ -234,12 +234,8 @@
         "operationId": "suggestMapping",
         "summary": "Suggest a mapping for a dataset of a source",
         "description": "For one dataset of a source of the definitions and one object type of the model, which column may give which attribute and which columns may identify the object, by the fixed rules: the names of the columns against the names of the attributes and their aliases, and the identity keys of the type whose properties all have a column. The same dataset and type give the same answer, and nothing is applied. It reads the definitions and the model only: no cell of the source, so no sample and no statistics. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
-        "tags": [
-          "ingest"
-        ],
-        "x-required-role": [
-          "read"
-        ],
+        "tags": ["ingest"],
+        "x-required-role": ["read"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
@@ -319,9 +315,7 @@
                         ]
                       }
                     ],
-                    "unmatched_columns": [
-                      "rack_asset_id"
-                    ]
+                    "unmatched_columns": ["rack_asset_id"]
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"

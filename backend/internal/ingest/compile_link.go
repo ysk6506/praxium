@@ -137,35 +137,45 @@ func (p *Plan) checkCondition(lp *linkPlan, at string) {
 	}
 	switch d.Condition {
 	case ConditionSlotMatches:
-		for _, end := range []struct {
-			name string
-			cols []string
-		}{{"from", d.From.Columns}, {"to", d.To.Columns}} {
-			if len(end.cols) != 2 {
-				arg(end.name+"/columns", "slot_matches reads two columns on each end, the container and then the slot; the %s end has %d", end.name, len(end.cols))
-			}
-		}
+		checkSlotColumns(d, arg)
 	case ConditionInList:
-		if len(d.Values) == 0 {
-			arg("values", "in_list needs the keys that are listed in values")
+		p.checkInList(lp, arg)
+	}
+}
+
+func checkSlotColumns(d LinkDef, arg func(field, format string, args ...any)) {
+	for _, end := range []struct {
+		name string
+		cols []string
+	}{{"from", d.From.Columns}, {"to", d.To.Columns}} {
+		if len(end.cols) != 2 {
+			arg(end.name+"/columns", "slot_matches reads two columns on each end, the container and then the slot; the %s end has %d", end.name, len(end.cols))
 		}
-		if d.Target == "" {
-			arg("target", "in_list needs the key of the To feed the list leads to in target")
+	}
+}
+
+// checkInList checks the argument of in_list and keeps the listed keys and the target tidied by the key type in the plan.
+func (p *Plan) checkInList(lp *linkPlan, arg func(field, format string, args ...any)) {
+	d := lp.def
+	if len(d.Values) == 0 {
+		arg("values", "in_list needs the keys that are listed in values")
+	}
+	if d.Target == "" {
+		arg("target", "in_list needs the key of the To feed the list leads to in target")
+	}
+	if len(d.From.Columns) != 1 || len(d.To.Columns) != 1 {
+		arg("from/columns", "in_list reads one column on each end: the key that is listed and the key it leads to")
+	}
+	lp.listed = map[string]bool{}
+	for _, v := range d.Values {
+		if k, ok := lp.tidyKey(v); ok {
+			lp.listed[k] = true
+		} else {
+			arg("values", "the listed key %q is empty or does not fit the key type", v)
 		}
-		if len(d.From.Columns) != 1 || len(d.To.Columns) != 1 {
-			arg("from/columns", "in_list reads one column on each end: the key that is listed and the key it leads to")
-		}
-		lp.listed = map[string]bool{}
-		for _, v := range d.Values {
-			if k, ok := lp.tidyKey(v); ok {
-				lp.listed[k] = true
-			} else {
-				arg("values", "the listed key %q is empty or does not fit the key type", v)
-			}
-		}
-		var ok bool
-		if lp.target, ok = lp.tidyKey(d.Target); !ok && d.Target != "" {
-			arg("target", "the target %q does not fit the key type", d.Target)
-		}
+	}
+	var ok bool
+	if lp.target, ok = lp.tidyKey(d.Target); !ok && d.Target != "" {
+		arg("target", "the target %q does not fit the key type", d.Target)
 	}
 }
