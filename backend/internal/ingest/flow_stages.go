@@ -23,6 +23,11 @@ func (r *flowRun) receive(st RunState) error {
 			// the run would hold more than its source allows in the staging tables: it stops before the page that goes over, with the tables emptied
 			return r.endEmptied(RunEnd{Stage: RunCanceled, Code: string(CodeGuardStop), Verdict: VerdictText([]GuardReason{over.Reason()})})
 		}
+		var broken *ExpectationError
+		if errors.As(err, &broken) {
+			// a failing expectation of a dataset was violated: the run stops before it computes, with the tables emptied
+			return r.endEmptied(RunEnd{Stage: RunCanceled, Code: string(CodeGuardStop), Verdict: VerdictText([]GuardReason{broken.Reason()})})
+		}
 		gate := kernel.CodeOf(err) == CodeKGGateTaken
 		if err == nil || gate {
 			for _, t := range []struct {

@@ -37,3 +37,17 @@ func TestPshThePushOfASourceIsShutByDefaultItsWindowIsCheckedAndOpeningItIsAChan
 		t.Errorf("shutting the push is a change of the %s: %v", got.Kind, got.Reasons)
 	}
 }
+
+// [REQ-123]
+// A webhook of the kind records is a definition that is accepted: it carries an envelope in its body and opens the push of its source; the
+// kind alarms is the one that has no way to be handled yet (the table of the adapters has its row).
+func TestPshAWebhookOfTheKindRecordsIsADefinition(t *testing.T) {
+	doc := adpSwap(t, adpHTTP, `"datasets"`, `"webhooks":[{"id":"w","kind":"records","auth":{"type":"hmac"}}],"datasets"`)
+	if _, err := ParseAdapterSource(strings.NewReader(doc)); err != nil {
+		t.Errorf("a webhook of records: %v", err)
+	}
+	doc = adpSwap(t, adpHTTP, `"datasets"`, `"webhooks":[{"id":"w","kind":"records","auth":{"type":"url_token"}}],"datasets"`)
+	if _, err := ParseAdapterSource(strings.NewReader(doc)); err == nil {
+		t.Error("a webhook of records proved by a token in the address was accepted")
+	}
+}

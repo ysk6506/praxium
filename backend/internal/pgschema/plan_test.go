@@ -22,6 +22,9 @@ func stepSQL(p pgschema.Plan, name string) string {
 	return ""
 }
 
+// [REQ-622]
+// The big tables and the tables of the state are made with their own autovacuum settings (the fraction of dead rows that starts a vacuum, and of
+// the rows that starts an analyze), which the plan holds in its text.
 func TestBuildMakesTheTablesOfASmallModel(t *testing.T) {
 	reg := registry(t, smallDefs(t))
 	plan, err := pgschema.Build(reg, pgschema.Options{KGNo: 7, WithStats: true,

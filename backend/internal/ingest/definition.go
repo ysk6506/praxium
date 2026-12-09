@@ -50,6 +50,8 @@ type Dataset struct {
 	NaturalKey  []string `json:"natural_key"`
 	Deletion    string   `json:"deletion,omitempty"`
 	Columns     []Column `json:"columns"`
+	// Expectations are what the receiving judges the records of a run of the dataset by (REQ-170); a violation warns or fails the run.
+	Expectations []Expectation `json:"expectations,omitempty"`
 	// Delimiter is the separator of the fields of a CSV file: a comma (default), a tab, a semicolon or a vertical
 	// bar, written as the character or as comma, tab, semicolon or pipe. Only the csv parser has it.
 	Delimiter string `json:"delimiter,omitempty"`
@@ -374,6 +376,7 @@ func (d Dataset) normalize(c *collector, source, adapter string, i int) Dataset 
 	}
 	if len(d.Columns) > 0 && !helper {
 		d.checkNaturalKey(c, at, cols, where)
+		d.checkExpectations(c, source, at)
 	}
 	return d
 }

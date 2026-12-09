@@ -491,7 +491,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes), or stage_limit (the run staged more than limits.max_stage_bytes of its source while it received the datasets; it always stops the run and accept does not take it). A code the reader does not know is shown as it is."
+            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes), stage_limit (the run staged more than limits.max_stage_bytes of its source while it received the datasets) or expectation_failed (a dataset violated an expectation of its definition that has on_violation fail); the last two always stop the run and accept does not take them. A code the reader does not know is shown as it is."
           },
           "stop": {
             "type": "boolean",
@@ -534,6 +534,20 @@
           "limit": {
             "type": "integer",
             "description": "stage_limit only (absent for the other reasons): limits.max_stage_bytes of the source, the most bytes a run may stage.",
+            "minimum": 0
+          },
+          "dataset": {
+            "type": "string",
+            "description": "expectation_failed only (absent for the other reasons): the id of the dataset whose expectation was violated."
+          },
+          "expectation": {
+            "type": "string",
+            "description": "expectation_failed only (absent for the other reasons): the kind of the expectation: not_empty, one_of or min_records.",
+            "enum": ["not_empty", "one_of", "min_records"]
+          },
+          "violations": {
+            "type": "integer",
+            "description": "expectation_failed only (absent for the other reasons): how many records violated it, or for min_records how many records the dataset gave short of its minimum.",
             "minimum": 0
           }
         },

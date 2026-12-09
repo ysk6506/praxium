@@ -297,3 +297,13 @@ func (s *Service) MaskRaw(ctx context.Context, kg, source, dataset string, keys 
 	}
 	return masker.MaskRawRecords(ctx, id, source, dataset, keys)
 }
+
+// WebhookRecords is the service as the entrance of the webhooks of the kind records needs it (hookin.RecordSink): the envelope goes the
+// way of the one the REST API takes, into the KG main, and the webhook is the definition that opens the push of the source.
+type WebhookRecords struct{ Service *Service }
+
+// Receive takes the envelope of a webhook; it answers the run and whether the event came before (it is the hookin.RecordSink).
+func (w WebhookRecords) Receive(ctx context.Context, _ string, env ingest.Envelope, event string) (int64, bool, error) {
+	res, err := w.Service.Push(ctx, "main", env, event, true)
+	return res.Run, res.Duplicate, err
+}
