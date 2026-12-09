@@ -13,9 +13,9 @@ func roRun(t *testing.T, ops string, fields map[string]string) Row {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept, held, _ := refineRows(m.Refinements[0], []Row{roProbe(fields)}, nil)
-	if len(kept) != 1 || len(held) != 0 {
-		t.Fatalf("kept %d, held %d", len(kept), len(held))
+	kept, dropped := refineRows(m.Refinements[0], []Row{roProbe(fields)})
+	if len(kept) != 1 || len(dropped) != 0 {
+		t.Fatalf("kept %d, dropped %d", len(kept), len(dropped))
 	}
 	return kept[0]
 }
@@ -75,18 +75,18 @@ func TestRefineOpsMakeAndChangeTheColumnsOfARow(t *testing.T) {
 }
 
 // [REQ-115]
-// A row a filter drops goes on through the operations that change columns, so that the object that waits for it is
-// still found by the same key; the input rows are never changed.
-func TestRefineOpsReachTheRowsAFilterHeld(t *testing.T) {
+// A row a filter drops is not used for anything (ADR-0170): the operations that change columns after the filter work on the rows
+// that are left, and say which operation dropped the other; the input rows are never changed.
+func TestRefineOpsWorkOnTheRowsThatAreLeftAfterAFilter(t *testing.T) {
 	m, err := ParseMapping(strings.NewReader(`{"refinements":[{"id":"r1","input":"d","ops":[{"op":"filter","column":"a","in":["keep"]},
 		{"op":"concat","columns":["a","b"],"separator":"-","into":["ab"]}]}],"feeds":[]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	in := []Row{roProbe(map[string]string{"a": "keep", "b": "1"}), {Key: "k2", Fields: map[string]string{"a": "drop", "b": "2"}}}
-	kept, held, dropped := refineRows(m.Refinements[0], in, nil)
-	if len(kept) != 1 || kept[0].Fields["ab"] != "keep-1" || len(held) != 1 || held[0].Fields["ab"] != "drop-2" || dropped["k2"] == "" {
-		t.Fatalf("kept %+v, held %+v, dropped %v", kept, held, dropped)
+	kept, dropped := refineRows(m.Refinements[0], in)
+	if len(kept) != 1 || kept[0].Fields["ab"] != "keep-1" || dropped["k2"] != "r1#1" || len(dropped) != 1 {
+		t.Fatalf("kept %+v, dropped %v", kept, dropped)
 	}
 	if _, touched := in[0].Fields["ab"]; touched {
 		t.Fatal("the input row was changed")
