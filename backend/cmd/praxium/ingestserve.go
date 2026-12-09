@@ -8,8 +8,10 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
+	"github.com/ysk6506/praxium/backend/internal/identity"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -39,6 +41,13 @@ type servedStore struct {
 	graphs *graphDesk
 	// queries is the desk of the queries of a PostgreSQL server started with -queries (ADR-0186); nil for the other servers.
 	queries *queryDesk
+	// audit is the durable audit record (ADR-0194); nil only in the tests that make a part alone.
+	audit access.AuditLog
+	// control keeps the lists of the sources on hold and of the queries that are off; holds is the list of the holds over it.
+	control identity.Store
+	holds   *holdBook
+	// jobs are the daily jobs of the audit record; newServer gives them the secrets of the sources.
+	jobs *auditJobs
 }
 
 // serveSources puts the reading of sources together (assembleSources) and, with -source-ingestion, starts the service of the runs over
@@ -62,8 +71,12 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		return func() {}, err
 	}
 	takeHeld(kit, on)
+	kit.audit = on.audit
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs)}
+	if on.holds != nil {
+		cfg.Hold = on.holds.Held
+	}
 	if cfg.Ended, err = endedHook(p, d, on, kgs, runs); err != nil {
 		_ = closeRuns()
 		return func() {}, err

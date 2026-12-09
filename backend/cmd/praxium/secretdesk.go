@@ -29,7 +29,10 @@ type secretDesk struct {
 	mu sync.Mutex
 }
 
-var _ httpapi.SecretAdmin = (*secretDesk)(nil)
+var (
+	_ httpapi.SecretAdmin     = (*secretDesk)(nil)
+	_ httpapi.SecretReferrers = (*secretDesk)(nil)
+)
 
 func newSecretDesk(w wiring, loc secretLocation, items *itemsDesk) *secretDesk {
 	return &secretDesk{w: w, loc: loc, items: items}
@@ -323,6 +326,11 @@ func (d *secretDesk) Delete(ctx context.Context, id string) error {
 		return refused(err, id, 0)
 	}
 	return nil
+}
+
+// Referrers implements httpapi.SecretReferrers: the sources that refer to the secret, which the stop of a leaked secret holds (ADR-0194 10).
+func (d *secretDesk) Referrers(ctx context.Context, id string) ([]string, error) {
+	return d.referencedBy(ctx, id)
 }
 
 // referencedBy are the ids of the sources of the head of the definitions that refer to the secret, sorted.
