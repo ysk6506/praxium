@@ -122,7 +122,7 @@ func (e *Executor) Run(ctx context.Context, req Request) (*Result, error) {
 	start := e.clock.Now()
 	hash := HashSQL(req.SQL)
 	ev := Event{At: start, Account: req.Caller.Account, Path: req.Path, Channel: req.Channel, KGNo: req.KGNo, Grade: string(req.Grade),
-		SQLHash: hash, SavedID: req.SavedID}
+		SQLHash: hash, SavedID: req.SavedID, Mode: req.Mode}
 	res, err := e.run(ctx, req, hash)
 	ev.Elapsed = e.clock.Now().Sub(start)
 	if err == nil {

@@ -732,6 +732,34 @@
         ],
         "type": "object"
       },
+      "AdHocQuery": {
+        "description": "A free-form query. Only a person whose role may write queries (editor, operator, admin) runs one; a service account is refused whatever role it has.",
+        "properties": {
+          "args": {
+            "description": "The values of $1, $2 ...",
+            "items": {},
+            "type": "array"
+          },
+          "max_rows": {
+            "description": "Fewer rows than the 10000 a REST answer holds.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "sql": {
+            "description": "One statement that reads: SELECT, WITH, VALUES or TABLE. A value is $1, $2 ... by the position in args.",
+            "type": "string"
+          },
+          "timeout_ms": {
+            "description": "A longer time than the 10 seconds it starts at, up to 30 seconds.",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sql"
+        ],
+        "type": "object"
+      },
       "AdapterInfo": {
         "description": "What one adapter of the sources is, fixed by the build.",
         "properties": {
@@ -7974,6 +8002,7 @@
           "invalid_input.param_invalid",
           "invalid_input.param_unknown",
           "invalid_input.precondition_required",
+          "invalid_input.query_failed",
           "invalid_input.sort_field_unknown",
           "invalid_input.unsupported_media_type",
           "invalid_input.webhook_body",
@@ -8130,6 +8159,10 @@
           "invalid_input.precondition_required": {
             "group": "invalid_input",
             "status": 428
+          },
+          "invalid_input.query_failed": {
+            "group": "invalid_input",
+            "status": 422
           },
           "invalid_input.sort_field_unknown": {
             "group": "invalid_input",
@@ -8322,6 +8355,24 @@
         ],
         "type": "object"
       },
+      "QueryColumn": {
+        "description": "A column of the answer of a query: its name and the type the database gives it.",
+        "properties": {
+          "name": {
+            "description": "The name of the column.",
+            "type": "string"
+          },
+          "type": {
+            "description": "The type by the database (text, int8, numeric, timestamptz ...).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "type": "object"
+      },
       "QueryMeta": {
         "description": "The meta of an answer read from a KG (kg-queries.md 4, rest-api.md 3-2).",
         "properties": {
@@ -8381,6 +8432,219 @@
           "hidden",
           "model_limits",
           "warnings"
+        ],
+        "type": "object"
+      },
+      "QueryPlan": {
+        "description": "The plan the database would run, as it gave it (EXPLAIN in JSON, with no ANALYZE: the query was not run).",
+        "properties": {
+          "plan": {
+            "description": "The plan, as PostgreSQL writes it in JSON.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "type": "object"
+      },
+      "QueryPlanAnswer": {
+        "description": "The plan of a query.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/QueryPlan"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "QueryProblem": {
+        "description": "One thing wrong in a definition: where it is, a stable code and the sentence. A warning does not break the query.",
+        "properties": {
+          "code": {
+            "description": "The stable code, saved_query.<where>.<what>.",
+            "type": "string"
+          },
+          "column": {
+            "description": "For a problem in the text of the SQL: the column, from 1.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "line": {
+            "description": "For a problem in the text of the SQL: the line, from 1.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "message": {
+            "description": "The sentence.",
+            "type": "string"
+          },
+          "pointer": {
+            "description": "A pointer into the document, such as /params/0/name or /sql.",
+            "type": "string"
+          },
+          "severity": {
+            "description": "error breaks the query; warning does not.",
+            "enum": [
+              "error",
+              "warning"
+            ],
+            "type": "string"
+          },
+          "sqlstate": {
+            "description": "For a refusal of the database: its SQLSTATE.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pointer",
+          "code",
+          "message",
+          "severity"
+        ],
+        "type": "object"
+      },
+      "QueryResult": {
+        "description": "The rows of a query.",
+        "properties": {
+          "columns": {
+            "description": "The columns.",
+            "items": {
+              "$ref": "#/components/schemas/QueryColumn"
+            },
+            "type": "array"
+          },
+          "elapsed_ms": {
+            "description": "How long the query took.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hint": {
+            "description": "When it was cut, how to narrow the query.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rows": {
+            "description": "The rows, each a list of values in the order of the columns.",
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "description": "Whether the answer was cut at a limit of rows or of bytes.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "truncated",
+          "hint",
+          "elapsed_ms"
+        ],
+        "type": "object"
+      },
+      "QueryResultAnswer": {
+        "description": "The rows of a query.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/QueryResult"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/QueryResultMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "QueryResultMeta": {
+        "description": "The meta of the rows of a query: the KG they were read from, at which generation and change number, and how much was returned.",
+        "properties": {
+          "as_of": {
+            "description": "Which state of which KG the query read.",
+            "properties": {
+              "change_seq": {
+                "description": "The last change number the answer includes.",
+                "type": "integer"
+              },
+              "generation": {
+                "description": "The generation.",
+                "type": "integer"
+              },
+              "kg": {
+                "description": "The KG of the call.",
+                "type": "string"
+              },
+              "watermark": {
+                "description": "True while a large apply is under way: the KG is shown as of the change number that can be read.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kg",
+              "generation",
+              "change_seq",
+              "watermark"
+            ],
+            "type": "object"
+          },
+          "result_complete": {
+            "description": "How much was returned.",
+            "properties": {
+              "next_cursor": {
+                "description": "Always null: a query has no pages.",
+                "type": "null"
+              },
+              "reason": {
+                "description": "Why it was cut, with how to narrow the query.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "returned": {
+                "description": "How many rows.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "truncated": {
+                "description": "Whether the answer was cut.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "returned",
+              "truncated",
+              "reason",
+              "next_cursor"
+            ],
+            "type": "object"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "as_of",
+          "result_complete"
         ],
         "type": "object"
       },
@@ -8644,6 +8908,490 @@
         "required": [
           "data",
           "meta"
+        ],
+        "type": "object"
+      },
+      "SavedQuery": {
+        "description": "A saved query: the definition as it was written, and what the server worked out.",
+        "properties": {
+          "checked_at": {
+            "description": "When the last check was made.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "checked_kg": {
+            "description": "The KG the last check prepared the query against.",
+            "type": "string"
+          },
+          "columns": {
+            "description": "The columns the database gave the query when it was prepared.",
+            "items": {
+              "$ref": "#/components/schemas/QueryColumn"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "description": "When.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "Who saved it first.",
+            "type": "string"
+          },
+          "description": {
+            "description": "What the query is for, in the words an agent reads to choose it. It is the description of the tool.",
+            "type": "string"
+          },
+          "engine": {
+            "description": "sql, the one engine there is.",
+            "enum": [
+              "sql"
+            ],
+            "type": "string"
+          },
+          "estimate": {
+            "description": "What the plan expected when the query was saved. A later plan that is far from it is a warning.",
+            "properties": {
+              "cost": {
+                "description": "The total cost.",
+                "type": "number"
+              },
+              "rows": {
+                "description": "The rows.",
+                "type": "number"
+              }
+            },
+            "required": [
+              "cost",
+              "rows"
+            ],
+            "type": "object"
+          },
+          "expose": {
+            "description": "Where the query is offered: rest, mcp. The default is rest.",
+            "items": {
+              "enum": [
+                "rest",
+                "mcp"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "a to z, 0 to 9, _ and -, starting with a letter, at most 64 characters. The id never changes.",
+            "type": "string"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/SavedQueryLimits"
+          },
+          "min_grade": {
+            "description": "The lowest sensitivity grade that can call the query (the first at which the database prepared it).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "params": {
+            "description": "The named values.",
+            "items": {
+              "$ref": "#/components/schemas/SavedQueryParam"
+            },
+            "type": "array"
+          },
+          "problems": {
+            "description": "What the last check found: the reasons a broken query is broken, and warnings.",
+            "items": {
+              "$ref": "#/components/schemas/QueryProblem"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "description": "The revision, from 1; the ETag is made of it.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "sql": {
+            "description": "One SELECT. The values are :name, only where a value stands; no SELECT *; no more than one statement.",
+            "type": "string"
+          },
+          "status": {
+            "description": "ok, or broken when a check found that the query does not work with the model now.",
+            "enum": [
+              "ok",
+              "broken"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "description": "The title, for people.",
+            "type": "string"
+          },
+          "tool_name": {
+            "description": "The name an MCP tool made of the query would have: q_ and the id with - written _. Two queries never have the same one.",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "When.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "updated_by": {
+            "description": "Who saved the last revision.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "sql",
+          "params",
+          "limits",
+          "expose",
+          "engine",
+          "tool_name",
+          "revision",
+          "columns",
+          "min_grade",
+          "status",
+          "problems",
+          "estimate",
+          "checked_kg",
+          "checked_at",
+          "created_by",
+          "created_at",
+          "updated_by",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "SavedQueryAnswer": {
+        "description": "One saved query.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SavedQuery"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SavedQueryCall": {
+        "description": "A call of a saved query. The query runs in the role of the sensitivity grade of the caller, never in the role of the one who saved it.",
+        "properties": {
+          "kg": {
+            "description": "The KG to run on; the default is main.",
+            "type": "string"
+          },
+          "max_rows": {
+            "description": "Fewer rows than the query allows.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "params": {
+            "description": "The values by the name of the param.",
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "SavedQueryCheck": {
+        "description": "What a check says of a definition. valid is false when a problem breaks it; the problems are told in either case.",
+        "properties": {
+          "columns": {
+            "description": "The columns the database gave, when it prepared the query.",
+            "items": {
+              "$ref": "#/components/schemas/QueryColumn"
+            },
+            "type": "array"
+          },
+          "min_grade": {
+            "description": "The lowest sensitivity grade that can call the query, when the database prepared it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "problems": {
+            "description": "Every problem, with where it is.",
+            "items": {
+              "$ref": "#/components/schemas/QueryProblem"
+            },
+            "type": "array"
+          },
+          "valid": {
+            "description": "Whether the definition would be saved.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "problems",
+          "columns",
+          "min_grade"
+        ],
+        "type": "object"
+      },
+      "SavedQueryCheckAnswer": {
+        "description": "The check of a definition.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SavedQueryCheck"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SavedQueryDeleted": {
+        "description": "A saved query that was deleted.",
+        "properties": {
+          "deleted": {
+            "description": "Always true.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "SavedQueryDeletedAnswer": {
+        "description": "A saved query that was deleted.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SavedQueryDeleted"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SavedQueryLimits": {
+        "description": "The time and the rows a call may take, inside the limits of the executor (30 seconds and 10000 rows for REST; 10 seconds and 200 rows when it is offered through mcp). A limit that is left out is the one of mcp.",
+        "properties": {
+          "max_rows": {
+            "description": "Rows.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "timeout_ms": {
+            "description": "Milliseconds.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "SavedQueryList": {
+        "description": "The saved queries.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/SavedQuery"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SavedQueryListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SavedQueryListMeta": {
+        "description": "The meta of the list of saved queries. The answer is never cached.",
+        "properties": {
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
+        ],
+        "type": "object"
+      },
+      "SavedQueryParam": {
+        "description": "A named value of a saved query, written :name in its SQL.",
+        "properties": {
+          "default": {
+            "description": "The value used when a call gives none; a required param has none."
+          },
+          "description": {
+            "description": "What the value is, for the one who calls.",
+            "type": "string"
+          },
+          "name": {
+            "description": "a to z, 0 to 9 and _, starting with a letter. kg is taken: every query takes it without declaring it.",
+            "type": "string"
+          },
+          "required": {
+            "description": "Whether a call has to give it.",
+            "type": "boolean"
+          },
+          "type": {
+            "description": "The type of the value.",
+            "enum": [
+              "string",
+              "integer",
+              "number",
+              "boolean",
+              "timestamp"
+            ],
+            "type": "string"
+          },
+          "values": {
+            "description": "The only values a call may give, when there is a list.",
+            "items": {},
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "type": "object"
+      },
+      "SavedQueryRecheck": {
+        "description": "What the check of all the saved queries found.",
+        "properties": {
+          "broken": {
+            "description": "The ids that do not work with the model now.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "checked": {
+            "description": "How many queries were prepared again.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mended": {
+            "description": "The ids that were broken and work again.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skipped": {
+            "description": "How many could not be checked now (the KG is not there, the executor was busy); they stay as they were.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked",
+          "skipped",
+          "broken",
+          "mended"
+        ],
+        "type": "object"
+      },
+      "SavedQueryRecheckAnswer": {
+        "description": "The check of all the saved queries.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SavedQueryRecheck"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SavedQueryRequest": {
+        "description": "A saved query as a person writes it. What the server works out (the columns, the lowest grade, the state) is not in it. The check is made when it is saved: the query is prepared by the database at every grade, and a query the database cannot prepare is refused with every problem told, where each is.",
+        "properties": {
+          "check_kg": {
+            "description": "The KG the query is prepared against; the default is main. It says nothing of where the query may run: that is the kg of a call.",
+            "type": "string"
+          },
+          "description": {
+            "description": "What the query is for, in the words an agent reads to choose it. It is the description of the tool.",
+            "type": "string"
+          },
+          "engine": {
+            "description": "sql, the one engine there is.",
+            "enum": [
+              "sql"
+            ],
+            "type": "string"
+          },
+          "expose": {
+            "description": "Where the query is offered: rest, mcp. The default is rest.",
+            "items": {
+              "enum": [
+                "rest",
+                "mcp"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "a to z, 0 to 9, _ and -, starting with a letter, at most 64 characters. The id never changes.",
+            "type": "string"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/SavedQueryLimits"
+          },
+          "params": {
+            "description": "The named values.",
+            "items": {
+              "$ref": "#/components/schemas/SavedQueryParam"
+            },
+            "type": "array"
+          },
+          "sql": {
+            "description": "One SELECT. The values are :name, only where a value stands; no SELECT *; no more than one statement.",
+            "type": "string"
+          },
+          "title": {
+            "description": "The title, for people.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "sql"
         ],
         "type": "object"
       },
@@ -17287,6 +18035,122 @@
         "x-safe": true
       }
     },
+    "/v1/kgs/{kg}/queries:explain": {
+      "post": {
+        "description": "The plan the database would run, with no ANALYZE: the query is not run. The same body and the same roles as running it.",
+        "operationId": "explainQuery",
+        "parameters": [
+          {
+            "description": "The KG: its id, its name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "args": [
+                  "SN-0001"
+                ],
+                "max_rows": 100,
+                "sql": "SELECT serial FROM machine WHERE serial = $1"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/AdHocQuery"
+              }
+            }
+          },
+          "description": "The query.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "plan": [
+                      {
+                        "Plan": {
+                          "Node Type": "Seq Scan",
+                          "Plan Rows": 3,
+                          "Relation Name": "machine",
+                          "Total Cost": 12.5
+                        }
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QueryPlanAnswer"
+                }
+              }
+            },
+            "description": "The plan.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Show the plan of a free-form query",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor",
+          "operator",
+          "admin"
+        ],
+        "x-safe": true
+      }
+    },
     "/v1/kgs/{kg}/queries:find": {
       "post": {
         "description": "The closed query find with its full input in the body. Safe: it changes nothing and may be sent again.",
@@ -17832,6 +18696,147 @@
         "x-long-running": false,
         "x-required-role": [
           "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/queries:run": {
+      "post": {
+        "description": "Runs a query a person wrote, in the role of the caller's sensitivity grade, in a read-only transaction, with its own pool, a time of 10 seconds (up to 30) and at most 10000 rows. Only a person whose role may write queries (editor, operator, admin) may; a service account is refused (permission.role_missing) whatever role it has, and so is an agent through MCP, which has no such tool. A query the executor refuses or the database stops is invalid_input.query_failed with the stable reason in params.",
+        "operationId": "runQuery",
+        "parameters": [
+          {
+            "description": "The KG: its id, its name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "args": [
+                  "SN-0001"
+                ],
+                "max_rows": 100,
+                "sql": "SELECT serial FROM machine WHERE serial = $1"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/AdHocQuery"
+              }
+            }
+          },
+          "description": "The query.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "columns": [
+                      {
+                        "name": "serial",
+                        "type": "text"
+                      },
+                      {
+                        "name": "name",
+                        "type": "text"
+                      }
+                    ],
+                    "elapsed_ms": 4,
+                    "hint": null,
+                    "rows": [
+                      [
+                        "SN-0001",
+                        "srv-0001"
+                      ],
+                      [
+                        "SN-0002",
+                        "srv-0002"
+                      ]
+                    ],
+                    "truncated": false
+                  },
+                  "meta": {
+                    "as_of": {
+                      "change_seq": 88231,
+                      "generation": 1,
+                      "kg": "main",
+                      "watermark": false
+                    },
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 2,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResultAnswer"
+                }
+              }
+            },
+            "description": "The rows.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Run a free-form query",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor",
+          "operator",
+          "admin"
         ],
         "x-safe": true
       }
@@ -20178,6 +21183,1211 @@
           "authenticated"
         ],
         "x-safe": true
+      }
+    },
+    "/v1/saved-queries": {
+      "get": {
+        "description": "The saved queries by id, with the columns and the lowest grade the database gave each and whether it still works (status). Filter by status to find the broken ones.",
+        "operationId": "listSavedQueries",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "id": {
+                  "description": "Filter on id.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "prefix": {
+                      "description": "Starts with this text.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "min_grade": {
+                  "description": "Filter on min_grade.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, comma-separated.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "status": {
+                  "description": "Filter on status.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, comma-separated.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: id, updated_at.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: checked_at, checked_kg, columns, created_at, created_by, description, engine, estimate, expose, id, limits, min_grade, params, problems, revision, sql, status, title, tool_name, updated_at, updated_by.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "checked_at": "2030-01-02T03:04:05Z",
+                      "checked_kg": "main",
+                      "columns": [
+                        {
+                          "name": "serial",
+                          "type": "text"
+                        },
+                        {
+                          "name": "name",
+                          "type": "text"
+                        }
+                      ],
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "created_by": "u-editor",
+                      "description": "Takes the name of a rack and gives the serial of each server mounted in it.",
+                      "engine": "sql",
+                      "estimate": {
+                        "cost": 12.5,
+                        "rows": 3
+                      },
+                      "expose": [
+                        "rest"
+                      ],
+                      "id": "servers-in-rack",
+                      "limits": {
+                        "max_rows": 200,
+                        "timeout_ms": 10000
+                      },
+                      "min_grade": "open",
+                      "params": [
+                        {
+                          "description": "The name of the rack, such as rack-a-01.",
+                          "name": "rack_name",
+                          "required": true,
+                          "type": "string"
+                        }
+                      ],
+                      "problems": [],
+                      "revision": 1,
+                      "sql": "SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial",
+                      "status": "ok",
+                      "title": "Servers in a rack",
+                      "tool_name": "q_servers_in_rack",
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "updated_by": "u-editor"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryList"
+                }
+              }
+            },
+            "description": "The saved queries.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List saved queries",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Saves a query when its check finds nothing wrong. The check prepares the SQL at every sensitivity grade (open, restricted, confidential) against the KG in check_kg (main by default), writes down the columns and the lowest grade at which it worked, and refuses what is wrong with every problem told and where it is: a field that is missing, a value that is not a :name or is not declared, SELECT *, a statement that does not read, a SQL the database cannot prepare. The id never changes and its tool name (the id with - written _) is never another query's. Needs the Idempotency-Key. For editors.",
+        "operationId": "createSavedQuery",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "check_kg": "main",
+                "description": "Takes the name of a rack and gives the serial of each server mounted in it.",
+                "engine": "sql",
+                "expose": [
+                  "rest"
+                ],
+                "id": "servers-in-rack",
+                "limits": {
+                  "max_rows": 200,
+                  "timeout_ms": 10000
+                },
+                "params": [
+                  {
+                    "description": "The name of the rack, such as rack-a-01.",
+                    "name": "rack_name",
+                    "required": true,
+                    "type": "string"
+                  }
+                ],
+                "sql": "SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial",
+                "title": "Servers in a rack"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SavedQueryRequest"
+              }
+            }
+          },
+          "description": "The query.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "checked_at": "2030-01-02T03:04:05Z",
+                    "checked_kg": "main",
+                    "columns": [
+                      {
+                        "name": "serial",
+                        "type": "text"
+                      },
+                      {
+                        "name": "name",
+                        "type": "text"
+                      }
+                    ],
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "created_by": "u-editor",
+                    "description": "Takes the name of a rack and gives the serial of each server mounted in it.",
+                    "engine": "sql",
+                    "estimate": {
+                      "cost": 12.5,
+                      "rows": 3
+                    },
+                    "expose": [
+                      "rest"
+                    ],
+                    "id": "servers-in-rack",
+                    "limits": {
+                      "max_rows": 200,
+                      "timeout_ms": 10000
+                    },
+                    "min_grade": "open",
+                    "params": [
+                      {
+                        "description": "The name of the rack, such as rack-a-01.",
+                        "name": "rack_name",
+                        "required": true,
+                        "type": "string"
+                      }
+                    ],
+                    "problems": [],
+                    "revision": 1,
+                    "sql": "SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial",
+                    "status": "ok",
+                    "title": "Servers in a rack",
+                    "tool_name": "q_servers_in_rack",
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "updated_by": "u-editor"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryAnswer"
+                }
+              }
+            },
+            "description": "The saved query.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "description": "The address of the new resource.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Save a query",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/saved-queries/{query_id}": {
+      "delete": {
+        "description": "Deletes it. Needs If-Match with the ETag as read. For editors.",
+        "operationId": "deleteSavedQuery",
+        "parameters": [
+          {
+            "description": "The id of a saved query.",
+            "in": "path",
+            "name": "query_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "deleted": true,
+                    "id": "servers-in-rack"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryDeletedAnswer"
+                }
+              }
+            },
+            "description": "The query, deleted.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Delete a saved query",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      },
+      "get": {
+        "description": "One saved query with its columns, its lowest grade, its state and the plan estimate. The ETag is its revision.",
+        "operationId": "getSavedQuery",
+        "parameters": [
+          {
+            "description": "The id of a saved query.",
+            "in": "path",
+            "name": "query_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "checked_at": "2030-01-02T03:04:05Z",
+                    "checked_kg": "main",
+                    "columns": [
+                      {
+                        "name": "serial",
+                        "type": "text"
+                      },
+                      {
+                        "name": "name",
+                        "type": "text"
+                      }
+                    ],
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "created_by": "u-editor",
+                    "description": "Takes the name of a rack and gives the serial of each server mounted in it.",
+                    "engine": "sql",
+                    "estimate": {
+                      "cost": 12.5,
+                      "rows": 3
+                    },
+                    "expose": [
+                      "rest"
+                    ],
+                    "id": "servers-in-rack",
+                    "limits": {
+                      "max_rows": 200,
+                      "timeout_ms": 10000
+                    },
+                    "min_grade": "open",
+                    "params": [
+                      {
+                        "description": "The name of the rack, such as rack-a-01.",
+                        "name": "rack_name",
+                        "required": true,
+                        "type": "string"
+                      }
+                    ],
+                    "problems": [],
+                    "revision": 1,
+                    "sql": "SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial",
+                    "status": "ok",
+                    "title": "Servers in a rack",
+                    "tool_name": "q_servers_in_rack",
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "updated_by": "u-editor"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryAnswer"
+                }
+              }
+            },
+            "description": "The saved query.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read a saved query",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "put": {
+        "description": "Replaces the definition and checks it as saving a new one does. The id is the one in the path. Needs If-Match with the ETag as read (428 without it, 412 when the query changed since). For editors.",
+        "operationId": "replaceSavedQuery",
+        "parameters": [
+          {
+            "description": "The id of a saved query.",
+            "in": "path",
+            "name": "query_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "check_kg": "main",
+                "description": "Takes the name of a rack and gives the serial of each server mounted in it.",
+                "engine": "sql",
+                "expose": [
+                  "rest"
+                ],
+                "id": "servers-in-rack",
+                "limits": {
+                  "max_rows": 200,
+                  "timeout_ms": 10000
+                },
+                "params": [
+                  {
+                    "description": "The name of the rack, such as rack-a-01.",
+                    "name": "rack_name",
+                    "required": true,
+                    "type": "string"
+                  }
+                ],
+                "sql": "SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial",
+                "title": "Servers in a rack"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SavedQueryRequest"
+              }
+            }
+          },
+          "description": "The query, whole.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "checked_at": "2030-01-02T03:04:05Z",
+                    "checked_kg": "main",
+                    "columns": [
+                      {
+                        "name": "serial",
+                        "type": "text"
+                      },
+                      {
+                        "name": "name",
+                        "type": "text"
+                      }
+                    ],
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "created_by": "u-editor",
+                    "description": "Takes the name of a rack and gives the serial of each server mounted in it.",
+                    "engine": "sql",
+                    "estimate": {
+                      "cost": 12.5,
+                      "rows": 3
+                    },
+                    "expose": [
+                      "rest"
+                    ],
+                    "id": "servers-in-rack",
+                    "limits": {
+                      "max_rows": 200,
+                      "timeout_ms": 10000
+                    },
+                    "min_grade": "open",
+                    "params": [
+                      {
+                        "description": "The name of the rack, such as rack-a-01.",
+                        "name": "rack_name",
+                        "required": true,
+                        "type": "string"
+                      }
+                    ],
+                    "problems": [],
+                    "revision": 2,
+                    "sql": "SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial",
+                    "status": "ok",
+                    "title": "Servers in a rack",
+                    "tool_name": "q_servers_in_rack",
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "updated_by": "u-editor"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryAnswer"
+                }
+              }
+            },
+            "description": "The saved query.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Save a new revision of a query",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/saved-queries/{query_id}:explain": {
+      "post": {
+        "description": "The plan the database would run for a call, with no ANALYZE: the query is not run. The body is the one of a call.",
+        "operationId": "explainSavedQuery",
+        "parameters": [
+          {
+            "description": "The id of a saved query.",
+            "in": "path",
+            "name": "query_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "kg": "main",
+                "params": {
+                  "rack_name": "rack-a-01"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SavedQueryCall"
+              }
+            }
+          },
+          "description": "The KG and the values.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "plan": [
+                      {
+                        "Plan": {
+                          "Node Type": "Seq Scan",
+                          "Plan Rows": 3,
+                          "Relation Name": "machine",
+                          "Total Cost": 12.5
+                        }
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QueryPlanAnswer"
+                }
+              }
+            },
+            "description": "The plan.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Show the plan of a saved query",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/saved-queries/{query_id}:run": {
+      "post": {
+        "description": "Runs the query for the caller, in the role of the caller's sensitivity grade and not of the one who saved it: a query that reads a column of a higher grade is an error (invalid_input.query_failed, reason denied). A query that is broken answers conflict.state_not_allowed. The answer holds at most the rows the query allows (and 10000), cut with a hint on how to narrow it. The call is in the audit with the hash of the statement, never its text.",
+        "operationId": "runSavedQuery",
+        "parameters": [
+          {
+            "description": "The id of a saved query.",
+            "in": "path",
+            "name": "query_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "kg": "main",
+                "params": {
+                  "rack_name": "rack-a-01"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SavedQueryCall"
+              }
+            }
+          },
+          "description": "The KG and the values.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "columns": [
+                      {
+                        "name": "serial",
+                        "type": "text"
+                      },
+                      {
+                        "name": "name",
+                        "type": "text"
+                      }
+                    ],
+                    "elapsed_ms": 4,
+                    "hint": null,
+                    "rows": [
+                      [
+                        "SN-0001",
+                        "srv-0001"
+                      ],
+                      [
+                        "SN-0002",
+                        "srv-0002"
+                      ]
+                    ],
+                    "truncated": false
+                  },
+                  "meta": {
+                    "as_of": {
+                      "change_seq": 88231,
+                      "generation": 1,
+                      "kg": "main",
+                      "watermark": false
+                    },
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 2,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResultAnswer"
+                }
+              }
+            },
+            "description": "The rows.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Run a saved query",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/saved-queries:check": {
+      "post": {
+        "description": "Judges a definition as saving does and keeps nothing: the answer lists every problem with where it is, the columns the database gave and the lowest grade that can call the query. A definition that is wrong is the answer (valid false), not an error of the call. For editors.",
+        "operationId": "checkSavedQuery",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "check_kg": "main",
+                "description": "Takes the name of a rack and gives the serial of each server mounted in it.",
+                "engine": "sql",
+                "expose": [
+                  "rest"
+                ],
+                "id": "servers-in-rack",
+                "limits": {
+                  "max_rows": 200,
+                  "timeout_ms": 10000
+                },
+                "params": [
+                  {
+                    "description": "The name of the rack, such as rack-a-01.",
+                    "name": "rack_name",
+                    "required": true,
+                    "type": "string"
+                  }
+                ],
+                "sql": "SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial",
+                "title": "Servers in a rack"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SavedQueryRequest"
+              }
+            }
+          },
+          "description": "The query.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "columns": [],
+                    "min_grade": null,
+                    "problems": [
+                      {
+                        "code": "saved_query.sql.select_star",
+                        "column": 8,
+                        "line": 1,
+                        "message": "name the columns: SELECT * gives another shape when the model changes",
+                        "pointer": "/sql",
+                        "severity": "error"
+                      }
+                    ],
+                    "valid": false
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryCheckAnswer"
+                }
+              }
+            },
+            "description": "What the check found.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Check a query without saving it",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/saved-queries:recheck": {
+      "post": {
+        "description": "Prepares every saved query again with the model the KG has now. The server does it when it starts and when the definitions change; this asks for it. A query that no longer works is marked broken with the reason and answers a call with conflict.state_not_allowed (reason saved_query_broken); one that works again is mended. A query that could not be checked now stays as it was. For operators and admins.",
+        "operationId": "recheckSavedQueries",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "broken": [
+                      "servers-in-rack"
+                    ],
+                    "checked": 3,
+                    "mended": [],
+                    "skipped": 0
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryRecheckAnswer"
+                }
+              }
+            },
+            "description": "What the check found.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Check all the saved queries again",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": false
       }
     },
     "/v1/secrets": {
@@ -24777,6 +26987,10 @@
     {
       "description": "The graph stores (FalkorDB) the KGs are copied into, and the choice of the store of each KG.",
       "name": "graph-stores"
+    },
+    {
+      "description": "The queries that people write: a free-form query and its plan, and the saved queries with their check and their call.",
+      "name": "queries"
     }
   ]
 }

@@ -74,20 +74,30 @@ func (l pgLink) tlsState(d wiring) (st pgconn.TLSState, ok bool, err error) {
 // the driver's environment variables, and, in production, the same refusal of a link to another machine that does not
 // check the server (ADR-0133). The function it returns closes the pools.
 func openIngestStore(ctx context.Context, l pgLink, d wiring) (*pgingest.Store, func() error, error) {
-	if l.production {
-		st, ok, err := l.tlsState(d)
-		if err := refuseUnverifiedDB(st, ok, err, l.allowUnverifiedTLS); err != nil {
-			return nil, nil, err
-		}
-	}
-	dsn, readDSN, err := l.dsns(d)
-	if err != nil {
-		return nil, nil, err
-	}
-	pool, err := pgconn.Open(ctx, pgconn.Config{DSN: dsn, ReadDSN: readDSN, MaxOpenConns: l.writeConns, ReadConns: l.readConns,
-		QueryConns: l.queryConns, NewConnsPerSecond: l.newConns})
+	pool, err := openPool(ctx, l, d)
 	if err != nil {
 		return nil, nil, err
 	}
 	return pgingest.New(pool), pool.Close, nil
+}
+
+// openPool opens the pools of the product's PostgreSQL by the rules above. The pool of the saved queries and the executor is one more of them
+// (ADR-0186): it takes the share of the query pool that -store-query-conns gives.
+func openPool(ctx context.Context, l pgLink, d wiring) (*pgconn.Pool, error) {
+	if l.production {
+		st, ok, err := l.tlsState(d)
+		if err := refuseUnverifiedDB(st, ok, err, l.allowUnverifiedTLS); err != nil {
+			return nil, err
+		}
+	}
+	dsn, readDSN, err := l.dsns(d)
+	if err != nil {
+		return nil, err
+	}
+	pool, err := pgconn.Open(ctx, pgconn.Config{DSN: dsn, ReadDSN: readDSN, MaxOpenConns: l.writeConns, ReadConns: l.readConns,
+		QueryConns: l.queryConns, NewConnsPerSecond: l.newConns})
+	if err != nil {
+		return nil, err
+	}
+	return pool, nil
 }

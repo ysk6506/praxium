@@ -82,6 +82,10 @@ var problemCodes = []ProblemCode{
 	// The definitions a server holds (ADR-0152): a KG whose storage does not fit them is not read; params.reason says why
 	// (generator_ahead, generator_behind or not_additive) and params.message what to do next.
 	{"conflict.kg_schema_mismatch", "conflict", 409, "The storage of the KG does not fit the definitions this server holds; params.reason says why and params.message what to do next."},
+	// The queries that people write (ADR-0186): a query that the executor refused or the database stopped. params.reason is one of its stable reasons
+	// (rejected, denied, timeout, resource, budget, row_too_big, database), params.message its fixed sentence, params.value what the database said (a value,
+	// never text of the product) and params.sqlstate its code.
+	{"invalid_input.query_failed", "invalid_input", 422, "The query was refused or stopped; params.reason says why (rejected, denied, timeout, resource, budget, row_too_big, database), params.message says it in a fixed sentence and params.value is what the database said."},
 	{"server.internal", "server", 500, "A bug or a broken dependency; retrying does not help."},
 	{"server.unavailable", "server", 503, "The server cannot answer now; retry later."},
 }
