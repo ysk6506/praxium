@@ -17,11 +17,94 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
-// world is a service over a scratch store with one production KG: 2 sites with 2 racks each and 3 servers in a rack.
+// scripted is the reader of the built-in reads of these tests: it gives what a test says and keeps who asked. The reads themselves are tested where they are
+// made (adapter.kgsql); what is tested here is what the use case does around them.
+type scripted struct {
+	who  []kgread.Who
+	find []query.FindInput
+}
+
+var _ kgread.Reader = (*scripted)(nil)
+
+func (s *scripted) check(who kgread.Who, kg string) error {
+	s.who = append(s.who, who)
+	if kg == "no-such-kg" {
+		return kernel.Errorf(graph.CodeKGNotFound, "no KG %q", kg)
+	}
+	return nil
+}
+
+func answerOf(rc query.ResultComplete) query.Envelope {
+	return query.Envelope{AsOf: query.AsOf{KGID: "kg-1", Generation: 1, ChangeSeq: 9}, VolatileAsOf: "current", ServedBy: query.ServedBy{Role: "api_sql"},
+		ResultComplete: rc, ModelLimits: []string{}, Warnings: []string{}}
+}
+
+func (s *scripted) Find(_ context.Context, who kgread.Who, in query.FindInput) (query.Answer[query.FindData], error) {
+	var zero query.Answer[query.FindData]
+	if err := s.check(who, in.KG); err != nil {
+		return zero, err
+	}
+	s.find = append(s.find, in)
+	for _, a := range in.Attributes {
+		switch a.Name {
+		case "no_such_attribute":
+			return zero, kernel.Errorf(query.CodeFilterField, "no attribute %q", a.Name)
+		case "org.old_label":
+			return zero, kernel.Errorf(query.CodeDeprecatedFilter, "attribute %q is deprecated", a.Name)
+		}
+	}
+	if in.ObjectType == "NoSuchType" {
+		return zero, query.InputError("object_type", "no object type %q", in.ObjectType)
+	}
+	n := in.Limit
+	if n == 0 || n > 4 {
+		n = 4
+	}
+	var items []query.FindItem
+	for i := 0; i < n; i++ {
+		items = append(items, query.FindItem{ObjectID: fmt.Sprintf("obj_%026d", i), ObjectType: "Rack", DisplayName: fmt.Sprintf("rack %d", i), MatchedOn: []string{"object_type"}})
+	}
+	return query.Answer[query.FindData]{Meta: answerOf(query.ResultComplete{Total: 4, Returned: n}), Data: query.FindData{Items: items}}, nil
+}
+
+func (s *scripted) Get(_ context.Context, who kgread.Who, in query.GetInput) (query.Answer[query.GetData], error) {
+	var zero query.Answer[query.GetData]
+	if err := s.check(who, in.KG); err != nil {
+		return zero, err
+	}
+	if in.ObjectID != rackID {
+		return zero, kernel.Errorf(query.CodeObjectNotFound, "no object")
+	}
+	return query.Answer[query.GetData]{Meta: answerOf(query.ResultComplete{Total: 1, Returned: 1}), Data: query.GetData{Object: query.ObjectRef{ObjectID: in.ObjectID, ObjectType: "Rack"}}}, nil
+}
+
+func (s *scripted) Neighbors(_ context.Context, who kgread.Who, in query.NeighborsInput) (query.Answer[query.NeighborsData], error) {
+	var zero query.Answer[query.NeighborsData]
+	if err := s.check(who, in.KG); err != nil {
+		return zero, err
+	}
+	return query.Answer[query.NeighborsData]{Meta: answerOf(query.ResultComplete{Total: 1, Returned: 1}),
+		Data: query.NeighborsData{Object: query.ObjectRef{ObjectID: in.ObjectID}, Items: []query.NeighborItem{{LinkType: "CONTAINS", Step: 1}}}}, nil
+}
+
+func (s *scripted) Reach(_ context.Context, who kgread.Who, in query.ReachInput) (query.Answer[query.ReachData], error) {
+	var zero query.Answer[query.ReachData]
+	if err := s.check(who, in.KG); err != nil {
+		return zero, err
+	}
+	return query.Answer[query.ReachData]{Meta: answerOf(query.ResultComplete{Total: 1, Returned: 1}),
+		Data: query.ReachData{Object: query.ObjectRef{ObjectID: in.ObjectID}, Items: []query.ReachItem{{ObjectID: "obj_b", Depth: 1}}}}, nil
+}
+
+// rackID is the object that the scripted reader knows.
+var rackID = "obj_" + strings.Repeat("a", 26)
+
+// world is a service over a scratch store with one production KG, and the reader that is scripted.
 type world struct {
-	svc  *kgread.Service
-	fx   *graph.Fixture
-	logs *bytes.Buffer
+	svc   *kgread.Service
+	fx    *graph.Fixture
+	logs  *bytes.Buffer
+	reads *scripted
 }
 
 func newWorld(t *testing.T) *world {
@@ -34,35 +117,20 @@ func newWorld(t *testing.T) *world {
 	clock := kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
 	ids := kernel.NewRandomIDs(kernel.NewSeededRng(5))
 	store := graph.NewScratchStore()
-	kg, err := graph.NewTestKG(ctx, store, fx.Reg, ids, clock, graph.KGSpec{Name: "main-kg", Role: graph.RoleProduction})
-	if err != nil {
-		t.Fatal(err)
-	}
-	applier, err := graph.NewApplier(store, fx.Reg, graph.NewTestKeyProvider("h"), clock, ids, graph.Options{Semantic: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	lease, err := applier.Acquire(ctx, kg.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := applier.Apply(ctx, kg.ID, lease, fx.World(2, 2, 3)); err != nil {
-		t.Fatal(err)
-	}
-	engine, err := query.New(store, fx.Reg, clock)
-	if err != nil {
+	if _, err := graph.NewTestKG(ctx, store, fx.Reg, ids, clock, graph.KGSpec{Name: "main-kg", Role: graph.RoleProduction}); err != nil {
 		t.Fatal(err)
 	}
 	logs := &bytes.Buffer{}
-	svc := &kgread.Service{Registry: fx.Reg, Queries: engine, KGs: store, Log: slog.New(slog.NewJSONHandler(logs, nil))}
-	return &world{svc: svc, fx: fx, logs: logs}
+	reads := &scripted{}
+	svc := &kgread.Service{Registry: fx.Reg, Reads: reads, KGs: store, Log: slog.New(slog.NewJSONHandler(logs, nil))}
+	return &world{svc: svc, fx: fx, logs: logs, reads: reads}
 }
 
 func (w *world) req(kg string) kgread.Request {
 	return kgread.Request{Subject: access.Subject{ID: "ada", Roles: []access.Role{access.RoleViewer}}, Trace: "trace-7", KG: kg}
 }
 
-func (w *world) rackID() string { return w.fx.RackID(w.fx.SiteID("S00"), "R00").String() }
+func (w *world) rackID() string { return rackID }
 
 func body(s string) *strings.Reader { return strings.NewReader(s) }
 
@@ -80,8 +148,8 @@ func TestAskFind(t *testing.T) {
 	if asOf["kg"] == nil || asOf["kg_id"] != nil || asOf["volatile_as_of"] == nil {
 		t.Fatalf("the meta is not in the shape of the HTTP answer: %v", ans.Meta)
 	}
-	if hidden, _ := ans.Meta["hidden"].(map[string]any); hidden["has_hidden"] != false {
-		t.Fatalf("hidden: %v", ans.Meta["hidden"])
+	if _, has := ans.Meta["hidden"]; has {
+		t.Fatalf("a built-in read says nothing of what is hidden (REQ-590): %v", ans.Meta["hidden"])
 	}
 	_, p = w.svc.AskFind(ctx, w.req("main"), body(`{"object_type":"Rack","attributes":[{"name":"no_such_attribute","op":"equals","values":["x"]}]}`))
 	if p == nil || p.Code != "invalid_input.filter_field_unknown" {
@@ -194,10 +262,22 @@ func TestWithoutAStoreEveryReadIsUnavailable(t *testing.T) {
 		"find":      second(svc.AskFind(ctx, req, body(`{}`))),
 		"get":       second(svc.AskGet(ctx, req, body(`{}`))),
 		"neighbors": second(svc.AskNeighbors(ctx, req, body(`{}`))),
+		"reach":     second(svc.AskReach(ctx, req, body(`{}`))),
 	} {
-		if p == nil || p.Code != "server.unavailable" || p.Params["reason"] != "no_store" {
+		if p == nil || p.Code != "server.unavailable" || p.Params["reason"] != "queries_not_served" {
 			t.Fatalf("%s: %+v", name, p)
 		}
+	}
+}
+
+// the history of the KG (the difference of versions) and the catalog of KGs are read without the reader of the built-in reads
+func TestTheCatalogAndTheHistoryAreReadWithoutTheReader(t *testing.T) {
+	svc := &kgread.Service{Log: slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))}
+	if p := svc.ReadyKGs(); p == nil || p.Params["reason"] != "no_store" {
+		t.Fatalf("no catalog: %+v", p)
+	}
+	if p := svc.ReadyHistory(); p == nil || p.Params["reason"] != "no_store" {
+		t.Fatalf("no history: %+v", p)
 	}
 }
 
@@ -217,6 +297,10 @@ func TestRefuseMapsErrorsToCodes(t *testing.T) {
 		{kernel.Errorf(query.CodeHiddenFilter, "hidden"), "permission.hidden_attribute", "detail"},
 		{kernel.Errorf(query.CodeScopeUnsupported, "no scopes"), "invalid_input.param_invalid", "param"},
 		{kernel.Errorf(graph.CodeGenerationChanged, "moved"), "conflict.generation_changed", ""},
+		{kernel.Errorf(query.CodeHistoryGone, "under the floor"), "stale.since_too_old", "detail"},
+		{&kgread.QueryRefused{Reason: "generation_changed", Message: "moved"}, "conflict.generation_changed", ""},
+		{&kgread.QueryRefused{Reason: "history_gone", Message: "gone"}, "stale.since_too_old", "reason"},
+		{&kgread.QueryRefused{Reason: "not_ready", Message: "not yet"}, "stale.min_seq_not_reached", "reason"},
 		{kernel.Errorf(graph.CodeWaitTimeout, "late"), "stale.min_seq_not_reached", "detail"},
 		{kernel.Errorf(graph.CodeNotReadable, "not yet"), "stale.min_seq_not_reached", "detail"},
 		{kernel.Errorf(kernel.CodeInvalidValue, "bad value"), "invalid_input.field", "message"},

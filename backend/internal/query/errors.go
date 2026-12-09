@@ -36,6 +36,8 @@ const (
 	// CodeObjectNotFound is an object that does not exist, is retired at the
 	// read point, or is hidden from the caller; the three look the same (not_found.resource).
 	CodeObjectNotFound kernel.Code = "query_object_not_found"
+	// CodeHistoryGone is a point of the past the KG no longer holds: a version or a change number under the history floor (stale.since_too_old).
+	CodeHistoryGone kernel.Code = "query_history_gone"
 	// CodeInput is any other input that breaks a rule (invalid_input.field).
 	CodeInput kernel.Code = kernel.CodeInvalidValue
 )
@@ -52,6 +54,7 @@ var codeMeanings = map[kernel.Code]string{
 	CodeIncludeUnknown:   "the include list names something the query cannot include",
 	CodeObjectNotFound:   "no such object at this read point, or it is not visible to the caller",
 	CodeVersionNotFound:  "no such sealed version in the KG",
+	CodeHistoryGone:      "the KG no longer holds that point of its history",
 }
 
 // Codes lists the codes of this unit, sorted.

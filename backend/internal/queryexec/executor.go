@@ -26,6 +26,9 @@ type Config struct {
 	Clock kernel.Clock
 	// TempFileBytes is how much temporary file one query may write (default 2 GB); the database ends the query that writes more.
 	TempFileBytes int64
+	// PinnedReads is how many reads pinned to an older change number may run at once (default 2): they read the history as well, which costs more
+	// than a read of the head (ADR-0198).
+	PinnedReads int
 	// SkipHardenCheck leaves out the check that the dangerous functions have no right to run. Only a test of the check does.
 	SkipHardenCheck bool
 
@@ -41,6 +44,7 @@ type Executor struct {
 	sw      *Switches
 	clock   kernel.Clock
 	slots   map[pgconn.PoolKind]chan struct{}
+	pins    chan struct{}
 	mu      sync.Mutex
 	perAcct map[string]int
 	tokenMu sync.Mutex
@@ -62,6 +66,9 @@ func New(ctx context.Context, cfg Config) (*Executor, error) {
 	if cfg.TempFileBytes <= 0 {
 		cfg.TempFileBytes = TempFileBytes
 	}
+	if cfg.PinnedReads <= 0 {
+		cfg.PinnedReads = DefaultPinnedReads
+	}
 	if cfg.Grace <= 0 {
 		cfg.Grace = 2 * time.Second
 	}
@@ -69,7 +76,7 @@ func New(ctx context.Context, cfg Config) (*Executor, error) {
 		cfg.Clock = kernel.SystemClock{}
 	}
 	e := &Executor{pool: cfg.Pool, cfg: cfg, audit: cfg.Audit, sw: cfg.Switches, clock: cfg.Clock,
-		slots: map[pgconn.PoolKind]chan struct{}{}, perAcct: map[string]int{}}
+		slots: map[pgconn.PoolKind]chan struct{}{}, pins: make(chan struct{}, cfg.PinnedReads), perAcct: map[string]int{}}
 	for _, k := range []pgconn.PoolKind{pgconn.ReadPool, pgconn.QueryPool} {
 		e.slots[k] = make(chan struct{}, max(cfg.Pool.Size(k), 1))
 	}
@@ -113,6 +120,9 @@ func (e *Executor) planOf(r Request) plan {
 	}
 	if r.MaxRows > 0 {
 		p.rows = min(r.MaxRows, p.rows)
+	}
+	if r.ReadAt > 0 {
+		p.timeout = max(p.timeout/2, time.Second)
 	}
 	return p
 }

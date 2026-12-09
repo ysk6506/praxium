@@ -38,6 +38,16 @@ func (e *Executor) admit(kind pgconn.PoolKind, r Request) (func(), *Error) {
 		undo()
 		return nil, busy("the pool is full")
 	}
+	if r.ReadAt > 0 {
+		select {
+		case e.pins <- struct{}{}:
+			return func() { <-e.pins; <-e.slots[kind]; undo() }, nil
+		default:
+			<-e.slots[kind]
+			undo()
+			return nil, busy("reads of an older change number are running as many as they may")
+		}
+	}
 	return func() { <-e.slots[kind]; undo() }, nil
 }
 

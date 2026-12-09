@@ -58,9 +58,13 @@ type Config struct {
 	MaxBodyBytes int64
 	// Grace is the shutdown wait; zero means DefaultGrace.
 	Grace time.Duration
-	// Queries and KGs read the KGs; both nil means the server has no store and the KG routes answer 503.
+	// KGs says which KGs there are; nil means the server has no store and the KG routes answer 503.
+	KGs KGSource
+	// Reads makes the built-in reads (find, get, neighbors, the reachable set) over the query schema of a KG through the executor of the queries
+	// (ADR-0198). Nil means the server does not answer them: it was not started with -queries on PostgreSQL, and the routes answer server.unavailable.
+	Reads kgread.Reader
+	// Queries serves the difference of two versions and the list of the versions from the snapshots of the store (ADR-0182); nil gives those routes 503.
 	Queries *query.Engine
-	KGs     KGSource
 	// Ingest is the service of the runs of the sources (ADR-0134, ADR-0135). Nil means the server was not started with
 	// -source-ingestion: the routes of the sources and of the runs answer server.ingest_disabled.
 	Ingest IngestService
@@ -122,6 +126,7 @@ type Server struct {
 	model        func() *model.Registry
 	views        atomic.Pointer[modelView]
 	queries      *query.Engine
+	reads        kgread.Reader
 	authz        access.Authorizer
 	dir          access.Directory
 	idem         *idemCache
@@ -177,7 +182,7 @@ func New(cfg Config) (*Server, error) {
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "a server needs a registry, a clock, an id generator and a logger")
 	}
 	s := &Server{
-		model: current, queries: cfg.Queries, authz: cfg.Authorizer, clock: cfg.Clock,
+		model: current, queries: cfg.Queries, reads: cfg.Reads, authz: cfg.Authorizer, clock: cfg.Clock,
 		ids: cfg.IDs, log: cfg.Logger, kgs: cfg.KGs, ui: cfg.UI, maxBody: cfg.MaxBodyBytes, grace: cfg.Grace, version: cfg.Version, mounts: cfg.Mounts,
 		mux: http.NewServeMux(), dir: cfg.Directory, trustProxy: cfg.TrustProxy, idem: newIdemCache(cfg.Clock), ingest: cfg.Ingest,
 		accept: cfg.Accept,
@@ -227,6 +232,12 @@ func (s *Server) view() *modelView {
 	v := &modelView{reg: reg, lists: buildRegistryLists(reg), read: &kgread.Service{Registry: reg, KGs: s.kgs, Log: s.log}}
 	if s.queries != nil {
 		v.read.Queries = s.queries.With(reg)
+	}
+	if s.reads != nil {
+		v.read.Reads = s.reads
+		if f, ok := s.reads.(kgread.ReaderFor); ok {
+			v.read.Reads = f.With(reg)
+		}
 	}
 	s.views.Store(v)
 	return v

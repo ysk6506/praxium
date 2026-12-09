@@ -4,44 +4,26 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
+	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
-// fakeGraph is a graph function that gives fixed objects and keeps what it was asked.
-type fakeGraph struct {
-	mu    sync.Mutex
-	asked []ReachInput
-	gate  chan struct{}
-	ans   ReachAnswer
-	p     *kgread.Problem
-}
-
-func (f *fakeGraph) Reachable(_ context.Context, _ access.Subject, in ReachInput) (ReachAnswer, *kgread.Problem) {
-	f.mu.Lock()
-	f.asked = append(f.asked, in)
-	f.mu.Unlock()
-	if f.gate != nil {
-		<-f.gate
-	}
-	return f.ans, f.p
-}
-
-func someReached() ReachAnswer {
-	return ReachAnswer{Generation: 3, ChangeSeq: 41, Items: []ReachItem{
-		{ObjectID: "ob_a", ObjectType: "Rack", DisplayName: "rack‮-a", Depth: 1}, {ObjectID: "ob_b", ObjectType: "Rack", DisplayName: "rack-b", Depth: 2}}}
+func someReached() []query.ReachItem {
+	return []query.ReachItem{
+		{ObjectID: "ob_a", ObjectType: "Rack", DisplayName: "rack‮-a", Depth: 1}, {ObjectID: "ob_b", ObjectType: "Rack", DisplayName: "rack-b", Depth: 2}}
 }
 
 // [REQ-596] [REQ-589] kg_reachable gives the objects reached with their depth, takes the link types and the budget as the graph function does, and the
 // problems of the executor reach the caller as the codes of the catalogue.
 func TestReachableAnswersAndRefuses(t *testing.T) {
-	g := &fakeGraph{ans: someReached()}
-	rg := newRig(t, func(c *Config) { c.Graph = g })
+	w := newReadWorld(t)
+	w.reads.reached = someReached()
+	rg := readRig(t, w)
 	sc, isErr, text := callTool(t, rg, "kg_reachable", map[string]any{"object_id": "ob_start", "link_types": []string{"runs_on"}, "direction": "in", "max_depth": 3, "max_nodes": 500})
 	if isErr {
 		t.Fatalf("%s", text)
@@ -50,8 +32,11 @@ func TestReachableAnswersAndRefuses(t *testing.T) {
 	if len(items) != 2 || items[0].(map[string]any)["display_name"] != "rack-a" || items[1].(map[string]any)["depth"] != float64(2) {
 		t.Errorf("items %v", items)
 	}
-	if got := g.asked[0]; got.ObjectID != "ob_start" || got.Direction != "in" || got.MaxDepth != 3 || got.MaxNodes != 500 || got.KG != "main" || got.LinkTypes[0] != "runs_on" {
+	if got := w.reads.reach[0]; got.ObjectID != "ob_start" || got.Direction != "in" || got.MaxDepth != 3 || got.MaxNodes != 500 || got.KG != "main" || got.LinkTypes[0] != "runs_on" {
 		t.Errorf("asked %+v", got)
+	}
+	if who := w.reads.who[0]; !who.Agent {
+		t.Errorf("a tool reads on the channel of an agent: %+v", who)
 	}
 	if meta := sc["meta"].(map[string]any); meta["change_seq"] != float64(41) || meta["returned"] != float64(2) || sc["next"] != reachNextWhole {
 		t.Errorf("meta %v", meta)
@@ -62,11 +47,15 @@ func TestReachableAnswersAndRefuses(t *testing.T) {
 		"depth zero":    {"object_id": "x", "link_types": []string{"a"}, "max_depth": 0},
 		"unknown":       {"object_id": "x", "link_types": []string{"a"}, "sql": "SELECT 1"},
 	} {
-		if _, isErr, text = callTool(t, rg, "kg_reachable", args); !isErr || errorCode(t, text) != "invalid_input.field" {
+		want := "invalid_input.field"
+		if name == "no object" || name == "no link types" {
+			want = "invalid_input.field_required" // the code the REST route says for a field that is not there
+		}
+		if _, isErr, text = callTool(t, rg, "kg_reachable", args); !isErr || errorCode(t, text) != want {
 			t.Errorf("%s: %v %s", name, isErr, text)
 		}
 	}
-	g.p = &kgread.Problem{Code: "invalid_input.query_failed", Params: map[string]any{"reason": "budget"}}
+	w.reads.problem = &kgread.QueryRefused{Reason: "budget", Message: "the graph function visited more nodes than its budget"}
 	if sc, isErr, text = callTool(t, rg, "kg_reachable", map[string]any{"object_id": "x", "link_types": []string{"a"}}); !isErr || sc != nil || errorCode(t, text) != "invalid_input.query_failed" {
 		t.Errorf("the budget: %v %s", isErr, text)
 	}
@@ -216,18 +205,17 @@ func TestNoToolTakesSQLOrATokenAsAnArgument(t *testing.T) {
 // [REQ-513] [REQ-519] The limits of an account: the calls at the same time, the calls in a minute, and the objects read in an hour. A call over a limit is
 // answered at once with the code and the seconds to wait; the limit is of the account; kg_whoami says what the limits are.
 func TestAccountLimitsAnswerAtOnce(t *testing.T) {
-	g := &fakeGraph{ans: someReached(), gate: make(chan struct{})}
+	w := newReadWorld(t)
+	w.reads.reached, w.reads.gate = someReached(), make(chan struct{})
+	g := w.reads
 	clock := kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
 	limits := kgread.NewAccountLimits(kgread.LimitSettings{Concurrent: 1, PerMinute: 3, ObjectsPerHour: 3}, clock)
-	rg := newRig(t, func(c *Config) { c.Graph, c.Limits = g, limits })
+	rg := readRig(t, w, func(c *Config) { c.Limits = limits })
 	reach := map[string]any{"object_id": "x", "link_types": []string{"a"}}
 	done := make(chan struct{})
 	go func() { callTool(t, rg, "kg_reachable", reach); close(done) }()
 	for i := 0; ; i++ {
-		g.mu.Lock()
-		n := len(g.asked)
-		g.mu.Unlock()
-		if n == 1 {
+		if g.asked() == 1 {
 			break
 		}
 		if i > 1000 {
@@ -239,7 +227,7 @@ func TestAccountLimitsAnswerAtOnce(t *testing.T) {
 	if _, isErr, text := callTool(t, rg, "kg_reachable", reach); !isErr || errorCode(t, text) != "rate_limited.concurrency" || !strings.Contains(text, "retry_after_seconds") {
 		t.Errorf("concurrency: %v %s", isErr, text)
 	}
-	close(g.gate)
+	close(w.reads.gate)
 	<-done
 	// the first call read 2 objects; the second read 2 more, which is over 3: the account has read its share of the hour
 	if _, isErr, _ := callTool(t, rg, "kg_reachable", reach); isErr {

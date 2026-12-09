@@ -305,13 +305,24 @@ func TestDgrAnAcceptanceStoppedBeforeItsQuerySchemasIsMendedByTheNextStart(t *te
 	noErr(t, "a write after the next start", restarted.pxtWrite(t, kg.ID, graph.Batch{Objects: []graph.ObjectUpsert{fx.Server("SN-000001", "M9")}}))
 }
 
-// [REQ-813]
+// [REQ-813] [REQ-244]
 // The count of a preview: one statement for each type, over the keys of the documents and the columns of the table of volatile values;
 // every object of a type the server's model has not; a table of more rows than the limit counted on a sample of its pages, said as an
 // estimate. What leaves is what the shape has and the plan has not, type by type.
 func TestDgrThePreviewCountsTheObjectsWithALeavingValueAndSamplesALargeTable(t *testing.T) {
 	r := oiaRigOf(t)
 	ctx := context.Background()
+	// A preview stores nothing (REQ-244): the record of the KG and the events of its definitions are what they were after the counts.
+	kept := func() string {
+		return sxText(t, r.admin, `SELECT md5(COALESCE((SELECT string_agg(e::text, ',' ORDER BY ordinal) FROM kg_definition_event e WHERE kg_id = $1), '') ||
+			(SELECT c::text FROM kg_catalog c WHERE kg_id = $1))`, r.kg.String())
+	}
+	before := kept()
+	defer func() {
+		if after := kept(); after != before {
+			t.Errorf("the preview wrote: %s then %s", before, after)
+		}
+	}()
 	st := pxtWriterOf(t, r.dsn, oiaFixed(r.std), r.std.Registry, 4).st
 	a, err := st.access(ctx, r.kg)
 	noErr(t, "access", err)

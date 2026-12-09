@@ -23,7 +23,7 @@ func (c *call) failErr(err error) { c.failProblem(c.v().read.Refuse(c.request(),
 
 // graphReady says whether the server has a store; without one the KG routes answer 503.
 func (c *call) graphReady() bool {
-	if p := c.v().read.Ready(); p != nil {
+	if p := c.v().read.ReadyKGs(); p != nil {
 		c.failProblem(p)
 		return false
 	}
@@ -45,7 +45,7 @@ func (c *call) kgOK(data any, meta map[string]any) {
 	c.ok(data, meta)
 }
 
-var kgParams = []string{"kg_version_id", "change_seq", "view", "min_seq", "wait_timeout", "max_staleness", "shape"}
+var kgParams = []string{"kg_version_id", "change_seq", "generation", "view", "min_seq", "wait_timeout", "max_staleness", "shape"}
 
 // commonOf reads the inputs every KG read shares from a parsed query.
 func commonOf(c *call, lq *listQuery) (query.Common, bool) {
@@ -58,6 +58,12 @@ func commonOf(c *call, lq *listQuery) (query.Common, bool) {
 	if in.ChangeSeq, err = kgread.OptInt(lq.others["change_seq"]); err != nil {
 		c.fail("invalid_input.param_invalid", map[string]any{"param": "change_seq"})
 		return in, false
+	}
+	if gen, err := kgread.OptInt(lq.others["generation"]); err != nil || gen != nil && *gen < 1 {
+		c.fail("invalid_input.param_invalid", map[string]any{"param": "generation"})
+		return in, false
+	} else if gen != nil {
+		in.Generation = *gen
 	}
 	if seq, err := kgread.OptInt(lq.others["min_seq"]); err != nil {
 		c.fail("invalid_input.param_invalid", map[string]any{"param": "min_seq"})

@@ -370,3 +370,44 @@ func TestQrWithoutTheServiceTheRoutesSaySo(t *testing.T) {
 		}
 	}
 }
+
+// [REQ-231] [REQ-129] [REQ-237]
+// A saved query is run and asked for its plan under the path of a KG, which names the KG and not the body; the point of the KG the call reads (a
+// version or a change number, not both) and the generation the caller expects go to the service as they were written.
+func TestQrASavedQueryRunsUnderTheKGPathAndKeepsItsPin(t *testing.T) {
+	f := qrNew()
+	e := qrServer(t, f, access.SubjectPerson, nil, access.RoleEditor, access.RoleOperator)
+	r := qrSend(e, http.MethodPost, "/v1/saved-queries", qrDef, "Idempotency-Key", "key-00000002")
+	if r.status != http.StatusCreated {
+		t.Fatalf("a save: %d %s", r.status, r.body)
+	}
+	r = qrSend(e, http.MethodPost, "/v1/kgs/kg-one/saved-queries/servers-in-rack:run",
+		`{"kg":"ignored","params":{"rack_name":"rack-a-01"},"kg_version_id":"kv_00000000000000000000000000000001","generation":3}`)
+	e.irFits("POST", "/v1/kgs/{kg}/saved-queries/{query_id}:run", r)
+	if r.status != http.StatusOK {
+		t.Fatalf("a call under the path of a KG: %d %s", r.status, r.body)
+	}
+	c := f.calls[len(f.calls)-1]
+	if c.KG != "kg-one" || c.Pin.KGVersionID != "kv_00000000000000000000000000000001" || c.Pin.Generation != 3 || c.Pin.ChangeSeq != 0 {
+		t.Errorf("what the service was asked: %+v", c)
+	}
+	r = qrSend(e, http.MethodPost, "/v1/kgs/main/saved-queries/servers-in-rack:run", `{"change_seq":4}`)
+	if c := f.calls[len(f.calls)-1]; r.status != http.StatusOK || c.KG != "main" || c.Pin.ChangeSeq != 4 {
+		t.Errorf("a change number: %d %s %+v", r.status, r.body, c)
+	}
+	r = qrSend(e, http.MethodPost, "/v1/kgs/main/saved-queries/servers-in-rack:explain", `{"change_seq":4}`)
+	e.irFits("POST", "/v1/kgs/{kg}/saved-queries/{query_id}:explain", r)
+	if r.status != http.StatusOK {
+		t.Errorf("a plan under the path of a KG: %d %s", r.status, r.body)
+	}
+	for name, body := range map[string]string{
+		"both points": `{"change_seq":4,"kg_version_id":"kv_00000000000000000000000000000001"}`,
+		"change zero": `{"change_seq":0}`,
+		"generation":  `{"generation":-1}`,
+	} {
+		r = qrSend(e, http.MethodPost, "/v1/kgs/main/saved-queries/servers-in-rack:run", body)
+		if r.status != http.StatusUnprocessableEntity && r.status != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", name, r.status, r.body)
+		}
+	}
+}

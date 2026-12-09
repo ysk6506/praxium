@@ -13,13 +13,14 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
-	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
-// readWorld is a use case of the KG over a scratch store with a KG named main-kg: 2 sites with 2 racks each and 3 servers in a rack.
+// readWorld is a use case of the KG over a scratch store with a KG named main-kg (the model of its fixture), whose built-in reads are the fake that is made
+// in this unit: 4 racks and 12 servers.
 type readWorld struct {
-	svc *kgread.Service
-	fx  *graph.Fixture
+	svc   *kgread.Service
+	fx    *graph.Fixture
+	reads *fakeReads
 }
 
 func newReadWorld(t *testing.T) *readWorld {
@@ -32,29 +33,14 @@ func newReadWorld(t *testing.T) *readWorld {
 	clock := kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
 	ids := kernel.NewRandomIDs(kernel.NewSeededRng(5))
 	store := graph.NewScratchStore()
-	kg, err := graph.NewTestKG(ctx, store, fx.Reg, ids, clock, graph.KGSpec{Name: "main-kg", Role: graph.RoleProduction})
-	if err != nil {
+	if _, err := graph.NewTestKG(ctx, store, fx.Reg, ids, clock, graph.KGSpec{Name: "main-kg", Role: graph.RoleProduction}); err != nil {
 		t.Fatal(err)
 	}
-	applier, err := graph.NewApplier(store, fx.Reg, graph.NewTestKeyProvider("h"), clock, ids, graph.Options{Semantic: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	lease, err := applier.Acquire(ctx, kg.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := applier.Apply(ctx, kg.ID, lease, fx.World(2, 2, 3)); err != nil {
-		t.Fatal(err)
-	}
-	engine, err := query.New(store, fx.Reg, clock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &readWorld{fx: fx, svc: &kgread.Service{Registry: fx.Reg, Queries: engine, KGs: store, Log: slog.New(slog.DiscardHandler)}}
+	reads := &fakeReads{}
+	return &readWorld{fx: fx, reads: reads, svc: &kgread.Service{Registry: fx.Reg, Reads: reads, KGs: store, Log: slog.New(slog.DiscardHandler)}}
 }
 
-func (w *readWorld) rackID() string { return w.fx.RackID(w.fx.SiteID("S00"), "R00").String() }
+func (w *readWorld) rackID() string { return "ob_rack_00" }
 
 // callTool calls a tool as the viewer and returns the reply with its parts: the structured value, whether it is an error, and the text.
 func callTool(t *testing.T, rg *rig, name string, args map[string]any) (structured map[string]any, isError bool, text string) {
@@ -106,7 +92,7 @@ func TestFindAnswersMetaNextData(t *testing.T) {
 	if len(items) != 2 || meta["returned"] != float64(2) || meta["truncated"] != true || meta["next_cursor"] == nil || meta["result_complete"] != false {
 		t.Fatalf("meta %v data %v", meta, data)
 	}
-	if meta["kg"] == nil || meta["hidden"] != false || meta["values_truncated"] != false || !strings.Contains(sc["next"].(string), "meta.next_cursor") {
+	if meta["kg"] == nil || meta["hidden"] != nil || meta["pinned"] != nil || meta["values_truncated"] != false || !strings.Contains(sc["next"].(string), "meta.next_cursor") {
 		t.Errorf("meta %v next %v", meta, sc["next"])
 	}
 	// the next page by the cursor gives the other racks and ends the result
@@ -210,7 +196,7 @@ func TestGetAndNeighbors(t *testing.T) {
 func TestMissingValuesHaveFixedForms(t *testing.T) {
 	w := newReadWorld(t)
 	rg := readRig(t, w)
-	id := w.fx.ServerID("SN-000102").String()
+	id := "ob_srv_00"
 	sc, isErr, text := callTool(t, rg, "kg_get", map[string]any{"object_id": id})
 	if isErr {
 		t.Fatalf("%s", text)
@@ -219,11 +205,11 @@ func TestMissingValuesHaveFixedForms(t *testing.T) {
 	for _, a := range sc["data"].(map[string]any)["attributes"].([]any) {
 		names[a.(map[string]any)["name"].(string)] = true
 	}
-	if names["rack_units"] || len(names) == 0 {
+	if names["rack_units"] || !names["serial"] || len(names) == 0 {
 		t.Errorf("attributes of a server: %v", names)
 	}
-	if meta := sc["meta"].(map[string]any); meta["hidden"] != false {
-		t.Errorf("hidden: %v", meta)
+	if meta := sc["meta"].(map[string]any); meta["hidden"] != nil {
+		t.Errorf("a built-in read says nothing of what is hidden (REQ-590): %v", meta)
 	}
 	for _, a := range sc["data"].(map[string]any)["attributes"].([]any) {
 		m := a.(map[string]any)

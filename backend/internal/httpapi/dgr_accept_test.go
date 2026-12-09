@@ -84,7 +84,7 @@ func dgrAsk(t *testing.T, h *harness, body, key string) reply {
 	return r
 }
 
-// [REQ-813]
+// [REQ-813] [REQ-244]
 // An operator's acceptance answers what the port found and did: the two sides, the change from which the KG writes with the server's
 // definitions, and what leaves the rows of now; a dry run is asked as one and answers would_accept; an acceptance that wrote leaves an
 // audit line. The answers fit the contract.

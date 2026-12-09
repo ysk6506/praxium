@@ -47,8 +47,10 @@ type Common struct {
 	ChangeSeq   *int64
 	View        string
 	// MinSeq with WaitTimeout waits until the change number is readable.
-	MinSeq       int64
-	WaitTimeout  time.Duration
+	MinSeq      int64
+	WaitTimeout time.Duration
+	// Generation is the generation of the KG the caller expects (zero: any): another one is refused with conflict.generation_changed (REQ-237).
+	Generation   int64
 	MaxStaleness time.Duration
 	Limit        int
 	Cursor       string
@@ -98,7 +100,7 @@ type read struct {
 	info   graph.SnapshotInfo
 	cur    *cursor
 	filter ReadFilter
-	use    *usage
+	use    *Usage
 	hid    *hiddenCounts
 	c      Common
 	cache  map[graph.ObjectID]visible
@@ -148,7 +150,7 @@ func (e *Engine) open(ctx context.Context, c Common, fp string, f ReadFilter) (*
 	if err != nil {
 		return nil, err
 	}
-	r := &read{kg: kg, c: c, filter: f, use: newUsage(e.clock.Now()), hid: newHidden(), cache: map[graph.ObjectID]visible{}}
+	r := &read{kg: kg, c: c, filter: f, use: NewUsage(e.clock.Now()), hid: newHidden(), cache: map[graph.ObjectID]visible{}}
 	rp, err := e.readPoint(ctx, r, fp)
 	if err != nil {
 		return nil, err
@@ -231,7 +233,7 @@ func (e *Engine) envelope(ctx context.Context, r *read, rc ResultComplete) (Enve
 	}
 	return Envelope{
 		AsOf: asOf, VolatileAsOf: vol, ServedBy: ServedBy{Role: "api_sql"},
-		Freshness: r.use.freshness(), Evidence: r.use.evidence(), ResultComplete: rc,
+		Freshness: r.use.Freshness(), Evidence: r.use.Evidence(), ResultComplete: rc,
 		Hidden: r.hid.result(r.filter.Exact()), ModelLimits: []string{}, Warnings: []string{},
 	}, nil
 }

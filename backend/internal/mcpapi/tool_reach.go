@@ -12,7 +12,7 @@ import (
 
 const reachableDescription = "List the objects reachable from an object by following the named link types, with the distance of each, nearest first."
 
-const reachableInput = `{"type":"object","properties":{` + kgProps + `,` +
+const reachableInput = `{"type":"object","properties":{` + kgProps + `,` + pinProps +
 	`"object_id":{"type":"string","description":"The object to start from."},` +
 	`"link_types":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":64,"description":"Names of the link types to follow, or of edge views."},` +
 	`"direction":{"type":"string","enum":["out","in","both"],"description":"out follows a link from its source to its target. Default out."},` +
@@ -35,70 +35,76 @@ func ReachableTool(deps ToolDeps) Tool {
 		Run: func(ctx context.Context, c Call) Result { return runReachable(ctx, deps, c) }}
 }
 
-// reachInputOf reads the arguments of the call; it answers the problem when they are wrong.
-func reachInputOf(c Call) (ReachInput, *kgread.Problem) {
-	obj, p := argsOf(c.Args, "object_id", "link_types", "direction", "max_depth", "max_nodes")
-	if p != nil {
-		return ReachInput{}, p
-	}
-	kg, _, p := kgAndDetail(obj)
-	if p != nil {
-		return ReachInput{}, p
-	}
-	in := ReachInput{KG: kg, ObjectID: stringArg(obj, "object_id"), Direction: stringArg(obj, "direction")}
-	var bad []kgread.FieldError
-	if in.ObjectID == "" {
-		bad = append(bad, kgread.FieldError{Pointer: "/object_id", Code: "invalid_input.field_required"})
-	}
-	if raw, ok := obj["link_types"]; !ok || json.Unmarshal(raw, &in.LinkTypes) != nil || len(in.LinkTypes) == 0 {
-		bad = append(bad, kgread.FieldError{Pointer: "/link_types", Code: "invalid_input.field_required"})
-	}
-	for _, f := range []struct {
-		key string
-		dst *int
-	}{{"max_depth", &in.MaxDepth}, {"max_nodes", &in.MaxNodes}} {
-		if raw, ok := obj[f.key]; ok && (json.Unmarshal(raw, f.dst) != nil || *f.dst < 1) {
-			bad = append(bad, kgread.FieldError{Pointer: "/" + f.key, Code: "invalid_input.field_format", Params: map[string]any{"expected": "a whole number, 1 or more"}})
-		}
-	}
-	if len(bad) > 0 {
-		return ReachInput{}, &kgread.Problem{Code: "invalid_input.field", Fields: bad}
-	}
-	return in, nil
-}
-
 func runReachable(ctx context.Context, deps ToolDeps, c Call) Result {
-	in, p := reachInputOf(c)
+	obj, p := argsOf(c.Args, withPin("object_id", "link_types", "direction", "max_depth", "max_nodes")...)
 	if p != nil {
 		return Result{Problem: p}
 	}
-	read := ReadNote{KG: in.KG, ObjectIDs: []string{in.ObjectID}}
-	if deps.Graph == nil {
-		return Result{Problem: &kgread.Problem{Code: "server.unavailable", Params: map[string]any{"reason": "queries_not_served"}}, Read: read}
+	kg, _, p := kgAndDetail(obj)
+	if p != nil {
+		return Result{Problem: p}
 	}
-	ans, p := deps.Graph.Reachable(ctx, c.Subject, in)
+	var bad []kgread.FieldError
+	for _, key := range []string{"max_depth", "max_nodes"} {
+		var n int
+		if raw, ok := obj[key]; ok && (json.Unmarshal(raw, &n) != nil || n < 1) {
+			bad = append(bad, kgread.FieldError{Pointer: "/" + key, Code: "invalid_input.field_format", Params: map[string]any{"expected": "a whole number, 1 or more"}})
+		}
+	}
+	if len(bad) > 0 {
+		return Result{Problem: &kgread.Problem{Code: "invalid_input.field", Fields: bad}}
+	}
+	id := stringArg(obj, "object_id")
+	read := ReadNote{KG: kg, ObjectIDs: []string{id}}
+	svc, p := deps.service()
 	if p != nil {
 		return Result{Problem: p, Read: read}
 	}
-	items := ans.Items
+	res, p := svc.AskReachAny(ctx, request(c, kg, id), bodyOf(obj, 0))
+	if p != nil {
+		return Result{Problem: p, Read: read}
+	}
+	// the data of the use case says the object it started from; the tool says its id, and the items nearest first
+	raw, err := json.Marshal(res.Data)
+	var data struct {
+		Object struct {
+			ObjectID string `json:"object_id"`
+		} `json:"object"`
+		Items []ReachItem `json:"items"`
+	}
+	if err != nil || json.Unmarshal(raw, &data) != nil {
+		return Result{Problem: &kgread.Problem{Code: "server.internal"}, Read: read}
+	}
+	items := data.Items
 	if items == nil {
 		items = []ReachItem{}
 	}
+	cut := false
+	if rc, ok := res.Meta["result_complete"].(map[string]any); ok {
+		cut, _ = rc["truncated"].(bool)
+	}
 	// the size is kept by the number of items, nearest first: the same call with fewer items would give the same prefix
-	cut := ans.Truncated
 	for len(items) > 1 && sizeOf(items) > deps.maxBytes() {
 		items, cut = items[:len(items)/2], true
 	}
-	safe, valuesCut, err := safeData(map[string]any{"object_id": in.ObjectID, "items": items})
+	out, count, _, err := answerOf(res.Meta, map[string]any{"object_id": data.Object.ObjectID, "items": items}, reachNextWhole, func(m *readMeta) {
+		m.Truncated = cut
+		m.ResultComplete = !cut
+	})
 	if err != nil {
 		return Result{Problem: &kgread.Problem{Code: "server.internal"}, Read: read}
 	}
-	meta := readMeta{KG: in.KG, Generation: ans.Generation, ChangeSeq: ans.ChangeSeq,
-		ResultComplete: !cut, Truncated: cut, Returned: len(items), ValuesTruncated: valuesCut}
-	next := reachNextWhole
 	if cut {
-		next = reachNextCut
+		out.Next = reachNextCut
 	}
-	read.Count, read.Truncated = len(items), cut
-	return Result{Structured: envelope{Meta: meta, Next: next, Data: safe}, Read: read}
+	read.Count, read.Truncated = count, cut
+	return Result{Structured: out, Read: read}
+}
+
+// ReachItem is one object that was reached, with how many links away it is.
+type ReachItem struct {
+	ObjectID    string `json:"object_id"`
+	ObjectType  string `json:"object_type"`
+	DisplayName string `json:"display_name"`
+	Depth       int    `json:"depth"`
 }

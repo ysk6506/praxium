@@ -12,6 +12,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/kgsql"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/queryexec"
 	"github.com/ysk6506/praxium/backend/internal/savedquery"
@@ -53,9 +54,11 @@ func checkQueryFlags(o serveOptions) error {
 type queryDesk struct {
 	pool *pgconn.Pool
 	exec *queryexec.Executor
-	svc  *savedquery.Service
-	log  *slog.Logger
-	base context.Context
+	// reads makes the built-in reads (find, get, neighbors, the reachable set) over the same executor (ADR-0198).
+	reads *kgsql.Reader
+	svc   *savedquery.Service
+	log   *slog.Logger
+	base  context.Context
 }
 
 var _ httpapi.QueryService = (*queryDesk)(nil)
@@ -101,7 +104,12 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 		_ = pool.Close()
 		return nil, func() {}, err
 	}
-	q := &queryDesk{pool: pool, exec: exec, svc: svc, log: on.log, base: ctx}
+	reads, err := kgsql.New(kgsql.Config{Exec: exec, Registry: on.reg, Resolve: kgsql.Catalog(pool), Clock: d.clock})
+	if err != nil {
+		_ = pool.Close()
+		return nil, func() {}, err
+	}
+	q := &queryDesk{pool: pool, exec: exec, reads: reads, svc: svc, log: on.log, base: ctx}
 	q.recheckLater()
 	if on.follow != nil {
 		on.follow.afterSwap = q.recheckLater
@@ -114,6 +122,7 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 func (q *queryDesk) offer(cfg *httpapi.Config) {
 	if q != nil {
 		cfg.SavedQueries = q
+		cfg.Reads = q.reads
 	}
 }
 
@@ -184,6 +193,7 @@ func queryRefusal(err error) error {
 		invalid *savedquery.InvalidError
 		broken  *savedquery.BrokenError
 		stale   *savedquery.Stale
+		version *savedquery.VersionError
 		qe      *queryexec.Error
 	)
 	switch {
@@ -195,6 +205,8 @@ func queryRefusal(err error) error {
 		return &httpapi.QueryBroken{ID: broken.ID, Problems: queryProblems(broken.Problems)}
 	case errors.As(err, &stale):
 		return &httpapi.QueryStale{ID: stale.ID}
+	case errors.As(err, &version):
+		return &httpapi.QueryVersionMissing{ID: version.ID}
 	case errors.As(err, &qe):
 		return &httpapi.QueryRefused{Reason: string(qe.Reason), Message: qe.Message, SQLState: qe.SQLState, Value: qe.Value, RetryAfter: qe.RetryAfter}
 	}
@@ -271,12 +283,12 @@ func queryAnswerOf(res *queryexec.Result) httpapi.QueryAnswer {
 		}
 	}
 	return httpapi.QueryAnswer{Columns: cols, Rows: res.Rows, Truncated: res.Truncated, Hint: res.Hint, Generation: res.Generation, ChangeSeq: res.ChangeSeq,
-		Watermark: res.Watermark, ElapsedMS: res.Elapsed.Milliseconds()}
+		Watermark: res.Watermark, Pinned: res.Pinned, ElapsedMS: res.Elapsed.Milliseconds()}
 }
 
 func (q *queryDesk) RunSavedQuery(ctx context.Context, c httpapi.QueryCall) (httpapi.QueryAnswer, error) {
 	res, _, err := q.svc.Run(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, MaxRows: c.MaxRows, Grade: c.Caller.Grade, Caller: queryCallerOf(c.Caller),
-		Channel: queryexec.ChannelREST})
+		Channel: queryexec.ChannelREST, Pin: pinOf(c.Pin)})
 	if err != nil {
 		return httpapi.QueryAnswer{}, queryRefusal(err)
 	}
@@ -285,7 +297,7 @@ func (q *queryDesk) RunSavedQuery(ctx context.Context, c httpapi.QueryCall) (htt
 
 func (q *queryDesk) ExplainSavedQuery(ctx context.Context, c httpapi.QueryCall) (json.RawMessage, error) {
 	plan, err := q.svc.Explain(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, MaxRows: c.MaxRows, Grade: c.Caller.Grade, Caller: queryCallerOf(c.Caller),
-		Channel: queryexec.ChannelREST})
+		Channel: queryexec.ChannelREST, Pin: pinOf(c.Pin)})
 	if err != nil {
 		return nil, queryRefusal(err)
 	}
@@ -294,7 +306,11 @@ func (q *queryDesk) ExplainSavedQuery(ctx context.Context, c httpapi.QueryCall) 
 
 func adHocCallOf(c httpapi.AdHocCall) savedquery.AdHoc {
 	return savedquery.AdHoc{KG: c.KG, SQL: c.SQL, Args: c.Args, MaxRows: c.MaxRows, Timeout: time.Duration(c.TimeoutMS) * time.Millisecond, Grade: c.Caller.Grade,
-		Caller: queryCallerOf(c.Caller)}
+		Caller: queryCallerOf(c.Caller), Pin: pinOf(c.Pin)}
+}
+
+func pinOf(p httpapi.QueryPin) savedquery.Pin {
+	return savedquery.Pin{VersionID: p.KGVersionID, ChangeSeq: p.ChangeSeq, Generation: p.Generation}
 }
 
 func (q *queryDesk) RunQuery(ctx context.Context, c httpapi.AdHocCall) (httpapi.QueryAnswer, error) {

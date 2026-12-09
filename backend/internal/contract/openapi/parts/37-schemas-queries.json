@@ -458,7 +458,7 @@
         "properties": {
           "kg": {
             "type": "string",
-            "description": "The KG to run on; the default is main."
+            "description": "The KG to run on; the default is main. On a route under /v1/kgs/{kg} the path names it and this is left out."
           },
           "params": {
             "type": "object",
@@ -467,6 +467,20 @@
           "max_rows": {
             "type": "integer",
             "description": "Fewer rows than the query allows.",
+            "minimum": 1
+          },
+          "kg_version_id": {
+            "type": "string",
+            "description": "Read this sealed KG version (REQ-129). Not with change_seq."
+          },
+          "change_seq": {
+            "type": "integer",
+            "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
+            "minimum": 1
+          },
+          "generation": {
+            "type": "integer",
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
             "minimum": 1
           }
         }
@@ -492,6 +506,20 @@
           "timeout_ms": {
             "type": "integer",
             "description": "A longer time than the 10 seconds it starts at, up to 30 seconds.",
+            "minimum": 1
+          },
+          "kg_version_id": {
+            "type": "string",
+            "description": "Read this sealed KG version (REQ-129). Not with change_seq."
+          },
+          "change_seq": {
+            "type": "integer",
+            "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
+            "minimum": 1
+          },
+          "generation": {
+            "type": "integer",
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
             "minimum": 1
           }
         },
@@ -559,6 +587,10 @@
               "watermark": {
                 "type": "boolean",
                 "description": "True while a large apply is under way: the KG is shown as of the change number that can be read."
+              },
+              "pinned": {
+                "type": "boolean",
+                "description": "Whether the rows were read as of a point the caller named (a sealed KG version or a change number)."
               }
             },
             "required": ["kg", "generation", "change_seq", "watermark"]

@@ -180,6 +180,10 @@
             "type": "string",
             "description": "Whether volatile values are current or omitted.",
             "enum": ["current", "omitted"]
+          },
+          "pinned": {
+            "type": "boolean",
+            "description": "Whether the answer reads a point the caller named (a sealed KG version or a change number) and not the head."
           }
         },
         "required": ["kg", "generation", "change_seq"]
@@ -287,7 +291,14 @@
           "state": {
             "type": "string",
             "description": "Where the job is.",
-            "enum": ["queued", "running", "succeeded", "failed", "cancel_requested", "canceled"]
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancel_requested",
+              "canceled"
+            ]
           },
           "created_at": {
             "type": "string",

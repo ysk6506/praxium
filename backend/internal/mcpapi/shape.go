@@ -19,7 +19,7 @@ const maxValueRunes = 500
 const DefaultMaxResultBytes = 32 << 10
 
 // readMeta is the envelope of the answer, made short: which KG and which point of it, what the evidence under it is, whether the answer is whole,
-// how many items it holds, where the next page is, and whether anything was hidden or cut.
+// how many items it holds, where the next page is, and whether anything was cut.
 type readMeta struct {
 	KG              string         `json:"kg"`
 	Generation      int64          `json:"generation"`
@@ -29,8 +29,10 @@ type readMeta struct {
 	Truncated       bool           `json:"truncated"`
 	Returned        int            `json:"returned"`
 	NextCursor      *string        `json:"next_cursor"`
-	Hidden          bool           `json:"hidden"`
 	ValuesTruncated bool           `json:"values_truncated"`
+	// Pinned says the read was held to a version or a change number the call named; KGVersionID is the version when it named one (ADR-0198).
+	Pinned      bool    `json:"pinned,omitempty"`
+	KGVersionID *string `json:"kg_version_id,omitempty"`
 }
 
 type envelope struct {
@@ -46,6 +48,10 @@ func metaOf(full map[string]any, returned int) readMeta {
 	m.KG, _ = asOf["kg"].(string)
 	m.Generation = int64Of(asOf["generation"])
 	m.ChangeSeq = int64Of(asOf["change_seq"])
+	m.Pinned, _ = asOf["pinned"].(bool)
+	if v, ok := asOf["sealed_version"].(string); ok && v != "" {
+		m.KGVersionID = &v
+	}
 	if ev, ok := full["evidence"].(map[string]any); ok {
 		if counts, ok := ev["counts"].(map[string]any); ok {
 			for k := range m.Evidence {
@@ -58,9 +64,6 @@ func metaOf(full map[string]any, returned int) readMeta {
 		if c, ok := rc["next_cursor"].(string); ok && c != "" {
 			m.NextCursor = &c
 		}
-	}
-	if h, ok := full["hidden"].(map[string]any); ok {
-		m.Hidden, _ = h["has_hidden"].(bool)
 	}
 	m.ResultComplete = !m.Truncated && m.NextCursor == nil
 	return m

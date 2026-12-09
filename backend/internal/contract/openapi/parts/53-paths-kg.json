@@ -629,6 +629,16 @@
             }
           },
           {
+            "name": "generation",
+            "in": "query",
+            "required": false,
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
             "name": "view",
             "in": "query",
             "required": false,
@@ -862,6 +872,16 @@
             "schema": {
               "type": "integer",
               "minimum": 0
+            }
+          },
+          {
+            "name": "generation",
+            "in": "query",
+            "required": false,
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
             }
           },
           {
@@ -1210,6 +1230,16 @@
             "schema": {
               "type": "integer",
               "minimum": 0
+            }
+          },
+          {
+            "name": "generation",
+            "in": "query",
+            "required": false,
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
             }
           },
           {
@@ -1883,6 +1913,268 @@
                     },
                     "trace_id": "tr-0123456789abcdef",
                     "warnings": []
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/queries:reach": {
+      "post": {
+        "operationId": "askReach",
+        "summary": "Ask for the reachable set",
+        "description": "The objects that can be reached from one object along links of the named types, nearest first, read by the executor of the queries as the other built-in reads are (REQ-589). The answer is cut at the depth and the number of objects the input allows; the meta says so.",
+        "tags": ["kg"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The input of the query.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReachRequest"
+              },
+              "example": {
+                "object_id": "obj_0e54625b65d5501a4bdb9af739ac1907",
+                "link_types": ["MOUNTED_IN"],
+                "direction": "out",
+                "max_depth": 3
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The objects reached.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReachAnswer"
+                },
+                "example": {
+                  "data": {
+                    "object": {
+                      "object_id": "obj_0e54625b65d5501a4bdb9af739ac1907",
+                      "object_type": "PhysicalServer",
+                      "display_name": "Server SN-010100"
+                    },
+                    "items": [
+                      {
+                        "object_id": "obj_49638889332e87c76b2adad24dcdfd22",
+                        "object_type": "Rack",
+                        "display_name": "Rack R01",
+                        "depth": 1
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "as_of": {
+                      "kg": "kg-63033b0ca389c35a",
+                      "generation": 1,
+                      "change_seq": 1,
+                      "pinned": false,
+                      "sealed_version": null,
+                      "volatile_as_of": "current"
+                    },
+                    "freshness": {
+                      "oldest_age_seconds": null,
+                      "state": "no_expected_period",
+                      "worst_source_id": null
+                    },
+                    "model_limits": [],
+                    "result_complete": {
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null,
+                      "total": 1
+                    },
+                    "served_by": {
+                      "role": "api_sql"
+                    },
+                    "trace_id": "tr-0123456789abcdef",
+                    "warnings": [],
+                    "evidence": {
+                      "counts": {
+                        "assumed": 0,
+                        "fact": 1,
+                        "unknown": 0
+                      },
+                      "kinds": ["configured"],
+                      "min_grade": "fact",
+                      "observation_age_seconds": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/schema": {
+      "get": {
+        "operationId": "describeSchema",
+        "summary": "Describe the model of a KG",
+        "description": "The model the KGs are read by, in pieces that fit a model's context: the names of the object types, link types and identifier schemes, those that match a word, or one type in full with its properties (cut by the grade of the caller) and the links it may have. It reads no KG: the KG in the path says which one the caller asks under, and the answer carries its generation.",
+        "tags": ["kg"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "description": "A word to look for in the names, descriptions and aliases, or the exact name of a type, a link type or a scheme to read in full.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "full",
+            "in": "query",
+            "required": false,
+            "description": "true gives a description with every name of a list.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The description.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaAnswer"
+                },
+                "example": {
+                  "data": {
+                    "object_types": [
+                      {
+                        "name": "PhysicalServer"
+                      }
+                    ],
+                    "link_types": [
+                      {
+                        "name": "MOUNTED_IN"
+                      }
+                    ],
+                    "identifier_schemes": [
+                      {
+                        "name": "serial"
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "as_of": {
+                      "kg": "kg-63033b0ca389c35a",
+                      "generation": 1
+                    },
+                    "model_version": 1,
+                    "model_hash": "sha256:0"
                   }
                 }
               }

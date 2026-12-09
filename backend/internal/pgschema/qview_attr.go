@@ -12,11 +12,11 @@ func (g qGen) attributeView() qObject {
 	for _, t := range g.qm.Types {
 		branches = append(branches, g.attributeOfDocs(t))
 		for _, a := range g.shown(t.Own) {
-			branches = append(branches, g.attributeOfState(a, g.tbl(StateTable(t.No)), "ts"))
+			branches = append(branches, g.attributeOfState(a, g.stateRows(StateTable(t.No)), "ts"))
 		}
 	}
 	for _, a := range g.shown(g.qm.Common) {
-		branches = append(branches, g.attributeOfState(a, g.tbl(TableObjectState), "os"))
+		branches = append(branches, g.attributeOfState(a, g.stateRows(TableObjectState), "os"))
 	}
 	return qObject{What: WhatView, Name: ViewAttribute, Body: strings.Join(branches, "\nUNION ALL\n"),
 		Comment: "One row for each attribute of each object, with the evidence of its value. It is slow for many objects: use the view of a type to read them.",

@@ -91,7 +91,7 @@ func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model
 		Info:       mcpapi.Info{Name: "praxium", Version: version, ModelVersion: strconv.Itoa(reg.ModelVersion()), ModelHash: reg.Hash().String()},
 		InfoNow:    src.info,
 		Directory:  kit.dir,
-		ReadsNow:   src.reads, Graph: src.graph, Queries: src.queries,
+		ReadsNow:   src.reads, Queries: src.queries,
 		Limits: kgread.NewAccountLimits(p.opts.mcp.limits, d.clock),
 		Clock:  d.clock, IDs: d.ids, Log: log,
 	})
@@ -101,11 +101,10 @@ func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model
 	return []httpapi.Mount{{Match: h.Match, Handler: h}}, nil
 }
 
-// mcpSource is what the tools read from: the use case of the KG as the server holds it now, and the ports of the queries, which a server started
+// mcpSource is what the tools read from: the use case of the KG as the server holds it now, and the port of the saved queries, which a server started
 // without -queries does not have (the tools of them then say so).
 type mcpSource struct {
 	reads   func() *kgread.Service
-	graph   mcpapi.Graph
 	queries mcpapi.Queries
 	// info is what the server tells of itself at a call; nil tells of the model the server started with.
 	info func() mcpapi.Info
@@ -119,11 +118,14 @@ func mcpSourceOf(engine *query.Engine, store graph.Store, reg *model.Registry, h
 		if held != nil {
 			r = held()
 		}
-		return &kgread.Service{Registry: r, Queries: engine.With(r), KGs: store, Log: log}
+		svc := &kgread.Service{Registry: r, Queries: engine.With(r), KGs: store, Log: log}
+		if desk != nil {
+			svc.Reads = desk.reads.With(r)
+		}
+		return svc
 	}}
 	if desk != nil {
-		d := &mcpDesk{q: desk, log: log}
-		src.graph, src.queries = d, d
+		src.queries = &mcpDesk{q: desk, log: log}
 	}
 	return src
 }

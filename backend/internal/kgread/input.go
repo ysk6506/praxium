@@ -16,6 +16,7 @@ import (
 // body of a POST. Durations are ISO 8601 texts, as in the query of a GET.
 type commonBody struct {
 	KGVersionID  string `json:"kg_version_id"`
+	Generation   int64  `json:"generation"`
 	ChangeSeq    *int64 `json:"change_seq"`
 	View         string `json:"view"`
 	MinSeq       int64  `json:"min_seq"`
@@ -65,6 +66,15 @@ type neighborsBody struct {
 	PeerTypes []string `json:"peer_types"`
 }
 
+type reachBody struct {
+	commonBody
+	ObjectID  string   `json:"object_id"`
+	LinkTypes []string `json:"link_types"`
+	Direction string   `json:"direction"`
+	MaxDepth  int      `json:"max_depth"`
+	MaxNodes  int      `json:"max_nodes"`
+}
+
 // DecodeBody decodes a JSON body into dst. An empty body is the empty object. A field that dst does not know, a value
 // of the wrong type and more than one JSON value are refused with the problem; a reader that fails with a
 // *BodyTooLargeError is a body over the limit.
@@ -108,7 +118,10 @@ func expectedOf(t reflect.Type) string {
 // common turns the shared body fields into the input of the queries.
 func (b commonBody) common(kg string) (query.Common, *Problem) {
 	in := query.Common{KG: kg, KGVersionID: b.KGVersionID, ChangeSeq: b.ChangeSeq, View: b.View,
-		MinSeq: b.MinSeq, Limit: b.Limit, Cursor: b.Cursor, Shape: b.Shape}
+		Generation: b.Generation, MinSeq: b.MinSeq, Limit: b.Limit, Cursor: b.Cursor, Shape: b.Shape}
+	if b.Generation < 0 {
+		return in, fieldProblem(field("/generation", "invalid_input.field_format", map[string]any{"expected": "a generation, 1 or more"}))
+	}
 	if b.MinSeq < 0 || (b.ChangeSeq != nil && *b.ChangeSeq < 0) {
 		return in, fieldProblem(field("/min_seq", "invalid_input.field_format", map[string]any{"expected": "a change number, 0 or more"}))
 	}
@@ -203,6 +216,29 @@ func (s *Service) AskNeighbors(ctx context.Context, req Request, body io.Reader)
 		Meanings: b.Meanings, Direction: b.Direction, MaxSteps: b.MaxSteps, PeerTypes: b.PeerTypes})
 }
 
+// AskReach reads the JSON body of a question of the reachable set and asks it.
+func (s *Service) AskReach(ctx context.Context, req Request, body io.Reader) (Result[query.ReachData], *Problem) {
+	var none Result[query.ReachData]
+	var b reachBody
+	if p := s.Ready(); p != nil {
+		return none, p
+	}
+	if p := DecodeBody(body, &b); p != nil {
+		return none, p
+	}
+	if b.ObjectID == "" {
+		return none, missing("object_id")
+	}
+	if len(b.LinkTypes) == 0 {
+		return none, missing("link_types")
+	}
+	common, p := b.common(req.KG)
+	if p != nil {
+		return none, p
+	}
+	return s.Reach(ctx, req, query.ReachInput{Common: common, ObjectID: b.ObjectID, LinkTypes: b.LinkTypes, Direction: b.Direction, MaxDepth: b.MaxDepth, MaxNodes: b.MaxNodes})
+}
+
 // The forms of the questions whose data an adapter only writes out: the data is a value of the answer, not a type the adapter has to know. The MCP
 // tools use them, so that the unit of the adapter imports no type of the queries.
 
@@ -221,5 +257,11 @@ func (s *Service) AskGetAny(ctx context.Context, req Request, body io.Reader) (R
 // AskNeighborsAny is AskNeighbors with the data as a value.
 func (s *Service) AskNeighborsAny(ctx context.Context, req Request, body io.Reader) (Result[any], *Problem) {
 	r, p := s.AskNeighbors(ctx, req, body)
+	return Result[any]{Data: r.Data, Meta: r.Meta}, p
+}
+
+// AskReachAny is AskReach with the data as a value.
+func (s *Service) AskReachAny(ctx context.Context, req Request, body io.Reader) (Result[any], *Problem) {
+	r, p := s.AskReach(ctx, req, body)
 	return Result[any]{Data: r.Data, Meta: r.Meta}, p
 }

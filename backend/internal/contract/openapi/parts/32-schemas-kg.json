@@ -240,7 +240,8 @@
             "$ref": "#/components/schemas/ResultComplete"
           },
           "hidden": {
-            "$ref": "#/components/schemas/Hidden"
+            "$ref": "#/components/schemas/Hidden",
+            "description": "Whether the caller's scope hid something. The built-in reads over the query schema do not give it (REQ-590); a store that keeps the KG as snapshots still does."
           },
           "model_limits": {
             "type": "array",
@@ -273,7 +274,6 @@
           "freshness",
           "evidence",
           "result_complete",
-          "hidden",
           "model_limits",
           "warnings"
         ]
@@ -815,12 +815,17 @@
           },
           "kg_version_id": {
             "type": "string",
-            "description": "Read this sealed KG version (time travel)."
+            "description": "Read this sealed KG version (REQ-129): the KG as it was when the version was sealed. Not with change_seq."
           },
           "change_seq": {
             "type": "integer",
-            "description": "Read the state at this change number (time travel).",
+            "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
             "minimum": 0
+          },
+          "generation": {
+            "type": "integer",
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
+            "minimum": 1
           },
           "view": {
             "type": "string",
@@ -878,12 +883,17 @@
           },
           "kg_version_id": {
             "type": "string",
-            "description": "Read this sealed KG version (time travel)."
+            "description": "Read this sealed KG version (REQ-129): the KG as it was when the version was sealed. Not with change_seq."
           },
           "change_seq": {
             "type": "integer",
-            "description": "Read the state at this change number (time travel).",
+            "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
             "minimum": 0
+          },
+          "generation": {
+            "type": "integer",
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
+            "minimum": 1
           },
           "view": {
             "type": "string",
@@ -1026,7 +1036,15 @@
             }
           }
         },
-        "required": ["kg", "dry_run", "outcome", "from", "to", "from_change_seq", "leaving"]
+        "required": [
+          "kg",
+          "dry_run",
+          "outcome",
+          "from",
+          "to",
+          "from_change_seq",
+          "leaving"
+        ]
       },
       "KGDefinitionsAcceptAnswer": {
         "type": "object",
@@ -1086,12 +1104,17 @@
           },
           "kg_version_id": {
             "type": "string",
-            "description": "Read this sealed KG version (time travel)."
+            "description": "Read this sealed KG version (REQ-129): the KG as it was when the version was sealed. Not with change_seq."
           },
           "change_seq": {
             "type": "integer",
-            "description": "Read the state at this change number (time travel).",
+            "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
             "minimum": 0
+          },
+          "generation": {
+            "type": "integer",
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
+            "minimum": 1
           },
           "view": {
             "type": "string",
@@ -1128,6 +1151,378 @@
           }
         },
         "required": ["object_id"]
+      },
+      "ReachRequest": {
+        "type": "object",
+        "description": "The input of the read of the reachable set: the objects that can be reached from one object along links of the named types, nearest first.",
+        "properties": {
+          "object_id": {
+            "type": "string",
+            "description": "The object to start from, obj_ and 32 hex digits."
+          },
+          "link_types": {
+            "type": "array",
+            "description": "The link types to follow, by name; at least one.",
+            "items": {
+              "type": "string",
+              "description": "A link type name."
+            }
+          },
+          "direction": {
+            "type": "string",
+            "description": "out (default), in or both.",
+            "enum": ["out", "in", "both"]
+          },
+          "max_depth": {
+            "type": "integer",
+            "description": "How many links deep to look; at most 8, the default is the graph function's.",
+            "minimum": 1,
+            "maximum": 8
+          },
+          "max_nodes": {
+            "type": "integer",
+            "description": "How many objects to visit at most; at most 1000.",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "kg_version_id": {
+            "type": "string",
+            "description": "Read this sealed KG version (REQ-129): the KG as it was when the version was sealed. Not with change_seq."
+          },
+          "change_seq": {
+            "type": "integer",
+            "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
+            "minimum": 0
+          },
+          "generation": {
+            "type": "integer",
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
+            "minimum": 1
+          },
+          "view": {
+            "type": "string",
+            "description": "as_observed (default) or as_designed.",
+            "enum": ["as_observed", "as_designed"]
+          },
+          "min_seq": {
+            "type": "integer",
+            "description": "Wait until this change number is readable.",
+            "minimum": 0
+          },
+          "wait_timeout": {
+            "type": "string",
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S."
+          },
+          "max_staleness": {
+            "type": "string",
+            "description": "Refuse values older than this, an ISO 8601 duration."
+          },
+          "shape": {
+            "type": "string",
+            "description": "summary (default) or items.",
+            "enum": ["summary", "items"]
+          },
+          "limit": {
+            "type": "integer",
+            "description": "The page size; default 100, at most 1000.",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "cursor": {
+            "type": "string",
+            "description": "The cursor of the previous page."
+          }
+        },
+        "required": ["object_id", "link_types"]
+      },
+      "ReachItem": {
+        "type": "object",
+        "description": "An object that was reached, with how many links away it is.",
+        "properties": {
+          "object_id": {
+            "type": "string",
+            "description": "The object id."
+          },
+          "object_type": {
+            "type": "string",
+            "description": "The name of the object type."
+          },
+          "display_name": {
+            "type": "string",
+            "description": "The display name of the object."
+          },
+          "depth": {
+            "type": "integer",
+            "description": "How many links away from the start.",
+            "minimum": 1
+          }
+        },
+        "required": ["object_id", "object_type", "display_name", "depth"]
+      },
+      "ReachData": {
+        "type": "object",
+        "description": "The body of the answer of the reachable set: the objects nearest first. Whether the answer was cut is in the meta.",
+        "properties": {
+          "object": {
+            "$ref": "#/components/schemas/ObjectRef"
+          },
+          "items": {
+            "type": "array",
+            "description": "The objects reached.",
+            "items": {
+              "$ref": "#/components/schemas/ReachItem"
+            }
+          }
+        },
+        "required": ["object", "items"]
+      },
+      "ReachAnswer": {
+        "type": "object",
+        "description": "The answer of the reachable set.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReachData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/QueryMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SchemaEntry": {
+        "type": "object",
+        "description": "A name of the model.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name."
+          },
+          "parent": {
+            "type": "string",
+            "description": "The parent type, with full."
+          },
+          "layer": {
+            "type": "string",
+            "description": "The layer, with full."
+          },
+          "description": {
+            "type": "string",
+            "description": "The description, with full."
+          }
+        },
+        "required": ["name"]
+      },
+      "SchemaProperty": {
+        "type": "object",
+        "description": "A property a type has.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name."
+          },
+          "value_type": {
+            "type": "string",
+            "description": "The value type."
+          },
+          "unit": {
+            "type": ["string", "null"],
+            "description": "The unit."
+          },
+          "enum_values": {
+            "type": ["array", "null"],
+            "description": "The values of an enum.",
+            "items": {
+              "type": "string",
+              "description": "A value."
+            }
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Whether the type needs it."
+          },
+          "description": {
+            "type": "string",
+            "description": "The description."
+          }
+        },
+        "required": [
+          "name",
+          "value_type",
+          "unit",
+          "enum_values",
+          "required",
+          "description"
+        ]
+      },
+      "SchemaLinkRule": {
+        "type": "object",
+        "description": "Which link type may join the type to which other end, and how a query joins them.",
+        "properties": {
+          "link_type": {
+            "type": "string",
+            "description": "The link type."
+          },
+          "direction": {
+            "type": "string",
+            "description": "out or in."
+          },
+          "peer": {
+            "type": "string",
+            "description": "The type or trait at the other end, or any."
+          },
+          "cardinality": {
+            "type": "string",
+            "description": "The cardinality."
+          },
+          "example": {
+            "type": "string",
+            "description": "The join, written as a condition of a query."
+          }
+        },
+        "required": ["link_type", "direction", "peer", "cardinality", "example"]
+      },
+      "SchemaDetail": {
+        "type": "object",
+        "description": "One name read in full.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "object_type, link_type or identifier_scheme.",
+            "enum": ["object_type", "link_type", "identifier_scheme"]
+          },
+          "name": {
+            "type": "string",
+            "description": "The name."
+          },
+          "description": {
+            "type": "string",
+            "description": "The description."
+          },
+          "parent": {
+            "type": ["string", "null"],
+            "description": "The parent type."
+          },
+          "layer": {
+            "type": ["string", "null"],
+            "description": "The layer."
+          },
+          "traits": {
+            "type": ["array", "null"],
+            "description": "The traits.",
+            "items": {
+              "type": "string",
+              "description": "A trait."
+            }
+          },
+          "properties": {
+            "type": ["array", "null"],
+            "description": "The properties the caller's grade may see.",
+            "items": {
+              "$ref": "#/components/schemas/SchemaProperty"
+            }
+          },
+          "link_rules": {
+            "type": ["array", "null"],
+            "description": "The links the type may have.",
+            "items": {
+              "$ref": "#/components/schemas/SchemaLinkRule"
+            }
+          },
+          "hidden_properties": {
+            "type": "integer",
+            "description": "How many properties the grade of the caller leaves out.",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "description",
+          "parent",
+          "layer",
+          "traits",
+          "properties",
+          "link_rules",
+          "hidden_properties"
+        ]
+      },
+      "SchemaData": {
+        "type": "object",
+        "description": "The description of the model: the lists of names, and the detail when the name is exactly one.",
+        "properties": {
+          "object_types": {
+            "type": "array",
+            "description": "The object types.",
+            "items": {
+              "$ref": "#/components/schemas/SchemaEntry"
+            }
+          },
+          "link_types": {
+            "type": "array",
+            "description": "The link types.",
+            "items": {
+              "$ref": "#/components/schemas/SchemaEntry"
+            }
+          },
+          "identifier_schemes": {
+            "type": "array",
+            "description": "The identifier schemes.",
+            "items": {
+              "$ref": "#/components/schemas/SchemaEntry"
+            }
+          },
+          "detail": {
+            "$ref": "#/components/schemas/SchemaDetail"
+          }
+        },
+        "required": ["object_types", "link_types", "identifier_schemes"]
+      },
+      "SchemaMeta": {
+        "type": "object",
+        "description": "The meta of the description of the model: which KG it was asked under and which model it is.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "as_of": {
+            "type": "object",
+            "description": "The KG the call named.",
+            "properties": {
+              "kg": {
+                "type": "string",
+                "description": "The id of the KG."
+              },
+              "generation": {
+                "type": "integer",
+                "description": "Its generation."
+              }
+            },
+            "required": ["kg", "generation"]
+          },
+          "model_version": {
+            "type": "integer",
+            "description": "The version of the model."
+          },
+          "model_hash": {
+            "type": "string",
+            "description": "The hash of the model."
+          }
+        },
+        "required": ["trace_id", "as_of"]
+      },
+      "SchemaAnswer": {
+        "type": "object",
+        "description": "The answer of the description of the model.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SchemaData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SchemaMeta"
+          }
+        },
+        "required": ["data", "meta"]
       }
     },
     "responses": {

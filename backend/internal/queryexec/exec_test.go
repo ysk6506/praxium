@@ -361,3 +361,52 @@ func TestExecAQueryDuringALargeApplySeesTheKGAsOfTheReadWatermark(t *testing.T) 
 		t.Errorf("the schema of the set for the apply when none is under way: %v", err)
 	}
 }
+
+// [REQ-129] [REQ-237] A read pinned to a change number sees the KG as of it, in the set for a large apply, and says so; a change number the KG has not reached or the
+// history no longer holds is refused, and so is a generation that is not the one the caller expects.
+func TestExecAReadPinnedToAChangeNumberSeesTheKGAsOfItAndNoCallerCanMoveThePin(t *testing.T) {
+	w := newWorld(t)
+	count := "SELECT count(*) FROM machine"
+	pin := func(at, gen int64, q string) (*Result, error) {
+		return w.exec.Run(context.Background(), Request{Caller: Caller{Account: "svc"}, Path: PathBuiltin, Channel: ChannelREST, KGNo: 1, Grade: model.SensitivityOpen,
+			SQL: q, ReadAt: at, Generation: gen})
+	}
+	for at, want := range map[int64]int64{1: 1, 3: 2, 4: 2, 5: 3} {
+		r, err := pin(at, 1, count)
+		if err != nil || r.Rows[0][0] != want || !r.Pinned || !r.Watermark || r.ChangeSeq != at {
+			t.Errorf("pinned to %d: %v %v, want %d machines", at, r, err, want)
+		}
+	}
+	if r, err := pin(0, 0, count); err != nil || r.Pinned || r.Rows[0][0] != int64(3) {
+		t.Errorf("not pinned: %v %v", r, err)
+	}
+	if _, err := pin(6, 0, count); reasonOf2(err) != ReasonNotReady {
+		t.Errorf("a change number the KG has not reached: %v", err)
+	}
+	w.run(fmt.Sprintf(`UPDATE %s SET history_floor = 2`, w.tbl(1, "head")))
+	if _, err := pin(1, 0, count); reasonOf2(err) != ReasonGone {
+		t.Errorf("a change number under the floor of the history: %v", err)
+	}
+	if _, err := pin(3, 7, count); reasonOf2(err) != ReasonGeneration {
+		t.Errorf("another generation: %v", err)
+	}
+	// a free-form query cannot move the pin, by the text or by the database alone
+	for _, q := range []string{"SELECT set_config('praxium.read_at', '1', true)", "SELECT current_setting('praxium.read_at')"} {
+		r, err := w.ask(model.SensitivityOpen, q)
+		if err == nil && q[7] == 's' {
+			t.Errorf("%s was let through: %v", q, r)
+		}
+	}
+	if _, err := w.raw(model.SensitivityOpen, "SELECT set_config('praxium.read_at', '1', true)"); reasonOf2(err) != ReasonDenied {
+		t.Errorf("the database lets a query move the pin: %v", err)
+	}
+	// only so many pinned reads run at once
+	w.exec.pins <- struct{}{}
+	w.exec.pins <- struct{}{}
+	if _, err := pin(3, 0, count); reasonOf2(err) != ReasonBusy {
+		t.Errorf("more pinned reads than may run: %v", err)
+	}
+	if r, err := pin(0, 0, count); err != nil || r.Rows[0][0] != int64(3) {
+		t.Errorf("a read of the head while the pinned reads are full: %v %v", r, err)
+	}
+}
