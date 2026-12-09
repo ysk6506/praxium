@@ -599,7 +599,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes), stage_limit (the run staged more than limits.max_stage_bytes of its source while it received the datasets) or expectation_failed (a dataset violated an expectation of its definition that has on_violation fail); the last two always stop the run and accept does not take them. A code the reader does not know is shown as it is."
+            "description": "The reason: computation_rules_changed, definitions_changed, first_apply, incomplete or mass_loss (the codes accept takes), stage_limit (the run staged more than limits.max_stage_bytes of its source while it received the datasets) or expectation_failed (a dataset or a feed violated an expectation of its definition that has on_violation fail); the last two always stop the run and accept does not take them. A code the reader does not know is shown as it is."
           },
           "stop": {
             "type": "boolean",
@@ -646,12 +646,16 @@
           },
           "dataset": {
             "type": "string",
-            "description": "expectation_failed only (absent for the other reasons): the id of the dataset whose expectation was violated."
+            "description": "expectation_failed only (absent for the other reasons): the id of the dataset whose expectation was violated, or that the feed whose expectation it was reads."
+          },
+          "feed": {
+            "type": "string",
+            "description": "expectation_failed only, and only when the expectation was one of a feed (absent for one of a dataset): the id of the feed."
           },
           "expectation": {
             "type": "string",
-            "description": "expectation_failed only (absent for the other reasons): the kind of the expectation: not_empty, one_of or min_records.",
-            "enum": ["not_empty", "one_of", "min_records"]
+            "description": "expectation_failed only (absent for the other reasons): the kind of the expectation: not_empty, one_of, min_records, max_records, in_range, matches_value_type, unique, references or shape.",
+            "enum": ["not_empty", "one_of", "min_records", "max_records", "in_range", "matches_value_type", "unique", "references", "shape"]
           },
           "violations": {
             "type": "integer",

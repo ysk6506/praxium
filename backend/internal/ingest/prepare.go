@@ -27,6 +27,8 @@ type Preparer struct {
 	buf     []rowView
 	// taps are the places the rows of the views of this dataset go as they are prepared: the spools of the derived datasets made of them (derivedrun.go).
 	taps []*tapTarget
+	// fjudges judge the rows the feeds of the dataset read by the expectations of the feeds (expect_feed.go); only a receiving sets them.
+	fjudges []*feedJudge
 }
 
 // rowView is a row as a feed or a link end sees it: after the refinements it reads, and whether a rule filtered it out
@@ -123,6 +125,13 @@ func (pr *Preparer) prepareRow(sp *StagePage, no int, row Row) error {
 	for _, t := range pr.taps {
 		if v := views[pr.ids[t.input]]; !v.held {
 			if err := t.put(v.row); err != nil {
+				return err
+			}
+		}
+	}
+	for _, fj := range pr.fjudges {
+		if v := views[fj.view]; !v.held {
+			if err := fj.j.fields(v.row.Fields); err != nil {
 				return err
 			}
 		}

@@ -93,6 +93,11 @@ type IntakeReport struct {
 func (in Intake) Run(ctx context.Context) (IntakeReport, error) {
 	var rep IntakeReport
 	staged := stageBudget{limit: stageLimitOf(in.Plan.Source.Limits)}
+	env := &judgeEnv{plan: in.Plan, files: &spoolHolder{files: in.Spool}, budget: &staged, refs: newRefChecks(in.Plan), rows: in.SpoolRows, bytes: in.SpoolBytes}
+	defer env.files.close()
+	if err := env.prepare(); err != nil {
+		return rep, err
+	}
 	byEvents := in.byEvents()
 	var dv *deriver
 	if len(in.Plan.derived) > 0 && !byEvents {
@@ -109,7 +114,7 @@ func (in Intake) Run(ctx context.Context) (IntakeReport, error) {
 		if ds.Derived() && dv == nil {
 			continue // the events of a stream give no whole input to make a derived dataset of: it stays as it is until a read of the whole
 		}
-		line, err := in.receiveDataset(ctx, ds, &rep, &staged, dv)
+		line, err := in.receiveDataset(ctx, ds, receiving{rep: &rep, staged: &staged, dv: dv, env: env})
 		if err != nil {
 			if kernel.CodeOf(err) == kernel.CodeNotFound {
 				continue
@@ -118,6 +123,9 @@ func (in Intake) Run(ctx context.Context) (IntakeReport, error) {
 		}
 		dv.received(ds.ID, line)
 		rep.Datasets = append(rep.Datasets, line)
+	}
+	if err := env.refs.finish(&rep); err != nil {
+		return rep, err
 	}
 	rep.SourceRevision = in.Pin
 	if in.Verify != nil {
@@ -184,16 +192,17 @@ func (in Intake) byEvents() bool {
 }
 
 // receiveDataset receives a dataset of the source from the reader, or a derived dataset from its spools.
-func (in Intake) receiveDataset(ctx context.Context, ds Dataset, rep *IntakeReport, staged *stageBudget, dv *deriver) (DatasetIntake, error) {
+func (in Intake) receiveDataset(ctx context.Context, ds Dataset, run receiving) (DatasetIntake, error) {
+	dv := run.dv
 	line := DatasetIntake{Dataset: ds.ID, Collected: true}
 	if ds.Derived() {
-		err := in.receive(ctx, ds, &line, receiving{rep, staged, dv}, dv.pages(ctx, ds), nil)
+		err := in.receive(ctx, ds, &line, run, dv.pages(ctx, ds), nil)
 		line.Derive = dv.counts[ds.ID]
 		return line, err
 	}
 	opts := in.Options
 	track := in.readOf(ds, &line, &opts)
-	err := in.receive(ctx, ds, &line, receiving{rep, staged, dv}, in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, opts), track)
+	err := in.receive(ctx, ds, &line, run, in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, opts), track)
 	return line, err
 }
 
@@ -202,6 +211,7 @@ type receiving struct {
 	rep    *IntakeReport
 	staged *stageBudget
 	dv     *deriver
+	env    *judgeEnv
 }
 
 // receive stages the pages of a dataset one at a time: each is prepared, put in the places the derived datasets read it from, and stored.
@@ -214,7 +224,11 @@ func (in Intake) receive(ctx context.Context, ds Dataset, line *DatasetIntake, r
 	pr.taps = dv.tapsOf(ds.ID)
 	// the time between the end of one page's work and the start of the next page's is the reader's
 	mark := in.now()
-	judged := newJudge(ds) // nil for a dataset without expectations, which the judge takes as having none to judge
+	judged, fjudges, err := run.env.judgesOf(ds)
+	if err != nil {
+		return err
+	}
+	pr.setFeedJudges(fjudges)
 	for page, err := range pages {
 		got := in.now()
 		rep.Read += got.Sub(mark)
@@ -241,15 +255,18 @@ func (in Intake) receive(ctx context.Context, ds Dataset, line *DatasetIntake, r
 			return err
 		}
 		line.count(sp)
-		judged.page(sp)
+		if err := run.env.judgePage(ds, judged, sp); err != nil {
+			return err
+		}
 		if page.Shape != nil && len(page.Shape.Missing) > 0 {
+			judged.missing(page.Shape.Missing)
 			line.NotRead = shapeReason(Table{Missing: page.Shape.Missing, Header: page.Shape.Header, Hint: page.Shape.Hint})
 		}
 		if page.Last {
 			if err := line.endOf(page, track); err != nil {
 				return err
 			}
-			return judged.done(line)
+			return doneJudging(line, judged, fjudges)
 		}
 	}
 	return kernel.Errorf(kernel.CodeInternal, "the reader of dataset %s ended without a last page", ds.ID)

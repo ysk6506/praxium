@@ -39,8 +39,8 @@ const CodeStreamFull kernel.Code = "ingest_stream_full"
 // that server's memory, so no other server can go on. The senders' next events, and the whole read that goes with the stream, make up for them.
 const CodeStreamLost kernel.Code = "ingest_stream_lost"
 
-// EventsResult says what PushEvents did with its events: how many were gathered, and how many were an event the service had already (the same id).
-type EventsResult struct {
+// StreamPushResult says what PushEvents did with its events: how many were gathered, and how many were an event the service had already (the same id).
+type StreamPushResult struct {
 	Accepted  int
 	Duplicate int
 }
@@ -86,16 +86,16 @@ func (b *streamBuffers) init(cfg Config) {
 // source does not have, of a dataset that is read only for the values of another, or without a record, refuses the whole push. The events
 // that are already gathered (the same id of the same source) are passed over. The source has to be one the service reads and not a disabled
 // one. Nothing is applied by PushEvents: the run that applies them is started by FlushStream, or by the tick of the service.
-func (s *Service) PushEvents(ctx context.Context, kg, source string, events []ingest.ChangeEvent) (EventsResult, error) {
+func (s *Service) PushEvents(ctx context.Context, kg, source string, events []ingest.ChangeEvent) (StreamPushResult, error) {
 	if err := s.open(); err != nil {
-		return EventsResult{}, err
+		return StreamPushResult{}, err
 	}
 	plan, err := s.planFor(ctx, source)
 	if err != nil {
-		return EventsResult{}, err
+		return StreamPushResult{}, err
 	}
 	if err := checkEvents(plan, events); err != nil {
-		return EventsResult{}, err
+		return StreamPushResult{}, err
 	}
 	return s.streams.add(streamKey{kg, source}, events, s.cfg.Clock.Now())
 }
@@ -137,7 +137,7 @@ func checkEvents(plan *ingest.Plan, events []ingest.ChangeEvent) error {
 	return nil
 }
 
-func (b *streamBuffers) add(k streamKey, events []ingest.ChangeEvent, now time.Time) (EventsResult, error) {
+func (b *streamBuffers) add(k streamKey, events []ingest.ChangeEvent, now time.Time) (StreamPushResult, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	var fresh []ingest.ChangeEvent
@@ -151,7 +151,7 @@ func (b *streamBuffers) add(k streamKey, events []ingest.ChangeEvent, now time.T
 		fresh = append(fresh, e)
 	}
 	if b.total+len(fresh) > b.cfg.buffer {
-		return EventsResult{}, kernel.Errorf(CodeStreamFull, "the service holds %d events and may hold %d: the push of %d events is not taken; send it again later", b.total, b.cfg.buffer, len(fresh))
+		return StreamPushResult{}, kernel.Errorf(CodeStreamFull, "the service holds %d events and may hold %d: the push of %d events is not taken; send it again later", b.total, b.cfg.buffer, len(fresh))
 	}
 	buf := b.by[k]
 	if buf == nil {
@@ -172,7 +172,7 @@ func (b *streamBuffers) add(k streamKey, events []ingest.ChangeEvent, now time.T
 	}
 	buf.events = append(buf.events, fresh...)
 	b.total += len(fresh)
-	return EventsResult{Accepted: len(fresh), Duplicate: len(events) - len(fresh)}, nil
+	return StreamPushResult{Accepted: len(fresh), Duplicate: len(events) - len(fresh)}, nil
 }
 
 // Gathered is how many events of the source are gathered and not yet in a run.

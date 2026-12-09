@@ -154,7 +154,7 @@ func TestStmTheRecordsGiveTheSameKGAsABatchAndAsEventsInPieces(t *testing.T) {
 	pieces := svcOpen(t)
 	pieces.stmDefine(map[string][]map[string]any{}) // a source that gives nothing when it is read
 	s2, _ := pieces.svcService("srv-a", func(c *ingestsvc.Config) { c.StreamBatch = 3 })
-	push := func(events ...ingest.ChangeEvent) ingestsvc.EventsResult {
+	push := func(events ...ingest.ChangeEvent) ingestsvc.StreamPushResult {
 		res, err := s2.PushEvents(pieces.ctx, "svc", "src_stm", events)
 		if err != nil {
 			t.Fatal(err)

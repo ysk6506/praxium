@@ -200,6 +200,7 @@ CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 이전 `ingest run
 - **칸 하나가 틀려도 행은 버리지 않는다.** 식별 키의 일부가 아닌 칸의 값이 속성 타입에 맞지 않으면(열거에 없는 상태 등) 객체는 만들고 그 속성만 비운다. 빈 칸과 같게 다루므로 전에 맞던 값이 틀린 값으로 바뀌면 이전 값을 유지하지 않고 비운다. 그 칸은 `invalid_value`(행의 칸 범위 포함)로 알리고 행은 `used`로 센다(`used_with_problem`, `cells_left_out`). 그 객체를 가리키는 링크는 정상으로 만들어진다. 식별 키의 일부(`components`의 속성, `scheme`의 값)가 틀리거나 비면 그 행에서는 객체를 만들 수 없고 `missing_identity`이다(`problem`으로 센다). 필수 속성의 칸이 비었을 때와 틀렸을 때의 처리는 같다. 객체는 만들고 그 속성은 비어 있다.
 - 값이 자주 바뀌는 속성(`power_state` 같은 휘발성)은 이력 없이 마지막 값만 남고 결과의 `volatile`로 센다.
 - **조직 속성.** 표준에 없는 컬럼은 `praxium model apply`로 타입에 속성을 더하고(안내서 `docs/guides/org-model.md`), `attribute`에 `org.management_department`처럼 `org.`을 붙인 이름을 쓴다. 이름을 바꾼 속성의 이전 이름도 통한다. 폐기된(`deprecated`) 속성에 연결하는 매핑은 거절한다. 조직 속성은 식별 키(`identity`)에 쓸 수 없다. `ingest run -data-dir`은 폴더에 저장된 속성을 읽으므로 폴더를 열고 있는 서버를 멈춘 뒤에 `apply`하고 수집한다.
+- **기대 조건.** 피드에 `expectations[]`를 붙이면 그 피드가 읽는 행(정제를 거치고 규칙이 걸러내지 않은 행)을 센다. 종류와 `warn`·`fail`은 데이터셋의 기대 조건과 같고(`shape`만 뺀다), 위반은 실행 결과의 `problems`에 `expectation_<종류>`로 올라가며 `fail`이면 그 실행이 계산 전에 멈추고 이유에 피드 id가 붙는다.
 
 ### 3.3 링크 (`links`)
 

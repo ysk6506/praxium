@@ -142,6 +142,7 @@ func compile(reg *model.Registry, src Source, m Mapping, contexts bool) (*Plan, 
 	p.errs.checkID(ecMapIDInvalid, ptr("id"), "mapping", m.ID, nil)
 	p.compileRefinements()
 	p.compileConditions()
+	p.compileExpectations()
 	if len(m.Feeds) == 0 {
 		p.errs.add(ecMapNoFeeds, ptr("feeds"), nil, "the mapping has no feed")
 	}

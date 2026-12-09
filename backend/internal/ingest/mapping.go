@@ -153,6 +153,8 @@ type Feed struct {
 	RetiresObjects bool            `json:"retires_objects,omitempty"`
 	Basis          string          `json:"basis"`
 	Approximate    bool            `json:"approximate,omitempty"`
+	// Expectations are what the receiving judges the rows this feed reads by (REQ-170); a violation warns or fails the run.
+	Expectations []Expectation `json:"expectations,omitempty"`
 }
 
 // LinkEnd says which rows of which feed one end of a link definition reads: the feed and the columns whose
