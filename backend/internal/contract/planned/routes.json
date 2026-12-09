@@ -1032,14 +1032,6 @@
       "adr": "ADR-0007",
       "phase": "closed-beta",
       "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/usage-records",
-      "feature": "감사 로그, 사용 기록",
-      "adr": "ADR-0012",
-      "phase": "closed-beta",
-      "status": "planned"
     }
   ]
 }

@@ -71,6 +71,9 @@ type Request struct {
 type Result[D any] struct {
 	Data D
 	Meta map[string]any
+	// Reads is what the read touched: the object types and the attributes of them it used. The adapters write it into the read record (ADR-0201). It holds
+	// names of the model and no value.
+	Reads []access.TypeRead
 }
 
 // Ready says whether there is a store to read; without one every read is server.unavailable.
@@ -155,7 +158,7 @@ func (s *Service) Find(ctx context.Context, req Request, in query.FindInput) (Re
 	if err != nil {
 		return Result[query.FindData]{}, s.Refuse(req, err)
 	}
-	return Result[query.FindData]{Data: ans.Data, Meta: MetaOf(ans.Meta)}, nil
+	return Result[query.FindData]{Data: ans.Data, Meta: MetaOf(ans.Meta), Reads: s.readsOfFind(in, ans.Data)}, nil
 }
 
 // Get asks get with the typed input.
@@ -174,7 +177,7 @@ func (s *Service) Get(ctx context.Context, req Request, in query.GetInput) (Resu
 	if err != nil {
 		return Result[query.GetData]{}, s.Refuse(req, err)
 	}
-	return Result[query.GetData]{Data: ans.Data, Meta: MetaOf(ans.Meta)}, nil
+	return Result[query.GetData]{Data: ans.Data, Meta: MetaOf(ans.Meta), Reads: readsOfGet(ans.Data)}, nil
 }
 
 // Neighbors asks neighbors with the typed input.
@@ -187,7 +190,7 @@ func (s *Service) Neighbors(ctx context.Context, req Request, in query.Neighbors
 	if err != nil {
 		return Result[query.NeighborsData]{}, s.Refuse(req, err)
 	}
-	return Result[query.NeighborsData]{Data: ans.Data, Meta: MetaOf(ans.Meta)}, nil
+	return Result[query.NeighborsData]{Data: ans.Data, Meta: MetaOf(ans.Meta), Reads: readsOfNeighbors(ans.Data)}, nil
 }
 
 // Diff asks for the difference of two versions of a KG with the typed input.

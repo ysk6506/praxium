@@ -1,0 +1,297 @@
+{
+  "components": {
+    "schemas": {
+      "UsageRecord": {
+        "type": "object",
+        "description": "What one caller read over one channel in the window: a type, an attribute of a type, or a saved query. It is summed from the lines of the reads in the audit record and holds no value.",
+        "properties": {
+          "actor": {
+            "type": "string",
+            "description": "The id of the account."
+          },
+          "actor_kind": {
+            "type": ["string", "null"],
+            "description": "person or system_account."
+          },
+          "channel": {
+            "type": "string",
+            "description": "mcp, rest or saved_query.",
+            "enum": ["mcp", "rest", "saved_query"]
+          },
+          "kind": {
+            "type": "string",
+            "description": "type, attribute or saved_query.",
+            "enum": ["type", "attribute", "saved_query"]
+          },
+          "object_type": {
+            "type": ["string", "null"],
+            "description": "The object type of a type or attribute use."
+          },
+          "attribute": {
+            "type": ["string", "null"],
+            "description": "The attribute of an attribute use."
+          },
+          "saved_query": {
+            "type": ["string", "null"],
+            "description": "The id of the saved query of a saved query use."
+          },
+          "kgs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The KGs it was read in, as the caller named them."
+          },
+          "reads": {
+            "type": "integer",
+            "description": "How many calls."
+          },
+          "first_read_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_read_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "actor",
+          "actor_kind",
+          "channel",
+          "kind",
+          "object_type",
+          "attribute",
+          "saved_query",
+          "kgs",
+          "reads",
+          "first_read_at",
+          "last_read_at"
+        ]
+      },
+      "UsageRecordList": {
+        "type": "object",
+        "description": "A page of the history of the reads.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageRecord"
+            }
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "trace_id": {
+                "type": "string"
+              },
+              "result_complete": {
+                "$ref": "#/components/schemas/ResultComplete"
+              },
+              "window": {
+                "$ref": "#/components/schemas/UsageWindow"
+              }
+            },
+            "required": ["trace_id", "result_complete", "window"]
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "UnreadItems": {
+        "type": "object",
+        "description": "What the definitions make and no caller read in the window.",
+        "properties": {
+          "object_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Types nobody read."
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "object_type": {
+                  "type": "string"
+                },
+                "attribute": {
+                  "type": "string"
+                }
+              },
+              "required": ["object_type", "attribute"]
+            },
+            "description": "Attributes of the types that were read and that nobody read."
+          },
+          "feeds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "object_type": {
+                  "type": "string"
+                },
+                "item_id": {
+                  "type": "string"
+                },
+                "attributes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": ["id", "object_type", "attributes"]
+            },
+            "description": "Feeds whose type and attributes were all unread."
+          }
+        },
+        "required": ["object_types", "attributes", "feeds"]
+      },
+      "UnreadItemsAnswer": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UnreadItems"
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "trace_id": {
+                "type": "string"
+              },
+              "definition_set": {
+                "$ref": "#/components/schemas/DefinitionSetRef"
+              },
+              "since": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "The first moment of the window."
+              },
+              "until": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "The end of the window; null is up to now."
+              },
+              "lines_read": {
+                "type": "integer",
+                "description": "How many lines of the audit record were read."
+              },
+              "truncated": {
+                "type": "boolean",
+                "description": "True when the window had more lines than a history reads, so the oldest are not in it."
+              },
+              "ad_hoc_statements": {
+                "type": "integer",
+                "description": "How many free-form statements ran in the window. A statement names no type, so it is in no use."
+              }
+            },
+            "required": [
+              "trace_id",
+              "definition_set",
+              "since",
+              "until",
+              "lines_read",
+              "truncated",
+              "ad_hoc_statements"
+            ]
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "FlappingGroup": {
+        "type": "object",
+        "description": "The flapping of one attribute of one object type.",
+        "properties": {
+          "object_type": {
+            "type": "string"
+          },
+          "attribute": {
+            "type": "string"
+          },
+          "objects": {
+            "type": "integer",
+            "description": "How many objects flap."
+          },
+          "flips": {
+            "type": "integer",
+            "description": "How many flips they made together."
+          },
+          "example_object_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A few of the objects."
+          }
+        },
+        "required": ["object_type", "attribute", "objects", "flips", "example_object_ids"]
+      },
+      "FlappingStates": {
+        "type": "object",
+        "description": "The states that turned over and over in a window of the KG's changes.",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlappingGroup"
+            },
+            "description": "By object type and attribute, the most flips first."
+          },
+          "from_change_seq": {
+            "type": "integer",
+            "description": "The window starts after this change number."
+          },
+          "to_change_seq": {
+            "type": "integer",
+            "description": "The change number the window ends at."
+          },
+          "lines_read": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the window had more lines than a question reads."
+          },
+          "flapping_states": {
+            "type": "integer",
+            "description": "How many states (an object and an attribute) flap in all; the groups hold the first few thousand of them."
+          }
+        },
+        "required": [
+          "groups",
+          "from_change_seq",
+          "to_change_seq",
+          "lines_read",
+          "truncated",
+          "flapping_states"
+        ]
+      },
+      "FlappingStatesAnswer": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FlappingStates"
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "trace_id": {
+                "type": "string"
+              },
+              "kg": {
+                "type": "string"
+              }
+            },
+            "required": ["trace_id", "kg"]
+          }
+        },
+        "required": ["data", "meta"]
+      }
+    }
+  }
+}

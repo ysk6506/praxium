@@ -1,0 +1,476 @@
+{
+  "paths": {
+    "/v1/usage-records": {
+      "get": {
+        "operationId": "listUsageRecords",
+        "summary": "Read who reads what",
+        "description": "The history of the reads of the KG in a window: which caller read which type, attribute or saved query, over which channel, how often and when it first and last did. It is summed from the lines of the reads (MCP, REST) and of the saved queries called in the audit record, so it holds no value and a read is in it only as long as the audit record keeps it. A free-form statement names no type and is only counted in meta.window. For administrators and auditors.",
+        "tags": ["identity"],
+        "x-required-role": ["admin", "auditor"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "description": "The window is the last so many days (30 when left out), from 1 to 3650. since and until win over it.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3650
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "description": "The first moment of the window, as RFC 3339.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "description": "The end of the window, as RFC 3339; up to now when left out.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "actor": {
+                  "type": "object",
+                  "description": "Filter on actor.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "channel": {
+                  "type": "object",
+                  "description": "Filter on channel.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "kind": {
+                  "type": "object",
+                  "description": "Filter on kind.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "object_type": {
+                  "type": "object",
+                  "description": "Filter on object_type.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "attribute": {
+                  "type": "object",
+                  "description": "Filter on attribute.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "saved_query": {
+                  "type": "object",
+                  "description": "Filter on saved_query.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: at, seq. The default is the newest line first.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: action, actor, actor_kind, at, detail, id, kg, outcome, target_id, target_kind, trace_id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the history.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageRecordList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "actor": "agent-1",
+                      "actor_kind": "system_account",
+                      "channel": "mcp",
+                      "kind": "attribute",
+                      "object_type": "PhysicalServer",
+                      "attribute": "name",
+                      "saved_query": null,
+                      "kgs": ["main"],
+                      "reads": 12,
+                      "first_read_at": "2030-01-01T09:00:00Z",
+                      "last_read_at": "2030-01-02T03:04:05Z"
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "window": {
+                      "since": "2029-12-03T03:04:05Z",
+                      "until": null,
+                      "lines_read": 40,
+                      "truncated": false,
+                      "ad_hoc_statements": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/unread-items": {
+      "get": {
+        "operationId": "listUnreadItems",
+        "summary": "See what nobody reads",
+        "description": "The object types, attributes and feeds of the definitions that no caller read in the window (REQ-189). A type is read when a caller read it or an attribute of it; an attribute of a type that was read is listed when nobody read it; a feed is listed when its type and all its attributes went unread. A saved query that was called counts as reading what its text names; a free-form statement names nothing and is only counted in meta. Only on a server started with -source-ingestion, which has the definitions. For administrators and auditors.",
+        "tags": ["definitions"],
+        "x-required-role": ["admin", "auditor"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "description": "The window is the last so many days (30 when left out), from 1 to 3650. since and until win over it.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3650
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "description": "The first moment of the window, as RFC 3339.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "description": "The end of the window, as RFC 3339; up to now when left out.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          },
+          "200": {
+            "description": "What nobody read.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadItemsAnswer"
+                },
+                "example": {
+                  "data": {
+                    "object_types": ["Switch"],
+                    "attributes": [
+                      {
+                        "object_type": "PhysicalServer",
+                        "attribute": "serial"
+                      }
+                    ],
+                    "feeds": [
+                      {
+                        "id": "f_switches",
+                        "object_type": "Switch",
+                        "item_id": "item-0123456789abcdee",
+                        "attributes": ["name"]
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "definition_set": {
+                      "set_no": 13,
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                    },
+                    "since": "2029-12-03T03:04:05Z",
+                    "until": null,
+                    "lines_read": 40,
+                    "truncated": false,
+                    "ad_hoc_statements": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/flapping-states": {
+      "get": {
+        "operationId": "listFlappingStates",
+        "summary": "See which states flap",
+        "description": "The states (volatile attributes) of the KG that turned over and over, counted by object type and attribute. The light change line records a short mark of each new value; a flip is a mark that equals the one before the one before it and not the one before it, and an object and attribute with at least min_flips flips in the window flaps. The window is the last changes of the KG or its last sealed versions. The answer holds counts and a few object ids and no value. For operators, administrators and auditors.",
+        "tags": ["kg"],
+        "x-required-role": ["admin", "auditor", "operator"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "changes",
+            "in": "query",
+            "required": false,
+            "description": "The window is the last so many change numbers of the KG; 1000 when left out.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            }
+          },
+          {
+            "name": "versions",
+            "in": "query",
+            "required": false,
+            "description": "The window is the last so many sealed versions of the KG. It wins over changes.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "min_flips",
+            "in": "query",
+            "required": false,
+            "description": "How many flips make a flapping state; 2 when left out.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "200": {
+            "description": "The flapping states.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlappingStatesAnswer"
+                },
+                "example": {
+                  "data": {
+                    "groups": [
+                      {
+                        "object_type": "PhysicalServer",
+                        "attribute": "power_state",
+                        "objects": 3,
+                        "flips": 11,
+                        "example_object_ids": ["obj_0123456789abcdef0123456789"]
+                      }
+                    ],
+                    "from_change_seq": 4100,
+                    "to_change_seq": 5100,
+                    "lines_read": 812,
+                    "truncated": false,
+                    "flapping_states": 3
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "kg": "main"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

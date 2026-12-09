@@ -43,6 +43,8 @@ func newKGHarness(t *testing.T, roles ...access.Role) *kgWorld {
 type kgOptions struct {
 	restricted bool
 	wrap       func(*graph.ScratchStore) httpapi.KGSource
+	// audit is the audit record of the server (ADR-0201: the reads are written to it).
+	audit access.AuditLog
 }
 
 func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
@@ -111,7 +113,7 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 	logs := &bytes.Buffer{}
 	srv, err := httpapi.New(httpapi.Config{
 		Registry: fx.Reg, Authenticator: fixedAuthenticator{token: testToken, roles: roles}, Clock: clock, IDs: kernel.NewSequentialIDs(),
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs,
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Audit: opts.audit,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -175,6 +175,7 @@ func runFind(ctx context.Context, deps ToolDeps, c Call) Result {
 	if p != nil {
 		return Result{Problem: p, Read: read}
 	}
+	read.Reads = res.Reads
 	return pageResult(res.Meta, res.Data, smaller, read)
 }
 
@@ -200,6 +201,7 @@ func runNeighbors(ctx context.Context, deps ToolDeps, c Call) Result {
 	if p != nil {
 		return Result{Problem: p, Read: read}
 	}
+	read.Reads = res.Reads
 	return pageResult(res.Meta, res.Data, smaller, read)
 }
 
@@ -301,6 +303,7 @@ func runGet(ctx context.Context, deps ToolDeps, c Call) Result {
 		return Result{Problem: &kgread.Problem{Code: "server.internal"}, Read: read}
 	}
 	read.Count, read.Truncated = count, narrowed
+	read.Reads = res.Reads
 	return Result{Structured: out, Read: read}
 }
 

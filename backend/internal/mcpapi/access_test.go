@@ -79,7 +79,7 @@ func TestWellKnownIsJSON404WhenEnabled(t *testing.T) {
 
 // [REQ-506] Row X4.
 func TestRowX4TokenRefusalsAre401WithAProblem(t *testing.T) {
-	rg := newRig(t)
+	rg := newWireRig(t)
 	for _, c := range []struct{ auth, code string }{
 		{"", "auth.token_missing"}, {"Bearer nope", "auth.token_invalid"}, {"Bearer " + tokExpired, "auth.token_expired"},
 	} {
@@ -95,7 +95,7 @@ func TestRowX4TokenRefusalsAre401WithAProblem(t *testing.T) {
 
 // Row X5, X6, X7, X8, X9: the rows of the transport that no version changes.
 func TestTransportRowsX5ToX9(t *testing.T) {
-	rg := newRig(t)
+	rg := newWireRig(t)
 	t.Run("X5 a batch is -32600 with 400", func(t *testing.T) {
 		wantRPCError(t, rg.do(goodCall(t).withBody(`[{"jsonrpc":"2.0","id":1,"method":"ping"}]`)), 400, codeInvalidRequest)
 	})
@@ -112,7 +112,7 @@ func TestTransportRowsX5ToX9(t *testing.T) {
 		}
 	})
 	t.Run("X8 a Host that is not the loopback, on a server bound to it, is 403", func(t *testing.T) {
-		bound := newRig(t, func(c *Config) { c.CheckHost = true })
+		bound := newWireRig(t, func(c *Config) { c.CheckHost = true })
 		if r := bound.do(goodCall(t).withHeaderHost("example.org")); r.status != 403 {
 			t.Errorf("got %d", r.status)
 		}
@@ -133,7 +133,7 @@ func TestTransportRowsX5ToX9(t *testing.T) {
 
 // Row X3: a refused Origin is 403 in every version, whatever the version headers say.
 func TestRowX3OriginIsRefusedInEveryVersion(t *testing.T) {
-	rg := newRig(t)
+	rg := newWireRig(t)
 	for _, c := range []call{goodCall(t), legacyCall(t, tokViewer, version2511, "ping", nil), legacyCall(t, tokViewer, "", "ping", nil)} {
 		if r := rg.do(c.withHeader("Origin", "https://evil.example")); r.status != http.StatusForbidden {
 			t.Errorf("got %d %s", r.status, r.body)

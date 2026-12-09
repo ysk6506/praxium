@@ -1,0 +1,91 @@
+package consumers
+
+import "sort"
+
+// Produced is what the definitions make: the object types, their attributes and the feeds that make them. It is the list the question "what does
+// nobody read" is asked of.
+type Produced struct {
+	Types      []string
+	Attributes []AttributeRef
+	Feeds      []FeedRef
+}
+
+// AttributeRef names an attribute of a type.
+type AttributeRef struct {
+	Type      string `json:"object_type"`
+	Attribute string `json:"attribute"`
+}
+
+// FeedRef is a feed with the type it makes and the attributes of it that it fills.
+type FeedRef struct {
+	ID         string   `json:"id"`
+	ObjectType string   `json:"object_type"`
+	ItemID     string   `json:"item_id,omitempty"`
+	Attributes []string `json:"attributes"`
+}
+
+// Unread is what nobody read in the window: the types, the attributes of the types that were read, and the feeds whose type and attributes were all not
+// read. A saved query that was called in the window reads what its text names (StaticReads).
+type Unread struct {
+	Types      []string       `json:"object_types"`
+	Attributes []AttributeRef `json:"attributes"`
+	Feeds      []FeedRef      `json:"feeds"`
+}
+
+// UnreadOf lists, from what the definitions make, what no use of the window read. A type is read when a caller read it or any attribute of it; an
+// attribute when a caller read it. An attribute of a type that nobody read is not listed again: the type is.
+func (h *History) UnreadOf(p Produced, queries QueryReads) Unread {
+	typeRead := map[string]bool{}
+	attrRead := map[AttributeRef]bool{}
+	mark := func(typ, attr string) {
+		typeRead[typ] = true
+		if attr != "" {
+			attrRead[AttributeRef{typ, attr}] = true
+		}
+	}
+	for _, u := range h.Uses() {
+		switch u.Kind {
+		case KindType:
+			mark(u.Type, "")
+		case KindAttribute:
+			mark(u.Type, u.Attribute)
+		case KindSavedQuery:
+			for _, r := range queries[u.SavedQuery] {
+				mark(r.Type, "")
+				for _, a := range r.Attributes {
+					mark(r.Type, a)
+				}
+			}
+		}
+	}
+	out := Unread{Types: []string{}, Attributes: []AttributeRef{}, Feeds: []FeedRef{}}
+	for _, t := range p.Types {
+		if !typeRead[t] {
+			out.Types = append(out.Types, t)
+		}
+	}
+	for _, a := range p.Attributes {
+		if typeRead[a.Type] && !attrRead[a] {
+			out.Attributes = append(out.Attributes, a)
+		}
+	}
+	for _, f := range p.Feeds {
+		read := typeRead[f.ObjectType]
+		for _, a := range f.Attributes {
+			read = read || attrRead[AttributeRef{f.ObjectType, a}]
+		}
+		if !read {
+			f.Attributes = append([]string{}, f.Attributes...)
+			out.Feeds = append(out.Feeds, f)
+		}
+	}
+	sort.Strings(out.Types)
+	sort.Slice(out.Attributes, func(i, j int) bool {
+		if out.Attributes[i].Type != out.Attributes[j].Type {
+			return out.Attributes[i].Type < out.Attributes[j].Type
+		}
+		return out.Attributes[i].Attribute < out.Attributes[j].Attribute
+	})
+	sort.Slice(out.Feeds, func(i, j int) bool { return out.Feeds[i].ID < out.Feeds[j].ID })
+	return out
+}

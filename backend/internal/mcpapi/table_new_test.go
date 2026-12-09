@@ -48,7 +48,7 @@ func toolNames(t *testing.T, res map[string]any) []string {
 }
 
 func TestTableNewVersionRows1To7(t *testing.T) {
-	rg := newRig(t)
+	rg := newWireRig(t)
 	t.Run("N1 initialize is the older handshake whatever the header", func(t *testing.T) {
 		c := modernCall(t, tokViewer, "initialize", map[string]any{"protocolVersion": version2511})
 		r := rg.do(c)
@@ -104,7 +104,7 @@ func TestTableNewVersionRows1To7(t *testing.T) {
 }
 
 func TestTableNewVersionRows8To10(t *testing.T) {
-	rg := newRig(t)
+	rg := newWireRig(t)
 	t.Run("N8 the header and the _meta name different versions", func(t *testing.T) {
 		wantRPCError(t, rg.do(modernCall(t, tokViewer, "tools/list", nil).withHeader("MCP-Protocol-Version", version2511)), 400, codeHeaderMismatch)
 		wantRPCError(t, rg.do(modernCall(t, tokViewer, "tools/list", nil).withHeader("MCP-Protocol-Version", "")), 400, codeHeaderMismatch)
@@ -139,8 +139,8 @@ func failingTool() Tool {
 
 // N11 and N12 are values recommended in kg-mcp.md and not confirmed with a real client or a conformance suite.
 func TestTableNewVersionRows11To13(t *testing.T) {
-	rg := newRig(t, func(c *Config) { c.Tools = []Tool{failingTool()} })
-	t.Run("N11 an unknown tool is -32602 with the names of the tools (recommended value, not confirmed)", func(t *testing.T) {
+	rg := newWireRig(t, func(c *Config) { c.Tools = []Tool{failingTool()} })
+	t.Run("N11 an unknown tool is -32602 with the names of the tools (a choice of the product, not confirmed with a client)", func(t *testing.T) {
 		r := rg.do(modernCall(t, tokViewer, "tools/call", map[string]any{"name": "kg_nothing"}))
 		wantRPCError(t, r, http.StatusBadRequest, codeInvalidParams)
 		data, _ := r.rpc(t)["error"].(map[string]any)["data"].(map[string]any)
@@ -149,10 +149,10 @@ func TestTableNewVersionRows11To13(t *testing.T) {
 			t.Errorf("data = %v", data)
 		}
 	})
-	t.Run("N12 a bug of the server is -32603 with 500 (recommended value, not confirmed)", func(t *testing.T) {
+	t.Run("N12 a bug of the server is -32603 with 500 (a choice of the product, not confirmed with a client)", func(t *testing.T) {
 		wantRPCError(t, rg.do(modernCall(t, tokViewer, "tools/call", map[string]any{"name": "kg_boom"})), http.StatusInternalServerError, codeInternal)
 	})
-	t.Run("N13 a _meta that names an older version follows that version if the header agrees (recommended value, not confirmed)", func(t *testing.T) {
+	t.Run("N13 a _meta that names an older version follows that version if the header agrees (a choice of the product, not confirmed with a client)", func(t *testing.T) {
 		for _, v := range legacyVersions {
 			m := map[string]any{metaVersionKey: v, metaCapsKey: map[string]any{}}
 			c := modernCall(t, tokViewer, "tools/list", nil).withHeader("MCP-Protocol-Version", v).withBody(message(t, 1, "tools/list", map[string]any{"_meta": m}))

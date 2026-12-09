@@ -46,6 +46,9 @@ const (
 	ActionApprovalRefused     = "definition_approval_refused"
 	ActionMaskedRead          = "read_masked"
 	ActionSourceRunHeldDenied = "source_run_held"
+	// ActionRESTRead is the line of a read of the KG over REST (find, get, neighbors): the same record as mcp_read, so that what the callers
+	// read is one history (ADR-0201).
+	ActionRESTRead = "rest_read"
 )
 
 // AuditEntry is one line. Seq and At are given by the log when they are zero.
@@ -68,7 +71,9 @@ type AuditEntry struct {
 type AuditQuery struct {
 	Action, Actor, TargetKind, TargetID, Outcome string
 	Since, Until                                 time.Time
-	Limit                                        int
+	// BeforeSeq, when positive, picks only the lines with a number below it: the way to the next page of a long window (ADR-0201).
+	BeforeSeq int64
+	Limit     int
 }
 
 // DefaultAuditLimit and MaxAuditLimit bound a query of the log.
@@ -222,7 +227,8 @@ func AuditMatches(e AuditEntry, q AuditQuery) bool {
 		q.TargetID != "" && e.TargetID != q.TargetID,
 		q.Outcome != "" && e.Outcome != q.Outcome,
 		!q.Since.IsZero() && e.At.Before(q.Since),
-		!q.Until.IsZero() && !e.At.Before(q.Until):
+		!q.Until.IsZero() && !e.At.Before(q.Until),
+		q.BeforeSeq > 0 && e.Seq >= q.BeforeSeq:
 		return false
 	}
 	return true

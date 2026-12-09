@@ -20,8 +20,8 @@ func listWith(c *call, def *listDef) {
 
 // serveList filters, sorts and cuts one page of def and writes it. An empty etag means the answer is not cached
 // (the lists of users and tokens). generation is what a cursor of this list must have been issued at.
-func (c *call) serveList(def *listDef, generation, etag string, extra map[string]any) {
-	lq, fail := parseListQuery(c.r.URL.Query(), def)
+func (c *call) serveList(def *listDef, generation, etag string, extra map[string]any, params ...string) {
+	lq, fail := parseListQuery(c.r.URL.Query(), def, params...)
 	if fail != nil {
 		c.fail(fail.code, fail.params)
 		return

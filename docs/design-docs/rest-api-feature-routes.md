@@ -130,7 +130,9 @@ follows:
 | 권한 부여(KG, 객체 조건, 범위 한정 위임의 소속)와 회수 | `GET, POST /v1/grants`, `POST /v1/grants/{grant_id}:revoke` |
 | 서비스 계정(`ingester` 포함), 토큰 교체, 비활성화 | `GET, POST /v1/system-accounts`, `POST /v1/system-accounts/{account_id}:rotate-token`, `POST /v1/system-accounts/{account_id}:disable` |
 | 담당자 모아 보기 | `GET /v1/owners` |
-| 감사 로그, 사용 이력 | `GET /v1/audit-records`, `GET /v1/usage-records` |
+| 감사 로그, 누가 무엇을 읽었나(소비 이력, ADR-0201) | `GET /v1/audit-records`, `GET /v1/usage-records` |
+| 아무도 읽지 않는 타입·속성·피드 | `GET /v1/unread-items` |
+| 상태가 자주 바뀌는 것(깜빡임) | `GET /v1/kgs/{kg}/flapping-states` |
 | 실행 중인 질의 끄기와 다시 켜기(저장한 질의 또는 문장 해시, ADR-0194) | `GET, POST /v1/query-switches`, `POST /v1/query-switches/{switch_id}:restore` |
 | 차단된 항목 해결 | `POST /v1/blocked-items/{id}:resolve` |
 | 읽기 범위에서 제외된 항목 수 | 응답의 `hidden`(있음/없음, 범위가 전체이면 수) |
