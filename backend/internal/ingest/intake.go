@@ -98,21 +98,16 @@ func (in Intake) Run(ctx context.Context) (IntakeReport, error) {
 	if err := env.prepare(); err != nil {
 		return rep, err
 	}
-	byEvents := in.byEvents()
-	var dv *deriver
-	if len(in.Plan.derived) > 0 && !byEvents {
-		var err error
-		if dv, err = newDeriver(in.Plan, in.Options.WithDefaults(), in, &staged); err != nil {
-			return rep, err
-		}
-		defer dv.close()
+	dv, err := in.deriverFor(&staged)
+	if err != nil {
+		return rep, err
 	}
+	defer dv.close()
 	for _, ds := range in.Plan.Source.Datasets {
-		if ds.Helper() {
-			continue // read for its values by the dataset that has it as its parent, and no rows of its own (ADR-0111)
-		}
-		if ds.Derived() && dv == nil {
-			continue // the events of a stream give no whole input to make a derived dataset of: it stays as it is until a read of the whole
+		if ds.Helper() || (ds.Derived() && dv == nil) {
+			// a helper is read for its values by the dataset that has it as its parent, and has no rows of its own (ADR-0111); the events of a stream give no
+			// whole input to make a derived dataset of, so it stays as it is until a read of the whole
+			continue
 		}
 		line, err := in.receiveDataset(ctx, ds, receiving{rep: &rep, staged: &staged, dv: dv, env: env})
 		if err != nil {
@@ -124,16 +119,28 @@ func (in Intake) Run(ctx context.Context) (IntakeReport, error) {
 		dv.received(ds.ID, line)
 		rep.Datasets = append(rep.Datasets, line)
 	}
-	if err := env.refs.finish(&rep); err != nil {
-		return rep, err
+	return rep, in.finishRun(ctx, &rep, env)
+}
+
+// deriverFor makes the deriver of the derived datasets of the plan; nil when there are none, or when the reader gives events (no whole input to make them of).
+func (in Intake) deriverFor(staged *stageBudget) (*deriver, error) {
+	if len(in.Plan.derived) == 0 || in.byEvents() {
+		return nil, nil
+	}
+	return newDeriver(in.Plan, in.Options.WithDefaults(), in, staged)
+}
+
+// finishRun judges what needs every dataset (the references expectations), keeps the revision of the source the run collected by, and asks whether the
+// definition of the source is still that one.
+func (in Intake) finishRun(ctx context.Context, rep *IntakeReport, env *judgeEnv) error {
+	if err := env.refs.finish(rep); err != nil {
+		return err
 	}
 	rep.SourceRevision = in.Pin
 	if in.Verify != nil {
-		if err := in.Verify(ctx); err != nil {
-			return rep, err
-		}
+		return in.Verify(ctx)
 	}
-	return rep, nil
+	return nil
 }
 
 // count adds a page that was stored: its records, its lines that could not be read and its problems by kind.
@@ -214,6 +221,18 @@ type receiving struct {
 	env    *judgeEnv
 }
 
+// judged judges what a page stored and notes the columns a page was seen to lack.
+func (run receiving) judged(ds Dataset, judged *judge, line *DatasetIntake, page Page, sp StagePage) error {
+	if err := run.env.judgePage(ds, judged, sp); err != nil {
+		return err
+	}
+	if page.Shape != nil && len(page.Shape.Missing) > 0 {
+		judged.missing(page.Shape.Missing)
+		line.NotRead = shapeReason(Table{Missing: page.Shape.Missing, Header: page.Shape.Header, Hint: page.Shape.Hint})
+	}
+	return nil
+}
+
 // receive stages the pages of a dataset one at a time: each is prepared, put in the places the derived datasets read it from, and stored.
 func (in Intake) receive(ctx context.Context, ds Dataset, line *DatasetIntake, run receiving, pages iter.Seq2[Page, error], track *cursorTrack) error {
 	rep, staged, dv := run.rep, run.staged, run.dv
@@ -255,12 +274,8 @@ func (in Intake) receive(ctx context.Context, ds Dataset, line *DatasetIntake, r
 			return err
 		}
 		line.count(sp)
-		if err := run.env.judgePage(ds, judged, sp); err != nil {
+		if err := run.judged(ds, judged, line, page, sp); err != nil {
 			return err
-		}
-		if page.Shape != nil && len(page.Shape.Missing) > 0 {
-			judged.missing(page.Shape.Missing)
-			line.NotRead = shapeReason(Table{Missing: page.Shape.Missing, Header: page.Shape.Header, Hint: page.Shape.Hint})
 		}
 		if page.Last {
 			if err := line.endOf(page, track); err != nil {

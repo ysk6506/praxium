@@ -193,30 +193,36 @@ func (j *judge) missing(columns []string) {
 
 // value judges one value against the expectation number i.
 func (j *judge) value(i int, v string) error {
-	e := j.items[i]
-	switch e.Kind {
-	case ExpectNotEmpty:
+	if k := j.items[i].Kind; k == ExpectUnique || k == ExpectReferences {
 		if trimmedEmpty(v) {
-			j.counts[i]++
+			return nil
 		}
-	case ExpectOneOf:
-		if !trimmedEmpty(v) && !j.allowed[i][v] {
-			j.counts[i]++
-		}
-	case ExpectInRange:
-		if !trimmedEmpty(v) && !inRange(e, v) {
-			j.counts[i]++
-		}
-	case ExpectValueType:
-		if !trimmedEmpty(v) && j.types[i] != nil && !valueFits(j.types[i], v) {
-			j.counts[i]++
-		}
-	case ExpectUnique, ExpectReferences:
-		if !trimmedEmpty(v) {
-			return j.uniq[i].add(strings.TrimSpace(v), "", nil)
-		}
+		return j.uniq[i].add(strings.TrimSpace(v), "", nil)
+	}
+	if j.violates(i, v) {
+		j.counts[i]++
 	}
 	return nil
+}
+
+// violates says whether one value violates the expectation number i, for the kinds that are judged by a value alone: an empty value is for not_empty to judge.
+func (j *judge) violates(i int, v string) bool {
+	e := j.items[i]
+	if e.Kind == ExpectNotEmpty {
+		return trimmedEmpty(v)
+	}
+	if trimmedEmpty(v) {
+		return false
+	}
+	switch e.Kind {
+	case ExpectOneOf:
+		return !j.allowed[i][v]
+	case ExpectInRange:
+		return !inRange(e, v)
+	case ExpectValueType:
+		return j.types[i] != nil && !valueFits(j.types[i], v)
+	}
+	return false
 }
 
 // inRange says whether the text is a number between the bounds of the expectation.

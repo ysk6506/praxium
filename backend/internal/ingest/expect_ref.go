@@ -132,27 +132,32 @@ func (c *refCheck) violations(rep *IntakeReport) (n int, judged bool, err error)
 		return 0, false, err
 	}
 	defer rsrc.close()
-	R := newPeeked(rsrc)
+	n, err = countMissing(lsrc, newPeeked(rsrc))
+	return n, err == nil, err
+}
+
+// countMissing counts the values of the left side, both read in order, that the right side does not have.
+func countMissing(lsrc recSource, right *peeked) (int, error) {
+	n := 0
 	for {
 		l, ok, err := lsrc.next()
 		if err != nil {
-			return 0, false, err
+			return 0, err
 		}
 		if !ok {
-			break
+			return n, right.err
 		}
 		for {
-			r, ok := R.head()
+			r, ok := right.head()
 			if !ok || r.sort >= l.sort {
 				break
 			}
-			R.take()
+			right.take()
 		}
-		if r, ok := R.head(); !ok || r.sort != l.sort {
+		if r, ok := right.head(); !ok || r.sort != l.sort {
 			n++
 		}
 	}
-	return n, true, R.err
 }
 
 // line is the line of the report of a dataset, nil when the dataset was not received.

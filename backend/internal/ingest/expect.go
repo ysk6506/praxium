@@ -146,13 +146,7 @@ func CheckExpectations(list []Expectation, declared map[string]bool, feed bool, 
 func (e Expectation) check(i int, declared map[string]bool, feed bool, wrong func(i int, field, wanted, given string)) {
 	fields := expectKindFields(e.Kind)
 	if fields == nil || (feed && e.Kind == ExpectShape) {
-		names := make([]string, 0, len(expectKinds))
-		for _, k := range expectKinds {
-			if !feed || k.kind != ExpectShape {
-				names = append(names, k.kind)
-			}
-		}
-		wrong(i, "kind", "one of "+strings.Join(names, ", "), e.Kind)
+		wrong(i, "kind", "one of "+strings.Join(expectKindNames(feed), ", "), e.Kind)
 		return
 	}
 	if e.OnViolation != "" && e.OnViolation != ExpectWarn && e.OnViolation != ExpectFail {
@@ -170,31 +164,51 @@ func (e Expectation) check(i int, declared map[string]bool, feed bool, wrong fun
 	e.checkNeeds(i, wrong)
 }
 
+// expectKindNames is the names of the kinds a dataset (or, feed true, a feed) may have.
+func expectKindNames(feed bool) []string {
+	names := make([]string, 0, len(expectKinds))
+	for _, k := range expectKinds {
+		if !feed || k.kind != ExpectShape {
+			names = append(names, k.kind)
+		}
+	}
+	return names
+}
+
 // checkNeeds says what the kind needs of the fields it reads.
 func (e Expectation) checkNeeds(i int, wrong func(i int, field, wanted, given string)) {
 	switch e.Kind {
-	case ExpectMinRecords:
-		if e.Min < 1 {
-			wrong(i, "min", "a number from 1", strconv.Itoa(e.Min))
-		}
-	case ExpectMaxRecords:
-		if e.Max < 1 {
-			wrong(i, "max", "a number from 1", strconv.Itoa(e.Max))
-		}
+	case ExpectMinRecords, ExpectMaxRecords:
+		e.checkCount(i, wrong)
 	case ExpectInRange:
 		if (e.From == nil && e.To == nil) || (e.From != nil && e.To != nil && *e.From > *e.To) {
 			wrong(i, "from", "a bound or two, from not above to", "")
 		}
-	case ExpectValueType:
-		if e.ValueType == "" {
-			wrong(i, "value_type", "the name of a value type of the model", "")
-		}
-	case ExpectReferences:
-		if e.References == nil || e.References.Dataset == "" || e.References.Column == "" {
-			wrong(i, "references", "a dataset and a column of it", "")
-		}
+	case ExpectValueType, ExpectReferences:
+		e.checkTarget(i, wrong)
 	case ExpectOneOf, ExpectShape:
 		e.checkValues(i, wrong)
+	}
+}
+
+// checkCount says what is wrong with the number of min_records or max_records.
+func (e Expectation) checkCount(i int, wrong func(i int, field, wanted, given string)) {
+	field, n := "min", e.Min
+	if e.Kind == ExpectMaxRecords {
+		field, n = "max", e.Max
+	}
+	if n < 1 {
+		wrong(i, field, "a number from 1", strconv.Itoa(n))
+	}
+}
+
+// checkTarget says what is wrong with what matches_value_type or references names.
+func (e Expectation) checkTarget(i int, wrong func(i int, field, wanted, given string)) {
+	if e.Kind == ExpectValueType && e.ValueType == "" {
+		wrong(i, "value_type", "the name of a value type of the model", "")
+	}
+	if e.Kind == ExpectReferences && (e.References == nil || e.References.Dataset == "" || e.References.Column == "") {
+		wrong(i, "references", "a dataset and a column of it", "")
 	}
 }
 
