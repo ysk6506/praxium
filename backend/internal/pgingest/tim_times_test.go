@@ -131,3 +131,20 @@ func TestTimThePageOfLinksReadsTheHoldersAndTheNumbersByTheIndexOfTheRefsWhateve
 		}
 	}
 }
+
+// [REQ-978]
+func TestTimThePageThatKeepsTheKeysOfTheToSideMeasuresTheTableThatTheNextPageAsks(t *testing.T) {
+	s, l := rclAgain(t, rclRich(false))
+	counts := rclDo(s, t, l, rclPlans(s), 2)
+	if counts.Keys == 0 {
+		t.Fatalf("the case keeps no keys: %+v", counts)
+	}
+	k := s.ref.KGNo
+	rows := s.e.count(t, fmt.Sprintf(`SELECT count(*) FROM "s_%d".calc_tokey`, k))
+	// the size the server has of the table is the size it has, not the one it had when the first page kept its keys (no measure at all, or
+	// the autovacuum's, which comes after a minute): a plan on a wrong size read the table for each key of a page
+	measured := s.e.count(t, fmt.Sprintf(`SELECT reltuples::bigint FROM pg_class WHERE oid = '"s_%d".calc_tokey'::regclass`, k))
+	if rows == 0 || measured != rows {
+		t.Errorf("the table of the keys has %d rows and the server thinks it has %d", rows, measured)
+	}
+}

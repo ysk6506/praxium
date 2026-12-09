@@ -47978,6 +47978,21 @@
    "added": "2026-12-08",
    "amended_by": null
   },
+  "go:backend/internal/pgingest::TestTimThePageThatKeepsTheKeysOfTheToSideMeasuresTheTableThatTheNextPageAsks": {
+   "kind": "test",
+   "hash": "def1a2a6abc7554b",
+   "asserts": 6,
+   "literals": [
+    "7c465d300f475e6e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-978"
+   ],
+   "added": "2026-12-09",
+   "amended_by": null
+  },
   "go:backend/internal/pgingest::TestTimTheTimeOfAStepIsAddedUpWhenAServerTakesTheRunOverAndIsKeptOnlyForTheAttemptThatHoldsTheRun": {
    "kind": "test",
    "hash": "b6d1dbab580df4b6",
