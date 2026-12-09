@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -160,13 +161,24 @@ func (a *attempt) enterRole(token string, watermark bool) error {
 
 // readRows sends the wrapped query and reads its rows into the result, up to the limits of the plan.
 func (a *attempt) readRows(res *Result) error {
-	args := append(append([]any(nil), a.req.Args...), int64(a.pl.rows+1))
-	rows, err := a.tx.QueryContext(a.ctx, Wrap(a.scr.Text, len(a.req.Args)+1), args...)
+	limit := int64(a.pl.rows + 1)
+	if a.req.Mode == ModeDescribe {
+		limit = 0
+	}
+	args := append(append([]any(nil), a.req.Args...), limit)
+	text := Wrap(a.scr.Text, len(a.req.Args)+1)
+	if a.req.Mode == ModeExplain {
+		text = "EXPLAIN (FORMAT JSON) " + text
+	}
+	rows, err := a.tx.QueryContext(a.ctx, text, args...)
 	if err != nil {
 		return a.fail(err)
 	}
 	defer rows.Close()
 	if res.Columns, err = rows.Columns(); err != nil {
+		return a.fail(err)
+	}
+	if res.Types, err = typeNames(rows); err != nil {
 		return a.fail(err)
 	}
 	if err := a.collect(rows, res); err != nil {
@@ -205,6 +217,19 @@ func (a *attempt) collect(rows *sql.Rows, res *Result) error {
 		return a.fail(err)
 	}
 	return nil
+}
+
+// typeNames are the names the database gives the types of the columns of the rows.
+func typeNames(rows *sql.Rows) ([]string, error) {
+	cts, err := rows.ColumnTypes()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(cts))
+	for i, ct := range cts {
+		out[i] = strings.ToLower(ct.DatabaseTypeName())
+	}
+	return out, nil
 }
 
 func (a *attempt) cut(res *Result) {

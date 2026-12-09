@@ -2,8 +2,887 @@
   "version": 1,
   "endpoint": "POST /mcp",
   "surface": "kg_read",
-  "rule": "tools/list of the endpoint returns exactly the tools of this file, ordered by name; a tool of another kind in the registry is never listed (ADR-0062, ADR-0068).",
+  "rule": "tools/list of the endpoint returns the tools of this file and the tool of every saved query that is offered to MCP (named q_ and the id, ADR-0190), ordered by name; with no saved query it returns exactly the tools of this file; a tool of another kind in the registry is never listed (ADR-0062, ADR-0068).",
   "tools": [
+    {
+      "name": "kg_find",
+      "description": "Find objects by type, trait, attribute, identifier, or name text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "Name or id of the KG. Default main."
+          },
+          "detail": {
+            "type": "string",
+            "enum": ["brief", "full"],
+            "description": "brief is the default; full adds the parts a person would open next."
+          },
+          "object_type": {
+            "type": "string",
+            "description": "Name of an object type."
+          },
+          "include_subtypes": {
+            "type": "boolean",
+            "description": "Also find the objects of the subtypes. Default true."
+          },
+          "trait": {
+            "type": "string",
+            "description": "Name of a trait the type must have."
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "op": {
+                  "type": "string"
+                },
+                "values": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": ["name", "op", "values"],
+              "additionalProperties": false
+            }
+          },
+          "identifier": {
+            "type": "object",
+            "properties": {
+              "scheme": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": ["scheme", "value"],
+            "additionalProperties": false
+          },
+          "text": {
+            "type": "string",
+            "description": "Text to look for in the names of the objects."
+          },
+          "scope_id": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "cursor": {
+            "type": "string",
+            "description": "The cursor of meta.next_cursor of the page before."
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "meta": {
+            "type": "object",
+            "properties": {
+              "kg": {
+                "type": "string"
+              },
+              "generation": {
+                "type": "integer"
+              },
+              "change_seq": {
+                "type": "integer"
+              },
+              "evidence": {
+                "type": "object",
+                "properties": {
+                  "fact": {
+                    "type": "integer"
+                  },
+                  "assumed": {
+                    "type": "integer"
+                  },
+                  "unknown": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["fact", "assumed", "unknown"],
+                "additionalProperties": false
+              },
+              "result_complete": {
+                "type": "boolean"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "returned": {
+                "type": "integer"
+              },
+              "next_cursor": {
+                "type": ["string", "null"]
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "values_truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kg",
+              "generation",
+              "change_seq",
+              "result_complete",
+              "truncated",
+              "returned",
+              "next_cursor",
+              "hidden",
+              "values_truncated"
+            ],
+            "additionalProperties": false
+          },
+          "next": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "counts_by_type": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "object_id": {
+                      "type": "string"
+                    },
+                    "object_type": {
+                      "type": "string"
+                    },
+                    "display_name": {
+                      "type": "string"
+                    },
+                    "matched_on": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": ["object_id", "object_type", "display_name"]
+                }
+              }
+            },
+            "required": ["counts_by_type"]
+          }
+        },
+        "required": ["meta", "next", "data"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "kg_get",
+      "description": "Read one object's attributes with their evidence grade, identifiers, and link counts.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "Name or id of the KG. Default main."
+          },
+          "detail": {
+            "type": "string",
+            "enum": ["brief", "full"],
+            "description": "brief is the default; full adds the parts a person would open next."
+          },
+          "object_id": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "object",
+            "properties": {
+              "scheme": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": ["scheme", "value"],
+            "additionalProperties": false
+          },
+          "include": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["attributes", "identifiers", "link_counts", "provenance"]
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "meta": {
+            "type": "object",
+            "properties": {
+              "kg": {
+                "type": "string"
+              },
+              "generation": {
+                "type": "integer"
+              },
+              "change_seq": {
+                "type": "integer"
+              },
+              "evidence": {
+                "type": "object",
+                "properties": {
+                  "fact": {
+                    "type": "integer"
+                  },
+                  "assumed": {
+                    "type": "integer"
+                  },
+                  "unknown": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["fact", "assumed", "unknown"],
+                "additionalProperties": false
+              },
+              "result_complete": {
+                "type": "boolean"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "returned": {
+                "type": "integer"
+              },
+              "next_cursor": {
+                "type": ["string", "null"]
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "values_truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kg",
+              "generation",
+              "change_seq",
+              "result_complete",
+              "truncated",
+              "returned",
+              "next_cursor",
+              "hidden",
+              "values_truncated"
+            ],
+            "additionalProperties": false
+          },
+          "next": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "object": {
+                "type": "object",
+                "properties": {
+                  "object_id": {
+                    "type": "string"
+                  },
+                  "object_type": {
+                    "type": "string"
+                  },
+                  "display_name": {
+                    "type": "string"
+                  }
+                },
+                "required": ["object_id", "object_type", "display_name"]
+              },
+              "attributes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {},
+                    "grade": {
+                      "type": "string"
+                    },
+                    "basis": {
+                      "type": "string"
+                    },
+                    "stale": {
+                      "type": "boolean"
+                    },
+                    "masked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["name", "value", "grade", "basis", "stale"]
+                }
+              },
+              "identifiers": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "link_counts": {
+                "type": "object"
+              },
+              "valid": {
+                "type": "object"
+              },
+              "provenance_refs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["object", "valid"]
+          }
+        },
+        "required": ["meta", "next", "data"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "kg_neighbors",
+      "description": "List the objects linked to an object, grouped by link type.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "Name or id of the KG. Default main."
+          },
+          "detail": {
+            "type": "string",
+            "enum": ["brief", "full"],
+            "description": "brief is the default; full adds the parts a person would open next."
+          },
+          "object_id": {
+            "type": "string"
+          },
+          "link_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "direction": {
+            "type": "string",
+            "enum": ["out", "in", "both"]
+          },
+          "max_steps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "peer_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "cursor": {
+            "type": "string",
+            "description": "The cursor of meta.next_cursor of the page before."
+          }
+        },
+        "required": ["object_id"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "meta": {
+            "type": "object",
+            "properties": {
+              "kg": {
+                "type": "string"
+              },
+              "generation": {
+                "type": "integer"
+              },
+              "change_seq": {
+                "type": "integer"
+              },
+              "evidence": {
+                "type": "object",
+                "properties": {
+                  "fact": {
+                    "type": "integer"
+                  },
+                  "assumed": {
+                    "type": "integer"
+                  },
+                  "unknown": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["fact", "assumed", "unknown"],
+                "additionalProperties": false
+              },
+              "result_complete": {
+                "type": "boolean"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "returned": {
+                "type": "integer"
+              },
+              "next_cursor": {
+                "type": ["string", "null"]
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "values_truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kg",
+              "generation",
+              "change_seq",
+              "result_complete",
+              "truncated",
+              "returned",
+              "next_cursor",
+              "hidden",
+              "values_truncated"
+            ],
+            "additionalProperties": false
+          },
+          "next": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "object": {
+                "type": "object",
+                "properties": {
+                  "object_id": {
+                    "type": "string"
+                  },
+                  "object_type": {
+                    "type": "string"
+                  },
+                  "display_name": {
+                    "type": "string"
+                  }
+                },
+                "required": ["object_id", "object_type", "display_name"]
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            },
+            "required": ["object", "groups"]
+          }
+        },
+        "required": ["meta", "next", "data"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "kg_reachable",
+      "description": "List the objects reachable from an object by following the named link types, with the distance of each, nearest first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "Name or id of the KG. Default main."
+          },
+          "detail": {
+            "type": "string",
+            "enum": ["brief", "full"],
+            "description": "brief is the default; full adds the parts a person would open next."
+          },
+          "object_id": {
+            "type": "string",
+            "description": "The object to start from."
+          },
+          "link_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 64,
+            "description": "Names of the link types to follow, or of edge views."
+          },
+          "direction": {
+            "type": "string",
+            "enum": ["out", "in", "both"],
+            "description": "out follows a link from its source to its target. Default out."
+          },
+          "max_depth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "The search ends at this many links from the start. Default 12."
+          },
+          "max_nodes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "The number of objects the search may visit; a search that would visit more is an error. Default 200000."
+          }
+        },
+        "required": ["object_id", "link_types"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "meta": {
+            "type": "object",
+            "properties": {
+              "kg": {
+                "type": "string"
+              },
+              "generation": {
+                "type": "integer"
+              },
+              "change_seq": {
+                "type": "integer"
+              },
+              "evidence": {
+                "type": "object",
+                "properties": {
+                  "fact": {
+                    "type": "integer"
+                  },
+                  "assumed": {
+                    "type": "integer"
+                  },
+                  "unknown": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["fact", "assumed", "unknown"],
+                "additionalProperties": false
+              },
+              "result_complete": {
+                "type": "boolean"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "returned": {
+                "type": "integer"
+              },
+              "next_cursor": {
+                "type": ["string", "null"]
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "values_truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kg",
+              "generation",
+              "change_seq",
+              "result_complete",
+              "truncated",
+              "returned",
+              "next_cursor",
+              "hidden",
+              "values_truncated"
+            ],
+            "additionalProperties": false
+          },
+          "next": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "object_id": {
+                "type": "string"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "object_id": {
+                      "type": "string"
+                    },
+                    "object_type": {
+                      "type": "string"
+                    },
+                    "display_name": {
+                      "type": "string"
+                    },
+                    "depth": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": ["object_id", "object_type", "display_name", "depth"]
+                }
+              }
+            },
+            "required": ["object_id", "items"]
+          }
+        },
+        "required": ["meta", "next", "data"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "kg_schema",
+      "description": "Describe the model: list object types, link types and identifier schemes, search them by a word, or read one by its exact name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "Name or id of the KG. Default main."
+          },
+          "detail": {
+            "type": "string",
+            "enum": ["brief", "full"],
+            "description": "brief gives names only; full adds descriptions."
+          },
+          "name": {
+            "type": "string",
+            "description": "A word to search for, or the exact name of an object type, link type or identifier scheme to read in full."
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "meta": {
+            "type": "object",
+            "properties": {
+              "kg": {
+                "type": "string"
+              },
+              "model_version": {
+                "type": "string"
+              },
+              "model_hash": {
+                "type": "string"
+              },
+              "result_complete": {
+                "type": "boolean"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "returned": {
+                "type": "integer"
+              },
+              "values_truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kg",
+              "model_version",
+              "model_hash",
+              "result_complete",
+              "truncated",
+              "returned",
+              "values_truncated"
+            ],
+            "additionalProperties": false
+          },
+          "next": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "object_types": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": "string"
+                    },
+                    "layer": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["name"]
+                }
+              },
+              "link_types": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": "string"
+                    },
+                    "layer": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["name"]
+                }
+              },
+              "identifier_schemes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": "string"
+                    },
+                    "layer": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["name"]
+                }
+              },
+              "detail": {
+                "type": ["object", "null"],
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "parent": {
+                    "type": ["string", "null"]
+                  },
+                  "layer": {
+                    "type": ["string", "null"]
+                  },
+                  "traits": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "properties": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "link_rules": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "hidden_properties": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "required": ["object_types", "link_types", "identifier_schemes", "detail"]
+          }
+        },
+        "required": ["meta", "next", "data"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
     {
       "name": "kg_whoami",
       "description": "Show the caller's account, the roles of the token, token expiry, limits, and the server and model versions.",
@@ -77,6 +956,15 @@
                   },
                   "note": {
                     "type": "string"
+                  },
+                  "concurrent_calls": {
+                    "type": "integer"
+                  },
+                  "calls_per_minute": {
+                    "type": "integer"
+                  },
+                  "objects_read_per_hour": {
+                    "type": "integer"
                   }
                 },
                 "required": ["enforced", "note"],
