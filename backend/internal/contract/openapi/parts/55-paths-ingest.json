@@ -56,7 +56,7 @@
             "name": "fields",
             "in": "query",
             "required": false,
-            "description": "Comma-separated fields to keep in each item. Selectable: adapter, collector, datasets, disabled, id, last_run, name.",
+            "description": "Comma-separated fields to keep in each item. Selectable: adapter, breaker_open_until, collector, connection, datasets, disabled, id, last_run, name, windows.",
             "schema": {
               "type": "string"
             }
@@ -88,7 +88,8 @@
                           "id": "ds_servers",
                           "name": "Servers",
                           "kind": "",
-                          "receive_mode": ""
+                          "receive_mode": "",
+                          "capabilities": ["full_read"]
                         }
                       ],
                       "last_run": {
@@ -183,7 +184,8 @@
                         "id": "ds_servers",
                         "name": "Servers",
                         "kind": "",
-                        "receive_mode": ""
+                        "receive_mode": "",
+                        "capabilities": ["full_read"]
                       }
                     ],
                     "last_run": null

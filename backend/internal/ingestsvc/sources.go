@@ -23,6 +23,12 @@ type SourceInfo struct {
 	Disabled  bool
 	Datasets  []SourceDataset
 	LastRun   *RunRef
+	// Windows are the times of day (UTC) the source may be read; none is any time.
+	Windows []ingest.Window
+	// BreakerUntil is when a source that failed again and again is let through again; zero when it is not cut off.
+	BreakerUntil time.Time
+	// Connection is how the last check of the connection came out; nil when there was none yet.
+	Connection *ConnectionState
 }
 
 // SourceDataset is a dataset of a source by what it is called and how it is received, without its columns.
@@ -31,6 +37,8 @@ type SourceDataset struct {
 	Name        string
 	Kind        string
 	ReceiveMode string
+	// Capabilities are what the server works out the dataset can do (DatasetCapabilities).
+	Capabilities []string
 }
 
 // RunRef is a run another record points at: the newest run of a source, in any KG. EndedAt is zero while the run is not over.
@@ -115,9 +123,15 @@ func (s *Service) defined(ctx context.Context) ([]ingest.Source, error) {
 // infoOf is what a reader sees of a source: the summary of its definition and its newest run.
 func (s *Service) infoOf(ctx context.Context, src ingest.Source) (SourceInfo, error) {
 	info := SourceInfo{ID: src.ID, Name: src.Name, Adapter: src.Adapter, Collector: src.Collector, Disabled: src.Disabled,
-		Datasets: make([]SourceDataset, 0, len(src.Datasets))}
+		Datasets: make([]SourceDataset, 0, len(src.Datasets)), Windows: src.Windows}
+	if until, open := s.BreakerOpenUntil(src.ID); open {
+		info.BreakerUntil = until
+	}
+	if c, ok := s.Connection(src.ID); ok {
+		info.Connection = &c
+	}
 	for _, d := range src.Datasets {
-		info.Datasets = append(info.Datasets, SourceDataset{ID: d.ID, Name: d.Name, Kind: d.Kind, ReceiveMode: d.ReceiveMode})
+		info.Datasets = append(info.Datasets, SourceDataset{ID: d.ID, Name: d.Name, Kind: d.Kind, ReceiveMode: d.ReceiveMode, Capabilities: DatasetCapabilities(src.Adapter, d)})
 	}
 	last, err := s.cfg.Store.ListRuns(ctx, ingest.RunFilter{Source: src.ID, Limit: 1})
 	if err != nil {

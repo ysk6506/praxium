@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"regexp"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/egress"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -24,6 +25,8 @@ type sourceOptions struct {
 	plaintextRanges, denyRanges string
 	// instance is the name the server holds the runs as (-instance-name, ADR-0134); "" is the host name and the port it listens on.
 	instance string
+	// checkEvery is how often the connection of every source is checked (-source-check-every); 0 is never.
+	checkEvery time.Duration
 }
 
 func addSourceFlags(fs *flag.FlagSet, o *sourceOptions) {
@@ -31,6 +34,7 @@ func addSourceFlags(fs *flag.FlagSet, o *sourceOptions) {
 	fs.StringVar(&o.keyFile, "secrets-key-file", "", "-source-ingestion: the master key file that opens the secrets of the sources, outside the data folder (one link is followed)")
 	fs.StringVar(&o.plaintextRanges, "source-plaintext-ranges", "", "-source-ingestion: IP addresses and ranges (CIDR, comma separated) a source may be reached at without TLS, besides the loopback")
 	fs.StringVar(&o.denyRanges, "source-deny-ranges", "", "-source-ingestion: IP addresses and ranges (CIDR, comma separated) no source may be reached at, besides those always refused")
+	fs.DurationVar(&o.checkEvery, "source-check-every", 0, "-source-ingestion: check the connection of every source this often, such as 15m, and leave alone a source that fails again and again (default: never)")
 	fs.StringVar(&o.instance, "instance-name", "", "-source-ingestion: the name this server holds the runs of the sources as, the same from one start to the next "+
 		"(in Kubernetes the name of the pod); a server takes over at once the runs left under its name (default: the host name and the port it listens on)")
 }
@@ -46,6 +50,8 @@ func (o sourceOptions) given() string {
 		return "source-deny-ranges"
 	case o.instance != "":
 		return "instance-name"
+	case o.checkEvery != 0:
+		return "source-check-every"
 	}
 	return ""
 }
@@ -82,6 +88,8 @@ func checkSourceFlags(o serveOptions) error {
 		return kernel.Errorf(kernel.CodeInvalidValue, "-source-ingestion needs -store-data-dir: the folder of the definitions and secrets of the sources (praxium ingest import, praxium secret put)")
 	case s.keyFile == "":
 		return kernel.Errorf(kernel.CodeInvalidValue, "-source-ingestion needs -secrets-key-file: the master key file that opens the secrets of the sources (praxium secret keygen makes one)")
+	case s.checkEvery < 0 || (s.checkEvery > 0 && s.checkEvery < time.Minute):
+		return kernel.Errorf(kernel.CodeInvalidValue, "-source-check-every %s is too often: one minute at least (0 is never)", s.checkEvery)
 	case s.instance != "" && !instanceWord.MatchString(s.instance):
 		return kernel.Errorf(kernel.CodeInvalidValue, "-instance-name %q is not a name: letters, digits and . _ : - only, at most 128", s.instance)
 	}
@@ -105,6 +113,7 @@ func assembleSources(o serveOptions, d wiring, addr net.Addr, log *slog.Logger) 
 	if err != nil {
 		return nil, err
 	}
+	kit.log = log
 	log.Info("praxium reads the sources of the data folder", slog.String("data_dir", o.storeDataDir), slog.Int("own_database_endpoints", len(kit.ownDB)))
 	if d.sourcesReady != nil {
 		d.sourcesReady(kit)

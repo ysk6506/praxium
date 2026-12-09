@@ -57,6 +57,7 @@ func deSourceCases() []deCase {
 	}
 	return []deCase{
 		{name: "unreadable", doc: DocumentSource, unreadable: true, code: "definition.unreadable", at: ""},
+		deSrcCase("window time", deSub(deSrcOK, `"adapter":"file",`, `"adapter":"file","windows":[{"from":"25:00","to":"06:00"}],`), "source.window.invalid", "/windows/0/from"),
 		deSrcCase("unknown field", deSub(deSrcOK, `"columns":`, `"colums":`), "definition.unknown_field", "/datasets/0/colums"),
 		deSrcCase("wrong kind", deSub(deSrcOK, `"parser":"csv",`, `"parser":"csv","ignore_undeclared_columns":"yes",`), "definition.wrong_kind", "/datasets/0/ignore_undeclared_columns"),
 		deSrcCase("not JSON", `{"id":`, "definition.malformed", ""),

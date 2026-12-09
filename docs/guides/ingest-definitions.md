@@ -49,6 +49,7 @@ praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 | `name` | 아니오 | | 사람이 읽는 설명. 동작에 영향이 없다 |
 | `collector` | 아니오 | `in_product` | 지금은 값을 검사하지도 쓰지도 않는다 |
 | `rank` | 아니오 | `0` | 한 KG에 소스가 여럿일 때 이 소스의 순위. 0 이상의 정수이고 낮을수록 먼저다(음수는 `source.rank.negative`). 같은 속성을 여러 소스가 주면 쓰인다(3.2) |
+| `windows` | 아니오 | 없음(언제나) | 서버가 이 소스를 읽어도 되는 시간대 목록. 각 항목은 `from`과 `to`(UTC, `HH:MM`, 끝 시각은 포함하지 않는다. `to`가 `from`보다 이르면 자정을 넘으며 시작한 날의 시간대다)와 선택 `days`(`mon`~`sun`, 없으면 매일). 시간대 밖의 시작은 거절하고 주기적 연결 점검도 건너뛴다. 모양이 틀리면 `source.window.invalid` |
 | `limits` | 아니오 | 2.7의 기본값 | 파일의 안전 한도(엑셀의 크기와 시트 한도, CSV와 JSON Lines의 행 수) |
 | `webhooks` | 아니오 | | 다른 제품이 부르는 받는 웹훅(`id`, `kind`, `auth`, `allow_ips`, `limits`). 파일 어댑터의 소스는 둘 수 없다(`source.webhook.not_for_adapter`). 모양과 규칙은 [소스와 어댑터](../design-docs/sources-and-adapters.md) 2.6 |
 

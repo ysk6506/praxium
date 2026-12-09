@@ -33,7 +33,7 @@ var pathSamples = map[string]string{
 	"trait_id": "tr.common", "scheme_id": "is.array_system_id", "code": "auth.token_missing",
 	"kg": "main", "object_id": sampleRackID,
 	"user_id": "ada", "account_id": "ingest-demo", "token_id": "pxm_0123456789abcdef",
-	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers",
+	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "secret_id": "inventory_login", "version": "1",
 }
 
 // sampleSpec overrides what a sample would otherwise be.
@@ -80,6 +80,20 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/definition-items:validate": {Status: http.StatusServiceUnavailable},
 	"POST /v1/definition-items:preview":  {Status: http.StatusServiceUnavailable},
 	"POST /v1/definition-items:apply":    {Status: http.StatusForbidden},
+	// The check and the introspection of a source are for the roles that inspect sources, and the secrets: the reads are of the service that
+	// holds the secret store, which a server without -source-ingestion lacks (503), the changes are for operators and admins. Their answers
+	// with a service are in sourceops_test.go and secrets_test.go.
+	"POST /v1/sources/{source_id}:check":                     {Status: http.StatusForbidden},
+	"POST /v1/sources/{source_id}:introspect":                {Status: http.StatusForbidden},
+	"POST /v1/sources:check":                                 {Status: http.StatusForbidden},
+	"POST /v1/sources:introspect":                            {Status: http.StatusForbidden},
+	"GET /v1/secrets":                                        {Status: http.StatusServiceUnavailable},
+	"POST /v1/secrets":                                       {Status: http.StatusForbidden},
+	"GET /v1/secrets/{secret_id}":                            {Status: http.StatusServiceUnavailable},
+	"PATCH /v1/secrets/{secret_id}":                          {Status: http.StatusForbidden},
+	"DELETE /v1/secrets/{secret_id}":                         {Status: http.StatusForbidden},
+	"POST /v1/secrets/{secret_id}/versions":                  {Status: http.StatusForbidden},
+	"POST /v1/secrets/{secret_id}/versions/{version}:retire": {Status: http.StatusForbidden},
 	// The record problems of a source of a KG (ADR-0154): a read of the service of the runs, so the same code without one. Their answers
 	// with a service are in cfv_problems_test.go.
 	"GET /v1/kgs/{kg}/sources/{source_id}/record-problems": {Status: http.StatusServiceUnavailable},
