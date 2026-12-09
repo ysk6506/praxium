@@ -64,9 +64,18 @@ func (r *identRun) claims(ctx context.Context, tx *sql.Tx) error {
 		cond += " AND (c.scheme_no, c.value_hash) <= ($3, decode($4, 'hex'))"
 		args = append(args, no.Int64, hash.String)
 	}
+	// The statement joins the claims of the page with the winners of their identifiers: two sets whose sizes the planner cannot tell (the page
+	// is a range of a row of columns, the winners a DISTINCT ON), so that it sometimes plans a nested loop, which reads the winners again for
+	// every claim. At a hundred thousand claims that took minutes (200 thousand objects, ADR-0180); a hash or merge join reads each once.
+	if _, err := tx.ExecContext(ctx, "SET LOCAL enable_nestloop = off"); err != nil {
+		return dbErr(err, "plan the decision of the identifiers")
+	}
 	lost, err := r.exec(ctx, tx, "decide the identifiers", r.q(r.claimsSQL(cond)), args...)
 	if err != nil {
 		return err
+	}
+	if _, err := tx.ExecContext(ctx, "SET LOCAL enable_nestloop = on"); err != nil {
+		return dbErr(err, "plan the statements after the decision of the identifiers")
 	}
 	st.Counts.Lost += lost
 	if last {

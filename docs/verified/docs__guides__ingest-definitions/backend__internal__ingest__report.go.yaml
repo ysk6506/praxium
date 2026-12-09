@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/internal/ingest/report.go"
 hash: "02ff42b009240bd7"
-date: "2026-11-14"
-note: "ADR-0055: 칸 문제의 자연 키는 이번에 넣지 않은 것으로 문서를 맞춤"
+date: "2026-12-09"
+note: "time 줄 설명을 줄여 400줄 한도에 맞췄고, 출력의 time 줄과 -json의 times 외에 대상은 바뀌지 않아 다시 읽어 확인함"
 text_changed: true
-doc_hash: "140246e3d321420d"
+doc_hash: "0cf932fd7fd92670"
