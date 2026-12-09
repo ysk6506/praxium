@@ -111,4 +111,4 @@ live·ready·started 경로(`/v1/health/live`, `/v1/health/ready`, `/v1/health/s
 - `allowed_actions`의 `reason_code`와 오류 `code`(`permission.*`, `blocked.*`)를 하나로 통일할지.
 
 ## 6. 관련
-ADR-0016(9, 10번), ADR-0014, ADR-0008, ADR-0017, ADR-0018. 요구사항: REQ-229(화면을 위한 API의 원칙), REQ-209(웹 화면), REQ-220, REQ-225~228.
+ADR-0016(9, 10번), ADR-0014, ADR-0008, ADR-0017, ADR-0018. 요구사항: REQ-229(화면을 위한 API의 원칙), REQ-220, REQ-225~228.
