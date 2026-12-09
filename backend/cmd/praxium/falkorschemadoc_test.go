@@ -12,7 +12,7 @@ import (
 // The document of the shape of the graph (docs/design-docs/falkordb-graph-schema.md) says the schema version the code writes into the meta node of the
 // graph, so a change of the version cannot go without the document.
 //
-// [REQ-520]
+// [REQ-1177]
 func TestFalkorSchemaDocumentSaysTheSchemaVersionOfTheCode(t *testing.T) {
 	doc, err := os.ReadFile("../../../docs/design-docs/falkordb-graph-schema.md")
 	if err != nil {

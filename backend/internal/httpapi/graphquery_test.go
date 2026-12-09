@@ -72,7 +72,7 @@ const gqPath = "/v1/kgs/main/graph-store:query"
 // A viewer asks and gets the rows, the columns, and in meta the graph with its sealed version, change number and time of load; the answer fits the contract.
 // The desk is given who asks, the grade, the channel, the values of the parameters typed (2 is an integer, 2.0 a float) and the limits filled in.
 //
-// [REQ-524]
+// [REQ-1181]
 func TestGqAViewerGetsTheRowsAndTheGraphTheyWereReadFrom(t *testing.T) {
 	desk := &gqDesk{ans: gqAnswer()}
 	e := gqServer(t, desk, nil, access.RoleViewer)
@@ -108,7 +108,7 @@ func TestGqAViewerGetsTheRowsAndTheGraphTheyWereReadFrom(t *testing.T) {
 
 // The grade the desk is given is the grade of the caller in the KG; a server given a rule for the grade uses it.
 //
-// [REQ-524]
+// [REQ-1181]
 func TestGqTheDeskIsGivenTheGradeOfTheCaller(t *testing.T) {
 	desk := &gqDesk{ans: gqAnswer()}
 	e := gqServer(t, desk, func(access.Subject) model.Sensitivity { return model.SensitivityConfidential }, access.RoleViewer)
@@ -121,7 +121,7 @@ func TestGqTheDeskIsGivenTheGradeOfTheCaller(t *testing.T) {
 // What the desk refuses is said in the code of the catalogue it chose: a graph that holds more than the caller may read, a limit, a query the server
 // stopped, a graph that is not loaded, a store that cannot be reached. A refusal of a limit says when to try again.
 //
-// [REQ-524][REQ-525]
+// [REQ-1181][REQ-1182]
 func TestGqEachRefusalOfTheDeskIsAnAnswerOfTheCatalogue(t *testing.T) {
 	cases := []struct {
 		p      *kgread.Problem
@@ -149,7 +149,7 @@ func TestGqEachRefusalOfTheDeskIsAnAnswerOfTheCatalogue(t *testing.T) {
 // A body that is wrong is refused before the desk is asked: no query, a query that starts with CYPHER, a name of a parameter that cannot be one,
 // limits out of range, and parameters that are not an object.
 //
-// [REQ-525]
+// [REQ-1182]
 func TestGqABodyThatIsWrongNeverReachesTheDesk(t *testing.T) {
 	desk := &gqDesk{ans: gqAnswer()}
 	e := gqServer(t, desk, nil, access.RoleViewer)
@@ -168,7 +168,7 @@ func TestGqABodyThatIsWrongNeverReachesTheDesk(t *testing.T) {
 
 // A server that keeps no copy (no desk) says so; and the route is for a reader: a caller with no token is refused.
 //
-// [REQ-524]
+// [REQ-1181]
 func TestGqAServerWithoutADeskSaysSo(t *testing.T) {
 	e := gqServer(t, nil, nil, access.RoleViewer)
 	r := e.send(sample{method: http.MethodPost, target: gqPath, body: `{"query":"RETURN 1"}`}, true)

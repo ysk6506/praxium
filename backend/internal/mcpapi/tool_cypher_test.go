@@ -35,7 +35,7 @@ func cyphAnswer(rows int) kgread.CypherAnswer {
 // The tool answers meta, next and data in that order; the meta says which graph, which sealed version and change number, when it was loaded; the desk is given the
 // grade of the caller, the channel and the parameters typed; detail full adds the time.
 //
-// [REQ-526]
+// [REQ-1183]
 func TestCyphAnswersWithTheGraphItWasReadFrom(t *testing.T) {
 	desk := &cyphDesk{ans: cyphAnswer(2)}
 	w := newReadWorld(t)
@@ -73,7 +73,7 @@ func TestCyphAnswersWithTheGraphItWasReadFrom(t *testing.T) {
 // A call is refused before the desk is asked when its arguments are wrong, and through MCP an agent asks for at most 200 rows and 10 seconds; the problems of the
 // desk reach the caller as the codes of the catalogue; a server with no desk says so.
 //
-// [REQ-526]
+// [REQ-1183]
 func TestCyphRefusesWhatIsWrongAndPassesTheRefusalsOfTheDesk(t *testing.T) {
 	desk := &cyphDesk{ans: cyphAnswer(1)}
 	w := newReadWorld(t)
@@ -109,7 +109,7 @@ func TestCyphRefusesWhatIsWrongAndPassesTheRefusalsOfTheDesk(t *testing.T) {
 
 // An answer is cut at 200 rows and by size, and says so; the tool is in the list of every caller (a server with no desk lists it too).
 //
-// [REQ-526]
+// [REQ-1183]
 func TestCyphCutsALongAnswerAndIsAlwaysListed(t *testing.T) {
 	desk := &cyphDesk{ans: cyphAnswer(300)}
 	w := newReadWorld(t)
@@ -130,7 +130,7 @@ func TestCyphCutsALongAnswerAndIsAlwaysListed(t *testing.T) {
 
 // The tool takes no SQL and no word of a secret: it is a query of Cypher, named so.
 //
-// [REQ-526] [REQ-599]
+// [REQ-1183] [REQ-599]
 func TestCyphTakesNoSQLAndNoSecret(t *testing.T) {
 	in := strings.ToLower(cypherInput)
 	for _, bad := range []string{`"sql"`, `"statement"`, `"token"`, `"password"`, `"secret"`, `"authorization"`} {

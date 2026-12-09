@@ -23,7 +23,7 @@ func sortedKeys[V any](m map[string]V) []string {
 // properties of each, the indexes and the meta node of an export of the fixture are fixed here. A change of any of them goes with a new
 // SchemaVersion and a change of the document, and this test is where it is made on purpose.
 //
-// [REQ-520]
+// [REQ-1177]
 func TestTheShapeOfTheGraphIsFixed(t *testing.T) {
 	r := newRig(t)
 	r.apply(r.fx.World(1, 2, 2))
@@ -79,7 +79,7 @@ func TestTheShapeOfTheGraphIsFixed(t *testing.T) {
 // The meta node is written after the data, when something changed: the first load, a change after it, and a load again; a copy that finds nothing
 // new writes nothing, so the meta node keeps the change number it says. A type named like the meta node is refused.
 //
-// [REQ-521] [REQ-522]
+// [REQ-1178] [REQ-1179]
 func TestTheMetaNodeSaysUpToWhichChangeTheGraphIsLoaded(t *testing.T) {
 	r := newRig(t)
 	r.apply(r.fx.World(1, 1, 1))
@@ -108,7 +108,7 @@ func TestTheMetaNodeSaysUpToWhichChangeTheGraphIsLoaded(t *testing.T) {
 
 // What a property of a higher sensitivity is: copied only up to the highest sensitivity the graph store may hold, and the meta node says it.
 //
-// [REQ-523]
+// [REQ-1180]
 func TestTheHighestSensitivityThatIsCopiedIsTheOneOfTheStore(t *testing.T) {
 	reg, err := model.LoadStandard()
 	if err != nil {
@@ -182,7 +182,7 @@ func countNodesWith(r *rig, prop string) int {
 // properties it was loaded with in its meta node, and a copy that finds another set loads the graph again: the values are gone after it, and come back
 // when the property is lowered again. A copy where the set is the same sends only the changes.
 //
-// [REQ-527]
+// [REQ-1184]
 func TestAPropertyRaisedAboveTheLimitByTheModelLeavesTheGraphAtTheNextCopy(t *testing.T) {
 	r := newRig(t)
 	r.apply(r.fx.World(1, 1, 1))

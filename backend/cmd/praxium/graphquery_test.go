@@ -80,7 +80,7 @@ func gqdAudit(t *testing.T, call func(method, path, body, key string) (int, map[
 	return rows
 }
 
-// [REQ-524] [REQ-525] [REQ-521]
+// [REQ-1181] [REQ-1182] [REQ-1178]
 // A person asks a query of the copy of the KG: it goes to the server of the graph through GRAPH.RO_QUERY with the time, the rows come back with the graph's
 // own meta (the sealed version, the change number and the time of the load, from the meta node), the audit record holds the hash of the query and the
 // number of rows and neither the text nor a value; a graph that is not loaded, a KG that is copied nowhere, a query the server refuses and an answer that is too
@@ -210,7 +210,7 @@ func TestGqdACypherQueryIsReadOnTheCopyAndAuditedWithoutValues(t *testing.T) {
 	}
 }
 
-// [REQ-523] [REQ-525]
+// [REQ-1180] [REQ-1182]
 // A caller whose grade is below the sensitivity the graph holds is refused: the level of the store gates the route at once (before the graph is read), and
 // the level the meta node of the graph says gates it too, so a store that was lowered after a load does not open a graph that still holds more.
 func TestGqdTheGradeOfTheCallerMustReachTheSensitivityOfTheGraph(t *testing.T) {
@@ -261,7 +261,7 @@ func TestGqdTheGradeOfTheCallerMustReachTheSensitivityOfTheGraph(t *testing.T) {
 	_ = seen
 }
 
-// [REQ-526]
+// [REQ-1183]
 // The tool of MCP runs the same query through the same desk, on the channel of an agent, and its run is in the audit record with the channel mcp.
 func TestGqdTheToolOfMCPRunsTheQueryOnTheSameDesk(t *testing.T) {
 	s, f, call, _ := gqdLoaded(t)
@@ -292,7 +292,7 @@ func TestGqdTheToolOfMCPRunsTheQueryOnTheSameDesk(t *testing.T) {
 	}
 }
 
-// [REQ-525]
+// [REQ-1182]
 // The calls of an account to the route are counted against the limits (the same numbers as those of /mcp, counted apart): over the limit, the call is refused
 // at once with the code and the seconds to wait, and the graph is not asked.
 func TestGqdTheCallsToTheRouteAreLimitedPerAccount(t *testing.T) {

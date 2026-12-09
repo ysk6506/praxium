@@ -106,7 +106,7 @@ func TestTheCheckSaysWhichCommandTheUserMayNotRun(t *testing.T) {
 
 // A user who may not run GRAPH.RO_QUERY fails the step of the read, and the report says what to do about it.
 //
-// [REQ-465][REQ-524]
+// [REQ-465][REQ-1181]
 func TestTheCheckFailsTheReadStepForAUserWhoMayNotRunROQuery(t *testing.T) {
 	f := NewFake(t, "", "")
 	f.SetFault(FaultOn("GRAPH.RO_QUERY", "", FakeNoPerm("graph.ro_query")))

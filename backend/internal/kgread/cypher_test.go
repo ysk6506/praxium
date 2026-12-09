@@ -16,7 +16,7 @@ import (
 // The Cypher query on the copy of a KG (ADR-0207): the call is checked and filled in once for the REST route and the MCP tool, the parameters keep their
 // number types, and the grade a call is judged by is the highest grade the caller reads of every type, or the caller is refused.
 
-// [REQ-525]
+// [REQ-1182]
 func TestACypherCallIsCheckedAndFilledIn(t *testing.T) {
 	r := kgread.CypherRequest{Query: "  MATCH (n) RETURN n  "}
 	if p := r.Normalize(); p != nil || r.Query != "MATCH (n) RETURN n" || r.MaxRows != kgread.CypherDefaultRows || r.TimeoutMS != kgread.CypherDefaultTimeoutMS {
@@ -53,7 +53,7 @@ func TestACypherCallIsCheckedAndFilledIn(t *testing.T) {
 // A number with no point and no exponent is an integer and any other number a float, so a value written as 2 is not sent as 2.0; nesting is kept; what has
 // no literal (infinity, too deep) is refused; no parameters is none.
 //
-// [REQ-525]
+// [REQ-1182]
 func TestParametersKeepTheirNumberTypes(t *testing.T) {
 	got, p := kgread.CypherParams(json.RawMessage(`{"a":2,"b":2.0,"c":1e3,"d":9223372036854775807,"e":9223372036854775808,"f":[1,2.5,{"g":-1}],"h":"x","i":null,"j":true}`))
 	if p != nil {
@@ -78,7 +78,7 @@ func TestParametersKeepTheirNumberTypes(t *testing.T) {
 
 // A caller may read a graph when its grade is at least the highest sensitivity the graph holds; what is not a grade is the lowest.
 //
-// [REQ-523] [REQ-525]
+// [REQ-1180] [REQ-1182]
 func TestACallerReadsAGraphThatHoldsNoMoreThanItsGrade(t *testing.T) {
 	g := []model.Sensitivity{model.SensitivityOpen, model.SensitivityRestricted, model.SensitivityConfidential}
 	for i, grade := range g {
@@ -96,7 +96,7 @@ func TestACallerReadsAGraphThatHoldsNoMoreThanItsGrade(t *testing.T) {
 // The grade of a Cypher call is the grade of the grants over every type; a caller whose grants cover some types only, or whose grants cannot be read, is
 // refused, since the copy has no way to cut by type (and the row scopes of ADR-0204 will come here too).
 //
-// [REQ-525]
+// [REQ-1182]
 func TestTheGradeOfACypherCallIsTheOneOfTheGrantsOrARefusal(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)

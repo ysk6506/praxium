@@ -12,7 +12,7 @@ import (
 // The graph stores a person registered are kept and changed, a store that a KG is copied into cannot be deleted, a fixed graph name belongs to
 // one KG of a store, and the binding of a KG goes with the KG.
 //
-// [REQ-467] [REQ-468] [REQ-523]
+// [REQ-467] [REQ-468] [REQ-1180]
 func TestPgiGraphStoresAreKeptAndTheStoreOfAKGIsBoundAndGoesWithTheKG(t *testing.T) {
 	e := pgiOpen(t)
 	one, two := e.kg(t, 1), e.kg(t, 2)

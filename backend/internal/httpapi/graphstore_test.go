@@ -431,7 +431,7 @@ func TestGsAChangeNeedsTheVersionItChanges(t *testing.T) {
 	}
 }
 
-// [REQ-523]
+// [REQ-1180]
 // A graph store says the highest sensitivity it takes (open when none is given), a make with a level outside the three is refused, a change that
 // moves the level answers reload_required (a change that does not says nothing of it, and the tag of the store does not hold it), and a read
 // never has it.

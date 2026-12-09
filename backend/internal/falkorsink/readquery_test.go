@@ -22,7 +22,7 @@ func graphWithANode(t *testing.T, f *Fake, c *Client) {
 	}
 }
 
-// [REQ-524]
+// [REQ-1181]
 func TestAReadQueryIsSentAsROQueryWithTheTimeoutAndTheCompactFlagAndItsParametersAsLiterals(t *testing.T) {
 	f := NewFake(t, "", "")
 	c := fakeClient(t, f)
@@ -55,7 +55,7 @@ func TestAReadQueryIsSentAsROQueryWithTheTimeoutAndTheCompactFlagAndItsParameter
 // A node, a relationship, a path, a point, a map, a list, null, a float that is not finite: each becomes a value of JSON, and the names of labels,
 // types and properties come from the lists of the server.
 //
-// [REQ-524]
+// [REQ-1181]
 func TestEveryKindOfValueOfAnAnswerBecomesAValueOfJSON(t *testing.T) {
 	f := NewFake(t, "", "")
 	c := fakeClient(t, f)
@@ -97,7 +97,7 @@ func TestEveryKindOfValueOfAnAnswerBecomesAValueOfJSON(t *testing.T) {
 
 // Decoding a hand-written reply, in the compact form, with a path and a type the client does not know: the unknown is said, not guessed.
 //
-// [REQ-524]
+// [REQ-1181]
 func TestAHandWrittenCompactReplyIsDecodedAndAnUnknownTypeIsSaid(t *testing.T) {
 	names := &nameTables{have: [3]bool{true, true, true}, labels: []string{"L"}, rels: []string{"R"}, pk: []string{"k"}}
 	str := func(s string) []any { return []any{int64(2), s} }
@@ -135,7 +135,7 @@ func TestAHandWrittenCompactReplyIsDecodedAndAnUnknownTypeIsSaid(t *testing.T) {
 
 // A list of names that is too short is no reason to fail: the number is said instead.
 //
-// [REQ-524]
+// [REQ-1181]
 func TestANameThatTheListsDoNotHaveIsSaidAsANumber(t *testing.T) {
 	names := &nameTables{have: [3]bool{true, true, true}}
 	v, err := decodeValue(vNode, []any{int64(1), []any{int64(2)}, []any{[]any{int64(4), int64(3), int64(5)}}}, names, 0)
@@ -151,7 +151,7 @@ func TestANameThatTheListsDoNotHaveIsSaidAsANumber(t *testing.T) {
 // A server that will not run the query (a write on a read-only call, a time out, a missing permission) is an error that says what the server said,
 // scrubbed of the password and cut; a graph that is not there is told from the list of the graphs, and its error words are not read.
 //
-// [REQ-524][REQ-525]
+// [REQ-1181][REQ-1182]
 func TestTheErrorsOfAReadAreErrorsOfTheQueryAndTheMissingGraphComesFromTheList(t *testing.T) {
 	for _, style := range []FakeStyle{FakeC4, FakeRust6, FakeSilent} {
 		f := NewFake(t, "", "")
@@ -181,7 +181,7 @@ func TestTheErrorsOfAReadAreErrorsOfTheQueryAndTheMissingGraphComesFromTheList(t
 
 // The meta node is read as a few properties, never as a node.
 //
-// [REQ-521]
+// [REQ-1178]
 func TestTheMetaNodeIsReadAsItsProperties(t *testing.T) {
 	f := NewFake(t, "", "")
 	c := fakeClient(t, f)
@@ -201,7 +201,7 @@ func TestTheMetaNodeIsReadAsItsProperties(t *testing.T) {
 
 // An answer that is larger than a caller may be given is stopped, and the connection that carried it is not used again.
 //
-// [REQ-525]
+// [REQ-1182]
 func TestAnAnswerLargerThanTheLimitIsStopped(t *testing.T) {
 	f := NewFake(t, "", "")
 	c := fakeClient(t, f)
@@ -222,7 +222,7 @@ func TestAnAnswerLargerThanTheLimitIsStopped(t *testing.T) {
 
 // A parameter that has no literal is refused before anything is sent.
 //
-// [REQ-524]
+// [REQ-1181]
 func TestAParameterWithoutALiteralIsRefusedBeforeItIsSent(t *testing.T) {
 	f := NewFake(t, "", "")
 	c := fakeClient(t, f)
