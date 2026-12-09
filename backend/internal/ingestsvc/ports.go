@@ -143,6 +143,8 @@ type Config struct {
 	Wait  ingest.FlowWait
 	Sizes ingest.FlowSizes
 	Pages ingest.PageOptions
+	// Spool is where the receiving of a run keeps the sorted pieces of the derived datasets (nil: the memory, which is for small sources and tests).
+	Spool ingest.SpoolFiles
 }
 
 // The rules of the service.

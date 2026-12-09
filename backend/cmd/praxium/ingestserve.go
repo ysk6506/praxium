@@ -76,7 +76,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	takeHeld(kit, on)
 	kit.audit = on.audit
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
-		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), ScheduleTick: ingestsvc.DefaultScheduleTick, Hold: on.holdFunc()}
+		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), ScheduleTick: ingestsvc.DefaultScheduleTick, Spool: diskSpools(""), Hold: on.holdFunc()}
 	if on.events != nil {
 		cfg.Changed = (&eventSink{log: on.events, kgs: on.store, lg: on.log}).changed
 	}
@@ -244,6 +244,25 @@ func (k *sourceKit) Begin(ctx context.Context) (ingestsvc.Setup, error) {
 		return nil, err
 	}
 	return run, nil
+}
+
+// SourceRevision is the revision of a source as the definitions are now (ingest.SourcePin): the definitions are read and compiled as a run reads them
+// and nothing else is opened. A source that is not in them has none.
+func (k *sourceKit) SourceRevision(ctx context.Context, source string) (string, error) {
+	run, err := k.readDefinitions(ctx)
+	var none *noSourcesError
+	if errors.As(err, &none) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	for _, p := range run.plans {
+		if p.Source.ID == source {
+			return p.SourceRevision(), nil
+		}
+	}
+	return "", nil
 }
 
 // Defined is the sources of the definitions as they are now that have a mapping (ingestsvc.Catalog). The definitions are read and

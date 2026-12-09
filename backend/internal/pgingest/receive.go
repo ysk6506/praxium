@@ -186,6 +186,8 @@ type datasetCount struct {
 	Read      string `json:"read,omitempty"`
 	CursorIn  string `json:"cursor_in,omitempty"`
 	CursorOut string `json:"cursor_out,omitempty"`
+	// Derive is what the making of a derived dataset did with its inputs (ingest.DeriveCount), for the run report (ADR-0196).
+	Derive *ingest.DeriveCount `json:"derive,omitempty"`
 }
 
 // saveCounts writes what the receiving did to the counts of the run, under "receive". The condition is the attempt.
@@ -195,10 +197,10 @@ func (s *Store) saveCounts(ctx context.Context, sink *Sink, rep ingest.IntakeRep
 	for _, d := range rep.Datasets {
 		lines = append(lines, datasetCount{Dataset: d.Dataset, DatasetNo: sink.datasets[d.Dataset], Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable,
 			Skipped: sink.skipped[d.Dataset], Complete: d.Complete, Reason: d.Reason, NotRead: d.NotRead, Coverage: d.Coverage(), Problems: d.Problems,
-			Read: d.Read, CursorIn: d.CursorIn, CursorOut: d.CursorOut})
+			Read: d.Read, CursorIn: d.CursorIn, CursorOut: d.CursorOut, Derive: d.Derive})
 		complete = complete && d.Complete
 	}
-	text, err := json.Marshal(map[string]any{"receive": map[string]any{"datasets": lines, "complete": complete}})
+	text, err := json.Marshal(map[string]any{"receive": map[string]any{"datasets": lines, "complete": complete, "source_revision": rep.SourceRevision}})
 	if err != nil {
 		return kernel.Wrap(kernel.CodeInternal, err, "write the counts of the receiving")
 	}
