@@ -202,3 +202,24 @@ func (s *Service) AskNeighbors(ctx context.Context, req Request, body io.Reader)
 	return s.Neighbors(ctx, req, query.NeighborsInput{Common: common, ObjectID: b.ObjectID, LinkTypes: b.LinkTypes,
 		Meanings: b.Meanings, Direction: b.Direction, MaxSteps: b.MaxSteps, PeerTypes: b.PeerTypes})
 }
+
+// The forms of the questions whose data an adapter only writes out: the data is a value of the answer, not a type the adapter has to know. The MCP
+// tools use them, so that the unit of the adapter imports no type of the queries.
+
+// AskFindAny is AskFind with the data as a value.
+func (s *Service) AskFindAny(ctx context.Context, req Request, body io.Reader) (Result[any], *Problem) {
+	r, p := s.AskFind(ctx, req, body)
+	return Result[any]{Data: r.Data, Meta: r.Meta}, p
+}
+
+// AskGetAny is AskGet with the data as a value.
+func (s *Service) AskGetAny(ctx context.Context, req Request, body io.Reader) (Result[any], *Problem) {
+	r, p := s.AskGet(ctx, req, body)
+	return Result[any]{Data: r.Data, Meta: r.Meta}, p
+}
+
+// AskNeighborsAny is AskNeighbors with the data as a value.
+func (s *Service) AskNeighborsAny(ctx context.Context, req Request, body io.Reader) (Result[any], *Problem) {
+	r, p := s.AskNeighbors(ctx, req, body)
+	return Result[any]{Data: r.Data, Meta: r.Meta}, p
+}

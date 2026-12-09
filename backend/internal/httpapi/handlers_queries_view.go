@@ -3,43 +3,13 @@ package httpapi
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/kgread"
 )
 
 // How a saved query and its problems are shown in an answer.
 
-func queryFieldErrors(ps []QueryProblem) []fieldError {
-	out := make([]fieldError, len(ps))
-	for i, p := range ps {
-		out[i] = field(p.Pointer, p.Code, queryProblemParams(p))
-	}
-	return out
-}
-
-func queryProblemParams(p QueryProblem) map[string]any {
-	m := map[string]any{"message": p.Message}
-	if p.Line > 0 {
-		m["line"], m["column"] = p.Line, p.Column
-	}
-	if p.SQLState != "" {
-		m["sqlstate"] = p.SQLState
-	}
-	return m
-}
-
-func queryProblemViews(ps []QueryProblem) []map[string]any {
-	out := make([]map[string]any, 0, len(ps))
-	for _, p := range ps {
-		v := map[string]any{"pointer": p.Pointer, "code": p.Code, "message": p.Message, "severity": p.Severity}
-		if p.Line > 0 {
-			v["line"], v["column"] = p.Line, p.Column
-		}
-		if p.SQLState != "" {
-			v["sqlstate"] = p.SQLState
-		}
-		out = append(out, v)
-	}
-	return out
-}
+func queryProblemViews(ps []QueryProblem) []map[string]any { return kgread.QueryProblemViews(ps) }
 
 func queryColumnViews(cs []QueryColumn) []map[string]any {
 	out := make([]map[string]any, 0, len(cs))

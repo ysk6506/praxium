@@ -43,7 +43,7 @@ func newMCPAssembly(t *testing.T, o assemblyOptions) *mcpAssembly {
 		t.Fatal(err)
 	}
 	plan := serverPlan{opts: serveOptions{mode: o.mode, addr: o.addr, behindProxy: o.behind, mcp: mcpOptions{on: true, set: true, origins: o.origins}}}
-	mounts, err := mcpMounts(plan, kit, d, slog.New(slog.DiscardHandler), reg, nil)
+	mounts, err := mcpMounts(plan, kit, d, slog.New(slog.DiscardHandler), reg, mcpSource{})
 	if err != nil || len(mounts) != 1 {
 		t.Fatalf("mcpMounts: %v %v", mounts, err)
 	}
