@@ -184,6 +184,9 @@ func (r *flowRun) apply() error {
 		return err
 	}
 	p, err := r.f.Graph.StagedProgress(r.work, r.applyOf())
+	if err == nil {
+		r.applied.FromSeq, r.applied.ToSeq = p.AppliedSeq, p.AppliedSeq
+	}
 	for moved := 0; err == nil && (p.State == graph.StagedPending || p.State == graph.StagedOpen); {
 		if err = r.work.Err(); err != nil {
 			break
@@ -197,6 +200,7 @@ func (r *flowRun) apply() error {
 			err = cerr
 		default:
 			p, moved = next, 0
+			r.applied.ToSeq = p.AppliedSeq
 			err = r.renew(r.work)
 		}
 	}
@@ -224,6 +228,7 @@ func (r *flowRun) volatile() error {
 		if err != nil {
 			return err
 		}
+		r.applied.VolatileWritten += step.Written
 		if step.Done {
 			return r.f.Store.AdvanceRun(r.base, r.lease, RunVolatile, RunSettling)
 		}

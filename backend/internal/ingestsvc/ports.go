@@ -116,6 +116,10 @@ type Config struct {
 	// follows an apply and may not fail it, as the copy of the KG into a graph of another store does (ADR-0172); it keeps its own
 	// failures. It runs on the goroutine of the run, so it holds the place of the run while it works; nil does nothing.
 	Ended func(ctx context.Context, no int64, kg graph.KGID, res ingest.FlowResult)
+	// Changed is told when a run this service drove came to a state that someone waits for: it ended as succeeded, failed or canceled, or it
+	// waits for a confirmation (REQ-538). It is for the events of the server; it runs on the goroutine that reports the run, may not fail the
+	// run and keeps its own failures. Nil tells nobody.
+	Changed func(RunChange)
 	// Done is told how each run that this service drove came out of the runner (nil tells nobody). The tests wait on it.
 	Done func(no int64, res ingest.FlowResult, err error)
 	// Poll is how often the service reads whether a cancel was asked for a run it drives (0 is DefaultPoll).
@@ -173,4 +177,16 @@ func ClassOf(err error) ingest.EndClass {
 	}
 	class, _ := ingest.ClassifyRunError(err)
 	return class
+}
+
+// RunChange is a run that came to a state someone waits for: the run, the KG and the source it is of, how it ended (End.Stage is empty
+// while it waits for a confirmation, and Left says so), and where its apply took the KG (Applied) with what it changed (Report).
+type RunChange struct {
+	Run     int64
+	KG      graph.KGID
+	Source  string
+	End     ingest.RunEnd
+	Left    string
+	Applied ingest.AppliedRange
+	Report  ingest.RunReport
 }

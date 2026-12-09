@@ -1,0 +1,197 @@
+{
+  "components": {
+    "schemas": {
+      "Event": {
+        "type": "object",
+        "description": "One event: a notice that something happened, never a value. Its data holds only the fields its kind lists in GET /v1/catalog/event-codes (REQ-535).",
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "description": "The id of the event, the place in the stream. Opaque: compare it for equality and give it back as since or Last-Event-ID, nothing else."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of the event, one of the codes of GET /v1/catalog/event-codes."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the event was made."
+          },
+          "kg": {
+            "type": "string",
+            "description": "The KG the event is about; missing for an event of no KG."
+          },
+          "resource": {
+            "type": "object",
+            "description": "What the event points at; read it from the route of its type.",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "The type of the resource as its path names it (sync-runs, kgs)."
+              },
+              "id": {
+                "type": "string",
+                "description": "The id of the resource."
+              }
+            },
+            "required": ["type", "id"]
+          },
+          "data": {
+            "type": "object",
+            "description": "The fields of the kind: numbers, ids, codes and values out of closed lists, counts by type. No value of a source and no free text."
+          }
+        },
+        "required": ["event_id", "kind", "at", "resource", "data"]
+      },
+      "EventListMeta": {
+        "type": "object",
+        "description": "The meta of a page of events.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/EventResultComplete"
+          }
+        },
+        "required": ["trace_id", "result_complete"]
+      },
+      "EventList": {
+        "type": "object",
+        "description": "A page of events.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The events the caller may read, in the order they were committed in.",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/EventListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "EventField": {
+        "type": "object",
+        "description": "One field an event of a kind may carry.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name in data."
+          },
+          "type": {
+            "type": "string",
+            "description": "integer, id, code, enum or counts.",
+            "enum": ["integer", "id", "code", "enum", "counts"]
+          },
+          "optional": {
+            "type": "boolean",
+            "description": "True when an event may leave it out."
+          },
+          "meaning": {
+            "type": "string",
+            "description": "What it is."
+          }
+        },
+        "required": ["name", "type", "optional", "meaning"]
+      },
+      "EventCode": {
+        "type": "object",
+        "description": "One kind of event: what it means, how serious it is, what to check and what an operator may do (REQ-203).",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The kind, as in the kind of an event."
+          },
+          "group": {
+            "type": "string",
+            "description": "The group of kinds it belongs to."
+          },
+          "severity": {
+            "type": "string",
+            "description": "info, warning or error.",
+            "enum": ["info", "warning", "error"]
+          },
+          "meaning": {
+            "type": "string",
+            "description": "What the event tells."
+          },
+          "check": {
+            "type": "string",
+            "description": "What to look at when it comes."
+          },
+          "action": {
+            "type": "string",
+            "description": "What an operator may do about it; empty when there is nothing to do."
+          },
+          "resource": {
+            "type": "string",
+            "description": "The type of the resource the event points at, as its path names it."
+          },
+          "fields": {
+            "type": "array",
+            "description": "The fields of its data.",
+            "items": {
+              "$ref": "#/components/schemas/EventField"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "group",
+          "severity",
+          "meaning",
+          "check",
+          "action",
+          "resource",
+          "fields"
+        ]
+      },
+      "EventCodeList": {
+        "type": "object",
+        "description": "The kinds of events.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/EventCode"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "EventResultComplete": {
+        "type": "object",
+        "description": "How much of the events this answer holds. There is no total: a total would count the events the caller may not read.",
+        "properties": {
+          "returned": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many events this page holds."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when events are left after next_cursor."
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "description": "more_events when truncated, else null."
+          },
+          "next_cursor": {
+            "type": ["string", "null"],
+            "description": "Where to go on: give it as cursor (or since) for the next page. It is the place after the last event this read looked at, also when it returned none; null when the log has no event yet and no cursor was given."
+          }
+        },
+        "required": ["returned", "truncated", "reason", "next_cursor"]
+      }
+    }
+  }
+}

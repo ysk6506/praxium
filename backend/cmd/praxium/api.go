@@ -478,7 +478,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	cfg := httpapi.Config{
 		Mounts:   mounts,
 		Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
-		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts),
+		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events,
 		Grants: kit.grants, Audit: kit.audit, SecretRotationDays: p.opts.audit.rotationDays,
 	}
 	if kit.grants == nil { // a typed nil pointer in the interface would pass for a port

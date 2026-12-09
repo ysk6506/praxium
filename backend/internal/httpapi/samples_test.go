@@ -140,6 +140,8 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/definition-sets/{set_no}/restores":      {Status: http.StatusForbidden},
 	// The graph stores and the graph store of each KG (ADR-0173) are for administrators and operators. Their answers with a service are in
 	// graphstore_test.go.
+	// The stream of events cannot be sampled with a body that ends; its sample is a request the server refuses. Its answers are in events_test.go.
+	"GET /v1/events/stream":                 {Query: "kinds=no_such_kind", Status: http.StatusBadRequest},
 	"GET /v1/graph-stores":                  {Status: http.StatusForbidden},
 	"POST /v1/graph-stores":                 {Status: http.StatusForbidden},
 	"GET /v1/graph-stores/{store_id}":       {Status: http.StatusForbidden},

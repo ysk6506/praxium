@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/events"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/identity"
@@ -37,6 +38,8 @@ type servedStore struct {
 	// follow is the following of the head of the server, which a run calls before it takes the bundle the server holds (ADR-0156);
 	// nil with held nil.
 	follow *following
+	// events is the log of events the routes of events read and the runs append to (ADR-0184); nil makes none (the tests that make the parts alone).
+	events *events.Log
 	// graphs is the desk of the graph stores of a PostgreSQL server (ADR-0173); nil for the other stores.
 	graphs *graphDesk
 	// queries is the desk of the queries of a PostgreSQL server started with -queries (ADR-0186); nil for the other servers.
@@ -76,6 +79,9 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), ScheduleTick: ingestsvc.DefaultScheduleTick}
 	if on.holds != nil {
 		cfg.Hold = on.holds.Held
+	}
+	if on.events != nil {
+		cfg.Changed = (&eventSink{log: on.events, kgs: on.store, lg: on.log}).changed
 	}
 	if cfg.Ended, err = endedHook(p, d, on, kgs, runs); err != nil {
 		_ = closeRuns()
@@ -124,6 +130,10 @@ func endedHook(p serverPlan, d wiring, on servedStore, kgs ingestsvc.KGs, runs *
 // serveRuns starts the graph stores and then the reading of sources and the service of the runs over it. The function it gives closes the
 // service of the runs first and then the graph stores, which the service copies into after a run.
 func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *servedStore) (func(), error) {
+	var err error
+	if on.events, err = events.NewLog(events.Config{Clock: d.clock, Bytes: productBytes()}); err != nil {
+		return func() {}, err
+	}
 	graphs, closeGraphs, err := serveGraphStores(ctx, p, d, *on)
 	if err != nil {
 		return func() {}, err

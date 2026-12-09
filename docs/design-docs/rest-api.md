@@ -205,16 +205,17 @@ queued ─▶ running ─▶ succeeded
 ### 3-10. 이벤트 구독: 이벤트 스트림과 `since`
 **규칙.** 화면과 상시 가동 에이전트가 진행 상황과 변경을 알 수 있도록 경로를 두 가지 제공해요. 같은 이벤트를 다른 방식으로 수신하는 거예요.
 - `GET /v1/events/stream`: 서버가 보내는 이벤트 스트림(`text/event-stream`, SSE). 이벤트마다 `id`(`event_id`)가 붙고 KG 이벤트의 `event_id`는 세대를 포함해요. 연결이 끊겼다가 다시 붙을 때 마지막 `event_id`를 `Last-Event-ID` 헤더로 보내면 그 이후부터 수신해요.
-- `GET /v1/events?since=<event_id>`: 같은 이벤트를 번호로 조회하는 경로예요(페이지네이션). 놓친 이벤트를 보충해요. `since`와 `Last-Event-ID`는 `event_id`를 받아요. 가진 `event_id`가 너무 오래됐으면 `stale.since_too_old`이고, 시점 복구로 세대가 바뀐 뒤의 `event_id`이면 `conflict.generation_changed`예요. 둘 다 읽는 쪽은 상태를 다시 읽어야 해요(KG의 현재 값은 질의의 설계가 정한 읽기로 읽어요). 이벤트를 보관하는 기간은 가정이에요(예정, ADR-0074).
+- `GET /v1/events?since=<event_id>`: 같은 이벤트를 번호로 조회하는 경로예요(페이지네이션). 놓친 이벤트를 보충해요. `since`와 `Last-Event-ID`는 `event_id`를 받아요. 가진 `event_id`가 너무 오래됐으면 `stale.since_too_old`이고, 시점 복구로 세대가 바뀐 뒤의 `event_id`이면 `conflict.generation_changed`예요. 둘 다 읽는 쪽은 상태를 다시 읽어야 해요(KG의 현재 값은 질의의 설계가 정한 읽기로 읽어요). 이벤트를 보관하는 기간은 가정이에요(하루와 1만 개까지, 서버 한 대의 메모리에 둬요. ADR-0184). 세대가 바뀐 뒤의 `event_id`를 `conflict.generation_changed`로 거절하는 것은 아직 없어요(`event_id`에 세대가 들어 있지 않아 이전 서버의 `event_id`처럼 `stale.since_too_old`로 답해요).
 
-둘 다 `kinds`, `resource`(자원 종류와 ID), `kg`(KG 이벤트만)로 필터링해요. **읽기 권한이 이벤트에도 적용돼요.** 이벤트는 내용이 아니라 알림이에요. 화면이 알림을 받고 자원을 다시 읽어요. 예정(ADR-0074): 같은 사건은 어느 경로로 받아도 같은 `event_id`이고, 읽는 쪽에게 `event_id`는 불투명한 값이에요. 서버는 커밋된 순서까지만 제공해서 `since` 뒤를 이어 읽으면 뒤늦게 커밋된 앞의 이벤트가 빠지지 않아요. 이벤트는 목록에 정한 필드만 싣고 소스에서 온 값과 자유 서식 텍스트를 싣지 않아요(테스트가 보장해요). 진실은 자원이고 이벤트 로그는 놓친 것을 다시 읽게 해 주는, 보존 기한이 있는 기록이에요. 동기화 실행의 상태 변화 종류가 추가돼요. 계정이 읽을 수 있는 것에 관한 이벤트만 보내요(필터링해서 받는 계정에게는 숨겨진 이벤트의 수가 드러나지 않아요). 이벤트 스트림의 연결은 계정마다 따로 세요. 자세한 계약은 [상시 가동 에이전트와 프락시움](agent-integration.md) 4절에 있어요.
+둘 다 `kinds`, `resource`(자원 종류와 ID), `kg`(KG 이벤트만)로 필터링해요. **읽기 권한이 이벤트에도 적용돼요.** 이벤트는 내용이 아니라 알림이에요. 화면이 알림을 받고 자원을 다시 읽어요. 같은 사건은 어느 경로로 받아도 같은 `event_id`이고, 읽는 쪽에게 `event_id`는 불투명한 값이에요. 서버는 커밋된 순서까지만 제공해서 `since` 뒤를 이어 읽으면 뒤늦게 커밋된 앞의 이벤트가 빠지지 않아요. 이벤트는 목록에 정한 필드만 싣고 소스에서 온 값과 자유 서식 텍스트를 싣지 않아요(테스트가 보장해요). 진실은 자원이고 이벤트 로그는 놓친 것을 다시 읽게 해 주는, 보존 기한이 있는 기록이에요. 동기화 실행의 상태 변화 종류가 추가돼요. 계정이 읽을 수 있는 것에 관한 이벤트만 보내요(필터링해서 받는 계정에게는 숨겨진 이벤트의 수가 드러나지 않아요). 이벤트 스트림의 연결은 계정마다 따로 세요. 자세한 계약은 [상시 가동 에이전트와 프락시움](agent-integration.md) 4절에 있어요.
 
 | 이벤트의 `kind` | 그룹 | 담는 내용 |
 |---|---|---|
 | `job_progress`, `job_finished` | 기반 | `job_id`, `state`, `progress` |
 | `proposal_state_changed` | 정의 | `proposal_id`, 앞뒤 상태, 차단 사유의 수 |
 | `definition_merged`, `definition_reverted`, `kg_version_sealed` | 정의, KG | `set_no`나 `sealed_version` |
-| `kg_changed` | KG | `kg`, `generation`, `change_seq`의 구간, 타입별 수(숨겨진 것을 뺀 수). 경량 변경(`volatile`)도 포함해요. 내용은 없어요(내용은 `changes`로 읽어요) |
+| `kg_changed` | KG | `generation`, `from_seq`와 `to_seq`(변경 번호의 구간), 타입별 수(`counts`, 읽을 수 없는 타입은 뺀 수), 쓴 경량 변경(`volatile`)의 수 `volatile_written`, 만든 실행 `run_id`. 내용은 없어요(구현한 것, ADR-0184). 내용은 읽기로 다시 읽어요 |
+| `sync_run_awaiting_confirmation`, `sync_run_succeeded`, `sync_run_failed`, `sync_run_canceled` | 수집 | `run_id`, `source_id`, `state`, `kg`와 끝난 이유의 `end_class`, `end_code`(구현한 것, ADR-0184) |
 | `health_changed`, `alert_opened`, `alert_resolved` | 관측 | 자원, 상태 |
 | `guard_blocked`, `stream_held` | 실행 | 소스, 데이터셋 |
 | `serving_pin_changed` | KG | `pin_id`, 고정 또는 해제 |

@@ -670,6 +670,115 @@
           }
         }
       }
+    },
+    "/v1/catalog/event-codes": {
+      "get": {
+        "operationId": "listEventCodes",
+        "summary": "The event codes",
+        "description": "The kinds of events of GET /v1/events and the stream: for each its meaning, severity, what to check, what an operator may do and the fields of its data. The list is the contract of the events (REQ-203): an event carries no field outside it.",
+        "tags": ["catalog"],
+        "x-required-role": ["authenticated"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: action, check, code, fields, group, meaning, resource, severity.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventCodeList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "code": "sync_run_succeeded",
+                      "group": "sync_run",
+                      "severity": "info",
+                      "meaning": "A run of a source ended and its changes are in the KG.",
+                      "check": "Read the run for its report.",
+                      "action": "",
+                      "resource": "sync-runs",
+                      "fields": [
+                        {
+                          "name": "run_id",
+                          "type": "integer",
+                          "optional": false,
+                          "meaning": "The id of the run, as GET /v1/sync-runs/{run_id} reads it."
+                        }
+                      ]
+                    }
+                  ],
+                  "meta": {
+                    "model_hash": "712b5ae602cd347a",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
     }
   }
 }
