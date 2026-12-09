@@ -131,6 +131,34 @@ func (r *Reader) ReadPages(ctx context.Context, source string, ds ingest.Dataset
 			return
 		}
 		defer rn.close()
-		rn.read(ctx, ds, opts, yield)
+		rn.read(ctx, withSince(ds, opts.Since), opts, yield)
 	}
+}
+
+// withSince is the dataset as it is read after a cursor: the request carries the value in the parameter the definition names, in the query
+// or in the body (REQ-124). The definition of the dataset is not changed; a dataset that is not incremental, or a read that has no value to
+// go after, is the dataset itself.
+func withSince(ds ingest.Dataset, since string) ingest.Dataset {
+	if since == "" || !ds.IsIncremental() || ds.Request == nil {
+		return ds
+	}
+	n := ds.Incremental
+	req := *ds.Request
+	if n.In == ingest.CursorInBody {
+		body := map[string]any{}
+		for k, v := range req.Body {
+			body[k] = copyBody(v)
+		}
+		body[n.Param] = since
+		req.Body = body
+	} else {
+		q := make(map[string]string, len(req.Query)+1)
+		for k, v := range req.Query {
+			q[k] = v
+		}
+		q[n.Param] = since
+		req.Query = q
+	}
+	ds.Request = &req
+	return ds
 }

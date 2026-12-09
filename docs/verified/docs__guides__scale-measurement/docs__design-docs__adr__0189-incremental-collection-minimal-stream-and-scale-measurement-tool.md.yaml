@@ -1,0 +1,7 @@
+doc: "docs/guides/scale-measurement.md"
+target: "docs/design-docs/adr/0189-incremental-collection-minimal-stream-and-scale-measurement-tool.md"
+hash: "0d1b66ca175d3f9d"
+date: "2026-12-09"
+note: "bench.go의 플래그와 출력 항목을 문서와 대조했다"
+text_changed: true
+doc_hash: "72799f142d83bd5c"

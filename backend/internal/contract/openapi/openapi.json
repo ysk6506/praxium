@@ -12649,6 +12649,14 @@
             "minimum": 0,
             "type": "integer"
           },
+          "read": {
+            "description": "For a dataset whose receive_mode is incremental: full (read whole, which can find what is gone) or since (read after the cursor the last run left, which never closes a record). Left out for any other dataset.",
+            "enum": [
+              "full",
+              "since"
+            ],
+            "type": "string"
+          },
           "records": {
             "description": "Records read.",
             "minimum": 0,
@@ -13083,6 +13091,14 @@
           },
           "kg": {
             "description": "The KG the run writes: its id, its name or main. main is made from the model of the definitions when the server has no KG yet; any other KG that is not there is refused.",
+            "type": "string"
+          },
+          "read": {
+            "description": "How much of the source is read. incremental (the default) reads a dataset whose receive_mode is incremental after its cursor, and only when it has one and its last whole read is not older than its full_every. full reads every dataset whole, which is the comparison that finds what an incremental read cannot: what is gone from the source.",
+            "enum": [
+              "incremental",
+              "full"
+            ],
             "type": "string"
           },
           "source_id": {

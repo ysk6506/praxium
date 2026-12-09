@@ -101,7 +101,7 @@ func (r *Reader) previewPages(ctx context.Context, source string, ds ingest.Data
 // read makes the connection, describes the statement and gives the pages.
 func (r *Reader) read(ctx context.Context, rs readSpec, yield func(ingest.Page, error) bool) {
 	f := r.newFlow(rs.source, rs.ds.ID, yield)
-	sess, pl, err := r.begin(ctx, rs.purpose, rs.source, rs.ds)
+	sess, pl, err := r.begin(ctx, rs.purpose, rs.source, rs.ds, rs.opts.Since)
 	if err != nil {
 		f.fail(ctx, err)
 		return
@@ -127,7 +127,7 @@ type readSpec struct {
 }
 
 // begin gets everything a read needs before it reads a row: the plan, the pool, the first connection, the description.
-func (r *Reader) begin(ctx context.Context, purpose secrets.Purpose, source string, ds ingest.Dataset) (*session, *plan, error) {
+func (r *Reader) begin(ctx context.Context, purpose secrets.Purpose, source string, ds ingest.Dataset, since string) (*session, *plan, error) {
 	if source != r.src.ID {
 		return nil, nil, sourceErr(ingest.SrcInternal, "the reader was asked for a source that is not its own", nil)
 	}
@@ -135,6 +135,7 @@ func (r *Reader) begin(ctx context.Context, purpose secrets.Purpose, source stri
 	if err != nil {
 		return nil, nil, err
 	}
+	pl.since = since
 	sess, err := r.open(ctx, purpose)
 	if err != nil {
 		return nil, nil, err
