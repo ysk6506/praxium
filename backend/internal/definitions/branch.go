@@ -36,6 +36,7 @@ type openBranch struct {
 	actor                Actor
 	entries              []BranchEntry
 	restores             int64
+	emergency            string
 }
 
 func (s *Service) openBranch(ctx context.Context, in openBranch) (Branch, Proposal, error) {
@@ -94,7 +95,7 @@ func (s *Service) writeNewBranch(ctx context.Context, in openBranch) (Branch, Pr
 		ContentHash: hash, Authors: []Actor{in.actor}, ProposalID: proposalID, RestoresSetNo: in.restores,
 		CreatedAt: now, UpdatedAt: now}
 	p := Proposal{ID: proposalID, BranchID: branchID, Title: in.title, Summary: in.summary, State: ProposalDraft,
-		Origin: in.origin, CreatedBy: in.actor, ContentHash: hash, CreatedAt: now, UpdatedAt: now}
+		Origin: in.origin, CreatedBy: in.actor, ContentHash: hash, Emergency: in.emergency, CreatedAt: now, UpdatedAt: now}
 	if err := s.store.Commit(ctx, Write{Branches: []BranchWrite{{Branch: b}}, Proposals: []ProposalWrite{{Proposal: p}}}); err != nil {
 		return Branch{}, Proposal{}, err
 	}

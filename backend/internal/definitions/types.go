@@ -25,7 +25,20 @@ const (
 type Actor struct {
 	ID         string `json:"id"`
 	OnBehalfOf string `json:"on_behalf_of,omitempty"`
+	// Kind is person (the default when empty) or agent. Only a person approves (REQ-218).
+	Kind string `json:"kind,omitempty"`
+	// RunID is the record of the agent run that acted, for an agent; it ties a change to the run that made it.
+	RunID string `json:"run_id,omitempty"`
 }
+
+// The kinds of actor.
+const (
+	ActorPerson = "person"
+	ActorAgent  = "agent"
+)
+
+// IsPerson tells whether the actor is a person: an actor with no kind is one.
+func (a Actor) IsPerson() bool { return a.Kind == "" || a.Kind == ActorPerson }
 
 // Item is a definition that keeps its ID, kind and name for good. A used item ID is never used for another item.
 type Item struct {
@@ -177,6 +190,8 @@ type Approval struct {
 	ContentHash string    `json:"content_hash"`
 	At          time.Time `json:"at"`
 	Solo        bool      `json:"solo,omitempty"`
+	// Emergency is true when the approval was given under the emergency path of a revert (REQ-129).
+	Emergency bool `json:"emergency,omitempty"`
 }
 
 // Proposal is the request to merge a branch; the two are one to one. An edit of the branch takes the proposal back to
@@ -194,9 +209,11 @@ type Proposal struct {
 	CloseReason CloseReason   `json:"close_reason,omitempty"`
 	ClosedBy    string        `json:"closed_by,omitempty"`
 	MergedSetNo int64         `json:"merged_set_no,omitempty"`
-	CreatedAt   time.Time     `json:"created_at"`
-	UpdatedAt   time.Time     `json:"updated_at"`
-	Version     int64         `json:"version"`
+	// Emergency is why the proposal is an emergency revert (REQ-129); empty for any other proposal.
+	Emergency string    `json:"emergency,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Version   int64     `json:"version"`
 }
 
 // Problem is one thing a check found in a merged set.

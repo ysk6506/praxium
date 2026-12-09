@@ -33,7 +33,7 @@ var pathSamples = map[string]string{
 	"trait_id": "tr.common", "scheme_id": "is.array_system_id", "code": "auth.token_missing",
 	"kg": "main", "object_id": sampleRackID,
 	"user_id": "ada", "account_id": "ingest-demo", "token_id": "pxm_0123456789abcdef",
-	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef",
+	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2",
 }
 
 // sampleSpec overrides what a sample would otherwise be.
@@ -86,6 +86,20 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/kgs/{kg}/definitions:accept": {Status: http.StatusForbidden},
 	// The reload of the definitions a server holds (ADR-0162) is for operators. Its answers with a following are in rld_definitions_test.go.
 	"POST /v1/definitions:reload": {Status: http.StatusForbidden},
+	// The routes that change the definitions (ADR-0175) run as a viewer on a server with no service of them: the reads say so, the writes are for editors,
+	// approvers and admins. Their answers with a service are in dfc_changes_test.go.
+	"GET /v1/branches":                                {Status: http.StatusServiceUnavailable},
+	"POST /v1/branches":                               {Status: http.StatusForbidden},
+	"GET /v1/branches/{branch_id}":                    {Status: http.StatusServiceUnavailable},
+	"POST /v1/branches/{branch_id}/items:batch":       {Status: http.StatusForbidden},
+	"GET /v1/branches/{branch_id}/conflicts":          {Status: http.StatusServiceUnavailable},
+	"GET /v1/proposals":                               {Status: http.StatusServiceUnavailable},
+	"GET /v1/proposals/{proposal_id}":                 {Status: http.StatusServiceUnavailable},
+	"POST /v1/proposals/{proposal_id}:request-review": {Status: http.StatusForbidden},
+	"POST /v1/proposals/{proposal_id}:approve":        {Status: http.StatusForbidden},
+	"POST /v1/proposals/{proposal_id}:close":          {Status: http.StatusForbidden},
+	"POST /v1/proposals/{proposal_id}:merge":          {Status: http.StatusForbidden},
+	"POST /v1/definition-sets/{set_no}/restores":      {Status: http.StatusForbidden},
 }
 
 // sample is one request for an operation.

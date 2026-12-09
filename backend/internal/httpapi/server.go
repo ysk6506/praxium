@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -69,6 +70,11 @@ type Config struct {
 	// DefinitionItems is the service of the definition items of the kinds source and mapping: the list, the check, the preview and the
 	// direct apply (REQ-496). Nil means the server was not started with -source-ingestion: the routes answer server.ingest_disabled.
 	DefinitionItems DefinitionItems
+	// Changes is what the routes that change the definitions need (ADR-0175). Nil means the server serves none: they answer server.unavailable.
+	Changes DefinitionChangesSource
+	// SoloApproval is the public setting solo_approval (REQ-236): an author may approve their own proposal. Off by default; when on, every
+	// such approval is marked in the audit and the readiness probe warns.
+	SoloApproval bool
 	// UI is the built web UI, served at / next to the API. Nil means the server serves the API only (ADR-0035).
 	UI fs.FS
 	// Version is the build version, reported by capabilities later and logged now.
@@ -87,31 +93,33 @@ type Mount struct {
 
 // Server serves the contract. Build it with New; it is safe for concurrent use.
 type Server struct {
-	model      func() *model.Registry
-	views      atomic.Pointer[modelView]
-	queries    *query.Engine
-	authz      access.Authorizer
-	dir        access.Directory
-	idem       *idemCache
-	trustProxy bool
-	clock      kernel.Clock
-	ids        kernel.IDGenerator
-	log        *slog.Logger
-	maxBody    int64
-	grace      time.Duration
-	version    string
-	mounts     []Mount
-	mux        *http.ServeMux
-	handler    http.Handler
-	gate       kgread.Gate
-	kgs        KGSource
-	ingest     IngestService
-	accept     KGAcceptance
-	defs       DefinitionsService
-	items      DefinitionItems
-	ui         fs.FS
-	started    atomic.Bool
-	draining   atomic.Bool
+	model        func() *model.Registry
+	views        atomic.Pointer[modelView]
+	queries      *query.Engine
+	authz        access.Authorizer
+	dir          access.Directory
+	idem         *idemCache
+	trustProxy   bool
+	clock        kernel.Clock
+	ids          kernel.IDGenerator
+	log          *slog.Logger
+	maxBody      int64
+	grace        time.Duration
+	version      string
+	mounts       []Mount
+	mux          *http.ServeMux
+	handler      http.Handler
+	gate         kgread.Gate
+	kgs          KGSource
+	ingest       IngestService
+	accept       KGAcceptance
+	defs         DefinitionsService
+	changes      DefinitionChangesSource
+	items        DefinitionItems
+	soloApproval bool
+	ui           fs.FS
+	started      atomic.Bool
+	draining     atomic.Bool
 }
 
 // New builds a server and registers every route of the route table.
@@ -128,9 +136,10 @@ func New(cfg Config) (*Server, error) {
 		model: current, queries: cfg.Queries, authz: cfg.Authorizer, clock: cfg.Clock,
 		ids: cfg.IDs, log: cfg.Logger, kgs: cfg.KGs, ui: cfg.UI, maxBody: cfg.MaxBodyBytes, grace: cfg.Grace, version: cfg.Version, mounts: cfg.Mounts,
 		mux: http.NewServeMux(), dir: cfg.Directory, trustProxy: cfg.TrustProxy, idem: newIdemCache(cfg.Clock), ingest: cfg.Ingest,
-		accept: cfg.Accept,
-		defs:   cfg.Definitions,
-		items:  cfg.DefinitionItems,
+		accept:  cfg.Accept,
+		defs:    cfg.Definitions,
+		items:   cfg.DefinitionItems,
+		changes: cfg.Changes, soloApproval: cfg.SoloApproval,
 	}
 	if s.authz == nil {
 		s.authz = access.RoleTable{}
@@ -143,9 +152,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.gate = kgread.Gate{Authn: cfg.Authenticator, Authz: s.authz, Limiter: cfg.Limiter, Log: s.log}
 	s.view()
-	for _, spec := range s.routeSpecs() {
-		s.mux.HandleFunc(spec.method+" "+spec.muxPath(), s.wrap(spec))
-	}
+	s.register(s.routeSpecs())
 	s.handler = s.chain(http.HandlerFunc(s.dispatch))
 	return s, nil
 }
@@ -224,6 +231,11 @@ func (s *Server) wrap(spec routeSpec) http.HandlerFunc {
 		if !c.authorize(spec.roles) {
 			return
 		}
+		defer func() {
+			if c.release != nil {
+				c.release()
+			}
+		}()
 		spec.handle(c)
 	}
 }
@@ -268,4 +280,39 @@ func joinMethods(methods []string) string {
 		out += m
 	}
 	return out
+}
+
+// register puts the routes on the router. Routes that the router cannot tell apart (several actions `{id}:verb` of one
+// resource share one wildcard segment, ADR-0044) share one entry that picks the route by the verb of the segment.
+func (s *Server) register(specs []routeSpec) {
+	groups := map[string][]routeSpec{}
+	var order []string
+	for _, spec := range specs {
+		key := spec.method + " " + spec.muxPath()
+		if _, seen := groups[key]; !seen {
+			order = append(order, key)
+		}
+		groups[key] = append(groups[key], spec)
+	}
+	for _, key := range order {
+		group := groups[key]
+		if len(group) == 1 {
+			s.mux.HandleFunc(key, s.wrap(group[0]))
+			continue
+		}
+		handlers := make([]http.HandlerFunc, len(group))
+		for i, spec := range group {
+			handlers[i] = s.wrap(spec)
+		}
+		s.mux.HandleFunc(key, func(w http.ResponseWriter, r *http.Request) {
+			for i, spec := range group {
+				verb := spec.path[strings.LastIndex(spec.path, ":"):]
+				if strings.HasSuffix(r.URL.Path, verb) {
+					handlers[i](w, r)
+					return
+				}
+			}
+			(&call{s: s, w: w, r: r, trace: traceOf(r.Context())}).notFound("route", r.URL.Path)
+		})
+	}
 }

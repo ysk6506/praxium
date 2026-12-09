@@ -1111,6 +1111,25 @@
               }
             },
             "required": ["held_set_no", "head_followed", "kgs_not_followed"]
+          },
+          "warnings": {
+            "type": "array",
+            "description": "What a person should know about this deployment although it is ready. Present only when there is a warning. solo_approval_on: the public setting solo_approval is on, so an author may approve their own definition changes (every such approval is marked in the audit).",
+            "items": {
+              "type": "object",
+              "description": "One warning.",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "A short code, such as solo_approval_on."
+                },
+                "message": {
+                  "type": "string",
+                  "description": "What it means, in words."
+                }
+              },
+              "required": ["code", "message"]
+            }
           }
         },
         "required": ["status", "model_hash"]
