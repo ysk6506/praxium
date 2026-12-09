@@ -56,7 +56,7 @@ func refineSens(r Refinement, in colSens) colSens {
 	}
 	for _, op := range r.Ops {
 		switch op.Op {
-		case OpSplitColumn, OpRegexExtract:
+		case OpSplitColumn, OpRegexExtract, OpLookupReplace:
 			for _, n := range op.Into {
 				cur[n] = cur.of(op.Column)
 			}
@@ -64,29 +64,30 @@ func refineSens(r Refinement, in colSens) colSens {
 			for _, n := range op.Into {
 				cur[n] = cur.highest(op.Columns...)
 			}
-		case OpLookupReplace:
-			for _, n := range op.Into {
-				cur[n] = cur.of(op.Column)
-			}
 		case OpSelectRename:
-			next := colSens{}
-			kept := op.Columns
-			if len(kept) == 0 {
-				for k := range cur {
-					kept = append(kept, k)
-				}
-			}
-			for _, n := range kept {
-				to := n
-				if r, ok := op.Rename[n]; ok {
-					to = r
-				}
-				next[to] = cur.of(n)
-			}
-			cur = next
+			cur = renameSens(op, cur)
 		}
 	}
 	return cur
+}
+
+// renameSens is the columns select_rename keeps, under the names it gives them, each with its sensitivity.
+func renameSens(op Op, cur colSens) colSens {
+	kept := op.Columns
+	if len(kept) == 0 {
+		for k := range cur {
+			kept = append(kept, k)
+		}
+	}
+	next := colSens{}
+	for _, n := range kept {
+		to := n
+		if r, ok := op.Rename[n]; ok {
+			to = r
+		}
+		next[to] = cur.of(n)
+	}
+	return next
 }
 
 // MappingLowersSensitivity tells whether a mapping (the JSON body of the item) asks to let an attribute be less sensitive than its

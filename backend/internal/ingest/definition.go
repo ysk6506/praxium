@@ -374,10 +374,7 @@ func (d *Dataset) checkColumns(c *collector, at, where, source, adapter string) 
 				"%s: column name %q is empty or repeated", where, col.Name)
 			continue
 		}
-		if col.Sensitivity != "" && !model.Sensitivity(col.Sensitivity).Valid() {
-			c.add(ecSrcColumnSensitivity, at+ptr("columns", i, "sensitivity"), Params{"dataset": d.ID, "name": col.Name, "sensitivity": clip(col.Sensitivity, idClipAt), "valid": sensitivityNames},
-				"%s: sensitivity %q of column %q is none of open, restricted, confidential", where, clip(col.Sensitivity, idClipAt), clip(col.Name, idClipAt))
-		}
+		col.checkSensitivity(c, at+ptr("columns", i, "sensitivity"), where, d.ID)
 		switch {
 		case col.Value != nil && adapter != AdapterHTTP && adapter != AdapterPostgres:
 			c.add(ecAdDsField, at+ptr("columns", i, "value"), Params{"source": source, "dataset": d.ID, "adapter": adapter, "field": "columns.value"},
@@ -408,4 +405,13 @@ func (d Dataset) checkNaturalKey(c *collector, at string, cols []string, where s
 				"%s: natural_key names column %q that the dataset does not have; %s. The columns are: %s", where, k, what, columnList(cols))
 		}
 	}
+}
+
+// checkSensitivity tells a sensitivity that is none of the three.
+func (col Column) checkSensitivity(c *collector, at, where, dataset string) {
+	if col.Sensitivity == "" || model.Sensitivity(col.Sensitivity).Valid() {
+		return
+	}
+	c.add(ecSrcColumnSensitivity, at, Params{"dataset": dataset, "name": col.Name, "sensitivity": clip(col.Sensitivity, idClipAt), "valid": sensitivityNames},
+		"%s: sensitivity %q of column %q is none of open, restricted, confidential", where, clip(col.Sensitivity, idClipAt), clip(col.Name, idClipAt))
 }

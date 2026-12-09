@@ -8,7 +8,10 @@ import (
 
 // checkSensitivity refuses an attribute that is less sensitive than the column it reads, unless the mapping gives a reason
 // to lower it (AttrMap.LowerSensitivity); the admin approves a change of the definitions that has one (REQ-173).
-func (p *Plan) checkSensitivity(fp *feedPlan, a AttrMap, pr model.Property, at string) {
+func (p *Plan) checkSensitivity(fp *feedPlan, a AttrMap, pr model.Property, at string, colOK bool) {
+	if !colOK || !fp.colsOK {
+		return
+	}
 	col := p.sens[fp.feed.Dataset].of(a.Column)
 	if pr.EffectiveSensitivity().Rank() >= col.Rank() || strings.TrimSpace(a.LowerSensitivity) != "" {
 		return

@@ -1,5 +1,5 @@
 ---
-title: ADR-0185 모델 규칙의 장치를 만든다: 일반 규칙과 알림, 점대점 인자, 가정 min_alive, 컬럼 민감 등급
+title: ADR-0185 모델 규칙의 장치를 만든다 - 일반 규칙과 알림, 점대점 인자, 가정 min_alive, 컬럼 민감 등급
 kind: decision
 status: active
 enforced_by:
@@ -20,7 +20,7 @@ updates_docs:
 amends: []
 decision_hash: 0000000000000000
 ---
-# ADR-0185 모델 규칙의 장치를 만든다: 일반 규칙과 알림, 점대점 인자, 가정 min_alive, 컬럼 민감 등급
+# ADR-0185 모델 규칙의 장치를 만든다 - 일반 규칙과 알림, 점대점 인자, 가정 min_alive, 컬럼 민감 등급
 
 ## 맥락
 

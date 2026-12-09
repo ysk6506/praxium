@@ -85,12 +85,8 @@ func printRun(out io.Writer, s cliShown) {
 				"ignore_undeclared_columns on the dataset leaves them all out", p.Count)
 		}
 	}
-	for _, w := range r.Warnings {
-		writeLine(out, "  warning %s=%d", w.Code, w.Count)
-	}
-	for _, n := range r.Notices {
-		writeLine(out, "  notice %s=%d", n.Code, n.Count)
-	}
+	printCounts(out, "warning", r.Warnings)
+	printCounts(out, "notice", r.Notices)
 	for _, g := range s.res.Guard {
 		writeLine(out, "  guard %s stop=%t%s", g.Code, g.Stop, guardNumbers(g))
 		if !g.Stop {
@@ -100,6 +96,13 @@ func printRun(out io.Writer, s cliShown) {
 	printProblems(out, s.problems, s.total)
 	if s.falkor != nil {
 		writeLine(out, "  %s", falkorsink.Line(*s.falkor))
+	}
+}
+
+// printCounts prints one line for each count of a report, headed by its kind.
+func printCounts(out io.Writer, kind string, counts []ingest.ReportCount) {
+	for _, c := range counts {
+		writeLine(out, "  %s %s=%d", kind, c.Code, c.Count)
 	}
 }
 

@@ -83,14 +83,8 @@ func checkApproverReach(p Proposal, b Branch, pol Policy) error {
 		if bel.OrgStandard && !pol.HoldsOrgStandard {
 			org = append(org, e.ItemID)
 		}
-		if pol.ApproverScopes == nil {
-			continue
-		}
-		for _, need := range bel.Scopes {
-			if !slices.Contains(pol.ApproverScopes, need) {
-				scope = append(scope, e.ItemID)
-				break
-			}
+		if outOfScope(bel, pol) {
+			scope = append(scope, e.ItemID)
 		}
 	}
 	if len(lowers) > 0 {
@@ -103,6 +97,19 @@ func checkApproverReach(p Proposal, b Branch, pol Policy) error {
 		return refuseApproval(RefusedOutOfScope, scope, "the proposal %q changes items outside the scope of the approver (%s)", p.ID, strings.Join(scope, ", "))
 	}
 	return nil
+}
+
+// outOfScope says whether an item needs a scope the approver does not hold.
+func outOfScope(bel Belonging, pol Policy) bool {
+	if pol.ApproverScopes == nil {
+		return false
+	}
+	for _, need := range bel.Scopes {
+		if !slices.Contains(pol.ApproverScopes, need) {
+			return true
+		}
+	}
+	return false
 }
 
 // ApproveInput approves one content of a proposal.

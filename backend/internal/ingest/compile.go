@@ -262,9 +262,7 @@ func (p *Plan) compileAttrs(fp *feedPlan, at string) {
 				"feed %s: attribute %s has a value of kind %s, which a flat file cell does not give", fp.feed.ID, a.Attribute, vt.Base)
 			continue
 		}
-		if colOK && fp.colsOK {
-			p.checkSensitivity(fp, a, pr, aat)
-		}
+		p.checkSensitivity(fp, a, pr, aat, colOK)
 		if colOK {
 			fp.attrs = append(fp.attrs, attrPlan{valueSpec: valueSpec{prop: pr, base: vt.Base, volatile: pr.EffectiveHistory() == model.HistoryVolatile}, column: a.Column, rank: a.Rank})
 		}
