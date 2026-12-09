@@ -33,7 +33,7 @@ var pathSamples = map[string]string{
 	"trait_id": "tr.common", "scheme_id": "is.array_system_id", "code": "auth.token_missing",
 	"kg": "main", "object_id": sampleRackID,
 	"user_id": "ada", "account_id": "ingest-demo", "token_id": "pxm_0123456789abcdef",
-	"source_id": "src_inventory", "run_id": "7",
+	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef",
 }
 
 // sampleSpec overrides what a sample would otherwise be.
@@ -72,6 +72,13 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/sync-runs":                 {Status: http.StatusForbidden},
 	"GET /v1/sync-runs/{run_id}":         {Status: http.StatusServiceUnavailable},
 	"POST /v1/sync-runs/{run_id}:cancel": {Status: http.StatusForbidden},
+	// The definition items (REQ-496): the reads, the check and the preview are of the service that holds the definition store, which a
+	// server without -source-ingestion lacks (503); the apply is for editors. Their answers with a service are in defitems_test.go.
+	"GET /v1/definition-items":           {Status: http.StatusServiceUnavailable},
+	"GET /v1/definition-items/{item_id}": {Status: http.StatusServiceUnavailable},
+	"POST /v1/definition-items:validate": {Status: http.StatusServiceUnavailable},
+	"POST /v1/definition-items:preview":  {Status: http.StatusServiceUnavailable},
+	"POST /v1/definition-items:apply":    {Status: http.StatusForbidden},
 	// The record problems of a source of a KG (ADR-0154): a read of the service of the runs, so the same code without one. Their answers
 	// with a service are in cfv_problems_test.go.
 	"GET /v1/kgs/{kg}/sources/{source_id}/record-problems": {Status: http.StatusServiceUnavailable},

@@ -49,11 +49,11 @@ POST /v1/type-similarity-checks
 표준 모델(`std`)의 타입은 읽기만 돼요. 오버레이(`type_overlay`)로만 수정해요(정의 3-1).
 
 ## 3. 수집
-소스, 데이터셋, 피드 같은 설정은 정의의 항목이에요. 그래서 읽기만 있고, 수정 경로는 4그룹의 브랜치 항목이에요. 예정(ADR-0058): 소스와 매핑은 직접 적용이 허용된 배포에서 `POST /v1/definition-items:apply`로도 써요([정의의 쓰기, 시크릿, 경로, 화면](source-editing.md) 4절). 운영 조작(일시 정지, 즉시 실행)은 정의를 바꾸지 않아서 `operator`가 바로 해요. **브랜치에만 있는 소스**(새 소스는 병합 전에 브랜치에만 있어요)를 다루는 소스 탐색, 점검, 미리 보기, 업로드, 트라이얼 수집은 본문에 `branch_id`를 받아요(읽기는 `?branch_id`).
+소스, 데이터셋, 피드 같은 설정은 정의의 항목이에요. 그래서 읽기만 있고, 수정 경로는 4그룹의 브랜치 항목이에요. 소스와 매핑은(ADR-0058, ADR-0174) 직접 적용이 허용된 배포에서 `POST /v1/definition-items:apply`로도 써요([정의의 쓰기, 시크릿, 경로, 화면](source-editing.md) 4절). 운영 조작(일시 정지, 즉시 실행)은 정의를 바꾸지 않아서 `operator`가 바로 해요. **브랜치에만 있는 소스**(새 소스는 병합 전에 브랜치에만 있어요)를 다루는 소스 탐색, 점검, 미리 보기, 업로드, 트라이얼 수집은 본문에 `branch_id`를 받아요(읽기는 `?branch_id`).
 
 | 경로 | 메서드 | 설명 | 역할 | 작업 | 원천 |
 |---|---|---|---|---|---|
-| `/v1/adapters` | GET | 어댑터 목록(범용 4종과 스트림 어댑터), 활성화된 것. 예정(ADR-0058): 설정의 필드, 인증과 페이지네이션의 종류, 지원 기능도 줘요 | 읽기 | - | ingestion |
+| `/v1/adapters` | GET | 어댑터 목록(범용 4종과 스트림 어댑터), 활성화된 것. ADR-0174: 설정의 필드, 인증과 페이지네이션의 종류, 지원 기능도 줘요 | 읽기 | - | ingestion |
 | `/v1/presets`, `/v1/presets/{preset_id}` | GET | 프리셋: `version`, `adapter`, `allowed_requests`, `pagination`, `default_feeds`, `default_sensitivity`, `tests` | 읽기 | - | ingestion |
 | `/v1/sources`, `/v1/sources/{source_id}` | GET | 소스: `adapter`, `preset`, `collector`, `contacts`, `protection`, `expected_interval`, `status`(`active`, `paused`, `breaker_open`). 시크릿은 `credential_ref`(참조)만. 예정(ADR-0058): 데이터셋별 `capabilities`를 더해요. **구현(ADR-0135)**: 지금의 읽기는 정의의 요약만 줘요(`id`, `name`, `adapter`, `collector`, `disabled`, 데이터셋의 `id`, `name`, `kind`, `receive_mode`)와 마지막 실행의 참조 `last_run`(번호, KG, 단계, 시작과 끝 시각)이고, 매핑이 있는 소스만 나와요. 접속 정보와 시크릿의 이름은 주지 않아요. 목록은 `adapter`로 필터링하고 `name`으로 정렬해요. `-source-ingestion`이 없는 서버는 503 `server.ingest_disabled` | 읽기 | - | ingestion |
 | `/v1/sources/{source_id}:introspect` | POST | 소스를 탐색해요(어떤 테이블과 컬럼이 있나). 읽기 전용 요청만 전송해요. `branch_id`를 받아요 | 아래 시크릿 규칙 | 작업. 예정(ADR-0058): 첫 구현은 시간 한도가 있는 동기 요청이고 작업 자원은 쓰지 않아요 | ingestion 8.1 |

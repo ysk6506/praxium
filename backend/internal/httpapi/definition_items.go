@@ -1,0 +1,233 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// The definition items of the kinds source and mapping (REQ-438, REQ-485, REQ-496, source-editing.md 1.2 and 4): a document is an
+// item, the routes list them, read one with its history, check a change without storing it, preview what a mapping makes of a sample
+// and apply a change to the head of the definitions. They are the transport of the service that holds the definition store
+// (cmd/praxium): they judge the role, read the request, ask the service and say its answer or its refusal in the words of the contract.
+// A document never holds a value of a secret (it refers to one), and what the answers say of a sample is cut to counts for a caller
+// who may not inspect sources.
+
+// DefinitionItems is what the routes need of the service that holds the definition store.
+type DefinitionItems interface {
+	// Items are the sources and mappings of the head of the definitions, without their documents.
+	Items(ctx context.Context) (ItemList, error)
+	// Item is one of them with its document and the revisions it had; an item that is not a source or a mapping is not found.
+	Item(ctx context.Context, id string) (ItemDetail, error)
+	// Check judges a change as Apply does, and stores nothing: every problem is told, none is an error of the call.
+	Check(ctx context.Context, in ItemsInput) (ItemsVerdict, error)
+	// Apply stores a change as one new set of the definitions, or tells why it did not (the errors of this file). A change that holds a
+	// change of the connection of a source is refused unless who.AllowConnection.
+	Apply(ctx context.Context, in ItemsInput, who ItemsWho) (ItemsApplied, error)
+	// Preview computes what the rows of a sample make of a mapping, with no secret and no request to a source.
+	Preview(ctx context.Context, in PreviewInput) (PreviewResult, error)
+}
+
+// ItemsInput is a change to the items: the message of the whole and the items it changes. An item that exists is named by its id with
+// the tag it was read with; a new one by its kind and its name.
+type ItemsInput struct {
+	Message string
+	Items   []ItemInput
+}
+
+// ItemInput is one item of a change. Body is the whole document; a partial write is not taken.
+type ItemInput struct {
+	ItemID, IfMatch, Kind, Name string
+	Body                        json.RawMessage
+}
+
+// ItemsWho is who applies a change and what the role table lets them do.
+type ItemsWho struct {
+	ID string
+	// AllowConnection says the caller holds both abilities, edit_definitions and run_sources (REQ-439).
+	AllowConnection bool
+}
+
+// ItemList is the items of the head of the definitions.
+type ItemList struct {
+	SetNo   int64
+	SetHash string
+	Items   []ItemInfo
+}
+
+// ItemInfo is an item without its document. Disabled is nil for a mapping.
+type ItemInfo struct {
+	ItemID, Kind, Name string
+	Revision           int64
+	ContentHash        string
+	Disabled           *bool
+}
+
+// ETag is the tag a caller sends back as if_match: it names the revision the caller read.
+func (i ItemInfo) ETag() string { return ItemETag(i.Revision) }
+
+// ItemETag is the tag of a revision of an item.
+func ItemETag(revision int64) string { return fmt.Sprintf("\"r%d\"", revision) }
+
+// ItemDetail is one item with its document and its revisions, the newest first.
+type ItemDetail struct {
+	ItemInfo
+	SetNo   int64
+	Body    json.RawMessage
+	History []ItemRevision
+}
+
+// ItemRevision is one revision of an item.
+type ItemRevision struct {
+	Revision    int64
+	ContentHash string
+	CreatedBy   string
+	Message     string
+	CreatedAt   time.Time
+	// Current says the head holds this revision.
+	Current bool
+}
+
+// ItemProblem is one thing wrong in a change: where it is (a pointer into the body of the request), which item of the request, the
+// document and the stable code and params of the definition error, and its sentence.
+type ItemProblem struct {
+	Item     int
+	Document string
+	Pointer  string
+	Code     string
+	Params   map[string]any
+	Message  string
+}
+
+// ItemVerdict is what a check says of one item of a change: whether it adds, changes or leaves the item, and whether it touches the
+// connection of a source (Change "connection": the caller needs edit_definitions and run_sources) or only the mapping.
+type ItemVerdict struct {
+	Item        int
+	ItemID      string
+	Kind, Name  string
+	Status      string // new, changed or unchanged
+	Change      string // connection or mapping
+	Reasons     []string
+	Revision    int64 // the revision it has after the apply, 0 in a check
+	ContentHash string
+}
+
+// ItemsVerdict is the answer of a check.
+type ItemsVerdict struct {
+	Problems []ItemProblem
+	// Omitted is how many problems were left out beyond the most a check lists.
+	Omitted int
+	Items   []ItemVerdict
+}
+
+// ItemsApplied is the answer of an apply: whether a new set was made (a change that changes nothing makes none) and the set the head
+// is then.
+type ItemsApplied struct {
+	Changed bool
+	SetNo   int64
+	SetHash string
+	Items   []ItemVerdict
+}
+
+// The refusals of the service, which the routes turn into the codes of the contract. Each says which item of the request it is about.
+type (
+	// ItemsInvalid is a change that is wrong; its problems are all of the same step (the shape of the items, or the compile of the set).
+	ItemsInvalid struct {
+		Problems []ItemProblem
+		Omitted  int
+	}
+	// ItemsNeedConnection is a change of the connection of a source by a caller who lacks run_sources.
+	ItemsNeedConnection struct {
+		Item    int
+		Reasons []string
+	}
+	// ItemsStale is an item whose revision is not the one the caller read; Current is the tag of the revision it has now.
+	ItemsStale struct {
+		Item            int
+		ItemID, Current string
+	}
+	// ItemsNameTaken is a new item whose name another item of its kind has.
+	ItemsNameTaken struct {
+		Item               int
+		Kind, Name, ItemID string
+	}
+	// ItemsMissing is an item the request names by an id that no source or mapping has.
+	ItemsMissing struct {
+		Item   int
+		ItemID string
+	}
+	// ItemsBusy is a definition store that another praxium holds now; the call may be made again.
+	ItemsBusy struct{ Reason string }
+)
+
+func (e *ItemsInvalid) Error() string {
+	lines := make([]string, 0, len(e.Problems))
+	for _, p := range e.Problems {
+		lines = append(lines, p.Pointer+": "+p.Message)
+	}
+	return strings.Join(lines, "\n")
+}
+func (e *ItemsNeedConnection) Error() string {
+	return fmt.Sprintf("item %d changes the connection of a source (%s): edit_definitions and run_sources are needed", e.Item, strings.Join(e.Reasons, ", "))
+}
+func (e *ItemsStale) Error() string {
+	return fmt.Sprintf("item %d (%s) has the revision %s now", e.Item, e.ItemID, e.Current)
+}
+func (e *ItemsNameTaken) Error() string {
+	return fmt.Sprintf("item %d: the %s %s exists (%s)", e.Item, e.Kind, e.Name, e.ItemID)
+}
+func (e *ItemsMissing) Error() string {
+	return fmt.Sprintf("item %d: no source or mapping %s", e.Item, e.ItemID)
+}
+func (e *ItemsBusy) Error() string { return e.Reason }
+
+// PreviewInput asks for the preview of a mapping by the rows of a sample. Items are put over the head as an apply puts them (none
+// previews what is stored). MappingID names the mapping that is previewed; it may be left out when the set has one. Samples are
+// the records by dataset id, JSON values as an API gives them; MaxRows is the most rows of one dataset (0 is the default).
+type PreviewInput struct {
+	Items     []ItemInput
+	MappingID string
+	Samples   map[string][]json.RawMessage
+	MaxRows   int
+}
+
+// PreviewResult is what the rows of the sample make of the mapping. It holds values of the source (keys, sentences of problems);
+// the route cuts them for a caller who may not inspect sources.
+type PreviewResult struct {
+	SourceID, MappingID string
+	Datasets            []PreviewDataset
+	Links               []PreviewLink
+	Problems            []PreviewProblem
+	// Unchecked is what a sample cannot tell.
+	Unchecked []string
+	MaxRows   int
+}
+
+// PreviewDataset is what the rows of one dataset make of it.
+type PreviewDataset struct {
+	Dataset                                                     string
+	Rows, Records, Unreadable, Skipped, Filtered, DuplicateKeys int
+	Feeds                                                       []PreviewFeed
+}
+
+// PreviewFeed is what one feed makes of the rows of its dataset.
+type PreviewFeed struct {
+	Feed, ObjectType                    string
+	Keyed, Distinct, NoIdentity, Claims int
+}
+
+// PreviewLink is what one link definition makes of the sample.
+type PreviewLink struct {
+	Link, LinkType      string
+	FromEnds, ToEnds    int
+	Matched, OutsideMay int
+	ToDatasetGiven      bool
+}
+
+// PreviewProblem is a row a run would set aside. Key and Reason may hold values of the source.
+type PreviewProblem struct {
+	Dataset, Feed, Kind, Field, Key, Reason string
+	Row                                     int
+}
