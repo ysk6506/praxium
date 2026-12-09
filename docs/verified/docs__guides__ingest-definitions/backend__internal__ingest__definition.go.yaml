@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/internal/ingest/definition.go"
-hash: "9aa60fd9361516f3"
-date: "2026-12-08"
-note: "컬럼의 value, 컬럼 경로의 [?이름=값], limits.max_stage_bytes와 stage_limit 줄을 코드(definition.go, workbook.go, ingestout.go)와 대조해 안내서에 더했다"
+hash: "4c91c3032abf71ce"
+date: "2026-12-09"
+note: "receive_mode와 incremental 블록을 definition.go와 incremental.go의 검사와 대조해 표에 적었다"
 text_changed: true
-doc_hash: "6f25922fcb98735b"
+doc_hash: "997f5613c0dd544c"
