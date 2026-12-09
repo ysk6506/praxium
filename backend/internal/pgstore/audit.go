@@ -75,6 +75,32 @@ func (a *AuditTable) Query(ctx context.Context, p AuditPick) ([]AuditLine, error
 	if err != nil {
 		return nil, err
 	}
+	q, args := auditSelect(p)
+	var out []AuditLine
+	err = sh.tx(ctx, RoleAPIRead, true, func(tx *sql.Tx) error {
+		rows, qerr := tx.QueryContext(ctx, q, args...)
+		if qerr != nil {
+			return qerr
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var l AuditLine
+			if qerr = rows.Scan(&l.Seq, &l.At, &l.Actor, &l.ActorKind, &l.Action, &l.TargetKind, &l.TargetID, &l.KG, &l.Outcome, &l.TraceID, &l.Detail); qerr != nil {
+				return qerr
+			}
+			l.At = l.At.UTC()
+			out = append(out, l)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, dbErr(err, "read the audit record")
+	}
+	return out, nil
+}
+
+// auditSelect is the statement of a pick and its arguments: every value is an argument, never part of the text.
+func auditSelect(p AuditPick) (string, []any) {
 	var (
 		where []string
 		args  []any
@@ -102,28 +128,7 @@ func (a *AuditTable) Query(ctx context.Context, p AuditPick) ([]AuditLine, error
 	if len(where) > 0 {
 		q += " WHERE " + strings.Join(where, " AND ")
 	}
-	q += " ORDER BY seq DESC LIMIT " + strconv.Itoa(limit)
-	var out []AuditLine
-	err = sh.tx(ctx, RoleAPIRead, true, func(tx *sql.Tx) error {
-		rows, qerr := tx.QueryContext(ctx, q, args...)
-		if qerr != nil {
-			return qerr
-		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			var l AuditLine
-			if qerr = rows.Scan(&l.Seq, &l.At, &l.Actor, &l.ActorKind, &l.Action, &l.TargetKind, &l.TargetID, &l.KG, &l.Outcome, &l.TraceID, &l.Detail); qerr != nil {
-				return qerr
-			}
-			l.At = l.At.UTC()
-			out = append(out, l)
-		}
-		return rows.Err()
-	})
-	if err != nil {
-		return nil, dbErr(err, "read the audit record")
-	}
-	return out, nil
+	return q + " ORDER BY seq DESC LIMIT " + strconv.Itoa(limit), args
 }
 
 // Purge deletes the lines older than a moment, which is the retention, and says how many. It is the one way a line leaves, and the one transaction in

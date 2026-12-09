@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/devauth"
@@ -123,18 +124,27 @@ type mcpSource struct {
 	info func() mcpapi.Info
 }
 
+// mcpGate is what judges a call of the MCP interface: the log, the grants of the accounts, the clock they are judged by and the cap of the grade
+// (ADR-0194).
+type mcpGate struct {
+	log    *slog.Logger
+	grants access.GrantBook
+	now    func() time.Time
+	cap    access.Grade
+}
+
 // mcpSourceOf builds the source over the engine of the queries, the store and the desk of the queries (nil without -queries). held gives the model the
 // server holds at a call; nil means reg.
-func mcpSourceOf(engine *query.Engine, store graph.Store, reg *model.Registry, held func() *model.Registry, desk *queryDesk, log *slog.Logger, grants access.GrantBook, d wiring, gradeCap access.Grade) mcpSource {
+func mcpSourceOf(engine *query.Engine, store graph.Store, reg *model.Registry, held func() *model.Registry, desk *queryDesk, gate mcpGate) mcpSource {
 	src := mcpSource{reads: func() *kgread.Service {
 		r := reg
 		if held != nil {
 			r = held()
 		}
-		return &kgread.Service{Registry: r, Queries: engine.With(r), KGs: store, Log: log, Grants: grants, Now: d.clock.Now, Cap: gradeCap}
+		return &kgread.Service{Registry: r, Queries: engine.With(r), KGs: store, Log: gate.log, Grants: gate.grants, Now: gate.now, Cap: gate.cap}
 	}}
 	if desk != nil {
-		d := &mcpDesk{q: desk, log: log, reads: src.reads}
+		d := &mcpDesk{q: desk, log: gate.log, reads: src.reads}
 		src.graph, src.queries = d, d
 	}
 	return src

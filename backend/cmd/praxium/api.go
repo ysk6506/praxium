@@ -23,7 +23,6 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/devload"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
-	"github.com/ysk6506/praxium/backend/internal/identity"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/mcpapi"
@@ -366,12 +365,8 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
 	d, runs := holdService(d)
 	d, theKit := holdKit(d)
-	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow, audit: kit.audit}
-	if served.control = kit.control; served.control == nil {
-		served.control = identity.NewMemoryStore()
-	}
-	served.holds = newHoldBook(served.control, d.clock)
-	served.jobs = &auditJobs{audit: kit.audit, opts: p.opts.audit, clock: d.clock, log: log}
+	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow}
+	served.keepControl(kit, p.opts.audit, d, log)
 	closeRuns, err := serveRuns(stopCtx, p, d, lease.ln.Addr(), &served)
 	if err != nil {
 		return err
@@ -469,7 +464,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if on.held != nil {
 		held = on.held.registry
 	}
-	src := mcpSourceOf(queries, store, reg, held, on.queries, log, kit.grants, d, p.opts.mcp.grantCap())
+	src := mcpSourceOf(queries, store, reg, held, on.queries, mcpGate{log: log, grants: kit.grants, now: d.clock.Now, cap: p.opts.mcp.grantCap()})
 	src.info = info
 	mounts, err := mcpMounts(p, kit, d, log, reg, src)
 	if err != nil {
@@ -479,13 +474,6 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		Mounts:   mounts,
 		Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
 		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events,
-		Grants: kit.grants, Audit: kit.audit, SecretRotationDays: p.opts.audit.rotationDays,
-	}
-	if kit.grants == nil { // a typed nil pointer in the interface would pass for a port
-		cfg.Grants = nil
-	}
-	if on.holds != nil {
-		cfg.SourceHolds = on.holds
 	}
 	if on.held != nil {
 		cfg.Model = on.held.registry
@@ -500,9 +488,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 			wireItems(&cfg, dir, d, on.follow, sources)
 		}
 	}
-	if on.jobs != nil {
-		on.jobs.secrets = cfg.Secrets
-	}
+	on.offerControl(&cfg, kit, p.opts.audit)
 	on.queries.offer(&cfg)
 	on.graphs.offer(&cfg)                          // the same: a store that keeps no graph stores must say so
 	if accept := acceptFor(on, d); accept != nil { // the same: a store without the record of definitions must say so (ADR-0164)

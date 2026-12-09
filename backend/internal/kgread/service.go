@@ -95,7 +95,7 @@ func (s *Service) ReadAccess(ctx context.Context, subject access.Subject, kgRef 
 		}
 		return access.ReadAccess{}, &Problem{Code: "server.unavailable"}
 	}
-	now := time.Now()
+	now := kernel.SystemClock{}.Now()
 	if s.Now != nil {
 		now = s.Now()
 	}

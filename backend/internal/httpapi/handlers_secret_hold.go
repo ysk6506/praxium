@@ -59,7 +59,7 @@ func (c *call) holdSecretSources() {
 		return
 	}
 	var body holdBody
-	if !c.readBody(&body) {
+	if !c.readIdempotent(&body) {
 		return
 	}
 	if len(body.Reason) > 256 {
@@ -117,7 +117,7 @@ func (c *call) releaseSecretSources() {
 	if !ok {
 		return
 	}
-	if !c.readBody(&struct{}{}) {
+	if !c.readIdempotent(&struct{}{}) {
 		return
 	}
 	if _, err := svc.Get(c.r.Context(), id); err != nil {

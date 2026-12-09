@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net"
 	"strconv"
-	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/egress"
@@ -267,7 +266,7 @@ func (o auditedOpener) record(ctx context.Context, id string, use secrets.Use, o
 	if code != "" {
 		detail["code"] = code
 	}
-	at := time.Now()
+	at := kernel.SystemClock{}.Now()
 	if o.clock != nil {
 		at = o.clock.Now()
 	}

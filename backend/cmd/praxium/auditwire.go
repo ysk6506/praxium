@@ -13,6 +13,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
+	"github.com/ysk6506/praxium/backend/internal/identity"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
@@ -238,4 +239,37 @@ func auditAppend(ctx context.Context, log *slog.Logger, a access.AuditLog, e acc
 		return fmt.Errorf("the audit record could not be written: %w", err)
 	}
 	return nil
+}
+
+// keepControl gives the served store what the grants, the holds and the audit record of the server stand on: the audit record of the kit, the store of
+// the controls (the identity store of the kit, else one in memory), the holds of the sources and the daily jobs (ADR-0194).
+func (s *servedStore) keepControl(kit authKit, opts auditOptions, d wiring, log *slog.Logger) {
+	s.audit = kit.audit
+	if s.control = kit.control; s.control == nil {
+		s.control = identity.NewMemoryStore()
+	}
+	s.holds = newHoldBook(s.control, d.clock)
+	s.jobs = &auditJobs{audit: kit.audit, opts: opts, clock: d.clock, log: log}
+}
+
+// offerControl gives the server the ports of the grants, the audit record and the holds of the sources, and the jobs the secrets they read.
+func (s servedStore) offerControl(cfg *httpapi.Config, kit authKit, opts auditOptions) {
+	cfg.Grants, cfg.Audit, cfg.SecretRotationDays = kit.grants, kit.audit, opts.rotationDays
+	if kit.grants == nil { // a typed nil pointer in the interface would pass for a port
+		cfg.Grants = nil
+	}
+	if s.holds != nil {
+		cfg.SourceHolds = s.holds
+	}
+	if s.jobs != nil {
+		s.jobs.secrets = cfg.Secrets
+	}
+}
+
+// holdFunc is the question the runs ask before a source is used: is it held (nil: no source is held).
+func (s servedStore) holdFunc() func(string) bool {
+	if s.holds == nil {
+		return nil
+	}
+	return s.holds.Held
 }

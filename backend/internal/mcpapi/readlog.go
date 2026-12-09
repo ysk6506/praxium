@@ -20,7 +20,8 @@ func (h *Handler) logRead(ex *exchange, tool string, res Result, took time.Durat
 		outcome = res.Problem.Code
 	}
 	gen, seq, masked := inspectResult(res.Structured)
-	h.keepRead(ex, tool, res, outcome, took, gen, seq, masked)
+	ver := readVersion{generation: gen, changeSeq: seq, masked: masked}
+	h.keepRead(ex, tool, res, outcome, took, ver)
 	h.cfg.Log.Info("mcp_read",
 		slog.Bool("read_record", true),
 		slog.String("trace_id", ex.a.trace),
@@ -76,9 +77,15 @@ func metaText(req *rpcRequest, key string, max int) string {
 	return out
 }
 
+// readVersion is the version that answered a call and how many attributes the grade masked.
+type readVersion struct {
+	generation, changeSeq int64
+	masked                int
+}
+
 // keepRead writes the same record into the audit record (REQ-514, ADR-0194): the fields of the log line, the version that answered (the generation and
 // the change number of the KG) and how many attributes were masked by the grade. It holds no value of a filter and no value of an attribute.
-func (h *Handler) keepRead(ex *exchange, tool string, res Result, outcome string, took time.Duration, gen, seq int64, masked int) {
+func (h *Handler) keepRead(ex *exchange, tool string, res Result, outcome string, took time.Duration, ver readVersion) {
 	if h.cfg.Audit == nil {
 		return
 	}
@@ -93,7 +100,7 @@ func (h *Handler) keepRead(ex *exchange, tool string, res Result, outcome string
 			"token_id": ex.subject.TokenID, "object_types": cleanList(res.Read.ObjectTypes), "object_ids": cleanList(res.Read.ObjectIDs),
 			"result_count": res.Read.Count, "truncated": res.Read.Truncated, "code": outcome, "protocol_version": ex.version,
 			"client_info": clientInfoOf(ex.req), "traceparent": metaText(ex.req, "traceparent", 55), "duration_ms": took.Milliseconds(),
-			"generation": gen, "change_seq": seq, "masked_attributes": masked,
+			"generation": ver.generation, "change_seq": ver.changeSeq, "masked_attributes": ver.masked,
 		},
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

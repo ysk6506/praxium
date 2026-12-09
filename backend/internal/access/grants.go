@@ -167,57 +167,83 @@ const (
 // CheckGrantRequest says whether a request breaks a rule of the shape of a grant. Whether the subject exists and holds the role is for the
 // service, which knows the subject.
 func CheckGrantRequest(kind SubjectKind, req GrantRequest, now time.Time) (GrantRequest, error) {
-	bad := func(format string, args ...any) (GrantRequest, error) {
-		return GrantRequest{}, kernel.Errorf(kernel.CodeInvalidValue, format, args...)
-	}
 	if !req.Role.Valid() {
-		return bad("%q is not a role", string(req.Role))
+		return GrantRequest{}, badGrant("%q is not a role", string(req.Role))
 	}
 	if req.MaxGrade == "" {
 		req.MaxGrade = GradeOpen
 	}
-	if !req.MaxGrade.Valid() {
-		return bad("max_grade is open, restricted or confidential")
+	if err := checkGrantText(req, now); err != nil {
+		return GrantRequest{}, err
 	}
-	if utf8.RuneCountInString(req.Reason) > MaxReason {
-		return bad("the reason is longer than %d characters", MaxReason)
-	}
-	for _, r := range req.Reason {
-		if unicode.IsControl(r) {
-			return bad("the reason holds a control character")
-		}
-	}
-	if !req.ExpiresAt.IsZero() && !req.ExpiresAt.After(now) {
-		return bad("expires_at is not in the future")
-	}
-	if len(req.Scope.KGs) > MaxKGs || len(req.Scope.Members) > MaxMembers {
-		return bad("a scope names at most %d KGs and %d members", MaxKGs, MaxMembers)
-	}
-	for _, k := range req.Scope.KGs {
-		if !kgName.MatchString(k) {
-			return bad("%q is not the name or the id of a KG", k)
-		}
-	}
-	for _, m := range req.Scope.Members {
-		if !slices.Contains([]string{MemberSource, MemberType, MemberLayer, MemberMapping}, m.Kind) || !memberID.MatchString(m.ID) {
-			return bad("a member of a scope is a source, a type, a layer or a mapping with its id")
-		}
+	if err := checkGrantScope(req.Scope); err != nil {
+		return GrantRequest{}, err
 	}
 	req.Scope = normalScope(req.Scope)
 	if err := checkRoleShape(kind, req); err != nil {
 		return GrantRequest{}, err
 	}
-	if req.Delegate != nil {
-		if len(req.Delegate.GrantableRoles) == 0 {
-			return bad("delegate names the roles it may grant")
-		}
-		for _, r := range req.Delegate.GrantableRoles {
-			if r != RoleViewer && r != RoleEditor {
-				return bad("delegate may grant only viewer and editor")
-			}
-		}
+	if err := checkDelegate(req.Delegate); err != nil {
+		return GrantRequest{}, err
 	}
 	return req, nil
+}
+
+func badGrant(format string, args ...any) error {
+	return kernel.Errorf(kernel.CodeInvalidValue, format, args...)
+}
+
+// checkGrantText holds the rules of the grade, the reason and the end of a grant.
+func checkGrantText(req GrantRequest, now time.Time) error {
+	if !req.MaxGrade.Valid() {
+		return badGrant("max_grade is open, restricted or confidential")
+	}
+	if utf8.RuneCountInString(req.Reason) > MaxReason {
+		return badGrant("the reason is longer than %d characters", MaxReason)
+	}
+	for _, r := range req.Reason {
+		if unicode.IsControl(r) {
+			return badGrant("the reason holds a control character")
+		}
+	}
+	if !req.ExpiresAt.IsZero() && !req.ExpiresAt.After(now) {
+		return badGrant("expires_at is not in the future")
+	}
+	return nil
+}
+
+// checkGrantScope holds the rules of the size and the names of a scope.
+func checkGrantScope(sc Scope) error {
+	if len(sc.KGs) > MaxKGs || len(sc.Members) > MaxMembers {
+		return badGrant("a scope names at most %d KGs and %d members", MaxKGs, MaxMembers)
+	}
+	for _, k := range sc.KGs {
+		if !kgName.MatchString(k) {
+			return badGrant("%q is not the name or the id of a KG", k)
+		}
+	}
+	for _, m := range sc.Members {
+		if !slices.Contains([]string{MemberSource, MemberType, MemberLayer, MemberMapping}, m.Kind) || !memberID.MatchString(m.ID) {
+			return badGrant("a member of a scope is a source, a type, a layer or a mapping with its id")
+		}
+	}
+	return nil
+}
+
+// checkDelegate holds the rules of the right to grant on.
+func checkDelegate(d *Delegate) error {
+	if d == nil {
+		return nil
+	}
+	if len(d.GrantableRoles) == 0 {
+		return badGrant("delegate names the roles it may grant")
+	}
+	for _, r := range d.GrantableRoles {
+		if r != RoleViewer && r != RoleEditor {
+			return badGrant("delegate may grant only viewer and editor")
+		}
+	}
+	return nil
 }
 
 // checkRoleShape holds the rules that depend on the role: the admin and the auditor are whole, the ingester pushes to sources and reads nothing.
@@ -369,28 +395,34 @@ func (st Standing) Read(kgNames ...string) ReadAccess {
 			if len(g.Scope.KGs) > 0 && !anyIn(g.Scope.KGs, kgNames) {
 				continue
 			}
-			g := g
-			grade := g.MaxGrade
-			if !grade.Valid() {
-				grade = GradeOpen
-			}
-			if len(g.Scope.Members) == 0 {
-				out.Triples = append(out.Triples, ReadTriple{Max: grade})
-				continue
-			}
-			var types []Member
-			for _, m := range g.Scope.Members {
-				if m.Kind == MemberType || m.Kind == MemberLayer {
-					types = append(types, m)
-				}
-			}
-			// members that are only sources and mappings cover no object: a source is not an object read (access-control.md 5-1)
-			if len(types) > 0 {
-				out.Triples = append(out.Triples, ReadTriple{Types: types, Max: grade})
+			if t, ok := readOf(g); ok {
+				out.Triples = append(out.Triples, t)
 			}
 		}
 	}
 	return out
+}
+
+// readOf is what one active grant lets its holder read: the whole KG, or the types and layers of its members.
+func readOf(g Grant) (ReadTriple, bool) {
+	grade := g.MaxGrade
+	if !grade.Valid() {
+		grade = GradeOpen
+	}
+	if len(g.Scope.Members) == 0 {
+		return ReadTriple{Max: grade}, true
+	}
+	var types []Member
+	for _, m := range g.Scope.Members {
+		if m.Kind == MemberType || m.Kind == MemberLayer {
+			types = append(types, m)
+		}
+	}
+	// members that are only sources and mappings cover no object: a source is not an object read (access-control.md 5-1)
+	if len(types) == 0 {
+		return ReadTriple{}, false
+	}
+	return ReadTriple{Types: types, Max: grade}, true
 }
 
 func anyIn(list, names []string) bool {
@@ -482,7 +514,7 @@ func (a GrantAuthorizer) Decide(s Subject, ab Ability, t Target) Decision {
 	if err != nil {
 		return Decision{ReasonCode: ReasonDegraded}
 	}
-	now := time.Now()
+	now := kernel.SystemClock{}.Now()
 	if a.Now != nil {
 		now = a.Now()
 	}

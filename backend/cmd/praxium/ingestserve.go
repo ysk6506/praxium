@@ -76,10 +76,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	takeHeld(kit, on)
 	kit.audit = on.audit
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
-		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), ScheduleTick: ingestsvc.DefaultScheduleTick}
-	if on.holds != nil {
-		cfg.Hold = on.holds.Held
-	}
+		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), ScheduleTick: ingestsvc.DefaultScheduleTick, Hold: on.holdFunc()}
 	if on.events != nil {
 		cfg.Changed = (&eventSink{log: on.events, kgs: on.store, lg: on.log}).changed
 	}

@@ -25340,9 +25340,12 @@
     },
     "/v1/secrets/{secret_id}:hold-sources": {
       "post": {
-        "description": "For a secret that leaked: puts every source that uses it on hold at once. A source on hold is refused at start, and the runs that go on are asked to end. No value is read or shown. For operators and administrators.",
+        "description": "For a secret that leaked: puts every source that uses it on hold at once. A source on hold is refused at start, and the runs that go on are asked to end. No value is read or shown. The Idempotency-Key is needed. For operators and administrators.",
         "operationId": "holdSecretSources",
         "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
           {
             "description": "The id of the secret.",
             "in": "path",
@@ -25444,9 +25447,12 @@
     },
     "/v1/secrets/{secret_id}:release-sources": {
       "post": {
-        "description": "Takes the hold off the sources that the secret held. Do this after the value was changed. For operators and administrators.",
+        "description": "Takes the hold off the sources that the secret held. Do this after the value was changed. The Idempotency-Key is needed. For operators and administrators.",
         "operationId": "releaseSecretSources",
         "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
           {
             "description": "The id of the secret.",
             "in": "path",

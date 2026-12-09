@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
 // The audit record (ADR-0194 8, 9): a table that is only added to. A line says who did what to which target and how it came out. It names ids
@@ -156,7 +158,7 @@ func NewMemoryAuditLog(max int, clock func() time.Time) *MemoryAuditLog {
 		max = 100000
 	}
 	if clock == nil {
-		clock = time.Now
+		clock = kernel.SystemClock{}.Now
 	}
 	return &MemoryAuditLog{max: max, clock: clock}
 }
