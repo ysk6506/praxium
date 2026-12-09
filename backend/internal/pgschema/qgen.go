@@ -17,6 +17,7 @@ type qObject struct {
 	Name     string
 	Sig      string // a function: the arguments and what it returns, as they stand after its name
 	Language string // a function: sql or plpgsql
+	Invoker  bool   // a function: runs with the rights and the search path of the caller (the graph functions) and not those of its owner
 	Body     string // a view: the query; a function: the body
 	Comment  string
 	Columns  []qComment
@@ -25,7 +26,7 @@ type qObject struct {
 // key is what two objects are compared by.
 func (o qObject) key() string {
 	var b strings.Builder
-	b.WriteString(o.What + "\x00" + o.Name + "\x00" + o.Sig + "\x00" + o.Language + "\x00" + o.Body + "\x00" + o.Comment)
+	b.WriteString(o.What + "\x00" + o.Name + "\x00" + o.Sig + "\x00" + o.Language + "\x00" + strconv.FormatBool(o.Invoker) + "\x00" + o.Body + "\x00" + o.Comment)
 	for _, c := range o.Columns {
 		b.WriteString("\x00" + c.Column + "\x00" + c.Text)
 	}
@@ -49,8 +50,11 @@ func (o qObject) statement(schema string) string {
 		return b.String()
 	}
 	args := q + o.argTypes()
-	b.WriteString("CREATE FUNCTION " + q + o.Sig + " LANGUAGE " + o.Language + " STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS " +
-		bodyTag + o.Body + bodyTag + ";\n")
+	mode := " STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS "
+	if o.Invoker {
+		mode = " STABLE SECURITY INVOKER AS "
+	}
+	b.WriteString("CREATE FUNCTION " + q + o.Sig + " LANGUAGE " + o.Language + mode + bodyTag + o.Body + bodyTag + ";\n")
 	b.WriteString("REVOKE EXECUTE ON FUNCTION " + args + " FROM PUBLIC;\n")
 	b.WriteString("COMMENT ON FUNCTION " + args + " IS " + QuoteLiteral(o.Comment) + ";\n")
 	return b.String()
@@ -62,6 +66,9 @@ func (o qObject) argTypes() string {
 	end := strings.Index(o.Sig, ")")
 	args := strings.Split(o.Sig[open+1:end], ",")
 	for i, a := range args {
+		if d := strings.Index(a, " DEFAULT "); d >= 0 {
+			a = a[:d]
+		}
 		fields := strings.Fields(a)
 		args[i] = fields[len(fields)-1]
 	}

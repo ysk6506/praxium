@@ -207,3 +207,14 @@ func DBErr(err error, what string) error {
 	}
 	return kernel.Wrap(kernel.CodeInternal, err, what)
 }
+
+// ServerError is what the server answered for an error of the driver: the SQLSTATE, the message and the detail the server gave.
+// It is false for an error that is not an answer of the server. The text may hold values of the data (a failed cast, a broken
+// constraint), so a caller that shows it treats it as a value, never as text of its own.
+func ServerError(err error) (state, message, detail string, ok bool) {
+	var pe *pq.Error
+	if !errors.As(err, &pe) {
+		return "", "", "", false
+	}
+	return string(pe.Code), pe.Message, pe.Detail, true
+}
