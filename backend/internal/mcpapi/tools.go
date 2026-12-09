@@ -41,8 +41,11 @@ type ReadNote struct {
 	KG          string
 	ObjectTypes []string
 	ObjectIDs   []string
-	Count       int
-	Truncated   bool
+	// Reads is what the call read: the types and the attributes of them (names of the model, no value). It is set when the call was answered
+	// (ADR-0201).
+	Reads     []access.TypeRead
+	Count     int
+	Truncated bool
 }
 
 // Tool is one entry of the registry.

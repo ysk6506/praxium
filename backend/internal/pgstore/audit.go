@@ -33,7 +33,9 @@ type AuditLine struct {
 type AuditPick struct {
 	Action, Actor, TargetKind, TargetID, Outcome string
 	Since, Until                                 time.Time
-	Limit                                        int
+	// BeforeSeq, when positive, picks only the lines below this number (the next page of a long window).
+	BeforeSeq int64
+	Limit     int
 }
 
 // AuditTable is the table of the audit record of the database this Store is open on. It shares the pool, so closing the Store closes it too.
@@ -119,6 +121,9 @@ func auditSelect(p AuditPick) (string, []any) {
 	}
 	if !p.Until.IsZero() {
 		add("at < ?", p.Until.UTC())
+	}
+	if p.BeforeSeq > 0 {
+		add("seq < ?", p.BeforeSeq)
 	}
 	limit := p.Limit
 	if limit <= 0 || limit > 10000 {

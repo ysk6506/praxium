@@ -104,6 +104,8 @@ type whatDependsBody struct {
 		LinkType   string `json:"link_type"`
 	} `json:"target"`
 	Action string `json:"action"`
+	// UsageDays is how many days back the callers that read what the change reaches are looked for (30 when empty).
+	UsageDays int `json:"usage_days"`
 }
 
 // lineageWhatDepends serves POST /v1/definitions-lineage/what-depends: the definitions, object types, attributes and link types a change
@@ -128,12 +130,22 @@ func (c *call) lineageWhatDepends() {
 		c.itemsError(err)
 		return
 	}
+	if body.UsageDays < 0 || body.UsageDays > 3650 {
+		c.fail("invalid_input.field", nil, field("/usage_days", "invalid_input.field_format", map[string]any{"expected": "a number of days from 1 to 3650"}))
+		return
+	}
 	impact, err := g.WhatDepends(target, body.Action)
 	if err != nil {
 		c.lineageTargetError(err, t.Kind)
 		return
 	}
-	c.ok(impact, map[string]any{"definition_set": setView(DefinitionSetRef{No: g.SetNo, Hash: g.SetHash})})
+	readers, included, failed := c.readersOf(impact, body.UsageDays)
+	if failed {
+		return
+	}
+	// The callers and the saved queries a change reaches come from the history of the reads, which the admin and the auditor may read (ADR-0201).
+	c.ok(impactWithReaders{Impact: impact, Readers: readers},
+		map[string]any{"definition_set": setView(DefinitionSetRef{No: g.SetNo, Hash: g.SetHash}), "readers_included": included})
 }
 
 // lineageTargetError says what is wrong in a target: a field that is missing or of no kind is a wrong request, and a thing the

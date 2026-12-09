@@ -37,7 +37,7 @@ breaks_contract:
   - POST /v1/kgs/{kg}/queries:neighbors#200 /meta/hidden
 contract_break_reason: 내장 읽기를 질의 실행기로 옮기면서 숨겨진 것의 수(hidden)를 더는 주지 않기로 했다(REQ-590, ADR-0080). 숨겨진 컬럼은 그 등급의 질의 스키마에 없어서 셀 수도 없다. 필드는 응답에서 선택이 되고 스냅샷 엔진이 답하는 개발 모드에서만 남는다.
 amends_tests: []
-decision_hash: fd0d907946f2963a
+decision_hash: fe3a40f282922d56
 ---
 # ADR-0198 읽기 일관성, 시점에 고정한 읽기와 질의 실행기 위의 내장 읽기
 
@@ -60,6 +60,7 @@ decision_hash: fd0d907946f2963a
 11. **구조 계약.** `adapter.kgsql` 단위를 더했다(`harness/config/architecture.yaml`, `ARCHITECTURE.md`). 테스트는 `adapter.pgstore`, `adapter.devload`, `core.worldgen`으로 세계를 만든다.
 12. **남긴 것.** 별칭이 끝나는 버전을 모델에 적고 끝난 별칭을 거절하는 일(REQ-262)은 모델 정의의 모양을 건드려 다른 작업과 겹치므로 남겼다. `/v1/ingest/envelopes`와 `/v1/sync-runs`는 KG를 본문의 `kg`로 가리키고 경로로 옮기지 않았다. 서버가 읽기를 한 확정 버전에 묶는 운영자 고정(`serving_pin`)은 권한 부여가 필요해 남겼다. 질의 실행기의 계정별 동시 읽기 몫은 그대로라서, 한 계정이 화면에서 여러 읽기를 한꺼번에 하면 "바쁨"을 받을 수 있다(측정 뒤에 정한다).
 13. **신선도(ADR-0199).** 내장 읽기도 스냅샷 엔진과 같은 규칙으로 값의 신선도를 낸다. 속성의 `fresh_within`(없으면 느린 값 7일, 동적 값 1시간)과 `observed_at = max(seen_at, 그 소스를 마지막으로 전부 읽은 실행의 시작 시각)`을 쓰고, `max_staleness`를 받으며, 지난 시점 읽기에는 적용하지 않는다. 마지막 전체 읽기 시각은 `kgsql.Reader`의 `Observer`가 주고 서버는 ADR-0199의 것을 그대로 꽂는다. 대조 테스트의 기대는 그대로이고 신선도 테스트(`fresh_test.go`)가 값과 응답의 신선도를 두 엔진에서 견준다. 동적 값의 소수는 스냅샷 엔진처럼 글자로 말한다.
+14. **읽은 것의 기록과 깜빡임(ADR-0201).** 읽은 타입과 속성(`reads`)은 읽기 길이 아니라 답에서 만들므로 실행기 길과 스냅샷 길이 같은 내용을 낸다(`kgsql`의 테스트가 두 길을 견준다). 깜빡임은 가벼운 변경 줄과 버전 기록을 스냅샷 엔진으로 읽으므로 `Diff`, `Versions`처럼 엔진이 있어야 하고(`ReadyHistory`), 없으면 `server.unavailable`이다. 이것도 ADR-0080의 5단계에서 정리한다.
 
 ## 이유와 대안
 

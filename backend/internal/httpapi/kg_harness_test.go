@@ -46,6 +46,8 @@ type kgOptions struct {
 	wrap       func(*graph.ScratchStore) httpapi.KGSource
 	// reads is the reader over the query schema the built-in reads are made by; nil reads the snapshots of the store.
 	reads kgread.Reader
+	// audit is the audit record of the server (ADR-0201: the reads are written to it).
+	audit access.AuditLog
 }
 
 func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
@@ -114,7 +116,7 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 	logs := &bytes.Buffer{}
 	srv, err := httpapi.New(httpapi.Config{
 		Registry: fx.Reg, Authenticator: fixedAuthenticator{token: testToken, roles: roles}, Clock: clock, IDs: kernel.NewSequentialIDs(),
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads,
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -101,6 +101,9 @@ func ParseLimited(d Dataset, data []byte, maxRows int) Table {
 	if d.Parser == ParserCSV {
 		return parseCSV(d, data, maxRows)
 	}
+	if d.Parser == ParserLines {
+		return parseTextLines(d, data, maxRows)
+	}
 	return parseJSONLines(d, data, maxRows)
 }
 

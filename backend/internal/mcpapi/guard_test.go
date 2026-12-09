@@ -143,7 +143,7 @@ func TestSecurity09NoTokenNoAnswer(t *testing.T) {
 
 // [REQ-515] Security test 10 and rows X1 and X2: the other methods are 405 with Allow: POST, and no CORS.
 func TestSecurity10OtherMethods(t *testing.T) {
-	rg := newRig(t)
+	rg := newWireRig(t)
 	for _, m := range []string{"GET", "DELETE", "OPTIONS", "PUT", "PATCH", "HEAD"} {
 		for _, auth := range []string{"Bearer " + tokViewer, ""} {
 			r := rg.do(call{method: m, header: map[string]string{"Authorization": auth, "Origin": ""}})
@@ -197,7 +197,7 @@ func TestSecurity12UnknownMethodAndNotification(t *testing.T) {
 // [REQ-515] Security test 15 and row X10: a session id or a stream position in the request is not read and
 // no session id is made, in any version.
 func TestSecurity15SessionID(t *testing.T) {
-	rg := newRig(t)
+	rg := newWireRig(t)
 	calls := []call{
 		goodCall(t),
 		legacyCall(t, tokViewer, version2511, "tools/list", nil),
@@ -209,7 +209,7 @@ func TestSecurity15SessionID(t *testing.T) {
 		if with.status != plain.status || with.header.Get("Mcp-Session-Id") != "" || plain.header.Get("Mcp-Session-Id") != "" {
 			t.Errorf("the session id changed the answer or was made: %d vs %d, %v", plain.status, with.status, with.header)
 		}
-		if string(with.body) != string(plain.body) {
+		if !sameMeaning(t, with.body, plain.body) {
 			t.Errorf("the session id changed the body:\n%s\n%s", plain.body, with.body)
 		}
 	}

@@ -89,7 +89,7 @@ func sourceView(s ingestsvc.SourceInfo) map[string]any {
 	if c := s.Connection; c != nil {
 		conn = map[string]any{"checked_at": timeText(c.CheckedAt), "kind": string(c.Kind)}
 	}
-	out := map[string]any{"id": s.ID, "name": s.Name, "adapter": s.Adapter, "collector": s.Collector, "disabled": s.Disabled, "datasets": datasets, "last_run": last,
+	out := map[string]any{"id": s.ID, "name": s.Name, "adapter": s.Adapter, "collector": s.Collector, "disabled": s.Disabled, "revision": s.Revision, "datasets": datasets, "last_run": last,
 		"windows": windows, "breaker_open_until": until, "connection": conn}
 	if sc := s.Schedule; sc != nil {
 		out["schedule"] = map[string]any{"every_seconds": int64(sc.Every.Seconds()), "apply": sc.Apply, "next_at": timeText(sc.NextAt), "paused": sc.Paused}

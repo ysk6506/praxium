@@ -22,7 +22,9 @@ type ReceivedDataset struct {
 	Skipped    int
 	Coverage   Coverage
 	// Read says how an incremental dataset was read (ReadFull or ReadSince); empty for any other.
-	Read     string
+	Read string
+	// PostRead says that the dataset was read with POST (REQ-411).
+	PostRead bool
 	Problems map[string]int
 	// Derive is what the making of a derived dataset did with its inputs (ADR-0196); nil for a dataset of the source.
 	Derive *DeriveCount
@@ -93,15 +95,17 @@ type ReportDataset struct {
 	Skipped    int    `json:"skipped"`
 	Coverage   string `json:"coverage"`
 	// Read is ReadFull or ReadSince for an incremental dataset: what a read after a cursor did not show is not counted as gone.
-	Read       string `json:"read,omitempty"`
-	Added      int    `json:"added"`
-	Modified   int    `json:"modified"`
-	Unchanged  int    `json:"unchanged"`
-	Deleted    int    `json:"deleted"`
-	Unseen     int    `json:"unseen"`
-	Returned   int    `json:"returned"`
-	Duplicates int    `json:"duplicates"`
-	Released   int    `json:"released"`
+	Read string `json:"read,omitempty"`
+	// PostRead is true when the dataset was read with POST (post_reads): a POST is not retried, and the screens say "POST로 읽는다" for it (REQ-411).
+	PostRead   bool `json:"post_read,omitempty"`
+	Added      int  `json:"added"`
+	Modified   int  `json:"modified"`
+	Unchanged  int  `json:"unchanged"`
+	Deleted    int  `json:"deleted"`
+	Unseen     int  `json:"unseen"`
+	Returned   int  `json:"returned"`
+	Duplicates int  `json:"duplicates"`
+	Released   int  `json:"released"`
 	// Derive is what the making of a derived dataset did with every input: the rows that came, the rows that made a row and the rows that did not and
 	// why (ADR-0196). It is only on the line of a derived dataset.
 	Derive *DeriveCount `json:"derive,omitempty"`
@@ -236,7 +240,7 @@ func RunReportOf(t RunTotals, reg *model.Registry) RunReport {
 	for _, d := range t.Receive {
 		c := diffs[d.Dataset]
 		line := ReportDataset{Dataset: d.Dataset, Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable, Skipped: d.Skipped,
-			Coverage: string(d.Coverage), Read: d.Read, Added: c.Added, Modified: c.Modified, Unchanged: c.Unchanged, Deleted: c.Deleted, Unseen: c.Unseen, Returned: c.Returned,
+			Coverage: string(d.Coverage), Read: d.Read, PostRead: d.PostRead, Added: c.Added, Modified: c.Modified, Unchanged: c.Unchanged, Deleted: c.Deleted, Unseen: c.Unseen, Returned: c.Returned,
 			Duplicates: c.Duplicates, Released: c.Released, Derive: d.Derive}
 		if f := d.Fates; f != nil {
 			line.Fates = &ReportFates{Used: f.Used, Filtered: f.Filtered, Problem: f.Problem, Unused: f.Unused}

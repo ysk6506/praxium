@@ -125,7 +125,7 @@
       "post": {
         "operationId": "whatDependsDefinitionsLineage",
         "summary": "See what a change of a definition reaches before it is made",
-        "description": "Takes a target (an item, source, dataset, column, feed, object type, attribute or link type) and an action (modify, retire or delete) and says which definition items, object types, attributes and link types it reaches. For a thing the data flows out of, those that are made of it; for an object type, attribute or link type, the mappings that make it. will_break is an item whose document names what is deleted or retired; may_change is what only gets other rows or values, and every item of a modification. Nothing is changed, so the role that reads is enough. A target the definitions do not have is not_found.resource; the readers of the types (saved scopes and service accounts) and the object counts are not part of the answer yet. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "Takes a target (an item, source, dataset, column, feed, object type, attribute or link type) and an action (modify, retire or delete) and says which definition items, object types, attributes and link types it reaches. For a thing the data flows out of, those that are made of it; for an object type, attribute or link type, the mappings that make it. will_break is an item whose document names what is deleted or retired; may_change is what only gets other rows or values, and every item of a modification. Nothing is changed, so the role that reads is enough. A target the definitions do not have is not_found.resource; for an administrator or an auditor on a server that keeps the audit record, the answer also says who reads what the change reaches (readers: the callers, the saved queries, and the groups among them, in the last usage_days days); the object counts are not part of the answer yet. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
         "tags": ["definitions"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -205,7 +205,8 @@
                     "definition_set": {
                       "set_no": 13,
                       "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-                    }
+                    },
+                    "readers_included": false
                   }
                 }
               }

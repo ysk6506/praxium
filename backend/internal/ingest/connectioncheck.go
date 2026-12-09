@@ -7,8 +7,10 @@ import (
 	"encoding/pem"
 	"net/netip"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // normalizeConnection checks the connection of the source for its adapter and fills the defaults. The connection it gives
@@ -17,8 +19,7 @@ func (s Source) normalizeConnection(c *collector) Source {
 	switch s.Adapter {
 	case AdapterFile:
 		if s.Connection != nil {
-			c.add(ecAdConnNotFile, ptr("connection"), Params{"source": s.ID, "adapter": s.Adapter},
-				"source %s: a file source has no connection (the files are given to the run)", s.ID)
+			s.Connection.checkFileConnection(c, s)
 		}
 	case AdapterHTTP, AdapterPostgres:
 		if s.Connection == nil {
@@ -43,13 +44,14 @@ type namedSet struct {
 }
 
 func (cn Connection) httpFields() []namedSet {
-	return []namedSet{{"base_url", cn.BaseURL != ""}, {"timeout_seconds", cn.TimeoutSeconds != 0}, {"requests_per_second", cn.RequestsPerSecond != 0},
+	return []namedSet{{"files", cn.Files != nil}, {"base_url", cn.BaseURL != ""}, {"timeout_seconds", cn.TimeoutSeconds != 0}, {"requests_per_second", cn.RequestsPerSecond != 0},
 		{"headers", cn.Headers != nil}, {"auth", cn.Auth != nil},
-		{"max_response_bytes", cn.MaxResponseBytes != 0}, {"max_retry_wait_seconds", cn.MaxRetryWaitSeconds != 0}}
+		{"max_response_bytes", cn.MaxResponseBytes != 0}, {"max_retry_wait_seconds", cn.MaxRetryWaitSeconds != 0},
+		{"max_dataset_bytes", cn.MaxDatasetBytes != 0}, {"max_run_seconds", cn.MaxRunSeconds != 0}}
 }
 
 func (cn Connection) postgresFields() []namedSet {
-	return []namedSet{{"host", cn.Host != ""}, {"port", cn.Port != 0}, {"database", cn.Database != ""}, {"credential", cn.Credential != nil},
+	return []namedSet{{"files", cn.Files != nil}, {"host", cn.Host != ""}, {"port", cn.Port != 0}, {"database", cn.Database != ""}, {"credential", cn.Credential != nil},
 		{"sslmode", cn.SSLMode != ""}, {"connect_timeout_seconds", cn.ConnectTimeoutSeconds != 0},
 		{"statement_timeout_seconds", cn.StatementTimeoutSeconds != 0}, {"lock_timeout_seconds", cn.LockTimeoutSeconds != 0}}
 }
@@ -66,6 +68,57 @@ func (cn Connection) checkFields(c *collector, s Source) {
 				"source %s: connection.%s is not a field of the %s adapter", s.ID, f.name, s.Adapter)
 		}
 	}
+}
+
+// checkFileConnection checks the connection of a file source: it has nothing but files, a plain file name for each dataset it defines (REQ-447).
+func (cn Connection) checkFileConnection(c *collector, s Source) {
+	for _, f := range append(cn.httpFields()[1:], cn.postgresFields()[1:]...) {
+		if f.set {
+			c.add(ecAdConnNotFile, ptr("connection", f.name), Params{"source": s.ID, "adapter": s.Adapter},
+				"source %s: a file source has only connection.files; %s is a field of another adapter", s.ID, f.name)
+		}
+	}
+	defined := map[string]bool{}
+	for _, d := range s.Datasets {
+		defined[d.ID] = true
+	}
+	ids := make([]string, 0, len(cn.Files))
+	for id := range cn.Files {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		if !defined[id] {
+			c.add(ecAdFileDataset, ptr("connection", "files", id), Params{"source": s.ID, "dataset": clip(id, idClipAt)},
+				"source %s: connection.files names the dataset %q, which the source does not define", s.ID, clip(id, idClipAt))
+			continue
+		}
+		if reason := FileNameProblem(cn.Files[id]); reason != "" {
+			c.add(ecAdFileName, ptr("connection", "files", id), Params{"source": s.ID, "dataset": id, "reason": reason},
+				"source %s: the file of dataset %s %s", s.ID, id, reason)
+		}
+	}
+}
+
+// MaxFileName is the longest name of a file of the input folder.
+const MaxFileName = 255
+
+// FileNameProblem says why a text is no name of a file of the input folder, or "": a file source names a file and never a path, so that a definition
+// cannot reach a file outside the folder (REQ-447). It ends a sentence that starts with a subject.
+func FileNameProblem(name string) string {
+	switch {
+	case name == "":
+		return "has no file name"
+	case len(name) > MaxFileName:
+		return "has a file name longer than " + strconv.Itoa(MaxFileName) + " bytes"
+	case name == "." || name == ".." || strings.HasPrefix(name, "."):
+		return "has a file name that starts with a dot; a hidden file or a folder is not in the input folder's reach"
+	case strings.ContainsAny(name, `/\:`):
+		return "has a name that holds a path (a /, a \\ or a :); give the name of the file in the input folder, not its path"
+	case hasControl(name) || !utf8.ValidString(name):
+		return "has a file name with a control character or bytes that are no text"
+	}
+	return ""
 }
 
 // require records that a field the connection needs is not given.
@@ -90,6 +143,8 @@ func (cn *Connection) normalizeHTTP(c *collector, id string) {
 	cn.RequestsPerSecond = defaultedF(c.checkRange(ecAdRange, Params{"source": id}, "requests_per_second", ptr("connection", "requests_per_second"), cn.RequestsPerSecond, numBounds{0.01, 1000}), cn.RequestsPerSecond, DefaultRequestsPerSecond)
 	c.intOr(id, "max_response_bytes", &cn.MaxResponseBytes, 1<<10, MaxResponseBytesLimit, DefaultMaxResponseBytes)
 	c.intOr(id, "max_retry_wait_seconds", &cn.MaxRetryWaitSeconds, 1, 3600, DefaultMaxRetryWaitSeconds)
+	c.intOr(id, "max_dataset_bytes", &cn.MaxDatasetBytes, 1<<20, MaxDatasetBytesLimit, DefaultMaxDatasetBytes)
+	c.intOr(id, "max_run_seconds", &cn.MaxRunSeconds, 60, MaxRunSecondsLimit, DefaultMaxRunSeconds)
 	a := Auth{Kind: AuthNone}
 	if cn.Auth != nil {
 		a = *cn.Auth

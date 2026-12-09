@@ -184,6 +184,7 @@ type datasetCount struct {
 	// Read, CursorIn and CursorOut are the read of an incremental dataset (ingest.DatasetIntake): the cleaning keeps CursorOut as the cursor of the
 	// dataset when the run succeeds, and the time of the run as the time of its last whole read when Read is full and Complete.
 	Read      string `json:"read,omitempty"`
+	PostRead  bool   `json:"post_read,omitempty"`
 	CursorIn  string `json:"cursor_in,omitempty"`
 	CursorOut string `json:"cursor_out,omitempty"`
 	// Derive is what the making of a derived dataset did with its inputs (ingest.DeriveCount), for the run report (ADR-0196).
@@ -197,7 +198,7 @@ func (s *Store) saveCounts(ctx context.Context, sink *Sink, rep ingest.IntakeRep
 	for _, d := range rep.Datasets {
 		lines = append(lines, datasetCount{Dataset: d.Dataset, DatasetNo: sink.datasets[d.Dataset], Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable,
 			Skipped: sink.skipped[d.Dataset], Complete: d.Complete, Reason: d.Reason, NotRead: d.NotRead, Coverage: d.Coverage(), Problems: d.Problems,
-			Read: d.Read, CursorIn: d.CursorIn, CursorOut: d.CursorOut, Derive: d.Derive})
+			Read: d.Read, PostRead: d.PostRead, CursorIn: d.CursorIn, CursorOut: d.CursorOut, Derive: d.Derive})
 		complete = complete && d.Complete
 	}
 	text, err := json.Marshal(map[string]any{"receive": map[string]any{"datasets": lines, "complete": complete, "source_revision": rep.SourceRevision}})

@@ -107,7 +107,9 @@ POST /v1/kgs/main/queries:paths
 | `/kgs/{kg}/issues`, `/kgs/{kg}/issues/{issue_id}` | GET | **문제 목록**: `kind`(`dangling_link`, `attribute_conflict`, `invalid_value`, `identity_candidate`, `completeness_mismatch`, `unattached_value`, `intent_observation_mismatch`, `expectation_violation`, `retired_type_in_use`, `user_report`, `data_alert`), `status`, `subject_ref`, `rule_ref`, `source_ids`, `cause_key`, `first_seen_version`, `last_seen_version`, `proposal_ref` | 읽기 | - | kg-operations 2 |
 | `/kgs/{kg}/issues/{issue_id}:open-proposal` | POST | 이 문제를 해결하려고 브랜치와 제안을 열어요(`proposal_ref`가 붙어요) | `editor` | - | kg-operations 2.4 |
 | `/v1/resources/{resource_kind}/{resource_id}/timeline` | GET | **타임라인**: `at`, `kg_version`, `event_kind`, `severity`, `ref`, `summary`. `include_lineage=up\|down` | 읽기 | - | data-observability 9.4 |
-| `/v1/usage-records` | GET | 서비스 계정별로 어느 타입과 속성을 읽었나(하루 집계) | `admin`, `auditor` | - | access-control 11 |
+| `/v1/usage-records` | GET | **소비 이력**: 누가(사용자·서비스 계정) 어느 타입·속성·저장한 질의를 어느 경로(MCP, REST, 저장한 질의)로 몇 번, 언제 처음과 마지막으로 읽었나. 감사 기록의 읽기 줄에서 기간(`days`, `since`, `until`)마다 합산해요(별도 집계 표 없음, ADR-0201) | `admin`, `auditor` | - | access-control 11 |
+| `/v1/unread-items` | GET | 정의가 만드는 타입·속성·피드 가운데 기간 안에 아무도 읽지 않은 것 | `admin`, `auditor` | - | data-observability 3 |
+| `/v1/kgs/{kg}/flapping-states` | GET | 상태(변동 속성)가 자주 뒤집힌 것을 타입·속성별로 셈. KG의 가벼운 변경 줄(light change)에서 계산 | `operator`, `admin`, `auditor` | - | data-observability 3 |
 
 타임라인의 이벤트 종류는 실행, 헬스 상태와 알림, 정의와 KG(`definition_merged`, `emergency_revert`, `kg_version_sealed`, `serving_pinned` 등)예요.
 

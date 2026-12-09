@@ -72,12 +72,25 @@ func openIn(ctx context.Context, tx *sql.Tx, open ingest.RunOpen, out *ingest.Ru
 	if pgconn.IsUniqueViolation(err) {
 		return kernel.Errorf(ingest.CodeRunOpen, "the source %q has a run that is not over", open.Source)
 	}
-	if err != nil || open.SetHash == (kernel.Hash{}) {
+	if err != nil {
 		return dbErr(err, "open the run")
+	}
+	if err := pruneRuns(ctx, tx, src); err != nil || open.SetHash == (kernel.Hash{}) {
+		return err
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO "+pgschema.TableSyncRunDefinitions+" ("+strings.Join(pgschema.SyncRunDefinitionsColumns(), ", ")+
 		") VALUES ($1, $2, $3)", out.No, open.SetNo, open.SetHash[:])
 	return dbErr(err, "keep the definition set of the run")
+}
+
+// pruneRuns lets go of the records of the runs of a source that are over and older than its newest ingest.RunsKept (REQ-494): it is done when a
+// run is opened, so a source keeps that many with the one just opened. A run that is not over is never let go (a source has one), and what
+// hangs on a run (its request and its definition set) goes with it by the foreign keys.
+func pruneRuns(ctx context.Context, tx *sql.Tx, src int64) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColSrcNo+" = $1 AND "+pgschema.ColEndedAt+" IS NOT NULL AND "+
+		pgschema.ColRunNo+" NOT IN (SELECT "+pgschema.ColRunNo+" FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColSrcNo+" = $1 ORDER BY "+
+		pgschema.ColRunNo+" DESC LIMIT $2)", src, ingest.RunsKept)
+	return dbErr(err, "let go of the oldest runs of the source")
 }
 
 // refuseMovedOn shares the lock of the definitions of the KG with the moves of them (adapter.pgstore) until the run is opened, and refuses

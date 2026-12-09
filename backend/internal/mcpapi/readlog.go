@@ -103,6 +103,9 @@ func (h *Handler) keepRead(ex *exchange, tool string, res Result, outcome string
 			"generation": ver.generation, "change_seq": ver.changeSeq, "masked_attributes": ver.masked,
 		},
 	}
+	if reads := access.ReadsDetail(res.Read.Reads); reads != nil && res.Problem == nil {
+		e.Detail[access.ReadsKey] = reads
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := h.cfg.Audit.Append(ctx, e); err != nil {

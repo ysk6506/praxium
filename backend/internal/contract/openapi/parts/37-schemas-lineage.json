@@ -210,6 +210,12 @@
             "type": "string",
             "description": "What is done to the target; modify when left out.",
             "enum": ["modify", "retire", "delete"]
+          },
+          "usage_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3650,
+            "description": "How many days back the callers that read what the change reaches are looked for; 30 when left out. Only an administrator or an auditor gets them."
           }
         },
         "required": ["target"]
@@ -361,6 +367,9 @@
             "items": {
               "$ref": "#/components/schemas/LineageAffected"
             }
+          },
+          "readers": {
+            "$ref": "#/components/schemas/LineageReaders"
           }
         },
         "required": ["target", "action", "depends", "types", "link_types"]
@@ -382,9 +391,13 @@
               },
               "definition_set": {
                 "$ref": "#/components/schemas/DefinitionSetRef"
+              },
+              "readers_included": {
+                "type": "boolean",
+                "description": "Whether data.readers is in the answer: it is for an administrator or an auditor on a server that keeps the audit record."
               }
             },
-            "required": ["trace_id", "definition_set"]
+            "required": ["trace_id", "definition_set", "readers_included"]
           }
         },
         "required": ["data", "meta"]
@@ -630,6 +643,176 @@
           }
         },
         "required": ["data", "meta"]
+      },
+      "UsageWindow": {
+        "type": "object",
+        "description": "The window the history was read for.",
+        "properties": {
+          "since": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "The first moment of the window."
+          },
+          "until": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "The end of the window; null is up to now."
+          },
+          "lines_read": {
+            "type": "integer",
+            "description": "How many lines of the audit record were read."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the window had more lines than a history reads, so the oldest are not in it."
+          },
+          "ad_hoc_statements": {
+            "type": "integer",
+            "description": "How many free-form statements ran in the window. A statement names no type, so it is in no use."
+          }
+        },
+        "required": ["since", "until", "lines_read", "truncated", "ad_hoc_statements"]
+      },
+      "LineageReaders": {
+        "type": "object",
+        "description": "Who reads what a change reaches, from the history of the reads in the audit record (ADR-0201): the callers, the saved queries (called in the window or not) and the groups among them.",
+        "properties": {
+          "window": {
+            "$ref": "#/components/schemas/UsageWindow"
+          },
+          "consumers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A caller that read what the change reaches.",
+              "properties": {
+                "actor": {
+                  "type": "string",
+                  "description": "The id of the account."
+                },
+                "actor_kind": {
+                  "type": ["string", "null"],
+                  "description": "person or system_account."
+                },
+                "channels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "mcp, rest."
+                },
+                "reads": {
+                  "type": "integer",
+                  "description": "How many calls."
+                },
+                "last_read_at": {
+                  "type": ["string", "null"],
+                  "format": "date-time",
+                  "description": "When it was last read in the window."
+                },
+                "object_types": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The object type names."
+                },
+                "attributes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Type.attribute."
+                }
+              },
+              "required": [
+                "actor",
+                "actor_kind",
+                "channels",
+                "reads",
+                "last_read_at",
+                "object_types",
+                "attributes"
+              ]
+            },
+            "description": "The accounts that read what the change touches in the window."
+          },
+          "saved_queries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A saved query whose text reads what the change reaches.",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The id of the account or of the saved query."
+                },
+                "calls": {
+                  "type": "integer",
+                  "description": "How many times it was called in the window."
+                },
+                "last_called_at": {
+                  "type": ["string", "null"],
+                  "format": "date-time",
+                  "description": "When it was last called in the window."
+                },
+                "callers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The accounts that called the saved query in the window."
+                },
+                "object_types": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The object type names."
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The group types among them that the query expects."
+                }
+              },
+              "required": ["id", "calls", "last_called_at", "callers", "object_types", "groups"]
+            },
+            "description": "The saved queries that read what the change touches."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A group of redundant parts that the change reaches, with who reads it.",
+              "properties": {
+                "object_type": {
+                  "type": "string",
+                  "description": "The object type name."
+                },
+                "consumers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The accounts that read what the change touches in the window."
+                },
+                "saved_queries": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The saved queries that read what the change touches."
+                }
+              },
+              "required": ["object_type", "consumers", "saved_queries"]
+            },
+            "description": "The redundancy group types the change touches and who reads them."
+          }
+        },
+        "required": ["window", "consumers", "saved_queries", "groups"]
       }
     }
   }

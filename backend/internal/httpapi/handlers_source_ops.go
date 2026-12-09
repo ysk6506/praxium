@@ -207,7 +207,7 @@ func (c *call) runSourceIntrospect(in SourceOpInput) {
 			kept[d.Dataset] = append(kept[d.Dataset], raw)
 		}
 		datasets = append(datasets, map[string]any{"dataset": d.Dataset, "capabilities": nonNilStrings(d.Capabilities), "kind": string(d.Kind), "message": d.Message,
-			"columns": nonNilStrings(d.Columns), "rows": rows, "masked": d.Masked, "note": textOrNil(d.Note)})
+			"columns": nonNilStrings(d.Columns), "rows": rows, "masked": d.Masked, "note": textOrNil(d.Note), "stats": nonNilStats(d.Stats), "key_candidates": nonNilStrings(d.KeyCandidates)})
 	}
 	handle, ends := c.s.samples.put(c.subject.ID, res.Target.SourceID, kept)
 	tables := make([]map[string]any, 0, len(res.Tables))
@@ -235,4 +235,12 @@ func (c *call) handleSamples(handle string) (map[string][]json.RawMessage, bool)
 		c.notFound("sample", handle)
 	}
 	return rows, ok
+}
+
+// nonNilStats is the statistics of a sample as a list that is never null.
+func nonNilStats(l []ingestsvc.ColumnStat) []ingestsvc.ColumnStat {
+	if l == nil {
+		return []ingestsvc.ColumnStat{}
+	}
+	return l
 }

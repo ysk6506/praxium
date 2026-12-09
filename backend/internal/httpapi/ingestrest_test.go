@@ -361,7 +361,7 @@ func TestIngestRestTheSourcesAreListedAndReadWithoutHowTheyAreReached(t *testing
 	}
 	one := irData(t, e.get("/v1/sources/src_inventory"))
 	run := one["last_run"].(map[string]any)
-	if one["adapter"] != "http" || run["id"] != 7.0 || run["stage"] != "succeeded" || one["datasets"].([]any)[0].(map[string]any)["id"] != "ds_servers" || len(one) != 10 {
+	if one["adapter"] != "http" || run["id"] != 7.0 || run["stage"] != "succeeded" || one["datasets"].([]any)[0].(map[string]any)["id"] != "ds_servers" || len(one) != 11 {
 		t.Errorf("a source with a run: %v", one)
 	}
 	billing := irData(t, e.get("/v1/sources/src_billing"))

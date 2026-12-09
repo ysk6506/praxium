@@ -23,12 +23,15 @@ type settings struct {
 	timeout  time.Duration
 	interval time.Duration
 	maxBytes int
-	maxWait  time.Duration
-	headers  map[string]string
-	caPEM    string
-	pins     []string
-	auth     ingest.Auth
-	token    tokenSettings
+	// maxDataset is the most the responses of one dataset may have all together, and maxRun the longest a run may take to read (REQ-488).
+	maxDataset int
+	maxRun     time.Duration
+	maxWait    time.Duration
+	headers    map[string]string
+	caPEM      string
+	pins       []string
+	auth       ingest.Auth
+	token      tokenSettings
 }
 
 // tokenSettings are where the token is asked for when the definition says it with a whole address (auth.request.url) and
@@ -61,10 +64,12 @@ func readSettings(def ingest.Source) (settings, error) {
 	}
 	s := settings{
 		id: def.ID, scheme: u.Scheme, host: host, port: port, basePath: strings.TrimRight(u.Path, "/"),
-		timeout:  secondsOr(cn.TimeoutSeconds, ingest.DefaultHTTPTimeoutSeconds),
-		maxBytes: intOr(cn.MaxResponseBytes, ingest.DefaultMaxResponseBytes),
-		maxWait:  secondsOr(cn.MaxRetryWaitSeconds, ingest.DefaultMaxRetryWaitSeconds),
-		headers:  cn.Headers, caPEM: cn.CAPEM, auth: ingest.Auth{Kind: ingest.AuthNone},
+		timeout:    secondsOr(cn.TimeoutSeconds, ingest.DefaultHTTPTimeoutSeconds),
+		maxBytes:   intOr(cn.MaxResponseBytes, ingest.DefaultMaxResponseBytes),
+		maxWait:    secondsOr(cn.MaxRetryWaitSeconds, ingest.DefaultMaxRetryWaitSeconds),
+		maxDataset: intOr(cn.MaxDatasetBytes, ingest.DefaultMaxDatasetBytes),
+		maxRun:     secondsOr(cn.MaxRunSeconds, ingest.DefaultMaxRunSeconds),
+		headers:    cn.Headers, caPEM: cn.CAPEM, auth: ingest.Auth{Kind: ingest.AuthNone},
 	}
 	if cn.TLS != nil {
 		s.pins = cn.TLS.Pins

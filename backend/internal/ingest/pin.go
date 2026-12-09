@@ -19,6 +19,10 @@ const CodeSourceChanged kernel.Code = "ingest_source_changed"
 // SourceRevision is the revision of the definition of the source of the plan: a hash of it as it was written, whatever the plan made of the mapping.
 func (p *Plan) SourceRevision() string { return p.srcRev }
 
+// SourceRevisionOf is the revision of a source definition: the hash of the definition as it was written, which a run keeps in its record and a read of the
+// sources tells (REQ-485), so that the two are compared without the definition.
+func SourceRevisionOf(src Source) string { return revisionOf(src) }
+
 func revisionOf(src Source) string {
 	b, err := json.Marshal(src)
 	if err != nil {

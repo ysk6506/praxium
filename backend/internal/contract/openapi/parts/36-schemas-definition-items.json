@@ -15,7 +15,7 @@
           },
           "runs_on_server": {
             "type": "boolean",
-            "description": "Whether a server started with -source-ingestion reads sources of this adapter (the file adapter is read by the command line)."
+            "description": "Whether a server started with -source-ingestion reads sources of this adapter (the file adapter reads the input folder of the server, -source-inbox, and a server started without one reads no file source)."
           },
           "connection_fields": {
             "type": "array",

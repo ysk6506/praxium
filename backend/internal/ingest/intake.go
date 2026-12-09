@@ -63,6 +63,9 @@ type DatasetIntake struct {
 	Read      string
 	CursorIn  string
 	CursorOut string
+	// PostRead says that the dataset was read with POST (post_reads, REQ-411): the run record and the screens say so, because a POST is
+	// not retried and a source may do more than read with it.
+	PostRead bool
 	// Problems is how many problems of each kind the pages of the dataset had (the report of a run counts them, ADR-0129).
 	Problems map[string]int
 	// Derive is what the making of a derived dataset did with its inputs (derivedrun.go); nil for a dataset of the source.
@@ -207,10 +210,46 @@ func (in Intake) receiveDataset(ctx context.Context, ds Dataset, run receiving) 
 		line.Derive = dv.counts[ds.ID]
 		return line, err
 	}
+	line.PostRead = readsWithPost(ds)
 	opts := in.Options
+	opts.MaxDatasetRows = datasetRowLimit(in.Plan.Source.Limits, opts.MaxDatasetRows)
 	track := in.readOf(ds, &line, &opts)
-	err := in.receive(ctx, ds, &line, run, in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, opts), track)
+	err := in.receive(ctx, ds, &line, run, capRows(in.Reader.ReadPages(ctx, in.Plan.Source.ID, ds, opts), ds.ID, opts.MaxDatasetRows), track)
 	return line, err
+}
+
+// datasetRowLimit is the most rows one dataset may have in a run (REQ-656): the source's max_dataset_rows when it sets one, else the server's
+// value (the options the service was given), else the default of 50 million.
+func datasetRowLimit(l *Limits, server int) int {
+	if l != nil && l.MaxDatasetRows > 0 {
+		return l.MaxDatasetRows
+	}
+	if server > 0 {
+		return server
+	}
+	return DefaultDatasetRowsMax
+}
+
+// capRows is the receiving's own count of the rows of a dataset (REQ-656): a reader is asked not to pass the limit, but the receiving does not rely
+// on it. When the rows read so far are more than the limit the dataset ends there as not complete, with the page that passed it left out, so that
+// nothing of it is used and nothing of it counts as gone.
+func capRows(pages iter.Seq2[Page, error], dataset string, limit int) iter.Seq2[Page, error] {
+	return func(yield func(Page, error) bool) {
+		total := 0
+		for page, err := range pages {
+			if err == nil {
+				total += page.Received()
+				if total > limit {
+					yield(Page{Dataset: dataset, No: page.No, Last: true, End: Completeness{Reason: "the dataset has more than " + itoa(limit) +
+						" data rows, the most a dataset may have in this flow (limits.max_dataset_rows of the source definition); the rest was not read"}}, nil)
+					return
+				}
+			}
+			if !yield(page, err) {
+				return
+			}
+		}
+	}
 }
 
 // receiving is what the receiving of one run holds while it goes through the datasets: its report, the bytes it has staged and the making of its derived datasets.

@@ -15,7 +15,7 @@ func initializeBody(t *testing.T, version string) string {
 }
 
 func TestTableOlderVersionRows1To4(t *testing.T) {
-	rg := newRig(t)
+	rg := newWireRig(t)
 	for _, v := range legacyVersions {
 		v := v
 		t.Run("O1 initialize with a version it speaks gives that version, no session id: "+v, func(t *testing.T) {
@@ -54,10 +54,10 @@ func TestTableOlderVersionRows1To4(t *testing.T) {
 // confirmed with the client of the official TypeScript SDK through the conformance tool (ADR-0068): it reads the
 // error of a 200 answer as the error of the call (-32601 and -32602).
 func TestTableOlderVersionRows5To9(t *testing.T) {
-	rg := newRig(t)
+	rg := newWireRig(t)
 	for _, v := range legacyVersions {
 		v := v
-		t.Run("O5 server/discover is not a method of the older versions, 200 with -32601 (recommended value, not confirmed): "+v, func(t *testing.T) {
+		t.Run("O5 server/discover is not a method of the older versions, 200 with -32601 (a choice of the product, not confirmed with a client): "+v, func(t *testing.T) {
 			wantRPCError(t, rg.do(legacyCall(t, tokViewer, v, "server/discover", nil)), http.StatusOK, codeMethodNotFound)
 		})
 		t.Run("O6 tools/list has no members of the new version: "+v, func(t *testing.T) {
@@ -93,7 +93,7 @@ func TestTableOlderVersionRows5To9(t *testing.T) {
 
 // [REQ-504]
 func TestTableNoVersionHeaderRows(t *testing.T) {
-	rg := newRig(t)
+	rg := newWireRig(t)
 	t.Run("H1 initialize with no header is the older handshake", func(t *testing.T) {
 		r := rg.do(legacyCall(t, tokViewer, "", "initialize", nil).withBody(initializeBody(t, version2511)))
 		if r.status != 200 || r.result(t)["protocolVersion"] != version2511 {
@@ -124,7 +124,7 @@ func TestTableNoVersionHeaderRows(t *testing.T) {
 
 // [REQ-504]
 func TestTableUnsupportedVersionRows(t *testing.T) {
-	rg := newRig(t)
+	rg := newWireRig(t)
 	for _, v := range []string{"2024-11-05", "2025-03-26", "bogus", "2099-01-01"} {
 		v := v
 		t.Run("U1 initialize ignores the header: "+v, func(t *testing.T) {
@@ -158,7 +158,7 @@ func TestTableUnsupportedVersionRows(t *testing.T) {
 
 // [REQ-504]
 func TestRequestsAreCountedByVersion(t *testing.T) {
-	rg := newRig(t)
+	rg := newWireRig(t)
 	rg.do(modernCall(t, tokViewer, "tools/list", nil))
 	rg.do(modernCall(t, tokViewer, "tools/list", nil))
 	rg.do(legacyCall(t, tokViewer, version2511, "ping", nil))
