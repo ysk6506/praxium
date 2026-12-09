@@ -78,6 +78,8 @@ func hldServer(t *testing.T, current func(std *model.Registry) func() *model.Reg
 	srv, err := httpapi.New(httpapi.Config{
 		Model: current(fx.Reg), Authenticator: fixedAuthenticator{token: testToken, roles: []access.Role{access.RoleViewer}}, Clock: clock,
 		IDs: kernel.NewSequentialIDs(), Logger: slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), Version: "test", Queries: engine, KGs: store,
+		// the test reads as fast as it can on a clock that does not move: it is about the model, not about the limits of calls
+		Limits: httpapi.Limits{PerSecond: -1, Concurrent: -1},
 	})
 	if err != nil {
 		t.Fatal(err)

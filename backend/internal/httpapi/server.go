@@ -92,6 +92,8 @@ type Config struct {
 	EventConnections int
 	EventHeartbeat   time.Duration
 	EventRecheck     time.Duration
+	// Limits are the limits of the calls of one account (zero is the defaults).
+	Limits Limits
 	// UI is the built web UI, served at / next to the API. Nil means the server serves the API only (ADR-0035).
 	UI fs.FS
 	// Version is the build version, reported by capabilities later and logged now.
@@ -139,6 +141,7 @@ type Server struct {
 	samples      *sampleStore
 	soloApproval bool
 	events       *events.Log
+	calls        *callLimits
 	streams      eventStreams
 	eventConns   int
 	eventBeat    time.Duration
@@ -174,6 +177,7 @@ func New(cfg Config) (*Server, error) {
 	if s.authz == nil {
 		s.authz = access.RoleTable{}
 	}
+	s.calls = newCallLimits(cfg.Limits)
 	if err := s.setEvents(cfg); err != nil {
 		return nil, err
 	}
@@ -265,6 +269,11 @@ func (s *Server) wrap(spec routeSpec) http.HandlerFunc {
 		if !c.authorize(spec.roles) {
 			return
 		}
+		release, ok := c.limitCalls(spec)
+		if !ok {
+			return
+		}
+		defer release()
 		defer func() {
 			if c.release != nil {
 				c.release()

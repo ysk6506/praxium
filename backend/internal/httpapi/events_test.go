@@ -442,3 +442,46 @@ func TestTheCountsOfAKGChangeLeaveOutTheTypesTheReaderMayNotRead(t *testing.T) {
 		t.Fatalf("a kind out of the catalogue: %d %v", status, b)
 	}
 }
+
+// [REQ-243]
+// An account has a bucket of requests that fills with the clock and a number of requests in flight; over a limit it gets 429 with
+// Retry-After and the code of the limit, and every answer to it says what is left in the RateLimit headers. Another account is not slowed.
+func TestAnAccountOverItsLimitOfCallsGets429WithRetryAfter(t *testing.T) {
+	reg, err := model.LoadStandard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
+	alive := &atomic.Bool{}
+	alive.Store(true)
+	srv, err := httpapi.New(httpapi.Config{Registry: reg, Authenticator: switchAuthn{alive: alive, roles: []access.Role{access.RoleViewer}}, Clock: clock,
+		IDs: kernel.NewSequentialIDs(), Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), Limits: httpapi.Limits{PerSecond: 2, Burst: 3, Concurrent: -1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/v1/roles", nil)
+		req.Header.Set("Authorization", "Bearer "+testToken)
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	for i, remaining := range []string{"2", "1", "0"} {
+		rec := get()
+		if rec.Code != 200 || !strings.Contains(rec.Header().Get("RateLimit"), "remaining="+remaining) || rec.Header().Get("RateLimit-Policy") != "3;w=2" {
+			t.Fatalf("request %d: %d RateLimit %q Policy %q", i, rec.Code, rec.Header().Get("RateLimit"), rec.Header().Get("RateLimit-Policy"))
+		}
+	}
+	rec := get()
+	var body map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	if rec.Code != 429 || body["code"] != "rate_limited.requests" || rec.Header().Get("Retry-After") != "1" {
+		t.Fatalf("over the bucket: %d %s Retry-After %q", rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
+	}
+	if _, err := clock.Advance(time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if rec := get(); rec.Code != 200 {
+		t.Fatalf("after a second the bucket has filled by two: %d", rec.Code)
+	}
+}
