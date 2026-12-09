@@ -37,3 +37,15 @@ func Adapters() []AdapterInfo {
 			Capabilities:     []string{"full_snapshot", "table", "sql"}},
 	}
 }
+
+// CapabilityFullRead is what a dataset can do now: be read whole, from the beginning to the end (REQ-484). The reading of what changed,
+// of where a run left off and of one record by its key are named by the design and not made yet.
+const CapabilityFullRead = "full_read"
+
+// DatasetCapabilities are what a dataset of a source can do. The server works them out from the adapter and the settings of the dataset;
+// a definition never says them (a document that has the field is refused as one that has an unknown field). They are not the abilities of
+// a role (edit_definitions and the like).
+func DatasetCapabilities(adapter string, ds ingest.Dataset) []string {
+	_, _ = adapter, ds
+	return []string{CapabilityFullRead}
+}

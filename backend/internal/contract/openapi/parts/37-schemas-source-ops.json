@@ -1,0 +1,376 @@
+{
+  "components": {
+    "schemas": {
+      "SourceOpInput": {
+        "type": "object",
+        "description": "Which dataset to read and how much of it. A body with no field is the whole source with the default sample.",
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "description": "Only this dataset; every dataset that gives rows of its own when it is left out."
+          },
+          "max_rows": {
+            "type": "integer",
+            "description": "The most rows of one dataset a sample has (1 to 1000); 200 when it is left out. Only an introspection reads rows."
+          }
+        }
+      },
+      "SourceUnsavedOpInput": {
+        "type": "object",
+        "description": "A source definition that is not stored, and which dataset to read.",
+        "properties": {
+          "source": {
+            "type": "object",
+            "description": "The whole source document, as a source item of the definitions is written. It is read and checked as an item is before anything connects; a value of a secret written in it is refused (it refers to a secret instead)."
+          },
+          "dataset_id": {
+            "type": "string",
+            "description": "Only this dataset; every dataset that gives rows of its own when it is left out."
+          },
+          "max_rows": {
+            "type": "integer",
+            "description": "The most rows of one dataset a sample has (1 to 1000); 200 when it is left out."
+          }
+        },
+        "required": ["source"]
+      },
+      "SourceCheckStep": {
+        "type": "object",
+        "description": "One step of a check: the connection, the sign-in, the right to read, the first page.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "A closed phrase of the adapter: secret, name and connection, tls, sign-in, statement, key columns, first page."
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["ok", "config", "transient", "product"],
+            "description": "How the step came out: it worked, the setting is wrong (a person mends it), the trouble is passing (a retry may help), or the product is at fault."
+          },
+          "message": {
+            "type": "string",
+            "description": "What the step found, in words that hold no value of a secret."
+          }
+        },
+        "required": ["name", "kind", "message"]
+      },
+      "SourceCheckNote": {
+        "type": "object",
+        "description": "Something the person should know that is no failure: the data goes without encryption, a pinned certificate is accepted after it expired, or the account of the source may write.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "source.plaintext_transport, source.pin_expiry_ignored, source.write_privilege or source.write_privilege_unknown."
+          },
+          "message": {
+            "type": "string",
+            "description": "The words for it."
+          }
+        },
+        "required": ["code", "message"]
+      },
+      "SourceCheckDataset": {
+        "type": "object",
+        "description": "How the check of one dataset came out.",
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "description": "The id of the dataset."
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["ok", "config", "transient", "product"],
+            "description": "The result of the whole check of the dataset."
+          },
+          "message": {
+            "type": "string",
+            "description": "The result in words."
+          },
+          "rows": {
+            "type": "integer",
+            "description": "The rows of the first page that was read."
+          },
+          "steps": {
+            "type": "array",
+            "description": "The steps in the order they were made; the last is the one that failed when the check did.",
+            "items": {
+              "$ref": "#/components/schemas/SourceCheckStep"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "description": "What the check found besides how it went.",
+            "items": {
+              "$ref": "#/components/schemas/SourceCheckNote"
+            }
+          },
+          "certificate": {
+            "type": ["object", "null"],
+            "description": "Set when the check failed because the certificate could not be verified; null otherwise.",
+            "properties": {
+              "subject": {
+                "type": "string",
+                "description": "The subject."
+              },
+              "issuer": {
+                "type": "string",
+                "description": "The issuer."
+              },
+              "sans": {
+                "type": "array",
+                "description": "The names it is valid for.",
+                "items": {
+                  "type": "string",
+                  "description": "A name."
+                }
+              },
+              "sans_more": {
+                "type": "integer",
+                "description": "How many more names there were."
+              },
+              "not_before": {
+                "type": ["string", "null"],
+                "description": "When it starts.",
+                "format": "date-time"
+              },
+              "not_after": {
+                "type": ["string", "null"],
+                "description": "When it ends.",
+                "format": "date-time"
+              },
+              "spki_sha256": {
+                "type": "string",
+                "description": "The pin of it: what tls.pins takes."
+              },
+              "truncated": {
+                "type": "boolean",
+                "description": "Whether something was cut."
+              }
+            },
+            "required": [
+              "subject",
+              "issuer",
+              "sans",
+              "sans_more",
+              "not_before",
+              "not_after",
+              "spki_sha256",
+              "truncated"
+            ]
+          }
+        },
+        "required": ["dataset", "kind", "message", "rows", "steps", "notes", "certificate"]
+      },
+      "SourceCheck": {
+        "type": "object",
+        "description": "The check of a source.",
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "description": "The id of the source."
+          },
+          "adapter": {
+            "type": "string",
+            "description": "Its adapter."
+          },
+          "stored": {
+            "type": "boolean",
+            "description": "Whether the definition is the stored one."
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "Whether every dataset came out ok."
+          },
+          "datasets": {
+            "type": "array",
+            "description": "One result for each dataset read.",
+            "items": {
+              "$ref": "#/components/schemas/SourceCheckDataset"
+            }
+          }
+        },
+        "required": ["source_id", "adapter", "stored", "ok", "datasets"]
+      },
+      "SourceCheckAnswer": {
+        "type": "object",
+        "description": "The check of a source.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SourceCheck"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "IntrospectedDataset": {
+        "type": "object",
+        "description": "The columns and a masked sample of one dataset. A dataset that could not be read says why and has no rows.",
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "description": "The id of the dataset."
+          },
+          "capabilities": {
+            "type": "array",
+            "description": "What the server works out the dataset can do (REQ-484); full_read now.",
+            "items": {
+              "type": "string",
+              "description": "A capability."
+            }
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["ok", "config", "transient", "product"],
+            "description": "ok when the sample was read."
+          },
+          "message": {
+            "type": "string",
+            "description": "Why the dataset could not be read; empty when it was."
+          },
+          "columns": {
+            "type": "array",
+            "description": "The columns of the dataset.",
+            "items": {
+              "type": "string",
+              "description": "A column."
+            }
+          },
+          "rows": {
+            "type": "array",
+            "description": "The rows of the sample, each by column; the value of a column whose name says it is a secret's (password, passwd, secret, token, api_key, apikey, authorization, credential in any case) is left out.",
+            "items": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "masked": {
+            "type": "boolean",
+            "description": "Whether any value was left out; a preview made of this sample works with the values as they are shown."
+          },
+          "note": {
+            "type": ["string", "null"],
+            "description": "What the sample did not do, in the reader's words."
+          }
+        },
+        "required": [
+          "dataset",
+          "capabilities",
+          "kind",
+          "message",
+          "columns",
+          "rows",
+          "masked",
+          "note"
+        ]
+      },
+      "IntrospectedColumn": {
+        "type": "object",
+        "description": "A column of a table.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name."
+          },
+          "type": {
+            "type": "string",
+            "description": "The type as the database writes it."
+          },
+          "nullable": {
+            "type": "boolean",
+            "description": "Whether it may be empty."
+          }
+        },
+        "required": ["name", "type", "nullable"]
+      },
+      "IntrospectedTable": {
+        "type": "object",
+        "description": "A table or view the account of a database source may read.",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "description": "The schema."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name."
+          },
+          "columns": {
+            "type": "array",
+            "description": "Its columns.",
+            "items": {
+              "$ref": "#/components/schemas/IntrospectedColumn"
+            }
+          },
+          "primary_key": {
+            "type": "array",
+            "description": "The columns of its primary key in the order of the key: a candidate for the natural key of a dataset.",
+            "items": {
+              "type": "string",
+              "description": "A column."
+            }
+          }
+        },
+        "required": ["schema", "name", "columns", "primary_key"]
+      },
+      "SourceIntrospection": {
+        "type": "object",
+        "description": "The introspection of a source.",
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "description": "The id of the source."
+          },
+          "adapter": {
+            "type": "string",
+            "description": "Its adapter."
+          },
+          "stored": {
+            "type": "boolean",
+            "description": "Whether the definition is the stored one."
+          },
+          "handle": {
+            "type": "string",
+            "description": "The samples kept in the memory of the server for the caller: send it as sample_handle to the preview of a mapping. Only the caller can use it; it ends at expires_at, and the caller has at most five (the oldest goes first)."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the handle ends: ten minutes after it was made."
+          },
+          "datasets": {
+            "type": "array",
+            "description": "One entry for each dataset read.",
+            "items": {
+              "$ref": "#/components/schemas/IntrospectedDataset"
+            }
+          },
+          "tables": {
+            "type": "array",
+            "description": "What a database source offers; empty for another adapter.",
+            "items": {
+              "$ref": "#/components/schemas/IntrospectedTable"
+            }
+          }
+        },
+        "required": ["source_id", "adapter", "stored", "handle", "expires_at", "datasets", "tables"]
+      },
+      "SourceIntrospectionAnswer": {
+        "type": "object",
+        "description": "The introspection of a source.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SourceIntrospection"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      }
+    }
+  }
+}

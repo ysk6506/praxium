@@ -382,6 +382,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	}
 	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
 	d, runs := holdService(d)
+	d, theKit := holdKit(d)
 	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow}
 	closeRuns, err := serveRuns(stopCtx, p, d, lease.ln.Addr(), &served)
 	if err != nil {
@@ -389,7 +390,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	}
 	defer closeRuns()
 	defer startPolling(stopCtx, p, d, follow, log)()
-	srv, err := newServer(p, kit, d, served, runs())
+	srv, err := newServer(p, kit, d, served, runs(), theKit())
 	if err != nil {
 		return err
 	}
@@ -457,7 +458,7 @@ func loadFor(ctx context.Context, p serverPlan, store graph.Store, reg *model.Re
 // newServer wires the API server over the store. runs is the service of the runs of the sources, which the routes of the runs are the
 // transport of (ADR-0135), or nil when the server was not started with -source-ingestion: it then has no such service, which the routes
 // say by their own problem code.
-func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingestsvc.Service) (*httpapi.Server, error) {
+func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingestsvc.Service, sources *sourceKit) (*httpapi.Server, error) {
 	store, reg, log := on.store, on.reg, on.log
 	queries, err := query.New(store, reg, d.clock)
 	if err != nil {
@@ -486,7 +487,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so
 		cfg.Ingest = runs
 		if dir := modelFolder(p.opts); dir != "" {
-			cfg.DefinitionItems = newItemsDesk(dir, d, on.follow)
+			wireItems(&cfg, dir, d, on.follow, sources)
 		}
 	}
 	on.graphs.offer(&cfg)                          // the same: a store that keeps no graph stores must say so

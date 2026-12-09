@@ -987,46 +987,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/secrets",
-      "feature": "비밀 값을 넣고, 메타 정보를 읽고, 버전을 바꾸고 테스트하고 물리기, 삭제",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/secrets",
-      "feature": "비밀 값을 넣고, 메타 정보를 읽고, 버전을 바꾸고 테스트하고 물리기, 삭제",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "DELETE",
-      "path": "/v1/secrets/{secret_id}",
-      "feature": "비밀 값을 넣고, 메타 정보를 읽고, 버전을 바꾸고 테스트하고 물리기, 삭제",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "PATCH",
-      "path": "/v1/secrets/{secret_id}",
-      "feature": "`allowed_hosts` 바꾸기",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/secrets/{secret_id}/versions",
-      "feature": "비밀 값을 넣고, 메타 정보를 읽고, 버전을 바꾸고 테스트하고 물리기, 삭제",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
       "path": "/v1/secrets/{secret_id}/versions",
       "feature": "비밀 값을 넣고, 메타 정보를 읽고, 버전을 바꾸고 테스트하고 물리기, 삭제",
       "adr": "ADR-0058",
@@ -1036,14 +996,6 @@
     {
       "method": "POST",
       "path": "/v1/secrets/{secret_id}/versions/{version}:check",
-      "feature": "비밀 값을 넣고, 메타 정보를 읽고, 버전을 바꾸고 테스트하고 물리기, 삭제",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/secrets/{secret_id}/versions/{version}:retire",
       "feature": "비밀 값을 넣고, 메타 정보를 읽고, 버전을 바꾸고 테스트하고 물리기, 삭제",
       "adr": "ADR-0058",
       "phase": "alpha-2",
@@ -1107,22 +1059,6 @@
     },
     {
       "method": "POST",
-      "path": "/v1/sources/{source_id}:check",
-      "feature": "소스 점검(`branch_id`를 받음)",
-      "adr": "ADR-0008",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/sources/{source_id}:introspect",
-      "feature": "소스 소스 탐색, 점검(`branch_id`를 받음)",
-      "adr": "ADR-0008",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
       "path": "/v1/sources/{source_id}:pause",
       "feature": "소스 일시 정지와 다시 켜기, 지금 한 번",
       "adr": "ADR-0008",
@@ -1143,22 +1079,6 @@
       "feature": "소스 일시 정지와 다시 켜기, 지금 한 번",
       "adr": "ADR-0008",
       "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/sources:check",
-      "feature": "저장하지 않은 정의로 점검",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/sources:introspect",
-      "feature": "저장하지 않은 정의로 소스 탐색",
-      "adr": "ADR-0058",
-      "phase": "alpha-2",
       "status": "planned"
     },
     {

@@ -59,7 +59,7 @@ follows:
 |---|---|
 | 어댑터, 프리셋, 소스, 데이터셋, 정제, 피드, 기대 조건, 일정 읽기 | `GET /v1/adapters`, `GET /v1/presets`, `GET /v1/sources`, `GET /v1/datasets`, `GET /v1/refinements`, `GET /v1/feeds`, `GET /v1/expectations`, `GET /v1/schedules` |
 | 정의 수정 | 브랜치의 항목과 제안 |
-| 소스 탐색, 점검(`branch_id`를 받음). 예정(ADR-0058): 저장하지 않은 정의로도 하고, 소스 하나의 상세도 읽어요 | `POST /v1/sources/{source_id}:introspect`, `POST /v1/sources/{source_id}:check`, `POST /v1/sources:introspect`, `POST /v1/sources:check`, `GET /v1/sources/{source_id}` |
+| 소스 탐색, 점검(저장하지 않은 정의로도 하고 ADR-0178, 소스 하나의 상세도 읽어요) | `POST /v1/sources/{source_id}:introspect`, `POST /v1/sources/{source_id}:check`, `POST /v1/sources:introspect`, `POST /v1/sources:check`, `GET /v1/sources/{source_id}` |
 | 엑셀·CSV 업로드와 필드 샘플 | `POST /v1/sources/{source_id}/uploads`, `GET /v1/sources/{source_id}/upload-template` |
 | 소스 일시 정지와 재개, 즉시 1회 실행 | `POST /v1/sources/{source_id}:pause`, `POST /v1/sources/{source_id}:resume`, `POST /v1/schedules/{id}:run-now` |
 | 데이터셋의 샘플 행과 컬럼 통계 | `POST /v1/datasets/{dataset_id}:preview` |
@@ -142,7 +142,7 @@ follows:
 | 설정 변경과 리버트 | `GET, PATCH /v1/settings`, `GET /v1/settings/{name}/revisions` |
 | 구성 요소의 헬스 상태와 신호 | `GET /v1/kgs/{kg}/health`(시스템 KG), `POST /v1/metrics/query` |
 | 프락시움 구성 요소를 운영 KG에 내보내기(기본 비활성) | 없음. 설정으로 제공할지 정하지 않았어요 |
-| 시크릿 등록, 메타 정보 조회, 버전 교체와 테스트와 폐기, 삭제(ADR-0058 단계 11에서 연다) | `GET, POST /v1/secrets`, `DELETE /v1/secrets/{secret_id}`, `GET, POST /v1/secrets/{secret_id}/versions`, `POST /v1/secrets/{secret_id}/versions/{version}:check`, `POST /v1/secrets/{secret_id}/versions/{version}:retire` |
+| 시크릿 등록, 메타 정보 조회, 버전 교체와 테스트와 폐기, 삭제(ADR-0058 단계 11에서 연다) | `GET, POST /v1/secrets`, `GET, DELETE /v1/secrets/{secret_id}`, `GET, POST /v1/secrets/{secret_id}/versions`, `POST /v1/secrets/{secret_id}/versions/{version}:check`, `POST /v1/secrets/{secret_id}/versions/{version}:retire` |
 | `allowed_hosts` 변경 | `PATCH /v1/secrets/{secret_id}` |
 | FalkorDB 연결(그래프 저장소)의 등록, 목록, 읽기, 수정, 삭제, 연결 시험(`admin`, `operator`. 비밀번호는 시크릿 저장소의 비밀을 가리켜요. 수정과 삭제는 `If-Match`가 필요해요. ADR-0173) | `GET, POST /v1/graph-stores`, `GET, PATCH, DELETE /v1/graph-stores/{store_id}`, `POST /v1/graph-stores/{store_id}:test` |
 | KG마다 적재할 그래프 저장소 고르기와 그래프 다시 적재(`admin`, `operator`. 고르기는 `If-Match`가 필요해요. ADR-0173) | `PATCH /v1/kgs/{kg}`, `POST /v1/kgs/{kg}/graph-store:rebuild` |

@@ -2518,14 +2518,16 @@
             "description": "The most rows of one dataset (1 to 1000); 200 when it is left out.",
             "type": "integer"
           },
+          "sample_handle": {
+            "description": "The handle an introspection gave: the samples it kept for the caller are taken as samples (those of samples take the place of the same dataset). Only the caller's own handle is found, and the right to inspect sources is needed. The samples were read with the values of the columns that have a secret's name left out, and the preview works with them as they are (sample.origin is introspection and masked_values_used is true).",
+            "type": "string"
+          },
           "samples": {
-            "description": "The records by dataset id: for each dataset of the source a list of JSON objects as the source gives them.",
+            "description": "The records by dataset id: for each dataset of the source a list of JSON objects as the source gives them. Either samples or sample_handle is needed.",
             "type": "object"
           }
         },
-        "required": [
-          "samples"
-        ],
+        "required": [],
         "type": "object"
       },
       "DefinitionPreviewLink": {
@@ -2648,12 +2650,16 @@
             },
             "type": "array"
           },
+          "masked_values_used": {
+            "description": "Present and true when the rows came from an introspection: the preview computed from the values as they were shown, with those of the columns that have a secret's name left out.",
+            "type": "boolean"
+          },
           "max_rows": {
             "description": "The most rows of one dataset.",
             "type": "integer"
           },
           "origin": {
-            "description": "request: the rows came with the request.",
+            "description": "request: the rows came with the request; introspection: they were kept by an introspection (sample_handle), with the values of the columns that have a secret's name left out.",
             "type": "string"
           },
           "selection": {
@@ -4269,9 +4275,39 @@
             "description": "How the source is read: file, http or postgres. A server reads http and postgres sources only.",
             "type": "string"
           },
+          "breaker_open_until": {
+            "description": "When a source that failed again and again is let through again; null when it is not left alone.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "collector": {
             "description": "Who collects the source, as the definition says; empty when it says none.",
             "type": "string"
+          },
+          "connection": {
+            "description": "How the last periodic check of the connection came out; null when there was none.",
+            "properties": {
+              "checked_at": {
+                "description": "When it was checked, UTC.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "kind": {
+                "description": "ok, config (the setting is wrong), transient (try again later) or product (the other side answers wrongly).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "checked_at",
+              "kind"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
           },
           "datasets": {
             "description": "The datasets of the source.",
@@ -4332,6 +4368,35 @@
           "name": {
             "description": "The name to show; empty when the definition gives none.",
             "type": "string"
+          },
+          "windows": {
+            "description": "The times of day (UTC) the source may be read; none means any time.",
+            "items": {
+              "properties": {
+                "days": {
+                  "description": "The days of the week (mon to sun); none means every day.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "from": {
+                  "description": "The first minute, HH:MM.",
+                  "type": "string"
+                },
+                "to": {
+                  "description": "The first minute after the window, HH:MM; before from means over midnight.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "days",
+                "from",
+                "to"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -4364,6 +4429,14 @@
       "IngestSourceDataset": {
         "description": "A dataset of a source by what it is called and how it is received, without its columns.",
         "properties": {
+          "capabilities": {
+            "description": "What the server works out the dataset can do (REQ-484): full_read, that it is read whole, from its beginning to its end. A definition never says it, and a document that has the field is refused as one with an unknown field. It is not what a role may do (edit_definitions and the like).",
+            "items": {
+              "description": "A capability.",
+              "type": "string"
+            },
+            "type": "array"
+          },
           "id": {
             "description": "The id of the dataset.",
             "type": "string"
@@ -4385,7 +4458,8 @@
           "id",
           "name",
           "kind",
-          "receive_mode"
+          "receive_mode",
+          "capabilities"
         ],
         "type": "object"
       },
@@ -4423,6 +4497,135 @@
         "required": [
           "trace_id",
           "result_complete"
+        ],
+        "type": "object"
+      },
+      "IntrospectedColumn": {
+        "description": "A column of a table.",
+        "properties": {
+          "name": {
+            "description": "The name.",
+            "type": "string"
+          },
+          "nullable": {
+            "description": "Whether it may be empty.",
+            "type": "boolean"
+          },
+          "type": {
+            "description": "The type as the database writes it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "nullable"
+        ],
+        "type": "object"
+      },
+      "IntrospectedDataset": {
+        "description": "The columns and a masked sample of one dataset. A dataset that could not be read says why and has no rows.",
+        "properties": {
+          "capabilities": {
+            "description": "What the server works out the dataset can do (REQ-484); full_read now.",
+            "items": {
+              "description": "A capability.",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "columns": {
+            "description": "The columns of the dataset.",
+            "items": {
+              "description": "A column.",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dataset": {
+            "description": "The id of the dataset.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "ok when the sample was read.",
+            "enum": [
+              "ok",
+              "config",
+              "transient",
+              "product"
+            ],
+            "type": "string"
+          },
+          "masked": {
+            "description": "Whether any value was left out; a preview made of this sample works with the values as they are shown.",
+            "type": "boolean"
+          },
+          "message": {
+            "description": "Why the dataset could not be read; empty when it was.",
+            "type": "string"
+          },
+          "note": {
+            "description": "What the sample did not do, in the reader's words.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rows": {
+            "description": "The rows of the sample, each by column; the value of a column whose name says it is a secret's (password, passwd, secret, token, api_key, apikey, authorization, credential in any case) is left out.",
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dataset",
+          "capabilities",
+          "kind",
+          "message",
+          "columns",
+          "rows",
+          "masked",
+          "note"
+        ],
+        "type": "object"
+      },
+      "IntrospectedTable": {
+        "description": "A table or view the account of a database source may read.",
+        "properties": {
+          "columns": {
+            "description": "Its columns.",
+            "items": {
+              "$ref": "#/components/schemas/IntrospectedColumn"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "The name.",
+            "type": "string"
+          },
+          "primary_key": {
+            "description": "The columns of its primary key in the order of the key: a candidate for the natural key of a dataset.",
+            "items": {
+              "description": "A column.",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "schema": {
+            "description": "The schema.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "name",
+          "columns",
+          "primary_key"
         ],
         "type": "object"
       },
@@ -8090,6 +8293,311 @@
         ],
         "type": "object"
       },
+      "Secret": {
+        "description": "A secret as every role may see it: what it is and what it may be used for, never a value.",
+        "properties": {
+          "allowed_hosts": {
+            "description": "The addresses it may be used for; none means no address yet.",
+            "items": {
+              "$ref": "#/components/schemas/SecretHost"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "description": "When the secret was made.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "field_names": {
+            "description": "The fields of the kind.",
+            "items": {
+              "description": "A field.",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "The id: a lower-case letter, then lower-case letters, digits, _ and -, up to 64.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind, which fixes the fields.",
+            "enum": [
+              "password",
+              "token"
+            ],
+            "type": "string"
+          },
+          "scope": {
+            "description": "The ids of the sources that may use it; none means no source yet.",
+            "items": {
+              "description": "A source id.",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "description": "The version that is in use; null when every version is retired.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "versions": {
+            "description": "Every version, the oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/SecretVersion"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "field_names",
+          "version",
+          "versions",
+          "created_at",
+          "scope",
+          "allowed_hosts"
+        ],
+        "type": "object"
+      },
+      "SecretAnswer": {
+        "description": "One secret.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Secret"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SecretChangeInput": {
+        "description": "What a secret may be used for; a list that is given replaces the one there, and one that is left out stays.",
+        "properties": {
+          "allowed_hosts": {
+            "description": "The addresses it may be used for.",
+            "items": {
+              "$ref": "#/components/schemas/SecretHost"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "description": "The ids of the sources that may use it.",
+            "items": {
+              "description": "A source id.",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SecretCreateInput": {
+        "description": "A new secret with its first version.",
+        "properties": {
+          "allowed_hosts": {
+            "description": "The addresses it may be used for.",
+            "items": {
+              "$ref": "#/components/schemas/SecretHost"
+            },
+            "type": "array"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The values by field name. They are kept sealed and are in no answer, no log and no error. The request must not be repeated by a client that did not see the answer: the id is taken the second time.",
+            "type": "object"
+          },
+          "id": {
+            "description": "The id of the new secret.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind: password has username and password, token has token.",
+            "enum": [
+              "password",
+              "token"
+            ],
+            "type": "string"
+          },
+          "scope": {
+            "description": "The ids of the sources that may use it.",
+            "items": {
+              "description": "A source id.",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "fields"
+        ],
+        "type": "object"
+      },
+      "SecretDeleted": {
+        "description": "A secret that was deleted.",
+        "properties": {
+          "deleted": {
+            "description": "True.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The id of the secret.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "SecretDeletedAnswer": {
+        "description": "A secret that was deleted.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SecretDeleted"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SecretHost": {
+        "description": "An address a secret may be used for.",
+        "properties": {
+          "host": {
+            "description": "A name or an IP address.",
+            "type": "string"
+          },
+          "port": {
+            "description": "A port from 1 to 65535.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "host",
+          "port"
+        ],
+        "type": "object"
+      },
+      "SecretList": {
+        "description": "The secrets.",
+        "properties": {
+          "data": {
+            "description": "The secrets, by id.",
+            "items": {
+              "$ref": "#/components/schemas/Secret"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SecretListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SecretListMeta": {
+        "description": "The meta of the list of secrets.",
+        "properties": {
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
+        ],
+        "type": "object"
+      },
+      "SecretMeta": {
+        "description": "The meta of one secret.",
+        "properties": {
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id"
+        ],
+        "type": "object"
+      },
+      "SecretVersion": {
+        "description": "One version of a secret. It has no value here: nothing gives one back.",
+        "properties": {
+          "created_at": {
+            "description": "When it was put in.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retired_at": {
+            "description": "When it was retired; null while it can be used.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "The number of the version, from 1.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "created_at",
+          "retired_at"
+        ],
+        "type": "object"
+      },
+      "SecretVersionInput": {
+        "description": "The next version of a secret.",
+        "properties": {
+          "current_version": {
+            "description": "The version the caller saw in use; when the secret has moved on the call is refused (412), so that a request that was already taken is not taken twice.",
+            "type": "integer"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The values by field name, all of the fields of the kind.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "type": "object"
+      },
       "ServedBy": {
         "description": "Which role of the product answered.",
         "properties": {
@@ -8104,6 +8612,320 @@
         },
         "required": [
           "role"
+        ],
+        "type": "object"
+      },
+      "SourceCheck": {
+        "description": "The check of a source.",
+        "properties": {
+          "adapter": {
+            "description": "Its adapter.",
+            "type": "string"
+          },
+          "datasets": {
+            "description": "One result for each dataset read.",
+            "items": {
+              "$ref": "#/components/schemas/SourceCheckDataset"
+            },
+            "type": "array"
+          },
+          "ok": {
+            "description": "Whether every dataset came out ok.",
+            "type": "boolean"
+          },
+          "source_id": {
+            "description": "The id of the source.",
+            "type": "string"
+          },
+          "stored": {
+            "description": "Whether the definition is the stored one.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source_id",
+          "adapter",
+          "stored",
+          "ok",
+          "datasets"
+        ],
+        "type": "object"
+      },
+      "SourceCheckAnswer": {
+        "description": "The check of a source.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SourceCheck"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SourceCheckDataset": {
+        "description": "How the check of one dataset came out.",
+        "properties": {
+          "certificate": {
+            "description": "Set when the check failed because the certificate could not be verified; null otherwise.",
+            "properties": {
+              "issuer": {
+                "description": "The issuer.",
+                "type": "string"
+              },
+              "not_after": {
+                "description": "When it ends.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "not_before": {
+                "description": "When it starts.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sans": {
+                "description": "The names it is valid for.",
+                "items": {
+                  "description": "A name.",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "sans_more": {
+                "description": "How many more names there were.",
+                "type": "integer"
+              },
+              "spki_sha256": {
+                "description": "The pin of it: what tls.pins takes.",
+                "type": "string"
+              },
+              "subject": {
+                "description": "The subject.",
+                "type": "string"
+              },
+              "truncated": {
+                "description": "Whether something was cut.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "subject",
+              "issuer",
+              "sans",
+              "sans_more",
+              "not_before",
+              "not_after",
+              "spki_sha256",
+              "truncated"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "dataset": {
+            "description": "The id of the dataset.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The result of the whole check of the dataset.",
+            "enum": [
+              "ok",
+              "config",
+              "transient",
+              "product"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "description": "The result in words.",
+            "type": "string"
+          },
+          "notes": {
+            "description": "What the check found besides how it went.",
+            "items": {
+              "$ref": "#/components/schemas/SourceCheckNote"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "description": "The rows of the first page that was read.",
+            "type": "integer"
+          },
+          "steps": {
+            "description": "The steps in the order they were made; the last is the one that failed when the check did.",
+            "items": {
+              "$ref": "#/components/schemas/SourceCheckStep"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dataset",
+          "kind",
+          "message",
+          "rows",
+          "steps",
+          "notes",
+          "certificate"
+        ],
+        "type": "object"
+      },
+      "SourceCheckNote": {
+        "description": "Something the person should know that is no failure: the data goes without encryption, a pinned certificate is accepted after it expired, or the account of the source may write.",
+        "properties": {
+          "code": {
+            "description": "source.plaintext_transport, source.pin_expiry_ignored, source.write_privilege or source.write_privilege_unknown.",
+            "type": "string"
+          },
+          "message": {
+            "description": "The words for it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "SourceCheckStep": {
+        "description": "One step of a check: the connection, the sign-in, the right to read, the first page.",
+        "properties": {
+          "kind": {
+            "description": "How the step came out: it worked, the setting is wrong (a person mends it), the trouble is passing (a retry may help), or the product is at fault.",
+            "enum": [
+              "ok",
+              "config",
+              "transient",
+              "product"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "description": "What the step found, in words that hold no value of a secret.",
+            "type": "string"
+          },
+          "name": {
+            "description": "A closed phrase of the adapter: secret, name and connection, tls, sign-in, statement, key columns, first page.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "message"
+        ],
+        "type": "object"
+      },
+      "SourceIntrospection": {
+        "description": "The introspection of a source.",
+        "properties": {
+          "adapter": {
+            "description": "Its adapter.",
+            "type": "string"
+          },
+          "datasets": {
+            "description": "One entry for each dataset read.",
+            "items": {
+              "$ref": "#/components/schemas/IntrospectedDataset"
+            },
+            "type": "array"
+          },
+          "expires_at": {
+            "description": "When the handle ends: ten minutes after it was made.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "handle": {
+            "description": "The samples kept in the memory of the server for the caller: send it as sample_handle to the preview of a mapping. Only the caller can use it; it ends at expires_at, and the caller has at most five (the oldest goes first).",
+            "type": "string"
+          },
+          "source_id": {
+            "description": "The id of the source.",
+            "type": "string"
+          },
+          "stored": {
+            "description": "Whether the definition is the stored one.",
+            "type": "boolean"
+          },
+          "tables": {
+            "description": "What a database source offers; empty for another adapter.",
+            "items": {
+              "$ref": "#/components/schemas/IntrospectedTable"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "source_id",
+          "adapter",
+          "stored",
+          "handle",
+          "expires_at",
+          "datasets",
+          "tables"
+        ],
+        "type": "object"
+      },
+      "SourceIntrospectionAnswer": {
+        "description": "The introspection of a source.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SourceIntrospection"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SourceOpInput": {
+        "description": "Which dataset to read and how much of it. A body with no field is the whole source with the default sample.",
+        "properties": {
+          "dataset_id": {
+            "description": "Only this dataset; every dataset that gives rows of its own when it is left out.",
+            "type": "string"
+          },
+          "max_rows": {
+            "description": "The most rows of one dataset a sample has (1 to 1000); 200 when it is left out. Only an introspection reads rows.",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "SourceUnsavedOpInput": {
+        "description": "A source definition that is not stored, and which dataset to read.",
+        "properties": {
+          "dataset_id": {
+            "description": "Only this dataset; every dataset that gives rows of its own when it is left out.",
+            "type": "string"
+          },
+          "max_rows": {
+            "description": "The most rows of one dataset a sample has (1 to 1000); 200 when it is left out.",
+            "type": "integer"
+          },
+          "source": {
+            "description": "The whole source document, as a source item of the definitions is written. It is read and checked as an item is before anything connects; a value of a secret written in it is refused (it refers to a secret instead).",
+            "type": "object"
+          }
+        },
+        "required": [
+          "source"
         ],
         "type": "object"
       },
@@ -18188,6 +19010,816 @@
         "x-safe": true
       }
     },
+    "/v1/secrets": {
+      "get": {
+        "description": "The secrets of the sources by id, filtered by kind in the grammar of the lists. The answer is meta only: no route gives a value. The secrets of receiving webhooks are not here.",
+        "operationId": "listSecrets",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: id.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: allowed_hosts, created_at, field_names, id, kind, scope, version, versions.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "allowed_hosts": [
+                        {
+                          "host": "inventory.example.test",
+                          "port": 443
+                        }
+                      ],
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "field_names": [
+                        "username",
+                        "password"
+                      ],
+                      "id": "inventory_login",
+                      "kind": "password",
+                      "scope": [
+                        "src_inventory"
+                      ],
+                      "version": 1,
+                      "versions": [
+                        {
+                          "created_at": "2030-01-02T03:04:05Z",
+                          "retired_at": null,
+                          "version": 1
+                        }
+                      ]
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SecretList"
+                }
+              }
+            },
+            "description": "A page of the secrets.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "List the secrets",
+        "tags": [
+          "secrets"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Puts in a secret with its first version (version 1), sealed under the master key, which is made the first time when the store is empty. The values are in the request only: they are never in the answer, the log or an error. An id that is taken is conflict.state_not_allowed (reason exists). It is not kept for an Idempotency-Key (the body holds the value, and a key would keep its hash). The change is one line of the audit log that names the secret and the version and never a value. Until grants have a scope, the roles operator and admin change any secret.",
+        "operationId": "createSecret",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "allowed_hosts": [
+                  {
+                    "host": "inventory.example.test",
+                    "port": 443
+                  }
+                ],
+                "fields": {
+                  "password": "example-not-a-real-password",
+                  "username": "reader"
+                },
+                "id": "inventory_login",
+                "kind": "password",
+                "scope": [
+                  "src_inventory"
+                ]
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SecretCreateInput"
+              }
+            }
+          },
+          "description": "The request.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "allowed_hosts": [
+                      {
+                        "host": "inventory.example.test",
+                        "port": 443
+                      }
+                    ],
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "field_names": [
+                      "username",
+                      "password"
+                    ],
+                    "id": "inventory_login",
+                    "kind": "password",
+                    "scope": [
+                      "src_inventory"
+                    ],
+                    "version": 1,
+                    "versions": [
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": null,
+                        "version": 1
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SecretAnswer"
+                }
+              }
+            },
+            "description": "The secret that was made.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Put in a secret",
+        "tags": [
+          "secrets"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/secrets/{secret_id}": {
+      "delete": {
+        "description": "Deletes the secret with all its versions. A secret that a source of the stored definitions refers to cannot be deleted: conflict.state_not_allowed (reason referenced_by_source) names the sources. If-Match is needed: a secret that changed since it was read is refused with 412. The deletion is one line of the audit log.",
+        "operationId": "deleteSecret",
+        "parameters": [
+          {
+            "description": "The id of the secret.",
+            "in": "path",
+            "name": "secret_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "deleted": true,
+                    "id": "inventory_login"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SecretDeletedAnswer"
+                }
+              }
+            },
+            "description": "The secret is gone.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Delete a secret",
+        "tags": [
+          "secrets"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": false
+      },
+      "get": {
+        "description": "What the secret is and may be used for, with the tag to send back as If-Match to change what it may be used for. No value.",
+        "operationId": "getSecret",
+        "parameters": [
+          {
+            "description": "The id of the secret.",
+            "in": "path",
+            "name": "secret_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "allowed_hosts": [
+                      {
+                        "host": "inventory.example.test",
+                        "port": 443
+                      }
+                    ],
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "field_names": [
+                      "username",
+                      "password"
+                    ],
+                    "id": "inventory_login",
+                    "kind": "password",
+                    "scope": [
+                      "src_inventory"
+                    ],
+                    "version": 1,
+                    "versions": [
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": null,
+                        "version": 1
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SecretAnswer"
+                }
+              }
+            },
+            "description": "The secret.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Read a secret's meta",
+        "tags": [
+          "secrets"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "patch": {
+        "description": "Replaces the sources that may use the secret (scope) and the addresses it may be used for (allowed_hosts); a list that is left out stays as it is. The value cannot be changed here (a new version is). If-Match is needed: a secret that changed since it was read is refused with 412. It is not kept for an Idempotency-Key (the body holds the value, and a key would keep its hash). The change is one line of the audit log that names the secret and the version and never a value. Until grants have a scope, the roles operator and admin change any secret.",
+        "operationId": "changeSecret",
+        "parameters": [
+          {
+            "description": "The id of the secret.",
+            "in": "path",
+            "name": "secret_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "scope": [
+                  "src_inventory"
+                ]
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SecretChangeInput"
+              }
+            }
+          },
+          "description": "The request.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "allowed_hosts": [
+                      {
+                        "host": "inventory.example.test",
+                        "port": 443
+                      }
+                    ],
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "field_names": [
+                      "username",
+                      "password"
+                    ],
+                    "id": "inventory_login",
+                    "kind": "password",
+                    "scope": [
+                      "src_inventory"
+                    ],
+                    "version": 1,
+                    "versions": [
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": null,
+                        "version": 1
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SecretAnswer"
+                }
+              }
+            },
+            "description": "The secret as it is now.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Change what a secret may be used for",
+        "tags": [
+          "secrets"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/secrets/{secret_id}/versions": {
+      "post": {
+        "description": "Puts in the next version, which is the one in use from then on (an older one stays until it is retired). The fields are all of the fields of the kind. current_version, when it is given, is the version the caller saw in use: a secret that moved on is refused with 412 so that a request that was already taken is not taken twice. It is not kept for an Idempotency-Key (the body holds the value, and a key would keep its hash). The change is one line of the audit log that names the secret and the version and never a value. Until grants have a scope, the roles operator and admin change any secret.",
+        "operationId": "addSecretVersion",
+        "parameters": [
+          {
+            "description": "The id of the secret.",
+            "in": "path",
+            "name": "secret_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "current_version": 1,
+                "fields": {
+                  "password": "example-not-a-real-password-2",
+                  "username": "reader"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SecretVersionInput"
+              }
+            }
+          },
+          "description": "The request.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "allowed_hosts": [
+                      {
+                        "host": "inventory.example.test",
+                        "port": 443
+                      }
+                    ],
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "field_names": [
+                      "username",
+                      "password"
+                    ],
+                    "id": "inventory_login",
+                    "kind": "password",
+                    "scope": [
+                      "src_inventory"
+                    ],
+                    "version": 1,
+                    "versions": [
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": null,
+                        "version": 1
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SecretAnswer"
+                }
+              }
+            },
+            "description": "The secret with its new version.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Give a secret its next version",
+        "tags": [
+          "secrets"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/secrets/{secret_id}/versions/{version}:retire": {
+      "post": {
+        "description": "Retires one version: its ciphertext is deleted and the retirement is sealed under the master key. A secret that sources refer to keeps at least one version in use: retiring the last is conflict.state_not_allowed (reason referenced_by_source). A version that is retired already is refused (reason already_retired). The unit of retiring is the version; there is no body. It is not kept for an Idempotency-Key (the body holds the value, and a key would keep its hash). The change is one line of the audit log that names the secret and the version and never a value. Until grants have a scope, the roles operator and admin change any secret.",
+        "operationId": "retireSecretVersion",
+        "parameters": [
+          {
+            "description": "The id of the secret.",
+            "in": "path",
+            "name": "secret_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The number of the version.",
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "allowed_hosts": [
+                      {
+                        "host": "inventory.example.test",
+                        "port": 443
+                      }
+                    ],
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "field_names": [
+                      "username",
+                      "password"
+                    ],
+                    "id": "inventory_login",
+                    "kind": "password",
+                    "scope": [
+                      "src_inventory"
+                    ],
+                    "version": 1,
+                    "versions": [
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": null,
+                        "version": 1
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SecretAnswer"
+                }
+              }
+            },
+            "description": "The secret with the version retired.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Retire a version of a secret",
+        "tags": [
+          "secrets"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
     "/v1/sources": {
       "get": {
         "description": "The sources of the definitions that have a mapping, which is what a run can be started for, each with the run it had last. A source is shown by its id, its name, its adapter and its datasets, never by how it is reached: no address, no database, no name of a secret and no value. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
@@ -18236,7 +19868,7 @@
             }
           },
           {
-            "description": "Comma-separated fields to keep in each item. Selectable: adapter, collector, datasets, disabled, id, last_run, name.",
+            "description": "Comma-separated fields to keep in each item. Selectable: adapter, breaker_open_until, collector, connection, datasets, disabled, id, last_run, name, windows.",
             "in": "query",
             "name": "fields",
             "required": false,
@@ -18256,6 +19888,9 @@
                       "collector": "",
                       "datasets": [
                         {
+                          "capabilities": [
+                            "full_read"
+                          ],
                           "id": "ds_servers",
                           "kind": "",
                           "name": "Servers",
@@ -18355,6 +19990,9 @@
                     "collector": "",
                     "datasets": [
                       {
+                        "capabilities": [
+                          "full_read"
+                        ],
                         "id": "ds_servers",
                         "kind": "",
                         "name": "Servers",
@@ -18549,6 +20187,486 @@
         "x-long-running": false,
         "x-required-role": [
           "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/sources/{source_id}:check": {
+      "post": {
+        "description": "Reads the first page of each dataset of the source (or of the one named) for real and says how each step came out: the secret, the connection, the sign-in, the statement and the first page; a database source also says in a note when its account may write, which a source never should. A step that fails is the answer (200 with ok false), not an error of the call. A value of a secret is never in the answer, the log or an error: the words of a step are the reader's own and are cut so that they hold none. The call is made as a run reads the source (the same egress rules and the same opening of the secret, which a source that is not in the scope of the secret or an address that is not among its allowed addresses refuses) and is one line of the audit log naming who, the source, the address and the purpose. It is a synchronous call of at most 60 seconds, not kept for an Idempotency-Key. The role is the one that inspects sources; a definition that is not stored is checked by POST /v1/sources:check.",
+        "operationId": "checkSource",
+        "parameters": [
+          {
+            "description": "The id of the source.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "dataset_id": "ds_servers"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SourceOpInput"
+              }
+            }
+          },
+          "description": "The request.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "adapter": "http",
+                    "datasets": [
+                      {
+                        "certificate": null,
+                        "dataset": "ds_servers",
+                        "kind": "ok",
+                        "message": "the first page was read: 2 rows",
+                        "notes": [],
+                        "rows": 2,
+                        "steps": [
+                          {
+                            "kind": "ok",
+                            "message": "the secret was opened for this source and this address",
+                            "name": "secret"
+                          },
+                          {
+                            "kind": "ok",
+                            "message": "the first page was read: 2 rows",
+                            "name": "first page"
+                          }
+                        ]
+                      }
+                    ],
+                    "ok": true,
+                    "source_id": "src_inventory",
+                    "stored": true
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SourceCheckAnswer"
+                }
+              }
+            },
+            "description": "How each dataset came out.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Check the connection of a stored source",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor",
+          "operator",
+          "admin"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/sources/{source_id}:introspect": {
+      "post": {
+        "description": "Reads the columns and a masked sample of each dataset of the source (at most max_rows rows each, 200 by default, 1000 at most), read-only, and for a database source the tables, columns and primary keys the account may read. The value of a column whose name holds password, passwd, secret, token, api_key, apikey, authorization or credential (in any case; key alone does not) is left out and the answer says that it was. The samples are kept in the memory of the server for ten minutes and the answer gives the handle: only the caller can use it, with five at most (the oldest goes first), as sample_handle of the preview of a mapping; a preview made of it works with the values as they are shown, and says so. A value of a secret is never in the answer, the log or an error: the words of a step are the reader's own and are cut so that they hold none. The call is made as a run reads the source (the same egress rules and the same opening of the secret, which a source that is not in the scope of the secret or an address that is not among its allowed addresses refuses) and is one line of the audit log naming who, the source, the address and the purpose. It is a synchronous call of at most 60 seconds, not kept for an Idempotency-Key. The role is the one that inspects sources.",
+        "operationId": "introspectSource",
+        "parameters": [
+          {
+            "description": "The id of the source.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "dataset_id": "ds_servers",
+                "max_rows": 50
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SourceOpInput"
+              }
+            }
+          },
+          "description": "The request.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "adapter": "http",
+                    "datasets": [
+                      {
+                        "capabilities": [
+                          "full_read"
+                        ],
+                        "columns": [
+                          "asset_id",
+                          "serial_number"
+                        ],
+                        "dataset": "ds_servers",
+                        "kind": "ok",
+                        "masked": false,
+                        "message": "",
+                        "note": null,
+                        "rows": [
+                          {
+                            "asset_id": "a-1",
+                            "serial_number": "s-1"
+                          }
+                        ]
+                      }
+                    ],
+                    "expires_at": "2030-01-02T03:14:05Z",
+                    "handle": "smp-0123456789abcdef",
+                    "source_id": "src_inventory",
+                    "stored": true,
+                    "tables": []
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SourceIntrospectionAnswer"
+                }
+              }
+            },
+            "description": "The columns and the samples.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Read the columns and a sample of a stored source",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor",
+          "operator",
+          "admin"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/sources:check": {
+      "post": {
+        "description": "Does what POST /v1/sources/{source_id}:check does for the document in the body. A definition that is not stored may name any address and any secret, so it needs edit_definitions and run_sources both (the roles editor and operator together); the address is still judged by the egress rules and the secret by its scope and allowed addresses. The definition is read and checked as an item is, and what is wrong in it is told at its place under /source.",
+        "operationId": "checkUnsavedSource",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "source": {
+                  "adapter": "http",
+                  "id": "src_inventory"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SourceUnsavedOpInput"
+              }
+            }
+          },
+          "description": "The request.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "adapter": "http",
+                    "datasets": [
+                      {
+                        "certificate": null,
+                        "dataset": "ds_servers",
+                        "kind": "ok",
+                        "message": "the first page was read: 2 rows",
+                        "notes": [],
+                        "rows": 2,
+                        "steps": [
+                          {
+                            "kind": "ok",
+                            "message": "the secret was opened for this source and this address",
+                            "name": "secret"
+                          },
+                          {
+                            "kind": "ok",
+                            "message": "the first page was read: 2 rows",
+                            "name": "first page"
+                          }
+                        ]
+                      }
+                    ],
+                    "ok": true,
+                    "source_id": "src_inventory",
+                    "stored": true
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SourceCheckAnswer"
+                }
+              }
+            },
+            "description": "How each dataset came out.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Check a source definition that is not stored",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor",
+          "operator",
+          "admin"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/sources:introspect": {
+      "post": {
+        "description": "Does what POST /v1/sources/{source_id}:introspect does for the document in the body. A definition that is not stored may name any address and any secret, so it needs edit_definitions and run_sources both (the roles editor and operator together); the address is still judged by the egress rules and the secret by its scope and allowed addresses. The definition is read and checked as an item is, and what is wrong in it is told at its place under /source.",
+        "operationId": "introspectUnsavedSource",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "max_rows": 50,
+                "source": {
+                  "adapter": "http",
+                  "id": "src_inventory"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SourceUnsavedOpInput"
+              }
+            }
+          },
+          "description": "The request.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "adapter": "http",
+                    "datasets": [
+                      {
+                        "capabilities": [
+                          "full_read"
+                        ],
+                        "columns": [
+                          "asset_id",
+                          "serial_number"
+                        ],
+                        "dataset": "ds_servers",
+                        "kind": "ok",
+                        "masked": false,
+                        "message": "",
+                        "note": null,
+                        "rows": [
+                          {
+                            "asset_id": "a-1",
+                            "serial_number": "s-1"
+                          }
+                        ]
+                      }
+                    ],
+                    "expires_at": "2030-01-02T03:14:05Z",
+                    "handle": "smp-0123456789abcdef",
+                    "source_id": "src_inventory",
+                    "stored": true,
+                    "tables": []
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SourceIntrospectionAnswer"
+                }
+              }
+            },
+            "description": "The columns and the samples.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Read the columns and a sample of a source definition that is not stored",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor",
+          "operator",
+          "admin"
         ],
         "x-safe": true
       }
@@ -21111,6 +23229,10 @@
     {
       "description": "Users, service accounts and access tokens: who may call the API.",
       "name": "identity"
+    },
+    {
+      "description": "The secrets the sources sign in with: put in, given a new version, retired by version and bound to the sources and addresses they may be used for. No call gives a value.",
+      "name": "secrets"
     },
     {
       "description": "The sources of the definitions and the runs that read them into a KG, on a server started with -source-ingestion.",

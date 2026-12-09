@@ -180,6 +180,11 @@ const (
 	NotePlaintext = "source.plaintext_transport"
 	// NotePinExpiry says a certificate that is pinned is accepted whatever its dates are.
 	NotePinExpiry = "source.pin_expiry_ignored"
+	// NoteWriteAccess says the account of the source has a right to write (REQ-111, REQ-671): a source is only read, and the account
+	// should be one that can only read. The words say how many tables.
+	NoteWriteAccess = "source.write_privilege"
+	// NoteWriteUnknown says the account could not be asked what it may write, so nothing is known of it.
+	NoteWriteUnknown = "source.write_privilege_unknown"
 )
 
 // CheckNote is a thing a check tells that is not a failure: a closed code and the words for it.

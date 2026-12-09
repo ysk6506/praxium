@@ -81,6 +81,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		d.ingestReady(service)
 	}
 	service.Resume()
+	service.CheckEvery(p.opts.sources.checkEvery)
 	return func() {
 		if err := service.Close(httpapi.DefaultGrace); err != nil {
 			on.log.Warn("praxium left runs of the sources that did not stop in time", slog.String("error", err.Error()))
@@ -238,3 +239,17 @@ func (k *sourceKit) Defined(ctx context.Context) ([]ingest.Source, error) {
 func (r *sourceRun) Plans() []*ingest.Plan                             { return r.plans }
 func (r *sourceRun) Registry() *model.Registry                         { return r.registry }
 func (r *sourceRun) Reader(sourceID string) (ingest.PageReader, error) { return r.reader(sourceID) }
+
+// holdKit is holdService for the assembly of the sources: it chains the hook that is given the kit, so that the server which makes the kit
+// also holds it for the routes that reach the sources and the secrets (REQ-475, REQ-491). It gives nil for a server without one.
+func holdKit(d wiring) (wiring, func() *sourceKit) {
+	var held *sourceKit
+	next := d.sourcesReady
+	d.sourcesReady = func(k *sourceKit) {
+		held = k
+		if next != nil {
+			next(k)
+		}
+	}
+	return d, func() *sourceKit { return held }
+}
