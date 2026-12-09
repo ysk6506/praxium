@@ -57,7 +57,7 @@ func TestQdkAServerWithQueriesAnswersThemAndOneWithoutSaysSo(t *testing.T) {
 		t.Fatalf("a server without -queries: %d %v", code, out)
 	}
 
-	s := gsdServe(t, pgstore.NewTestDatabase(t), "-queries", "-queries-harden")
+	s := gsdServe(t, pgstore.NewTestDatabase(t), "-dev-roles", "admin,operator,editor", "-queries", "-queries-harden")
 	call := func(method, path, body string) (int, map[string]any) {
 		key := ""
 		if method == http.MethodPost {
