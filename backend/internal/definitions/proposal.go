@@ -189,19 +189,9 @@ func (s *Service) Approve(ctx context.Context, in ApproveInput) (Proposal, error
 	if err != nil {
 		return Proposal{}, err
 	}
-	if !in.Actor.IsPerson() {
-		return Proposal{}, refuseApproval(RefusedNotPerson, nil, "only a person approves a proposal, and %q is an %s", in.Actor.ID, in.Actor.Kind)
-	}
-	solo := isAuthor(in.Actor, p, b)
-	emergency := p.Emergency != "" && in.Policy.EmergencyApprover
-	if solo && !in.Policy.SoloApproval && !emergency {
-		return Proposal{}, refuseApproval(RefusedSelf, nil, "an author of the proposal %q cannot approve it", p.ID)
-	}
-	if err := checkApproverReach(p, b, in.Policy); err != nil {
+	solo, emergency, err := approverStanding(in, p, b)
+	if err != nil {
 		return Proposal{}, err
-	}
-	if alreadyApproved(p, in.Actor) {
-		return Proposal{}, refuseApproval(RefusedDuplicate, nil, "%q or someone on their side already approved the proposal %q", in.Actor.ID, p.ID)
 	}
 	now := s.now()
 	return s.saveProposal(ctx, p, func(p *Proposal) {
@@ -211,6 +201,26 @@ func (s *Service) Approve(ctx context.Context, in ApproveInput) (Proposal, error
 			p.State = ProposalApproved
 		}
 	})
+}
+
+// approverStanding judges who approves: only a person, not an author unless the policy allows it or it is an emergency revert, with the
+// scope of the items, and once. It says whether the approval is solo or an emergency one.
+func approverStanding(in ApproveInput, p Proposal, b Branch) (solo, emergency bool, err error) {
+	if !in.Actor.IsPerson() {
+		return false, false, refuseApproval(RefusedNotPerson, nil, "only a person approves a proposal, and %q is an %s", in.Actor.ID, in.Actor.Kind)
+	}
+	solo = isAuthor(in.Actor, p, b)
+	emergency = p.Emergency != "" && in.Policy.EmergencyApprover
+	if solo && !in.Policy.SoloApproval && !emergency {
+		return false, false, refuseApproval(RefusedSelf, nil, "an author of the proposal %q cannot approve it", p.ID)
+	}
+	if err := checkApproverReach(p, b, in.Policy); err != nil {
+		return false, false, err
+	}
+	if alreadyApproved(p, in.Actor) {
+		return false, false, refuseApproval(RefusedDuplicate, nil, "%q or someone on their side already approved the proposal %q", in.Actor.ID, p.ID)
+	}
+	return solo, emergency, nil
 }
 
 // proposalToApprove reads the proposal an approval is for and checks that it is in review and is the content that was looked at.
