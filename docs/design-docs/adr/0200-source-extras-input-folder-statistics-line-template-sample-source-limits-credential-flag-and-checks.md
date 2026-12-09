@@ -30,7 +30,7 @@ updates_docs:
   - docs/product-specs/requirements-definitions.md
   - docs/product-specs/requirements-operations.md
   - docs/product-specs/requirements-ingestion-usability.md
-decision_hash: 0
+decision_hash: ab460a3ddf526258
 ---
 # ADR-0200 소스 쪽의 남은 요구 — 입력 폴더, 샘플 통계와 후보, 줄 템플릿, 샘플 소스, 한도, -credential, 구조 검사, 소스 읽기 답
 

@@ -414,7 +414,9 @@
                         "dataset": "ds_servers",
                         "column": "serial",
                         "score": 100,
-                        "reasons": ["the column has the name of the attribute (serial_number and serial_number)"],
+                        "reasons": [
+                          "the column has the name of the attribute (serial_number and serial_number)"
+                        ],
                         "has_identity": true
                       }
                     ]
