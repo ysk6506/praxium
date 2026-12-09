@@ -219,6 +219,8 @@ type Mapping struct {
 	Refinements []Refinement `json:"refinements,omitempty"`
 	Feeds       []Feed       `json:"feeds"`
 	Links       []LinkDef    `json:"links,omitempty"`
+	// Tests are the synthetic sample tests of the mapping by name (REQ-171); a merge runs them.
+	Tests map[string]SampleTest `json:"tests,omitempty"`
 }
 
 // ParseMapping reads a mapping definition. It is checked against the registry when it is compiled.

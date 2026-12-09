@@ -65,7 +65,7 @@ roles:
 phases: [alpha-1, alpha-2, closed-beta, open-beta]
 
 # Path segments that are not plural nouns (rest-api.md 3-1 asks for plural resource names).
-singular_segments: [health, live, ready, started, contract, catalog, diff, ingest, graph-store, definitions-lineage, trace, timeline, stream]
+singular_segments: [health, live, ready, started, contract, catalog, diff, ingest, graph-store, definitions-lineage, trace, merge-queue, timeline, stream]
 
 # Resources that live inside a KG: their paths must start with /v1/kgs/{kg}/ (rest-api.md 3-15).
 kg_resources:
