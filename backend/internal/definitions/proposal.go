@@ -24,6 +24,42 @@ type Policy struct {
 	SensitivityApprover bool
 	// EmergencyApprover lets the approver approve an emergency revert whose author they are (the admin, REQ-129).
 	EmergencyApprover bool
+	// Need is what the risk of the proposal asks of its approvals (REQ-220); the zero value is one approval of anyone who may approve.
+	Need ApprovalNeed
+	// Roles are the roles the approver approves with; they are kept on the approval.
+	Roles []string
+}
+
+// ApprovalNeed is how many people approve a proposal and with which roles: Count distinct people, and, when Roles is not
+// empty, at least one of the approvals given with one of the roles.
+type ApprovalNeed struct {
+	Count int      `json:"count"`
+	Roles []string `json:"roles,omitempty"`
+}
+
+// Met tells whether the approvals of one content are enough: Count distinct people (none counts as one) and one of the roles.
+// A solo approval, which the policy of a test deployment allows, needs one approval whatever the count. An emergency approval is enough.
+func (n ApprovalNeed) Met(approvals []Approval, contentHash string, solo bool) bool {
+	count := max(n.Count, 1)
+	if solo {
+		count = 1
+	}
+	var seen []Actor
+	roleOK := len(n.Roles) == 0
+	for _, a := range approvals {
+		if a.ContentHash != contentHash {
+			continue
+		}
+		if a.Emergency {
+			return true
+		}
+		if slices.ContainsFunc(seen, func(o Actor) bool { return sameParty(o, a.By) }) {
+			continue
+		}
+		seen = append(seen, a.By)
+		roleOK = roleOK || slices.ContainsFunc(a.Roles, func(r string) bool { return slices.Contains(n.Roles, r) })
+	}
+	return len(seen) >= count && roleOK
 }
 
 // ScopeRef names a scope: a kind such as "type" or "source" and the id of it.
@@ -46,6 +82,8 @@ const (
 	RefusedNotPerson   = "not_a_person"
 	RefusedOutOfScope  = "out_of_scope"
 	RefusedOrgStandard = "org_standard_role"
+	RefusedDuplicate   = "already_approved"
+	RefusedNeed        = "approvals_missing"
 	// RefusedSensitivity is the approval of an item that lowers a sensitivity by someone who is not the admin.
 	RefusedSensitivity = "sensitivity_admin_required"
 )
@@ -149,6 +187,11 @@ func (s *Service) RequestReview(ctx context.Context, proposalID string, actor Ac
 	if len(b.Entries) == 0 {
 		return Proposal{}, kernel.Errorf(kernel.CodeInvalidValue, "the proposal %q changes nothing, so there is nothing to review", p.ID)
 	}
+	if p.Emergency == "" {
+		if err := s.checkPendingLimit(ctx, p.CreatedBy); err != nil {
+			return Proposal{}, err
+		}
+	}
 	return s.saveProposal(ctx, p, func(p *Proposal) { p.State = ProposalInReview })
 }
 
@@ -158,6 +201,50 @@ func (s *Service) Approve(ctx context.Context, in ApproveInput) (Proposal, error
 	if err := s.checkActor(in.Actor); err != nil {
 		return Proposal{}, err
 	}
+	p, err := s.proposalToApprove(ctx, in)
+	if err != nil {
+		return Proposal{}, err
+	}
+	b, err := s.store.Branch(ctx, p.BranchID)
+	if err != nil {
+		return Proposal{}, err
+	}
+	solo, emergency, err := approverStanding(in, p, b)
+	if err != nil {
+		return Proposal{}, err
+	}
+	now := s.now()
+	return s.saveProposal(ctx, p, func(p *Proposal) {
+		p.Approvals = append(p.Approvals, Approval{By: in.Actor, ContentHash: p.ContentHash, At: now, Solo: solo, Emergency: emergency,
+			Roles: slices.Clone(in.Policy.Roles)})
+		if in.Policy.Need.Met(p.Approvals, p.ContentHash, in.Policy.SoloApproval && solo) {
+			p.State = ProposalApproved
+		}
+	})
+}
+
+// approverStanding judges who approves: only a person, not an author unless the policy allows it or it is an emergency revert, with the
+// scope of the items, and once. It says whether the approval is solo or an emergency one.
+func approverStanding(in ApproveInput, p Proposal, b Branch) (solo, emergency bool, err error) {
+	if !in.Actor.IsPerson() {
+		return false, false, refuseApproval(RefusedNotPerson, nil, "only a person approves a proposal, and %q is an %s", in.Actor.ID, in.Actor.Kind)
+	}
+	solo = isAuthor(in.Actor, p, b)
+	emergency = p.Emergency != "" && in.Policy.EmergencyApprover
+	if solo && !in.Policy.SoloApproval && !emergency {
+		return false, false, refuseApproval(RefusedSelf, nil, "an author of the proposal %q cannot approve it", p.ID)
+	}
+	if err := checkApproverReach(p, b, in.Policy); err != nil {
+		return false, false, err
+	}
+	if alreadyApproved(p, in.Actor) {
+		return false, false, refuseApproval(RefusedDuplicate, nil, "%q or someone on their side already approved the proposal %q", in.Actor.ID, p.ID)
+	}
+	return solo, emergency, nil
+}
+
+// proposalToApprove reads the proposal an approval is for and checks that it is in review and is the content that was looked at.
+func (s *Service) proposalToApprove(ctx context.Context, in ApproveInput) (Proposal, error) {
 	p, err := s.store.Proposal(ctx, in.ProposalID)
 	if err != nil {
 		return Proposal{}, err
@@ -168,26 +255,12 @@ func (s *Service) Approve(ctx context.Context, in ApproveInput) (Proposal, error
 	if in.ContentHash != p.ContentHash {
 		return Proposal{}, kernel.Errorf(kernel.CodeConflict, "the proposal %q has other content than the one that was looked at", p.ID)
 	}
-	b, err := s.store.Branch(ctx, p.BranchID)
-	if err != nil {
-		return Proposal{}, err
-	}
-	if !in.Actor.IsPerson() {
-		return Proposal{}, refuseApproval(RefusedNotPerson, nil, "only a person approves a proposal, and %q is an %s", in.Actor.ID, in.Actor.Kind)
-	}
-	solo := isAuthor(in.Actor, p, b)
-	emergency := p.Emergency != "" && in.Policy.EmergencyApprover
-	if solo && !in.Policy.SoloApproval && !emergency {
-		return Proposal{}, refuseApproval(RefusedSelf, nil, "an author of the proposal %q cannot approve it", p.ID)
-	}
-	if err := checkApproverReach(p, b, in.Policy); err != nil {
-		return Proposal{}, err
-	}
-	now := s.now()
-	return s.saveProposal(ctx, p, func(p *Proposal) {
-		p.State = ProposalApproved
-		p.Approvals = append(p.Approvals, Approval{By: in.Actor, ContentHash: p.ContentHash, At: now, Solo: solo, Emergency: emergency})
-	})
+	return p, nil
+}
+
+// alreadyApproved tells whether the actor, or one on their side, approved this content of the proposal.
+func alreadyApproved(p Proposal, actor Actor) bool {
+	return slices.ContainsFunc(p.Approvals, func(a Approval) bool { return a.ContentHash == p.ContentHash && sameParty(a.By, actor) })
 }
 
 // isAuthor tells whether the actor is an author of the proposal, or acts for one or is acted for by one.

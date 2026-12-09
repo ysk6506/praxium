@@ -192,6 +192,8 @@ type Approval struct {
 	Solo        bool      `json:"solo,omitempty"`
 	// Emergency is true when the approval was given under the emergency path of a revert (REQ-129).
 	Emergency bool `json:"emergency,omitempty"`
+	// Roles are the roles the approver approved with (REQ-220): a proposal of a high risk needs an approval of a role.
+	Roles []string `json:"roles,omitempty"`
 }
 
 // Proposal is the request to merge a branch; the two are one to one. An edit of the branch takes the proposal back to
@@ -210,10 +212,12 @@ type Proposal struct {
 	ClosedBy    string        `json:"closed_by,omitempty"`
 	MergedSetNo int64         `json:"merged_set_no,omitempty"`
 	// Emergency is why the proposal is an emergency revert (REQ-129); empty for any other proposal.
-	Emergency string    `json:"emergency,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Version   int64     `json:"version"`
+	Emergency string `json:"emergency,omitempty"`
+	// Rationale is the reason of the change (REQ-219); nil when none was written.
+	Rationale *Rationale `json:"rationale,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	Version   int64      `json:"version"`
 }
 
 // Problem is one thing a check found in a merged set.

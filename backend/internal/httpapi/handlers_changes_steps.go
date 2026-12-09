@@ -1,0 +1,131 @@
+package httpapi
+
+import (
+	"errors"
+	"strings"
+
+	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/definitions"
+	"github.com/ysk6506/praxium/backend/internal/kgread"
+)
+
+// The steps of a proposal that judge who may take them: approve, close and merge (ADR-0175, ADR-0187). proposalStep, which they share,
+// is in handlers_changes.go.
+
+// approvalFailed answers the refusal of an approval or of a merge for the approvals it holds.
+func (c *call) approvalFailed(err error, approval *definitions.ApprovalError) {
+	switch approval.Reason {
+	case definitions.RefusedNeed:
+		c.fail("blocked.proposal", map[string]any{"blockers": []string{"approvals_missing"}, "message": kgread.PlainMessage(err)})
+	case definitions.RefusedDuplicate:
+		c.fail("conflict.state_not_allowed", map[string]any{"reason": approval.Reason, "message": kgread.PlainMessage(err)})
+	default:
+		code := map[string]string{definitions.RefusedSelf: "permission.self_approval", definitions.RefusedOutOfScope: "permission.not_in_scope"}[approval.Reason]
+		if code == "" {
+			code = "permission.role_missing"
+		}
+		c.fail(code, map[string]any{"reason": approval.Reason, "items": approval.Items})
+	}
+}
+
+type proposalBody struct {
+	ContentHash string `json:"content_hash"`
+	CloseReason string `json:"close_reason"`
+	actorFields
+}
+
+func (c *call) approveProposal() {
+	c.proposalStep("approve", "definition_approved", func(ch *DefinitionChanges, id string, actor definitions.Actor, body *proposalBody) (any, error) {
+		pol := definitions.Policy{SoloApproval: c.s.soloApproval, Belongs: ch.Belongs,
+			HoldsOrgStandard:    c.subject.Holds(access.RoleModelSteward),
+			SensitivityApprover: c.subject.Holds(access.RoleAdmin),
+			EmergencyApprover:   c.subject.Holds(access.RoleAdmin), Roles: c.rolesOfApprover()}
+		before, err := ch.Svc.Proposal(c.r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		if !c.subject.HoldsAny(access.RoleApprover, access.RoleModelSteward) && before.Emergency == "" {
+			return nil, &roleMissing{}
+		}
+		if ans, has, ok := c.dryRun(ch, before, false); !ok {
+			return nil, errAnswered
+		} else if has {
+			pol.Need = ans.DryRun.Risk.Need
+		}
+		p, err := ch.Svc.Approve(c.r.Context(), definitions.ApproveInput{ProposalID: id, ContentHash: body.ContentHash, Actor: actor, Policy: pol})
+		if err == nil && len(p.Approvals) > 0 {
+			last := p.Approvals[len(p.Approvals)-1]
+			c.audit("definition_approval_marks", "proposal_id", id, "solo", last.Solo, "emergency", last.Emergency, "roles", strings.Join(last.Roles, ","))
+		}
+		return p, err
+	})
+}
+
+// errAnswered is what a step returns after it answered the call itself.
+var errAnswered = errors.New("answered")
+
+// roleMissing is the refusal of a role that holds the route but not this proposal.
+type roleMissing struct{}
+
+func (*roleMissing) Error() string { return "the role does not approve this proposal" }
+
+func (c *call) closeProposal() {
+	c.proposalStep("close", "definition_proposal_closed", func(ch *DefinitionChanges, id string, actor definitions.Actor, body *proposalBody) (any, error) {
+		if !c.isAdmin() {
+			b, err := c.authorOf(ch, id, actor)
+			if err != nil || !b {
+				return nil, errors.Join(err, &roleMissing{})
+			}
+		}
+		return ch.Svc.Close(c.r.Context(), id, actor, definitions.CloseReason(body.CloseReason))
+	})
+}
+
+// authorOf tells whether the actor wrote the branch of a proposal.
+func (c *call) authorOf(ch *DefinitionChanges, proposalID string, actor definitions.Actor) (bool, error) {
+	p, err := ch.Svc.Proposal(c.r.Context(), proposalID)
+	if err != nil {
+		return false, err
+	}
+	b, err := ch.Svc.Branch(c.r.Context(), p.BranchID)
+	if err != nil {
+		return false, err
+	}
+	for _, a := range b.Authors {
+		if a.ID == actor.ID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (c *call) mergeProposal() {
+	c.proposalStep("merge", "definition_merged", func(ch *DefinitionChanges, id string, actor definitions.Actor, _ *proposalBody) (any, error) {
+		if !actor.IsPerson() {
+			return nil, &roleMissing{}
+		}
+		in := definitions.MergeInput{ProposalID: id, Actor: actor, Check: ch.Check, Solo: c.s.soloApproval}
+		if ch.Baseline != nil {
+			in.Baseline = ch.Baseline()
+		}
+		if before, err := ch.Svc.Proposal(c.r.Context(), id); err == nil && before.Emergency == "" {
+			// the risk is computed again at the merge: the main line may have moved since the approval
+			if ans, has, ok := c.dryRun(ch, before, false); !ok {
+				return nil, errAnswered
+			} else if has {
+				need := ans.DryRun.Risk.Need
+				in.Need = &need
+			}
+			waits, err := ch.Svc.NextInQueue(c.r.Context(), id)
+			if err == nil && len(waits) > 0 {
+				c.fail("blocked.proposal", map[string]any{"blockers": []string{"queue_order"}, "waits_for": waits})
+				return nil, errAnswered
+			}
+		}
+		res, err := ch.Svc.Merge(c.r.Context(), in)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"proposal": proposalView(res.Proposal), "set_no": res.Set.No, "set_hash": res.Set.Hash, "changed": res.Changed}, nil
+	})
+}

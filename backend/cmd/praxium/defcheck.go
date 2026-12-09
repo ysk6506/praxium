@@ -91,10 +91,23 @@ func (c setCheck) noBreaking(ctx context.Context, overlays []model.Overlay, item
 		len(broken), head.No, strings.Join(broken, "; "))
 }
 
-// mergeCheck is the check as the merge of the definitions takes it: every mistake is a problem of the merged set.
+// mergeCheck is the check as the merge of the definitions takes it: every mistake is a problem of the merged set, and so is a failed
+// sample test of a mapping (REQ-171).
 func (c setCheck) mergeCheck() definitions.CheckFunc {
 	return func(ctx context.Context, merged []definitions.ResolvedItem) []definitions.Problem {
-		return problemsOf(c.judge(ctx, merged))
+		plans, err := c.compiled(ctx, merged)
+		if err != nil {
+			return problemsOf(err)
+		}
+		itemOf := func(mapping string) string {
+			for _, it := range merged {
+				if it.Kind == ingest.ItemKindMapping && (it.Name == mapping) {
+					return it.ItemID
+				}
+			}
+			return ""
+		}
+		return sampleTestProblems(plans, itemOf)
 	}
 }
 
