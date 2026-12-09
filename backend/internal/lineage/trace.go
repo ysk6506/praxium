@@ -2,6 +2,7 @@ package lineage
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
@@ -110,7 +111,7 @@ func refinementSteps(steps []ingest.Refinement, column string) []RefinementStep 
 	for _, r := range steps {
 		st := RefinementStep{ID: r.ID, Ops: []OpStep{}}
 		for _, op := range r.Ops {
-			st.Ops = append(st.Ops, OpStep{Op: op.Op, Column: op.Column, Function: op.Func, AffectsValue: op.Op != ingest.OpFilter && op.Column == column && column != ""})
+			st.Ops = append(st.Ops, OpStep{Op: op.Op, Column: op.Column, Function: op.Func, AffectsValue: column != "" && op.Op != ingest.OpFilter && (op.Column == column || slices.Contains(op.Into, column) || slices.Contains(op.Columns, column) || renamedTo(op, column))})
 		}
 		out = append(out, st)
 	}
@@ -215,4 +216,14 @@ func (g *Graph) linkRules(md MappingDoc, mref ItemRef, rec Record, q TraceQuery)
 		}
 	}
 	return out
+}
+
+// renamedTo says whether an operation gives a column that name.
+func renamedTo(op ingest.Op, column string) bool {
+	for _, to := range op.Rename {
+		if to == column {
+			return true
+		}
+	}
+	return false
 }

@@ -8,6 +8,7 @@
 package lineage
 
 import (
+	"slices"
 	"sort"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
@@ -234,16 +235,101 @@ func refIDs(m ingest.Mapping) map[string]bool {
 	return out
 }
 
-// columnsOf are the columns of every dataset and refinement of a source of a mapping, in order.
-func (g *Graph) columnsOf(src ingest.Source, m ingest.Mapping) map[string][]string {
+// datasetColumns are the columns of every dataset of a source, in order.
+func datasetColumns(src ingest.Source) map[string][]string {
 	out := map[string][]string{}
 	for _, d := range src.Datasets {
 		for _, c := range d.Columns {
 			out[d.ID] = append(out[d.ID], c.Name)
 		}
 	}
-	for _, r := range m.Refinements {
-		out[r.ID] = out[r.Input]
+	return out
+}
+
+// derived is a column an operation leaves: the columns of the input of the refinement it is made of, and the operations that rewrite it
+// (none for a column that is only passed on).
+type derived struct {
+	name string
+	from []string
+	ops  []string
+}
+
+// refine follows the operations of a refinement over the columns of its input (as the compile of a mapping does) and gives the columns
+// they leave, each with the input columns it comes from, and the input columns the filters look at.
+func refine(input []string, ops []ingest.Op) (out []derived, filtered []string) {
+	for _, c := range input {
+		out = append(out, derived{name: c, from: []string{c}})
+	}
+	find := func(name string) *derived {
+		for i := range out {
+			if out[i].name == name {
+				return &out[i]
+			}
+		}
+		return nil
+	}
+	add := func(op ingest.Op, names []string, from []string) {
+		for _, n := range names {
+			if find(n) == nil {
+				out = append(out, derived{name: n, from: slices.Clone(from), ops: []string{op.Op}})
+			}
+		}
+	}
+	for _, op := range ops {
+		col := find(op.Column)
+		var from []string
+		if col != nil {
+			from = col.from
+		}
+		switch op.Op {
+		case ingest.OpFilter:
+			filtered = append(filtered, from...)
+		case ingest.OpFillEmpty, ingest.OpReplace, ingest.OpCast:
+			if col != nil {
+				col.ops = append(col.ops, op.Op)
+			}
+		case ingest.OpLookupReplace:
+			if len(op.Into) == 0 && col != nil {
+				col.ops = append(col.ops, op.Op)
+			} else {
+				add(op, op.Into, from)
+			}
+		case ingest.OpSplitColumn, ingest.OpRegexExtract:
+			add(op, op.Into, from)
+		case ingest.OpConcat:
+			var all []string
+			for _, n := range op.Columns {
+				if c := find(n); c != nil {
+					all = append(all, c.from...)
+				}
+			}
+			add(op, op.Into, all)
+		case ingest.OpSelectRename:
+			out = selectRename(out, op)
+		}
+	}
+	return out, filtered
+}
+
+// selectRename keeps the columns an operation names (all when it names none) and gives them their new names.
+func selectRename(cols []derived, op ingest.Op) []derived {
+	kept := cols
+	if len(op.Columns) > 0 {
+		kept = nil
+		for _, n := range op.Columns {
+			for _, c := range cols {
+				if c.name == n && !slices.ContainsFunc(kept, func(k derived) bool { return k.name == n }) {
+					kept = append(kept, c)
+				}
+			}
+		}
+	}
+	out := slices.Clone(kept)
+	for i := range out {
+		if to, ok := op.Rename[out[i].name]; ok {
+			out[i].name = to
+			out[i].ops = append(slices.Clone(out[i].ops), op.Op)
+		}
 	}
 	return out
 }
@@ -251,25 +337,26 @@ func (g *Graph) columnsOf(src ingest.Source, m ingest.Mapping) map[string][]stri
 func (g *Graph) addMapping(md MappingDoc, feeds map[string]feedHome) {
 	src, m := g.sources[md.SourceID].Source, md.Mapping
 	refs := refIDs(m)
-	cols := g.columnsOf(src, m)
+	cols := datasetColumns(src)
 	for _, r := range m.Refinements {
 		rid := "refinement:" + src.ID + "/" + r.ID
 		g.addNode(Node{ID: rid, Kind: NodeRefinement, Name: r.ID, ItemID: md.ItemID, Source: src.ID, Dataset: r.ID})
 		g.addEdge(Edge{Kind: EdgeReads, From: g.setNode(src.ID, r.Input, refs), To: rid, Via: r.ID, ItemID: md.ItemID})
-		ops := map[string][]string{}
-		for _, op := range r.Ops {
-			if op.Op == ingest.OpFilter {
-				g.addEdge(Edge{Kind: EdgeFilters, From: colID(src.ID, r.Input, op.Column), To: rid, Via: r.ID, ItemID: md.ItemID, Op: op.Op})
-				continue
-			}
-			ops[op.Column] = append(ops[op.Column], op.Op)
+		out, filtered := refine(cols[r.Input], r.Ops)
+		for _, c := range filtered {
+			g.addEdge(Edge{Kind: EdgeFilters, From: colID(src.ID, r.Input, c), To: rid, Via: r.ID, ItemID: md.ItemID, Op: ingest.OpFilter})
 		}
-		for _, c := range cols[r.ID] {
-			cid := colID(src.ID, r.ID, c)
-			g.addNode(Node{ID: cid, Kind: NodeColumn, Name: c, ItemID: md.ItemID, Source: src.ID, Dataset: r.ID, Column: c})
+		names := make([]string, 0, len(out))
+		for _, c := range out {
+			names = append(names, c.name)
+			cid := colID(src.ID, r.ID, c.name)
+			g.addNode(Node{ID: cid, Kind: NodeColumn, Name: c.name, ItemID: md.ItemID, Source: src.ID, Dataset: r.ID, Column: c.name})
 			g.addEdge(Edge{Kind: EdgeHasColumn, From: rid, To: cid, ItemID: md.ItemID})
-			g.addEdge(Edge{Kind: EdgeColumnFrom, From: colID(src.ID, r.Input, c), To: cid, Via: r.ID, ItemID: md.ItemID, Op: join(ops[c])})
+			for _, from := range c.from {
+				g.addEdge(Edge{Kind: EdgeColumnFrom, From: colID(src.ID, r.Input, from), To: cid, Via: r.ID, ItemID: md.ItemID, Op: join(c.ops)})
+			}
 		}
+		cols[r.ID] = names
 	}
 	for _, f := range m.Feeds {
 		feeds[f.ID] = feedHome{source: src.ID, dataset: f.Dataset}

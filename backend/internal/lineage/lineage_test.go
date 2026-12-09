@@ -260,3 +260,42 @@ func TestTraceLink(t *testing.T) {
 		t.Errorf("the rule = %+v", r)
 	}
 }
+
+// [REQ-172] [REQ-122] the columns that the operations of ADR-0176 make or rename come from the columns they are made of.
+func TestRefinementColumnsOfTheNewOperations(t *testing.T) {
+	src := ingest.Source{ID: "src_a", Adapter: "file", Datasets: []ingest.Dataset{{ID: "ds_a", NaturalKey: []string{"id"}, Columns: cols("id", "full_name", "site", "code")}}}
+	m := ingest.Mapping{ID: "src_a",
+		Refinements: []ingest.Refinement{
+			{ID: "r_one", Input: "ds_a", Ops: []ingest.Op{
+				{Op: ingest.OpSplitColumn, Column: "full_name", Separator: " ", Into: []string{"first", "last"}},
+				{Op: ingest.OpConcat, Columns: []string{"site", "code"}, Separator: "-", Into: []string{"label"}},
+			}},
+			{ID: "r_two", Input: "r_one", Ops: []ingest.Op{
+				{Op: ingest.OpSelectRename, Columns: []string{"id", "last", "label"}, Rename: map[string]string{"last": "surname"}},
+			}},
+		},
+		Feeds: []ingest.Feed{{ID: "f_a", Dataset: "r_two", ObjectType: "Person", Basis: "declared",
+			Attributes: []ingest.AttrMap{{Attribute: "name", Column: "surname"}, {Attribute: "tag", Column: "label"}}}},
+	}
+	g := lineage.Build(lineage.Input{Sources: []lineage.SourceDoc{{ItemID: "item-src", Source: src}},
+		Mappings: []lineage.MappingDoc{{ItemID: "item-map", Mapping: m, SourceID: "src_a"}}})
+	im, err := g.WhatDepends(lineage.Target{Kind: lineage.TargetColumn, Source: "src_a", Dataset: "ds_a", Column: "full_name"}, lineage.ActionDelete)
+	if err != nil || len(im.Types) != 1 || !slices.Equal(im.Types[0].Attributes, []string{"name"}) {
+		t.Errorf("what a split column reaches: %+v %v", im, err)
+	}
+	im, err = g.WhatDepends(lineage.Target{Kind: lineage.TargetColumn, Source: "src_a", Dataset: "ds_a", Column: "code"}, lineage.ActionModify)
+	if err != nil || len(im.Types) != 1 || !slices.Equal(im.Types[0].Attributes, []string{"tag"}) {
+		t.Errorf("what a joined column reaches: %+v %v", im, err)
+	}
+	im, err = g.WhatDepends(lineage.Target{Kind: lineage.TargetColumn, Source: "src_a", Dataset: "ds_a", Column: "id"}, lineage.ActionModify)
+	if err != nil || len(im.Types) != 0 {
+		t.Errorf("a column no feed reads reaches types: %+v %v", im.Types, err)
+	}
+	res, err := g.Trace(lineage.TraceQuery{SourceRef: "src_a/ds_a/1", ObjectType: "Person", Attribute: "name"})
+	if err != nil || len(res.Rules) != 1 || len(res.Rules[0].Refinements) != 2 {
+		t.Fatalf("the trace: %+v %v", res, err)
+	}
+	if one, two := res.Rules[0].Refinements[0].Ops[0], res.Rules[0].Refinements[1].Ops[0]; one.AffectsValue || !two.AffectsValue {
+		t.Errorf("the operations that make the value: %+v %+v", one, two)
+	}
+}
