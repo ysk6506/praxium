@@ -64,6 +64,9 @@ Reading the output (one block for each run; with -json the same as one JSON obje
                         type and change (object, link, key, identifier; added, changed, retired)
                         skipped: rows passed over that are no records, such as a row whose natural key columns are all
                         empty when the dataset says ignore_rows_without_key (skipped_no_key in the output of older versions)
+  time step=Nms ...     how long each step of the run took, in milliseconds, in the order of the steps: read, prepare and stage (the
+                        receiving: reading the files, making the keys of the rows, writing the pages), rawdiff, identify, expand,
+                        recompute, links, isolate and diff (the computing), apply, volatile and settle (with -json: times)
   problems kind=N       the problems of this run by kind. Kinds: shape_changed (a dataset not read at all: a column it
                         declares is not in the header, or the file cannot be read as the dataset says), unreadable_line,
                         duplicate_key, undeclared_column (a column of the file no dataset column reads; counted, not listed;

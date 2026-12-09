@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/internal/ingest/mapping.go"
-hash: "b62fd4d7be35951b"
-date: "2026-11-19"
-note: "mapping.go의 KeyComponent에 context/parent 필드가 추가됨. 4.1에 문맥 구성 요소(새 흐름 전용)를 적었고 errcodes.go는 바뀌지 않음(새 오류 코드는 scalecompile.go의 별도 표)."
+hash: "5904502ca1341b7f"
+date: "2026-12-09"
+note: "origin/main을 합친 뒤 ingest run의 time 줄과 -json의 times를 반영한 안내서를 다시 읽어 확인함"
 text_changed: true
-doc_hash: "4abbddbac56c4b2a"
+doc_hash: "99cfb4ff93b0eab6"

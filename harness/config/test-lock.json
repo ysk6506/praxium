@@ -22299,6 +22299,21 @@
    "added": "2026-12-02",
    "amended_by": "0139-command-line-ingestion-and-local-on-postgresql.md"
   },
+  "go:backend/cmd/praxium::TestTimTheOutputOfARunGivesHowLongEachStepTookInOneLineAndInTheJSON": {
+   "kind": "test",
+   "hash": "574dc0658a105830",
+   "asserts": 4,
+   "literals": [
+    "28d24fa0ff1e49b5"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-977"
+   ],
+   "added": "2026-12-09",
+   "amended_by": null
+  },
   "go:backend/cmd/praxium::TestTopLevelHelpListsEveryCommandInGroups": {
    "kind": "test",
    "hash": "4858373c077fbf21",
@@ -48178,6 +48193,66 @@
    ],
    "added": "2026-12-01",
    "amended_by": "0129-runner-of-the-new-ingestion-flow-ends-leases-and-the-run-report.md"
+  },
+  "go:backend/internal/pgingest::TestTimARunGivesHowLongEachStepTookInTheOrderOfTheSteps": {
+   "kind": "test",
+   "hash": "8855302191ba1d93",
+   "asserts": 10,
+   "literals": [
+    "e1034e95344db799"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-977"
+   ],
+   "added": "2026-12-09",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestTimThePageOfLinksReadsTheHoldersAndTheNumbersByTheIndexOfTheRefsWhateverTheSizeOfThePage": {
+   "kind": "test",
+   "hash": "d9b1dc5fba7958db",
+   "asserts": 14,
+   "literals": [
+    "d4d72624089863ae"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-978"
+   ],
+   "added": "2026-12-09",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestTimThePageThatKeepsTheKeysOfTheToSideMeasuresTheTableThatTheNextPageAsks": {
+   "kind": "test",
+   "hash": "def1a2a6abc7554b",
+   "asserts": 6,
+   "literals": [
+    "7c465d300f475e6e"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-978"
+   ],
+   "added": "2026-12-09",
+   "amended_by": null
+  },
+  "go:backend/internal/pgingest::TestTimTheTimeOfAStepIsAddedUpWhenAServerTakesTheRunOverAndIsKeptOnlyForTheAttemptThatHoldsTheRun": {
+   "kind": "test",
+   "hash": "b6d1dbab580df4b6",
+   "asserts": 12,
+   "literals": [
+    "bc563734bda276c1"
+   ],
+   "precision": [],
+   "skips": 0,
+   "reqs": [
+    "REQ-977"
+   ],
+   "added": "2026-12-09",
+   "amended_by": null
   },
   "go:backend/internal/pgingest::TestTplTheDatabaseATestOfTheReceivingStartsFromIsTheOneOpenCreateKGAndAttachSourceMakeTheSlowWay": {
    "kind": "test",

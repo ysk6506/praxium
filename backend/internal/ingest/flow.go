@@ -124,6 +124,8 @@ type FlowResult struct {
 	Left   string
 	Report RunReport
 	Guard  []GuardReason
+	// Times is how long each step of the run took (ADR-0180), as its record keeps them.
+	Times []ReportTime
 }
 
 // Why a run was left where it is.
@@ -309,11 +311,11 @@ func (r *flowRun) step(st RunState) (bool, error) {
 	case RunComputing:
 		return false, r.compute(st)
 	case RunApplying:
-		return false, r.apply()
+		return false, r.timed(StepApply, r.apply)
 	case RunVolatile:
-		return false, r.volatile()
+		return false, r.timed(StepVolatile, r.volatile)
 	case RunSettling:
-		return true, r.settle()
+		return true, r.timed(StepSettle, r.settle)
 	case RunAwaitingConfirmation:
 		return false, flowLeft{why: LeftAwaiting}
 	}
@@ -334,7 +336,7 @@ func (r *flowRun) result(err error) (FlowResult, error) {
 	if err != nil {
 		return out, err
 	}
-	out.Report, out.Guard = r.f.Plans.Report(totals), totals.Guard
+	out.Report, out.Guard, out.Times = r.f.Plans.Report(totals), totals.Guard, ReportTimes(totals.Times)
 	return out, nil
 }
 
