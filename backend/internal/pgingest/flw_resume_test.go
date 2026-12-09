@@ -159,7 +159,7 @@ func flwChain(t *testing.T, cuts []flwCut) {
 	}
 }
 
-// [REQ-989] [REQ-990]
+// [REQ-989] [REQ-990] [REQ-637]
 func TestFlwARunCutOffInEachStepOfItsComputingIsTakenOverAndEndsWithTheKGAndTheReportOfARunThatWasNot(t *testing.T) {
 	flwChain(t, []flwCut{
 		{"the first statement of the identification", ingest.RunComputing, flwWatch(func(st *Store, o identObserver) { st.identSeen = o }, 1)},
@@ -171,7 +171,7 @@ func TestFlwARunCutOffInEachStepOfItsComputingIsTakenOverAndEndsWithTheKGAndTheR
 	})
 }
 
-// [REQ-989] [REQ-990]
+// [REQ-989] [REQ-990] [REQ-637] [REQ-649] [REQ-417]
 func TestFlwARunCutOffBeforeItsApplyBetweenItsChunksAndInItsCleaningIsTakenOverAndEndsWithTheKGAndTheReportOfARunThatWasNot(t *testing.T) {
 	// the first capture has 13 chunks: the cuts are before the first, after the first, after the third, after the last
 	flwChain(t, []flwCut{
@@ -185,7 +185,7 @@ func TestFlwARunCutOffBeforeItsApplyBetweenItsChunksAndInItsCleaningIsTakenOverA
 	})
 }
 
-// [REQ-989]
+// [REQ-989] [REQ-637] [REQ-649]
 func TestFlwARunCutOffInItsVolatileValuesIsTakenOverAndWritesThemAllOnce(t *testing.T) {
 	plan := func() *ingest.Plan { return pgiPlan(t, pgiSourceJSON, rcpVolatileMapping(t)) }
 	ref := rdfNew(t, plan())

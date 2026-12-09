@@ -155,7 +155,7 @@ func idnfAmbiguous(t *testing.T, second ...string) (ingest.IdentifyCounts, map[s
 	return counts, bound, conflicts
 }
 
-// [REQ-882]
+// [REQ-882] [REQ-642]
 func TestIdnARecordOfAGroupOfSeveralObjectsWhoseKeyThePairsOfTwoObjectsHaveIsNotBoundToEitherAndIsAConflict(t *testing.T) {
 	// Q is A (its serial), R is B (its serial), and P has a new serial and the uuid PH that Q and R have: the key PH is of two objects
 	counts, bound, conflicts := idnfAmbiguous(t, "Q,sn1,Zorvane,PH", "R,sn2,Zorvane,PH", "P,snP,Zorvane,PH")

@@ -51,7 +51,7 @@ func irShell(t *testing.T) *ingestsvc.Service {
 	return svc
 }
 
-// [REQ-719]
+// [REQ-719] [REQ-493]
 // A server that was not started with -source-ingestion answers each of the six routes with its own code (503 server.ingest_disabled), not
 // with the answer of a route that is missing, and only to a caller who may use the route: a viewer who starts a run is refused as a
 // viewer, and a caller with no token is refused for it.
@@ -139,7 +139,7 @@ func TestIngestRestAnAcceptThatIsNoReasonIsRefusedAndAClosedServiceStartsNothing
 	}
 }
 
-// [REQ-716] [REQ-717]
+// [REQ-716] [REQ-717] [REQ-414]
 // What the service refuses is answered with the code of the contract and the ids the request named, and never with its words, which can
 // hold a path or a name of the server's own: those are in the log of the server under the trace id of the answer, for the failures that a
 // person cannot mend by asking again (a definition, a secret, the record of runs, a bug).

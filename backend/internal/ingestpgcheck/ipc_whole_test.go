@@ -242,7 +242,7 @@ var ipcFrozenLeft = map[string]string{
 // same key), the same name and the same values; and the links the contexts declare (from the object to its parent) are the loader's, no
 // more and no fewer (ADR-0138). A type is left out only for a reason that is a limit of a mapping of this build, and the reasons are frozen.
 //
-// [REQ-997] [REQ-735]
+// [REQ-997] [REQ-735] [REQ-638] [REQ-640]
 func TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectWithTheLinksOfItsContext(t *testing.T) {
 	out := ipcCompare(t, 7, 500)
 	if len(out.world) != ipcFrozenWorldTypes || len(out.carried) != ipcFrozenCarried || len(out.withContext) != ipcFrozenWithContext {

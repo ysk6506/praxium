@@ -8,7 +8,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
-// [REQ-700]
+// [REQ-700] [REQ-648]
 func TestPgiASourceHasOneRunThatIsNotOver(t *testing.T) {
 	e := pgiOpen(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
@@ -41,7 +41,7 @@ func TestPgiASourceHasOneRunThatIsNotOver(t *testing.T) {
 	}
 }
 
-// [REQ-700]
+// [REQ-700] [REQ-648]
 func TestPgiAWriteOfAnAttemptThatIsNotTheRunsIsRefusedAndChangesNothing(t *testing.T) {
 	e := pgiOpen(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)

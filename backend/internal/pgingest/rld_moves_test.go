@@ -80,7 +80,7 @@ func rldWaiting(t *testing.T, e *pgiEnv) {
 	t.Fatal("no session waits for the lock of the definitions of the KG")
 }
 
-// [REQ-795]
+// [REQ-795] [REQ-415]
 // A run of another set that is being opened while a move of the KG checks is seen by the move (ADR-0162): the opening holds the lock of the
 // definitions of the KG shared, the move waits for it and then finds the run, so the KG does not move while the run is not over, and moves
 // once it is. A move that holds the lock keeps an opening waiting, and a run of a set behind the one the KG then writes with is not opened

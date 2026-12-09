@@ -64,7 +64,7 @@ func TestRcpAVolatileValueIsStagedAsAnEntryAndLeftOutOfTheDocument(t *testing.T)
 	}
 }
 
-// [REQ-943]
+// [REQ-943] [REQ-643]
 func TestRcpACellAFeedThatMakesNoObjectCannotReadIsAProblemOfTheRecordAndTheValueIsLeftOut(t *testing.T) {
 	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, rcpVolatileMapping(t)))
 	servers := "asset_id,serial,manufacturer,rack_tag,power_state\nSV1,sn1,Zorvane,RK1,maybe\nSV2,sn2,Zorvane,RK2,off\n"
