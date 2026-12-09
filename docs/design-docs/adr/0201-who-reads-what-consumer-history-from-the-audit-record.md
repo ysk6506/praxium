@@ -15,6 +15,8 @@ touches_protected:
   - docs/product-specs/requirements-query-api.md
   - harness/config/architecture.yaml
   - backend/internal/contract/planned/routes.json
+  - docs/design-docs/adr/0177-definitions-lineage-rest-trace-and-what-depends.md
+  - docs/design-docs/adr/0194-scoped-grants-and-the-durable-audit-record.md
 updates_docs:
   - docs/design-docs/definitions-lineage.md
   - docs/design-docs/data-observability.md

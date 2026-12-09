@@ -35,8 +35,7 @@ import (
 const exitFailure = 1
 
 // wiring is everything the commands that talk to the outside world need on top of the kernel's parts:
-// the environment and files, the listener and the stop signal of the server, and the client's HTTP client.
-// The tests pass fixed ones.
+// the environment and files, the listener and the stop signal of the server, and the client's HTTP client. The tests pass fixed ones.
 type wiring struct {
 	deps
 	env cli.Env
@@ -106,8 +105,7 @@ func execute(args []string, stdout, stderr io.Writer, w wiring) int {
 	return run(args, stdout, stderr, w.deps)
 }
 
-// runCommand handles the commands that are more than a bare role name. handled
-// is false for everything else, which the caller leaves to run.
+// runCommand handles the commands that are more than a bare role name; handled is false for everything else.
 func runCommand(args []string, stdout, stderr io.Writer, w wiring) (code int, handled bool) {
 	// the commands that take the words after their own name
 	commands := map[string]func([]string, io.Writer, io.Writer, wiring) int{
@@ -212,6 +210,7 @@ type serveOptions struct {
 	// reload is asked.
 	definitionsPoll time.Duration
 	soloApproval    bool // -solo-approval (REQ-236)
+	autoMerge       bool // -auto-merge (REQ-221)
 }
 
 // usageProblem is an error of the command line of api serve: the message is followed by the usage line.
@@ -240,6 +239,8 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	addMCPFlags(fs, &o.mcp, false)
 	addSourceFlags(fs, &o.sources)
 	serverSoloFlag(fs, &o.soloApproval)
+	fs.BoolVar(&o.autoMerge, "auto-merge", false, "the server merges the approved proposals of the merge queue itself, in the order of the queue, each one that is ready (its approvals met, its migration written); "+
+		"the first run of what a change of a high risk grade reaches still waits for its review")
 	addFalkorFlags(fs, &o.falkor)
 	addQueryFlags(fs, &o.queries)
 	addAuditFlags(fs, &o.audit)
@@ -365,7 +366,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
 	d, runs := holdService(d)
 	d, theKit := holdKit(d)
-	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow}
+	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow, records: &recordsHolder{}}
 	served.keepControl(kit, p.opts.audit, d, log)
 	closeRuns, err := serveRuns(stopCtx, p, d, lease.ln.Addr(), &served)
 	if err != nil {
@@ -482,7 +483,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if on.follow != nil {
 		cfg.Definitions = definitionsDesk{f: on.follow, h: on.held, folder: modelFolder(p.opts) != ""}
 	}
-	cfg.SoloApproval, cfg.Changes = p.opts.soloApproval, changesFor(p.opts, d)
+	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records), p.opts.autoMerge
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so
 		cfg.Ingest = runs
 		if dir := modelFolder(p.opts); dir != "" {

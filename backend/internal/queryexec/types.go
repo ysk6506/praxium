@@ -137,7 +137,19 @@ type Request struct {
 	// MaxRows asks for fewer rows than the channel gives; Timeout asks for a shorter time (or, for a free-form query, a longer one up to its largest).
 	MaxRows int
 	Timeout time.Duration
+	// WorkMemMB and ParallelWorkers are the settings of the plan that a saved query carries (REQ-624, ADR-0195): the memory of one sort or hash of the query and
+	// the workers one node of it may start. They are numbers inside the bounds below, never text, so the executor writes them into its own statement; 0 keeps the
+	// executor's value (DefaultWorkMemMB, no parallel workers).
+	WorkMemMB       int
+	ParallelWorkers int
 }
+
+// The settings of the plan and their bounds: a saved query may ask for more memory or for workers, inside these.
+const (
+	DefaultWorkMemMB   = 16
+	MaxWorkMemMB       = 64
+	MaxParallelWorkers = 4
+)
 
 // Caller is who asks. Account is the id the audit and the share of the pool are kept by; a free-form query needs a person (Human) who has the
 // ability (AdHoc): the token of a service account never does, whatever role it has (query-execution.md 1).

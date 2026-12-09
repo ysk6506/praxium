@@ -37,6 +37,17 @@ type Intent struct {
 	Modifies *int     `json:"modifies,omitempty"`
 	Removes  *int     `json:"removes,omitempty"`
 	Affects  []string `json:"affects,omitempty"`
+	// ObjectsDelta and LinksDelta are the net change of the number of objects and links in the KG the author expects: what the candidate KG of the dry run
+	// is set against (REQ-219). Left out, nothing is declared.
+	ObjectsDelta *int `json:"objects_delta,omitempty"`
+	LinksDelta   *int `json:"links_delta,omitempty"`
+}
+
+// Migration is how the author says the KG goes from what the definitions made to what the proposal makes, for a change that breaks compatibility (REQ-109): a
+// property that is gone or has another name, the identity rule of a feed, a feed that is removed. The dry run on the stored records is what confirms it.
+type Migration struct {
+	Summary string   `json:"summary"`
+	Steps   []string `json:"steps,omitempty"`
 }
 
 // Alternative is a way the author weighed and did not take.
@@ -52,6 +63,8 @@ type Rationale struct {
 	Evidence     []Evidence    `json:"evidence,omitempty"`
 	Intent       *Intent       `json:"intent,omitempty"`
 	Alternatives []Alternative `json:"alternatives,omitempty"`
+	// Migration is written for a change that breaks compatibility; the proposal is not merged without it.
+	Migration *Migration `json:"migration,omitempty"`
 }
 
 // The most entries of the lists of a rationale.
@@ -98,7 +111,7 @@ func (s *Service) SetRationale(ctx context.Context, in SetRationaleInput) (Propo
 }
 
 func (r Rationale) empty() bool {
-	return r.TriggerRef == "" && len(r.Evidence) == 0 && r.Intent == nil && len(r.Alternatives) == 0
+	return r.TriggerRef == "" && len(r.Evidence) == 0 && r.Intent == nil && len(r.Alternatives) == 0 && r.Migration == nil
 }
 
 func sameRationale(a, b *Rationale) bool {
@@ -119,7 +132,7 @@ func rationaleKey(r Rationale) string {
 	}
 	if in := r.Intent; in != nil {
 		sb.WriteString("\x00i" + in.Summary + "\x01" + in.KGEffect)
-		for _, n := range []*int{in.Adds, in.Modifies, in.Removes} {
+		for _, n := range []*int{in.Adds, in.Modifies, in.Removes, in.ObjectsDelta, in.LinksDelta} {
 			if n == nil {
 				sb.WriteString("\x01-")
 			} else {
@@ -130,6 +143,9 @@ func rationaleKey(r Rationale) string {
 	}
 	for _, a := range r.Alternatives {
 		sb.WriteString("\x00a" + a.Option + "\x01" + a.WhyNot)
+	}
+	if m := r.Migration; m != nil {
+		sb.WriteString("\x00m" + m.Summary + "\x01" + strings.Join(m.Steps, "\x02"))
 	}
 	return sb.String()
 }
@@ -150,7 +166,23 @@ func (s *Service) checkRationale(r Rationale) error {
 	if err := s.checkAlternatives(r.Alternatives); err != nil {
 		return err
 	}
+	if err := s.checkMigration(r.Migration); err != nil {
+		return err
+	}
 	return s.checkIntent(r.Intent)
+}
+
+func (s *Service) checkMigration(m *Migration) error {
+	if m == nil {
+		return nil
+	}
+	if strings.TrimSpace(m.Summary) == "" {
+		return kernel.Errorf(kernel.CodeInvalidValue, "a migration says in a sentence how the KG goes from what it is to what the change makes")
+	}
+	if err := overLimit("rationale_migration_steps", maxRationaleList, len(m.Steps)); err != nil {
+		return err
+	}
+	return s.checkText("a migration", m.Summary+strings.Join(m.Steps, ""), s.limits.MaxMessageLen, "max_message_len", false)
 }
 
 func (s *Service) checkEvidence(list []Evidence) error {

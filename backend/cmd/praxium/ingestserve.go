@@ -44,6 +44,8 @@ type servedStore struct {
 	graphs *graphDesk
 	// queries is the desk of the queries of a PostgreSQL server started with -queries (ADR-0186); nil for the other servers.
 	queries *queryDesk
+	// records is where the dry run of a proposal reads the stored records from (ADR-0195); the service of the runs fills it when it has the record of runs.
+	records *recordsHolder
 	// audit is the durable audit record (ADR-0194); nil only in the tests that make a part alone.
 	audit access.AuditLog
 	// control keeps the lists of the sources on hold and of the queries that are off; holds is the list of the holds over it.
@@ -74,9 +76,11 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		return func() {}, err
 	}
 	takeHeld(kit, on)
+	on.records.set(on.store, runs.StoredRecords)
+	on.records.setFirstApply(runs.RecordFirstApply)
 	kit.audit = on.audit
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
-		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), ScheduleTick: ingestsvc.DefaultScheduleTick, Spool: diskSpools(""), Hold: on.holdFunc()}
+		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, Spool: diskSpools(""), Hold: on.holdFunc()}
 	if on.events != nil {
 		cfg.Changed = (&eventSink{log: on.events, kgs: on.store, lg: on.log}).changed
 	}

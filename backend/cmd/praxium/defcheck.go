@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -9,6 +10,8 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"github.com/ysk6506/praxium/backend/internal/savedquery"
 )
 
 // The check of a merged definition set (ADR-0142 decision 5, ADR-0143). One function judges the whole set a merge would
@@ -107,8 +110,87 @@ func (c setCheck) mergeCheck() definitions.CheckFunc {
 			}
 			return ""
 		}
-		return sampleTestProblems(plans, itemOf)
+		out := sampleTestProblems(plans, itemOf)
+		return append(out, c.queryItemProblems(merged)...)
 	}
+}
+
+// queryItemProblems judges the saved queries and the edge definitions of a merged set without a database (ADR-0195): the documents are what a document of
+// the kind must be, the names of the tools and of the views do not meet one another, and the name of a view is not the name of a view of the model. What
+// needs the database (does the SELECT work in a KG) is not judged here: a KG that cannot use an edge definition says so, and a saved query that the database
+// cannot prepare is kept as a broken one with the reason.
+func (c setCheck) queryItemProblems(merged []definitions.ResolvedItem) []definitions.Problem {
+	var out []definitions.Problem
+	var edgeIDs []string
+	tools := map[string]string{}
+	for _, it := range merged {
+		switch it.Kind {
+		case definitions.KindSavedQuery:
+			out = append(out, savedQueryProblems(it, tools)...)
+		case definitions.KindEdgeDefinition:
+			ps, ok := edgeDefinitionProblems(it)
+			out = append(out, ps...)
+			if ok {
+				edgeIDs = append(edgeIDs, it.Name)
+			}
+		}
+	}
+	if len(edgeIDs) > 0 {
+		out = append(out, c.edgeNameProblems(merged, edgeIDs)...)
+	}
+	return out
+}
+
+// savedQueryProblems judges one saved query; tools holds the names of the tools of the ones before it.
+func savedQueryProblems(it definitions.ResolvedItem, tools map[string]string) []definitions.Problem {
+	var doc savedquery.Doc
+	if err := json.Unmarshal(it.Body, &doc); err != nil {
+		return []definitions.Problem{{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the saved query " + it.Name + " is no document of a saved query"}}
+	}
+	var out []definitions.Problem
+	if doc.ID != it.Name {
+		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the saved query is named " + it.Name + " and its document says " + doc.ID})
+	}
+	_, ps := doc.Normalize().Validate()
+	for _, p := range savedquery.Errors(ps) {
+		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: p.Code, Message: "the saved query " + it.Name + p.Pointer + ": " + p.Message})
+	}
+	if other, ok := tools[savedquery.ToolName(it.Name)]; ok {
+		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: savedquery.CodeToolName, Message: "the saved queries " + other + " and " + it.Name + " make the same name of a tool"})
+	}
+	tools[savedquery.ToolName(it.Name)] = it.Name
+	return out
+}
+
+// edgeDefinitionProblems judges one edge definition; ok is false when its body is no document at all.
+func edgeDefinitionProblems(it definitions.ResolvedItem) (out []definitions.Problem, ok bool) {
+	var doc savedquery.EdgeDoc
+	if err := json.Unmarshal(it.Body, &doc); err != nil {
+		return []definitions.Problem{{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the edge definition " + it.Name + " is no document of an edge definition"}}, false
+	}
+	if doc.ID != it.Name {
+		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the edge definition is named " + it.Name + " and its document says " + doc.ID})
+	}
+	for _, p := range doc.Validate() {
+		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: p.Code, Message: "the edge definition " + it.Name + p.Pointer + ": " + p.Message})
+	}
+	return out, true
+}
+
+// edgeNameProblems finds the edge definitions whose view would take the name of a view of the model.
+func (c setCheck) edgeNameProblems(merged []definitions.ResolvedItem, edgeIDs []string) []definitions.Problem {
+	overlays, err := overlaysOfItems(merged)
+	if err != nil {
+		return nil
+	}
+	reg, errs := c.st.composed(overlays)
+	if len(errs) != 0 {
+		return nil
+	}
+	if err := pgschema.CheckEdgeViewNames(reg, edgeIDs); err != nil {
+		return []definitions.Problem{{Code: savedquery.CodeEdgeExists, Message: errText(err)}}
+	}
+	return nil
 }
 
 // problemsOf turns what judge returned into the problems of a merge: one for each mistake of the documents of

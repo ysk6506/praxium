@@ -152,7 +152,7 @@ func TestIdsRevisionsAndToolNames(t *testing.T) {
 	if _, err := w.svc.Replace(context.Background(), "servers-in-rack", SaveInput{Doc: next, Actor: "editor-2", IfRevision: 1}); err == nil {
 		t.Error("a replace of a revision that is not the kept one was taken")
 	}
-	if err := w.svc.Delete(context.Background(), "servers-in-rack"); err != nil {
+	if err := w.svc.Delete(context.Background(), "servers-in-rack", "tester"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.svc.Get(context.Background(), "servers-in-rack"); err == nil {

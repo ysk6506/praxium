@@ -195,6 +195,9 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 	if err != nil {
 		return 0, &acceptError{err}
 	}
+	if mode, err = s.heldFirst(ctx, source, mode); err != nil {
+		return 0, err
+	}
 	setup, err := s.cfg.Sources.Begin(ctx)
 	if err != nil {
 		return 0, err
@@ -429,6 +432,23 @@ func (s *Service) Close(wait time.Duration) error {
 	case <-t.C:
 		return kernel.Errorf(kernel.CodeInternal, "the runs did not come back within %s; they are left where they are", wait)
 	}
+}
+
+// heldFirst makes the first run of a source that a set of a high grade reaches wait for its review, whoever started it (REQ-220, REQ-418). A source that no such set
+// reaches, or a run that waits for its review already, keeps its way. A record that cannot be read refuses the start: the run would otherwise go on without the review.
+func (s *Service) heldFirst(ctx context.Context, source, mode string) (string, error) {
+	if s.cfg.FirstApply == nil || mode == ingest.ApplyAfterConfirmation {
+		return mode, nil
+	}
+	grade, pending, err := s.cfg.FirstApply.FirstApplyPending(ctx, source)
+	if err != nil {
+		return mode, err
+	}
+	if !pending {
+		return mode, nil
+	}
+	s.cfg.Log.Info("praxium holds the first run of a source with a set of a high grade for its review", slog.String("source", source), slog.String("grade", grade))
+	return ingest.ApplyAfterConfirmation, nil
 }
 
 // runKindOf is the kind of a run: incremental when the source has a dataset that is read after a cursor and the run is not asked to read
