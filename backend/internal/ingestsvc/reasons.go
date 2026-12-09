@@ -40,6 +40,9 @@ const (
 // person starts it again by storing the definition without it.
 const CodeSourceDisabled kernel.Code = "ingest_source_disabled"
 
+// CodeSourceHeld is a start of a source that an operator put on hold, as when a secret it uses may have leaked (REQ-217). The operator lets it go.
+const CodeSourceHeld kernel.Code = "ingest_source_held"
+
 // The codes of a start that is refused for the source's sake (REQ-112).
 const (
 	// CodeBreakerOpen is a start of a source that failed again and again and is left alone until a time (BreakerOpenUntil says).

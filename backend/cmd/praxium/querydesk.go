@@ -10,7 +10,9 @@ import (
 	"sort"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
+	"github.com/ysk6506/praxium/backend/internal/identity"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/queryexec"
@@ -51,6 +53,8 @@ func checkQueryFlags(o serveOptions) error {
 
 // queryDesk implements httpapi.QueryService.
 type queryDesk struct {
+	// book is the list of the queries an operator turned off, over the switches of the executor (controlbook.go).
+	book *switchBook
 	pool *pgconn.Pool
 	exec *queryexec.Executor
 	svc  *savedquery.Service
@@ -74,6 +78,47 @@ func (a slogAudit) Record(ctx context.Context, e queryexec.Event) {
 		slog.String("outcome", string(e.Outcome)), slog.String("reason", string(e.Reason)), slog.String("sqlstate", e.SQLState), slog.Bool("truncated", e.Truncated))
 }
 
+// queryAudit writes each line of the audit of the executor to the log and to the durable audit record (REQ-586, ADR-0194 9): the hash of the statement and
+// never its text, who asked, how it went. A failure to write the record is logged; the call that was audited has been answered already.
+type queryAudit struct {
+	slogAudit
+	audit access.AuditLog
+	clock kernel.Clock
+}
+
+func (a queryAudit) Record(ctx context.Context, e queryexec.Event) {
+	a.slogAudit.Record(ctx, e)
+	if a.audit == nil {
+		return
+	}
+	targetKind, targetID := "statement", e.SQLHash
+	if e.SavedID != "" {
+		targetKind, targetID = "saved_query", e.SavedID
+	}
+	outcome := access.OutcomeFailed
+	switch e.Outcome {
+	case queryexec.OutcomeOK:
+		outcome = access.OutcomeOK
+	case queryexec.OutcomeRefused, queryexec.OutcomeKilled, queryexec.OutcomeBusy, queryexec.OutcomeLimit, queryexec.OutcomeTimeout:
+		outcome = access.OutcomeRefused
+	case queryexec.OutcomeDenied:
+		outcome = access.OutcomeDenied
+	}
+	at := e.At
+	if at.IsZero() {
+		at = a.clock.Now()
+	}
+	detail := map[string]any{"path": string(e.Path), "channel": string(e.Channel), "kg_no": e.KGNo, "grade": e.Grade, "mode": string(e.Mode), "rows": e.Rows,
+		"elapsed_ms": e.Elapsed.Milliseconds(), "result": string(e.Outcome), "reason": string(e.Reason), "sqlstate": e.SQLState, "truncated": e.Truncated}
+	if e.SQLHash != "" {
+		detail["sql_hash"] = e.SQLHash
+	}
+	if err := a.audit.Append(ctx, access.AuditEntry{At: at, Actor: e.Account, Action: access.ActionQueryAudit, TargetKind: targetKind, TargetID: targetID,
+		Outcome: outcome, Detail: detail}); err != nil {
+		a.log.Error("praxium could not write a query to the audit record", slog.String("error", err.Error()))
+	}
+}
+
 // serveQueries makes the desk of a PostgreSQL server started with -queries; any other server gets none. The function it gives closes the pool; it is
 // called after the service of the runs is closed. The saved queries are checked again in the background once the desk is made, and every time the
 // definitions the server holds change (saved-queries.md 5).
@@ -91,7 +136,13 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 			return nil, func() {}, kernel.Wrap(kernel.CodeInvalidValue, err, "-queries-harden could not take the rights back: the database account has to own the functions of the catalog (a superuser)")
 		}
 	}
-	exec, err := queryexec.New(ctx, queryexec.Config{Pool: pool, Audit: slogAudit{on.log}, Clock: d.clock})
+	switches := queryexec.NewSwitches()
+	book, err := newSwitchBook(ctx, switches, switchStore(on, d), d.clock)
+	if err != nil {
+		_ = pool.Close()
+		return nil, func() {}, kernel.Wrap(kernel.CodeInternal, err, "the list of the queries that are off cannot be read")
+	}
+	exec, err := queryexec.New(ctx, queryexec.Config{Pool: pool, Audit: queryAudit{slogAudit: slogAudit{on.log}, audit: on.audit, clock: d.clock}, Clock: d.clock, Switches: switches})
 	if err != nil {
 		_ = pool.Close()
 		return nil, func() {}, kernel.Wrap(kernel.CodeInvalidValue, err, "the database is not ready for the queries: start with -queries-harden, or harden it once (see the guide to the operation of the server)")
@@ -101,7 +152,7 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 		_ = pool.Close()
 		return nil, func() {}, err
 	}
-	q := &queryDesk{pool: pool, exec: exec, svc: svc, log: on.log, base: ctx}
+	q := &queryDesk{book: book, pool: pool, exec: exec, svc: svc, log: on.log, base: ctx}
 	q.recheckLater()
 	if on.follow != nil {
 		on.follow.afterSwap = q.recheckLater
@@ -110,10 +161,19 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 	return q, func() { closeLogged(pool.Close, on.log) }, nil
 }
 
+// switchStore is where the switches are kept: the store of the control records of the server, or the memory.
+func switchStore(on servedStore, _ wiring) identity.Store {
+	if on.control != nil {
+		return on.control
+	}
+	return identity.NewMemoryStore()
+}
+
 // offer gives the routes of the queries the desk; a server that has none (a nil desk) leaves them to say so.
 func (q *queryDesk) offer(cfg *httpapi.Config) {
 	if q != nil {
 		cfg.SavedQueries = q
+		cfg.QuerySwitches = q.book
 	}
 }
 
