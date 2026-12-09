@@ -610,6 +610,13 @@
             "items": {
               "$ref": "#/components/schemas/SyncRunGuardReason"
             }
+          },
+          "times": {
+            "type": "array",
+            "description": "How long each step of the run took, in the order the steps go; only the steps the run has done so far. It is beside the report, which holds counts only: the same rows give the same report and other times.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunTime"
+            }
           }
         },
         "required": [
@@ -629,6 +636,22 @@
           "report",
           "guard"
         ]
+      },
+      "SyncRunTime": {
+        "type": "object",
+        "description": "How long a step of a run took.",
+        "properties": {
+          "step": {
+            "type": "string",
+            "description": "The step: read, prepare and stage (the receiving: reading the files, making the keys, writing the pages), rawdiff, identify, expand, recompute, links, isolate and diff (the computing), apply, volatile and settle."
+          },
+          "ms": {
+            "type": "integer",
+            "description": "Milliseconds, added up over the servers that worked on the step (a run that is taken over does the step it was at again).",
+            "minimum": 0
+          }
+        },
+        "required": ["step", "ms"]
       },
       "SyncRunStart": {
         "type": "object",

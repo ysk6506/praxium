@@ -7427,6 +7427,13 @@
             "format": "date-time",
             "type": "string"
           },
+          "times": {
+            "description": "How long each step of the run took, in the order the steps go; only the steps the run has done so far. It is beside the report, which holds counts only: the same rows give the same report and other times.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunTime"
+            },
+            "type": "array"
+          },
           "trigger": {
             "description": "What started the run; manual is a person's call of this API or of the command line.",
             "type": "string"
@@ -8188,6 +8195,25 @@
         "required": [
           "kg",
           "source_id"
+        ],
+        "type": "object"
+      },
+      "SyncRunTime": {
+        "description": "How long a step of a run took.",
+        "properties": {
+          "ms": {
+            "description": "Milliseconds, added up over the servers that worked on the step (a run that is taken over does the step it was at again).",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "step": {
+            "description": "The step: read, prepare and stage (the receiving: reading the files, making the keys, writing the pages), rawdiff, identify, expand, recompute, links, isolate and diff (the computing), apply, volatile and settle.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "ms"
         ],
         "type": "object"
       },

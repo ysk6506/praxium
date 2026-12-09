@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/internal/ingest/deferror.go"
 hash: "a1667e9d4b91c66b"
-date: "2026-11-25"
-note: "ADR-0111은 HTTP 소스의 자식 데이터셋(collect, parent, on_not_found)만 더했고 파일 소스 정의의 필드와 동작은 바뀌지 않았다"
-text_changed: false
-doc_hash: "06592884ef5fe37a"
+date: "2026-12-09"
+note: "time 줄 설명을 줄여 400줄 한도에 맞췄고, 출력의 time 줄과 -json의 times 외에 대상은 바뀌지 않아 다시 읽어 확인함"
+text_changed: true
+doc_hash: "0cf932fd7fd92670"

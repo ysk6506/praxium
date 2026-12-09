@@ -108,7 +108,16 @@ func (r *rclRun) putKeys(ctx context.Context, tx *sql.Tx, keys []ingest.LinkKeyC
 	}
 	n, err := r.exec(ctx, tx, "keep what the To side has for the keys", rclKeysSQL, textArray(srcs), textArray(defs), textArray(hashes), textArray(targets), textArray(objs))
 	r.st.Counts.Keys += n
-	return err
+	if err != nil {
+		return err
+	}
+	// The next page asks this table for each key of its ends whether it has been counted. A table that is only inserted into is measured by the
+	// server late, and a plan made on the size it had then (a few hundred rows against a hundred thousand) reads the whole of it for every
+	// key: 48 seconds for one page at 200 thousand objects (ADR-0180). The measure of the page that kept the keys is what the next one plans by.
+	if _, err := tx.ExecContext(ctx, "ANALYZE "+r.t(pgschema.TableCalcToKey)); err != nil {
+		return dbErr(err, "measure the keys the To side has")
+	}
+	return nil
 }
 
 func hexOf(b []byte) string {

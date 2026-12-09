@@ -34,8 +34,16 @@ func runView(r ingestsvc.Run) map[string]any {
 	return map[string]any{
 		"id": r.ID, "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "apply_mode": r.ApplyMode, "stage": r.Stage,
 		"started_at": timeText(r.StartedAt), "updated_at": timeText(r.UpdatedAt), "ended_at": timeText(r.EndedAt), "end": end,
-		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": r.Report, "guard": guard,
+		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": r.Report, "guard": guard, "times": timesView(r.Times),
 	}
+}
+
+// timesView is the times of a run as a list, empty and not null for a run that has none.
+func timesView(times []ingestsvc.RunTime) []ingestsvc.RunTime {
+	if times == nil {
+		return []ingestsvc.RunTime{}
+	}
+	return times
 }
 
 // guardView is a reason of the safeguards as the contract says it: the code, whether it stopped the run, and its numbers, each null when

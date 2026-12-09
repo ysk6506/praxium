@@ -70,6 +70,13 @@ func printRun(out io.Writer, s cliShown) {
 	for _, x := range r.Diff.Tally {
 		writeLine(out, "  diff %s %s %s=%d", x.Kind, x.Type, x.Change, x.Rows)
 	}
+	if len(s.res.Times) > 0 {
+		line := "  time"
+		for _, t := range s.res.Times {
+			line += fmt.Sprintf(" %s=%dms", t.Step, t.Millis)
+		}
+		writeLine(out, "%s", line)
+	}
 	for _, p := range r.Problems {
 		writeLine(out, "  problems %s=%d", p.Code, p.Count)
 		if p.Code == ingest.ProblemExtraColumn {
@@ -179,6 +186,10 @@ func printRunJSON(out io.Writer, s cliShown) {
 	if guard == nil {
 		guard = []ingest.GuardReason{}
 	}
+	times := s.res.Times
+	if times == nil {
+		times = []ingest.ReportTime{}
+	}
 	text, _ := json.Marshal(struct {
 		Run           int64                `json:"run"`
 		Source        string               `json:"source"`
@@ -188,12 +199,13 @@ func printRunJSON(out io.Writer, s cliShown) {
 		Reason        string               `json:"reason,omitempty"`
 		Left          string               `json:"left,omitempty"`
 		Report        ingest.RunReport     `json:"report"`
+		Times         []ingest.ReportTime  `json:"times"`
 		Guard         []ingest.GuardReason `json:"guard"`
 		Problems      []cliJSONProblem     `json:"problems"`
 		ProblemsTotal int                  `json:"problems_total"`
 		FalkorDB      *cliJSONFalkor       `json:"falkordb,omitempty"`
 	}{Run: s.no, Source: s.source, KG: s.kg, Stage: string(s.res.End.Stage), Code: s.res.End.Code, Reason: s.res.End.Reason, Left: s.res.Left,
-		Report: s.res.Report, Guard: guard, Problems: problems, ProblemsTotal: s.total, FalkorDB: jsonFalkor(s.falkor)})
+		Report: s.res.Report, Times: times, Guard: guard, Problems: problems, ProblemsTotal: s.total, FalkorDB: jsonFalkor(s.falkor)})
 	writeLine(out, "%s", text)
 }
 

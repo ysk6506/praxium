@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/cmd/praxium/ingestout.go"
-hash: "f4b66ff0632229eb"
-date: "2026-12-08"
-note: "ingestout.go에 단계 한도 정지 안내를 옮겨 담은 것을 안내서의 max_stage_bytes와 guard stage_limit 설명과 대조했다. 설명은 그대로이고, 상수 컬럼 예시에서 옛 표기를 표준 용어로 고쳤다"
+hash: "bd286bb0ea74cd1b"
+date: "2026-12-09"
+note: "origin/main을 합친 뒤 ingest run의 time 줄과 -json의 times를 반영한 안내서를 다시 읽어 확인함"
 text_changed: true
-doc_hash: "f1e62ff96df492f4"
+doc_hash: "99cfb4ff93b0eab6"

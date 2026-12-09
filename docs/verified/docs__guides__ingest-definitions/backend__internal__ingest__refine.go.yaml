@@ -1,7 +1,7 @@
 doc: "docs/guides/ingest-definitions.md"
 target: "backend/internal/ingest/refine.go"
-hash: "1432c68ebb4b6e10"
-date: "2026-12-08"
-note: "걸러진 행은 값을 쓰지 않고 그 행만으로 있던 객체가 그 실행에서 닫힌다는 새 동작(ADR-0170)을 3.3절과 결과 설명에 반영해 다시 읽고 확인했다"
+hash: "707e9b4a210b9ef0"
+date: "2026-12-09"
+note: "origin/main을 합친 뒤 ingest run의 time 줄과 -json의 times를 반영한 안내서를 다시 읽어 확인함"
 text_changed: true
-doc_hash: "29c29d79c5d15750"
+doc_hash: "99cfb4ff93b0eab6"
