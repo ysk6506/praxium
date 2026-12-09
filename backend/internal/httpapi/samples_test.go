@@ -94,6 +94,10 @@ var requestSamples = map[string]sampleSpec{
 	"DELETE /v1/secrets/{secret_id}":                         {Status: http.StatusForbidden},
 	"POST /v1/secrets/{secret_id}/versions":                  {Status: http.StatusForbidden},
 	"POST /v1/secrets/{secret_id}/versions/{version}:retire": {Status: http.StatusForbidden},
+	// the lineage of the definitions is read from the service of the items too (lineage_test.go has the answers)
+	"GET /v1/definitions-lineage":               {Status: http.StatusServiceUnavailable},
+	"GET /v1/definitions-lineage/trace":         {Query: "source_ref=src_inventory/ds_servers/a-1&object_type=Rack&attribute=name", Status: http.StatusServiceUnavailable},
+	"POST /v1/definitions-lineage/what-depends": {Status: http.StatusServiceUnavailable},
 	// The record problems of a source of a KG (ADR-0154): a read of the service of the runs, so the same code without one. Their answers
 	// with a service are in cfv_problems_test.go.
 	"GET /v1/kgs/{kg}/sources/{source_id}/record-problems": {Status: http.StatusServiceUnavailable},
