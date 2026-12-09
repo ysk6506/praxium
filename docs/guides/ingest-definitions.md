@@ -84,6 +84,7 @@ praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 | `paths` | 아니오 | `[name]` | 파일에서 이 컬럼을 찾는 이름의 목록. 앞에서부터 처음 있는 것을 쓴다. 머리글 이름이 바뀐 파일도 이전 이름을 뒤에 두면 읽는다 |
 | `value` | 아니오 | | 모든 행에서 같은 값(상수)이다. 응답에 없는 고정 값(예: 행이 어느 업체에서 왔는지 적는 `{"name": "vendor", "value": "acme"}`)에 쓴다. `paths`와 함께 쓸 수 없고, 서버가 읽는 소스(`http`, `postgres`)의 컬럼에만 쓸 수 있다. 매핑에서는 다른 컬럼처럼 쓴다 |
 | `optional` | 아니오 | `false` | `true`면 파일에 없어도 된다(값은 빈 칸). 아니면 없을 때 데이터셋 전체를 쓰지 않는다(`shape_changed`). 메시지에 실제로 읽은 머리글 컬럼이 나온다 |
+| `sensitivity` | 아니오 | `open` | 컬럼 값의 민감 등급. `open`, `restricted`, `confidential` 가운데 하나다. 정제가 새로 만든 컬럼은 읽은 컬럼 가운데 가장 높은 등급을 갖고, 이름이 바뀌어도 등급이 따라간다. 이 컬럼을 읽는 속성의 등급이 컬럼보다 낮으면 매핑을 거절한다(`mapping.attribute.sensitivity_below_column`). 낮추려면 매핑의 그 속성에 `lower_sensitivity`로 이유를 적고, 그 정의 변경은 admin만 승인한다 |
 | `note` | 아니오 | | 정의를 읽는 사람을 위한 메모. 동작에 영향이 없다 |
 
 선언하지 않은 컬럼이 파일 머리글에 있으면 `undeclared_column` 문제로 센다. 이 문제는 줄로 보이지 않고 수만 나온다("N undeclared_column problems are counted and not listed" 줄이 `ignore_undeclared_columns` 옵션을 알려 준다. 이전 버전은 "N more undeclared_column problems are not listed (M in all)"였다). 쓰지 않을 컬럼도 선언해 두면 문제가 나오지 않는다. 컬럼이 많은 대장에서 일부만 쓸 때는 데이터셋에 `ignore_undeclared_columns: true`를 쓴다. 선언한 컬럼이 파일에서 사라진 것은 이 옵션과 상관없이 `shape_changed`로 계속 보고한다.

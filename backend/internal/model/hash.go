@@ -227,6 +227,9 @@ func bindingTree(b Binding) (string, any) {
 		}
 		tree["defaults"] = defaults
 	}
+	if b.PointToPoint {
+		tree["point_to_point"] = true
+	}
 	return b.ID.String(), tree
 }
 

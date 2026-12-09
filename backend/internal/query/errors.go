@@ -51,6 +51,7 @@ var codeMeanings = map[kernel.Code]string{
 	CodeLimitInvalid:     "the limit is not a whole number from 1 to the maximum",
 	CodeIncludeUnknown:   "the include list names something the query cannot include",
 	CodeObjectNotFound:   "no such object at this read point, or it is not visible to the caller",
+	CodeVersionNotFound:  "no such sealed version in the KG",
 }
 
 // Codes lists the codes of this unit, sorted.
