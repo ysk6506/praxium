@@ -456,9 +456,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if err != nil {
 		return nil, err
 	}
-	if runs != nil { // the values are as fresh as the last full read of their source (ADR-0199)
-		queries = queries.WithObserver(newCachedObserver(runs, d.clock.Now))
-	}
+	queries = observeRuns(queries, runs, d.clock.Now)
 	var info func() mcpapi.Info
 	if on.held != nil {
 		info = on.held.mcpInfo

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
@@ -40,4 +41,13 @@ func (o *cachedObserver) ObservedThrough(ctx context.Context, kg graph.KGID) (ma
 	}
 	o.cache[kg] = observedAt{at: o.now(), read: read}
 	return read, nil
+}
+
+// observeRuns gives the queries the last full read of each source, which the freshness of a value is told from (ADR-0199); a server
+// that does not hold the runs has none.
+func observeRuns(q *query.Engine, runs *ingestsvc.Service, now func() time.Time) *query.Engine {
+	if runs == nil {
+		return q
+	}
+	return q.WithObserver(newCachedObserver(runs, now))
 }

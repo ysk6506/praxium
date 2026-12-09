@@ -69,19 +69,9 @@ type ExpectData struct {
 // Expect answers expect: for each expected attribute, whether what the sources observed confirms it.
 func (e *Engine) Expect(ctx context.Context, in ExpectInput, f ReadFilter) (Answer[ExpectData], error) {
 	var zero Answer[ExpectData]
-	if len(in.Expected) == 0 {
-		return zero, inputf("expected", "give at least one attribute and the value it is expected to have")
-	}
-	if in.View != "" && in.View != ViewAsObserved {
-		return zero, inputf("view", "expect is answered from what was observed: view %q is not as_observed", in.View)
-	}
-	var since time.Time
-	if in.Since != "" {
-		t, err := time.Parse(time.RFC3339, in.Since)
-		if err != nil {
-			return zero, inputf("since", "since %q is not a time in RFC 3339", in.Since)
-		}
-		since = t
+	since, err := expectSince(in)
+	if err != nil {
+		return zero, err
 	}
 	r, err := e.open(ctx, in.Common, "expect", f)
 	if err != nil {
@@ -99,14 +89,10 @@ func (e *Engine) Expect(ctx context.Context, in ExpectInput, f ReadFilter) (Answ
 		return zero, kernel.Errorf(CodeObjectNotFound, "no object %s", id)
 	}
 	info := e.types.byNo[v.row.TypeNo]
-	names := make([]string, 0, len(in.Expected))
-	for name := range in.Expected {
-		if _, ok := info.byName[name]; !ok {
-			return zero, inputf("expected."+name, "the type %s has no attribute %q", info.typ.Name, name)
-		}
-		names = append(names, name)
+	names, err := expectedNames(info, in.Expected)
+	if err != nil {
+		return zero, err
 	}
-	sort.Strings(names)
 	attrs, err := e.attributes(ctx, r, info, v)
 	if err != nil {
 		return zero, err
@@ -127,6 +113,37 @@ func (e *Engine) Expect(ctx context.Context, in ExpectInput, f ReadFilter) (Answ
 		return zero, err
 	}
 	return Answer[ExpectData]{Meta: env, Data: data}, nil
+}
+
+// expectSince checks the input of expect that needs no read and gives the reference time (zero when there is none).
+func expectSince(in ExpectInput) (time.Time, error) {
+	if len(in.Expected) == 0 {
+		return time.Time{}, inputf("expected", "give at least one attribute and the value it is expected to have")
+	}
+	if in.View != "" && in.View != ViewAsObserved {
+		return time.Time{}, inputf("view", "expect is answered from what was observed: view %q is not as_observed", in.View)
+	}
+	if in.Since == "" {
+		return time.Time{}, nil
+	}
+	t, err := time.Parse(time.RFC3339, in.Since)
+	if err != nil {
+		return time.Time{}, inputf("since", "since %q is not a time in RFC 3339", in.Since)
+	}
+	return t, nil
+}
+
+// expectedNames are the expected attributes in name order; one that the type does not have is an input error.
+func expectedNames(info *typeInfo, expected map[string]any) ([]string, error) {
+	names := make([]string, 0, len(expected))
+	for name := range expected {
+		if _, ok := info.byName[name]; !ok {
+			return nil, inputf("expected."+name, "the type %s has no attribute %q", info.typ.Name, name)
+		}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names, nil
 }
 
 // judgeExpectation is the verdict of one attribute: only a value that a source observed counts, and only one observed since the reference
