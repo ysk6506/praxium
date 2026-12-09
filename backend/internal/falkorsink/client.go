@@ -31,6 +31,8 @@ const (
 	CodeQuery kernel.Code = "falkordb_query_failed"
 	// CodeProtocol is an answer that is not RESP.
 	CodeProtocol kernel.Code = "falkordb_protocol_error"
+	// CodeTooLarge is an answer to a query that is larger than a caller may be given.
+	CodeTooLarge kernel.Code = "falkordb_result_too_large"
 	// CodeModel is a KG that the model held cannot describe (an object type it does not know).
 	CodeModel kernel.Code = "falkordb_model_unknown"
 )
@@ -180,6 +182,11 @@ func (c *Client) Close() error { return c.conn.Close() }
 
 // Do sends one command and reads its reply. An error reply of the server is an error of the code CodeQuery.
 func (c *Client) Do(ctx context.Context, args ...string) (any, error) {
+	return c.do(ctx, budget{left: maxReplyBytes, depth: maxReplyDepth}, args...)
+}
+
+// do is Do with the budget of the reply (a query a person writes may be answered with more, and deeper, than what the export asks).
+func (c *Client) do(ctx context.Context, lim budget, args ...string) (any, error) {
 	limit, release := context.WithTimeout(ctx, c.cfg.timeout()) // the earlier of the limit of the connection and the one of the caller
 	defer release()
 	deadline, _ := limit.Deadline()
@@ -189,7 +196,7 @@ func (c *Client) Do(ctx context.Context, args ...string) (any, error) {
 	if err := writeCommand(c.conn, args); err != nil {
 		return nil, c.cfg.classify(err, "write to")
 	}
-	reply, err := readReply(c.r)
+	reply, err := readValue(c.r, 0, &lim)
 	var se *serverError
 	switch {
 	case errors.As(err, &se):
@@ -197,6 +204,10 @@ func (c *Client) Do(ctx context.Context, args ...string) (any, error) {
 	case err != nil:
 		if ctx.Err() != nil {
 			return nil, kernel.Errorf(CodeTimeout, "the command to FalkorDB at %s was stopped: %v", c.cfg.Addr, ctx.Err())
+		}
+		if errors.Is(err, errTooLong) {
+			_ = c.conn.Close() // the rest of the reply is still on the wire: this connection is of no more use
+			return nil, kernel.Errorf(CodeTooLarge, "the answer of FalkorDB is larger than %d bytes", maxReadBytes)
 		}
 		var ne net.Error
 		if errors.As(err, &ne) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {

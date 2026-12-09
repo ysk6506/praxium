@@ -6,18 +6,19 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // The graph stores a person registered are kept and changed, a store that a KG is copied into cannot be deleted, a fixed graph name belongs to
 // one KG of a store, and the binding of a KG goes with the KG.
 //
-// [REQ-467] [REQ-468]
+// [REQ-467] [REQ-468] [REQ-523]
 func TestPgiGraphStoresAreKeptAndTheStoreOfAKGIsBoundAndGoesWithTheKG(t *testing.T) {
 	e := pgiOpen(t)
 	one, two := e.kg(t, 1), e.kg(t, 2)
 	at := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 	st := graph.GraphStore{ID: "falkor-a", Kind: graph.GraphStoreKindFalkorDB, Addr: "falkor.example.test:6379", User: "reader", TLS: true,
-		CAPEM: "pem", PasswordSecret: "sec_falkor", CreatedAt: at, UpdatedAt: at}
+		CAPEM: "pem", PasswordSecret: "sec_falkor", MaxSensitivity: model.SensitivityOpen, CreatedAt: at, UpdatedAt: at}
 	if err := e.st.CreateGraphStore(e.ctx, st); err != nil {
 		t.Fatal(err)
 	}
@@ -33,11 +34,12 @@ func TestPgiGraphStoresAreKeptAndTheStoreOfAKGIsBoundAndGoesWithTheKG(t *testing
 	later := at.Add(time.Hour)
 	changed := st
 	changed.Addr, changed.PasswordSecret, changed.UpdatedAt, changed.CreatedAt = "other.example.test:6380", "", later, later
+	changed.MaxSensitivity = model.SensitivityRestricted
 	if err := e.st.UpdateGraphStore(e.ctx, changed); err != nil {
 		t.Fatal(err)
 	}
 	got, _, _ := e.st.GraphStore(e.ctx, "falkor-a")
-	if got.Addr != "other.example.test:6380" || got.PasswordSecret != "" || !got.CreatedAt.Equal(at) || !got.UpdatedAt.Equal(later) {
+	if got.Addr != "other.example.test:6380" || got.PasswordSecret != "" || !got.CreatedAt.Equal(at) || !got.UpdatedAt.Equal(later) || got.MaxSensitivity != model.SensitivityRestricted {
 		t.Fatalf("a change keeps the creation time: %+v", got)
 	}
 	changed.ID = "nothing"

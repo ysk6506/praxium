@@ -344,6 +344,7 @@ praxium ingest run ... -store-dsn-file db.dsn \
 | `-falkordb-tls` | TLS로 붙어요. 인증서는 언제나 검사해요(끄는 길이 없어요) |
 | `-falkordb-ca-file` | 서버 인증서를 검사할 인증 기관(PEM). 없으면 시스템 기본이에요 |
 | `-falkordb-graph` | 그래프 이름 틀. 기본 `praxium_{kg}`이고 `{kg}`가 꼭 있어야 해요 |
+| `-falkordb-max-sensitivity` | 그래프 저장소가 없는 KG의 그래프에 복사하는 속성의 가장 높은 민감도(`open`, `restricted`, `confidential`. 기본 `open`) |
 
 링크 로컬(`169.254.x.x` 같은), 멀티캐스트, 지정되지 않은 주소로는 붙지 않아요.
 
@@ -351,9 +352,13 @@ praxium ingest run ... -store-dsn-file db.dsn \
 
 - 객체 하나가 노드 하나예요. 레이블은 타입 이름(`PhysicalServer`), `praxium_id`는 객체 ID(유일, 인덱스가 있어요), `praxium_name`은 표시 이름이에요.
 - 나머지 속성은 KG의 현재 값이에요. 숫자는 숫자로 넣고 수량은 `<이름>`과 단위를 담은 `<이름>_unit` 둘이에요. 정수는 정수로, 소수가 있는 값은 실수로 들어가요(실수 `2.0`은 `2.0`으로 보내서 정수로 저장되지 않아요. 64비트 정수를 넘는 십진수는 실수로 넣어요). 시각은 ISO 8601 글이에요. 값이 없으면 속성을 두지 않아요. 목록은 글만, 참거짓만, 정수만 든 것일 때만 목록이고, 종류가 섞인 목록과 맵, 중첩 목록은 JSON 글이에요. 휘발성 값(전원 상태 같은)도 들어가요.
-- 민감도가 `open`보다 높은(`restricted`, `confidential`) 속성은 **복사하지 않아요.** 그래프에는 KG의 접근 통제가 없기 때문이에요.
+- 부모 타입이 있는 타입의 노드는 조상 타입의 레이블도 달아요. 그래서 `MATCH (n:Asset)`처럼 조상 타입으로도 찾아져요.
+- 민감도가 그래프 저장소의 `max_sensitivity`(기본 `open`)보다 높은 속성은 **복사하지 않아요.** 그래프에는 KG의 접근 통제가 없기 때문이에요. 값을 올리는 방법은 아래 "민감도 상한"에 있어요.
 - 링크 하나가 관계 하나예요. 관계 타입은 링크 타입 이름(`MOUNTED_IN`), 방향은 KG의 링크 방향, `praxium_id`는 링크 ID예요.
 - 퇴역한(닫힌) 객체의 노드는 관계와 함께 지워요.
+- 그래프에는 **메타 노드** `:PraxiumGraph`가 하나 있어요. 어떤 KG의 사본인지(`kg`), 어느 변경 번호까지 들어 있는지(`applied_seq`), 적재가 본 봉인된 버전(`kg_version_id`), 모양의 버전(`schema_version`), 복사한 속성의 가장 높은 민감도(`max_sensitivity`), 마지막으로 바꾼 시각(`loaded_at`)이 있어요. 적재는 마지막에 이 노드를 고쳐서, 변경 번호가 곧 "여기까지는 모두 들어 있다"는 뜻이에요.
+- 노드 타입마다 `praxium_id`, `praxium_name`, 타입의 식별 키 속성에 인덱스를 만들어요. 있는 인덱스는 `CALL db.indexes()`로 보고 없는 것만 만들어요.
+- 이 모양(레이블, 속성, 관계, 인덱스, 메타 노드)은 공개 계약이에요. 버전(`schema_version`, 지금 1)과 전체 설명은 [FalkorDB 그래프의 모양](../design-docs/falkordb-graph-schema.md)에 있어요.
 
 ### 증분 적재와 다시 적재
 
@@ -402,7 +407,57 @@ MATCH (n {praxium_id: 'obj_...'})-[*1..2]-(m) RETURN n, m
 
    연결을 바꾸려면 `PATCH /v1/graph-stores/{id}`, 지우려면 `DELETE`예요. 둘 다(그리고 `PATCH /v1/kgs/{kg}`도) 읽을 때 받은 `ETag`를 `If-Match`로 보내야 해요. 없으면 428, 그 사이에 바뀌었으면 412예요(아직 없는 `main`에는 `*`). KG가 쓰는 연결은 지워지지 않아요(먼저 KG를 풀어요).
 3. **KG에 묶어요.** `PATCH /v1/kgs/main`에 `{"graph_store":{"id":"falkor-main","graph":"praxium_main"}}`를 주면 `main`(없으면 만들어요)의 수집 실행이 끝날 때마다 그 연결의 그 그래프로 적재해요. `graph`를 비우면 `praxium_{kg}`이에요. 이름에 `{kg}`가 없으면 고정 이름이라서 한 연결 안에서 KG 하나만 쓸 수 있어요. `{"graph_store":null}`은 묶음을 풀어서 서버의 `-falkordb-*` 플래그(있으면)를 따르게 해요. 묶음도 플래그도 없으면 적재하지 않아요.
-4. **다시 적재하고 상태를 봐요.** `POST /v1/kgs/main/graph-store:rebuild`는 `202`로 답하고 서버가 그래프를 지우고 전부 다시 넣어요. `GET /v1/kgs/main`의 `graph_export`에 마지막 시도의 성공 여부, 실패 이유 코드, 전부/변경, 노드·관계·지운 수, 변경 번호, 시각, 이 서버에서 도는 중인지가 있어요. 명령줄 `ingest run`은 계속 플래그만 써요.
+4. **민감도 상한을 정해요(선택).** 연결을 등록하거나 고칠 때 `max_sensitivity`(`open`, `restricted`, `confidential`. 기본 `open`)를 줘요. 그 연결의 그래프에 복사하는 속성의 가장 높은 민감도예요. 기본이면 `open`보다 높은 속성은 복사하지 않고, 그래서 그래프를 읽는 데 특별한 등급이 필요 없어요. 올리면 그 등급까지의 속성이 그래프에 들어가고, 그래프를 읽는 사람은 그 등급 이상이어야 해요(아래 "Cypher로 읽기"). 값을 바꿔도 이미 적재한 그래프는 그대로라서 `PATCH`의 답에 `reload_required: true`가 와요. 그 연결을 쓰는 KG를 다시 적재해야(다음 단계) 새 상한이 그래프에 들어가요. 올릴 때는 그래프를 읽는 길(아래 "Cypher로 읽기"의 직접 연결)도 그 등급을 읽어도 되는 사람으로 좁혀져 있는지 먼저 확인해요. 플래그만 쓰는 KG는 `-falkordb-max-sensitivity`(기본 `open`)가 같은 일을 해요.
+5. **다시 적재하고 상태를 봐요.** `POST /v1/kgs/main/graph-store:rebuild`는 `202`로 답하고 서버가 그래프를 지우고 전부 다시 넣어요. `GET /v1/kgs/main`의 `graph_export`에 마지막 시도의 성공 여부, 실패 이유 코드, 전부/변경, 노드·관계·지운 수, 변경 번호, 시각, 이 서버에서 도는 중인지가 있어요. 명령줄 `ingest run`은 계속 플래그만 써요.
+
+### Cypher로 읽기 (ADR-0207)
+
+적재한 그래프는 세 길로 읽어요. 길마다 지켜 주는 것이 달라서 고를 때 알아 둬요.
+
+| 길 | 누가 | 프락시움이 지켜 주는 것 |
+|---|---|---|
+| REST `POST /v1/kgs/{kg}/graph-store:query` | 읽기 역할의 계정 | 계정의 권한과 등급, 계정별 한도, 시간 제한과 행 수 제한, 감사 기록 |
+| MCP 툴 `kg_cypher` | 에이전트의 서비스 계정 | 위와 같아요(`-mcp-max-sensitivity` 상한과 `-mcp-*` 한도도 걸려요) |
+| FalkorDB에 직접 연결 | FalkorDB의 계정(ACL)이 있는 사람 | **없어요.** 아래 경고를 꼭 읽어요 |
+
+**REST와 MCP로 읽기.** 읽기 전용 질의만 보내요(`GRAPH.RO_QUERY`라서 쓰는 질의는 FalkorDB가 거절해요). 값은 질의 글에 이어 붙이지 말고 `params`로 줘요.
+
+```
+POST /v1/kgs/main/graph-store:query
+{"query":"MATCH (s:PhysicalServer)-[:MOUNTED_IN]->(r:Rack) WHERE r.praxium_name = $rack RETURN s.praxium_name, s.model LIMIT 50",
+ "params":{"rack":"rack-a01"}, "max_rows":50, "timeout_ms":3000}
+```
+
+- 응답의 `data`는 `columns`, `rows`, `truncated`, `elapsed_ms`이고, `meta.graph`가 그래프의 메타 노드에서 읽은 `kg_version_id`, `applied_seq`, `loaded_at`을 줘요. **그래프는 사본이라 `loaded_at`만큼 오래됐을 수 있어요.** 최신이 필요하면 `GET /v1/kgs/{kg}`의 변경 번호와 `applied_seq`를 견줘요.
+- 한도: 질의는 8192바이트까지, 행은 기본 200(최대 1000, MCP는 200), 시간은 기본 5초(최대 30초, MCP는 10초)예요. FalkorDB에는 `TIMEOUT`을 주고 서버는 그보다 조금 더 기다려요. 답이 4MiB를 넘으면 `invalid_input.query_failed`(이유 `result_too_large`)니까 `LIMIT`을 걸거나 값을 줄여요.
+- 수는 `params`에서 소수점이나 지수가 없으면 정수, 있으면 실수로 가요(`2`와 `2.0`은 달라요).
+- 노드는 `{"_type":"node","id":...,"labels":[...],"properties":{...}}`, 관계는 `{"_type":"relationship","type":...,"src":...,"dst":...}`로 와요. `id`는 FalkorDB 안의 번호라 바뀔 수 있어요. 오래 쓸 키는 `praxium_id`예요.
+- 호출자는 **그 KG를 통째로 읽을 수 있어야** 해요(타입으로 잘린 권한이면 `permission.not_in_scope`예요). 등급은 그래프가 가진 가장 높은 민감도 이상이어야 해요(연결의 `max_sensitivity`와 메타 노드가 말하는 것 가운데 높은 쪽). 낮으면 `permission.not_in_scope`(이유 `graph_sensitivity`)이고 그래프에는 아무것도 보내지 않아요.
+- 적재 대상이 없는 KG, 아직 적재하지 않은 그래프는 `conflict.state_not_allowed`(이유 `kg_not_copied`, `graph_not_loaded`)예요.
+- 감사 기록(`GET /v1/audit-records?filter[action][equals]=graph_query`)에 호출마다 한 줄이 남아요: 누가, 어느 KG, 질의의 해시, 행 수, 결과(거절한 것도), 걸린 시간, 채널. **질의 글과 `params`의 값은 남기지 않아요.**
+- 로그인과 연결은 적재와 같은 연결 설정을 써요. 그래서 이 길은 `GRAPH.RO_QUERY`를 쓸 수 있는 계정이어야 해요(아래 "진짜 FalkorDB로 확인하기"의 ACL 예시에 `+GRAPH.RO_QUERY`를 더해요).
+
+**직접 연결.** FalkorDB에 `redis-cli` 같은 클라이언트로 붙어 읽어요. 읽기 전용 계정을 따로 만들어 줘요. 아래는 예시이고, 키 패턴과 `GRAPH.LIST`가 서버 버전에서 어떻게 먹는지는 서버마다 다를 수 있으니 만든 뒤에 꼭 시험해요(읽기는 되고 쓰기와 지우기는 `NOPERM`으로 거절되는지).
+
+```
+ACL SETUSER graph_reader on '>비밀번호' '%R~praxium_*' +PING +GRAPH.RO_QUERY +GRAPH.LIST
+```
+
+```
+redis-cli -h falkordb.example.test -p 6379 --user graph_reader --askpass \
+  GRAPH.RO_QUERY praxium_main "MATCH (m:PraxiumGraph) RETURN m.kg, m.applied_seq, m.kg_version_id, m.loaded_at, m.max_sensitivity"
+
+redis-cli -h falkordb.example.test -p 6379 --user graph_reader --askpass \
+  GRAPH.RO_QUERY praxium_main "MATCH (s:PhysicalServer)-[:MOUNTED_IN]->(r:Rack) RETURN r.praxium_name, count(s) AS servers ORDER BY servers DESC LIMIT 10"
+
+redis-cli -h falkordb.example.test -p 6379 --user graph_reader --askpass \
+  GRAPH.RO_QUERY praxium_main "MATCH (n:Asset {praxium_name: 'srv-0001'}) RETURN n.praxium_id, labels(n)"
+```
+
+- `GRAPH.QUERY`, `GRAPH.DELETE`, `GRAPH.PROFILE`(질의를 실제로 실행해요)는 이 계정에 주지 않아요.
+- 쓰기 계정(프락시움이 적재에 쓰는 계정)을 사람에게 주지 마요. 그래프를 지우거나 고칠 수 있어요.
+
+> **경고: 직접 연결은 프락시움의 권한과 감사를 거치지 않아요.** FalkorDB에 붙은 사람은 프락시움의 역할, 등급, 계정별 한도를 받지 않고, 누가 무엇을 읽었는지 프락시움의 감사 기록에도 남지 않아요(FalkorDB 쪽 기록이 있다면 거기뿐이에요). 그래프에 들어 있는 속성은 모두 읽을 수 있고, 무엇이 들어 있는지는 연결의 `max_sensitivity`가 정해요. 그래서 (1) 기본값 `open`을 올리기 전에 그 그래프에 붙을 사람 모두가 그 등급을 읽어도 되는지 확인하고, (2) FalkorDB는 사내망 안에 두고 TLS와 ACL 계정으로만 열고, (3) 그래프는 사본이라 `loaded_at`만큼 오래됐을 수 있다는 것을 알려 줘요. 읽는 사람을 프락시움의 권한으로 통제해야 하면 직접 연결을 열지 말고 REST나 MCP 길만 열어요.
 
 ### 진짜 FalkorDB로 확인하기
 
@@ -440,7 +495,7 @@ result: 16 ok, 0 FAIL, 3 info
 | `write link`, `link made`, `link gone`, `node gone` | 관계 MERGE(`MATCH`, `MATCH`, `MERGE`)와 `DELETE`, `DETACH DELETE` |
 | `delete graph`, `delete missing graph`, `graph list after` | 그래프 지우기. 없는 그래프를 지워도 오류가 아닌지(글이 아니라 `GRAPH.LIST`로 정해요) |
 
-`NOPERM`이 나오면 그 계정이 그 명령을 못 쓰는 거예요. 프락시움이 보내는 명령은 `AUTH`, `PING`, `GRAPH.LIST`, `GRAPH.QUERY`, `GRAPH.DELETE`이고(`check`는 `INFO`와 `MODULE LIST`를 더 보내 버전을 보는데, 거절돼도 버전만 모르는 것으로 지나가요), 계정을 좁히려면 이렇게 줘요. 키 패턴이 `GRAPH.LIST`에도 먹는지는 서버마다 다를 수 있어서 `check`로 확인해요.
+`NOPERM`이 나오면 그 계정이 그 명령을 못 쓰는 거예요. 프락시움이 적재에 보내는 명령은 `AUTH`, `PING`, `GRAPH.LIST`, `GRAPH.QUERY`, `GRAPH.DELETE`이고(Cypher 질의, 아래 "Cypher로 읽기"는 `GRAPH.RO_QUERY`를 더 써요)(`check`는 `INFO`와 `MODULE LIST`를 더 보내 버전을 보는데, 거절돼도 버전만 모르는 것으로 지나가요), 계정을 좁히려면 이렇게 줘요. 키 패턴이 `GRAPH.LIST`에도 먹는지는 서버마다 다를 수 있어서 `check`로 확인해요.
 
 ```
 ACL SETUSER praxium on '>비밀번호' '~praxium_*' +PING +GRAPH.QUERY +GRAPH.DELETE +GRAPH.LIST

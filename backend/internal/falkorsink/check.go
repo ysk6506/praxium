@@ -2,12 +2,12 @@ package falkorsink
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/hex"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
@@ -66,14 +66,18 @@ func hintOf(err error) string {
 }
 
 const (
-	checkLabel = "`CheckNode`"
-	checkDup   = "`CheckDup`"
-	checkLink  = "`CHECK_LINK`"
-	checkText  = "줄\n따옴표\" 역슬래시\\ 제어\u0001 탭\t 😀"
+	checkLabel  = "`CheckNode`"
+	checkDup    = "`CheckDup`"
+	checkChild  = "`CheckChild`"
+	checkParent = "`CheckParent`"
+	checkGrand  = "`CheckGrand`"
+	checkLink   = "`CHECK_LINK`"
+	checkText   = "줄\n따옴표\" 역슬래시\\ 제어\u0001 탭\t 😀"
 )
 
-// Check runs the check against the server of cfg. It never returns an error: a failure is a step.
-func Check(ctx context.Context, cfg Config) CheckReport {
+// Check runs the check against the server of cfg; the name of the graph it makes gets its tag from bytes. It never returns an error: a failure
+// is a step.
+func Check(ctx context.Context, cfg Config, bytes kernel.ByteSource) CheckReport {
 	var r CheckReport
 	c, err := Dial(ctx, cfg)
 	if !r.done("connect", err, "connected"+map[bool]string{true: " with TLS", false: ""}[cfg.TLS]) {
@@ -86,7 +90,7 @@ func Check(ctx context.Context, cfg Config) CheckReport {
 	graphs, err := c.Graphs(ctx)
 	r.done("graph list", err, fmt.Sprintf("GRAPH.LIST answered (%d graphs)", len(graphs)))
 	var tag [6]byte
-	_, _ = rand.Read(tag[:])
+	bytes.Fill(tag[:])
 	name := "praxium_check_" + hex.EncodeToString(tag[:])
 	defer func() { _ = c.DeleteGraph(context.WithoutCancel(ctx), name) }() // the graph of the check does not stay, whatever happens
 	checkIndex(ctx, c, name, &r)
@@ -145,21 +149,21 @@ func moduleVersion(entry any) (int, bool) {
 }
 
 func checkIndex(ctx context.Context, c *Client, graph string, r *CheckReport) {
-	if !r.done("index create", c.Query(ctx, graph, indexQuery(checkLabel), nil), "CREATE INDEX answered") {
+	if !r.done("index create", c.Query(ctx, graph, indexQuery(checkLabel, propID), nil), "CREATE INDEX answered") {
 		return
 	}
-	labels, known, err := c.NodeIndexes(ctx, graph, propID)
+	indexes, known, err := c.NodeIndexes(ctx, graph)
 	switch {
 	case err != nil:
 		r.done("index list", err, "")
 	case !known:
 		r.add("index list", StepFail, "CALL db.indexes() answered in a shape this client does not read: the export cannot tell whether an index is there")
-	case !labels["CheckNode"]:
+	case !indexes["CheckNode"][propID]:
 		r.add("index list", StepFail, "the index that was just made is not in CALL db.indexes()")
 	default:
 		r.add("index list", StepOK, "the index is in CALL db.indexes() (the export reads this list, never the words of an error)")
 	}
-	if err := c.Query(ctx, graph, indexQuery(checkLabel), nil); err != nil {
+	if err := c.Query(ctx, graph, indexQuery(checkLabel, propID), nil); err != nil {
 		r.add("index twice", StepInfo, "a second CREATE INDEX is refused: "+truncate(err.Error(), 160)+" (not used by the export)")
 	} else {
 		r.add("index twice", StepInfo, "a second CREATE INDEX is accepted")
@@ -219,6 +223,8 @@ func checkValues(ctx context.Context, c *Client, graph string, r *CheckReport) {
 	default:
 		r.add("merge twice", StepOK, "MERGE of the same id again changes the node and makes no second one")
 	}
+	checkAncestors(ctx, c, graph, r)
+	checkRead(ctx, c, graph, r)
 	dups := []any{map[string]any{"id": "d1", "props": map[string]any{propID: "d1", "v": int64(1)}}, map[string]any{"id": "d1", "props": map[string]any{propID: "d1", "v": int64(2)}}}
 	if err := c.Query(ctx, graph, nodeSetQuery(checkDup), map[string]any{"rows": dups}); err != nil {
 		r.add("same id in one batch", StepInfo, "refused: "+truncate(err.Error(), 160)+" (the export never sends one: it keeps the later row of an id)")
@@ -227,6 +233,53 @@ func checkValues(ctx context.Context, c *Client, graph string, r *CheckReport) {
 	} else {
 		r.add("same id in one batch", StepInfo, fmt.Sprintf("the same id twice in one MERGE batch gave %d node(s) (the export never sends one: it keeps the later row of an id)", n))
 	}
+}
+
+// checkAncestors writes a node with the labels of its ancestors (SET n:`A`:`B`), as the export does for a type that has a parent, and finds it
+// by the label of the parent.
+func checkAncestors(ctx context.Context, c *Client, graph string, r *CheckReport) {
+	row := map[string]any{"id": "chk_c", "props": map[string]any{propID: "chk_c"}}
+	if err := c.Query(ctx, graph, nodeSetQuery(checkChild, checkParent, checkGrand), map[string]any{"rows": []any{row}}); err != nil {
+		r.add("ancestor labels", StepFail, "the server refused SET n:`A`:`B` ("+hintOf(err)+"): a node cannot be found by the type of its parent")
+		return
+	}
+	for _, label := range []string{checkChild, checkParent, checkGrand} {
+		if n, err := c.count(ctx, graph, "MATCH (n:"+label+") RETURN count(n)"); err != nil || n != 1 {
+			r.add("ancestor labels", StepFail, fmt.Sprintf("a node written with the labels of its ancestors is not found by %s once (count %d, error %v)", label, n, err))
+			return
+		}
+	}
+	r.add("ancestor labels", StepOK, "a node is found by its own label and by the labels of its ancestors")
+}
+
+// checkRead runs a read through GRAPH.RO_QUERY with a timeout and the compact form, as the query of a person does, decodes a node out of the
+// answer, and asks the server to write through the same command, which it must refuse.
+func checkRead(ctx context.Context, c *Client, graph string, r *CheckReport) {
+	res, err := c.ReadQuery(ctx, graph, "MATCH (n:"+checkLabel+") RETURN n LIMIT 1", nil, 5, 5*time.Second)
+	if err != nil {
+		r.add("read only query", StepFail, "GRAPH.RO_QUERY with TIMEOUT and --compact failed ("+hintOf(err)+"): the Cypher query of Praxium cannot be used with this server or user")
+		return
+	}
+	var node map[string]any
+	if len(res.Rows) == 1 && len(res.Rows[0]) == 1 {
+		node, _ = res.Rows[0][0].(map[string]any)
+	}
+	props, _ := node["properties"].(map[string]any)
+	labels, _ := node["labels"].([]any)
+	if node == nil || node["_type"] != "node" || !slices.Contains(labels, any(strings.Trim(checkLabel, "`"))) || props[propID] != "chk_a" {
+		r.add("read only query", StepFail, fmt.Sprintf("a node read by GRAPH.RO_QUERY did not come back with its label and its properties (%v)", truncate(fmt.Sprint(res.Rows), 120)))
+		return
+	}
+	r.add("read only query", StepOK, "GRAPH.RO_QUERY with TIMEOUT and --compact answered; a node came back with its label and its properties")
+	if _, err := c.ReadQuery(ctx, graph, "CREATE (:`CheckWrite` {k: 1})", nil, 5, 5*time.Second); err == nil {
+		if n, cerr := c.count(ctx, graph, "MATCH (n:`CheckWrite`) RETURN count(n)"); cerr != nil || n > 0 {
+			r.add("read only refuses a write", StepFail, "GRAPH.RO_QUERY wrote a node: it is not read-only on this server, and the Cypher query of Praxium must not be offered")
+			return
+		}
+		r.add("read only refuses a write", StepInfo, "GRAPH.RO_QUERY answered a write query and wrote nothing")
+		return
+	}
+	r.add("read only refuses a write", StepOK, "GRAPH.RO_QUERY refuses a query that writes")
 }
 
 func checkLinks(ctx context.Context, c *Client, graph string, r *CheckReport) {

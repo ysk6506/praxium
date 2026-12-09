@@ -378,7 +378,7 @@ get  PhysicalServer srv-0042
 
 감사 기록은 구조화 로그와 따로 데이터베이스의 `audit_record` 표에 남아요(PostgreSQL 저장소. 메모리와 파일 저장소는 개발용이어서 프로세스 안에 100000줄까지만 두고 시작할 때 알려요). 표는 추가만 되고 데이터베이스가 고치기와 지우기를 거절해요. 보존 기간(`-audit-retention-days`, 기본 1095일)이 지난 줄만 서버가 하루에 한 번 지우고, 그 일도 `audit_purged` 줄로 남아요. 읽기는 `GET /v1/audit-records`이고 `admin`과 `auditor`만 해요.
 
-지금 쓰는 작업: `grant_created`, `grant_revoked`, `definition_approved`, `definition_approval_refused`, `secret_opened`(허용과 거절), `query_audit`(문장은 해시만), `query_switched`, `query_restored`, `mcp_read`, `secret_sources_held`, `secret_sources_released`, `secret_rotation_due`, `audit_purged`, 사용자·토큰의 변경, 그리고 서버가 로그에 남기던 운영 액션. 시크릿 값, 토큰, 비밀번호는 어떤 줄에도 쓰지 않아요: 부르는 쪽이 값을 넘기지 않고, 기록 쪽에서도 상세의 키 이름과 토큰 모양의 글자를 걸러 내요.
+지금 쓰는 작업: `grant_created`, `grant_revoked`, `definition_approved`, `definition_approval_refused`, `secret_opened`(허용과 거절), `query_audit`(문장은 해시만), `graph_query`(FalkorDB 그래프에 보낸 Cypher 질의. 해시와 행 수만, ADR-0207), `query_switched`, `query_restored`, `mcp_read`, `secret_sources_held`, `secret_sources_released`, `secret_rotation_due`, `audit_purged`, 사용자·토큰의 변경, 그리고 서버가 로그에 남기던 운영 액션. 시크릿 값, 토큰, 비밀번호는 어떤 줄에도 쓰지 않아요: 부르는 쪽이 값을 넘기지 않고, 기록 쪽에서도 상세의 키 이름과 토큰 모양의 글자를 걸러 내요.
 
 ## 13. 단계별 구현 시기
 

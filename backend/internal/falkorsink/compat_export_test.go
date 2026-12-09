@@ -37,9 +37,12 @@ func TestTheCopyIsTheSameInEveryWordingOfTheServer(t *testing.T) {
 			if n := countLog(r, "GRAPH.DELETE", ""); n != 0 {
 				t.Fatalf("a graph that was not there was asked to be deleted %d times", n)
 			}
-			indexes := countLog(r, "GRAPH.QUERY", "CREATE INDEX")
-			if indexes != 3 {
-				t.Fatalf("one index for each of the 3 labels, got %d", indexes)
+			indexes, want := countLog(r, "GRAPH.QUERY", "CREATE INDEX"), 0
+			for _, props := range r.fake.Indexes("praxium_main") {
+				want += len(props)
+			}
+			if indexes != want || want < 6 {
+				t.Fatalf("each index is made once: %d made, %d there", indexes, want)
 			}
 			r.apply(graph.Batch{Kind: graph.BatchSync, SourceID: "fixture", Objects: []graph.ObjectUpsert{r.fx.Server("SN-000000", "M2")}})
 			if out := r.must(false); !out.OK || out.Full || out.Nodes != 1 {

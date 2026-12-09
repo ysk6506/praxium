@@ -13,6 +13,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
+	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // The routes of the graph stores and of the choice of the graph store of each KG (ADR-0173). A graph store is a FalkorDB the server copies
@@ -46,6 +47,10 @@ type GraphStoreInfo struct {
 	TLS            bool
 	HasCA          bool
 	PasswordSecret string
+	// MaxSensitivity is the highest sensitivity of a property that is copied into the store (open, restricted, confidential; ADR-0207).
+	MaxSensitivity string
+	// ReloadRequired is set by a change that moved MaxSensitivity: what the graphs hold was cut by the old level, so they are loaded again.
+	ReloadRequired bool
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }
@@ -58,6 +63,8 @@ type GraphStoreInput struct {
 	TLS            bool   `json:"tls"`
 	CAPEM          string `json:"ca_pem"`
 	PasswordSecret string `json:"password_secret"`
+	// MaxSensitivity is the highest sensitivity of a property that is copied (empty: open, the lowest).
+	MaxSensitivity string `json:"max_sensitivity"`
 }
 
 // GraphStoreChange is what a change of a graph store says; a field that is nil stays. An empty text clears a user, a certificate
@@ -68,6 +75,7 @@ type GraphStoreChange struct {
 	TLS            *bool   `json:"tls"`
 	CAPEM          *string `json:"ca_pem"`
 	PasswordSecret *string `json:"password_secret"`
+	MaxSensitivity *string `json:"max_sensitivity"`
 }
 
 // GraphStoreTest is how a try to connect to a graph store went.
@@ -163,12 +171,20 @@ func (c *call) graphError(err error, resource, id string) {
 func graphStoreView(s GraphStoreInfo) map[string]any {
 	return map[string]any{
 		"id": s.ID, "kind": s.Kind, "addr": s.Addr, "user": s.User, "tls": s.TLS, "has_ca": s.HasCA,
-		"password_secret": textOrNil(s.PasswordSecret), "has_password": s.PasswordSecret != "",
+		"password_secret": textOrNil(s.PasswordSecret), "has_password": s.PasswordSecret != "", "max_sensitivity": levelOf(s.MaxSensitivity),
 		"created_at": s.CreatedAt.UTC().Format(time.RFC3339), "updated_at": s.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 }
 
 // graphStoreETag is the entity tag of a graph store: the digest of the view an answer gives of it.
+// levelOf is the level of a store as an answer says it: a store that has none holds the lowest, open.
+func levelOf(s string) string {
+	if s == "" {
+		return string(model.SensitivityOpen)
+	}
+	return s
+}
+
 func graphStoreETag(s GraphStoreInfo) string {
 	raw, _ := json.Marshal(graphStoreView(s))
 	return digestETag(raw)
@@ -211,7 +227,7 @@ func graphStoreList(items []GraphStoreInfo) *listDef {
 	for _, s := range items {
 		d.rows = append(d.rows, row{id: s.ID, out: graphStoreView(s), vals: map[string]any{"id": s.ID, "created_at": s.CreatedAt.UTC().Format(time.RFC3339)}})
 	}
-	return finishFields(d, "id", "kind", "addr", "user", "tls", "has_ca", "password_secret", "has_password", "created_at", "updated_at")
+	return finishFields(d, "id", "kind", "addr", "user", "tls", "has_ca", "password_secret", "has_password", "max_sensitivity", "created_at", "updated_at")
 }
 
 // addrErrors says what is wrong with the form of an address host:port; what the address may reach is the service's to judge.
@@ -223,6 +239,14 @@ func addrErrors(pointer, addr string) []fieldError {
 	}
 	if err != nil || host == "" || perr != nil || n < 1 || n > 65535 || strings.ContainsAny(addr, " \t\r\n/@") {
 		return []fieldError{field(pointer, "invalid_input.field_format", map[string]any{"expected": "host:port"})}
+	}
+	return nil
+}
+
+// sensitivityErrors says what is wrong with a sensitivity level given for a store.
+func sensitivityErrors(pointer, level string) []fieldError {
+	if level != "" && !model.Sensitivity(level).Valid() {
+		return []fieldError{field(pointer, "invalid_input.field_format", map[string]any{"expected": "open, restricted or confidential"})}
 	}
 	return nil
 }
@@ -286,6 +310,7 @@ func (c *call) createGraphStore() {
 	}
 	errs = append(errs, addrErrors("/addr", body.Addr)...)
 	errs = append(errs, secretErrors("/password_secret", body.PasswordSecret)...)
+	errs = append(errs, sensitivityErrors("/max_sensitivity", body.MaxSensitivity)...)
 	if len(errs) > 0 {
 		c.fail("invalid_input.field", nil, errs...)
 		return
@@ -319,6 +344,9 @@ func (c *call) changeGraphStore() {
 	if body.PasswordSecret != nil {
 		errs = append(errs, secretErrors("/password_secret", *body.PasswordSecret)...)
 	}
+	if body.MaxSensitivity != nil {
+		errs = append(errs, sensitivityErrors("/max_sensitivity", *body.MaxSensitivity)...)
+	}
 	if len(errs) > 0 {
 		c.fail("invalid_input.field", nil, errs...)
 		return
@@ -331,9 +359,13 @@ func (c *call) changeGraphStore() {
 		c.graphError(err, "graph-store", id)
 		return
 	}
-	c.audit("graph_store_changed", "store_id", st.ID)
+	c.audit("graph_store_changed", "store_id", st.ID, "max_sensitivity", st.MaxSensitivity, "reload_required", st.ReloadRequired)
 	c.w.Header().Set("ETag", graphStoreETag(st))
-	c.ok(graphStoreView(st), nil)
+	view := graphStoreView(st)
+	if st.ReloadRequired { // what the graphs hold was cut by the old level: a state of this answer, not of the store, so it is not in the ETag
+		view["reload_required"] = true
+	}
+	c.ok(view, nil)
 }
 
 // deleteGraphStore serves DELETE /v1/graph-stores/{store_id}: a store that a KG is copied into is a conflict.

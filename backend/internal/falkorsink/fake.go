@@ -21,6 +21,8 @@ type Fake struct {
 	style    FakeStyle
 	fault    func(args []string) string
 	graphs   map[string]*fakeGraph
+	reader   func(graph, query string, params map[string]any) (FakeResult, string)
+	tables   map[string]*fakeNames
 	log      []string
 	dupes    int
 	conns    []net.Conn
@@ -29,8 +31,10 @@ type Fake struct {
 
 // FakeNode is a node of a graph of the Fake.
 type FakeNode struct {
-	Label string
-	Props map[string]any
+	// Label is the label the node was made with; Labels is that and the labels set on it after (the ancestors of its type).
+	Label  string
+	Labels []string
+	Props  map[string]any
 }
 
 // FakeRel is a relationship of a graph of the Fake.
@@ -40,9 +44,9 @@ type FakeRel struct {
 }
 
 type fakeGraph struct {
-	nodes   map[string]FakeNode // by id
-	rels    map[string]FakeRel  // by id
-	indexed map[string]bool
+	nodes   map[string]FakeNode        // by id
+	rels    map[string]FakeRel         // by id
+	indexed map[string]map[string]bool // label, property
 	labels  map[string]bool
 }
 
@@ -107,14 +111,46 @@ func (f *Fake) Log() []string {
 	return append([]string(nil), f.log...)
 }
 
-// Nodes is the nodes of a graph by id.
+// Nodes is the nodes of a graph by id: the nodes of the KG, not the meta node (see Meta).
 func (f *Fake) Nodes(graph string) map[string]FakeNode {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := map[string]FakeNode{}
 	if g := f.graphs[graph]; g != nil {
 		for k, v := range g.nodes {
-			out[k] = v
+			if v.Label != MetaLabel {
+				out[k] = v
+			}
+		}
+	}
+	return out
+}
+
+// Meta is the properties of the meta node of a graph, or nil when it has none.
+func (f *Fake) Meta(graph string) map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if g := f.graphs[graph]; g != nil {
+		for _, v := range g.nodes {
+			if v.Label == MetaLabel {
+				return v.Props
+			}
+		}
+	}
+	return nil
+}
+
+// Indexes is the indexes of a graph: label, then the properties.
+func (f *Fake) Indexes(graph string) map[string][]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string][]string{}
+	if g := f.graphs[graph]; g != nil {
+		for l, props := range g.indexed {
+			for p := range props {
+				out[l] = append(out[l], p)
+			}
+			sort.Strings(out[l])
 		}
 	}
 	return out
@@ -180,8 +216,8 @@ func (f *Fake) serve(c net.Conn) {
 }
 
 func readCommand(r *bufio.Reader) ([]string, error) {
-	budget := maxReplyBytes
-	v, err := readValue(r, 0, &budget)
+	b := budget{left: maxReplyBytes, depth: maxReplyDepth}
+	v, err := readValue(r, 0, &b)
 	if err != nil {
 		return nil, err
 	}
@@ -255,6 +291,12 @@ func (f *Fake) command(name string, args []string) string {
 		}
 		delete(f.graphs, args[1])
 		return "+Graph removed, internal execution time: 0.1 milliseconds\r\n"
+	case "GRAPH.RO_QUERY":
+		reply, err := f.roQuery(args)
+		if err != nil {
+			return "-" + f.style.errorText(err) + "\r\n"
+		}
+		return reply
 	case "GRAPH.QUERY":
 		compact := len(args) == 4 && strings.EqualFold(args[3], "--compact")
 		if len(args) != 3 && !compact {
@@ -279,8 +321,8 @@ func (f *Fake) graphNames() []string {
 }
 
 var (
-	reIndex   = regexp.MustCompile("^CREATE INDEX FOR \\(n:`(\\w+)`\\) ON \\(n\\.praxium_id\\)$")
-	reNodeSet = regexp.MustCompile("^UNWIND \\$rows AS r MERGE \\(n:`(\\w+)` \\{praxium_id: r\\.id\\}\\) SET n = r\\.props$")
+	reIndex   = regexp.MustCompile("^CREATE INDEX FOR \\(n:`(\\w+)`\\) ON \\(n\\.(`[A-Za-z_][A-Za-z0-9_.]*`|[A-Za-z_][A-Za-z0-9_]*)\\)$")
+	reNodeSet = regexp.MustCompile("^UNWIND \\$rows AS r MERGE \\(n:`(\\w+)` \\{praxium_id: r\\.id\\}\\) SET n = r\\.props(?: SET n((?::`\\w+`)+))?$")
 	reNodeDel = regexp.MustCompile("^UNWIND \\$rows AS r MATCH \\(n:`(\\w+)` \\{praxium_id: r\\.id\\}\\) DETACH DELETE n$")
 	reRelSet  = regexp.MustCompile("^UNWIND \\$rows AS r MATCH \\(a:`(\\w+)` \\{praxium_id: r\\.src\\}\\), \\(b:`(\\w+)` \\{praxium_id: r\\.dst\\}\\) MERGE \\(a\\)-\\[e:`(\\w+)` \\{praxium_id: r\\.id\\}\\]->\\(b\\) SET e = r\\.props$")
 	reRelDel  = regexp.MustCompile("^UNWIND \\$rows AS r MATCH \\(a:`(\\w+)` \\{praxium_id: r\\.src\\}\\)-\\[e:`(\\w+)` \\{praxium_id: r\\.id\\}\\]->\\(b:`(\\w+)` \\{praxium_id: r\\.dst\\}\\) DELETE e$")
@@ -298,7 +340,7 @@ var fakeOps = []struct {
 func (f *Fake) query(name, text string, compact bool) (string, error) {
 	g := f.graphs[name]
 	if g == nil {
-		g = &fakeGraph{nodes: map[string]FakeNode{}, rels: map[string]FakeRel{}, indexed: map[string]bool{}, labels: map[string]bool{}}
+		g = &fakeGraph{nodes: map[string]FakeNode{}, rels: map[string]FakeRel{}, indexed: map[string]map[string]bool{}, labels: map[string]bool{}}
 		f.graphs[name] = g
 	}
 	params, query, err := parseParams(text)
@@ -343,10 +385,14 @@ func strOf(m map[string]any, k string) string { s, _ := m[k].(string); return s 
 func propsOf(m map[string]any) map[string]any { p, _ := m["props"].(map[string]any); return p }
 
 func (g *fakeGraph) index(m []string, _ []any, st *fakeStats) error {
-	if g.indexed[m[1]] {
+	prop := strings.Trim(m[2], "`")
+	if g.indexed[m[1]][prop] {
 		return errIndexExists
 	}
-	g.indexed[m[1]] = true
+	if g.indexed[m[1]] == nil {
+		g.indexed[m[1]] = map[string]bool{}
+	}
+	g.indexed[m[1]][prop] = true
 	st.indices++
 	return nil
 }
@@ -366,7 +412,14 @@ func (g *fakeGraph) setNodes(m []string, rows []any, st *fakeStats) error {
 			g.addLabel(m[1], st)
 		}
 		props := propsOf(rowAt(rows, i))
-		g.nodes[id] = FakeNode{Label: m[1], Props: props}
+		labels := []string{m[1]}
+		for _, l := range strings.Split(strings.Trim(m[2], ":`"), "`:`") {
+			if l != "" {
+				labels = append(labels, l)
+				g.addLabel(l, st)
+			}
+		}
+		g.nodes[id] = FakeNode{Label: m[1], Labels: labels, Props: props}
 		st.props += len(props)
 	}
 	return nil

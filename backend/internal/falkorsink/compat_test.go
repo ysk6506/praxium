@@ -111,7 +111,7 @@ func TestAWriteAnswersTheStatisticsAndAReadAnswersThreeParts(t *testing.T) {
 			t.Errorf("the statistics lack %q: %s", want, got)
 		}
 	}
-	if _, _, err := c.NodeIndexes(context.Background(), "g", propID); err != nil {
+	if _, _, err := c.NodeIndexes(context.Background(), "g"); err != nil {
 		t.Fatal(err)
 	}
 	list, err := c.Do(context.Background(), "GRAPH.QUERY", "g", indexListQuery)
@@ -144,7 +144,7 @@ func TestDeletingAGraphThatIsNotThereDoesNotDependOnTheWordsOfTheServer(t *testi
 		if got := strings.Join(f.Log(), "\n"); strings.Contains(got, "GRAPH.DELETE") {
 			t.Errorf("%s: a graph that is not there was asked to be deleted:\n%s", style.Name, got)
 		}
-		if err := c.Query(ctx, "there", indexQuery("`A`"), nil); err != nil {
+		if err := c.Query(ctx, "there", indexQuery("`A`", "praxium_id"), nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := c.DeleteGraph(ctx, "there"); err != nil || len(f.Graphs()) != 0 {
@@ -160,7 +160,7 @@ func TestARefusedDeleteOrListIsAnErrorOfTheServer(t *testing.T) {
 	f := NewFake(t, "", "")
 	c := fakeClient(t, f)
 	ctx := context.Background()
-	if err := c.Query(ctx, "there", indexQuery("`A`"), nil); err != nil {
+	if err := c.Query(ctx, "there", indexQuery("`A`", "praxium_id"), nil); err != nil {
 		t.Fatal(err)
 	}
 	f.SetFault(FaultOn("GRAPH.DELETE", "", FakeNoPerm("GRAPH.DELETE")))
@@ -176,8 +176,8 @@ func TestARefusedDeleteOrListIsAnErrorOfTheServer(t *testing.T) {
 	}
 }
 
-// The list of the indexes is read by the names of its columns: an index of a relationship, or on another property, is not the index of the ids
-// of a label, and a list in a shape that is not read says so (known false) instead of saying "no index".
+// The list of the indexes is read by the names of its columns: an index of a relationship is not an index of the nodes of a label, and a list in
+// a shape that is not read says so (known false) instead of saying "no index".
 //
 // [REQ-461]
 func TestTheListOfTheIndexesIsReadByTheNamesOfItsColumns(t *testing.T) {
@@ -186,16 +186,17 @@ func TestTheListOfTheIndexesIsReadByTheNamesOfItsColumns(t *testing.T) {
 	reply := []any{header, []any{
 		row("A", []any{"praxium_id"}, "NODE"), row("B", []any{"name"}, "NODE"), row("C", []any{"name", "praxium_id"}, "NODE"), row("R", []any{"praxium_id"}, "RELATIONSHIP"),
 	}, []any{}}
-	got, known := indexedLabels(reply, "praxium_id")
-	if !known || !reflect.DeepEqual(got, map[string]bool{"A": true, "C": true}) {
+	got, known := indexedProps(reply)
+	want := map[string]map[string]bool{"A": {"praxium_id": true}, "B": {"name": true}, "C": {"name": true, "praxium_id": true}}
+	if !known || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%v %v", got, known)
 	}
 	for name, bad := range map[string]any{"not a list": "x", "no rows": []any{header}, "no columns": []any{[]any{"a", "b"}, []any{}}, "short row": []any{header, []any{[]any{"A"}}}, "nil": nil} {
-		if _, known := indexedLabels(bad, "praxium_id"); known {
+		if _, known := indexedProps(bad); known {
 			t.Errorf("%s: read as known", name)
 		}
 	}
-	if got, known := indexedLabels([]any{header, []any{}, []any{}}, "praxium_id"); !known || len(got) != 0 {
+	if got, known := indexedProps([]any{header, []any{}, []any{}}); !known || len(got) != 0 {
 		t.Errorf("a list with no index: %v %v", got, known)
 	}
 }
@@ -208,7 +209,7 @@ func (s *stubRunner) Query(_ context.Context, _, q string, p map[string]any) err
 	return nil
 }
 func (s *stubRunner) DeleteGraph(context.Context, string) error { return nil }
-func (s *stubRunner) NodeIndexes(context.Context, string, string) (map[string]bool, bool, error) {
+func (s *stubRunner) NodeIndexes(context.Context, string) (map[string]map[string]bool, bool, error) {
 	return nil, true, nil
 }
 func (s *stubRunner) Close() error { return nil }

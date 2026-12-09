@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -16,8 +17,8 @@ import (
 type Runner interface {
 	Query(ctx context.Context, graph, query string, params map[string]any) error
 	DeleteGraph(ctx context.Context, graph string) error
-	// NodeIndexes is the labels that have an index on the property; known is false when the list of indexes could not be read.
-	NodeIndexes(ctx context.Context, graph, prop string) (labels map[string]bool, known bool, err error)
+	// NodeIndexes is the properties that have an index, for each label; known is false when the list of indexes could not be read.
+	NodeIndexes(ctx context.Context, graph string) (indexes map[string]map[string]bool, known bool, err error)
 	Close() error
 }
 
@@ -54,6 +55,9 @@ type Exporter struct {
 	Clock  kernel.Clock
 	// BatchSize is how many rows go in one query (0: 1000).
 	BatchSize int
+	// MaxSensitivity is the highest sensitivity of a property that goes into the graph (empty: open, the lowest). The graph has no access
+	// control of the KG's, so what is above it is not copied (ADR-0207).
+	MaxSensitivity model.Sensitivity
 
 	mu    sync.Mutex
 	locks map[graph.KGID]*sync.Mutex
@@ -115,7 +119,7 @@ func (e *Exporter) run(ctx context.Context, kg graph.KG, graphName string, prev 
 	if size <= 0 {
 		size = DefaultBatch
 	}
-	x := &pass{e: e, kg: kg, snap: snap, cli: cli, graph: graphName, shaper: newShaper(e.Registry()), size: size,
+	x := &pass{e: e, kg: kg, snap: snap, cli: cli, graph: graphName, shaper: newShaperAt(e.Registry(), e.MaxSensitivity), size: size,
 		types: map[string]int{}, indexed: map[string]bool{}, bufs: map[string]*buffer{}}
 	out := graph.ExportState{Loaded: true, Generation: info.Generation, Seq: info.Seq}
 	if full || !prev.Loaded || prev.Generation != info.Generation || prev.Seq <= 0 || prev.Seq > info.Seq {
@@ -124,8 +128,32 @@ func (e *Exporter) run(ctx context.Context, kg graph.KG, graphName string, prev 
 	} else {
 		err = x.catchUp(ctx, prev.Seq, info)
 	}
+	if err == nil && (out.Full || info.Seq != prev.Seq) {
+		err = x.writeMeta(ctx, info) // last: a graph whose meta node says a change number holds everything up to it
+	}
 	out.Nodes, out.Relations, out.Removed = x.nodes, x.rels, x.removed
 	return out, err
+}
+
+// writeMeta writes the meta node of the graph: which KG it copies, up to which change and which sealed version, the version of the shape of
+// the graph, the highest sensitivity it holds and when it was written. Its praxium_id is the id of the KG.
+func (x *pass) writeMeta(ctx context.Context, info graph.SnapshotInfo) error {
+	version := ""
+	vs, err := x.e.Source.Versions(ctx, x.kg.ID)
+	if err != nil {
+		return err
+	}
+	var best int64 = -1
+	for _, v := range vs {
+		if v.Generation == info.Generation && v.SealedSeq <= info.Seq && v.SealedSeq > best {
+			best, version = v.SealedSeq, v.ID.String()
+		}
+	}
+	row := map[string]any{"id": x.kg.ID.String(), "props": map[string]any{
+		propID: x.kg.ID.String(), "kg": x.kg.Name, "kg_version_id": version, "applied_seq": info.Seq, "generation": int64(info.Generation),
+		"schema_version": int64(SchemaVersion), "max_sensitivity": string(x.shaper.max), "loaded_at": x.e.Clock.Now().UTC().Format(time.RFC3339),
+	}}
+	return x.cli.Query(ctx, x.graph, nodeSetQuery("`"+MetaLabel+"`"), map[string]any{"rows": []any{row}})
 }
 
 // pass is one run of the exporter over one KG.
@@ -143,7 +171,7 @@ type pass struct {
 	indexed map[string]bool
 	// indexes is the labels the server says have the index of the ids; read once, when the first index is wanted. when the list could not be read
 	// an index is made and an error of it is an error.
-	indexes map[string]bool
+	indexes map[string]map[string]bool
 	listed  bool
 	bufs    map[string]*buffer
 
@@ -210,34 +238,35 @@ func (x *pass) flush(ctx context.Context) error {
 	return nil
 }
 
-// index makes the index of the ids of a label, once for each pass. Whether it is there is read from the list of the indexes of the server
-// (never from the words of the error of a second CREATE INDEX, which differ between versions); an index that is there is made no more.
-// When the list cannot be read the index is made and an error of it is an error. When the server refuses the create, the list is read
+// index makes the index of a property of the nodes of a label, once for each pass. Whether it is there is read from the list of the indexes of
+// the server (never from the words of the error of a second CREATE INDEX, which differ between versions); an index that is there is made no
+// more. When the list cannot be read the index is made and an error of it is an error. When the server refuses the create, the list is read
 // again, for another writer may have made the index in between.
-func (x *pass) index(ctx context.Context, label string) error {
-	if x.indexed[label] {
+func (x *pass) index(ctx context.Context, label, prop string) error {
+	key := label + "." + prop
+	if x.indexed[key] {
 		return nil
 	}
 	if !x.listed {
-		labels, _, err := x.cli.NodeIndexes(ctx, x.graph, propID)
+		indexes, _, err := x.cli.NodeIndexes(ctx, x.graph)
 		if err != nil {
 			return err
 		}
-		x.indexes, x.listed = labels, true
+		x.indexes, x.listed = indexes, true
 	}
 	name := strings.Trim(label, "`")
-	if !x.indexes[name] {
-		if err := x.cli.Query(ctx, x.graph, indexQuery(label), nil); err != nil {
-			labels, known, lerr := x.cli.NodeIndexes(ctx, x.graph, propID)
+	if !x.indexes[name][prop] {
+		if err := x.cli.Query(ctx, x.graph, indexQuery(label, prop), nil); err != nil {
+			indexes, known, lerr := x.cli.NodeIndexes(ctx, x.graph)
 			switch {
-			case lerr != nil || (known && !labels[name]):
+			case lerr != nil || (known && !indexes[name][prop]):
 				return err
 			case !known:
 				return kernel.Errorf(CodeQuery, "%v (the list of the indexes of this server has a shape this client does not read, so it cannot tell whether the index is there: run praxium falkordb check)", err)
 			}
 		}
 	}
-	x.indexed[label] = true
+	x.indexed[key] = true
 	return nil
 }
 
@@ -247,10 +276,12 @@ func (x *pass) putObject(ctx context.Context, row graph.ObjectRow) error {
 		return err
 	}
 	x.types[row.ID.String()] = row.TypeNo
-	if err := x.index(ctx, t.label); err != nil {
-		return err
+	for _, ix := range t.indexes {
+		if err := x.index(ctx, ix.label, ix.prop); err != nil {
+			return err
+		}
 	}
-	return x.add(ctx, nodeSetQuery(t.label),
+	return x.add(ctx, nodeSetQuery(t.label, t.extra...),
 		map[string]any{"id": row.ID.String(), "props": props}, &x.nodes)
 }
 
@@ -479,3 +510,14 @@ func sortedKeys(m map[string]bool) []string {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// PropertiesCopied says for each sensitivity whether a property of it is copied when the highest sensitivity of the store is max (for tests of the
+// rule and for the documents that quote it).
+func PropertiesCopied(reg *model.Registry, max model.Sensitivity, of []model.Sensitivity) []bool {
+	s := newShaperAt(reg, max)
+	out := make([]bool, len(of))
+	for i, sens := range of {
+		out[i] = s.allowed(model.Property{Sensitivity: sens})
+	}
+	return out
+}

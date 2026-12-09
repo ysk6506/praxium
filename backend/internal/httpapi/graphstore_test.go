@@ -53,7 +53,10 @@ func (f *gsFake) CreateGraphStore(_ context.Context, in httpapi.GraphStoreInput)
 	if in.ID == "no-secret" {
 		return httpapi.GraphStoreInfo{}, kernel.Errorf(kernel.CodeInvalidValue, "there is no secret %q", in.PasswordSecret)
 	}
-	s := httpapi.GraphStoreInfo{ID: in.ID, Kind: "falkordb", Addr: in.Addr, User: in.User, TLS: in.TLS, HasCA: in.CAPEM != "", PasswordSecret: in.PasswordSecret, CreatedAt: gsAt, UpdatedAt: gsAt}
+	s := httpapi.GraphStoreInfo{ID: in.ID, Kind: "falkordb", Addr: in.Addr, User: in.User, TLS: in.TLS, HasCA: in.CAPEM != "", PasswordSecret: in.PasswordSecret, MaxSensitivity: in.MaxSensitivity, CreatedAt: gsAt, UpdatedAt: gsAt}
+	if s.MaxSensitivity == "" {
+		s.MaxSensitivity = "open"
+	}
 	f.stores[in.ID] = s
 	return s, nil
 }
@@ -72,7 +75,13 @@ func (f *gsFake) ChangeGraphStore(ctx context.Context, id string, in httpapi.Gra
 	if in.PasswordSecret != nil {
 		s.PasswordSecret = *in.PasswordSecret
 	}
+	moved := false
+	if in.MaxSensitivity != nil {
+		moved = *in.MaxSensitivity != s.MaxSensitivity
+		s.MaxSensitivity = *in.MaxSensitivity
+	}
 	f.stores[id] = s
+	s.ReloadRequired = moved
 	return s, nil
 }
 
@@ -419,5 +428,38 @@ func TestGsAChangeNeedsTheVersionItChanges(t *testing.T) {
 	kgTag := e.get("/v1/kgs/main").header.Get("ETag")
 	if r := gsSend(e, http.MethodPatch, "/v1/kgs/main", `{"graph_store":null}`, kgTag); r.status != http.StatusOK {
 		t.Errorf("a bind of the version read: %d %s", r.status, r.body)
+	}
+}
+
+// [REQ-523]
+// A graph store says the highest sensitivity it takes (open when none is given), a make with a level outside the three is refused, a change that
+// moves the level answers reload_required (a change that does not says nothing of it, and the tag of the store does not hold it), and a read
+// never has it.
+func TestGsAStoreSaysTheHighestSensitivityItTakesAndAMoveOfItNeedsAReload(t *testing.T) {
+	e := gsServer(t, gsNew(), access.RoleOperator)
+	r := gsSend(e, http.MethodPost, "/v1/graph-stores", gsStoreBody, "key-00000030")
+	if irData(t, r)["max_sensitivity"] != "open" || r.status != http.StatusCreated {
+		t.Fatalf("a make without a level is open: %d %s", r.status, r.body)
+	}
+	bad := `{"id":"falkor-bad","addr":"falkor.example.test:6379","password_secret":"sec_falkor","max_sensitivity":"secret"}`
+	if r := gsSend(e, http.MethodPost, "/v1/graph-stores", bad, "key-00000031"); r.status != http.StatusUnprocessableEntity {
+		t.Errorf("a level that is not one of the three: %d %s", r.status, r.body)
+	}
+	tag := e.get("/v1/graph-stores/falkor-main").header.Get("ETag")
+	if r := gsSend(e, http.MethodPatch, "/v1/graph-stores/falkor-main", `{"max_sensitivity":"secret"}`, tag); r.status != http.StatusUnprocessableEntity {
+		t.Errorf("a change to a level that is not one of the three: %d %s", r.status, r.body)
+	}
+	r = gsSend(e, http.MethodPatch, "/v1/graph-stores/falkor-main", `{"max_sensitivity":"restricted"}`, tag)
+	d := irData(t, r)
+	if r.status != http.StatusOK || d["max_sensitivity"] != "restricted" || d["reload_required"] != true {
+		t.Fatalf("a move of the level needs a reload: %d %s", r.status, r.body)
+	}
+	tag2 := r.header.Get("ETag")
+	if read := e.get("/v1/graph-stores/falkor-main"); irData(t, read)["max_sensitivity"] != "restricted" || irData(t, read)["reload_required"] != nil || read.header.Get("ETag") != tag2 {
+		t.Errorf("a read has the level and no reload flag: %s", read.body)
+	}
+	r = gsSend(e, http.MethodPatch, "/v1/graph-stores/falkor-main", `{"max_sensitivity":"restricted","addr":"other.example.test:6379"}`, tag2)
+	if d := irData(t, r); r.status != http.StatusOK || d["reload_required"] != nil {
+		t.Errorf("the same level needs no reload: %d %s", r.status, r.body)
 	}
 }

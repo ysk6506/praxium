@@ -1,0 +1,123 @@
+{
+  "paths": {
+    "/v1/kgs/{kg}/graph-store:query": {
+      "post": {
+        "operationId": "queryKGGraph",
+        "summary": "Run a Cypher query on the copy of a KG",
+        "description": "Runs a query of Cypher that only reads on the graph the KG is copied into (GRAPH.RO_QUERY), for the caller. The copy has no access control of the KG, so the route asks more of the caller than a read does: it reads the whole KG (no grant cut by type or by row), and its grade is at least the highest sensitivity the graph holds (the sensitivity of the graph store, and what the meta node of the graph says), or the route answers permission.not_in_scope. FalkorDB is given the time (TIMEOUT) and the server waits a little longer; at most 1000 rows come back (200 when max_rows is not given) and a larger answer is invalid_input.query_failed with the reason result_too_large. A query FalkorDB refuses or stops is invalid_input.query_failed with the reason graph_query_failed or timeout. A KG that is copied nowhere, or whose graph has not been loaded yet, is conflict.state_not_allowed; a graph store that cannot be reached is server.unavailable. The calls of an account are limited as the MCP interface limits them (rate_limited codes). Every run is in the audit record (action graph_query) with the hash of the query and the number of rows, never the text or a value. The meta says which sealed version and which change number the graph holds and when it was loaded. The graph is a copy: it is as old as the last load.",
+        "tags": ["graph-stores"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "The KG: its id, its name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The query.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GraphQuery"
+              },
+              "example": {
+                "query": "MATCH (s:PhysicalServer)-[:LOCATED_IN]->(r:Rack) WHERE r.praxium_name = $rack RETURN s.praxium_name, s.model LIMIT 50",
+                "params": {
+                  "rack": "rack-a01"
+                },
+                "max_rows": 50
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The rows.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphQueryAnswer"
+                },
+                "example": {
+                  "data": {
+                    "columns": ["s.praxium_name", "s.model"],
+                    "rows": [["srv-0001", "Model A"], ["srv-0002", "Model A"]],
+                    "truncated": false,
+                    "elapsed_ms": 3
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "graph": {
+                      "name": "praxium_main",
+                      "kg_version_id": "v-0123456789abcdef",
+                      "applied_seq": 88231,
+                      "generation": 1,
+                      "loaded_at": "2030-01-02T03:04:05Z",
+                      "schema_version": 1,
+                      "max_sensitivity": "open"
+                    },
+                    "result_complete": {
+                      "returned": 2,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  }
+}

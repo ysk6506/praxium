@@ -19,21 +19,46 @@ const (
 	propDisplay = "praxium_name"
 )
 
-// typeShape is what is worked out once for an object type: its label in backticks and its volatile properties that may be copied.
+// SchemaVersion is the version of the shape of the graph (docs/design-docs/falkordb-graph-schema.md). It goes up when a label, a relationship
+// type, a property or the form of a value changes in a way a Cypher query written against the graph can feel, and it is in the meta node.
+const SchemaVersion = 1
+
+// MetaLabel is the label of the meta node: one node in each graph that says which KG it is a copy of and up to which change.
+const MetaLabel = "PraxiumGraph"
+
+// typeShape is what is worked out once for an object type: its label in backticks, the labels of its ancestors (nearest first, also in
+// backticks), the properties that get an index and its volatile properties that may be copied.
 type typeShape struct {
 	label    string
+	extra    []string
+	indexes  []labelIndex
 	volatile []model.Property
 }
 
-// shaper turns the rows of a KG into nodes and relationships by the model.
+// labelIndex is one index the export makes: a property of the nodes of a label.
+type labelIndex struct{ label, prop string }
+
+// shaper turns the rows of a KG into nodes and relationships by the model. max is the highest sensitivity that is copied.
 type shaper struct {
 	reg    *model.Registry
+	max    model.Sensitivity
 	shapes map[int]*typeShape
 	links  map[int]string
 }
 
-func newShaper(reg *model.Registry) *shaper {
-	return &shaper{reg: reg, shapes: map[int]*typeShape{}, links: map[int]string{}}
+func newShaper(reg *model.Registry) *shaper { return newShaperAt(reg, model.SensitivityOpen) }
+
+func newShaperAt(reg *model.Registry, max model.Sensitivity) *shaper {
+	if !max.Valid() {
+		max = model.SensitivityOpen
+	}
+	return &shaper{reg: reg, max: max, shapes: map[int]*typeShape{}, links: map[int]string{}}
+}
+
+// allowed says whether a property of this sensitivity is copied: the graph has no access control of the KG's (ADR-0012), so what goes
+// into it is cut by the highest sensitivity the graph store may hold (ADR-0207).
+func (s *shaper) allowed(p model.Property) bool {
+	return p.EffectiveSensitivity().Rank() <= s.max.Rank()
 }
 
 // typeOf is the shape of the object type of a number.
@@ -45,18 +70,52 @@ func (s *shaper) typeOf(no int) (*typeShape, error) {
 	if !ok {
 		return nil, kernel.Errorf(CodeModel, "the model has no object type of the number %d", no)
 	}
-	label, err := quoteName(ot.Name)
+	label, err := s.label(ot.Name)
 	if err != nil {
 		return nil, err
 	}
 	t := &typeShape{label: label}
-	for _, p := range s.reg.EffectiveProperties(ot.ID) {
-		if p.EffectiveHistory() == model.HistoryVolatile && p.EffectiveSensitivity() == model.SensitivityOpen {
+	t.indexes = append(t.indexes, labelIndex{label, propID}, labelIndex{label, propDisplay})
+	for _, aid := range s.reg.Ancestors(ot.ID) {
+		at, ok := s.reg.ObjectType(aid)
+		if !ok {
+			continue
+		}
+		al, err := s.label(at.Name)
+		if err != nil {
+			return nil, err
+		}
+		t.extra = append(t.extra, al)
+		t.indexes = append(t.indexes, labelIndex{al, propID}, labelIndex{al, propDisplay})
+	}
+	props := s.reg.EffectiveProperties(ot.ID)
+	for _, p := range props {
+		if p.EffectiveHistory() == model.HistoryVolatile && s.allowed(p) {
 			t.volatile = append(t.volatile, p)
+		}
+	}
+	// the properties of the identity keys of the type are what a reader looks an object up by besides its id and its name
+	seen := map[string]bool{}
+	for _, key := range ot.IdentityKeys {
+		for _, c := range key.Components {
+			for _, p := range props {
+				if c.Property.String() != "" && p.ID == c.Property && s.allowed(p) && propName.MatchString(p.Name) && !seen[p.Name] {
+					seen[p.Name] = true
+					t.indexes = append(t.indexes, labelIndex{label, p.Name})
+				}
+			}
 		}
 	}
 	s.shapes[no] = t
 	return t, nil
+}
+
+// label is the name of a type of the model as a label: the name of the meta node is reserved.
+func (s *shaper) label(name string) (string, error) {
+	if name == MetaLabel {
+		return "", kernel.Errorf(CodeModel, "%q is the label of the meta node of every graph and cannot be the name of a type", name)
+	}
+	return quoteName(name)
 }
 
 // linkLabel is the relationship type of a link type number, in backticks.
@@ -125,7 +184,7 @@ func (s *shaper) attrs(props map[string]any, attrs map[int]graph.Attr) {
 // of its own named <name>_unit; a time as its text), a list of scalars as a list, a map or a list of more as JSON text. A value that is
 // not there writes nothing.
 func (s *shaper) put(props map[string]any, p model.Property, v any) {
-	if v == nil || p.EffectiveSensitivity() != model.SensitivityOpen || !propName.MatchString(p.Name) {
+	if v == nil || !s.allowed(p) || !propName.MatchString(p.Name) {
 		return
 	}
 	base := model.BaseString

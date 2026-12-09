@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -72,8 +73,17 @@ func (s FakeStyle) errorText(err error) string {
 	if errors.Is(err, errIndexExists) {
 		return s.IndexExists
 	}
+	var raw rawError
+	if errors.As(err, &raw) {
+		return string(raw)
+	}
 	return "ERR " + err.Error()
 }
+
+// rawError is an error reply that is sent as it is, with its own first word.
+type rawError string
+
+func (e rawError) Error() string { return string(e) }
 
 func (s FakeStyle) info() string {
 	text := fmt.Sprintf("# Server\r\n%s_version:%s\r\nos:Linux\r\n", s.Product, s.ProductVersion)
@@ -152,7 +162,7 @@ func (f *Fake) read(g *fakeGraph, params map[string]any, query string, compact b
 	if m := reCountNodes.FindStringSubmatch(query); m != nil {
 		n := 0
 		for _, node := range g.nodes {
-			if node.Label == m[1] {
+			if node.Label == m[1] || slices.Contains(node.Labels, m[1]) {
 				n++
 			}
 		}
@@ -171,16 +181,24 @@ func (f *Fake) read(g *fakeGraph, params map[string]any, query string, compact b
 }
 
 func (f *Fake) indexList(g *fakeGraph) string {
-	labels := make([]string, 0, len(g.indexed))
-	for l := range g.indexed {
-		labels = append(labels, l)
+	type entry struct{ label, prop string }
+	var entries []entry
+	for l, props := range g.indexed {
+		for p := range props {
+			entries = append(entries, entry{l, p})
+		}
 	}
-	sort.Strings(labels)
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].label != entries[j].label {
+			return entries[i].label < entries[j].label
+		}
+		return entries[i].prop < entries[j].prop
+	})
 	header := rarr(rbulks("label", "properties", "types", "options", "language", "stopwords", "entitytype", "status", "info")...)
-	rows := make([]string, 0, len(labels))
-	for _, l := range labels {
-		types := rarr(rbulk(propID), rarr(rbulk("RANGE")))
-		rows = append(rows, rarr(rbulk(l), rarr(rbulk(propID)), types, "*-1\r\n", rbulk(""), rarr(), rbulk("NODE"), rbulk("OPERATIONAL"), "*-1\r\n"))
+	rows := make([]string, 0, len(entries))
+	for _, e := range entries {
+		types := rarr(rbulk(e.prop), rarr(rbulk("RANGE")))
+		rows = append(rows, rarr(rbulk(e.label), rarr(rbulk(e.prop)), types, "*-1\r\n", rbulk(""), rarr(), rbulk("NODE"), rbulk("OPERATIONAL"), "*-1\r\n"))
 	}
 	return queryReply(header, rarr(rows...))
 }

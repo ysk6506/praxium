@@ -467,7 +467,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		held = on.held.registry
 	}
 	src := mcpSourceOf(queries, store, reg, held, on.queries, mcpGate{log: log, grants: kit.grants, now: d.clock.Now, cap: p.opts.mcp.grantCap()})
-	src.info = info
+	src.info, src.cypher = info, on.graphs.reader()
 	mounts, err := mcpMounts(p, kit, d, log, reg, src)
 	if err != nil {
 		return nil, err
@@ -492,8 +492,8 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	}
 	on.offerControl(&cfg, kit, p.opts.audit)
 	on.queries.offer(&cfg)
-	on.graphs.offer(&cfg)                          // the same: a store that keeps no graph stores must say so
-	if accept := acceptFor(on, d); accept != nil { // the same: a store without the record of definitions must say so (ADR-0164)
+	on.graphs.offer(&cfg, p.opts.mcp.limits, d.clock) // the same: a store that keeps no graph stores must say so
+	if accept := acceptFor(on, d); accept != nil {    // the same: a store without the record of definitions must say so (ADR-0164)
 		cfg.Accept = accept
 	}
 	return httpapi.New(cfg)

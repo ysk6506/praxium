@@ -83,21 +83,21 @@ func (c *Client) DeleteGraph(ctx context.Context, graph string) error {
 	return err
 }
 
-// NodeIndexes is the labels that have an index on a property of their nodes, from the list of the indexes the server keeps (CALL db.indexes()),
-// never from the words of an error. known is false when the list has a shape this client does not read, so that the caller does not take
-// "no index" from a list it could not read.
-func (c *Client) NodeIndexes(ctx context.Context, graph, prop string) (labels map[string]bool, known bool, err error) {
+// NodeIndexes is the indexes of the nodes the server keeps (CALL db.indexes()): the properties that have one, for each label; never from the
+// words of an error. known is false when the list has a shape this client does not read, so that the caller does not take "no index" from a
+// list it could not read.
+func (c *Client) NodeIndexes(ctx context.Context, graph string) (indexes map[string]map[string]bool, known bool, err error) {
 	reply, err := c.Do(ctx, "GRAPH.QUERY", graph, indexListQuery)
 	if err != nil {
 		return nil, false, err
 	}
-	labels, known = indexedLabels(reply, prop)
-	return labels, known, nil
+	indexes, known = indexedProps(reply)
+	return indexes, known, nil
 }
 
-// indexedLabels reads the answer of CALL db.indexes(): [header, rows, statistics], the header the names of the columns. The columns that
+// indexedProps reads the answer of CALL db.indexes(): [header, rows, statistics], the header the names of the columns. The columns that
 // are used are label, properties and, when there is one, entitytype; others are passed over.
-func indexedLabels(reply any, prop string) (map[string]bool, bool) {
+func indexedProps(reply any) (map[string]map[string]bool, bool) {
 	parts, _ := reply.([]any)
 	if len(parts) < 2 {
 		return nil, false
@@ -119,7 +119,7 @@ func indexedLabels(reply any, prop string) (map[string]bool, bool) {
 		return nil, false
 	}
 	ei, eok := col["entitytype"]
-	out := map[string]bool{}
+	out := map[string]map[string]bool{}
 	for _, r := range rows {
 		row, _ := r.([]any)
 		if li >= len(row) || pi >= len(row) {
@@ -133,8 +133,11 @@ func indexedLabels(reply any, prop string) (map[string]bool, bool) {
 		label, _ := row[li].(string)
 		props, _ := row[pi].([]any)
 		for _, p := range props {
-			if p == prop {
-				out[label] = true
+			if name, ok := p.(string); ok {
+				if out[label] == nil {
+					out[label] = map[string]bool{}
+				}
+				out[label][name] = true
 			}
 		}
 	}
