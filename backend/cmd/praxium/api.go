@@ -21,6 +21,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/cli"
 	"github.com/ysk6506/praxium/backend/internal/devauth"
 	"github.com/ysk6506/praxium/backend/internal/devload"
+	"github.com/ysk6506/praxium/backend/internal/events"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
@@ -383,7 +384,11 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
 	d, runs := holdService(d)
 	d, theKit := holdKit(d)
-	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow}
+	evlog, err := events.NewLog(events.Config{Clock: d.clock, Bytes: productBytes()})
+	if err != nil {
+		return err
+	}
+	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow, events: evlog}
 	closeRuns, err := serveRuns(stopCtx, p, d, lease.ln.Addr(), &served)
 	if err != nil {
 		return err
@@ -475,7 +480,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	cfg := httpapi.Config{
 		Mounts:   mounts,
 		Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
-		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts),
+		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events,
 	}
 	if on.held != nil {
 		cfg.Model = on.held.registry

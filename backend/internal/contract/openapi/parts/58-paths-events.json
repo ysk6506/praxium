@@ -1,0 +1,268 @@
+{
+  "paths": {
+    "/v1/events": {
+      "get": {
+        "operationId": "listEvents",
+        "summary": "Read the events",
+        "description": "The events after since that the caller may read, in the order they were committed in, at most limit of them. The same events, with the same event_id, that GET /v1/events/stream sends (REQ-535). An event is a notice, never a value: read the resource it points at. The server gives only the events up to what is committed, so a read that goes on from next_since misses none (REQ-536). The events about what the caller may not read are not in the answer, and nothing in it says how many they are (REQ-537). The log is kept for a limited time and in the memory of one server.",
+        "tags": ["events"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "description": "The event_id to go on after: the events after that event. A since the log cannot go on from (its following events are no longer kept, or it is of a server that has gone) is stale.since_too_old: read the state again. Without since a read starts at the oldest event kept, and a stream at the end.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kinds",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated kinds out of GET /v1/catalog/event-codes.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "description": "Only events that point at this resource, as <type>:<id> (sync-runs:7).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kg",
+            "in": "query",
+            "required": false,
+            "description": "Only events of this KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many events at most, from 1 to 500; 100 without it.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of events.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "event_id": "ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41",
+                      "kind": "sync_run_succeeded",
+                      "at": "2030-01-02T03:04:05Z",
+                      "kg": "kg_main",
+                      "resource": {
+                        "type": "sync-runs",
+                        "id": "7"
+                      },
+                      "data": {
+                        "run_id": 7,
+                        "source_id": "src_inventory",
+                        "state": "succeeded",
+                        "kg": "kg_main"
+                      }
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "next_since": "ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41",
+                    "has_more": false
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "410": {
+            "description": "The event id is older than the events kept: read the state again and go on from the end.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "/v1/problems/stale.since_too_old",
+                  "title": "Stale",
+                  "status": 410,
+                  "code": "stale.since_too_old",
+                  "trace_id": "tr-0123456789abcdef"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/events/stream": {
+      "get": {
+        "operationId": "streamEvents",
+        "summary": "Stream the events",
+        "description": "The events as they are committed, as server-sent events (text/event-stream): each event has id (its event_id), event (its kind) and data (the event as JSON). A client that reconnects sends the last id it got as Last-Event-ID (or since) and goes on after it. A line starting with a colon is a keep-alive. The stream ends when the account is disabled or its token is revoked or expires (within 30 seconds), and when the server goes down. An account has a limited number of streams open (rate_limited.concurrency), counted apart from the concurrent requests. The token goes in the Authorization header, so a browser reads the stream by fetch, not by EventSource.",
+        "tags": ["events"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": true,
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "description": "The event_id to go on after: the events after that event. A since the log cannot go on from (its following events are no longer kept, or it is of a server that has gone) is stale.since_too_old: read the state again. Without since a read starts at the oldest event kept, and a stream at the end.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kinds",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated kinds out of GET /v1/catalog/event-codes.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "description": "Only events that point at this resource, as <type>:<id> (sync-runs:7).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kg",
+            "in": "query",
+            "required": false,
+            "description": "Only events of this KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "description": "The event_id of the last event the client got; it wins over since.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stream of events.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "id: ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41\nevent: sync_run_succeeded\ndata: {\"event_id\":\"ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41\",\"kind\":\"sync_run_succeeded\",\"at\":\"2030-01-02T03:04:05Z\",\"kg\":\"kg_main\",\"resource\":{\"type\":\"sync-runs\",\"id\":\"7\"},\"data\":{\"run_id\":7,\"source_id\":\"src_inventory\",\"state\":\"succeeded\",\"kg\":\"kg_main\"}}\n\n"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "410": {
+            "description": "The event id is older than the events kept: read the state again and go on from the end.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "/v1/problems/stale.since_too_old",
+                  "title": "Stale",
+                  "status": 410,
+                  "code": "stale.since_too_old",
+                  "trace_id": "tr-0123456789abcdef"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  }
+}

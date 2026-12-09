@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/ysk6506/praxium/backend/internal/events"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
@@ -35,6 +36,8 @@ type servedStore struct {
 	// follow is the following of the head of the server, which a run calls before it takes the bundle the server holds (ADR-0156);
 	// nil with held nil.
 	follow *following
+	// events is the log of events the routes of events read and the runs append to (ADR-0184); nil makes none (the tests that make the parts alone).
+	events *events.Log
 	// graphs is the desk of the graph stores of a PostgreSQL server (ADR-0173); nil for the other stores.
 	graphs *graphDesk
 }
@@ -62,6 +65,9 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	takeHeld(kit, on)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs)}
+	if on.events != nil {
+		cfg.Changed = (&eventSink{log: on.events, kgs: on.store, lg: on.log}).changed
+	}
 	if cfg.Ended, err = endedHook(p, d, on, kgs, runs); err != nil {
 		_ = closeRuns()
 		return func() {}, err

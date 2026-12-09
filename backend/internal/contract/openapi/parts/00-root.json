@@ -56,6 +56,10 @@
     {
       "name": "graph-stores",
       "description": "The graph stores (FalkorDB) the KGs are copied into, and the choice of the store of each KG."
+    },
+    {
+      "name": "events",
+      "description": "The events of the server: what happened that a screen or an always-on agent waits for, as notices, by number and as a stream."
     }
   ]
 }

@@ -158,7 +158,7 @@ follows:
 | 계약 문서, 서버의 기능, 오류 설명 | `GET /v1/contract`, `GET /v1/capabilities`, `GET /v1/problems/{code}` |
 | 카탈로그(정제 연산, 파서, 수집 방식, 링크 의미와 채널, 값 타입, 순수 함수, 질의, 역할, 오류와 이벤트 코드, 기본값) | `GET /v1/catalog`, `GET /v1/catalog/refinement-ops`, `GET /v1/catalog/parsers`, `GET /v1/catalog/receive-modes`, `GET /v1/catalog/link-meanings`, `GET /v1/catalog/channels`, `GET /v1/value-types`, `GET /v1/catalog/pure-functions`, `GET /v1/catalog/queries`, `GET /v1/roles`, `GET /v1/catalog/error-codes`, `GET /v1/catalog/event-codes`, `GET /v1/catalog/event-codes/{code}`, `GET /v1/catalog/reason-codes`, `GET /v1/catalog/defaults`(rest-api-resources-additions.md 1절) |
 | 작업의 진행 상황, 취소, 결과 | `GET /v1/jobs`, `GET /v1/jobs/{job_id}`, `POST /v1/jobs/{job_id}:cancel`, `GET /v1/jobs/{job_id}/result` |
-| 이벤트 스트림과 이어서 조회 | `GET /v1/events/stream`, `GET /v1/events`(`since`로 이어서 조회해요) |
+| 이벤트 스트림과 이어서 조회(구현했어요. ADR-0184) | `GET /v1/events/stream`, `GET /v1/events`(`since`로 이어서 조회해요) |
 | 자원마다 가능한 액션과 불가 사유 | `meta.allowed_actions`, `GET /v1/catalog/reason-codes` |
 | 시각화용 형태와 집계 요약 | 질의의 `shape` 입력 |
 

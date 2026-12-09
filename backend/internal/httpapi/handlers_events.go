@@ -1,0 +1,362 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/events"
+	"github.com/ysk6506/praxium/backend/internal/kgread"
+	"github.com/ysk6506/praxium/backend/internal/query"
+)
+
+// The events of the server (ADR-0184, rest-api.md 3-10): GET /v1/events reads them by number, GET /v1/events/stream sends them as they
+// happen, and GET /v1/catalog/event-codes is the list of their kinds.
+
+// The limits of the routes of events. The connection limit and the intervals are assumptions (agent-integration.md 11).
+const (
+	// DefaultEventConnections is how many streams one account may keep open (REQ-537).
+	DefaultEventConnections = 5
+	// DefaultEventHeartbeat is how often a stream sends a line so that a proxy does not close it.
+	DefaultEventHeartbeat = 15 * time.Second
+	// DefaultEventRecheck is how often a stream asks again whether its account and token are still good (30 seconds is the longest an
+	// account that is disabled or a token that is revoked may go on getting events, access-control.md 11).
+	DefaultEventRecheck = 15 * time.Second
+
+	defaultEventLimit = 100
+	maxEventLimit     = 500
+	scanBatch         = 256
+)
+
+// eventStreams counts the open streams of each account.
+type eventStreams struct {
+	mu    sync.Mutex
+	count map[string]int
+}
+
+// take counts a stream of the account and says whether it is within the limit.
+func (e *eventStreams) take(account string, limit int) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.count == nil {
+		e.count = map[string]int{}
+	}
+	if e.count[account] >= limit {
+		return false
+	}
+	e.count[account]++
+	return true
+}
+
+func (e *eventStreams) release(account string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.count[account]--; e.count[account] <= 0 {
+		delete(e.count, account)
+	}
+}
+
+func eventRoutes() []routeSpec {
+	return []routeSpec{
+		get("/v1/events", reader, (*call).listEvents),
+		{method: "GET", path: "/v1/events/stream", roles: reader, handle: (*call).streamEvents, stream: true},
+		get("/v1/catalog/event-codes", authed, listHandler(func(l *registryLists) *listDef { return l.eventCodes })),
+	}
+}
+
+// eventQuery is what the two reads of events share: where to go on from and what to pick.
+type eventQuery struct {
+	since    string
+	kinds    map[string]bool
+	resource *events.Resource
+	kg       string
+	limit    int
+}
+
+// parseEventQuery reads the parameters of the reads of events. A parameter it does not know is refused, as a value out of the lists.
+func (c *call) parseEventQuery(allowLimit bool) (eventQuery, bool) {
+	q := eventQuery{limit: defaultEventLimit}
+	for key, values := range c.r.URL.Query() {
+		value := values[len(values)-1]
+		switch key {
+		case "since":
+			q.since = value
+		case "kg":
+			q.kg = value
+		case "kinds":
+			q.kinds = map[string]bool{}
+			for _, k := range splitList(value) {
+				if _, ok := events.KindOf(k); !ok {
+					c.fail("invalid_input.param_invalid", map[string]any{"param": "kinds", "value": k})
+					return q, false
+				}
+				q.kinds[k] = true
+			}
+		case "resource":
+			typ, id, ok := strings.Cut(value, ":")
+			if !ok || typ == "" || id == "" {
+				c.fail("invalid_input.param_invalid", map[string]any{"param": "resource", "expected": "<type>:<id>"})
+				return q, false
+			}
+			q.resource = &events.Resource{Type: typ, ID: id}
+		case "limit":
+			n, err := strconv.Atoi(value)
+			if !allowLimit || err != nil || n < 1 || n > maxEventLimit {
+				c.fail("invalid_input.limit_invalid", nil)
+				return q, false
+			}
+			q.limit = n
+		default:
+			c.fail("invalid_input.param_unknown", map[string]any{"param": key})
+			return q, false
+		}
+	}
+	return q, true
+}
+
+// matches says whether an event is one the query picks.
+func (q eventQuery) matches(ev events.Event) bool {
+	switch {
+	case len(q.kinds) > 0 && !q.kinds[ev.Kind]:
+		return false
+	case q.kg != "" && ev.KG != q.kg:
+		return false
+	case q.resource != nil && ev.Resource != *q.resource:
+		return false
+	}
+	return true
+}
+
+// seeing is a subject as the reads of events know it: who it is and what it may read, which a stream takes anew while it is open.
+type seeing struct {
+	c       *call
+	subject access.Subject
+}
+
+// see gives the event as the subject may read it, or false when the subject may not read what it is about (REQ-537). An event of a change of
+// a KG names the types it changed; those the subject may not read go out of its counts, and an event that is left with no count of what the
+// subject may read is not for it. Which events are not for the subject is not told: the ids say nothing of their number.
+func (s seeing) see(ev events.Event) (events.Event, bool) {
+	k, ok := events.KindOf(ev.Kind)
+	if !ok || !s.c.s.authz.Decide(s.subject, access.Ability(k.Ability), access.Target{Kind: ev.Resource.Type, ID: ev.Resource.ID}).Allowed {
+		return ev, false
+	}
+	counts, has := ev.Data["counts"].([]events.Count)
+	if !has || len(counts) == 0 {
+		return ev, true
+	}
+	filter := s.c.v().read.ReadFilter(s.subject)
+	shown := []events.Count{}
+	for _, n := range counts {
+		if s.countVisible(n, filter) {
+			shown = append(shown, n)
+		}
+	}
+	if len(shown) == 0 {
+		return ev, false
+	}
+	data := make(map[string]any, len(ev.Data))
+	for name, v := range ev.Data {
+		data[name] = v
+	}
+	data["counts"] = shown
+	ev.Data = data
+	return ev, true
+}
+
+// countVisible says whether the subject may read the rows a count is of: objects by the read filter of their type, and links only for a
+// subject whose scope is the whole, as a link is judged by its two ends.
+func (s seeing) countVisible(n events.Count, filter query.ReadFilter) bool {
+	if filter.Exact() {
+		return true
+	}
+	if n.Kind != "object" {
+		return false
+	}
+	ot, ok := s.c.v().reg.ObjectTypeByName(n.Type)
+	return ok && filter.Decide(query.Target{Type: ot}).Visible
+}
+
+// scan reads the events after the place that the subject may see and the query picks, up to limit, and gives where it got to: the place after
+// the last event it looked at, so that the next read goes on from there. more says that events are left after it.
+func (c *call) scan(s seeing, q eventQuery, p events.Position, limit int) (out []events.Event, to events.Position, more bool, err error) {
+	log := c.s.events
+	to = p
+	for {
+		batch, _, err := log.Read(to, scanBatch)
+		if err != nil {
+			return out, to, false, err
+		}
+		for _, ev := range batch {
+			if len(out) >= limit {
+				return out, to, true, nil
+			}
+			to = ev.Place()
+			if !q.matches(ev) {
+				continue
+			}
+			if shown, ok := s.see(ev); ok {
+				out = append(out, shown)
+			}
+		}
+		if len(batch) < scanBatch {
+			return out, to, false, nil
+		}
+	}
+}
+
+// startPlace is where a read of events begins: after the id of since, or at the start of the log (a read by number) or at its end (a stream).
+func (c *call) startPlace(since string, fresh func() events.Position) (events.Position, bool) {
+	if since == "" {
+		return fresh(), true
+	}
+	p, err := c.s.events.After(since)
+	switch {
+	case errors.Is(err, events.ErrIDMalformed):
+		c.fail("invalid_input.param_invalid", map[string]any{"param": "since"})
+	case errors.Is(err, events.ErrTooOld):
+		c.fail("stale.since_too_old", nil)
+	default:
+		return p, true
+	}
+	return p, false
+}
+
+// listEvents serves GET /v1/events: the events after since that the subject may read, at most limit of them.
+func (c *call) listEvents() {
+	q, ok := c.parseEventQuery(true)
+	if !ok {
+		return
+	}
+	p, ok := c.startPlace(q.since, c.s.events.Start)
+	if !ok {
+		return
+	}
+	got, to, more, err := c.scan(seeing{c, c.subject}, q, p, q.limit)
+	if errors.Is(err, events.ErrTooOld) {
+		c.fail("stale.since_too_old", nil)
+		return
+	}
+	if got == nil {
+		got = []events.Event{}
+	}
+	var next any
+	if id := c.s.events.ID(to); id != "" {
+		next = id
+	}
+	c.ok(got, map[string]any{"next_since": next, "has_more": more})
+}
+
+// streamEvents serves GET /v1/events/stream: the events as they are appended, from after the id of Last-Event-ID or since, or from now. The
+// stream ends when the client goes, the server shuts down, or the account or the token stops being good.
+func (c *call) streamEvents() {
+	q, ok := c.parseEventQuery(false)
+	if !ok {
+		return
+	}
+	since := c.r.Header.Get("Last-Event-ID")
+	if since == "" {
+		since = q.since
+	}
+	p, ok := c.startPlace(since, c.s.events.End)
+	if !ok {
+		return
+	}
+	account := string(c.subject.Kind) + ":" + c.subject.ID
+	if !c.s.streams.take(account, c.s.eventConns) {
+		c.fail("rate_limited.concurrency", map[string]any{"limit": c.s.eventConns, "what": "event_streams"})
+		return
+	}
+	defer c.s.streams.release(account)
+	rc := http.NewResponseController(c.w)
+	h := c.w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-cache")
+	h.Set("X-Accel-Buffering", "no")
+	c.w.WriteHeader(http.StatusOK)
+	if _, err := c.w.Write([]byte("retry: 3000\n\n")); err != nil || rc.Flush() != nil {
+		return
+	}
+	c.pump(rc, q, p)
+}
+
+// pump sends the events to the client until one of the ends of a stream.
+func (c *call) pump(rc *http.ResponseController, q eventQuery, p events.Position) {
+	ctx := c.r.Context()
+	beat, recheck := time.NewTicker(c.s.eventBeat), time.NewTicker(c.s.eventRecheck)
+	defer beat.Stop()
+	defer recheck.Stop()
+	subject := c.subject
+	for {
+		changed := c.s.events.Changed() // taken before the read, so that an event appended after it wakes the wait below
+		got, to, _, err := c.scan(seeing{c, subject}, q, p, scanBatch)
+		if err != nil {
+			c.sendEnd(rc, "stale.since_too_old")
+			return
+		}
+		for _, ev := range got {
+			if !c.send(rc, ev) {
+				return
+			}
+		}
+		p = to
+		if len(got) == scanBatch {
+			continue
+		}
+		select {
+		case <-changed:
+		case <-beat.C:
+			if _, err := c.w.Write([]byte(": keep-alive\n\n")); err != nil || rc.Flush() != nil {
+				return
+			}
+		case <-recheck.C:
+			fresh, problem := c.s.gate.Authenticate(ctx, kgread.Caller{Key: c.clientKey(), Path: c.r.URL.Path, Trace: c.trace}, c.r.Header.Get("Authorization"))
+			if problem != nil || c.s.gate.Authorize(fresh, reader) != nil {
+				return
+			}
+			subject = fresh
+		case <-c.s.drain:
+			return
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// send writes one event as a server-sent event: its id, its kind and the event as JSON.
+func (c *call) send(rc *http.ResponseController, ev events.Event) bool {
+	body, err := json.Marshal(ev)
+	if err != nil {
+		return true
+	}
+	if _, err := c.w.Write([]byte("id: " + ev.ID + "\nevent: " + ev.Kind + "\ndata: " + string(body) + "\n\n")); err != nil {
+		return false
+	}
+	return rc.Flush() == nil
+}
+
+// sendEnd tells a stream that cannot go on why, as an event of its own that has no id, and the stream ends.
+func (c *call) sendEnd(rc *http.ResponseController, code string) {
+	_, _ = c.w.Write([]byte("event: stream_ended\ndata: {\"code\":\"" + code + "\"}\n\n"))
+	_ = rc.Flush()
+}
+
+// eventCodeList is the list of the kinds of events, the codes of the stream and of since (REQ-203).
+func eventCodeList() *listDef {
+	d := &listDef{}
+	for _, k := range events.Kinds() {
+		fields := make([]map[string]any, 0, len(k.Fields))
+		for _, f := range k.Fields {
+			fields = append(fields, map[string]any{"name": f.Name, "type": string(f.Type), "optional": f.Optional, "meaning": f.Meaning})
+		}
+		out := map[string]any{"code": k.Code, "group": k.Group, "severity": k.Severity, "meaning": k.Meaning, "check": k.Check, "action": k.Action,
+			"resource": k.Resource, "fields": fields}
+		d.rows = append(d.rows, row{id: k.Code, vals: map[string]any{"group": k.Group, "severity": k.Severity, "code": k.Code}, out: out})
+	}
+	return finish(d)
+}

@@ -9,6 +9,7 @@ covers:
   - backend/cmd/praxium/auth.go
   - backend/cmd/praxium/secretcmd.go
   - backend/cmd/praxium/falkor.go
+  - backend/cmd/praxium/eventsink.go
 ---
 # 서버 운영하기
 
@@ -254,6 +255,23 @@ spec:
 
 - 시작이 409 `conflict.ingest_run_open`이면 앞의 실행이 아직 도는 것이에요. Job은 실패로 남고 로그에 그 번호가 있어요. 그 실행이 끝나면 다음 일정이 시작해요. 시작이 202이면 Job은 끝나고 실행은 서버가 돌려요. 서버가 내려가면 실행은 끝나지 않고 남았다가 같은 `-instance-name`으로 뜬 서버가 이어받아요(위 ADR-0134).
 - 토큰은 `operator` 역할이어야 해요. 값은 Secret에 두고 매니페스트에 적지 않아요. 읽기 경로는 읽을 수 있는 역할이면 돼요.
+
+### 실행의 상태 변화와 KG의 변경을 이벤트로 받기 (ADR-0184)
+
+실행이 확인 대기가 되거나 끝나거나 KG가 바뀌면 서버가 이벤트를 만들어요. 이벤트는 알림이라서 값이 없고, 받은 쪽이 실행이나 KG를 다시 읽어요. 읽기 역할(`viewer` 등)의 토큰으로 받아요.
+
+```
+# 번호로 읽기: since 뒤의 이벤트(처음에는 since 없이). meta.next_since를 다음 since로 써요
+curl -H "Authorization: Bearer $TOKEN" "https://praxium.example.test/v1/events?kinds=sync_run_failed,kg_changed"
+# 서버가 보내는 이벤트 스트림(SSE). 끊겼다 다시 붙을 때는 마지막 id를 Last-Event-ID로 보내요
+curl -N -H "Authorization: Bearer $TOKEN" -H "Accept: text/event-stream" -H "Last-Event-ID: ev_..." "https://praxium.example.test/v1/events/stream"
+# 이벤트 종류와 실리는 필드
+curl -H "Authorization: Bearer $TOKEN" https://praxium.example.test/v1/catalog/event-codes
+```
+
+- `sync_run_awaiting_confirmation`, `sync_run_succeeded`, `sync_run_failed`, `sync_run_canceled`는 실행(`run_id`)의 상태 변화이고, `kg_changed`는 적용된 변경 번호의 구간(`from_seq`, `to_seq`)과 타입별 건수예요. 실행이 성공하면 `kg_changed`가 실행의 이벤트보다 먼저 나와요.
+- 이벤트는 서버 한 대의 메모리에 하루, 1만 개까지 둬요(가정). 서버가 다시 시작하면 이전 `event_id`는 `stale.since_too_old`(410)라서, 실행 목록과 KG를 다시 읽고 이어 받아요.
+- 계정마다 열어 둘 수 있는 스트림은 5개예요(넘으면 429 `rate_limited.concurrency`). 토큰을 지우거나 계정을 끄면 30초 안에 스트림이 끊겨요.
 
 ### 수집 실행을 화면에서 하기 (ADR-0140)
 
