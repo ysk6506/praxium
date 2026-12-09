@@ -6588,6 +6588,113 @@
         },
         "type": "object"
       },
+      "FlappingGroup": {
+        "description": "The flapping of one attribute of one object type.",
+        "properties": {
+          "attribute": {
+            "description": "The attribute name.",
+            "type": "string"
+          },
+          "example_object_ids": {
+            "description": "A few of the objects.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "flips": {
+            "description": "How many flips they made together.",
+            "type": "integer"
+          },
+          "object_type": {
+            "description": "The object type name.",
+            "type": "string"
+          },
+          "objects": {
+            "description": "How many objects flap.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "object_type",
+          "attribute",
+          "objects",
+          "flips",
+          "example_object_ids"
+        ],
+        "type": "object"
+      },
+      "FlappingStates": {
+        "description": "The states that turned over and over in a window of the KG's changes.",
+        "properties": {
+          "flapping_states": {
+            "description": "How many states (an object and an attribute) flap in all; the groups hold the first few thousand of them.",
+            "type": "integer"
+          },
+          "from_change_seq": {
+            "description": "The window starts after this change number.",
+            "type": "integer"
+          },
+          "groups": {
+            "description": "By object type and attribute, the most flips first.",
+            "items": {
+              "$ref": "#/components/schemas/FlappingGroup"
+            },
+            "type": "array"
+          },
+          "lines_read": {
+            "description": "How many lines of the change feed were read to answer.",
+            "type": "integer"
+          },
+          "to_change_seq": {
+            "description": "The change number the window ends at.",
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "True when the window had more lines than a question reads.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "groups",
+          "from_change_seq",
+          "to_change_seq",
+          "lines_read",
+          "truncated",
+          "flapping_states"
+        ],
+        "type": "object"
+      },
+      "FlappingStatesAnswer": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FlappingStates"
+          },
+          "meta": {
+            "description": "What is known about the answer itself: the trace id and the facts the caller needs to read it.",
+            "properties": {
+              "kg": {
+                "description": "The KG the answer is about, as the caller named it.",
+                "type": "string"
+              },
+              "trace_id": {
+                "description": "The id of this call, for the audit record and the logs.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "trace_id",
+              "kg"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "Freshness": {
         "description": "How old the sources of an answer are (KG answers only).",
         "properties": {
@@ -9561,6 +9668,9 @@
             },
             "type": "array"
           },
+          "readers": {
+            "$ref": "#/components/schemas/LineageReaders"
+          },
           "target": {
             "description": "The node or item the target is.",
             "properties": {
@@ -9684,6 +9794,172 @@
           "op",
           "column",
           "affects_value"
+        ],
+        "type": "object"
+      },
+      "LineageReaders": {
+        "description": "Who reads what a change reaches, from the history of the reads in the audit record (ADR-0201): the callers, the saved queries (called in the window or not) and the groups among them.",
+        "properties": {
+          "consumers": {
+            "description": "The accounts that read what the change touches in the window.",
+            "items": {
+              "description": "A caller that read what the change reaches.",
+              "properties": {
+                "actor": {
+                  "description": "The id of the account.",
+                  "type": "string"
+                },
+                "actor_kind": {
+                  "description": "person or system_account.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "attributes": {
+                  "description": "Type.attribute.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "channels": {
+                  "description": "mcp, rest.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "last_read_at": {
+                  "description": "When it was last read in the window.",
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "object_types": {
+                  "description": "The object type names.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "reads": {
+                  "description": "How many calls.",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "actor",
+                "actor_kind",
+                "channels",
+                "reads",
+                "last_read_at",
+                "object_types",
+                "attributes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "groups": {
+            "description": "The redundancy group types the change touches and who reads them.",
+            "items": {
+              "description": "A group of redundant parts that the change reaches, with who reads it.",
+              "properties": {
+                "consumers": {
+                  "description": "The accounts that read what the change touches in the window.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "object_type": {
+                  "description": "The object type name.",
+                  "type": "string"
+                },
+                "saved_queries": {
+                  "description": "The saved queries that read what the change touches.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "object_type",
+                "consumers",
+                "saved_queries"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "saved_queries": {
+            "description": "The saved queries that read what the change touches.",
+            "items": {
+              "description": "A saved query whose text reads what the change reaches.",
+              "properties": {
+                "callers": {
+                  "description": "The accounts that called the saved query in the window.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "calls": {
+                  "description": "How many times it was called in the window.",
+                  "type": "integer"
+                },
+                "groups": {
+                  "description": "The group types among them that the query expects.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "id": {
+                  "description": "The id of the account or of the saved query.",
+                  "type": "string"
+                },
+                "last_called_at": {
+                  "description": "When it was last called in the window.",
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "object_types": {
+                  "description": "The object type names.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "id",
+                "calls",
+                "last_called_at",
+                "callers",
+                "object_types",
+                "groups"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "window": {
+            "$ref": "#/components/schemas/UsageWindow"
+          }
+        },
+        "required": [
+          "window",
+          "consumers",
+          "saved_queries",
+          "groups"
         ],
         "type": "object"
       },
@@ -10055,6 +10331,10 @@
               "definition_set": {
                 "$ref": "#/components/schemas/DefinitionSetRef"
               },
+              "readers_included": {
+                "description": "Whether data.readers is in the answer: it is for an administrator or an auditor on a server that keeps the audit record.",
+                "type": "boolean"
+              },
               "trace_id": {
                 "description": "The trace id, the same as the X-Trace-Id header.",
                 "type": "string"
@@ -10062,7 +10342,8 @@
             },
             "required": [
               "trace_id",
-              "definition_set"
+              "definition_set",
+              "readers_included"
             ],
             "type": "object"
           }
@@ -10087,6 +10368,12 @@
           },
           "target": {
             "$ref": "#/components/schemas/LineageTarget"
+          },
+          "usage_days": {
+            "description": "How many days back the callers that read what the change reaches are looked for; 30 when left out. Only an administrator or an auditor gets them.",
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
@@ -15718,6 +16005,309 @@
         ],
         "type": "object"
       },
+      "UnreadItems": {
+        "description": "What the definitions make and no caller read in the window.",
+        "properties": {
+          "attributes": {
+            "description": "Attributes of the types that were read and that nobody read.",
+            "items": {
+              "properties": {
+                "attribute": {
+                  "description": "The attribute name.",
+                  "type": "string"
+                },
+                "object_type": {
+                  "description": "The object type name.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "object_type",
+                "attribute"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "feeds": {
+            "description": "Feeds whose type and attributes were all unread.",
+            "items": {
+              "properties": {
+                "attributes": {
+                  "description": "The attribute names.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "id": {
+                  "description": "The id of the account or of the saved query.",
+                  "type": "string"
+                },
+                "item_id": {
+                  "description": "The id of the definition item.",
+                  "type": "string"
+                },
+                "object_type": {
+                  "description": "The object type name.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "object_type",
+                "attributes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "object_types": {
+            "description": "Types nobody read.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "object_types",
+          "attributes",
+          "feeds"
+        ],
+        "type": "object"
+      },
+      "UnreadItemsAnswer": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UnreadItems"
+          },
+          "meta": {
+            "description": "What is known about the answer itself: the trace id and the facts the caller needs to read it.",
+            "properties": {
+              "ad_hoc_statements": {
+                "description": "How many free-form statements ran in the window. A statement names no type, so it is in no use.",
+                "type": "integer"
+              },
+              "definition_set": {
+                "$ref": "#/components/schemas/DefinitionSetRef"
+              },
+              "lines_read": {
+                "description": "How many lines of the audit record were read.",
+                "type": "integer"
+              },
+              "since": {
+                "description": "The first moment of the window.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "trace_id": {
+                "description": "The id of this call, for the audit record and the logs.",
+                "type": "string"
+              },
+              "truncated": {
+                "description": "True when the window had more lines than a history reads, so the oldest are not in it.",
+                "type": "boolean"
+              },
+              "until": {
+                "description": "The end of the window; null is up to now.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "trace_id",
+              "definition_set",
+              "since",
+              "until",
+              "lines_read",
+              "truncated",
+              "ad_hoc_statements"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "UsageRecord": {
+        "description": "What one caller read over one channel in the window: a type, an attribute of a type, or a saved query. It is summed from the lines of the reads in the audit record and holds no value.",
+        "properties": {
+          "actor": {
+            "description": "The id of the account.",
+            "type": "string"
+          },
+          "actor_kind": {
+            "description": "person or system_account.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attribute": {
+            "description": "The attribute of an attribute use.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "channel": {
+            "description": "mcp, rest or saved_query.",
+            "enum": [
+              "mcp",
+              "rest",
+              "saved_query"
+            ],
+            "type": "string"
+          },
+          "first_read_at": {
+            "description": "When it was first read in the window.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "kgs": {
+            "description": "The KGs it was read in, as the caller named them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "description": "type, attribute or saved_query.",
+            "enum": [
+              "type",
+              "attribute",
+              "saved_query"
+            ],
+            "type": "string"
+          },
+          "last_read_at": {
+            "description": "When it was last read in the window.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "object_type": {
+            "description": "The object type of a type or attribute use.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reads": {
+            "description": "How many calls.",
+            "type": "integer"
+          },
+          "saved_query": {
+            "description": "The id of the saved query of a saved query use.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "actor",
+          "actor_kind",
+          "channel",
+          "kind",
+          "object_type",
+          "attribute",
+          "saved_query",
+          "kgs",
+          "reads",
+          "first_read_at",
+          "last_read_at"
+        ],
+        "type": "object"
+      },
+      "UsageRecordList": {
+        "description": "A page of the history of the reads.",
+        "properties": {
+          "data": {
+            "description": "The rows of this page.",
+            "items": {
+              "$ref": "#/components/schemas/UsageRecord"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "description": "What is known about the answer itself: the trace id and the facts the caller needs to read it.",
+            "properties": {
+              "result_complete": {
+                "$ref": "#/components/schemas/ResultComplete"
+              },
+              "trace_id": {
+                "description": "The id of this call, for the audit record and the logs.",
+                "type": "string"
+              },
+              "window": {
+                "$ref": "#/components/schemas/UsageWindow"
+              }
+            },
+            "required": [
+              "trace_id",
+              "result_complete",
+              "window"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "UsageWindow": {
+        "description": "The window the history was read for.",
+        "properties": {
+          "ad_hoc_statements": {
+            "description": "How many free-form statements ran in the window. A statement names no type, so it is in no use.",
+            "type": "integer"
+          },
+          "lines_read": {
+            "description": "How many lines of the audit record were read.",
+            "type": "integer"
+          },
+          "since": {
+            "description": "The first moment of the window.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "truncated": {
+            "description": "True when the window had more lines than a history reads, so the oldest are not in it.",
+            "type": "boolean"
+          },
+          "until": {
+            "description": "The end of the window; null is up to now.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "since",
+          "until",
+          "lines_read",
+          "truncated",
+          "ad_hoc_statements"
+        ],
+        "type": "object"
+      },
       "Valid": {
         "description": "The change numbers an object state is valid for.",
         "properties": {
@@ -19194,7 +19784,7 @@
     },
     "/v1/definitions-lineage/what-depends": {
       "post": {
-        "description": "Takes a target (an item, source, dataset, column, feed, object type, attribute or link type) and an action (modify, retire or delete) and says which definition items, object types, attributes and link types it reaches. For a thing the data flows out of, those that are made of it; for an object type, attribute or link type, the mappings that make it. will_break is an item whose document names what is deleted or retired; may_change is what only gets other rows or values, and every item of a modification. Nothing is changed, so the role that reads is enough. A target the definitions do not have is not_found.resource; the readers of the types (saved scopes and service accounts) and the object counts are not part of the answer yet. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "Takes a target (an item, source, dataset, column, feed, object type, attribute or link type) and an action (modify, retire or delete) and says which definition items, object types, attributes and link types it reaches. For a thing the data flows out of, those that are made of it; for an object type, attribute or link type, the mappings that make it. will_break is an item whose document names what is deleted or retired; may_change is what only gets other rows or values, and every item of a modification. Nothing is changed, so the role that reads is enough. A target the definitions do not have is not_found.resource; for an administrator or an auditor on a server that keeps the audit record, the answer also says who reads what the change reaches (readers: the callers, the saved queries, and the groups among them, in the last usage_days days); the object counts are not part of the answer yet. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
         "operationId": "whatDependsDefinitionsLineage",
         "parameters": [],
         "requestBody": {
@@ -19266,6 +19856,7 @@
                       "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                       "set_no": 13
                     },
+                    "readers_included": false,
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -22213,6 +22804,130 @@
           "operator"
         ],
         "x-safe": false
+      }
+    },
+    "/v1/kgs/{kg}/flapping-states": {
+      "get": {
+        "description": "The states (volatile attributes) of the KG that turned over and over, counted by object type and attribute. The light change line records a short mark of each new value; a flip is a mark that equals the one before the one before it and not the one before it, and an object and attribute with at least min_flips flips in the window flaps. The window is the last changes of the KG or its last sealed versions. The answer holds counts and a few object ids and no value. For operators, administrators and auditors.",
+        "operationId": "listFlappingStates",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The window is the last so many change numbers of the KG; 1000 when left out.",
+            "in": "query",
+            "name": "changes",
+            "required": false,
+            "schema": {
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The window is the last so many sealed versions of the KG. It wins over changes.",
+            "in": "query",
+            "name": "versions",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many flips make a flapping state; 2 when left out.",
+            "in": "query",
+            "name": "min_flips",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "flapping_states": 3,
+                    "from_change_seq": 4100,
+                    "groups": [
+                      {
+                        "attribute": "power_state",
+                        "example_object_ids": [
+                          "obj_0123456789abcdef0123456789"
+                        ],
+                        "flips": 11,
+                        "object_type": "PhysicalServer",
+                        "objects": 3
+                      }
+                    ],
+                    "lines_read": 812,
+                    "to_change_seq": 5100,
+                    "truncated": false
+                  },
+                  "meta": {
+                    "kg": "main",
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/FlappingStatesAnswer"
+                }
+              }
+            },
+            "description": "The flapping states.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "See which states flap",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "auditor",
+          "operator"
+        ],
+        "x-safe": true
       }
     },
     "/v1/kgs/{kg}/graph-store:rebuild": {
@@ -33758,6 +34473,378 @@
         "x-long-running": false,
         "x-required-role": [
           "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/unread-items": {
+      "get": {
+        "description": "The object types, attributes and feeds of the definitions that no caller read in the window (REQ-189). A type is read when a caller read it or an attribute of it; an attribute of a type that was read is listed when nobody read it; a feed is listed when its type and all its attributes went unread. A saved query that was called counts as reading what its text names; a free-form statement names nothing and is only counted in meta. Only on a server started with -source-ingestion, which has the definitions. For administrators and auditors.",
+        "operationId": "listUnreadItems",
+        "parameters": [
+          {
+            "description": "The window is the last so many days (30 when left out), from 1 to 3650. since and until win over it.",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "maximum": 3650,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The first moment of the window, as RFC 3339.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The end of the window, as RFC 3339; up to now when left out.",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "attributes": [
+                      {
+                        "attribute": "serial",
+                        "object_type": "PhysicalServer"
+                      }
+                    ],
+                    "feeds": [
+                      {
+                        "attributes": [
+                          "name"
+                        ],
+                        "id": "f_switches",
+                        "item_id": "item-0123456789abcdee",
+                        "object_type": "Switch"
+                      }
+                    ],
+                    "object_types": [
+                      "Switch"
+                    ]
+                  },
+                  "meta": {
+                    "ad_hoc_statements": 0,
+                    "definition_set": {
+                      "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "set_no": 13
+                    },
+                    "lines_read": 40,
+                    "since": "2029-12-03T03:04:05Z",
+                    "trace_id": "tr-0123456789abcdef",
+                    "truncated": false,
+                    "until": null
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadItemsAnswer"
+                }
+              }
+            },
+            "description": "What nobody read.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "See what nobody reads",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "auditor"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/usage-records": {
+      "get": {
+        "description": "The history of the reads of the KG in a window: which caller read which type, attribute or saved query, over which channel, how often and when it first and last did. It is summed from the lines of the reads (MCP, REST) and of the saved queries called in the audit record, so it holds no value and a read is in it only as long as the audit record keeps it. A free-form statement names no type and is only counted in meta.window. For administrators and auditors.",
+        "operationId": "listUsageRecords",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "The window is the last so many days (30 when left out), from 1 to 3650. since and until win over it.",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "maximum": 3650,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The first moment of the window, as RFC 3339.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The end of the window, as RFC 3339; up to now when left out.",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "actor": {
+                  "description": "Filter on actor.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "attribute": {
+                  "description": "Filter on attribute.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "channel": {
+                  "description": "Filter on channel.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "kind": {
+                  "description": "Filter on kind.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "object_type": {
+                  "description": "Filter on object_type.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "saved_query": {
+                  "description": "Filter on saved_query.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: at, seq. The default is the newest line first.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: action, actor, actor_kind, at, detail, id, kg, outcome, target_id, target_kind, trace_id.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "actor": "agent-1",
+                      "actor_kind": "system_account",
+                      "attribute": "name",
+                      "channel": "mcp",
+                      "first_read_at": "2030-01-01T09:00:00Z",
+                      "kgs": [
+                        "main"
+                      ],
+                      "kind": "attribute",
+                      "last_read_at": "2030-01-02T03:04:05Z",
+                      "object_type": "PhysicalServer",
+                      "reads": 12,
+                      "saved_query": null
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef",
+                    "window": {
+                      "ad_hoc_statements": 0,
+                      "lines_read": 40,
+                      "since": "2029-12-03T03:04:05Z",
+                      "truncated": false,
+                      "until": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UsageRecordList"
+                }
+              }
+            },
+            "description": "A page of the history.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read who reads what",
+        "tags": [
+          "identity"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "auditor"
         ],
         "x-safe": true
       }

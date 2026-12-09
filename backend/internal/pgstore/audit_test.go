@@ -33,6 +33,12 @@ func TestAuditRecordAddsAndReadsLines(t *testing.T) {
 	if len(opened) != 1 {
 		t.Fatalf("picked by action and since: %+v", opened)
 	}
+	// [REQ-189] a long window is read a page at a time: BeforeSeq picks the lines below a number
+	page1, _ := au.Query(ctx, AuditPick{Limit: 2})
+	page2, _ := au.Query(ctx, AuditPick{Limit: 2, BeforeSeq: page1[len(page1)-1].Seq})
+	if len(page1) != 2 || len(page2) != 1 || page2[0].Seq >= page1[1].Seq {
+		t.Fatalf("pages: %+v %+v", page1, page2)
+	}
 	if err := au.Append(ctx, AuditLine{Actor: "x", Action: "a", Outcome: "weird", At: base}); err == nil {
 		t.Fatal("an outcome that is not one of the five must be refused")
 	}

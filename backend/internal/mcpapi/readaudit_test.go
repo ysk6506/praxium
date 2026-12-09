@@ -57,3 +57,37 @@ func TestTheMaskedAttributesOfAnAnswerAreCounted(t *testing.T) {
 		t.Fatalf("nothing: %d %d %d", g, s, m)
 	}
 }
+
+// [REQ-186] [REQ-189]
+// The line of a read says which types and which attributes the call read (names of the model), so that the history of who reads what can be made from the
+// record: a find that names an attribute, a get that gives the values back. A refused call read nothing.
+func TestTheLineOfAReadSaysWhatWasRead(t *testing.T) {
+	w := newReadWorld(t)
+	audit := access.NewMemoryAuditLog(0, nil)
+	rg := readRig(t, w, func(c *Config) { c.Audit = audit })
+	sc, _, _ := callTool(t, rg, "kg_find", map[string]any{"object_type": "PhysicalServer", "attributes": []any{map[string]any{"name": "model", "op": "equals", "values": []any{"M1"}}}, "limit": 1})
+	items := sc["data"].(map[string]any)["items"].([]any)
+	if len(items) == 0 {
+		t.Fatalf("no server: %v", sc)
+	}
+	callTool(t, rg, "kg_get", map[string]any{"object_id": items[0].(map[string]any)["object_id"]})
+	callTool(t, rg, "kg_find", map[string]any{"object_type": "NoSuchType"})
+	lines, _ := audit.Query(context.Background(), access.AuditQuery{Action: access.ActionMCPRead})
+	if len(lines) != 3 {
+		t.Fatalf("three calls, three lines: %d", len(lines))
+	}
+	refused, get, find := lines[0], lines[1], lines[2]
+	if _, has := refused.Detail[access.ReadsKey]; has {
+		t.Errorf("a refused call read nothing: %+v", refused.Detail)
+	}
+	fr := access.ParseReads(find.Detail)
+	if len(fr) != 1 || fr[0].Type != "PhysicalServer" || strings.Join(fr[0].Attributes, ",") != "model" {
+		t.Errorf("the find: %+v", fr)
+	}
+	if gr := access.ParseReads(get.Detail); len(gr) != 1 || gr[0].Type != "PhysicalServer" || len(gr[0].Attributes) == 0 {
+		t.Errorf("the get: %+v", gr)
+	}
+	if strings.Contains(fmt.Sprint(lines), "M1") {
+		t.Errorf("no value of a condition or of an attribute: %+v", lines)
+	}
+}

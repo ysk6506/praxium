@@ -187,6 +187,9 @@ func (c *call) objectsFind() {
 // runFind asks find and writes the answer; the GET and the POST form share it.
 func (c *call) runFind(in query.FindInput) {
 	ans, p := c.v().read.Find(c.r.Context(), c.request(), in)
+	if p == nil {
+		c.readRecord("find", ans.Reads, len(ans.Data.Items))
+	}
 	c.answer(ans.Data, ans.Meta, p)
 }
 
@@ -215,6 +218,7 @@ func (c *call) runGet(in query.GetInput) {
 		return
 	}
 	ans.Meta["allowed_actions"] = c.allowedActions("object", ans.Data.Object.ObjectID)
+	c.readRecord("get", ans.Reads, 1)
 	c.kgOK(ans.Data, ans.Meta)
 }
 
@@ -259,5 +263,8 @@ func (c *call) objectLinks() {
 // runNeighbors asks neighbors and writes the answer; the GET and the POST form share it.
 func (c *call) runNeighbors(in query.NeighborsInput) {
 	ans, p := c.v().read.Neighbors(c.r.Context(), c.request(), in)
+	if p == nil {
+		c.readRecord("neighbors", ans.Reads, len(ans.Data.Items))
+	}
 	c.answer(ans.Data, ans.Meta, p)
 }

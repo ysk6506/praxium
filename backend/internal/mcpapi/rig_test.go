@@ -86,6 +86,9 @@ type rig struct {
 	t   *testing.T
 	h   *Handler
 	log *logSink
+	// wire, when set, is a real HTTP server over the handler: do sends each call over a TCP connection with a real client, so what is tested is the
+	// HTTP exchange (status line, headers, body as bytes on the wire) and not a call of the handler (REQ-503).
+	wire *httptest.Server
 }
 
 type rigOption func(*Config)
@@ -112,6 +115,53 @@ func newRig(t *testing.T, opts ...rigOption) *rig {
 	return &rig{t: t, h: h, log: sink}
 }
 
+// newWireRig is a rig that sends its calls over HTTP to a server that runs the handler.
+func newWireRig(t *testing.T, opts ...rigOption) *rig {
+	t.Helper()
+	rg := newRig(t, opts...)
+	rg.wire = httptest.NewServer(rg.h)
+	t.Cleanup(rg.wire.Close)
+	return rg
+}
+
+// doWire sends a call to the server of the rig with a real client and reads the whole answer.
+func (rg *rig) doWire(c call) reply {
+	rg.t.Helper()
+	method, path := c.method, c.path
+	if method == "" {
+		method = http.MethodPost
+	}
+	if path == "" {
+		path = Path
+	}
+	req, err := http.NewRequest(method, rg.wire.URL+path, strings.NewReader(c.body))
+	if err != nil {
+		rg.t.Fatal(err)
+	}
+	req.Host = "127.0.0.1:8080"
+	if c.host != "" {
+		req.Host = c.host
+	}
+	for k, v := range c.header {
+		if v == "" {
+			req.Header.Del(k)
+			continue
+		}
+		req.Header.Set(k, v)
+	}
+	client := &http.Client{Transport: &http.Transport{DisableCompression: true, DisableKeepAlives: true}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err != nil {
+		rg.t.Fatalf("%s %s: %v", method, path, err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		rg.t.Fatal(err)
+	}
+	return reply{status: res.StatusCode, header: res.Header, body: body}
+}
+
 // call is a request to send. A zero Header means the headers of a good request are not added: use good() for those.
 type call struct {
 	method string
@@ -130,6 +180,9 @@ type reply struct {
 
 func (rg *rig) do(c call) reply {
 	rg.t.Helper()
+	if rg.wire != nil {
+		return rg.doWire(c)
+	}
 	method, path := c.method, c.path
 	if method == "" {
 		method = http.MethodPost
