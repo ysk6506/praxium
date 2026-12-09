@@ -290,6 +290,25 @@ func (c Channel) Valid() bool { return oneOf(c, Channels()) }
 // Valid reports whether m is one of the eleven meanings.
 func (m Meaning) Valid() bool { return oneOf(m, Meanings()) }
 
+// Sensitivities returns the three sensitivities, the least sensitive first.
+func Sensitivities() []Sensitivity {
+	return []Sensitivity{SensitivityOpen, SensitivityRestricted, SensitivityConfidential}
+}
+
+// Valid reports whether the sensitivity is one of the three.
+func (s Sensitivity) Valid() bool { return oneOf(s, Sensitivities()) }
+
+// Rank orders the sensitivities: open 0, restricted 1, confidential 2. An empty or unknown one is open.
+func (s Sensitivity) Rank() int {
+	switch s {
+	case SensitivityRestricted:
+		return 1
+	case SensitivityConfidential:
+		return 2
+	}
+	return 0
+}
+
 // Valid reports whether g is one of the three grades.
 func (g Grade) Valid() bool { return oneOf(g, Grades()) }
 

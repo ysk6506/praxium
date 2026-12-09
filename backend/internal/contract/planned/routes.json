@@ -443,14 +443,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/kgs/{kg}/graph-versions",
-      "feature": "확정 버전의 목록과 한 버전(실행기의 의미 버전, 해시 규칙의 버전 포함)",
-      "adr": "ADR-0009",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
       "path": "/v1/kgs/{kg}/graph-versions/{kg_version_id}",
       "feature": "확정 버전의 목록과 한 버전(실행기의 의미 버전, 해시 규칙의 버전 포함)",
       "adr": "ADR-0009",
