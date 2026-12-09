@@ -48,12 +48,11 @@ func (g *Graph) Walk(start Start, dir string) ([]Node, []Edge, error) {
 	for _, id := range from {
 		reach[id] = true
 	}
-	for _, down := range []bool{true, false} {
-		if dir == Both || (down && dir == Down) || (!down && dir == Up) {
-			for id := range g.reach(from, down) {
-				reach[id] = true
-			}
-		}
+	if dir == Both || dir == Down {
+		addAll(reach, g.reach(from, true))
+	}
+	if dir == Both || dir == Up {
+		addAll(reach, g.reach(from, false))
 	}
 	var nodes []Node
 	for _, id := range g.order {
@@ -68,6 +67,12 @@ func (g *Graph) Walk(start Start, dir string) ([]Node, []Edge, error) {
 		}
 	}
 	return nodes, edges, nil
+}
+
+func addAll(into, from map[string]bool) {
+	for id := range from {
+		into[id] = true
+	}
 }
 
 // reach is every node that can be reached from the start nodes, along the flow or against it.
