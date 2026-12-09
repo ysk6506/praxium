@@ -1,5 +1,5 @@
 ---
-title: ADR-0172 정제 연산 아홉 개, 링크 조건 세 개, 링크의 인자 값(sets_param), 매핑 제안의 첫 형태
+title: ADR-0176 정제 연산 아홉 개, 링크 조건 세 개, 링크의 인자 값(sets_param), 매핑 제안의 첫 형태
 kind: decision
 status: active
 enforced_by:
@@ -20,7 +20,7 @@ updates_docs:
 amends_tests: []
 decision_hash: 371c7641d7ee6b44
 ---
-# ADR-0172 정제 연산 아홉 개, 링크 조건 세 개, 링크의 인자 값(sets_param), 매핑 제안의 첫 형태
+# ADR-0176 정제 연산 아홉 개, 링크 조건 세 개, 링크의 인자 값(sets_param), 매핑 제안의 첫 형태
 
 ## 맥락
 
