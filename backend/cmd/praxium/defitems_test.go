@@ -375,3 +375,29 @@ func TestDefItemsAPreviewComputesFromTheRowsAndStoresNothing(t *testing.T) {
 		t.Errorf("a preview made D-%d", head)
 	}
 }
+
+// [REQ-478] [REQ-446]
+// A mapping of the datasets of two sources has a plan for each source: a preview by the samples of the datasets of one source is of that
+// source's plan, and one with samples of both or of neither is refused with a sentence that says what to give.
+func TestDefItemsAPreviewOfAMappingOfTwoSourcesIsOfTheSourceTheSamplesAreOf(t *testing.T) {
+	s, _, _ := diDesk(t)
+	ctx := context.Background()
+	in := httpapi.ItemsInput{Message: "a mapping of two sources", Items: []httpapi.ItemInput{
+		{Kind: "source", Name: "src_a", Body: diBody(impSource("src_a", "ds_a"))},
+		{Kind: "source", Name: "src_b", Body: diBody(impSource("src_b", "ds_b"))},
+		{Kind: "mapping", Name: "m_ab", Body: diBody(impMapping("m_ab", impFeed("f_a", "src_a.ds_a"), impFeed("f_b", "src_b.ds_b")))},
+	}}
+	if _, err := s.Apply(ctx, in, diBoth); err != nil {
+		t.Fatal(err)
+	}
+	rows := []json.RawMessage{diBody(`{"asset_id":"a-1","serial_number":"s-1","manufacturer":"acme"}`)}
+	res, err := s.Preview(ctx, httpapi.PreviewInput{MappingID: "m_ab", Samples: map[string][]json.RawMessage{"ds_b": rows}, MaxRows: 200})
+	if err != nil || res.SourceID != "src_b" || res.MappingID != "m_ab" {
+		t.Fatalf("a preview of the samples of the second source: %+v %v", res, err)
+	}
+	for _, samples := range []map[string][]json.RawMessage{{"ds_a": rows, "ds_b": rows}, {}} {
+		if _, err = s.Preview(ctx, httpapi.PreviewInput{MappingID: "m_ab", Samples: samples, MaxRows: 200}); !errors.As(err, new(*httpapi.ItemsInvalid)) {
+			t.Errorf("samples %v: want a refusal, got %v", len(samples), err)
+		}
+	}
+}

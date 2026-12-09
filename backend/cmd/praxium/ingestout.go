@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/falkorsink"
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -91,6 +92,10 @@ func printRun(out io.Writer, s cliShown) {
 	}
 	printCounts(out, "warning", r.Warnings)
 	printCounts(out, "notice", r.Notices)
+	printCounts(out, "waiting", r.Waiting)
+	if len(r.WaitingSources) > 0 {
+		writeLine(out, "  note: the waiting rows are not problems: they wait for the sources %s, which this KG has not collected yet", strings.Join(r.WaitingSources, ", "))
+	}
 	for _, g := range s.res.Guard {
 		writeLine(out, "  guard %s stop=%t%s", g.Code, g.Stop, guardNumbers(g))
 		if !g.Stop {

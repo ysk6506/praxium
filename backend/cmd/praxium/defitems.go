@@ -267,7 +267,7 @@ func (s *itemsDesk) Preview(ctx context.Context, in httpapi.PreviewInput) (httpa
 	if len(p.shape) > 0 || len(p.compile) > 0 {
 		return httpapi.PreviewResult{}, &httpapi.ItemsInvalid{Problems: p.problems(), Omitted: p.omitted}
 	}
-	plan, err := choosePlan(p.plans, in.MappingID)
+	plan, err := choosePlan(p.plans, in.MappingID, in.Samples)
 	if err != nil {
 		return httpapi.PreviewResult{}, err
 	}
@@ -296,13 +296,30 @@ func (s *itemsDesk) Preview(ctx context.Context, in httpapi.PreviewInput) (httpa
 	return previewResult(plan, sp, in.MaxRows), nil
 }
 
-// choosePlan picks the plan of the mapping the preview is of: the one named, or the only one the set has.
-func choosePlan(plans []*ingest.Plan, mapping string) (*ingest.Plan, error) {
+// choosePlan picks the plan of the mapping the preview is of: the one named, or the only one the set has. A mapping that reads the datasets of
+// several sources has a plan for each source (REQ-478); the preview is of one of them, the one whose datasets the samples are of.
+func choosePlan(plans []*ingest.Plan, mapping string, samples map[string][]json.RawMessage) (*ingest.Plan, error) {
 	var found []*ingest.Plan
 	for _, pl := range plans {
 		if mapping == "" || pl.Mapping.ID == mapping {
 			found = append(found, pl)
 		}
+	}
+	if len(found) > 1 && mapping != "" {
+		var sampled []*ingest.Plan
+		for _, pl := range found {
+			for _, d := range pl.Source.Datasets {
+				if len(samples[d.ID]) > 0 {
+					sampled = append(sampled, pl)
+					break
+				}
+			}
+		}
+		if len(sampled) == 1 {
+			return sampled[0], nil
+		}
+		return nil, &httpapi.ItemsInvalid{Problems: []httpapi.ItemProblem{{Item: -1, Pointer: "/samples", Code: "invalid_input.field_required",
+			Params: map[string]any{"mapping": mapping}, Message: "the mapping " + mapping + " reads the datasets of several sources: give samples of the datasets of one source"}}}
 	}
 	switch {
 	case len(found) == 1:

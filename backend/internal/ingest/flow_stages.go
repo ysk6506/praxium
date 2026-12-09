@@ -104,6 +104,13 @@ func (r *flowRun) compute(st RunState) error {
 			return err
 		}
 	}
+	if k, ok := s.(WaitingKeeper); ok {
+		if refs := b.WaitingRefs(); len(refs) > 0 {
+			if _, err := k.SetAsideWaiting(ctx, l, refs); err != nil {
+				return err
+			}
+		}
+	}
 	if _, err := s.TallyProblems(ctx, l); err != nil {
 		return err
 	}
