@@ -172,6 +172,36 @@ func matchedOn(p *findPlan) []string {
 // the caller may not read, that is volatile or deprecated, or that no chosen type has.
 func (r *Reader) planFind(who kgread.Who, in query.FindInput) (*findPlan, error) {
 	p := &findPlan{text: strings.ToLower(in.Text)}
+	cands, err := r.typeCandidates(p, in)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range in.Attributes {
+		c, err := r.planAttr(who, a, cands)
+		if err != nil {
+			return nil, err
+		}
+		p.attrs = append(p.attrs, c)
+	}
+	p.candidates = withEveryAttribute(cands, p.attrs)
+	if in.Identifier != nil {
+		scheme, ok := r.reg.IdentifierSchemeByName(in.Identifier.Scheme)
+		if !ok {
+			return nil, query.InputError("identifier.scheme", "no identifier scheme %q; the schemes are: %s", in.Identifier.Scheme, strings.Join(r.reg.IdentifierSchemeNames(), ", "))
+		}
+		p.ident, p.identValue = &scheme, query.TidyIdentifier(scheme, in.Identifier.Value)
+	}
+	if p.types != nil || len(p.attrs) > 0 || p.text != "" {
+		p.types = map[string]bool{}
+		for _, t := range p.candidates {
+			p.types[t.typ.Name] = true
+		}
+	}
+	return p, nil
+}
+
+// typeCandidates narrows the types by the type and the trait of the input, and notes in the plan what narrowed them.
+func (r *Reader) typeCandidates(p *findPlan, in query.FindInput) ([]*typeInfo, error) {
 	cands := r.ix.all
 	if in.ObjectType != "" {
 		root, ok := r.ix.byName[in.ObjectType]
@@ -204,40 +234,24 @@ func (r *Reader) planFind(who kgread.Who, in query.FindInput) (*findPlan, error)
 			p.types = map[string]bool{}
 		}
 	}
-	for _, a := range in.Attributes {
-		c, err := r.planAttr(who, a, cands)
-		if err != nil {
-			return nil, err
-		}
-		p.attrs = append(p.attrs, c)
-	}
-	var withAll []*typeInfo
+	return cands, nil
+}
+
+// withEveryAttribute keeps the types that have every attribute a condition names.
+func withEveryAttribute(cands []*typeInfo, attrs []attrCond) []*typeInfo {
+	var out []*typeInfo
 	for _, t := range cands {
 		ok := true
-		for _, c := range p.attrs {
+		for _, c := range attrs {
 			if _, has := c.byType[t.typ.TypeNo]; !has {
 				ok = false
 			}
 		}
 		if ok {
-			withAll = append(withAll, t)
+			out = append(out, t)
 		}
 	}
-	p.candidates = withAll
-	if in.Identifier != nil {
-		scheme, ok := r.reg.IdentifierSchemeByName(in.Identifier.Scheme)
-		if !ok {
-			return nil, query.InputError("identifier.scheme", "no identifier scheme %q; the schemes are: %s", in.Identifier.Scheme, strings.Join(r.reg.IdentifierSchemeNames(), ", "))
-		}
-		p.ident, p.identValue = &scheme, query.TidyIdentifier(scheme, in.Identifier.Value)
-	}
-	if p.types != nil || len(p.attrs) > 0 || p.text != "" {
-		p.types = map[string]bool{}
-		for _, t := range p.candidates {
-			p.types[t.typ.Name] = true
-		}
-	}
-	return p, nil
+	return out
 }
 
 // checkOp refuses an operation outside the four, or one with the wrong number of values.

@@ -11,6 +11,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/query"
+	"github.com/ysk6506/praxium/backend/internal/queryexec"
 )
 
 // walk is what a neighbors asks, in the terms of the model.
@@ -47,38 +48,11 @@ func (r *Reader) Neighbors(ctx context.Context, who kgread.Who, in query.Neighbo
 	if err != nil {
 		return zero, err
 	}
-	data := query.NeighborsData{Groups: []query.NeighborGroup{}}
-	var items []query.NeighborItem
-	var keys []string
-	found := false
 	use := query.NewUsage(r.cfg.Clock.Now())
-	for _, row := range res.Rows {
-		switch text(row[0]) {
-		case "s":
-			found = true
-			data.Object = query.ObjectRef{ObjectID: text(row[8]), ObjectType: r.ix.typeOfView(text(row[4])), DisplayName: text(row[9])}
-		case "g":
-			lt := r.ix.links[text(row[2])]
-			data.Groups = append(data.Groups, query.NeighborGroup{LinkType: lt.Name, Meaning: string(lt.Meaning), Direction: text(row[3]), PeerType: r.ix.typeOfView(text(row[4])),
-				Count: int(whole(row[5]))})
-		default:
-			items = append(items, r.neighborItem(row))
-			keys = append(keys, text(row[2])+"\x1f"+text(row[6])+"\x1f"+text(row[7]))
-		}
+	data, items, keys, err := r.readWalk(res, in)
+	if err != nil {
+		return zero, err
 	}
-	if !found {
-		return zero, kernel.Errorf(query.CodeObjectNotFound, "no object %s", in.ObjectID)
-	}
-	sort.Slice(data.Groups, func(i, j int) bool {
-		a, c := data.Groups[i], data.Groups[j]
-		switch {
-		case a.LinkType != c.LinkType:
-			return a.LinkType < c.LinkType
-		case a.Direction != c.Direction:
-			return a.Direction < c.Direction
-		}
-		return a.PeerType < c.PeerType
-	})
 	rc := query.ResultComplete{}
 	for _, g := range data.Groups {
 		rc.Total += g.Count
@@ -101,6 +75,42 @@ func (r *Reader) Neighbors(ctx context.Context, who kgread.Who, in query.Neighbo
 		}
 	}
 	return query.Answer[query.NeighborsData]{Meta: r.envelope(f, res, rc, use), Data: data}, nil
+}
+
+// readWalk takes the start, the groups and the items (with the key each can be continued after) out of the rows of the statement of the walk.
+func (r *Reader) readWalk(res *queryexec.Result, in query.NeighborsInput) (query.NeighborsData, []query.NeighborItem, []string, error) {
+	data := query.NeighborsData{Groups: []query.NeighborGroup{}}
+	var items []query.NeighborItem
+	var keys []string
+	found := false
+	for _, row := range res.Rows {
+		switch text(row[0]) {
+		case "s":
+			found = true
+			data.Object = query.ObjectRef{ObjectID: text(row[8]), ObjectType: r.ix.typeOfView(text(row[4])), DisplayName: text(row[9])}
+		case "g":
+			lt := r.ix.links[text(row[2])]
+			data.Groups = append(data.Groups, query.NeighborGroup{LinkType: lt.Name, Meaning: string(lt.Meaning), Direction: text(row[3]), PeerType: r.ix.typeOfView(text(row[4])),
+				Count: int(whole(row[5]))})
+		default:
+			items = append(items, r.neighborItem(row))
+			keys = append(keys, text(row[2])+"\x1f"+text(row[6])+"\x1f"+text(row[7]))
+		}
+	}
+	if !found {
+		return data, nil, nil, kernel.Errorf(query.CodeObjectNotFound, "no object %s", in.ObjectID)
+	}
+	sort.Slice(data.Groups, func(i, j int) bool {
+		a, c := data.Groups[i], data.Groups[j]
+		switch {
+		case a.LinkType != c.LinkType:
+			return a.LinkType < c.LinkType
+		case a.Direction != c.Direction:
+			return a.Direction < c.Direction
+		}
+		return a.PeerType < c.PeerType
+	})
+	return data, items, keys, nil
 }
 
 func strs(in []string) []any {
@@ -126,34 +136,9 @@ func (r *Reader) planWalk(in query.NeighborsInput) (*walk, error) {
 	default:
 		return nil, query.InputError("direction", "direction %q is not out, in or both", in.Direction)
 	}
-	var named map[string]bool
-	for _, n := range in.LinkTypes {
-		lt, ok := r.reg.LinkTypeByName(n)
-		if !ok {
-			return nil, query.InputError("link_types", "no link type %q", n)
-		}
-		named = orSet(named)
-		named[r.ix.linkView[lt.Name]] = true
-	}
-	if len(in.Meanings) > 0 {
-		known := map[string]bool{}
-		for _, m := range model.Meanings() {
-			known[string(m)] = true
-		}
-		want := map[string]bool{}
-		for _, m := range in.Meanings {
-			if !known[m] {
-				return nil, query.InputError("meanings", "no link meaning %q", m)
-			}
-			want[m] = true
-		}
-		meant := map[string]bool{}
-		for view, lt := range r.ix.links {
-			if want[string(lt.Meaning)] && (named == nil || named[view]) {
-				meant[view] = true
-			}
-		}
-		named = meant
+	named, err := r.namedLinkViews(in)
+	if err != nil {
+		return nil, err
 	}
 	if named != nil {
 		w.linkViews = keys(named)
@@ -179,6 +164,40 @@ func (r *Reader) planWalk(in query.NeighborsInput) (*walk, error) {
 	return w, nil
 }
 
+// namedLinkViews is the set of views of the link types the input names, narrowed by the meanings it asks for; nil when it names neither.
+func (r *Reader) namedLinkViews(in query.NeighborsInput) (map[string]bool, error) {
+	var named map[string]bool
+	for _, n := range in.LinkTypes {
+		lt, ok := r.reg.LinkTypeByName(n)
+		if !ok {
+			return nil, query.InputError("link_types", "no link type %q", n)
+		}
+		named = orSet(named)
+		named[r.ix.linkView[lt.Name]] = true
+	}
+	if len(in.Meanings) == 0 {
+		return named, nil
+	}
+	known := map[string]bool{}
+	for _, m := range model.Meanings() {
+		known[string(m)] = true
+	}
+	want := map[string]bool{}
+	for _, m := range in.Meanings {
+		if !known[m] {
+			return nil, query.InputError("meanings", "no link meaning %q", m)
+		}
+		want[m] = true
+	}
+	meant := map[string]bool{}
+	for view, lt := range r.ix.links {
+		if want[string(lt.Meaning)] && (named == nil || named[view]) {
+			meant[view] = true
+		}
+	}
+	return meant, nil
+}
+
 func orSet(m map[string]bool) map[string]bool {
 	if m == nil {
 		return map[string]bool{}
@@ -198,6 +217,34 @@ func keys(m map[string]bool) []string {
 // walkSQL is the statement of the walk: the start, the links of each step from the objects the step before reached, the groups over all of them and the page. It is
 // one statement, so the whole walk is of one state of the KG.
 func (r *Reader) walkSQL(f *frame, in query.NeighborsInput, w *walk, b *binder) string {
+	var sb strings.Builder
+	sb.WriteString("WITH start AS (SELECT o.id, o.ref, o.type, o.name FROM object o WHERE o.ref = " + b.bind(in.ObjectID, "text") + "),\n")
+	sb.WriteString("edge AS (" + edgeSQL(f, w, b) + "),\n")
+	prev := walkSteps(&sb, w.steps)
+	sb.WriteString(",\nall_items AS (")
+	for i, name := range prev {
+		if i > 0 {
+			sb.WriteString(" UNION ALL ")
+		}
+		sb.WriteString("SELECT " + strconv.Itoa(i+1) + " AS step, x.lt, x.dir, x.grade, x.basis, fo.ref AS frm_ref, po.ref AS peer_ref, po.name AS peer_name, po.type AS peer_type, " +
+			"CASE x.dir WHEN 'out' THEN fo.ref ELSE po.ref END AS src_ref, CASE x.dir WHEN 'out' THEN po.ref ELSE fo.ref END AS dst_ref " +
+			"FROM " + name + " x JOIN object fo ON fo.id = x.frm JOIN object po ON po.id = x.tov")
+	}
+	sb.WriteString("),\nshown AS (SELECT * FROM all_items")
+	if w.peers != nil {
+		if len(w.peers) == 0 {
+			sb.WriteString(" WHERE false")
+		} else {
+			sb.WriteString(" WHERE peer_type IN " + b.in(w.peers))
+		}
+	}
+	sb.WriteString(")\n")
+	sb.WriteString(walkResult(f, b))
+	return sb.String()
+}
+
+// edgeSQL is the union of the links the walk may follow, each as it is seen from the end it is left from (out) or reached from (in).
+func edgeSQL(f *frame, w *walk, b *binder) string {
 	var cond []string
 	if w.linkViews != nil {
 		if len(w.linkViews) == 0 {
@@ -220,13 +267,15 @@ func (r *Reader) walkSQL(f *frame, in query.NeighborsInput, w *walk, b *binder) 
 	if w.dir != query.DirOut {
 		edges = append(edges, "SELECT l.type AS lt, l.src, l.dst, l.dst AS frm, l.src AS tov, 'in' AS dir, l.grade, l.basis FROM link l"+where)
 	}
+	return strings.Join(edges, " UNION ALL ")
+}
+
+// walkSteps writes the links of each step (e1, e2, ...), each from the objects the step before reached and not seen in an earlier one, and gives their names.
+func walkSteps(sb *strings.Builder, steps int) []string {
 	peer := " AND EXISTS (SELECT 1 FROM object p WHERE p.id = e.tov)"
-	var sb strings.Builder
-	sb.WriteString("WITH start AS (SELECT o.id, o.ref, o.type, o.name FROM object o WHERE o.ref = " + b.bind(in.ObjectID, "text") + "),\n")
-	sb.WriteString("edge AS (" + strings.Join(edges, " UNION ALL ") + "),\n")
 	sb.WriteString("e1 AS (SELECT e.* FROM edge e WHERE e.frm = (SELECT id FROM start)" + peer + ")")
 	prev := []string{"e1"}
-	for step := 2; step <= w.steps; step++ {
+	for step := 2; step <= steps; step++ {
 		last := prev[len(prev)-1]
 		frontier := "SELECT tov FROM " + last + " WHERE tov <> (SELECT id FROM start)"
 		if step > 2 {
@@ -242,24 +291,12 @@ func (r *Reader) walkSQL(f *frame, in query.NeighborsInput, w *walk, b *binder) 
 			strings.Join(seen, " AND ") + " ORDER BY e.lt, e.src, e.dst, e.frm)")
 		prev = append(prev, name)
 	}
-	sb.WriteString(",\nall_items AS (")
-	for i, name := range prev {
-		if i > 0 {
-			sb.WriteString(" UNION ALL ")
-		}
-		sb.WriteString("SELECT " + strconv.Itoa(i+1) + " AS step, x.lt, x.dir, x.grade, x.basis, fo.ref AS frm_ref, po.ref AS peer_ref, po.name AS peer_name, po.type AS peer_type, " +
-			"CASE x.dir WHEN 'out' THEN fo.ref ELSE po.ref END AS src_ref, CASE x.dir WHEN 'out' THEN po.ref ELSE fo.ref END AS dst_ref " +
-			"FROM " + name + " x JOIN object fo ON fo.id = x.frm JOIN object po ON po.id = x.tov")
-	}
-	sb.WriteString("),\nshown AS (SELECT * FROM all_items")
-	if w.peers != nil {
-		if len(w.peers) == 0 {
-			sb.WriteString(" WHERE false")
-		} else {
-			sb.WriteString(" WHERE peer_type IN " + b.in(w.peers))
-		}
-	}
-	sb.WriteString(")\n")
+	return prev
+}
+
+// walkResult is the last part of the statement of the walk: the start, the groups and, with the shape items, the page after the cursor.
+func walkResult(f *frame, b *binder) string {
+	var sb strings.Builder
 	sb.WriteString("SELECT 's' AS k, 0 AS step, NULL::text AS lt, NULL::text AS dir, type AS ptype, NULL::bigint AS n, NULL::text AS src_ref, NULL::text AS dst_ref, ref AS peer_ref, name AS peer_name, " +
 		"NULL::text AS grade, NULL::text AS basis, NULL::text AS via_ref FROM start\n")
 	sb.WriteString("UNION ALL SELECT 'g', 0, lt, dir, peer_type, count(*)::bigint, NULL, NULL, NULL, NULL, NULL, NULL, NULL FROM shown GROUP BY lt, dir, peer_type\n")

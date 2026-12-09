@@ -65,19 +65,10 @@ func (e *Executor) execute(ctx context.Context, req Request, scr *Screened, kind
 	watermark := h.applyID != "" || h.applied > h.readable
 	res := &Result{Generation: h.generation, ChangeSeq: h.readable, Watermark: watermark}
 	if at := a.req.ReadAt; at > 0 {
-		// ADR-0198: a read pinned to a change number the history still holds reads the set for a large apply, which shows the KG as of the number
-		// the setting names. The setting is set here, before the role, and no query of a caller can set it.
-		if at > h.readable {
-			return nil, newError(ReasonNotReady, nil)
-		}
-		if at < h.floor {
-			return nil, newError(ReasonGone, nil)
-		}
-		if _, err := a.tx.ExecContext(a.ctx, `SELECT set_config('`+pgschema.PinSetting+`', $1, true)`, strconv.FormatInt(at, 10)); err != nil {
-			return nil, a.fail(err)
+		if err := a.pin(at, h, res); err != nil {
+			return nil, err
 		}
 		watermark = true
-		res.ChangeSeq, res.Watermark, res.Pinned = at, true, true
 	}
 	if err := a.enterRole(token, watermark); err != nil {
 		return nil, err
@@ -86,6 +77,22 @@ func (e *Executor) execute(ctx context.Context, req Request, scr *Screened, kind
 		return nil, err
 	}
 	return res, nil
+}
+
+// pin holds the transaction to a change number the history still holds (ADR-0198): the schemas of the set for a large apply show the KG as of the number
+// the setting names. The setting is set here, before the role, and no query of a caller can set it.
+func (a *attempt) pin(at int64, h head, res *Result) error {
+	if at > h.readable {
+		return newError(ReasonNotReady, nil)
+	}
+	if at < h.floor {
+		return newError(ReasonGone, nil)
+	}
+	if _, err := a.tx.ExecContext(a.ctx, `SELECT set_config('`+pgschema.PinSetting+`', $1, true)`, strconv.FormatInt(at, 10)); err != nil {
+		return a.fail(err)
+	}
+	res.ChangeSeq, res.Watermark, res.Pinned = at, true, true
+	return nil
 }
 
 // fail marks the connection to be closed and turns the error of the driver or of a context into the error of the executor.

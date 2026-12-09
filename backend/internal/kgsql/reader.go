@@ -79,58 +79,75 @@ type frame struct {
 // begin takes the common input: the defaults and their limits, the KG, the point it is read at (a version is turned into its change number),
 // and, when the question asks to wait for a change number, the wait.
 func (r *Reader) begin(ctx context.Context, who kgread.Who, c query.Common) (*frame, error) {
-	if c.Limit == 0 {
-		c.Limit = query.DefaultLimit
-	}
-	if c.Limit < 1 || c.Limit > query.MaxLimit {
-		return nil, kernel.Errorf(query.CodeLimitInvalid, "limit %d is outside 1 to %d", c.Limit, query.MaxLimit)
-	}
-	switch c.View {
-	case "":
-		c.View = query.ViewAsObserved
-	case query.ViewAsObserved, query.ViewAsDesigned:
-	default:
-		return nil, query.InputError("view", "view %q is not as_designed or as_observed", c.View)
-	}
-	switch c.Shape {
-	case "":
-		c.Shape = query.ShapeSummary
-	case query.ShapeSummary, query.ShapeItems:
-	default:
-		return nil, query.InputError("shape", "shape %q is not summary or items", c.Shape)
-	}
-	if c.KGVersionID != "" && c.ChangeSeq != nil {
-		return nil, query.InputError("kg_version_id", "give kg_version_id or change_seq, not both")
+	c, err := normalize(c)
+	if err != nil {
+		return nil, err
 	}
 	t, err := r.cfg.Resolve(ctx, c.KG)
 	if err != nil {
 		return nil, err
 	}
 	f := &frame{who: who, target: t, c: c}
+	if err := r.pin(ctx, f); err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+// normalize gives the common input its defaults and refuses a limit, a view, a shape or a pair of points that is not one.
+func normalize(c query.Common) (query.Common, error) {
+	if c.Limit == 0 {
+		c.Limit = query.DefaultLimit
+	}
+	if c.Limit < 1 || c.Limit > query.MaxLimit {
+		return c, kernel.Errorf(query.CodeLimitInvalid, "limit %d is outside 1 to %d", c.Limit, query.MaxLimit)
+	}
+	switch c.View {
+	case "":
+		c.View = query.ViewAsObserved
+	case query.ViewAsObserved, query.ViewAsDesigned:
+	default:
+		return c, query.InputError("view", "view %q is not as_designed or as_observed", c.View)
+	}
+	switch c.Shape {
+	case "":
+		c.Shape = query.ShapeSummary
+	case query.ShapeSummary, query.ShapeItems:
+	default:
+		return c, query.InputError("shape", "shape %q is not summary or items", c.Shape)
+	}
+	if c.KGVersionID != "" && c.ChangeSeq != nil {
+		return c, query.InputError("kg_version_id", "give kg_version_id or change_seq, not both")
+	}
+	return c, nil
+}
+
+// pin sets the point the question is read at: the change number of the sealed version, the change number it names, or, when it asks to wait for one, the
+// head once it has reached it.
+func (r *Reader) pin(ctx context.Context, f *frame) error {
+	c := f.c
 	switch {
 	case c.KGVersionID != "":
 		if _, err := kernel.ParseID[graph.VersionKind](c.KGVersionID); err != nil {
-			return nil, query.InputError("kg_version_id", "kg_version_id %q is not a version id", c.KGVersionID)
+			return query.InputError("kg_version_id", "kg_version_id %q is not a version id", c.KGVersionID)
 		}
 		res, err := r.run(ctx, f, "SELECT change_seq FROM kg_version WHERE version_id = $1", []any{c.KGVersionID}, 1)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if len(res.Rows) == 0 {
-			return nil, query.VersionMissing(c.KGVersionID)
+			return query.VersionMissing(c.KGVersionID)
 		}
 		f.readAt, f.version = whole(res.Rows[0][0]), c.KGVersionID
 	case c.ChangeSeq != nil:
 		if *c.ChangeSeq < 1 {
-			return nil, kernel.Errorf(graph.CodeNotReadable, "change number %d is not readable: the KG has nothing before its first change", *c.ChangeSeq)
+			return kernel.Errorf(graph.CodeNotReadable, "change number %d is not readable: the KG has nothing before its first change", *c.ChangeSeq)
 		}
 		f.readAt = *c.ChangeSeq
 	case c.MinSeq > 0:
-		if err := r.wait(ctx, f, c.MinSeq, c.WaitTimeout); err != nil {
-			return nil, err
-		}
+		return r.wait(ctx, f, c.MinSeq, c.WaitTimeout)
 	}
-	return f, nil
+	return nil
 }
 
 // wait holds the question until the KG can be read through the change number, or the time is up.

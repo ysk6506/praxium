@@ -69,16 +69,7 @@ func asText(col string, kind model.BaseKind) string {
 func (b *binder) compare(col string, kind model.BaseKind, op, val string) string {
 	switch kind {
 	case model.BaseInteger, model.BaseQuantity, model.BaseNumber:
-		r, ok := new(big.Rat).SetString(val)
-		if !ok || val == "" {
-			return "false"
-		}
-		if kind == model.BaseInteger && !r.IsInt() {
-			if op == "=" {
-				return "false"
-			}
-		}
-		return col + "::numeric " + op + " " + b.bind(val, "numeric")
+		return b.compareNumber(col, kind, op, val)
 	case model.BaseBoolean:
 		if (val != "true" && val != "false") || op != "=" {
 			return "false"
@@ -96,4 +87,16 @@ func (b *binder) compare(col string, kind model.BaseKind, op, val string) string
 		return col + "::text = " + b.bind(val, "text")
 	}
 	return col + ` COLLATE "C" ` + op + " " + b.bind(val, "text")
+}
+
+// compareNumber compares a numeric column with a number written as text; a text that is no number, or a fraction compared for equality with an integer, matches nothing.
+func (b *binder) compareNumber(col string, kind model.BaseKind, op, val string) string {
+	r, ok := new(big.Rat).SetString(val)
+	if !ok || val == "" {
+		return "false"
+	}
+	if kind == model.BaseInteger && !r.IsInt() && op == "=" {
+		return "false"
+	}
+	return col + "::numeric " + op + " " + b.bind(val, "numeric")
 }

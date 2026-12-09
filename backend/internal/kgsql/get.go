@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/ysk6506/praxium/backend/internal/queryexec"
 	"sort"
 	"strings"
 	"time"
@@ -23,17 +24,9 @@ func (r *Reader) Get(ctx context.Context, who kgread.Who, in query.GetInput) (qu
 	if err != nil {
 		return zero, err
 	}
-	var scheme model.IdentifierScheme
-	switch {
-	case in.ObjectID != "" && in.Identifier != nil:
-		return zero, query.InputError("object_id", "give object_id or identifier, not both")
-	case in.ObjectID == "" && in.Identifier == nil:
-		return zero, query.InputError("object_id", "give object_id or identifier")
-	case in.Identifier != nil:
-		var ok bool
-		if scheme, ok = r.reg.IdentifierSchemeByName(in.Identifier.Scheme); !ok {
-			return zero, query.InputError("identifier.scheme", "no identifier scheme %q; the schemes are: %s", in.Identifier.Scheme, strings.Join(r.reg.IdentifierSchemeNames(), ", "))
-		}
+	scheme, err := r.getScheme(in)
+	if err != nil {
+		return zero, err
 	}
 	f, err := r.begin(ctx, who, in.Common)
 	if err != nil {
@@ -44,26 +37,61 @@ func (r *Reader) Get(ctx context.Context, who kgread.Who, in query.GetInput) (qu
 	if err != nil {
 		return zero, err
 	}
+	row, info, err := r.getRow(res, in)
+	if err != nil {
+		return zero, err
+	}
+	data := query.GetData{Object: query.ObjectRef{ObjectID: text(row[2]), ObjectType: r.ix.typeOfView(text(row[3])), DisplayName: text(row[4])}, Valid: query.Valid{FromChangeSeq: whole(row[8])}}
+	use := query.NewUsage(r.cfg.Clock.Now())
+	if err := r.getParts(f, &data, row, info, inc, use); err != nil {
+		return zero, err
+	}
+	return query.Answer[query.GetData]{Meta: r.envelope(f, res, query.ResultComplete{Total: 1, Returned: 1}, use), Data: data}, nil
+}
+
+// getScheme checks that the question names an object by its id or by one identifier, and finds the scheme of the identifier.
+func (r *Reader) getScheme(in query.GetInput) (model.IdentifierScheme, error) {
+	var scheme model.IdentifierScheme
+	switch {
+	case in.ObjectID != "" && in.Identifier != nil:
+		return scheme, query.InputError("object_id", "give object_id or identifier, not both")
+	case in.ObjectID == "" && in.Identifier == nil:
+		return scheme, query.InputError("object_id", "give object_id or identifier")
+	case in.Identifier != nil:
+		var ok bool
+		if scheme, ok = r.reg.IdentifierSchemeByName(in.Identifier.Scheme); !ok {
+			return scheme, query.InputError("identifier.scheme", "no identifier scheme %q; the schemes are: %s", in.Identifier.Scheme, strings.Join(r.reg.IdentifierSchemeNames(), ", "))
+		}
+	}
+	return scheme, nil
+}
+
+// getRow takes the one object the statement found, or refuses: there is none, the identifier names several, or its type is not in this server's model.
+func (r *Reader) getRow(res *queryexec.Result, in query.GetInput) ([]any, *typeInfo, error) {
 	if len(res.Rows) == 0 {
-		return zero, kernel.Errorf(query.CodeObjectNotFound, "no object %s", in.ObjectID)
+		return nil, nil, kernel.Errorf(query.CodeObjectNotFound, "no object %s", in.ObjectID)
 	}
 	row := res.Rows[0]
 	switch n := whole(row[0]); {
 	case n == 0 || row[1] == nil:
-		return zero, kernel.Errorf(query.CodeObjectNotFound, "no object %s", in.ObjectID)
+		return nil, nil, kernel.Errorf(query.CodeObjectNotFound, "no object %s", in.ObjectID)
 	case n > 1:
-		return zero, query.InputError("identifier", "%d objects hold that identifier in different scopes; give object_id", n)
+		return nil, nil, query.InputError("identifier", "%d objects hold that identifier in different scopes; give object_id", n)
 	}
 	info := r.ix.byView[text(row[3])]
 	if info == nil {
-		return zero, kernel.Errorf(kernel.CodeUnsupported, "the object is of a type this server's model does not have")
+		return nil, nil, kernel.Errorf(kernel.CodeUnsupported, "the object is of a type this server's model does not have")
 	}
-	data := query.GetData{Object: query.ObjectRef{ObjectID: text(row[2]), ObjectType: r.ix.typeOfView(text(row[3])), DisplayName: text(row[4])}, Valid: query.Valid{FromChangeSeq: whole(row[8])}}
-	use := query.NewUsage(r.cfg.Clock.Now())
+	return row, info, nil
+}
+
+// getParts fills the parts of the include list from the row.
+func (r *Reader) getParts(f *frame, data *query.GetData, row []any, info *typeInfo, inc map[string]bool, use *query.Usage) error {
+	var err error
 	if inc[query.IncludeAttributes] || inc[query.IncludeEvidence] || inc[query.IncludeProvenance] {
 		attrs, refs, err := r.attributes(f, info, row[5], use)
 		if err != nil {
-			return zero, err
+			return err
 		}
 		if inc[query.IncludeAttributes] {
 			data.Attributes = attrs
@@ -77,15 +105,15 @@ func (r *Reader) Get(ctx context.Context, who kgread.Who, in query.GetInput) (qu
 	}
 	if inc[query.IncludeIdentifiers] {
 		if data.Identifiers, err = r.identifiers(row[6]); err != nil {
-			return zero, err
+			return err
 		}
 	}
 	if inc[query.IncludeLinkCounts] {
 		if data.LinkCounts, err = r.linkCounts(row[7]); err != nil {
-			return zero, err
+			return err
 		}
 	}
-	return query.Answer[query.GetData]{Meta: r.envelope(f, res, query.ResultComplete{Total: 1, Returned: 1}, use), Data: data}, nil
+	return nil
 }
 
 func parseInclude(names []string) (map[string]bool, error) {
@@ -165,13 +193,28 @@ func (r *Reader) attributes(f *frame, info *typeInfo, raw any, use *query.Usage)
 	if err := document(raw, &detail); err != nil {
 		return nil, nil, kernel.Wrap(kernel.CodeInternal, err, "the detail of an object does not parse")
 	}
-	type entry struct {
-		prop model.Property
-		a    attribute
+	list, refs := r.attributeEntries(f, info, detail.Attributes)
+	out := r.attributeValues(f, list, use)
+	var sorted []string
+	for ref := range refs {
+		sorted = append(sorted, ref)
 	}
-	var list []entry
+	sort.Strings(sorted)
+	return out, sorted, nil
+}
+
+// attributeEntry is an attribute of the detail with the property of the model it is of.
+type attributeEntry struct {
+	prop model.Property
+	a    attribute
+}
+
+// attributeEntries picks the attributes the model knows (and, in the view as designed, those whose basis is a configured or declared one) in the order of the
+// numbers of the properties, the versioned ones first, and the references of their sources.
+func (r *Reader) attributeEntries(f *frame, info *typeInfo, attrs map[string]attribute) ([]attributeEntry, map[string]bool) {
+	var list []attributeEntry
 	refs := map[string]bool{}
-	for name, a := range detail.Attributes {
+	for name, a := range attrs {
 		prop, known := info.byName[name]
 		if !known || prop.Name != name {
 			continue
@@ -179,7 +222,7 @@ func (r *Reader) attributes(f *frame, info *typeInfo, raw any, use *query.Usage)
 		if f.c.View == query.ViewAsDesigned && a.B != string(model.BasisConfigured) && a.B != string(model.BasisDeclared) {
 			continue
 		}
-		list = append(list, entry{prop, a})
+		list = append(list, attributeEntry{prop, a})
 		if a.R != "" {
 			refs[a.R] = true
 		}
@@ -191,6 +234,11 @@ func (r *Reader) attributes(f *frame, info *typeInfo, raw any, use *query.Usage)
 		}
 		return list[i].prop.AttrNo < list[j].prop.AttrNo
 	})
+	return list, refs
+}
+
+// attributeValues makes the values of the answer from the entries; a value older than the staleness the question allows is said to be stale and has no value.
+func (r *Reader) attributeValues(f *frame, list []attributeEntry, use *query.Usage) []query.AttributeValue {
 	out := make([]query.AttributeValue, 0, len(list))
 	for _, e := range list {
 		av := query.AttributeValue{Name: e.prop.Name, Unit: e.prop.Unit, Grade: e.a.G, Basis: e.a.B, SeenAt: e.a.T, SourceRef: e.a.R,
@@ -208,12 +256,7 @@ func (r *Reader) attributes(f *frame, info *typeInfo, raw any, use *query.Usage)
 		use.Add(model.Grade(e.a.G), model.Basis(e.a.B), e.a.T, e.a.R)
 		out = append(out, av)
 	}
-	var sorted []string
-	for ref := range refs {
-		sorted = append(sorted, ref)
-	}
-	sort.Strings(sorted)
-	return out, sorted, nil
+	return out
 }
 
 // objectEvidence sums up the grades and the worst freshness of the attributes of an object.

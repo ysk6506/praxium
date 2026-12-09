@@ -58,7 +58,7 @@ func newRig(t *testing.T, seed uint64, scale int64) *rig {
 	truth := ms.Files[worldgen.TruthFile].Bytes()
 	dsn := pgconn.NewMigratedTestDatabase(t)
 	if dsn == "" {
-		t.Skip("no PostgreSQL")
+		t.Skip("no PostgreSQL: the reads over the query schema need one (ADR-0198)")
 	}
 	store, err := pgstore.Open(ctx, pgstore.Config{DSN: dsn, LeaseClock: pgstore.LeaseClockCaller})
 	if err != nil {

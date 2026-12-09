@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -133,14 +134,20 @@ func noErrDgr(t *testing.T, what string, err error) {
 func TestDgrTheVersionSaysWhetherTheBuildCanBeTakenBackToEachRelease(t *testing.T) {
 	d := modelWiring(t)
 	var out, errOut bytes.Buffer
-	if code := execute([]string{"version", "--compat"}, &out, &errOut, d); code != exitOK || !strings.Contains(out.String(), "back to 0: can go back") ||
+	// The records of the releases say generator 15: a build that raised the generator since (ADR-0198 made it 16) cannot be taken back to them without the
+	// backup from before the upgrade, and one that did not can.
+	want, wantBack := "back to 0: can go back", backCan
+	if pgschema.GeneratorVersion > 15 {
+		want, wantBack = "back to 0: needs the backup from before the upgrade (generator 15 -> "+strconv.Itoa(pgschema.GeneratorVersion)+")", backBackup
+	}
+	if code := execute([]string{"version", "--compat"}, &out, &errOut, d); code != exitOK || !strings.Contains(out.String(), want) ||
 		!strings.Contains(out.String(), "generator ") {
 		t.Fatalf("version --compat: %d %s%s", code, out.String(), errOut.String())
 	}
 	out.Reset()
 	var rep compatReport
 	if code := execute([]string{"version", "--compat", "--json"}, &out, &errOut, d); code != exitOK || json.Unmarshal(out.Bytes(), &rep) != nil ||
-		len(rep.Releases) == 0 || rep.Releases[0].Back != backCan || rep.Formats["storage"] == 0 {
+		len(rep.Releases) == 0 || rep.Releases[0].Back != wantBack || rep.Formats["storage"] == 0 {
 		t.Fatalf("version --compat --json: %d %s", code, out.String())
 	}
 	out.Reset()

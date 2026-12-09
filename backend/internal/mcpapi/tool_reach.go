@@ -44,15 +44,8 @@ func runReachable(ctx context.Context, deps ToolDeps, c Call) Result {
 	if p != nil {
 		return Result{Problem: p}
 	}
-	var bad []kgread.FieldError
-	for _, key := range []string{"max_depth", "max_nodes"} {
-		var n int
-		if raw, ok := obj[key]; ok && (json.Unmarshal(raw, &n) != nil || n < 1) {
-			bad = append(bad, kgread.FieldError{Pointer: "/" + key, Code: "invalid_input.field_format", Params: map[string]any{"expected": "a whole number, 1 or more"}})
-		}
-	}
-	if len(bad) > 0 {
-		return Result{Problem: &kgread.Problem{Code: "invalid_input.field", Fields: bad}}
+	if p := wholeNumbers(obj, "max_depth", "max_nodes"); p != nil {
+		return Result{Problem: p}
 	}
 	id := stringArg(obj, "object_id")
 	read := ReadNote{KG: kg, ObjectIDs: []string{id}}
@@ -65,19 +58,9 @@ func runReachable(ctx context.Context, deps ToolDeps, c Call) Result {
 		return Result{Problem: p, Read: read}
 	}
 	// the data of the use case says the object it started from; the tool says its id, and the items nearest first
-	raw, err := json.Marshal(res.Data)
-	var data struct {
-		Object struct {
-			ObjectID string `json:"object_id"`
-		} `json:"object"`
-		Items []ReachItem `json:"items"`
-	}
-	if err != nil || json.Unmarshal(raw, &data) != nil {
+	objectID, items, ok := reachedOf(res.Data)
+	if !ok {
 		return Result{Problem: &kgread.Problem{Code: "server.internal"}, Read: read}
-	}
-	items := data.Items
-	if items == nil {
-		items = []ReachItem{}
 	}
 	cut := false
 	if rc, ok := res.Meta["result_complete"].(map[string]any); ok {
@@ -87,7 +70,7 @@ func runReachable(ctx context.Context, deps ToolDeps, c Call) Result {
 	for len(items) > 1 && sizeOf(items) > deps.maxBytes() {
 		items, cut = items[:len(items)/2], true
 	}
-	out, count, _, err := answerOf(res.Meta, map[string]any{"object_id": data.Object.ObjectID, "items": items}, reachNextWhole, func(m *readMeta) {
+	out, count, _, err := answerOf(res.Meta, map[string]any{"object_id": objectID, "items": items}, reachNextWhole, func(m *readMeta) {
 		m.Truncated = cut
 		m.ResultComplete = !cut
 	})
@@ -99,6 +82,39 @@ func runReachable(ctx context.Context, deps ToolDeps, c Call) Result {
 	}
 	read.Count, read.Truncated = count, cut
 	return Result{Structured: out, Read: read}
+}
+
+// wholeNumbers refuses the named arguments that are given and are not whole numbers of 1 or more.
+func wholeNumbers(obj map[string]json.RawMessage, keys ...string) *kgread.Problem {
+	var bad []kgread.FieldError
+	for _, key := range keys {
+		var n int
+		if raw, ok := obj[key]; ok && (json.Unmarshal(raw, &n) != nil || n < 1) {
+			bad = append(bad, kgread.FieldError{Pointer: "/" + key, Code: "invalid_input.field_format", Params: map[string]any{"expected": "a whole number, 1 or more"}})
+		}
+	}
+	if len(bad) == 0 {
+		return nil
+	}
+	return &kgread.Problem{Code: "invalid_input.field", Fields: bad}
+}
+
+// reachedOf reads the id of the object the walk started from and the items out of the data of the use case.
+func reachedOf(data any) (string, []ReachItem, bool) {
+	raw, err := json.Marshal(data)
+	var d struct {
+		Object struct {
+			ObjectID string `json:"object_id"`
+		} `json:"object"`
+		Items []ReachItem `json:"items"`
+	}
+	if err != nil || json.Unmarshal(raw, &d) != nil {
+		return "", nil, false
+	}
+	if d.Items == nil {
+		d.Items = []ReachItem{}
+	}
+	return d.Object.ObjectID, d.Items, true
 }
 
 // ReachItem is one object that was reached, with how many links away it is.
