@@ -50,23 +50,43 @@ type Facts struct {
 // LoadFacts reads the newest signals of a KG.
 func LoadFacts(ctx context.Context, st Store, kg string) (*Facts, error) {
 	f := &Facts{Runs: map[string]*SourceRuns{}, Datasets: map[string]*DatasetFacts{}, Fill: map[string]Signal{}}
-	results, err := st.LatestSignals(ctx, kg, MRunResult, ResPipeline, WindowRun)
+	if err := f.loadRuns(ctx, st, kg); err != nil {
+		return nil, err
+	}
+	if err := f.loadDatasets(ctx, st, kg); err != nil {
+		return nil, err
+	}
+	fills, err := st.LatestSignals(ctx, kg, MAttributeFill, ResAttribute, WindowVersion)
 	if err != nil {
 		return nil, err
 	}
-	errs, err := st.LatestSignals(ctx, kg, MErrorCount, ResPipeline, WindowRun)
-	if err != nil {
-		return nil, err
+	for _, s := range fills {
+		f.Fill[s.ID] = s
 	}
-	held, err := st.LatestSignals(ctx, kg, MApplyHeld, ResPipeline, WindowRun)
-	if err != nil {
-		return nil, err
+	return f, nil
+}
+
+// loadRuns reads how the runs of each source ended: the newest end that counts and the newest that succeeded.
+func (f *Facts) loadRuns(ctx context.Context, st Store, kg string) error {
+	latest := func(metric string) ([]Signal, error) {
+		return st.LatestSignals(ctx, kg, metric, ResPipeline, WindowRun)
 	}
-	codeOf := map[[2]any]string{}
+	results, err := latest(MRunResult)
+	if err != nil {
+		return err
+	}
+	errs, err := latest(MErrorCount)
+	if err != nil {
+		return err
+	}
+	held, err := latest(MApplyHeld)
+	if err != nil {
+		return err
+	}
+	codeOf, heldOf := map[[2]any]string{}, map[[2]any][]string{}
 	for _, e := range errs {
 		codeOf[[2]any{e.ID, e.Run}] = e.Detail
 	}
-	heldOf := map[[2]any][]string{}
 	for _, h := range held {
 		k := [2]any{h.ID, h.Run}
 		heldOf[k] = append(heldOf[k], h.Detail)
@@ -81,17 +101,27 @@ func LoadFacts(ctx context.Context, st Store, kg string) (*Facts, error) {
 			sr = &SourceRuns{}
 			f.Runs[r.ID] = sr
 		}
-		if sr.Last == nil || info.newer(sr.Last) {
-			sr.Last = info
-		}
-		if info.Result == ResultSucceeded && (sr.Good == nil || info.newer(sr.Good)) {
-			sr.Good = info
-		}
+		sr.take(info)
 	}
+	return nil
+}
+
+// take keeps an end of a run as the newest one that counts, and as the newest that succeeded.
+func (sr *SourceRuns) take(info *RunInfo) {
+	if sr.Last == nil || info.newer(sr.Last) {
+		sr.Last = info
+	}
+	if info.Result == ResultSucceeded && (sr.Good == nil || info.newer(sr.Good)) {
+		sr.Good = info
+	}
+}
+
+// loadDatasets reads what the newest whole run said of each dataset.
+func (f *Facts) loadDatasets(ctx context.Context, st Store, kg string) error {
 	for _, m := range []string{MRecordsReceived, MUnreadable, MCaptureComplete, MReconciliation, MExpectationViol, MRecordOutcome} {
 		rows, err := st.LatestSignals(ctx, kg, m, ResDataset, WindowRun)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, s := range rows {
 			d := f.Datasets[s.ID]
@@ -102,30 +132,28 @@ func LoadFacts(ctx context.Context, st Store, kg string) (*Facts, error) {
 			if s.Run > d.Run {
 				d.Run = s.Run
 			}
-			switch m {
-			case MRecordsReceived:
-				d.Records = s.Num
-			case MUnreadable:
-				d.Unreadable = s.Num
-			case MCaptureComplete:
-				d.Complete = s.Value == 1
-			case MReconciliation:
-				d.Balanced, d.HasBalance = s.Value == 1, true
-			case MExpectationViol:
-				d.Violations += s.Num
-			case MRecordOutcome:
-				d.Outcome[s.Detail] = s.Num
-			}
+			d.take(m, s)
 		}
 	}
-	fills, err := st.LatestSignals(ctx, kg, MAttributeFill, ResAttribute, WindowVersion)
-	if err != nil {
-		return nil, err
+	return nil
+}
+
+// take sets what a signal of a metric says of the dataset.
+func (d *DatasetFacts) take(metric string, s Signal) {
+	switch metric {
+	case MRecordsReceived:
+		d.Records = s.Num
+	case MUnreadable:
+		d.Unreadable = s.Num
+	case MCaptureComplete:
+		d.Complete = s.Value == 1
+	case MReconciliation:
+		d.Balanced, d.HasBalance = s.Value == 1, true
+	case MExpectationViol:
+		d.Violations += s.Num
+	case MRecordOutcome:
+		d.Outcome[s.Detail] = s.Num
 	}
-	for _, s := range fills {
-		f.Fill[s.ID] = s
-	}
-	return f, nil
 }
 
 func (a *RunInfo) newer(b *RunInfo) bool {

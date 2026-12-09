@@ -51,59 +51,66 @@ func severity(state string) int {
 
 // HintOf makes the hint from the stored health of a KG and what the answer read. An input with no row is not counted: nothing is known of it.
 func HintOf(rows []Health, reads []Read, brief bool) Hint {
-	by := make(map[[2]string]Health, len(rows))
+	c := &hintMaker{by: make(map[[2]string]Health, len(rows)), seen: map[[2]string]bool{}, h: Hint{WorstState: Unknown}}
 	for _, r := range rows {
-		by[[2]string{r.Kind, r.ID}] = r
-	}
-	h := Hint{WorstState: Unknown}
-	known := false
-	seen := map[[2]string]bool{}
-	var items []HintItem
-	look := func(kind, id string) {
-		k := [2]string{kind, id}
-		r, ok := by[k]
-		if !ok || seen[k] {
-			return
-		}
-		seen[k] = true
-		if !known || severity(r.State) > severity(h.WorstState) {
-			h.WorstState = r.State
-		}
-		known = true
-		if r.State != Failing && r.State != Degraded && r.State != AffectedUpstream {
-			return
-		}
-		it := HintItem{Kind: kind, ID: id, State: r.State}
-		if len(r.Causes) > 0 {
-			c := r.Causes[0]
-			it.Cause = &c
-		}
-		items = append(items, it)
+		c.by[[2]string{r.Kind, r.ID}] = r
 	}
 	for _, rd := range reads {
-		look(ResObjectType, rd.Type)
+		c.look(ResObjectType, rd.Type)
 		for _, a := range rd.Attributes {
-			look(ResAttribute, rd.Type+"."+a)
+			c.look(ResAttribute, rd.Type+"."+a)
 		}
 	}
-	sort.SliceStable(items, func(i, j int) bool {
-		if si, sj := severity(items[i].State), severity(items[j].State); si != sj {
+	sort.SliceStable(c.items, func(i, j int) bool {
+		if si, sj := severity(c.items[i].State), severity(c.items[j].State); si != sj {
 			return si > sj
 		}
-		if items[i].Kind != items[j].Kind {
-			return items[i].Kind < items[j].Kind
+		if c.items[i].Kind != c.items[j].Kind {
+			return c.items[i].Kind < c.items[j].Kind
 		}
-		return items[i].ID < items[j].ID
+		return c.items[i].ID < c.items[j].ID
 	})
-	h.Total = len(items)
-	h.HasUnhealthyInputs = len(items) > 0
+	c.h.Total = len(c.items)
+	c.h.HasUnhealthyInputs = len(c.items) > 0
 	limit := MaxHintItems
 	if brief {
 		limit = BriefHintItems
 	}
-	if len(items) > limit {
-		items = items[:limit]
+	if len(c.items) > limit {
+		c.items = c.items[:limit]
 	}
-	h.Items = items
-	return h
+	c.h.Items = c.items
+	return c.h
+}
+
+// hintMaker is the hint being made: the worst state of what was read and the items that are not well.
+type hintMaker struct {
+	by    map[[2]string]Health
+	seen  map[[2]string]bool
+	known bool
+	h     Hint
+	items []HintItem
+}
+
+// look counts one input that the answer read, once.
+func (c *hintMaker) look(kind, id string) {
+	k := [2]string{kind, id}
+	r, ok := c.by[k]
+	if !ok || c.seen[k] {
+		return
+	}
+	c.seen[k] = true
+	if !c.known || severity(r.State) > severity(c.h.WorstState) {
+		c.h.WorstState = r.State
+	}
+	c.known = true
+	if r.State != Failing && r.State != Degraded && r.State != AffectedUpstream {
+		return
+	}
+	it := HintItem{Kind: kind, ID: id, State: r.State}
+	if len(r.Causes) > 0 {
+		cause := r.Causes[0]
+		it.Cause = &cause
+	}
+	c.items = append(c.items, it)
 }

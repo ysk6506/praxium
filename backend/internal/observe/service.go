@@ -3,7 +3,6 @@ package observe
 import (
 	"context"
 	"log/slog"
-	"sort"
 	"sync"
 	"time"
 
@@ -98,35 +97,18 @@ func (s *Service) Evaluate(ctx context.Context, kgRef string) (EvalResult, error
 	id := kg.ID.String()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	g, err := s.cfg.Defs.Lineage(ctx)
+	in, err := s.evalInput(ctx, id)
 	if err != nil {
 		return none, err
 	}
-	sources, err := s.cfg.Defs.Sources(ctx)
-	if err != nil {
-		return none, err
-	}
-	objs, err := s.cfg.Defs.Objectives(ctx)
-	if err != nil {
-		return none, err
-	}
-	facts, err := LoadFacts(ctx, s.cfg.Store, id)
-	if err != nil {
-		return none, err
-	}
-	now := s.cfg.Clock.Now().UTC()
-	hist, err := s.cfg.Store.Judgements(ctx, id, "", now.Add(-366*24*time.Hour))
-	if err != nil {
-		return none, err
-	}
-	res := Evaluate(EvalInput{KG: id, Now: now, Set: g.SetNo, Graph: g, Sources: sources, Objectives: objs, Facts: facts, History: hist})
+	res := Evaluate(in)
 	if err := s.cfg.Store.AppendSignals(ctx, res.Signals); err != nil {
 		return none, err
 	}
 	if err := s.cfg.Store.AppendJudgements(ctx, res.Judgements); err != nil {
 		return none, err
 	}
-	res.Transitions, err = s.cfg.Store.ReplaceHealth(ctx, id, res.Rows, now)
+	res.Transitions, err = s.cfg.Store.ReplaceHealth(ctx, id, res.Rows, in.Now)
 	if err != nil {
 		return none, err
 	}
@@ -134,6 +116,32 @@ func (s *Service) Evaluate(ctx context.Context, kgRef string) (EvalResult, error
 		s.cfg.OnTransition(res.Transitions)
 	}
 	return res, nil
+}
+
+// evalInput reads what an evaluation judges by: the definitions, the newest signals and the judgements of the last period.
+func (s *Service) evalInput(ctx context.Context, kg string) (EvalInput, error) {
+	g, err := s.cfg.Defs.Lineage(ctx)
+	if err != nil {
+		return EvalInput{}, err
+	}
+	sources, err := s.cfg.Defs.Sources(ctx)
+	if err != nil {
+		return EvalInput{}, err
+	}
+	objs, err := s.cfg.Defs.Objectives(ctx)
+	if err != nil {
+		return EvalInput{}, err
+	}
+	facts, err := LoadFacts(ctx, s.cfg.Store, kg)
+	if err != nil {
+		return EvalInput{}, err
+	}
+	now := s.cfg.Clock.Now().UTC()
+	hist, err := s.cfg.Store.Judgements(ctx, kg, "", now.Add(-366*24*time.Hour))
+	if err != nil {
+		return EvalInput{}, err
+	}
+	return EvalInput{KG: kg, Now: now, Set: g.SetNo, Graph: g, Sources: sources, Objectives: objs, Facts: facts, History: hist}, nil
 }
 
 // MeasureQuality measures the quality of the head of a KG and keeps it for the change number the head is at (and the sealed version, when the head is one).
@@ -154,36 +162,48 @@ func (s *Service) MeasureQuality(ctx context.Context, kgRef string, force bool) 
 	seq := head.ReadableThrough
 	if !force {
 		have, err := s.cfg.Store.Signals(ctx, SignalQuery{KG: id, Metrics: []string{MObjectsTotal}, Window: WindowVersion, Seq: seq, Limit: 1})
-		if err != nil {
+		if err != nil || len(have) > 0 {
 			return nil, err
 		}
-		if len(have) > 0 {
-			return nil, nil
-		}
 	}
-	version := ""
-	if vs, err := s.cfg.Reader.Versions(ctx, kg.ID); err == nil && len(vs) > 0 && vs[len(vs)-1].SealedSeq == seq {
-		version = vs[len(vs)-1].ID.String()
-	}
+	version := s.versionAt(ctx, kg.ID, seq)
 	snap, err := s.cfg.Reader.Snapshot(ctx, graph.ReadPoint{KG: kg.ID, Kind: graph.ReadLatest})
 	if err != nil {
 		return nil, err
 	}
-	var conflicts int64
-	latest, err := s.cfg.Store.LatestSignals(ctx, id, MProblemRecords, ResPipeline, WindowRun)
+	conflicts, err := s.sourceConflicts(ctx, id)
 	if err != nil {
 		return nil, err
-	}
-	for _, l := range latest {
-		if l.Detail == "source_conflict" {
-			conflicts += l.Num
-		}
 	}
 	out, err := Measure(ctx, snap, MeasureInput{KG: id, At: s.cfg.Clock.Now().UTC(), Seq: snap.Info().Seq, Version: version, Registry: s.cfg.Registry(), Conflicts: conflicts})
 	if err != nil {
 		return nil, err
 	}
 	return out, s.cfg.Store.AppendSignals(ctx, out)
+}
+
+// versionAt is the id of the sealed version the KG is at when the change number is its seal, else nothing.
+func (s *Service) versionAt(ctx context.Context, kg graph.KGID, seq int64) string {
+	vs, err := s.cfg.Reader.Versions(ctx, kg)
+	if err != nil || len(vs) == 0 || vs[len(vs)-1].SealedSeq != seq {
+		return ""
+	}
+	return vs[len(vs)-1].ID.String()
+}
+
+// sourceConflicts is the records the newest runs gave up for a conflict between sources.
+func (s *Service) sourceConflicts(ctx context.Context, kg string) (int64, error) {
+	latest, err := s.cfg.Store.LatestSignals(ctx, kg, MProblemRecords, ResPipeline, WindowRun)
+	if err != nil {
+		return 0, err
+	}
+	var n int64
+	for _, l := range latest {
+		if l.Detail == "source_conflict" {
+			n += l.Num
+		}
+	}
+	return n, nil
 }
 
 // visibility gives the function that says whether a caller sees a resource; the lineage is read once and only when the scope is not the whole.
@@ -305,203 +325,4 @@ func (s *Service) Hint(ctx context.Context, kgRef string, reads []Read, brief bo
 		return Hint{}, err
 	}
 	return HintOf(rows, reads, brief), nil
-}
-
-// QualityQuery picks the series of the quality of a KG: the metrics (the quality metrics when none), the resource, the time, and whether the newest point
-// is compared with the one before it.
-type QualityQuery struct {
-	Metrics []string
-	Kind    string
-	ID      string
-	Since   time.Time
-	Until   time.Time
-	// Limit is how many points of each series, newest kept (0 is 50).
-	Limit   int
-	Compare bool
-}
-
-// Point is one point of a series.
-type Point struct {
-	At      time.Time `json:"at"`
-	Seq     int64     `json:"change_seq"`
-	Version string    `json:"kg_version"`
-	Value   float64   `json:"value"`
-	Num     int64     `json:"numerator"`
-	Den     int64     `json:"denominator"`
-}
-
-// Comparison is the newest point of a series with the one before it.
-type Comparison struct {
-	Previous Point   `json:"previous"`
-	Delta    float64 `json:"delta"`
-}
-
-// Series is the points of one metric about one resource, oldest first.
-type Series struct {
-	Kind    string      `json:"resource_kind"`
-	ID      string      `json:"resource_id"`
-	Detail  string      `json:"detail_key"`
-	Metric  string      `json:"metric"`
-	Points  []Point     `json:"points"`
-	Compare *Comparison `json:"compare"`
-}
-
-// Measured names a point the KG was measured at.
-type Measured struct {
-	At      time.Time `json:"at"`
-	Seq     int64     `json:"change_seq"`
-	Version string    `json:"kg_version"`
-}
-
-// QualityAnswer is the series the caller sees and the points the KG was measured at, newest first.
-type QualityAnswer struct {
-	KG       string
-	Series   []Series
-	Measured []Measured
-	AnyHid   bool
-}
-
-// Quality reads the quality of a KG for the scope.
-func (s *Service) Quality(ctx context.Context, kgRef string, q QualityQuery, sc Scope) (QualityAnswer, error) {
-	kg, err := s.KG(ctx, kgRef)
-	if err != nil {
-		return QualityAnswer{}, err
-	}
-	metrics := q.Metrics
-	if len(metrics) == 0 {
-		metrics = QualityMetrics
-	}
-	for _, m := range metrics {
-		if def, ok := MetricByName(m); !ok || def.Window != WindowVersion && m != MFreshnessAge {
-			return QualityAnswer{}, kernel.Errorf(kernel.CodeInvalidValue, "%q is not a metric of the quality of a KG", m)
-		}
-	}
-	sigs, err := s.cfg.Store.Signals(ctx, SignalQuery{KG: kg.ID.String(), Kind: q.Kind, ID: q.ID, Metrics: metrics, Since: q.Since, Until: q.Until, Limit: MaxSignals})
-	if err != nil {
-		return QualityAnswer{}, err
-	}
-	vis := s.visibility(ctx, sc)
-	ans := QualityAnswer{KG: kg.ID.String(), Series: []Series{}, Measured: []Measured{}}
-	type key struct{ kind, id, detail, metric string }
-	byKey := map[key]*Series{}
-	var order []key
-	seenPoint := map[int64]bool{}
-	for _, sg := range sigs {
-		if !vis(sg.Kind, sg.ID) {
-			ans.AnyHid = true
-			continue
-		}
-		k := key{sg.Kind, sg.ID, sg.Detail, sg.Metric}
-		ser := byKey[k]
-		if ser == nil {
-			ser = &Series{Kind: sg.Kind, ID: sg.ID, Detail: sg.Detail, Metric: sg.Metric, Points: []Point{}}
-			byKey[k] = ser
-			order = append(order, k)
-		}
-		ser.Points = append(ser.Points, Point{At: sg.At, Seq: sg.Seq, Version: sg.Version, Value: sg.Value, Num: sg.Num, Den: sg.Den})
-		if sg.Window == WindowVersion && !seenPoint[sg.Seq] {
-			seenPoint[sg.Seq] = true
-			ans.Measured = append(ans.Measured, Measured{At: sg.At, Seq: sg.Seq, Version: sg.Version})
-		}
-	}
-	sort.Slice(ans.Measured, func(i, j int) bool { return ans.Measured[i].Seq > ans.Measured[j].Seq })
-	limit := q.Limit
-	if limit < 1 {
-		limit = 50
-	}
-	for _, k := range order {
-		ser := byKey[k]
-		if len(ser.Points) > limit {
-			ser.Points = ser.Points[len(ser.Points)-limit:]
-		}
-		if q.Compare && len(ser.Points) >= 2 {
-			last, prev := ser.Points[len(ser.Points)-1], ser.Points[len(ser.Points)-2]
-			ser.Compare = &Comparison{Previous: prev, Delta: last.Value - prev.Value}
-		}
-		ans.Series = append(ans.Series, *ser)
-	}
-	sort.SliceStable(ans.Series, func(i, j int) bool {
-		a, b := ans.Series[i], ans.Series[j]
-		if a.Metric != b.Metric {
-			return a.Metric < b.Metric
-		}
-		if a.Kind != b.Kind {
-			return a.Kind < b.Kind
-		}
-		if a.ID != b.ID {
-			return a.ID < b.ID
-		}
-		return a.Detail < b.Detail
-	})
-	return ans, nil
-}
-
-// Objectives gives where each objective of the definitions stands over its period, for the objectives about what the caller sees.
-func (s *Service) Objectives(ctx context.Context, kgRef string, sc Scope) ([]Status, error) {
-	if s.cfg.Defs == nil {
-		return []Status{}, nil
-	}
-	kg, err := s.KG(ctx, kgRef)
-	if err != nil {
-		return nil, err
-	}
-	objs, err := s.cfg.Defs.Objectives(ctx)
-	if err != nil {
-		return nil, err
-	}
-	now := s.cfg.Clock.Now().UTC()
-	hist, err := s.cfg.Store.Judgements(ctx, kg.ID.String(), "", now.Add(-366*24*time.Hour))
-	if err != nil {
-		return nil, err
-	}
-	vis := s.visibility(ctx, sc)
-	SortObjectives(objs)
-	out := []Status{}
-	for _, o := range objs {
-		if !vis(o.Target.Kind, o.Target.ID) {
-			continue
-		}
-		out = append(out, StatusOf(o, historyOf(hist, o.ID), now))
-	}
-	return out, nil
-}
-
-// SeriesQuery reads the raw points of the metrics (POST /v1/metrics/query).
-type SeriesQuery struct {
-	KG      string
-	Kind    string
-	ID      string
-	Metrics []string
-	Detail  string
-	Since   time.Time
-	Until   time.Time
-	Limit   int
-}
-
-// Signals reads the points the caller sees, newest first.
-func (s *Service) Signals(ctx context.Context, q SeriesQuery, sc Scope) (points []Signal, truncated bool, err error) {
-	kg, err := s.KG(ctx, q.KG)
-	if err != nil {
-		return nil, false, err
-	}
-	limit := q.Limit
-	if limit < 1 || limit > 1000 {
-		limit = 200
-	}
-	got, err := s.cfg.Store.Signals(ctx, SignalQuery{KG: kg.ID.String(), Kind: q.Kind, ID: q.ID, Metrics: q.Metrics, Detail: q.Detail, Since: q.Since, Until: q.Until, Newest: true, Limit: MaxSignals})
-	if err != nil {
-		return nil, false, err
-	}
-	vis := s.visibility(ctx, sc)
-	points = []Signal{}
-	for _, sg := range got {
-		if !vis(sg.Kind, sg.ID) {
-			continue
-		}
-		if len(points) == limit {
-			return points, true, nil
-		}
-		points = append(points, sg)
-	}
-	return points, false, nil
 }

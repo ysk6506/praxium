@@ -185,6 +185,11 @@ func (s Signal) Validate() error {
 	if s.Window != m.Window {
 		return fmt.Errorf("the metric %q is made in the window %q, not %q", s.Metric, m.Window, s.Window)
 	}
+	return s.validateBody()
+}
+
+// validateBody checks what is left of the signal once the catalog has agreed to its metric: where, what detail, when and how much.
+func (s Signal) validateBody() error {
 	if s.KG == "" || !SafeText(s.ID) {
 		return fmt.Errorf("the signal %q has no KG or its resource id is not a plain id", s.Metric)
 	}

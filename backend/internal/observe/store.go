@@ -159,19 +159,28 @@ func (m *Mem) AppendSignals(_ context.Context, signals []Signal) error {
 }
 
 func (q SignalQuery) matches(s Signal) bool {
-	if q.KG != "" && s.KG != q.KG || q.Kind != "" && s.Kind != q.Kind || q.ID != "" && s.ID != q.ID || q.Detail != "" && s.Detail != q.Detail {
+	return q.matchesResource(s) && q.matchesWindow(s) && q.matchesTime(s)
+}
+
+func (q SignalQuery) matchesResource(s Signal) bool {
+	if q.KG != "" && s.KG != q.KG || q.Kind != "" && s.Kind != q.Kind {
 		return false
 	}
+	return (q.ID == "" || s.ID == q.ID) && (q.Detail == "" || s.Detail == q.Detail)
+}
+
+func (q SignalQuery) matchesWindow(s Signal) bool {
 	if q.Window != "" && s.Window != q.Window || q.Run != 0 && s.Run != q.Run || q.Seq != 0 && s.Seq != q.Seq {
 		return false
 	}
-	if len(q.Metrics) > 0 && !contains(q.Metrics, s.Metric) {
+	return len(q.Metrics) == 0 || contains(q.Metrics, s.Metric)
+}
+
+func (q SignalQuery) matchesTime(s Signal) bool {
+	if !q.Since.IsZero() && s.At.Before(q.Since.Truncate(time.Microsecond)) {
 		return false
 	}
-	if !q.Since.IsZero() && s.At.Before(q.Since.Truncate(time.Microsecond)) || !q.Until.IsZero() && s.At.After(q.Until.Truncate(time.Microsecond)) {
-		return false
-	}
-	return true
+	return q.Until.IsZero() || !s.At.After(q.Until.Truncate(time.Microsecond))
 }
 
 // SortSignals orders signals by time, then by the key, or the newest first.

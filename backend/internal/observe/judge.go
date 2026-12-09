@@ -102,19 +102,7 @@ func judgeFeed(o Objective, in EvalInput, f *Facts) (string, float64) {
 	if n, ok := in.Graph.Node(start); !ok || n.ID == "" {
 		return Unjudged, 0
 	}
-	var records, problems int64
-	found := false
-	for _, up := range in.Graph.Reach(start, lineage.Up) {
-		n, _ := in.Graph.Node(up)
-		if n.Kind != lineage.NodeDataset {
-			continue
-		}
-		if d := f.Datasets[strings.TrimPrefix(n.ID, "dataset:")]; d != nil {
-			found = true
-			records += d.Records
-			problems += d.Outcome["problem"]
-		}
-	}
+	records, problems, found := feedRecords(in.Graph, start, f)
 	if !found {
 		return Unjudged, 0
 	}
@@ -133,4 +121,20 @@ func judgeFeed(o Objective, in EvalInput, f *Facts) (string, float64) {
 		return Missed, share
 	}
 	return Met, share
+}
+
+// feedRecords adds up the records and the problem records of the datasets above a feed that the newest runs have facts of.
+func feedRecords(g *lineage.Graph, feed string, f *Facts) (records, problems int64, found bool) {
+	for _, up := range g.Reach(feed, lineage.Up) {
+		n, _ := g.Node(up)
+		if n.Kind != lineage.NodeDataset {
+			continue
+		}
+		if d := f.Datasets[strings.TrimPrefix(n.ID, "dataset:")]; d != nil {
+			found = true
+			records += d.Records
+			problems += d.Outcome["problem"]
+		}
+	}
+	return records, problems, found
 }

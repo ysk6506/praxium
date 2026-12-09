@@ -14,7 +14,7 @@ import (
 func observeRoutes() []routeSpec {
 	return []routeSpec{
 		get("/v1/metrics", reader, (*call).listMetrics),
-		post("/v1/metrics/query", reader, (*call).queryMetrics),
+		post("/v1/metrics:query", reader, (*call).queryMetrics),
 		get("/v1/objectives", reader, (*call).listObjectives),
 		get("/v1/kgs/{kg}/health", reader, (*call).listHealth),
 		get("/v1/kgs/{kg}/health/{resource_kind}/{resource_id}", reader, (*call).healthOne),
@@ -43,7 +43,7 @@ func (c *call) listMetrics() {
 	c.serveList(d, "", "", nil)
 }
 
-// metricsQueryBody is the body of POST /v1/metrics/query: which points of which metrics of which resource of which KG over which time.
+// metricsQueryBody is the body of POST /v1/metrics:query: which points of which metrics of which resource of which KG over which time.
 type metricsQueryBody struct {
 	KG           string   `json:"kg"`
 	Metrics      []string `json:"metrics"`
@@ -55,7 +55,40 @@ type metricsQueryBody struct {
 	Limit        int      `json:"limit"`
 }
 
-// queryMetrics serves POST /v1/metrics/query: the points of the closed list of metrics that the caller sees, newest first.
+// seriesQuery checks the body and makes the query of the points; what is wrong is the field that says it.
+func (b metricsQueryBody) seriesQuery() (observe.SeriesQuery, *fieldError) {
+	var q observe.SeriesQuery
+	bad := func(ptr, code string, params map[string]any) (observe.SeriesQuery, *fieldError) {
+		fe := field(ptr, code, params)
+		return q, &fe
+	}
+	for i, m := range b.Metrics {
+		if _, ok := observe.MetricByName(m); !ok {
+			return bad("/metrics/"+strconv.Itoa(i), "invalid_input.field", map[string]any{"reason": "the metric is not in the catalog (GET /v1/metrics)"})
+		}
+	}
+	if (b.ResourceKind == "") != (b.ResourceID == "") {
+		return bad("/resource_id", "invalid_input.field", map[string]any{"reason": "resource_kind and resource_id come together"})
+	}
+	if b.Limit < 0 || b.Limit > 1000 {
+		return bad("/limit", "invalid_input.field", map[string]any{"reason": "the limit is from 1 to 1000"})
+	}
+	q = observe.SeriesQuery{Metrics: b.Metrics, Kind: b.ResourceKind, ID: b.ResourceID, Detail: b.DetailKey, Limit: b.Limit}
+	for name, dst := range map[string]*time.Time{"since": &q.Since, "until": &q.Until} {
+		text := map[string]string{"since": b.Since, "until": b.Until}[name]
+		if text == "" {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339, text)
+		if err != nil {
+			return bad("/"+name, "invalid_input.field_format", map[string]any{"expected": "a time in RFC 3339"})
+		}
+		*dst = t.UTC()
+	}
+	return q, nil
+}
+
+// queryMetrics serves POST /v1/metrics:query: the points of the closed list of metrics that the caller sees, newest first.
 func (c *call) queryMetrics() {
 	if !c.observeReady() {
 		return
@@ -64,32 +97,10 @@ func (c *call) queryMetrics() {
 	if !c.readBody(&b) {
 		return
 	}
-	for i, m := range b.Metrics {
-		if _, ok := observe.MetricByName(m); !ok {
-			c.fail("invalid_input.field", nil, field("/metrics/"+strconv.Itoa(i), "invalid_input.field", map[string]any{"reason": "the metric is not in the catalog (GET /v1/metrics)"}))
-			return
-		}
-	}
-	if (b.ResourceKind == "") != (b.ResourceID == "") {
-		c.fail("invalid_input.field", nil, field("/resource_id", "invalid_input.field", map[string]any{"reason": "resource_kind and resource_id come together"}))
+	q, bad := b.seriesQuery()
+	if bad != nil {
+		c.fail("invalid_input.field", nil, *bad)
 		return
-	}
-	if b.Limit < 0 || b.Limit > 1000 {
-		c.fail("invalid_input.field", nil, field("/limit", "invalid_input.field", map[string]any{"reason": "the limit is from 1 to 1000"}))
-		return
-	}
-	q := observe.SeriesQuery{Metrics: b.Metrics, Kind: b.ResourceKind, ID: b.ResourceID, Detail: b.DetailKey, Limit: b.Limit}
-	for name, dst := range map[string]*time.Time{"since": &q.Since, "until": &q.Until} {
-		text := map[string]string{"since": b.Since, "until": b.Until}[name]
-		if text == "" {
-			continue
-		}
-		t, err := time.Parse(time.RFC3339, text)
-		if err != nil {
-			c.fail("invalid_input.field", nil, field("/"+name, "invalid_input.field_format", map[string]any{"expected": "a time in RFC 3339"}))
-			return
-		}
-		*dst = t.UTC()
 	}
 	req := c.request()
 	req.KG = b.KG

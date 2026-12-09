@@ -6,9 +6,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
-	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
-	"github.com/ysk6506/praxium/backend/internal/lineage"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/observe"
 )
@@ -17,33 +15,6 @@ import (
 // reads of the KG use, so a caller sees of the health what its grants let it read of the KG. The names are made up.
 
 var obsNow = time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
-
-type obsDefs struct{ g *lineage.Graph }
-
-func (d obsDefs) Lineage(context.Context) (*lineage.Graph, error)         { return d.g, nil }
-func (d obsDefs) Sources(context.Context) ([]observe.SourceInfo, error)   { return nil, nil }
-func (d obsDefs) Objectives(context.Context) ([]observe.Objective, error) { return nil, nil }
-
-func obsCols(names ...string) []ingest.Column {
-	out := make([]ingest.Column, 0, len(names))
-	for _, n := range names {
-		out = append(out, ingest.Column{Name: n})
-	}
-	return out
-}
-
-// obsLineage is two sources: one makes Rack, the other PhysicalServer.
-func obsLineage() *lineage.Graph {
-	racks := ingest.Source{ID: "src_racks", Adapter: "file", Datasets: []ingest.Dataset{{ID: "ds_racks", NaturalKey: []string{"rack_id"}, Columns: obsCols("rack_id", "label")}}}
-	servers := ingest.Source{ID: "src_servers", Adapter: "file", Datasets: []ingest.Dataset{{ID: "ds_servers", NaturalKey: []string{"asset_id"}, Columns: obsCols("asset_id", "hostname")}}}
-	m1 := ingest.Mapping{ID: "src_racks", Feeds: []ingest.Feed{{ID: "f_racks", Dataset: "ds_racks", ObjectType: "Rack", Basis: "configured", CreatesObjects: true,
-		Attributes: []ingest.AttrMap{{Attribute: "name", Column: "label"}}, Identity: []ingest.IdentityMap{{Components: []ingest.KeyComponent{{Property: "rack_id", Column: "rack_id"}}}}}}}
-	m2 := ingest.Mapping{ID: "src_servers", Feeds: []ingest.Feed{{ID: "f_servers", Dataset: "ds_servers", ObjectType: "PhysicalServer", Basis: "configured", CreatesObjects: true,
-		Attributes: []ingest.AttrMap{{Attribute: "name", Column: "hostname"}}, Identity: []ingest.IdentityMap{{Components: []ingest.KeyComponent{{Property: "asset_id", Column: "asset_id"}}}}}}}
-	return lineage.Build(lineage.Input{SetNo: 1, SetHash: "h",
-		Sources:  []lineage.SourceDoc{{ItemID: "i1", Source: racks}, {ItemID: "i2", Source: servers}},
-		Mappings: []lineage.MappingDoc{{ItemID: "i3", Mapping: m1, SourceID: "src_racks"}, {ItemID: "i4", Mapping: m2, SourceID: "src_servers"}}})
-}
 
 // withObserve gives the world an observability over a memory store with the health of the two sources, one of which fails.
 func (w *world) withObserve(t *testing.T) {
@@ -55,7 +26,7 @@ func (w *world) withObserve(t *testing.T) {
 	}
 	kg := kgs[0]
 	st := observe.NewMem()
-	svc := observe.New(observe.Config{Store: st, Defs: obsDefs{obsLineage()}, KGs: w.store, Registry: func() *model.Registry { return w.svc.Registry }, Clock: kernel.NewManualClock(obsNow)})
+	svc := observe.New(observe.Config{Store: st, Defs: observe.SampleDefinitions(), KGs: w.store, Registry: func() *model.Registry { return w.svc.Registry }, Clock: kernel.NewManualClock(obsNow)})
 	row := func(kind, id, state, own string, causes ...observe.CauseRef) observe.Health {
 		return observe.Health{KG: kg.ID.String(), Kind: kind, ID: id, State: state, Own: own, Causes: causes, Since: obsNow.Add(-time.Hour), Evaluated: obsNow}
 	}

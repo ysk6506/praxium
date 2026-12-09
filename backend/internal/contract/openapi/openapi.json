@@ -30051,7 +30051,7 @@
         "x-safe": true
       }
     },
-    "/v1/metrics/query": {
+    "/v1/metrics:query": {
       "post": {
         "description": "The points of the metrics of a KG, newest first: one point per run for the run metrics, one per measure for the quality, one per evaluation for the freshness. It gives the points of the resources the caller may see, judged by the grants of the caller as the reads of the KG are, and says in meta.truncated whether more matched than the limit.",
         "operationId": "queryMetrics",

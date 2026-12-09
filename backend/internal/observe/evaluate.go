@@ -120,102 +120,123 @@ func (o *own) settle(base string) {
 // Evaluate judges the objectives and then the health of every resource of the lineage (data-observability.md 5.3, 5.4). It reads nothing and keeps
 // nothing: the store is the caller's.
 func Evaluate(in EvalInput) EvalResult {
-	var res EvalResult
 	if in.Graph == nil {
-		return res
+		return EvalResult{}
 	}
-	facts := in.Facts
-	if facts == nil {
-		facts = &Facts{Runs: map[string]*SourceRuns{}, Datasets: map[string]*DatasetFacts{}, Fill: map[string]Signal{}}
+	ev := &evaluation{in: in, facts: in.Facts, nodes: in.Graph.Nodes(), owns: map[string]*own{}, signalled: map[string]bool{}}
+	if ev.facts == nil {
+		ev.facts = &Facts{Runs: map[string]*SourceRuns{}, Datasets: map[string]*DatasetFacts{}, Fill: map[string]Signal{}}
 	}
-	nodes := in.Graph.Nodes()
-	res.Judgements, res.Statuses = judgeObjectives(in, facts)
-	statusOf := map[string]Status{}
-	for _, st := range res.Statuses {
-		statusOf[st.Objective.ID] = st
-	}
+	ev.res.Judgements, ev.res.Statuses = judgeObjectives(in, ev.facts)
+	ev.ownChecks()
+	ev.objectiveChecks()
+	ev.settleAll()
+	ev.rows()
+	SortHealth(ev.res.Rows)
+	sort.SliceStable(ev.res.Signals, func(i, j int) bool { return ev.res.Signals[i].ID < ev.res.Signals[j].ID })
+	return ev.res
+}
+
+// evaluation is the state of one Evaluate: what each node is on its own, which have a signal, and the result being made.
+type evaluation struct {
+	in        EvalInput
+	facts     *Facts
+	nodes     []lineage.Node
+	owns      map[string]*own
+	signalled map[string]bool
+	res       EvalResult
+}
+
+// ownChecks sets what each source and dataset is on its own, from the runs and what the runs said.
+func (ev *evaluation) ownChecks() {
 	infos := map[string]SourceInfo{}
-	for _, s := range in.Sources {
+	for _, s := range ev.in.Sources {
 		infos[s.ID] = s
 	}
-
-	owns := map[string]*own{}
-	signalled := map[string]bool{}
-	for _, n := range nodes {
+	for _, n := range ev.nodes {
 		kind, id := healthKind(n)
 		if kind == "" {
 			continue
 		}
 		o := &own{state: Unknown}
-		owns[n.ID] = o
+		ev.owns[n.ID] = o
 		switch kind {
 		case ResSource:
-			signalled[n.ID] = ownSource(o, infos[id], facts.Runs[id], in.Now, &res, in)
+			ev.signalled[n.ID] = ownSource(o, infos[id], ev.facts.Runs[id], ev.in.Now, &ev.res, ev.in)
 		case ResDataset:
-			signalled[n.ID] = ownDataset(o, facts.Datasets[id])
+			ev.signalled[n.ID] = ownDataset(o, ev.facts.Datasets[id])
 		}
 	}
-	for _, ob := range in.Objectives {
+}
+
+// objectiveChecks adds the check of an objective that is missed to the resource it is about; an objective that is met is a signal of that resource.
+func (ev *evaluation) objectiveChecks() {
+	statusOf := map[string]Status{}
+	for _, st := range ev.res.Statuses {
+		statusOf[st.Objective.ID] = st
+	}
+	for _, ob := range ev.in.Objectives {
 		st, ok := statusOf[ob.ID]
 		if !ok {
 			continue
 		}
 		id := NodeID(ob.Target.Kind, ob.Target.ID)
-		o := owns[id]
+		o := ev.owns[id]
 		if o == nil {
 			continue
 		}
 		switch st.State {
 		case Degraded:
 			o.add(CheckObjectivePrefix+ob.ID, Degraded, st.MissRatio, ob.MissAllowed)
-			signalled[id] = true
+			ev.signalled[id] = true
 		case Healthy:
-			signalled[id] = true
+			ev.signalled[id] = true
 		}
 	}
-	for _, n := range nodes {
-		o := owns[n.ID]
+}
+
+// settleAll gives each node its own state: what its checks make, else healthy when something it is made of has run, else unknown.
+func (ev *evaluation) settleAll() {
+	for _, n := range ev.nodes {
+		o := ev.owns[n.ID]
 		if o == nil || o.state == Paused {
 			continue
 		}
 		switch {
 		case len(o.checks) > 0:
 			o.settle(Healthy)
-		case signalled[n.ID] || sourceAbove(in.Graph, n.ID, signalled):
+		case ev.signalled[n.ID] || sourceAbove(ev.in.Graph, n.ID, ev.signalled):
 			o.state = Healthy
 		default:
 			o.state = Unknown
 		}
 	}
-	// what each node is affected by
+}
+
+// rows makes the row of each node: its own state, or affected upstream when something above it is bad, with the root causes.
+func (ev *evaluation) rows() {
+	g := ev.in.Graph
 	badAbove := map[string][]string{}
-	var bads []string
-	for _, n := range nodes {
-		if o := owns[n.ID]; o != nil && Bad(o.state) {
-			bads = append(bads, n.ID)
+	for _, n := range ev.nodes {
+		if o := ev.owns[n.ID]; o != nil && Bad(o.state) {
+			for _, d := range g.Reach(n.ID, lineage.Down) {
+				badAbove[d] = append(badAbove[d], n.ID)
+			}
 		}
 	}
-	for _, b := range bads {
-		for _, d := range in.Graph.Reach(b, lineage.Down) {
-			badAbove[d] = append(badAbove[d], b)
-		}
-	}
-	for _, n := range nodes {
+	for _, n := range ev.nodes {
 		kind, id := healthKind(n)
-		o := owns[n.ID]
+		o := ev.owns[n.ID]
 		if kind == "" || o == nil {
 			continue
 		}
-		h := Health{KG: in.KG, Kind: kind, ID: id, Own: o.state, State: o.state, Checks: append([]Check{}, o.checks...), Causes: []CauseRef{}, Set: in.Set}
+		h := Health{KG: ev.in.KG, Kind: kind, ID: id, Own: o.state, State: o.state, Checks: append([]Check{}, o.checks...), Causes: []CauseRef{}, Set: ev.in.Set}
 		if h.State != Paused && !Bad(h.State) && len(badAbove[n.ID]) > 0 {
 			h.State = AffectedUpstream
 		}
-		h.Causes = causesOf(n.ID, owns, badAbove, in.Graph)
-		res.Rows = append(res.Rows, h)
+		h.Causes = causesOf(n.ID, ev.owns, badAbove, g)
+		ev.res.Rows = append(ev.res.Rows, h)
 	}
-	SortHealth(res.Rows)
-	sort.SliceStable(res.Signals, func(i, j int) bool { return res.Signals[i].ID < res.Signals[j].ID })
-	return res
 }
 
 // causesOf is the root causes of a node: itself when it is bad and nothing above it is, else the bad nodes above it that nothing bad is above.
@@ -257,19 +278,7 @@ func ownSource(o *own, info SourceInfo, runs *SourceRuns, now time.Time, res *Ev
 	if runs == nil || runs.Last == nil {
 		return false
 	}
-	last := runs.Last
-	switch last.Result {
-	case ResultFailed:
-		o.add(CheckRunFailed, Failing, 1, 0)
-	case ResultCanceled:
-		o.add(CheckGuardBlocked, Failing, 1, 0)
-	case ResultAwaiting:
-		if last.Stops() {
-			o.add(CheckGuardBlocked, Failing, 1, 0)
-		} else {
-			o.add(CheckApplyHeld, Degraded, 1, 0)
-		}
-	}
+	lastRunChecks(o, runs.Last)
 	if info.Every > 0 && runs.Good != nil {
 		age := now.Sub(runs.Good.At)
 		if age < 0 {
@@ -282,6 +291,22 @@ func ownSource(o *own, info SourceInfo, runs *SourceRuns, now time.Time, res *Ev
 		}
 	}
 	return true
+}
+
+// lastRunChecks adds the check of how the newest run of a source ended.
+func lastRunChecks(o *own, last *RunInfo) {
+	switch last.Result {
+	case ResultFailed:
+		o.add(CheckRunFailed, Failing, 1, 0)
+	case ResultCanceled:
+		o.add(CheckGuardBlocked, Failing, 1, 0)
+	case ResultAwaiting:
+		if last.Stops() {
+			o.add(CheckGuardBlocked, Failing, 1, 0)
+		} else {
+			o.add(CheckApplyHeld, Degraded, 1, 0)
+		}
+	}
 }
 
 // ownDataset sets the checks of a dataset from what the newest whole run said of it, and says whether it has a signal.

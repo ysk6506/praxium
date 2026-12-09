@@ -106,66 +106,113 @@ func ParseObjective(body []byte) (Objective, []Problem) {
 // Normalize checks the document and fills the defaults.
 func (d ObjectiveDoc) Normalize() (Objective, []Problem) {
 	o := Objective{ObjectiveDoc: d, PeriodSpan: DefaultPeriod, MissAllowed: DefaultAllowedMiss}
-	var ps []Problem
-	bad := func(ptr, msg string) { ps = append(ps, Problem{Pointer: ptr, Message: msg}) }
+	var ps problems
 	if !SafeText(d.ID) {
-		bad("/id", "the id is a plain name: letters, digits and _ . : / # @ + -")
+		ps.bad("/id", "the id is a plain name: letters, digits and _ . : / # @ + -")
 	}
 	if !SafeText(d.Target.ID) {
-		bad("/target/id", "the target names a feed, a type or an attribute by its id")
+		ps.bad("/target/id", "the target names a feed, a type or an attribute by its id")
 	}
-	if d.Severity == "" {
+	o.normalizeSeverity(&ps)
+	o.normalizePeriod(&ps)
+	o.normalizeKind(&ps)
+	o.normalizeThreshold(&ps)
+	return o, ps
+}
+
+// problems are what is wrong with a document, in the order found.
+type problems []Problem
+
+func (ps *problems) bad(ptr, msg string) { *ps = append(*ps, Problem{Pointer: ptr, Message: msg}) }
+
+func (o *Objective) normalizeSeverity(ps *problems) {
+	switch o.Severity {
+	case "":
 		o.Severity = SevWarning
-	} else if d.Severity != SevInfo && d.Severity != SevWarning && d.Severity != SevCritical {
-		bad("/severity", "the severity is info, warning or critical")
+	case SevInfo, SevWarning, SevCritical:
+	default:
+		ps.bad("/severity", "the severity is info, warning or critical")
 	}
-	if d.Period != "" {
-		if span, err := ParseSpan(d.Period); err != nil || span < time.Hour || span > 366*24*time.Hour {
-			bad("/period", "the period is a span from 1h to 366d")
+}
+
+// normalizePeriod reads the period and the share that may miss, with the defaults for what is not given.
+func (o *Objective) normalizePeriod(ps *problems) {
+	if o.Period != "" {
+		if span, err := ParseSpan(o.Period); err != nil || span < time.Hour || span > 366*24*time.Hour {
+			ps.bad("/period", "the period is a span from 1h to 366d")
 		} else {
 			o.PeriodSpan = span
 		}
 	}
-	if d.AllowedMiss != nil {
-		if *d.AllowedMiss < 0 || *d.AllowedMiss >= 1 || math.IsNaN(*d.AllowedMiss) {
-			bad("/allowed_miss", "the share that may miss is from 0 up to, not including, 1")
+	if m := o.AllowedMiss; m != nil {
+		if *m < 0 || *m >= 1 || math.IsNaN(*m) {
+			ps.bad("/allowed_miss", "the share that may miss is from 0 up to, not including, 1")
 		} else {
-			o.MissAllowed = *d.AllowedMiss
+			o.MissAllowed = *m
 		}
 	}
+}
+
+// normalizeKind checks that the kind is one that is judged and that its target is of a kind it can be about.
+func (o *Objective) normalizeKind(ps *problems) {
 	targets := map[string][]string{ObjFreshness: {ResFeed, ResObjectType, ResAttribute}, ObjFillRate: {ResObjectType, ResAttribute}, ObjValidity: {ResFeed}, ObjVolume: {ResFeed}}
-	allowed, known := targets[d.Kind]
+	allowed, known := targets[o.Kind]
 	switch {
 	case !known:
-		bad("/kind", "the kind is freshness, fill_rate, validity or volume (competency_fill, latency, lag, on_time_ratio and error_ratio are not judged yet)")
-	case !contains(allowed, d.Target.Kind):
-		bad("/target/kind", "a "+d.Kind+" objective is about "+strings.Join(allowed, ", "))
+		ps.bad("/kind", "the kind is freshness, fill_rate, validity or volume (competency_fill, latency, lag, on_time_ratio and error_ratio are not judged yet)")
+	case !contains(allowed, o.Target.Kind):
+		ps.bad("/target/kind", "a "+o.Kind+" objective is about "+strings.Join(allowed, ", "))
 	}
-	t := d.Threshold
-	switch d.Kind {
+}
+
+// normalizeThreshold checks the threshold against what the kind gives, and reads the age a freshness objective allows.
+func (o *Objective) normalizeThreshold(ps *problems) {
+	t := o.Threshold
+	switch o.Kind {
 	case ObjFreshness:
-		span, err := ParseSpan(t.Within)
-		if t.Within == "" || err != nil || span < time.Minute || span > 366*24*time.Hour {
-			bad("/threshold/within", "a freshness objective gives the age it may reach as a span from 1m to 366d")
-		}
-		o.Within = span
-		if t.Min != nil || t.Max != nil {
-			bad("/threshold", "a freshness objective has within only")
-		}
+		o.normalizeWithin(ps)
 	case ObjFillRate:
-		if t.Min == nil || *t.Min < 0 || *t.Min > 1 || t.Within != "" || t.Max != nil {
-			bad("/threshold/min", "a fill_rate objective gives min, the share of objects that have a value, from 0 to 1")
+		if !shareThreshold(t.Min, t.Max, t.Within) {
+			ps.bad("/threshold/min", "a fill_rate objective gives min, the share of objects that have a value, from 0 to 1")
 		}
 	case ObjValidity:
-		if t.Max == nil || *t.Max < 0 || *t.Max > 1 || t.Within != "" || t.Min != nil {
-			bad("/threshold/max", "a validity objective gives max, the share of records that may be a problem, from 0 to 1")
+		if !shareThreshold(t.Max, t.Min, t.Within) {
+			ps.bad("/threshold/max", "a validity objective gives max, the share of records that may be a problem, from 0 to 1")
 		}
 	case ObjVolume:
-		if t.Within != "" || t.Min == nil && t.Max == nil || t.Min != nil && *t.Min < 0 || t.Max != nil && *t.Max < 0 || t.Min != nil && t.Max != nil && *t.Min > *t.Max {
-			bad("/threshold", "a volume objective gives min and max, the records a run receives, with min not above max")
+		if !volumeThreshold(t) {
+			ps.bad("/threshold", "a volume objective gives min and max, the records a run receives, with min not above max")
 		}
 	}
-	return o, ps
+}
+
+// normalizeWithin reads the age a freshness objective allows; it gives nothing else.
+func (o *Objective) normalizeWithin(ps *problems) {
+	t := o.Threshold
+	span, err := ParseSpan(t.Within)
+	if t.Within == "" || err != nil || span < time.Minute || span > 366*24*time.Hour {
+		ps.bad("/threshold/within", "a freshness objective gives the age it may reach as a span from 1m to 366d")
+	}
+	o.Within = span
+	if t.Min != nil || t.Max != nil {
+		ps.bad("/threshold", "a freshness objective has within only")
+	}
+}
+
+// shareThreshold says whether the threshold is the one share the kind gives, from 0 to 1, and nothing else.
+func shareThreshold(share, other *float64, within string) bool {
+	return share != nil && *share >= 0 && *share <= 1 && within == "" && other == nil
+}
+
+// volumeThreshold says whether the threshold gives a min or a max or both, not below 0, with min not above max.
+func volumeThreshold(t Threshold) bool {
+	if t.Within != "" || t.Min == nil && t.Max == nil {
+		return false
+	}
+	if t.Min != nil && *t.Min < 0 || t.Max != nil && *t.Max < 0 {
+		return false
+	}
+	return t.Min == nil || t.Max == nil || *t.Min <= *t.Max
 }
 
 // Status is where an objective stands over its period: the judgements counted, the miss ratio (misses over the judgements that were known), the share of

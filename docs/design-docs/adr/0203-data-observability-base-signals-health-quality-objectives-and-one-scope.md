@@ -38,7 +38,7 @@ ADR-0013은 관측성의 전체 설계(8개 영역의 신호, 헬스 상태, 목
 7. **헬스 상태는 행 하나가 상태, 이유, 이력이다.** 행은 `since`(그 상태가 된 때)를 갖고, 상태가 바뀔 때마다 `health_transition`에 번호 순서대로 한 줄을 더한다.
 8. **읽기는 한 곳이 정한 범위를 거친다.** 헬스, 품질, 신호, 목표, 힌트는 모두 `core.kgread.Service.ObserveScope`가 KG를 읽는 읽기 필터(부여와 등급 상한)에서 만든 `observe.Scope`로 걸러진다. 보이는 타입이면 그 타입, 그 속성, 그 타입을 만드는 피드, 데이터셋, 소스가 보이고 아닌 것은 없는 것과 같다(자원 하나를 지목해도 not found). 숨겨진 수는 범위 전체를 읽는 사람에게만 센다. 행 단위 범위가 읽기 필터를 바꾸면 이 한 곳만 바뀐다.
 9. **알림이 앉을 자리.** 알림 묶음은 `Store.Transitions(kg, after, limit)`로 상태 전이를 번호 순서로 읽고, 서버 안에서는 `observe.Config.OnTransition`이 판정마다 전이 목록을 준다. 알림은 이 기반의 행을 바꾸지 않고 읽기만 한다.
-10. **API.** `GET /v1/metrics`(닫힌 지표 목록), `POST /v1/metrics/query`, `GET /v1/objectives`, `GET /v1/kgs/{kg}/health`, `GET /v1/kgs/{kg}/health/{resource_kind}/{resource_id}`, `POST /v1/kgs/{kg}/queries:health`, `POST /v1/kgs/{kg}/queries:quality`(모두 `read`). 찾기, 객체 읽기, 이웃의 응답(REST와 MCP)의 `meta.health_hint`(`has_unhealthy_inputs`, `worst_state`, `total`, `items`)는 읽은 타입과 속성의 상태에서 만들고 에이전트(MCP)에는 앞의 3개만 준다. 관측성이 없는 서버는 `server.unavailable`이고 힌트가 없다.
+10. **API.** `GET /v1/metrics`(닫힌 지표 목록), `POST /v1/metrics:query`, `GET /v1/objectives`, `GET /v1/kgs/{kg}/health`, `GET /v1/kgs/{kg}/health/{resource_kind}/{resource_id}`, `POST /v1/kgs/{kg}/queries:health`, `POST /v1/kgs/{kg}/queries:quality`(모두 `read`). 찾기, 객체 읽기, 이웃의 응답(REST와 MCP)의 `meta.health_hint`(`has_unhealthy_inputs`, `worst_state`, `total`, `items`)는 읽은 타입과 속성의 상태에서 만들고 에이전트(MCP)에는 앞의 3개만 준다. 관측성이 없는 서버는 `server.unavailable`이고 힌트가 없다.
 11. **하네스.** 새 단위 `core.observe`와 `adapter.pgobserve`를 등록하고 `core.kgread`, `adapter.http`가 `core.observe`를 읽게 한다. 계획된 경로에서 일곱 경로를 뺀다.
 
 ## 이유

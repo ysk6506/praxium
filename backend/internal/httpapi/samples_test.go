@@ -65,7 +65,7 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/secrets/{secret_id}:release-sources": {Status: http.StatusForbidden},
 	// The health of the data (ADR-0203): the catalog of the metrics is closed and fixed by the build; the rest is read from the observability, which a server
 	// put together without one lacks (503). Their answers with one are in observe_rest_test.go.
-	"POST /v1/metrics/query":                                {Status: http.StatusServiceUnavailable},
+	"POST /v1/metrics:query":                                {Status: http.StatusServiceUnavailable},
 	"GET /v1/objectives":                                    {Status: http.StatusServiceUnavailable},
 	"GET /v1/kgs/{kg}/health":                               {Status: http.StatusServiceUnavailable},
 	"GET /v1/kgs/{kg}/health/{resource_kind}/{resource_id}": {Status: http.StatusServiceUnavailable},

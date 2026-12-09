@@ -125,23 +125,24 @@ type mcpSource struct {
 }
 
 // mcpGate is what judges a call of the MCP interface: the log, the grants of the accounts, the clock they are judged by and the cap of the grade
-// (ADR-0194).
+// (ADR-0194), and the observability whose health the answers hint at (nil without one, ADR-0203).
 type mcpGate struct {
-	log    *slog.Logger
-	grants access.GrantBook
-	now    func() time.Time
-	cap    access.Grade
+	log     *slog.Logger
+	grants  access.GrantBook
+	now     func() time.Time
+	cap     access.Grade
+	observe *observe.Service
 }
 
 // mcpSourceOf builds the source over the engine of the queries, the store and the desk of the queries (nil without -queries). held gives the model the
 // server holds at a call; nil means reg.
-func mcpSourceOf(engine *query.Engine, store graph.Store, reg *model.Registry, held func() *model.Registry, desk *queryDesk, obs *observe.Service, gate mcpGate) mcpSource {
+func mcpSourceOf(engine *query.Engine, store graph.Store, reg *model.Registry, held func() *model.Registry, desk *queryDesk, gate mcpGate) mcpSource {
 	src := mcpSource{reads: func() *kgread.Service {
 		r := reg
 		if held != nil {
 			r = held()
 		}
-		svc := &kgread.Service{Registry: r, Queries: engine.With(r), KGs: store, Log: gate.log, Grants: gate.grants, Now: gate.now, Cap: gate.cap, Observe: obs}
+		svc := &kgread.Service{Registry: r, Queries: engine.With(r), KGs: store, Log: gate.log, Grants: gate.grants, Now: gate.now, Cap: gate.cap, Observe: gate.observe}
 		if desk != nil {
 			svc.Reads = desk.reads.With(r)
 		}

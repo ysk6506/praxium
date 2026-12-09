@@ -184,7 +184,7 @@
         }
       }
     },
-    "/v1/metrics/query": {
+    "/v1/metrics:query": {
       "post": {
         "operationId": "queryMetrics",
         "summary": "Query the signals",

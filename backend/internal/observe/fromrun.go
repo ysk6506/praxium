@@ -61,89 +61,119 @@ func FromRun(f RunFacts) []Signal {
 	if at.IsZero() {
 		at = f.Started
 	}
-	base := func(kind, id, metric string) Signal {
-		return Signal{KG: f.KG, Kind: kind, ID: id, Metric: metric, Window: WindowRun, At: at, Run: f.Run, Set: f.Set}
+	m := &runSignals{f: f, at: at}
+	m.ofTheRun(res)
+	if res == ResultSucceeded || res == ResultAwaiting {
+		m.ofTheDatasets()
+		m.ofTheExpectations()
+		m.ofTheDifference()
 	}
-	var out []Signal
-	add := func(s Signal) { out = append(out, s) }
-	whole := res == ResultSucceeded || res == ResultAwaiting
+	return m.out
+}
 
-	rr := ratio(withDetail(base(ResPipeline, f.Source, MRunResult), res), int64(f.Report.Coverage.Complete), int64(len(f.Report.Datasets)))
+// runSignals is the signals of one run being made.
+type runSignals struct {
+	f   RunFacts
+	at  time.Time
+	out []Signal
+}
+
+func (m *runSignals) base(kind, id, metric string) Signal {
+	return Signal{KG: m.f.KG, Kind: kind, ID: id, Metric: metric, Window: WindowRun, At: m.at, Run: m.f.Run, Set: m.f.Set}
+}
+
+// count adds the signal of a number of records or rows; detail is empty for a metric that has none.
+func (m *runSignals) count(kind, id, metric, detail string, n int) {
+	s := withDetail(m.base(kind, id, metric), detail)
+	s.Value, s.Num = float64(n), int64(n)
+	m.out = append(m.out, s)
+}
+
+// unit adds the signal of one thing that happened, which has no total to be counted against.
+func (m *runSignals) unit(kind, id, metric, detail string) {
+	s := withDetail(m.base(kind, id, metric), detail)
+	s.Value = 1
+	m.out = append(m.out, s)
+}
+
+// flag adds the signal that is 1 when the condition holds and 0 when it does not.
+func (m *runSignals) flag(kind, id, metric string, on bool) {
+	s := m.base(kind, id, metric)
+	if on {
+		s.Value = 1
+	}
+	m.out = append(m.out, s)
+}
+
+// ofTheRun is what the run says of the pipeline of its source: how it ended, how long it took, what held it and the problems it gave.
+func (m *runSignals) ofTheRun(res string) {
+	f := m.f
+	rr := ratio(withDetail(m.base(ResPipeline, f.Source, MRunResult), res), int64(f.Report.Coverage.Complete), int64(len(f.Report.Datasets)))
 	rr.Value = 1
-	add(rr)
+	m.out = append(m.out, rr)
 	if !f.Started.IsZero() && !f.Ended.IsZero() && !f.Ended.Before(f.Started) {
-		s := base(ResPipeline, f.Source, MRunDuration)
+		s := m.base(ResPipeline, f.Source, MRunDuration)
 		s.Value = f.Ended.Sub(f.Started).Seconds()
-		add(s)
+		m.out = append(m.out, s)
 	}
 	for _, t := range f.Times {
 		if SafeText(t.Step) {
-			s := withDetail(base(ResPipeline, f.Source, MStageDuration), t.Step)
+			s := withDetail(m.base(ResPipeline, f.Source, MStageDuration), t.Step)
 			s.Value = float64(t.Millis) / 1000
-			add(s)
+			m.out = append(m.out, s)
 		}
 	}
 	if (res == ResultFailed || res == ResultCanceled) && f.Code != "" {
-		s := withDetail(base(ResPipeline, f.Source, MErrorCount), f.Code)
-		s.Value = 1
-		add(s)
+		m.unit(ResPipeline, f.Source, MErrorCount, f.Code)
 	}
-	for _, g := range f.Guard {
-		if !g.Stop || !SafeText(g.Code) {
-			continue
+	m.ofWhatHeldIt()
+}
+
+// ofWhatHeldIt is the safeguards that stopped the run and the problems it gave.
+func (m *runSignals) ofWhatHeldIt() {
+	for _, g := range m.f.Guard {
+		if g.Stop && SafeText(g.Code) {
+			m.unit(ResPipeline, m.f.Source, MApplyHeld, g.Code)
 		}
-		s := withDetail(base(ResPipeline, f.Source, MApplyHeld), g.Code)
-		s.Value = 1
-		add(s)
 	}
-	for _, p := range f.Report.Problems {
+	for _, p := range m.f.Report.Problems {
 		if SafeText(p.Code) && p.Count > 0 {
-			s := withDetail(base(ResPipeline, f.Source, MProblemRecords), p.Code)
-			s.Value, s.Num = float64(p.Count), int64(p.Count)
-			add(s)
+			m.count(ResPipeline, m.f.Source, MProblemRecords, p.Code, p.Count)
 		}
 	}
-	if !whole {
-		return out
-	}
-	for _, d := range f.Report.Datasets {
-		id := f.Source + "/" + d.Dataset
+}
+
+// ofTheDatasets is what each dataset received and what became of its records.
+func (m *runSignals) ofTheDatasets() {
+	for _, d := range m.f.Report.Datasets {
+		id := m.f.Source + "/" + d.Dataset
 		if !SafeText(id) {
 			continue
 		}
-		counter := func(metric string, n int) {
-			s := base(ResDataset, id, metric)
-			s.Value, s.Num = float64(n), int64(n)
-			add(s)
-		}
-		counter(MRecordsReceived, d.Records)
-		counter(MUnreadable, d.Unreadable)
-		cc := base(ResDataset, id, MCaptureComplete)
-		if d.Coverage == string(ingest.CoverageComplete) {
-			cc.Value = 1
-		}
-		add(cc)
+		m.count(ResDataset, id, MRecordsReceived, "", d.Records)
+		m.count(ResDataset, id, MUnreadable, "", d.Unreadable)
+		m.flag(ResDataset, id, MCaptureComplete, d.Coverage == string(ingest.CoverageComplete))
 		if fa := d.Fates; fa != nil {
 			for detail, n := range map[string]int{"used": fa.Used, "filtered": fa.Filtered, "problem": fa.Problem, "unused": fa.Unused} {
-				s := withDetail(base(ResDataset, id, MRecordOutcome), detail)
-				s.Value, s.Num = float64(n), int64(n)
-				add(s)
+				m.count(ResDataset, id, MRecordOutcome, detail, n)
 			}
-			rb := base(ResDataset, id, MReconciliation)
-			if fa.Total() == d.Records {
-				rb.Value = 1
-			}
-			add(rb)
+			m.flag(ResDataset, id, MReconciliation, fa.Total() == d.Records)
 		}
 	}
-	for _, g := range f.Guard {
-		if g.Code == ingest.GuardExpectation && g.Dataset != "" && SafeText(g.Expectation) && SafeText(f.Source+"/"+g.Dataset) {
-			s := withDetail(base(ResDataset, f.Source+"/"+g.Dataset, MExpectationViol), g.Expectation)
-			s.Value, s.Num = float64(g.Violations), int64(g.Violations)
-			add(s)
+}
+
+// ofTheExpectations is the violations of the expectations that held the run.
+func (m *runSignals) ofTheExpectations() {
+	for _, g := range m.f.Guard {
+		if g.Code == ingest.GuardExpectation && g.Dataset != "" && SafeText(g.Expectation) && SafeText(m.f.Source+"/"+g.Dataset) {
+			m.count(ResDataset, m.f.Source+"/"+g.Dataset, MExpectationViol, g.Expectation, g.Violations)
 		}
 	}
-	tally := append([]ingest.ReportTally(nil), f.Report.Diff.Tally...)
+}
+
+// ofTheDifference is the rows of the difference of the run by type.
+func (m *runSignals) ofTheDifference() {
+	tally := append([]ingest.ReportTally(nil), m.f.Report.Diff.Tally...)
 	sort.SliceStable(tally, func(i, j int) bool {
 		a, b := tally[i], tally[j]
 		if a.Kind != b.Kind {
@@ -159,11 +189,8 @@ func FromRun(f RunFacts) []Signal {
 		if metric == "" || !SafeText(t.Type) || t.Rows == 0 {
 			continue
 		}
-		s := base(kind, t.Type, metric)
-		s.Value, s.Num = float64(t.Rows), int64(t.Rows)
-		add(s)
+		m.count(kind, t.Type, metric, "", t.Rows)
 	}
-	return out
 }
 
 func withDetail(s Signal, detail string) Signal { s.Detail = detail; return s }

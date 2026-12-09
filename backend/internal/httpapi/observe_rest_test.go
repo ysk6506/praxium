@@ -9,45 +9,13 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/graph"
-	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
-	"github.com/ysk6506/praxium/backend/internal/lineage"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/observe"
 )
 
 // The routes of the health of the data (ADR-0203, REQ-180, REQ-181, REQ-182, REQ-187, REQ-150) over an observability in memory with made-up health and
 // signals. What the rows are made of is tested in the observe unit; here the routes, the shapes against the contract and the hint on the answers.
-
-type obsRestDefs struct {
-	g    *lineage.Graph
-	objs []observe.Objective
-}
-
-func (d obsRestDefs) Lineage(context.Context) (*lineage.Graph, error)       { return d.g, nil }
-func (d obsRestDefs) Sources(context.Context) ([]observe.SourceInfo, error) { return nil, nil }
-func (d obsRestDefs) Objectives(context.Context) ([]observe.Objective, error) {
-	return d.objs, nil
-}
-
-func obsRestLineage() *lineage.Graph {
-	cols := func(names ...string) []ingest.Column {
-		out := make([]ingest.Column, 0, len(names))
-		for _, n := range names {
-			out = append(out, ingest.Column{Name: n})
-		}
-		return out
-	}
-	racks := ingest.Source{ID: "src_racks", Adapter: "file", Datasets: []ingest.Dataset{{ID: "ds_racks", NaturalKey: []string{"rack_id"}, Columns: cols("rack_id", "label")}}}
-	servers := ingest.Source{ID: "src_servers", Adapter: "file", Datasets: []ingest.Dataset{{ID: "ds_servers", NaturalKey: []string{"asset_id"}, Columns: cols("asset_id", "hostname")}}}
-	m1 := ingest.Mapping{ID: "src_racks", Feeds: []ingest.Feed{{ID: "f_racks", Dataset: "ds_racks", ObjectType: "Rack", Basis: "configured", CreatesObjects: true,
-		Attributes: []ingest.AttrMap{{Attribute: "name", Column: "label"}}, Identity: []ingest.IdentityMap{{Components: []ingest.KeyComponent{{Property: "rack_id", Column: "rack_id"}}}}}}}
-	m2 := ingest.Mapping{ID: "src_servers", Feeds: []ingest.Feed{{ID: "f_servers", Dataset: "ds_servers", ObjectType: "PhysicalServer", Basis: "configured", CreatesObjects: true,
-		Attributes: []ingest.AttrMap{{Attribute: "name", Column: "hostname"}}, Identity: []ingest.IdentityMap{{Components: []ingest.KeyComponent{{Property: "asset_id", Column: "asset_id"}}}}}}}
-	return lineage.Build(lineage.Input{SetNo: 1, SetHash: "h",
-		Sources:  []lineage.SourceDoc{{ItemID: "i1", Source: racks}, {ItemID: "i2", Source: servers}},
-		Mappings: []lineage.MappingDoc{{ItemID: "i3", Mapping: m1, SourceID: "src_racks"}, {ItemID: "i4", Mapping: m2, SourceID: "src_servers"}}})
-}
 
 // obsWorld is a server whose KG has the health of two sources, one of which fails, some points of the quality and one objective.
 func obsWorld(t *testing.T) *kgWorld {
@@ -60,7 +28,7 @@ func obsWorld(t *testing.T) *kgWorld {
 	}
 	return buildKGWorld(t, kgOptions{observe: func(store *graph.ScratchStore, kg graph.KG, reg *model.Registry, clock kernel.Clock) *observe.Service {
 		st := observe.NewMem()
-		svc := observe.New(observe.Config{Store: st, Defs: obsRestDefs{g: obsRestLineage(), objs: []observe.Objective{obj}}, KGs: store, Registry: func() *model.Registry { return reg }, Clock: clock})
+		svc := observe.New(observe.Config{Store: st, Defs: observe.SampleDefinitions(obj), KGs: store, Registry: func() *model.Registry { return reg }, Clock: clock})
 		now := clock.Now()
 		id := kg.ID.String()
 		bad := observe.CauseRef{Kind: observe.ResSource, ID: "src_servers", Check: "run_failed", State: observe.Failing}
@@ -159,8 +127,8 @@ func TestTheQueriesHealthAndQuality(t *testing.T) {
 		{"/v1/kgs/main/queries:health", "/v1/kgs/{kg}/queries:health", `{"resource_kind":"feed","resource_id":"f_servers","include":["downstream"]}`},
 		{"/v1/kgs/main/queries:quality", "/v1/kgs/{kg}/queries:quality", `{"metrics":["attribute_fill"],"compare":true}`},
 		{"/v1/kgs/main/queries:quality", "/v1/kgs/{kg}/queries:quality", `{}`},
-		{"/v1/metrics/query", "/v1/metrics/query", `{"kg":"main","metrics":["records_received"]}`},
-		{"/v1/metrics/query", "/v1/metrics/query", `{}`},
+		{"/v1/metrics:query", "/v1/metrics:query", `{"kg":"main","metrics":["records_received"]}`},
+		{"/v1/metrics:query", "/v1/metrics:query", `{}`},
 	} {
 		r := w.post(c.target, c.body)
 		if err := validator.ValidateResponse("POST", c.template, r.status, r.header.Get("Content-Type"), r.headers, r.body); err != nil {
@@ -176,16 +144,16 @@ func TestTheQueriesHealthAndQuality(t *testing.T) {
 	if series["resource_id"] != "Rack.name" || len(series["points"].([]any)) != 2 || cmp["delta"].(float64) < 0.0999 {
 		t.Errorf("the comparison of the two versions: %+v", series)
 	}
-	pts := okJSON(t, w.post("/v1/metrics/query", `{"metrics":["records_received"]}`))["data"].([]any)
+	pts := okJSON(t, w.post("/v1/metrics:query", `{"metrics":["records_received"]}`))["data"].([]any)
 	if len(pts) != 1 || pts[0].(map[string]any)["run_id"] != float64(7) {
 		t.Errorf("the signals: %+v", pts)
 	}
 	for _, c := range []struct{ target, body, code string }{
 		{"/v1/kgs/main/queries:health", `{"states":["sad"]}`, "invalid_input.field"},
 		{"/v1/kgs/main/queries:quality", `{"metrics":["run_result"]}`, "invalid_input.field"},
-		{"/v1/metrics/query", `{"metrics":["nothing_here"]}`, "invalid_input.field"},
-		{"/v1/metrics/query", `{"resource_kind":"feed"}`, "invalid_input.field"},
-		{"/v1/metrics/query", `{"since":"yesterday"}`, "invalid_input.field"},
+		{"/v1/metrics:query", `{"metrics":["nothing_here"]}`, "invalid_input.field"},
+		{"/v1/metrics:query", `{"resource_kind":"feed"}`, "invalid_input.field"},
+		{"/v1/metrics:query", `{"since":"yesterday"}`, "invalid_input.field"},
 		{"/v1/kgs/no-such-kg/queries:health", `{}`, "not_found.resource"},
 	} {
 		if r := w.post(c.target, c.body); r.status < 400 || r.code(t) != c.code {

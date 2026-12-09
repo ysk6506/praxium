@@ -84,33 +84,26 @@ func scanPoints(rows *sql.Rows) ([]observe.Signal, error) {
 	return out, rows.Err()
 }
 
-// Signals implements observe.Store.
-func (s *Store) Signals(ctx context.Context, q observe.SignalQuery) ([]observe.Signal, error) {
-	conds, args := []string{}, []any{}
-	add := func(cond string, v any) {
+// signalWhere makes the condition of a query of signals and the values it binds.
+func signalWhere(q observe.SignalQuery) (string, []any) {
+	var conds []string
+	var args []any
+	add := func(col string, v any) {
 		args = append(args, v)
-		conds = append(conds, fmt.Sprintf(cond, len(args)))
+		conds = append(conds, fmt.Sprintf("%s $%d", col, len(args)))
 	}
-	if q.KG != "" {
-		add("kg_id = $%d", q.KG)
-	}
-	if q.Kind != "" {
-		add("resource_kind = $%d", q.Kind)
-	}
-	if q.ID != "" {
-		add("resource_id = $%d", q.ID)
-	}
-	if q.Detail != "" {
-		add("detail_key = $%d", q.Detail)
-	}
-	if q.Window != "" {
-		add("window_kind = $%d", q.Window)
+	for _, f := range []struct{ col, val string }{
+		{"kg_id =", q.KG}, {"resource_kind =", q.Kind}, {"resource_id =", q.ID}, {"detail_key =", q.Detail}, {"window_kind =", q.Window},
+	} {
+		if f.val != "" {
+			add(f.col, f.val)
+		}
 	}
 	if q.Run != 0 {
-		add("run_no = $%d", q.Run)
+		add("run_no =", q.Run)
 	}
 	if q.Seq != 0 {
-		add("change_seq = $%d", q.Seq)
+		add("change_seq =", q.Seq)
 	}
 	if len(q.Metrics) > 0 {
 		var ph []string
@@ -121,11 +114,20 @@ func (s *Store) Signals(ctx context.Context, q observe.SignalQuery) ([]observe.S
 		conds = append(conds, "metric IN ("+strings.Join(ph, ",")+")")
 	}
 	if !q.Since.IsZero() {
-		add("window_start >= $%d", micro(q.Since))
+		add("window_start >=", micro(q.Since))
 	}
 	if !q.Until.IsZero() {
-		add("window_start <= $%d", micro(q.Until))
+		add("window_start <=", micro(q.Until))
 	}
+	if len(conds) == 0 {
+		return "", args
+	}
+	return " WHERE " + strings.Join(conds, " AND "), args
+}
+
+// Signals implements observe.Store.
+func (s *Store) Signals(ctx context.Context, q observe.SignalQuery) ([]observe.Signal, error) {
+	where, args := signalWhere(q)
 	dir := "ASC"
 	if q.Newest {
 		dir = "DESC"
@@ -133,10 +135,6 @@ func (s *Store) Signals(ctx context.Context, q observe.SignalQuery) ([]observe.S
 	limit := q.Limit
 	if limit < 1 || limit > observe.MaxSignals {
 		limit = observe.MaxSignals
-	}
-	where := ""
-	if len(conds) > 0 {
-		where = " WHERE " + strings.Join(conds, " AND ")
 	}
 	stmt := fmt.Sprintf(`SELECT %s FROM metric_point%s ORDER BY window_start %s, run_no %s, resource_kind, resource_id, metric, detail_key LIMIT %d`, pointColumns, where, dir, dir, limit)
 	var out []observe.Signal

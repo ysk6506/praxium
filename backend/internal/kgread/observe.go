@@ -175,25 +175,9 @@ func (s *Service) AskHealth(ctx context.Context, req Request, body io.Reader) (R
 	if p := DecodeBody(body, &b); p != nil {
 		return none, p
 	}
-	if (b.ResourceKind == "") != (b.ResourceID == "") {
-		return none, fieldProblem(field("/resource_id", "invalid_input.field", map[string]any{"reason": "resource_kind and resource_id come together"}))
-	}
-	for i, in := range b.Include {
-		if in != "downstream" && in != "checks" {
-			return none, fieldProblem(field("/include/"+strconv.Itoa(i), "invalid_input.field", map[string]any{"reason": "include is checks or downstream"}))
-		}
-	}
-	for i, st := range b.States {
-		if !slices.Contains(healthStates, st) {
-			return none, fieldProblem(field("/states/"+strconv.Itoa(i), "invalid_input.field", map[string]any{"reason": "a state is one of " + strings.Join(healthStates, ", ")}))
-		}
-	}
-	limit := b.Limit
-	if limit < 0 || limit > healthMaxLimit {
-		return none, fieldProblem(field("/limit", "invalid_input.field", map[string]any{"reason": "the limit is from 1 to 500"}))
-	}
-	if limit == 0 {
-		limit = healthDefaultLimit
+	limit, p := healthInput(b)
+	if p != nil {
+		return none, p
 	}
 	if b.ResourceKind != "" {
 		d, p := s.HealthOf(ctx, req, b.ResourceKind, b.ResourceID)
@@ -210,6 +194,11 @@ func (s *Service) AskHealth(ctx context.Context, req Request, body io.Reader) (R
 	if p != nil {
 		return none, p
 	}
+	return healthList(v, b, limit), nil
+}
+
+// healthList is the summary and the resources the question matched, cut at the limit.
+func healthList(v observe.HealthView, b healthBody, limit int) Result[any] {
 	kinds := map[string]int{}
 	items := []map[string]any{}
 	matching := 0
@@ -223,7 +212,34 @@ func (s *Service) AskHealth(ctx context.Context, req Request, body io.Reader) (R
 			items = append(items, r.View())
 		}
 	}
-	return Result[any]{Data: map[string]any{"summary": summaryOf(v, matching, kinds), "items": items}, Meta: healthMeta(v, matching > len(items))}, nil
+	return Result[any]{Data: map[string]any{"summary": summaryOf(v, matching, kinds), "items": items}, Meta: healthMeta(v, matching > len(items))}
+}
+
+// healthInput checks the body of the question health and gives the limit of the list (the default when none is given).
+func healthInput(b healthBody) (int, *Problem) {
+	bad := func(ptr, reason string) (int, *Problem) {
+		return 0, fieldProblem(field(ptr, "invalid_input.field", map[string]any{"reason": reason}))
+	}
+	if (b.ResourceKind == "") != (b.ResourceID == "") {
+		return bad("/resource_id", "resource_kind and resource_id come together")
+	}
+	for i, in := range b.Include {
+		if in != "downstream" && in != "checks" {
+			return bad("/include/"+strconv.Itoa(i), "include is checks or downstream")
+		}
+	}
+	for i, st := range b.States {
+		if !slices.Contains(healthStates, st) {
+			return bad("/states/"+strconv.Itoa(i), "a state is one of "+strings.Join(healthStates, ", "))
+		}
+	}
+	if b.Limit < 0 || b.Limit > healthMaxLimit {
+		return bad("/limit", "the limit is from 1 to 500")
+	}
+	if b.Limit == 0 {
+		return healthDefaultLimit, nil
+	}
+	return b.Limit, nil
 }
 
 var healthStates = []string{observe.Healthy, observe.Degraded, observe.Failing, observe.Paused, observe.Unknown, observe.AffectedUpstream}
