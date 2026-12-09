@@ -84,10 +84,7 @@
             "$ref": "#/components/schemas/ResultComplete"
           }
         },
-        "required": [
-          "trace_id",
-          "result_complete"
-        ]
+        "required": ["trace_id", "result_complete"]
       },
       "AdapterList": {
         "type": "object",
@@ -104,10 +101,7 @@
             "$ref": "#/components/schemas/AdapterListMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "DefinitionItem": {
         "type": "object",
@@ -119,10 +113,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "source",
-              "mapping"
-            ],
+            "enum": ["source", "mapping"],
             "description": "The kind of the item: source or mapping. A document is an item."
           },
           "name": {
@@ -142,22 +133,11 @@
             "description": "The hash of the document."
           },
           "disabled": {
-            "type": [
-              "boolean",
-              "null"
-            ],
+            "type": ["boolean", "null"],
             "description": "Whether a source is stopped (disabled); null for a mapping."
           }
         },
-        "required": [
-          "item_id",
-          "kind",
-          "name",
-          "revision",
-          "etag",
-          "content_hash",
-          "disabled"
-        ]
+        "required": ["item_id", "kind", "name", "revision", "etag", "content_hash", "disabled"]
       },
       "DefinitionItemListMeta": {
         "type": "object",
@@ -174,11 +154,7 @@
             "$ref": "#/components/schemas/DefinitionSetRef"
           }
         },
-        "required": [
-          "trace_id",
-          "result_complete",
-          "definition_set"
-        ]
+        "required": ["trace_id", "result_complete", "definition_set"]
       },
       "DefinitionItemList": {
         "type": "object",
@@ -195,10 +171,7 @@
             "$ref": "#/components/schemas/DefinitionItemListMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "DefinitionItemRevision": {
         "type": "object",
@@ -221,10 +194,7 @@
             "description": "Who stored it."
           },
           "message": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The message of the change; null when it had none."
           },
           "created_at": {
@@ -257,10 +227,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "source",
-              "mapping"
-            ],
+            "enum": ["source", "mapping"],
             "description": "The kind of the item: source or mapping. A document is an item."
           },
           "name": {
@@ -280,10 +247,7 @@
             "description": "The hash of the document."
           },
           "disabled": {
-            "type": [
-              "boolean",
-              "null"
-            ],
+            "type": ["boolean", "null"],
             "description": "Whether a source is stopped (disabled); null for a mapping."
           },
           "set_no": {
@@ -331,10 +295,7 @@
             }
           }
         },
-        "required": [
-          "trace_id",
-          "allowed_actions"
-        ]
+        "required": ["trace_id", "allowed_actions"]
       },
       "DefinitionItemAnswer": {
         "type": "object",
@@ -347,10 +308,7 @@
             "$ref": "#/components/schemas/DefinitionItemMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "DefinitionItemInput": {
         "type": "object",
@@ -377,9 +335,7 @@
             "description": "The whole document of the source or the mapping."
           }
         },
-        "required": [
-          "body"
-        ]
+        "required": ["body"]
       },
       "DefinitionItemsInput": {
         "type": "object",
@@ -397,9 +353,7 @@
             }
           }
         },
-        "required": [
-          "items"
-        ]
+        "required": ["items"]
       },
       "DefinitionItemProblem": {
         "type": "object",
@@ -410,10 +364,7 @@
             "description": "Which item of the request it is about (from 0); -1 when it is about none or about a stored document that is not in the change."
           },
           "document": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "source or mapping: the document it is in; null when it is about no document."
           },
           "pointer": {
@@ -433,14 +384,7 @@
             "description": "The sentence in English, for a code the screen has no words for."
           }
         },
-        "required": [
-          "item",
-          "document",
-          "pointer",
-          "code",
-          "params",
-          "message"
-        ]
+        "required": ["item", "document", "pointer", "code", "params", "message"]
       },
       "DefinitionItemApplied": {
         "type": "object",
@@ -451,18 +395,12 @@
             "description": "Which item of the request it is (from 0)."
           },
           "item_id": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Its id; null for an item that is new and not yet stored."
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "source",
-              "mapping"
-            ],
+            "enum": ["source", "mapping"],
             "description": "The kind of the item: source or mapping. A document is an item."
           },
           "name": {
@@ -471,19 +409,12 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "new",
-              "changed",
-              "unchanged"
-            ],
+            "enum": ["new", "changed", "unchanged"],
             "description": "new: the item is made; changed: it gets a new revision; unchanged: the document is what is stored."
           },
           "change": {
             "type": "string",
-            "enum": [
-              "connection",
-              "mapping"
-            ],
+            "enum": ["connection", "mapping"],
             "description": "connection: it changes how a source is reached, so edit_definitions and run_sources are both needed (a new source always does); mapping: edit_definitions is enough."
           },
           "reasons": {
@@ -494,17 +425,11 @@
             }
           },
           "revision": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": ["integer", "null"],
             "description": "The revision the item has after the apply; null in a check."
           },
           "etag": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The tag of that revision; null in a check."
           }
         },
@@ -529,18 +454,12 @@
             "description": "Which item of the request it is (from 0)."
           },
           "item_id": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Its id; null for an item that is new and not yet stored."
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "source",
-              "mapping"
-            ],
+            "enum": ["source", "mapping"],
             "description": "The kind of the item: source or mapping. A document is an item."
           },
           "name": {
@@ -549,19 +468,12 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "new",
-              "changed",
-              "unchanged"
-            ],
+            "enum": ["new", "changed", "unchanged"],
             "description": "new: the item is made; changed: it gets a new revision; unchanged: the document is what is stored."
           },
           "change": {
             "type": "string",
-            "enum": [
-              "connection",
-              "mapping"
-            ],
+            "enum": ["connection", "mapping"],
             "description": "connection: it changes how a source is reached, so edit_definitions and run_sources are both needed (a new source always does); mapping: edit_definitions is enough."
           },
           "reasons": {
@@ -572,17 +484,11 @@
             }
           },
           "revision": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": ["integer", "null"],
             "description": "The revision the item has after the apply; null in a check."
           },
           "etag": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The tag of that revision; null in a check."
           },
           "allowed": {
@@ -630,12 +536,7 @@
             }
           }
         },
-        "required": [
-          "valid",
-          "problems",
-          "omitted",
-          "items"
-        ]
+        "required": ["valid", "problems", "omitted", "items"]
       },
       "DefinitionItemsCheckAnswer": {
         "type": "object",
@@ -648,10 +549,7 @@
             "$ref": "#/components/schemas/Meta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "DefinitionItemsAppliedData": {
         "type": "object",
@@ -672,11 +570,7 @@
             }
           }
         },
-        "required": [
-          "changed",
-          "definition_set",
-          "items"
-        ]
+        "required": ["changed", "definition_set", "items"]
       },
       "DefinitionItemsApplyAnswer": {
         "type": "object",
@@ -689,10 +583,7 @@
             "$ref": "#/components/schemas/Meta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "DefinitionPreviewInput": {
         "type": "object",
@@ -718,9 +609,7 @@
             "description": "The most rows of one dataset (1 to 1000); 200 when it is left out."
           }
         },
-        "required": [
-          "samples"
-        ]
+        "required": ["samples"]
       },
       "DefinitionPreviewFeed": {
         "type": "object",
@@ -751,14 +640,7 @@
             "description": "Identifiers the rows claim."
           }
         },
-        "required": [
-          "feed",
-          "object_type",
-          "keyed",
-          "distinct_keys",
-          "no_identity",
-          "claims"
-        ]
+        "required": ["feed", "object_type", "keyed", "distinct_keys", "no_identity", "claims"]
       },
       "DefinitionPreviewDataset": {
         "type": "object",
@@ -863,10 +745,7 @@
             "description": "The dataset."
           },
           "feed": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The feed; null when it is about none."
           },
           "kind": {
@@ -874,10 +753,7 @@
             "description": "The kind of problem."
           },
           "field": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The column; null when it is about the whole row."
           },
           "row": {
@@ -885,10 +761,7 @@
             "description": "The place of the record among those given (from 1)."
           },
           "key": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The natural key of the row, a value of the source."
           },
           "reason": {
@@ -896,15 +769,7 @@
             "description": "The sentence, which may hold a value of the source."
           }
         },
-        "required": [
-          "dataset",
-          "feed",
-          "kind",
-          "field",
-          "row",
-          "key",
-          "reason"
-        ]
+        "required": ["dataset", "feed", "kind", "field", "row", "key", "reason"]
       },
       "DefinitionPreviewSample": {
         "type": "object",
@@ -938,19 +803,11 @@
                   "description": "The rows given."
                 }
               },
-              "required": [
-                "dataset",
-                "rows"
-              ]
+              "required": ["dataset", "rows"]
             }
           }
         },
-        "required": [
-          "origin",
-          "selection",
-          "max_rows",
-          "datasets"
-        ]
+        "required": ["origin", "selection", "max_rows", "datasets"]
       },
       "DefinitionPreview": {
         "type": "object",
@@ -1008,9 +865,7 @@
                 "description": "From ends whose to end is not in the sample."
               }
             },
-            "required": [
-              "link_ends"
-            ]
+            "required": ["link_ends"]
           },
           "unchecked": {
             "type": "array",
@@ -1044,10 +899,7 @@
             "$ref": "#/components/schemas/Meta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       }
     }
   }
