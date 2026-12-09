@@ -40,6 +40,8 @@ func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 		return "server.ingest_service_closed", nil
 	case ingestsvc.CodeRunStage:
 		return "conflict.state_not_allowed", map[string]any{"resource": "sync-run", "id": ref.run}
+	case ingestsvc.CodeKGGateTaken, ingestsvc.CodeRunHeld:
+		return "conflict.state_not_allowed", map[string]any{"resource": "sync-run", "id": ref.run, "reason": "kg_busy"}
 	case graph.CodeKGNotFound:
 		return "not_found.resource", map[string]any{"resource": "kg", "id": ref.kg}
 	case kernel.CodeNotFound:

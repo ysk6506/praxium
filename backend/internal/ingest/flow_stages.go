@@ -102,7 +102,10 @@ func (r *flowRun) compute(st RunState) error {
 	if _, err := s.TallyProblems(ctx, l); err != nil {
 		return err
 	}
-	if stop, err := r.judge(st.Marks); err != nil || stop {
+	if st.ApplyMode == ApplyAfterConfirmation || st.Review.Round > 0 {
+		return r.review(st)
+	}
+	if stop, err := r.judge(st); err != nil || stop {
 		return err
 	}
 	return s.AdvanceRun(ctx, l, RunComputing, RunApplying)
@@ -110,32 +113,42 @@ func (r *flowRun) compute(st RunState) error {
 
 // judge lets the guard judge the run before its apply: a RunGuard by the marks the run began with, the datasets of its source and the objects
 // its difference closes, any other by the report. A run it stops ends as canceled with its code and the reasons it gave (stop is true then).
-func (r *flowRun) judge(marks SourceMarks) (bool, error) {
+func (r *flowRun) judge(st RunState) (bool, error) {
 	if r.f.Guard == nil {
 		return false, nil
 	}
-	totals, err := r.f.Store.RunTotals(r.work, r.lease.No)
-	if err != nil {
-		return false, err
-	}
-	report := r.f.Plans.Report(totals)
-	var v GuardVerdict
-	if g, ok := r.f.Guard.(RunGuard); ok {
-		in := GuardInput{KG: r.kg, Received: report.Datasets, Closed: r.f.Plans.closedOf(totals.Diff), Marks: marks}
-		for _, d := range r.plan.Source.Datasets {
-			in.Datasets = append(in.Datasets, d.ID)
-		}
-		v, err = g.JudgeRun(r.work, in)
-	} else {
-		v, err = r.f.Guard.Judge(r.work, report)
-	}
+	v, err := r.verdict(st.Marks)
 	if err != nil {
 		return false, err
 	}
 	if !v.Stop {
 		return false, r.keepGuard(v.Reasons)
 	}
+	if r.f.ReviewOnStop {
+		// a run nobody watches (a schedule starts it) waits for a person to confirm what the safeguards stopped, and ends as nothing
+		if err := r.keepGuard(v.Reasons); err != nil {
+			return true, err
+		}
+		return true, r.hold(st)
+	}
 	return true, r.endEmptied(RunEnd{Stage: RunCanceled, Code: v.Code, Verdict: VerdictText(v.Reasons)})
+}
+
+// verdict is what the guard says of the run before its apply.
+func (r *flowRun) verdict(marks SourceMarks) (GuardVerdict, error) {
+	totals, err := r.f.Store.RunTotals(r.work, r.lease.No)
+	if err != nil {
+		return GuardVerdict{}, err
+	}
+	report := r.f.Plans.Report(totals)
+	if g, ok := r.f.Guard.(RunGuard); ok {
+		in := GuardInput{KG: r.kg, Received: report.Datasets, Closed: r.f.Plans.closedOf(totals.Diff), Marks: marks}
+		for _, d := range r.plan.Source.Datasets {
+			in.Datasets = append(in.Datasets, d.ID)
+		}
+		return g.JudgeRun(r.work, in)
+	}
+	return r.f.Guard.Judge(r.work, report)
 }
 
 // keepGuard keeps the reasons of a run the guard let go on, when there are any and the store keeps them (GuardKeeper).
@@ -171,6 +184,9 @@ func (r *flowRun) apply() error {
 		return err
 	}
 	p, err := r.f.Graph.StagedProgress(r.work, r.applyOf())
+	if err == nil {
+		r.applied.FromSeq, r.applied.ToSeq = p.AppliedSeq, p.AppliedSeq
+	}
 	for moved := 0; err == nil && (p.State == graph.StagedPending || p.State == graph.StagedOpen); {
 		if err = r.work.Err(); err != nil {
 			break
@@ -184,6 +200,7 @@ func (r *flowRun) apply() error {
 			err = cerr
 		default:
 			p, moved = next, 0
+			r.applied.ToSeq = p.AppliedSeq
 			err = r.renew(r.work)
 		}
 	}
@@ -211,6 +228,7 @@ func (r *flowRun) volatile() error {
 		if err != nil {
 			return err
 		}
+		r.applied.VolatileWritten += step.Written
 		if step.Done {
 			return r.f.Store.AdvanceRun(r.base, r.lease, RunVolatile, RunSettling)
 		}

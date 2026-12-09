@@ -33,6 +33,7 @@ type registryLists struct {
 	channels    *listDef
 	errorCodes  *listDef
 	reasonCodes *listDef
+	eventCodes  *listDef
 	catalogs    *listDef
 	// coverage maps a type id to the ids of the types an end naming it covers (itself and its subtypes).
 	typeIDs []string
@@ -55,6 +56,7 @@ func buildRegistryLists(reg *model.Registry) *registryLists {
 	l.channels = channelList()
 	l.errorCodes = errorCodeList()
 	l.reasonCodes = reasonCodeList()
+	l.eventCodes = eventCodeList()
 	l.catalogs = catalogList()
 	return l
 }
@@ -296,6 +298,7 @@ var catalogEntries = []struct{ name, href, about string }{
 	{"layers", "/v1/layers", "The layers the object types are grouped in."},
 	{"error-codes", "/v1/catalog/error-codes", "The closed catalogue of error codes."},
 	{"reason-codes", "/v1/catalog/reason-codes", "The reasons an action in allowed_actions is refused."},
+	{"event-codes", "/v1/catalog/event-codes", "The kinds of events of the stream, with what each means, its fields and what to do."},
 }
 
 func catalogList() *listDef {

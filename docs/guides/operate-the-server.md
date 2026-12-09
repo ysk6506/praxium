@@ -10,6 +10,7 @@ covers:
   - backend/cmd/praxium/secretcmd.go
   - backend/cmd/praxium/falkor.go
   - backend/cmd/praxium/querydesk.go
+  - backend/cmd/praxium/eventsink.go
 ---
 # 서버 운영하기
 
@@ -106,7 +107,6 @@ praxium api serve -addr 127.0.0.1:8080 -store file -store-data-dir /var/lib/prax
 ```
 
 - **허용하는 토큰**: 토큰이 가진 역할이 `viewer` 하나뿐인 서비스 계정의 토큰만 허용해요(`praxium admin account create`로 만들고 `viewer`만 주거나, 다른 역할이 있는 계정이면 `viewer`로 좁혀 토큰을 발급해요). 사람의 토큰이나 `viewer` 말고 다른 역할이 있는 토큰은 HTTP 403 `permission.mcp_not_allowed`이고 본문에 이유가 있어요. 개발 모드와 `local`의 실행용 토큰은 허용해요.
-- **한도**: 계정마다 동시 호출 4, 분당 호출 120, 시간당 읽는 객체 20000이 시작값이에요(ADR-0190). `-mcp-concurrent`, `-mcp-calls-per-minute`, `-mcp-objects-per-hour`로 바꾸고 0은 한도 없음이에요. 넘은 호출은 기다리지 않고 `rate_limited` 코드와 기다릴 초를 받아요. 값은 서버 프로세스의 메모리에서 세므로 서버가 여러 대면 대수만큼 늘어요. `kg_reachable`과 저장한 질의의 툴은 `-queries`로 띄운 서버에서만 답해요.
 - **브라우저**: 브라우저가 아닌 클라이언트는 `Origin`을 보내지 않아서 그대로 받아요. 브라우저에서 부르려면 `-mcp-allowed-origins https://console.example`처럼 출처를 적어요(쉼표로 여럿). 목록에 없는 `Origin`은 403이에요. 서버를 루프백 주소에 묶었고 `-behind-proxy`를 주지 않았으면 `Host`도 루프백 이름(`localhost`, `127.0.0.1`, `::1`)만 받아요. 프록시 뒤(`-behind-proxy`)에서는 프록시가 바깥 이름을 `Host`로 넘기므로 `Host`는 보지 않고 `Origin`과 토큰만 봐요.
 - **꺼져 있을 때**: `/mcp`와 `/.well-known/` 아래는 JSON 404이고 웹 화면이 대신 나오지 않아요.
 - **지켜볼 것**: 툴을 부를 때마다 로그에 `read_record: true`인 `mcp_read` 줄이 한 줄 남아요(토큰 ID, 추적 ID, 툴, 프로토콜 버전, 클라이언트 이름, 걸린 시간). 프로토콜 버전별 요청 수와 버전 헤더가 없어 거절한 수는 `kg_whoami`의 `server.requests_by_version`에서 봐요(프로세스가 뜬 뒤의 숫자예요).
@@ -256,6 +256,23 @@ spec:
 
 - 시작이 409 `conflict.ingest_run_open`이면 앞의 실행이 아직 도는 것이에요. Job은 실패로 남고 로그에 그 번호가 있어요. 그 실행이 끝나면 다음 일정이 시작해요. 시작이 202이면 Job은 끝나고 실행은 서버가 돌려요. 서버가 내려가면 실행은 끝나지 않고 남았다가 같은 `-instance-name`으로 뜬 서버가 이어받아요(위 ADR-0134).
 - 토큰은 `operator` 역할이어야 해요. 값은 Secret에 두고 매니페스트에 적지 않아요. 읽기 경로는 읽을 수 있는 역할이면 돼요.
+
+### 실행의 상태 변화와 KG의 변경을 이벤트로 받기 (ADR-0184)
+
+실행이 확인 대기가 되거나 끝나거나 KG가 바뀌면 서버가 이벤트를 만들어요. 이벤트는 알림이라서 값이 없고, 받은 쪽이 실행이나 KG를 다시 읽어요. 읽기 역할(`viewer` 등)의 토큰으로 받아요.
+
+```
+# 번호로 읽기: since 뒤의 이벤트(처음에는 since 없이). meta.result_complete.next_cursor를 다음 since(또는 cursor)로 써요
+curl -H "Authorization: Bearer $TOKEN" "https://praxium.example.test/v1/events?kinds=sync_run_failed,kg_changed"
+# 서버가 보내는 이벤트 스트림(SSE). 끊겼다 다시 붙을 때는 마지막 id를 Last-Event-ID로 보내요
+curl -N -H "Authorization: Bearer $TOKEN" -H "Accept: text/event-stream" -H "Last-Event-ID: ev_..." "https://praxium.example.test/v1/events/stream"
+# 이벤트 종류와 실리는 필드
+curl -H "Authorization: Bearer $TOKEN" https://praxium.example.test/v1/catalog/event-codes
+```
+
+- `sync_run_awaiting_confirmation`, `sync_run_succeeded`, `sync_run_failed`, `sync_run_canceled`는 실행(`run_id`)의 상태 변화이고, `kg_changed`는 적용된 변경 번호의 구간(`from_seq`, `to_seq`)과 타입별 건수예요. 실행이 성공하면 `kg_changed`가 실행의 이벤트보다 먼저 나와요.
+- 이벤트는 서버 한 대의 메모리에 하루, 1만 개까지 둬요(가정). 서버가 다시 시작하면 이전 `event_id`는 `stale.since_too_old`(410)라서, 실행 목록과 KG를 다시 읽고 이어 받아요.
+- 계정마다 열어 둘 수 있는 스트림은 5개예요(넘으면 429 `rate_limited.concurrency`). 토큰을 지우거나 계정을 끄면 30초 안에 스트림이 끊겨요.
 
 ### 수집 실행을 화면에서 하기 (ADR-0140)
 

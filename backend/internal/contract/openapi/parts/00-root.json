@@ -60,6 +60,10 @@
     {
       "name": "queries",
       "description": "The queries that people write: a free-form query and its plan, and the saved queries with their check and their call."
+    },
+    {
+      "name": "events",
+      "description": "The events of the server: what happened that a screen or an always-on agent waits for, as notices, by number and as a stream."
     }
   ]
 }

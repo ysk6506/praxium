@@ -15,6 +15,8 @@ type routeSpec struct {
 	// mux is the pattern the router gets when it differs from path: the router has no `{id}:verb` segment, so an
 	// action path is routed on `{name}` and the handler reads the verb (ADR-0044). Routes() still shows path.
 	mux string
+	// stream says that the route answers a text/event-stream, so that an Accept of that type is acceptable.
+	stream bool
 }
 
 // muxPath is the pattern to register with the router.
@@ -86,6 +88,7 @@ func (s *Server) routeSpecs() []routeSpec {
 	specs = append(specs, kgRoutes()...)
 	specs = append(specs, versionRoutes()...)
 	specs = append(specs, ingestRoutes()...)
+	specs = append(specs, timelineRoutes()...)
 	specs = append(specs, graphStoreRoutes()...)
 	specs = append(specs, queryRoutes()...)
 	specs = append(specs, definitionsRoutes()...)
@@ -94,6 +97,7 @@ func (s *Server) routeSpecs() []routeSpec {
 	specs = append(specs, secretRoutes()...)
 	specs = append(specs, lineageRoutes()...)
 	specs = append(specs, changeRoutes()...)
+	specs = append(specs, eventRoutes()...)
 	return append(specs, identityRoutes()...)
 }
 

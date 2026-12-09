@@ -228,6 +228,27 @@ const SCHEMA_REASONS: Readonly<Record<string, Pick<ErrorView, "message" | "hint"
   },
 };
 
+/** A run that is not in the stage the action needs: the KG is busy with another run, or the run is already over. */
+function refinedStateNotAllowed(view: ErrorView): ErrorView {
+  if (textParam(view, "reason") === "kg_busy") {
+    return {
+      ...view,
+      title: "KG가 다른 실행 중입니다",
+      message: "같은 KG에 반영하는 다른 실행이 있어 지금은 적용할 수 없습니다.",
+      hint: "그 실행이 끝난 뒤에 다시 적용하십시오. 이 실행은 계속 확인을 기다립니다.",
+    };
+  }
+  const stage = textParam(view, "stage");
+  return {
+    ...view,
+    title: "이미 끝난 실행입니다",
+    message: stage
+      ? `이 실행은 이미 끝났습니다(단계: ${stageName(stage)}). 끝난 실행은 취소할 수 없습니다.`
+      : "이 실행은 이미 끝났습니다. 끝난 실행은 취소할 수 없습니다.",
+    hint: "화면을 다시 읽어 실행의 지금 상태를 확인하십시오.",
+  };
+}
+
 /** What the server said about a run that could not start or be cancelled, when it changes what a person should do. */
 function refinedRun(view: ErrorView): ErrorView {
   if (view.code === "conflict.kg_schema_mismatch") {
@@ -242,15 +263,7 @@ function refinedRun(view: ErrorView): ErrorView {
     };
   }
   if (view.code === "conflict.state_not_allowed" && view.params?.resource === "sync-run") {
-    const stage = textParam(view, "stage");
-    return {
-      ...view,
-      title: "이미 끝난 실행입니다",
-      message: stage
-        ? `이 실행은 이미 끝났습니다(단계: ${stageName(stage)}). 끝난 실행은 취소할 수 없습니다.`
-        : "이 실행은 이미 끝났습니다. 끝난 실행은 취소할 수 없습니다.",
-      hint: "화면을 다시 읽어 실행의 지금 상태를 확인하십시오.",
-    };
+    return refinedStateNotAllowed(view);
   }
   return view;
 }

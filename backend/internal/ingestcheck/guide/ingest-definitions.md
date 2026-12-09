@@ -52,6 +52,7 @@ praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 | `windows` | 아니오 | 없음(언제나) | 서버가 이 소스를 읽어도 되는 시간대 목록. 각 항목은 `from`과 `to`(UTC, `HH:MM`, 끝 시각은 포함하지 않는다. `to`가 `from`보다 이르면 자정을 넘으며 시작한 날의 시간대다)와 선택 `days`(`mon`~`sun`, 없으면 매일). 시간대 밖의 시작은 거절하고 주기적 연결 점검도 건너뛴다. 모양이 틀리면 `source.window.invalid` |
 | `limits` | 아니오 | 2.7의 기본값 | 파일의 안전 한도(엑셀의 크기와 시트 한도, CSV와 JSON Lines의 행 수) |
 | `webhooks` | 아니오 | | 다른 제품이 부르는 받는 웹훅(`id`, `kind`, `auth`, `allow_ips`, `limits`). 파일 어댑터의 소스는 둘 수 없다(`source.webhook.not_for_adapter`). 모양과 규칙은 [소스와 어댑터](../design-docs/sources-and-adapters.md) 2.6 |
+| `schedule` | 아니오 | | 서버가 이 소스를 주기로 실행하는 설정(`every`: `15m`, `6h`처럼 1분 이상 31일 이하, `apply`: `auto` 또는 `after_review`). 서버가 읽는 소스(`http`, `postgres`)에만 쓰고 `ingest run`은 읽지 않는다. 스케줄이 시작한 실행을 안전장치가 멈추면 취소하지 않고 확인을 기다리며, 실행 화면에서 ‘적용’이나 ‘버리기’를 누른다. 스케줄이 시작한 실행이 3번 연속 취소나 실패로 끝나면 스케줄이 멈춘다 |
 
 ### 2.2 데이터셋
 
