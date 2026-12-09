@@ -48,25 +48,30 @@ func (g *Graph) Walk(start Start, dir string) ([]Node, []Edge, error) {
 	for _, id := range from {
 		reach[id] = true
 	}
-	if dir == Both || dir == Down {
-		addAll(reach, g.reach(from, true))
+	for _, down := range []bool{true, false} {
+		if want := map[bool]string{true: Down, false: Up}[down]; dir == Both || dir == want {
+			addAll(reach, g.reach(from, down))
+		}
 	}
-	if dir == Both || dir == Up {
-		addAll(reach, g.reach(from, false))
-	}
+	nodes, edges := g.subgraph(reach)
+	return nodes, edges, nil
+}
+
+// subgraph is the nodes of the set and the edges between them.
+func (g *Graph) subgraph(in map[string]bool) ([]Node, []Edge) {
 	var nodes []Node
 	for _, id := range g.order {
-		if reach[id] {
+		if in[id] {
 			nodes = append(nodes, *g.nodes[id])
 		}
 	}
 	var edges []Edge
 	for _, e := range g.edges {
-		if reach[e.From] && reach[e.To] {
+		if in[e.From] && in[e.To] {
 			edges = append(edges, e)
 		}
 	}
-	return nodes, edges, nil
+	return nodes, edges
 }
 
 func addAll(into, from map[string]bool) {
