@@ -148,6 +148,7 @@ POST /v1/branches/br_12/items    Idempotency-Key: 31c9...
 | `/v1/proposals/{proposal_id}:approve`, `:reject` | POST | 승인 / 거부. 현재 `content_hash`에 묶여요. 자기가 수정한 것은 `permission.self_approval`로 거절 | `approver`(조직 표준 타입은 `model_steward`, 느슨하게 하는 제안은 `admin`) | - | definitions 5, access-control 10 |
 | `/v1/proposals/{proposal_id}:enqueue` | POST | 큐에 등록. 차단 사유가 있으면 `blocked.proposal` | `editor` | - | definitions 4-1 |
 | `/v1/proposals/{proposal_id}:close` | POST | 닫기(`close_reason`: `abandoned`, `rejected`, `superseded`) | `editor`(수정한 사람), `admin` | - | definitions 4-1 |
+| `/v1/proposals/{proposal_id}:merge` | POST | 승인된 제안의 병합(ADR-0175). 큐가 생기기 전까지 사람이 부르는 경로예요. 오래된 기준은 `stale.branch_behind_trunk`, 의미 충돌과 검사 실패는 `blocked.proposal`로 거절해요 | `editor`, `approver`, `admin` | - | definitions 4-1 |
 | `/v1/proposals/{proposal_id}/what-depends` | GET | 제안이 변경하는 대상의 영향받는 항목 | 읽기(정의의 소속) | - | definitions 12-4 |
 | `/v1/merge-queue` | GET | 병합 큐(순번, 맨 앞, 차단된 것) | 읽기 | - | definitions 6 |
 

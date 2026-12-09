@@ -22,6 +22,9 @@ func (c *call) healthReady() {
 		sum := c.s.defs.Summary()
 		data["definitions"] = map[string]any{"held_set_no": sum.HeldNo, "head_followed": sum.HeadFollowed, "kgs_not_followed": sum.KGsNotFollowed}
 	}
+	if c.s.soloApproval {
+		data["warnings"] = []map[string]any{{"code": "solo_approval_on", "message": "solo_approval is on: an author may approve their own definition changes; every such approval is marked in the audit"}}
+	}
 	c.ok(data, nil)
 }
 
