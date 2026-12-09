@@ -102,10 +102,10 @@ func (r *flowRun) compute(st RunState) error {
 	if _, err := s.TallyProblems(ctx, l); err != nil {
 		return err
 	}
-	if st.ApplyMode == ApplyAfterConfirmation {
+	if st.ApplyMode == ApplyAfterConfirmation || st.Review.Round > 0 {
 		return r.review(st)
 	}
-	if stop, err := r.judge(st.Marks); err != nil || stop {
+	if stop, err := r.judge(st); err != nil || stop {
 		return err
 	}
 	return s.AdvanceRun(ctx, l, RunComputing, RunApplying)
@@ -113,16 +113,23 @@ func (r *flowRun) compute(st RunState) error {
 
 // judge lets the guard judge the run before its apply: a RunGuard by the marks the run began with, the datasets of its source and the objects
 // its difference closes, any other by the report. A run it stops ends as canceled with its code and the reasons it gave (stop is true then).
-func (r *flowRun) judge(marks SourceMarks) (bool, error) {
+func (r *flowRun) judge(st RunState) (bool, error) {
 	if r.f.Guard == nil {
 		return false, nil
 	}
-	v, err := r.verdict(marks)
+	v, err := r.verdict(st.Marks)
 	if err != nil {
 		return false, err
 	}
 	if !v.Stop {
 		return false, r.keepGuard(v.Reasons)
+	}
+	if r.f.ReviewOnStop {
+		// a run nobody watches (a schedule starts it) waits for a person to confirm what the safeguards stopped, and ends as nothing
+		if err := r.keepGuard(v.Reasons); err != nil {
+			return true, err
+		}
+		return true, r.hold(st)
 	}
 	return true, r.endEmptied(RunEnd{Stage: RunCanceled, Code: v.Code, Verdict: VerdictText(v.Reasons)})
 }

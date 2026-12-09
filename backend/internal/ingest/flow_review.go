@@ -58,6 +58,19 @@ func (r *flowRun) review(st RunState) error {
 	if err := r.reasons(st.Marks); err != nil {
 		return err
 	}
+	return r.hold(st)
+}
+
+// hold keeps the digest of the difference and the state of the review, and leaves the run waiting for a person.
+func (r *flowRun) hold(st RunState) error {
+	k, ok := r.f.Store.(ReviewKeeper)
+	if !ok {
+		return kernel.Errorf(kernel.CodeInvalidValue, "the store of the runs cannot hold a run for its review")
+	}
+	digest, err := k.ReviewDigest(r.work, r.lease.No)
+	if err != nil {
+		return err
+	}
 	next := ReviewState{Digest: digest, Round: st.Review.Round + 1, Changed: st.Review.Confirmed}
 	if err := k.PauseForReview(r.work, r.lease, next); err != nil {
 		return err

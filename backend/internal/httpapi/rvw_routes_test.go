@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
@@ -130,5 +131,26 @@ func TestRvwRoutesConfirmAndDiscardARunThatWaits(t *testing.T) {
 	}
 	if r = p.irPost("/v1/sync-runs", irStartBody, "key-rvw-0011"); r.status != http.StatusAccepted {
 		t.Errorf("a start that says nothing of how it is applied: %d %s", r.status, r.body)
+	}
+}
+
+// [REQ-121] [REQ-124]
+// A source that has a schedule says it in its view (how often, how the run is applied, when the next run is due, whether the schedule is
+// paused), as the contract declares; a source with none has no such field.
+func TestRvwASourceViewSaysItsSchedule(t *testing.T) {
+	fake := irNewFake()
+	fake.sources = irSources()
+	fake.sources[0].Schedule = &ingestsvc.SourceSchedule{Every: 90 * time.Minute, Apply: "after_review", NextAt: irStart.Add(time.Hour)}
+	e := irServer(t, fake, access.RoleOperator)
+	r := e.get("/v1/sources/src_inventory")
+	e.irFits("GET", "/v1/sources/{source_id}", r)
+	sc, _ := irData(t, r)["schedule"].(map[string]any)
+	if sc["every_seconds"] != 5400.0 || sc["apply"] != "after_review" || sc["paused"] != false || sc["next_at"] != "2030-01-02T04:04:05Z" {
+		t.Errorf("the schedule of a source: %v", sc)
+	}
+	r = e.get("/v1/sources/src_billing")
+	e.irFits("GET", "/v1/sources/{source_id}", r)
+	if _, has := irData(t, r)["schedule"]; has {
+		t.Errorf("a source with no schedule has one: %s", r.body)
 	}
 }

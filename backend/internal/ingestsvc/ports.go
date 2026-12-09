@@ -117,6 +117,10 @@ type Config struct {
 	Done func(no int64, res ingest.FlowResult, err error)
 	// Poll is how often the service reads whether a cancel was asked for a run it drives (0 is DefaultPoll).
 	Poll time.Duration
+	// ScheduleTick is how often the service looks for the sources whose schedule says a run is due (0 starts none: the server
+	// does not run sources by itself), and ScheduleKG the KG the runs of schedules write (empty is main).
+	ScheduleTick time.Duration
+	ScheduleKG   string
 	// ReviewLimit is how long a run waits for its review before it ends as canceled (0 is DefaultReviewLimit), and ReviewSweep how often the
 	// service looks for runs that waited too long (0 is DefaultReviewSweep).
 	ReviewLimit, ReviewSweep time.Duration
@@ -138,6 +142,10 @@ const (
 	// DefaultReviewLimit is how long a run waits for its review (ADR-0183, REQ-416), and DefaultReviewSweep how often the service looks.
 	DefaultReviewLimit = time.Hour
 	DefaultReviewSweep = 30 * time.Second
+	// DefaultScheduleTick is the tick a server looks for due schedules with, and SchedulePause how many runs of a schedule in a row that come
+	// to nothing (canceled or failed) pause it until a person starts a run of the source.
+	DefaultScheduleTick = time.Minute
+	SchedulePause       = 3
 	// Semantic is the semantic version of the engine the service applies with.
 	Semantic = 1
 )

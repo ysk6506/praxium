@@ -927,6 +927,32 @@
               }
             },
             "required": ["checked_at", "kind"]
+          },
+          "schedule": {
+            "type": "object",
+            "description": "How the server runs the source by itself, from the schedule of its definition. Left out for a source that has no schedule. A run that a schedule starts and a safeguard stops waits for a person (POST /v1/sync-runs/{run_id}:confirm).",
+            "properties": {
+              "every_seconds": {
+                "type": "integer",
+                "description": "The interval: the next run is due this long after the newest run of the source began.",
+                "minimum": 60
+              },
+              "apply": {
+                "type": "string",
+                "enum": ["auto", "after_review"],
+                "description": "How the runs of the schedule are applied."
+              },
+              "next_at": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "When the next run is due, UTC; null while a run is going on and while the schedule is paused."
+              },
+              "paused": {
+                "type": "boolean",
+                "description": "True when the last three runs of the source were started by the schedule and came to nothing (canceled or failed): the schedule starts no run until a person runs the source."
+              }
+            },
+            "required": ["every_seconds", "apply", "next_at", "paused"]
           }
         },
         "required": ["id", "name", "adapter", "collector", "disabled", "datasets", "last_run"]

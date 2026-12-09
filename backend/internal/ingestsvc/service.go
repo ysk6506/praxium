@@ -67,6 +67,10 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 		breaker: ingest.NewBreaker(0, 0), health: map[string]ConnectionState{}}
 	s.wg.Add(1)
 	go s.sweepReviews()
+	if cfg.ScheduleTick > 0 {
+		s.wg.Add(1)
+		go s.runSchedules()
+	}
 	return s, nil
 }
 
@@ -142,6 +146,11 @@ func (s *Service) Start(ctx context.Context, kg, source string, accept []string)
 // StartApply is Start with the way the run is applied: ingest.ApplyAutomatic (or empty), or ingest.ApplyAfterConfirmation, where the run
 // computes and shows its difference and waits for Confirm or Discard (ADR-0183).
 func (s *Service) StartApply(ctx context.Context, kg, source string, accept []string, mode string) (RunID, error) {
+	return s.startRun(ctx, kg, source, accept, mode, ingest.TriggerManual)
+}
+
+// startRun is Start of a run that something started: a person (ingest.TriggerManual) or a schedule (ingest.TriggerSchedule).
+func (s *Service) startRun(ctx context.Context, kg, source string, accept []string, mode, trigger string) (RunID, error) {
 	if err := s.open(); err != nil {
 		return 0, err
 	}
@@ -163,7 +172,7 @@ func (s *Service) StartApply(ctx context.Context, kg, source string, accept []st
 		_ = setup.Close()
 		return 0, err
 	}
-	open := ingest.RunOpen{KG: j.kg, Source: source, DefinitionSet: j.plans.DefinitionSet(), Owner: s.cfg.Owner, Term: RunTerm, ApplyMode: mode}
+	open := ingest.RunOpen{KG: j.kg, Source: source, DefinitionSet: j.plans.DefinitionSet(), Owner: s.cfg.Owner, Term: RunTerm, ApplyMode: mode, Trigger: trigger}
 	if j.held != nil {
 		open.SetNo, open.SetHash = j.set.No, j.set.Hash
 	}
@@ -172,7 +181,7 @@ func (s *Service) StartApply(ctx context.Context, kg, source string, accept []st
 		_ = setup.Close()
 		return 0, s.openRefused(ctx, err, j.kg, source)
 	}
-	j.lease, j.accept = lease, accepted
+	j.lease, j.accept, j.unwatched = lease, accepted, trigger == ingest.TriggerSchedule
 	s.cfg.Log.Info("praxium started a run of a source", slog.Int64("run", lease.No), slog.String("kg", j.kg.String()), slog.String("source", source))
 	return lease.No, s.launch(j)
 }
@@ -191,6 +200,8 @@ type job struct {
 	accept []string
 	// source is the source the run reads, for the breaker; empty for a run taken over.
 	source string
+	// unwatched is a run no person started (a schedule did): a safeguard that stops it holds it for its review.
+	unwatched bool
 }
 
 // prepare makes what a start drives the run with: the plan of the source, its reader, the KG (brought to the set of the run), the source
