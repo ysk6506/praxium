@@ -1,0 +1,398 @@
+{
+  "paths": {
+    "/v1/kgs/{kg}/graph-versions": {
+      "get": {
+        "operationId": "listGraphVersions",
+        "summary": "List the versions of a KG",
+        "description": "The sealed versions of a KG, oldest first. A version never changes: its id and its graph hash say what it holds.",
+        "tags": ["kg"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "seal_kind": {
+                  "type": "object",
+                  "description": "Filter on seal_kind.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of versions.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphVersionList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "kg_version_id": "kv_0123456789abcdef0123456789abcdef",
+                      "no": 1,
+                      "previous_kg_version_id": null,
+                      "change_seq": 4,
+                      "generation": 1,
+                      "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                      "input_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "graph_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+                      "executor_version": 1,
+                      "hash_rule_version": 1,
+                      "seal_kind": "sync",
+                      "created_at": "2030-01-02T03:04:05Z"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}": {
+      "get": {
+        "operationId": "getGraphVersionDiff",
+        "summary": "Read the difference of two versions of a KG",
+        "description": "What was added, changed and retired from the first version to the second: objects, the attributes that changed in them, and links. Volatile attributes are not in a version and so not in the difference. What the caller may not read is not counted or listed, and a value above the caller's limit is masked.",
+        "tags": ["kg"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from_kg_version_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the version to read the difference from.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to_kg_version_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the version to read the difference to.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "object",
+                  "description": "Filter on entity.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    }
+                  }
+                },
+                "type": {
+                  "type": "object",
+                  "description": "Filter on type.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    }
+                  }
+                },
+                "change_kind": {
+                  "type": "object",
+                  "description": "Filter on change_kind.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "shape",
+            "in": "query",
+            "required": false,
+            "description": "items (default) lists the changes; summary gives the counts only.",
+            "schema": {
+              "type": "string",
+              "enum": ["summary", "items"]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The difference.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphDiffAnswer"
+                },
+                "example": {
+                  "data": {
+                    "from": {
+                      "kg_version_id": "kv_0123456789abcdef0123456789abcdef",
+                      "change_seq": 4
+                    },
+                    "to": {
+                      "kg_version_id": "kv_fedcba9876543210fedcba9876543210",
+                      "change_seq": 5
+                    },
+                    "counts": {
+                      "objects": {
+                        "added": 0,
+                        "changed": 1,
+                        "retired": 0
+                      },
+                      "links": {
+                        "added": 0,
+                        "changed": 0,
+                        "retired": 0
+                      }
+                    },
+                    "items": [
+                      {
+                        "entity": "object",
+                        "id": "obj_0e54625b65d5501a4bdb9af739ac1907",
+                        "type": "PhysicalServer",
+                        "change": "changed",
+                        "display_name": "Server SN-010100",
+                        "attributes": [
+                          {
+                            "name": "model",
+                            "change": "changed",
+                            "before": "M1",
+                            "after": "M2",
+                            "before_grade": "fact",
+                            "after_grade": "fact",
+                            "before_basis": "configured",
+                            "after_basis": "configured"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "as_of": {
+                      "change_seq": 5,
+                      "generation": 1,
+                      "kg": "kg-63033b0ca389c35a",
+                      "sealed_version": "kv_fedcba9876543210fedcba9876543210",
+                      "volatile_as_of": "omitted"
+                    },
+                    "evidence": {
+                      "counts": {
+                        "assumed": 0,
+                        "fact": 0,
+                        "unknown": 0
+                      },
+                      "kinds": [],
+                      "min_grade": null,
+                      "observation_age_seconds": null
+                    },
+                    "freshness": {
+                      "oldest_age_seconds": null,
+                      "state": "no_expected_period",
+                      "worst_source_id": null
+                    },
+                    "hidden": {
+                      "has_hidden": false,
+                      "hidden_passed": false,
+                      "hidden_passed_count": 0,
+                      "hidden_reached": false,
+                      "hidden_reached_count": 0
+                    },
+                    "model_limits": [],
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "served_by": {
+                      "role": "api_sql"
+                    },
+                    "trace_id": "tr-0123456789abcdef",
+                    "warnings": []
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  }
+}
