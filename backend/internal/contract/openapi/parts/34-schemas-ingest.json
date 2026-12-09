@@ -1480,7 +1480,8 @@
                 "description": "The trace id, the same as the X-Trace-Id header."
               }
             },
-            "required": ["trace_id"]
+            "required": ["trace_id"],
+            "description": "The meta of the answer: the trace id."
           }
         },
         "required": ["data", "meta"]
@@ -1609,7 +1610,8 @@
                 "description": "The trace id, the same as the X-Trace-Id header."
               }
             },
-            "required": ["trace_id"]
+            "required": ["trace_id"],
+            "description": "The meta of the answer: the trace id."
           }
         },
         "required": ["data", "meta"]

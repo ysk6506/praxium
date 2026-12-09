@@ -151,11 +151,19 @@ func (s *Service) Start(ctx context.Context, kg, source string, accept []string)
 // StartApply is Start with the way the run is applied: ingest.ApplyAutomatic (or empty), or ingest.ApplyAfterConfirmation, where the run
 // computes and shows its difference and waits for Confirm or Discard (ADR-0183).
 func (s *Service) StartApply(ctx context.Context, kg, source string, accept []string, mode string) (RunID, error) {
-	return s.startRun(ctx, kg, source, accept, mode, ingest.TriggerManual, nil)
+	return s.startRun(ctx, kg, source, accept, runAsk{mode: mode, trigger: ingest.TriggerManual})
 }
 
-// startRun is Start of a run that something started: a person (ingest.TriggerManual) or a schedule (ingest.TriggerSchedule).
-func (s *Service) startRun(ctx context.Context, kg, source string, accept []string, mode, trigger string, via *readVia) (RunID, error) {
+// runAsk is how a run is asked for: the way it is applied, what started it (a person, a schedule, an envelope, a refresh) and, for a run
+// that does not read its source the usual way, where its pages come from (nil for the usual).
+type runAsk struct {
+	mode, trigger string
+	via           *readVia
+}
+
+// startRun is Start of a run that something started: a person (ingest.TriggerManual), a schedule (ingest.TriggerSchedule), an envelope or a refresh.
+func (s *Service) startRun(ctx context.Context, kg, source string, accept []string, ask runAsk) (RunID, error) {
+	mode, trigger, via := ask.mode, ask.trigger, ask.via
 	if err := s.open(); err != nil {
 		return 0, err
 	}
@@ -220,7 +228,8 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 	if plan.Source.Disabled {
 		return nil, kernel.Errorf(CodeSourceDisabled, "the source %q is disabled in its definition; store it without \"disabled\": true to run it", source)
 	}
-	if via == nil || via.reads {
+	reaches := via.reaches()
+	if reaches {
 		if err := s.mayReach(plan.Source); err != nil {
 			return nil, err
 		}
@@ -241,7 +250,7 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 		return nil, err
 	}
 	j, err := s.jobFor(ctx, setup, kg, reader)
-	if j != nil && (via == nil || via.reads) {
+	if j != nil && reaches {
 		j.source = source
 	}
 	return j, err

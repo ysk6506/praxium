@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
-	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 )
 
@@ -19,12 +18,12 @@ import (
 
 // PushService is what the route of the envelopes needs of the service of the runs; *ingestsvc.Service is it.
 type PushService interface {
-	Push(ctx context.Context, kg string, env ingest.Envelope, event string, viaWebhook bool) (ingestsvc.PushResult, error)
+	Push(ctx context.Context, kg string, env ingestsvc.Envelope, event string, viaWebhook bool) (ingestsvc.PushResult, error)
 }
 
 // RefreshService is what the route of the refreshes needs; *ingestsvc.Service is it.
 type RefreshService interface {
-	Refresh(ctx context.Context, kg, source string, targets []ingest.RefreshTarget, accept []string) (ingestsvc.RunID, error)
+	Refresh(ctx context.Context, kg, source string, targets []ingestsvc.RefreshTarget, accept []string) (ingestsvc.RunID, error)
 }
 
 // MaskService is what the route of the masks needs; *ingestsvc.Service is it.
@@ -62,18 +61,18 @@ func (c *call) pushEnvelope() {
 		c.fail("server.ingest_disabled", nil)
 		return
 	}
-	raw, err := io.ReadAll(io.LimitReader(c.r.Body, ingest.MaxEnvelopeBytes+1))
+	raw, err := io.ReadAll(io.LimitReader(c.r.Body, ingestsvc.MaxEnvelopeBytes+1))
 	if err != nil {
-		c.fail("invalid_input.envelope_too_large", map[string]any{"max_bytes": ingest.MaxEnvelopeBytes})
+		c.fail("invalid_input.envelope_too_large", map[string]any{"max_bytes": ingestsvc.MaxEnvelopeBytes})
 		return
 	}
-	if len(raw) > ingest.MaxEnvelopeBytes {
-		c.fail("invalid_input.envelope_too_large", map[string]any{"max_bytes": ingest.MaxEnvelopeBytes})
+	if len(raw) > ingestsvc.MaxEnvelopeBytes {
+		c.fail("invalid_input.envelope_too_large", map[string]any{"max_bytes": ingestsvc.MaxEnvelopeBytes})
 		return
 	}
-	env, err := ingest.ParseEnvelope(bytes.NewReader(raw), 0)
+	env, err := ingestsvc.ParseEnvelope(bytes.NewReader(raw), 0)
 	if err != nil {
-		c.fail("invalid_input.field", nil, field("/", "invalid_input.field_format", map[string]any{"expected": "an ingestion envelope of version " + ingest.EnvelopeVersion}))
+		c.fail("invalid_input.field", nil, field("/", "invalid_input.field_format", map[string]any{"expected": "an ingestion envelope of version " + ingestsvc.EnvelopeVersion}))
 		return
 	}
 	if !c.s.authz.Decide(c.subject, access.AbilityPushData, access.Target{Kind: "source", ID: env.SourceID}).Allowed {
@@ -94,9 +93,9 @@ func (c *call) pushEnvelope() {
 }
 
 type refreshBody struct {
-	Source  string                 `json:"source_id"`
-	Targets []ingest.RefreshTarget `json:"targets"`
-	Accept  []string               `json:"accept"`
+	Source  string                    `json:"source_id"`
+	Targets []ingestsvc.RefreshTarget `json:"targets"`
+	Accept  []string                  `json:"accept"`
 }
 
 // startRefresh serves POST /v1/kgs/{kg}/refreshes: the records it names are read again and applied by a run, which is the answer (202), as
@@ -127,7 +126,7 @@ func (c *call) startRefresh() {
 	no, err := rs.Refresh(c.r.Context(), kg, body.Source, body.Targets, body.Accept)
 	if err != nil {
 		if kindInvalid(err) {
-			c.fail("invalid_input.field", nil, field("/targets", "invalid_input.field_format", map[string]any{"expected": "one to " + strconv.Itoa(ingest.MaxRefreshKeys) + " keys of the datasets of the source"}))
+			c.fail("invalid_input.field", nil, field("/targets", "invalid_input.field_format", map[string]any{"expected": "one to " + strconv.Itoa(ingestsvc.MaxRefreshKeys) + " keys of the datasets of the source"}))
 			return
 		}
 		c.ingestError(err, ingestRef{kg: kg, source: body.Source})
@@ -177,8 +176,8 @@ func (c *call) maskRawRecords() {
 	if !ingestsvc.ValidID(body.Dataset) {
 		errs = append(errs, field("/dataset_id", "invalid_input.field_format", map[string]any{"expected": "an id of a dataset"}))
 	}
-	if n := len(body.Keys); n == 0 || n > ingest.MaxRefreshKeys {
-		errs = append(errs, field("/keys", "invalid_input.field_format", map[string]any{"expected": "from 1 to " + strconv.Itoa(ingest.MaxRefreshKeys) + " keys"}))
+	if n := len(body.Keys); n == 0 || n > ingestsvc.MaxRefreshKeys {
+		errs = append(errs, field("/keys", "invalid_input.field_format", map[string]any{"expected": "from 1 to " + strconv.Itoa(ingestsvc.MaxRefreshKeys) + " keys"}))
 	}
 	if r := strings.TrimSpace(body.Reason); r == "" || len(r) > maxMaskReason {
 		errs = append(errs, field("/reason", "invalid_input.field_format", map[string]any{"expected": "the reason, 1 to " + strconv.Itoa(maxMaskReason) + " bytes"}))

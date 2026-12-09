@@ -30,16 +30,10 @@ func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 		return "invalid_input.accept_invalid", map[string]any{"allowed": ingestsvc.AcceptCodes()}
 	}
 	code := kernel.CodeOf(err)
-	if reason, ok := sourceStops[code]; ok {
-		return "conflict.state_not_allowed", map[string]any{"resource": "source", "id": ref.source, "reason": reason}
+	if problem, params, ok := entranceProblem(code, ref); ok {
+		return problem, params
 	}
 	switch code {
-	case ingestsvc.CodePushClosed:
-		return "conflict.state_not_allowed", map[string]any{"resource": "source", "id": ref.source, "reason": "push_closed"}
-	case ingestsvc.CodePushDataset:
-		return "not_found.resource", map[string]any{"resource": "dataset", "id": ref.dataset}
-	case ingestsvc.CodeMaskUnsupported:
-		return "server.ingest_disabled", nil
 	case ingestsvc.CodeRunOpen:
 		return "conflict.ingest_run_open", nil
 	case ingestsvc.CodeServiceClosed:
@@ -60,6 +54,23 @@ func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 		return "server.unavailable", nil
 	}
 	return "server.internal", nil
+}
+
+// entranceProblem is the answer to what is refused for the source or the entrance: a source that is stopped (sourceStops), one that takes no push, a dataset it does not
+// have, and a store that cannot mask.
+func entranceProblem(code kernel.Code, ref ingestRef) (string, map[string]any, bool) {
+	if reason, ok := sourceStops[code]; ok {
+		return "conflict.state_not_allowed", map[string]any{"resource": "source", "id": ref.source, "reason": reason}, true
+	}
+	switch code {
+	case ingestsvc.CodePushClosed:
+		return "conflict.state_not_allowed", map[string]any{"resource": "source", "id": ref.source, "reason": "push_closed"}, true
+	case ingestsvc.CodePushDataset:
+		return "not_found.resource", map[string]any{"resource": "dataset", "id": ref.dataset}, true
+	case ingestsvc.CodeMaskUnsupported:
+		return "server.ingest_disabled", nil, true
+	}
+	return "", nil, false
 }
 
 // missing is the params of a not_found.resource for a run or a source the request named.

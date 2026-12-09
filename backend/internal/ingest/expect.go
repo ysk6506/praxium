@@ -72,38 +72,49 @@ func (d Dataset) checkExpectations(c *collector, source, at string) {
 		return
 	}
 	for i, e := range d.Expectations {
-		switch e.Kind {
-		case ExpectNotEmpty, ExpectOneOf, ExpectMinRecords:
-		default:
-			wrong(i, "kind", "one of not_empty, one_of and min_records", e.Kind)
-			continue
+		e.check(i, declared, wrong)
+	}
+}
+
+// check says what is wrong with one expectation, through wrong (the place in the list, the field, what it wants and what it was given).
+func (e Expectation) check(i int, declared map[string]bool, wrong func(i int, field, wanted, given string)) {
+	switch e.Kind {
+	case ExpectNotEmpty, ExpectOneOf, ExpectMinRecords:
+	default:
+		wrong(i, "kind", "one of not_empty, one_of and min_records", e.Kind)
+		return
+	}
+	if e.OnViolation != "" && e.OnViolation != ExpectWarn && e.OnViolation != ExpectFail {
+		wrong(i, "on_violation", "warn or fail", e.OnViolation)
+	}
+	if e.Kind == ExpectMinRecords {
+		if e.Min < 1 || e.Column != "" || len(e.Values) > 0 {
+			wrong(i, "min", "a number from 1, with no column and no values", strconv.Itoa(e.Min))
 		}
-		if e.OnViolation != "" && e.OnViolation != ExpectWarn && e.OnViolation != ExpectFail {
-			wrong(i, "on_violation", "warn or fail", e.OnViolation)
-		}
-		if e.Kind == ExpectMinRecords {
-			if e.Min < 1 || e.Column != "" || len(e.Values) > 0 {
-				wrong(i, "min", "a number from 1, with no column and no values", strconv.Itoa(e.Min))
-			}
-			continue
-		}
-		if !declared[e.Column] {
-			wrong(i, "column", "a column the dataset declares", e.Column)
-		}
-		if e.Min != 0 {
-			wrong(i, "min", "only for min_records", strconv.Itoa(e.Min))
-		}
-		switch n := len(e.Values); {
-		case e.Kind == ExpectNotEmpty && n > 0:
-			wrong(i, "values", "only for one_of", strconv.Itoa(n))
-		case e.Kind == ExpectOneOf && (n < 1 || n > MaxExpectationValues):
-			wrong(i, "values", "from 1 to "+strconv.Itoa(MaxExpectationValues)+" values", strconv.Itoa(n))
-		}
-		for _, v := range e.Values {
-			if len(v) > MaxExpectationValue {
-				wrong(i, "values", "values of at most "+strconv.Itoa(MaxExpectationValue)+" bytes", strconv.Itoa(len(v)))
-				break
-			}
+		return
+	}
+	if !declared[e.Column] {
+		wrong(i, "column", "a column the dataset declares", e.Column)
+	}
+	if e.Min != 0 {
+		wrong(i, "min", "only for min_records", strconv.Itoa(e.Min))
+	}
+	e.checkValues(i, wrong)
+}
+
+// checkValues says what is wrong with the values of an expectation of a column: one_of needs some, and not_empty has none.
+func (e Expectation) checkValues(i int, wrong func(i int, field, wanted, given string)) {
+	n := len(e.Values)
+	switch {
+	case e.Kind == ExpectNotEmpty && n > 0:
+		wrong(i, "values", "only for one_of", strconv.Itoa(n))
+	case e.Kind == ExpectOneOf && (n < 1 || n > MaxExpectationValues):
+		wrong(i, "values", "from 1 to "+strconv.Itoa(MaxExpectationValues)+" values", strconv.Itoa(n))
+	}
+	for _, v := range e.Values {
+		if len(v) > MaxExpectationValue {
+			wrong(i, "values", "values of at most "+strconv.Itoa(MaxExpectationValue)+" bytes", strconv.Itoa(len(v)))
+			return
 		}
 	}
 }
@@ -134,6 +145,9 @@ type judge struct {
 }
 
 func newJudge(ds Dataset) *judge {
+	if len(ds.Expectations) == 0 {
+		return nil
+	}
 	j := &judge{items: ds.Expectations}
 	index := map[string]int{}
 	for i, col := range ds.Columns {
@@ -160,6 +174,9 @@ func newJudge(ds Dataset) *judge {
 
 // page counts the violations of the records of a page. A record that a rule filtered out is judged as well: it was received.
 func (j *judge) page(sp StagePage) {
+	if j == nil {
+		return
+	}
 	j.records += len(sp.Records)
 	for _, rec := range sp.Records {
 		for i, e := range j.items {
@@ -194,6 +211,9 @@ func trimmedEmpty(s string) bool {
 // done is called when the dataset is received whole: it judges min_records, adds the violations of the warning expectations to the problems
 // of the dataset line, and says the first failing expectation that was violated.
 func (j *judge) done(line *DatasetIntake) error {
+	if j == nil {
+		return nil
+	}
 	var failed *ExpectationError
 	for i, e := range j.items {
 		n := j.counts[i]

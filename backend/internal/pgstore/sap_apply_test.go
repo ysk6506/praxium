@@ -343,8 +343,7 @@ func TestSapALargeStagedApplyIsFollowedByAVacuumAndAnalyzeOfTheTablesOfTheKG(t *
 	if tidied.Load() != before+1 || tidyFailed.Load() != 0 {
 		t.Fatalf("cleaned %d times (failed %d) after the large apply, wanted once", tidied.Load()-before, tidyFailed.Load())
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for cleaned("object_hist") == 0 && time.Now().Before(deadline) {
+	for waits := 0; cleaned("object_hist") == 0 && waits < 50; waits++ {
 		time.Sleep(100 * time.Millisecond)
 	}
 	for _, table := range []string{"object_hist", "object", "change_entry"} {

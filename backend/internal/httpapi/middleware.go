@@ -3,10 +3,9 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"net/http"
 	"strings"
-
-	"github.com/ysk6506/praxium/backend/internal/ingest"
 )
 
 type ctxKey int
@@ -149,7 +148,7 @@ func (s *Server) bodyMiddleware(next http.Handler) http.Handler {
 		limit, tooLarge := s.maxBody, "invalid_input.body_too_large"
 		if r.URL.Path == envelopePath {
 			// an envelope may be larger than the other bodies (REQ-123); what it may not be is larger than its own limit
-			limit, tooLarge = max(limit, ingest.MaxEnvelopeBytes+1), "invalid_input.envelope_too_large"
+			limit, tooLarge = max(limit, ingestsvc.MaxEnvelopeBytes+1), "invalid_input.envelope_too_large"
 		}
 		if r.ContentLength > limit {
 			c.fail(tooLarge, map[string]any{"max_bytes": limit})

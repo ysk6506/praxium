@@ -2,6 +2,7 @@ package ingestsvc
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"sync"
 	"time"
@@ -31,6 +32,10 @@ type readVia struct {
 	reader ingest.PageReader
 	wrap   func(ingest.PageReader) ingest.PageReader
 }
+
+// reaches says whether the run reads the source itself (no via, or one that still reaches it): the source then has to be one the server may
+// reach, and its breaker counts the run.
+func (v *readVia) reaches() bool { return v == nil || v.reads }
 
 // readerOf is the reader of the run: the source's own for a start that has no readVia.
 func (v *readVia) readerOf(setup Setup, source string) (ingest.PageReader, error) {
@@ -111,6 +116,27 @@ func (l *pushLedger) forget(key string) {
 	delete(l.seen, key)
 }
 
+// What the entrances of the envelopes and of the refreshes (the REST API) say of what they take, as the service has it: they depend on the
+// service and not on the definitions of the flow.
+type (
+	// Envelope is the ingestion envelope (REQ-123).
+	Envelope = ingest.Envelope
+	// RefreshTarget is the records of one dataset a refresh reads again (REQ-225).
+	RefreshTarget = ingest.RefreshTarget
+)
+
+const (
+	// MaxEnvelopeBytes is the most bytes of an envelope the entrance reads.
+	MaxEnvelopeBytes = ingest.MaxEnvelopeBytes
+	// EnvelopeVersion is the version of the envelope this server reads.
+	EnvelopeVersion = ingest.EnvelopeVersion
+	// MaxRefreshKeys is the most keys one refresh or one mask names.
+	MaxRefreshKeys = ingest.MaxRefreshKeys
+)
+
+// ParseEnvelope reads an envelope of at most limit bytes (MaxEnvelopeBytes when the limit is not given) and checks its form.
+func ParseEnvelope(r io.Reader, limit int64) (Envelope, error) { return ingest.ParseEnvelope(r, limit) }
+
 // PushResult is what a push came to: the run that reads the envelope, whether the event was one that was received before (then Run is the
 // run it made), and how many records the envelope held and how many of them the flow does not take (the kind deleted).
 type PushResult struct {
@@ -138,16 +164,8 @@ func (s *Service) Push(ctx context.Context, kg string, env ingest.Envelope, even
 	if err != nil {
 		return PushResult{}, err
 	}
-	res := PushResult{Records: len(env.Records)}
-	for _, r := range env.Records {
-		if r.Kind == ingest.RecordDeleted {
-			res.Rejected++
-		}
-	}
-	window := ingest.DefaultDedupeWindow
-	if src.Push != nil {
-		window = src.Push.Window()
-	}
+	res := PushResult{Records: len(env.Records), Rejected: env.Deleted()}
+	window := pushWindow(src)
 	key := kg + "\x00" + env.SourceID + "\x00" + event
 	over := func(no RunID) bool {
 		rec, err := s.cfg.Store.ReadRun(ctx, no)
@@ -157,7 +175,7 @@ func (s *Service) Push(ctx context.Context, kg string, env ingest.Envelope, even
 		res.Run, res.Duplicate = prev, true
 		return res, nil
 	}
-	no, err := s.startRun(ctx, kg, env.SourceID, nil, ingest.ApplyAutomatic, ingest.TriggerPush, &readVia{reader: ingest.EnvelopeReader{Envelope: env}})
+	no, err := s.startRun(ctx, kg, env.SourceID, nil, runAsk{mode: ingest.ApplyAutomatic, trigger: ingest.TriggerPush, via: &readVia{reader: ingest.EnvelopeReader{Envelope: env}}})
 	if err != nil {
 		s.pushes.forget(key)
 		return PushResult{}, err
@@ -166,6 +184,14 @@ func (s *Service) Push(ctx context.Context, kg string, env ingest.Envelope, even
 	res.Run = no
 	s.cfg.Log.Info("praxium received an envelope", slog.Int64("run", no), slog.String("source", env.SourceID), slog.String("dataset", env.DatasetID), slog.Int("records", res.Records))
 	return res, nil
+}
+
+// pushWindow is the time the id of an event of the source is remembered.
+func pushWindow(src ingest.Source) time.Duration {
+	if src.Push == nil {
+		return ingest.DefaultDedupeWindow
+	}
+	return src.Push.Window()
 }
 
 // pushSource finds the source of an envelope in the definitions and checks it takes the push.
@@ -257,7 +283,7 @@ func (s *Service) Refresh(ctx context.Context, kg, source string, targets []inge
 		return 0, err
 	}
 	via := &readVia{reads: true, wrap: func(r ingest.PageReader) ingest.PageReader { return ingest.NewKeyFilter(r, targets) }}
-	return s.startRun(ctx, kg, source, accept, ingest.ApplyAutomatic, ingest.TriggerRefresh, via)
+	return s.startRun(ctx, kg, source, accept, runAsk{mode: ingest.ApplyAutomatic, trigger: ingest.TriggerRefresh, via: via})
 }
 
 // RawMasker is a Store that can take the content out of raw records (pgingest.Store).

@@ -1655,7 +1655,7 @@
       "post": {
         "operationId": "pushIngestEnvelope",
         "summary": "Push an ingestion envelope",
-        "description": "Receives the records of one dataset of a source and answers at once (202) with what was received and the run that reads them. The envelope is read as the pages of its dataset and the run goes through the same runner and the same safeguards as any other run of the source, so an envelope that the safeguards stop waits for a person (awaiting_confirmation) as a run of the source does. The capture_id, and not an Idempotency-Key, is the key: the same capture sent again is received once, answers duplicate true and the run it made, and one whose run came to nothing is let in again. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). The body is at most 8 MiB and 100000 records, or invalid_input.envelope_too_large. For the service accounts of the role ingester that have the right to push to the source.",
+        "description": "Receives the records of one dataset of a source and answers at once (202) with what was received and the run that reads them. The envelope is read as the pages of its dataset and the run goes through the same runner and the same safeguards as any other run of the source, so an envelope that the safeguards stop waits for a person (awaiting_confirmation) as a run of the source does. The capture_id is the key, so the Idempotency-Key is not needed (and is not read): the same capture sent again is received once, answers duplicate true and the run it made, and one whose run came to nothing is let in again. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). The body is at most 8 MiB and 100000 records, or invalid_input.envelope_too_large. For the service accounts of the role ingester that have the right to push to the source.",
         "tags": ["ingest"],
         "x-required-role": ["ingester"],
         "x-safe": false,
@@ -1773,7 +1773,12 @@
           "503": {
             "$ref": "#/components/responses/IngestUnavailable"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
       }
     },
     "/v1/kgs/{kg}/refreshes": {

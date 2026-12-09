@@ -6,7 +6,6 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
-	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
 // [REQ-225]
@@ -89,7 +88,7 @@ func TestPshTheContentOfARawRecordIsTakenOutAndTheSameRowDoesNotBringItBack(t *t
 		t.Fatal(err)
 	}
 	e.svcAwait(no)
-	table := fmt.Sprintf(`"%s".raw_record`, pgschema.SchemaName(e.svcInt(`SELECT kg_no FROM kg_catalog WHERE kg_id = $1`, e.kg.ID.String())))
+	table := fmt.Sprintf(`"%s".raw_record`, fmt.Sprintf("s_%d", e.svcInt(`SELECT kg_no FROM kg_catalog WHERE kg_id = $1`, e.kg.ID.String())))
 	masked := func() int64 { return e.svcInt(`SELECT count(*) FROM ` + table + ` WHERE cardinality(fields) = 0`) }
 	if masked() != 0 || e.svcInt(`SELECT count(*) FROM `+table) != 2 {
 		t.Fatalf("before the mask: %d masked of %d", masked(), e.svcInt(`SELECT count(*) FROM `+table))

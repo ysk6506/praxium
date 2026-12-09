@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
-	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
@@ -17,7 +16,7 @@ import (
 
 type psrFake struct {
 	*irFake
-	pushes  []ingest.Envelope
+	pushes  []ingestsvc.Envelope
 	refresh []psrRefresh
 	masks   []psrMask
 	err     error
@@ -25,7 +24,7 @@ type psrFake struct {
 
 type psrRefresh struct {
 	KG, Source string
-	Targets    []ingest.RefreshTarget
+	Targets    []ingestsvc.RefreshTarget
 }
 
 type psrMask struct {
@@ -33,7 +32,7 @@ type psrMask struct {
 	Keys                []string
 }
 
-func (f *psrFake) Push(_ context.Context, _ string, env ingest.Envelope, _ string, _ bool) (ingestsvc.PushResult, error) {
+func (f *psrFake) Push(_ context.Context, _ string, env ingestsvc.Envelope, _ string, _ bool) (ingestsvc.PushResult, error) {
 	f.pushes = append(f.pushes, env)
 	if f.err != nil {
 		return ingestsvc.PushResult{}, f.err
@@ -42,7 +41,7 @@ func (f *psrFake) Push(_ context.Context, _ string, env ingest.Envelope, _ strin
 	return ingestsvc.PushResult{Run: 9, Records: len(env.Records), Rejected: 1}, nil
 }
 
-func (f *psrFake) Refresh(_ context.Context, kg, source string, targets []ingest.RefreshTarget, _ []string) (ingestsvc.RunID, error) {
+func (f *psrFake) Refresh(_ context.Context, kg, source string, targets []ingestsvc.RefreshTarget, _ []string) (ingestsvc.RunID, error) {
 	f.refresh = append(f.refresh, psrRefresh{kg, source, targets})
 	if f.err != nil {
 		return 0, f.err
@@ -103,7 +102,7 @@ func TestPshAnEnvelopeThatIsNotOneOrIsTooLargeIsRefused(t *testing.T) {
 	if r.status != http.StatusUnprocessableEntity || r.code(t) != "invalid_input.field" {
 		t.Errorf("a wrong envelope: %d %s", r.status, r.body)
 	}
-	big := `{"envelope_version":"1","pad":"` + strings.Repeat("a", ingest.MaxEnvelopeBytes) + `"}`
+	big := `{"envelope_version":"1","pad":"` + strings.Repeat("a", ingestsvc.MaxEnvelopeBytes) + `"}`
 	r = e.send(sample{method: http.MethodPost, target: "/v1/ingest/envelopes", body: big}, true)
 	e.irFits("POST", "/v1/ingest/envelopes", r)
 	if r.status != http.StatusRequestEntityTooLarge || r.code(t) != "invalid_input.envelope_too_large" {

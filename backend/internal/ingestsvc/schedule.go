@@ -76,7 +76,7 @@ func (s *Service) RunSchedules(ctx context.Context) ([]string, error) {
 		if src.Schedule.Apply == "after_review" {
 			mode = ingest.ApplyAfterConfirmation
 		}
-		no, err := s.startRun(ctx, kg, src.ID, nil, mode, ingest.TriggerSchedule, nil)
+		no, err := s.startRun(ctx, kg, src.ID, nil, runAsk{mode: mode, trigger: ingest.TriggerSchedule})
 		if err != nil {
 			s.cfg.Log.Warn("praxium could not start the run a schedule asks for", slog.String("source", src.ID), slog.String("error", err.Error()))
 			continue

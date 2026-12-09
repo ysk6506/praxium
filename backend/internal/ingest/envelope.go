@@ -96,6 +96,17 @@ func ParseEnvelope(r io.Reader, limit int64) (Envelope, error) {
 	return env, env.Check()
 }
 
+// Deleted is how many records of the envelope are of the kind deleted, which the flow does not take.
+func (e Envelope) Deleted() int {
+	n := 0
+	for _, r := range e.Records {
+		if r.Kind == RecordDeleted {
+			n++
+		}
+	}
+	return n
+}
+
 // Check says whether the envelope has its form.
 func (e Envelope) Check() error {
 	switch {
@@ -177,24 +188,30 @@ func (r EnvelopeReader) ReadPages(ctx context.Context, source string, ds Dataset
 				}
 			}
 			count++
-			line := int(rec.Seq)
-			if rec.Seq <= 0 {
-				line = i + 1
-			}
-			if rec.Kind == RecordDeleted {
-				table.Unreadable = append(table.Unreadable, Unreadable{Line: line, Reason: ReasonDeletedRecord})
-				continue
-			}
-			before := len(table.Rows)
-			table.jsonLine(ds, line, bytes.TrimSpace(rec.Body))
-			if len(table.Rows) > before && rec.NaturalKey != "" && table.Rows[before].Key != rec.NaturalKey && KeyText(table.Rows[before].Key) != rec.NaturalKey {
-				table.Rows = table.Rows[:before]
-				table.Unreadable = append(table.Unreadable, Unreadable{Line: line, Reason: "natural_key_differs"})
-			}
+			addEnvelopeRecord(&table, ds, i, rec)
 		}
 		last := flush()
 		last.Last, last.End = true, r.Envelope.Coverage()
 		yield(last, nil)
+	}
+}
+
+// addEnvelopeRecord reads the record at index i of an envelope into the table: a record that is gone is not read, a body that is not a record
+// of the dataset is unreadable, and a natural key that is not the one of the body is a problem of the record.
+func addEnvelopeRecord(table *Table, ds Dataset, i int, rec EnvelopeRecord) {
+	line := int(rec.Seq)
+	if rec.Seq <= 0 {
+		line = i + 1
+	}
+	if rec.Kind == RecordDeleted {
+		table.Unreadable = append(table.Unreadable, Unreadable{Line: line, Reason: ReasonDeletedRecord})
+		return
+	}
+	before := len(table.Rows)
+	table.jsonLine(ds, line, bytes.TrimSpace(rec.Body))
+	if len(table.Rows) > before && rec.NaturalKey != "" && table.Rows[before].Key != rec.NaturalKey && KeyText(table.Rows[before].Key) != rec.NaturalKey {
+		table.Rows = table.Rows[:before]
+		table.Unreadable = append(table.Unreadable, Unreadable{Line: line, Reason: "natural_key_differs"})
 	}
 }
 
