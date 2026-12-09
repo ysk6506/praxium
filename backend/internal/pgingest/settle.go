@@ -206,6 +206,9 @@ func (s *Store) SettleBucket(ctx context.Context, lease ingest.RunLease, job ing
 		out.Next, out.Counts = next, r.st.Counts
 		if job == ingest.SettleJobEnd {
 			out.Over = true
+			if err := promoteCursors(ctx, tx, lease); err != nil {
+				return err
+			}
 			return endIn(ctx, tx, lease, ingest.RunEnd{Stage: ingest.RunSucceeded})
 		}
 		return nil

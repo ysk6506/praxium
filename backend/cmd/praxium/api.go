@@ -111,7 +111,7 @@ func execute(args []string, stdout, stderr io.Writer, w wiring) int {
 func runCommand(args []string, stdout, stderr io.Writer, w wiring) (code int, handled bool) {
 	// the commands that take the words after their own name
 	commands := map[string]func([]string, io.Writer, io.Writer, wiring) int{
-		"local": runLocal, "dev": runDev, "ingest": runIngest, "model": runModel, "definitions": runDefinitions, "secret": runSecret,
+		"local": runLocal, "dev": runDev, "ingest": runIngest, "model": runModel, "definitions": runDefinitions, "secret": runSecret, "bench": runBench,
 		"contract": func(a []string, o, e io.Writer, _ wiring) int { return runContract(a, o, e) },
 	}
 	switch run, isCommand := commands[args[0]]; {

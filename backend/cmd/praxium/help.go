@@ -57,6 +57,7 @@ Sign-in (access tokens; there are no passwords)
 
 Tools
   worldgen   Generate a synthetic world (for tests and measurements)
+  bench      Measure the ingestion of a synthetic source (bench ingest -objects N)
   contract   Assemble or check the OpenAPI contract of the API
   version    Show the version of this program
 
@@ -95,6 +96,7 @@ func commandHelps() map[string]helpEntry {
 	adminHelpEntries(out)
 	secretHelpEntries(out)
 	falkorHelpEntries(out)
+	benchHelpEntries(out)
 	return out
 }
 
@@ -190,7 +192,7 @@ func flagProblem(err error) error {
 var knownCommands = map[string]bool{
 	"local": true, "dev": true, "ingest": true, "api": true, "contract": true, "worldgen": true, "version": true,
 	"worker": true, "collector": true, "health": true, "types": true, "catalog": true, "kg": true, "object": true, "query": true,
-	"admin": true, "whoami": true, "model": true, "secret": true, "definitions": true,
+	"admin": true, "whoami": true, "model": true, "secret": true, "definitions": true, "bench": true,
 }
 
 // runHelp answers the command lines that are about help, and the first words nothing answers. handled is false for

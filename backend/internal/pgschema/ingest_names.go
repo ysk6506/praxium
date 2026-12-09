@@ -105,6 +105,8 @@ const (
 // The columns of the ingestion tables. A column that has the same meaning in several tables has the same name.
 const (
 	ColSrcNo       = "src_no"
+	ColCursor      = "cursor"
+	ColCapturedAt  = "captured_at"
 	ColDatasetNo   = "dataset_no"
 	ColKey         = "key"
 	ColRawHash     = "raw_hash"

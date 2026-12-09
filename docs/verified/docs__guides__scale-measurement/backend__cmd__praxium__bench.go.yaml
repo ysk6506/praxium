@@ -1,0 +1,7 @@
+doc: "docs/guides/scale-measurement.md"
+target: "backend/cmd/praxium/bench.go"
+hash: "c1621ab5686068da"
+date: "2026-12-09"
+note: "bench.go를 세 파일로 나눈 뒤에도 플래그와 출력 항목이 문서와 같다"
+text_changed: false
+doc_hash: "72799f142d83bd5c"

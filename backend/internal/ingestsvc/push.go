@@ -175,7 +175,7 @@ func (s *Service) Push(ctx context.Context, kg string, env ingest.Envelope, even
 		res.Run, res.Duplicate = prev, true
 		return res, nil
 	}
-	no, err := s.startRun(ctx, kg, env.SourceID, nil, runAsk{mode: ingest.ApplyAutomatic, trigger: ingest.TriggerPush, via: &readVia{reader: ingest.EnvelopeReader{Envelope: env}}})
+	no, err := s.startRun(ctx, runStart{kg: kg, source: env.SourceID, mode: ingest.ApplyAutomatic, trigger: ingest.TriggerPush, via: &readVia{reader: ingest.EnvelopeReader{Envelope: env}}})
 	if err != nil {
 		s.pushes.forget(key)
 		return PushResult{}, err
@@ -220,10 +220,10 @@ func (s *Service) pushSource(ctx context.Context, env ingest.Envelope, viaWebhoo
 	return ingest.Source{}, kernel.Errorf(kernel.CodeNotFound, "the definitions have no source %q with a mapping", env.SourceID)
 }
 
-// unwatchedTrigger says whether a run was started by something no person watches (a schedule, a push): a safeguard that stops it holds it
+// unwatchedTrigger says whether a run was started by something no person watches (a schedule, a push, a stream): a safeguard that stops it holds it
 // for its review instead of ending it.
 func unwatchedTrigger(trigger string) bool {
-	return trigger == ingest.TriggerSchedule || trigger == ingest.TriggerPush
+	return trigger == ingest.TriggerSchedule || trigger == ingest.TriggerPush || trigger == ingest.TriggerStream
 }
 
 // keepVia keeps what a run of an envelope or of a refresh reads by, for as long as the run is not over, and lets go of what runs that are
@@ -283,7 +283,7 @@ func (s *Service) Refresh(ctx context.Context, kg, source string, targets []inge
 		return 0, err
 	}
 	via := &readVia{reads: true, wrap: func(r ingest.PageReader) ingest.PageReader { return ingest.NewKeyFilter(r, targets) }}
-	return s.startRun(ctx, kg, source, accept, runAsk{mode: ingest.ApplyAutomatic, trigger: ingest.TriggerRefresh, via: via})
+	return s.startRun(ctx, runStart{kg: kg, source: source, accept: accept, mode: ingest.ApplyAutomatic, trigger: ingest.TriggerRefresh, via: via})
 }
 
 // RawMasker is a Store that can take the content out of raw records (pgingest.Store).

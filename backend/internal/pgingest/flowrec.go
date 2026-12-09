@@ -237,7 +237,7 @@ func totalsOf(counts []byte) (ingest.RunTotals, error) {
 			skipped += n
 		}
 		out.Receive = append(out.Receive, ingest.ReceivedDataset{Dataset: d.Dataset, Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable, Skipped: skipped,
-			Coverage: d.Coverage, Problems: d.Problems})
+			Coverage: d.Coverage, Read: d.Read, Problems: d.Problems})
 	}
 	if in.Diff != nil && in.Diff.Finished {
 		if out.Diff, err = in.Diff.report(); err != nil {

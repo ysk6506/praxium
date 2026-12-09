@@ -68,6 +68,11 @@
             "type": "string",
             "description": "complete (read to its end), seen_only (read as what was seen) or incomplete (not read to its end)."
           },
+          "read": {
+            "type": "string",
+            "enum": ["full", "since"],
+            "description": "For a dataset whose receive_mode is incremental: full (read whole, which can find what is gone) or since (read after the cursor the last run left, which never closes a record). Left out for any other dataset."
+          },
           "added": {
             "type": "integer",
             "description": "Records new against the raw records.",
@@ -725,6 +730,11 @@
             "type": "string",
             "enum": ["auto", "after_review"],
             "description": "How the run is applied. auto (the default) applies when the safeguards pass. after_review computes, shows its difference in the report and waits in the stage awaiting_confirmation: nothing is written to the KG or to the raw records until POST /v1/sync-runs/{run_id}:confirm, and :discard ends it with nothing changed. It is also the exact preview of a change of definitions: the report says how many objects the apply would close. A run that waits too long ends as canceled with ingest_review_expired."
+          },
+          "read": {
+            "type": "string",
+            "enum": ["incremental", "full"],
+            "description": "How much of the source is read. incremental (the default) reads a dataset whose receive_mode is incremental after its cursor, and only when it has one and its last whole read is not older than its full_every. full reads every dataset whole, which is the comparison that finds what an incremental read cannot: what is gone from the source."
           }
         },
         "required": ["kg", "source_id"]
