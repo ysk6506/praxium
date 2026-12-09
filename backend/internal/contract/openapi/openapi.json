@@ -3663,6 +3663,359 @@
         },
         "type": "object"
       },
+      "GraphDiffAnswer": {
+        "description": "The answer of the difference of two versions.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GraphDiffData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/QueryMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "GraphDiffAttribute": {
+        "description": "One attribute of a changed entity. A value above what the caller may read is masked: the change is there, the values are null.",
+        "properties": {
+          "after": {
+            "description": "The value in the second version; null when removed or masked.",
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null",
+              "array",
+              "object"
+            ]
+          },
+          "after_basis": {
+            "description": "The basis in the second.",
+            "type": "string"
+          },
+          "after_grade": {
+            "description": "The grade in the second.",
+            "type": "string"
+          },
+          "before": {
+            "description": "The value in the first version; null when added or masked.",
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null",
+              "array",
+              "object"
+            ]
+          },
+          "before_basis": {
+            "description": "The basis in the first version.",
+            "type": "string"
+          },
+          "before_grade": {
+            "description": "The grade in the first version.",
+            "type": "string"
+          },
+          "change": {
+            "description": "added: it has a value in the second version only; removed: in the first only.",
+            "enum": [
+              "added",
+              "changed",
+              "removed"
+            ],
+            "type": "string"
+          },
+          "grade_changed": {
+            "description": "True when only the grade or the basis changed, not the value.",
+            "type": "boolean"
+          },
+          "masked": {
+            "description": "True when the caller may not read the values.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The name of the attribute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "change",
+          "before",
+          "after"
+        ],
+        "type": "object"
+      },
+      "GraphDiffCount": {
+        "description": "The changes of one kind of entity, without what the caller may not read.",
+        "properties": {
+          "added": {
+            "description": "How many were added.",
+            "type": "integer"
+          },
+          "changed": {
+            "description": "How many changed.",
+            "type": "integer"
+          },
+          "retired": {
+            "description": "How many were retired.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added",
+          "changed",
+          "retired"
+        ],
+        "type": "object"
+      },
+      "GraphDiffCounts": {
+        "description": "The counts of a difference.",
+        "properties": {
+          "links": {
+            "$ref": "#/components/schemas/GraphDiffCount"
+          },
+          "objects": {
+            "$ref": "#/components/schemas/GraphDiffCount"
+          }
+        },
+        "required": [
+          "objects",
+          "links"
+        ],
+        "type": "object"
+      },
+      "GraphDiffData": {
+        "description": "The difference of two versions of a KG.",
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/GraphDiffCounts"
+          },
+          "from": {
+            "$ref": "#/components/schemas/GraphVersionRef"
+          },
+          "items": {
+            "description": "The objects and links of this page: the objects by id, then the links by id; absent in the summary shape.",
+            "items": {
+              "$ref": "#/components/schemas/GraphDiffItem"
+            },
+            "type": "array"
+          },
+          "to": {
+            "$ref": "#/components/schemas/GraphVersionRef"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "GraphDiffField": {
+        "description": "A field of an object or a link that is not an attribute: display_name, grade or basis.",
+        "properties": {
+          "after": {
+            "description": "Its value in the second.",
+            "type": "string"
+          },
+          "before": {
+            "description": "Its value in the first version.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The field.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "before",
+          "after"
+        ],
+        "type": "object"
+      },
+      "GraphDiffItem": {
+        "description": "One object or link that differs. A changed one lists what changed; an added or retired one is only named.",
+        "properties": {
+          "attributes": {
+            "description": "The attributes that changed, by attribute number.",
+            "items": {
+              "$ref": "#/components/schemas/GraphDiffAttribute"
+            },
+            "type": "array"
+          },
+          "change": {
+            "description": "What happened to it from the first version to the second.",
+            "enum": [
+              "added",
+              "changed",
+              "retired"
+            ],
+            "type": "string"
+          },
+          "display_name": {
+            "description": "The display name of an object.",
+            "type": "string"
+          },
+          "dst_id": {
+            "description": "The object a link ends at.",
+            "type": "string"
+          },
+          "entity": {
+            "description": "Object or link.",
+            "enum": [
+              "object",
+              "link"
+            ],
+            "type": "string"
+          },
+          "fields": {
+            "description": "The fields that changed, apart from the attributes.",
+            "items": {
+              "$ref": "#/components/schemas/GraphDiffField"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "The object id or the link id.",
+            "type": "string"
+          },
+          "src_id": {
+            "description": "The object a link starts at.",
+            "type": "string"
+          },
+          "type": {
+            "description": "The object type or the link type.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity",
+          "id",
+          "type",
+          "change"
+        ],
+        "type": "object"
+      },
+      "GraphVersion": {
+        "description": "One sealed version of a KG. A version never changes.",
+        "properties": {
+          "change_seq": {
+            "description": "The change number the version was sealed at.",
+            "type": "integer"
+          },
+          "created_at": {
+            "description": "When it was sealed, UTC.",
+            "type": "string"
+          },
+          "definition_set": {
+            "description": "The effective hash of the definition set the KG wrote with when the version was sealed.",
+            "type": "string"
+          },
+          "executor_version": {
+            "description": "The semantic version of the engine that sealed it.",
+            "type": "integer"
+          },
+          "generation": {
+            "description": "The generation of the KG the version was sealed in.",
+            "type": "integer"
+          },
+          "graph_hash": {
+            "description": "The hash of the whole graph at the version.",
+            "type": "string"
+          },
+          "hash_rule_version": {
+            "description": "The version of the rule the content hashes follow.",
+            "type": "integer"
+          },
+          "input_digest": {
+            "description": "The chain of the inputs since the version before.",
+            "type": "string"
+          },
+          "kg_version_id": {
+            "description": "The id of the version.",
+            "type": "string"
+          },
+          "no": {
+            "description": "The number of the version in its KG, from 1.",
+            "type": "integer"
+          },
+          "previous_kg_version_id": {
+            "description": "The version this one follows; null for the first.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seal_kind": {
+            "description": "Why it was sealed.",
+            "enum": [
+              "sync",
+              "merge",
+              "periodic"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kg_version_id",
+          "no",
+          "previous_kg_version_id",
+          "change_seq",
+          "generation",
+          "definition_set",
+          "input_digest",
+          "graph_hash",
+          "executor_version",
+          "hash_rule_version",
+          "seal_kind",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "GraphVersionList": {
+        "description": "A page of the sealed versions of a KG, oldest first.",
+        "properties": {
+          "data": {
+            "description": "The versions of this page.",
+            "items": {
+              "$ref": "#/components/schemas/GraphVersion"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/KGListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "GraphVersionRef": {
+        "description": "One side of a difference.",
+        "properties": {
+          "change_seq": {
+            "description": "The change number it was sealed at.",
+            "type": "integer"
+          },
+          "kg_version_id": {
+            "description": "The id of the version.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kg_version_id",
+          "change_seq"
+        ],
+        "type": "object"
+      },
       "HealthLive": {
         "description": "The answer of a liveness probe.",
         "properties": {
@@ -11959,6 +12312,411 @@
           "operator"
         ],
         "x-safe": false
+      }
+    },
+    "/v1/kgs/{kg}/graph-versions": {
+      "get": {
+        "description": "The sealed versions of a KG, oldest first. A version never changes: its id and its graph hash say what it holds.",
+        "operationId": "listGraphVersions",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused.",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "seal_kind": {
+                  "description": "Filter on seal_kind.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "change_seq": 4,
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                      "executor_version": 1,
+                      "generation": 1,
+                      "graph_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+                      "hash_rule_version": 1,
+                      "input_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "kg_version_id": "kv_0123456789abcdef0123456789abcdef",
+                      "no": 1,
+                      "previous_kg_version_id": null,
+                      "seal_kind": "sync"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GraphVersionList"
+                }
+              }
+            },
+            "description": "A page of versions.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the versions of a KG",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}": {
+      "get": {
+        "description": "What was added, changed and retired from the first version to the second: objects, the attributes that changed in them, and links. Volatile attributes are not in a version and so not in the difference. What the caller may not read is not counted or listed, and a value above the caller's limit is masked.",
+        "operationId": "getGraphVersionDiff",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the version to read the difference from.",
+            "in": "path",
+            "name": "from_kg_version_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the version to read the difference to.",
+            "in": "path",
+            "name": "to_kg_version_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused.",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "change_kind": {
+                  "description": "Filter on change_kind.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "entity": {
+                  "description": "Filter on entity.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": {
+                  "description": "Filter on type.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "items (default) lists the changes; summary gives the counts only.",
+            "in": "query",
+            "name": "shape",
+            "required": false,
+            "schema": {
+              "enum": [
+                "summary",
+                "items"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "counts": {
+                      "links": {
+                        "added": 0,
+                        "changed": 0,
+                        "retired": 0
+                      },
+                      "objects": {
+                        "added": 0,
+                        "changed": 1,
+                        "retired": 0
+                      }
+                    },
+                    "from": {
+                      "change_seq": 4,
+                      "kg_version_id": "kv_0123456789abcdef0123456789abcdef"
+                    },
+                    "items": [
+                      {
+                        "attributes": [
+                          {
+                            "after": "M2",
+                            "after_basis": "configured",
+                            "after_grade": "fact",
+                            "before": "M1",
+                            "before_basis": "configured",
+                            "before_grade": "fact",
+                            "change": "changed",
+                            "name": "model"
+                          }
+                        ],
+                        "change": "changed",
+                        "display_name": "Server SN-010100",
+                        "entity": "object",
+                        "id": "obj_0e54625b65d5501a4bdb9af739ac1907",
+                        "type": "PhysicalServer"
+                      }
+                    ],
+                    "to": {
+                      "change_seq": 5,
+                      "kg_version_id": "kv_fedcba9876543210fedcba9876543210"
+                    }
+                  },
+                  "meta": {
+                    "as_of": {
+                      "change_seq": 5,
+                      "generation": 1,
+                      "kg": "kg-63033b0ca389c35a",
+                      "sealed_version": "kv_fedcba9876543210fedcba9876543210",
+                      "volatile_as_of": "omitted"
+                    },
+                    "evidence": {
+                      "counts": {
+                        "assumed": 0,
+                        "fact": 0,
+                        "unknown": 0
+                      },
+                      "kinds": [],
+                      "min_grade": null,
+                      "observation_age_seconds": null
+                    },
+                    "freshness": {
+                      "oldest_age_seconds": null,
+                      "state": "no_expected_period",
+                      "worst_source_id": null
+                    },
+                    "hidden": {
+                      "has_hidden": false,
+                      "hidden_passed": false,
+                      "hidden_passed_count": 0,
+                      "hidden_reached": false,
+                      "hidden_reached_count": 0
+                    },
+                    "model_limits": [],
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "served_by": {
+                      "role": "api_sql"
+                    },
+                    "trace_id": "tr-0123456789abcdef",
+                    "warnings": []
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GraphDiffAnswer"
+                }
+              }
+            },
+            "description": "The difference.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read the difference of two versions of a KG",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
       }
     },
     "/v1/kgs/{kg}/objects": {
