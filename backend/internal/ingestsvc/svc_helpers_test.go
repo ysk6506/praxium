@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"iter"
+	"maps"
 	"strings"
 	"sync"
 	"testing"
@@ -273,7 +274,9 @@ type svcSources struct {
 func (s *svcSources) svcAdd(p *ingest.Plan, rows map[string]string) *svcReader {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r := &svcReader{texts: rows, entered: make(chan struct{})}
+	// the reader gets a copy: svcInventory is shared by every test of the package, which run in parallel, and a test that changes the rows of
+	// its reader (rd.texts[...] = ...) must not change the rows of the others
+	r := &svcReader{texts: maps.Clone(rows), entered: make(chan struct{})}
 	s.plans = append(s.plans, p)
 	s.readers[p.Source.ID] = r
 	return r
