@@ -71,6 +71,13 @@ func serveGraphStores(ctx context.Context, p serverPlan, d wiring, on servedStor
 	}, nil
 }
 
+// offer gives the routes of the graph stores the desk; a server that has none (a nil desk) leaves them to say so.
+func (g *graphDesk) offer(cfg *httpapi.Config) {
+	if g != nil {
+		cfg.GraphStores = g
+	}
+}
+
 func graphStoreInfoOf(s graph.GraphStore) httpapi.GraphStoreInfo {
 	return httpapi.GraphStoreInfo{ID: s.ID, Kind: s.Kind, Addr: s.Addr, User: s.User, TLS: s.TLS, HasCA: s.CAPEM != "", PasswordSecret: s.PasswordSecret,
 		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}

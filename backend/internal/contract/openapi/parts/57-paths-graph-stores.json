@@ -165,8 +165,8 @@
           "201": {
             "description": "The graph store, registered.",
             "headers": {
-              "X-Trace-Id": {
-                "$ref": "#/components/headers/TraceId"
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               },
               "Location": {
                 "description": "The address of the new resource.",
@@ -174,6 +174,9 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             },
             "content": {
@@ -264,6 +267,9 @@
           "200": {
             "description": "The graph store.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -322,7 +328,7 @@
       "patch": {
         "operationId": "changeGraphStore",
         "summary": "Change a graph store",
-        "description": "Changes what a graph store holds: its address, user, TLS, certificate authority or the secret of its password. A field that is left out stays. The next copy of every KG that uses the store connects with the new settings. For administrators and operators.",
+        "description": "Changes what a graph store holds: its address, user, TLS, certificate authority or the secret of its password. A field that is left out stays. The next copy of every KG that uses the store connects with the new settings. Needs If-Match with the ETag of the store as read (428 without it, 412 when the store changed since). For administrators and operators.",
         "tags": ["graph-stores"],
         "x-required-role": ["admin", "operator"],
         "x-safe": false,
@@ -336,6 +342,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "requestBody": {
@@ -357,6 +366,9 @@
           "200": {
             "description": "The graph store, changed.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -404,6 +416,9 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
@@ -412,6 +427,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -427,7 +445,7 @@
       "delete": {
         "operationId": "deleteGraphStore",
         "summary": "Delete a graph store",
-        "description": "Deletes a graph store. A store that a KG is copied into is refused (conflict.state_not_allowed): take the KG off it first (PATCH /v1/kgs/{kg} with graph_store null). The graphs in the store itself are left as they are. For administrators and operators.",
+        "description": "Deletes a graph store. A store that a KG is copied into is refused (conflict.state_not_allowed): take the KG off it first (PATCH /v1/kgs/{kg} with graph_store null). The graphs in the store itself are left as they are. Needs If-Match with the ETag of the store as read (428 without it, 412 when the store changed since). For administrators and operators.",
         "tags": ["graph-stores"],
         "x-required-role": ["admin", "operator"],
         "x-safe": false,
@@ -441,6 +459,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -485,6 +506,12 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

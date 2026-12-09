@@ -269,12 +269,9 @@ func (r *cliRun) open(ctx context.Context) error {
 		return err
 	}
 	r.owner = cliOwner(r.w)
-	var ended func(context.Context, int64, graph.KGID, ingest.FlowResult)
-	if r.f.falkor.enabled() {
-		if r.falkor, err = newFalkorCopy(r.f.falkor, r.w, kgs, runs, func() *model.Registry { return r.srcs.reg }, log); err != nil {
-			return err
-		}
-		ended = r.falkor.ended
+	ended, err := r.falkorHook(kgs, runs, log)
+	if err != nil {
+		return err
 	}
 	r.svc, err = ingestsvc.New(ctx, ingestsvc.Config{Ended: ended, Store: runs, KGs: kgs, Sources: r.srcs, Registry: r.srcs.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
 		Clock: r.w.clock, IDs: r.w.ids, Owner: r.owner, Guards: cliGuards(runs),
@@ -349,30 +346,6 @@ func (r *cliRun) checkSources(ctx context.Context) error {
 	sort.Strings(missing)
 	return kernel.Errorf(codeOtherSources, "KG %s has the sources %s besides, whose definitions this command does not have: give -data-dir with the folder "+
 		"whose definition store holds them (the folder of the server), so that the run computes with them", r.f.kg, strings.Join(missing, ", "))
-}
-
-// cliOwner is the name the command line holds runs as.
-func cliOwner(w wiring) string {
-	hostname := w.hostname
-	if hostname == nil {
-		hostname = os.Hostname
-	}
-	if host, err := hostname(); err == nil && host != "" && instanceWord.MatchString(host) {
-		return cliOwnerPrefix + host
-	}
-	return cliOwnerPrefix + "localhost"
-}
-
-// cliGuards gives each run the safeguards with the policy of the command line (ingestion-service.md 7.4): a mass loss and a run with no
-// dataset read stop it, unless -accept names them.
-func cliGuards(live ingest.LiveCounter) func(accept []string) ingest.Guard {
-	return func(accept []string) ingest.Guard {
-		policy, err := ingest.CommandLinePolicy(accept)
-		if err != nil {
-			return &ingest.Safeguard{Live: live}
-		}
-		return &ingest.Safeguard{Policy: policy, Live: live}
-	}
 }
 
 // loop runs the source as many times as asked; a run that does not succeed ends the command.
@@ -454,9 +427,7 @@ func (r *cliRun) print(ctx context.Context, out io.Writer, d cliDone) (int, erro
 		list, total = nil, 0
 	}
 	shown := cliShown{no: d.no, source: r.src.ID, kg: r.f.kg, res: d.res, problems: list, total: total}
-	if o, ok := r.falkor.outcomeOf(d.no); ok {
-		shown.falkor = &o
-	}
+	shown.falkor = r.falkor.outcomeOf(d.no)
 	if r.f.jsonOut {
 		printRunJSON(out, shown)
 	} else {

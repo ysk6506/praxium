@@ -109,27 +109,20 @@ func execute(args []string, stdout, stderr io.Writer, w wiring) int {
 // runCommand handles the commands that are more than a bare role name. handled
 // is false for everything else, which the caller leaves to run.
 func runCommand(args []string, stdout, stderr io.Writer, w wiring) (code int, handled bool) {
-	switch {
+	// the commands that take the words after their own name
+	commands := map[string]func([]string, io.Writer, io.Writer, wiring) int{
+		"local": runLocal, "dev": runDev, "ingest": runIngest, "model": runModel, "definitions": runDefinitions, "secret": runSecret,
+		"contract": func(a []string, o, e io.Writer, _ wiring) int { return runContract(a, o, e) },
+	}
+	switch run, isCommand := commands[args[0]]; {
 	case isOfflineAdmin(args):
 		return runAdminOffline(args, stdout, stderr, w), true
 	case args[0] == "api":
 		return runAPICommand(args, stdout, stderr, w)
-	case args[0] == "local":
-		return runLocal(args[1:], stdout, stderr, w), true
-	case args[0] == "dev":
-		return runDev(args[1:], stdout, stderr, w), true
-	case args[0] == "ingest":
-		return runIngest(args[1:], stdout, stderr, w), true
+	case isCommand:
+		return run(args[1:], stdout, stderr, w), true
 	case len(args) > 1 && args[0] == "kg" && args[1] == "export":
 		return runKGExport(args[2:], stdout, stderr, w), true
-	case args[0] == "model":
-		return runModel(args[1:], stdout, stderr, w), true
-	case args[0] == "definitions":
-		return runDefinitions(args[1:], stdout, stderr, w), true
-	case args[0] == "secret":
-		return runSecret(args[1:], stdout, stderr, w), true
-	case args[0] == "contract":
-		return runContract(args[1:], stdout, stderr), true
 	case cli.IsClientCommand(args[0]) || cli.IsClientFlag(args[0]):
 		return cli.Run(args, w.env, stdout, stderr, w.client), true
 	}
@@ -390,17 +383,11 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
 	d, runs := holdService(d)
 	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow}
-	// the graph stores are closed after the service of the runs, which copies into them after a run
-	var closeGraphs func()
-	if served.graphs, closeGraphs, err = serveGraphStores(stopCtx, p, d, served); err != nil {
-		return err
-	}
-	defer closeGraphs()
-	closeSources, err := serveSources(stopCtx, p, d, lease.ln.Addr(), served)
+	closeRuns, err := serveRuns(stopCtx, p, d, lease.ln.Addr(), &served)
 	if err != nil {
 		return err
 	}
-	defer closeSources()
+	defer closeRuns()
 	defer startPolling(stopCtx, p, d, follow, log)()
 	srv, err := newServer(p, kit, d, served, runs())
 	if err != nil {
@@ -502,9 +489,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 			cfg.DefinitionItems = newItemsDesk(dir, d, on.follow)
 		}
 	}
-	if on.graphs != nil { // the same: a store that keeps no graph stores must say so
-		cfg.GraphStores = on.graphs
-	}
+	on.graphs.offer(&cfg)                          // the same: a store that keeps no graph stores must say so
 	if accept := acceptFor(on, d); accept != nil { // the same: a store without the record of definitions must say so (ADR-0164)
 		cfg.Accept = accept
 	}

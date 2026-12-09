@@ -6,7 +6,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
-	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -15,6 +15,7 @@ import (
 	"io"
 	"math/big"
 	"net"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -88,16 +89,7 @@ func TestClientEndsASilentServerAndRefusesAddressesNoStoreIsAt(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = ln.Close() }()
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			defer func() { _ = c.Close() }()
-			_, _ = io.Copy(io.Discard, c)
-		}
-	}()
+	go serveSilence(ln)
 	c, err := Dial(context.Background(), Config{Addr: ln.Addr().String(), Timeout: 150 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
@@ -133,24 +125,7 @@ func TestClientSpeaksTLSAndChecksTheCertificate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = ln.Close() }()
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				defer func() { _ = c.Close() }()
-				back, err := net.Dial("tcp", f.Addr())
-				if err != nil {
-					return
-				}
-				defer func() { _ = back.Close() }()
-				go func() { _, _ = io.Copy(back, c) }()
-				_, _ = io.Copy(c, back)
-			}()
-		}
-	}()
+	go proxyTo(ln, f.Addr())
 	if err := Test(context.Background(), Config{Addr: ln.Addr().String(), TLS: true, CAPEM: ca}); err != nil {
 		t.Fatalf("the server of the authority given must be trusted: %v", err)
 	}
@@ -164,14 +139,15 @@ func TestClientSpeaksTLSAndChecksTheCertificate(t *testing.T) {
 
 func testCert(t *testing.T) ([]byte, tls.Certificate) {
 	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	stream := &fixedStream{}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), stream)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "falkordb.example.test"}, NotBefore: time.Now().Add(-time.Hour),
-		NotAfter: time.Now().Add(time.Hour), IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, IsCA: true, BasicConstraintsValid: true,
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "falkordb.example.test"}, NotBefore: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
+		NotAfter: time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, IsCA: true, BasicConstraintsValid: true,
 		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
-	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
+	der, err := x509.CreateCertificate(stream, tpl, tpl, &key.PublicKey, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,17 +202,7 @@ func TestReplyThatIsNotRESPIsAProtocolError(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		go func() {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			buf := make([]byte, 256)
-			_, _ = c.Read(buf)
-			_, _ = c.Write([]byte(wire))
-			time.Sleep(50 * time.Millisecond)
-			_ = c.Close()
-		}()
+		go answerOnce(ln, wire)
 		c, err := Dial(context.Background(), Config{Addr: ln.Addr().String(), Timeout: 2 * time.Second})
 		if err != nil {
 			t.Fatal(err)
@@ -254,3 +220,61 @@ func TestReplyThatIsNotRESPIsAProtocolError(t *testing.T) {
 }
 
 func bufioReader(r io.Reader) *bufio.Reader { return bufio.NewReader(r) }
+
+// serveSilence takes connections and says nothing.
+func serveSilence(ln net.Listener) {
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = c.Close() }()
+		_, _ = io.Copy(io.Discard, c)
+	}
+}
+
+// proxyTo hands every connection it takes to the plain server at addr.
+func proxyTo(ln net.Listener, addr string) {
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		go func() {
+			defer func() { _ = c.Close() }()
+			back, err := net.Dial("tcp", addr)
+			if err != nil {
+				return
+			}
+			defer func() { _ = back.Close() }()
+			go func() { _, _ = io.Copy(back, c) }()
+			_, _ = io.Copy(c, back)
+		}()
+	}
+}
+
+// answerOnce reads the first command of one connection and answers with the bytes given.
+func answerOnce(ln net.Listener, wire string) {
+	c, err := ln.Accept()
+	if err != nil {
+		return
+	}
+	buf := make([]byte, 256)
+	_, _ = c.Read(buf)
+	_, _ = c.Write([]byte(wire))
+	time.Sleep(50 * time.Millisecond)
+	_ = c.Close()
+}
+
+// fixedStream is the stream of bytes a test key is made from: the key lives for one test and protects nothing, and a test that reads no system
+// entropy is the same on every run (REQ-001).
+type fixedStream struct{ n uint64 }
+
+func (s *fixedStream) Read(p []byte) (int, error) {
+	for i := 0; i < len(p); {
+		s.n++
+		sum := sha256.Sum256([]byte("praxium falkorsink test stream " + strconv.FormatUint(s.n, 10)))
+		i += copy(p[i:], sum[:])
+	}
+	return len(p), nil
+}

@@ -13,8 +13,10 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/falkorsink"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgingest"
 )
 
 // The copy of the KGs into FalkorDB (ADR-0172). The flags are the same for `api serve` (which copies after each run it drives, with
@@ -290,16 +292,32 @@ func (c *falkorCopy) ended(ctx context.Context, no int64, kg graph.KGID, res ing
 	c.mu.Unlock()
 }
 
-// outcomeOf is what was said of a run, and whether anything was.
-func (c *falkorCopy) outcomeOf(no int64) (graph.ExportState, bool) {
+// outcomeOf is what was said of a run, or nil when nothing was (and for a command that copies nowhere).
+func (c *falkorCopy) outcomeOf(no int64) *graph.ExportState {
 	if c == nil {
-		return graph.ExportState{}, false
+		return nil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	o, ok := c.last[no]
 	delete(c.last, no)
-	return o, ok
+	if !ok {
+		return nil
+	}
+	return &o
+}
+
+// falkorHook makes the copy of the flags of the command and gives the hook that runs after a run; none when the flags name no FalkorDB.
+func (r *cliRun) falkorHook(kgs ingestsvc.KGs, runs *pgingest.Store, log *slog.Logger) (func(context.Context, int64, graph.KGID, ingest.FlowResult), error) {
+	if !r.f.falkor.enabled() {
+		return nil, nil
+	}
+	cp, err := newFalkorCopy(r.f.falkor, r.w, kgs, runs, func() *model.Registry { return r.srcs.reg }, log)
+	if err != nil {
+		return nil, err
+	}
+	r.falkor = cp
+	return cp.ended, nil
 }
 
 // runKGExport is `praxium kg export falkordb`: the KG is written into its graph whole, as the first copy does, and the graph is made again

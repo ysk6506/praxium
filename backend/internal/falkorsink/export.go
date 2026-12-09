@@ -267,6 +267,19 @@ func (x *pass) loadAll(ctx context.Context) error {
 	if err := x.cli.DeleteGraph(ctx, x.graph); err != nil {
 		return err
 	}
+	if err := x.loadObjects(ctx); err != nil {
+		return err
+	}
+	if err := x.flush(ctx); err != nil {
+		return err
+	}
+	if err := x.loadLinks(ctx); err != nil {
+		return err
+	}
+	return x.flush(ctx)
+}
+
+func (x *pass) loadObjects(ctx context.Context) error {
 	var after graph.ObjectID
 	for {
 		rows, err := x.snap.ScanObjects(ctx, after, x.size)
@@ -279,16 +292,16 @@ func (x *pass) loadAll(ctx context.Context) error {
 			}
 		}
 		if len(rows) < x.size {
-			break
+			return nil
 		}
 		after = rows[len(rows)-1].ID
 	}
-	if err := x.flush(ctx); err != nil {
-		return err
-	}
-	var afterLink graph.LinkID
+}
+
+func (x *pass) loadLinks(ctx context.Context) error {
+	var after graph.LinkID
 	for {
-		rows, err := x.snap.ScanLinks(ctx, afterLink, x.size)
+		rows, err := x.snap.ScanLinks(ctx, after, x.size)
 		if err != nil {
 			return err
 		}
@@ -298,66 +311,10 @@ func (x *pass) loadAll(ctx context.Context) error {
 			}
 		}
 		if len(rows) < x.size {
-			break
+			return nil
 		}
-		afterLink = rows[len(rows)-1].ID
+		after = rows[len(rows)-1].ID
 	}
-	return x.flush(ctx)
-}
-
-// touched is what the changes after a change number name: the objects and links whose state may differ from what the graph has.
-type touched struct{ objects, links map[string]bool }
-
-func (x *pass) touchedAfter(ctx context.Context, after int64, info graph.SnapshotInfo) (touched, error) {
-	t := touched{objects: map[string]bool{}, links: map[string]bool{}}
-	from := after
-	for {
-		page, err := x.e.Source.AppliedChanges(ctx, x.kg.ID, from, 100)
-		if err != nil {
-			return t, err
-		}
-		past := false
-		for _, c := range page {
-			from = max(from, c.Batch.Seq)
-			if c.Batch.Seq > info.Seq {
-				past = true // not readable in the snapshot: the next copy has it
-				continue
-			}
-			for _, en := range c.Entries {
-				switch en.Entity {
-				case "object":
-					t.objects[en.ID] = true
-				case "link":
-					t.links[en.ID] = true
-				}
-			}
-		}
-		if len(page) < 100 || past {
-			break
-		}
-	}
-	const lightPage = 10000
-	from = after
-	for {
-		page, err := x.e.Source.LightChanges(ctx, x.kg.ID, from, lightPage)
-		if err != nil {
-			return t, err
-		}
-		for _, l := range page {
-			if l.Seq <= info.Seq {
-				t.objects[l.Object.String()] = true
-			}
-		}
-		if len(page) < lightPage {
-			break
-		}
-		next := page[len(page)-1].Seq - 1 // lines of the last change number may go on in the next page
-		if next <= from {
-			next = page[len(page)-1].Seq
-		}
-		from = next
-	}
-	return t, nil
 }
 
 // catchUp writes what changed after a change number: the nodes first, then the removals, then the relationships.
@@ -374,43 +331,16 @@ func (x *pass) catchUp(ctx context.Context, after int64, info graph.SnapshotInfo
 		return err
 	}
 	x.old = old
-	var gone []graph.ObjectID
-	for _, id := range sortedKeys(t.objects) {
-		oid, err := kernel.ParseID[graph.ObjectKind](id)
-		if err != nil {
-			return err
-		}
-		row, ok, err := x.snap.Object(ctx, oid)
-		if err != nil {
-			return err
-		}
-		if ok {
-			err = x.putObject(ctx, row)
-		} else {
-			gone = append(gone, oid)
-		}
-		if err != nil {
-			return err
-		}
+	gone, err := x.catchUpObjects(ctx, t)
+	if err != nil {
+		return err
 	}
 	if err := x.flush(ctx); err != nil {
 		return err
 	}
-	var present []graph.LinkRow
-	for _, id := range sortedKeys(t.links) {
-		lid, err := kernel.ParseID[graph.LinkKind](id)
-		if err != nil {
-			return err
-		}
-		row, ok, err := x.snap.Link(ctx, lid)
-		if err != nil {
-			return err
-		}
-		if ok {
-			present = append(present, row)
-		} else if err := x.dropLink(ctx, lid); err != nil {
-			return err
-		}
+	present, err := x.catchUpLinks(ctx, t)
+	if err != nil {
+		return err
 	}
 	for _, oid := range gone {
 		if err := x.dropObject(ctx, oid); err != nil {
@@ -426,6 +356,48 @@ func (x *pass) catchUp(ctx context.Context, after int64, info graph.SnapshotInfo
 		}
 	}
 	return x.flush(ctx)
+}
+
+// catchUpObjects writes the nodes of the objects that are in the KG now and gives the objects that are not.
+func (x *pass) catchUpObjects(ctx context.Context, t touched) ([]graph.ObjectID, error) {
+	var gone []graph.ObjectID
+	for _, id := range sortedKeys(t.objects) {
+		oid, err := kernel.ParseID[graph.ObjectKind](id)
+		if err != nil {
+			return nil, err
+		}
+		row, ok, err := x.snap.Object(ctx, oid)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			gone = append(gone, oid)
+		} else if err := x.putObject(ctx, row); err != nil {
+			return nil, err
+		}
+	}
+	return gone, nil
+}
+
+// catchUpLinks drops the relationships that are not in the KG now and gives the rows of those that are.
+func (x *pass) catchUpLinks(ctx context.Context, t touched) ([]graph.LinkRow, error) {
+	var present []graph.LinkRow
+	for _, id := range sortedKeys(t.links) {
+		lid, err := kernel.ParseID[graph.LinkKind](id)
+		if err != nil {
+			return nil, err
+		}
+		row, ok, err := x.snap.Link(ctx, lid)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			present = append(present, row)
+		} else if err := x.dropLink(ctx, lid); err != nil {
+			return nil, err
+		}
+	}
+	return present, nil
 }
 
 // dropObject deletes the node of an object that is not in the KG now, with its relationships. The label comes from the state the graph

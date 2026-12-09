@@ -168,6 +168,41 @@ func graphStoreView(s GraphStoreInfo) map[string]any {
 	}
 }
 
+// graphStoreETag is the entity tag of a graph store: the digest of the view an answer gives of it.
+func graphStoreETag(s GraphStoreInfo) string {
+	raw, _ := json.Marshal(graphStoreView(s))
+	return digestETag(raw)
+}
+
+// ifMatch judges the If-Match header of a change against the entity tag of what is there now (rest-api.md 3-6): none is 428, another tag is
+// 412, which says the tag that is current. "*" matches whatever is there; with nothing there (current "") it matches too, as the change
+// that makes it needs no version to hold.
+func (c *call) ifMatch(current string) bool {
+	got := strings.TrimSpace(c.r.Header.Get("If-Match"))
+	switch {
+	case got == "":
+		c.fail("invalid_input.precondition_required", nil)
+	case got == "*" || strings.TrimPrefix(got, "W/") == current:
+		return true
+	default:
+		if current != "" {
+			c.w.Header().Set("ETag", current)
+		}
+		c.fail("conflict.version_mismatch", map[string]any{"current_etag": current})
+	}
+	return false
+}
+
+// storeIfMatch judges If-Match of a change of a graph store against the store as it is now: a store that is not there is not found.
+func (c *call) storeIfMatch(svc GraphStoreService, id string) bool {
+	cur, err := svc.GraphStore(c.r.Context(), id)
+	if err != nil {
+		c.graphError(err, "graph-store", id)
+		return false
+	}
+	return c.ifMatch(graphStoreETag(cur))
+}
+
 func graphStoreList(items []GraphStoreInfo) *listDef {
 	d := &listDef{
 		filters: map[string][]string{"id": opsText},
@@ -228,6 +263,7 @@ func (c *call) getGraphStore() {
 		c.graphError(err, "graph-store", id)
 		return
 	}
+	c.w.Header().Set("ETag", graphStoreETag(st))
 	c.ok(graphStoreView(st), nil)
 }
 
@@ -261,6 +297,7 @@ func (c *call) createGraphStore() {
 	}
 	c.audit("graph_store_created", "store_id", st.ID, "addr", st.Addr)
 	c.w.Header().Set("Location", "/v1/graph-stores/"+st.ID)
+	c.w.Header().Set("ETag", graphStoreETag(st))
 	c.created(graphStoreView(st))
 }
 
@@ -286,12 +323,16 @@ func (c *call) changeGraphStore() {
 		c.fail("invalid_input.field", nil, errs...)
 		return
 	}
+	if !c.storeIfMatch(svc, id) {
+		return
+	}
 	st, err := svc.ChangeGraphStore(c.r.Context(), id, body)
 	if err != nil {
 		c.graphError(err, "graph-store", id)
 		return
 	}
 	c.audit("graph_store_changed", "store_id", st.ID)
+	c.w.Header().Set("ETag", graphStoreETag(st))
 	c.ok(graphStoreView(st), nil)
 }
 
@@ -302,6 +343,9 @@ func (c *call) deleteGraphStore() {
 		return
 	}
 	id := c.r.PathValue("store_id")
+	if !c.storeIfMatch(svc, id) {
+		return
+	}
 	if err := svc.DeleteGraphStore(c.r.Context(), id); err != nil {
 		c.graphError(err, "graph-store", id)
 		return
@@ -327,117 +371,4 @@ func (c *call) testGraphStore() {
 		return
 	}
 	c.ok(map[string]any{"ok": res.OK, "code": textOrNil(res.Code), "message": textOrNil(res.Message), "checked_at": res.CheckedAt.UTC().Format(time.RFC3339)}, nil)
-}
-
-// graphViews adds where a KG is copied to the view of the KG: null and null for a server that copies nowhere.
-func (c *call) graphViews(kg graph.KG, view map[string]any) {
-	view["graph_store"], view["graph_export"] = nil, nil
-	if c.s.graphs == nil {
-		return
-	}
-	g, err := c.s.graphs.KGGraph(c.r.Context(), kg)
-	if err != nil {
-		c.s.log.Warn("praxium could not tell where a KG is copied", "kg", kg.ID.String(), "error", err.Error(), "trace_id", c.trace)
-		return
-	}
-	if g.Bound {
-		view["graph_store"] = map[string]any{"id": g.Store, "graph": g.Graph}
-	}
-	if e := g.Export; e != nil {
-		out := map[string]any{"via": e.Via, "graph": e.Graph, "loaded": e.Loaded, "ok": nil, "code": textOrNil(e.Code), "whole": e.Whole,
-			"nodes": e.Nodes, "relationships": e.Relationships, "removed": e.Removed, "change_seq": e.Seq, "generation": e.Generation,
-			"at": nil, "running": e.Running}
-		if e.Tried {
-			out["ok"], out["at"] = e.OK, e.At.UTC().Format(time.RFC3339)
-		}
-		view["graph_export"] = out
-	}
-}
-
-// kgAnswer says a KG with where it is copied.
-func (c *call) kgAnswer(kg graph.KG) (map[string]any, bool) {
-	head, err := c.s.kgs.Head(c.r.Context(), kg.ID)
-	if err != nil {
-		c.failErr(err)
-		return nil, false
-	}
-	view := kgView(kg, head)
-	c.graphViews(kg, view)
-	return view, true
-}
-
-// kgChangeBody is the body of PATCH /v1/kgs/{kg}: graph_store is the one thing a KG lets be changed here.
-type kgChangeBody struct {
-	GraphStore json.RawMessage `json:"graph_store"`
-}
-
-// changeKG serves PATCH /v1/kgs/{kg}: the KG is copied into the graph store named, or into none (null); a KG that is not there is made when
-// it is main, which a run would make as well.
-func (c *call) changeKG() {
-	svc, ok := c.graphService()
-	if !ok || !c.graphReady() {
-		return
-	}
-	var body kgChangeBody
-	if !c.readBody(&body) {
-		return
-	}
-	var to *KGGraphRef
-	switch raw := strings.TrimSpace(string(body.GraphStore)); {
-	case raw == "":
-		c.fail("invalid_input.field", nil, field("/graph_store", "invalid_input.field_required", map[string]any{}))
-		return
-	case raw != "null":
-		dec := json.NewDecoder(strings.NewReader(raw))
-		dec.DisallowUnknownFields()
-		to = &KGGraphRef{}
-		if err := dec.Decode(to); err != nil {
-			c.fail("invalid_input.field", nil, field("/graph_store", "invalid_input.field_format", map[string]any{"expected": "an object with id and graph, or null"}))
-			return
-		}
-		if !graphStoreID.MatchString(to.Store) {
-			c.fail("invalid_input.field", nil, field("/graph_store/id", "invalid_input.field_format", map[string]any{"expected": "an id of a graph store"}))
-			return
-		}
-	}
-	ref := c.r.PathValue("kg")
-	kg, err := svc.BindKG(c.r.Context(), ref, to)
-	if err != nil {
-		c.graphError(err, "kg", ref)
-		return
-	}
-	store := ""
-	if to != nil {
-		store = to.Store
-	}
-	c.audit("kg_graph_store_changed", "kg", kg.ID.String(), "store_id", store)
-	view, ok := c.kgAnswer(kg)
-	if !ok {
-		return
-	}
-	c.ok(view, map[string]any{"allowed_actions": c.allowedActions("kg", kg.ID.String())})
-}
-
-// rebuildKGGraph serves POST /v1/kgs/{kg}/graph-store:rebuild: the whole copy starts in the background and the answer is the KG, 202.
-func (c *call) rebuildKGGraph() {
-	svc, ok := c.graphService()
-	if !ok || !c.graphReady() || !c.readIdempotent(&struct{}{}) {
-		return
-	}
-	ref := c.r.PathValue("kg")
-	kg, err := svc.RebuildKG(c.r.Context(), ref)
-	if err != nil {
-		c.graphError(err, "kg", ref)
-		return
-	}
-	c.audit("kg_graph_store_rebuild_asked", "kg", kg.ID.String())
-	view, ok := c.kgAnswer(kg)
-	if !ok {
-		return
-	}
-	if out, is := view["graph_export"].(map[string]any); is { // a copy that ended before this answer was made was still asked for now
-		out["running"] = true
-	}
-	c.w.Header().Set("Location", "/v1/kgs/"+kg.ID.String())
-	c.accepted(view, map[string]any{"allowed_actions": c.allowedActions("kg", kg.ID.String())})
 }

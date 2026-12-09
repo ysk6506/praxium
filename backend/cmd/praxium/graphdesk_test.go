@@ -85,6 +85,9 @@ func (s *gsdServer) gsdCall(t *testing.T, seen *[]string, method, path, body, ke
 	if key != "" {
 		req.Header.Set("Idempotency-Key", key)
 	}
+	if method == http.MethodPatch || method == http.MethodDelete { // a change names the version it read: its ETag, or * for what is not there yet
+		req.Header.Set("If-Match", s.gsdTag(t, path))
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +98,25 @@ func (s *gsdServer) gsdCall(t *testing.T, seen *[]string, method, path, body, ke
 	var out map[string]any
 	_ = json.Unmarshal(raw, &out)
 	return resp.StatusCode, out
+}
+
+// gsdTag is the ETag a read of the path gives now, or * when the read gives none.
+func (s *gsdServer) gsdTag(t *testing.T, path string) string {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, s.base+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+fakeToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if tag := resp.Header.Get("ETag"); tag != "" {
+		return tag
+	}
+	return "*"
 }
 
 func gsdData(out map[string]any) map[string]any {

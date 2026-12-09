@@ -172,7 +172,9 @@ func gsNew() *gsFake { return &gsFake{stores: map[string]httpapi.GraphStoreInfo{
 func gsSend(e *irEnv, method, target, body, key string) reply {
 	e.t.Helper()
 	headers := []string{}
-	if key != "" {
+	if key != "" && (method == http.MethodPatch || method == http.MethodDelete) { // a change names the version it changes (If-Match), a make the key
+		headers = append(headers, "If-Match", key)
+	} else if key != "" {
 		headers = append(headers, "Idempotency-Key", key)
 	}
 	return e.send(sample{method: method, target: target, body: body}, true, headers...)
@@ -203,7 +205,7 @@ func TestGsEveryRouteAnswersWhatTheContractSays(t *testing.T) {
 	if r.status != http.StatusOK || irData(t, r)["addr"] != "falkor.example.test:6379" {
 		t.Fatalf("a read: %d %s", r.status, r.body)
 	}
-	r = gsSend(e, http.MethodPatch, "/v1/graph-stores/falkor-main", `{"addr":"down.example.test:6379"}`, "")
+	r = gsSend(e, http.MethodPatch, "/v1/graph-stores/falkor-main", `{"addr":"down.example.test:6379"}`, "*")
 	e.irFits("PATCH", "/v1/graph-stores/{store_id}", r)
 	if r.status != http.StatusOK || irData(t, r)["addr"] != "down.example.test:6379" || irData(t, r)["user"] != "reader" {
 		t.Fatalf("a change keeps what it does not name: %d %s", r.status, r.body)
@@ -214,7 +216,7 @@ func TestGsEveryRouteAnswersWhatTheContractSays(t *testing.T) {
 		t.Fatalf("a store that cannot be reached is a result: %d %s", r.status, r.body)
 	}
 
-	r = gsSend(e, http.MethodPatch, "/v1/kgs/main", `{"graph_store":{"id":"falkor-main","graph":""}}`, "")
+	r = gsSend(e, http.MethodPatch, "/v1/kgs/main", `{"graph_store":{"id":"falkor-main","graph":""}}`, "*")
 	e.irFits("PATCH", "/v1/kgs/{kg}", r)
 	d := irData(t, r)
 	if gs, _ := d["graph_store"].(map[string]any); r.status != http.StatusOK || gs["id"] != "falkor-main" || gs["graph"] != "praxium_main-kg" {
@@ -231,15 +233,15 @@ func TestGsEveryRouteAnswersWhatTheContractSays(t *testing.T) {
 		t.Fatalf("a rebuild is taken: %d %v %s", r.status, r.header, r.body)
 	}
 
-	r = gsSend(e, http.MethodDelete, "/v1/graph-stores/falkor-main", ``, "")
+	r = gsSend(e, http.MethodDelete, "/v1/graph-stores/falkor-main", ``, "*")
 	e.irFits("DELETE", "/v1/graph-stores/{store_id}", r)
 	if r.status != http.StatusConflict || r.code(t) != "conflict.state_not_allowed" {
 		t.Fatalf("a store of a KG is not deleted: %d %s", r.status, r.body)
 	}
-	if r = gsSend(e, http.MethodPatch, "/v1/kgs/main", `{"graph_store":null}`, ""); r.status != http.StatusOK || irData(t, r)["graph_store"] != nil || irData(t, r)["graph_export"] != nil {
+	if r = gsSend(e, http.MethodPatch, "/v1/kgs/main", `{"graph_store":null}`, "*"); r.status != http.StatusOK || irData(t, r)["graph_store"] != nil || irData(t, r)["graph_export"] != nil {
 		t.Fatalf("a KG taken off its store: %d %s", r.status, r.body)
 	}
-	r = gsSend(e, http.MethodDelete, "/v1/graph-stores/falkor-main", ``, "")
+	r = gsSend(e, http.MethodDelete, "/v1/graph-stores/falkor-main", ``, "*")
 	e.irFits("DELETE", "/v1/graph-stores/{store_id}", r)
 	if d := irData(t, r); r.status != http.StatusOK || d["deleted"] != true {
 		t.Fatalf("a delete: %d %s", r.status, r.body)
@@ -295,10 +297,10 @@ func TestGsAWrongRequestIsRefusedAndNoPasswordIsTaken(t *testing.T) {
 	if r := gsSend(e, http.MethodPost, "/v1/graph-stores", gsStoreBody, "key-00000010"); r.header.Get("Idempotent-Replayed") != "true" || r.status != http.StatusCreated {
 		t.Errorf("the same key and body replay the answer: %d %v", r.status, r.header)
 	}
-	if r := gsSend(e, http.MethodPatch, "/v1/graph-stores/falkor-main", `{"addr":"nowhere"}`, ""); r.code(t) != "invalid_input.field" {
+	if r := gsSend(e, http.MethodPatch, "/v1/graph-stores/falkor-main", `{"addr":"nowhere"}`, "*"); r.code(t) != "invalid_input.field" {
 		t.Errorf("a change with a wrong address: %d %s", r.status, r.body)
 	}
-	if r := gsSend(e, http.MethodPatch, "/v1/graph-stores/none", `{"tls":true}`, ""); r.status != http.StatusNotFound {
+	if r := gsSend(e, http.MethodPatch, "/v1/graph-stores/none", `{"tls":true}`, "*"); r.status != http.StatusNotFound {
 		t.Errorf("a store that is not there: %d %s", r.status, r.body)
 	}
 	if r := gsSend(e, http.MethodPost, "/v1/graph-stores/none:test", ``, "key-00000012"); r.status != http.StatusNotFound {
@@ -314,14 +316,14 @@ func TestGsAWrongChangeOfAKGIsRefused(t *testing.T) {
 	f := gsNew()
 	e := gsServer(t, f, access.RoleAdmin)
 	for _, body := range []string{`{}`, `{"graph_store":"falkor-main"}`, `{"graph_store":{"id":"Bad Id"}}`, `{"graph_store":{"id":"a","host":"x"}}`, `{"name":"x"}`} {
-		if r := gsSend(e, http.MethodPatch, "/v1/kgs/main", body, ""); r.code(t) != "invalid_input.field" {
+		if r := gsSend(e, http.MethodPatch, "/v1/kgs/main", body, "*"); r.code(t) != "invalid_input.field" {
 			t.Errorf("%s: %d %s", body, r.status, r.body)
 		}
 	}
-	if r := gsSend(e, http.MethodPatch, "/v1/kgs/other", `{"graph_store":null}`, ""); r.status != http.StatusNotFound {
+	if r := gsSend(e, http.MethodPatch, "/v1/kgs/other", `{"graph_store":null}`, "*"); r.status != http.StatusNotFound {
 		t.Errorf("a KG that is not there: %d %s", r.status, r.body)
 	}
-	if r := gsSend(e, http.MethodPatch, "/v1/kgs/main", `{"graph_store":{"id":"nothing"}}`, ""); r.code(t) != "invalid_input.field" || !strings.Contains(string(r.body), "register it first") {
+	if r := gsSend(e, http.MethodPatch, "/v1/kgs/main", `{"graph_store":{"id":"nothing"}}`, "*"); r.code(t) != "invalid_input.field" || !strings.Contains(string(r.body), "register it first") {
 		t.Errorf("a store that is not registered: %d %s", r.status, r.body)
 	}
 	if r := gsSend(e, http.MethodPost, "/v1/kgs/main/graph-store:rebuild", ``, "key-00000020"); r.status != http.StatusConflict || r.code(t) != "conflict.state_not_allowed" {
@@ -370,5 +372,52 @@ func TestGsOnlyAdministratorsAndOperatorsMayChangeWhereKGsAreCopied(t *testing.T
 	none.irFits("GET", "/v1/kgs/{kg}", r)
 	if d := irData(t, r); r.status != http.StatusOK || d["graph_store"] != nil || d["graph_export"] != nil {
 		t.Errorf("a KG of a server without graph stores: %d %s", r.status, r.body)
+	}
+}
+
+// [REQ-467] [REQ-468]
+// A change names the version it changes (rest-api.md 3-6): without If-Match it is 428, with a tag that is not the current one it is 412 that
+// says the current tag, and the tag a read gave is the one that goes through (and after it the old tag is stale). "*" goes through as well.
+func TestGsAChangeNeedsTheVersionItChanges(t *testing.T) {
+	e := gsServer(t, gsNew(), access.RoleOperator)
+	if r := gsSend(e, http.MethodPost, "/v1/graph-stores", gsStoreBody, "key-00000020"); r.status != http.StatusCreated || r.header.Get("ETag") == "" {
+		t.Fatalf("a make gives the tag: %d %v %s", r.status, r.header, r.body)
+	}
+	read := e.get("/v1/graph-stores/falkor-main")
+	tag := read.header.Get("ETag")
+	if tag == "" {
+		t.Fatalf("a read gives the tag: %v", read.header)
+	}
+	change := `{"addr":"other.example.test:6379"}`
+	if r := gsSend(e, http.MethodPatch, "/v1/graph-stores/falkor-main", change, ""); r.status != http.StatusPreconditionRequired || r.code(t) != "invalid_input.precondition_required" {
+		t.Errorf("a change without If-Match: %d %s", r.status, r.body)
+	}
+	if r := gsSend(e, http.MethodDelete, "/v1/graph-stores/falkor-main", ``, ""); r.status != http.StatusPreconditionRequired {
+		t.Errorf("a delete without If-Match: %d %s", r.status, r.body)
+	}
+	if r := gsSend(e, http.MethodPatch, "/v1/graph-stores/falkor-main", change, `"stale"`); r.status != http.StatusPreconditionFailed || r.code(t) != "conflict.version_mismatch" ||
+		r.header.Get("ETag") != tag || r.json(t)["params"].(map[string]any)["current_etag"] != tag {
+		t.Errorf("a change of another version: %d %v %s", r.status, r.header, r.body)
+	}
+	r := gsSend(e, http.MethodPatch, "/v1/graph-stores/falkor-main", change, tag)
+	if r.status != http.StatusOK || irData(t, r)["addr"] != "other.example.test:6379" || r.header.Get("ETag") == "" || r.header.Get("ETag") == tag {
+		t.Fatalf("a change of the version read: %d %v %s", r.status, r.header, r.body)
+	}
+	if r := gsSend(e, http.MethodPatch, "/v1/graph-stores/falkor-main", `{"addr":"again.example.test:6379"}`, tag); r.status != http.StatusPreconditionFailed {
+		t.Errorf("the tag of before the change is stale: %d %s", r.status, r.body)
+	}
+	if r := gsSend(e, http.MethodDelete, "/v1/graph-stores/falkor-main", ``, r.header.Get("ETag")); r.status != http.StatusOK {
+		t.Errorf("a delete of the version read: %d %s", r.status, r.body)
+	}
+
+	if r := gsSend(e, http.MethodPatch, "/v1/kgs/main", `{"graph_store":null}`, ""); r.status != http.StatusPreconditionRequired {
+		t.Errorf("a bind without If-Match: %d %s", r.status, r.body)
+	}
+	if r := gsSend(e, http.MethodPatch, "/v1/kgs/main", `{"graph_store":null}`, `"stale"`); r.status != http.StatusPreconditionFailed {
+		t.Errorf("a bind of another version: %d %s", r.status, r.body)
+	}
+	kgTag := e.get("/v1/kgs/main").header.Get("ETag")
+	if r := gsSend(e, http.MethodPatch, "/v1/kgs/main", `{"graph_store":null}`, kgTag); r.status != http.StatusOK {
+		t.Errorf("a bind of the version read: %d %s", r.status, r.body)
 	}
 }

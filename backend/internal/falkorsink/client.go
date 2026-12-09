@@ -116,9 +116,10 @@ func Dial(ctx context.Context, cfg Config) (*Client, error) {
 			_ = conn.Close()
 			return nil, err
 		}
-		_ = conn.SetDeadline(time.Now().Add(cfg.timeout()))
+		hctx, stop := context.WithTimeout(ctx, cfg.timeout())
+		defer stop()
 		tconn := tls.Client(conn, tc)
-		if err := tconn.HandshakeContext(ctx); err != nil {
+		if err := tconn.HandshakeContext(hctx); err != nil {
 			_ = conn.Close()
 			return nil, kernel.Errorf(CodeTLS, "the TLS handshake with FalkorDB at %s failed: %s", cfg.Addr, cfg.scrub(err.Error()))
 		}
@@ -179,10 +180,9 @@ func (c *Client) Close() error { return c.conn.Close() }
 
 // Do sends one command and reads its reply. An error reply of the server is an error of the code CodeQuery.
 func (c *Client) Do(ctx context.Context, args ...string) (any, error) {
-	deadline := time.Now().Add(c.cfg.timeout())
-	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
-		deadline = d
-	}
+	limit, release := context.WithTimeout(ctx, c.cfg.timeout()) // the earlier of the limit of the connection and the one of the caller
+	defer release()
+	deadline, _ := limit.Deadline()
 	_ = c.conn.SetDeadline(deadline)
 	stop := context.AfterFunc(ctx, func() { _ = c.conn.SetDeadline(time.Unix(1, 0)) })
 	defer stop()

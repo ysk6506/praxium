@@ -84,52 +84,67 @@ func writeLiteral(b *strings.Builder, v any) error {
 	case int64:
 		b.WriteString(strconv.FormatInt(x, 10))
 	case float64:
-		if math.IsNaN(x) || math.IsInf(x, 0) {
-			return kernel.Errorf(CodeConfig, "a number that is not finite has no literal")
-		}
-		b.WriteString(strconv.FormatFloat(x, 'f', -1, 64))
+		return writeFloat(b, x)
 	case string:
 		writeString(b, x)
 	case []any:
-		b.WriteByte('[')
-		for i, e := range x {
-			if i > 0 {
-				b.WriteByte(',')
-			}
-			if err := writeLiteral(b, e); err != nil {
-				return err
-			}
-		}
-		b.WriteByte(']')
+		return writeList(b, x)
 	case []map[string]any:
 		list := make([]any, len(x))
 		for i, e := range x {
 			list[i] = e
 		}
-		return writeLiteral(b, list)
+		return writeList(b, list)
 	case map[string]any:
-		keys := make([]string, 0, len(x))
-		for k := range x {
-			if !propName.MatchString(k) {
-				return kernel.Errorf(CodeConfig, "%q is not a name of a property this export can write", k)
-			}
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		b.WriteByte('{')
-		for i, k := range keys {
-			if i > 0 {
-				b.WriteByte(',')
-			}
-			b.WriteString("`" + k + "`:")
-			if err := writeLiteral(b, x[k]); err != nil {
-				return err
-			}
-		}
-		b.WriteByte('}')
+		return writeMap(b, x)
 	default:
 		return kernel.Errorf(CodeConfig, "a value of the type %T has no literal of Cypher", v)
 	}
+	return nil
+}
+
+func writeFloat(b *strings.Builder, x float64) error {
+	if math.IsNaN(x) || math.IsInf(x, 0) {
+		return kernel.Errorf(CodeConfig, "a number that is not finite has no literal")
+	}
+	b.WriteString(strconv.FormatFloat(x, 'f', -1, 64))
+	return nil
+}
+
+func writeList(b *strings.Builder, list []any) error {
+	b.WriteByte('[')
+	for i, e := range list {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		if err := writeLiteral(b, e); err != nil {
+			return err
+		}
+	}
+	b.WriteByte(']')
+	return nil
+}
+
+func writeMap(b *strings.Builder, m map[string]any) error {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		if !propName.MatchString(k) {
+			return kernel.Errorf(CodeConfig, "%q is not a name of a property this export can write", k)
+		}
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	b.WriteByte('{')
+	for i, k := range keys {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString("`" + k + "`:")
+		if err := writeLiteral(b, m[k]); err != nil {
+			return err
+		}
+	}
+	b.WriteByte('}')
 	return nil
 }
 

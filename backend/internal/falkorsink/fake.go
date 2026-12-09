@@ -6,10 +6,8 @@ import (
 	"net"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
-	"unicode/utf8"
 )
 
 // Fake is a FalkorDB for tests: a RESP server on the loopback that knows the handful of commands and the fixed shapes of the queries
@@ -190,15 +188,7 @@ func (f *Fake) handle(args []string, authed *bool) (string, bool) {
 	name := strings.ToUpper(args[0])
 	if name == "AUTH" {
 		f.log = append(f.log, "AUTH")
-		pass, user := args[len(args)-1], ""
-		if len(args) == 3 {
-			user = args[1]
-		}
-		if pass != f.password || user != f.user {
-			return "-WRONGPASS invalid username-password pair or user is disabled.\r\n", true
-		}
-		*authed = true
-		return "+OK\r\n", true
+		return f.login(args, authed), true
 	}
 	f.log = append(f.log, strings.Join(args, " "))
 	if !*authed {
@@ -209,27 +199,45 @@ func (f *Fake) handle(args []string, authed *bool) (string, bool) {
 			return "-" + text + "\r\n", true
 		}
 	}
+	return f.command(name, args), true
+}
+
+// login answers AUTH: the password, and the user when there is one.
+func (f *Fake) login(args []string, authed *bool) string {
+	pass, user := args[len(args)-1], ""
+	if len(args) == 3 {
+		user = args[1]
+	}
+	if pass != f.password || user != f.user {
+		return "-WRONGPASS invalid username-password pair or user is disabled.\r\n"
+	}
+	*authed = true
+	return "+OK\r\n"
+}
+
+// command answers a command of a connection that is logged in.
+func (f *Fake) command(name string, args []string) string {
 	switch name {
 	case "PING":
-		return "+PONG\r\n", true
+		return "+PONG\r\n"
 	case "GRAPH.LIST":
-		return "*0\r\n", true
+		return "*0\r\n"
 	case "GRAPH.DELETE":
 		if len(args) != 2 || f.graphs[args[1]] == nil {
-			return "-ERR Invalid graph operation on empty key\r\n", true
+			return "-ERR Invalid graph operation on empty key\r\n"
 		}
 		delete(f.graphs, args[1])
-		return "+Graph removed, internal execution time: 0.1 milliseconds\r\n", true
+		return "+Graph removed, internal execution time: 0.1 milliseconds\r\n"
 	case "GRAPH.QUERY":
 		if len(args) != 3 {
-			return "-ERR wrong number of arguments for 'graph.query' command\r\n", true
+			return "-ERR wrong number of arguments for 'graph.query' command\r\n"
 		}
 		if err := f.query(args[1], args[2]); err != nil {
-			return "-ERR " + err.Error() + "\r\n", true
+			return "-ERR " + err.Error() + "\r\n"
 		}
-		return "*3\r\n*0\r\n*0\r\n*1\r\n$19\r\nCached execution: 0\r\n", true
+		return "*3\r\n*0\r\n*0\r\n*1\r\n$19\r\nCached execution: 0\r\n"
 	}
-	return "-ERR unknown command '" + args[0] + "'\r\n", true
+	return "-ERR unknown command '" + args[0] + "'\r\n"
 }
 
 var (
@@ -239,6 +247,15 @@ var (
 	reRelSet  = regexp.MustCompile("^UNWIND \\$rows AS r MATCH \\(a:`(\\w+)` \\{praxium_id: r\\.src\\}\\), \\(b:`(\\w+)` \\{praxium_id: r\\.dst\\}\\) MERGE \\(a\\)-\\[e:`(\\w+)` \\{praxium_id: r\\.id\\}\\]->\\(b\\) SET e = r\\.props$")
 	reRelDel  = regexp.MustCompile("^UNWIND \\$rows AS r MATCH \\(a:`(\\w+)` \\{praxium_id: r\\.src\\}\\)-\\[e:`(\\w+)` \\{praxium_id: r\\.id\\}\\]->\\(b:`(\\w+)` \\{praxium_id: r\\.dst\\}\\) DELETE e$")
 )
+
+// fakeOps are the queries of the export the fake knows, each by the shape of its text.
+var fakeOps = []struct {
+	re  *regexp.Regexp
+	run func(g *fakeGraph, m []string, rows []any) error
+}{
+	{reIndex, (*fakeGraph).index}, {reNodeSet, (*fakeGraph).setNodes}, {reNodeDel, (*fakeGraph).delNodes},
+	{reRelSet, (*fakeGraph).setRels}, {reRelDel, (*fakeGraph).delRels},
+}
 
 func (f *Fake) query(name, text string) error {
 	g := f.graphs[name]
@@ -251,208 +268,67 @@ func (f *Fake) query(name, text string) error {
 		return errors.New("Failed to parse the parameters: " + err.Error())
 	}
 	rows, _ := params["rows"].([]any)
-	row := func(i int) map[string]any { m, _ := rows[i].(map[string]any); return m }
-	str := func(m map[string]any, k string) string { s, _ := m[k].(string); return s }
-	props := func(m map[string]any) map[string]any { p, _ := m["props"].(map[string]any); return p }
-	if m := reIndex.FindStringSubmatch(query); m != nil {
-		if g.indexed[m[1]] {
-			return errors.New("Attribute 'praxium_id' is already indexed")
+	for _, op := range fakeOps {
+		if m := op.re.FindStringSubmatch(query); m != nil {
+			return op.run(g, m, rows)
 		}
-		g.indexed[m[1]] = true
-		return nil
-	}
-	if m := reNodeSet.FindStringSubmatch(query); m != nil {
-		for i := range rows {
-			g.nodes[str(row(i), "id")] = FakeNode{Label: m[1], Props: props(row(i))}
-		}
-		return nil
-	}
-	if m := reNodeDel.FindStringSubmatch(query); m != nil {
-		for i := range rows {
-			id := str(row(i), "id")
-			if n, ok := g.nodes[id]; ok && n.Label == m[1] {
-				delete(g.nodes, id)
-				for rid, r := range g.rels {
-					if r.Src == id || r.Dst == id {
-						delete(g.rels, rid)
-					}
-				}
-			}
-		}
-		return nil
-	}
-	if m := reRelSet.FindStringSubmatch(query); m != nil {
-		for i := range rows {
-			r := row(i)
-			a, b := g.nodes[str(r, "src")], g.nodes[str(r, "dst")]
-			if a.Label == m[1] && b.Label == m[2] {
-				g.rels[str(r, "id")] = FakeRel{Type: m[3], Src: str(r, "src"), Dst: str(r, "dst"), Props: props(r)}
-			}
-		}
-		return nil
-	}
-	if m := reRelDel.FindStringSubmatch(query); m != nil {
-		for i := range rows {
-			id := str(row(i), "id")
-			if r, ok := g.rels[id]; ok && r.Type == m[2] {
-				delete(g.rels, id)
-			}
-		}
-		return nil
 	}
 	return errors.New("the fake FalkorDB does not know this query: " + query)
 }
 
-// parseParams reads the "CYPHER name=literal ... " that starts a query, and gives the parameters and the rest.
-func parseParams(text string) (map[string]any, string, error) {
-	params := map[string]any{}
-	rest, ok := strings.CutPrefix(text, "CYPHER ")
-	if !ok {
-		return params, text, nil
+func rowAt(rows []any, i int) map[string]any { m, _ := rows[i].(map[string]any); return m }
+
+func strOf(m map[string]any, k string) string { s, _ := m[k].(string); return s }
+
+func propsOf(m map[string]any) map[string]any { p, _ := m["props"].(map[string]any); return p }
+
+func (g *fakeGraph) index(m []string, _ []any) error {
+	if g.indexed[m[1]] {
+		return errors.New("Attribute 'praxium_id' is already indexed")
 	}
-	p := &litParser{s: rest}
-	for {
-		start := p.i
-		name := p.ident()
-		if name == "" || p.peek() != '=' {
-			return params, rest[start:], nil
-		}
-		p.i++
-		v, err := p.value()
-		if err != nil {
-			return nil, "", err
-		}
-		params[name] = v
-		for p.peek() == ' ' {
-			p.i++
-		}
-	}
+	g.indexed[m[1]] = true
+	return nil
 }
 
-type litParser struct {
-	s string
-	i int
+func (g *fakeGraph) setNodes(m []string, rows []any) error {
+	for i := range rows {
+		g.nodes[strOf(rowAt(rows, i), "id")] = FakeNode{Label: m[1], Props: propsOf(rowAt(rows, i))}
+	}
+	return nil
 }
 
-func (p *litParser) peek() byte {
-	if p.i < len(p.s) {
-		return p.s[p.i]
-	}
-	return 0
-}
-
-func (p *litParser) ident() string {
-	start := p.i
-	for p.i < len(p.s) && (p.s[p.i] == '_' || p.s[p.i] >= 'a' && p.s[p.i] <= 'z' || p.s[p.i] >= 'A' && p.s[p.i] <= 'Z' || p.s[p.i] >= '0' && p.s[p.i] <= '9') {
-		p.i++
-	}
-	return p.s[start:p.i]
-}
-
-func (p *litParser) value() (any, error) {
-	switch c := p.peek(); {
-	case c == '"':
-		return p.str()
-	case c == '[':
-		p.i++
-		out := []any{}
-		for p.peek() != ']' {
-			v, err := p.value()
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, v)
-			if p.peek() == ',' {
-				p.i++
-			}
-		}
-		p.i++
-		return out, nil
-	case c == '{':
-		p.i++
-		out := map[string]any{}
-		for p.peek() != '}' {
-			if p.peek() != '`' {
-				return nil, errors.New("a key of a map is not in backticks")
-			}
-			end := strings.IndexByte(p.s[p.i+1:], '`')
-			if end < 0 {
-				return nil, errors.New("a key of a map is not closed")
-			}
-			key := p.s[p.i+1 : p.i+1+end]
-			p.i += end + 2
-			if p.peek() != ':' {
-				return nil, errors.New("a key of a map has no value")
-			}
-			p.i++
-			v, err := p.value()
-			if err != nil {
-				return nil, err
-			}
-			out[key] = v
-			if p.peek() == ',' {
-				p.i++
-			}
-		}
-		p.i++
-		return out, nil
-	}
-	start := p.i
-	for p.i < len(p.s) && strings.IndexByte(",]} ", p.s[p.i]) < 0 {
-		p.i++
-	}
-	switch w := p.s[start:p.i]; w {
-	case "null":
-		return nil, nil
-	case "true":
-		return true, nil
-	case "false":
-		return false, nil
-	default:
-		if n, err := strconv.ParseInt(w, 10, 64); err == nil {
-			return n, nil
-		}
-		if x, err := strconv.ParseFloat(w, 64); err == nil {
-			return x, nil
-		}
-		return nil, errors.New("not a literal: " + w)
-	}
-}
-
-func (p *litParser) str() (string, error) {
-	p.i++
-	var b strings.Builder
-	for p.i < len(p.s) {
-		c := p.s[p.i]
-		switch {
-		case c == '"':
-			p.i++
-			return b.String(), nil
-		case c == '\\' && p.i+1 < len(p.s):
-			p.i++
-			switch e := p.s[p.i]; e {
-			case 'n':
-				b.WriteByte('\n')
-			case 'r':
-				b.WriteByte('\r')
-			case 't':
-				b.WriteByte('\t')
-			case 'u':
-				n, err := strconv.ParseUint(p.s[p.i+1:min(p.i+5, len(p.s))], 16, 32)
-				if err != nil {
-					return "", errors.New("a bad \\u escape")
+func (g *fakeGraph) delNodes(m []string, rows []any) error {
+	for i := range rows {
+		id := strOf(rowAt(rows, i), "id")
+		if n, ok := g.nodes[id]; ok && n.Label == m[1] {
+			delete(g.nodes, id)
+			for rid, r := range g.rels {
+				if r.Src == id || r.Dst == id {
+					delete(g.rels, rid)
 				}
-				b.WriteRune(rune(n))
-				p.i += 4
-			default:
-				b.WriteByte(e)
 			}
-			p.i++
-		default:
-			r, n := utf8.DecodeRuneInString(p.s[p.i:])
-			b.WriteRune(r)
-			p.i += n
 		}
 	}
-	return "", errors.New("a string is not closed")
+	return nil
+}
+
+func (g *fakeGraph) setRels(m []string, rows []any) error {
+	for i := range rows {
+		r := rowAt(rows, i)
+		a, b := g.nodes[strOf(r, "src")], g.nodes[strOf(r, "dst")]
+		if a.Label == m[1] && b.Label == m[2] {
+			g.rels[strOf(r, "id")] = FakeRel{Type: m[3], Src: strOf(r, "src"), Dst: strOf(r, "dst"), Props: propsOf(r)}
+		}
+	}
+	return nil
+}
+
+func (g *fakeGraph) delRels(m []string, rows []any) error {
+	for i := range rows {
+		id := strOf(rowAt(rows, i), "id")
+		if r, ok := g.rels[id]; ok && r.Type == m[2] {
+			delete(g.rels, id)
+		}
+	}
+	return nil
 }

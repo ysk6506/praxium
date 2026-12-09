@@ -246,7 +246,7 @@
       "patch": {
         "operationId": "changeKG",
         "summary": "Change a KG",
-        "description": "Chooses the graph store the KG is copied into (graph_store {id, graph}), or takes it off its store (null), after which the default of the server (the -falkordb flags) applies, if it has one. Every run that ends on the KG copies it into the store it has then. A KG that is not there is made when it is main (as a run would make it); any other name is not found. Only graph_store can be changed here. For administrators and operators.",
+        "description": "Chooses the graph store the KG is copied into (graph_store {id, graph}), or takes it off its store (null), after which the default of the server (the -falkordb flags) applies, if it has one. Every run that ends on the KG copies it into the store it has then. A KG that is not there is made when it is main (as a run would make it); any other name is not found. Only graph_store can be changed here. Needs If-Match with the ETag that GET /v1/kgs/{kg} gave (428 without it, 412 when the answer changed since); * holds as well, and is the only one for main before it is made. For administrators and operators.",
         "tags": ["graph-stores"],
         "x-required-role": ["admin", "operator"],
         "x-safe": false,
@@ -260,6 +260,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "requestBody": {
@@ -357,6 +360,9 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
@@ -365,6 +371,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

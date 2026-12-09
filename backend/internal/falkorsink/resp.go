@@ -71,34 +71,11 @@ func readValue(r *bufio.Reader, depth int, budget *int) (any, error) {
 	case '-':
 		return nil, &serverError{text: body}
 	case ':':
-		n, err := strconv.ParseInt(body, 10, 64)
-		if err != nil {
-			return nil, errors.New("a number of the reply is not a number")
-		}
-		return n, nil
+		return readInteger(body)
 	case '$':
 		return readBulk(r, body, budget)
 	case '*':
-		n, err := strconv.Atoi(body)
-		if err != nil || n < -1 || n > maxReplyItems {
-			return nil, errors.New("the length of an array of the reply is not usable")
-		}
-		if n == -1 {
-			return nil, nil
-		}
-		out := make([]any, 0, min(n, 64))
-		for i := 0; i < n; i++ {
-			v, err := readValue(r, depth+1, budget)
-			var se *serverError
-			if errors.As(err, &se) {
-				v, err = se.text, nil // an error inside an array is data of the array
-			}
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, v)
-		}
-		return out, nil
+		return readArray(r, body, depth, budget)
 	}
 	return nil, errors.New("the reply has a type this client does not read")
 }
@@ -123,4 +100,35 @@ func readBulk(r *bufio.Reader, lenText string, budget *int) (any, error) {
 		return nil, errors.New("a string of the reply does not end with CRLF")
 	}
 	return string(buf[:n]), nil
+}
+
+func readInteger(body string) (any, error) {
+	n, err := strconv.ParseInt(body, 10, 64)
+	if err != nil {
+		return nil, errors.New("a number of the reply is not a number")
+	}
+	return n, nil
+}
+
+func readArray(r *bufio.Reader, lenText string, depth int, budget *int) (any, error) {
+	n, err := strconv.Atoi(lenText)
+	if err != nil || n < -1 || n > maxReplyItems {
+		return nil, errors.New("the length of an array of the reply is not usable")
+	}
+	if n == -1 {
+		return nil, nil
+	}
+	out := make([]any, 0, min(n, 64))
+	for i := 0; i < n; i++ {
+		v, err := readValue(r, depth+1, budget)
+		var se *serverError
+		if errors.As(err, &se) {
+			v, err = se.text, nil // an error inside an array is data of the array
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, nil
 }

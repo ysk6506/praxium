@@ -364,7 +364,7 @@ MATCH (n {praxium_id: 'obj_...'})-[*1..2]-(m) RETURN n, m
    POST /v1/graph-stores/falkor-main:test      -> {"ok":true,...}  또는 {"ok":false,"code":"falkordb_auth_failed",...}
    ```
 
-   연결을 바꾸려면 `PATCH /v1/graph-stores/{id}`, 지우려면 `DELETE`예요. KG가 쓰는 연결은 지워지지 않아요(먼저 KG를 풀어요).
+   연결을 바꾸려면 `PATCH /v1/graph-stores/{id}`, 지우려면 `DELETE`예요. 둘 다(그리고 `PATCH /v1/kgs/{kg}`도) 읽을 때 받은 `ETag`를 `If-Match`로 보내야 해요. 없으면 428, 그 사이에 바뀌었으면 412예요(아직 없는 `main`에는 `*`). KG가 쓰는 연결은 지워지지 않아요(먼저 KG를 풀어요).
 3. **KG에 묶어요.** `PATCH /v1/kgs/main`에 `{"graph_store":{"id":"falkor-main","graph":"praxium_main"}}`를 주면 `main`(없으면 만들어요)의 수집 실행이 끝날 때마다 그 연결의 그 그래프로 적재해요. `graph`를 비우면 `praxium_{kg}`이에요. 이름에 `{kg}`가 없으면 고정 이름이라서 한 연결 안에서 KG 하나만 쓸 수 있어요. `{"graph_store":null}`은 묶음을 풀어서 서버의 `-falkordb-*` 플래그(있으면)를 따르게 해요. 묶음도 플래그도 없으면 적재하지 않아요.
 4. **다시 적재하고 상태를 봐요.** `POST /v1/kgs/main/graph-store:rebuild`는 `202`로 답하고 서버가 그래프를 지우고 전부 다시 넣어요. `GET /v1/kgs/main`의 `graph_export`에 마지막 시도의 성공 여부, 실패 이유 코드, 전부/변경, 노드·관계·지운 수, 변경 번호, 시각, 이 서버에서 도는 중인지가 있어요. 명령줄 `ingest run`은 계속 플래그만 써요.
 

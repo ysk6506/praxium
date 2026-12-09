@@ -3,12 +3,10 @@ package pgingest
 import (
 	"context"
 	"database/sql"
-	"errors"
-
-	"github.com/lib/pq"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 )
 
 // The graph stores a person registered and the store each KG is copied into (migration 0017 of adapter.pgconn, ADR-0172).
@@ -69,7 +67,7 @@ func (s *Store) CreateGraphStore(ctx context.Context, g graph.GraphStore) error 
 			g.ID, g.Kind, g.Addr, g.User, g.TLS, g.CAPEM, g.PasswordSecret, g.CreatedAt.UTC(), g.UpdatedAt.UTC())
 		return err
 	})
-	if isUnique(err) {
+	if pgconn.IsUniqueViolation(err) {
 		return kernel.Errorf(kernel.CodeConflict, "there is a graph store %q already", g.ID)
 	}
 	return dbErr(err, "make the graph store")
@@ -103,8 +101,7 @@ func (s *Store) DeleteGraphStore(ctx context.Context, id string) error {
 		}
 		return nil
 	})
-	var pe *pq.Error
-	if errors.As(err, &pe) && (string(pe.Code) == "23503" || string(pe.Code) == "23001") { // foreign key, or the RESTRICT of it
+	if pgconn.IsStillReferenced(err) {
 		return kernel.Errorf(kernel.CodeConflict, "the graph store %q is the store of a KG: take the KG off it first", id)
 	}
 	return storeErr(err, "delete the graph store")
@@ -135,11 +132,10 @@ func (s *Store) SetKGGraphStore(ctx context.Context, b graph.KGGraphStore) error
 			ON CONFLICT (kg_id) DO UPDATE SET store_id = EXCLUDED.store_id, graph_name = EXCLUDED.graph_name`, b.KG.String(), b.Store, b.Graph)
 		return err
 	})
-	var pe *pq.Error
 	switch {
-	case errors.As(err, &pe) && string(pe.Code) == "23503":
+	case pgconn.IsMissingReference(err):
 		return errNoStore(b.Store)
-	case isUnique(err):
+	case pgconn.IsUniqueViolation(err):
 		return kernel.Errorf(kernel.CodeConflict, "another KG is copied into the graph %q of the graph store %q: give each KG its own graph", b.Graph, b.Store)
 	}
 	return storeErr(err, "set the graph store of the KG")
@@ -156,11 +152,6 @@ func (s *Store) ClearKGGraphStore(ctx context.Context, kg graph.KGID) error {
 
 func errNoStore(id string) error {
 	return kernel.Errorf(kernel.CodeNotFound, "there is no graph store %q", id)
-}
-
-func isUnique(err error) bool {
-	var pe *pq.Error
-	return errors.As(err, &pe) && string(pe.Code) == "23505"
 }
 
 // storeErr keeps the errors of this file that are already of a code, and gives the database's the words of what was done.
