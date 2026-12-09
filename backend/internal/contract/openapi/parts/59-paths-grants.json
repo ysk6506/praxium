@@ -1,0 +1,1105 @@
+{
+  "paths": {
+    "/v1/grants": {
+      "get": {
+        "operationId": "listGrants",
+        "summary": "List grants",
+        "description": "The grants, active, expired and revoked. A role that has no grant holds on the whole deployment, as before. For administrators and auditors.",
+        "tags": ["identity"],
+        "x-required-role": ["admin", "auditor"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "subject_id": {
+                  "type": "object",
+                  "description": "Filter on subject_id.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "role": {
+                  "type": "object",
+                  "description": "Filter on role.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "state": {
+                  "type": "object",
+                  "description": "Filter on state.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "max_grade": {
+                  "type": "object",
+                  "description": "Filter on max_grade.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: granted_at, subject_id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: delegate, expires_at, granted_at, granted_by, id, max_grade, reason, revoked_at, revoked_by, role, scope, state, subject_id, subject_kind.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "g-0123abcd",
+                      "subject_id": "ada",
+                      "subject_kind": "person",
+                      "role": "approver",
+                      "scope": {
+                        "kgs": ["sales"],
+                        "members": [
+                          {
+                            "kind": "type",
+                            "id": "order"
+                          }
+                        ]
+                      },
+                      "max_grade": "restricted",
+                      "state": "active",
+                      "reason": "approves the order type",
+                      "granted_by": "root",
+                      "granted_at": "2030-01-02T03:04:05Z",
+                      "expires_at": null,
+                      "revoked_at": null,
+                      "revoked_by": null,
+                      "delegate": null
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createGrant",
+        "summary": "Give a role for a scope",
+        "description": "Gives the role to a user or service account for the scope: knowledge graphs, and members of definition items (a type, a layer, a source, a mapping). The holder must exist, be active and hold the role. Grants of one subject and role add up; a grant never takes away what a role holds with no grant. The Idempotency-Key is needed. For administrators only.",
+        "tags": ["identity"],
+        "x-required-role": ["admin"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The new grant.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantRequest"
+              },
+              "example": {
+                "subject_id": "ada",
+                "role": "approver",
+                "scope": {
+                  "kgs": ["sales"],
+                  "members": [
+                    {
+                      "kind": "type",
+                      "id": "order"
+                    }
+                  ]
+                },
+                "max_grade": "restricted",
+                "reason": "approves the order type"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new grant.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantAnswer"
+                },
+                "example": {
+                  "data": {
+                    "id": "g-0123abcd",
+                    "subject_id": "ada",
+                    "subject_kind": "person",
+                    "role": "approver",
+                    "scope": {
+                      "kgs": ["sales"],
+                      "members": [
+                        {
+                          "kind": "type",
+                          "id": "order"
+                        }
+                      ]
+                    },
+                    "max_grade": "restricted",
+                    "state": "active",
+                    "reason": "approves the order type",
+                    "granted_by": "root",
+                    "granted_at": "2030-01-02T03:04:05Z",
+                    "expires_at": null,
+                    "revoked_at": null,
+                    "revoked_by": null,
+                    "delegate": null
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/grants/{grant_id}:revoke": {
+      "post": {
+        "operationId": "revokeGrant",
+        "summary": "Take a grant back",
+        "description": "Takes the grant back from now on. A grant that is revoked stays listed. For administrators only.",
+        "tags": ["identity"],
+        "x-required-role": ["admin"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "grant_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the grant.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The revoked grant.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantAnswer"
+                },
+                "example": {
+                  "data": {
+                    "id": "g-0123abcd",
+                    "subject_id": "ada",
+                    "subject_kind": "person",
+                    "role": "approver",
+                    "scope": {
+                      "kgs": ["sales"],
+                      "members": [
+                        {
+                          "kind": "type",
+                          "id": "order"
+                        }
+                      ]
+                    },
+                    "max_grade": "restricted",
+                    "state": "revoked",
+                    "reason": "approves the order type",
+                    "granted_by": "root",
+                    "granted_at": "2030-01-02T03:04:05Z",
+                    "expires_at": null,
+                    "revoked_at": "2030-01-03T00:00:00Z",
+                    "revoked_by": "root",
+                    "delegate": null
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/audit-records": {
+      "get": {
+        "operationId": "listAuditRecords",
+        "summary": "Read the audit record",
+        "description": "The audit record, the newest first: who did what, to what, and whether it was allowed. It is only added to, kept apart from the logs, and never holds a secret value, a token or the text of a statement. For administrators and auditors.",
+        "tags": ["identity"],
+        "x-required-role": ["admin", "auditor"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "object",
+                  "description": "Filter on action.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "actor": {
+                  "type": "object",
+                  "description": "Filter on actor.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "target_kind": {
+                  "type": "object",
+                  "description": "Filter on target_kind.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "target_id": {
+                  "type": "object",
+                  "description": "Filter on target_id.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "outcome": {
+                  "type": "object",
+                  "description": "Filter on outcome.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "at": {
+                  "type": "object",
+                  "description": "Filter on at.",
+                  "properties": {
+                    "prefix": {
+                      "type": "string",
+                      "description": "Starts with this text."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: at, seq. The default is the newest line first.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: action, actor, actor_kind, at, detail, id, kg, outcome, target_id, target_kind, trace_id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRecordList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "41",
+                      "at": "2030-01-02T03:04:05Z",
+                      "actor": "ada",
+                      "actor_kind": "person",
+                      "action": "secret_opened",
+                      "target_kind": "secret",
+                      "target_id": "crm",
+                      "kg": null,
+                      "outcome": "allowed",
+                      "trace_id": "tr-0123456789abcdef",
+                      "detail": {
+                        "source_id": "crm"
+                      }
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/query-switches": {
+      "get": {
+        "operationId": "listQuerySwitches",
+        "summary": "List the queries that are off",
+        "description": "The saved queries and statements the operator turned off. For operators and administrators.",
+        "tags": ["queries"],
+        "x-required-role": ["operator", "admin"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "object",
+                  "description": "Filter on kind.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: turned_off_at.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: id, key, kind, reason, turned_off_at, turned_off_by.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuerySwitchList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "saved_q-orders",
+                      "kind": "saved_query",
+                      "key": "q-orders",
+                      "reason": "too slow",
+                      "turned_off_by": "ops",
+                      "turned_off_at": "2030-01-02T03:04:05Z"
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "turnQueryOff",
+        "summary": "Turn a query off",
+        "description": "Turns off a saved query (by its id) or a free-form statement (by the hash the audit shows). It is refused from the next call and a call that is running is ended. The refusal is in the audit. The Idempotency-Key is needed. For operators and administrators.",
+        "tags": ["queries"],
+        "x-required-role": ["operator", "admin"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The query to turn off.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuerySwitchRequest"
+              },
+              "example": {
+                "saved_query_id": "q-orders",
+                "reason": "too slow"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The switch.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuerySwitchOffAnswer"
+                },
+                "example": {
+                  "data": {
+                    "id": "saved_q-orders",
+                    "kind": "saved_query",
+                    "key": "q-orders",
+                    "reason": "too slow",
+                    "turned_off_by": "ops",
+                    "turned_off_at": "2030-01-02T03:04:05Z",
+                    "ended_calls": 1
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/query-switches/{switch_id}:restore": {
+      "post": {
+        "operationId": "turnQueryOn",
+        "summary": "Turn a query on again",
+        "description": "Takes the switch away: the query runs again from the next call. For operators and administrators.",
+        "tags": ["queries"],
+        "x-required-role": ["operator", "admin"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "switch_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the switch.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The switch that was taken away.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuerySwitchAnswer"
+                },
+                "example": {
+                  "data": {
+                    "id": "saved_q-orders",
+                    "kind": "saved_query",
+                    "key": "q-orders",
+                    "reason": "too slow",
+                    "turned_off_by": "ops",
+                    "turned_off_at": "2030-01-02T03:04:05Z"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/secrets/{secret_id}:hold-sources": {
+      "post": {
+        "operationId": "holdSecretSources",
+        "summary": "Stop every source that uses a secret",
+        "description": "For a secret that leaked: puts every source that uses it on hold at once. A source on hold is refused at start, and the runs that go on are asked to end. No value is read or shown. For operators and administrators.",
+        "tags": ["secrets"],
+        "x-required-role": ["operator", "admin"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "secret_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the secret.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Why.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretHoldRequest"
+              },
+              "example": {
+                "reason": "the value leaked"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The sources on hold.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretHoldAnswer"
+                },
+                "example": {
+                  "data": {
+                    "secret_id": "crm",
+                    "sources": ["crm-orders"],
+                    "held": true,
+                    "cancel_asked_runs": 1
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/secrets/{secret_id}:release-sources": {
+      "post": {
+        "operationId": "releaseSecretSources",
+        "summary": "Let the sources of a secret start again",
+        "description": "Takes the hold off the sources that the secret held. Do this after the value was changed. For operators and administrators.",
+        "tags": ["secrets"],
+        "x-required-role": ["operator", "admin"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "secret_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the secret.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sources that are free again.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretHoldAnswer"
+                },
+                "example": {
+                  "data": {
+                    "secret_id": "crm",
+                    "sources": ["crm-orders"],
+                    "held": false
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  }
+}

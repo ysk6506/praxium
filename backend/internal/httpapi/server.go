@@ -44,8 +44,19 @@ type Config struct {
 	// TrustProxy says that a reverse proxy in front appends the caller's address to X-Forwarded-For, so the limiter
 	// counts that address and not the proxy's.
 	TrustProxy bool
-	// Authorizer judges abilities; nil means the role table.
+	// Authorizer judges abilities; nil means the role table, with the scope of the grants when Grants is set.
 	Authorizer access.Authorizer
+	// Grants is the management and the reading of the grants (ADR-0194). Nil means the server has none (the development authenticator): the routes of the
+	// grants answer not_found, and every role holds the whole scope at open as it always did.
+	Grants access.GrantStore
+	// Audit is the audit record (ADR-0194). Nil means the server keeps none: the routes answer not_found and the log lines are all there is.
+	Audit access.AuditLog
+	// QuerySwitches turns queries off and on (REQ-586). Nil means the server was not started with -queries.
+	QuerySwitches QuerySwitches
+	// SourceHolds keeps the sources that a leaked secret put on hold (REQ-217). Nil means the server keeps none.
+	SourceHolds SourceHolds
+	// SecretRotationDays is the age after which the version of a secret in use is overdue; zero means the server does not watch it (REQ-213).
+	SecretRotationDays int
 	// Clock times the access log; IDs issue trace ids.
 	Clock kernel.Clock
 	IDs   kernel.IDGenerator
@@ -111,6 +122,11 @@ type Server struct {
 	views        atomic.Pointer[modelView]
 	queries      *query.Engine
 	authz        access.Authorizer
+	grants       access.GrantStore
+	audits       access.AuditLog
+	switches     QuerySwitches
+	holds        SourceHolds
+	rotationDays int
 	dir          access.Directory
 	idem         *idemCache
 	trustProxy   bool
@@ -162,8 +178,12 @@ func New(cfg Config) (*Server, error) {
 		graphs: cfg.GraphStores, qsvc: cfg.SavedQueries, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval,
 		sourceOps: cfg.SourceOps, secrets: cfg.Secrets, samples: newSampleStore(cfg.Clock, cfg.IDs),
 	}
+	s.grants, s.audits, s.switches, s.holds, s.rotationDays = cfg.Grants, cfg.Audit, cfg.QuerySwitches, cfg.SourceHolds, cfg.SecretRotationDays
 	if s.authz == nil {
 		s.authz = access.RoleTable{}
+		if s.grants != nil {
+			s.authz = access.GrantAuthorizer{Base: access.RoleTable{}, Book: s.grants, Now: cfg.Clock.Now}
+		}
 	}
 	if s.maxBody <= 0 {
 		s.maxBody = DefaultMaxBodyBytes
@@ -195,7 +215,10 @@ func (s *Server) view() *modelView {
 	if v := s.views.Load(); v != nil && v.reg == reg {
 		return v
 	}
-	v := &modelView{reg: reg, lists: buildRegistryLists(reg), read: &kgread.Service{Registry: reg, KGs: s.kgs, Log: s.log}}
+	v := &modelView{reg: reg, lists: buildRegistryLists(reg), read: &kgread.Service{Registry: reg, KGs: s.kgs, Log: s.log, Now: s.clock.Now}}
+	if s.grants != nil {
+		v.read.Grants = s.grants
+	}
 	if s.queries != nil {
 		v.read.Queries = s.queries.With(reg)
 	}

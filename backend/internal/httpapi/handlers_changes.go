@@ -379,10 +379,17 @@ func (c *call) approveProposal() {
 		if !c.subject.HoldsAny(access.RoleApprover, access.RoleModelSteward) && before.Emergency == "" {
 			return nil, &roleMissing{}
 		}
+		if pol.ApproverScopes, err = c.approverScopes(); err != nil {
+			return nil, err
+		}
 		p, err := ch.Svc.Approve(c.r.Context(), definitions.ApproveInput{ProposalID: id, ContentHash: body.ContentHash, Actor: actor, Policy: pol})
 		if err == nil && len(p.Approvals) > 0 {
 			last := p.Approvals[len(p.Approvals)-1]
 			c.audit("definition_approval_marks", "proposal_id", id, "solo", last.Solo, "emergency", last.Emergency)
+		}
+		var refused *definitions.ApprovalError
+		if errors.As(err, &refused) {
+			c.record(access.ActionApprovalRefused, access.OutcomeDenied, []any{"proposal_id", id, "reason", refused.Reason, "items", refused.Items})
 		}
 		return p, err
 	})
@@ -474,4 +481,25 @@ func (c *call) proposalStep(verb string, event string, step func(*DefinitionChan
 		out = proposalView(p)
 	}
 	c.ok(out, nil)
+}
+
+// approverScopes are the scopes the caller approves in, from the grants of the approver role (ADR-0194 6): nil is the whole scope (no grant of that
+// role, or a whole one), a list is what the active grants name, which may be empty. A server with no grants gives every approver the whole scope.
+func (c *call) approverScopes() ([]definitions.ScopeRef, error) {
+	if c.s.grants == nil {
+		return nil, nil
+	}
+	grants, err := c.s.grants.GrantsOf(c.r.Context(), c.subject.ID)
+	if err != nil {
+		return nil, err
+	}
+	members, whole := access.StandingOf(grants, c.subject.Roles, c.s.clock.Now()).ApproverScopes()
+	if whole || members == nil {
+		return nil, nil
+	}
+	out := make([]definitions.ScopeRef, 0, len(members))
+	for _, m := range members {
+		out = append(out, definitions.ScopeRef{Kind: m.Kind, ID: m.ID})
+	}
+	return out, nil
 }

@@ -50,14 +50,6 @@
       "status": "planned"
     },
     {
-      "method": "GET",
-      "path": "/v1/audit-records",
-      "feature": "감사 로그, 사용 기록",
-      "adr": "ADR-0012",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
       "method": "POST",
       "path": "/v1/blocked-items/{id}:resolve",
       "feature": "막힌 일 풀기",
@@ -351,30 +343,6 @@
       "feature": "어댑터, 프리셋, 소스, 데이터셋, 정제, 피드, 기대 조건, 일정 읽기",
       "adr": "ADR-0008",
       "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/grants",
-      "feature": "권한 부여(KG, 객체 조건, 범위 한정 위임의 자리)와 거두기",
-      "adr": "ADR-0012",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/grants",
-      "feature": "권한 부여(KG, 객체 조건, 범위 한정 위임의 자리)와 거두기",
-      "adr": "ADR-0012",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/grants/{grant_id}:revoke",
-      "feature": "권한 부여(KG, 객체 조건, 범위 한정 위임의 자리)와 거두기",
-      "adr": "ADR-0012",
-      "phase": "alpha-2",
       "status": "planned"
     },
     {

@@ -52,7 +52,7 @@ func (d *listDef) run(lq *listQuery, generation string) (page, *queryFailure, cu
 	keys := lq.sort
 	if len(keys) == 0 {
 		for _, f := range d.defSort {
-			keys = append(keys, sortKey{field: f})
+			keys = append(keys, sortKey{field: strings.TrimPrefix(f, "-"), desc: strings.HasPrefix(f, "-")})
 		}
 	}
 	sortRows(rows, keys)
