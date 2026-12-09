@@ -655,7 +655,17 @@
           "expectation": {
             "type": "string",
             "description": "expectation_failed only (absent for the other reasons): the kind of the expectation: not_empty, one_of, min_records, max_records, in_range, matches_value_type, unique, references or shape.",
-            "enum": ["not_empty", "one_of", "min_records", "max_records", "in_range", "matches_value_type", "unique", "references", "shape"]
+            "enum": [
+              "not_empty",
+              "one_of",
+              "min_records",
+              "max_records",
+              "in_range",
+              "matches_value_type",
+              "unique",
+              "references",
+              "shape"
+            ]
           },
           "violations": {
             "type": "integer",

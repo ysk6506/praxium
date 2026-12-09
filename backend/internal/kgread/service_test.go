@@ -253,7 +253,8 @@ func TestPlainMessage(t *testing.T) {
 
 func TestReadFilterIsTheDefaultGrant(t *testing.T) {
 	w := newWorld(t)
-	if w.svc.ReadFilter(access.Subject{ID: "ada"}) == nil {
+	rf, p := w.svc.ReadFilter(context.Background(), kgread.Request{Subject: access.Subject{ID: "ada"}, KG: "main"})
+	if p != nil || rf == nil {
 		t.Fatal("a read filter is always given")
 	}
 }

@@ -107,6 +107,7 @@ praxium api serve -addr 127.0.0.1:8080 -store file -store-data-dir /var/lib/prax
 ```
 
 - **허용하는 토큰**: 토큰이 가진 역할이 `viewer` 하나뿐인 서비스 계정의 토큰만 허용해요(`praxium admin account create`로 만들고 `viewer`만 주거나, 다른 역할이 있는 계정이면 `viewer`로 좁혀 토큰을 발급해요). 사람의 토큰이나 `viewer` 말고 다른 역할이 있는 토큰은 HTTP 403 `permission.mcp_not_allowed`이고 본문에 이유가 있어요. 개발 모드와 `local`의 실행용 토큰은 허용해요.
+- **한도**: 계정마다 동시 호출 4, 분당 호출 120, 시간당 읽는 객체 20000이 시작값이에요(ADR-0190). `-mcp-concurrent`, `-mcp-calls-per-minute`, `-mcp-objects-per-hour`로 바꾸고 0은 한도 없음이에요. 넘은 호출은 기다리지 않고 `rate_limited` 코드와 기다릴 초를 받아요. 값은 서버 프로세스의 메모리에서 세므로 서버가 여러 대면 대수만큼 늘어요. `kg_reachable`과 저장한 질의의 툴은 `-queries`로 띄운 서버에서만 답해요.
 - **브라우저**: 브라우저가 아닌 클라이언트는 `Origin`을 보내지 않아서 그대로 받아요. 브라우저에서 부르려면 `-mcp-allowed-origins https://console.example`처럼 출처를 적어요(쉼표로 여럿). 목록에 없는 `Origin`은 403이에요. 서버를 루프백 주소에 묶었고 `-behind-proxy`를 주지 않았으면 `Host`도 루프백 이름(`localhost`, `127.0.0.1`, `::1`)만 받아요. 프록시 뒤(`-behind-proxy`)에서는 프록시가 바깥 이름을 `Host`로 넘기므로 `Host`는 보지 않고 `Origin`과 토큰만 봐요.
 - **꺼져 있을 때**: `/mcp`와 `/.well-known/` 아래는 JSON 404이고 웹 화면이 대신 나오지 않아요.
 - **지켜볼 것**: 툴을 부를 때마다 로그에 `read_record: true`인 `mcp_read` 줄이 한 줄 남아요(토큰 ID, 추적 ID, 툴, 프로토콜 버전, 클라이언트 이름, 걸린 시간). 프로토콜 버전별 요청 수와 버전 헤더가 없어 거절한 수는 `kg_whoami`의 `server.requests_by_version`에서 봐요(프로세스가 뜬 뒤의 숫자예요).
@@ -410,6 +411,26 @@ praxium api serve ... -store postgres -store-dsn-file db.dsn -queries -queries-h
 - 질의는 읽기 전용 트랜잭션에서 부르는 사람의 민감 등급 역할로 돌아요. 한도와 거절은 [질의 실행](../design-docs/query-execution.md)에 있어요.
 - 질의 실행기는 시작할 때 데이터베이스가 회수되었는지 확인해요. 회수가 안 된 데이터베이스에서는 서버가 뜨지 않고 이유를 알려요. `-queries-harden`은 시작할 때 그 회수를 해 줘요. 이 플래그는 카탈로그 함수의 소유자인 계정(슈퍼유저)이 필요하고, 그런 계정이 아니면 서버가 뜨지 않아요. 회수는 여러 번 해도 같아요. 슈퍼유저로 한 번 해 두고 `-queries`만 줘도 돼요.
 - 질의는 서버의 다른 풀과 같은 규칙으로 연 풀을 따로 써요(`-store-query-conns`, `-store-read-conns`의 크기를 따라요).
-- 모든 호출은 로그에 `praxium query` 한 줄로 남아요(계정, 경로, 등급, 문장의 해시, 행 수, 걸린 시간, 결과). 문장의 글은 남기지 않아요. 로그를 영구 보관하는 감사 저장은 아직 없어요.
+- 모든 호출은 로그에 `praxium query` 한 줄로 남아요(계정, 경로, 등급, 문장의 해시, 행 수, 걸린 시간, 결과). 문장의 글은 남기지 않아요. 같은 줄이 감사 기록(`query_audit`)에도 남아요(이 문서의 10절).
 - 임의 질의(`POST /v1/kgs/{kg}/queries:run`)는 사람인 편집자, 운영자, 관리자만 써요. 서비스 계정은 어떤 역할이어도 거절돼요.
 - 저장한 질의는 서버를 올릴 때와 서버가 정의를 따라가 바꿀 때 모두 다시 준비해 봐요(백그라운드). 안 되는 질의는 `broken`으로 표시되고 부르면 고정된 오류로 답해요. 운영자는 `POST /v1/saved-queries:recheck`로 직접 시킬 수 있어요. 깨진 이유는 `GET /v1/saved-queries/{id}`의 `problems`에 있어요.
+
+## 10. 범위가 있는 권한 부여와 감사 기록 (ADR-0194)
+
+역할만 쓰는 설치는 아무것도 바꾸지 않아도 지금까지처럼 동작해요. 어떤 역할의 부여가 하나도 없는 사람은 그 역할을 배포 전체에서 써요. 범위를 좁히려면 관리자가 부여를 만들어요.
+
+```
+# 승인자 ap1이 sales KG의 order 타입 항목만 승인하게 하기(부여가 생기면 그 역할은 이 범위에서만 써요)
+curl -sS -X POST $API/v1/grants -H "Authorization: Bearer $ADMIN_TOKEN" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' \
+  -d '{"subject_id":"ap1","role":"approver","scope":{"kgs":["sales"],"members":[{"kind":"type","id":"order"}]},"max_grade":"restricted","reason":"order 담당"}'
+# 부여 읽기(관리자, 감사자)와 거두기
+curl -sS $API/v1/grants?filter[subject_id][equals]=ap1 -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -sS -X POST $API/v1/grants/g-0123abcd:revoke -H "Authorization: Bearer $ADMIN_TOKEN" -H "Idempotency-Key: $(uuidgen)"
+```
+
+- **한 역할의 부여를 모두 거두면** 그 사람은 그 역할로 아무것도 못 해요(부여가 없는 상태로 돌아가지 않아요). 처음부터 다시 배포 전체로 쓰게 하려면 범위가 없는 부여를 하나 만드세요.
+- **등급 상한**: 부여의 `max_grade`(`open`, `restricted`, `confidential`)가 읽기와 질의의 등급이에요. 모든 타입을 통째로 읽는 부여가 없는 사람은 질의(`queries:run`)를 못 해요(`permission.not_in_scope`). MCP는 `-mcp-max-sensitivity`(기본 `open`)보다 높게 내보내지 않고, 넘는 속성은 값을 가려요.
+- **감사 기록**: `GET /v1/audit-records`(관리자, 감사자)를 `filter[action][equals]=secret_opened`, `filter[target_id][equals]=시크릿id`처럼 걸러 읽어요. PostgreSQL 저장소에서는 데이터베이스의 `audit_record` 표에 남고 고치기와 지우기를 데이터베이스가 거절해요. `-audit-retention-days`(기본 1095, 0은 지우지 않음)가 지난 줄만 서버가 하루에 한 번 지우고 그 일을 기록해요. 파일과 메모리 저장소에서는 서버가 멈추면 사라진다고 시작할 때 알려요.
+- **시크릿이 새어 나갔을 때**: `POST /v1/secrets/{id}:hold-sources`(운영자, 관리자)가 그 시크릿을 쓰는 소스 전부의 시작을 거절하고 돌고 있는 실행에 끝내기를 요청해요. 값을 바꾸고(새 버전을 넣고 옛 버전을 폐기해요) `:release-sources`로 다시 열어요. 중단은 저장소에 남아서 서버를 다시 띄워도 풀리지 않고, 다른 서버는 몇 초 안에 알아봐요.
+- **시크릿 교체 알림**: 쓰고 있는 버전이 `-secret-rotation-days`(기본 90, 0은 보지 않음)에 가까워지면 시크릿 읽기의 `rotation.state`가 `due_soon`, 지나면 `overdue`가 되고 감사 기록에 하루 한 줄 `secret_rotation_due`가 남아요.
+- **질의 끄기**: `POST /v1/query-switches`(`saved_query_id` 또는 감사에 나온 `statement_hash`)로 질의를 끄면 다음 호출부터 거절하고 돌고 있는 호출은 끝내요. 켜기는 `POST /v1/query-switches/{id}:restore`예요. 끈 목록은 재시작해도 남아요(지금은 서버 한 대에만 바로 적용돼요. 여러 대이면 각 서버를 다시 띄워야 반영돼요).

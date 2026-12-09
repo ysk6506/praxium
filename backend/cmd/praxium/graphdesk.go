@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/ysk6506/praxium/backend/internal/access"
 	"log/slog"
 	"strings"
 	"time"
@@ -34,6 +35,8 @@ type graphDesk struct {
 	// set is the effective hash of the definition set the server holds, which a KG made here is made with.
 	set func() kernel.Hash
 	log *slog.Logger
+	// audit is the durable audit record, where each open of the password of a store is written (ADR-0194 7).
+	audit access.AuditLog
 }
 
 var _ httpapi.GraphStoreService = (*graphDesk)(nil)
@@ -62,7 +65,7 @@ func serveGraphStores(ctx context.Context, p serverPlan, d wiring, on servedStor
 		}
 		return servedRegistry(on).Hash()
 	}
-	g := &graphDesk{stores: keeper, cp: cp, cat: on.store, loc: secretLocation{dataDir: p.opts.storeDataDir, keyFile: p.opts.sources.keyFile}, w: d,
+	g := &graphDesk{stores: keeper, cp: cp, cat: on.store, loc: secretLocation{dataDir: p.opts.storeDataDir, keyFile: p.opts.sources.keyFile}, w: d, audit: on.audit,
 		clock: d.clock, ids: d.ids, set: set, log: on.log}
 	cp.login = g.login
 	return g, func() {
@@ -214,7 +217,7 @@ func (g *graphDesk) TestGraphStore(ctx context.Context, id string) (httpapi.Grap
 // login gives the user and the password of the secret of a graph store for one connection (openGraphStoreLogin, which is with the reading of
 // sources: the one place that reaches the decryption of a secret).
 func (g *graphDesk) login(ctx context.Context, s graph.GraphStore) (string, string, error) {
-	return openGraphStoreLogin(ctx, g.w, g.loc, s)
+	return openGraphStoreLogin(ctx, g.w, g.loc, s, g.audit)
 }
 
 // KGGraph says where a KG is copied and how the last copy went.
