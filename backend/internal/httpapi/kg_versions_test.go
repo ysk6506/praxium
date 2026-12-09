@@ -12,7 +12,6 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
-	"github.com/ysk6506/praxium/backend/internal/memstore"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
@@ -35,7 +34,7 @@ func newVersionWorld(t *testing.T) *versionWorld {
 	ctx := context.Background()
 	clock := kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
 	ids := kernel.NewRandomIDs(kernel.NewSeededRng(5))
-	store := memstore.New()
+	store := graph.NewScratchStore()
 	kg, err := graph.NewTestKG(ctx, store, fx.Reg, ids, clock, graph.KGSpec{Name: "main-kg", Role: graph.RoleProduction})
 	if err != nil {
 		t.Fatal(err)
@@ -60,11 +59,13 @@ func newVersionWorld(t *testing.T) *versionWorld {
 	if _, err := applier.Apply(ctx, kg.ID, lease, batch); err != nil {
 		t.Fatal(err)
 	}
+	past := &versionSource{ScratchStore: store, past: map[graph.VersionID]*versionSnap{}}
 	seal := func() graph.Version {
 		res, err := applier.Seal(ctx, kg.ID, lease, graph.SealSync)
 		if err != nil {
 			t.Fatal(err)
 		}
+		past.keep(t, kg.ID, res.Version)
 		return res.Version
 	}
 	w := &versionWorld{v1: seal()}
@@ -95,14 +96,14 @@ func newVersionWorld(t *testing.T) *versionWorld {
 	}
 	w.v2 = seal()
 	w.changed, w.added, w.retired = idOf(changed).String(), idOf(fresh).String(), idOf(gone).String()
-	engine, err := query.New(store, fx.Reg, clock)
+	engine, err := query.New(past, fx.Reg, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
 	logs := &bytes.Buffer{}
 	srv, err := httpapi.New(httpapi.Config{
 		Registry: fx.Reg, Authenticator: fixedAuthenticator{token: testToken, roles: []access.Role{access.RoleViewer}}, Clock: clock, IDs: kernel.NewSequentialIDs(),
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: store,
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: past,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -179,4 +180,78 @@ func TestVersionsListAndDifferenceOverREST(t *testing.T) {
 	check("/v1/kgs/main/graph-versions/"+w.v1.ID.String()+"/diff/kv_00000000000000000000000000000009", diff, 404)
 	check(w.diffPath(w.v1, w.v2, "?filter[entity][equals]=attribute"), diff, 422)
 	check(w.diffPath(w.v1, w.v2, "?filter[hidden][equals]=x"), diff, 400)
+}
+
+// versionSource is the scratch store with the versions it sealed kept as they were, which the scratch store itself does not read
+// (it holds the newest state only). Every helper and type of this file's addition starts with version.
+type versionSource struct {
+	*graph.ScratchStore
+	past map[graph.VersionID]*versionSnap
+}
+
+// versionSnap is the rows of a KG at a sealed version.
+type versionSnap struct {
+	graph.Snapshot
+	info    graph.SnapshotInfo
+	objects []graph.ObjectRow
+	links   []graph.LinkRow
+}
+
+func (s *versionSnap) Info() graph.SnapshotInfo { return s.info }
+
+func (s *versionSnap) Object(_ context.Context, id graph.ObjectID) (graph.ObjectRow, bool, error) {
+	for _, o := range s.objects {
+		if o.ID == id {
+			return o, true, nil
+		}
+	}
+	return graph.ObjectRow{}, false, nil
+}
+
+func (s *versionSnap) ScanObjects(_ context.Context, after graph.ObjectID, limit int) ([]graph.ObjectRow, error) {
+	var out []graph.ObjectRow
+	for _, o := range s.objects {
+		if len(out) < limit && (after.IsZero() || o.ID.String() > after.String()) {
+			out = append(out, o)
+		}
+	}
+	return out, nil
+}
+
+func (s *versionSnap) ScanLinks(_ context.Context, after graph.LinkID, limit int) ([]graph.LinkRow, error) {
+	var out []graph.LinkRow
+	for _, l := range s.links {
+		if len(out) < limit && (after.IsZero() || l.ID.String() > after.String()) {
+			out = append(out, l)
+		}
+	}
+	return out, nil
+}
+
+// keep reads the whole KG as of its newest state, which is the version just sealed, and keeps it.
+func (s *versionSource) keep(t *testing.T, kg graph.KGID, v graph.Version) {
+	t.Helper()
+	ctx := context.Background()
+	snap, err := s.ScratchStore.Snapshot(ctx, graph.ReadPoint{KG: kg, Kind: graph.ReadLatest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := &versionSnap{info: graph.SnapshotInfo{KG: kg, Generation: v.Generation, Seq: v.SealedSeq, Version: v.ID, Volatile: graph.VolatileOmitted}}
+	if kept.objects, err = snap.ScanObjects(ctx, graph.ObjectID{}, 1<<20); err != nil {
+		t.Fatal(err)
+	}
+	if kept.links, err = snap.ScanLinks(ctx, graph.LinkID{}, 1<<20); err != nil {
+		t.Fatal(err)
+	}
+	s.past[v.ID] = kept
+}
+
+// Snapshot reads a kept version from what was kept and anything else from the store.
+func (s *versionSource) Snapshot(ctx context.Context, rp graph.ReadPoint) (graph.Snapshot, error) {
+	if rp.Kind == graph.ReadVersion {
+		if kept, ok := s.past[rp.Version]; ok {
+			return kept, nil
+		}
+	}
+	return s.ScratchStore.Snapshot(ctx, rp)
 }

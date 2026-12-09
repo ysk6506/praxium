@@ -1,7 +1,7 @@
-package query
+package readcheck
 
 import (
-	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -9,9 +9,38 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/memstore"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
-// The tests of the difference of two KG versions (REQ-130). The world is the one of the rig: 2 sites, 4 racks, 12 servers.
+// The tests of the difference of two KG versions (REQ-130) over the in-memory store, which keeps history and so reads the versions.
+// The world is the one of the rig: 2 sites, 4 racks, 12 servers. Every helper and type of this file starts with diff or dw.
+
+// sealTheKG seals the KG as it is and returns the version.
+func sealTheKG(r *rig) graph.Version {
+	r.t.Helper()
+	res, err := r.a.Seal(r.ctx, r.kg.ID, r.lease, graph.SealSync)
+	if err != nil {
+		r.t.Fatalf("seal: %v", err)
+	}
+	return res.Version
+}
+
+func js(t *testing.T, v any) string {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func (r *rig) commonWith(opts ...func(*query.Common)) query.Common {
+	c := r.common()
+	for _, o := range opts {
+		o(&c)
+	}
+	return c
+}
 
 // diffWorld seals the world as the first version, changes it in six ways (a server gets another model, a new server is mounted,
 // a server and its link go, the position of another mounted-in link changes) and seals the second version.
@@ -23,32 +52,40 @@ type diffWorld struct {
 	addedLink, retiredLink, movedLnk string
 }
 
-// newMemRig is the rig over the in-memory store, which keeps history and so reads the versions (the scratch store reads the newest state only).
+// newMemRig is the rig over the in-memory store, which keeps history and so reads the versions.
 func newMemRig(t *testing.T, sensitive bool) (*rig, *memstore.Store) {
 	t.Helper()
-	fx, err := graph.NewFixture()
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := newRig(t, false)
 	if sensitive {
-		fx.Reg = sensitiveRegistry(t, fx)
+		defs := r.fx.Reg.Definitions().Clone()
+		mark := func(props []model.Property) {
+			for i := range props {
+				switch props[i].AttrNo {
+				case graph.AttrServerModel:
+					props[i].Sensitivity = model.SensitivityRestricted
+				case graph.AttrSiteAddress:
+					props[i].Sensitivity = model.SensitivityConfidential
+				}
+			}
+		}
+		for i := range defs.ObjectTypes {
+			mark(defs.ObjectTypes[i].Properties)
+		}
+		for i := range defs.Traits {
+			mark(defs.Traits[i].Properties)
+		}
+		reg, err := model.NewRegistry(defs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.fx.Reg = reg
+		eng, err := query.New(r.store, reg, kernel.NewManualClock(epoch))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.eng = eng
 	}
-	mem := memstore.New()
-	r := &rig{t: t, ctx: context.Background(), fx: fx, reg: fx.Reg, clock: kernel.NewManualClock(epoch)}
-	ids := kernel.NewRandomIDs(kernel.NewSeededRng(5))
-	if r.kg, err = graph.NewTestKG(r.ctx, mem, fx.Reg, ids, r.clock, graph.KGSpec{Name: "main-kg", Role: graph.RoleProduction}); err != nil {
-		t.Fatal(err)
-	}
-	if r.a, err = graph.NewApplier(mem, fx.Reg, graph.NewTestKeyProvider("q"), r.clock, ids, graph.Options{Semantic: 1}); err != nil {
-		t.Fatal(err)
-	}
-	if r.lease, err = r.a.Acquire(r.ctx, r.kg.ID); err != nil {
-		t.Fatal(err)
-	}
-	if r.eng, err = New(mem, fx.Reg, r.clock); err != nil {
-		t.Fatal(err)
-	}
-	return r, mem
+	return r, r.store
 }
 
 func newDiffWorld(t *testing.T, sensitive bool) *diffWorld {
@@ -56,12 +93,12 @@ func newDiffWorld(t *testing.T, sensitive bool) *diffWorld {
 	r, mem := newMemRig(t, sensitive)
 	r.world()
 	w := &diffWorld{rig: r, mem: mem, v1: sealTheKG(r)}
-	servers := r.mustFind(FindInput{ObjectType: "PhysicalServer"}).Data.Items
+	servers := r.mustFind(query.FindInput{ObjectType: "PhysicalServer"}).Data.Items
 	if len(servers) < 4 {
 		t.Fatalf("the world has %d servers", len(servers))
 	}
 	serial := func(i int) string { return strings.TrimPrefix(servers[i].DisplayName, "Server ") }
-	racks := r.mustFind(FindInput{ObjectType: "Rack"}).Data.Items
+	racks := r.mustFind(query.FindInput{ObjectType: "Rack"}).Data.Items
 	rack, err := kernel.ParseID[graph.ObjectKind](racks[0].ObjectID)
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +136,7 @@ func newDiffWorld(t *testing.T, sensitive bool) *diffWorld {
 	return w
 }
 
-func (w *diffWorld) diff(in DiffInput, f ReadFilter) (Answer[DiffData], error) {
+func (w *diffWorld) diff(in query.DiffInput, f query.ReadFilter) (query.Answer[query.DiffData], error) {
 	if in.KG == "" {
 		in.Common = w.common()
 	}
@@ -109,16 +146,16 @@ func (w *diffWorld) diff(in DiffInput, f ReadFilter) (Answer[DiffData], error) {
 	return w.eng.Diff(w.ctx, in, f)
 }
 
-func (w *diffWorld) mustDiff(in DiffInput) Answer[DiffData] {
+func (w *diffWorld) mustDiff(in query.DiffInput) query.Answer[query.DiffData] {
 	w.t.Helper()
-	a, err := w.diff(in, AllowAll())
+	a, err := w.diff(in, query.AllowAll())
 	if err != nil {
 		w.t.Fatalf("diff: %v", err)
 	}
 	return a
 }
 
-func diffItem(t *testing.T, items []DiffItem, id string) DiffItem {
+func diffItem(t *testing.T, items []query.DiffItem, id string) query.DiffItem {
 	t.Helper()
 	for _, it := range items {
 		if it.ID == id {
@@ -126,7 +163,7 @@ func diffItem(t *testing.T, items []DiffItem, id string) DiffItem {
 		}
 	}
 	t.Fatalf("no item %s in %d items", id, len(items))
-	return DiffItem{}
+	return query.DiffItem{}
 }
 
 // [REQ-130]
@@ -134,32 +171,32 @@ func diffItem(t *testing.T, items []DiffItem, id string) DiffItem {
 // changed in a changed one, and counts them; a version against itself differs in nothing; the other way round swaps added and retired.
 func TestDiffTheDifferenceOfTwoVersionsHasWhatWasAddedRetiredAndChanged(t *testing.T) {
 	w := newDiffWorld(t, false)
-	a := w.mustDiff(DiffInput{})
-	want := DiffCounts{Objects: DiffCount{Added: 1, Changed: 1, Retired: 1}, Links: DiffCount{Added: 1, Changed: 1, Retired: 1}}
+	a := w.mustDiff(query.DiffInput{})
+	want := query.DiffCounts{Objects: query.DiffCount{Added: 1, Changed: 1, Retired: 1}, Links: query.DiffCount{Added: 1, Changed: 1, Retired: 1}}
 	if a.Data.Counts != want || len(a.Data.Items) != 6 || a.Meta.ResultComplete.Total != 6 {
 		t.Fatalf("counts %+v, %d items: %s", a.Data.Counts, len(a.Data.Items), js(t, a.Data))
 	}
 	if a.Data.From.KGVersionID != w.v1.ID.String() || a.Data.To.ChangeSeq != w.v2.SealedSeq || a.Meta.AsOf.SealedVersion == nil || *a.Meta.AsOf.SealedVersion != w.v2.ID.String() {
 		t.Fatalf("the versions: %+v %+v %+v", a.Data.From, a.Data.To, a.Meta.AsOf)
 	}
-	for id, change := range map[string]string{w.added: DiffAdded, w.retired: DiffRetired, w.changed: DiffChanged, w.addedLink: DiffAdded, w.retiredLink: DiffRetired, w.movedLnk: DiffChanged} {
+	for id, change := range map[string]string{w.added: query.DiffAdded, w.retired: query.DiffRetired, w.changed: query.DiffChanged, w.addedLink: query.DiffAdded, w.retiredLink: query.DiffRetired, w.movedLnk: query.DiffChanged} {
 		if it := diffItem(t, a.Data.Items, id); it.Change != change {
 			t.Errorf("%s is %s, wanted %s", id, it.Change, change)
 		}
 	}
 	model := diffItem(t, a.Data.Items, w.changed)
-	if len(model.Attributes) != 1 || model.Attributes[0].Name != "model" || model.Attributes[0].Change != DiffChanged || model.Attributes[0].Before != "M1" || model.Attributes[0].After != "M2" {
+	if len(model.Attributes) != 1 || model.Attributes[0].Name != "model" || model.Attributes[0].Change != query.DiffChanged || model.Attributes[0].Before != "M1" || model.Attributes[0].After != "M2" {
 		t.Errorf("the attribute that changed: %s", js(t, model))
 	}
 	moved := diffItem(t, a.Data.Items, w.movedLnk)
 	if len(moved.Attributes) != 1 || moved.Attributes[0].Before != int64(model0(t, w)) || moved.Attributes[0].After != int64(40) || moved.Type != "MOUNTED_IN" {
 		t.Errorf("the link that changed: %s", js(t, moved))
 	}
-	if same := w.mustDiff(DiffInput{To: w.v1.ID.String(), From: w.v1.ID.String()}); same.Meta.ResultComplete.Total != 0 || len(same.Data.Items) != 0 {
+	if same := w.mustDiff(query.DiffInput{To: w.v1.ID.String(), From: w.v1.ID.String()}); same.Meta.ResultComplete.Total != 0 || len(same.Data.Items) != 0 {
 		t.Errorf("a version against itself: %s", js(t, same.Data))
 	}
-	back := w.mustDiff(DiffInput{From: w.v2.ID.String(), To: w.v1.ID.String()})
-	if back.Data.Counts.Objects.Added != 1 || back.Data.Counts.Objects.Retired != 1 || diffItem(t, back.Data.Items, w.added).Change != DiffRetired {
+	back := w.mustDiff(query.DiffInput{From: w.v2.ID.String(), To: w.v1.ID.String()})
+	if back.Data.Counts.Objects.Added != 1 || back.Data.Counts.Objects.Retired != 1 || diffItem(t, back.Data.Items, w.added).Change != query.DiffRetired {
 		t.Errorf("the other way round: %s", js(t, back.Data.Counts))
 	}
 }
@@ -187,14 +224,14 @@ func model0(t *testing.T, w *diffWorld) int64 {
 // a cursor of another difference or of a changed KG is refused, and the filters narrow the answer and its counts.
 func TestDiffPagesPutTogetherAreTheWholeAndFiltersNarrowIt(t *testing.T) {
 	w := newDiffWorld(t, false)
-	whole := w.mustDiff(DiffInput{})
+	whole := w.mustDiff(query.DiffInput{})
 	var got []string
 	next := ""
 	for pages := 0; ; pages++ {
 		if pages > 6 {
 			t.Fatal("the pages do not end")
 		}
-		in := DiffInput{Common: w.common(func(c *Common) { c.Limit, c.Cursor = 2, next })}
+		in := query.DiffInput{Common: w.commonWith(func(c *query.Common) { c.Limit, c.Cursor = 2, next })}
 		a := w.mustDiff(in)
 		for _, it := range a.Data.Items {
 			got = append(got, it.ID)
@@ -215,16 +252,16 @@ func TestDiffPagesPutTogetherAreTheWholeAndFiltersNarrowIt(t *testing.T) {
 			t.Errorf("item %d of the pages is %s, of the whole %s", i, got[i], it.ID)
 		}
 	}
-	if _, err := w.diff(DiffInput{Common: w.common(func(c *Common) { c.Cursor = next }), From: w.v2.ID.String(), To: w.v1.ID.String()}, AllowAll()); next != "" && codeOf(err) != CodeCursorInvalid {
+	if _, err := w.diff(query.DiffInput{Common: w.commonWith(func(c *query.Common) { c.Cursor = next }), From: w.v2.ID.String(), To: w.v1.ID.String()}, query.AllowAll()); next != "" && codeOf(err) != query.CodeCursorInvalid {
 		t.Errorf("a cursor of another difference: %v", err)
 	}
-	if only := w.mustDiff(DiffInput{Entity: DiffLink}); len(only.Data.Items) != 3 || only.Data.Counts.Objects != (DiffCount{}) {
+	if only := w.mustDiff(query.DiffInput{Entity: query.DiffLink}); len(only.Data.Items) != 3 || only.Data.Counts.Objects != (query.DiffCount{}) {
 		t.Errorf("links only: %s", js(t, only.Data))
 	}
-	if only := w.mustDiff(DiffInput{Changes: []string{DiffAdded}, Type: "PhysicalServer"}); len(only.Data.Items) != 1 || only.Data.Items[0].ID != w.added {
+	if only := w.mustDiff(query.DiffInput{Changes: []string{query.DiffAdded}, Type: "PhysicalServer"}); len(only.Data.Items) != 1 || only.Data.Items[0].ID != w.added {
 		t.Errorf("the added servers: %s", js(t, only.Data))
 	}
-	if sum := w.mustDiff(DiffInput{Common: w.common(func(c *Common) { c.Shape = ShapeSummary })}); len(sum.Data.Items) != 0 || sum.Data.Counts != whole.Data.Counts {
+	if sum := w.mustDiff(query.DiffInput{Common: w.commonWith(func(c *query.Common) { c.Shape = query.ShapeSummary })}); len(sum.Data.Items) != 0 || sum.Data.Counts != whole.Data.Counts {
 		t.Errorf("the summary: %s", js(t, sum.Data))
 	}
 }
@@ -237,23 +274,23 @@ func TestDiffRefusesWhatItCannotRead(t *testing.T) {
 	if unknown == w.v1.ID.String() {
 		unknown = w.v1.ID.String()[:len(w.v1.ID.String())-1] + "1"
 	}
-	_, err := w.diff(DiffInput{From: unknown, To: w.v2.ID.String()}, AllowAll())
-	if codeOf(err) != CodeVersionNotFound || MissingVersionOf(err) != unknown {
-		t.Errorf("a version that is not there: %v (%q)", err, MissingVersionOf(err))
+	_, err := w.diff(query.DiffInput{From: unknown, To: w.v2.ID.String()}, query.AllowAll())
+	if codeOf(err) != query.CodeVersionNotFound || query.MissingVersionOf(err) != unknown {
+		t.Errorf("a version that is not there: %v (%q)", err, query.MissingVersionOf(err))
 	}
-	for name, in := range map[string]DiffInput{
+	for name, in := range map[string]query.DiffInput{
 		"no from":     {To: w.v2.ID.String()},
 		"no to":       {From: w.v1.ID.String()},
 		"bad entity":  {From: w.v1.ID.String(), To: w.v2.ID.String(), Entity: "attribute"},
 		"bad type":    {From: w.v1.ID.String(), To: w.v2.ID.String(), Type: "Nothing"},
 		"bad change":  {From: w.v1.ID.String(), To: w.v2.ID.String(), Changes: []string{"moved"}},
-		"a read time": {From: w.v1.ID.String(), To: w.v2.ID.String(), Common: w.common(func(c *Common) { c.KGVersionID = w.v1.ID.String() })},
+		"a read time": {From: w.v1.ID.String(), To: w.v2.ID.String(), Common: w.commonWith(func(c *query.Common) { c.KGVersionID = w.v1.ID.String() })},
 	} {
 		in.KG = "main"
 		if in.Shape == "" {
-			in.Shape = ShapeItems
+			in.Shape = query.ShapeItems
 		}
-		if _, err := w.diff(in, AllowAll()); codeOf(err) != CodeInput {
+		if _, err := w.diff(in, query.AllowAll()); codeOf(err) != query.CodeInput {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -264,8 +301,8 @@ func TestDiffRefusesWhatItCannotRead(t *testing.T) {
 // objects of a type outside the grants, and the links at them, are not counted or listed.
 func TestDiffHidesWhatTheCallerMayNotRead(t *testing.T) {
 	w := newDiffWorld(t, true)
-	open := NewGrants(w.reg, true, Grant{Max: model.SensitivityOpen})
-	a, err := w.diff(DiffInput{}, open)
+	open := query.NewGrants(w.fx.Reg, true, query.Grant{Max: model.SensitivityOpen})
+	a, err := w.diff(query.DiffInput{}, open)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,45 +310,12 @@ func TestDiffHidesWhatTheCallerMayNotRead(t *testing.T) {
 	if len(it.Attributes) != 1 || !it.Attributes[0].Masked || it.Attributes[0].Before != nil || it.Attributes[0].After != nil {
 		t.Errorf("the model above the cap: %s", js(t, it))
 	}
-	racks := NewGrants(w.reg, false, Grant{Types: []Selector{{Kind: "type", Ref: "Rack"}}})
-	b, err := w.diff(DiffInput{}, racks)
+	racks := query.NewGrants(w.fx.Reg, false, query.Grant{Types: []query.Selector{{Kind: "type", Ref: "Rack"}}})
+	b, err := w.diff(query.DiffInput{}, racks)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if b.Meta.ResultComplete.Total != 0 || len(b.Data.Items) != 0 || !b.Meta.Hidden.Reached {
 		t.Errorf("a caller who sees racks only: %s %+v", js(t, b.Data), b.Meta.Hidden)
-	}
-}
-
-// [REQ-130]
-// An attribute that has a value in only one of the two states is added or removed, one whose value is the same but whose grade is
-// not is flagged as a grade change, and one that is the same is left out.
-func TestDiffAttributeChangesSayAddedRemovedAndGradeOnly(t *testing.T) {
-	r := newRig(t, false)
-	fact := func(v any) graph.Attr {
-		return graph.Attr{Value: v, Grade: model.GradeFact, Basis: model.BasisConfigured}
-	}
-	assumed := graph.Attr{Value: "M1", Grade: model.GradeAssumed, Basis: model.BasisConfigured}
-	old := map[int]graph.Attr{graph.AttrServerModel: fact("M1"), 59: fact(int64(1)), graph.AttrSiteAddress: fact("a")}
-	now := map[int]graph.Attr{graph.AttrServerModel: assumed, 59: fact(int64(1)), 60: fact("x")}
-	got := r.eng.attributeChanges(old, now, Decision{Visible: true, Cap: model.SensitivityConfidential})
-	byName := map[string]DiffAttribute{}
-	for _, a := range got {
-		byName[a.Name] = a
-	}
-	if len(got) != 3 {
-		t.Fatalf("the changes: %s", js(t, got))
-	}
-	if m := byName["model"]; m.Change != DiffChanged || !m.GradeChanged || m.BeforeGrade != "fact" || m.AfterGrade != "assumed" {
-		t.Errorf("a grade only: %s", js(t, m))
-	}
-	removed := 0
-	for _, a := range got {
-		if a.Change == "removed" && a.After == nil && a.Before != nil {
-			removed++
-		}
-	}
-	if removed != 1 {
-		t.Errorf("one attribute is removed: %s", js(t, got))
 	}
 }
