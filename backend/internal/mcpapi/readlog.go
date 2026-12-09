@@ -1,9 +1,12 @@
 package mcpapi
 
 import (
+	"context"
+	"encoding/json"
 	"log/slog"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 )
 
@@ -16,6 +19,8 @@ func (h *Handler) logRead(ex *exchange, tool string, res Result, took time.Durat
 	if res.Problem != nil {
 		outcome = res.Problem.Code
 	}
+	gen, seq, masked := inspectResult(res.Structured)
+	h.keepRead(ex, tool, res, outcome, took, gen, seq, masked)
 	h.cfg.Log.Info("mcp_read",
 		slog.Bool("read_record", true),
 		slog.String("trace_id", ex.a.trace),
@@ -69,4 +74,69 @@ func metaText(req *rpcRequest, key string, max int) string {
 	s, _ := meta[key].(string)
 	out, _ := kgread.CleanText(s, max)
 	return out
+}
+
+// keepRead writes the same record into the audit record (REQ-514, ADR-0194): the fields of the log line, the version that answered (the generation and
+// the change number of the KG) and how many attributes were masked by the grade. It holds no value of a filter and no value of an attribute.
+func (h *Handler) keepRead(ex *exchange, tool string, res Result, outcome string, took time.Duration, gen, seq int64, masked int) {
+	if h.cfg.Audit == nil {
+		return
+	}
+	result := access.OutcomeOK
+	if res.Problem != nil {
+		result = access.OutcomeRefused
+	}
+	e := access.AuditEntry{
+		At: h.cfg.Clock.Now(), Actor: ex.subject.ID, ActorKind: string(ex.subject.Kind), Action: access.ActionMCPRead, TargetKind: "tool", TargetID: tool,
+		KG: cleanShort(res.Read.KG), Outcome: result, TraceID: ex.a.trace,
+		Detail: map[string]any{
+			"token_id": ex.subject.TokenID, "object_types": cleanList(res.Read.ObjectTypes), "object_ids": cleanList(res.Read.ObjectIDs),
+			"result_count": res.Read.Count, "truncated": res.Read.Truncated, "code": outcome, "protocol_version": ex.version,
+			"client_info": clientInfoOf(ex.req), "traceparent": metaText(ex.req, "traceparent", 55), "duration_ms": took.Milliseconds(),
+			"generation": gen, "change_seq": seq, "masked_attributes": masked,
+		},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := h.cfg.Audit.Append(ctx, e); err != nil {
+		h.cfg.Log.Error("the read record of a call could not be written to the audit record", "error", err.Error(), "trace_id", ex.a.trace)
+	}
+}
+
+// inspectResult reads, from what a tool answered, the version of the KG it came from and how many attributes were masked.
+func inspectResult(structured any) (generation, changeSeq int64, masked int) {
+	if structured == nil {
+		return 0, 0, 0
+	}
+	raw, err := json.Marshal(structured)
+	if err != nil {
+		return 0, 0, 0
+	}
+	var doc any
+	if json.Unmarshal(raw, &doc) != nil {
+		return 0, 0, 0
+	}
+	if top, ok := doc.(map[string]any); ok {
+		if meta, ok := top["meta"].(map[string]any); ok {
+			generation, changeSeq = int64Of(meta["generation"]), int64Of(meta["change_seq"])
+		}
+	}
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			if m, ok := x["masked"].(bool); ok && m {
+				masked++
+			}
+			for _, e := range x {
+				walk(e)
+			}
+		case []any:
+			for _, e := range x {
+				walk(e)
+			}
+		}
+	}
+	walk(doc)
+	return generation, changeSeq, masked
 }
