@@ -8,6 +8,7 @@ import (
 	"net/netip"
 
 	"github.com/ysk6506/praxium/backend/internal/egress"
+	"github.com/ysk6506/praxium/backend/internal/filesource"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
@@ -33,6 +34,8 @@ type sourceKit struct {
 	// resolve looks a name up; it is the system's resolver, and a test gives its own.
 	resolve func(ctx context.Context, host string) ([]netip.Addr, error)
 	rng     kernel.Rng
+	// inbox is the input folder the file sources read from (-source-inbox); nil when there is none.
+	inbox *filesource.Inbox
 	// log is where the audit lines of the use of secrets go; nil writes none.
 	log *slog.Logger
 	// take gives the bundle of the definitions a run takes (ADR-0156): a server's follows the head first and gives the bundle it holds
@@ -58,8 +61,14 @@ func newSourceKit(o serveOptions, w wiring, addr net.Addr) (*sourceKit, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &sourceKit{w: w, loc: secretLocation{dataDir: o.storeDataDir, keyFile: o.sources.keyFile}, self: self, plain: plain, deny: deny,
-		ownDB: own, resolve: systemLookup, rng: kernel.NewSystemRng()}, nil
+	kit := &sourceKit{w: w, loc: secretLocation{dataDir: o.storeDataDir, keyFile: o.sources.keyFile}, self: self, plain: plain, deny: deny,
+		ownDB: own, resolve: systemLookup, rng: kernel.NewSystemRng()}
+	if o.sources.inbox != "" {
+		if kit.inbox, err = filesource.OpenInbox(o.sources.inbox); err != nil {
+			return nil, err
+		}
+	}
+	return kit, nil
 }
 
 // ownDatabase are the servers the connection strings of the store name: the write one and the read one.

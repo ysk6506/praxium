@@ -110,6 +110,9 @@ type Connection struct {
 	Auth              *Auth             `json:"auth,omitempty"`
 	// MaxResponseBytes is the most one response may have after it is unpacked.
 	MaxResponseBytes int `json:"max_response_bytes,omitempty"`
+	// Files are the files of a file source: the dataset id and the name of its file in the input folder of the server (-source-inbox), a plain name with
+	// no path (REQ-447). The command line's -input says the file of a dataset by a path of its own and takes the place of the name.
+	Files map[string]string `json:"files,omitempty"`
 	// MaxDatasetBytes is the most the responses of one dataset may have all together, after they are unpacked, and MaxRunSeconds the longest
 	// the reading of one run of the source may take (REQ-488). A read that passes either ends the dataset as not complete.
 	MaxDatasetBytes int `json:"max_dataset_bytes,omitempty"`

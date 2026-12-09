@@ -39,6 +39,8 @@ const (
 var (
 	ecAdConnMissing  = regAdapter("source.connection.missing", inv, "An http or postgres source has no connection.", "source,adapter")
 	ecAdConnNotFile  = regAdapter("source.connection.not_for_adapter", inv, "A file source has a connection, which only the http and postgres adapters read.", "source,adapter")
+	ecAdFileName     = regAdapter("source.connection.file_name", inv, "The name of a file of a file source is not a plain file name of the input folder.", "source,dataset,reason")
+	ecAdFileDataset  = regAdapter("source.connection.file_dataset", inv, "connection.files names a dataset the source does not define.", "source,dataset")
 	ecAdConnField    = regAdapter("source.connection.field_not_for_adapter", inv, "A field of the connection belongs to the other adapter.", "source,adapter,field")
 	ecAdConnRequired = regAdapter("source.connection.field_missing", inv, "A field the connection needs is not given.", "source,adapter,field")
 	ecAdBaseURL      = regAdapter("source.connection.base_url_invalid", inv, "The base address is not an http or https address of a host with a path and nothing else.", "source,reason")

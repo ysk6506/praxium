@@ -7,8 +7,8 @@ import "github.com/ysk6506/praxium/backend/internal/ingest"
 // build and holds no value of any source.
 type AdapterInfo struct {
 	ID, Name string
-	// RunsOnServer says that a server started with -source-ingestion reads sources of this adapter: the file adapter has no input
-	// folder on a server yet (the command line reads files).
+	// RunsOnServer says that a server started with -source-ingestion reads sources of this adapter: the file adapter reads the input
+	// folder of the server (-source-inbox, REQ-447), so a server started without one reads no file source.
 	RunsOnServer bool
 	// ConnectionFields are the fields of the connection of a source, DatasetFields those of a dataset that are the adapter's own.
 	ConnectionFields, DatasetFields []string
@@ -21,7 +21,8 @@ type AdapterInfo struct {
 // Adapters are the adapters of this build, in the order of their ids.
 func Adapters() []AdapterInfo {
 	return []AdapterInfo{
-		{ID: ingest.AdapterFile, Name: "File", RunsOnServer: false,
+		{ID: ingest.AdapterFile, Name: "File", RunsOnServer: true,
+			ConnectionFields: []string{"files"},
 			DatasetFields: []string{"parser", "delimiter", "sheet", "natural_key", "columns"},
 			Parsers:       []string{ingest.ParserCSV, ingest.ParserJSONLines, ingest.ParserXLSX},
 			Capabilities:  []string{"full_snapshot"}},

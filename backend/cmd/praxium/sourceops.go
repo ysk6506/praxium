@@ -117,9 +117,6 @@ type opSession struct {
 
 // open makes the reader of the source for the call, on the egress policy and the secrets of a run.
 func (o *sourceOps) open(ctx context.Context, actor string, src ingest.Source) (*opSession, error) {
-	if src.Adapter == ingest.AdapterFile {
-		return nil, configFailure(kernel.Errorf(codeSourceNotOnServer, "source %s reads files (adapter file), which a server does not read yet", src.ID))
-	}
 	r, err := o.kit.forPerson(ctx, actor)
 	if err != nil {
 		return nil, err

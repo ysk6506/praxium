@@ -160,9 +160,9 @@ func (r *sourceRun) reader(sourceID string) (ingest.PageReader, error) {
 // newReader makes the reader of the source's adapter. A source that signs in with a secret has the master key checked
 // first, so that a key that is not there, or is not the one the secrets were sealed by, is told before anything is read.
 func (r *sourceRun) newReader(src ingest.Source) (ingest.PageReader, error) {
-	// a stored source is of one of the three adapters (ingest.ParseAdapterSource), and the HTTP reader refuses any other
-	if src.Adapter == ingest.AdapterFile {
-		return nil, kernel.Errorf(codeSourceNotOnServer, "source %s reads files (adapter file), which a server does not read yet; read it with praxium ingest run", src.ID)
+	open, ok := readerOpeners[src.Adapter]
+	if !ok {
+		return nil, kernel.Errorf(kernel.CodeInvalidValue, "source %s is of the adapter %q, which this build does not have", src.ID, src.Adapter)
 	}
 	if usesSecret(src) {
 		if _, err := r.secrets.keys.MasterKey(); err != nil {
@@ -170,11 +170,40 @@ func (r *sourceRun) newReader(src ingest.Source) (ingest.PageReader, error) {
 		}
 	}
 	opener := secrets.Opener(auditedOpener{inner: r.secrets.svc.Opener(), log: r.kit.log, actor: r.actor()})
-	if src.Adapter == ingest.AdapterPostgres {
-		return pgsource.New(pgsource.Config{Source: src, Secrets: opener, Dialer: r.dialer, Observer: r.observer, Clock: r.kit.w.clock})
-	}
-	return httpsource.New(httpsource.Config{Source: src, Secrets: opener, Connect: httpsource.ViaDialer(r.dialer), Clock: r.kit.w.clock,
-		Rng: r.kit.rng, Observer: r.observer})
+	return open(src, readerDeps{opener: opener, dialer: r.dialer, observer: r.observer, clock: r.kit.w.clock, rng: r.kit.rng, inbox: r.kit.inbox})
+}
+
+// readerDeps are what the reader of a source is opened with: the port that opens its secrets, the dialer of the egress policy, and the input folder.
+// An adapter takes of them what it reads by.
+type readerDeps struct {
+	opener   secrets.Opener
+	dialer   *egress.Dialer
+	observer ingest.Observer
+	clock    kernel.Clock
+	rng      kernel.Rng
+	inbox    *filesource.Inbox
+}
+
+// readerOpeners are the adapters of this assembly, by the name of their kind and the function that opens the reader of a source of it (REQ-486): the
+// one place that knows which connector reads which kind. The service of the runs and REST know no connector (the boundary is kept by a structure test),
+// and a kind that is here and is not told by ingestsvc.Adapters, or the other way round, is a test failure.
+var readerOpeners = map[string]func(src ingest.Source, d readerDeps) (ingest.PageReader, error){
+	ingest.AdapterFile: func(src ingest.Source, d readerDeps) (ingest.PageReader, error) {
+		if d.inbox == nil {
+			return nil, kernel.Errorf(codeSourceNotOnServer, "source %s reads files (adapter file), and the server has no input folder: start it with -source-inbox <folder>, or read the source with praxium ingest run", src.ID)
+		}
+		var files map[string]string
+		if src.Connection != nil {
+			files = src.Connection.Files
+		}
+		return filesource.PageSource{Open: d.inbox.Open, Files: files}, nil
+	},
+	ingest.AdapterHTTP: func(src ingest.Source, d readerDeps) (ingest.PageReader, error) {
+		return httpsource.New(httpsource.Config{Source: src, Secrets: d.opener, Connect: httpsource.ViaDialer(d.dialer), Clock: d.clock, Rng: d.rng, Observer: d.observer})
+	},
+	ingest.AdapterPostgres: func(src ingest.Source, d readerDeps) (ingest.PageReader, error) {
+		return pgsource.New(pgsource.Config{Source: src, Secrets: d.opener, Dialer: d.dialer, Observer: d.observer, Clock: d.clock})
+	},
 }
 
 // usesSecret says whether the source names a secret: the account of a database, or the credential of an HTTP sign-in.
@@ -313,9 +342,5 @@ func credentialReader(ctx context.Context, f ingestFlags, src ingest.Source, w w
 	if err != nil {
 		return nil, err
 	}
-	opener := svc.Opener()
-	if src.Adapter == ingest.AdapterPostgres {
-		return pgsource.New(pgsource.Config{Source: src, Secrets: opener, Dialer: dialer, Clock: w.clock})
-	}
-	return httpsource.New(httpsource.Config{Source: src, Secrets: opener, Connect: httpsource.ViaDialer(dialer), Clock: w.clock, Rng: kit.rng})
+	return readerOpeners[src.Adapter](src, readerDeps{opener: svc.Opener(), dialer: dialer, clock: w.clock, rng: kit.rng})
 }

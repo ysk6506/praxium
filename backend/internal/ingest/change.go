@@ -61,7 +61,7 @@ var changeClasses = map[string]string{
 
 	"Connection.BaseURL": classKept, "Connection.CAPEM": classKept, "Connection.TLS": classKept, "Connection.TimeoutSeconds": classLimit, "Connection.RequestsPerSecond": classLimit,
 	"Connection.Headers": classKept, "Connection.Auth": classKept, "Connection.MaxResponseBytes": classLimit, "Connection.MaxRetryWaitSeconds": classLimit,
-	"Connection.MaxDatasetBytes": classLimit, "Connection.MaxRunSeconds": classLimit,
+	"Connection.Files": classKept, "Connection.MaxDatasetBytes": classLimit, "Connection.MaxRunSeconds": classLimit,
 	"Connection.Host": classKept, "Connection.Port": classKept, "Connection.Database": classKept, "Connection.Credential": classKept, "Connection.SSLMode": classKept,
 	"Connection.ConnectTimeoutSeconds": classLimit, "Connection.StatementTimeoutSeconds": classLimit, "Connection.LockTimeoutSeconds": classLimit,
 
