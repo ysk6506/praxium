@@ -198,7 +198,11 @@
           },
           "state": {
             "type": "string",
-            "description": "The worst state among the sources."
+            "description": "stale when a value the answer used is older than the period its property expects, fresh when every value that has a period is within it, unknown when a period is expected and the time is not known, no_expected_period when no value has a period."
+          },
+          "stale_count": {
+            "type": "integer",
+            "description": "How many values used are stale. Left out when none is."
           }
         },
         "required": ["state"]

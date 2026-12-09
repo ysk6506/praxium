@@ -53,6 +53,7 @@ follows:
 ## 3. 바인딩: 알려진 조합과 일반 규칙
 
 - 지금의 바인딩은 알려진 조합이에요. 조사에서 거부된 흔한 조합은 알려진 조합으로 올려요(6절).
+- 그룹을 평가하는 일은 질의 스키마의 뷰 `redundancy_status`가 해요([ADR-0199](adr/0199-model-semantics-evidence-freshness-expectation-and-redundancy-evaluation.md)). 이 문서의 이중화 상실(원인이 되는 그룹)은 그 위에서 질의로 써요.
 - **구현했어요([ADR-0185](adr/0185-model-rule-devices-general-rules-notices-point-to-point-assumed-min-alive-and-column-sensitivity.md)).** 일반 규칙은 모델 파일이 아니라 코드이고(`Registry.BindingOrGeneral`) 모델과 모델 해시는 그대로예요. 알림은 링크 정의마다 하나이고 실행 보고의 `notices`와 명령줄 요약의 `notice` 줄로 나와요. 그룹의 순환은 적용할 때 거부해요. 점대점은 바인딩의 `point_to_point`로 켜고(네트워크 포트와 포트의 `connected_to` 바인딩만), 표준 모델에서 켜는 일과 그룹이 장비에 속하는 `PART_OF`의 기본값 none은 표준 모델 동결(REQ-999)이 끝난 뒤에 해요. 종류별 가정 `min_alive`의 표는 `Registry.AssumedMinAlive`에 있어요(쌍과 묶음 1, 쿼럼 과반).
 - 일반 규칙은 알려진 조합이 하나도 맞지 않을 때만 써요. 이 규칙으로만 통과한 링크는 거부하지 않고 알림을 남겨요. 알림은 문제로 세지 않고 따로 세어 요약에 보여요. `-fail-on-problem`은 알림으로 실패하지 않아요. 알림도 실패로 다루는 선택 항목은 이후의 개선이에요.
 

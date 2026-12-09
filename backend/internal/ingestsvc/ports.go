@@ -107,6 +107,8 @@ type Config struct {
 	// Guards gives the guard of a run from the safeguards its start accepted (ADR-0134, D5); nil gives none, and no run is stopped before
 	// its apply.
 	Guards func(accept []string) ingest.Guard
+	// FirstApply holds the first run of a source that a high-risk definition set reaches for its review (REQ-220, REQ-418, ADR-0195); nil holds none.
+	FirstApply FirstApplies
 	// Hold says whether an operator put a source on hold (REQ-217): a source on hold starts no run, whatever its definition says. It is asked at every
 	// start, so it must be quick; nil holds no source.
 	Hold func(source string) (held bool)
@@ -187,6 +189,13 @@ func ClassOf(err error) ingest.EndClass {
 	}
 	class, _ := ingest.ClassifyRunError(err)
 	return class
+}
+
+// FirstApplies is what the service asks of the record of the sets that were merged with a high grade: does the source wait for the review of its first run
+// with such a set, and the end of that wait when a person confirmed a run of it. A run that is held waits in the record like any run applied after confirmation.
+type FirstApplies interface {
+	FirstApplyPending(ctx context.Context, source string) (grade string, pending bool, err error)
+	ConfirmFirstApply(ctx context.Context, source, by string, at time.Time) error
 }
 
 // RunChange is a run that came to a state someone waits for: the run, the KG and the source it is of, how it ended (End.Stage is empty

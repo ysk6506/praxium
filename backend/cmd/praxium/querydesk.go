@@ -62,7 +62,10 @@ type queryDesk struct {
 	base context.Context
 }
 
-var _ httpapi.QueryService = (*queryDesk)(nil)
+var (
+	_ httpapi.QueryService         = (*queryDesk)(nil)
+	_ httpapi.EdgeDefinitionReader = (*queryDesk)(nil)
+)
 
 // slogAudit writes each line of the audit of the executor to the log of the server: the hash of the statement and never its text.
 type slogAudit struct{ log *slog.Logger }
@@ -147,13 +150,21 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 		_ = pool.Close()
 		return nil, func() {}, kernel.Wrap(kernel.CodeInvalidValue, err, "the database is not ready for the queries: start with -queries-harden, or harden it once (see the guide to the operation of the server)")
 	}
-	svc, err := savedquery.New(savedquery.Config{Pool: pool, Runner: exec, Clock: d.clock, Log: on.log})
+	cfg := savedquery.Config{Pool: pool, Runner: exec, Clock: d.clock, Log: on.log}
+	if dir := modelFolder(p.opts); dir != "" && definitionsExist(dir) {
+		// with a data folder the saved queries and the edge definitions are items of its definition store (ADR-0195)
+		cfg.Defs = newQueryDefs(dir, d, on.follow)
+	}
+	svc, err := savedquery.New(cfg)
 	if err != nil {
 		_ = pool.Close()
 		return nil, func() {}, err
 	}
 	q := &queryDesk{book: book, pool: pool, exec: exec, svc: svc, log: on.log, base: ctx}
 	q.recheckLater()
+	if cfg.Defs != nil {
+		go q.followEvery(time.Minute)
+	}
 	if on.follow != nil {
 		on.follow.afterSwap = q.recheckLater
 	}
@@ -177,19 +188,44 @@ func (q *queryDesk) offer(cfg *httpapi.Config) {
 	}
 }
 
-// recheckLater prepares the saved queries again in the background: the model they were checked against may have changed.
+// recheckLater follows the definitions and prepares the saved queries again in the background: the items of the main line may have changed, and so may the
+// model the queries were checked against. The edge definitions are made views of every KG after (ADR-0195).
 func (q *queryDesk) recheckLater() {
-	go func() {
-		ctx, cancel := context.WithTimeout(q.base, 5*time.Minute)
-		defer cancel()
-		sum, err := q.svc.Recheck(ctx, "system")
-		switch {
-		case err != nil && q.base.Err() == nil:
-			q.log.Warn("praxium could not check the saved queries", slog.String("error", err.Error()))
-		case err == nil && (len(sum.Broken) > 0 || len(sum.Mended) > 0):
-			q.log.Warn("praxium checked the saved queries", slog.Int("checked", sum.Checked), slog.Any("broken", sum.Broken), slog.Any("mended", sum.Mended))
+	go q.refresh()
+}
+
+// followEvery makes the table follow the definition store once in a while: a merge made by another process (a command, a merge of the queue) is seen
+// within the period without the server having followed a head.
+func (q *queryDesk) followEvery(period time.Duration) {
+	t := time.NewTicker(period)
+	defer t.Stop()
+	for {
+		select {
+		case <-q.base.Done():
+			return
+		case <-t.C:
+			q.refresh()
 		}
-	}()
+	}
+}
+
+// refresh is the work of recheckLater, done now: the table follows the items, every query is checked against the model of the KG, and the views of the edge
+// definitions follow the items.
+func (q *queryDesk) refresh() {
+	ctx, cancel := context.WithTimeout(q.base, 5*time.Minute)
+	defer cancel()
+	fail := func(what string, err error) {
+		if err != nil && q.base.Err() == nil {
+			q.log.Warn("praxium could not "+what, slog.String("error", err.Error()))
+		}
+	}
+	fail("follow the saved queries of the definitions", q.svc.Sync(ctx, "system"))
+	sum, err := q.svc.Recheck(ctx, "system")
+	fail("check the saved queries", err)
+	if err == nil && (len(sum.Broken) > 0 || len(sum.Mended) > 0) {
+		q.log.Warn("praxium checked the saved queries", slog.Int("checked", sum.Checked), slog.Any("broken", sum.Broken), slog.Any("mended", sum.Mended))
+	}
+	fail("make the views of the edge definitions", q.svc.ReconcileEdges(ctx))
 }
 
 // serverFields are what a saved query has that the server works out: a caller that sends a definition back as it read it may leave them in.
@@ -309,12 +345,18 @@ func (q *queryDesk) SaveSavedQuery(ctx context.Context, id string, in httpapi.Sa
 	return savedInfo(rec), nil
 }
 
-func (q *queryDesk) DeleteSavedQuery(ctx context.Context, id string) error {
-	return queryRefusal(q.svc.Delete(ctx, id))
+func (q *queryDesk) DeleteSavedQuery(ctx context.Context, id, actor string) error {
+	return queryRefusal(q.svc.Delete(ctx, id, actor))
 }
 
 func (q *queryDesk) RecheckSavedQueries(ctx context.Context, actor string) (httpapi.RecheckSummary, error) {
+	if err := q.svc.Sync(ctx, actor); err != nil {
+		return httpapi.RecheckSummary{}, queryRefusal(err)
+	}
 	sum, err := q.svc.Recheck(ctx, actor)
+	if err == nil {
+		err = q.svc.ReconcileEdges(ctx)
+	}
 	return httpapi.RecheckSummary{Checked: sum.Checked, Skipped: sum.Skipped, Broken: sum.Broken, Mended: sum.Mended}, queryRefusal(err)
 }
 
@@ -371,4 +413,31 @@ func (q *queryDesk) ExplainQuery(ctx context.Context, c httpapi.AdHocCall) (json
 		return nil, queryRefusal(err)
 	}
 	return plan.JSON, nil
+}
+
+func edgeInfo(e savedquery.EdgeRecord) httpapi.EdgeDefinitionInfo {
+	out := httpapi.EdgeDefinitionInfo{ID: e.Doc.ID, Title: e.Doc.Title, Description: e.Doc.Description, SQL: e.Doc.SQL, ItemID: e.ItemID, ContentHash: e.ContentHash, View: e.View, Revision: e.Revision}
+	for _, k := range e.KGs {
+		out.KGs = append(out.KGs, httpapi.EdgeKGInfo{KG: k.KG, State: k.State, MinGrade: k.MinGrade, Reason: k.Reason, CheckedAt: k.CheckedAt})
+	}
+	return out
+}
+
+// EdgeDefinitions implements httpapi.EdgeDefinitionReader: the edge definitions of the definition store with their state in every KG (REQ-600).
+func (q *queryDesk) EdgeDefinitions(ctx context.Context) ([]httpapi.EdgeDefinitionInfo, error) {
+	recs, err := q.svc.Edges(ctx)
+	out := make([]httpapi.EdgeDefinitionInfo, 0, len(recs))
+	for _, r := range recs {
+		out = append(out, edgeInfo(r))
+	}
+	return out, queryRefusal(err)
+}
+
+// EdgeDefinition implements httpapi.EdgeDefinitionReader.
+func (q *queryDesk) EdgeDefinition(ctx context.Context, id string) (httpapi.EdgeDefinitionInfo, error) {
+	r, err := q.svc.Edge(ctx, id)
+	if err != nil {
+		return httpapi.EdgeDefinitionInfo{}, queryRefusal(err)
+	}
+	return edgeInfo(r), nil
 }

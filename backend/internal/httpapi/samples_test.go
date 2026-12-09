@@ -33,7 +33,7 @@ var pathSamples = map[string]string{
 	"trait_id": "tr.common", "scheme_id": "is.array_system_id", "code": "auth.token_missing",
 	"kg": "main", "object_id": sampleRackID,
 	"user_id": "ada", "account_id": "ingest-demo", "token_id": "pxm_0123456789abcdef",
-	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack", "grant_id": "g-0123abcd", "switch_id": "saved_servers-in-rack",
+	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "edge_id": "next-machine", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack", "grant_id": "g-0123abcd", "switch_id": "saved_servers-in-rack",
 	"resource_kind": "source", "resource_id": "src_inventory",
 	"from_kg_version_id": "kv_00000000000000000000000000000001", "to_kg_version_id": "kv_00000000000000000000000000000002",
 }
@@ -65,6 +65,7 @@ var requestSamples = map[string]sampleSpec{
 	"GET /v1/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}": {Status: http.StatusNotFound},
 	"POST /v1/kgs/{kg}/queries:get":       {Body: `{"object_id":"` + sampleRackID + `","include":["attributes","link_counts"]}`},
 	"POST /v1/kgs/{kg}/queries:neighbors": {Body: `{"object_id":"` + sampleRackID + `","direction":"in","max_steps":2,"shape":"items"}`},
+	"POST /v1/kgs/{kg}/value-checks":      {Body: `{"object_id":"` + sampleRackID + `","expected":{"name":"Rack 1"},"since":"2030-01-01T00:00:00Z"}`},
 	"POST /v1/kgs/{kg}/queries:find":      {Body: `{"object_type":"Rack","limit":2,"shape":"items"}`},
 	// The management of users, service accounts and tokens (ADR-0044). The samples run as a viewer on a server with
 	// no directory: the routes for administrators answer 403, and the two that any caller may use answer 404 as
@@ -170,6 +171,8 @@ var requestSamples = map[string]sampleSpec{
 	"DELETE /v1/saved-queries/{query_id}":       {Status: http.StatusForbidden},
 	"POST /v1/saved-queries/{query_id}:run":     {Status: http.StatusServiceUnavailable},
 	"POST /v1/saved-queries/{query_id}:explain": {Status: http.StatusServiceUnavailable},
+	"GET /v1/edge-definitions":                  {Status: http.StatusServiceUnavailable},
+	"GET /v1/edge-definitions/{edge_id}":        {Status: http.StatusServiceUnavailable},
 	"POST /v1/kgs/{kg}/queries:run":             {Status: http.StatusForbidden},
 	"POST /v1/kgs/{kg}/queries:explain":         {Status: http.StatusForbidden},
 }

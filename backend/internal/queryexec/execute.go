@@ -153,7 +153,7 @@ func (a *attempt) enterRole(token string, watermark bool) error {
 	}
 	role := pgschema.QuoteIdent(pgschema.QueryRoleName(token, req.KGNo, req.Grade))
 	if _, err := a.tx.ExecContext(a.ctx, "SET LOCAL ROLE "+role+"; SET LOCAL search_path = "+pgschema.SearchPath(req.KGNo, req.Grade, watermark)+
-		"; SET LOCAL work_mem = '16MB'; SET LOCAL max_parallel_workers_per_gather = 0"); err != nil {
+		"; SET LOCAL work_mem = '"+strconv.Itoa(workMem(req))+"MB'; SET LOCAL max_parallel_workers_per_gather = "+strconv.Itoa(parallel(req))); err != nil {
 		return a.fail(err)
 	}
 	return nil
@@ -270,4 +270,17 @@ func plain(v any, size int) (any, int) {
 		return x.UTC().Format(time.RFC3339Nano), size + 32
 	}
 	return v, size + 16
+}
+
+// workMem is the memory of one sort or hash for the call: the number the request asks for inside the bounds, else the default.
+func workMem(r Request) int {
+	if r.WorkMemMB < 1 {
+		return DefaultWorkMemMB
+	}
+	return min(r.WorkMemMB, MaxWorkMemMB)
+}
+
+// parallel is the workers one node may start for the call: the number the request asks for inside the bounds, else none.
+func parallel(r Request) int {
+	return max(0, min(r.ParallelWorkers, MaxParallelWorkers))
 }

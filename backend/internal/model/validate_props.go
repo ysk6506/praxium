@@ -58,6 +58,7 @@ func (c *checker) checkProperty(p *Property, owner string) {
 		c.checkScopeKey(what, p, base)
 	}
 	c.checkClasses(what, p)
+	c.checkFreshWithin(what, p)
 	c.checkPropertyLife(what, p)
 }
 

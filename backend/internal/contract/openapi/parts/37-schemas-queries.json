@@ -148,6 +148,9 @@
           "check_kg": {
             "type": "string",
             "description": "The KG the query is prepared against; the default is main. It says nothing of where the query may run: that is the kg of a call."
+          },
+          "plan": {
+            "$ref": "#/components/schemas/SavedQueryPlan"
           }
         },
         "required": ["id", "title", "description", "sql"]
@@ -268,6 +271,9 @@
             "type": "string",
             "description": "When.",
             "format": "date-time"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/SavedQueryPlan"
           }
         },
         "required": [
@@ -629,6 +635,137 @@
           }
         },
         "required": ["data", "meta"]
+      },
+      "EdgeDefinitionKG": {
+        "type": "object",
+        "description": "What became of an edge definition in one KG: the view is made (ok, readable from min_grade) or it cannot be made there (unusable, with the reason). A KG that cannot make it does not hold the others back.",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "The name of the KG."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["ok", "unusable"],
+            "description": "ok: the view is in the query schemas of the KG. unusable: it cannot be written there."
+          },
+          "min_grade": {
+            "type": ["string", "null"],
+            "description": "The lowest grade whose query schema holds the view; null when unusable."
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "description": "Why the view cannot be made in the KG, in plain words; null when it is made."
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the KG was last tried."
+          }
+        },
+        "required": ["kg", "state", "min_grade", "reason", "checked_at"]
+      },
+      "EdgeDefinition": {
+        "type": "object",
+        "description": "An edge definition: a SELECT that gives src and dst, kept in the definition store. Every KG makes it a view of its query schemas under the name in view, and the graph functions take that name as an edge.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the edge definition."
+          },
+          "title": {
+            "type": "string",
+            "description": "A short name for people."
+          },
+          "description": {
+            "type": "string",
+            "description": "What an edge of it means."
+          },
+          "sql": {
+            "type": "string",
+            "description": "The SELECT, which gives the columns src and dst."
+          },
+          "view": {
+            "type": "string",
+            "description": "The name of the view in the query schemas: the id with each hyphen written as an underscore."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The revision of the item in the definition store."
+          },
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item in the definition store."
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "The hash of the content of the revision."
+          },
+          "kgs": {
+            "type": "array",
+            "description": "What became of it in each KG.",
+            "items": {
+              "$ref": "#/components/schemas/EdgeDefinitionKG"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "sql",
+          "view",
+          "revision",
+          "item_id",
+          "content_hash",
+          "kgs"
+        ]
+      },
+      "EdgeDefinitionAnswer": {
+        "type": "object",
+        "description": "One edge definition.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/EdgeDefinition"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "EdgeDefinitionList": {
+        "type": "object",
+        "description": "The edge definitions.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/EdgeDefinition"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SavedQueryListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SavedQueryPlan": {
+        "type": "object",
+        "description": "The two settings of the plan a query may ask for. Nothing else of the plan is set by a query: the plan is the database's, and a query that has drifted from it is warned of. Each is a number inside the bounds of the executor; a value outside them is refused (saved_query.limits.over_executor). Left out, the setting of the executor holds.",
+        "properties": {
+          "work_mem_mb": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The memory, in megabytes, one sort or hash of the query may use."
+          },
+          "parallel_workers": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The workers one node of the plan may start."
+          }
+        }
       }
     }
   }

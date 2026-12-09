@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -17,6 +18,8 @@ import (
 type dryRunAnswer struct {
 	DryRun proposalcheck.DryRun
 	Intent proposalcheck.IntentReport
+	// Migration is whether a change that breaks compatibility has its migration and whether the candidate KG confirms it (REQ-109).
+	Migration proposalcheck.MigrationCheck
 }
 
 // approverRoles are the roles an approval is given with, in the order of their power.
@@ -37,18 +40,34 @@ func (c *call) rolesOfApprover() []string {
 // (branch content, main line, baseline). spend says that a computation that is not answered from the cache is taken from the budget
 // of the principal; false is for a read of a proposal. ok is false when the call was answered.
 func (c *call) dryRun(ch *DefinitionChanges, p definitions.Proposal, spend bool) (ans dryRunAnswer, has bool, ok bool) {
-	if ch.Assess == nil {
-		return dryRunAnswer{}, false, true
+	spender := ""
+	if spend {
+		spender = c.subject.ID
 	}
-	b, err := ch.Svc.Branch(c.r.Context(), p.BranchID)
-	if err != nil {
+	ans, has, over, err := c.s.dryRunOf(c.r.Context(), ch, p, spender, spend)
+	switch {
+	case over:
+		c.fail("rate_limited.compute_budget", map[string]any{"budget": "dry_runs_per_day", "limit": c.s.dryBudget.Limit()})
+		return dryRunAnswer{}, false, false
+	case err != nil:
 		c.changesFailed(err)
 		return dryRunAnswer{}, false, false
+	}
+	return ans, has, true
+}
+
+// dryRunOf is dryRun without a call: it is also what the server takes when it merges the queue itself. over says that the budget of the spender is spent.
+func (s *Server) dryRunOf(ctx context.Context, ch *DefinitionChanges, p definitions.Proposal, spender string, spend bool) (ans dryRunAnswer, has, over bool, err error) {
+	if ch.Assess == nil {
+		return dryRunAnswer{}, false, false, nil
+	}
+	b, err := ch.Svc.Branch(ctx, p.BranchID)
+	if err != nil {
+		return dryRunAnswer{}, false, false, err
 	}
 	headHash := ""
-	if head, found, err := ch.Svc.Head(c.r.Context()); err != nil {
-		c.changesFailed(err)
-		return dryRunAnswer{}, false, false
+	if head, found, err := ch.Svc.Head(ctx); err != nil {
+		return dryRunAnswer{}, false, false, err
 	} else if found {
 		headHash = head.Hash
 	}
@@ -57,21 +76,29 @@ func (c *call) dryRun(ch *DefinitionChanges, p definitions.Proposal, spend bool)
 		baseline = ch.Baseline()
 	}
 	key := proposalcheck.Key(b.ContentHash, headHash, baseline)
-	if v, hit := c.s.dryCache.Get(key); hit {
-		return withIntent(v.(proposalcheck.DryRun), p), true, true
+	if v, hit := s.dryCache.Get(key); hit {
+		return withIntent(v.(proposalcheck.DryRun), p), true, false, nil
 	}
-	if spend && !c.s.dryBudget.Spend(c.subject.ID, c.s.clock.Now()) {
-		c.fail("rate_limited.compute_budget", map[string]any{"budget": "dry_runs_per_day", "limit": c.s.dryBudget.Limit()})
-		return dryRunAnswer{}, false, false
+	if spend && !s.dryBudget.Spend(spender, s.clock.Now()) {
+		return dryRunAnswer{}, false, true, nil
 	}
-	risk, err := ch.Assess(c.r.Context(), b.Entries)
+	risk, err := ch.Assess(ctx, b.Entries)
 	if err != nil {
-		c.changesFailed(err)
-		return dryRunAnswer{}, false, false
+		return dryRunAnswer{}, false, false, err
+	}
+	var cand *proposalcheck.Candidate
+	if ch.Candidate != nil {
+		got := ch.Candidate(ctx, b.Entries)
+		cand = &got
+		risk = proposalcheck.WithCandidate(risk, cand)
 	}
 	d := proposalcheck.DryRunOf(b.Entries, risk)
-	c.s.dryCache.Put(key, d, c.s.clock.Now())
-	return withIntent(d, p), true, true
+	d.Candidate = cand
+	if ch.Broken != nil {
+		d.Queries = ch.Broken(ctx, b.Entries)
+	}
+	s.dryCache.Put(key, d, s.clock.Now())
+	return withIntent(d, p), true, false, nil
 }
 
 func withIntent(d proposalcheck.DryRun, p definitions.Proposal) dryRunAnswer {
@@ -79,7 +106,17 @@ func withIntent(d proposalcheck.DryRun, p definitions.Proposal) dryRunAnswer {
 	if p.Rationale != nil {
 		in = p.Rationale.Intent
 	}
-	return dryRunAnswer{DryRun: d, Intent: proposalcheck.CompareIntent(in, d)}
+	return dryRunAnswer{DryRun: d, Intent: proposalcheck.CompareIntent(in, d), Migration: proposalcheck.CheckMigration(d.Risk, p.Rationale, d.Candidate)}
+}
+
+// migrationGate refuses a proposal whose change breaks compatibility and has no migration written (REQ-109). It answers the call and says false when it refuses.
+func (c *call) migrationGate(ans dryRunAnswer) bool {
+	if ans.Migration.Required && !ans.Migration.Declared {
+		c.fail("blocked.proposal", map[string]any{"blockers": []string{"migration_required"}, "breaking": ans.Migration.Breaking,
+			"message": "the change breaks compatibility: write the migration with :record-rationale"})
+		return false
+	}
+	return true
 }
 
 func riskView(r proposalcheck.Risk, p definitions.Proposal) map[string]any {
@@ -118,9 +155,13 @@ func rationaleView(r *definitions.Rationale) any {
 	var intent any
 	if in := r.Intent; in != nil {
 		intent = map[string]any{"summary": textOrNil(in.Summary), "kg_effect": textOrNil(in.KGEffect), "adds": in.Adds, "modifies": in.Modifies, "removes": in.Removes,
-			"affects": nonNilStrings(in.Affects)}
+			"affects": nonNilStrings(in.Affects), "objects_delta": in.ObjectsDelta, "links_delta": in.LinksDelta}
 	}
-	return map[string]any{"trigger_ref": textOrNil(r.TriggerRef), "evidence": evidence, "intent": intent, "alternatives": alts}
+	var migration any
+	if m := r.Migration; m != nil {
+		migration = map[string]any{"summary": m.Summary, "steps": nonNilStrings(m.Steps)}
+	}
+	return map[string]any{"trigger_ref": textOrNil(r.TriggerRef), "evidence": evidence, "intent": intent, "alternatives": alts, "migration": migration}
 }
 
 func intentReportView(r proposalcheck.IntentReport) map[string]any {
@@ -134,13 +175,29 @@ func intentReportView(r proposalcheck.IntentReport) map[string]any {
 func dryRunView(a dryRunAnswer) map[string]any {
 	d := a.DryRun
 	return map[string]any{"adds": d.Adds, "modifies": d.Modifies, "removes": d.Removes, "kg_effect": d.KGEffect, "types": nonNilStrings(d.Types),
-		"intent_check": intentReportView(a.Intent)}
+		"intent_check": intentReportView(a.Intent), "candidate": candidateView(d.Candidate), "queries": d.Queries, "migration_check": migrationView(a.Migration)}
+}
+
+// candidateView is the candidate KG of a dry run, or null when the server computed none.
+func candidateView(c *proposalcheck.Candidate) any {
+	if c == nil {
+		return nil
+	}
+	return c
+}
+
+func migrationView(m proposalcheck.MigrationCheck) map[string]any {
+	diffs := make([]map[string]any, len(m.Differences))
+	for i, d := range m.Differences {
+		diffs[i] = map[string]any{"field": d.Field, "declared": d.Declared, "observed": d.Observed, "message": d.Message}
+	}
+	return map[string]any{"required": m.Required, "breaking": nonNilStrings(m.Breaking), "declared": m.Declared, "verified": m.Verified, "differences": diffs}
 }
 
 // enrichProposal puts the reason, the risk and the intent check on the view of a proposal.
 func (c *call) enrichProposal(ch *DefinitionChanges, p definitions.Proposal, view map[string]any) bool {
 	view["rationale"] = rationaleView(p.Rationale)
-	view["risk"], view["intent_check"] = nil, nil
+	view["risk"], view["intent_check"], view["candidate"], view["queries"], view["migration_check"] = nil, nil, nil, nil, nil
 	if p.State == definitions.ProposalMerged || p.State == definitions.ProposalClosed {
 		return true
 	}
@@ -151,6 +208,7 @@ func (c *call) enrichProposal(ch *DefinitionChanges, p definitions.Proposal, vie
 	if has {
 		view["risk"] = riskView(ans.DryRun.Risk, p)
 		view["intent_check"] = intentReportView(ans.Intent)
+		view["candidate"], view["queries"], view["migration_check"] = candidateView(ans.DryRun.Candidate), ans.DryRun.Queries, migrationView(ans.Migration)
 	}
 	return true
 }
@@ -165,17 +223,23 @@ type rationaleBody struct {
 		Note      string `json:"note"`
 	} `json:"evidence"`
 	Intent *struct {
-		Summary  string   `json:"summary"`
-		KGEffect string   `json:"kg_effect"`
-		Adds     *int     `json:"adds"`
-		Modifies *int     `json:"modifies"`
-		Removes  *int     `json:"removes"`
-		Affects  []string `json:"affects"`
+		Summary      string   `json:"summary"`
+		KGEffect     string   `json:"kg_effect"`
+		Adds         *int     `json:"adds"`
+		Modifies     *int     `json:"modifies"`
+		Removes      *int     `json:"removes"`
+		Affects      []string `json:"affects"`
+		ObjectsDelta *int     `json:"objects_delta"`
+		LinksDelta   *int     `json:"links_delta"`
 	} `json:"intent"`
 	Alternatives []struct {
 		Option string `json:"option"`
 		WhyNot string `json:"why_not"`
 	} `json:"alternatives"`
+	Migration *struct {
+		Summary string   `json:"summary"`
+		Steps   []string `json:"steps"`
+	} `json:"migration"`
 	actorFields
 }
 
@@ -188,7 +252,11 @@ func (b rationaleBody) rationale() definitions.Rationale {
 		r.Alternatives = append(r.Alternatives, definitions.Alternative{Option: a.Option, WhyNot: a.WhyNot})
 	}
 	if in := b.Intent; in != nil {
-		r.Intent = &definitions.Intent{Summary: in.Summary, KGEffect: in.KGEffect, Adds: in.Adds, Modifies: in.Modifies, Removes: in.Removes, Affects: in.Affects}
+		r.Intent = &definitions.Intent{Summary: in.Summary, KGEffect: in.KGEffect, Adds: in.Adds, Modifies: in.Modifies, Removes: in.Removes, Affects: in.Affects,
+			ObjectsDelta: in.ObjectsDelta, LinksDelta: in.LinksDelta}
+	}
+	if m := b.Migration; m != nil {
+		r.Migration = &definitions.Migration{Summary: m.Summary, Steps: m.Steps}
 	}
 	return r
 }
@@ -320,7 +388,7 @@ func (c *call) mergePolicies() {
 		"grades":     grades,
 		"floors":     []string{"source connection", "removed items", "identity rule of a feed", "sensitivity lowered", "item kinds without a grade"},
 		"limits":     map[string]any{"open_branches_per_actor": lim.MaxOpenBranchesPerActor, "pending_proposals_per_actor": lim.MaxPendingPerActor, "proposals_per_actor_per_day": lim.MaxProposalsPerActorPerDay, "dry_runs_per_actor_per_day": c.s.dryBudget.Limit()},
-		"auto_merge": map[string]any{"enabled": false, "grades": []string{}},
+		"auto_merge": map[string]any{"enabled": c.s.autoMerge, "grades": autoMergeGrades(c.s.autoMerge)},
 	}, nil)
 }
 
@@ -332,4 +400,13 @@ func (c *call) limitFailed(err error) bool {
 		return true
 	}
 	return false
+}
+
+// autoMergeGrades are the grades the server merges itself when auto_merge is on: all of them, for the approvals the risk asks for are what holds a proposal back,
+// and the first run of what a high grade reaches waits for its review.
+func autoMergeGrades(on bool) []string {
+	if !on {
+		return []string{}
+	}
+	return []string{"R0", "R1", "R2", "R3"}
 }
