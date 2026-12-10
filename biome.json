@@ -57,6 +57,12 @@
       }
     },
     {
+      "includes": ["apps/web/src/api/generated/types.ts"],
+      "formatter": {
+        "enabled": false
+      }
+    },
+    {
       "includes": ["apps/web/src/ui/tokens.css"],
       "linter": {
         "rules": {

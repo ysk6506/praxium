@@ -136,13 +136,18 @@ func (c setCheck) monitorProblems(merged []definitions.ResolvedItem, plans []*in
 		}
 		for _, t := range d.Targets {
 			if !g.HasNode(t) {
-				out = append(out, definitions.Problem{ItemID: d.ItemID, Code: string(kernel.CodeInvalidValue),
-					Message: what + d.Name + " is about " + strings.Replace(t, ":", " ", 1) + ", which the definitions of the set do not have: no source and mapping of the set makes it"})
+				kind, id, _ := strings.Cut(t, ":")
+				code, pointer := "objective.target.unknown", "/target/id"
+				if d.Alert {
+					code, pointer = "alert_rule.match.resource_id.unknown", "/match/resource_id"
+				}
+				out = append(out, definitions.Problem{ItemID: d.ItemID, Code: code, Pointer: pointer, Params: map[string]any{"kind": kind, "id": id},
+					Message: what + d.Name + " is about " + kind + " " + id + ", which the definitions of the set do not have: no source and mapping of the set makes it"})
 			}
 		}
 		if d.Objective != "" {
 			if id := "objective:" + d.Objective; !g.HasNode(id) {
-				out = append(out, definitions.Problem{ItemID: d.ItemID, Code: string(kernel.CodeInvalidValue),
+				out = append(out, definitions.Problem{ItemID: d.ItemID, Code: "alert_rule.match.objective.unknown", Pointer: "/match/objective", Params: map[string]any{"id": d.Objective},
 					Message: what + d.Name + " is about the objective " + d.Objective + ", which the definitions of the set do not have"})
 			}
 		}

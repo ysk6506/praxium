@@ -116,9 +116,8 @@ export function generateTypeFiles(doc: OpenApiDocument): Record<string, string> 
       ([file, names]) => `import type { ${names.join(", ")} } from "${moduleName(file)}";`,
     );
     files[own] = `${lines.join("\n")}${lines.length > 0 ? "\n\n" : ""}${code.join("\n")}`;
-    // The formatter leaves the line alone: one line for each file of declarations keeps types.ts short however many schemas there are.
     barrel.push(
-      `// biome-ignore format: one line for each file of declarations\nexport type { ${chunk.map(([name]) => name).join(", ")} } from "${moduleName(own)}";`,
+      `export type { ${chunk.map(([name]) => name).join(", ")} } from "${moduleName(own)}";`,
     );
   });
   files["types.ts"] = `${barrel.join("\n")}\n`;

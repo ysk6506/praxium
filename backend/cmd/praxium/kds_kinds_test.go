@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -11,8 +12,10 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/devauth"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
@@ -46,7 +49,27 @@ func kdsNew(t *testing.T) *kdsServer {
 		t.Fatal(err)
 	}
 	srv.MarkStarted()
+	kdsSeed(t, dir, d)
 	return &kdsServer{t: t, handler: srv.Handler()}
+}
+
+// kdsSeed merges a source and a mapping that make the feed f_a, as test setup: an objective and a rule have to be about what the set has (ADR-0219).
+func kdsSeed(t *testing.T, dir string, d deps) {
+	t.Helper()
+	desk := &itemsDesk{dir: dir, d: d}
+	st, unlock, err := desk.lockedState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	changes := []definitions.Change{
+		{Kind: ingest.ItemKindSource, Name: "src_a", SchemaVersion: ingest.ItemSchemaVersion, Body: []byte(impSource("src_a", "ds_a"))},
+		{Kind: ingest.ItemKindMapping, Name: "src_a", SchemaVersion: ingest.ItemSchemaVersion, Body: []byte(impMapping("src_a", impFeed("f_a", "ds_a")))},
+	}
+	if _, err := proposeOnce(context.Background(), st, d.clock, oneShot{command: "test kinds", origin: definitions.OriginChange, actor: definitions.Actor{ID: "ada"},
+		message: "a feed", changes: changes, check: setCheck{st: st}}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (s *kdsServer) call(method, target, body string, headers ...string) (int, map[string]any, http.Header) {
@@ -73,8 +96,8 @@ func (s *kdsServer) call(method, target, body string, headers ...string) (int, m
 func kdsData(m map[string]any) map[string]any { d, _ := m["data"].(map[string]any); return d }
 
 const (
-	kdsObjective = `{"id":"kds-fresh","target":{"kind":"feed","id":"feed_servers"},"kind":"freshness","threshold":{"within":"36h"},"period":"28d","allowed_miss":0.05,"severity":"warning"}`
-	kdsRule      = `{"id":"kds-failing","kind":"run_failed","severity":"critical","route":"default","match":{"resource_kind":"source","resource_id":"src_inventory"}}`
+	kdsObjective = `{"id":"kds-fresh","target":{"kind":"feed","id":"f_a"},"kind":"freshness","threshold":{"within":"36h"},"period":"28d","allowed_miss":0.05,"severity":"warning"}`
+	kdsRule      = `{"id":"kds-failing","kind":"run_failed","severity":"critical","route":"default","match":{"resource_kind":"source","resource_id":"src_a"}}`
 	kdsEdge      = `{"id":"kds-rack-of","title":"Rack of a server","description":"A server is mounted in a rack.","sql":"SELECT s.id AS src, r.id AS dst FROM machine s JOIN rack r ON r.id = s.rack_id"}`
 	kdsOverlay   = `{"type":"PhysicalServer","properties":[{"name":"org.management_department","value_type":"string","display_names":{"ko":"관리 부서"}}]}`
 )
@@ -168,6 +191,37 @@ func TestKdsWritesAndReadsTheObjectiveRuleAndEdge(t *testing.T) {
 	if st, out, _ = s.call("GET", "/v1/definition-items/ob.kds-fresh/revisions", ""); st != 200 || len(out["data"].([]any)) != 2 {
 		t.Errorf("a removed item keeps its history: %d %v", st, out)
 	}
+}
+
+// [REQ-1272] A change that the check of the merged set refuses is answered with the problems of the set at the pointer of the field with a code and values: an objective about a
+// feed that no mapping of the set makes is refused at /target/id, and a rule about a source the set does not have at /match/resource_id.
+func TestKdsTheCheckOfTheSetAnswersWithTheFieldAndTheCode(t *testing.T) {
+	s := kdsNew(t)
+	st, out, _ := s.call("POST", "/v1/objectives", strings.Replace(kdsObjective, `"id":"f_a"`, `"id":"f_none"`, 1))
+	problems := blockedProblems(out)
+	if st != 409 || len(problems) != 1 || problems[0]["code"] != "objective.target.unknown" || problems[0]["pointer"] != "/target/id" || problems[0]["item_id"] != "ob.kds-fresh" {
+		t.Fatalf("an objective about a feed the set does not have: %d %v", st, out)
+	}
+	if params, _ := problems[0]["params"].(map[string]any); params["kind"] != "feed" || params["id"] != "f_none" {
+		t.Errorf("the values of the problem: %v", problems[0])
+	}
+	st, out, _ = s.call("POST", "/v1/alert-rules", strings.Replace(kdsRule, `"resource_id":"src_a"`, `"resource_id":"src_none"`, 1))
+	if problems = blockedProblems(out); st != 409 || len(problems) != 1 || problems[0]["code"] != "alert_rule.match.resource_id.unknown" || problems[0]["pointer"] != "/match/resource_id" {
+		t.Fatalf("a rule about a source the set does not have: %d %v", st, out)
+	}
+	if st, out, _ = s.call("GET", "/v1/objectives/kds-fresh", ""); st != 404 {
+		t.Errorf("nothing was stored: %d %v", st, out)
+	}
+}
+
+func blockedProblems(out map[string]any) []map[string]any {
+	params, _ := out["params"].(map[string]any)
+	var list []map[string]any
+	raw, _ := params["problems"].([]any)
+	for _, p := range raw {
+		list = append(list, p.(map[string]any))
+	}
+	return list
 }
 
 // [REQ-1274] An overlay is written the way a person writes it: the server gives the ids and the numbers, reads it back in the stored form, keeps the number of a property
