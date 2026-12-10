@@ -53,7 +53,7 @@ follows:
 | 수집 | `capture_complete` | 온전한 수집인가(페이지네이션 끝, 소스가 알려 준 건수와 일치) | 0/1 | 소스, 데이터셋 | 배치만. 스트림은 정합성 대조가 대신 |
 | 수집 | `schema_changes`, `unreadable_records` | 스키마 변경(컬럼 추가·삭제, 자료형 변경. `detail_key`가 종류), 읽지 못한 레코드 | 건 | 데이터셋 | 같음. 스트림은 첫 레코드에서 감지 |
 | 수집 | `freshness_age`, `reconcile_age_s` | 신선도(ADR-0011, 주기 대비 경과 시간), 마지막 정합성 대조 뒤 경과 시간 | 비율, 초 | 소스, 데이터셋 | 스트림의 신선도는 지연 기준. `reconcile_age_s`는 스트림만 |
-| 수집 | `stream_lag_s`, `stream_throughput_eps` | 지연(마지막으로 적용한 이벤트의 시각과 현재의 차), 처리량 | 초, 건/초 | 소스, 데이터셋 | 스트림만. `stream_lag_s`는 구현했어요(ADR-0227): 스트림 실행마다 가장 오래 기다린 이벤트가 받은 때부터 적용이 끝난 때까지의 초(파이프라인 단위, 실행 창) |
+| 수집 | `stream_lag_s`, `stream_throughput_eps` | 지연(마지막으로 적용한 이벤트의 시각과 현재의 차), 처리량 | 초, 건/초 | 소스, 데이터셋 | 스트림만. `stream_lag_s`는 구현했어요(ADR-0227, ADR-0228): 가장 오래 기다린 이벤트가 받은 때부터 적용이 끝난 때까지의 초(파이프라인 단위)이고, 조각마다가 아니라 1분에 한 점이에요(실행 번호 0). 같은 분의 점으로 `stream_events_received`·`stream_events_applied`(데이터셋마다 건수)와 `stream_failures`(실패한 실행 수)가 있어요 |
 | 수집 | `late_events`, `out_of_order_events`, `duplicate_events` | 늦게 도착한, 순서가 뒤바뀐, 중복된 이벤트 | 건 | 데이터셋 | 스트림만. 배치의 중복 행은 정제가 걸러서 건수 대조에 나옴 |
 | 유효성 | `expectation_checked`, `expectation_violated`, `type_mismatch_values` | 기대 조건을 적용한 건수와 위반 건수(`detail_key`가 조건 이름), 정제해도 값 타입에 맞지 않는 값 | 건 | 데이터셋, 피드, 속성 | 배치는 배치 단위로, 스트림은 레코드마다 |
 | 유효성 | `quarantined_records` | 위반해서 격리한 레코드 | 건 | 피드 | 스트림만. 배치는 `fail`이면 적용을 중단 |

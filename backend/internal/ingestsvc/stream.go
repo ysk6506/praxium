@@ -125,7 +125,14 @@ func (s *Service) PushEvents(ctx context.Context, kg, source string, events []in
 	if plan.Source.Push == nil || !plan.Source.Push.Enabled {
 		return StreamPushResult{}, kernel.Errorf(CodePushClosed, "the source %q has not opened the push: its definition says push.enabled to take events", source)
 	}
-	return s.addEvents(ctx, buf, kg, source, events)
+	res, err := s.addEvents(ctx, buf, kg, source, events)
+	if err == nil {
+		// the events a push brought, repeats included: it is what the entrance received
+		if id := s.kgID(ctx, kg); !id.IsZero() {
+			s.stats.received(id, source, s.cfg.Clock.Now(), events)
+		}
+	}
+	return res, err
 }
 
 // addEvents writes the events to the buffer, all or none. A buffer that is full is settled once (the events of runs that are over count until they are
@@ -257,10 +264,14 @@ func (s *Service) FlushDueStreams(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	now := s.cfg.Clock.Now()
+	s.closeDueWindows(ctx)
 	var started []string
 	for _, d := range due {
 		if d.Waiting < s.streamBatch() && now.Before(d.Oldest.Add(s.streamWait())) {
 			continue
+		}
+		if s.backoff.waiting(streamKey{s.kgID(ctx, d.KG).String(), d.Source}, now) {
+			continue // the runs of the source failed lately: it is tried again after a wait that grows (ADR-0228)
 		}
 		_, ok, err := s.FlushStream(ctx, d.KG, d.Source)
 		if err != nil {

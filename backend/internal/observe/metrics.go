@@ -79,6 +79,9 @@ const (
 	MDuplicateObjects = "duplicate_objects"
 	MSourceConflicts  = "source_conflicts"
 	MStreamLag        = "stream_lag_s"
+	MStreamReceived   = "stream_events_received"
+	MStreamApplied    = "stream_events_applied"
+	MStreamFailures   = "stream_failures"
 )
 
 // QualityMetrics are the metrics of the quality of a KG (REQ-150), in the order the quality route gives them by default.
@@ -113,7 +116,10 @@ var catalog = []Metric{
 	{MOrphanObjects, "objects", Ratio, "ratio", []string{ResObjectType}, WindowVersion, "objects of the type that no link reaches, over the objects of the type"},
 	{MDuplicateObjects, "objects", Gauge, "objects", []string{ResObjectType}, WindowVersion, "objects of the type that share their name with an earlier one (an assumption of what a duplicate is)"},
 	{MSourceConflicts, "objects", Gauge, "problems", []string{ResKG}, WindowVersion, "records the latest runs of the sources lost to another source's value"},
-	{MStreamLag, "collection", Gauge, "seconds", []string{ResPipeline}, WindowRun, "how long the events a stream run applied had waited since they were received, the longest of them (ADR-0227)"},
+	{MStreamLag, "collection", Gauge, "seconds", []string{ResPipeline}, WindowRun, "how long the events a stream run applied had waited since they were received, the longest of them (ADR-0227); of a stream, one point for each minute, the longest wait of the events applied in it (ADR-0228)"},
+	{MStreamReceived, "collection", Counter, "events", []string{ResDataset}, WindowRun, "events a stream of the dataset received in the minute; a point for each minute that had some, with no run (ADR-0228)"},
+	{MStreamApplied, "collection", Counter, "events", []string{ResDataset}, WindowRun, "events of the dataset that the runs of a stream applied in the minute; a point for each minute that had some, with no run (ADR-0228)"},
+	{MStreamFailures, "pipeline", Counter, "runs", []string{ResPipeline}, WindowRun, "runs of a stream that failed in the minute; a point for each minute that had some, with no run (ADR-0228)"},
 }
 
 // Catalog is the closed list of the metrics, in the order of this file.

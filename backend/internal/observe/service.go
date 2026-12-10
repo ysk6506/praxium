@@ -85,6 +85,15 @@ func (s *Service) Record(ctx context.Context, f RunFacts) error {
 	return s.cfg.Store.AppendSignals(ctx, sig)
 }
 
+// RecordStream writes the signals of a minute of a stream (ADR-0228).
+func (s *Service) RecordStream(ctx context.Context, f StreamFacts) error {
+	sig := FromStream(f)
+	if len(sig) == 0 {
+		return nil
+	}
+	return s.cfg.Store.AppendSignals(ctx, sig)
+}
+
 // Evaluate judges the objectives and the health of a KG from the signals and the lineage, keeps them and tells the transitions to OnTransition.
 func (s *Service) Evaluate(ctx context.Context, kgRef string) (EvalResult, error) {
 	var none EvalResult
