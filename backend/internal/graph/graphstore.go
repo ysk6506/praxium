@@ -3,6 +3,8 @@ package graph
 import (
 	"context"
 	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // GraphStoreKindFalkorDB is the one kind of graph store there is: a FalkorDB the KGs are copied into (ADR-0172).
@@ -19,6 +21,8 @@ type GraphStore struct {
 	TLS            bool
 	CAPEM          string
 	PasswordSecret string
+	// MaxSensitivity is the highest sensitivity of a property that is copied into the store; empty is open, the lowest (ADR-0207).
+	MaxSensitivity model.Sensitivity
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }

@@ -4,8 +4,8 @@ import (
 	"context"
 	"sort"
 	"strconv"
-	"strings"
 	"sync"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -16,6 +16,10 @@ import (
 type Runner interface {
 	Query(ctx context.Context, graph, query string, params map[string]any) error
 	DeleteGraph(ctx context.Context, graph string) error
+	// NodeIndexes is the properties that have an index, for each label; known is false when the list of indexes could not be read.
+	NodeIndexes(ctx context.Context, graph string) (indexes map[string]map[string]bool, known bool, err error)
+	// MetaRead is the properties of the meta node of the graph; found is false when the graph or the node is not there.
+	MetaRead(ctx context.Context, graph string) (props map[string]any, found bool, err error)
 	Close() error
 }
 
@@ -52,6 +56,9 @@ type Exporter struct {
 	Clock  kernel.Clock
 	// BatchSize is how many rows go in one query (0: 1000).
 	BatchSize int
+	// MaxSensitivity is the highest sensitivity of a property that goes into the graph (empty: open, the lowest). The graph has no access
+	// control of the KG's, so what is above it is not copied (ADR-0207).
+	MaxSensitivity model.Sensitivity
 
 	mu    sync.Mutex
 	locks map[graph.KGID]*sync.Mutex
@@ -113,17 +120,65 @@ func (e *Exporter) run(ctx context.Context, kg graph.KG, graphName string, prev 
 	if size <= 0 {
 		size = DefaultBatch
 	}
-	x := &pass{e: e, kg: kg, snap: snap, cli: cli, graph: graphName, shaper: newShaper(e.Registry()), size: size,
+	x := &pass{e: e, kg: kg, snap: snap, cli: cli, graph: graphName, shaper: newShaperAt(e.Registry(), e.MaxSensitivity), size: size,
 		types: map[string]int{}, indexed: map[string]bool{}, bufs: map[string]*buffer{}}
 	out := graph.ExportState{Loaded: true, Generation: info.Generation, Seq: info.Seq}
-	if full || !prev.Loaded || prev.Generation != info.Generation || prev.Seq <= 0 || prev.Seq > info.Seq {
+	whole, err := x.loadsWhole(ctx, prev, info, full)
+	if err != nil {
+		return graph.ExportState{}, err
+	}
+	if whole {
 		out.Full = true
 		err = x.loadAll(ctx)
 	} else {
 		err = x.catchUp(ctx, prev.Seq, info)
 	}
+	if err == nil && (out.Full || info.Seq != prev.Seq) {
+		err = x.writeMeta(ctx, info) // last: a graph whose meta node says a change number holds everything up to it
+	}
 	out.Nodes, out.Relations, out.Removed = x.nodes, x.rels, x.removed
 	return out, err
+}
+
+// loadsWhole says whether the graph is made again from the KG: when it is asked for, when there is no record of a whole load, when the KG was restored or
+// went back, or when the set of properties the graph holds is not the set that is copied now.
+func (x *pass) loadsWhole(ctx context.Context, prev graph.ExportState, info graph.SnapshotInfo, full bool) (bool, error) {
+	if full || !prev.Loaded || prev.Generation != info.Generation || prev.Seq <= 0 || prev.Seq > info.Seq {
+		return true, nil
+	}
+	return x.copiedSetChanged(ctx)
+}
+
+// copiedSetChanged says whether the set of properties the graph was loaded with is not the set the model and the level of the store give now (see
+// copiedHash): a graph without a meta node, or with one that has no hash (a graph of before the hash), is loaded again once.
+func (x *pass) copiedSetChanged(ctx context.Context) (bool, error) {
+	meta, found, err := x.cli.MetaRead(ctx, x.graph)
+	if err != nil {
+		return false, err
+	}
+	have, _ := meta["copied_hash"].(string)
+	return !found || have != x.shaper.copiedHash(), nil
+}
+
+// writeMeta writes the meta node of the graph: which KG it copies, up to which change and which sealed version, the version of the shape of
+// the graph, the highest sensitivity it holds and when it was written. Its praxium_id is the id of the KG.
+func (x *pass) writeMeta(ctx context.Context, info graph.SnapshotInfo) error {
+	version := ""
+	vs, err := x.e.Source.Versions(ctx, x.kg.ID)
+	if err != nil {
+		return err
+	}
+	var best int64 = -1
+	for _, v := range vs {
+		if v.Generation == info.Generation && v.SealedSeq <= info.Seq && v.SealedSeq > best {
+			best, version = v.SealedSeq, v.ID.String()
+		}
+	}
+	row := map[string]any{"id": x.kg.ID.String(), "props": map[string]any{
+		propID: x.kg.ID.String(), "kg": x.kg.Name, "kg_version_id": version, "applied_seq": info.Seq, "generation": int64(info.Generation),
+		"schema_version": int64(SchemaVersion), "max_sensitivity": string(x.shaper.max), "copied_hash": x.shaper.copiedHash(), "loaded_at": x.e.Clock.Now().UTC().Format(time.RFC3339),
+	}}
+	return x.cli.Query(ctx, x.graph, nodeSetQuery("`"+MetaLabel+"`"), map[string]any{"rows": []any{row}})
 }
 
 // pass is one run of the exporter over one KG.
@@ -139,69 +194,13 @@ type pass struct {
 	// types is the type number of the objects seen, by id, so that a link finds the labels of its ends.
 	types   map[string]int
 	indexed map[string]bool
+	// indexes is the labels the server says have the index of the ids; read once, when the first index is wanted. when the list could not be read
+	// an index is made and an error of it is an error.
+	indexes map[string]map[string]bool
+	listed  bool
 	bufs    map[string]*buffer
 
 	nodes, rels, removed int64
-}
-
-// buffer holds the rows of one query until a batch is full.
-type buffer struct {
-	rows  []any
-	count *int64
-}
-
-// add puts a row to the batch of a query, and sends the batch when it is full.
-func (x *pass) add(ctx context.Context, query string, row map[string]any, count *int64) error {
-	b := x.bufs[query]
-	if b == nil {
-		b = &buffer{count: count}
-		x.bufs[query] = b
-	}
-	b.rows = append(b.rows, row)
-	if len(b.rows) >= x.size {
-		return x.send(ctx, query, b)
-	}
-	return nil
-}
-
-func (x *pass) send(ctx context.Context, query string, b *buffer) error {
-	if len(b.rows) == 0 {
-		return nil
-	}
-	if err := x.cli.Query(ctx, x.graph, query, map[string]any{"rows": b.rows}); err != nil {
-		return err
-	}
-	*b.count += int64(len(b.rows))
-	b.rows = b.rows[:0]
-	return nil
-}
-
-// flush sends every batch that is not empty, in the order of the query text (so the order is the same each time).
-func (x *pass) flush(ctx context.Context) error {
-	queries := make([]string, 0, len(x.bufs))
-	for q := range x.bufs {
-		queries = append(queries, q)
-	}
-	sort.Strings(queries)
-	for _, q := range queries {
-		if err := x.send(ctx, q, x.bufs[q]); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// index makes the index of the ids of a label, once for each pass; an index that is there is no error.
-func (x *pass) index(ctx context.Context, label string) error {
-	if x.indexed[label] {
-		return nil
-	}
-	err := x.cli.Query(ctx, x.graph, "CREATE INDEX FOR (n:"+label+") ON (n."+propID+")", nil)
-	if err != nil && !strings.Contains(err.Error(), "already indexed") {
-		return err
-	}
-	x.indexed[label] = true
-	return nil
 }
 
 func (x *pass) putObject(ctx context.Context, row graph.ObjectRow) error {
@@ -210,10 +209,12 @@ func (x *pass) putObject(ctx context.Context, row graph.ObjectRow) error {
 		return err
 	}
 	x.types[row.ID.String()] = row.TypeNo
-	if err := x.index(ctx, t.label); err != nil {
-		return err
+	for _, ix := range t.indexes {
+		if err := x.index(ctx, ix.label, ix.prop); err != nil {
+			return err
+		}
 	}
-	return x.add(ctx, "UNWIND $rows AS r MERGE (n:"+t.label+" {"+propID+": r.id}) SET n = r.props",
+	return x.add(ctx, nodeSetQuery(t.label, t.extra...),
 		map[string]any{"id": row.ID.String(), "props": props}, &x.nodes)
 }
 
@@ -258,7 +259,7 @@ func (x *pass) putLink(ctx context.Context, row graph.LinkRow) error {
 	if err != nil {
 		return err
 	}
-	return x.add(ctx, "UNWIND $rows AS r MATCH (a:"+a+" {"+propID+": r.src}), (b:"+b+" {"+propID+": r.dst}) MERGE (a)-[e:"+label+" {"+propID+": r.id}]->(b) SET e = r.props",
+	return x.add(ctx, relSetQuery(a, b, label),
 		map[string]any{"id": row.ID.String(), "src": row.Src.String(), "dst": row.Dst.String(), "props": props}, &x.rels)
 }
 
@@ -411,7 +412,7 @@ func (x *pass) dropObject(ctx context.Context, id graph.ObjectID) error {
 	if err != nil {
 		return err
 	}
-	return x.add(ctx, "UNWIND $rows AS r MATCH (n:"+t.label+" {"+propID+": r.id}) DETACH DELETE n", map[string]any{"id": id.String()}, &x.removed)
+	return x.add(ctx, nodeDeleteQuery(t.label), map[string]any{"id": id.String()}, &x.removed)
 }
 
 // dropLink deletes the relationship of a link that is not in the KG now.
@@ -428,7 +429,7 @@ func (x *pass) dropLink(ctx context.Context, id graph.LinkID) error {
 	if err != nil {
 		return err
 	}
-	return x.add(ctx, "UNWIND $rows AS r MATCH (a:"+a+" {"+propID+": r.src})-[e:"+label+" {"+propID+": r.id}]->(b:"+b+" {"+propID+": r.dst}) DELETE e",
+	return x.add(ctx, relDeleteQuery(a, b, label),
 		map[string]any{"id": id.String(), "src": row.Src.String(), "dst": row.Dst.String()}, &x.removed)
 }
 
@@ -442,3 +443,14 @@ func sortedKeys(m map[string]bool) []string {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// PropertiesCopied says for each sensitivity whether a property of it is copied when the highest sensitivity of the store is max (for tests of the
+// rule and for the documents that quote it).
+func PropertiesCopied(reg *model.Registry, max model.Sensitivity, of []model.Sensitivity) []bool {
+	s := newShaperAt(reg, max)
+	out := make([]bool, len(of))
+	for i, sens := range of {
+		out[i] = s.allowed(model.Property{Sensitivity: sens})
+	}
+	return out
+}

@@ -44,7 +44,7 @@ func (s *gsdServer) mcpToolCall(t *testing.T, tool string, args map[string]any) 
 func TestMCPToolsAreWiredToTheReadsAndTheQueries(t *testing.T) {
 	s := gsdServe(t, pgstore.NewTestDatabase(t), "-dev-roles", "viewer", "-queries", "-queries-harden")
 	listed := s.mcpListTools(t)
-	if got := strings.Join(listed, ","); got != "kg_find,kg_get,kg_neighbors,kg_reachable,kg_schema,kg_whoami" {
+	if got := strings.Join(listed, ","); got != "kg_cypher,kg_find,kg_get,kg_neighbors,kg_reachable,kg_schema,kg_whoami" {
 		t.Fatalf("tools: %s", got)
 	}
 	res := s.mcpToolCall(t, "kg_schema", map[string]any{"name": "Rack", "detail": "full"})
