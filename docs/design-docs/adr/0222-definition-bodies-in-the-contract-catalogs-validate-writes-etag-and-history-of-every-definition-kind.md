@@ -8,14 +8,13 @@ enforced_by:
   - backend/cmd/praxium/kds_kinds_test.go
 touches_protected:
   - harness/config/architecture.yaml
-  - biome.json
 updates_docs:
   - docs/design-docs/rest-api-feature-routes.md
   - docs/product-specs/requirements-definitions.md
   - docs/guides/definitions-and-upgrades.md
 amends: []
 amends_tests: []
-decision_hash: ae8d705f29ad3d93
+decision_hash: f3e2d7995fda3050
 ---
 # ADR-0222 정의 종류마다 본문 스키마와 목록과 검사와 쓰기를 계약에 둔다 - ETag와 이력을 모든 종류에 준다
 
@@ -31,4 +30,4 @@ decision_hash: ae8d705f29ad3d93
 4. 목표, 알림 규칙, 간선 정의, 타입 오버레이는 종류마다 `POST`, `PUT`, `DELETE`와 `:validate` 라우트로 쓴다. 라우트가 브랜치와 제안을 만들고 위험 등급과 승인 경로는 바꾸지 않는다. 타입 오버레이는 사람이 쓰는 모양으로 받아 `praxium model apply`와 같은 계획으로 ID와 번호를 채운다. 마이그레이션은 없다.
 5. 정의 항목을 읽으면 `ETag`(`"r<개정>"`)가 오고 바꾸기와 지우기는 `If-Match`가 필요하다(428, 412). 간선 정의 읽기의 `ETag`도 같은 모양이 된다. 정의 경로에만 적용한다.
 6. 모든 종류의 항목에 개정 목록, 개정 하나, 두 개정의 차이(JSON Pointer 단위)를 준다.
-7. 웹 생성 코드의 이름 목록 `apps/web/src/api/generated/types.ts`는 서식 도구(biome)가 이름을 한 줄씩 풀어서 스키마가 늘면 500줄 한도를 넘는다. 파일 하나에만 서식 도구를 끄고(`biome.json`의 overrides), 생성기가 만든 줄(파일마다 한 문장)을 그대로 둔다. 검사 규칙의 한도는 그대로이다.
+7. 웹 생성 코드의 이름 목록 `apps/web/src/api/generated/types.ts`는 서식 도구(biome)가 이름을 한 줄씩 풀어서 스키마가 늘면 500줄 한도를 넘는다. 서식 도구나 검사 설정은 바꾸지 않고, 생성기가 이름 목록을 `types.ts`, `types-names-02.ts`처럼 여러 파일로 나누어 쓴다(파일마다 청크 12개). 연산 파일은 이름을 가진 목록에서 직접 가져온다.
