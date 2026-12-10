@@ -137,6 +137,24 @@ type GrantRequest struct {
 	Delegate  *Delegate
 }
 
+// CountNamingCondition says how many of the grants hold at now and name one of the properties as an object condition (Scope.Conditions). A grant that names
+// two of them is counted once. The risk grade of a change of a scope key tells this number (ADR-0232).
+func CountNamingCondition(grants []Grant, now time.Time, properties []string) int {
+	n := 0
+	for _, g := range grants {
+		if !g.Active(now) {
+			continue
+		}
+		for _, p := range properties {
+			if _, ok := g.Scope.Conditions[p]; ok {
+				n++
+				break
+			}
+		}
+	}
+	return n
+}
+
 // GrantBook is the port that answers which grants a subject has: every record of the subject, the revoked and the expired too, because a
 // role that was ever put under grants stays under them (ADR-0194 3, 4).
 type GrantBook interface {

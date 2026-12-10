@@ -2,7 +2,10 @@ package proposalcheck
 
 import (
 	"fmt"
+	"sort"
+	"strings"
 
+	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
@@ -91,4 +94,84 @@ func firstScopeKey(o model.Overlay) string {
 		}
 	}
 	return ""
+}
+
+// scopeKeysTouched are the names of the properties whose use as an object condition changes with an entry of organization properties: a scope key that is
+// switched on or off, added or removed with its type's properties, or renamed (both names, since a grant that names the old one stops covering and one that names
+// the new one starts to). Sorted, each once. A property that is no scope key before and after is not one of them: no grant covers anything by it.
+func scopeKeysTouched(e definitions.BranchEntry, old *definitions.ResolvedItem) []string {
+	set := map[string]bool{}
+	add := func(ps ...model.Property) {
+		for _, p := range ps {
+			set[p.Name] = true
+		}
+	}
+	var before, after model.Overlay
+	if old != nil && e.Op != definitions.OpAdd {
+		o, err := model.ParseOverlay(old.Body)
+		if err != nil {
+			return nil
+		}
+		before = o
+	}
+	if e.Op != definitions.OpRemove {
+		a, err := model.ParseOverlay(e.Body)
+		if err != nil {
+			return nil
+		}
+		after = a
+	}
+	now := map[model.PropertyID]model.Property{}
+	for _, p := range after.Properties {
+		now[p.ID] = p
+	}
+	had := map[model.PropertyID]bool{}
+	for _, p := range before.Properties {
+		had[p.ID] = true
+		np, ok := now[p.ID]
+		switch {
+		case p.ScopeKey && (!ok || !np.ScopeKey):
+			add(p)
+		case p.ScopeKey && np.Name != p.Name:
+			add(p, np)
+		case !p.ScopeKey && ok && np.ScopeKey:
+			add(np)
+		}
+	}
+	for _, p := range after.Properties {
+		if !had[p.ID] && p.ScopeKey {
+			add(p)
+		}
+	}
+	out := make([]string, 0, len(set))
+	for name := range set {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// withScopeGrants adds to the verdict of an entry of organization properties the grants that name a scope key it changes (ADR-0232, which ADR-0217 left): the
+// number of them goes into the reason, and when there is one the grade is R3 at least (it is a floor: who reads what changes whatever the KG says). A change of a
+// scope key that no grant names keeps the grade it had.
+func withScopeGrants(c verdict, e definitions.BranchEntry, old *definitions.ResolvedItem, count func([]string) int) verdict {
+	names := scopeKeysTouched(e, old)
+	if len(names) == 0 {
+		return c
+	}
+	n := count(names)
+	if n == 0 {
+		return c
+	}
+	told := fmt.Sprintf("%d grant(s) that hold now name %s as an object condition, so who reads what changes", n, strings.Join(names, ", "))
+	c.floor, c.effect = true, true
+	if c.grade.Rank() < R3.Rank() {
+		if c.code == CodeOverlayChange {
+			// a rename of a scope key, which the grade of the kind alone does not see
+			c.code, c.msg = CodeScopeKeyGrants, fmt.Sprintf("the scope key %s is changed", strings.Join(names, ", "))
+		}
+		c.grade = R3
+	}
+	c.msg += "; " + told
+	return c
 }
