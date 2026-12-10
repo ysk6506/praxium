@@ -32,6 +32,9 @@ type listQuery struct {
 	// total is whether the caller asked for the count of the whole list (total=true), on the lists that count only on request.
 	total  bool
 	others map[string]string
+	// frozenFP is the fingerprint the cursors of the request are issued under when a read has taken the filters off the request (it applied them itself): the
+	// cursor still holds the filters.
+	frozenFP string
 }
 
 type sortKey struct {

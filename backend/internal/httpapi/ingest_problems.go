@@ -121,7 +121,7 @@ func (c *call) sortedProblems(reader IngestProblems, kg, source string, q ingest
 		def.rows = append(def.rows, row{id: fmt.Sprintf("%08d", i), out: item,
 			vals: map[string]any{"kind": item["kind"], "dataset": item["dataset"], "key": item["key"], "field": item["field"]}})
 	}
-	lq.filters = nil // the store has applied them
+	lq.frozenFP, lq.filters = fp, nil // the store has applied the filters, and the cursor still holds them (and the KG and the source)
 	pg, fail, cerr := def.run(lq, problemCursorGeneration)
 	if fail != nil || cerr != cursorOK {
 		c.fail("invalid_input.cursor_invalid", nil)

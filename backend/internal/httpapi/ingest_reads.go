@@ -107,7 +107,7 @@ func (c *call) sortedRuns(svc IngestService, sees *sight, f ingestsvc.Filter, lq
 		def.rows = append(def.rows, row{id: fmt.Sprintf("%020d", r.ID), out: runView(sees.shown(r)), vals: map[string]any{
 			"id": int(r.ID), "started_at": timeText(r.StartedAt), "updated_at": timeText(r.UpdatedAt), "stage": string(r.Stage), "kg": r.KG, "source_id": r.Source}})
 	}
-	lq.filters = nil // the service has applied them
+	lq.frozenFP, lq.filters = lq.fingerprint(), nil // the service has applied the filters, and the cursor still holds them
 	pg, fail, cerr := def.run(lq, runCursorGeneration)
 	if fail != nil || cerr != cursorOK {
 		c.fail("invalid_input.cursor_invalid", nil)

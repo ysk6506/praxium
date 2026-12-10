@@ -199,7 +199,7 @@ func TestGetEnvelopeGolden(t *testing.T) {
 		`"volatile_as_of":"current","served_by":{"role":"api_sql"},` +
 		`"freshness":{"worst_source_id":"src-inventory","oldest_age_seconds":7200,"state":"stale","stale_count":1},` +
 		`"evidence":{"min_grade":"fact","counts":{"fact":2,"assumed":0,"unknown":0},"kinds":["configured","observed"],"observation_age_seconds":7200},` +
-		`"result_complete":{"total":1,"returned":1,"truncated":false,"reason":null,"next_cursor":null},` +
+		`"result_complete":{"total":1,"returned":1,"truncated":false,"reason":null,"next_cursor":null,"has_more":false},` +
 		`"hidden":{"hidden_passed_count":0,"hidden_reached_count":0,"hidden_passed":false,"hidden_reached":false},` +
 		`"model_limits":[],"warnings":[]}`
 	if got := js(t, a.Meta); got != want {

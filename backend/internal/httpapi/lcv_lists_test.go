@@ -165,6 +165,15 @@ func TestLcvTheRunsAreSortedAndSelectedAndTheCursorKeepsTheOrder(t *testing.T) {
 	if _, body := lcvGet(e, "", list+"?sort=-id&limit=3&cursor="+url.QueryEscape(cursor)); body["code"] != "invalid_input.cursor_invalid" {
 		t.Errorf("the cursor of another sort: %v", body)
 	}
+	// the cursor of one filter is not taken by another, though the service applies the filters itself
+	_, filtered := lcvGet(e, list, list+"?filter[stage][equals]=succeeded&limit=1")
+	if next, _ := lcvMeta(filtered)["next_cursor"].(string); next != "" {
+		if _, body := lcvGet(e, "", list+"?filter[stage][equals]=failed&limit=1&cursor="+url.QueryEscape(next)); body["code"] != "invalid_input.cursor_invalid" {
+			t.Errorf("the cursor of another filter: %v", body)
+		}
+	} else {
+		t.Errorf("a first page of the runs that succeeded has no cursor: %v", lcvMeta(filtered))
+	}
 }
 
 // [REQ-1302]

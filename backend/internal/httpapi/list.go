@@ -64,7 +64,10 @@ func (d *listDef) run(lq *listQuery, generation string) (page, *queryFailure, cu
 		}
 	}
 	sortRows(rows, keys)
-	fp := lq.fingerprint()
+	fp := lq.frozenFP
+	if fp == "" {
+		fp = lq.fingerprint()
+	}
 	start := 0
 	if lq.cursor != "" {
 		cur, status := decodeCursor(lq.cursor, generation, fp)

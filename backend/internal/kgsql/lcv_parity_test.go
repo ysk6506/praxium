@@ -58,6 +58,7 @@ func TestLcvTheSortAndTheFieldsOnTheExecutorGiveTheAnswersOfTheEngineOfTheSnapsh
 	}
 	compared := 0
 	var someone query.FindItem
+	firstOf := map[string]string{}
 	for _, c := range first.Data.CountsByType[:3] {
 		for _, keys := range sorts {
 			in := query.FindInput{Common: common, ObjectType: c.ObjectType, Sort: keys}
@@ -73,6 +74,9 @@ func TestLcvTheSortAndTheFieldsOnTheExecutorGiveTheAnswersOfTheEngineOfTheSnapsh
 		}
 		if someone.ObjectID == "" && len(ans.Data.Items) > 0 {
 			someone = ans.Data.Items[0]
+		}
+		if len(ans.Data.Items) > 0 {
+			firstOf[c.ObjectType] = ans.Data.Items[0].ObjectID
 		}
 	}
 	// over every type at once
@@ -98,10 +102,33 @@ func TestLcvTheSortAndTheFieldsOnTheExecutorGiveTheAnswersOfTheEngineOfTheSnapsh
 		r.lcvPageBoth(fmt.Sprintf("find sorted by %s %v with the field", attr, desc), in, 9)
 		compared++
 	}
+	// an attribute that some type of the three lacks cannot be sorted over all the types
+	lone := ""
+	held := map[string]map[string]bool{}
+	for typ, id := range firstOf {
+		g, err := r.old.Get(ctx, query.GetInput{Common: common, ObjectID: id, Include: []string{query.IncludeAttributes}}, query.AllowAll())
+		if err != nil {
+			t.Fatal(err)
+		}
+		held[typ] = map[string]bool{}
+		for _, at := range g.Data.Attributes {
+			held[typ][at.Name] = true
+		}
+	}
+	for name := range held[someone.ObjectType] {
+		for _, names := range held {
+			if !names[name] {
+				lone = name
+			}
+		}
+	}
+	if lone == "" {
+		t.Fatal("the three types hold the same attributes, so none of them is the attribute of one type")
+	}
 	// the same refusals
 	for what, in := range map[string]query.FindInput{
 		"a sort that is none":       {ObjectType: someone.ObjectType, Sort: []query.SortKey{{Field: "no_such_attribute"}}},
-		"an attribute of one type":  {Sort: []query.SortKey{{Field: attr}}},
+		"an attribute of one type":  {Sort: []query.SortKey{{Field: lone}}},
 		"a field that is none":      {ObjectType: someone.ObjectType, Fields: []string{"no_such_attribute"}},
 		"four keys":                 {ObjectType: someone.ObjectType, Sort: []query.SortKey{{Field: query.SortObjectID}, {Field: query.SortDisplayName}, {Field: query.SortObjectType}, {Field: attr}}},
 		"a field twice in the sort": {ObjectType: someone.ObjectType, Sort: []query.SortKey{{Field: attr}, {Field: attr, Desc: true}}},
@@ -135,9 +162,10 @@ func TestLcvTheSortAndTheFieldsOnTheExecutorGiveTheAnswersOfTheEngineOfTheSnapsh
 	if err != nil || gotten(t, g.Data) != gotten(t, one.Data.Items[0]) {
 		t.Errorf("an object of batch-get is not the object of get: %v\n%s", err, around(gotten(t, g.Data), gotten(t, one.Data.Items[0])))
 	}
-	// neighbors by the name of the peer: the names come in the same order (the ties are told apart by the engines each their way)
+	// neighbors by the name of the peer: the names come in the same order (the ties are told apart by the engines each their way). One step: from the second
+	// step on, a link met from both its ends is told from the end each engine got to first (see walked), so the peers differ by design.
 	for _, desc := range []bool{false, true} {
-		in := query.NeighborsInput{Common: common, ObjectID: someone.ObjectID, Direction: "both", MaxSteps: 2, Sort: []query.SortKey{{Field: query.NeighborSortPeerName, Desc: desc}}}
+		in := query.NeighborsInput{Common: common, ObjectID: someone.ObjectID, Direction: "both", MaxSteps: 1, Sort: []query.SortKey{{Field: query.NeighborSortPeerName, Desc: desc}}}
 		in.Limit = query.MaxLimit
 		names := func(items []query.NeighborItem) string {
 			var out []string
