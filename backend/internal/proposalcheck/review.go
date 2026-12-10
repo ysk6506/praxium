@@ -290,23 +290,7 @@ func goneTypes(in BrokenInput, gone map[string]bool) {
 	if in.TypeView == nil || len(in.Mappings) == 0 {
 		return
 	}
-	touched := false
-	after := map[string][]byte{}
-	for _, it := range in.Mappings {
-		after[it.ItemID] = it.Body
-	}
-	for _, e := range in.Entries {
-		_, isMapping := after[e.ItemID]
-		if !isMapping && e.Kind != ingest.ItemKindMapping {
-			continue
-		}
-		touched = true
-		if e.Op == definitions.OpRemove {
-			delete(after, e.ItemID)
-		} else {
-			after[e.ItemID] = e.Body
-		}
-	}
+	after, touched := mappingsAfter(in)
 	if !touched {
 		return
 	}
@@ -323,6 +307,26 @@ func goneTypes(in BrokenInput, gone map[string]bool) {
 			}
 		}
 	}
+}
+
+// mappingsAfter are the mapping documents of the head with the entries applied, by item id, and whether an entry touched a mapping at all.
+func mappingsAfter(in BrokenInput) (after map[string][]byte, touched bool) {
+	after = map[string][]byte{}
+	for _, it := range in.Mappings {
+		after[it.ItemID] = it.Body
+	}
+	for _, e := range in.Entries {
+		if _, isMapping := after[e.ItemID]; !isMapping && e.Kind != ingest.ItemKindMapping {
+			continue
+		}
+		touched = true
+		if e.Op == definitions.OpRemove {
+			delete(after, e.ItemID)
+		} else {
+			after[e.ItemID] = e.Body
+		}
+	}
+	return after, touched
 }
 
 // typesOfMapping are the object types the feeds of a mapping document name.

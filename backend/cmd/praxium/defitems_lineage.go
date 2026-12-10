@@ -60,14 +60,7 @@ func queryDocsOf(st *modelState, items []definitions.ResolvedItem) []lineage.Que
 	if len(errs) > 0 {
 		reg = st.std
 	}
-	edgeViews := map[string]string{} // the name of the view of an edge definition -> its id
-	for _, it := range items {
-		if it.Kind == definitions.KindEdgeDefinition {
-			if view, err := pgschema.EdgeViewName(it.Name); err == nil {
-				edgeViews[view] = it.Name
-			}
-		}
-	}
+	edgeViews := edgeViewsOf(items)
 	var out []lineage.QueryDoc
 	for _, it := range items {
 		if it.Kind != definitions.KindSavedQuery && it.Kind != definitions.KindEdgeDefinition {
@@ -84,15 +77,35 @@ func queryDocsOf(st *modelState, items []definitions.ResolvedItem) []lineage.Que
 			d.Types = append(d.Types, r.Type)
 		}
 		if !d.Edge {
-			names := consumers.NamesIn(doc.SQL)
-			for view, id := range edgeViews {
-				if names[view] {
-					d.Edges = append(d.Edges, id)
-				}
-			}
-			sort.Strings(d.Edges)
+			d.Edges = edgesNamedIn(doc.SQL, edgeViews)
 		}
 		out = append(out, d)
 	}
+	return out
+}
+
+// edgeViewsOf maps the name of the view of each edge definition among the items to its id.
+func edgeViewsOf(items []definitions.ResolvedItem) map[string]string {
+	edgeViews := map[string]string{}
+	for _, it := range items {
+		if it.Kind == definitions.KindEdgeDefinition {
+			if view, err := pgschema.EdgeViewName(it.Name); err == nil {
+				edgeViews[view] = it.Name
+			}
+		}
+	}
+	return edgeViews
+}
+
+// edgesNamedIn are the ids of the edge definitions whose views a text names, in order.
+func edgesNamedIn(sql string, edgeViews map[string]string) []string {
+	var out []string
+	names := consumers.NamesIn(sql)
+	for view, id := range edgeViews {
+		if names[view] {
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
 	return out
 }

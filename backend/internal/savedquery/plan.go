@@ -46,37 +46,57 @@ func (s *Service) PlanSave(ctx context.Context, id string, in SaveInput) (Planne
 	if errs := Errors(v.Problems); len(errs) > 0 {
 		return Planned{}, &InvalidError{Problems: errs}
 	}
-	items, err := s.defs.Items(ctx, definitions.KindSavedQuery)
+	cur, err := s.currentOf(ctx, id, doc.ID, in.IfRevision)
 	if err != nil {
 		return Planned{}, err
-	}
-	var cur *DefItem
-	for i, it := range items {
-		if it.Name == doc.ID {
-			cur = &items[i]
-		}
-		if it.Name != doc.ID && ToolName(it.Name) == ToolName(doc.ID) {
-			return Planned{}, &InvalidError{Problems: []Problem{problem("/id", CodeToolName, "%s", (&ToolNameTaken{ID: doc.ID, Other: it.Name}).Error())}}
-		}
-	}
-	switch {
-	case id == "" && cur != nil:
-		return Planned{}, kernel.Errorf(kernel.CodeConflict, "there is a saved query %q already", doc.ID)
-	case id != "" && (cur == nil || cur.RevNo != in.IfRevision):
-		return Planned{}, &Stale{ID: id}
 	}
 	body := bodyOf(doc)
 	p := Planned{Change: DefChange{Kind: definitions.KindSavedQuery, Name: doc.ID, Body: body, MustBeNew: cur == nil, IfRev: in.IfRevision}, Title: "saved query " + doc.ID}
 	if cur != nil {
-		norm, err := definitions.NormalizeBody(body)
+		same, err := sameBody(body, cur)
 		if err != nil {
 			return Planned{}, err
 		}
-		if hash, err := definitions.RevisionHash(definitions.KindSavedQuery, 1, norm); err == nil && hash == cur.ContentHash {
+		if same {
 			p.Unchanged, p.Item = true, *cur
 		}
 	}
 	return p, nil
+}
+
+// currentOf finds the item of the saved query the save is about and refuses what cannot be saved: a tool name that another query has, a new query whose id
+// is taken, a change of a query that is not there or whose revision is not the one asked for. It is nil for a query that is new.
+func (s *Service) currentOf(ctx context.Context, id, docID string, ifRev int64) (*DefItem, error) {
+	items, err := s.defs.Items(ctx, definitions.KindSavedQuery)
+	if err != nil {
+		return nil, err
+	}
+	var cur *DefItem
+	for i, it := range items {
+		if it.Name == docID {
+			cur = &items[i]
+		}
+		if it.Name != docID && ToolName(it.Name) == ToolName(docID) {
+			return nil, &InvalidError{Problems: []Problem{problem("/id", CodeToolName, "%s", (&ToolNameTaken{ID: docID, Other: it.Name}).Error())}}
+		}
+	}
+	switch {
+	case id == "" && cur != nil:
+		return nil, kernel.Errorf(kernel.CodeConflict, "there is a saved query %q already", docID)
+	case id != "" && (cur == nil || cur.RevNo != ifRev):
+		return nil, &Stale{ID: id}
+	}
+	return cur, nil
+}
+
+// sameBody says whether the document is the one the item already holds.
+func sameBody(body []byte, cur *DefItem) (bool, error) {
+	norm, err := definitions.NormalizeBody(body)
+	if err != nil {
+		return false, err
+	}
+	hash, err := definitions.RevisionHash(definitions.KindSavedQuery, 1, norm)
+	return err == nil && hash == cur.ContentHash, nil
 }
 
 // PlanDelete gives the change that removes a saved query. A row that no item stands behind (one that was written before the kind existed and is not moved

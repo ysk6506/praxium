@@ -115,33 +115,47 @@ func checkApproverReach(p Proposal, b Branch, pol Policy) error {
 	if pol.Belongs == nil {
 		return nil
 	}
-	var scope, org, lowers, whole []string
+	var r reachRefusals
 	for _, e := range b.Entries {
-		bel := pol.Belongs(e)
-		if bel.WholeScopeOnly && pol.ApproverScopes != nil {
-			whole = append(whole, e.ItemID)
-		}
-		if bel.LowersSensitivity && !pol.SensitivityApprover {
-			lowers = append(lowers, e.ItemID)
-		}
-		if bel.OrgStandard && !pol.HoldsOrgStandard {
-			org = append(org, e.ItemID)
-		}
-		if outOfScope(bel, pol) {
-			scope = append(scope, e.ItemID)
-		}
+		r.add(e.ItemID, pol.Belongs(e), pol)
 	}
-	if len(lowers) > 0 {
-		return refuseApproval(RefusedSensitivity, lowers, "the proposal %q lets an attribute be less sensitive than its column (%s); the admin approves it", p.ID, strings.Join(lowers, ", "))
+	return r.refusal(p)
+}
+
+// reachRefusals are the items of a branch an approver may not approve, by the reason.
+type reachRefusals struct {
+	scope, org, lowers, whole []string
+}
+
+// add sorts an item into the reasons the approver may not approve it.
+func (r *reachRefusals) add(id string, bel Belonging, pol Policy) {
+	if bel.WholeScopeOnly && pol.ApproverScopes != nil {
+		r.whole = append(r.whole, id)
 	}
-	if len(org) > 0 {
-		return refuseApproval(RefusedOrgStandard, org, "the proposal %q changes organization standard items (%s); the model steward approves them", p.ID, strings.Join(org, ", "))
+	if bel.LowersSensitivity && !pol.SensitivityApprover {
+		r.lowers = append(r.lowers, id)
 	}
-	if len(whole) > 0 {
-		return refuseApproval(RefusedOutOfScope, whole, "the proposal %q changes items whose types cannot be told (%s), so only an approver of the whole scope approves them", p.ID, strings.Join(whole, ", "))
+	if bel.OrgStandard && !pol.HoldsOrgStandard {
+		r.org = append(r.org, id)
 	}
-	if len(scope) > 0 {
-		return refuseApproval(RefusedOutOfScope, scope, "the proposal %q changes items outside the scope of the approver (%s)", p.ID, strings.Join(scope, ", "))
+	if outOfScope(bel, pol) {
+		r.scope = append(r.scope, id)
+	}
+}
+
+// refusal is the refusal of the first reason there is, or nil.
+func (r reachRefusals) refusal(p Proposal) error {
+	if len(r.lowers) > 0 {
+		return refuseApproval(RefusedSensitivity, r.lowers, "the proposal %q lets an attribute be less sensitive than its column (%s); the admin approves it", p.ID, strings.Join(r.lowers, ", "))
+	}
+	if len(r.org) > 0 {
+		return refuseApproval(RefusedOrgStandard, r.org, "the proposal %q changes organization standard items (%s); the model steward approves them", p.ID, strings.Join(r.org, ", "))
+	}
+	if len(r.whole) > 0 {
+		return refuseApproval(RefusedOutOfScope, r.whole, "the proposal %q changes items whose types cannot be told (%s), so only an approver of the whole scope approves them", p.ID, strings.Join(r.whole, ", "))
+	}
+	if len(r.scope) > 0 {
+		return refuseApproval(RefusedOutOfScope, r.scope, "the proposal %q changes items outside the scope of the approver (%s)", p.ID, strings.Join(r.scope, ", "))
 	}
 	return nil
 }

@@ -304,27 +304,8 @@ func classifyOverlay(e definitions.BranchEntry, old *definitions.ResolvedItem) v
 	if err != nil {
 		return unreadable(e, err)
 	}
-	now := map[model.PropertyID]model.Property{}
-	for _, p := range after.Properties {
-		now[p.ID] = p
-	}
-	raised := ""
-	for _, p := range before.Properties {
-		np, ok := now[p.ID]
-		switch {
-		case !ok:
-			return verdict{R3, CodePropertyGone, fmt.Sprintf("the property %s is removed", p.Name), true, true}
-		case sensitivityRank(np.EffectiveSensitivity()) < sensitivityRank(p.EffectiveSensitivity()):
-			return verdict{R3, CodeSensitivityDown, fmt.Sprintf("the sensitivity of the property %s is lowered from %s to %s", p.Name, p.EffectiveSensitivity(), np.EffectiveSensitivity()), true, true}
-		case raised == "" && sensitivityRank(np.EffectiveSensitivity()) > sensitivityRank(p.EffectiveSensitivity()):
-			raised = fmt.Sprintf("the sensitivity of the property %s is raised from %s to %s", p.Name, p.EffectiveSensitivity(), np.EffectiveSensitivity())
-		}
-	}
-	if raised != "" {
-		// R2 and not R1 (ADR-0208): what a caller below the new grade sees of the property is taken away (and a saved query that read it at the lower grade is
-		// prepared again at a higher one), and a copy of the KG that is kept outside it keeps the values it took in while the property was less sensitive. A person
-		// looks at it, and the first run of what it reaches waits for its review.
-		return verdict{R2, CodeSensitivityUp, raised + "; callers below the new grade stop seeing it, and copies outside the KG may still hold its earlier values", false, true}
+	if v, done := propertyVerdict(before, after); done {
+		return v
 	}
 	return verdict{R1, CodeOverlayChange, "organization properties change; none is removed or opened up", false, true}
 }
@@ -401,4 +382,32 @@ func wideMessage(reach Reach, lim Limits) string {
 		msg += fmt.Sprintf("; %d saved query or edge definition item(s) read it (not counted)", n)
 	}
 	return msg
+}
+
+// propertyVerdict grades what happens to the properties an overlay had: one that is gone or less sensitive is R3, one that is more sensitive is R2 (ADR-0208).
+// done is false when none of these happens.
+func propertyVerdict(before, after model.Overlay) (v verdict, done bool) {
+	now := map[model.PropertyID]model.Property{}
+	for _, p := range after.Properties {
+		now[p.ID] = p
+	}
+	raised := ""
+	for _, p := range before.Properties {
+		np, ok := now[p.ID]
+		switch {
+		case !ok:
+			return verdict{R3, CodePropertyGone, fmt.Sprintf("the property %s is removed", p.Name), true, true}, true
+		case sensitivityRank(np.EffectiveSensitivity()) < sensitivityRank(p.EffectiveSensitivity()):
+			return verdict{R3, CodeSensitivityDown, fmt.Sprintf("the sensitivity of the property %s is lowered from %s to %s", p.Name, p.EffectiveSensitivity(), np.EffectiveSensitivity()), true, true}, true
+		case raised == "" && sensitivityRank(np.EffectiveSensitivity()) > sensitivityRank(p.EffectiveSensitivity()):
+			raised = fmt.Sprintf("the sensitivity of the property %s is raised from %s to %s", p.Name, p.EffectiveSensitivity(), np.EffectiveSensitivity())
+		}
+	}
+	if raised == "" {
+		return verdict{}, false
+	}
+	// R2 and not R1 (ADR-0208): what a caller below the new grade sees of the property is taken away (and a saved query that read it at the lower grade is
+	// prepared again at a higher one), and a copy of the KG that is kept outside it keeps the values it took in while the property was less sensitive. A person
+	// looks at it, and the first run of what it reaches waits for its review.
+	return verdict{R2, CodeSensitivityUp, raised + "; callers below the new grade stop seeing it, and copies outside the KG may still hold its earlier values", false, true}, true
 }

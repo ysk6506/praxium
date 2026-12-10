@@ -112,28 +112,33 @@ func belongingWith(ctx context.Context, st *modelState) func(definitions.BranchE
 		if owners == nil {
 			owners = datasetOwners(ctx, st)
 		}
-		m, err := ingest.ParseMapping(bytes.NewReader(e.Body))
-		if err != nil {
-			return bel
-		}
-		var read []string
-		for _, f := range m.Feeds {
-			read = append(read, f.Dataset)
-		}
-		for _, r := range m.Refinements {
-			read = append(read, r.Input)
-		}
-		seen := map[string]bool{}
-		for _, dataset := range read {
-			for _, src := range owners[dataset] {
-				if !seen[src] {
-					seen[src] = true
-					bel.Scopes = append(bel.Scopes, definitions.ScopeRef{Kind: "source", ID: src})
-				}
-			}
-		}
+		return withReadSources(bel, e, owners)
+	}
+}
+
+// withReadSources adds to the belonging of a mapping the sources whose datasets its feeds and refinements read.
+func withReadSources(bel definitions.Belonging, e definitions.BranchEntry, owners map[string][]string) definitions.Belonging {
+	m, err := ingest.ParseMapping(bytes.NewReader(e.Body))
+	if err != nil {
 		return bel
 	}
+	var read []string
+	for _, f := range m.Feeds {
+		read = append(read, f.Dataset)
+	}
+	for _, r := range m.Refinements {
+		read = append(read, r.Input)
+	}
+	seen := map[string]bool{}
+	for _, dataset := range read {
+		for _, src := range owners[dataset] {
+			if !seen[src] {
+				seen[src] = true
+				bel.Scopes = append(bel.Scopes, definitions.ScopeRef{Kind: "source", ID: src})
+			}
+		}
+	}
+	return bel
 }
 
 // datasetOwners names, for each dataset id, the sources of the head that define it.

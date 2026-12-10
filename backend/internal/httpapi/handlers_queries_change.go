@@ -125,22 +125,35 @@ func (c *call) proposeChange(ch *DefinitionChanges, branch, title string, change
 		return out, c.closeFailed(ch, p.ID, actor, err)
 	}
 	out.state = changeInReview
-	ans, has, ok := c.dryRun(ch, out.proposal, false)
-	if !ok {
-		return out, c.closeFailed(ch, p.ID, actor, errAnswered)
-	}
-	if has {
-		out.risk, out.graded = ans.DryRun.Risk, true
-		if !c.migrationGate(ans) {
-			return out, c.closeFailed(ch, p.ID, actor, errAnswered)
-		}
+	if err := c.gradeProposal(ch, &out, actor); err != nil {
+		return out, err
 	}
 	// The caller approves its own proposal only where the policy of the server lets a person approve their own change (a test deployment of one person): in
 	// any other the approval is another person's, and the proposal waits.
 	if !c.s.soloApproval || !actor.IsPerson() || !c.subject.HoldsAny(access.RoleApprover, access.RoleModelSteward) {
 		return out, nil
 	}
-	approved, err := c.approveStep(ch, p.ID, actor, out.proposal.ContentHash)
+	return c.approveAndMerge(ch, out, actor)
+}
+
+// gradeProposal runs the dry run of the proposal in review and keeps its risk grade; a migration the change needs and has not written closes the proposal.
+func (c *call) gradeProposal(ch *DefinitionChanges, out *proposedChange, actor definitions.Actor) error {
+	ans, has, ok := c.dryRun(ch, out.proposal, false)
+	if !ok {
+		return c.closeFailed(ch, out.proposal.ID, actor, errAnswered)
+	}
+	if has {
+		out.risk, out.graded = ans.DryRun.Risk, true
+		if !c.migrationGate(ans) {
+			return c.closeFailed(ch, out.proposal.ID, actor, errAnswered)
+		}
+	}
+	return nil
+}
+
+// approveAndMerge approves the proposal as its author and merges it when it is approved and nothing waits in front of it.
+func (c *call) approveAndMerge(ch *DefinitionChanges, out proposedChange, actor definitions.Actor) (proposedChange, error) {
+	approved, err := c.approveStep(ch, out.proposal.ID, actor, out.proposal.ContentHash)
 	var refused *definitions.ApprovalError
 	switch {
 	case errors.As(err, &refused):
@@ -222,24 +235,7 @@ func (c *call) proposeSavedQuery(svc QueryService, id string, in *SavedQueryInpu
 }
 
 func (c *call) sendSavedQueryChange(svc QueryService, pr SavedQueryProposer, plan SavedQueryPlan, remove bool) {
-	ctx := c.r.Context()
-	if plan.Direct {
-		if err := svc.DeleteSavedQuery(ctx, plan.Name, c.subject.ID); err != nil {
-			c.queryError(err, "saved-query", plan.Name)
-			return
-		}
-		c.audit("saved_query_deleted", "query_id", plan.Name)
-		c.ok(proposedChange{state: changeMerged}.view(nil), nil)
-		return
-	}
-	if plan.Unchanged {
-		cur, err := svc.SavedQuery(ctx, plan.Name)
-		if err != nil {
-			c.queryError(err, "saved-query", plan.Name)
-			return
-		}
-		c.w.Header().Set("ETag", cur.ETag())
-		c.ok(proposedChange{state: changeUnchanged}.view(savedQueryView(cur)), nil)
+	if c.answerWithoutProposal(svc, plan) {
 		return
 	}
 	ch, ok := c.changes()
@@ -269,14 +265,45 @@ func (c *call) sendSavedQueryChange(svc QueryService, pr SavedQueryProposer, pla
 		c.accepted(out.view(nil), map[string]any{})
 		return
 	}
-	if err := pr.FollowSavedQueries(ctx); err != nil {
+	if err := pr.FollowSavedQueries(c.r.Context()); err != nil {
 		c.s.log.Warn("the saved queries could not follow a merge", "proposal", out.proposal.ID, "error", err.Error(), "trace_id", c.trace)
 	}
+	c.answerMerged(svc, plan, out, remove)
+}
+
+// answerWithoutProposal answers a plan that makes no proposal: the removal of a row no item stands behind, which is deleted from the table, and a save of the
+// content the query has already. It says whether it answered.
+func (c *call) answerWithoutProposal(svc QueryService, plan SavedQueryPlan) bool {
+	ctx := c.r.Context()
+	if plan.Direct {
+		if err := svc.DeleteSavedQuery(ctx, plan.Name, c.subject.ID); err != nil {
+			c.queryError(err, "saved-query", plan.Name)
+			return true
+		}
+		c.audit("saved_query_deleted", "query_id", plan.Name)
+		c.ok(proposedChange{state: changeMerged}.view(nil), nil)
+		return true
+	}
+	if !plan.Unchanged {
+		return false
+	}
+	cur, err := svc.SavedQuery(ctx, plan.Name)
+	if err != nil {
+		c.queryError(err, "saved-query", plan.Name)
+		return true
+	}
+	c.w.Header().Set("ETag", cur.ETag())
+	c.ok(proposedChange{state: changeUnchanged}.view(savedQueryView(cur)), nil)
+	return true
+}
+
+// answerMerged answers a save or a removal that is merged: the query as it is now, with the tag to change it by.
+func (c *call) answerMerged(svc QueryService, plan SavedQueryPlan, out proposedChange, remove bool) {
 	if remove {
 		c.ok(out.view(nil), nil)
 		return
 	}
-	cur, err := svc.SavedQuery(ctx, plan.Name)
+	cur, err := svc.SavedQuery(c.r.Context(), plan.Name)
 	if err != nil {
 		c.ok(out.view(nil), nil) // merged; the table has not followed yet and the next read has it
 		return
