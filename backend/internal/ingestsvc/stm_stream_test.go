@@ -6,7 +6,6 @@ import (
 	"iter"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
@@ -16,11 +15,13 @@ import (
 
 // The smallest stream on a real server (REQ-125, REQ-126, REQ-127, ADR-0189). Every helper and type starts with stm.
 
-const stmSourceJSON = `{"id":"src_stm","adapter":"http","connection":{"base_url":"https://api.example.test/v1","auth":{"kind":"none"}},"datasets":[
+const stmSourceJSON = `{"id":"src_stm","adapter":"http","push":{"enabled":true},"connection":{"base_url":"https://api.example.test/v1","auth":{"kind":"none"}},"datasets":[
  {"id":"ds_sv","request":{"path":"/servers"},"records_path":"items","natural_key":["asset_id"],
   "columns":[{"name":"asset_id"},{"name":"serial"},{"name":"manufacturer"}]},
  {"id":"ds_state","request":{"path":"/state"},"records_path":"items","natural_key":["asset_id"],
-  "columns":[{"name":"asset_id"},{"name":"serial"},{"name":"manufacturer"},{"name":"form_factor"}]}]}`
+  "columns":[{"name":"asset_id"},{"name":"serial"},{"name":"manufacturer"},{"name":"form_factor"}]},
+ {"id":"ds_power","request":{"path":"/power"},"records_path":"items","natural_key":["asset_id"],
+  "columns":[{"name":"asset_id"},{"name":"serial"},{"name":"manufacturer"},{"name":"power"}]}]}`
 
 const stmMappingJSON = `{"feeds":[
  {"id":"f_sv","dataset":"ds_sv","object_type":"PhysicalServer","creates_objects":true,"basis":"observed",
@@ -28,6 +29,9 @@ const stmMappingJSON = `{"feeds":[
   "identity":[{"components":[{"property":"manufacturer","column":"manufacturer"},{"property":"serial_number","column":"serial"}],"priority":1}]},
  {"id":"f_state","dataset":"ds_state","object_type":"PhysicalServer","creates_objects":false,"basis":"observed",
   "attributes":[{"attribute":"form_factor","column":"form_factor"}],
+  "identity":[{"components":[{"property":"manufacturer","column":"manufacturer"},{"property":"serial_number","column":"serial"}],"priority":1}]},
+ {"id":"f_power","dataset":"ds_power","object_type":"PhysicalServer","creates_objects":false,"basis":"observed",
+  "attributes":[{"attribute":"power_state","column":"power"}],
   "identity":[{"components":[{"property":"manufacturer","column":"manufacturer"},{"property":"serial_number","column":"serial"}],"priority":1}]}]}`
 
 func stmRec(id, form string) map[string]any {
@@ -345,30 +349,5 @@ func TestStmAPushIsCheckedAndTheBufferIsBounded(t *testing.T) {
 	}
 	if _, started, err := s.FlushStream(e.ctx, "svc", "no_events_here"); err != nil || started {
 		t.Fatalf("a flush of a source with no events: %v %v", started, err)
-	}
-}
-
-// [REQ-125]
-// A run of events that its server left in the middle of its receiving cannot be taken over: its events were in that server's memory. It ends
-// as canceled with its own code, and the source can be run again.
-func TestStmARunOfEventsLeftReceivingEndsWhenAnotherServerTakesItOver(t *testing.T) {
-	e := svcOpen(t)
-	e.stmDefine(map[string][]map[string]any{})
-	s, _ := e.svcService("srv-b", nil)
-	if _, err := e.store.PutSource(e.ctx, e.kg.ID, "src_stm", []string{"ds_sv", "ds_state"}); err != nil {
-		t.Fatal(err)
-	}
-	l, err := e.store.OpenRun(e.ctx, ingest.RunOpen{KG: e.kg.ID, Source: "src_stm", Kind: ingest.RunKindStream, Trigger: ingest.TriggerStream, Owner: "srv-a", Term: time.Minute})
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.svcExec(`UPDATE sync_run SET lease_until = now() - interval '1 second' WHERE run_no = $1`, l.No)
-	taken, err := s.TakeOver(e.ctx)
-	if err != nil || len(taken) != 0 {
-		t.Fatalf("a run of events is not driven again: %v %v", taken, err)
-	}
-	run, err := s.Get(e.ctx, l.No)
-	if err != nil || run.Stage != string(ingest.RunCanceled) || run.End.Code != string(ingestsvc.CodeStreamLost) {
-		t.Fatalf("the run: %+v %v", run, err)
 	}
 }

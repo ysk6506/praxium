@@ -33,8 +33,8 @@ type Service struct {
 	breaker *ingest.Breaker
 	// health is how the last check of each source came out (CheckSources); it is in memory.
 	health map[string]ConnectionState
-	// streams are the events gathered for each source of a KG that no run applies yet (stream.go); they are in memory.
-	streams streamBuffers
+	// flushing keeps two flushes of the events of one source from taking the same events (stream.go).
+	flushing streamGuard
 	// pushes remembers the ids of the events of the envelopes that were received (REQ-224); it is in memory.
 	pushes *pushLedger
 	// kept are the rows that runs of an envelope or of a refresh read by, for the runs that are not over: a run that waits for its review
@@ -71,7 +71,6 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	life, stop := context.WithCancel(ctx)
 	s := &Service{cfg: cfg, ctx: life, stop: stop, slots: make(chan struct{}, MaxRunning), driven: map[int64]*driven{},
 		breaker: ingest.NewBreaker(0, 0), health: map[string]ConnectionState{}, pushes: newPushLedger(), kept: map[int64]*readVia{}}
-	s.streams.init(cfg)
 	s.wg.Add(1)
 	go s.sweepReviews()
 	if cfg.StreamTick > 0 {

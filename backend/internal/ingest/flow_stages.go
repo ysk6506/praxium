@@ -256,6 +256,12 @@ func (r *flowRun) volatile() error {
 			return err
 		}
 		r.applied.VolatileWritten += step.Written
+		if step.Written > 0 && step.Seq > 0 {
+			if r.applied.VolatileFromSeq == 0 || step.Seq < r.applied.VolatileFromSeq {
+				r.applied.VolatileFromSeq = step.Seq
+			}
+			r.applied.VolatileToSeq = max(r.applied.VolatileToSeq, step.Seq)
+		}
 		if step.Done {
 			return r.f.Store.AdvanceRun(r.base, r.lease, RunVolatile, RunSettling)
 		}

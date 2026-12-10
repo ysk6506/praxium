@@ -140,10 +140,14 @@ type FlowResult struct {
 // AppliedRange is the change numbers of the KG a call of the runner moved it through. FromSeq is the head the first chunk it applied was planned
 // against and ToSeq the head after the last one; both are 0 when the call applied nothing (the run was taken over after its apply). A run that
 // is taken over in the middle of its apply says the head it found, which is later than where the apply began. VolatileWritten is how many
-// volatile values the call wrote (they take no change number of the KG, ADR-0080).
+// volatile values the call wrote. A run that changed only volatile values moved no chunk, so FromSeq and ToSeq are 0 and it made no version; the light
+// change lines of its values carry the change numbers VolatileFromSeq to VolatileToSeq (0 when it wrote none), which the readers of the changes follow
+// (ADR-0099, ADR-0227).
 type AppliedRange struct {
 	FromSeq, ToSeq  int64
 	VolatileWritten int
+	// VolatileFromSeq and VolatileToSeq are the first and the last change number a write of volatile values of the call took.
+	VolatileFromSeq, VolatileToSeq int64
 }
 
 // Why a run was left where it is.
