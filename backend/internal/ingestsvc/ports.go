@@ -39,6 +39,15 @@ type Store interface {
 	ReviewsOlderThan(ctx context.Context, wait time.Duration) ([]int64, error)
 }
 
+// RunInputs is what a record of runs may also do: keep the rows of a run that an envelope or a refresh started beside the run (ADR-0212), so that a
+// server that is restarted still has them and the push is answered only after they are written. A record that does not (the tests that make the
+// parts alone) leaves them in the memory of the server, which a restart loses; that run then ends as failed with CodeRowsLost.
+type RunInputs interface {
+	SaveRunInput(ctx context.Context, no int64, kind string, payload []byte) error
+	ReadRunInput(ctx context.Context, no int64) (kind string, payload []byte, err error)
+	DropRunInput(ctx context.Context, no int64) error
+}
+
 // KGs is the store of the KGs with its staged apply (adapter.pgstore's Store).
 type KGs interface {
 	graph.Store

@@ -17,7 +17,6 @@ var (
 	featureGraphStores = feature{"graph_stores", "", "postgres"}
 	featureAccept      = feature{"definitions_accept", "", "postgres"}
 	featureAccess      = feature{"access_management", "-mode production", ""}
-	featureEvents      = feature{"events", "-source-ingestion", "postgres"}
 	featureGraphQuery  = feature{"graph_query", "", "postgres"}
 )
 

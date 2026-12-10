@@ -8,7 +8,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
-// [REQ-1191] The store says the numbers its database has: the last migration applied, the storage format and the generator of the storage schema of each KG.
+// [REQ-1197] The store says the numbers its database has: the last migration applied, the storage format and the generator of the storage schema of each KG.
 func TestNumbersSaysWhatTheDatabaseHas(t *testing.T) {
 	r := oiaRigOf(t)
 	w := pxtWriterOf(t, r.dsn, oiaFixed(r.std), r.std.Registry, 2)

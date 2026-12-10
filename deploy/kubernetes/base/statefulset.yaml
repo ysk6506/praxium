@@ -2,7 +2,9 @@
 # docs/guides/install-on-kubernetes.md.
 #
 # One server only (replicas stays 1): the data folder is one volume that one server holds. A StatefulSet never runs two
-# pods of one name, and the volume is ReadWriteOnce, so an update stops the old server before the new one starts.
+# pods of one name, and the volume is ReadWriteOnce, so an update stops the old server before the new one starts. The closed beta
+# supports one server (ADR-0212): a second server on the same database refuses to start, and a new server that starts while
+# the old one is going down waits up to 60 seconds for it (terminationGracePeriodSeconds is 45).
 #
 # The master key is the one thing that is not mounted into the server. The server takes a key file only when just its
 # owner can read it, and a Kubernetes secret volume with fsGroup (which the data volume needs) gives the file to
@@ -146,8 +148,11 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 2
-          # Starting values, not measured ones: the program, its three pools of at most 20 database connections and the
-          # pages that a source read holds in memory. Look at the use during the closed beta and change them.
+          # Starting values, not measured ones: the program, its database connections and the pages that a source read holds in
+          # memory. The server holds at most 40 connections to PostgreSQL, whatever parts it runs (-db-max-connections; the lock of the
+          # server is one of them), which leaves room in the default max_connections of 100 for the backups and the people; it says
+          # the number and how the parts share it when it starts (db_connections_max, db_connections_by_part). Look at the use during
+          # the closed beta and change them.
           resources:
             requests:
               cpu: 500m

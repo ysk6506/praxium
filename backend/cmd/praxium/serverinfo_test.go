@@ -11,7 +11,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
-// [REQ-1191] A server on a PostgreSQL store says the numbers of its build and of its database at GET /v1/server-info: the migrations applied are those of the
+// [REQ-1197] A server on a PostgreSQL store says the numbers of its build and of its database at GET /v1/server-info: the migrations applied are those of the
 // build, and each KG has the generator that made its query schema. A store with no database says the numbers of the build and no stored ones.
 func TestServerInfoOfAServerOnPostgres(t *testing.T) {
 	dsn, _ := hldMainKG(t, "serverinfo")
@@ -55,7 +55,7 @@ func TestServerInfoOfAServerOnPostgres(t *testing.T) {
 	}
 }
 
-// [REQ-1191] Without a database the desk has the numbers of the build alone.
+// [REQ-1197] Without a database the desk has the numbers of the build alone.
 func TestServerInfoDeskWithoutADatabase(t *testing.T) {
 	n, err := serverInfoFor("memory", struct{}{}).Numbers(context.Background())
 	if err != nil || n.Store != "memory" || n.Migrations.Build == 0 || n.Migrations.Stored != nil || n.StorageFormat.Stored != nil || n.Generator != pgschema.GeneratorVersion {

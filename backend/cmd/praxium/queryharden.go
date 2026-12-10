@@ -60,7 +60,7 @@ func runHarden(args []string, stdout, stderr io.Writer, w wiring) int {
 	}
 	ctx, stop := commandContext(w)
 	defer stop()
-	pool, err := openPool(ctx, pgLink{dsnFile: f.dsnFile}, w)
+	pool, err := openPool(ctx, pgLink{dsnFile: f.dsnFile}, w, partStore)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "praxium: %s\n", errText(err))
 		return exitFailure

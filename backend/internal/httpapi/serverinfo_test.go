@@ -38,7 +38,7 @@ func infoGet(t *testing.T, cfg func(*httpapi.Config), roles ...access.Role) (int
 	return resp.StatusCode, body
 }
 
-// [REQ-1191] GET /v1/server-info says the version numbers of the build and of the database, for operators and administrators.
+// [REQ-1197] GET /v1/server-info says the version numbers of the build and of the database, for operators and administrators.
 func TestServerInfoSaysTheNumbersOfTheBuildAndOfTheDatabase(t *testing.T) {
 	status, body := infoGet(t, func(c *httpapi.Config) { c.Info = fakeInfo{} }, access.RoleOperator)
 	data, _ := body["data"].(map[string]any)
@@ -59,7 +59,7 @@ func TestServerInfoSaysTheNumbersOfTheBuildAndOfTheDatabase(t *testing.T) {
 	}
 }
 
-// [REQ-1191] A viewer does not read it; a server with no source of numbers says its version and no database; a database that cannot be read is 503.
+// [REQ-1197] A viewer does not read it; a server with no source of numbers says its version and no database; a database that cannot be read is 503.
 func TestServerInfoIsForOperatorsAndSaysWhenItCannotRead(t *testing.T) {
 	if status, _ := infoGet(t, func(c *httpapi.Config) { c.Info = fakeInfo{} }, access.RoleViewer); status != http.StatusForbidden {
 		t.Errorf("a viewer: %d", status)

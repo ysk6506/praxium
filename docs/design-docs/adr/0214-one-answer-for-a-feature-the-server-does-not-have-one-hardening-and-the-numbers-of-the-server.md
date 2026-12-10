@@ -12,7 +12,8 @@ enforced_by:
   - backend/cmd/praxium/compatnumbers_test.go
   - backend/cmd/praxium/ignoredflags_test.go
   - backend/internal/access/audit_test.go
-touches_protected: []
+touches_protected:
+  - harness/config/api-contract.yaml
 updates_docs:
   - docs/guides/operate-the-server.md
   - docs/guides/install-on-kubernetes.md
@@ -22,7 +23,7 @@ updates_docs:
 amends:
   - adr: "0135"
     what: 결정 11의 server.ingest_disabled를 server.feature_disabled로 바꾼다
-decision_hash: 2b1269b9a26f48d2
+decision_hash: dadc39152a5465f4
 ---
 # ADR-0214 켜지 않은 기능의 답은 하나다 - server.feature_disabled, 질의용 일회 회수, 서버 번호 읽기
 
@@ -33,9 +34,9 @@ decision_hash: 2b1269b9a26f48d2
 
 ## 결정
 
-1. **켜지 않은 기능의 답은 하나다.** 503 `server.feature_disabled`이고 `params`는 `feature`(`source_ingestion`, `queries`, `definition_changes`, `graph_stores`, `graph_query`, `definitions_accept`, `access_management`, `events`, `source_masking`), `flag`(켜는 플래그, 없으면 빼요), `store`(필요한 저장소, 없으면 뺀다)다. 서버를 다시 띄워야 바뀌므로 다시 시도하지 않는다. 한 곳(`kgread.FeatureOff`)이 만들고 REST와 MCP가 같은 것을 쓴다. `server.ingest_disabled`는 없앤다.
+1. **켜지 않은 기능의 답은 하나다.** 503 `server.feature_disabled`이고 `params`는 `feature`(`source_ingestion`, `queries`, `definition_changes`, `graph_stores`, `graph_query`, `definitions_accept`, `access_management`, `source_masking`), `flag`(켜는 플래그, 없으면 빼요), `store`(필요한 저장소, 없으면 뺀다)다. 서버를 다시 띄워야 바뀌므로 다시 시도하지 않는다. 한 곳(`kgread.FeatureOff`)이 만들고 REST와 MCP가 같은 것을 쓴다. `server.ingest_disabled`는 없앤다.
 2. **상태는 503이다.** 501은 쓰지 않는다. 계약의 경로마다 응답 코드를 다시 적어야 하고, 501을 자동으로 다시 시도하는 프록시가 없다는 보장이 없다. 503이어도 `Retry-After`는 주지 않는다.
-3. **이벤트는 수집이 있을 때만 켜진 것이다.** `-source-ingestion` 없이는 이벤트를 적는 쪽이 없으므로 `GET /v1/events`와 스트림은 `events`로 답한다.
+3. **이벤트의 경로는 이 규칙 밖이다.** `GET /v1/events`는 수집이 없는 서버에서 빈 목록과 `meta.events.served: false`로 답한다(ADR-0212의 한 서버 정리가 정했다).
 4. **같은 멱등 키의 앞 호출이 끝나기 전의 재호출은 `conflict.request_in_progress`다.** 다른 본문은 그대로 `conflict.idempotency_key_reused`다.
 5. **질의를 쓰려는 서버가 슈퍼유저가 아니면 회수를 한 번만 따로 한다.** `praxium api harden -grantee ROLE`은 카탈로그 함수를 PUBLIC에서 회수하고 서버 계정에 서버가 쓰는 함수의 권한(`set_config`, `pg_advisory_*`, plpgsql, `pg_stat_activity`)을 다시 준다. `-print`는 데이터베이스에 접속하지 않고 SQL만 출력해서 `psql`에 넣게 한다. 서버의 시작 확인(`CheckHardened`)은 그대로이고 보안을 줄이지 않는다. 기본 Kubernetes 구성은 이 한 번의 일을 안내서에 두고 `-queries`는 주석으로 둔다. 회수 없이 켜면 서버가 뜨지 않기 때문이다.
 6. **서버가 쓰는 번호를 서버에게 묻는 읽기 경로 `GET /v1/server-info`가 있다**(`operator`, `admin`). 마이그레이션 수(실행 파일, 데이터베이스), 저장 형식, 계산 규칙 번호, 생성기 번호(KG마다), FalkorDB 모양의 번호를 준다. 값과 비밀은 없다.
@@ -45,6 +46,7 @@ decision_hash: 2b1269b9a26f48d2
 
 ## 결과
 
+- 경로 `/v1/server-info`는 복수 자원 이름이 아니라서 `harness/config/api-contract.yaml`의 `singular_segments`에 더한다(보호된 경로라 이 결정이 허락한다).
 - 클라이언트는 `server.feature_disabled` 하나만 알면 된다. 웹 화면은 `params.feature`로 문구를 고른다(수집은 전과 같은 문구).
 - 이전에 404였던 사용자, 부여, 감사 기록 경로와 409였던 그래프 저장소, 받아들이기 경로가 503으로 바뀐다. 계약의 응답 코드와 예시를 같이 고쳤다.
 - 저장소가 없는 기능에 대한 `kgread.Ready()`의 `server.unavailable`(`queries_not_served`)은 다른 일(질의 엔진이 없는 서버의 읽기)이라 그대로 둔다.

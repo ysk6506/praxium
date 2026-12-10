@@ -115,7 +115,7 @@ func serveObserve(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 	var st observe.Store = observe.NewMem()
 	closePool := func() {}
 	if p.opts.store == storePostgres {
-		pool, err := openPool(ctx, p.opts.pgLink(), d)
+		pool, err := openPool(ctx, p.opts.pgLink(), d, partObserve)
 		if err != nil {
 			return nil, func() {}, err
 		}

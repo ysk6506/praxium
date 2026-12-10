@@ -73,7 +73,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	if !ok {
 		return func() {}, kernel.Errorf(kernel.CodeInternal, "the store of the KGs has no staged apply, which the runs of the sources need")
 	}
-	runs, closeRuns, err := openIngestStore(ctx, p.opts.pgLink(), d)
+	runs, closeRuns, err := openIngestStore(ctx, p.opts.pgLink(), d, partRuns)
 	if err != nil {
 		return func() {}, err
 	}
@@ -155,7 +155,7 @@ func endedHook(p serverPlan, d wiring, on servedStore, kgs ingestsvc.KGs, runs *
 // service of the runs first and then the graph stores, which the service copies into after a run.
 func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *servedStore) (func(), error) {
 	var err error
-	if on.events, err = events.NewLog(events.Config{Clock: d.clock, Bytes: productBytes()}); err != nil {
+	if on.events, err = newEventLog(ctx, d, on.store, on.log); err != nil {
 		return func() {}, err
 	}
 	graphs, closeGraphs, err := serveGraphStores(ctx, p, d, *on)
@@ -337,4 +337,27 @@ func holdKit(d wiring) (wiring, func() *sourceKit) {
 		}
 	}
 	return d, func() *sourceKit { return held }
+}
+
+// eventStater is a store that keeps the key of the ids of events and the count of the starts of the server across restarts (the PostgreSQL store).
+type eventStater interface {
+	EventLogState(ctx context.Context, fresh []byte) ([]byte, int64, error)
+}
+
+// newEventLog makes the log of events of the server. The events are in its memory and a restart loses them, but with a PostgreSQL store the key the ids
+// are made with and the number of the start are kept in the database (ADR-0212): the ids of before the restart are still read, and answered as "the server
+// was restarted" (410, stale.since_too_old) and not as the ids of another log. The other stores make a new key at every start.
+func newEventLog(ctx context.Context, d wiring, store graph.Store, log *slog.Logger) (*events.Log, error) {
+	cfg := events.Config{Clock: d.clock, Bytes: productBytes()}
+	if st, ok := store.(eventStater); ok {
+		fresh := make([]byte, 16)
+		cfg.Bytes.Fill(fresh)
+		key, epoch, err := st.EventLogState(ctx, fresh)
+		if err != nil {
+			return nil, kernel.Wrap(kernel.CodeInternal, err, "the key of the ids of events cannot be kept")
+		}
+		cfg.Key, cfg.Epoch = key, uint32(epoch)
+		log.Info("praxium keeps the ids of events across restarts", slog.Int64("start", epoch))
+	}
+	return events.NewLog(cfg)
 }

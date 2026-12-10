@@ -20,6 +20,8 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	fs.StringVar(&o.store, "store", storeMemory, "memory, postgres or file")
 	fs.StringVar(&o.storeDSNFile, "store-dsn-file", "", "-store postgres: the file that holds the connection string")
 	addPoolFlags(fs, o)
+	fs.IntVar(&o.dbMaxConns, "db-max-connections", 0, "-store postgres: the most connections the server holds to PostgreSQL, all its parts and the lock of the server together (default 40); "+
+		"the parts share it, and a start that cannot fit them is refused")
 	fs.BoolVar(&o.web, "web", true, "serve the web UI at / (false: the API only)")
 	fs.StringVar(&o.storeDataDir, "store-data-dir", "", "-store file: the data folder that keeps the KG (and, in production, the users and tokens); "+
 		"-store postgres: the data folder of the definitions and secrets, which the server only reads, without a lock")

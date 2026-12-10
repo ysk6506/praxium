@@ -269,6 +269,7 @@ follows:
 
 - **증분 수집.** 데이터셋의 `receive_mode: incremental`과 `incremental` 블록(`cursor`, `kind`, `param`, `in`, `overlap`, `full_every`)이 소스마다 받는 방식을 정해요. 커서는 `source_dataset.cursor`에 있고 실행이 `succeeded`로 끝나는 같은 트랜잭션에서만 올라요(`SettleJobEnd`). 읽는 방식은 `PlanRead`가 정해요. 전체를 시켰거나(시작 본문 `read: "full"`) 커서나 전체 읽기가 없거나 마지막 전체 읽기가 `full_every`보다 오래됐으면 전체를, 아니면 커서 뒤만 읽어요. 커서 뒤만 읽은 데이터셋은 `seen_only`라서 원본 레코드를 닫지 않고, 사라진 행은 전체 읽기가 찾아요.
 - **스트림.** `Service.Push`가 변경 이벤트를 메모리 버퍼에 모으고(이벤트 ID로 중복을 버려요, 한도가 차면 `ingest_stream_full`), `FlushStream`과 `FlushDueStreams`가 모인 것을 `kind: stream` 실행으로 적용해요. 레코드로 바꾸는 `RowBuilder`가 배치와 같아서 같은 정의로 같은 결과가 나와요(REQ-125). 안전장치가 걸리면 `awaiting_confirmation`에서 확인이나 폐기를 기다려요(REQ-127). 이벤트 입구(REST와 봉투), 버퍼의 내구성, 삭제 이벤트는 아직 없어요.
+- **푸시한 행(봉투, `records` 웹훅)과 재수집의 대상은 202 전에 DB에 써요([ADR-0212](adr/0212-one-server-in-the-closed-beta-server-lock-and-state-kept-across-restarts.md)).** 표 `sync_run_input`에 실행 번호별로 두고 실행이 끝나면 지워요. 서버가 다시 시작하면 이어받은 실행이 이 표에서 행을 읽어 계속해요. 쓰지 못하면 푸시를 받지 않고(`ingest_rows_not_kept`), 행이 없는 실행(열고 나서 쓰기 전에 서버가 죽음)은 `failed`, 코드 `ingest_rows_lost`로 닫혀 `GET /v1/sync-runs/{id}`로 보낸 쪽이 알 수 있어요. 푸시 중복 방지 장부와 스트림 버퍼는 아직 서버 메모리에 있어요(ADR-0212의 표).
 
 ## 12. 알려진 한계와 미결
 - 수집과 API가 한 프로세스라서 큰 실행은 API와 메모리를 나눠 써요. 한도와 권장 크기는 측정해서 정해요. **예정(ADR-0086)에서** 새 흐름의 메모리는 페이지 하나로 한정돼요.

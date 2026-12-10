@@ -343,3 +343,4 @@ follows:
 | REQ-1174 | HTTP 200으로 오는 JSON-RPC의 `error`가 인증 거절(코드 401·403이나 메시지의 인증 거절의 말)이면 `auth_failed`로, 그 밖은 `request_rejected`로 분류하고 소스의 메시지는 남기지 않는다 (ADR-0171) |
 | REQ-1175 | `ingest init`과, HTTP나 PostgreSQL 소스를 저장한 `ingest import`는 서버에 올리고 실행을 시작하는 다음 명령을 안내한다. 파일 소스의 안내는 그대로이다 (ADR-0171) |
 | REQ-1176 | 컬럼 경로의 `[?이름=값]`은 배열에서 그 키의 값이 맞는 원소 하나를 고른다. 없으면 값 없음이고 둘 이상이면 그 레코드는 `unreadable_line`(`ambiguous_path`)이다. 응답을 읽는 도중에 꺼내는 자리의 경로에서는 정의 오류이다 (ADR-0171) |
+| REQ-1191 | 푸시 수집(엔벨로프, `records` 웹훅)과 재수집은 202를 주기 전에 행을 PostgreSQL(`sync_run_input`)에 쓰고 실행이 끝나면 지운다(ADR-0212). 쓰지 못하면 푸시를 받지 않고(`ingest_rows_not_kept`) 열었던 실행을 닫는다. 서버가 다시 시작하면 이어받은 실행이 남은 행으로 계속하고, 행이 없는 실행은 `failed`, 코드 `ingest_rows_lost`와 "다시 보내라"는 이유로 닫혀 실행 상태 조회로 보낸 쪽이 알 수 있다. |

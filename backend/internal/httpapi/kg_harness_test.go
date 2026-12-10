@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
-	"github.com/ysk6506/praxium/backend/internal/events"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -145,13 +144,8 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 	if opts.observe != nil {
 		obs = opts.observe(store, kg, fx.Reg, clock)
 	}
-	// the log of events a server that takes in runs has (a server without one answers server.feature_disabled)
-	evlog, err := events.NewLog(events.Config{Clock: clock, Bytes: kernel.NewSeededBytes(9)})
-	if err != nil {
-		t.Fatal(err)
-	}
 	srv, err := httpapi.New(httpapi.Config{
-		Registry: fx.Reg, Authenticator: fixedAuthenticator{token: testToken, roles: roles}, Clock: clock, IDs: kernel.NewSequentialIDs(), Events: evlog,
+		Registry: fx.Reg, Authenticator: fixedAuthenticator{token: testToken, roles: roles}, Clock: clock, IDs: kernel.NewSequentialIDs(),
 		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs, Grants: opts.grants, ReadLimits: opts.limits,
 	})
 	if err != nil {

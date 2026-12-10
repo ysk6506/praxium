@@ -9,7 +9,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
-// [REQ-1192] praxium version --compat also says the computation rules and the migrations of the build, and for each release whose record has them which of
+// [REQ-1198] praxium version --compat also says the computation rules and the migrations of the build, and for each release whose record has them which of
 // them differ: the rules stop the first run of each source, the migrations only add. They do not change whether the build can be taken back.
 func TestVersionCompatSaysTheComputationRulesAndTheMigrations(t *testing.T) {
 	d := modelWiring(t)

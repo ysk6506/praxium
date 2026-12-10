@@ -7,13 +7,11 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/access"
 )
 
-// [REQ-1190] A feature the server does not offer is answered one way (ADR-0214): 503 server.feature_disabled, with the name of the feature and, when
-// there is one, the flag that turns it on and the store it needs. The events, the audit record and the management of accounts are three of the six places.
+// [REQ-1196] A feature the server does not offer is answered one way (ADR-0214): 503 server.feature_disabled, with the name of the feature and, when
+// there is one, the flag that turns it on and the store it needs. The audit record, the grants and the management of accounts are places of it.
 func TestFeaturesTheServerDoesNotOfferAreAnsweredAlike(t *testing.T) {
 	h := newHarness(t, access.RoleAdmin)
 	for _, c := range []struct{ target, feature, flag string }{
-		{"/v1/events", "events", "-source-ingestion"},
-		{"/v1/events/stream", "events", "-source-ingestion"},
 		{"/v1/audit-records", "access_management", "-mode production"},
 		{"/v1/grants", "access_management", "-mode production"},
 		{"/v1/users", "access_management", "-mode production"},

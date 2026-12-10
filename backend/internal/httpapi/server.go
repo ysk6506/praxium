@@ -121,6 +121,9 @@ type Config struct {
 	Info ServerInfo
 	// Events is the log of events the routes of events read (ADR-0184). Nil means the server was not started with -source-ingestion, which is what appends to the log: the routes of events answer server.feature_disabled.
 	Events *events.Log
+	// EventsFed says that something of this server appends to Events: the service of the runs of the sources (-source-ingestion). A server where
+	// it is false answers GET /v1/events with an empty list and says in its meta that no event is made here (ADR-0212).
+	EventsFed bool
 	// EventConnections is how many streams of events one account may keep open (zero is DefaultEventConnections); EventHeartbeat and
 	// EventRecheck are how often a stream sends a line to keep alive and asks again if its account is still good (zero is the default).
 	EventConnections int
@@ -195,7 +198,7 @@ type Server struct {
 	dryBudget    *proposalcheck.Budget
 	events       *events.Log
 	info         ServerInfo
-	eventsServed bool // a log was given (the server takes in runs); without it the routes of events say the feature is off
+	eventsFed    bool
 	calls        *callLimits
 	readLimits   *kgread.AccountLimits
 	streams      eventStreams
@@ -437,7 +440,7 @@ func (s *Server) register(specs []routeSpec) {
 
 // setEvents sets the log of events and the limits of the streams from the configuration.
 func (s *Server) setEvents(cfg Config) error {
-	s.events, s.drain, s.eventsServed = cfg.Events, make(chan struct{}), cfg.Events != nil
+	s.events, s.drain, s.eventsFed = cfg.Events, make(chan struct{}), cfg.EventsFed
 	if s.events == nil {
 		l, err := events.NewLog(events.Config{Clock: cfg.Clock, Bytes: kernel.SystemBytes{}})
 		if err != nil {

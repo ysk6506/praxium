@@ -252,7 +252,7 @@ func (r *cliRun) open(ctx context.Context) error {
 	if !ok {
 		return kernel.Errorf(kernel.CodeInternal, "the store of the KGs has no staged apply, which the runs of the sources need")
 	}
-	runs, closeRuns, err := openIngestStore(ctx, pgLink{dsnFile: r.f.dsnFile}, r.w)
+	runs, closeRuns, err := openIngestStore(ctx, pgLink{dsnFile: r.f.dsnFile}, r.w, partRuns)
 	if err != nil {
 		return err
 	}
