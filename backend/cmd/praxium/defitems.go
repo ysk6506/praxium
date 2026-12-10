@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -267,7 +268,7 @@ func (s *itemsDesk) Preview(ctx context.Context, in httpapi.PreviewInput) (httpa
 	if len(p.shape) > 0 || len(p.compile) > 0 {
 		return httpapi.PreviewResult{}, &httpapi.ItemsInvalid{Problems: p.problems(), Omitted: p.omitted}
 	}
-	plan, err := choosePlan(p.plans, in.MappingID)
+	plan, err := choosePlan(p.plans, in.MappingID, in.Samples)
 	if err != nil {
 		return httpapi.PreviewResult{}, err
 	}
@@ -296,8 +297,9 @@ func (s *itemsDesk) Preview(ctx context.Context, in httpapi.PreviewInput) (httpa
 	return previewResult(plan, sp, in.MaxRows), nil
 }
 
-// choosePlan picks the plan of the mapping the preview is of: the one named, or the only one the set has.
-func choosePlan(plans []*ingest.Plan, mapping string) (*ingest.Plan, error) {
+// choosePlan picks the plan of the mapping the preview is of: the one named, or the only one the set has. A mapping that reads the datasets of
+// several sources has a plan for each source (REQ-478); the preview is of one of them, the one whose datasets the samples are of.
+func choosePlan(plans []*ingest.Plan, mapping string, samples map[string][]json.RawMessage) (*ingest.Plan, error) {
 	var found []*ingest.Plan
 	for _, pl := range plans {
 		if mapping == "" || pl.Mapping.ID == mapping {
@@ -307,6 +309,8 @@ func choosePlan(plans []*ingest.Plan, mapping string) (*ingest.Plan, error) {
 	switch {
 	case len(found) == 1:
 		return found[0], nil
+	case len(found) > 1 && mapping != "":
+		return sampledPlan(found, mapping, samples)
 	case len(found) == 0 && mapping != "":
 		return nil, &httpapi.ItemsInvalid{Problems: []httpapi.ItemProblem{{Item: -1, Pointer: "/mapping_id", Code: "not_found.resource",
 			Params: map[string]any{"resource": "mapping", "id": mapping}, Message: "the set has no mapping of this id that is read with a source"}}}
@@ -318,6 +322,21 @@ func choosePlan(plans []*ingest.Plan, mapping string) (*ingest.Plan, error) {
 		return nil, &httpapi.ItemsInvalid{Problems: []httpapi.ItemProblem{{Item: -1, Pointer: "/mapping_id", Code: "invalid_input.field_required",
 			Params: map[string]any{"candidates": names}, Message: "the set has several mappings (" + strings.Join(names, ", ") + "): say which one"}}}
 	}
+}
+
+// sampledPlan picks, of the plans of a mapping that reads several sources, the one whose source has a dataset the samples are of.
+func sampledPlan(found []*ingest.Plan, mapping string, samples map[string][]json.RawMessage) (*ingest.Plan, error) {
+	var sampled []*ingest.Plan
+	for _, pl := range found {
+		if slices.ContainsFunc(pl.Source.Datasets, func(d ingest.Dataset) bool { return len(samples[d.ID]) > 0 }) {
+			sampled = append(sampled, pl)
+		}
+	}
+	if len(sampled) == 1 {
+		return sampled[0], nil
+	}
+	return nil, &httpapi.ItemsInvalid{Problems: []httpapi.ItemProblem{{Item: -1, Pointer: "/samples", Code: "invalid_input.field_required",
+		Params: map[string]any{"mapping": mapping}, Message: "the mapping " + mapping + " reads the datasets of several sources: give samples of the datasets of one source"}}}
 }
 
 func previewResult(plan *ingest.Plan, sp ingest.SamplePreview, maxRows int) httpapi.PreviewResult {

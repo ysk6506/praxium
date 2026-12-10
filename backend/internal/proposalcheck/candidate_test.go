@@ -388,3 +388,22 @@ func TestGradesOfQueryAndEdgeDefinitions(t *testing.T) {
 		}
 	}
 }
+
+// [REQ-478] [REQ-219] The candidate of a mapping of several sources is computed for each source it reads: the objects of both sources are counted, and
+// a change on the slice of one source shows only in that source's objects.
+func TestCandidateFollowsTheSlicesOfAMappingOfSeveralSources(t *testing.T) {
+	second := strings.Replace(cndSource, `"src_cnd"`, `"src_two"`, 1)
+	servers := cndPlan(t, cndSource, cndServerFeed)
+	vms := cndPlan(t, second, cndVMFeed)
+	rec := cndStored()
+	rec["src_two/ds_vms"] = rec["src_cnd/ds_vms"]
+	base := []*ingest.Plan{servers, vms}
+	same := cndCompute(t, base, base, rec)
+	if !same.Computed || same.Changed || same.ObjectsBase != 4 || same.ObjectsNext != 4 {
+		t.Fatalf("want the objects of both sources counted: %+v", same)
+	}
+	c := cndCompute(t, base, []*ingest.Plan{vms}, rec)
+	if !c.Computed || !c.Changed || c.ObjectsBase != 4 || cndDelta(c, "PhysicalServer").Base != 2 || cndDelta(c, "PhysicalServer").Next != 0 || cndDelta(c, "VirtualMachine").Next != 2 {
+		t.Fatalf("a slice that goes takes only the objects of its source: %+v", c)
+	}
+}

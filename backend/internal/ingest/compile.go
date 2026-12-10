@@ -44,6 +44,10 @@ type Plan struct {
 	conds map[int]*condPlan
 	// srcRev is the revision of the definition of the source as it was written (pin.go).
 	srcRev string
+	// source0 is the source as the plan was compiled from it, before the plan added the datasets it derives (MergePlansBySource compiles again from it).
+	source0 Source
+	// slice is set on a plan that is one part of a mapping that reads the datasets of several sources (REQ-478); only such plans are put together.
+	slice bool
 }
 
 type valueSpec struct {
@@ -130,7 +134,7 @@ func Compile(reg *model.Registry, src Source, m Mapping) (*Plan, error) {
 }
 
 func compile(reg *model.Registry, src Source, m Mapping, contexts bool) (*Plan, error) {
-	p := &Plan{Source: src, Mapping: m, reg: reg, columns: map[string][]string{}, sens: map[string]colSens{}, roots: map[string]string{}, errs: newCollector(DocumentMapping), broken: map[string]bool{}, contexts: contexts, srcRev: revisionOf(src)}
+	p := &Plan{Source: src, Mapping: m, reg: reg, columns: map[string][]string{}, sens: map[string]colSens{}, roots: map[string]string{}, errs: newCollector(DocumentMapping), broken: map[string]bool{}, contexts: contexts, srcRev: revisionOf(src), source0: src}
 	for _, d := range src.Datasets {
 		p.roots[d.ID] = d.ID
 		for _, c := range d.Columns {

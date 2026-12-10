@@ -94,7 +94,12 @@ func (k *sourceKit) readDefinitions(ctx context.Context) (*sourceRun, error) {
 	if len(b.sources) == 0 {
 		return nil, configFailure(noSources(dir))
 	}
-	return &sourceRun{plans: b.plans, sources: b.sources, registry: b.reg, setNo: b.setNo, setHash: b.setHash, bundle: b, bring: k.bring}, nil
+	// the plans of one source are put into one (a mapping may read the datasets of several sources, ADR-0205)
+	plans, err := ingest.MergePlansBySource(b.reg, b.plans)
+	if err != nil {
+		return nil, configFailure(err)
+	}
+	return &sourceRun{plans: plans, sources: b.sources, registry: b.reg, setNo: b.setNo, setHash: b.setHash, bundle: b, bring: k.bring}, nil
 }
 
 // bundleOfRun is the bundle a run takes: the server's (take), or the head of the folder put together for the run alone.

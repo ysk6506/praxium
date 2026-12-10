@@ -373,12 +373,20 @@ func (s *Service) bundle(ctx context.Context, kg graph.KGID, plans []*ingest.Pla
 		return nil, err
 	}
 	byID, kept := map[string]*ingest.Plan{}, map[string]int64{}
+	var uncollected []*ingest.Plan
 	for _, p := range plans {
 		if no, ok := nos[p.Source.ID]; ok {
 			byID[p.Source.ID], kept[p.Source.ID] = p, no
+		} else {
+			uncollected = append(uncollected, p)
 		}
 	}
-	return ingest.NewPlanBundleByID(byID, kept)
+	b, err := ingest.NewPlanBundleByID(byID, kept)
+	if err != nil {
+		return nil, err
+	}
+	// what waits for a source the KG has not collected yet is told apart from a problem of the rows (REQ-478)
+	return b.WithUncollected(uncollected), nil
 }
 
 // open refuses a call to a service that is closed.

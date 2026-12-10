@@ -15685,6 +15685,20 @@
             "description": "The revision of the definition of the source the run collected by: a hash of it as it was written, pinned when the run began to collect and held to when it was done (a run whose source was changed meanwhile ends as failed with ingest_source_changed). It is not the definition set, which is what the run applies by. Left out for a run that kept none.",
             "type": "string"
           },
+          "waiting": {
+            "description": "What waits for a source that is not collected yet (value_without_object, link_target_missing, context_parent_missing), counted apart from the problems, because a later run of that source settles it; only the kinds that occurred, and left out when nothing waits.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportCount"
+            },
+            "type": "array"
+          },
+          "waiting_sources": {
+            "description": "The ids of the sources the definitions use that no run has put to the KG yet and that the counts of waiting are for; left out when nothing waits.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "warnings": {
             "description": "What is not a problem of a record and still asks to be looked at (identify_unsettled, identify_left, recompute_left, reconcile_mismatch); only those that occurred.",
             "items": {

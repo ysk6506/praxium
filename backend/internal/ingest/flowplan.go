@@ -21,6 +21,8 @@ type PlanBundle struct {
 	srcs   []int64
 	set    kernel.Hash
 	places map[int64]int
+	// uncollected are the sources the definitions have that the KG has not collected, with the types of the objects their feeds make (WithUncollected).
+	uncollected map[string]map[int]bool
 }
 
 // ComputationRules is the number of the rules by which the computation of the new flow chooses what wins between the records (ADR-0148

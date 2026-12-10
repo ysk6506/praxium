@@ -81,7 +81,11 @@ func (c *cliSources) hold(b *held, f *following, folder string) error {
 	if !hasPlanOf(b.plans, c.source) {
 		return kernel.Errorf(kernel.CodeConflict, "the definition store of %s no longer holds source %s with a mapping (another writer changed it); run this again", folder, c.source)
 	}
-	c.plans, c.reg = b.plans, b.reg
+	plans, err := ingest.MergePlansBySource(b.reg, b.plans)
+	if err != nil {
+		return err
+	}
+	c.plans, c.reg = plans, b.reg
 	return nil
 }
 
@@ -216,7 +220,11 @@ func (r *cliRun) compile(mp ingest.Mapping) error {
 		}
 		set = stored.with(r.src, mp)
 	}
-	r.srcs.plans, err = ingest.CompileSet(reg, set)
+	plans, err := ingest.CompileSet(reg, set)
+	if err != nil {
+		return err
+	}
+	r.srcs.plans, err = ingest.MergePlansBySource(reg, plans)
 	return err
 }
 

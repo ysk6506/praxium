@@ -363,6 +363,9 @@ func (r *flowRun) result(err error) (FlowResult, error) {
 func (b *PlanBundle) Report(t RunTotals) RunReport {
 	r := RunReportOf(t, b.first().reg)
 	r.Notices = noticeCounts(b.Notices())
+	if len(r.Waiting) > 0 {
+		r.WaitingSources = b.WaitingSources()
+	}
 	return r
 }
 
