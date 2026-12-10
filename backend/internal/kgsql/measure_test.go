@@ -32,6 +32,7 @@ var (
 	nbKeep   = flag.String("nb.keep", "", "keep the database of the world under this name when the run ends")
 	nbUse    = flag.String("nb.use", "", "read the world in the database of this name (kept by an earlier run) instead of generating one")
 	nbRemake = flag.Bool("nb.remake", false, "make the query schemas of the kept world again from this build (the functions of the graph, for one) before the measurement")
+	nbPad    = flag.Int("nb.pad", 0, "add this many copies of the registry rows and the link rows of the world (not linked to the world), to make the KG as large as many worlds are")
 	nbLoad   = flag.Bool("nb.loadonly", false, "load the world (with nb.keep) and stop before the measurement")
 	nbStart  = flag.String("nb.starts", "", "a file of the refs the walks start from, one to a line (the starts that the world does not have are left out)")
 	nbOld    = flag.Int("nb.old", 0, "how many starts the old statement walks from at most (0: all of them)")
@@ -141,7 +142,7 @@ func (n nbTimes) over(runs int) string {
 	return fmt.Sprintf("%v each, %v slowest", (n.total / time.Duration(runs)).Round(100*time.Microsecond), n.slowest.Round(time.Millisecond))
 }
 
-// [REQ-165]
+// [REQ-134]
 func TestMeasureNeighborsAndReachByTheNumberOfObjects(t *testing.T) {
 	if !nbScaleGiven() {
 		t.Skip("the measurement asserts nothing and runs only when -nb.scale is given (ADR-0215 measures it by hand)")
@@ -169,6 +170,7 @@ func TestMeasureNeighborsAndReachByTheNumberOfObjects(t *testing.T) {
 		}
 		return n
 	}
+	padWorld(t, ctx, db, store, *nbPad)
 	objects := count("SELECT count(*) FROM " + store + ".object WHERE retired_seq IS NULL")
 	links := count("SELECT count(*) FROM " + store + ".link")
 	t.Logf("objects %d, links %d", objects, links)
@@ -179,7 +181,7 @@ func TestMeasureNeighborsAndReachByTheNumberOfObjects(t *testing.T) {
 	// the starts: objects with a few links, picked by a hash of the ref so that the pick does not follow the order of the tables
 	var starts []string
 	rows, err := db.QueryContext(ctx, `SELECT o.ref FROM `+store+`.object o JOIN (SELECT src AS id, count(*) c FROM `+store+`.link GROUP BY src) d ON d.id = o.obj_no
-		WHERE o.retired_seq IS NULL AND d.c BETWEEN 2 AND 40 ORDER BY md5(o.ref) LIMIT $1`, *nbRuns)
+		WHERE o.retired_seq IS NULL AND o.obj_no < 1000000 AND d.c BETWEEN 2 AND 40 AND NOT $2::boolean ORDER BY md5(o.ref) LIMIT $1`, *nbRuns, *nbStart != "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,6 +209,7 @@ func TestMeasureNeighborsAndReachByTheNumberOfObjects(t *testing.T) {
 				starts = append(starts, ref)
 			}
 		}
+		starts = starts[:min(len(starts), *nbRuns)]
 	}
 	if len(starts) == 0 {
 		t.Fatal("no start")
@@ -389,9 +392,13 @@ func (r *rig) writePlans(t *testing.T, ctx context.Context, tg Target, name stri
 		}
 		plan := r.explain(t, ctx, tg, who, sql, b.args)
 		_ = os.WriteFile(fmt.Sprintf("%s/neighbors-%s-%s-%d.txt", *nbPlans, v, name, *nbScale), []byte(plan), 0o644)
+		buffers := ""
 		for _, line := range strings.Split(plan, "\n") {
+			if buffers == "" && strings.HasPrefix(strings.TrimSpace(line), "Buffers:") {
+				buffers = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "Buffers:"))
+			}
 			if strings.HasPrefix(line, "Execution Time:") {
-				took += fmt.Sprintf(" %s %s;", v, strings.TrimSpace(strings.TrimPrefix(line, "Execution Time:")))
+				took += fmt.Sprintf(" %s %s (buffers %s);", v, strings.TrimSpace(strings.TrimPrefix(line, "Execution Time:")), buffers)
 			}
 		}
 	}
@@ -486,4 +493,40 @@ func btoi(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// padWorld adds copies of the rows of the registry and of the links, k = 1 to copies, that the world does not have yet: the numbers move by k million and the
+// refs are new, so a copy is a part of the KG that nothing links to. It makes the tables, their indexes and the statistics as large as those of a KG of many worlds
+// while the part that a walk from an object of the world reaches stays as it is. The rows of the types and of the values are not copied: the judgement of a scope
+// finds no row there and the object is not one the scope covers, which is the case of an object of another part. (It is the measurement of the cost of a statement
+// that does not read what it does not reach, not of a KG of that content.)
+func padWorld(t *testing.T, ctx context.Context, db *sql.DB, store string, copies int) {
+	t.Helper()
+	if copies <= 0 {
+		return
+	}
+	for k := 1; k <= copies; k++ {
+		var have int
+		if err := db.QueryRowContext(ctx, fmt.Sprintf("SELECT count(*) FROM %s.object WHERE obj_no >= %d AND obj_no < %d", store, k*1000000, (k+1)*1000000)).Scan(&have); err != nil {
+			t.Fatal(err)
+		}
+		if have > 0 {
+			continue
+		}
+		stmts := []string{
+			fmt.Sprintf(`INSERT INTO %[1]s.object (obj_no, ref, type_no, name, min_grade, seq_from, retired_seq, first_key)
+				SELECT obj_no + %[2]d, 'obj_' || md5(ref || '%[3]d'), type_no, name, min_grade, seq_from, retired_seq, NULL FROM %[1]s.object WHERE obj_no < 1000000`, store, k*1000000, k),
+			fmt.Sprintf(`INSERT INTO %[1]s.link (link_no, ref, type_no, src, dst, discriminator, grade, basis, doc, source_refs, content_hash, row_hash, seq_from)
+				SELECT link_no + %[2]d, 'lnk_' || md5(ref || '%[3]d'), type_no, src + %[2]d, dst + %[2]d, discriminator, grade, basis, '{}', '[]', content_hash, row_hash, seq_from
+				FROM %[1]s.link WHERE link_no < 1000000`, store, k*1000000, k),
+		}
+		for _, q := range stmts {
+			if _, err := db.ExecContext(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := db.ExecContext(ctx, "VACUUM (ANALYZE) "+store+".object, "+store+".link"); err != nil {
+		t.Fatal(err)
+	}
 }
