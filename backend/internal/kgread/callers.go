@@ -12,10 +12,11 @@ import (
 
 // What a caller may read (ADR-0194, ADR-0198): the grants of the subject become the filter of the snapshots or the grade the executor reads in.
 
-// who is the caller as the reader judges it, and the reader that reads for it (ADR-0194, ADR-0198). The reader over the query schema runs in the role of the
-// highest grade the subject may read of every type. A subject whose grants cover some types only cannot be served by it (a query schema has no type to
-// cut by), so it is read for by the engine of the snapshots, which cuts by the types; and for the read of the reachable set, which only the executor
-// makes, such a subject is refused.
+// who is the caller as the reader judges it, and the reader that reads for it (ADR-0194, ADR-0198, ADR-0204). The reader over the query schema runs in the role
+// of the highest grade the subject may read of every type; a subject whose grants cut the rows by conditions on scope keys is read for by the same reader in
+// the scoped set of the schema, with the row scope the grants make. A subject whose grants cover some types only cannot be served by the query schema (it
+// has no type to cut by), so it is read for by the engine of the snapshots, which cuts by the types; and for the read of the reachable set, which only the
+// executor makes, such a subject is refused.
 func (s *Service) who(ctx context.Context, req Request) (Reader, Who, *Problem) {
 	w := Who{Account: req.Subject.ID, Agent: req.Agent}
 	if s.Reads != nil {
@@ -23,12 +24,12 @@ func (s *Service) who(ctx context.Context, req Request) (Reader, Who, *Problem) 
 		if kg == "" {
 			kg = graph.MainAlias
 		}
-		grade, ok, p := s.QueryGrade(ctx, req.Subject, kg)
+		st, ok, p := s.QueryStanding(ctx, req.Subject, kg)
 		if p != nil {
 			return nil, w, p
 		}
 		if ok {
-			w.Grade = grade
+			w.Grade, w.Scope = st.Grade, st.Scope
 			return s.Reads, w, nil
 		}
 	}
@@ -85,15 +86,20 @@ func (s *Service) ReadFilter(ctx context.Context, req Request) (query.ReadFilter
 	if p != nil {
 		return nil, p
 	}
+	return s.filterOf(ra), nil
+}
+
+// filterOf is the read filter of what a subject may read.
+func (s *Service) filterOf(ra access.ReadAccess) query.ReadFilter {
 	list := make([]query.Grant, 0, len(ra.Triples))
 	for _, t := range ra.Triples {
-		g := query.Grant{Max: model.Sensitivity(t.Max)}
+		g := query.Grant{Max: model.Sensitivity(t.Max), Conditions: t.Conditions}
 		for _, m := range t.Types {
 			g.Types = append(g.Types, query.Selector{Kind: m.Kind, Ref: m.ID})
 		}
 		list = append(list, g)
 	}
-	return query.NewGrants(s.Registry, ra.Whole(), list...), nil
+	return query.NewGrants(s.Registry, ra.Whole(), list...)
 }
 
 // QueryGrade is the grade a free-form or saved query runs in for the subject in the KG: the highest grade the subject may read of every type. ok
@@ -105,4 +111,29 @@ func (s *Service) QueryGrade(ctx context.Context, subject access.Subject, kgRef 
 	}
 	g, ok := ra.Grade()
 	return model.Sensitivity(g), ok, nil
+}
+
+// QueryStanding is how the subject runs queries in a KG: the grade, and the row scope when its rows are cut by conditions (ADR-0204).
+type QueryStanding struct {
+	Grade model.Sensitivity
+	// Scope is nil for a subject who reads every row of the grade.
+	Scope *model.RowScope
+}
+
+// QueryStanding gives the standing of a subject for the queries of a KG. A subject with a grant that covers every object runs in its highest grade and reads
+// every row. A subject whose grants all cut the rows by conditions runs in the lowest cap of its grants, which shows every row they cover and no value above
+// what the grant of the row allows, and reads the rows of the row scope of its grants: the same grants make the read filter of the snapshots, so the two
+// readings are one judgement (ADR-0204). ok is false for a subject whose grants cut by types alone, which a query schema cannot serve.
+func (s *Service) QueryStanding(ctx context.Context, subject access.Subject, kgRef string) (QueryStanding, bool, *Problem) {
+	ra, p := s.ReadAccess(ctx, subject, kgRef)
+	if p != nil {
+		return QueryStanding{}, false, p
+	}
+	if g, ok := ra.Grade(); ok {
+		return QueryStanding{Grade: model.Sensitivity(g)}, true, nil
+	}
+	if !ra.Conditioned() || s.Registry == nil {
+		return QueryStanding{}, false, nil
+	}
+	return QueryStanding{Grade: model.Sensitivity(ra.RowGrade()), Scope: rowScopeOf(s.Registry, ra)}, true, nil
 }

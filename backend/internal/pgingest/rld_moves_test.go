@@ -86,8 +86,7 @@ func rldWaiting(t *testing.T, e *pgiEnv) {
 // once it is. A move that holds the lock keeps an opening waiting, and a run of a set behind the one the KG then writes with is not opened
 // (it would have nothing to apply with); a run of that set, and one that keeps no set, are.
 func TestRldAMoveAndTheOpeningOfARunOfAnotherSetSeeEachOther(t *testing.T) {
-	e := pgiOpen(t)
-	kg := e.kg(t, 1)
+	e, kg := pgiOpenKG(t)
 	src := rrqPut(t, e, kg, "src_a")
 	rrqPut(t, e, kg, "src_b")
 
@@ -156,8 +155,7 @@ func TestRldAMoveAndTheOpeningOfARunOfAnotherSetSeeEachOther(t *testing.T) {
 // attempt, a run that is over and a set without a hash change nothing; a run opened without a set gets one. A move to that set then does
 // not wait for the run.
 func TestRldARunTakenOverKeepsTheSetItReadsByNow(t *testing.T) {
-	e := pgiOpen(t)
-	kg := e.kg(t, 1)
+	e, kg := pgiOpenKG(t)
 	rrqPut(t, e, kg, "src_a")
 	rrqPut(t, e, kg, "src_b")
 	first := rhsOpenSet(t, e, kg, "src_a", 1, rldSet(t, 1))

@@ -57,6 +57,7 @@ const (
 	CodeItemRemoved     = "item_removed"
 	CodeOverlayChange   = "overlay_change"
 	CodeSensitivityDown = "sensitivity_lowered"
+	CodeSensitivityUp   = "sensitivity_raised"
 	CodePropertyGone    = "property_removed"
 	CodeKindUnknown     = "kind_unclassified"
 	CodeUnreadable      = "unreadable_body"
@@ -81,6 +82,9 @@ type Reason struct {
 type Reach struct {
 	Types      []string
 	Dependents []string
+	// Queries are the saved queries and the edge definitions that read what the change reaches. They are told with the reason but never counted towards the
+	// wide reach, which counts the types, mappings and sources only: a type read by many queries would else be R3 for that alone (ADR-0208).
+	Queries []string
 }
 
 // Limits are the sizes of a reach above which a change is R3. The values are assumptions until they are measured (defaults.md).
@@ -132,6 +136,7 @@ func Assess(in Input) Risk {
 	r := Risk{Grade: R0}
 	types := map[string]bool{}
 	for _, e := range in.Entries {
+		e = named(in, e)
 		c, reach := assessEntry(in, e, lim)
 		for _, t := range append(slices.Clone(reach.Types), writtenTypes(e)...) {
 			types[t] = true
@@ -149,6 +154,18 @@ func Assess(in Input) Risk {
 	sort.Strings(r.Types)
 	r.Need = NeedOf(r.Grade)
 	return r
+}
+
+// named gives an entry that removes an item the kind and the name of the item it removes: a branch keeps a removal as the ID of the item alone, and a grade
+// that goes by the kind (a saved query that is removed is R2, a kind that is not known is R3) would not know what it grades (ADR-0208).
+func named(in Input, e definitions.BranchEntry) definitions.BranchEntry {
+	if e.Kind != "" || in.Base == nil {
+		return e
+	}
+	if it, ok := in.Base(e.ItemID); ok {
+		e.Kind, e.Name = it.Kind, it.Name
+	}
+	return e
 }
 
 func (l Limits) withDefaults() Limits {
@@ -176,7 +193,7 @@ func assessEntry(in Input, e definitions.BranchEntry, lim Limits) (verdict, Reac
 	}
 	if c.effect && (len(reach.Types) > lim.WideTypes || len(reach.Dependents) > lim.WideDependents) {
 		c = verdict{grade: R3, code: CodeWideReach, effect: true,
-			msg: fmt.Sprintf("the change reaches %d type(s) and %d dependent item(s), more than %d and %d", len(reach.Types), len(reach.Dependents), lim.WideTypes, lim.WideDependents)}
+			msg: wideMessage(reach, lim)}
 	}
 	return c, reach
 }
@@ -289,18 +306,8 @@ func classifyOverlay(e definitions.BranchEntry, old *definitions.ResolvedItem) v
 	if err != nil {
 		return unreadable(e, err)
 	}
-	now := map[model.PropertyID]model.Property{}
-	for _, p := range after.Properties {
-		now[p.ID] = p
-	}
-	for _, p := range before.Properties {
-		np, ok := now[p.ID]
-		switch {
-		case !ok:
-			return verdict{R3, CodePropertyGone, fmt.Sprintf("the property %s is removed", p.Name), true, true}
-		case sensitivityRank(np.EffectiveSensitivity()) < sensitivityRank(p.EffectiveSensitivity()):
-			return verdict{R3, CodeSensitivityDown, fmt.Sprintf("the sensitivity of the property %s is lowered from %s to %s", p.Name, p.EffectiveSensitivity(), np.EffectiveSensitivity()), true, true}
-		}
+	if v, done := propertyVerdict(before, after); done {
+		return v
 	}
 	return verdict{R1, CodeOverlayChange, "organization properties change; none is removed or opened up", false, true}
 }
@@ -377,4 +384,41 @@ func classifyObjective(e definitions.BranchEntry) verdict {
 		return verdict{R1, CodeObjectiveAdded, "an objective is added; the health of its target is judged by it and no result in the KG changes", false, false}
 	}
 	return verdict{R2, CodeObjectiveChanged, "an objective is changed or removed; what the health of its target is held to changes", false, false}
+}
+
+// wideMessage says the size of a wide reach, and how many saved queries and edge definitions read what it reaches (they are not counted in it).
+func wideMessage(reach Reach, lim Limits) string {
+	msg := fmt.Sprintf("the change reaches %d type(s) and %d dependent item(s), more than %d and %d", len(reach.Types), len(reach.Dependents), lim.WideTypes, lim.WideDependents)
+	if n := len(reach.Queries); n > 0 {
+		msg += fmt.Sprintf("; %d saved query or edge definition item(s) read it (not counted)", n)
+	}
+	return msg
+}
+
+// propertyVerdict grades what happens to the properties an overlay had: one that is gone or less sensitive is R3, one that is more sensitive is R2 (ADR-0208).
+// done is false when none of these happens.
+func propertyVerdict(before, after model.Overlay) (v verdict, done bool) {
+	now := map[model.PropertyID]model.Property{}
+	for _, p := range after.Properties {
+		now[p.ID] = p
+	}
+	raised := ""
+	for _, p := range before.Properties {
+		np, ok := now[p.ID]
+		switch {
+		case !ok:
+			return verdict{R3, CodePropertyGone, fmt.Sprintf("the property %s is removed", p.Name), true, true}, true
+		case sensitivityRank(np.EffectiveSensitivity()) < sensitivityRank(p.EffectiveSensitivity()):
+			return verdict{R3, CodeSensitivityDown, fmt.Sprintf("the sensitivity of the property %s is lowered from %s to %s", p.Name, p.EffectiveSensitivity(), np.EffectiveSensitivity()), true, true}, true
+		case raised == "" && sensitivityRank(np.EffectiveSensitivity()) > sensitivityRank(p.EffectiveSensitivity()):
+			raised = fmt.Sprintf("the sensitivity of the property %s is raised from %s to %s", p.Name, p.EffectiveSensitivity(), np.EffectiveSensitivity())
+		}
+	}
+	if raised == "" {
+		return verdict{}, false
+	}
+	// R2 and not R1 (ADR-0208): what a caller below the new grade sees of the property is taken away (and a saved query that read it at the lower grade is
+	// prepared again at a higher one), and a copy of the KG that is kept outside it keeps the values it took in while the property was less sensitive. A person
+	// looks at it, and the first run of what it reaches waits for its review.
+	return verdict{R2, CodeSensitivityUp, raised + "; callers below the new grade stop seeing it, and copies outside the KG may still hold its earlier values", false, true}, true
 }

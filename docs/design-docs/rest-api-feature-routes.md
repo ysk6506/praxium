@@ -159,6 +159,7 @@ follows:
 | 새어 나간 시크릿을 쓰는 소스를 한꺼번에 멈추기와 다시 열기(ADR-0194) | `POST /v1/secrets/{secret_id}:hold-sources`, `POST /v1/secrets/{secret_id}:release-sources` |
 | FalkorDB 연결(그래프 저장소)의 등록, 목록, 읽기, 수정, 삭제, 연결 시험(`admin`, `operator`. 비밀번호는 시크릿 저장소의 비밀을 가리켜요. 수정과 삭제는 `If-Match`가 필요해요. ADR-0173) | `GET, POST /v1/graph-stores`, `GET, PATCH, DELETE /v1/graph-stores/{store_id}`, `POST /v1/graph-stores/{store_id}:test` |
 | KG마다 적재할 그래프 저장소 고르기와 그래프 다시 적재(`admin`, `operator`. 고르기는 `If-Match`가 필요해요. ADR-0173) | `PATCH /v1/kgs/{kg}`, `POST /v1/kgs/{kg}/graph-store:rebuild` |
+| KG를 적재한 FalkorDB 그래프에 읽기 전용 Cypher 질의 보내기(읽기 역할. KG 전체를 읽을 수 있어야 하고 등급이 그래프의 민감도 이상이어야 해요. 호출마다 감사 기록에 해시와 행 수가 남아요. ADR-0207) | `POST /v1/kgs/{kg}/graph-store:query` |
 | 마스터 키의 목록, 재암호화(rewrap), 폐기 | `GET /v1/master-keys`, `POST /v1/master-keys/{key_id}:rewrap`, `POST /v1/master-keys/{key_id}:rewrap:retire` |
 | 복호화 이력 조회 | `GET /v1/audit-records`(`action`과 `target_id`) |
 | 시크릿 기준으로 소스를 한 번에 중단하기 | 운영 액션(`POST /v1/ops/actions/pause_sources_by_secret/runs`) |

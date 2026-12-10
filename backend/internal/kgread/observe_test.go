@@ -2,6 +2,7 @@ package kgread_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -236,5 +237,69 @@ func TestWithoutObservabilityTheReadsAreUnavailable(t *testing.T) {
 	}
 	if _, p := w.svc.Objectives(ctx, w.req("main")); p == nil || p.Code != "server.unavailable" {
 		t.Errorf("objectives: %+v", p)
+	}
+}
+
+// [REQ-187] [REQ-181] the scope of a caller whose grants cut the rows of Rack by a condition (ADR-0204) is made in the one place: it sees Rack, not the other
+// types, and reads no number over the rows of Rack; the hint on its answer names the dataset that has no data and not what is wrong with its records.
+func TestTheHintAndTheScopeOfACallerWhoseRowsAreCut(t *testing.T) {
+	w := newWorld(t)
+	w.svc.Registry = scopedRegistry(t, w)
+	w.withObserve(t)
+	ctx := context.Background()
+	st := w.svc.Observe.Store()
+	kgs, _ := w.store.ListKGs(ctx)
+	kg := kgs[0].ID.String()
+	rows, err := st.Health(ctx, kg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	noData := observe.CauseRef{Kind: observe.ResDataset, ID: "src_racks/ds_racks", Check: observe.CheckNoData, State: observe.Degraded}
+	for i, r := range rows {
+		if r.Kind == observe.ResObjectType && r.ID == "Rack" {
+			rows[i].State, rows[i].Causes = observe.AffectedUpstream, []observe.CauseRef{noData}
+		}
+	}
+	if _, err := st.ReplaceHealth(ctx, kg, rows, obsNow); err != nil {
+		t.Fatal(err)
+	}
+	hintOf := func() map[string]any {
+		ans, p := w.svc.AskFind(ctx, w.req("main"), body(`{"object_type":"Rack","limit":2,"shape":"items"}`))
+		if p != nil {
+			t.Fatal(p)
+		}
+		raw, err := json.Marshal(ans.Meta["health_hint"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var h map[string]any
+		if err := json.Unmarshal(raw, &h); err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	firstItem := func(h map[string]any) map[string]any {
+		items, _ := h["items"].([]any)
+		if len(items) != 1 {
+			t.Fatalf("the items of the hint: %+v", h)
+		}
+		return items[0].(map[string]any)
+	}
+	whole := hintOf()
+	if it := firstItem(whole); it["cause"].(map[string]any)["check"] != observe.CheckNoData {
+		t.Fatalf("a caller that reads every row is told why: %+v", whole)
+	}
+	cond := access.Scope{Members: []access.Member{{Kind: access.MemberType, ID: "Rack"}}, Conditions: map[string][]string{"domain_scope_label": {"alpha"}}}
+	w.withGrants(book{grants: []access.Grant{viewerGrant(cond, access.GradeOpen)}})
+	sc, p := w.svc.ObserveScope(ctx, w.req("main"))
+	if p != nil {
+		t.Fatal(p)
+	}
+	if !sc.RowCut() || !sc.SeesType("Rack") || sc.SeesType("PhysicalServer") || sc.Counts(observe.ResObjectType, "Rack", nil) || sc.Whole() {
+		t.Errorf("the scope: cut %v, sees Rack %v, sees PhysicalServer %v", sc.RowCut(), sc.SeesType("Rack"), sc.SeesType("PhysicalServer"))
+	}
+	cut := hintOf()
+	if it := firstItem(cut); it["health_state"] != observe.AffectedUpstream || it["cause"].(map[string]any)["check"] != "" {
+		t.Errorf("the hint of a caller whose rows are cut: %+v", cut)
 	}
 }

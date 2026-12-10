@@ -32,7 +32,10 @@ func fxProp(t *testing.T, id, name string, no int, vt string, s model.Sensitivit
 	return model.Property{ID: fxID[model.PropertyKind](t, id), AttrNo: no, Name: name, ValueType: fxID[model.ValueTypeKind](t, vt), ChangeClass: model.ChangeSlow, Sensitivity: s}
 }
 
-func fxModel(t *testing.T) pgstore.SchemaModel {
+func fxModel(t *testing.T) pgstore.SchemaModel { return fxModelScoped(t, false) }
+
+// fxModelScoped is the model with a scope key on the machine (the team) when scoped is set.
+func fxModelScoped(t *testing.T, scoped bool) pgstore.SchemaModel {
 	t.Helper()
 	common := model.Trait{ID: fxID[model.TraitKind](t, "tr.common"), Name: "Common",
 		Properties: []model.Property{fxProp(t, "pr.common.name", "name", 1, "vt.string", ""), fxProp(t, "pr.common.life", "life", 4, "vt.string", "")}}
@@ -41,6 +44,11 @@ func fxModel(t *testing.T) pgstore.SchemaModel {
 			fxProp(t, "pr.machine.serial", "serial", 10, "vt.string", ""),
 			fxProp(t, "pr.machine.cpus", "cpus", 11, "vt.integer", model.SensitivityRestricted),
 			fxProp(t, "pr.machine.boot", "boot", 12, "vt.string", model.SensitivityConfidential)}}
+	if scoped {
+		team := fxProp(t, "pr.machine.team", "org.team", model.OrgNumberBase, "vt.string", "")
+		team.Namespace, team.ScopeKey = model.NamespaceOrg, true
+		machine.Properties = append(machine.Properties, team)
+	}
 	reg, err := model.NewRegistry(model.Definitions{ModelVersion: 1, Traits: []model.Trait{common}, ObjectTypes: []model.ObjectType{machine}})
 	if err != nil {
 		t.Fatal(err)
@@ -55,6 +63,8 @@ type world struct {
 	audit *queryexec.MemoryAudit
 	svc   *Service
 	rec   pgstore.SchemaRecord
+	// scoped says that the machines have a team, a scope key.
+	scoped bool
 }
 
 func (w *world) run(q string, args ...any) {
@@ -72,7 +82,10 @@ func (w *world) run(q string, args ...any) {
 	}
 }
 
-func newWorld(t *testing.T) *world {
+func newWorld(t *testing.T) *world { return newWorldScoped(t, false) }
+
+// newWorldScoped is the world of the tests; with scoped set the machines have a team (SN-A and SN-B of team a, SN-C of team b) that is a scope key.
+func newWorldScoped(t *testing.T, scoped bool) *world {
 	t.Helper()
 	ctx := context.Background()
 	dsn := pgconn.NewTestDatabase(t)
@@ -86,9 +99,9 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = pool.Close() })
-	w := &world{t: t, pool: pool, audit: queryexec.NewMemoryAudit(0)}
+	w := &world{t: t, pool: pool, audit: queryexec.NewMemoryAudit(0), scoped: scoped}
 	kg := fxID[graph.KGKind](t, "kg-0000000000000001")
-	if w.rec, err = st.CreateStorageSchema(ctx, kg, fxModel(t)); err != nil {
+	if w.rec, err = st.CreateStorageSchema(ctx, kg, fxModelScoped(t, scoped)); err != nil {
 		t.Fatal(err)
 	}
 	w.run(fmt.Sprintf(`INSERT INTO %s (id, state, hash_sum, input_digest, applied_seq, readable_through, history_floor) VALUES (1, 'serving', '\x00', '\x00', 5, 5, 0)`,
@@ -111,8 +124,12 @@ func newWorld(t *testing.T) *world {
 
 func (w *world) row(no int64, serial string, cpus int) {
 	w.t.Helper()
+	team := ""
+	if w.scoped {
+		team = fmt.Sprintf(`, "%d": {"v": %q, "g": 0, "b": "configured", "t": "2026-01-01T00:00:00Z", "r": "r"}`, model.OrgNumberBase, map[string]string{"SN-A": "a", "SN-B": "a", "SN-C": "b"}[serial])
+	}
 	doc := fmt.Sprintf(`{"10": {"v": %q, "g": 0, "b": "configured", "t": "2026-01-01T00:00:00Z", "r": "r"}, "11": {"v": %d, "g": 0, "b": "configured", "t": "2026-01-01T00:00:00Z", "r": "r"},
-		"12": {"v": "secret", "g": 0, "b": "configured", "t": "2026-01-01T00:00:00Z", "r": "r"}}`, serial, cpus)
+		"12": {"v": "secret", "g": 0, "b": "configured", "t": "2026-01-01T00:00:00Z", "r": "r"}%s}`, serial, cpus, team)
 	w.run(fmt.Sprintf(`INSERT INTO %s (obj_no, ref, type_no, name, min_grade, seq_from) VALUES ($1::bigint, 'ref-'||$1::bigint::text, 1, 'obj'||$1::bigint::text, 0, 1)`,
 		pgschema.Qualified(w.rec.Schema(), pgschema.TableObject)), no)
 	w.run(fmt.Sprintf(`INSERT INTO %s (obj_no, ref, name, min_grade, doc, content_hash, row_hash, seq_from)

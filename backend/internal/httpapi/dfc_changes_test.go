@@ -44,6 +44,8 @@ type dfcEnv struct {
 	svc     *definitions.Service
 	v       *contract.Validator
 	keys    int
+	// ifMatch is sent as If-Match on the next calls when it is not empty.
+	ifMatch string
 }
 
 // dfcLimits are the limits of the service of the next dfcNew; a test that sets them puts them back.
@@ -87,6 +89,12 @@ func (e *dfcEnv) call(who, method, target, template, body string) (int, map[stri
 	e.keys++
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+who)
+	if method == http.MethodPut {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if e.ifMatch != "" {
+		req.Header.Set("If-Match", e.ifMatch)
+	}
 	if method == http.MethodPost {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Idempotency-Key", "key-"+strings.Repeat("k", 8)+string(rune('a'+e.keys%26))+strings.Repeat("0", 8)+time.Duration(e.keys).String())

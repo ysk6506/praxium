@@ -50,7 +50,7 @@ follows:
 - 제안에는 영향 분석 결과가 첨부되고 에이전트도 읽기 전용 MCP로 조회할 수 있어요(KG 조회의 MCP 인터페이스는 읽기만 해요).
 
 ## 지금 구현된 범위
-(ADR-0177) 계보는 저장하지 않고 요청 때 머리의 소스와 매핑 문서에서 계산해요. 노드는 소스, 데이터셋, 컬럼, 정제, 피드, 객체 타입, 속성, 식별자, 링크 타입, 링크 속성이고, 간선은 `has_dataset`, `has_column`, `reads`, `column_from`, `filters`, `maps_to`, `produces`, `defines_link`예요(12-1의 `extends`, `supersedes`, `checks`, `read_by`와 도출한 그룹은 그 항목이 생길 때 더해요). 영향 분석(`what-depends`)은 `depends`와 타입, 링크 타입 목록을 답하고, `admin`과 `auditor`에게는 `readers`(소비 주체, 저장한 질의와 그 질의가 기대는 그룹, 영향받는 이중화 그룹 타입과 그것을 읽는 쪽. ADR-0201)도 답해요. `open_proposals`, `object_count`, `unreadable`은 아직 없어요. 값의 규칙 추적은 `GET /v1/definitions-lineage/trace`가 하고, 값이 가진 레코드 참조로 머리의 정의에서 규칙을 찾아요. 브랜치의 오버레이 위의 계산은 아직 없어요.
+(ADR-0177) 계보는 저장하지 않고 요청 때 머리의 소스와 매핑 문서에서 계산해요. 노드는 소스, 데이터셋, 컬럼, 정제, 피드, 객체 타입, 속성, 식별자, 링크 타입, 링크 속성, 저장한 질의(`saved_query`), 간선 정의(`edge_definition`)이고, 간선은 `has_dataset`, `has_column`, `reads`, `column_from`, `filters`, `maps_to`, `produces`, `defines_link`예요(저장한 질의와 간선 정의의 `reads`는 SQL 본문이 이름으로 보여 주는 타입과 간선 뷰까지만 이어요. ADR-0208. 12-1의 `extends`, `supersedes`, `checks`, `read_by`와 도출한 그룹은 그 항목이 생길 때 더해요). 영향 분석(`what-depends`)은 `depends`와 타입, 링크 타입 목록을 답하고, `admin`과 `auditor`에게는 `readers`(소비 주체, 저장한 질의와 그 질의가 기대는 그룹, 영향받는 이중화 그룹 타입과 그것을 읽는 쪽. ADR-0201)도 답해요. `open_proposals`, `object_count`, `unreadable`은 아직 없어요. 값의 규칙 추적은 `GET /v1/definitions-lineage/trace`가 하고, 값이 가진 레코드 참조로 머리의 정의에서 규칙을 찾아요. 브랜치의 오버레이 위의 계산은 아직 없어요.
 
 ## 관련
 - 결정: [ADR-0014](adr/0014-definitions-branches-revert.md), ADR-0008(출처 추적), ADR-0013(데이터 헬스 상태의 전파, 사용 통계), ADR-0010(저장해 둔 범위).

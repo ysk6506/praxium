@@ -61,3 +61,30 @@ func TestFirstApplyReachesOnlyTheSourcesTheChangeReaches(t *testing.T) {
 		t.Errorf("what is gone and what no run reads reach nothing: %v", got)
 	}
 }
+
+// [REQ-478] [REQ-221]
+// A mapping that reads the datasets of two sources reaches both of them: a change of that mapping holds the first apply for each source it reads.
+func TestFirstApplyOfAMappingOfSeveralSourcesReachesEachSource(t *testing.T) {
+	s, _, _ := diDesk(t)
+	ctx := context.Background()
+	in := httpapi.ItemsInput{Message: "a mapping of two sources", Items: []httpapi.ItemInput{
+		{Kind: "source", Name: "src_a", Body: diBody(impSource("src_a", "ds_a"))},
+		{Kind: "source", Name: "src_b", Body: diBody(impSource("src_b", "ds_b"))},
+		{Kind: "source", Name: "src_c", Body: diBody(impSource("src_c", "ds_c"))},
+		{Kind: "mapping", Name: "m_ab", Body: diBody(impMapping("m_ab", impFeed("f_a", "src_a.ds_a"), impFeed("f_b", "src_b.ds_b")))},
+	}}
+	if _, err := s.Apply(ctx, in, diBoth); err != nil {
+		t.Fatal(err)
+	}
+	st, _, err := s.head(ctx)
+	if err != nil || !st.hasHead {
+		t.Fatalf("the head: %v", err)
+	}
+	got, err := reachedSources(ctx, st, st.head.No, []definitions.BranchEntry{{Kind: "mapping", Name: "m_ab", Op: definitions.OpModify}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != "src_a" || got[1] != "src_b" {
+		t.Errorf("a mapping of two sources reaches %v", got)
+	}
+}

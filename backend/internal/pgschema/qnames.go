@@ -16,26 +16,36 @@ import (
 const (
 	prefixQuerySchema = "q_"
 	suffixWatermark   = "_w"
-	prefixQueryRole   = "pq_"
+	// suffixScoped marks the set of query schemas that a caller whose rows are cut by object conditions reads (ADR-0204): q_<kg_no>_<grade>_r, and
+	// q_<kg_no>_<grade>_r_w for the time of a large apply.
+	suffixScoped    = "_r"
+	prefixQueryRole = "pq_"
 )
 
 // The views and the function that every query schema of the full set has besides the views of the types and of the links. A type or a
 // link type whose name is one of these would hide it, so a plan that meets one refuses.
 const (
-	ViewObject          = "object"
-	ViewLink            = "link"
-	ViewAttribute       = "attribute"
-	ViewIdentifier      = "identifier"
-	ViewKGVersion       = "kg_version"
-	ViewChange          = "change"
-	ViewValueChange     = "value_change"
-	ViewModelType       = "model_type"
-	ViewModelAttribute  = "model_attribute"
-	ViewModelLinkType   = "model_link_type"
-	ViewModelLinkRule   = "model_link_rule"
-	ViewRedundancy      = "redundancy_status"
-	ViewIdentityEvent   = "identity_event"
-	FuncObjectDetail    = "object_detail"
+	ViewObject         = "object"
+	ViewLink           = "link"
+	ViewAttribute      = "attribute"
+	ViewIdentifier     = "identifier"
+	ViewKGVersion      = "kg_version"
+	ViewChange         = "change"
+	ViewValueChange    = "value_change"
+	ViewModelType      = "model_type"
+	ViewModelAttribute = "model_attribute"
+	ViewModelLinkType  = "model_link_type"
+	ViewModelLinkRule  = "model_link_rule"
+	ViewRedundancy     = "redundancy_status"
+	ViewIdentityEvent  = "identity_event"
+	FuncObjectDetail   = "object_detail"
+	// FuncScopeRules and FuncScopeHint are the two functions that the views of a scoped set read the row scope of the transaction with.
+	FuncScopeRules = "row_scope_rules"
+	FuncScopeHint  = "row_scope_hint"
+	// FuncScopeWhole is the third: the numbers of the types the row scope covers whole.
+	FuncScopeWhole = "row_scope_whole"
+	// FuncScopeOK says of one object (its number and the number of its type) whether the row scope covers it.
+	FuncScopeOK         = "row_scope_ok"
 	suffixAtFunction    = "_at"
 	installTokenLength  = 12
 	maxQueryColumnBytes = MaxIdentBytes
@@ -44,7 +54,7 @@ const (
 // reservedViewNames are the names a type or a link type may not take as its view.
 func reservedViewNames() map[string]bool {
 	names := []string{ViewObject, ViewLink, ViewAttribute, ViewIdentifier, ViewKGVersion, ViewChange, ViewValueChange,
-		ViewModelType, ViewModelAttribute, ViewModelLinkType, ViewModelLinkRule, ViewRedundancy, ViewIdentityEvent, FuncObjectDetail, FuncReachable, FuncShortestPath}
+		ViewModelType, ViewModelAttribute, ViewModelLinkType, ViewModelLinkRule, ViewRedundancy, ViewIdentityEvent, FuncObjectDetail, FuncReachable, FuncShortestPath, FuncScopeRules, FuncScopeHint, FuncScopeWhole, FuncScopeOK}
 	out := make(map[string]bool, len(names))
 	for _, n := range names {
 		out[n] = true
@@ -55,7 +65,19 @@ func reservedViewNames() map[string]bool {
 // QuerySchemaName is the query schema of a KG for a grade; watermark says the set for the time of an apply too large to be read half
 // way.
 func QuerySchemaName(kgNo int64, grade model.Sensitivity, watermark bool) string {
+	return setSchemaName(kgNo, grade, watermark, false)
+}
+
+// ScopedSchemaName is the query schema of the set for callers whose rows are cut by object conditions (ADR-0204).
+func ScopedSchemaName(kgNo int64, grade model.Sensitivity, watermark bool) string {
+	return setSchemaName(kgNo, grade, watermark, true)
+}
+
+func setSchemaName(kgNo int64, grade model.Sensitivity, watermark, scoped bool) string {
 	name := prefixQuerySchema + strconv.FormatInt(kgNo, 10) + "_" + string(grade)
+	if scoped {
+		name += suffixScoped
+	}
 	if watermark {
 		name += suffixWatermark
 	}
@@ -88,14 +110,34 @@ func QuerySchemaNames(kgNo int64) []string {
 	return out
 }
 
+// ScopedSchemaNames are the six schemas of the scoped sets of a KG, which a KG has only when its model has a scope key.
+func ScopedSchemaNames(kgNo int64) []string {
+	var out []string
+	for _, w := range []bool{false, true} {
+		for _, g := range QueryGrades() {
+			out = append(out, ScopedSchemaName(kgNo, g, w))
+		}
+	}
+	return out
+}
+
 // SearchPath is the value of search_path that lets a caller of a grade write a bare name: the schemas of the grade and of those
 // below it, the highest first, so a view that a higher grade makes for itself hides the one of the lower grade. The executor sets it
 // for the transaction of a query.
 func SearchPath(kgNo int64, grade model.Sensitivity, watermark bool) string {
+	return setSearchPath(kgNo, grade, watermark, false)
+}
+
+// ScopedSearchPath is SearchPath for the scoped set.
+func ScopedSearchPath(kgNo int64, grade model.Sensitivity, watermark bool) string {
+	return setSearchPath(kgNo, grade, watermark, true)
+}
+
+func setSearchPath(kgNo int64, grade model.Sensitivity, watermark, scoped bool) string {
 	var names []string
 	for _, g := range QueryGrades() {
 		if gradeRank(g) <= gradeRank(grade) {
-			names = append([]string{QuoteIdent(QuerySchemaName(kgNo, g, watermark))}, names...)
+			names = append([]string{QuoteIdent(setSchemaName(kgNo, g, watermark, scoped))}, names...)
 		}
 	}
 	return strings.Join(names, ", ")

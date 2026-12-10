@@ -48,8 +48,7 @@ func rrqRead(t *testing.T, e *pgiEnv, no int64) ingest.RunRecord {
 // a reader is given the run without the server that holds it. A cancel is kept once, at the time of the first ask, for a run opened
 // without a row of requests too; a run that is over or not there is refused, and the rows go with the run.
 func TestRrqARunKeepsWhatThePersonAskedOfItAndTheCancelOnce(t *testing.T) {
-	e := pgiOpen(t)
-	kg := e.kg(t, 1)
+	e, kg := pgiOpenKG(t)
 	rrqPut(t, e, kg, "src_a")
 	if got := rrqColumns(t, e, pgschema.TableSyncRunRequest); !slices.Equal(got, pgschema.SyncRunRequestColumns()) {
 		t.Fatalf("the table of the requests has the columns %v, the names say %v", got, pgschema.SyncRunRequestColumns())
@@ -142,8 +141,7 @@ func rrqColumns(t *testing.T, e *pgiEnv, table string) []string {
 // The runs a server takes over when it starts are the runs that are not over that it holds itself, whatever their lease, and the ones
 // whose lease ran out or that no one holds; a run of another server with a lease alive and a run that is over are not among them.
 func TestRrqTheRunsToTakeOverAreTheOwnOnesAndTheOnesWhoseLeaseRanOut(t *testing.T) {
-	e := pgiOpen(t)
-	kg := e.kg(t, 1)
+	e, kg := pgiOpenKG(t)
 	for _, s := range []string{"s1", "s2", "s3", "s4", "s5"} {
 		rrqPut(t, e, kg, s)
 	}
@@ -169,8 +167,8 @@ func TestRrqTheRunsToTakeOverAreTheOwnOnesAndTheOnesWhoseLeaseRanOut(t *testing.
 // A list of runs is newest first, one page at a time from the run it goes on from, and picks by the KG, the source and the stages; the
 // numbers of the sources of a KG are the ones putting them gave.
 func TestRrqAListOfRunsIsNewestFirstPickedByKGSourceAndStage(t *testing.T) {
-	e := pgiOpen(t)
-	one, two := e.kg(t, 1), e.kg(t, 2)
+	e, one := pgiOpenKG(t)
+	two := e.kg(t, 2)
 	a, b := rrqPut(t, e, one, "src_a"), rrqPut(t, e, one, "src_b")
 	rrqPut(t, e, two, "src_c")
 	if again := rrqPut(t, e, one, "src_a"); again != a {

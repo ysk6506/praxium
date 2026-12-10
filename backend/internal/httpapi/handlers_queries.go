@@ -139,6 +139,8 @@ type QueryCaller struct {
 	Human   bool
 	AdHoc   bool
 	Grade   model.Sensitivity
+	// Scope is the row scope of a caller whose grants cut its rows by conditions on scope keys (ADR-0204); nil reads every row of the grade.
+	Scope *model.RowScope
 }
 
 // AdHocCall is a free-form query: on which KG, the text, the values by position ($1), and the limits it asks for.
@@ -231,7 +233,7 @@ func (c *call) queryCaller(adhoc bool, kg string) (QueryCaller, bool) {
 	if kg == "" {
 		kg = "main"
 	}
-	grade, ok, p := c.s.view().read.QueryGrade(c.r.Context(), c.subject, kg)
+	st, ok, p := c.s.view().read.QueryStanding(c.r.Context(), c.subject, kg)
 	if p != nil {
 		c.failProblem(p)
 		return who, false
@@ -240,7 +242,7 @@ func (c *call) queryCaller(adhoc bool, kg string) (QueryCaller, bool) {
 		c.fail("permission.not_in_scope", map[string]any{"reason": "no_whole_read", "kg": kg})
 		return who, false
 	}
-	who.Grade = grade
+	who.Grade, who.Scope = st.Grade, st.Scope
 	return who, true
 }
 
@@ -311,7 +313,8 @@ func isObject(raw json.RawMessage) bool {
 	return strings.HasPrefix(t, "{") && strings.HasSuffix(t, "}")
 }
 
-// createSavedQuery serves POST /v1/saved-queries.
+// createSavedQuery serves POST /v1/saved-queries. A server that keeps the saved queries as items of the definitions saves one by a proposal (ADR-0208): the
+// answer says whether it was merged or waits in review.
 func (c *call) createSavedQuery() {
 	svc, ok := c.queryService()
 	if !ok {
@@ -319,6 +322,9 @@ func (c *call) createSavedQuery() {
 	}
 	in, ok := c.definitionBody(true)
 	if !ok {
+		return
+	}
+	if c.proposeSavedQuery(svc, "", &in) {
 		return
 	}
 	s, err := svc.SaveSavedQuery(c.r.Context(), "", in)
@@ -329,7 +335,7 @@ func (c *call) createSavedQuery() {
 	c.audit("saved_query_saved", "query_id", s.ID, "revision", s.Revision)
 	c.w.Header().Set("Location", "/v1/saved-queries/"+s.ID)
 	c.w.Header().Set("ETag", s.ETag())
-	c.created(savedQueryView(s))
+	c.created(proposedChange{state: changeMerged}.view(savedQueryView(s)))
 }
 
 // replaceSavedQuery serves PUT /v1/saved-queries/{query_id}: the whole definition, with the revision that was read as If-Match.
@@ -352,6 +358,9 @@ func (c *call) replaceSavedQuery() {
 		return
 	}
 	in.IfRevision = cur.Revision
+	if c.proposeSavedQuery(svc, id, &in) {
+		return
+	}
 	s, err := svc.SaveSavedQuery(c.r.Context(), id, in)
 	if err != nil {
 		c.queryError(err, "saved-query", id)
@@ -359,7 +368,7 @@ func (c *call) replaceSavedQuery() {
 	}
 	c.audit("saved_query_saved", "query_id", s.ID, "revision", s.Revision)
 	c.w.Header().Set("ETag", s.ETag())
-	c.ok(savedQueryView(s), nil)
+	c.ok(proposedChange{state: changeMerged}.view(savedQueryView(s)), nil)
 }
 
 // deleteSavedQuery serves DELETE /v1/saved-queries/{query_id}.
@@ -377,12 +386,15 @@ func (c *call) deleteSavedQuery() {
 	if !c.ifMatch(cur.ETag()) {
 		return
 	}
+	if c.proposeSavedQuery(svc, id, nil) {
+		return
+	}
 	if err := svc.DeleteSavedQuery(c.r.Context(), id, c.subject.ID); err != nil {
 		c.queryError(err, "saved-query", id)
 		return
 	}
 	c.audit("saved_query_deleted", "query_id", id)
-	c.ok(map[string]any{"id": id, "deleted": true}, nil)
+	c.ok(proposedChange{state: changeMerged}.view(nil), nil)
 }
 
 // checkSavedQuery serves POST /v1/saved-queries:check: the check of a definition, whose problems are the answer and not a failure of the call.

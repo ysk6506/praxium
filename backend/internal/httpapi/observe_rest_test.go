@@ -18,7 +18,11 @@ import (
 // signals. What the rows are made of is tested in the observe unit; here the routes, the shapes against the contract and the hint on the answers.
 
 // obsWorld is a server whose KG has the health of two sources, one of which fails, some points of the quality and one objective.
-func obsWorld(t *testing.T) *kgWorld {
+func obsWorld(t *testing.T) *kgWorld { return obsWorldWith(t, kgOptions{}, false) }
+
+// obsWorldWith is obsWorld over the options (the grants the server judges by), and with rackData the racks' dataset that has no data, so that the health of
+// Rack has a reason made of records.
+func obsWorldWith(t *testing.T, opts kgOptions, rackData bool) *kgWorld {
 	t.Helper()
 	min := 0.9
 	obj, problems := observe.ObjectiveDoc{ID: "ob.racks-named", Target: observe.Target{Kind: observe.ResObjectType, ID: "Rack"}, Kind: observe.ObjFillRate,
@@ -26,7 +30,7 @@ func obsWorld(t *testing.T) *kgWorld {
 	if len(problems) > 0 {
 		t.Fatal(problems)
 	}
-	return buildKGWorld(t, kgOptions{observe: func(store *graph.ScratchStore, kg graph.KG, reg *model.Registry, clock kernel.Clock) *observe.Service {
+	opts.observe = func(store *graph.ScratchStore, kg graph.KG, reg *model.Registry, clock kernel.Clock) *observe.Service {
 		st := observe.NewMem()
 		svc := observe.New(observe.Config{Store: st, Defs: observe.SampleDefinitions(obj), KGs: store, Registry: func() *model.Registry { return reg }, Clock: clock})
 		now := clock.Now()
@@ -36,14 +40,26 @@ func obsWorld(t *testing.T) *kgWorld {
 			return observe.Health{KG: id, Kind: kind, ID: rid, State: state, Own: own, Causes: causes, Since: now.Add(-time.Hour), Evaluated: now, Set: 1}
 		}
 		ctx := context.Background()
-		if _, err := st.ReplaceHealth(ctx, id, []observe.Health{
+		rows := []observe.Health{
 			row(observe.ResSource, "src_racks", observe.Healthy, observe.Healthy),
 			row(observe.ResSource, "src_servers", observe.Failing, observe.Failing, bad),
 			row(observe.ResDataset, "src_servers/ds_servers", observe.AffectedUpstream, observe.Healthy, bad),
 			row(observe.ResFeed, "f_servers", observe.AffectedUpstream, observe.Healthy, bad),
 			row(observe.ResObjectType, "Rack", observe.Healthy, observe.Healthy),
 			row(observe.ResObjectType, "PhysicalServer", observe.AffectedUpstream, observe.Healthy, bad),
-		}, now); err != nil {
+		}
+		if rackData {
+			noData := observe.CauseRef{Kind: observe.ResDataset, ID: "src_racks/ds_racks", Check: observe.CheckNoData, State: observe.Degraded}
+			ds := row(observe.ResDataset, "src_racks/ds_racks", observe.Degraded, observe.Degraded, noData)
+			ds.Checks = []observe.Check{{Name: observe.CheckNoData, State: observe.Degraded, Observed: 0, Threshold: 1}}
+			rows = append(rows, ds)
+			for i := range rows {
+				if rows[i].Kind == observe.ResObjectType && rows[i].ID == "Rack" {
+					rows[i] = row(observe.ResObjectType, "Rack", observe.AffectedUpstream, observe.Healthy, noData)
+				}
+			}
+		}
+		if _, err := st.ReplaceHealth(ctx, id, rows, now); err != nil {
 			t.Fatal(err)
 		}
 		fill := func(seq int64, num, den int64) observe.Signal {
@@ -51,11 +67,17 @@ func obsWorld(t *testing.T) *kgWorld {
 				At: now.Add(time.Duration(seq) * time.Minute), Value: float64(num) / float64(den), Num: num, Den: den, Seq: seq}
 		}
 		run := observe.Signal{KG: id, Kind: observe.ResDataset, ID: "src_servers/ds_servers", Metric: observe.MRecordsReceived, Window: observe.WindowRun, At: now, Value: 120, Run: 7, Set: 1}
-		if err := st.AppendSignals(ctx, []observe.Signal{fill(1, 8, 10), fill(2, 9, 10), run}); err != nil {
+		sigs := []observe.Signal{fill(1, 8, 10), fill(2, 9, 10), run}
+		if rackData {
+			sigs = append(sigs, observe.Signal{KG: id, Kind: observe.ResDataset, ID: "src_racks/ds_racks", Metric: observe.MRecordsReceived, Window: observe.WindowRun, At: now, Value: 0, Run: 7, Set: 1},
+				observe.Signal{KG: id, Kind: observe.ResPipeline, ID: "src_racks", Metric: observe.MRunDuration, Window: observe.WindowRun, At: now, Value: 3, Run: 7, Set: 1})
+		}
+		if err := st.AppendSignals(ctx, sigs); err != nil {
 			t.Fatal(err)
 		}
 		return svc
-	}}, access.RoleViewer)
+	}
+	return buildKGWorld(t, opts, access.RoleViewer)
 }
 
 func okJSON(t *testing.T, r reply) map[string]any {

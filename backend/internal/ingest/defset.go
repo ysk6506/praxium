@@ -152,6 +152,14 @@ func CompileSet(reg *model.Registry, set DefinitionSet) ([]*Plan, error) {
 			mc.add(ecSetNoMapID, ptr("id"), nil, "a mapping of a definition set needs an id")
 		}
 		checkTaken(mc, m, taken)
+		if hasQualified(m) {
+			made := compileSlices(reg, c, mc, m, sources, owners)
+			c.take(m.ID, mc.list, mc.omitted)
+			if !mc.any() {
+				plans = append(plans, made...)
+			}
+			continue
+		}
 		src, paired := pairSource(mc, m, sources, owners)
 		c.take(m.ID, mc.list, mc.omitted)
 		if !paired {
@@ -187,7 +195,8 @@ func datasetOwners(sources []Source) map[string][]string {
 	return out
 }
 
-// datasetsRead are the datasets a mapping reads: what its feeds and refinements read that is not one of its refinements.
+// datasetsRead are the datasets a mapping reads from the source it is paired with: what its feeds and refinements read that is not one of its
+// refinements and does not name another source (<source id>.<dataset id>, ADR-0205).
 func datasetsRead(m Mapping) []string {
 	own := map[string]bool{}
 	for _, r := range m.Refinements {
@@ -195,7 +204,7 @@ func datasetsRead(m Mapping) []string {
 	}
 	var out []string
 	add := func(id string) {
-		if id != "" && !own[id] && !slices.Contains(out, id) {
+		if id != "" && !own[id] && !strings.Contains(id, ".") && !slices.Contains(out, id) {
 			out = append(out, id)
 		}
 	}

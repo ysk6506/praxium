@@ -141,8 +141,8 @@ func TestOrgModelFileErrors(t *testing.T) {
 	refused := wrap(`{"type":"Server","properties":[{"name":"org.a","value_type":"string","required":true,"scope_key":true,"history_kind":"volatile"}]}`)
 	items := mustParse(t, refused)
 	filled := model.FillOverlays(baseline(), nil, items, counter(100001))
-	if errs := model.CheckOverlay(filled[0]); len(errs) != 3 || !hasCode(errs, model.CodeOverlayField) {
-		t.Errorf("CheckOverlay() = %v, want three refusals", errs)
+	if errs := model.CheckOverlay(filled[0]); len(errs) != 2 || !hasCode(errs, model.CodeOverlayField) {
+		t.Errorf("CheckOverlay() = %v, want two refusals (a scope key is taken since ADR-0204)", errs)
 	}
 }
 

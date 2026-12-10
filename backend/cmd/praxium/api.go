@@ -109,7 +109,7 @@ func execute(args []string, stdout, stderr io.Writer, w wiring) int {
 func runCommand(args []string, stdout, stderr io.Writer, w wiring) (code int, handled bool) {
 	// the commands that take the words after their own name
 	commands := map[string]func([]string, io.Writer, io.Writer, wiring) int{
-		"local": runLocal, "dev": runDev, "ingest": runIngest, "model": runModel, "definitions": runDefinitions, "secret": runSecret, "bench": runBench, "sample-source": runSampleSource,
+		"local": runLocal, "dev": runDev, "ingest": runIngest, "model": runModel, "definitions": runDefinitions, "secret": runSecret, "falkordb": runFalkorDB, "bench": runBench, "sample-source": runSampleSource,
 		"contract": func(a []string, o, e io.Writer, _ wiring) int { return runContract(a, o, e) },
 	}
 	switch run, isCommand := commands[args[0]]; {
@@ -467,7 +467,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		held = on.held.registry
 	}
 	src := mcpSourceOf(queries, store, reg, held, on.queries, mcpGate{log: log, grants: kit.grants, now: d.clock.Now, cap: p.opts.mcp.grantCap(), observe: on.observe.service()})
-	src.info = info
+	src.info, src.cypher = info, on.graphs.reader()
 	mounts, err := mcpMounts(p, kit, d, log, reg, src)
 	if err != nil {
 		return nil, err
@@ -492,8 +492,8 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	}
 	on.offerControl(&cfg, kit, p.opts.audit)
 	on.queries.offer(&cfg)
-	on.graphs.offer(&cfg)                          // the same: a store that keeps no graph stores must say so
-	if accept := acceptFor(on, d); accept != nil { // the same: a store without the record of definitions must say so (ADR-0164)
+	on.graphs.offer(&cfg, p.opts.mcp.limits, d.clock) // the same: a store that keeps no graph stores must say so
+	if accept := acceptFor(on, d); accept != nil {    // the same: a store without the record of definitions must say so (ADR-0164)
 		cfg.Accept = accept
 	}
 	return httpapi.New(cfg)

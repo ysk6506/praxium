@@ -299,3 +299,107 @@ func TestRefinementColumnsOfTheNewOperations(t *testing.T) {
 		t.Errorf("the operations that make the value: %+v %+v", one, two)
 	}
 }
+
+// [REQ-478] a mapping that reads the datasets of two sources is two slices of one mapping: the graph follows each slice into its own source, and the
+// columns of either source reach the types made of them.
+func TestGraphFollowsAMappingOfSeveralSources(t *testing.T) {
+	srcA := ingest.Source{ID: "src_a", Adapter: "file", Datasets: []ingest.Dataset{{ID: "ds_servers", NaturalKey: []string{"asset_id"}, Columns: cols("asset_id", "hostname")}}}
+	srcB := ingest.Source{ID: "src_b", Adapter: "file", Datasets: []ingest.Dataset{{ID: "ds_racks", NaturalKey: []string{"rack_id"}, Columns: cols("rack_id", "label")}}}
+	sliceA := ingest.Mapping{ID: "m_x", Feeds: []ingest.Feed{{ID: "f_servers", Dataset: "ds_servers", ObjectType: "PhysicalServer", Basis: "configured", CreatesObjects: true,
+		Attributes: []ingest.AttrMap{{Attribute: "name", Column: "hostname"}},
+		Identity:   []ingest.IdentityMap{{Components: []ingest.KeyComponent{{Property: "asset_id", Column: "asset_id"}}}}}}}
+	sliceB := ingest.Mapping{ID: "m_x", Feeds: []ingest.Feed{{ID: "f_racks", Dataset: "ds_racks", ObjectType: "Rack", Basis: "configured", CreatesObjects: true,
+		Attributes: []ingest.AttrMap{{Attribute: "name", Column: "label"}},
+		Identity:   []ingest.IdentityMap{{Components: []ingest.KeyComponent{{Property: "rack_id", Column: "rack_id"}}}}}}}
+	g := lineage.Build(lineage.Input{SetNo: 1, SetHash: "h",
+		Sources: []lineage.SourceDoc{{ItemID: "item-a", Source: srcA}, {ItemID: "item-b", Source: srcB}},
+		Mappings: []lineage.MappingDoc{{ItemID: "item-map", Mapping: sliceA, SourceID: "src_a"},
+			{ItemID: "item-map", Mapping: sliceB, SourceID: "src_b"}}})
+	for _, c := range []struct{ node, want string }{
+		{"column:src_a/ds_servers/hostname", "attribute:PhysicalServer.name"},
+		{"column:src_b/ds_racks/label", "attribute:Rack.name"},
+	} {
+		nodes, _, err := g.Walk(lineage.Start{NodeID: c.node}, lineage.Down)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := []string{}
+		for _, n := range nodes {
+			ids = append(ids, n.ID)
+		}
+		if !slices.Contains(ids, c.want) {
+			t.Errorf("%s does not reach %s: %v", c.node, c.want, ids)
+		}
+	}
+	for _, c := range []struct{ source, dataset, typ string }{{"src_a", "ds_servers", "PhysicalServer"}, {"src_b", "ds_racks", "Rack"}} {
+		im, err := g.WhatDepends(lineage.Target{Kind: lineage.TargetDataset, Source: c.source, Dataset: c.dataset}, lineage.ActionRetire)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(im.Types) != 1 || im.Types[0].Name != c.typ || dependent(t, im, "item-map").Class != lineage.ClassWillBreak {
+			t.Errorf("the dataset %s/%s reaches %+v", c.source, c.dataset, im.Types)
+		}
+	}
+}
+
+// [REQ-592] [REQ-600] [ADR-0208] the saved queries and the edge definitions are nodes of the lineage, read from the types their text names; a saved query is read from the
+// edge definitions whose views it names; a retired type breaks them, and a change of an edge definition may change the queries that read it.
+func TestSavedQueriesAndEdgeDefinitionsAreInTheLineage(t *testing.T) {
+	src := ingest.Source{ID: "src_inventory", Adapter: "file", Datasets: []ingest.Dataset{{ID: "ds_racks", NaturalKey: []string{"rack_id"}, Columns: cols("rack_id", "label")}}}
+	m := ingest.Mapping{ID: "src_inventory", Feeds: []ingest.Feed{{ID: "f_racks", Dataset: "ds_racks", ObjectType: "Rack", Basis: "configured", CreatesObjects: true,
+		Attributes: []ingest.AttrMap{{Attribute: "name", Column: "label"}}, Identity: []ingest.IdentityMap{{Components: []ingest.KeyComponent{{Property: "rack_id", Column: "rack_id"}}}}}}}
+	g := lineage.Build(lineage.Input{SetNo: 1, SetHash: "h",
+		Sources:  []lineage.SourceDoc{{ItemID: "item-src", Source: src}},
+		Mappings: []lineage.MappingDoc{{ItemID: "item-map", Mapping: m, SourceID: "src_inventory"}},
+		Queries: []lineage.QueryDoc{
+			{ItemID: "ed.next-rack", Kind: "edge_definition", Edge: true, Name: "next-rack", Types: []string{"Rack"}},
+			{ItemID: "sq.racks", Kind: "saved_query", Name: "racks", Types: []string{"Rack"}},
+			{ItemID: "sq.chain", Kind: "saved_query", Name: "chain", Edges: []string{"next-rack"}},
+			{ItemID: "sq.lost", Kind: "saved_query", Name: "lost", Edges: []string{"no-such-edge"}},
+		}})
+	nodes, edges, err := g.Walk(lineage.Start{ItemID: "sq.chain"}, lineage.Up)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, n := range nodes {
+		ids = append(ids, n.ID)
+	}
+	for _, want := range []string{"saved_query:chain", "edge_definition:next-rack", "type:Rack", "feed:f_racks"} {
+		if !slices.Contains(ids, want) {
+			t.Errorf("%s is not upstream of the saved query: %v", want, ids)
+		}
+	}
+	reads := map[string]bool{}
+	for _, e := range edges {
+		if e.Kind == lineage.EdgeReads && e.Via != "" {
+			reads[e.From+">"+e.To] = true
+		}
+	}
+	if !reads["type:Rack>edge_definition:next-rack"] || !reads["edge_definition:next-rack>saved_query:chain"] {
+		t.Errorf("the reads of the queries: %v", reads)
+	}
+	if n, ok := g.Node("saved_query:chain"); !ok || n.Kind != lineage.NodeSavedQuery || n.ItemID != "sq.chain" {
+		t.Errorf("the node of a saved query: %+v", n)
+	}
+	if _, ok := g.Node("saved_query:lost"); !ok {
+		t.Error("a saved query that names a view that is not an edge definition is still a node")
+	}
+	im, err := g.WhatDepends(lineage.Target{Kind: lineage.TargetType, ObjectType: "Rack"}, lineage.ActionRetire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range []string{"sq.racks", "ed.next-rack", "sq.chain", "item-map"} {
+		if d := dependent(t, im, item); d.Class != lineage.ClassWillBreak {
+			t.Errorf("%s of a retired type = %+v", item, d)
+		}
+	}
+	im, err = g.WhatDepends(lineage.Target{Kind: lineage.TargetItem, ItemID: "ed.next-rack"}, lineage.ActionModify)
+	if err != nil || dependent(t, im, "sq.chain").Class != lineage.ClassMayChange {
+		t.Errorf("a changed edge definition reaches the saved query that reads it: %+v %v", im, err)
+	}
+	im, err = g.WhatDepends(lineage.Target{Kind: lineage.TargetItem, ItemID: "ed.next-rack"}, lineage.ActionDelete)
+	if err != nil || dependent(t, im, "sq.chain").Class != lineage.ClassWillBreak {
+		t.Errorf("a deleted edge definition breaks the saved query that reads it: %+v %v", im, err)
+	}
+}

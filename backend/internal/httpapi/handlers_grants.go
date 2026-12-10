@@ -50,9 +50,13 @@ func grantView(g access.Grant, now time.Time) map[string]any {
 		}
 		delegate = map[string]any{"grantable_roles": roles}
 	}
+	conds := make(map[string]any, len(g.Scope.Conditions))
+	for k, v := range g.Scope.Conditions {
+		conds[k] = nonNilStrings(v)
+	}
 	return map[string]any{
 		"id": g.ID, "subject_id": g.SubjectID, "subject_kind": string(g.SubjectKind), "role": string(g.Role),
-		"scope": map[string]any{"kgs": nonNilStrings(g.Scope.KGs), "members": members}, "max_grade": string(g.MaxGrade),
+		"scope": map[string]any{"kgs": nonNilStrings(g.Scope.KGs), "members": members, "object_conditions": conds}, "max_grade": string(g.MaxGrade),
 		"state": g.State(now), "reason": g.Reason, "granted_by": g.GrantedBy, "granted_at": timeText(g.GrantedAt),
 		"expires_at": timeText(g.ExpiresAt), "revoked_at": timeText(g.RevokedAt), "revoked_by": textOrNil(g.RevokedBy), "delegate": delegate,
 	}
@@ -89,8 +93,9 @@ type grantBody struct {
 	SubjectID string `json:"subject_id"`
 	Role      string `json:"role"`
 	Scope     struct {
-		KGs     []string        `json:"kgs"`
-		Members []access.Member `json:"members"`
+		KGs        []string            `json:"kgs"`
+		Members    []access.Member     `json:"members"`
+		Conditions map[string][]string `json:"object_conditions"`
 	} `json:"scope"`
 	MaxGrade  string `json:"max_grade"`
 	Reason    string `json:"reason"`
@@ -114,7 +119,7 @@ func (c *call) createGrant() {
 		c.fail("invalid_input.field", nil, field("/role", "invalid_input.field_format", map[string]any{"reason": "not one of the eight roles"}))
 		return
 	}
-	req := access.GrantRequest{SubjectID: body.SubjectID, Role: role, Scope: access.Scope{KGs: body.Scope.KGs, Members: body.Scope.Members},
+	req := access.GrantRequest{SubjectID: body.SubjectID, Role: role, Scope: access.Scope{KGs: body.Scope.KGs, Members: body.Scope.Members, Conditions: body.Scope.Conditions},
 		MaxGrade: access.Grade(body.MaxGrade), Reason: body.Reason}
 	if body.ExpiresAt != "" {
 		t, err := time.Parse(time.RFC3339, body.ExpiresAt)

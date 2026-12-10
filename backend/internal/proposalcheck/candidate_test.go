@@ -2,6 +2,8 @@ package proposalcheck
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -77,17 +79,58 @@ func cndDelta(c Candidate, typ string) TypeDelta {
 	return TypeDelta{}
 }
 
-// [REQ-219] A candidate that changes nothing the rows make shows no difference, whatever the plans say.
-func TestCandidateOfAChangeThatMakesTheSameKeysShowsNoDifference(t *testing.T) {
+// [REQ-219] [ADR-0208] A change that makes the same keys and reads an attribute from another column makes the same objects, and the candidate tells the objects whose values
+// change by type: the two servers are the same objects with other names, the VMs are as they were. A change that only writes the attributes in another order is no difference.
+func TestCandidateTellsTheObjectsWhoseValuesChangeAndNoneWhenTheValuesAreTheSame(t *testing.T) {
 	base := []*ingest.Plan{cndPlan(t, cndSource, cndServerFeed, cndVMFeed)}
 	renamed := strings.Replace(cndServerFeed, `"attribute":"name","column":"asset_id"`, `"attribute":"name","column":"serial"`, 1)
 	next := []*ingest.Plan{cndPlan(t, cndSource, renamed, cndVMFeed)}
 	c := cndCompute(t, base, next, cndStored())
-	if !c.Computed || c.Changed || c.ObjectsBase != 4 || c.ObjectsNext != 4 || c.Sampled || len(c.Incomplete) != 0 {
-		t.Fatalf("want 4 objects either way and no difference: %+v", c)
+	if !c.Computed || !c.Changed || c.ObjectsBase != 4 || c.ObjectsNext != 4 || c.Sampled || len(c.Incomplete) != 0 || c.ObjectsAdded() != 0 || c.ObjectsRemoved() != 0 {
+		t.Fatalf("want the same 4 objects either way: %+v", c)
 	}
-	if got := WithCandidate(Risk{Grade: R2, Need: NeedOf(R2)}, &c); got.Grade != R2 || len(got.Reasons) != 0 {
+	if d := cndDelta(c, "PhysicalServer"); d.Modified != 2 || cndDelta(c, "VirtualMachine").Modified != 0 || c.ObjectsModified() != 2 {
+		t.Fatalf("the two servers have other values: %+v", c.Objects)
+	}
+	for _, u := range c.Unchecked {
+		if u == UncheckedValues {
+			t.Fatalf("the values are computed: %v", c.Unchecked)
+		}
+	}
+	got := WithCandidate(Risk{Grade: R2, Need: NeedOf(R2)}, &c)
+	if got.Grade != R3 || got.Reasons[len(got.Reasons)-1].Code != CodeValuesChangedMany {
+		t.Fatalf("half of the objects have other values: R3: %+v", got)
+	}
+	reordered := strings.Replace(cndServerFeed, `"attributes":[{"attribute":"serial_number","column":"serial"},{"attribute":"manufacturer","column":"manufacturer"},{"attribute":"name","column":"asset_id"}]`,
+		`"attributes":[{"attribute":"name","column":"asset_id"},{"attribute":"manufacturer","column":"manufacturer"},{"attribute":"serial_number","column":"serial"}]`, 1)
+	if reordered == cndServerFeed {
+		t.Fatal("the feed was not reordered")
+	}
+	same := cndCompute(t, base, []*ingest.Plan{cndPlan(t, cndSource, reordered, cndVMFeed)}, cndStored())
+	if !same.Computed || same.Changed || same.ObjectsModified() != 0 {
+		t.Fatalf("the same values in another order are no difference: %+v", same)
+	}
+	if got := WithCandidate(Risk{Grade: R2, Need: NeedOf(R2)}, &same); got.Grade != R2 || len(got.Reasons) != 0 {
 		t.Fatalf("a candidate with no difference leaves the grade: %+v", got)
+	}
+}
+
+// [REQ-219] [REQ-220] [ADR-0208] A few objects with other values make the change R2, and a tenth or more of them R3; a candidate is never taken to lower the grade.
+func TestWithCandidateRaisesTheGradeByTheShareOfObjectsWithOtherValuesAndNeverLowersIt(t *testing.T) {
+	few := Candidate{Computed: true, ObjectsBase: 100, Objects: []TypeDelta{{Type: "A", Base: 100, Next: 100, Modified: 3}}}
+	if r := WithCandidate(Risk{Grade: R1}, &few); r.Grade != R2 || r.Reasons[0].Code != CodeValuesChanged || !r.KGEffect {
+		t.Fatalf("a few objects: R2: %+v", r)
+	}
+	if r := WithCandidate(Risk{Grade: R3, Need: NeedOf(R3)}, &few); r.Grade != R3 {
+		t.Fatalf("a candidate does not lower a grade: %+v", r)
+	}
+	many := Candidate{Computed: true, ObjectsBase: 100, Objects: []TypeDelta{{Type: "A", Base: 100, Next: 100, Modified: 10}}, Sampled: true}
+	if r := WithCandidate(Risk{Grade: R1}, &many); r.Grade != R3 || r.Reasons[0].Code != CodeValuesChangedMany || !strings.Contains(r.Reasons[0].Message, "sample") {
+		t.Fatalf("a tenth: R3: %+v", r)
+	}
+	none := Candidate{Computed: true, ObjectsBase: 100, Objects: []TypeDelta{{Type: "A", Base: 100, Next: 100}}}
+	if r := WithCandidate(Risk{Grade: R0}, &none); r.Grade != R0 || len(r.Reasons) != 0 {
+		t.Fatalf("a candidate that shows nothing lowers nothing and raises nothing: %+v", r)
 	}
 }
 
@@ -264,6 +307,65 @@ func TestSavedQueriesThatNameWhatAChangeTakesAwayAreListed(t *testing.T) {
 	}
 }
 
+// [REQ-594] [ADR-0208] A change that removes or changes an edge definition, removes the mapping that was the only one to make a type, or removes an item of an
+// older branch that holds no kind, tells the saved queries that read the view of it.
+func TestSavedQueriesThatReadAnEdgeDefinitionOrATypeThatGoesAreListed(t *testing.T) {
+	mapping := func(types ...string) []byte {
+		var feeds []string
+		for i, ty := range types {
+			feeds = append(feeds, fmt.Sprintf(`{"id":"f%d","dataset":"ds","object_type":%q,"basis":"configured","creates_objects":true}`, i, ty))
+		}
+		return []byte(`{"feeds":[` + strings.Join(feeds, ",") + `]}`)
+	}
+	heads := []definitions.ResolvedItem{
+		{ItemID: "map-a", Kind: ingest.ItemKindMapping, Body: mapping("Rack", "Server")},
+		{ItemID: "map-b", Kind: ingest.ItemKindMapping, Body: mapping("Server")},
+	}
+	base := func(id string) (definitions.ResolvedItem, bool) {
+		for _, it := range heads {
+			if it.ItemID == id {
+				return it, true
+			}
+		}
+		if id == definitions.EdgeItemPrefix+"next-rack" {
+			return definitions.ResolvedItem{ItemID: id, Kind: definitions.KindEdgeDefinition}, true
+		}
+		return definitions.ResolvedItem{}, false
+	}
+	queries := []QueryRef{
+		{ID: "racks", SQL: `SELECT name FROM rack`},
+		{ID: "servers", SQL: `SELECT name FROM server`},
+		{ID: "chain", SQL: `SELECT * FROM reachable(1, ARRAY['next_rack'])`},
+	}
+	view := func(s string) string { return strings.ToLower(s) }
+	edge := func(id string) string { return strings.ReplaceAll(id, "-", "_") }
+	run := func(entries ...definitions.BranchEntry) []string {
+		var ids []string
+		for _, b := range BrokenQueriesOf(BrokenInput{Entries: entries, Base: base, Queries: queries, EdgeView: edge, Mappings: heads, TypeView: view}) {
+			ids = append(ids, b.ID)
+		}
+		return ids
+	}
+	if got := run(definitions.BranchEntry{ItemID: "map-a", Op: definitions.OpRemove}); !slices.Equal(got, []string{"racks"}) {
+		t.Fatalf("map-a is the only mapping that makes Rack (Server is made by map-b too), and its removal holds no kind: %v", got)
+	}
+	if got := run(definitions.BranchEntry{ItemID: "map-a", Kind: ingest.ItemKindMapping, Op: definitions.OpModify, Body: mapping("Rack", "Server")}); len(got) != 0 {
+		t.Fatalf("a mapping that still makes its types breaks no query: %v", got)
+	}
+	if got := run(definitions.BranchEntry{ItemID: "map-a", Kind: ingest.ItemKindMapping, Op: definitions.OpModify, Body: mapping("Server")}); !slices.Equal(got, []string{"racks"}) {
+		t.Fatalf("a mapping that stops making Rack: %v", got)
+	}
+	if got := run(definitions.BranchEntry{ItemID: definitions.EdgeItemPrefix + "next-rack", Kind: definitions.KindEdgeDefinition, Op: definitions.OpModify, Body: []byte(`{}`)}); !slices.Equal(got, []string{"chain"}) {
+		t.Fatalf("a changed edge definition may change what the query that reads its view returns: %v", got)
+	}
+	if got := run(definitions.BranchEntry{ItemID: definitions.EdgeItemPrefix + "next-rack", Op: definitions.OpRemove}); !slices.Equal(got, []string{"chain"}) {
+		t.Fatalf("a removal of an edge definition that holds no kind: %v", got)
+	}
+	if got := run(definitions.BranchEntry{ItemID: definitions.EdgeItemPrefix + "next-rack", Kind: definitions.KindEdgeDefinition, Op: definitions.OpAdd, Body: []byte(`{}`)}); len(got) != 0 {
+		t.Fatalf("a new edge definition breaks nothing: %v", got)
+	}
+}
+
 // [REQ-592][REQ-600] A saved query and an edge definition have grades of their own: no result in the KG changes, and a removal or a change may break callers.
 func TestGradesOfQueryAndEdgeDefinitions(t *testing.T) {
 	cases := []struct {
@@ -284,5 +386,24 @@ func TestGradesOfQueryAndEdgeDefinitions(t *testing.T) {
 		if r.Grade != c.grade || r.Reasons[0].Code != c.code || r.KGEffect || r.Floor != "" {
 			t.Errorf("%s %s: want %s %s with no effect on the KG: %+v", c.kind, c.op, c.grade, c.code, r)
 		}
+	}
+}
+
+// [REQ-478] [REQ-219] The candidate of a mapping of several sources is computed for each source it reads: the objects of both sources are counted, and
+// a change on the slice of one source shows only in that source's objects.
+func TestCandidateFollowsTheSlicesOfAMappingOfSeveralSources(t *testing.T) {
+	second := strings.Replace(cndSource, `"src_cnd"`, `"src_two"`, 1)
+	servers := cndPlan(t, cndSource, cndServerFeed)
+	vms := cndPlan(t, second, cndVMFeed)
+	rec := cndStored()
+	rec["src_two/ds_vms"] = rec["src_cnd/ds_vms"]
+	base := []*ingest.Plan{servers, vms}
+	same := cndCompute(t, base, base, rec)
+	if !same.Computed || same.Changed || same.ObjectsBase != 4 || same.ObjectsNext != 4 {
+		t.Fatalf("want the objects of both sources counted: %+v", same)
+	}
+	c := cndCompute(t, base, []*ingest.Plan{vms}, rec)
+	if !c.Computed || !c.Changed || c.ObjectsBase != 4 || cndDelta(c, "PhysicalServer").Base != 2 || cndDelta(c, "PhysicalServer").Next != 0 || cndDelta(c, "VirtualMachine").Next != 2 {
+		t.Fatalf("a slice that goes takes only the objects of its source: %+v", c)
 	}
 }

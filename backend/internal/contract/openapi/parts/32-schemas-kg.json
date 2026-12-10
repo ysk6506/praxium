@@ -870,7 +870,7 @@
           },
           "wait_timeout": {
             "type": "string",
-            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S."
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S. The server waits at most 30 seconds: a longer time is cut to it and the answer says so in meta.warnings (wait_timeout_capped)."
           },
           "max_staleness": {
             "type": "string",
@@ -938,7 +938,7 @@
           },
           "wait_timeout": {
             "type": "string",
-            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S."
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S. The server waits at most 30 seconds: a longer time is cut to it and the answer says so in meta.warnings (wait_timeout_capped)."
           },
           "max_staleness": {
             "type": "string",
@@ -1151,7 +1151,7 @@
           },
           "wait_timeout": {
             "type": "string",
-            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S."
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S. The server waits at most 30 seconds: a longer time is cut to it and the answer says so in meta.warnings (wait_timeout_capped)."
           },
           "max_staleness": {
             "type": "string",
@@ -1234,7 +1234,7 @@
           },
           "wait_timeout": {
             "type": "string",
-            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S."
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S. The server waits at most 30 seconds: a longer time is cut to it and the answer says so in meta.warnings (wait_timeout_capped)."
           },
           "max_staleness": {
             "type": "string",

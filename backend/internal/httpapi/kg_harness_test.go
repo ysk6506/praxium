@@ -51,6 +51,10 @@ type kgOptions struct {
 	audit access.AuditLog
 	// observe makes the observability of the server (ADR-0203) over the store and the KG of the world; nil gives the server none.
 	observe func(store *graph.ScratchStore, kg graph.KG, reg *model.Registry, clock kernel.Clock) *observe.Service
+	// grants is the store of the grants the server judges the reads by (nil: the roles alone); scopeKeys makes the label of a failure domain (attribute 35) a
+	// scope key of the types that have it, so that a grant can cut their rows by it (ADR-0204).
+	grants    access.GrantStore
+	scopeKeys bool
 }
 
 func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
@@ -73,6 +77,23 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 		}
 		for i := range defs.Traits {
 			restrict(defs.Traits[i].Properties)
+		}
+		if fx.Reg, err = model.NewRegistry(defs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if opts.scopeKeys {
+		defs := fx.Reg.Definitions().Clone()
+		mark := func(props []model.Property) {
+			for j := range props {
+				props[j].ScopeKey = props[j].AttrNo == 35
+			}
+		}
+		for i := range defs.ObjectTypes {
+			mark(defs.ObjectTypes[i].Properties)
+		}
+		for i := range defs.Traits {
+			mark(defs.Traits[i].Properties)
 		}
 		if fx.Reg, err = model.NewRegistry(defs); err != nil {
 			t.Fatal(err)
@@ -123,7 +144,7 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 	}
 	srv, err := httpapi.New(httpapi.Config{
 		Registry: fx.Reg, Authenticator: fixedAuthenticator{token: testToken, roles: roles}, Clock: clock, IDs: kernel.NewSequentialIDs(),
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs,
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs, Grants: opts.grants,
 	})
 	if err != nil {
 		t.Fatal(err)

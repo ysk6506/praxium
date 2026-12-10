@@ -48,7 +48,7 @@ follows:
 
 ## 4. 흐름
 
-실행 하나는 소스 하나의 수집이고 계산의 범위는 KG예요. 단계는 `receiving`, `computing`, (`awaiting_confirmation`), `applying`, `volatile`, `settling`이고 끝은 `succeeded`, `failed`, `canceled`, `discarded`예요. 실행 기록 `sync_run`의 한 행이 단계와 이어 갈 위치를 가져요.
+실행 하나는 소스 하나의 수집이고 계산의 범위는 KG예요. 단계는 `receiving`, `computing`, (`awaiting_confirmation`), `applying`, `volatile`, `settling`이고 끝은 `succeeded`, `failed`, `canceled`, `discarded`예요. 실행 기록 `sync_run`의 한 행이 단계와 이어 갈 위치를 가져요. 한 매핑이 여러 소스를 쓰면 매핑은 소스마다 조각으로 잘려 실행 때 소스의 계획 하나로 합쳐지고, 실행은 그대로 소스 하나의 것이에요([ADR-0205](adr/0205-a-mapping-of-several-sources-slices-per-source-and-waiting-for-a-source-not-collected.md)).
 
 **게이트는 DB의 부분 유일 인덱스 둘이에요.** 같은 소스에 끝나지 않은 실행은 하나예요. 같은 KG에 `computing`, `applying`, `volatile`, `settling`인 실행은 하나예요. 리스는 DB의 시각으로 판단하고, 그 실행을 어느 서버가 하는지만 정해요. 수신은 소스끼리 병렬로 돌아요.
 

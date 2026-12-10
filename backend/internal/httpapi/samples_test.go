@@ -170,6 +170,9 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/graph-stores/{store_id}:test": {Status: http.StatusForbidden},
 	"PATCH /v1/kgs/{kg}":                    {Status: http.StatusForbidden},
 	"POST /v1/kgs/{kg}/graph-store:rebuild": {Status: http.StatusForbidden},
+	// The Cypher query on the copy of a KG (ADR-0207) is of the desk over the graph stores, which a server with none lacks (503). Its answers with a desk are in
+	// graphquery_test.go.
+	"POST /v1/kgs/{kg}/graph-store:query": {Body: `{"query":"MATCH (n) RETURN n LIMIT 1"}`, Status: http.StatusServiceUnavailable},
 	// The queries that people write (ADR-0186): the reads and the calls are of the service over the executor, which a server not started with
 	// -queries lacks (503); saving is for editors, the free-form query for editors, operators and admins, the check of all for operators and admins.
 	// Their answers with a service are in queries_rest_test.go.

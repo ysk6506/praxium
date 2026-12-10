@@ -43,7 +43,7 @@ func graphChecks() string {
 		"  FOREACH v_name IN ARRAY edges LOOP\n" +
 		"    IF v_name IS NULL OR v_name !~ '^[a-z_][a-z0-9_]{0,62}$' THEN\n      RAISE EXCEPTION 'an edge is the name of a view' USING ERRCODE = '22023';\n    END IF;\n" +
 		"    IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace s ON s.oid = c.relnamespace\n" +
-		"        WHERE c.relkind = 'v' AND c.relname = v_name AND s.nspname ~ '^q_[0-9]+_(open|restricted|confidential)(_w)?$'\n" +
+		"        WHERE c.relkind = 'v' AND c.relname = v_name AND s.nspname ~ '^q_[0-9]+_(open|restricted|confidential)(_r)?(_w)?$'\n" +
 		"        AND s.nspname = ANY (pg_catalog.current_schemas(false))\n" +
 		"        AND (SELECT count(*) FROM pg_catalog.pg_attribute a WHERE a.attrelid = c.oid AND a.attname IN ('src', 'dst')\n" +
 		"             AND a.attnum > 0 AND NOT a.attisdropped) = 2) THEN\n" +

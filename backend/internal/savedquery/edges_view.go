@@ -21,10 +21,25 @@ type edgeView struct {
 // tryGrades makes the view in the schemas of every grade, with the watermark and without, and gives the first grade it works at, and the reason of the last
 // grade that did not take it.
 func (s *Service) tryGrades(ctx context.Context, v edgeView) (first, lastErr string, err error) {
+	scoped, err := s.hasScoped(ctx, v.kg)
+	if err != nil {
+		return "", "", err
+	}
+	if scoped {
+		// the scoped sets (ADR-0204) hold the same view, made over the views that cut the rows: a caller whose rows are cut reads the edges through them. The
+		// text is the same as in the usual set, so what it says of the grades is said there.
+		for _, wm := range []bool{false, true} {
+			for _, grade := range pgschema.QueryGrades() {
+				if _, err := s.makeView(ctx, v, grade, wm, true); err != nil {
+					return "", "", err
+				}
+			}
+		}
+	}
 	for _, wm := range []bool{false, true} {
 		got := ""
 		for _, grade := range pgschema.QueryGrades() {
-			reason, err := s.makeView(ctx, v, grade, wm)
+			reason, err := s.makeView(ctx, v, grade, wm, false)
 			if err != nil {
 				return "", "", err
 			}
@@ -62,7 +77,22 @@ func (s *Service) edgeInPlace(ctx context.Context, kg kgRef, view, id, hash stri
 	if err != nil {
 		return false
 	}
-	return n >= firstViews(have.MinGrade)
+	want := firstViews(have.MinGrade)
+	if scoped, err := s.hasScoped(ctx, kg); err != nil {
+		return false
+	} else if scoped {
+		want *= 2
+	}
+	return n >= want
+}
+
+// hasScoped says whether a KG has the scoped sets of the query schema (its model has a scope key).
+func (s *Service) hasScoped(ctx context.Context, kg kgRef) (bool, error) {
+	var have bool
+	err := s.pool.Tx(ctx, pgconn.RoleAPIRead, true, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)`, pgschema.ScopedSchemaName(kg.no, model.SensitivityOpen, false)).Scan(&have)
+	})
+	return have, err
 }
 
 // firstViews is how many of the six schemas of a KG hold the view of an edge definition that works from a grade: the grade and those above it, in both sets.
@@ -98,8 +128,11 @@ func (s *Service) token(ctx context.Context) (string, error) {
 // makeView makes the view in the query schema of a grade, in one transaction of its own: a statement that fails (the SELECT reads what the model of the KG does
 // not have, at this grade) says why and leaves the schema as it was. It gives the reason, or "" when the view is made. The view reads with the rights of
 // whoever reads it (security_invoker), and the roles of the grade and of those above it may select from it.
-func (s *Service) makeView(ctx context.Context, v edgeView, grade model.Sensitivity, wm bool) (string, error) {
-	schema := pgschema.QuerySchemaName(v.kg.no, grade, wm)
+func (s *Service) makeView(ctx context.Context, v edgeView, grade model.Sensitivity, wm, scoped bool) (string, error) {
+	schema, path := pgschema.QuerySchemaName(v.kg.no, grade, wm), pgschema.SearchPath(v.kg.no, grade, wm)
+	if scoped {
+		schema, path = pgschema.ScopedSchemaName(v.kg.no, grade, wm), pgschema.ScopedSearchPath(v.kg.no, grade, wm)
+	}
 	view, id := v.view, v.id
 	reason := ""
 	err := s.pool.Tx(ctx, pgconn.RoleApplier, false, func(tx *sql.Tx) error {
@@ -116,7 +149,7 @@ func (s *Service) makeView(ctx context.Context, v edgeView, grade model.Sensitiv
 		if _, err := tx.ExecContext(ctx, "SAVEPOINT edge_view"); err != nil {
 			return err
 		}
-		if err := s.createView(ctx, tx, v, schema, grade, wm); err != nil {
+		if err := s.createView(ctx, tx, v, schema, path, grade); err != nil {
 			if _, rb := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT edge_view"); rb != nil {
 				return rb
 			}
@@ -134,9 +167,10 @@ func (s *Service) makeView(ctx context.Context, v edgeView, grade model.Sensitiv
 	return reason, err
 }
 
-func (s *Service) createView(ctx context.Context, tx *sql.Tx, v edgeView, schema string, grade model.Sensitivity, wm bool) error {
+// createView makes the view in the schema, read over the search path (the set it is made in).
+func (s *Service) createView(ctx context.Context, tx *sql.Tx, v edgeView, schema, path string, grade model.Sensitivity) error {
 	q := pgschema.QuoteIdent(schema) + "." + pgschema.QuoteIdent(v.view)
-	steps := []string{"SET LOCAL search_path = " + pgschema.SearchPath(v.kg.no, grade, wm), "DROP VIEW IF EXISTS " + q,
+	steps := []string{"SET LOCAL search_path = " + path, "DROP VIEW IF EXISTS " + q,
 		"CREATE VIEW " + q + " WITH (security_invoker = true) AS " + v.text}
 	for _, st := range steps {
 		if _, err := tx.ExecContext(ctx, st); err != nil {
@@ -241,7 +275,7 @@ func (s *Service) dropEdge(ctx context.Context, kg kgRef, id string) error {
 		return nil
 	}
 	return s.pool.Tx(ctx, pgconn.RoleApplier, false, func(tx *sql.Tx) error {
-		for _, schema := range pgschema.QuerySchemaNames(kg.no) {
+		for _, schema := range append(pgschema.QuerySchemaNames(kg.no), pgschema.ScopedSchemaNames(kg.no)...) {
 			var mark sql.NullString
 			err := tx.QueryRowContext(ctx, `SELECT obj_description(c.oid, 'pg_class') FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 				WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind = 'v'`, schema, view).Scan(&mark)

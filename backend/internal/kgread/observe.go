@@ -28,13 +28,64 @@ func (s *Service) ReadyObserve() *Problem {
 	return nil
 }
 
-// ObserveScope is what the caller of the request may see of the health, the quality and the signals of the KG.
+// ObserveScope is what the caller of the request may see of the health, the quality and the signals of the KG. It is made of the same grants as the read filter
+// of the KG and, for a caller whose grants cut the objects by conditions on scope keys (ADR-0204), of the row scope those grants make: the types the caller
+// reads whole are the only ones whose numbers over the rows it reads (ADR-0203 decision 12).
 func (s *Service) ObserveScope(ctx context.Context, req Request) (observe.Scope, *Problem) {
-	rf, p := s.ReadFilter(ctx, req)
+	ra, p := s.ReadAccess(ctx, req.Subject, req.KG)
 	if p != nil {
 		return observe.Scope{}, p
 	}
-	return ScopeOf(rf, s.Registry), nil
+	sc := ScopeOf(s.filterOf(ra), s.Registry)
+	if sc.Whole() || !ra.Conditioned() || s.Registry == nil {
+		return sc, nil
+	}
+	return conditionedScope(s.Registry, ra), nil
+}
+
+// conditionedScope is the scope of a caller whose grants cut the objects by conditions: a type is seen when some grant covers it by its type and by having the
+// scope keys the grant names (the read filter judges a type with no object at hand by what a grant may let through of it, and an object by its keys), at the
+// highest sensitivity of the grants that cover it, and it is read whole only where a rule of the row scope covers every object of it.
+func conditionedScope(reg *model.Registry, ra access.ReadAccess) observe.Scope {
+	covers := make([]*model.RowScope, len(ra.Triples))
+	for i, t := range ra.Triples {
+		covers[i] = rowScopeOf(reg, access.ReadAccess{Triples: []access.ReadTriple{t}})
+	}
+	decide := func(name string) (bool, model.Sensitivity) {
+		t, ok := reg.ObjectTypeByName(name)
+		if !ok {
+			return false, ""
+		}
+		seen, best := false, access.GradeOpen
+		for i, tr := range ra.Triples {
+			if covers[i].Covers(t.TypeNo) {
+				seen, best = true, access.HigherGrade(best, tr.Max)
+			}
+		}
+		return seen, model.Sensitivity(best)
+	}
+	return observe.NewScope(reg, false, false, decide).WithRows(wholeTypes(reg, rowScopeOf(reg, ra)))
+}
+
+// rowScopeOf is the row scope the grants of a subject make: the same value the queries of the subject read by.
+func rowScopeOf(reg *model.Registry, ra access.ReadAccess) *model.RowScope {
+	rules := make([]model.ScopeRule, 0, len(ra.Triples))
+	for _, t := range ra.Triples {
+		r := model.ScopeRule{Conditions: t.Conditions}
+		for _, m := range t.Types {
+			r.Types = append(r.Types, model.ScopeSelector{Kind: m.Kind, Ref: m.ID})
+		}
+		rules = append(rules, r)
+	}
+	return model.NewRowScope(reg, rules)
+}
+
+// wholeTypes says, for the name of a type, whether the row scope lets every object of it be read.
+func wholeTypes(reg *model.Registry, rs *model.RowScope) func(string) bool {
+	return func(name string) bool {
+		t, ok := reg.ObjectTypeByName(name)
+		return ok && rs.Whole(t.TypeNo)
+	}
 }
 
 // ScopeOf makes the scope of a read filter: the types a grant covers and the highest sensitivity it lets through for each.

@@ -17,6 +17,8 @@ type Call struct {
 	Params  map[string]any
 	MaxRows int
 	Grade   model.Sensitivity
+	// Scope is the row scope of a caller whose rows are cut by conditions (ADR-0204); nil reads every row of the grade.
+	Scope   *model.RowScope
 	Caller  queryexec.Caller
 	Channel queryexec.Channel
 	// Pin holds the call to a point of the KG (ADR-0198); the zero value reads the head.
@@ -60,7 +62,7 @@ func (s *Service) Run(ctx context.Context, c Call) (*queryexec.Result, Record, e
 	if err != nil {
 		return nil, rec, err
 	}
-	req := saved(rec.Doc, named, target{kgNo, c.Grade, c.Caller.Account, args}, queryexec.ModeRun)
+	req := saved(rec.Doc, named, target{kgNo, c.Grade, c.Caller.Account, args, c.Scope}, queryexec.ModeRun)
 	req.Caller, req.SavedID = c.Caller, rec.Doc.ID
 	if req.ReadAt, err = s.readAt(ctx, kgNo, c.Pin, c.Caller, c.Grade); err != nil {
 		return nil, rec, err
@@ -82,7 +84,7 @@ func (s *Service) Explain(ctx context.Context, c Call) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
-	req := saved(rec.Doc, named, target{kgNo, c.Grade, c.Caller.Account, args}, queryexec.ModeExplain)
+	req := saved(rec.Doc, named, target{kgNo, c.Grade, c.Caller.Account, args, c.Scope}, queryexec.ModeExplain)
 	req.Caller, req.SavedID = c.Caller, rec.Doc.ID
 	if req.ReadAt, err = s.readAt(ctx, kgNo, c.Pin, c.Caller, c.Grade); err != nil {
 		return Plan{}, err
@@ -152,7 +154,9 @@ type AdHoc struct {
 	MaxRows int
 	Timeout time.Duration
 	Grade   model.Sensitivity
-	Caller  queryexec.Caller
+	// Scope is the row scope of a caller whose rows are cut by conditions (ADR-0204); nil reads every row of the grade.
+	Scope  *model.RowScope
+	Caller queryexec.Caller
 	// Pin holds the query to a point of the KG (ADR-0198).
 	Pin Pin
 }
@@ -188,6 +192,6 @@ func (s *Service) adhoc(ctx context.Context, a AdHoc, mode queryexec.Mode) (*que
 	if err != nil {
 		return nil, err
 	}
-	return s.runner.Run(ctx, queryexec.Request{Mode: mode, Caller: a.Caller, Path: queryexec.PathAdHoc, Channel: queryexec.ChannelREST, KGNo: no, Grade: a.Grade,
+	return s.runner.Run(ctx, queryexec.Request{Mode: mode, Caller: a.Caller, Path: queryexec.PathAdHoc, Channel: queryexec.ChannelREST, KGNo: no, Grade: a.Grade, Scope: a.Scope,
 		SQL: a.SQL, Args: a.Args, MaxRows: a.MaxRows, Timeout: a.Timeout, ReadAt: at, Generation: a.Pin.Generation})
 }

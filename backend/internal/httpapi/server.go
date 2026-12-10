@@ -92,6 +92,9 @@ type Config struct {
 	// SavedQueries is the service of the queries that people write: the free-form query and the saved queries (ADR-0186). Nil means the server was
 	// not started with -queries: the routes answer server.unavailable.
 	SavedQueries QueryService
+	// GraphQuery runs a Cypher query on the copy of a KG in FalkorDB (ADR-0207). Nil means the server keeps no copy to ask (it was not started
+	// with -store postgres): the route answers server.unavailable.
+	GraphQuery kgread.CypherReader
 	// QueryGrade is the sensitivity grade a caller's queries run in (the role of the grade, query-execution.md 2). Nil gives every caller the
 	// default grant: open.
 	QueryGrade func(access.Subject) model.Sensitivity
@@ -170,6 +173,7 @@ type Server struct {
 	accept       KGAcceptance
 	graphs       GraphStoreService
 	qsvc         QueryService
+	cypher       kgread.CypherReader
 	queryGrade   func(access.Subject) model.Sensitivity
 	defs         DefinitionsService
 	changes      DefinitionChangesSource
@@ -215,7 +219,7 @@ func New(cfg Config) (*Server, error) {
 		accept: cfg.Accept,
 		defs:   cfg.Definitions,
 		items:  cfg.DefinitionItems,
-		graphs: cfg.GraphStores, qsvc: cfg.SavedQueries, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval, autoMerge: cfg.AutoMerge, queueKick: make(chan struct{}, 1),
+		graphs: cfg.GraphStores, qsvc: cfg.SavedQueries, cypher: cfg.GraphQuery, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval, autoMerge: cfg.AutoMerge, queueKick: make(chan struct{}, 1),
 		sourceOps: cfg.SourceOps, secrets: cfg.Secrets, samples: newSampleStore(cfg.Clock, cfg.IDs),
 		dryCache: proposalcheck.NewCache(0), dryBudget: proposalcheck.NewBudget(0),
 	}

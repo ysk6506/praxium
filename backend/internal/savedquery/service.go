@@ -184,10 +184,11 @@ type target struct {
 	grade model.Sensitivity
 	actor string
 	args  []any
+	scope *model.RowScope
 }
 
 func saved(doc Doc, named *queryexec.Named, at target, mode queryexec.Mode) queryexec.Request {
-	req := queryexec.Request{Mode: mode, Caller: queryexec.Caller{Account: at.actor}, Path: queryexec.PathSaved, Channel: queryexec.ChannelREST, KGNo: at.kgNo, Grade: at.grade,
+	req := queryexec.Request{Mode: mode, Caller: queryexec.Caller{Account: at.actor}, Path: queryexec.PathSaved, Channel: queryexec.ChannelREST, KGNo: at.kgNo, Grade: at.grade, Scope: at.scope,
 		SQL: named.SQL, Args: at.args, MaxRows: doc.Limits.MaxRows, Timeout: time.Duration(doc.Limits.TimeoutMS) * time.Millisecond}
 	if p := doc.Plan; p != nil {
 		req.WorkMemMB, req.ParallelWorkers = p.WorkMemMB, p.ParallelWorkers

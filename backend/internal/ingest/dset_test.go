@@ -127,6 +127,18 @@ func dsetCases() []dsetCase {
 			dsetMapping("m_b", `"links":[{"id":"l_x","link_type":"no_such","from":{"feed":"f_b","columns":["asset_id"]},"to":{"feed":"f_b","columns":["asset_id"]},"condition":"same_key"}],`, dsetFeed("f_b", "ds_servers"))},
 			"mapping.link.id_taken", "m_b", "/links/0/id"},
 		{"no id", []string{a}, []string{dsetMapping("", "", dsetFeed("f_a", "ds_servers"))}, "mapping.id.missing_in_set", "", "/id"},
+		// a mapping that reads the datasets of several sources (ADR-0205)
+		{"reference invalid", []string{a, b}, []string{dsetMapping("m_x", "", dsetFeed("f_x", "src_a.Bad"))}, "mapping.dataset.reference_invalid", "m_x", "/feeds/0/dataset"},
+		{"source unknown", []string{a, b}, []string{dsetMapping("m_x", "", dsetFeed("f_x", "src_x.ds_servers"))}, "mapping.dataset.source_unknown", "m_x", "/feeds/0/dataset"},
+		{"dataset not in the source", []string{a, b}, []string{dsetMapping("m_x", "", dsetFeed("f_x", "src_a.ds_hosts"))}, "mapping.dataset.not_in_source", "m_x", "/feeds/0/dataset"},
+		{"source needed", []string{a, b}, []string{dsetMapping("m_x", `"refinements":[{"id":"r_a","input":"r_b","ops":[{"op":"filter","column":"asset_id","not_empty":true}]},
+			{"id":"r_b","input":"src_a.ds_servers","ops":[{"op":"filter","column":"asset_id","not_empty":true}]}],`, dsetFeed("f_x", "src_a.ds_servers"))}, "mapping.dataset.source_needed", "m_x", "/refinements/0/input"},
+		{"join across sources", []string{a, b}, []string{dsetMapping("m_x", `"refinements":[{"id":"r_j","input":"src_a.ds_servers","ops":[{"op":"join","with":"src_b.ds_hosts","on":[{"left":"asset_id","right":"asset_id"}]}]}],`,
+			dsetFeed("f_x", "r_j"))}, "mapping.refinement.across_sources", "m_x", "/refinements/0/ops/0/with"},
+		{"link across sources", []string{a, b}, []string{dsetMapping("m_x", `"links":[{"id":"l_x","link_type":"MOUNTED_IN","from":{"feed":"f_a","columns":["asset_id"]},"to":{"feed":"f_b","columns":["asset_id"]},"condition":"same_key"}],`,
+			dsetFeed("f_a", "src_a.ds_servers"), dsetFeed("f_b", "src_b.ds_hosts"))}, "mapping.link.across_sources", "m_x", "/links/0/to/feed"},
+		{"tests across sources", []string{a, b}, []string{dsetMapping("m_x", `"tests":{"t":{"input":{},"expect":{}}},`,
+			dsetFeed("f_a", "src_a.ds_servers"), dsetFeed("f_b", "src_b.ds_hosts"))}, "mapping.tests.across_sources", "m_x", "/tests"},
 	}
 }
 

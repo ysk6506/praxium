@@ -32,6 +32,9 @@ updates_docs:
   - docs/product-specs/requirements-operations.md
   - docs/product-specs/requirements-ingestion-usability.md
 decision_hash: 0609fdd448a44e6a
+amended_by:
+  - adr: "0205"
+    what: 결정 10이 미룬 REQ-478(한 매핑이 여러 소스를 가리키는 일)을 한다
 ---
 # ADR-0200 소스 쪽의 남은 요구 — 입력 폴더, 샘플 통계와 후보, 줄 템플릿, 샘플 소스, 한도, -credential, 구조 검사, 소스 읽기 답
 

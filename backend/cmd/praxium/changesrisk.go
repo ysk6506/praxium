@@ -61,8 +61,13 @@ func lineageReach(ctx context.Context, st *modelState, head []definitions.Resolv
 			r.Types = append(r.Types, t.Name)
 		}
 		for _, d := range imp.Depends {
+			if d.Kind == definitions.KindSavedQuery || d.Kind == definitions.KindEdgeDefinition {
+				r.Queries = append(r.Queries, d.ItemID) // shown with the reason, not counted towards the wide reach (ADR-0208)
+				continue
+			}
 			r.Dependents = append(r.Dependents, d.ItemID)
 		}
+		sort.Strings(r.Queries)
 		sort.Strings(r.Types)
 		return r
 	}

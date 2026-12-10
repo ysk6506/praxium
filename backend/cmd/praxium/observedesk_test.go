@@ -114,7 +114,7 @@ func TestTheCheckOfAChangeJudgesObjectives(t *testing.T) {
 	if ps := objectiveProblems(bad); len(ps) < 2 {
 		t.Errorf("a target of the wrong kind and a bound out of range: %+v", ps)
 	}
-	if got := belongingOf(definitions.BranchEntry{Kind: definitions.KindObjective, Name: "racks-named"}); len(got.Scopes) != 1 || got.Scopes[0].Kind != "objective" {
+	if got := belongingOf(definitions.BranchEntry{Kind: definitions.KindObjective, Name: "racks-named"}); !got.WholeScopeOnly {
 		t.Errorf("what it belongs to: %+v", got)
 	}
 }

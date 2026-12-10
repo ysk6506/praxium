@@ -5,6 +5,146 @@
   "rule": "tools/list of the endpoint returns the tools of this file and the tool of every saved query that is offered to MCP (named q_ and the id, ADR-0190), ordered by name; with no saved query it returns exactly the tools of this file; a tool of another kind in the registry is never listed (ADR-0062, ADR-0068).",
   "tools": [
     {
+      "name": "kg_cypher",
+      "description": "Run a read-only Cypher query on the FalkorDB copy of the KG. Put values in params ($name), never in the query text. The graph is a copy, as old as meta.applied_seq; its shape is a public contract (nodes by type name with praxium_id and praxium_name, links by link type name).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "Name or id of the KG. Default main."
+          },
+          "detail": {
+            "type": "string",
+            "enum": ["brief", "full"],
+            "description": "brief is the default; full adds the parts a person would open next."
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192,
+            "description": "One Cypher query that reads (MATCH ... RETURN ...). Not starting with CYPHER."
+          },
+          "params": {
+            "type": "object",
+            "description": "The values of $name in the query. A number with no point and no exponent is an integer, any other number a float."
+          },
+          "max_rows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "The rows at most. Default 200."
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "description": "The time FalkorDB may work on the query. Default 5000."
+          }
+        },
+        "required": ["query"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "meta": {
+            "type": "object",
+            "properties": {
+              "kg": {
+                "type": "string"
+              },
+              "graph": {
+                "type": "string"
+              },
+              "kg_version_id": {
+                "type": ["string", "null"]
+              },
+              "applied_seq": {
+                "type": "integer"
+              },
+              "generation": {
+                "type": "integer"
+              },
+              "loaded_at": {
+                "type": ["string", "null"]
+              },
+              "schema_version": {
+                "type": "integer"
+              },
+              "max_sensitivity": {
+                "type": "string"
+              },
+              "result_complete": {
+                "type": "boolean"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "returned": {
+                "type": "integer"
+              },
+              "values_truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kg",
+              "graph",
+              "kg_version_id",
+              "applied_seq",
+              "generation",
+              "loaded_at",
+              "schema_version",
+              "max_sensitivity",
+              "result_complete",
+              "truncated",
+              "returned",
+              "values_truncated"
+            ],
+            "additionalProperties": false
+          },
+          "next": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {}
+                }
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "elapsed_ms": {
+                "type": "integer"
+              }
+            },
+            "required": ["columns", "rows", "truncated"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["meta", "next", "data"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "kg_find",
       "description": "Find objects by type, trait, attribute, identifier, or name text.",
       "inputSchema": {

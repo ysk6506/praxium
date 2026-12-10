@@ -49,6 +49,18 @@ const (
 	// ActionRESTRead is the line of a read of the KG over REST (find, get, neighbors): the same record as mcp_read, so that what the callers
 	// read is one history (ADR-0201).
 	ActionRESTRead = "rest_read"
+	// ActionGraphQuery is the line of a Cypher query on the copy of a KG in FalkorDB (REST or MCP): the hash of the query, the number of rows and the
+	// outcome, never the text of the query nor a value (ADR-0207).
+	ActionGraphQuery = "graph_query"
+)
+
+// The kinds of target of a line of query_audit. A statement is a free-form one (by the hash of its text), a saved query is named by its id, and a built-in
+// read is a statement the server made for a read of its own (find, get, neighbors, reach). The last is kept only for what the database refused: the lines of
+// the reads themselves are rest_read and mcp_read, one for each call (ADR-0209).
+const (
+	TargetStatement   = "statement"
+	TargetSavedQuery  = "saved_query"
+	TargetBuiltinRead = "builtin_read"
 )
 
 // AuditEntry is one line. Seq and At are given by the log when they are zero.

@@ -31,6 +31,8 @@ type ToolDeps struct {
 	Reads func() *kgread.Service
 	// Queries holds the saved queries; nil means the server does not serve queries (no -queries).
 	Queries Queries
+	// Cypher runs the query of kg_cypher on the copy of the KG in FalkorDB (ADR-0207); nil means the server keeps no copy to ask.
+	Cypher kgread.CypherReader
 	// Limits are the limits of an account that kg_whoami tells; nil means none.
 	Limits *kgread.AccountLimits
 	// MaxResultBytes is the size an answer may have before the page is made smaller; zero means DefaultMaxResultBytes.
@@ -222,5 +224,5 @@ func noArguments(args json.RawMessage) *kgread.Problem {
 
 // DefaultRegistry is the registry of the tools of this version of the server.
 func DefaultRegistry(deps ToolDeps) *Registry {
-	return NewRegistry(WhoamiTool(deps), SchemaTool(deps), FindTool(deps), GetTool(deps), NeighborsTool(deps), ReachableTool(deps))
+	return NewRegistry(WhoamiTool(deps), SchemaTool(deps), FindTool(deps), GetTool(deps), NeighborsTool(deps), ReachableTool(deps), CypherTool(deps))
 }

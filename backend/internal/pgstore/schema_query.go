@@ -73,7 +73,7 @@ func dropQuerySchema(ctx context.Context, tx *sql.Tx, kgNo int64) error {
 	if err != nil {
 		return err
 	}
-	for _, name := range pgschema.QuerySchemaNames(kgNo) {
+	for _, name := range append(pgschema.QuerySchemaNames(kgNo), pgschema.ScopedSchemaNames(kgNo)...) {
 		if _, err := tx.ExecContext(ctx, `DROP SCHEMA IF EXISTS `+pgschema.QuoteIdent(name)+` CASCADE`); err != nil {
 			return dbErr(err, "drop a query schema")
 		}

@@ -228,7 +228,9 @@ func keys(m map[string]bool) []string {
 func (r *Reader) walkSQL(f *frame, in query.NeighborsInput, w *walk, b *binder) string {
 	var sb strings.Builder
 	sb.WriteString("WITH start AS (SELECT o.id, o.ref, o.type, o.name FROM object o WHERE o.ref = " + b.bind(in.ObjectID, "text") + "),\n")
-	sb.WriteString("edge AS (" + edgeSQL(f, w, b) + "),\n")
+	// NOT MATERIALIZED: the steps read the edges from the objects they reach, so each use is cut to those objects before it reads the links (an index on the end it is
+	// left from). A materialized union would read every link of the KG, and in a scoped set judge both ends of each one, for a walk of a few objects.
+	sb.WriteString("edge AS NOT MATERIALIZED (" + edgeSQL(f, w, b) + "),\n")
 	prev := walkSteps(&sb, w.steps)
 	sb.WriteString(",\nall_items AS (")
 	for i, name := range prev {

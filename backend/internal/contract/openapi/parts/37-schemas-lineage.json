@@ -3,7 +3,7 @@
     "schemas": {
       "LineageNode": {
         "type": "object",
-        "description": "One thing of the lineage: a source, dataset, column, refinement or feed of the definitions, or an object type, attribute, identifier, link type or link attribute they make.",
+        "description": "One thing of the lineage: a source, dataset, column, refinement or feed of the definitions, an object type, attribute, identifier, link type or link attribute they make, or a saved query or an edge definition that reads the object types.",
         "properties": {
           "id": {
             "type": "string",
@@ -22,7 +22,9 @@
               "attribute",
               "identifier",
               "link_type",
-              "link_attribute"
+              "link_attribute",
+              "saved_query",
+              "edge_definition"
             ]
           },
           "name": {
@@ -31,7 +33,7 @@
           },
           "item_id": {
             "type": "string",
-            "description": "The definition item that holds the node: a source for its datasets and columns, a mapping for its refinements and feeds. Types, attributes and link types belong to the model and have none."
+            "description": "The definition item that holds the node: a source for its datasets and columns, a mapping for its refinements and feeds, the item of a saved query or an edge definition. Types, attributes and link types belong to the model and have none."
           },
           "source": {
             "type": "string",
@@ -62,7 +64,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "What the dependency is: has_dataset and has_column (what a source or dataset holds), reads (a refinement or feed reads a dataset or refinement), column_from (a column of a refinement comes from a column of its input; op says which operations rewrite it), filters (a refinement keeps rows by a column), maps_to (a column gives a value to an attribute, key part, identifier or link attribute), produces (a feed makes an object type, attribute or identifier), defines_link (a column or feed is an end of a link definition).",
+            "description": "What the dependency is: has_dataset and has_column (what a source or dataset holds), reads (a refinement or feed reads a dataset or refinement; a saved query or an edge definition reads the object types and the edge definitions its text names, as far as the text shows it), column_from (a column of a refinement comes from a column of its input; op says which operations rewrite it), filters (a refinement keeps rows by a column), maps_to (a column gives a value to an attribute, key part, identifier or link attribute), produces (a feed makes an object type, attribute or identifier), defines_link (a column or feed is an end of a link definition).",
             "enum": [
               "has_dataset",
               "has_column",
@@ -263,8 +265,8 @@
           },
           "kind": {
             "type": "string",
-            "description": "source or mapping.",
-            "enum": ["source", "mapping"]
+            "description": "source, mapping, saved_query or edge_definition.",
+            "enum": ["source", "mapping", "saved_query", "edge_definition"]
           },
           "name": {
             "type": "string",
@@ -664,14 +666,29 @@
           },
           "truncated": {
             "type": "boolean",
-            "description": "True when the window had more lines than a history reads, so the oldest are not in it."
+            "description": "True when a kind of line had more lines in the window than a history reads (each kind has its own bound), so its oldest are not in it."
+          },
+          "truncated_records": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["mcp_read", "rest_read", "query_audit"]
+            },
+            "description": "Which kinds of line of the audit record were cut, each at its own bound. A use that is in no kept line may still have happened."
           },
           "ad_hoc_statements": {
             "type": "integer",
             "description": "How many free-form statements ran in the window. A statement names no type, so it is in no use."
           }
         },
-        "required": ["since", "until", "lines_read", "truncated", "ad_hoc_statements"]
+        "required": [
+          "since",
+          "until",
+          "lines_read",
+          "truncated",
+          "truncated_records",
+          "ad_hoc_statements"
+        ]
       },
       "LineageReaders": {
         "type": "object",

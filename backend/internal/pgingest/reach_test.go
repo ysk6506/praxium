@@ -12,9 +12,8 @@ import (
 
 // [REQ-701]
 func TestPgiAPageWhoseRowOneTableRefusesLeavesNothingWhicheverTableItIsAndTheSinkGoesOn(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	ref := e.attach(t, kg, plan)
 	lease := e.open(t, kg, plan.Source.ID, "server-a")
 	sink, err := e.st.newSink(e.ctx, lease, plan)
@@ -58,9 +57,8 @@ func TestPgiAPageWhoseRowOneTableRefusesLeavesNothingWhicheverTableItIsAndTheSin
 
 // [REQ-701]
 func TestPgiThePlaceOfARecordIsItsRangeOnTheSheetElseItsLineAndTheLinesPassedOverAreCounted(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	ref := e.attach(t, kg, plan)
 	lease := e.open(t, kg, plan.Source.ID, "server-a")
 	sink, err := e.st.newSink(e.ctx, lease, plan)
@@ -90,9 +88,8 @@ func TestPgiThePlaceOfARecordIsItsRangeOnTheSheetElseItsLineAndTheLinesPassedOve
 
 // [REQ-701]
 func TestPgiReceivingIsRefusedForAWrongPlanARunThatIsNotThereAndADatasetTheSourceWasNotPutWith(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	if _, err := e.st.AttachSource(e.ctx, kg.ID, plan.Source.ID, pgiDatasets(plan)[:1]); err != nil {
 		t.Fatal(err)
 	}
@@ -113,9 +110,8 @@ func TestPgiReceivingIsRefusedForAWrongPlanARunThatIsNotThereAndADatasetTheSourc
 
 // [REQ-700]
 func TestPgiEveryCallWithAContextThatHasEndedFailsAndChangesNothing(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	e.attach(t, kg, plan)
 	lease := e.open(t, kg, plan.Source.ID, "server-a")
 	done, cancel := context.WithCancel(context.Background())

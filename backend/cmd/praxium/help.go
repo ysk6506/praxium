@@ -46,6 +46,9 @@ Secrets for sources (passwords and tokens that sources need; a value is never sh
   secret     Put them in the data folder, add versions, retire, delete, say which sources and addresses may use them;
              secret keygen makes the master key file before any secret
 
+Check a FalkorDB (before the first copy of a KG into it, and after the server is upgraded)
+  falkordb check   Try a real FalkorDB with the queries of the copy, in a graph of its own that is deleted
+
 Run a server
   api serve    The REST API server: production with built-in sign-in (access tokens), or development mode
   api routes   List the routes the server registers
@@ -194,7 +197,7 @@ func flagProblem(err error) error {
 var knownCommands = map[string]bool{
 	"local": true, "dev": true, "ingest": true, "api": true, "contract": true, "worldgen": true, "version": true,
 	"worker": true, "collector": true, "health": true, "types": true, "catalog": true, "kg": true, "object": true, "query": true,
-	"admin": true, "whoami": true, "model": true, "secret": true, "definitions": true, "bench": true, "sample-source": true,
+	"admin": true, "whoami": true, "model": true, "secret": true, "falkordb": true, "definitions": true, "bench": true, "sample-source": true,
 }
 
 // runHelp answers the command lines that are about help, and the first words nothing answers. handled is false for

@@ -41,6 +41,10 @@ func StaticReads(sql string, reg *model.Registry) []access.TypeRead {
 	return out
 }
 
+// NamesIn lists the lower-case names a SQL text writes (the words of the text, plain or in double quotes; strings and comments are not read): what StaticReads
+// reads the types and the attributes by, for a reader of the names of the views of the query schema that StaticReads does not know (the edge definitions).
+func NamesIn(sql string) map[string]bool { return wordsOf(sql) }
+
 var wordStart = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 
 // ViewName is the name of the view of an object type in the query schema: PhysicalServer is physical_server (the rule of pgschema.TypeViewName; a test
