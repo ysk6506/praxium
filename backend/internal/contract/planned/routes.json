@@ -115,39 +115,7 @@
     },
     {
       "method": "GET",
-      "path": "/v1/catalog/parsers",
-      "feature": "읽지 못한 줄, 라인 템플릿과 파서의 목록",
-      "adr": "ADR-0016",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/catalog/pure-functions",
-      "feature": "목록(정제 연산, 파서, 받는 방식, 링크 의미와 채널, 값 타입, 순수 함수, 질의, 역할, 오류와 이벤트 코드, 기본값)",
-      "adr": "ADR-0016",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
       "path": "/v1/catalog/queries",
-      "feature": "목록(정제 연산, 파서, 받는 방식, 링크 의미와 채널, 값 타입, 순수 함수, 질의, 역할, 오류와 이벤트 코드, 기본값)",
-      "adr": "ADR-0016",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/catalog/receive-modes",
-      "feature": "목록(정제 연산, 파서, 받는 방식, 링크 의미와 채널, 값 타입, 순수 함수, 질의, 역할, 오류와 이벤트 코드, 기본값)",
-      "adr": "ADR-0016",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/catalog/refinement-ops",
       "feature": "목록(정제 연산, 파서, 받는 방식, 링크 의미와 채널, 값 타입, 순수 함수, 질의, 역할, 오류와 이벤트 코드, 기본값)",
       "adr": "ADR-0016",
       "phase": "alpha-1",

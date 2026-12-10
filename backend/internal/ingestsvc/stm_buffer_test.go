@@ -187,9 +187,11 @@ func TestStmOnlyVolatileValuesMakeNoVersion(t *testing.T) {
 	if _, err := s.PushEvents(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stbPower("SV1", "p5", "unknown", t0.Add(20*time.Second)), stbPower("SV1", "p4", "off", t0.Add(10*time.Second))}); err != nil {
 		t.Fatal(err)
 	}
+	chunks := wdwWindow(e, "chunks")
 	stbFlush(t, e, s)
-	if n := e.svcInt(`SELECT count(*) FROM stream_event WHERE event_id = 'p4' AND run_no IS NOT NULL`); n != 1 {
-		t.Fatalf("both events were in the run: %d", n)
+	// the run is a chunk of the open run (ADR-0228): both events are applied, by one chunk
+	if n := e.svcInt(`SELECT count(*) FROM stream_event WHERE event_id IN ('p4', 'p5') AND applied_at IS NOT NULL`); n != 2 || wdwWindow(e, "chunks") != chunks+1 {
+		t.Fatalf("both events were applied by one chunk: %d applied, %d chunks more", n, wdwWindow(e, "chunks")-chunks)
 	}
 
 	// a new object and a value that has history change in the same run: a version
@@ -304,7 +306,7 @@ func TestStmTheLagOfTheEventsIsToldWithTheRun(t *testing.T) {
 	got := make(chan ingestsvc.RunChange, 4)
 	s, _ := e.svcService("srv-a", func(c *ingestsvc.Config) {
 		c.Clock = clock
-		c.Changed = func(rc ingestsvc.RunChange) { got <- rc }
+		c.Chunk = func(rc ingestsvc.RunChange) { got <- rc } // a run of events is a chunk of an open run, which tells its lag (ADR-0228)
 	})
 	if _, err := s.PushEvents(e.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "l1", stmRec("SV1", ""))}); err != nil {
 		t.Fatal(err)

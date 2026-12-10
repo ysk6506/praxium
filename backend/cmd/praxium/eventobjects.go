@@ -53,8 +53,11 @@ func (e *eventSink) objectsChanged(ctx context.Context, c ingestsvc.RunChange, k
 		if len(ids) > events.MaxObjectIDs {
 			ids = ids[:events.MaxObjectIDs]
 		}
-		e.append(events.KindObjectsChanged, events.Resource{Type: "kgs", ID: kg}, kg, map[string]any{
-			"type": k.typ, "change": k.change, "object_ids": ids, "truncated": more, "run_id": c.Run, "generation": info.Generation})
+		data := map[string]any{"type": k.typ, "change": k.change, "object_ids": ids, "truncated": more, "generation": info.Generation}
+		if c.Run != 0 { // a chunk of an open run of a stream names no run: the run it was is gone (ADR-0228)
+			data["run_id"] = c.Run
+		}
+		e.append(events.KindObjectsChanged, events.Resource{Type: "kgs", ID: kg}, kg, data)
 	}
 }
 

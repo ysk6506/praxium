@@ -86,6 +86,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, Spool: diskSpools(""), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
 	sink := newEventSink(on, p.opts.events, d.clock)
 	cfg.Changed = changedHook(on, sink)
+	cfg.Chunk, cfg.StreamStats = chunkHook(sink), streamStatsHook(on)
 	if sink != nil {
 		cfg.Note, cfg.Sealed = sink.note, sink.sealed
 	}
@@ -147,6 +148,22 @@ func changedHook(on servedStore, sink *eventSink) func(ingestsvc.RunChange) {
 			f(c)
 		}
 	}
+}
+
+// chunkHook tells the log of events what a run of events that was taken into the open run of its stream changed (ADR-0228); nil when there is no log.
+func chunkHook(sink *eventSink) func(ingestsvc.RunChange) {
+	if sink != nil {
+		return sink.chunk
+	}
+	return nil
+}
+
+// streamStatsHook gives the observability the counts of the minutes of the streams (ADR-0228); nil when there is none.
+func streamStatsHook(on servedStore) func(ingestsvc.StreamStat) {
+	if on.observe == nil {
+		return nil
+	}
+	return on.observe.streamStat
 }
 
 // endedHook is the hook after a run that copies the KG into FalkorDB: that of the desk of the graph stores when the server has one, else one

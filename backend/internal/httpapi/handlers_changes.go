@@ -161,7 +161,11 @@ func (c *call) changesFailed(err error) {
 	case errors.As(err, &checked):
 		problems := make([]map[string]any, len(checked.Problems))
 		for i, p := range checked.Problems {
-			problems[i] = map[string]any{"item_id": textOrNil(p.ItemID), "code": p.Code, "message": p.Message}
+			params := p.Params
+			if params == nil {
+				params = map[string]any{}
+			}
+			problems[i] = map[string]any{"item_id": textOrNil(p.ItemID), "pointer": p.Pointer, "code": p.Code, "params": params, "message": p.Message}
 		}
 		c.fail("blocked.proposal", map[string]any{"blockers": []string{"check_failed"}, "problems": problems})
 	case errors.As(err, &impact):

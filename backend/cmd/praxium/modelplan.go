@@ -52,6 +52,12 @@ func planModel(st *modelState, data []byte) (*modelPlan, error) {
 	if err != nil {
 		return nil, err
 	}
+	return planOverlays(st, wanted)
+}
+
+// planOverlays is planModel for the overlays the file said already: wanted is the whole model of organization properties the caller wants, the overlays
+// the head holds that it leaves out being the ones it removes.
+func planOverlays(st *modelState, wanted []model.Overlay) (*modelPlan, error) {
 	next, err := st.nextNumber()
 	if err != nil {
 		return nil, err

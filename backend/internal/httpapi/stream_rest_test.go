@@ -50,7 +50,7 @@ const stfArray = `[{"event_id":"ev-1","observed_at":"2030-01-01T10:00:00Z","reco
 
 // [REQ-1290]
 // An ingester has its events received: 202 with what was new and what was seen already, the events as the service gets them (the dataset from the path,
-// the observed time as it was given), an answer that fits the contract and one audit line; a caller of another role is refused before the service is asked.
+// the observed time as it was given), an answer that fits the contract and one audit line for the minute; a caller of another role is refused before the service is asked.
 func TestStfEventsAreReceivedFromAnIngesterAndRefusedFromOtherRoles(t *testing.T) {
 	f, e := stfServer(t, access.RoleIngester)
 	r := e.stfPush(stfArray, "application/json")
@@ -63,6 +63,7 @@ func TestStfEventsAreReceivedFromAnIngesterAndRefusedFromOtherRoles(t *testing.T
 		!f.got[0].Events[0].Observed.Equal(time.Date(2030, 1, 1, 10, 0, 0, 0, time.UTC)) || !f.got[0].Events[1].Observed.IsZero() {
 		t.Fatalf("the service was asked %+v", f.got)
 	}
+	e.server.FlushStreamAudit() // the audit line of a minute is written when the minute is over (ADR-0228)
 	if !strings.Contains(e.logs.String(), `"event":"stream_events_received"`) {
 		t.Errorf("no audit line: %s", e.logs.String())
 	}
