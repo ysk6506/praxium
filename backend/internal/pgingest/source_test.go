@@ -22,9 +22,8 @@ func pgiPartitions(t *testing.T, e *pgiEnv, ref SourceRef) int {
 
 // [REQ-703]
 func TestPgiASourcePutToAKGHasItsRowsAndItsPartitionsAndPuttingItAgainChangesNothingButTheDatasetsItAdds(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	ref := e.attach(t, kg, plan)
 	if ref.KGNo != 1 || ref.SrcNo == 0 || len(ref.Datasets) != 3 || pgiPartitions(t, e, ref) != len(pgschema.SourceTables()) {
 		t.Fatalf("%+v with %d partitions", ref, pgiPartitions(t, e, ref))
@@ -68,9 +67,8 @@ func TestPgiASourcePutToAKGHasItsRowsAndItsPartitionsAndPuttingItAgainChangesNot
 
 // [REQ-703]
 func TestPgiTakingASourceOffDropsItsPartitionsAndRowsInChunksAndRefusesASourceWithARunThatIsNotOver(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	ref := e.attach(t, kg, plan)
 	keep, err := e.st.AttachSource(e.ctx, kg.ID, "src_two", []string{"ds_a"})
 	if err != nil {
@@ -133,9 +131,8 @@ func pgiLocks(t *testing.T, tx *sql.Tx) int {
 
 // [REQ-683]
 func TestPgiPuttingASourceToAKGAndTakingItOffHoldFewLocksAndDeletingAKGOfManySourcesFitsTheDefaultLockTable(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	var perTx int
 	if err := e.admin.QueryRowContext(e.ctx, `SELECT current_setting('max_locks_per_transaction')::int`).Scan(&perTx); err != nil {
 		t.Fatal(err)
@@ -200,9 +197,8 @@ func TestPgiPuttingASourceToAKGAndTakingItOffHoldFewLocksAndDeletingAKGOfManySou
 
 // [REQ-684]
 func TestPgiDeletingAKGTakesItsSourcesOffFirstWithTheirRunsAndAKGWithNoSourcesIsDeletedAsBefore(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	bare := e.kg(t, 2)
 	ref := e.attach(t, kg, plan)
 	lease := e.open(t, kg, plan.Source.ID, "server-a")

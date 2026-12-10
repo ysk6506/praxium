@@ -14,8 +14,8 @@ import (
 //
 // [REQ-467] [REQ-468] [REQ-1180]
 func TestPgiGraphStoresAreKeptAndTheStoreOfAKGIsBoundAndGoesWithTheKG(t *testing.T) {
-	e := pgiOpen(t)
-	one, two := e.kg(t, 1), e.kg(t, 2)
+	e, one := pgiOpenKG(t)
+	two := e.kg(t, 2)
 	at := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 	st := graph.GraphStore{ID: "falkor-a", Kind: graph.GraphStoreKindFalkorDB, Addr: "falkor.example.test:6379", User: "reader", TLS: true,
 		CAPEM: "pem", PasswordSecret: "sec_falkor", MaxSensitivity: model.SensitivityOpen, CreatedAt: at, UpdatedAt: at}

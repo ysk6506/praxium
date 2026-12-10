@@ -39,9 +39,8 @@ func pgiJSONStrings(t *testing.T, e *pgiEnv, query string, args ...any) []string
 
 // [REQ-701] [REQ-414]
 func TestPgiReceiveStoresEveryPageWithItsPlaceAndMovesTheRunToComputing(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	ref := e.attach(t, kg, plan)
 	lease := e.open(t, kg, plan.Source.ID, "server-a")
 	in := ingest.Intake{Reader: pgiAll(), Plan: plan, Options: ingest.PageOptions{MaxRows: 1}}
@@ -85,9 +84,8 @@ func TestPgiReceiveStoresEveryPageWithItsPlaceAndMovesTheRunToComputing(t *testi
 
 // [REQ-701]
 func TestPgiTheRowsOfAPageAreTheRowsThePreparerGaveWithTheCellsAndTheKeysIntact(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	ref := e.attach(t, kg, plan)
 	lease := e.open(t, kg, plan.Source.ID, "server-a")
 	texts := pgiAll()
@@ -152,9 +150,8 @@ func TestPgiTheRowsOfAPageAreTheRowsThePreparerGaveWithTheCellsAndTheKeysIntact(
 
 // [REQ-701]
 func TestPgiARecordIsNewChangedOrTheSameAndOnlyNewAndChangedOnesCarryCellsKeysEndsAndClaims(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	ref := e.attach(t, kg, plan)
 	first := e.open(t, kg, plan.Source.ID, "server-a")
 	pgiReceive(t, e, plan, ref, first, pgiAll(), ingest.PageOptions{})
@@ -212,9 +209,8 @@ func TestPgiARowThatARuleFilteredOutGivesNoKeyNoEndAndNoClaimSoItFeedsNothing(t 
 	filter := `{"op":"filter","column":"power_state","in":["on"]}`
 	mapping := strings.Replace(pgiMappingJSON, `{"feeds":[`, `{"refinements":[{"id":"r_on","input":"ds_servers","ops":[`+filter+`]}],"feeds":[`, 1)
 	mapping = strings.Replace(mapping, `"id":"f_server","dataset":"ds_servers"`, `"id":"f_server","dataset":"r_on"`, 1)
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, mapping)
-	kg := e.kg(t, 1)
 	ref := e.attach(t, kg, plan)
 	lease := e.open(t, kg, plan.Source.ID, "server-a")
 	_, pages := pgiReceive(t, e, plan, ref, lease, pgiAll(), ingest.PageOptions{})
@@ -241,9 +237,8 @@ func TestPgiARowThatARuleFilteredOutGivesNoKeyNoEndAndNoClaimSoItFeedsNothing(t 
 
 // [REQ-701]
 func TestPgiTheProblemsOfARecordAreOnItsRowAndTheProblemsOfAPageOnTheRowMinusOneAndAnIncompleteDatasetIsToldToo(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	ref := e.attach(t, kg, plan)
 	lease := e.open(t, kg, plan.Source.ID, "server-a")
 	texts := pgiAll()

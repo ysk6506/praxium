@@ -19,8 +19,7 @@ import (
 // it, and a reader is given them; a run opened without one keeps none, and a negative number is refused. The hash of the plans the run is
 // held to (definition_set_hash of the record) stays what it was. The rows go with the run.
 func TestRhsARunKeepsTheDefinitionSetItWasOpenedWith(t *testing.T) {
-	e := pgiOpen(t)
-	kg := e.kg(t, 1)
+	e, kg := pgiOpenKG(t)
 	rrqPut(t, e, kg, "src_a")
 	rrqPut(t, e, kg, "src_b")
 	if got := rrqColumns(t, e, pgschema.TableSyncRunDefinitions); !slices.Equal(got, pgschema.SyncRunDefinitionsColumns()) ||
@@ -80,8 +79,7 @@ func rhsEnd(t *testing.T, e *pgiEnv, l ingest.RunLease) {
 // the newer one does. A run that keeps no set gives way to nobody. So a run of a newer set never holds the gate while it waits for an
 // older one, which waits for the gate.
 func TestRhsTheGateOfAKGGoesToTheRunsOfOlderSetsFirst(t *testing.T) {
-	e := pgiOpen(t)
-	kg := e.kg(t, 1)
+	e, kg := pgiOpenKG(t)
 	for _, src := range []string{"src_a", "src_b", "src_c", "src_d"} {
 		rrqPut(t, e, kg, src)
 	}
