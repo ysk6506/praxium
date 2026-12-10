@@ -225,21 +225,30 @@ func keys(m map[string]bool) []string {
 
 // walkSQL is the statement of the walk: the start, the links of each step from the objects the step before reached, the groups over all of them and the page. It is
 // one statement, so the whole walk is of one state of the KG.
+//
+// A step reads only what the step before reached (ADR-0215). The numbers it reached are an array, the links are asked of the index of the end they are left from
+// with "= ANY(array)", and the objects at the far ends of those links are asked of the view of the objects by their numbers in the same way. So the work of a
+// step is the links of the objects it starts from, and not a pass over every link and every object of the KG, which a join of the view of the objects is when
+// the planner takes the few numbers for many (and in a scoped set that pass calls the judgement of the scope for each object it passes).
 func (r *Reader) walkSQL(f *frame, in query.NeighborsInput, w *walk, b *binder) string {
 	var sb strings.Builder
 	sb.WriteString("WITH start AS (SELECT o.id, o.ref, o.type, o.name FROM object o WHERE o.ref = " + b.bind(in.ObjectID, "text") + "),\n")
 	// NOT MATERIALIZED: the steps read the edges from the objects they reach, so each use is cut to those objects before it reads the links (an index on the end it is
 	// left from). A materialized union would read every link of the KG, and in a scoped set judge both ends of each one, for a walk of a few objects.
 	sb.WriteString("edge AS NOT MATERIALIZED (" + edgeSQL(f, w, b) + "),\n")
-	prev := walkSteps(&sb, w.steps)
-	sb.WriteString(",\nall_items AS (")
-	for i, name := range prev {
+	steps := walkSteps(&sb, w.steps)
+	sb.WriteString(",\nknown AS (SELECT id, ref, type, name FROM start")
+	for _, s := range steps {
+		sb.WriteString(" UNION SELECT id, ref, type, name FROM " + s.peers)
+	}
+	sb.WriteString("),\nall_items AS (")
+	for i, s := range steps {
 		if i > 0 {
 			sb.WriteString(" UNION ALL ")
 		}
 		sb.WriteString("SELECT " + strconv.Itoa(i+1) + " AS step, x.lt, x.dir, x.grade, x.basis, fo.ref AS frm_ref, po.ref AS peer_ref, po.name AS peer_name, po.type AS peer_type, " +
 			"CASE x.dir WHEN 'out' THEN fo.ref ELSE po.ref END AS src_ref, CASE x.dir WHEN 'out' THEN po.ref ELSE fo.ref END AS dst_ref " +
-			"FROM " + name + " x JOIN object fo ON fo.id = x.frm JOIN object po ON po.id = x.tov")
+			"FROM " + s.edges + " x JOIN known fo ON fo.id = x.frm JOIN " + s.peers + " po ON po.id = x.tov")
 	}
 	sb.WriteString("),\nshown AS (SELECT * FROM all_items")
 	if w.peers != nil {
@@ -281,28 +290,45 @@ func edgeSQL(f *frame, w *walk, b *binder) string {
 	return strings.Join(edges, " UNION ALL ")
 }
 
+// walkStep is the names of what one step of the walk is made of: the links it reached (edges) and the objects at their far ends (peers).
+type walkStep struct{ edges, peers string }
+
 // walkSteps writes the links of each step (e1, e2, ...), each from the objects the step before reached and not seen in an earlier one, and gives their names.
-func walkSteps(sb *strings.Builder, steps int) []string {
-	peer := " AND EXISTS (SELECT 1 FROM object p WHERE p.id = e.tov)"
-	sb.WriteString("e1 AS (SELECT e.* FROM edge e WHERE e.frm = (SELECT id FROM start)" + peer + ")")
-	prev := []string{"e1"}
-	for step := 2; step <= steps; step++ {
-		last := prev[len(prev)-1]
-		frontier := "SELECT tov FROM " + last + " WHERE tov <> (SELECT id FROM start)"
-		if step > 2 {
-			frontier += " AND tov NOT IN (SELECT tov FROM " + strings.Join(prev[:len(prev)-1], " UNION ALL SELECT tov FROM ") + ")"
+// A step is three parts. The candidates (c) are the links of the objects it starts from, asked of the index by the numbers of those objects, less the links an
+// earlier step told. The peers (p) are the objects at the far ends of the candidates that the view of the objects shows, asked for by their numbers: an object
+// the caller may not read (or that is not there) is not a peer, so the walk does not go through it. The step (e) is the candidates with a peer, each link once.
+func walkSteps(sb *strings.Builder, steps int) []walkStep {
+	var out []walkStep
+	for step := 1; step <= steps; step++ {
+		n := strconv.Itoa(step)
+		var from string
+		if step == 1 {
+			from = "e.frm = (SELECT id FROM start)"
+		} else {
+			// the objects the step before reached, but not the start and not those an earlier step reached (they were left from at that step)
+			frontier := "SELECT tov FROM " + out[step-2].edges + " WHERE tov <> (SELECT id FROM start)"
+			for _, p := range out[:step-2] {
+				frontier += " AND tov NOT IN (SELECT tov FROM " + p.edges + ")"
+			}
+			from = "e.frm = ANY(ARRAY(SELECT DISTINCT tov FROM (" + frontier + ") f" + n + "))"
 		}
-		var seen []string
-		for _, p := range prev {
-			seen = append(seen, "NOT EXISTS (SELECT 1 FROM "+p+" x WHERE x.lt = e.lt AND x.src = e.src AND x.dst = e.dst)")
+		cond := from
+		for _, p := range out {
+			cond += " AND NOT EXISTS (SELECT 1 FROM " + p.edges + " x WHERE x.lt = e.lt AND x.src = e.src AND x.dst = e.dst)"
 		}
-		name := "e" + strconv.Itoa(step)
-		sb.WriteString(",\nf" + strconv.Itoa(step-1) + " AS (" + frontier + "),\n")
-		sb.WriteString(name + " AS (SELECT DISTINCT ON (e.lt, e.src, e.dst) e.* FROM edge e WHERE e.frm IN (SELECT tov FROM f" + strconv.Itoa(step-1) + ")" + peer + " AND " +
-			strings.Join(seen, " AND ") + " ORDER BY e.lt, e.src, e.dst, e.frm)")
-		prev = append(prev, name)
+		if step > 1 {
+			sb.WriteString(",\n")
+		}
+		sb.WriteString("c" + n + " AS (SELECT e.* FROM edge e WHERE " + cond + "),\n")
+		sb.WriteString("p" + n + " AS MATERIALIZED (SELECT o.id, o.ref, o.type, o.name FROM object o WHERE o.id = ANY(ARRAY(SELECT DISTINCT c.tov FROM c" + n + " c))),\n")
+		if step == 1 {
+			sb.WriteString("e1 AS (SELECT c.* FROM c1 c JOIN p1 ON p1.id = c.tov)")
+		} else {
+			sb.WriteString("e" + n + " AS (SELECT DISTINCT ON (c.lt, c.src, c.dst) c.* FROM c" + n + " c JOIN p" + n + " ON p" + n + ".id = c.tov ORDER BY c.lt, c.src, c.dst, c.frm, c.dir)")
+		}
+		out = append(out, walkStep{edges: "e" + n, peers: "p" + n})
 	}
-	return prev
+	return out
 }
 
 // walkResult is the last part of the statement of the walk: the start, the groups and, with the shape items, the page after the cursor.

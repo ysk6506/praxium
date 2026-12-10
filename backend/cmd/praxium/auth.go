@@ -76,6 +76,9 @@ type authKit struct {
 // one token; production mode starts only when everything it needs is there. Every refusal comes before the store is
 // opened and before the address is taken.
 func checkMode(o serveOptions, d wiring) error {
+	if err := checkBrowserFlags(o, d); err != nil {
+		return err
+	}
 	switch strings.ToLower(strings.TrimSpace(o.mode)) {
 	case devauth.ModeDevelopment:
 		return nil
@@ -156,8 +159,8 @@ func productionAuth(o serveOptions, d wiring) func(context.Context, graph.Store,
 		if !has {
 			return authKit{}, kernel.Errorf(kernel.CodeInvalidValue, "there is no administrator in this store, so nobody could manage the server: %s", bootstrapHint(o))
 		}
-		return authKit{authn: svc, dir: svc, grants: svc, audit: audit, control: ids, limiter: identity.NewLimiter(d.clock, identity.LimiterConfig{}), name: "built-in",
-			close: func() error { return nil }}, nil
+		return withOIDC(o, d, authKit{authn: svc, dir: svc, grants: svc, audit: audit, control: ids, limiter: identity.NewLimiter(d.clock, identity.LimiterConfig{}), name: "built-in",
+			close: func() error { return nil }}, svc, log)
 	}
 }
 

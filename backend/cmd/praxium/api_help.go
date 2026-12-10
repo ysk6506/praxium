@@ -2,7 +2,7 @@ package main
 
 import "flag"
 
-const apiServeUsage = "usage: praxium api serve [-addr host:port] [-mode production|development] [-store file|postgres|memory] [-tls-cert F -tls-key F | -behind-proxy] [-mcp[=false]] [-mcp-allowed-origins list] [flags]"
+const apiServeUsage = "usage: praxium api serve [-addr host:port] [-mode production|development] [-store file|postgres|memory] [-tls-cert F -tls-key F | -behind-proxy] [-mcp[=false]] [-mcp-allowed-origins list] [-api-allowed-origins list] [-oidc-issuer url -oidc-audience name -oidc-rules-file F] [flags]"
 
 const apiServeBody = `Runs the REST API server (docs/design-docs/rest-api.md) and, unless -web=false, the web UI at / (ADR-0035).
 
@@ -28,6 +28,13 @@ subject -dev-subject with the roles -dev-roles.
 The read-only MCP interface (POST /mcp, ADR-0062) is off in production until you start with -mcp, and on in development
 mode. It takes only the token of a service account that holds the viewer role and no other (in development mode the token
 of the run). -mcp-allowed-origins lists the browser origins that may call it (none by default).
+
+People sign in to a web page with your OpenID Connect provider (ADR-0221): give -oidc-issuer, -oidc-audience and -oidc-rules-file
+and the server also takes the access tokens of that provider as "Authorization: Bearer". It checks the signature (RS256 and ES256
+with the keys of the discovery document of the issuer), the issuer, the audience and the times, and the rules of the file turn
+the groups of the token into roles and grants. The server keeps no session and sets no cookie. The tokens of the service accounts
+work as before. A web page of another origin needs that origin in -api-allowed-origins (a browser blocks it otherwise; without it
+there is no CORS). docs/guides/operate-the-server.md has the whole set-up, and the way to put the page and the API on one origin instead.
 
 -store file keeps the KG in a data folder (-store-data-dir, ADR-0034); -store postgres reads the connection string
 from a file (-store-dsn-file) so no secret is in the process list. The connections are three pools: writes (always the
