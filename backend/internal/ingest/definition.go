@@ -98,6 +98,8 @@ type Dataset struct {
 	KeyCollation string `json:"key_collation,omitempty"`
 	// Incremental says how a dataset with receive_mode incremental is read after a cursor (REQ-124, ADR-0189). Only http and postgres have it.
 	Incremental *Incremental `json:"incremental,omitempty"`
+	// Topic is the topic of a Kafka source the dataset is read from (ADR-0231): a topic is one dataset, and each message of it is one change of a record.
+	Topic string `json:"topic,omitempty"`
 }
 
 // Source is a place data comes from (ingestion.md 3.1) with the datasets it gives.
@@ -127,6 +129,8 @@ type Source struct {
 	Webhooks []Webhook `json:"webhooks,omitempty"`
 	// Windows are the times of day (UTC) the source may be read; none is any time (REQ-112).
 	Windows []Window `json:"windows,omitempty"`
+	// Kafka is how a source of the kafka adapter is reached and read: the brokers, the group, where it starts and the secrets (ADR-0231).
+	Kafka *Kafka `json:"kafka,omitempty"`
 }
 
 // decodeStrict reads one JSON document and refuses a field it does not know: a misspelt field of a definition
@@ -201,7 +205,7 @@ func ParseAdapterSource(r io.Reader) (Source, error) {
 
 var (
 	fileOnly    = []string{AdapterFile}
-	allAdapters = []string{AdapterFile, AdapterHTTP, AdapterPostgres}
+	allAdapters = []string{AdapterFile, AdapterHTTP, AdapterPostgres, AdapterKafka}
 )
 
 // parseSourceFor reads a source of the adapters given. adapterFlow says that it is read for the flow of the adapters (see
@@ -239,6 +243,7 @@ func (s Source) normalize(c *collector, adapters []string, adapterFlow bool) Sou
 	if adapterOK {
 		s = s.normalizeConnection(c)
 	}
+	s = s.checkKafkaSource(c)
 	if s.Collector == "" {
 		s.Collector = "in_product"
 	}
@@ -273,6 +278,7 @@ func (s Source) normalize(c *collector, adapters []string, adapterFlow bool) Sou
 	}
 	s.Datasets = ds
 	s.checkParents(c)
+	s.checkKafkaTopics(c)
 	s.checkSecretUse(c)
 	s.Webhooks = s.normalizeWebhooks(c)
 	return s
@@ -297,12 +303,20 @@ func (d Dataset) normalize(c *collector, source, adapter string, i int) Dataset 
 	}
 	if d.ReceiveMode == "" {
 		d.ReceiveMode = ReceiveSnapshot
+		if adapter == AdapterKafka {
+			d.ReceiveMode = ReceiveKafka
+		}
 	}
 	helper := d.Helper()
 	if helper {
 		d.checkHelper(c, source, at)
 	}
+	unset := d.Deletion == ""
 	d.Deletion = d.deletionOrDefault(helper)
+	if adapter == AdapterKafka && unset {
+		d.Deletion = DeletionNone // a stream closes nothing (ADR-0227)
+	}
+	d.checkKafkaDataset(c, source, adapter, at)
 	d.checkAdapterFields(c, source, adapter, at)
 	parserOK := d.checkSupported(c, at, where, adapter)
 	var cols []string
@@ -338,6 +352,9 @@ func (d Dataset) deletionOrDefault(helper bool) string {
 func (d Dataset) checkPlaces(c *collector, source, adapter, at string) Dataset {
 	if adapter == AdapterHTTP || adapter == AdapterPostgres {
 		d = d.checkRecords(c, source, adapter, at)
+		d.checkColumnPaths(c, source, at)
+	}
+	if adapter == AdapterKafka {
 		d.checkColumnPaths(c, source, at)
 	}
 	if d.readsRecordsPath(c, adapter) {

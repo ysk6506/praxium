@@ -152,7 +152,7 @@ func TestWhatIsPutInIsCheckedAgainstTheKind(t *testing.T) {
 		return err
 	}
 	cases := map[string]func(*input){
-		"unknown kind":       func(x *input) { x.in.Kind = "certificate" },
+		"unknown kind":       func(x *input) { x.in.Kind = "ssh_key" },
 		"empty kind":         func(x *input) { x.in.Kind = "" },
 		"field not in kind":  func(x *input) { x.values["token"] = testToken },
 		"missing field":      func(x *input) { delete(x.values, "password") },

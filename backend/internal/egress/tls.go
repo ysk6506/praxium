@@ -15,14 +15,33 @@ import (
 // A source whose certificate cannot be verified is not given a way to skip it here: it names the keys it accepts
 // (pins), and the settings for that are made in pin.go, from the pins and from nothing else.
 func tlsConfig(caPEM string) (*tls.Config, error) {
-	var pool *x509.CertPool
-	if caPEM != "" {
-		pool = x509.NewCertPool()
-		if !pool.AppendCertsFromPEM([]byte(caPEM)) {
-			return nil, &Error{Kind: KindTLS, Reason: "ca_pem holds no certificate that can be read"}
-		}
+	pool, err := caPool(caPEM)
+	if err != nil {
+		return nil, err
 	}
 	return &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}, nil
+}
+
+// brokerTLS is the settings of a connection that this package makes the TLS of itself (a message broker, ADR-0231): the same as tlsConfig, with the name the
+// certificate is verified against, which is the host of the address that was dialed. Nothing else is different, and nothing is left out.
+func brokerTLS(caPEM, serverName string) (*tls.Config, error) {
+	pool, err := caPool(caPEM)
+	if err != nil {
+		return nil, err
+	}
+	return &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool, ServerName: serverName}, nil
+}
+
+// caPool is the authorities a source is verified by: the ones in caPEM, or nil for the system's. The error does not hold the PEM text.
+func caPool(caPEM string) (*x509.CertPool, error) {
+	if caPEM == "" {
+		return nil, nil
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM([]byte(caPEM)) {
+		return nil, &Error{Kind: KindTLS, Reason: "ca_pem holds no certificate that can be read"}
+	}
+	return pool, nil
 }
 
 // RegisterPostgresTLS makes the TLS settings of a PostgreSQL connection (verified against caPEM, or pinned when pins are

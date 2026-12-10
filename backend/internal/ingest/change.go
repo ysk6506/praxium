@@ -55,6 +55,8 @@ var changeClasses = map[string]string{
 	"Source.Schedule": classMapping,
 	// The push opens a way in: whoever is let in changes what the source says, so opening it or changing it is a change of the connection.
 	"Source.Push": classKept,
+	// The Kafka block says which brokers are read, with which group and which secrets, and the topic of a dataset what is read from them: both are kept.
+	"Source.Kafka": classKept,
 	// The webhooks have their own comparison (webhookReasons) and their own table (webhookClasses): a webhook is the place
 	// a call is let in, so every change of one is a change of the connection but a limit that is lowered.
 	"Source.Webhooks": classKept,
@@ -77,7 +79,7 @@ var changeClasses = map[string]string{
 	// The request, the pages and post_reads of a dataset that reads with GET are the mapping (where in the source the records
 	// are); of a dataset that reads with POST they are kept (what is sent with the secret). Which it is, is decided in datasetForm.
 	"Dataset.Request": classKept, "Dataset.RecordsPath": classMapping, "Dataset.Pagination": classKept, "Dataset.PostReads": classKept,
-	"Dataset.Table": classMapping, "Dataset.SQL": classMapping, "Dataset.KeyCollation": classMapping,
+	"Dataset.Topic": classKept, "Dataset.Table": classMapping, "Dataset.SQL": classMapping, "Dataset.KeyCollation": classMapping,
 	// How a response is read (json or json_lines), what a record with no array is, and how many elements one record may have (ADR-0109).
 	// The first two say where the records are and how what is seen is told; the third is a limit, and a limit that is raised is not the mapping.
 	"Dataset.ResponseFormat": classMapping, "Dataset.MissingArray": classMapping, "Dataset.MaxElements": classLimit,

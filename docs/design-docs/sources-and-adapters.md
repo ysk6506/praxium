@@ -245,6 +245,25 @@ follows:
 
 받는 단계에서 한 번에 한 페이지씩 세요. `unique`와 `references`는 값을 외부 정렬 스풀에 넣고 끝에 한 번 훑어서 메모리가 행 수에 비례하지 않아요(바이트는 `limits.max_stage_bytes`에 세요). 피드의 `expectations[]`는 그 피드가 읽는 행을 세요: 정제를 거친 뒤의 행이고 규칙이 걸러낸 행은 세지 않아요. 정제 결과나 행 수를 바꾸는 정제의 결과를 읽는 피드는 그 행을 세요. `on_violation`은 `warn`(기본)과 `fail`이에요. `warn`은 실행 보고서의 `problems`에 `expectation_<종류>`로 위반한 레코드 수를 올리고(피드의 것도 그 피드가 읽는 데이터셋 몫이에요) 실행은 계속돼요. `fail`은 그 데이터셋을 다 받은 뒤(`references`는 모든 데이터셋을 받은 뒤) 실행을 계산 전에 멈춰요: 실행은 `canceled`(`ingest_guard_stop`)로 끝나고 이유는 `expectation_failed`(데이터셋, 피드, 종류, 위반 수)이며 올려 둔 것은 비워져요. 새 흐름에는 피드 단위의 적용이 없어서 멈추는 단위는 피드가 아니라 실행이에요. 이 이유는 `accept`로 넘길 수 없어요. 값은 어디에도 남기지 않고 수와 정의의 이름만 남겨요. 값 타입의 이름과 `references`의 대상은 컴파일이 모델과 소스에 견주어 검사해요(`mapping.expectation.argument`). 바꾸는 것은 매핑 등급의 변경이에요(ADR-0196).
 
+### 2.9 Kafka 소스 `adapter: kafka` (ADR-0231)
+서버가 브로커의 토픽을 컨슈머 그룹으로 계속 읽어서, 메시지(JSON 객체) 하나를 레코드 하나의 변경 이벤트로 스트림 버퍼에 넣어요. 그다음은 HTTP 이벤트 입구와 같아요(적용, 열린 스트림 실행, 변경 알림). 실행(run)이 없는 소스예요.
+
+```json
+{ "id": "src_bus", "adapter": "kafka",
+  "kafka": { "brokers": ["kafka-1.example.test:9093", "kafka-2.example.test:9093"],
+             "group": "praxium-bus", "start": "earliest",
+             "tls":  { "ca": { "secret_id": "sec_bus_ca" } },
+             "sasl": { "mechanism": "scram-sha-256", "credential": { "secret_id": "sec_bus_login" } } },
+  "datasets": [ { "id": "ds_power", "topic": "infra.power", "natural_key": ["id"],
+                  "columns": [ { "name": "id" }, { "name": "watts" } ] } ] }
+```
+
+- **`kafka.brokers`**: `host:port` 1~16개. 연결은 이 주소로만 열려요(브로커가 알려 주는 다른 주소는 거절). **`group`**: 비우면 `praxium-<소스 id>`. **`start`**: 그룹에 커밋한 위치가 없을 때만 쓰는 시작 위치예요. `earliest`(처음부터, 기본), `latest`(지금부터).
+- **TLS는 끌 수 없어요.** 늘 TLS 1.2 이상이고 인증서와 이름을 검증해요. `tls.ca`는 사설 CA의 시크릿(종류 `certificate`, 필드 `ca_pem`)이고, 없으면 시스템의 CA를 써요. **`sasl.mechanism`**: `plain`, `scram-sha-256`, `scram-sha-512`. `credential`은 `password` 종류의 시크릿(`username`, `password`)이에요. SASL을 쓰지 않으면 로그인 없이 TLS만 해요.
+- **데이터셋**은 `topic`(데이터셋마다 하나, 겹치지 않음)과 `natural_key`, `columns`를 가져요. 받는 방식은 `kafka`, 삭제는 `none`이고 파서는 없어요(값이 JSON 객체 하나). 칼럼은 `paths`로 중첩 값을 가리킬 수 있어요.
+- **없는 것.** `connection`, `push`, `schedule`, `windows`, `webhooks`, `limits`는 쓰면 거절해요. 실행 시작은 `ingest_source_stream_only`, HTTP 이벤트 입구는 `push_closed`예요.
+- **이벤트 ID**는 `kafka:<토픽>:<파티션>:<오프셋>`이에요. 저장한 뒤에만 그룹의 위치를 커밋하고, 버퍼가 차면 읽기를 멈춰요. 건너뛴 나쁜 메시지(`empty`, `too_large`, `not_json`, `not_object`)는 문제 기록으로 세요. 자세한 동작은 [수집 서비스](ingestion-service.md)와 [ADR-0231](adr/0231-kafka-source-the-server-reads-topics-with-a-consumer-group-and-hands-messages-to-the-stream-buffer.md)에 있어요.
+
 ## 3. 변수와 경로의 문법
 
 ### 3.1 변수
@@ -324,7 +343,7 @@ follows:
 | 점검(`check`) | 접속, 인증, 권한을 확인해요. 항목별로 결과를 내요(**예정(ADR-0086)에서** 첫 페이지를 실제로 읽어요) | 구현 |
 | 소스 탐색(`inspect`) | 구조(테이블, 컬럼, 기본 키)와 샘플을 읽기 전용으로 내요. 양에 상한이 있어요. "미리 보기"는 이 포트가 아니라 서버가 가진 레코드로 하는 정의 미리 보기예요([정의의 쓰기, 시크릿, 경로, 화면](source-editing.md) 8절) | 구현 |
 | 증분 수집(`fetch_since`) | `marker` 뒤로 바뀐 것 | 뒤에 |
-| 이어서 수집(`follow`) | 소스 커서부터 이벤트 | 뒤에 |
+| 이어서 수집(`follow`) | 소스 커서부터 이벤트 | 뒤에(Kafka 소스는 이 포트가 아니라 서버의 소비자가 읽어요, 2.9) |
 | 키로 단건 읽기(`keyed_read`) | 객체 하나의 키로 그 레코드만 | 뒤에 |
 
 점검과 소스 탐색은 시간 한도가 있는 동기 요청이에요. 점검이 PostgreSQL에서 하는 일은 7.2에 있어요.
@@ -434,4 +453,4 @@ DB와 API는 연결할 곳이 있어야 해 볼 수 있어요. 합성 세계(작
 - 미결: 문서의 `version`과 정의 저장소의 `schema_version`의 관계(8a 단계의 결정 기록). 인증과 페이지네이션의 종류별 필드 이름은 ADR-0090이 정했어요.
 
 ## 13. 관련 결정과 요구사항
-[ADR-0107](adr/0107-receiving-webhooks-entrance-receive-only-keys-and-limits.md)(받는 웹훅, 2.6), [ADR-0058](adr/0058-sources-from-db-and-api-worker-ingestion-and-editing-screens.md), [ADR-0008](adr/0008-ingestion.md), [ADR-0064](adr/0064-security-basics-report-channel-pinned-actions-and-database-tls.md), [ADR-0093](adr/0093-postgres-source-adapter-keyset-pages-and-driver-containment.md), [ADR-0157](adr/0157-postgres-source-takes-the-values-of-its-secret-out-like-http.md), [ADR-0111](adr/0111-http-source-child-datasets-values-of-a-parent-in-the-request.md). 요구사항: REQ-110, REQ-111, REQ-174(예정, 문장을 이 설계에 맞춰 두었어요), REQ-401, REQ-411, REQ-412, REQ-419, REQ-441, REQ-484, REQ-486부터 REQ-491까지, REQ-655, REQ-670, REQ-671, REQ-746, REQ-910부터 REQ-919까지. 앞 문서: [수집 설계](ingestion.md), [파이프라인 설계](pipeline.md).
+[ADR-0231](adr/0231-kafka-source-the-server-reads-topics-with-a-consumer-group-and-hands-messages-to-the-stream-buffer.md)(Kafka 소스, 2.9), [ADR-0107](adr/0107-receiving-webhooks-entrance-receive-only-keys-and-limits.md)(받는 웹훅, 2.6), [ADR-0058](adr/0058-sources-from-db-and-api-worker-ingestion-and-editing-screens.md), [ADR-0008](adr/0008-ingestion.md), [ADR-0064](adr/0064-security-basics-report-channel-pinned-actions-and-database-tls.md), [ADR-0093](adr/0093-postgres-source-adapter-keyset-pages-and-driver-containment.md), [ADR-0157](adr/0157-postgres-source-takes-the-values-of-its-secret-out-like-http.md), [ADR-0111](adr/0111-http-source-child-datasets-values-of-a-parent-in-the-request.md). 요구사항: REQ-110, REQ-111, REQ-174(예정, 문장을 이 설계에 맞춰 두었어요), REQ-401, REQ-411, REQ-412, REQ-419, REQ-441, REQ-484, REQ-486부터 REQ-491까지, REQ-655, REQ-670, REQ-671, REQ-746, REQ-910부터 REQ-919까지. 앞 문서: [수집 설계](ingestion.md), [파이프라인 설계](pipeline.md).

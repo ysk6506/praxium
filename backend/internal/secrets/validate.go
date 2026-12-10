@@ -74,7 +74,7 @@ func validName(id string) bool {
 func checkFields(kind Kind, fields Fields) error {
 	names, ok := kindFields[kind]
 	if !ok {
-		return kernel.Errorf(kernel.CodeInvalidValue, "%s: use password or token", badText("secret kind", string(kind)))
+		return kernel.Errorf(kernel.CodeInvalidValue, "%s: use password, token or certificate", badText("secret kind", string(kind)))
 	}
 	for _, name := range fields.Names() {
 		if !contains(names, name) {

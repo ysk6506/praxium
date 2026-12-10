@@ -988,7 +988,7 @@
           },
           "adapter": {
             "type": "string",
-            "description": "How the source is read: file, http or postgres. A file source is read from the input folder of the server (-source-inbox) by the file names of its definition."
+            "description": "How the source is read: file, http, postgres or kafka. A file source is read from the input folder of the server (-source-inbox) by the file names of its definition."
           },
           "collector": {
             "type": "string",
@@ -1109,6 +1109,144 @@
               }
             },
             "required": ["every_seconds", "apply", "next_at", "paused"]
+          },
+          "kafka": {
+            "type": "object",
+            "description": "The consumer of a source of the kafka adapter, which the server runs all the time (a run reads nothing of it). Left out for a source of another adapter. It holds codes, counts and positions, and nothing of a message, an address or a secret.",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["connecting", "reading", "buffer_full", "failed", "stopped"],
+                "description": "connecting: it has not read yet or lost its connection; reading; buffer_full: it stopped reading because the buffer of the stream is full and goes on when there is room; failed: it cannot read, see reason, and it tries again with a growing wait; stopped: the source is disabled."
+              },
+              "reason": {
+                "type": ["string", "null"],
+                "description": "Why the consumer is failed or connecting again: secret_unusable, egress_refused, broker_not_listed, unreachable, tls_failed, auth_failed, topic_missing, not_authorized, buffer_unavailable or unknown; null when it is well."
+              },
+              "group": {
+                "type": "string",
+                "description": "The consumer group whose position is committed to the broker."
+              },
+              "since": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the consumer began its state, UTC."
+              },
+              "received": {
+                "type": "integer",
+                "description": "Messages read and kept in the buffer since the server started."
+              },
+              "problems": {
+                "type": "integer",
+                "description": "Messages passed over since the server started because they are no JSON object (empty, too large, not JSON or not an object)."
+              },
+              "connect_failures": {
+                "type": "integer",
+                "description": "Connections to a broker that failed since the server started."
+              },
+              "commit_failures": {
+                "type": "integer",
+                "description": "Commits of the position that the broker did not take; the batch may be read again and its events are duplicates."
+              },
+              "last_message_at": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "When the newest batch was read, UTC; null before the first."
+              },
+              "read_delay_seconds": {
+                "type": "number",
+                "description": "How long the oldest message of the newest batch waited in its topic before it was read, by the time the broker gave it."
+              },
+              "lag": {
+                "type": "integer",
+                "description": "Messages the group has not read yet, all the partitions together; partitions whose end or position is not known yet are not counted."
+              },
+              "partitions": {
+                "type": "array",
+                "description": "Where the consumer is in each partition it holds.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dataset_id": {
+                      "type": "string",
+                      "description": "The dataset the topic is."
+                    },
+                    "topic": {
+                      "type": "string",
+                      "description": "The topic."
+                    },
+                    "partition": {
+                      "type": "integer",
+                      "description": "The partition."
+                    },
+                    "position": {
+                      "type": "integer",
+                      "description": "The offset of the next message it reads; -1 while it is not known."
+                    },
+                    "end": {
+                      "type": "integer",
+                      "description": "The end of the partition as the broker last said it; -1 while it is not known."
+                    },
+                    "lag": {
+                      "type": "integer",
+                      "description": "end minus position; -1 while one of them is not known."
+                    }
+                  },
+                  "required": ["dataset_id", "topic", "partition", "position", "end", "lag"]
+                }
+              },
+              "recent_problems": {
+                "type": "array",
+                "description": "The latest messages passed over (at most 20): where each is and why, never what it holds.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dataset_id": {
+                      "type": "string",
+                      "description": "The dataset the topic is."
+                    },
+                    "topic": {
+                      "type": "string",
+                      "description": "The topic."
+                    },
+                    "partition": {
+                      "type": "integer",
+                      "description": "The partition."
+                    },
+                    "offset": {
+                      "type": "integer",
+                      "description": "The offset of the message."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": ["empty", "too_large", "not_json", "not_object"],
+                      "description": "Why it was passed over."
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "When it was read, UTC."
+                    }
+                  },
+                  "required": ["dataset_id", "topic", "partition", "offset", "reason", "at"]
+                }
+              }
+            },
+            "required": [
+              "state",
+              "reason",
+              "group",
+              "since",
+              "received",
+              "problems",
+              "connect_failures",
+              "commit_failures",
+              "last_message_at",
+              "read_delay_seconds",
+              "lag",
+              "partitions",
+              "recent_problems"
+            ]
           }
         },
         "required": ["id", "name", "adapter", "collector", "disabled", "datasets", "last_run"]

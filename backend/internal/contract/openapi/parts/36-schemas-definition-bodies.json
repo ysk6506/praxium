@@ -465,7 +465,7 @@
           "receive_mode": {
             "default": "snapshot",
             "description": "How a run reads the dataset.",
-            "enum": ["snapshot", "incremental"],
+            "enum": ["snapshot", "incremental", "kafka"],
             "type": "string"
           },
           "records_path": {
@@ -492,6 +492,10 @@
           },
           "table": {
             "description": "Table and SQL say what a dataset of a PostgreSQL source reads: a table or view, or one statement; and KeyCollation is the collation the natural key is ordered by, when it is not the column's own (sources-and-adapters.md 2.3).",
+            "type": "string"
+          },
+          "topic": {
+            "description": "Topic is the topic of a Kafka source the dataset is read from (ADR-0231): a topic is one dataset, and each message of it is one change of a record.",
             "type": "string"
           }
         },
@@ -800,6 +804,67 @@
           }
         },
         "required": ["left", "right"],
+        "type": "object"
+      },
+      "DefKafka": {
+        "additionalProperties": false,
+        "description": "Kafka is how a Kafka source is reached and read (ADR-0231). TLS is always on and the certificates of the brokers are verified, by the system's authorities or by the CA of the secret that TLS names; there is no field that lowers this. The credentials are secrets, by reference.",
+        "properties": {
+          "brokers": {
+            "description": "Brokers are the addresses (host:port) of the brokers the consumer starts from. The consumer connects only to brokers it finds in this list, so the list holds every broker the cluster advertises, and the secrets are opened for these addresses.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "group": {
+            "description": "Group is the consumer group, whose committed positions are where the server goes on after a restart. It is praxium- and the id of the source when it is left out.",
+            "type": "string"
+          },
+          "sasl": {
+            "$ref": "#/components/schemas/DefKafkaSASL",
+            "description": "SASL is how the consumer signs in; left out, it does not sign in."
+          },
+          "start": {
+            "default": "earliest",
+            "description": "Start is where a group that has no committed position starts: earliest (the default) or latest.",
+            "enum": ["earliest", "latest"],
+            "type": "string"
+          },
+          "tls": {
+            "$ref": "#/components/schemas/DefKafkaTLS",
+            "description": "TLS names the CA that signs the certificates of the brokers, when it is not one of the system's."
+          }
+        },
+        "required": ["brokers"],
+        "type": "object"
+      },
+      "DefKafkaSASL": {
+        "additionalProperties": false,
+        "description": "KafkaSASL is how a Kafka source signs in: the mechanism and the secret (kind password) that holds the user name and the password.",
+        "properties": {
+          "credential": {
+            "$ref": "#/components/schemas/DefSecretRef",
+            "description": "The secret (kind password) that holds the user name and the password, by reference."
+          },
+          "mechanism": {
+            "description": "How the consumer signs in to the brokers.",
+            "enum": ["plain", "scram-sha-256", "scram-sha-512"],
+            "type": "string"
+          }
+        },
+        "required": ["mechanism"],
+        "type": "object"
+      },
+      "DefKafkaTLS": {
+        "additionalProperties": false,
+        "description": "KafkaTLS is what a Kafka source says of the certificates of its brokers.",
+        "properties": {
+          "ca": {
+            "$ref": "#/components/schemas/DefSecretRef",
+            "description": "CA is the secret (kind certificate, field ca_pem) that holds the certificate authority of the brokers, by reference."
+          }
+        },
         "type": "object"
       },
       "DefKeyComponent": {
@@ -1975,7 +2040,7 @@
         "properties": {
           "adapter": {
             "description": "The adapter that reads the source (GET /v1/adapters).",
-            "enum": ["file", "http", "postgres"],
+            "enum": ["file", "http", "postgres", "kafka"],
             "type": "string"
           },
           "collector": {
@@ -2001,6 +2066,10 @@
           "id": {
             "description": "The id of the source; it is the name of its item and what datasets, mappings and runs refer to. A name of letters, digits and _ . : / # @ + -, which other definitions use to refer to it.",
             "type": "string"
+          },
+          "kafka": {
+            "$ref": "#/components/schemas/DefKafka",
+            "description": "Kafka is how a source of the kafka adapter is reached and read: the brokers, the group, where it starts and the secrets (ADR-0231)."
           },
           "limits": {
             "$ref": "#/components/schemas/DefLimits",

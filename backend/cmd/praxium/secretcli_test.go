@@ -183,7 +183,7 @@ func TestSecretCmdBadIdKindAndHostAreRefused(t *testing.T) {
 		noDir bool
 	}{
 		{args: []string{"put", "Bad", "-kind", "password"}, code: exitFailure, want: "invalid secret id"},
-		{args: []string{"put", "ok_id", "-kind", "certificate"}, code: exitFailure, want: "unknown -kind"},
+		{args: []string{"put", "ok_id", "-kind", "ssh_key"}, code: exitFailure, want: "unknown -kind"},
 		{args: []string{"put", "ok_id"}, code: exitUsage, want: "-kind"},
 		{args: []string{"put", "-kind", "token"}, code: exitUsage, want: "id of the secret first"},
 		{args: []string{"put", "ok_id", "-kind", "password", "-host", "db.example.test:5432,[::1"}, code: exitUsage, want: "host:port"},

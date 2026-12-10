@@ -3455,7 +3455,8 @@
             "description": "How a run reads the dataset.",
             "enum": [
               "snapshot",
-              "incremental"
+              "incremental",
+              "kafka"
             ],
             "type": "string"
           },
@@ -3486,6 +3487,10 @@
           },
           "table": {
             "description": "Table and SQL say what a dataset of a PostgreSQL source reads: a table or view, or one statement; and KeyCollation is the collation the natural key is ordered by, when it is not the column's own (sources-and-adapters.md 2.3).",
+            "type": "string"
+          },
+          "topic": {
+            "description": "Topic is the topic of a Kafka source the dataset is read from (ADR-0231): a topic is one dataset, and each message of it is one change of a record.",
             "type": "string"
           }
         },
@@ -3837,6 +3842,78 @@
           "left",
           "right"
         ],
+        "type": "object"
+      },
+      "DefKafka": {
+        "additionalProperties": false,
+        "description": "Kafka is how a Kafka source is reached and read (ADR-0231). TLS is always on and the certificates of the brokers are verified, by the system's authorities or by the CA of the secret that TLS names; there is no field that lowers this. The credentials are secrets, by reference.",
+        "properties": {
+          "brokers": {
+            "description": "Brokers are the addresses (host:port) of the brokers the consumer starts from. The consumer connects only to brokers it finds in this list, so the list holds every broker the cluster advertises, and the secrets are opened for these addresses.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "group": {
+            "description": "Group is the consumer group, whose committed positions are where the server goes on after a restart. It is praxium- and the id of the source when it is left out.",
+            "type": "string"
+          },
+          "sasl": {
+            "$ref": "#/components/schemas/DefKafkaSASL",
+            "description": "SASL is how the consumer signs in; left out, it does not sign in."
+          },
+          "start": {
+            "default": "earliest",
+            "description": "Start is where a group that has no committed position starts: earliest (the default) or latest.",
+            "enum": [
+              "earliest",
+              "latest"
+            ],
+            "type": "string"
+          },
+          "tls": {
+            "$ref": "#/components/schemas/DefKafkaTLS",
+            "description": "TLS names the CA that signs the certificates of the brokers, when it is not one of the system's."
+          }
+        },
+        "required": [
+          "brokers"
+        ],
+        "type": "object"
+      },
+      "DefKafkaSASL": {
+        "additionalProperties": false,
+        "description": "KafkaSASL is how a Kafka source signs in: the mechanism and the secret (kind password) that holds the user name and the password.",
+        "properties": {
+          "credential": {
+            "$ref": "#/components/schemas/DefSecretRef",
+            "description": "The secret (kind password) that holds the user name and the password, by reference."
+          },
+          "mechanism": {
+            "description": "How the consumer signs in to the brokers.",
+            "enum": [
+              "plain",
+              "scram-sha-256",
+              "scram-sha-512"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mechanism"
+        ],
+        "type": "object"
+      },
+      "DefKafkaTLS": {
+        "additionalProperties": false,
+        "description": "KafkaTLS is what a Kafka source says of the certificates of its brokers.",
+        "properties": {
+          "ca": {
+            "$ref": "#/components/schemas/DefSecretRef",
+            "description": "CA is the secret (kind certificate, field ca_pem) that holds the certificate authority of the brokers, by reference."
+          }
+        },
         "type": "object"
       },
       "DefKeyComponent": {
@@ -13819,7 +13896,7 @@
         "description": "A source of the definitions that has a mapping, which is what a run can be started for. It names the source and its datasets and never how the source is reached: no address, no database, no name of a secret and no value.",
         "properties": {
           "adapter": {
-            "description": "How the source is read: file, http or postgres. A file source is read from the input folder of the server (-source-inbox) by the file names of its definition.",
+            "description": "How the source is read: file, http, postgres or kafka. A file source is read from the input folder of the server (-source-inbox) by the file names of its definition.",
             "type": "string"
           },
           "breaker_open_until": {
@@ -13870,6 +13947,175 @@
           "id": {
             "description": "The id of the source.",
             "type": "string"
+          },
+          "kafka": {
+            "description": "The consumer of a source of the kafka adapter, which the server runs all the time (a run reads nothing of it). Left out for a source of another adapter. It holds codes, counts and positions, and nothing of a message, an address or a secret.",
+            "properties": {
+              "commit_failures": {
+                "description": "Commits of the position that the broker did not take; the batch may be read again and its events are duplicates.",
+                "type": "integer"
+              },
+              "connect_failures": {
+                "description": "Connections to a broker that failed since the server started.",
+                "type": "integer"
+              },
+              "group": {
+                "description": "The consumer group whose position is committed to the broker.",
+                "type": "string"
+              },
+              "lag": {
+                "description": "Messages the group has not read yet, all the partitions together; partitions whose end or position is not known yet are not counted.",
+                "type": "integer"
+              },
+              "last_message_at": {
+                "description": "When the newest batch was read, UTC; null before the first.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "partitions": {
+                "description": "Where the consumer is in each partition it holds.",
+                "items": {
+                  "properties": {
+                    "dataset_id": {
+                      "description": "The dataset the topic is.",
+                      "type": "string"
+                    },
+                    "end": {
+                      "description": "The end of the partition as the broker last said it; -1 while it is not known.",
+                      "type": "integer"
+                    },
+                    "lag": {
+                      "description": "end minus position; -1 while one of them is not known.",
+                      "type": "integer"
+                    },
+                    "partition": {
+                      "description": "The partition.",
+                      "type": "integer"
+                    },
+                    "position": {
+                      "description": "The offset of the next message it reads; -1 while it is not known.",
+                      "type": "integer"
+                    },
+                    "topic": {
+                      "description": "The topic.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "dataset_id",
+                    "topic",
+                    "partition",
+                    "position",
+                    "end",
+                    "lag"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "problems": {
+                "description": "Messages passed over since the server started because they are no JSON object (empty, too large, not JSON or not an object).",
+                "type": "integer"
+              },
+              "read_delay_seconds": {
+                "description": "How long the oldest message of the newest batch waited in its topic before it was read, by the time the broker gave it.",
+                "type": "number"
+              },
+              "reason": {
+                "description": "Why the consumer is failed or connecting again: secret_unusable, egress_refused, broker_not_listed, unreachable, tls_failed, auth_failed, topic_missing, not_authorized, buffer_unavailable or unknown; null when it is well.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "received": {
+                "description": "Messages read and kept in the buffer since the server started.",
+                "type": "integer"
+              },
+              "recent_problems": {
+                "description": "The latest messages passed over (at most 20): where each is and why, never what it holds.",
+                "items": {
+                  "properties": {
+                    "at": {
+                      "description": "When it was read, UTC.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "dataset_id": {
+                      "description": "The dataset the topic is.",
+                      "type": "string"
+                    },
+                    "offset": {
+                      "description": "The offset of the message.",
+                      "type": "integer"
+                    },
+                    "partition": {
+                      "description": "The partition.",
+                      "type": "integer"
+                    },
+                    "reason": {
+                      "description": "Why it was passed over.",
+                      "enum": [
+                        "empty",
+                        "too_large",
+                        "not_json",
+                        "not_object"
+                      ],
+                      "type": "string"
+                    },
+                    "topic": {
+                      "description": "The topic.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "dataset_id",
+                    "topic",
+                    "partition",
+                    "offset",
+                    "reason",
+                    "at"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "since": {
+                "description": "When the consumer began its state, UTC.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "state": {
+                "description": "connecting: it has not read yet or lost its connection; reading; buffer_full: it stopped reading because the buffer of the stream is full and goes on when there is room; failed: it cannot read, see reason, and it tries again with a growing wait; stopped: the source is disabled.",
+                "enum": [
+                  "connecting",
+                  "reading",
+                  "buffer_full",
+                  "failed",
+                  "stopped"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "reason",
+              "group",
+              "since",
+              "received",
+              "problems",
+              "connect_failures",
+              "commit_failures",
+              "last_message_at",
+              "read_delay_seconds",
+              "lag",
+              "partitions",
+              "recent_problems"
+            ],
+            "type": "object"
           },
           "last_run": {
             "description": "The run the source had last, in any KG; null when it has had none. GET /v1/sync-runs/{run_id} gives the whole run.",
@@ -20945,7 +21191,8 @@
             "description": "The kind, which fixes the fields.",
             "enum": [
               "password",
-              "token"
+              "token",
+              "certificate"
             ],
             "type": "string"
           },
@@ -21073,10 +21320,11 @@
             "type": "string"
           },
           "kind": {
-            "description": "The kind: password has username and password, token has token.",
+            "description": "The kind: password has username and password, token has token, certificate has ca_pem (the certificate authority of a server, in PEM form).",
             "enum": [
               "password",
-              "token"
+              "token",
+              "certificate"
             ],
             "type": "string"
           },
@@ -21615,7 +21863,8 @@
             "enum": [
               "file",
               "http",
-              "postgres"
+              "postgres",
+              "kafka"
             ],
             "type": "string"
           },
@@ -21642,6 +21891,10 @@
           "id": {
             "description": "The id of the source; it is the name of its item and what datasets, mappings and runs refer to. A name of letters, digits and _ . : / # @ + -, which other definitions use to refer to it.",
             "type": "string"
+          },
+          "kafka": {
+            "$ref": "#/components/schemas/DefKafka",
+            "description": "Kafka is how a source of the kafka adapter is reached and read: the brokers, the group, where it starts and the secrets (ADR-0231)."
           },
           "limits": {
             "$ref": "#/components/schemas/DefLimits",

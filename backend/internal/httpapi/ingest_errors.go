@@ -24,6 +24,8 @@ var sourceStops = map[kernel.Code]string{
 	ingestsvc.CodeBreakerOpen:    "breaker_open",
 	ingestsvc.CodeOutsideWindow:  "outside_window",
 	ingestsvc.CodeSourceHeld:     "held",
+	// a source of the kafka adapter is read by the server all the time and has no run (ADR-0231)
+	ingestsvc.CodeSourceStreamOnly: "stream_only",
 }
 
 // ingestProblem is the code and the params an error of the service is answered with.

@@ -171,6 +171,8 @@ type Config struct {
 	// StreamStats is told the counts of every minute of a stream that is over (StreamStat). It runs on the goroutine of the tick of the streams and keeps its
 	// own failures. Nil tells nobody.
 	StreamStats func(StreamStat)
+	// KafkaStatus says how the consumer of a source of the kafka adapter is (ADR-0231); false for a source that has none. Nil for a server that reads none.
+	KafkaStatus func(source string) (ingest.KafkaStatus, bool)
 	ScheduleKG  string
 	// ReviewLimit is how long a run waits for its review before it ends as canceled (0 is DefaultReviewLimit), and ReviewSweep how often the
 	// service looks for runs that waited too long (0 is DefaultReviewSweep).

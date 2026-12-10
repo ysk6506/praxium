@@ -95,7 +95,7 @@ func TestAStoreReadFromRecordsRefusesWhatIsNotWhole(t *testing.T) {
 	good := record(t, r, "one")
 	mutations := map[string]func(*secrets.Record){
 		"an invalid id":              func(x *secrets.Record) { x.ID = "Bad Id" },
-		"an unknown kind":            func(x *secrets.Record) { x.Kind = "certificate" },
+		"an unknown kind":            func(x *secrets.Record) { x.Kind = "ssh_key" },
 		"a scope not sorted":         func(x *secrets.Record) { x.Scope = []string{"b", "a"} },
 		"a scope with a repeat":      func(x *secrets.Record) { x.Scope = []string{"a", "a"} },
 		"a scope with a bad id":      func(x *secrets.Record) { x.Scope = []string{"bad id"} },

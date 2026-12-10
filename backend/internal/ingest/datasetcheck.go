@@ -18,6 +18,8 @@ func (d Dataset) checkAdapterFields(c *collector, source, adapter, at string) {
 	file := []namedSet{{"delimiter", d.Delimiter != ""}, {"line_template", d.LineTemplate != ""}, {"sheet", d.Sheet != nil}, {"ignore_undeclared_columns", d.IgnoreUndeclaredColumns}}
 	var other []namedSet
 	switch adapter {
+	case AdapterKafka:
+		other = append(append(append(http, records...), pg...), file...)
 	case AdapterFile:
 		other = append(http, pg...)
 		if !d.readsRecordsPath(c, adapter) {
@@ -413,13 +415,22 @@ func (d Dataset) checkSQL(c *collector, source, at string) {
 	c.checkText(source, at+ptr("sql"), "sql of dataset "+d.ID, d.SQL)
 }
 
+// jsonAdapters are the adapters whose records are JSON objects already: a dataset of one has no parser to check.
+var jsonAdapters = map[string]bool{AdapterHTTP: true, AdapterPostgres: true, AdapterKafka: true}
+
+// modeSupported tells whether the receive mode of the dataset is one this build has for the adapter. A Kafka dataset is judged by checkKafkaDataset, in its own words.
+func (d Dataset) modeSupported(adapter string) bool {
+	return adapter == AdapterKafka || d.ReceiveMode == ReceiveSnapshot || d.ReceiveMode == ReceiveIncremental
+}
+
 // checkSupported refuses what this build does not have. It tells whether the parser is one of the build's.
 func (d Dataset) checkSupported(c *collector, at, where, adapter string) bool {
-	if d.Kind != "raw" || (d.ReceiveMode != ReceiveSnapshot && d.ReceiveMode != ReceiveIncremental) {
+	modeOK := d.modeSupported(adapter)
+	if d.Kind != "raw" || !modeOK {
 		c.add(ecSrcMode, at+ptr("kind"), Params{"dataset": d.ID, "kind": d.Kind, "receive_mode": d.ReceiveMode}, "%s: only raw datasets received as snapshot or incremental exist in this build", where)
 	}
 	parserOK := d.Parser == ParserCSV || d.Parser == ParserJSONLines || d.Parser == ParserXLSX || d.Parser == ParserLines
-	if adapter == AdapterHTTP || adapter == AdapterPostgres {
+	if jsonAdapters[adapter] {
 		parserOK = false // the records of these adapters are JSON objects already, and there is no parser to check
 	} else if !parserOK {
 		c.add(ecSrcParser, at+ptr("parser"), Params{"dataset": d.ID, "parser": d.Parser, "supported": []string{ParserCSV, ParserJSONLines, ParserXLSX, ParserLines}},

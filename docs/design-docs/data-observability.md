@@ -54,6 +54,8 @@ follows:
 | 수집 | `schema_changes`, `unreadable_records` | 스키마 변경(컬럼 추가·삭제, 자료형 변경. `detail_key`가 종류), 읽지 못한 레코드 | 건 | 데이터셋 | 같음. 스트림은 첫 레코드에서 감지 |
 | 수집 | `freshness_age`, `reconcile_age_s` | 신선도(ADR-0011, 주기 대비 경과 시간), 마지막 정합성 대조 뒤 경과 시간 | 비율, 초 | 소스, 데이터셋 | 스트림의 신선도는 지연 기준. `reconcile_age_s`는 스트림만 |
 | 수집 | `stream_lag_s`, `stream_throughput_eps` | 지연(마지막으로 적용한 이벤트의 시각과 현재의 차), 처리량 | 초, 건/초 | 소스, 데이터셋 | 스트림만. `stream_lag_s`는 구현했어요(ADR-0227, ADR-0228): 가장 오래 기다린 이벤트가 받은 때부터 적용이 끝난 때까지의 초(파이프라인 단위)이고, 조각마다가 아니라 1분에 한 점이에요(실행 번호 0). 같은 분의 점으로 `stream_events_received`·`stream_events_applied`(데이터셋마다 건수)와 `stream_failures`(실패한 실행 수)가 있어요 |
+| 수집 | `kafka_consumer_lag`, `kafka_problem_messages` | Kafka 소비자가 토픽에서 얼마나 뒤처졌는가(메시지 수), 건너뛴 나쁜 메시지 수 | 건 | 데이터셋(`소스/데이터셋`) | Kafka 소스만(ADR-0231). 1분에 한 점, 있었던 것만 남겨요 |
+| 수집 | `kafka_read_delay_s`, `kafka_connect_failures` | 메시지가 토픽에서 기다린 가장 긴 시간, 브로커 연결 실패 수 | 초, 건 | 소스 | Kafka 소스만(ADR-0231). 실행이 없어서 실행 번호는 0이에요 |
 | 수집 | `late_events`, `out_of_order_events`, `duplicate_events` | 늦게 도착한, 순서가 뒤바뀐, 중복된 이벤트 | 건 | 데이터셋 | 스트림만. 배치의 중복 행은 정제가 걸러서 건수 대조에 나옴 |
 | 유효성 | `expectation_checked`, `expectation_violated`, `type_mismatch_values` | 기대 조건을 적용한 건수와 위반 건수(`detail_key`가 조건 이름), 정제해도 값 타입에 맞지 않는 값 | 건 | 데이터셋, 피드, 속성 | 배치는 배치 단위로, 스트림은 레코드마다 |
 | 유효성 | `quarantined_records` | 위반해서 격리한 레코드 | 건 | 피드 | 스트림만. 배치는 `fail`이면 적용을 중단 |
@@ -223,6 +225,8 @@ follows:
 ## 8. 알림
 
 ### 8.1 규칙
+
+**Kafka 소스의 건강(ADR-0231).** 실행이 없는 Kafka 소스는 소비자의 상태로 점검을 만들어요: `kafka_unreachable`, `kafka_auth_failed`, `kafka_tls_failed`, `kafka_misconfigured`(고장, 다시 연결하는 중이면 주의), `kafka_buffer_full`(주의), `kafka_lag_high`(밀림이 5만 건을 넘으면 주의, 가정이고 [기본값](defaults.md)에 있어요). 알림 규칙은 `health_worsened`로 받아요.
 
 **구현(ADR-0216).** 규칙 종류는 `health_worsened`, `objective_missed`, `no_data`, `expectation_violated`, `run_failed` 다섯이고(`anomaly`는 자리만 있어요), 필드는 `rule_id`, `kind`, `severity`, `route`(라우팅 키. 사람 이름이 아니에요), `match`(자원 종류와 id, 목표), `min_state`, `enabled`예요. `for`, `working_hours`, `escalation`은 아직 없어요. 규칙은 정의 항목(종류 `alert_rule`)이고 `GET /v1/alert-rules`가 기본 규칙과 정의 규칙을 합쳐 줘요. 아래 설명은 ADR-0013의 전체 설계예요.
 
