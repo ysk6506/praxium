@@ -1,5 +1,5 @@
 /** The HTTP client under the generated functions: one `request` that knows the token, the paths and the problem format. */
-import type { Problem } from "./generated/types";
+import type { Problem } from "./generated/types-names-02";
 
 export type QueryValue =
   | string

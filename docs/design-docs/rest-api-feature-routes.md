@@ -54,6 +54,9 @@ follows:
 | 저장한 질의의 목록, 읽기, 저장, 바꾸기(`If-Match`), 지우기(`If-Match`)와 저장하지 않고 검사하기(`editor`. ADR-0186) | `GET, POST /v1/saved-queries`, `GET, PUT, DELETE /v1/saved-queries/{query_id}`, `POST /v1/saved-queries:check` |
 | 저장한 질의를 모두 다시 준비해 보기(`operator`, `admin`), 저장한 질의의 실행과 실행 계획(부르는 사람의 등급으로 돌아요) | `POST /v1/saved-queries:recheck`, `POST /v1/saved-queries/{query_id}:run`, `POST /v1/saved-queries/{query_id}:explain` |
 | 간선 정의의 목록과 읽기(정의 저장소의 항목이고 KG마다 뷰의 상태가 `ok`나 `unusable`과 이유로 나온다. ADR-0195) | `GET /v1/edge-definitions`, `GET /v1/edge-definitions/{edge_id}` |
+| 목표, 알림 규칙, 간선 정의, 타입 오버레이의 쓰기: 더하기, 바꾸기(`If-Match`), 지우기(`If-Match`)와 저장하지 않고 검사하기. 저장한 질의처럼 라우트가 브랜치와 제안을 만들고 위험 등급과 승인 경로는 그대로예요(`editor`. ADR-0222) | `POST /v1/objectives`, `POST /v1/objectives:validate`, `PUT, DELETE /v1/objectives/{objective_id}`, `POST /v1/alert-rules`, `POST /v1/alert-rules:validate`, `PUT, DELETE /v1/alert-rules/{rule_id}`, `POST /v1/edge-definitions`, `POST /v1/edge-definitions:validate`, `PUT, DELETE /v1/edge-definitions/{edge_id}`, `POST /v1/type-overlays`, `POST /v1/type-overlays:validate`, `PUT, DELETE /v1/type-overlays/{target_id}` |
+| 목표, 알림 규칙, 타입 오버레이의 목록과 읽기(`ETag`는 개정이고 `If-Match`에 그대로 보낸다. ADR-0222) | `GET /v1/objectives/{objective_id}`, `GET /v1/alert-rules/{rule_id}`, `GET /v1/type-overlays`, `GET /v1/type-overlays/{target_id}` |
+| 정의 항목 하나의 개정 목록, 개정 하나(본문 포함), 두 개정의 차이(JSON Pointer로 나온다. 모든 종류) | `GET /v1/definition-items/{item_id}/revisions`, `GET /v1/definition-items/{item_id}/revisions/{revision}`, `GET /v1/definition-items/{item_id}/diff` |
 | 기대와 대조 | `POST /v1/kgs/{kg}/value-checks` |
 | MCP 읽기 인터페이스(재수집과 값 확인은 `/mcp` 밖) | MCP 툴(rest-api.md 5-6, kg-mcp.md) |
 | 이 병합을 리버트와 식별 이력 | `GET /v1/kgs/{kg}/identity-events`, `POST /v1/kgs/{kg}/identity-events/{event_id}:revert` |
@@ -88,7 +91,7 @@ follows:
 | 완전성 선언과 상태 | `GET /v1/kgs/{kg}/completeness-declarations`(수정은 피드 항목) |
 | 자동으로 중단된 완전성 선언을 다시 활성화하기 | 없음. 경로와 역할을 정하지 않았어요 |
 | 원본 레코드에서 내용을 회수하기 | 없음. `admin`의 운영 액션인데 액션 이름은 자기 관측성 문서가 정해요 |
-| 파싱하지 못한 행, 라인 템플릿과 파서의 목록 | 행 개수는 `GET /v1/sync-runs/{run_id}/stages`, 목록은 `GET /v1/catalog/parsers` |
+| 파싱하지 못한 행, 라인 템플릿과 파서의 목록 | 행 개수는 `GET /v1/sync-runs/{run_id}/stages`, 목록은 `GET /v1/catalog/{catalog_name}`(이름 `parsers`) |
 
 ## 4. 정의의 버전, 브랜치, 에이전트 (ADR-0014, 8-25)
 | 기능 | 경로 |
@@ -174,7 +177,7 @@ follows:
 | 기능 | 경로 |
 |---|---|
 | 계약 문서, 서버의 기능, 오류 설명 | `GET /v1/contract`, `GET /v1/capabilities`, `GET /v1/problems/{code}` |
-| 카탈로그(정제 연산, 파서, 수집 방식, 링크 의미와 채널, 값 타입, 순수 함수, 질의, 역할, 오류와 이벤트 코드, 기본값) | `GET /v1/catalog`, `GET /v1/catalog/refinement-ops`, `GET /v1/catalog/parsers`, `GET /v1/catalog/receive-modes`, `GET /v1/catalog/link-meanings`, `GET /v1/catalog/channels`, `GET /v1/value-types`, `GET /v1/catalog/pure-functions`, `GET /v1/catalog/queries`, `GET /v1/roles`, `GET /v1/catalog/error-codes`, `GET /v1/catalog/event-codes`, `GET /v1/catalog/event-codes/{code}`, `GET /v1/catalog/reason-codes`, `GET /v1/catalog/defaults`(rest-api-resources-additions.md 1절) |
+| 카탈로그(정제 연산, 파서, 수집 방식, 링크 의미와 채널, 값 타입, 순수 함수, 질의, 역할, 오류와 이벤트 코드, 기본값) | `GET /v1/catalog`, `GET /v1/catalog/{catalog_name}`(정제 연산 `refinement-ops`, 파서 `parsers`, 수집 방식 `receive-modes`, 순수 함수 `pure-functions` 같은 이름. ADR-0222), `GET /v1/catalog/link-meanings`, `GET /v1/catalog/channels`, `GET /v1/value-types`, `GET /v1/catalog/queries`, `GET /v1/roles`, `GET /v1/catalog/error-codes`, `GET /v1/catalog/event-codes`, `GET /v1/catalog/event-codes/{code}`, `GET /v1/catalog/reason-codes`, `GET /v1/catalog/defaults`(rest-api-resources-additions.md 1절) |
 | 작업의 진행 상황, 취소, 결과 | `GET /v1/jobs`, `GET /v1/jobs/{job_id}`, `POST /v1/jobs/{job_id}:cancel`, `GET /v1/jobs/{job_id}/result` |
 | 이벤트 스트림과 이어서 조회(구현했어요. ADR-0184) | `GET /v1/events/stream`, `GET /v1/events`(`since`로 이어서 조회해요) |
 | 자원마다 가능한 액션과 불가 사유 | `meta.allowed_actions`, `GET /v1/catalog/reason-codes` |

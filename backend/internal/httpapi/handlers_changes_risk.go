@@ -169,7 +169,7 @@ func rationaleView(r *definitions.Rationale) any {
 func intentReportView(r proposalcheck.IntentReport) map[string]any {
 	diffs := make([]map[string]any, len(r.Differences))
 	for i, d := range r.Differences {
-		diffs[i] = map[string]any{"field": d.Field, "declared": d.Declared, "observed": d.Observed, "message": d.Message}
+		diffs[i] = differenceView("intent.", d)
 	}
 	return map[string]any{"declared": r.Declared, "matches": r.Matches, "differences": diffs}
 }
@@ -214,7 +214,7 @@ func (c *call) candidateView(cand *proposalcheck.Candidate) any {
 func migrationView(m proposalcheck.MigrationCheck) map[string]any {
 	diffs := make([]map[string]any, len(m.Differences))
 	for i, d := range m.Differences {
-		diffs[i] = map[string]any{"field": d.Field, "declared": d.Declared, "observed": d.Observed, "message": d.Message}
+		diffs[i] = differenceView("migration.", d)
 	}
 	return map[string]any{"required": m.Required, "breaking": nonNilStrings(m.Breaking), "declared": m.Declared, "verified": m.Verified, "differences": diffs}
 }
@@ -434,4 +434,10 @@ func autoMergeGrades(on bool) []string {
 		return []string{}
 	}
 	return []string{"R0", "R1", "R2", "R3"}
+}
+
+// differenceView is a difference with the stable code a screen says it by (the family and the field) and the values of its sentence (REQ-1272).
+func differenceView(family string, d proposalcheck.Difference) map[string]any {
+	return map[string]any{"field": d.Field, "code": family + d.Field, "declared": d.Declared, "observed": d.Observed,
+		"params": map[string]any{"declared": d.Declared, "observed": d.Observed}, "message": d.Message}
 }

@@ -85,10 +85,15 @@ const fileName = (index: number): string => `types-${String(index + 1).padStart(
 const moduleName = (file: string): string => `./${file.replace(/\.ts$/, "")}`;
 
 /**
- * The type files: `types-01.ts`, `types-02.ts`... hold one declaration per schema of `components.schemas`, sorted by
- * name, and `types.ts` re-exports every name, so callers import from one place.
+ * How many chunk files one name list (barrel) re-exports. Biome writes a list that does not fit one line one name per
+ * line, so a single list of every name would pass the size limit of a file; the names are listed over several files.
  */
-export function generateTypeFiles(doc: OpenApiDocument): Record<string, string> {
+export const CHUNKS_PER_BARREL = 12;
+
+const barrelFileName = (barrel: number): string =>
+  barrel === 0 ? "types.ts" : `types-names-${String(barrel + 1).padStart(2, "0")}.ts`;
+
+function chunksOf(doc: OpenApiDocument): [string, Schema][][] {
   const schemas = Object.entries(doc.components?.schemas ?? {}).sort(([a], [b]) =>
     compareText(a, b),
   );
@@ -96,12 +101,32 @@ export function generateTypeFiles(doc: OpenApiDocument): Record<string, string> 
   for (let i = 0; i < schemas.length; i += SCHEMAS_PER_FILE) {
     chunks.push(schemas.slice(i, i + SCHEMAS_PER_FILE));
   }
+  return chunks;
+}
+
+/** The module that exports each schema name, as an import path from a generated file: `./types` or `./types-names-NN`. */
+export function typeModules(doc: OpenApiDocument): Map<string, string> {
+  const modules = new Map<string, string>();
+  chunksOf(doc).forEach((chunk, index) => {
+    const module = moduleName(barrelFileName(Math.floor(index / CHUNKS_PER_BARREL)));
+    for (const [name] of chunk) modules.set(name, module);
+  });
+  return modules;
+}
+
+/**
+ * The type files: `types-01.ts`, `types-02.ts`... hold one declaration per schema of `components.schemas`, sorted by
+ * name. `types.ts` (and, for more names, `types-names-02.ts`...) re-export the names, so callers import them by name
+ * and never through `export *`.
+ */
+export function generateTypeFiles(doc: OpenApiDocument): Record<string, string> {
+  const chunks = chunksOf(doc);
   const fileOf = new Map<string, string>();
   chunks.forEach((chunk, index) => {
     for (const [name] of chunk) fileOf.set(name, fileName(index));
   });
   const files: Record<string, string> = {};
-  const barrel: string[] = [];
+  const barrels: string[][] = [];
   chunks.forEach((chunk, index) => {
     const own = fileName(index);
     const refs = new Set<string>();
@@ -116,10 +141,15 @@ export function generateTypeFiles(doc: OpenApiDocument): Record<string, string> 
       ([file, names]) => `import type { ${names.join(", ")} } from "${moduleName(file)}";`,
     );
     files[own] = `${lines.join("\n")}${lines.length > 0 ? "\n\n" : ""}${code.join("\n")}`;
-    barrel.push(
+    const barrel = Math.floor(index / CHUNKS_PER_BARREL);
+    barrels[barrel] ??= [];
+    barrels[barrel]?.push(
       `export type { ${chunk.map(([name]) => name).join(", ")} } from "${moduleName(own)}";`,
     );
   });
-  files["types.ts"] = `${barrel.join("\n")}\n`;
+  barrels.forEach((lines, barrel) => {
+    files[barrelFileName(barrel)] = `${lines.join("\n")}\n`;
+  });
+  if (chunks.length === 0) files["types.ts"] = "\n";
   return files;
 }

@@ -224,9 +224,13 @@ type Proposal struct {
 
 // Problem is one thing a check found in a merged set.
 type Problem struct {
-	ItemID  string `json:"item_id,omitempty"`
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	ItemID string `json:"item_id,omitempty"`
+	// Pointer is where in the body of the item the problem is (a JSON pointer, RFC 6901; empty for the whole item or a problem of the set) and Params the
+	// values the sentence is made of, so that a screen puts the problem on a field and says it in its own words (REQ-1272).
+	Pointer string         `json:"pointer,omitempty"`
+	Code    string         `json:"code"`
+	Params  map[string]any `json:"params,omitempty"`
+	Message string         `json:"message"`
 }
 
 // CheckFunc judges the whole set a merge would make. It gets every item with its content; a problem stops the merge.
