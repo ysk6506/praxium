@@ -414,13 +414,8 @@ func propertyVerdict(before, after model.Overlay) (v verdict, done bool) {
 	raised, off := "", ""
 	for _, p := range before.Properties {
 		np, ok := now[p.ID]
-		switch {
-		case !ok:
-			return verdict{R3, CodePropertyGone, fmt.Sprintf("the property %s is removed", p.Name), true, true}, true
-		case sensitivityRank(np.EffectiveSensitivity()) < sensitivityRank(p.EffectiveSensitivity()):
-			return verdict{R3, CodeSensitivityDown, fmt.Sprintf("the sensitivity of the property %s is lowered from %s to %s", p.Name, p.EffectiveSensitivity(), np.EffectiveSensitivity()), true, true}, true
-		case np.ScopeKey && !p.ScopeKey:
-			return scopeKeyOn(p.Name), true
+		if v, done := propertyChange(p, np, ok); done {
+			return v, true
 		}
 		if raised == "" && sensitivityRank(np.EffectiveSensitivity()) > sensitivityRank(p.EffectiveSensitivity()) {
 			raised = fmt.Sprintf("the sensitivity of the property %s is raised from %s to %s", p.Name, p.EffectiveSensitivity(), np.EffectiveSensitivity())
@@ -439,6 +434,24 @@ func propertyVerdict(before, after model.Overlay) (v verdict, done bool) {
 			return scopeKeyOn(p.Name), true
 		}
 	}
+	return tighterVerdict(raised, off)
+}
+
+// propertyChange is the verdict of one property that was there before: R3 when it is gone, less sensitive or newly a scope key.
+func propertyChange(p, np model.Property, ok bool) (verdict, bool) {
+	switch {
+	case !ok:
+		return verdict{R3, CodePropertyGone, fmt.Sprintf("the property %s is removed", p.Name), true, true}, true
+	case sensitivityRank(np.EffectiveSensitivity()) < sensitivityRank(p.EffectiveSensitivity()):
+		return verdict{R3, CodeSensitivityDown, fmt.Sprintf("the sensitivity of the property %s is lowered from %s to %s", p.Name, p.EffectiveSensitivity(), np.EffectiveSensitivity()), true, true}, true
+	case np.ScopeKey && !p.ScopeKey:
+		return scopeKeyOn(p.Name), true
+	}
+	return verdict{}, false
+}
+
+// tighterVerdict is the R2 of what closes something: a raised sensitivity (raised says how) or a property that is no scope key any more (off names it).
+func tighterVerdict(raised, off string) (verdict, bool) {
 	if raised != "" {
 		// R2 and not R1 (ADR-0208): what a caller below the new grade sees of the property is taken away (and a saved query that read it at the lower grade is
 		// prepared again at a higher one), and a copy of the KG that is kept outside it keeps the values it took in while the property was less sensitive (the

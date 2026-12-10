@@ -52,15 +52,11 @@ func (c *call) kgList() {
 		if !sees {
 			continue
 		}
-		var head graph.Head
-		if whole { // the head is read for a caller that is told it
-			if head, err = c.s.kgs.Head(c.r.Context(), kg.ID); err != nil {
-				c.failErr(err)
-				return
-			}
+		r, ok := c.kgRow(kg, whole)
+		if !ok {
+			return
 		}
-		def.rows = append(def.rows, row{id: kg.ID.String(), vals: map[string]any{"role": string(kg.Role), "state": string(kg.State)},
-			out: kgView(kg, head, whole)})
+		def.rows = append(def.rows, r)
 	}
 	lq, fail := parseListQuery(c.r.URL.Query(), def)
 	if fail != nil {
@@ -82,6 +78,19 @@ func (c *call) kgList() {
 	}
 	c.kgOK(items, map[string]any{"result_complete": map[string]any{
 		"total": pg.total, "returned": len(items), "truncated": false, "reason": nil, "next_cursor": next}})
+}
+
+// kgRow is the row of one KG of the list; its head is read for a caller that is told it (whole). false when the head cannot be read (the answer is made).
+func (c *call) kgRow(kg graph.KG, whole bool) (row, bool) {
+	var head graph.Head
+	if whole {
+		var err error
+		if head, err = c.s.kgs.Head(c.r.Context(), kg.ID); err != nil {
+			c.failErr(err)
+			return row{}, false
+		}
+	}
+	return row{id: kg.ID.String(), vals: map[string]any{"role": string(kg.Role), "state": string(kg.State)}, out: kgView(kg, head, whole)}, true
 }
 
 // kgOne serves GET /v1/kgs/{kg}; {kg} is an id, a name or the alias main.
