@@ -1,5 +1,5 @@
 ---
-title: ADR-0209 Go 테스트 시간을 줄인다 - 표준 모델을 한 번만 읽고, KG가 필요한 테스트는 KG가 든 템플릿을 복제한다
+title: ADR-0210 Go 테스트 시간을 줄인다 - 표준 모델을 한 번만 읽고, KG가 필요한 테스트는 KG가 든 템플릿을 복제한다
 kind: decision
 status: active
 enforced_by:
@@ -8,9 +8,9 @@ enforced_by:
 touches_protected: []
 updates_docs: []
 updates_docs_reason: 테스트가 쓰는 도우미와 `model.LoadStandard`의 내부 동작만 바뀌고 사용자에게 보이는 동작과 설계 문서의 내용은 그대로다.
-decision_hash: b8de793844229012
+decision_hash: f468ed463668d905
 ---
-# ADR-0209 Go 테스트 시간을 줄인다 - 표준 모델을 한 번만 읽고, KG가 필요한 테스트는 KG가 든 템플릿을 복제한다
+# ADR-0210 Go 테스트 시간을 줄인다 - 표준 모델을 한 번만 읽고, KG가 필요한 테스트는 KG가 든 템플릿을 복제한다
 
 ## 맥락
 

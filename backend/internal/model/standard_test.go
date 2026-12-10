@@ -423,7 +423,7 @@ func TestStandardMountingAndServiceDependencies(t *testing.T) {
 	}
 }
 
-// [REQ-100] The standard model is read once for the process (ADR-0209): every call gets the same Registry, and what it gives out is a
+// [REQ-100] The standard model is read once for the process (ADR-0210): every call gets the same Registry, and what it gives out is a
 // copy, so a test that changes what it was given changes nothing for the next call.
 func TestLoadStandardIsReadOnceAndWhatItGivesOutIsACopy(t *testing.T) {
 	a, b := loadStd(t), loadStd(t)
