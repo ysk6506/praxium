@@ -119,7 +119,7 @@ follows:
 | 기능 | 경로 |
 |---|---|
 | 헬스 상태와 헬스 상태 요약 | `GET /v1/kgs/{kg}/health`, `GET /v1/kgs/{kg}/health/{resource_kind}/{resource_id}` |
-| 지표, 목표, 알림 규칙, 알림, 알림의 확인·스누즈·에스컬레이션 | `GET /v1/metrics`, `POST /v1/metrics/query`, `GET /v1/objectives`, `GET /v1/alert-rules`, `GET /v1/alerts`, `POST /v1/alerts/{alert_id}:acknowledge`, `POST /v1/alerts/{alert_id}:snooze`, `POST /v1/alerts/{alert_id}:hand-over` |
+| 지표, 목표, 알림 규칙, 알림, 알림의 확인·스누즈·에스컬레이션 | `GET /v1/metrics`, `POST /v1/metrics:query`, `GET /v1/objectives`, `GET /v1/alert-rules`, `GET /v1/alerts`, `POST /v1/alerts/{alert_id}:acknowledge`, `POST /v1/alerts/{alert_id}:snooze`, `POST /v1/alerts/{alert_id}:hand-over` |
 | 타임라인 | `GET /v1/resources/{resource_kind}/{resource_id}/timeline` |
 | 문제 목록과 문제에서 제안 생성 | `GET /v1/kgs/{kg}/issues`, `POST /v1/kgs/{kg}/issues/{issue_id}:open-proposal` |
 | KG 오류 신고 | `POST /v1/kgs/{kg}/objects/{object_id}/issue-reports` |
@@ -152,7 +152,7 @@ follows:
 | 롤아웃 중의 상태 | `GET /v1/ops/rollout` |
 | 이벤트 코드, 오류 코드, 기본값 | `GET /v1/catalog/event-codes`, `GET /v1/catalog/error-codes`, `GET /v1/catalog/defaults` |
 | 설정 변경과 리버트 | `GET, PATCH /v1/settings`, `GET /v1/settings/{name}/revisions` |
-| 구성 요소의 헬스 상태와 신호 | `GET /v1/kgs/{kg}/health`(시스템 KG), `POST /v1/metrics/query` |
+| 구성 요소의 헬스 상태와 신호 | `GET /v1/kgs/{kg}/health`(시스템 KG), `POST /v1/metrics:query` |
 | 프락시움 구성 요소를 운영 KG에 내보내기(기본 비활성) | 없음. 설정으로 제공할지 정하지 않았어요 |
 | 시크릿 등록, 메타 정보 조회, 버전 교체와 테스트와 폐기, 삭제(ADR-0058 단계 11에서 연다) | `GET, POST /v1/secrets`, `GET, DELETE /v1/secrets/{secret_id}`, `GET, POST /v1/secrets/{secret_id}/versions`, `POST /v1/secrets/{secret_id}/versions/{version}:check`, `POST /v1/secrets/{secret_id}/versions/{version}:retire` |
 | `allowed_hosts` 변경 | `PATCH /v1/secrets/{secret_id}` |

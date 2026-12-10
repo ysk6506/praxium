@@ -13,6 +13,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/observe"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
@@ -73,6 +74,9 @@ type Service struct {
 	Now func() time.Time
 	// Cap is the highest grade this use of the service lets out whatever the grants say (the setting of the MCP interface); empty means none.
 	Cap access.Grade
+	// Observe is the observability of the product (ADR-0203): the health, the quality, the objectives and the hint that rides on the meta of an answer. Nil means
+	// the server judges none: its routes answer server.unavailable and no answer carries a hint.
+	Observe *observe.Service
 }
 
 // Capped is the service with a cap on the grade it lets out: the lower of the cap it has and the one given.
@@ -163,7 +167,9 @@ func (s *Service) Find(ctx context.Context, req Request, in query.FindInput) (Re
 	if err != nil {
 		return Result[query.FindData]{}, s.Refuse(req, err)
 	}
-	return done(s, ans, capped, s.readsOfFind(in, ans.Data), len(ans.Data.Items)), nil
+	res := done(s, ans, capped, s.readsOfFind(in, ans.Data), len(ans.Data.Items))
+	res.Meta = s.withHint(ctx, req, res.Meta, res.Reads)
+	return res, nil
 }
 
 // Get asks get with the typed input.
@@ -186,7 +192,9 @@ func (s *Service) Get(ctx context.Context, req Request, in query.GetInput) (Resu
 	if err != nil {
 		return Result[query.GetData]{}, s.Refuse(req, err)
 	}
-	return done(s, ans, capped, readsOfGet(ans.Data), 1), nil
+	res := done(s, ans, capped, readsOfGet(ans.Data), 1)
+	res.Meta = s.withHint(ctx, req, res.Meta, res.Reads)
+	return res, nil
 }
 
 // Neighbors asks neighbors with the typed input.
@@ -203,7 +211,9 @@ func (s *Service) Neighbors(ctx context.Context, req Request, in query.Neighbors
 	if err != nil {
 		return Result[query.NeighborsData]{}, s.Refuse(req, err)
 	}
-	return done(s, ans, capped, readsOfNeighbors(ans.Data), len(ans.Data.Items)), nil
+	res := done(s, ans, capped, readsOfNeighbors(ans.Data), len(ans.Data.Items))
+	res.Meta = s.withHint(ctx, req, res.Meta, res.Reads)
+	return res, nil
 }
 
 // Reach asks for the objects that can be reached with the typed input.

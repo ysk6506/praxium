@@ -33,6 +33,9 @@ type readMeta struct {
 	// Pinned says the read was held to a version or a change number the call named; KGVersionID is the version when it named one (ADR-0198).
 	Pinned      bool    `json:"pinned,omitempty"`
 	KGVersionID *string `json:"kg_version_id,omitempty"`
+	// HealthHint says whether what the answer read has an input that is not healthy, and which, at most three of them (ADR-0203, REQ-187). It is not there when
+	// the server judges no health.
+	HealthHint map[string]any `json:"health_hint,omitempty"`
 }
 
 type envelope struct {
@@ -66,6 +69,7 @@ func metaOf(full map[string]any, returned int) readMeta {
 		}
 	}
 	m.ResultComplete = !m.Truncated && m.NextCursor == nil
+	m.HealthHint, _ = full["health_hint"].(map[string]any)
 	return m
 }
 

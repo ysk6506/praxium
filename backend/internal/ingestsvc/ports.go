@@ -208,4 +208,10 @@ type RunChange struct {
 	Left    string
 	Applied ingest.AppliedRange
 	Report  ingest.RunReport
+	// Started and Ended are the time of the run as its record keeps them (Ended is zero while the run waits for a confirmation), Set the number of the
+	// definition set it took, Guard the reasons of the safeguards its record keeps and Times how long its steps took: what the signals of a run are made of (ADR-0203).
+	Started, Ended time.Time
+	Set            int64
+	Guard          []ingest.GuardReason
+	Times          []ingest.ReportTime
 }

@@ -466,7 +466,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if on.held != nil {
 		held = on.held.registry
 	}
-	src := mcpSourceOf(queries, store, reg, held, on.queries, mcpGate{log: log, grants: kit.grants, now: d.clock.Now, cap: p.opts.mcp.grantCap()})
+	src := mcpSourceOf(queries, store, reg, held, on.queries, mcpGate{log: log, grants: kit.grants, now: d.clock.Now, cap: p.opts.mcp.grantCap(), observe: on.observe.service()})
 	src.info, src.cypher = info, on.graphs.reader()
 	mounts, err := mcpMounts(p, kit, d, log, reg, src)
 	if err != nil {
@@ -475,7 +475,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	cfg := httpapi.Config{
 		Mounts:   mounts,
 		Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
-		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events,
+		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events, Observe: on.observe.service(),
 	}
 	if on.held != nil {
 		cfg.Model = on.held.registry

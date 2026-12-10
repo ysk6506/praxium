@@ -343,6 +343,8 @@ kg_health(resource={kind: "object_type", id: "Interface"}, include=["cause", "re
 
 화면은 `apps/web`의 일이고(ADR-0016, ADR-0069), 알파는 모든 것이 API와 CLI로 되는 거예요. 알파 2(범위 확장)에서 API가 제공하는 조회: 자원의 헬스 상태 목록(상태, 자원 종류, 담당자로 필터링) / 자원 하나의 헬스 상태(검사, 근본 원인, 하위로 전파된 것, 타임라인) / 실행 목록과 상세(단계별 건수, 샘플) / 타입의 피드 목록(헬스 상태 필드 포함) / 문제 목록(알림 포함, 확인·스누즈). 알림 규칙과 목표의 편집은 정의의 변경이라 제안을 거쳐요. 충족률은 `competency` 질의(ADR-0015)가 줘요. 계보 그림과 지표 차트는 화면(`apps/web`)이 클로즈드 베타 때 설계해요.
 
+**ADR-0203이 만든 기반(관측성 첫 묶음).** 신호는 실행 보고서에서 만들고(다시 세지 않아요), 헬스 상태는 신호와 계보로, 품질은 KG의 스냅숏으로 구해요. 읽는 길은 `GET /v1/metrics`(닫힌 지표 목록), `POST /v1/metrics:query`, `GET /v1/objectives`, `GET /v1/kgs/{kg}/health`와 자원 하나의 경로, `POST /v1/kgs/{kg}/queries:health`와 `:quality`예요. 찾기, 객체 읽기, 이웃의 응답에 붙는 `meta.health_hint`는 REST와 MCP가 같아요(도달 집합은 아직 안 붙어요). 모든 읽기는 `core.kgread`의 한 곳(`ObserveScope`)이 만든 범위를 거쳐서 읽는 사람의 권한이 읽게 하는 것만 보여요. 아직 하지 않은 것: 열린 형식의 내보내기(REQ-188), 이상 탐지, 알림, 지표의 다운샘플링, `as_of`와 `timeline`, MCP의 `kg_health`와 `kg_quality` 툴. 알림은 `health_transition`의 행(`Store.Transitions`)에서 읽고 `Config.OnTransition`을 받아요.
+
 **계약만 알파에 두고 구현은 클로즈드 베타로 미루는 것**: 목표의 소진율과 「빠른 악화」(6절), 이상 탐지의 통계(7절), 알림의 에스컬레이션과 나머지 상태 전이(8.3절). 필드, 경로, 코드의 목록은 알파부터 있고 값은 `unknown`이거나 비어 있어요. 이것들의 수치(임계값, 창)는 클로즈드 베타에서 오탐과 미탐을 집계해 정해요.
 
 ## 16. 숫자는 가정이에요

@@ -86,6 +86,11 @@ func (s *Service) ReadFilter(ctx context.Context, req Request) (query.ReadFilter
 	if p != nil {
 		return nil, p
 	}
+	return s.filterOf(ra), nil
+}
+
+// filterOf is the read filter of what a subject may read.
+func (s *Service) filterOf(ra access.ReadAccess) query.ReadFilter {
 	list := make([]query.Grant, 0, len(ra.Triples))
 	for _, t := range ra.Triples {
 		g := query.Grant{Max: model.Sensitivity(t.Max), Conditions: t.Conditions}
@@ -94,7 +99,7 @@ func (s *Service) ReadFilter(ctx context.Context, req Request) (query.ReadFilter
 		}
 		list = append(list, g)
 	}
-	return query.NewGrants(s.Registry, ra.Whole(), list...), nil
+	return query.NewGrants(s.Registry, ra.Whole(), list...)
 }
 
 // QueryGrade is the grade a free-form or saved query runs in for the subject in the KG: the highest grade the subject may read of every type. ok
@@ -130,13 +135,5 @@ func (s *Service) QueryStanding(ctx context.Context, subject access.Subject, kgR
 	if !ra.Conditioned() || s.Registry == nil {
 		return QueryStanding{}, false, nil
 	}
-	rules := make([]model.ScopeRule, 0, len(ra.Triples))
-	for _, t := range ra.Triples {
-		r := model.ScopeRule{Conditions: t.Conditions}
-		for _, m := range t.Types {
-			r.Types = append(r.Types, model.ScopeSelector{Kind: m.Kind, Ref: m.ID})
-		}
-		rules = append(rules, r)
-	}
-	return QueryStanding{Grade: model.Sensitivity(ra.RowGrade()), Scope: model.NewRowScope(s.Registry, rules)}, true, nil
+	return QueryStanding{Grade: model.Sensitivity(ra.RowGrade()), Scope: rowScopeOf(s.Registry, ra)}, true, nil
 }

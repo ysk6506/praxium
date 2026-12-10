@@ -99,7 +99,7 @@ POST /v1/kgs/main/queries:paths
 | `/kgs/{kg}/health` | GET | 자원의 헬스 상태 목록(`filter[resource_kind]`, `filter[health_state]`, `filter[owner]`, `filter[source_id]`). 낮은 비용이에요. 프락시움 자체 구성 요소의 헬스 상태는 시스템 KG의 이 경로로 읽어요 | 읽기 | - | data-observability 5, 11 |
 | `/kgs/{kg}/health/{resource_kind}/{resource_id}` | GET | **자원의 헬스 상태 요약**: `health_state`, `own_state`, `since`, `checks`, `cause`, `affected`, `readers`. `include`로 `checks`, `cause`, `downstream`, `impact`, `timeline`. 보이지 않는 자원은 `not_found.resource` | 읽기 | - | data-observability 11 |
 | `/v1/metrics` | GET | 지표의 이름 목록(자원 종류, 레이블) | 읽기 | - | data-observability 4 |
-| `/v1/metrics/query` | POST | 지표 시계열: `resource` 또는 `scope`, `kg`, `metrics`, `from`, `to`나 `kg_versions`, `window`, `compare`, `include`. 안전함. "KG 버전별"은 확정한 시점의 값을 따로 남긴 것이에요 | 읽기 | - | data-observability 11 |
+| `/v1/metrics:query` | POST | 지표 시계열: `resource` 또는 `scope`, `kg`, `metrics`, `from`, `to`나 `kg_versions`, `window`, `compare`, `include`. 안전함. "KG 버전별"은 확정한 시점의 값을 따로 남긴 것이에요 | 읽기 | - | data-observability 11 |
 | `/v1/objectives`, `/v1/objectives/{objective_id}` | GET | 목표(`target`, `kind`)와 현재 상태(`miss_ratio`, `budget_left`, `state`) | 읽기 | - | data-observability 6 |
 | `/v1/alert-rules`, `/v1/alert-rules/{rule_id}` | GET | 알림 규칙(고정된 9종) | 읽기 | - | data-observability 8.1 |
 | `/v1/alerts`, `/v1/alerts/{alert_id}` | GET | 알림: `open`, `acknowledged`, `snoozed`, `escalated`, `resolved` | 읽기 | - | data-observability 8.3 |

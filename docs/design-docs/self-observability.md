@@ -283,7 +283,7 @@ KG를 읽는 MCP(`/mcp`, `kg_` 툴)와 **별도로, 다른 주소로** 제공하
 
 | 툴 | 종류 | 하는 일 |
 |---|---|---|
-| `ops_get_signals`, `ops_list_components`, `ops_get_component_health` | 읽기 | 컴포넌트의 신호(`/v1/metrics/query`의 `component`)와 헬스 상태(`/v1/health`) |
+| `ops_get_signals`, `ops_list_components`, `ops_get_component_health` | 읽기 | 컴포넌트의 신호(`/v1/metrics:query`의 `component`)와 헬스 상태(`/v1/health`) |
 | `ops_diagnose`, `ops_list_event_codes`, `ops_get_event_code` | 읽기 | 5.3의 진단, 6절의 목록 |
 | `ops_list_actions`, `ops_get_settings`, `ops_get_rollout`, `ops_get_synthetic_checks`, `ops_list_action_runs`, `ops_get_action_run` | 읽기 | 액션 목록, 설정, 롤아웃 상태, 자체 측정 결과, 실행과 사후 확인 |
 | `ops_dry_run_action` | 읽기(안전함) | 7.2. 액션 이름을 받아 무엇이 일어날지만 응답해요 |

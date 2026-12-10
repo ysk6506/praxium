@@ -1,0 +1,1285 @@
+{
+  "components": {
+    "schemas": {
+      "HealthCheck": {
+        "type": "object",
+        "description": "One thing the health of a resource was judged by.",
+        "properties": {
+          "check": {
+            "type": "string",
+            "description": "The name of the check of the closed list."
+          },
+          "state": {
+            "type": "string",
+            "description": "The state the check gave.",
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown"]
+          },
+          "observed": {
+            "type": "number",
+            "description": "The number the check saw."
+          },
+          "threshold": {
+            "type": "number",
+            "description": "The number the check compared it with; 0 when it has none."
+          }
+        },
+        "required": ["check", "state", "observed", "threshold"]
+      },
+      "HealthCause": {
+        "type": "object",
+        "description": "A resource whose own state is the root cause of a state: nothing above it in the lineage is bad.",
+        "properties": {
+          "resource_kind": {
+            "type": "string",
+            "description": "The kind of the resource.",
+            "enum": [
+              "source",
+              "dataset",
+              "feed",
+              "pipeline",
+              "object_type",
+              "attribute",
+              "link_type",
+              "kg"
+            ]
+          },
+          "resource_id": {
+            "type": "string",
+            "description": "The id of the resource in the definitions."
+          },
+          "check": {
+            "type": "string",
+            "description": "The check that gave its state."
+          },
+          "state": {
+            "type": "string",
+            "description": "Its own state.",
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown"]
+          }
+        },
+        "required": ["resource_kind", "resource_id", "check", "state"]
+      },
+      "HealthRow": {
+        "type": "object",
+        "description": "The health of one resource of a KG: its state, the state its own checks give, the checks, the roots of the state and since when it is so.",
+        "properties": {
+          "resource_kind": {
+            "type": "string",
+            "description": "The kind of the resource.",
+            "enum": [
+              "source",
+              "dataset",
+              "feed",
+              "pipeline",
+              "object_type",
+              "attribute",
+              "link_type",
+              "kg"
+            ]
+          },
+          "resource_id": {
+            "type": "string",
+            "description": "The id of the resource in the definitions: a source, a dataset (source/dataset), a feed, a type, an attribute (Type.attribute) or a link type."
+          },
+          "health_state": {
+            "type": "string",
+            "description": "The state of the resource, with what it depends on counted.",
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
+          },
+          "own_state": {
+            "type": "string",
+            "description": "The state its own checks give, with what it depends on left out.",
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown"]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthCheck"
+            },
+            "description": "What the state was judged by."
+          },
+          "cause_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthCause"
+            },
+            "description": "The root causes of a state that is not healthy; empty when it is. A cause the caller may not see is left out."
+          },
+          "since": {
+            "type": "string",
+            "description": "When the state became what it is.",
+            "format": "date-time"
+          },
+          "evaluated_at": {
+            "type": "string",
+            "description": "When it was last judged.",
+            "format": "date-time"
+          },
+          "definition_set": {
+            "type": "integer",
+            "description": "The number of the definition set the judgement was made with; 0 when unknown.",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "resource_kind",
+          "resource_id",
+          "health_state",
+          "own_state",
+          "checks",
+          "cause_refs",
+          "since",
+          "evaluated_at",
+          "definition_set"
+        ]
+      },
+      "HealthRef": {
+        "type": "object",
+        "description": "A resource with its state.",
+        "properties": {
+          "resource_kind": {
+            "type": "string",
+            "description": "The kind of the resource.",
+            "enum": [
+              "source",
+              "dataset",
+              "feed",
+              "pipeline",
+              "object_type",
+              "attribute",
+              "link_type",
+              "kg"
+            ]
+          },
+          "resource_id": {
+            "type": "string",
+            "description": "The id of the resource."
+          },
+          "health_state": {
+            "type": "string",
+            "description": "Its state.",
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
+          }
+        },
+        "required": ["resource_kind", "resource_id", "health_state"]
+      },
+      "HealthDetail": {
+        "type": "object",
+        "description": "The health of one resource with what is downstream of it.",
+        "properties": {
+          "resource_kind": {
+            "type": "string",
+            "description": "The kind of the resource.",
+            "enum": [
+              "source",
+              "dataset",
+              "feed",
+              "pipeline",
+              "object_type",
+              "attribute",
+              "link_type",
+              "kg"
+            ]
+          },
+          "resource_id": {
+            "type": "string",
+            "description": "The id of the resource in the definitions: a source, a dataset (source/dataset), a feed, a type, an attribute (Type.attribute) or a link type."
+          },
+          "health_state": {
+            "type": "string",
+            "description": "The state of the resource, with what it depends on counted.",
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
+          },
+          "own_state": {
+            "type": "string",
+            "description": "The state its own checks give, with what it depends on left out.",
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown"]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthCheck"
+            },
+            "description": "What the state was judged by."
+          },
+          "cause_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthCause"
+            },
+            "description": "The root causes of a state that is not healthy; empty when it is. A cause the caller may not see is left out."
+          },
+          "since": {
+            "type": "string",
+            "description": "When the state became what it is.",
+            "format": "date-time"
+          },
+          "evaluated_at": {
+            "type": "string",
+            "description": "When it was last judged.",
+            "format": "date-time"
+          },
+          "definition_set": {
+            "type": "integer",
+            "description": "The number of the definition set the judgement was made with; 0 when unknown.",
+            "minimum": 0
+          },
+          "downstream": {
+            "type": "object",
+            "description": "What is downstream of the resource in the lineage, as far as the caller sees: the resources that depend on it.",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "description": "How many.",
+                "minimum": 0
+              },
+              "by_kind": {
+                "type": "object",
+                "description": "How many of each kind.",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/HealthRef"
+                },
+                "description": "The resources, with their states."
+              }
+            },
+            "required": ["count", "by_kind", "items"]
+          }
+        },
+        "required": [
+          "resource_kind",
+          "resource_id",
+          "health_state",
+          "own_state",
+          "checks",
+          "cause_refs",
+          "since",
+          "evaluated_at",
+          "definition_set",
+          "downstream"
+        ]
+      },
+      "HealthDetailAnswer": {
+        "type": "object",
+        "description": "The health of one resource.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/HealthDetail"
+          },
+          "meta": {
+            "type": "object",
+            "description": "What is known about the answer itself.",
+            "properties": {
+              "trace_id": {
+                "type": "string",
+                "description": "The id of this call, for the audit record and the logs."
+              },
+              "kg": {
+                "type": "string",
+                "description": "The id of the KG."
+              }
+            },
+            "required": ["trace_id", "kg"]
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "HealthSummary": {
+        "type": "object",
+        "description": "How many resources the caller sees, by state.",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "description": "How many resources.",
+            "minimum": 0
+          },
+          "by_state": {
+            "type": "object",
+            "description": "How many are in each state.",
+            "properties": {
+              "healthy": {
+                "type": "integer",
+                "description": "How many are healthy.",
+                "minimum": 0
+              },
+              "degraded": {
+                "type": "integer",
+                "description": "How many are degraded.",
+                "minimum": 0
+              },
+              "failing": {
+                "type": "integer",
+                "description": "How many are failing.",
+                "minimum": 0
+              },
+              "paused": {
+                "type": "integer",
+                "description": "How many are paused.",
+                "minimum": 0
+              },
+              "unknown": {
+                "type": "integer",
+                "description": "How many are unknown.",
+                "minimum": 0
+              },
+              "affected_upstream": {
+                "type": "integer",
+                "description": "How many are affected_upstream.",
+                "minimum": 0
+              }
+            },
+            "required": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
+          }
+        },
+        "required": ["total", "by_state"]
+      },
+      "HealthList": {
+        "type": "object",
+        "description": "A page of the health of the resources of a KG.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthRow"
+            },
+            "description": "The rows of this page."
+          },
+          "meta": {
+            "type": "object",
+            "description": "What is known about the answer itself.",
+            "properties": {
+              "trace_id": {
+                "type": "string",
+                "description": "The id of this call, for the audit record and the logs."
+              },
+              "result_complete": {
+                "$ref": "#/components/schemas/ResultComplete"
+              },
+              "kg": {
+                "type": "string",
+                "description": "The id of the KG."
+              },
+              "summary": {
+                "$ref": "#/components/schemas/HealthSummary"
+              },
+              "some_hidden": {
+                "type": "boolean",
+                "description": "Whether the caller's scope hid some resources."
+              },
+              "hidden_count": {
+                "type": "integer",
+                "description": "How many were hidden. Only a caller whose scope is the whole may be told; left out otherwise.",
+                "minimum": 0
+              }
+            },
+            "required": ["trace_id", "result_complete", "kg", "summary", "some_hidden"]
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "HealthQueryRequest": {
+        "type": "object",
+        "description": "The input of the query health: one resource, or the resources of some kinds and states.",
+        "properties": {
+          "resource_kind": {
+            "type": "string",
+            "description": "The kind of the one resource to read; comes with resource_id.",
+            "enum": [
+              "source",
+              "dataset",
+              "feed",
+              "pipeline",
+              "object_type",
+              "attribute",
+              "link_type",
+              "kg"
+            ]
+          },
+          "resource_id": {
+            "type": "string",
+            "description": "The id of the one resource to read."
+          },
+          "resource_kinds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "A kind.",
+              "enum": [
+                "source",
+                "dataset",
+                "feed",
+                "pipeline",
+                "object_type",
+                "attribute",
+                "link_type",
+                "kg"
+              ]
+            },
+            "description": "Only the resources of these kinds."
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "A state.",
+              "enum": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
+            },
+            "description": "Only the resources in these states."
+          },
+          "include": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "What to add to one resource.",
+              "enum": ["checks", "downstream"]
+            },
+            "description": "downstream adds what depends on the resource; the checks come with every row."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "How many resources at most; 100 when left out.",
+            "minimum": 0,
+            "maximum": 500
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "HealthQueryData": {
+        "type": "object",
+        "description": "One resource, or the summary and the resources the question matched.",
+        "properties": {
+          "resource": {
+            "$ref": "#/components/schemas/HealthDetail"
+          },
+          "summary": {
+            "type": "object",
+            "description": "How many resources the caller sees and how many the question matched.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "How many resources the caller sees.",
+                "minimum": 0
+              },
+              "by_state": {
+                "type": "object",
+                "description": "How many are in each state.",
+                "properties": {
+                  "healthy": {
+                    "type": "integer",
+                    "description": "How many are healthy.",
+                    "minimum": 0
+                  },
+                  "degraded": {
+                    "type": "integer",
+                    "description": "How many are degraded.",
+                    "minimum": 0
+                  },
+                  "failing": {
+                    "type": "integer",
+                    "description": "How many are failing.",
+                    "minimum": 0
+                  },
+                  "paused": {
+                    "type": "integer",
+                    "description": "How many are paused.",
+                    "minimum": 0
+                  },
+                  "unknown": {
+                    "type": "integer",
+                    "description": "How many are unknown.",
+                    "minimum": 0
+                  },
+                  "affected_upstream": {
+                    "type": "integer",
+                    "description": "How many are affected_upstream.",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "healthy",
+                  "degraded",
+                  "failing",
+                  "paused",
+                  "unknown",
+                  "affected_upstream"
+                ]
+              },
+              "matching": {
+                "type": "integer",
+                "description": "How many the question matched.",
+                "minimum": 0
+              },
+              "by_kind": {
+                "type": "object",
+                "description": "How many of those matched are of each kind.",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              }
+            },
+            "required": ["total", "by_state", "matching", "by_kind"]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthRow"
+            },
+            "description": "The resources the question matched, up to the limit."
+          }
+        },
+        "required": []
+      },
+      "HealthQueryAnswer": {
+        "type": "object",
+        "description": "The answer of the query health.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/HealthQueryData"
+          },
+          "meta": {
+            "type": "object",
+            "description": "What is known about the answer itself.",
+            "properties": {
+              "trace_id": {
+                "type": "string",
+                "description": "The id of this call, for the audit record and the logs."
+              },
+              "truncated": {
+                "type": "boolean",
+                "description": "Whether the list was cut at its limit."
+              },
+              "some_hidden": {
+                "type": "boolean",
+                "description": "Whether the caller's scope hid some resources."
+              },
+              "hidden_count": {
+                "type": "integer",
+                "description": "How many were hidden; only for a caller whose scope is the whole.",
+                "minimum": 0
+              }
+            },
+            "required": ["trace_id"]
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "QualityQueryRequest": {
+        "type": "object",
+        "description": "The input of the query quality: which metrics of which resource over which time.",
+        "properties": {
+          "metrics": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "A metric of the quality of a KG (attribute_fill, grade_fact, grade_assumed, grade_unknown, orphan_objects, duplicate_objects, source_conflicts, objects_total, freshness_age)."
+            },
+            "description": "The metrics; all of them when left out."
+          },
+          "resource_kind": {
+            "type": "string",
+            "description": "The kind of the one resource to read; comes with resource_id.",
+            "enum": [
+              "source",
+              "dataset",
+              "feed",
+              "pipeline",
+              "object_type",
+              "attribute",
+              "link_type",
+              "kg"
+            ]
+          },
+          "resource_id": {
+            "type": "string",
+            "description": "The id of the one resource."
+          },
+          "since": {
+            "type": "string",
+            "description": "The first moment, as RFC 3339.",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "description": "The end, as RFC 3339.",
+            "format": "date-time"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "How many points of each series at most, newest kept; 50 when left out.",
+            "minimum": 0,
+            "maximum": 500
+          },
+          "compare": {
+            "type": "boolean",
+            "description": "Whether to compare the newest point of each series with the one before it."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "QualityPoint": {
+        "type": "object",
+        "description": "One point of a series: the number measured at one change number of the KG, with the sealed version when the head was one.",
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "When it was measured.",
+            "format": "date-time"
+          },
+          "change_seq": {
+            "type": "integer",
+            "description": "The change number of the KG it was measured at.",
+            "minimum": 0
+          },
+          "kg_version": {
+            "type": ["string", "null"],
+            "description": "The id of the sealed version when the head was one at that change number."
+          },
+          "value": {
+            "type": "number",
+            "description": "The value."
+          },
+          "numerator": {
+            "type": "integer",
+            "description": "The numerator of a ratio; 0 for the others."
+          },
+          "denominator": {
+            "type": "integer",
+            "description": "The denominator of a ratio; 0 for the others."
+          }
+        },
+        "required": ["at", "change_seq", "kg_version", "value", "numerator", "denominator"]
+      },
+      "QualitySeries": {
+        "type": "object",
+        "description": "The points of one metric about one resource, oldest first.",
+        "properties": {
+          "resource_kind": {
+            "type": "string",
+            "description": "The kind of the resource.",
+            "enum": [
+              "source",
+              "dataset",
+              "feed",
+              "pipeline",
+              "object_type",
+              "attribute",
+              "link_type",
+              "kg"
+            ]
+          },
+          "resource_id": {
+            "type": "string",
+            "description": "The id of the resource."
+          },
+          "detail_key": {
+            "type": ["string", "null"],
+            "description": "What the metric is split by; null when it is not."
+          },
+          "metric": {
+            "type": "string",
+            "description": "The name of the metric."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QualityPoint"
+            },
+            "description": "The points."
+          },
+          "compare": {
+            "type": ["object", "null"],
+            "description": "The newest point with the one before it; null when there are less than two.",
+            "properties": {
+              "previous": {
+                "$ref": "#/components/schemas/QualityPoint"
+              },
+              "delta": {
+                "type": "number",
+                "description": "The newest value less the previous one."
+              }
+            },
+            "required": ["previous", "delta"]
+          }
+        },
+        "required": ["resource_kind", "resource_id", "detail_key", "metric", "points", "compare"]
+      },
+      "QualityData": {
+        "type": "object",
+        "description": "The numbers of the quality of a KG kept at each version.",
+        "properties": {
+          "measured": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A point the KG was measured at.",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "description": "When.",
+                  "format": "date-time"
+                },
+                "change_seq": {
+                  "type": "integer",
+                  "description": "The change number.",
+                  "minimum": 0
+                },
+                "kg_version": {
+                  "type": ["string", "null"],
+                  "description": "The sealed version, when the head was one."
+                }
+              },
+              "required": ["at", "change_seq", "kg_version"]
+            },
+            "description": "The points the caller's series were measured at, newest first."
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QualitySeries"
+            },
+            "description": "The series, by metric and resource."
+          }
+        },
+        "required": ["measured", "series"]
+      },
+      "QualityAnswer": {
+        "type": "object",
+        "description": "The answer of the query quality.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/QualityData"
+          },
+          "meta": {
+            "type": "object",
+            "description": "What is known about the answer itself.",
+            "properties": {
+              "trace_id": {
+                "type": "string",
+                "description": "The id of this call, for the audit record and the logs."
+              },
+              "some_hidden": {
+                "type": "boolean",
+                "description": "Whether the caller's scope hid some series."
+              }
+            },
+            "required": ["trace_id", "some_hidden"]
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "Metric": {
+        "type": "object",
+        "description": "One name of the closed list of metrics.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the metric; never renamed."
+          },
+          "area": {
+            "type": "string",
+            "description": "One of the eight areas of the design: connection, collection, validity, pipeline, objects, links and groups, changes, use."
+          },
+          "kind": {
+            "type": "string",
+            "description": "counter, gauge or ratio.",
+            "enum": ["counter", "gauge", "ratio"]
+          },
+          "unit": {
+            "type": "string",
+            "description": "The unit."
+          },
+          "resource_kinds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "A kind."
+            },
+            "description": "The kinds of resource it may be about."
+          },
+          "window": {
+            "type": "string",
+            "description": "The window a point is made in: run, version or eval.",
+            "enum": ["run", "version", "eval"]
+          },
+          "meaning": {
+            "type": "string",
+            "description": "What it says, in one line."
+          }
+        },
+        "required": ["name", "area", "kind", "unit", "resource_kinds", "window", "meaning"]
+      },
+      "MetricList": {
+        "type": "object",
+        "description": "The closed list of the metrics.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Metric"
+            },
+            "description": "The metrics of this page."
+          },
+          "meta": {
+            "type": "object",
+            "description": "What is known about the answer itself.",
+            "properties": {
+              "trace_id": {
+                "type": "string",
+                "description": "The id of this call, for the audit record and the logs."
+              },
+              "result_complete": {
+                "$ref": "#/components/schemas/ResultComplete"
+              }
+            },
+            "required": ["trace_id", "result_complete"]
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "MetricsQueryRequest": {
+        "type": "object",
+        "description": "The input of the query of the signals.",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "A KG id, a KG name, or main; main when left out."
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "A name of the catalog."
+            },
+            "description": "The metrics; all when left out."
+          },
+          "resource_kind": {
+            "type": "string",
+            "description": "The kind of the one resource; comes with resource_id.",
+            "enum": [
+              "source",
+              "dataset",
+              "feed",
+              "pipeline",
+              "object_type",
+              "attribute",
+              "link_type",
+              "kg"
+            ]
+          },
+          "resource_id": {
+            "type": "string",
+            "description": "The id of the one resource."
+          },
+          "detail_key": {
+            "type": "string",
+            "description": "Only the points with this detail."
+          },
+          "since": {
+            "type": "string",
+            "description": "The first moment, as RFC 3339.",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "description": "The end, as RFC 3339.",
+            "format": "date-time"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "How many points at most, newest first; 200 when left out.",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "Signal": {
+        "type": "object",
+        "description": "One point of a metric.",
+        "properties": {
+          "resource_kind": {
+            "type": "string",
+            "description": "The kind of the resource.",
+            "enum": [
+              "source",
+              "dataset",
+              "feed",
+              "pipeline",
+              "object_type",
+              "attribute",
+              "link_type",
+              "kg"
+            ]
+          },
+          "resource_id": {
+            "type": "string",
+            "description": "The id of the resource."
+          },
+          "detail_key": {
+            "type": ["string", "null"],
+            "description": "What the metric is split by."
+          },
+          "metric": {
+            "type": "string",
+            "description": "The name of the metric."
+          },
+          "window": {
+            "type": "string",
+            "description": "run, version or eval.",
+            "enum": ["run", "version", "eval"]
+          },
+          "at": {
+            "type": "string",
+            "description": "When.",
+            "format": "date-time"
+          },
+          "value": {
+            "type": "number",
+            "description": "The value."
+          },
+          "numerator": {
+            "type": "integer",
+            "description": "The numerator of a ratio."
+          },
+          "denominator": {
+            "type": "integer",
+            "description": "The denominator of a ratio."
+          },
+          "run_id": {
+            "type": "integer",
+            "description": "The number of the run the point is of; 0 for the others."
+          },
+          "definition_set": {
+            "type": "integer",
+            "description": "The definition set it was made with; 0 when unknown."
+          },
+          "kg_version": {
+            "type": ["string", "null"],
+            "description": "The sealed version of a point of the quality."
+          },
+          "change_seq": {
+            "type": "integer",
+            "description": "The change number of a point of the quality; 0 for the others."
+          }
+        },
+        "required": [
+          "resource_kind",
+          "resource_id",
+          "detail_key",
+          "metric",
+          "window",
+          "at",
+          "value",
+          "numerator",
+          "denominator",
+          "run_id",
+          "definition_set",
+          "kg_version",
+          "change_seq"
+        ]
+      },
+      "SignalList": {
+        "type": "object",
+        "description": "The points of the metrics the caller sees, newest first.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Signal"
+            },
+            "description": "The points."
+          },
+          "meta": {
+            "type": "object",
+            "description": "What is known about the answer itself.",
+            "properties": {
+              "trace_id": {
+                "type": "string",
+                "description": "The id of this call, for the audit record and the logs."
+              },
+              "kg": {
+                "type": "string",
+                "description": "The KG as the caller named it."
+              },
+              "truncated": {
+                "type": "boolean",
+                "description": "Whether more points matched than the limit."
+              }
+            },
+            "required": ["trace_id", "kg", "truncated"]
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "Objective": {
+        "type": "object",
+        "description": "An objective of the definition store with where it stands in a KG over its period.",
+        "properties": {
+          "objective_id": {
+            "type": "string",
+            "description": "The id of the objective."
+          },
+          "target": {
+            "type": "object",
+            "description": "What it is about.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "feed, object_type or attribute.",
+                "enum": ["feed", "object_type", "attribute"]
+              },
+              "id": {
+                "type": "string",
+                "description": "The id of the target."
+              }
+            },
+            "required": ["kind", "id"]
+          },
+          "kind": {
+            "type": "string",
+            "description": "freshness, fill_rate, validity or volume.",
+            "enum": ["freshness", "fill_rate", "validity", "volume"]
+          },
+          "threshold": {
+            "type": "object",
+            "description": "The number it compares.",
+            "properties": {
+              "within": {
+                "type": "string",
+                "description": "A freshness objective: the age it may reach."
+              },
+              "min": {
+                "type": "number",
+                "description": "A fill_rate or volume objective: the lowest."
+              },
+              "max": {
+                "type": "number",
+                "description": "A validity or volume objective: the highest."
+              }
+            },
+            "required": []
+          },
+          "severity": {
+            "type": "string",
+            "description": "info, warning or critical.",
+            "enum": ["info", "warning", "critical"]
+          },
+          "period": {
+            "type": ["string", "null"],
+            "description": "The period the miss ratio is counted over, as written; null when the default (28d) holds."
+          },
+          "allowed_miss": {
+            "type": "number",
+            "description": "The share of judgements that may miss."
+          },
+          "met": {
+            "type": "integer",
+            "description": "Judgements in the period that were met.",
+            "minimum": 0
+          },
+          "missed": {
+            "type": "integer",
+            "description": "Judgements that missed.",
+            "minimum": 0
+          },
+          "unknown": {
+            "type": "integer",
+            "description": "Judgements with nothing to judge by.",
+            "minimum": 0
+          },
+          "miss_ratio": {
+            "type": "number",
+            "description": "Misses over the judgements that were known."
+          },
+          "unknown_share": {
+            "type": "number",
+            "description": "The share of judgements that were unknown."
+          },
+          "budget_left": {
+            "type": "number",
+            "description": "What is left of the allowed misses."
+          },
+          "state": {
+            "type": "string",
+            "description": "healthy, degraded or unknown (no known judgement).",
+            "enum": ["healthy", "degraded", "unknown"]
+          },
+          "latest": {
+            "type": ["object", "null"],
+            "description": "The newest judgement; null when there is none.",
+            "properties": {
+              "at": {
+                "type": "string",
+                "description": "When.",
+                "format": "date-time"
+              },
+              "outcome": {
+                "type": "string",
+                "description": "met, missed or unknown.",
+                "enum": ["met", "missed", "unknown"]
+              },
+              "observed": {
+                "type": "number",
+                "description": "The number it was judged by."
+              }
+            },
+            "required": ["at", "outcome", "observed"]
+          }
+        },
+        "required": [
+          "objective_id",
+          "target",
+          "kind",
+          "threshold",
+          "severity",
+          "period",
+          "allowed_miss",
+          "met",
+          "missed",
+          "unknown",
+          "miss_ratio",
+          "unknown_share",
+          "budget_left",
+          "state",
+          "latest"
+        ]
+      },
+      "ObjectiveList": {
+        "type": "object",
+        "description": "A page of the objectives.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Objective"
+            },
+            "description": "The rows of this page."
+          },
+          "meta": {
+            "type": "object",
+            "description": "What is known about the answer itself.",
+            "properties": {
+              "trace_id": {
+                "type": "string",
+                "description": "The id of this call, for the audit record and the logs."
+              },
+              "result_complete": {
+                "$ref": "#/components/schemas/ResultComplete"
+              },
+              "kg": {
+                "type": "string",
+                "description": "The KG the standing is about."
+              }
+            },
+            "required": ["trace_id", "result_complete", "kg"]
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "HealthHint": {
+        "type": "object",
+        "description": "The hint on an answer read from a KG: whether what the answer read has an input that is not healthy (ADR-0203).",
+        "properties": {
+          "has_unhealthy_inputs": {
+            "type": "boolean",
+            "description": "Whether any resource the answer was made from is not healthy."
+          },
+          "worst_state": {
+            "type": "string",
+            "description": "The worst state among them.",
+            "enum": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many are not healthy.",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A resource of the answer that is not healthy.",
+              "properties": {
+                "resource_kind": {
+                  "type": "string",
+                  "description": "The kind of the resource.",
+                  "enum": [
+                    "source",
+                    "dataset",
+                    "feed",
+                    "pipeline",
+                    "object_type",
+                    "attribute",
+                    "link_type",
+                    "kg"
+                  ]
+                },
+                "resource_id": {
+                  "type": "string",
+                  "description": "The id of the resource."
+                },
+                "health_state": {
+                  "type": "string",
+                  "description": "Its state.",
+                  "enum": [
+                    "healthy",
+                    "degraded",
+                    "failing",
+                    "paused",
+                    "unknown",
+                    "affected_upstream"
+                  ]
+                },
+                "cause": {
+                  "type": ["object", "null"],
+                  "description": "The root cause at the end of the way up the lineage.",
+                  "properties": {
+                    "resource_kind": {
+                      "type": "string",
+                      "description": "The kind.",
+                      "enum": [
+                        "source",
+                        "dataset",
+                        "feed",
+                        "pipeline",
+                        "object_type",
+                        "attribute",
+                        "link_type",
+                        "kg"
+                      ]
+                    },
+                    "resource_id": {
+                      "type": "string",
+                      "description": "The id."
+                    },
+                    "check": {
+                      "type": "string",
+                      "description": "The check."
+                    },
+                    "state": {
+                      "type": "string",
+                      "description": "Its own state.",
+                      "enum": ["healthy", "degraded", "failing", "paused", "unknown"]
+                    }
+                  },
+                  "required": ["resource_kind", "resource_id", "check", "state"]
+                }
+              },
+              "required": ["resource_kind", "resource_id", "health_state", "cause"]
+            },
+            "description": "The resources, up to a bound; the brief form (for an agent) keeps the first three."
+          }
+        },
+        "required": ["has_unhealthy_inputs", "worst_state", "total", "items"]
+      }
+    }
+  }
+}

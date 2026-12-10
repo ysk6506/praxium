@@ -63,6 +63,14 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/query-switches/{switch_id}:restore":  {Status: http.StatusForbidden},
 	"POST /v1/secrets/{secret_id}:hold-sources":    {Status: http.StatusForbidden},
 	"POST /v1/secrets/{secret_id}:release-sources": {Status: http.StatusForbidden},
+	// The health of the data (ADR-0203): the catalog of the metrics is closed and fixed by the build; the rest is read from the observability, which a server
+	// put together without one lacks (503). Their answers with one are in observe_rest_test.go.
+	"POST /v1/metrics:query":                                {Status: http.StatusServiceUnavailable},
+	"GET /v1/objectives":                                    {Status: http.StatusServiceUnavailable},
+	"GET /v1/kgs/{kg}/health":                               {Status: http.StatusServiceUnavailable},
+	"GET /v1/kgs/{kg}/health/{resource_kind}/{resource_id}": {Status: http.StatusServiceUnavailable},
+	"POST /v1/kgs/{kg}/queries:health":                      {Status: http.StatusServiceUnavailable},
+	"POST /v1/kgs/{kg}/queries:quality":                     {Status: http.StatusServiceUnavailable},
 	// The difference of two versions (REQ-130): the world of the samples has sealed none, so the versions are not found. Its answers
 	// with versions are in kg_versions_test.go.
 	"GET /v1/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}": {Status: http.StatusNotFound},
