@@ -53,9 +53,10 @@ func TestAWaitForAChangeNumberWritesNoAuditLineAndEndsAtTheServerLimit(t *testin
 		t.Errorf("a read that waited wrote %d lines, one without a wait wrote %d", got-plain, plain)
 	}
 	before := len(audit.Events())
-	start := time.Now()
+	clock := kernel.SystemClock{}
+	start := clock.Now()
 	_, err := rd.Find(ctx, everything, findAfter(r.head+50, time.Hour))
-	took := time.Since(start)
+	took := clock.Now().Sub(start)
 	if kernel.CodeOf(err) != graph.CodeWaitTimeout {
 		t.Fatalf("a change number that is never reached: %v", err)
 	}
@@ -73,10 +74,11 @@ func TestAWaitEndsWhenTheRequestEnds(t *testing.T) {
 	r, rd, audit := waitRig(t, 0)
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(150*time.Millisecond, cancel)
-	start := time.Now()
+	clock := kernel.SystemClock{}
+	start := clock.Now()
 	_, err := rd.Find(ctx, everything, findAfter(r.head+50, time.Minute))
-	if !errors.Is(err, context.Canceled) || time.Since(start) > 3*time.Second {
-		t.Fatalf("a request that ended: %v after %v", err, time.Since(start))
+	if took := clock.Now().Sub(start); !errors.Is(err, context.Canceled) || took > 3*time.Second {
+		t.Fatalf("a request that ended: %v after %v", err, took)
 	}
 	if len(audit.Events()) != 0 {
 		t.Errorf("no line for a wait that was cut: %d", len(audit.Events()))

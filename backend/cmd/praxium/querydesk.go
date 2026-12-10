@@ -92,9 +92,8 @@ func (a slogAudit) Record(ctx context.Context, e queryexec.Event) {
 // queryAudit writes each line of the audit of the executor to the log and to the durable audit record (REQ-586, ADR-0194 9): the hash of the statement and
 // never its text, who asked, how it went. A failure to write the record is logged; the call that was audited has been answered already.
 //
-// A built-in read (the statements the server makes for find, get, neighbors and reach) is in the log only: the durable line of such a read is the one of its
-// route (rest_read, mcp_read), which says who read what, so a statement of the server would write the same read again, and several times for one call. What
-// the database refused of it (a right that was not given) is kept as well, as a line of the target kind builtin_read (ADR-0209).
+// A built-in read (find, get, neighbors, reach) is in the log only: its durable line is the one of its route (rest_read, mcp_read), which says who read
+// what. What the database refused of it (a right not given) is kept too, as a line of the target kind builtin_read (ADR-0209).
 type queryAudit struct {
 	slogAudit
 	audit access.AuditLog
