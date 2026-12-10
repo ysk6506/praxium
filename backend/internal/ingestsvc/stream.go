@@ -105,6 +105,16 @@ func (s *Service) streamWait() time.Duration {
 // disabled one. The events are written to the record of runs before PushEvents answers; nothing is applied by it: the run that applies them is
 // started by FlushStream, or by the tick of the service. A buffer that would hold more than its limit takes nothing of the push (CodeStreamFull).
 func (s *Service) PushEvents(ctx context.Context, kg, source string, events []ingest.ChangeEvent) (StreamPushResult, error) {
+	return s.pushEvents(ctx, kg, source, events, false)
+}
+
+// PushBrokerEvents is PushEvents for the consumer of a Kafka source (ADR-0231): the source is of the kafka adapter, which has no push of its own to open,
+// and it is the only entrance of the events of such a source. It answers as PushEvents does, so the consumer reads a full buffer as the HTTP entrance does.
+func (s *Service) PushBrokerEvents(ctx context.Context, kg, source string, events []ingest.ChangeEvent) (StreamPushResult, error) {
+	return s.pushEvents(ctx, kg, source, events, true)
+}
+
+func (s *Service) pushEvents(ctx context.Context, kg, source string, events []ingest.ChangeEvent, broker bool) (StreamPushResult, error) {
 	if err := s.open(); err != nil {
 		return StreamPushResult{}, err
 	}
@@ -122,7 +132,7 @@ func (s *Service) PushEvents(ctx context.Context, kg, source string, events []in
 	if err := checkEvents(plan, events); err != nil {
 		return StreamPushResult{}, err
 	}
-	if plan.Source.Push == nil || !plan.Source.Push.Enabled {
+	if broker != (plan.Source.Adapter == ingest.AdapterKafka) || (!broker && (plan.Source.Push == nil || !plan.Source.Push.Enabled)) {
 		return StreamPushResult{}, kernel.Errorf(CodePushClosed, "the source %q has not opened the push: its definition says push.enabled to take events", source)
 	}
 	res, err := s.addEvents(ctx, buf, kg, source, events)
@@ -351,4 +361,13 @@ func (s *Service) settleOf() ingest.StreamSettle {
 		o.MaxAttempts = DefaultStreamAttempts
 	}
 	return o
+}
+
+// refuseReadOfStreamOnly refuses a run that reads a source of the kafka adapter: the server reads its topics all the time, and a run of events it already holds
+// (a flush of the stream) is the only run it has.
+func refuseReadOfStreamOnly(src ingest.Source, reads bool) error {
+	if reads && src.Adapter == ingest.AdapterKafka {
+		return kernel.Errorf(CodeSourceStreamOnly, "the source %q is of the kafka adapter: the server reads its topics all the time, and a run reads nothing of it", src.ID)
+	}
+	return nil
 }

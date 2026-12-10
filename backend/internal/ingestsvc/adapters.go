@@ -36,6 +36,10 @@ func Adapters() []AdapterInfo {
 			ConnectionFields: []string{"host", "port", "database", "credential", "sslmode", "connect_timeout_seconds", "statement_timeout_seconds", "lock_timeout_seconds"},
 			DatasetFields:    []string{"table", "sql", "key_collation", "natural_key", "columns"},
 			Capabilities:     []string{"full_snapshot", "table", "sql"}},
+		{ID: ingest.AdapterKafka, Name: "Kafka", RunsOnServer: true,
+			ConnectionFields: []string{"kafka.brokers", "kafka.group", "kafka.start", "kafka.tls", "kafka.sasl"},
+			DatasetFields:    []string{"topic", "natural_key", "columns"},
+			Capabilities:     []string{"stream_read", "consumer_group", "sasl"}},
 	}
 }
 
@@ -54,12 +58,17 @@ const (
 	CapabilityPostRead        = "post_read"
 	CapabilityResumeRead      = "resume_read"
 	CapabilityKeyedRead       = "keyed_read"
+	// CapabilityStreamRead is that the dataset is read from a topic by the server all the time (adapter kafka, ADR-0231); a run reads none of it.
+	CapabilityStreamRead = "stream_read"
 )
 
 // DatasetCapabilities are what a dataset of a source can do. The server works them out from the adapter and the settings of the dataset;
 // a definition never says them (a document that has the field is refused as one that has an unknown field). They are not the abilities of
 // a role (edit_definitions and the like).
 func DatasetCapabilities(adapter string, ds ingest.Dataset) []string {
+	if adapter == ingest.AdapterKafka {
+		return []string{CapabilityStreamRead}
+	}
 	out := []string{CapabilityFullRead}
 	if ds.IsIncremental() && adapter != ingest.AdapterFile {
 		out = append(out, CapabilityIncrementalRead)

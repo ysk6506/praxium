@@ -181,7 +181,7 @@ func TestSopsTheSecretsAreChangedWithoutAValueEverBeingGivenBack(t *testing.T) {
 	var invalid *httpapi.SecretInvalid
 	for name, in := range map[string]httpapi.SecretCreate{
 		"/id":            {ID: "Bad Id", Kind: "token", Fields: map[string]string{"token": "x"}},
-		"/kind":          {ID: "tok_b", Kind: "certificate", Fields: map[string]string{"token": "x"}},
+		"/kind":          {ID: "tok_b", Kind: "ssh_key", Fields: map[string]string{"token": "x"}},
 		"/fields/token":  {ID: "tok_b", Kind: "token", Fields: map[string]string{"token": ""}},
 		"/fields/secret": {ID: "tok_b", Kind: "token", Fields: map[string]string{"token": "x", "secret": "y"}},
 	} {

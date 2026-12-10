@@ -30,7 +30,7 @@ func entries(list []string, describe map[string]string) []CatalogEntry {
 }
 
 // ReceiveModes are the receive modes of a dataset: how a run reads it.
-func ReceiveModes() []string { return []string{ReceiveSnapshot, ReceiveIncremental} }
+func ReceiveModes() []string { return []string{ReceiveSnapshot, ReceiveIncremental, ReceiveKafka} }
 
 // DeletionRules are the deletion rules of a dataset.
 func DeletionRules() []string { return []string{DeletionAbsentInFull, DeletionNone} }
@@ -198,6 +198,7 @@ func ReceiveModeCatalog() []CatalogEntry {
 	return entries(ReceiveModes(), map[string]string{
 		ReceiveSnapshot:    "Every run reads the dataset whole.",
 		ReceiveIncremental: "A run reads what changed after a cursor, and a whole read comes now and then (see incremental).",
+		ReceiveKafka:       "The server reads the topic of a message broker all the time, and each message is one change of a record (adapter kafka, see topic).",
 	})
 }
 
@@ -313,4 +314,4 @@ func TokenSendKinds() []string { return []string{SendHeader, SendTemplate} }
 func CredentialPlaces() []string { return []string{CredentialsInBody, CredentialsInBasic} }
 
 // AdapterIDs are the ids of the adapters a source names.
-func AdapterIDs() []string { return []string{AdapterFile, AdapterHTTP, AdapterPostgres} }
+func AdapterIDs() []string { return []string{AdapterFile, AdapterHTTP, AdapterPostgres, AdapterKafka} }

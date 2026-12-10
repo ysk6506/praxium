@@ -211,6 +211,10 @@ var readerOpeners = map[string]func(src ingest.Source, d readerDeps) (ingest.Pag
 	ingest.AdapterPostgres: func(src ingest.Source, d readerDeps) (ingest.PageReader, error) {
 		return pgsource.New(pgsource.Config{Source: src, Secrets: d.opener, Dialer: d.dialer, Observer: d.observer, Clock: d.clock})
 	},
+	// a source of the kafka adapter has no run: the server reads its topics all the time (ADR-0231), so there is no reader of pages to give
+	ingest.AdapterKafka: func(src ingest.Source, d readerDeps) (ingest.PageReader, error) {
+		return nil, kernel.Errorf(ingestsvc.CodeSourceStreamOnly, "source %s is of the kafka adapter: the server reads its topics all the time, and a run reads nothing of it", src.ID)
+	},
 }
 
 // usesSecret says whether the source names a secret: the account of a database, or the credential of an HTTP sign-in.
@@ -424,4 +428,20 @@ func openRouteSecret(ctx context.Context, kit *sourceKit, r routeEntry) ([]byte,
 		return nil, fmt.Errorf("the secret %q has no token", r.Secret)
 	}
 	return []byte(v.Reveal()), nil
+}
+
+// kafkaOpener opens the secrets of a Kafka source: the store is opened for each open, so that a secret that was put in, or replaced, since the consumer started is the
+// one it gets, and the open is a line of the audit record like the open of a run (REQ-497).
+type kafkaOpener struct{ k *sourceKit }
+
+func (o kafkaOpener) Open(ctx context.Context, id string, use secrets.Use) (*secrets.Opened, error) {
+	st, err := openSecretStore(o.k.w, o.k.loc, secretServe)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = st.Close() }()
+	if _, err := st.keys.MasterKey(); err != nil {
+		return nil, err
+	}
+	return auditedOpener{inner: st.svc.Opener(), log: o.k.log, actor: "server", audit: o.k.audit, clock: o.k.w.clock}.Open(ctx, id, use)
 }

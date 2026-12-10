@@ -63,6 +63,10 @@ func sourceRules() map[string]rule {
 		"ingest.Schedule.apply":                       {Describe: "What a scheduled run does with what it reads: whether it is applied by itself or waits for a person to confirm."},
 		"ingest.Push.enabled":                         {Describe: "Whether something outside may push the records of the source.", Default: false},
 		"ingest.Push.dedupe_window":                   {Describe: "How long, as a duration, a record that was pushed twice is taken as one."},
+		// kafka (ADR-0231)
+		"ingest.Kafka.start":          {Enum: ingest.KafkaStarts(), Default: ingest.KafkaStartEarliest},
+		"ingest.KafkaSASL.mechanism":  {Describe: "How the consumer signs in to the brokers.", Enum: ingest.KafkaMechanisms()},
+		"ingest.KafkaSASL.credential": {Describe: "The secret (kind password) that holds the user name and the password, by reference."},
 		// dataset
 		"ingest.Dataset.name":            {Describe: "A name to show."},
 		"ingest.Dataset.kind":            {Describe: "raw: read from the source; derived: made of other datasets by a refinement.", Enum: ingest.DatasetKinds(), Default: "raw"},

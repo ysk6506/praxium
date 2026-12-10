@@ -424,6 +424,28 @@ spec:
 - 입구의 감사는 요청마다가 아니라 호출자, 소스, 데이터셋마다 1분에 한 줄(`stream_events_received`: 요청 수, 받은 수, 중복 수)이에요. 그 분이 지난 뒤 같은 호출자의 다음 요청이나 서버의 주기적인 쓰기(10초)가 쓰고, 서버가 내려갈 때 남은 줄을 써요. 서버가 갑자기 죽으면 그 분의 줄은 없을 수 있어요.
 - 이벤트 `kg_changed`·`objects_changed`는 조각마다 나가요. 조각은 실행 기록에 남지 않으므로 `kg_changed`의 `run_id`는 0이고 `objects_changed`에는 `run_id`가 없어요.
 
+### Kafka 소스를 운영하기 (ADR-0231)
+
+`adapter: kafka` 소스는 서버가 컨슈머 그룹으로 토픽을 계속 읽어요(수집 정의 가이드 8-1절). 소스를 정의에 넣고 시크릿(CA, SASL 로그인)을 브로커 주소를 허용 주소로 해서 만들면, 서버가 5초 안에 소비자를 시작해요. 서버가 다시 시작해도 그룹에 커밋한 위치부터 읽어요(별도 저장소 없음).
+
+- **상태.** `GET /v1/sources/{id}`의 `kafka`: `reading`(읽는 중), `buffer_full`(스트림 버퍼가 차서 멈춤, 자리가 나면 이어서 읽어요), `failed`(이유 코드가 있어요), `connecting`, `stopped`(비활성). 이유는 `auth_failed`(로그인 실패, 사용자와 비밀번호와 방식을 확인), `tls_failed`(인증서를 못 믿거나 이름이 맞지 않거나 TLS가 아닌 포트, CA 시크릿과 포트를 확인), `unreachable`(연결 안 됨), `secret_unusable`(시크릿이 없거나 브로커 주소에 허용되지 않음), `egress_refused`, `broker_not_listed`(브로커가 알려 준 주소가 `brokers`에 없음, 모두 나열), `topic_missing`, `not_authorized`(브로커의 접근 권한), `buffer_unavailable`(데이터베이스에 못 씀)이에요. 실패하면 1초에서 1분까지 늘려 가며 다시 시도해요.
+- **밀림.** 파티션마다 `position`, `end`, `lag`이에요. 신호 `kafka_consumer_lag`, `kafka_read_delay_s`, `kafka_connect_failures`, `kafka_problem_messages`와 건강 점검 `kafka_*`(밀림 5만 건 초과는 주의)로 봐요. 나쁜 메시지는 `kafka.recent_problems`에 위치와 이유만 있어요.
+- **보류와 비활성.** 소스를 보류(hold)하거나 비활성으로 하면 소비자가 그룹을 떠나고, 풀면 마지막 커밋 위치부터 다시 읽어요. 그동안 쌓인 메시지는 풀린 뒤 읽어요.
+- **중복.** 커밋이 실패하거나 1시간보다 오래 끊긴 뒤에는 같은 메시지를 다시 읽을 수 있어요. 이벤트 ID가 같아 버퍼가 걸러 내고, 걸러지지 않아도 같은 값의 적용이라 객체 값은 같아요.
+- **서버가 두 대가 되면** 같은 그룹의 소비자가 파티션을 나누어 읽어서 순서가 파티션별로만 지켜져요. 클로즈드 베타는 서버가 하나예요(ADR-0212).
+
+### 직접 확인: 실제 Kafka에 붙이기 전에 볼 것
+
+자동 시험은 kfake(Go로 만든 가짜 브로커, TLS와 SASL을 말해요)로 해요. 실제 브로커의 설정은 다음을 직접 확인해요.
+
+1. 브로커의 `advertised.listeners`가 `brokers`에 나열한 주소와 같은지(다르면 `broker_not_listed`). 부트스트랩 주소 하나만 쓰지 말고 브로커가 알려 주는 주소를 모두 나열해요.
+2. 브로커 인증서의 이름(SAN)이 `brokers`의 호스트와 맞고, 서명한 CA를 `certificate` 시크릿에 넣었는지.
+3. SASL 방식(`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`)과 계정에 토픽 읽기(`Read`), 그룹 읽기(`Read`, `Describe`) 권한이 있는지(없으면 `not_authorized`).
+4. 처음 읽을 때의 `start`(`earliest`는 보관된 모든 메시지를 읽어요)와 보관 기간. 큰 토픽은 처음에 버퍼가 차서(`buffer_full`) 천천히 읽어요.
+5. 메시지가 JSON 객체인지(Avro, Protobuf, 배열은 문제로 건너뛰어요), 키와 헤더는 쓰지 않는다는 점.
+6. 같은 그룹 이름을 다른 소비자가 쓰고 있지 않은지(파티션을 나누어 가져 일부가 읽히지 않아요).
+7. 방화벽과 egress 정책이 브로커 주소와 포트를 허용하는지(`egress_refused`).
+
 ### 실행의 상태 변화와 KG의 변경을 이벤트로 받기 (ADR-0184)
 
 이 서버가 돌린 실행이 확인 대기가 되거나 끝나면, 그리고 그 실행이 KG를 바꾸면 서버가 이벤트를 만들어요. 명령줄 `praxium ingest run`, 정의 받아들이기(`definitions:accept`), 되돌리기, 시점 복구, 다른 서버가 돌린 실행은 이벤트를 만들지 않아요. 이벤트를 받는 쪽은 이벤트가 없어도 KG가 바뀌었을 수 있다고 보고 가끔 상태를 다시 읽어요. 다만 관측 신호(헬스 상태와 알림의 바탕)는 달라요. PostgreSQL을 쓰는 서버는 시작할 때와 5분마다 실행 기록을 읽어서, 명령줄 `ingest run`이나 다른 곳에서 끝난 실행의 신호를 따라잡아 만들어요(ADR-0219). 그래서 명령줄로 돌린 실행도 최대 5분 뒤에는 헬스 상태에 반영돼요. `-source-ingestion` 없이 뜬 서버는 이벤트를 만들지 않아서 `GET /v1/events`가 빈 목록과 함께 `meta.events`로 `{"served": false, "reason": "no_event_source"}`를 줘요. 이벤트는 알림이라서 값이 없고, 받은 쪽이 실행이나 KG를 다시 읽어요. 읽기 역할(`viewer` 등)의 토큰으로 받아요.
@@ -756,6 +778,7 @@ curl -sS -X POST $API/v1/grants/g-0123abcd:revoke -H "Authorization: Bearer $ADM
 - **감사 기록**: `GET /v1/audit-records`(관리자, 감사자)를 `filter[action][equals]=secret_opened`, `filter[target_id][equals]=시크릿id`처럼 걸러 읽어요. PostgreSQL 저장소에서는 데이터베이스의 `audit_record` 표에 남고 고치기와 지우기를 데이터베이스가 거절해요. `-audit-retention-days`(기본 1095, 0은 지우지 않음)가 지난 줄만 서버가 하루에 한 번 지우고 그 일을 기록해요. 파일과 메모리 저장소에서는 서버가 멈추면 사라진다고 시작할 때 알려요.
 - **감사 기록을 기간과 행위자로 걸러 읽기**: `filter[at][range]=2030-01-01T00:00:00Z..2030-02-01T00:00:00Z`(시작은 포함하고 끝은 제외해요), `filter[actor][equals]=`, `filter[action][prefix]=grant_`, `filter[target_kind][equals]=`와 `sort=-at`을 함께 쓸 수 있어요. 기간 걸러내기는 시각 색인을 써서 표가 커도 빨라요. 한 번에 읽는 최근 5,000줄을 넘으면 `meta.result_complete.reason`이 `read_cap`으로 알려요(기간을 좁히세요).
 - **제안 거절**: 승인자(모델 관리자 포함)는 `POST /v1/proposals/{id}:reject`에 `content_hash`와 사유(`reason`, 필수)를 보내요. 제안과 브랜치가 닫히고(`close_reason: rejected`) 감사 기록에 `definition_proposal_rejected`가 남아요.
+- **범위가 좁은 호출자에게 보이는 KG의 변경 번호(알려진 한계, ADR-0230)**: 타입이나 행 조건으로 좁은 부여를 받은 호출자에게도 읽기 응답의 `meta.as_of.change_seq`와 버전 차이의 `from`, `to`는 KG 전체의 최신 변경 번호예요. 읽기를 여러 번 하면서 번호가 오르는 것을 보면 호출자가 볼 수 없는 곳에서 KG가 언제, 몇 번 바뀌었는지는 알 수 있어요. 값이나 객체, 개수는 알 수 없어요. 버전 고정 읽기와 기다림이 이 번호에 기대어서 클로즈드 베타에서는 그대로 두고, 나중에 범위별 변경 번호로 바꿀 예정이에요. 이 정도의 드러남이 곤란한 호출자에게는 부여를 주지 마세요.
 - **시크릿이 새어 나갔을 때**: `POST /v1/secrets/{id}:hold-sources`(운영자, 관리자)가 그 시크릿을 쓰는 소스 전부의 시작을 거절하고 돌고 있는 실행에 끝내기를 요청해요. 값을 바꾸고(새 버전을 넣고 옛 버전을 폐기해요) `:release-sources`로 다시 열어요. 중단은 저장소에 남아서 서버를 다시 띄워도 풀리지 않고, 다른 서버는 몇 초 안에 알아봐요.
 - **누가 무엇을 읽나(소비 이력)**: KG를 읽는 호출(MCP와 REST의 찾기·객체·이웃)은 성공할 때마다 감사 기록에 한 줄이 남아요(`mcp_read`, `rest_read`. 읽은 타입과 속성의 이름만 있고 값은 없어요). `GET /v1/usage-records`(관리자, 감사자)가 기간(`days`, 기본 30)마다 누가 어느 타입·속성·저장한 질의를 몇 번, 언제 읽었는지 합산해요. `GET /v1/unread-items`는 기간 안에 아무도 읽지 않은 타입·속성·피드를, `GET /v1/kgs/{kg}/flapping-states`는 상태가 자주 뒤집힌 것을 보여 줘요. 소비 이력은 감사 기록의 보존 기간(`-audit-retention-days`)까지만 거슬러 가고, 읽기가 많은 서버는 읽기 줄만큼 기록이 늘어요. 데이터를 돌려주는 읽기(찾기, 객체, 이웃, 도달 집합, 값 검사, 두 버전의 차이)는 성공할 때마다 한 줄이에요. 질의 실행기가 내장 읽기마다 만드는 문장의 기록은 로그에만 남아요. 보존 기간이 지난 줄은 하루에 한 번 1만 줄씩 나눠 지우고, 쌓인 양이 많으면 그날 안에 이어서 지워요(`audit_purged` 줄이 지운 줄 수를 말해요). 줄 종류(`mcp_read`, `rest_read`, `query_audit`)마다 20만 줄까지 읽고, 넘으면 응답의 `truncated_records`가 어느 종류가 잘렸는지 말해요. 잘렸을 때 `unread-items`는 "안 읽힘"으로 판정하지 않고 `undetermined`에 담아요. 기간(`days`)을 줄이면 다시 판정할 수 있어요. 자유 형식 문장은 타입을 가리키지 않아서 개수로만 잡혀요. 영향 분석(`POST /v1/definitions-lineage/what-depends`)은 같은 이력으로 영향받는 소비 주체와 저장한 질의를 함께 답해요(관리자와 감사자에게만).
 - **시크릿 교체 알림**: 쓰고 있는 버전이 `-secret-rotation-days`(기본 90, 0은 보지 않음)에 가까워지면 시크릿 읽기의 `rotation.state`가 `due_soon`, 지나면 `overdue`가 되고 감사 기록에 하루 한 줄 `secret_rotation_due`가 남아요.

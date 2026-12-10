@@ -259,6 +259,9 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 		return nil, kernel.Errorf(CodeSourceDisabled, "the source %q is disabled in its definition; store it without \"disabled\": true to run it", source)
 	}
 	reaches := via.reaches()
+	if err := refuseReadOfStreamOnly(plan.Source, reaches); err != nil {
+		return nil, err
+	}
 	if reaches {
 		if err := s.mayReach(plan.Source); err != nil {
 			return nil, err

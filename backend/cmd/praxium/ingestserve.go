@@ -53,6 +53,8 @@ type servedStore struct {
 	holds   *holdBook
 	// jobs are the daily jobs of the audit record; newServer gives them the secrets of the sources.
 	jobs *auditJobs
+	// kafka is the consumers of the Kafka sources, which the status of a source and the health read; empty where the server reads no source.
+	kafka *kafkaHolder
 	// observe is the observability of the data (ADR-0203): the signals of the runs, the health, the quality and the objectives; nil only in the tests that make a part alone.
 	observe *observeDesk
 }
@@ -87,6 +89,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	sink := newEventSink(on, p.opts.events, d.clock)
 	cfg.Changed = changedHook(on, sink)
 	cfg.Chunk, cfg.StreamStats = chunkHook(sink), streamStatsHook(on)
+	cfg.KafkaStatus = on.kafka.status
 	if sink != nil {
 		cfg.Note, cfg.Sealed = sink.note, sink.sealed
 	}
@@ -110,7 +113,9 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	}
 	service.Resume()
 	service.CheckEvery(p.opts.sources.checkEvery)
+	stopKafka := startKafka(ctx, kit, service, on, on.holdFunc(), d.clock)
 	return func() {
+		stopKafka()
 		if err := service.Close(httpapi.DefaultGrace); err != nil {
 			on.log.Warn("praxium left runs of the sources that did not stop in time", slog.String("error", err.Error()))
 		}
@@ -186,6 +191,7 @@ func endedHook(p serverPlan, d wiring, on servedStore, kgs ingestsvc.KGs, runs *
 // service of the runs first and then the graph stores, which the service copies into after a run.
 func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *servedStore) (func(), error) {
 	var err error
+	on.kafka = &kafkaHolder{}
 	if on.events, err = newEventLog(ctx, d, on.store, on.log); err != nil {
 		return func() {}, err
 	}

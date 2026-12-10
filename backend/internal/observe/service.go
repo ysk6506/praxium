@@ -108,6 +108,20 @@ func (s *Service) RecordStream(ctx context.Context, f StreamFacts) error {
 	return s.cfg.Store.AppendSignals(ctx, sig)
 }
 
+// RecordKafka keeps the signals of a minute of the consumer of a Kafka source of a KG (ADR-0231).
+func (s *Service) RecordKafka(ctx context.Context, kgRef string, f KafkaFacts) error {
+	kg, err := s.KG(ctx, kgRef)
+	if err != nil {
+		return err
+	}
+	f.KG = kg.ID.String()
+	sig := FromKafka(f)
+	if len(sig) == 0 {
+		return nil
+	}
+	return s.cfg.Store.AppendSignals(ctx, sig)
+}
+
 // Evaluate judges the objectives and the health of a KG from the signals and the lineage, keeps them and tells the transitions to OnTransition.
 func (s *Service) Evaluate(ctx context.Context, kgRef string) (EvalResult, error) {
 	var none EvalResult

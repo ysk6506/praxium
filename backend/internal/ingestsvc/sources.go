@@ -33,6 +33,8 @@ type SourceInfo struct {
 	Connection *ConnectionState
 	// Schedule is how often the server runs the source by itself; nil for a source with no schedule.
 	Schedule *SourceSchedule
+	// Kafka is the consumer of a source of the kafka adapter (ADR-0231); nil for the others.
+	Kafka *ingest.KafkaStatus
 }
 
 // SourceSchedule is the schedule of a source as a reader sees it: how often and how the run is applied, the time the next run is due
@@ -158,7 +160,38 @@ func (s *Service) infoOf(ctx context.Context, src ingest.Source) (SourceInfo, er
 	if src.Schedule != nil {
 		info.Schedule = scheduleOf(src, recent)
 	}
+	if src.Adapter == ingest.AdapterKafka {
+		info.Kafka = s.kafkaStatus(src)
+	}
 	return info, nil
+}
+
+// KafkaStatus is the consumer of a Kafka source as a reader sees it (ingest.KafkaStatus), under a name the routes can use without the package of the rules.
+type KafkaStatus = ingest.KafkaStatus
+
+// kafkaStatus is the consumer of a Kafka source as it is now. A source that is disabled has none and is stopped; a server that runs no consumer (it is
+// started without the reading of sources) says nothing.
+func (s *Service) kafkaStatus(src ingest.Source) *ingest.KafkaStatus {
+	if src.Disabled {
+		return &ingest.KafkaStatus{State: ingest.KafkaStopped, Group: kafkaGroup(src)}
+	}
+	if s.cfg.Hold != nil && s.cfg.Hold(src.ID) {
+		return &ingest.KafkaStatus{State: ingest.KafkaStopped, Reason: ingest.KafkaReasonHeld, Group: kafkaGroup(src)}
+	}
+	if s.cfg.KafkaStatus == nil {
+		return nil
+	}
+	if st, ok := s.cfg.KafkaStatus(src.ID); ok {
+		return &st
+	}
+	return &ingest.KafkaStatus{State: ingest.KafkaConnecting, Group: kafkaGroup(src)}
+}
+
+func kafkaGroup(src ingest.Source) string {
+	if src.Kafka == nil {
+		return ""
+	}
+	return src.Kafka.GroupOrDefault(src.ID)
 }
 
 // MappingSuggestion is what Suggest gives: the suggestion of the rules of ingest, under a name the routes can use without the package of the rules.

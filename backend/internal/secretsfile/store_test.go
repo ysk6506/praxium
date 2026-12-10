@@ -197,7 +197,7 @@ func TestAFileThatIsNotUsableIsRefusedWithAReasonAndNothingIsOverwritten(t *test
 		"an unknown field":               {edit(func(m map[string]any) { m["extra"] = 1 }), kernel.CodeInvalidValue},
 		"a secret with an unknown field": {edit(func(m map[string]any) { firstSecret(m)["extra"] = 1 }), kernel.CodeInvalidValue},
 		"a secret whose id is bad":       {edit(func(m map[string]any) { firstSecret(m)["id"] = "Bad Id" }), kernel.CodeInvalidValue},
-		"a secret whose kind is unknown": {edit(func(m map[string]any) { firstSecret(m)["kind"] = "certificate" }), kernel.CodeInvalidValue},
+		"a secret whose kind is unknown": {edit(func(m map[string]any) { firstSecret(m)["kind"] = "ssh_key" }), kernel.CodeInvalidValue},
 		"a nonce that is not base64":     {edit(func(m map[string]any) { firstSecret(m)["binding"].(map[string]any)["nonce"] = "!!" }), kernel.CodeInvalidValue},
 		"a secret twice":                 {edit(func(m map[string]any) { m["secrets"] = append(m["secrets"].([]any), firstSecret(m)) }), kernel.CodeInvalidValue},
 		"a nonce of the wrong length":    {edit(func(m map[string]any) { firstSecret(m)["binding"].(map[string]any)["nonce"] = "AAAA" }), kernel.CodeInvalidValue},

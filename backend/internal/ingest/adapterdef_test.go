@@ -48,10 +48,13 @@ type adpCase struct {
 
 func adpCases(t *testing.T) []adpCase {
 	h := func(from, to string) string { return adpSwap(t, adpHTTP, from, to) }
+	k := func(from, to string) string { return adpSwap(t, kfkDoc, from, to) }
 	p := func(from, to string) string { return adpSwap(t, adpPG, from, to) }
 	conn := func(doc string) string { return adpSwap(t, doc, `"datasets"`, `"x":0,"datasets"`) }
 	_ = conn
 	return []adpCase{
+		{"a kafka source with no kafka block", `{"id":"bus","adapter":"kafka","datasets":[{"id":"p","topic":"p","natural_key":["id"],"columns":[{"name":"id"}]}]}`, "source.kafka.invalid", "/kafka"},
+		{"a kafka source with no topic", k(`"topic":"infra.power",`, ``), "source.dataset.kafka_invalid", "/datasets/0/topic"},
 		{"no connection", `{"id":"s","adapter":"http","datasets":[{"id":"d","request":{"path":"/a"},"natural_key":["a"],"columns":[{"name":"a"}]}]}`, "source.connection.missing", "/connection"},
 		{"a file with a field of another adapter", adpSwap(t, adpFile, `"datasets"`, `"connection":{"base_url":"https://h.example.test"},"datasets"`), "source.connection.not_for_adapter", "/connection/base_url"},
 		{"a file name that holds a path", adpSwap(t, adpFile, `"datasets"`, `"connection":{"files":{"d":"../etc/racks.csv"}},"datasets"`), "source.connection.file_name", "/connection/files/d"},
@@ -284,7 +287,7 @@ func TestAdpTheFileFlowStaysFileOnly(t *testing.T) {
 		t.Errorf("the file source is still read: %v", err)
 	}
 	_, err = ParseAdapterSource(strings.NewReader(adpSwap(t, adpFile, `"adapter":"file"`, `"adapter":"ftp"`)))
-	if err == nil || !strings.Contains(err.Error(), "(only file, http, postgres)") {
+	if err == nil || !strings.Contains(err.Error(), "(only file, http, postgres, kafka)") {
 		t.Errorf("an adapter that is none of the three: %v", err)
 	}
 }

@@ -15,11 +15,14 @@ const (
 	KindPassword Kind = "password"
 	// KindToken is a token.
 	KindToken Kind = "token"
+	// KindCertificate is the certificate authority of a server a source is read from, in PEM form (ADR-0231).
+	KindCertificate Kind = "certificate"
 )
 
 var kindFields = map[Kind][]string{
-	KindPassword: {"username", "password"},
-	KindToken:    {"token"},
+	KindPassword:    {"username", "password"},
+	KindToken:       {"token"},
+	KindCertificate: {"ca_pem"},
 }
 
 // FieldNames returns the field names of a kind in their order, or false for a kind this store does not know.

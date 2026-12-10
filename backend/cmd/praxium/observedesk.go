@@ -109,6 +109,8 @@ type observeDefs struct {
 	desk  *itemsDesk
 	holds func(string) bool
 	log   *slog.Logger
+	// kafka is where the consumers of the Kafka sources say how they are (ADR-0231); nil where there are none.
+	kafka *kafkaHolder
 }
 
 func (o observeDefs) Lineage(ctx context.Context) (*lineage.Graph, error) { return o.desk.Lineage(ctx) }
@@ -131,6 +133,9 @@ func (o observeDefs) Sources(ctx context.Context) ([]observe.SourceInfo, error) 
 		info := observe.SourceInfo{ID: src.ID, Paused: src.Disabled || o.holds != nil && o.holds(src.ID)}
 		if src.Schedule != nil {
 			info.Every = src.Schedule.EveryDuration()
+		}
+		if src.Adapter == ingest.AdapterKafka && !info.Paused {
+			info.Consumer = consumerChecks(o.kafka, src.ID)
 		}
 		out = append(out, info)
 	}
@@ -191,7 +196,7 @@ func serveObserve(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 	var defs *itemsDesk
 	if dir := modelFolder(p.opts); dir != "" {
 		defs = newItemsDesk(dir, d, on.follow)
-		cfg.Defs = observeDefs{desk: defs, holds: on.holdFunc(), log: on.log}
+		cfg.Defs = observeDefs{desk: defs, holds: on.holdFunc(), log: on.log, kafka: on.kafka}
 	}
 	alerts, err := newAlertDesk(ctx, p, d, on, alertSources{pool: pool, health: st, defs: defs})
 	if err != nil {

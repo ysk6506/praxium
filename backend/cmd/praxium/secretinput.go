@@ -23,7 +23,7 @@ const (
 
 // knownFieldNames are the field names the kinds have; a name that is none of them is never put in a message, since
 // the text typed there may be a value that was given by mistake.
-var knownFieldNames = []string{"username", "password", "token"}
+var knownFieldNames = []string{"username", "password", "token", "ca_pem"}
 
 func isKnownFieldName(name string) bool {
 	for _, n := range knownFieldNames {
@@ -127,6 +127,9 @@ func checkValueTexts(values map[string]string, names []string) error {
 			return kernel.Errorf(kernel.CodeInvalidValue, "the field %s starts with a byte order mark (U+FEFF), which a tool adds to a text file; save the file without it", name)
 		}
 		for _, r := range v {
+			if name == "ca_pem" && (r == '\n' || r == '\r' || r == '\t') {
+				continue // a certificate in PEM form is lines of text
+			}
 			if r < 0x20 || r == 0x7f {
 				return kernel.Errorf(kernel.CodeInvalidValue, "the field %s has a control character (a NUL, a line break inside the value, a tab and the like); the value is one line, with no line break but the one at the end of the file", name)
 			}

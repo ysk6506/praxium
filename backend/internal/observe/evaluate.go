@@ -42,6 +42,9 @@ type SourceInfo struct {
 	ID     string
 	Every  time.Duration
 	Paused bool
+	// Consumer is the checks of the consumer of a source of the kafka adapter, which has no run to judge it by (ADR-0231): what is wrong with it now, each with
+	// the state it makes. Empty for a consumer that is well and for the other sources.
+	Consumer []Check
 }
 
 // EvalInput is what an evaluation is made of.
@@ -289,8 +292,9 @@ func ownSource(o *own, info SourceInfo, runs *SourceRuns, now time.Time, res *Ev
 		o.add(CheckPaused, Paused, 1, 0)
 		return runs != nil && runs.Last != nil
 	}
+	o.checks = append(o.checks, info.Consumer...)
 	if runs == nil || runs.Last == nil {
-		return false
+		return len(info.Consumer) > 0
 	}
 	lastRunChecks(o, runs.Last)
 	if info.Every > 0 && runs.Good != nil {

@@ -158,7 +158,7 @@ func TestDefinitionItemsTheReadsAnswerWhatTheContractSays(t *testing.T) {
 	for _, a := range r.json(t)["data"].([]any) {
 		ids = append(ids, a.(map[string]any)["id"].(string))
 	}
-	if r.status != 200 || strings.Join(ids, ",") != "file,http,postgres" {
+	if r.status != 200 || strings.Join(ids, ",") != "file,http,kafka,postgres" {
 		t.Errorf("the adapters: %d %s", r.status, r.body)
 	}
 	if body := string(r.body); !strings.Contains(body, "token_request") || !strings.Contains(body, "link_header") {
