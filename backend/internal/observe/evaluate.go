@@ -21,8 +21,8 @@ const (
 	CheckPaused            = "paused"
 	// CheckWaitingPrefix is the check of a source whose rows have waited too long for another source that is not collected (ADR-0218); it is named
 	// waiting_too_long: and the id of the source waited for.
-	CheckWaitingPrefix = "waiting_too_long:"
-	CheckObjectivePrefix   = "objective:"
+	CheckWaitingPrefix   = "waiting_too_long:"
+	CheckObjectivePrefix = "objective:"
 )
 
 // WaitFactor is how many periods of a source that is waited for the rows that wait for it may go without it being collected before the wait is too long: the
