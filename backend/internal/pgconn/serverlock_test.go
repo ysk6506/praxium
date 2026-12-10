@@ -168,9 +168,13 @@ func TestAServerStopsWhenAnotherTookTheLockWhileItsConnectionWasCut(t *testing.T
 	noErr(t, "cut the connection", first.DB().QueryRowContext(ctx, `SELECT pg_terminate_backend($1)`, pid).Scan(&cut))
 	// the other server takes the lock in the moment before the first one asks again
 	var other *ServerLock
+	var lastErr error
 	waitFor(t, "the other server takes the lock", func() bool {
-		other, err = second.TakeServerLock(ctx, ServerLockOptions{Wait: -1})
-		return err == nil
+		other, lastErr = second.TakeServerLock(ctx, ServerLockOptions{Wait: -1})
+		if lastErr != nil && !errors.Is(lastErr, ErrServerLockHeld) {
+			t.Logf("the other server could not ask for the lock: %v", lastErr)
+		}
+		return lastErr == nil
 	})
 	defer other.Release()
 	ticks <- time.Time{}

@@ -191,9 +191,6 @@ func TestALineOfTheAuditRecordIsWrittenWhileTheRunsHoldTheWholeWritePool(t *test
 	}{{"audit connections kept", 1}, {"no audit connections", 0}} {
 		t.Run(tc.name, func(t *testing.T) {
 			dsn := pgconn.NewMigratedTestDatabase(t)
-			if dsn == "" {
-				t.Skip("no PostgreSQL")
-			}
 			st, err := Open(ctx, Config{DSN: dsn, MaxOpenConns: 2, AuditConns: tc.audit})
 			if err != nil {
 				t.Fatal(err)

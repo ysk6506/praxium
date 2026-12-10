@@ -10,7 +10,10 @@ enforced_by:
   - backend/cmd/praxium/upgrade_pg_test.go
   - backend/internal/observe/scope_test.go
   - backend/internal/pgconn/serverlock_test.go
-touches_protected: []
+touches_protected:
+  - docs/design-docs/adr/0203-data-observability-base-signals-health-quality-objectives-and-one-scope.md
+  - docs/design-docs/adr/0209-audit-volume-builtin-read-audit-wait-limit-batched-retention-and-history-bounds.md
+  - docs/design-docs/adr/0212-one-server-in-the-closed-beta-server-lock-and-state-kept-across-restarts.md
 updates_docs:
   - docs/design-docs/defaults.md
   - docs/guides/operate-the-server.md

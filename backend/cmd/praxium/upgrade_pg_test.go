@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"net"
 	"net/http"
 	"slices"
@@ -119,23 +118,26 @@ func upgServers(t *testing.T, s *gsdServer) []string {
 	if code != http.StatusOK {
 		t.Fatalf("the objects: %d %v", code, out)
 	}
-	var list []any
-	switch d := out["data"].(type) {
-	case []any:
-		list = d
-	case map[string]any:
-		for _, v := range d {
-			if l, ok := v.([]any); ok {
-				list = l
+	// every object of the answer, wherever the answer keeps its list: a map with an object_id
+	var ids []string
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case []any:
+			for _, e := range x {
+				walk(e)
+			}
+		case map[string]any:
+			if id, ok := x["object_id"].(string); ok {
+				ids = append(ids, id)
+				return
+			}
+			for _, e := range x {
+				walk(e)
 			}
 		}
 	}
-	var ids []string
-	for _, o := range list {
-		if m, ok := o.(map[string]any); ok {
-			ids = append(ids, fmt.Sprint(m["id"], m["object_id"]))
-		}
-	}
+	walk(out["data"])
 	sort.Strings(ids)
 	if len(ids) == 0 {
 		t.Logf("the answer has no list of objects: %s", seen[len(seen)-1])
