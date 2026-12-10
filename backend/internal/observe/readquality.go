@@ -236,6 +236,14 @@ func (p SignalPlace) follows(s Signal) bool {
 	return s.Detail > p.Detail
 }
 
+// until is the end of the time the points are read from: the end the question names, or the time of the point a later page goes on after when that is earlier.
+func (q SeriesQuery) until() time.Time {
+	if q.After != nil && (q.Until.IsZero() || q.After.At.Before(q.Until)) {
+		return q.After.At
+	}
+	return q.Until
+}
+
 // Signals reads the points the caller sees, newest first.
 func (s *Service) Signals(ctx context.Context, q SeriesQuery, sc Scope) (points []Signal, truncated bool, err error) {
 	kg, err := s.KG(ctx, q.KG)
@@ -250,11 +258,7 @@ func (s *Service) Signals(ctx context.Context, q SeriesQuery, sc Scope) (points 
 	if limit < 1 || limit > 1000 {
 		limit = 200
 	}
-	until := q.Until
-	if q.After != nil && (until.IsZero() || q.After.At.Before(until)) {
-		until = q.After.At
-	}
-	got, err := s.cfg.Store.Signals(ctx, SignalQuery{KG: kg.ID.String(), Kind: q.Kind, ID: q.ID, Metrics: q.Metrics, Detail: q.Detail, Since: q.Since, Until: until, Newest: true, Limit: MaxSignals})
+	got, err := s.cfg.Store.Signals(ctx, SignalQuery{KG: kg.ID.String(), Kind: q.Kind, ID: q.ID, Metrics: q.Metrics, Detail: q.Detail, Since: q.Since, Until: q.until(), Newest: true, Limit: MaxSignals})
 	if err != nil {
 		return nil, false, err
 	}

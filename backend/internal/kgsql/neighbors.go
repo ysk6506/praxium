@@ -62,28 +62,35 @@ func (r *Reader) Neighbors(ctx context.Context, who kgread.Who, in query.Neighbo
 		rc.Total += g.Count
 	}
 	if f.c.Shape == query.ShapeItems {
-		if len(items) > f.c.Limit {
-			items = items[:f.c.Limit]
-			reason := "limit"
-			rc.Truncated, rc.Reason = true, &reason
-			last := items[len(items)-1]
-			cur := query.Cursor{Gen: res.Generation, Query: fp, Step: last.Step, After: keys[f.c.Limit-1]}
-			for _, k := range in.Sort {
-				cur.Vals = append(cur.Vals, neighborKeyText(last, k.Field))
-			}
-			next := cur.Encode()
-			rc.NextCursor = &next
-		}
-		if items == nil {
-			items = []query.NeighborItem{}
-		}
-		data.Items = items
-		rc.Returned = len(items)
-		for _, it := range items {
+		data.Items, rc = neighborPage(items, keys, in.Sort, f.c.Limit, query.Cursor{Gen: res.Generation, Query: fp}, rc)
+		rc.Returned = len(data.Items)
+		for _, it := range data.Items {
 			use.Add(model.Grade(it.Grade), model.Basis(it.Basis), "", "")
 		}
 	}
 	return query.Answer[query.NeighborsData]{Meta: r.envelope(f, res, rc, use), Data: data}, nil
+}
+
+// neighborPage cuts the items to the page (the statement read one more to tell whether more follow) and says so in the completeness, with the cursor of the next
+// page: base (the generation and the question) with the step and the key of the last item and the values of the keys of the sort.
+func neighborPage(items []query.NeighborItem, keys []string, sorts []query.SortKey, limit int, base query.Cursor, rc query.ResultComplete) ([]query.NeighborItem, query.ResultComplete) {
+	if len(items) > limit {
+		items = items[:limit]
+		reason := "limit"
+		rc.Truncated, rc.Reason = true, &reason
+		last := items[len(items)-1]
+		cur := base
+		cur.Step, cur.After = last.Step, keys[limit-1]
+		for _, k := range sorts {
+			cur.Vals = append(cur.Vals, neighborKeyText(last, k.Field))
+		}
+		next := cur.Encode()
+		rc.NextCursor = &next
+	}
+	if items == nil {
+		items = []query.NeighborItem{}
+	}
+	return items, rc
 }
 
 // readWalk takes the start, the groups and the items (with the key each can be continued after) out of the rows of the statement of the walk.

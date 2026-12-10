@@ -58,14 +58,8 @@ func (c *call) listSyncRuns() {
 	}
 	f.Limit = min(lq.limit+1, ingestsvc.MaxPage)
 	fp := lq.fingerprint()
-	if lq.cursor != "" {
-		cur, status := decodeCursor(lq.cursor, runCursorGeneration, fp)
-		before, err := strconv.ParseInt(cur.ID, 10, 64)
-		if status != cursorOK || err != nil || before < 1 {
-			c.fail("invalid_input.cursor_invalid", nil)
-			return
-		}
-		f.Before = before
+	if !c.runsAfter(lq.cursor, fp, &f) {
+		return
 	}
 	kept, next, ok := c.runsSeen(svc, sees, f, lq.limit, fp)
 	if !ok {
@@ -77,17 +71,37 @@ func (c *call) listSyncRuns() {
 	}
 	var total any
 	if lq.total {
-		all := f
-		all.Before, all.Limit = 0, ingestsvc.MaxPage
-		whole, exact, ok := c.runsScan(svc, sees, all, runWindow)
-		if !ok {
+		if total, ok = c.runsTotal(svc, sees, f); !ok {
 			return
-		}
-		if exact {
-			total = len(whole)
 		}
 	}
 	c.listOK(bodyETag, items, map[string]any{"result_complete": pagedComplete(total, len(items), next, false, nil)})
+}
+
+// runsAfter takes the number of the run a page goes on after out of the cursor into the filter (nothing to do without a cursor). It answers the call itself
+// when the cursor is not one this list issued for this query.
+func (c *call) runsAfter(text, fp string, f *ingestsvc.Filter) bool {
+	if text == "" {
+		return true
+	}
+	cur, status := decodeCursor(text, runCursorGeneration, fp)
+	before, err := strconv.ParseInt(cur.ID, 10, 64)
+	if status != cursorOK || err != nil || before < 1 {
+		c.fail("invalid_input.cursor_invalid", nil)
+		return false
+	}
+	f.Before = before
+	return true
+}
+
+// runsTotal counts the runs the filter picks and the caller reads, up to runWindow of them: nil when there are more than that.
+func (c *call) runsTotal(svc IngestService, sees *sight, f ingestsvc.Filter) (any, bool) {
+	f.Before, f.Limit = 0, ingestsvc.MaxPage
+	whole, exact, ok := c.runsScan(svc, sees, f, runWindow)
+	if !ok || !exact {
+		return nil, ok
+	}
+	return len(whole), true
 }
 
 // pagedComplete is the result_complete of a list that counts only when asked (PageComplete): total is null when it was not asked or cannot be counted.

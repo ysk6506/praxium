@@ -49,24 +49,27 @@ func (c *call) resourceTimeline() {
 			return
 		}
 	}
+	items, next := timelinePage(page, want, fp)
+	c.listOK(bodyETag, items, map[string]any{"result_complete": pagedComplete(nil, len(items), next, false, nil)})
+}
+
+// timelinePage makes the events of the page and its cursor. One run more than the page is read, to know whether another page follows: a page that is full and has
+// nothing after it gets no cursor (a page of the most the service gives cannot read the extra one, and gets the cursor the service gives).
+func timelinePage(page ingestsvc.Page, want int, fp string) ([]map[string]any, any) {
 	items := make([]map[string]any, 0, len(page.Runs))
 	for _, r := range page.Runs {
 		items = append(items, timelineView(ingestsvc.TimelineOf(r)))
 	}
-	// one run more than the page is read, to know whether another page follows: a page that is full and has nothing after it gets no cursor (a page of the
-	// most the service gives cannot read the extra one, and gets the cursor the service gives)
-	var next any
 	cursor := func(run int64) any {
 		return encodeCursor(cursorBody{Gen: timelineCursorGeneration, Query: fp, ID: strconv.FormatInt(run, 10)})
 	}
 	switch {
 	case len(page.Runs) > want:
-		items = items[:want]
-		next = cursor(page.Runs[want-1].ID)
+		return items[:want], cursor(page.Runs[want-1].ID)
 	case want == ingestsvc.MaxPage && page.Next > 0 && len(page.Runs) == want:
-		next = cursor(page.Next)
+		return items, cursor(page.Next)
 	}
-	c.listOK(bodyETag, items, map[string]any{"result_complete": pagedComplete(nil, len(items), next, false, nil)})
+	return items, nil
 }
 
 // timelineFilter reads the query of a timeline into the filter of the runs it is made of, and the fingerprint its cursors are issued

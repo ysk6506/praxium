@@ -264,14 +264,21 @@ func (e *Engine) attributes(ctx context.Context, r *read, info *typeInfo, v visi
 	if r.info.Volatile != graph.VolatileLatest {
 		return out, nil
 	}
-	var vols []model.Property
+	vols, err := e.volatileAttributes(ctx, r, info, v, only)
+	return append(out, vols...), err
+}
+
+// volatileAttributes are the latest values of the volatile properties of an object, in the order of the properties (only, as in attributes).
+func (e *Engine) volatileAttributes(ctx context.Context, r *read, info *typeInfo, v visible, only map[string]bool) ([]AttributeValue, error) {
+	var props []model.Property
 	for _, p := range info.byAttr {
 		if p.EffectiveHistory() == model.HistoryVolatile && (only == nil || only[p.Name]) {
-			vols = append(vols, p)
+			props = append(props, p)
 		}
 	}
-	sort.Slice(vols, func(i, j int) bool { return vols[i].AttrNo < vols[j].AttrNo })
-	for _, p := range vols {
+	sort.Slice(props, func(i, j int) bool { return props[i].AttrNo < props[j].AttrNo })
+	var out []AttributeValue
+	for _, p := range props {
 		row, ok, err := r.snap.Volatile(ctx, v.row.ID, p.AttrNo)
 		if err != nil {
 			return nil, err

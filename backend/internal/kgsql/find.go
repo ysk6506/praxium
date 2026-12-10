@@ -66,65 +66,17 @@ func (r *Reader) Find(ctx context.Context, who kgread.Who, in query.FindInput) (
 	if err != nil {
 		return zero, err
 	}
-	counts := map[string]int{}
-	var items []query.FindItem
-	var vals []query.CursorTexts
-	total := 0
 	use := query.NewUsage(r.cfg.Clock.Now())
-	width := len(p.sorts)
-	for _, row := range res.Rows {
-		name := r.ix.typeOfView(text(row[1]))
-		if text(row[0]) == "c" {
-			n := int(whole(row[2]))
-			counts[name] += n
-			total += n
-			continue
-		}
-		it := query.FindItem{ObjectID: text(row[4]), ObjectType: name, DisplayName: text(row[5]), MatchedOn: matchedOn(p)}
-		if len(items) < f.c.Limit {
-			if err := r.findAttributes(f, p, &it, r.ix.byView[text(row[1])], row[7+width], use); err != nil {
-				return zero, err
-			}
-		}
-		var sv query.CursorTexts
-		if err := document(row[6+width], &sv); err != nil {
-			return zero, kernel.Wrap(kernel.CodeInternal, err, "the sort values of an item do not parse")
-		}
-		items = append(items, it)
-		vals = append(vals, sv)
+	rows, err := r.findRows(f, p, res.Rows, use)
+	if err != nil {
+		return zero, err
 	}
-	data := query.FindData{CountsByType: sortedCounts(counts)}
-	rc := query.ResultComplete{Total: total}
+	data := query.FindData{CountsByType: sortedCounts(rows.counts)}
+	rc := query.ResultComplete{Total: rows.total}
 	if paged {
-		if len(items) > f.c.Limit {
-			items = items[:f.c.Limit]
-			reason := "limit"
-			rc.Truncated, rc.Reason = true, &reason
-			next := query.Cursor{Gen: res.Generation, Query: fp, After: items[len(items)-1].ObjectID}
-			if width > 0 {
-				next.Vals = vals[f.c.Limit-1]
-			}
-			text := next.Encode()
-			rc.NextCursor = &text
-		}
-		if items == nil {
-			items = []query.FindItem{}
-		}
-		data.Items = items
-		rc.Returned = len(items)
+		data.Items, rc = rows.page(f.c.Limit, res.Generation, fp, len(p.sorts), rc)
 	}
 	return query.Answer[query.FindData]{Meta: r.envelope(f, res, rc, use), Data: data}, nil
-}
-
-// findAttributes puts the attributes the question asked for on an item, from the detail of the object: those of the property names alone, so only they count as
-// read.
-func (r *Reader) findAttributes(f *frame, p *findPlan, it *query.FindItem, info *typeInfo, detail any, use *query.Usage) error {
-	if p.fields == nil || info == nil {
-		return nil
-	}
-	attrs, _, err := r.attributes(f, info, detail, use, p.fields)
-	it.Attributes = attrs
-	return err
 }
 
 // cursorOf takes the cursor of a later page out of the input and holds the question to the generation it was issued in: a cursor of another generation
@@ -388,21 +340,7 @@ func (r *Reader) textColumns(who kgread.Who, t *typeInfo) []string {
 // the sort (the object ids when it has none). paged says that the statement asks for a page. The statement is one, so the counts and the page are of one state of the KG.
 func (r *Reader) findSQL(f *frame, p *findPlan, b *binder) (string, bool) {
 	paged := f.c.Shape == query.ShapeItems
-	var parts []string
-	if p.types == nil {
-		parts = append(parts, r.findPart(f, p, nil, b))
-	} else {
-		for _, root := range roots(p.candidates) {
-			parts = append(parts, r.findPart(f, p, root, b))
-		}
-	}
-	if len(parts) == 0 {
-		empty := "SELECT NULL::bigint AS id, NULL::text AS ref, NULL::text AS type, NULL::text AS name"
-		for i, sp := range p.sorts {
-			empty += ", NULL::" + sp.col(i).cast() + " AS " + sp.col(i).name
-		}
-		parts = []string{empty + " WHERE false"}
-	}
+	parts := r.findParts(f, p, b)
 	cols := make([]orderCol, 0, len(p.sorts)+1)
 	var names, nulls, texts []string
 	for i, sp := range p.sorts {
@@ -429,15 +367,7 @@ func (r *Reader) findSQL(f *frame, p *findPlan, b *binder) (string, bool) {
 	}
 	sb.WriteString(counts + ", NULL::jsonb AS sv, NULL::jsonb AS detail FROM m GROUP BY type")
 	if paged {
-		after := ""
-		if f.cur != nil {
-			vals := []*string(f.cur.Vals)
-			if len(vals) != len(p.sorts) {
-				vals = make([]*string, len(p.sorts))
-			}
-			vals = append(append([]*string{}, vals...), &f.cur.After)
-			after = " WHERE " + b.after(cols, vals)
-		}
+		after := findKeyset(f, p, b, cols)
 		sel := "SELECT 'i', p.type, NULL::bigint, p.id, p.ref, p.name"
 		for _, n := range names {
 			sel += ", " + n
@@ -446,6 +376,40 @@ func (r *Reader) findSQL(f *frame, p *findPlan, b *binder) (string, bool) {
 	}
 	sb.WriteString("\nORDER BY k, " + orderBy(cols, false) + ", type")
 	return sb.String(), paged
+}
+
+// findParts are the rows of the roots of the statement, one part for each root (one over every type when the question names none); a question no type can answer
+// has one part without rows.
+func (r *Reader) findParts(f *frame, p *findPlan, b *binder) []string {
+	var parts []string
+	if p.types == nil {
+		parts = append(parts, r.findPart(f, p, nil, b))
+	} else {
+		for _, root := range roots(p.candidates) {
+			parts = append(parts, r.findPart(f, p, root, b))
+		}
+	}
+	if len(parts) == 0 {
+		empty := "SELECT NULL::bigint AS id, NULL::text AS ref, NULL::text AS type, NULL::text AS name"
+		for i, sp := range p.sorts {
+			empty += ", NULL::" + sp.col(i).cast() + " AS " + sp.col(i).name
+		}
+		parts = []string{empty + " WHERE false"}
+	}
+	return parts
+}
+
+// findKeyset is the condition that keeps the rows after the cursor in the order of the sort (empty for the first page).
+func findKeyset(f *frame, p *findPlan, b *binder, cols []orderCol) string {
+	if f.cur == nil {
+		return ""
+	}
+	vals := []*string(f.cur.Vals)
+	if len(vals) != len(p.sorts) {
+		vals = make([]*string, len(p.sorts))
+	}
+	vals = append(append([]*string{}, vals...), &f.cur.After)
+	return " WHERE " + b.after(cols, vals)
 }
 
 // findPart is the rows of one root of the statement: the object and the value of each key of the sort.
@@ -464,12 +428,7 @@ func (r *Reader) findPart(f *frame, p *findPlan, root *typeInfo, b *binder) stri
 		conds = append(conds, cond)
 	}
 	if p.text != "" {
-		needle := b.bind(p.text, "text")
-		alts := []string{"position(" + needle + " in lower(o.name)) > 0"}
-		for _, col := range r.textColumns(f.who, root) {
-			alts = append(alts, "position("+needle+" in lower(v."+quote(col)+")) > 0")
-		}
-		conds = append(conds, "("+strings.Join(alts, " OR ")+")")
+		conds = append(conds, r.textCondition(f, p, root, b))
 	}
 	if p.ident != nil {
 		conds = append(conds, "o.id IN (SELECT i.id FROM identifier i WHERE i.scheme = "+b.bind(p.ident.ID.String(), "text")+" AND i.value = "+b.bind(p.identValue, "text")+")")
@@ -482,6 +441,21 @@ func (r *Reader) findPart(f *frame, p *findPlan, root *typeInfo, b *binder) stri
 	if len(conds) > 0 {
 		where = " WHERE " + strings.Join(conds, " AND ")
 	}
+	return r.sortSelect(p, root, b) + " FROM " + from + where
+}
+
+// textCondition is the condition of the text of the question: the name of the object or one of its text attributes holds it.
+func (r *Reader) textCondition(f *frame, p *findPlan, root *typeInfo, b *binder) string {
+	needle := b.bind(p.text, "text")
+	alts := []string{"position(" + needle + " in lower(o.name)) > 0"}
+	for _, col := range r.textColumns(f.who, root) {
+		alts = append(alts, "position("+needle+" in lower(v."+quote(col)+")) > 0")
+	}
+	return "(" + strings.Join(alts, " OR ") + ")"
+}
+
+// sortSelect is the columns of a part: the object and the value of each key of the sort.
+func (r *Reader) sortSelect(p *findPlan, root *typeInfo, b *binder) string {
 	sel := "SELECT o.id AS id, o.ref AS ref, o.type AS type, o.name AS name"
 	for i, sp := range p.sorts {
 		expr := r.sortExpr(sp, root, b)
@@ -490,7 +464,7 @@ func (r *Reader) findPart(f *frame, p *findPlan, root *typeInfo, b *binder) stri
 		}
 		sel += ", " + expr + " AS " + sp.col(i).name
 	}
-	return sel + " FROM " + from + where
+	return sel
 }
 
 // sortsAttribute says whether a key of the sort is an attribute, which is read from the view of the type.
