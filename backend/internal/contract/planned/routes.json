@@ -410,14 +410,6 @@
       "status": "planned"
     },
     {
-      "method": "POST",
-      "path": "/v1/kgs/{kg}/objects:batch-get",
-      "feature": "여러 객체를 한 번에 읽기",
-      "adr": "ADR-0010",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
       "method": "GET",
       "path": "/v1/kgs/{kg}/pending-values",
       "feature": "대기 중인 값(붙을 곳이 없는 값)",

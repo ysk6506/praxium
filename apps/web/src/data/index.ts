@@ -14,6 +14,7 @@ export type {
   NeighborItem,
   ObjectRef,
   ObjectType,
+  PageComplete,
   Property,
   QueryMeta,
   RecordProblem,
@@ -21,7 +22,6 @@ export type {
   SyncRun,
   SyncRunGuardReason,
   SyncRunReport,
-  SyncRunResultComplete,
   SyncRunStage,
 } from "../api";
 export { type Requester, withEtag } from "../api";

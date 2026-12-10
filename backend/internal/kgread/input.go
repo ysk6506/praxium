@@ -47,6 +47,15 @@ type findBody struct {
 	Identifier      *identBody `json:"identifier"`
 	Text            string     `json:"text"`
 	ScopeID         string     `json:"scope_id"`
+	// Sort and Fields are the order of the items and the attributes they carry (REQ-1304, REQ-1305): a field name, with a minus before it for the greatest first.
+	Sort   []string `json:"sort"`
+	Fields []string `json:"fields"`
+}
+
+type batchGetBody struct {
+	commonBody
+	ObjectIDs []string `json:"object_ids"`
+	Include   []string `json:"include"`
 }
 
 type getBody struct {
@@ -64,6 +73,7 @@ type neighborsBody struct {
 	Direction string   `json:"direction"`
 	MaxSteps  int      `json:"max_steps"`
 	PeerTypes []string `json:"peer_types"`
+	Sort      []string `json:"sort"`
 }
 
 type reachBody struct {
@@ -168,7 +178,7 @@ func (s *Service) AskFind(ctx context.Context, req Request, body io.Reader) (Res
 		return none, p
 	}
 	in := query.FindInput{Common: common, ObjectType: b.ObjectType, IncludeSubtypes: b.IncludeSubtypes, Trait: b.Trait,
-		Identifier: identOf(b.Identifier), Text: b.Text, ScopeID: b.ScopeID}
+		Identifier: identOf(b.Identifier), Text: b.Text, ScopeID: b.ScopeID, Sort: SortKeys(b.Sort), Fields: b.Fields}
 	for _, a := range b.Attributes {
 		in.Attributes = append(in.Attributes, query.AttrFilter{Name: a.Name, Op: a.Op, Values: a.Values})
 	}
@@ -213,7 +223,36 @@ func (s *Service) AskNeighbors(ctx context.Context, req Request, body io.Reader)
 		return none, p
 	}
 	return s.Neighbors(ctx, req, query.NeighborsInput{Common: common, ObjectID: b.ObjectID, LinkTypes: b.LinkTypes,
-		Meanings: b.Meanings, Direction: b.Direction, MaxSteps: b.MaxSteps, PeerTypes: b.PeerTypes})
+		Meanings: b.Meanings, Direction: b.Direction, MaxSteps: b.MaxSteps, PeerTypes: b.PeerTypes, Sort: SortKeys(b.Sort)})
+}
+
+// SortKeys reads the names of a sort: a field, with a minus before it for the greatest first.
+func SortKeys(names []string) []query.SortKey {
+	var out []query.SortKey
+	for _, n := range names {
+		out = append(out, query.SortKey{Field: strings.TrimPrefix(n, "-"), Desc: strings.HasPrefix(n, "-")})
+	}
+	return out
+}
+
+// AskBatchGet reads the JSON body of a batch-get question and asks it.
+func (s *Service) AskBatchGet(ctx context.Context, req Request, body io.Reader) (Result[query.BatchGetData], *Problem) {
+	var none Result[query.BatchGetData]
+	var b batchGetBody
+	if p := s.Ready(); p != nil {
+		return none, p
+	}
+	if p := DecodeBody(body, &b); p != nil {
+		return none, p
+	}
+	if len(b.ObjectIDs) == 0 {
+		return none, missing("object_ids")
+	}
+	common, p := b.common(req.KG)
+	if p != nil {
+		return none, p
+	}
+	return s.BatchGet(ctx, req, query.BatchGetInput{Common: common, ObjectIDs: b.ObjectIDs, Include: b.Include})
 }
 
 // AskReach reads the JSON body of a question of the reachable set and asks it.

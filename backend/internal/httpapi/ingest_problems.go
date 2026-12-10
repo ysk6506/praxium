@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 
@@ -21,9 +22,17 @@ type IngestProblems interface {
 
 var _ IngestProblems = (*ingestsvc.Service)(nil)
 
-// problemListDef is what the list of the record problems may be filtered by: the kind. It has no sort and no fields: the problems come in
-// the order of the dataset, the key, the field, the kind and the reason, whole.
-var problemListDef = &listDef{filters: map[string][]string{"kind": opsEqIn}}
+// problemListDef is what the list of the record problems may be filtered, sorted and cut by. The problems come in the order of the dataset, the key, the field, the
+// kind and the reason unless a sort says otherwise.
+var problemListDef = &listDef{
+	filters:   map[string][]string{"kind": opsEqIn},
+	sorts:     []string{"kind", "dataset", "key", "field"},
+	outFields: []string{"kind", "dataset", "key", "field", "reason"},
+}
+
+// problemWindow is how many problems a list sorted another way than the order of the store may hold: the sort is made in memory, so a source with more
+// problems than this (after the kind filter) is refused the sort, and read in the order it comes in.
+const problemWindow = 50000
 
 // problemCursorGeneration is the generation the cursor of the list is issued at. The list has no state that makes a cursor stale: the cursor
 // is a place in the order (the dataset, the key, the field and the kind of the last problem of the page, and how many problems of those four
@@ -33,7 +42,7 @@ const problemCursorGeneration = "record-problems"
 
 // listRecordProblems serves GET /v1/kgs/{kg}/sources/{source_id}/record-problems: a page of the problems the records of the source have now,
 // in their order. The first page (no cursor) counts them all (result_complete.total); a page after it does not (null), so that reading
-// every page does not count every problem again for each.
+// every page does not count every problem again for each, unless total=true asks it of that page too.
 func (c *call) listRecordProblems() {
 	svc, ok := c.ingestService()
 	if !ok {
@@ -53,11 +62,15 @@ func (c *call) listRecordProblems() {
 	if !c.problemsSeen(kg, source) {
 		return
 	}
-	q := ingestsvc.ProblemQuery{Limit: min(lq.limit, ingestsvc.MaxProblemPage), Count: lq.cursor == ""}
+	q := ingestsvc.ProblemQuery{Limit: min(lq.limit, ingestsvc.MaxProblemPage), Count: lq.cursor == "" || lq.total}
 	if q.Kinds, ok = c.problemKinds(lq); !ok {
 		return
 	}
 	fp := fingerprint(kg, source, lq.fingerprint())
+	if len(lq.sort) > 0 {
+		c.sortedProblems(reader, kg, source, q, lq, fp)
+		return
+	}
 	if lq.cursor != "" {
 		if q.After, ok = c.problemPlace(lq.cursor, fp); !ok {
 			return
@@ -68,7 +81,61 @@ func (c *call) listRecordProblems() {
 		c.ingestError(err, ingestRef{kg: kg, source: source})
 		return
 	}
-	c.ok(problemItems(page.Problems), map[string]any{"result_complete": problemComplete(page, fp, q.Count)})
+	c.listOK(bodyETag, projectItems(problemItems(page.Problems), lq.fields), map[string]any{"result_complete": problemComplete(page, fp, q.Count)})
+}
+
+// projectItems keeps the fields asked for in each item.
+func projectItems(items []map[string]any, fields []string) []map[string]any {
+	if len(fields) == 0 {
+		return items
+	}
+	for i, it := range items {
+		items[i] = project(it, fields)
+	}
+	return items
+}
+
+// sortedProblems serves the list sorted another way than the order of the store: every problem is read (up to problemWindow of them), sorted in memory and cut
+// by the cursor of the keys. A source that has more is refused the sort.
+func (c *call) sortedProblems(reader IngestProblems, kg, source string, q ingestsvc.ProblemQuery, lq *listQuery, fp string) {
+	q.Limit, q.Count, q.After = ingestsvc.MaxProblemPage, true, nil
+	var all []ingestsvc.RecordProblem
+	for {
+		page, err := reader.RecordProblems(c.r.Context(), kg, source, q)
+		if err != nil {
+			c.ingestError(err, ingestRef{kg: kg, source: source})
+			return
+		}
+		if q.After == nil && page.Total > problemWindow {
+			c.fail("invalid_input.param_invalid", map[string]any{"param": "sort"})
+			return
+		}
+		all = append(all, page.Problems...)
+		if page.Next == nil {
+			break
+		}
+		q.After, q.Count = page.Next, false
+	}
+	def := &listDef{sorts: problemListDef.sorts, outFields: problemListDef.outFields}
+	for i, item := range problemItems(all) {
+		def.rows = append(def.rows, row{id: fmt.Sprintf("%08d", i), out: item,
+			vals: map[string]any{"kind": item["kind"], "dataset": item["dataset"], "key": item["key"], "field": item["field"]}})
+	}
+	lq.frozenFP, lq.filters = fp, nil // the store has applied the filters, and the cursor still holds them (and the KG and the source)
+	pg, fail, cerr := def.run(lq, problemCursorGeneration)
+	if fail != nil || cerr != cursorOK {
+		c.fail("invalid_input.cursor_invalid", nil)
+		return
+	}
+	items := pg.items
+	if items == nil {
+		items = []map[string]any{}
+	}
+	var next any
+	if pg.next != "" {
+		next = pg.next
+	}
+	c.listOK(bodyETag, items, map[string]any{"result_complete": pagedComplete(pg.total, len(items), next, false, nil)})
 }
 
 // problemsSeen says whether the caller may read the problems of the source in the KG and answers when it may not. The problems hold values of the source (the
@@ -139,5 +206,5 @@ func problemComplete(page ingestsvc.ProblemPage, fp string, counted bool) map[st
 	if counted {
 		total = page.Total
 	}
-	return map[string]any{"total": total, "returned": len(page.Problems), "truncated": false, "reason": nil, "next_cursor": next}
+	return pagedComplete(total, len(page.Problems), next, false, nil)
 }

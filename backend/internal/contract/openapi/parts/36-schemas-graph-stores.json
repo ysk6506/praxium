@@ -138,20 +138,6 @@
         },
         "required": []
       },
-      "GraphStoreListMeta": {
-        "type": "object",
-        "description": "The meta of the list of graph stores. The answer is never cached.",
-        "properties": {
-          "trace_id": {
-            "type": "string",
-            "description": "The trace id, the same as the X-Trace-Id header."
-          },
-          "result_complete": {
-            "$ref": "#/components/schemas/ResultComplete"
-          }
-        },
-        "required": ["trace_id", "result_complete"]
-      },
       "GraphStoreList": {
         "type": "object",
         "description": "The graph stores.",
@@ -164,7 +150,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/GraphStoreListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]
