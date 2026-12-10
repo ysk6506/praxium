@@ -38,7 +38,7 @@ func (e *eventSink) changed(c ingestsvc.RunChange) {
 		return
 	}
 	kg := c.KG.String()
-	if c.End.Stage == ingest.RunSucceeded {
+	if c.End.Stage == ingest.RunSucceeded && c.Chunks == 0 { // the chunks of an open run of a stream were told as they were taken in (ADR-0228)
 		e.kgChanged(c, kg)
 	}
 	data := map[string]any{"run_id": c.Run, "source_id": c.Source, "state": state, "kg": kg}
@@ -49,6 +49,14 @@ func (e *eventSink) changed(c ingestsvc.RunChange) {
 		data["end_code"] = c.End.Code
 	}
 	e.append(kind, events.Resource{Type: "sync-runs", ID: strconv.FormatInt(c.Run, 10)}, kg, data)
+}
+
+// chunk is ingestsvc.Config.Chunk: a run of events was taken into the open run of its stream, and what it changed in the KG is told as a run of any other kind
+// tells it, with no run number (the run is gone, ADR-0228).
+func (e *eventSink) chunk(c ingestsvc.RunChange) {
+	if c.End.Stage == ingest.RunSucceeded {
+		e.kgChanged(c, c.KG.String())
+	}
 }
 
 // runEventKind is the kind of event of a run that came to a state, and the state, or "" for a run that is no event.
@@ -80,7 +88,7 @@ func (e *eventSink) kgChanged(c ingestsvc.RunChange, kg string) {
 		e.lg.Warn("praxium could not read a KG to tell of its change", slog.String("kg", kg), slog.String("error", err.Error()))
 		return
 	}
-	data := map[string]any{"generation": info.Generation, "run_id": c.Run}
+	data := map[string]any{"generation": info.Generation, "run_id": c.Run} // 0 for a chunk of an open run of a stream, which is no run of the record
 	if moved {
 		data["from_seq"], data["to_seq"] = c.Applied.FromSeq, c.Applied.ToSeq
 	}

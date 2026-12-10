@@ -40,6 +40,11 @@ type Service struct {
 	// kept are the rows that runs of an envelope or of a refresh read by, for the runs that are not over: a run that waits for its review
 	// is taken up again by its number, and its rows are not in the record of runs (keepVia, viaOf).
 	kept map[int64]*readVia
+	// stats are the counts of the minutes of the streams not told yet, backoff the sources whose runs of events failed lately, and kgIDs the ids of the KGs the
+	// pushes named (streamwindow.go); all are in memory.
+	stats   streamStats
+	backoff streamBackoff
+	kgIDs   sync.Map
 }
 
 // driven is a run this service drives: the person's cancel, closed once.
@@ -441,6 +446,7 @@ func (s *Service) Close(wait time.Duration) error {
 	done := make(chan struct{})
 	go func() {
 		s.wg.Wait()
+		s.tellStats(true)
 		close(done)
 	}()
 	t := time.NewTimer(wait)

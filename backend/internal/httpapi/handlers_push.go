@@ -188,7 +188,7 @@ func (c *call) pushChanges() {
 		c.ingestError(err, ingestRef{kg: pushKG, source: source, dataset: dataset})
 		return
 	}
-	c.audit("stream_events_received", "source_id", source, "dataset_id", dataset, "accepted", res.Accepted, "duplicate", res.Duplicate)
+	c.auditStream(source, dataset, res.Accepted, res.Duplicate)
 	c.accepted(map[string]any{"source_id": source, "dataset_id": dataset, "accepted": res.Accepted, "duplicate": res.Duplicate}, map[string]any{})
 }
 

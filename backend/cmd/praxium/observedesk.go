@@ -248,6 +248,21 @@ func (o *observeDesk) changed(c ingestsvc.RunChange) {
 	o.judgeSoon(c.KG.String())
 }
 
+// streamStat is ingestsvc.Config.StreamStats: the signals of a minute of a stream. It never fails a run: a signal that cannot be kept is said in the log. A minute with
+// a failure has the KG judged again, as a run that failed does; the other minutes wait for the judgement that comes every observeEvery.
+func (o *observeDesk) streamStat(st ingestsvc.StreamStat) {
+	f := observe.StreamFacts{KG: st.KG.String(), Source: st.Source, Minute: st.Minute, Received: st.Received, Applied: st.Applied, Chunks: st.Chunks, Failed: st.Failed, LagMax: st.LagMax}
+	ctx, cancel := context.WithTimeout(o.base, 10*time.Second)
+	defer cancel()
+	if err := o.svc.RecordStream(ctx, f); err != nil {
+		o.log.Warn("the signals of a minute of a stream could not be kept", slog.String("source", st.Source), slog.String("error", err.Error()))
+		return
+	}
+	if st.Failed > 0 {
+		o.judgeSoon(st.KG.String())
+	}
+}
+
 // judgeSoon asks the workers to judge the health of a KG and to measure its quality.
 func (o *observeDesk) judgeSoon(kg string) {
 	o.mu.Lock()

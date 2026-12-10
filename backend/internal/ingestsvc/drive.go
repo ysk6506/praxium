@@ -201,7 +201,7 @@ func (s *Service) pin() ingest.SourcePin {
 // tell says to Config.Changed that a run came to a state someone waits for. A run that is left for another reason (the server goes down,
 // another server holds it) tells nothing: the next server tells its end.
 func (s *Service) tell(no int64, res ingest.FlowResult) {
-	if s.cfg.Changed == nil || s.ctx.Err() != nil {
+	if s.ctx.Err() != nil {
 		return
 	}
 	switch {
@@ -217,8 +217,10 @@ func (s *Service) tell(no int64, res ingest.FlowResult) {
 	}
 	change := RunChange{Run: no, KG: rec.KG, Source: rec.Source, End: res.End, Left: res.Left, Applied: res.Applied, Report: res.Report,
 		Started: rec.StartedAt, Ended: rec.EndedAt, Set: rec.SetNo, Guard: res.Guard, Times: res.Times}
-	if rec.Trigger == ingest.TriggerStream && res.End.Stage == ingest.RunSucceeded {
-		change.Stream = s.streamLag(no)
+	if rec.Trigger == ingest.TriggerStream && s.streamTold(no, rec, res, &change) {
+		return
 	}
-	s.cfg.Changed(change)
+	if s.cfg.Changed != nil {
+		s.cfg.Changed(change)
+	}
 }

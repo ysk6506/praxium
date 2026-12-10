@@ -196,6 +196,7 @@ type Server struct {
 	sourceOps    SourceOps
 	secrets      SecretAdmin
 	samples      *sampleStore
+	streamAudit  streamAudits
 	soloApproval bool
 	// autoMerge says that the server merges the approved proposals of the queue itself (REQ-221); queueKick asks its loop to look over the queue now.
 	autoMerge bool
@@ -328,6 +329,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	if s.autoMerge && s.changes != nil {
 		go s.runMergeQueue(ctx)
 	}
+	go s.runStreamAudit(ctx)
 	go func() { done <- srv.Serve(ln) }()
 	select {
 	case err := <-done:
@@ -343,6 +345,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		return err
 	}
 	<-done
+	s.FlushStreamAudit() // the minute the server was in is written before it goes down
 	return nil
 }
 

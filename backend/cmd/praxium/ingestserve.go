@@ -85,6 +85,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, Spool: diskSpools(""), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
 	cfg.Changed = changedHook(on)
+	cfg.Chunk, cfg.StreamStats = chunkHook(on), streamStatsHook(on)
 	if cfg.Ended, err = endedHook(p, d, on, kgs, runs); err != nil {
 		_ = closeRuns()
 		return func() {}, err
@@ -117,8 +118,8 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 // nil when there is nobody to tell.
 func changedHook(on servedStore) func(ingestsvc.RunChange) {
 	var tell []func(ingestsvc.RunChange)
-	if on.events != nil {
-		tell = append(tell, (&eventSink{log: on.events, kgs: on.store, lg: on.log, reg: func() *model.Registry { return servedRegistry(on) }}).changed)
+	if sink := eventSinkOf(on); sink != nil {
+		tell = append(tell, sink.changed)
 	}
 	if on.observe != nil {
 		tell = append(tell, on.observe.changed)
@@ -134,6 +135,30 @@ func changedHook(on servedStore) func(ingestsvc.RunChange) {
 			f(c)
 		}
 	}
+}
+
+// eventSinkOf is the sink of the log of events of the server; nil when it has none.
+func eventSinkOf(on servedStore) *eventSink {
+	if on.events == nil {
+		return nil
+	}
+	return &eventSink{log: on.events, kgs: on.store, lg: on.log, reg: func() *model.Registry { return servedRegistry(on) }}
+}
+
+// chunkHook tells the log of events what a run of events that was taken into the open run of its stream changed (ADR-0228); nil when there is no log.
+func chunkHook(on servedStore) func(ingestsvc.RunChange) {
+	if sink := eventSinkOf(on); sink != nil {
+		return sink.chunk
+	}
+	return nil
+}
+
+// streamStatsHook gives the observability the counts of the minutes of the streams (ADR-0228); nil when there is none.
+func streamStatsHook(on servedStore) func(ingestsvc.StreamStat) {
+	if on.observe == nil {
+		return nil
+	}
+	return on.observe.streamStat
 }
 
 // endedHook is the hook after a run that copies the KG into FalkorDB: that of the desk of the graph stores when the server has one, else one
