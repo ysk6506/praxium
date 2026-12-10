@@ -134,14 +134,7 @@ func runHealth(ctx context.Context, deps ToolDeps, c Call) Result {
 	next := healthNextWhole
 	var res kgread.Result[any]
 	for {
-		var extra map[string]json.RawMessage
-		if one {
-			extra = map[string]json.RawMessage{"include": json.RawMessage(`[]`)}
-			if down {
-				extra["include"] = json.RawMessage(`["downstream"]`)
-			}
-		}
-		res, p = svc.AskHealth(ctx, req, observeBody(obj, limit, extra))
+		res, p = svc.AskHealth(ctx, req, observeBody(obj, limit, healthExtra(one, down)))
 		if p != nil {
 			return Result{Problem: p, Read: read}
 		}
@@ -162,6 +155,17 @@ func runHealth(ctx context.Context, deps ToolDeps, c Call) Result {
 		limit /= 2
 	}
 	return observeResult(kg, res, itemsOf(res.Data), next, healthNextCut, read)
+}
+
+// healthExtra is the "include" of the body of a health question about one resource: nothing, or what is downstream of it. Of a question about many, none.
+func healthExtra(one, down bool) map[string]json.RawMessage {
+	if !one {
+		return nil
+	}
+	if down {
+		return map[string]json.RawMessage{"include": json.RawMessage(`["downstream"]`)}
+	}
+	return map[string]json.RawMessage{"include": json.RawMessage(`[]`)}
 }
 
 func hasInclude(obj map[string]json.RawMessage, what string) bool {

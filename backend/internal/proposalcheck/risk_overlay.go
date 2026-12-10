@@ -100,48 +100,13 @@ func firstScopeKey(o model.Overlay) string {
 // switched on or off, added or removed with its type's properties, or renamed (both names, since a grant that names the old one stops covering and one that names
 // the new one starts to). Sorted, each once. A property that is no scope key before and after is not one of them: no grant covers anything by it.
 func scopeKeysTouched(e definitions.BranchEntry, old *definitions.ResolvedItem) []string {
+	before, after, ok := overlaysAround(e, old)
+	if !ok {
+		return nil
+	}
 	set := map[string]bool{}
-	add := func(ps ...model.Property) {
-		for _, p := range ps {
-			set[p.Name] = true
-		}
-	}
-	var before, after model.Overlay
-	if old != nil && e.Op != definitions.OpAdd {
-		o, err := model.ParseOverlay(old.Body)
-		if err != nil {
-			return nil
-		}
-		before = o
-	}
-	if e.Op != definitions.OpRemove {
-		a, err := model.ParseOverlay(e.Body)
-		if err != nil {
-			return nil
-		}
-		after = a
-	}
-	now := map[model.PropertyID]model.Property{}
-	for _, p := range after.Properties {
-		now[p.ID] = p
-	}
-	had := map[model.PropertyID]bool{}
-	for _, p := range before.Properties {
-		had[p.ID] = true
-		np, ok := now[p.ID]
-		switch {
-		case p.ScopeKey && (!ok || !np.ScopeKey):
-			add(p)
-		case p.ScopeKey && np.Name != p.Name:
-			add(p, np)
-		case !p.ScopeKey && ok && np.ScopeKey:
-			add(np)
-		}
-	}
-	for _, p := range after.Properties {
-		if !had[p.ID] && p.ScopeKey {
-			add(p)
-		}
+	for _, name := range scopeKeyChanges(before, after) {
+		set[name] = true
 	}
 	out := make([]string, 0, len(set))
 	for name := range set {
@@ -149,6 +114,60 @@ func scopeKeysTouched(e definitions.BranchEntry, old *definitions.ResolvedItem) 
 	}
 	sort.Strings(out)
 	return out
+}
+
+// overlaysAround is the overlay an entry changes from and the one it changes to; the one that does not exist (an add has no before, a remove no after)
+// is empty. It is false when a body that is there cannot be read.
+func overlaysAround(e definitions.BranchEntry, old *definitions.ResolvedItem) (before, after model.Overlay, ok bool) {
+	if old != nil && e.Op != definitions.OpAdd {
+		o, err := model.ParseOverlay(old.Body)
+		if err != nil {
+			return before, after, false
+		}
+		before = o
+	}
+	if e.Op != definitions.OpRemove {
+		a, err := model.ParseOverlay(e.Body)
+		if err != nil {
+			return before, after, false
+		}
+		after = a
+	}
+	return before, after, true
+}
+
+// scopeKeyChanges are the names (with repeats) of the properties whose use as a scope key differs between two overlays, matched by property id.
+func scopeKeyChanges(before, after model.Overlay) []string {
+	var names []string
+	now := map[model.PropertyID]model.Property{}
+	for _, p := range after.Properties {
+		now[p.ID] = p
+	}
+	had := map[model.PropertyID]bool{}
+	for _, p := range before.Properties {
+		had[p.ID] = true
+		np, found := now[p.ID]
+		names = append(names, scopeKeyChange(p, np, found)...)
+	}
+	for _, p := range after.Properties {
+		if !had[p.ID] && p.ScopeKey {
+			names = append(names, p.Name)
+		}
+	}
+	return names
+}
+
+// scopeKeyChange is the names of one property that was there before, with np its form after when found: switched off or removed, renamed, or switched on.
+func scopeKeyChange(p, np model.Property, found bool) []string {
+	switch {
+	case p.ScopeKey && (!found || !np.ScopeKey):
+		return []string{p.Name}
+	case p.ScopeKey && np.Name != p.Name:
+		return []string{p.Name, np.Name}
+	case !p.ScopeKey && found && np.ScopeKey:
+		return []string{np.Name}
+	}
+	return nil
 }
 
 // withScopeGrants adds to the verdict of an entry of organization properties the grants that name a scope key it changes (ADR-0232, which ADR-0217 left): the

@@ -215,15 +215,21 @@ func assessEntry(in Input, e definitions.BranchEntry, lim Limits) (verdict, Reac
 		c = verdict{grade: R3, code: CodeWideReach, effect: true,
 			msg: wideMessage(reach, lim)}
 	}
-	if n := len(reach.Breaking); n > 0 && e.Op == definitions.OpRemove {
-		told := fmt.Sprintf("the change takes away what %d objective or alert rule item(s) are about (%s); they judge nothing from then on", n, strings.Join(reach.Breaking, ", "))
-		if c.grade.Rank() < R2.Rank() {
-			c = verdict{grade: R2, code: CodeMonitorBreaks, effect: c.effect, msg: told}
-		} else {
-			c.msg += "; " + told
-		}
+	return withBreaking(c, e, reach), reach
+}
+
+// withBreaking adds to the verdict of a removal the objectives and alert rules whose subject it takes away: R2 at least.
+func withBreaking(c verdict, e definitions.BranchEntry, reach Reach) verdict {
+	n := len(reach.Breaking)
+	if n == 0 || e.Op != definitions.OpRemove {
+		return c
 	}
-	return c, reach
+	told := fmt.Sprintf("the change takes away what %d objective or alert rule item(s) are about (%s); they judge nothing from then on", n, strings.Join(reach.Breaking, ", "))
+	if c.grade.Rank() < R2.Rank() {
+		return verdict{grade: R2, code: CodeMonitorBreaks, effect: c.effect, msg: told}
+	}
+	c.msg += "; " + told
+	return c
 }
 
 // verdict is the grade of one entry.
