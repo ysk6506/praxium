@@ -31,7 +31,7 @@ type cypherDesk struct {
 	audit access.AuditLog
 	log   *slog.Logger
 	clock kernel.Clock
-	// limits are the limits of an account for the calls of the REST route; the MCP interface counts its own around every tool, so a call by it is not counted twice.
+	// limits are the limits of an account for the calls of the REST route, the same instance the MCP interface counts with (ADR-0213), so the objects an account reads in an hour are one count; the MCP interface counts around every tool, so a call by it is not counted twice.
 	limits *kgread.AccountLimits
 }
 

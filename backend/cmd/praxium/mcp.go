@@ -93,6 +93,10 @@ func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model
 		return nil, err
 	}
 	production := strings.ToLower(strings.TrimSpace(p.opts.mode)) == devauth.ModeProduction
+	limits := src.limits
+	if limits == nil {
+		limits = kgread.NewAccountLimits(p.opts.mcp.limits, d.clock)
+	}
 	h, err := mcpapi.New(mcpapi.Config{
 		Enabled:             p.opts.mcp.enabledFor(p.opts.mode),
 		Gate:                kgread.Gate{Authn: kit.authn, Authz: access.RoleTable{}, Limiter: kit.limiter, Log: log},
@@ -106,7 +110,7 @@ func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model
 		InfoNow:    src.info,
 		Directory:  kit.dir,
 		ReadsNow:   src.reads, Queries: src.queries, Cypher: src.cypher, Audit: kit.audit,
-		Limits: kgread.NewAccountLimits(p.opts.mcp.limits, d.clock),
+		Limits: limits,
 		Clock:  d.clock, IDs: d.ids, Log: log,
 	})
 	if err != nil {
@@ -118,6 +122,8 @@ func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model
 // mcpSource is what the tools read from: the use case of the KG as the server holds it now, and the port of the saved queries, which a server started
 // without -queries does not have (the tools of them then say so).
 type mcpSource struct {
+	// limits is the count of what an account reads, which the REST routes of the KG count into as well; nil makes one for the interface alone.
+	limits  *kgread.AccountLimits
 	reads   func() *kgread.Service
 	queries mcpapi.Queries
 	// cypher is the port of kg_cypher over the copy of the KGs in FalkorDB (ADR-0207); nil for a server that keeps no graph stores.

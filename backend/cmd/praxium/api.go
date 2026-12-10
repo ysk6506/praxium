@@ -25,6 +25,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/mcpapi"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
@@ -438,14 +439,13 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		held = on.held.registry
 	}
 	src := mcpSourceOf(queries, store, reg, held, on.queries, mcpGate{log: log, grants: kit.grants, now: d.clock.Now, cap: p.opts.mcp.grantCap(), observe: on.observe.service()})
-	src.info, src.cypher = info, on.graphs.reader()
+	src.info, src.cypher, src.limits = info, on.graphs.reader(), kgread.NewAccountLimits(p.opts.mcp.limits, d.clock) // one count of the objects read, for /mcp and REST (ADR-0213)
 	mounts, err := mcpMounts(p, kit, d, log, reg, src)
 	if err != nil {
 		return nil, err
 	}
 	cfg := httpapi.Config{
-		Mounts:   mounts,
-		Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
+		Mounts: mounts, ReadLimits: src.limits, Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
 		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events, EventsFed: runs != nil, Observe: on.observe.service(),
 	}
 	if on.held != nil {
@@ -463,8 +463,8 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	}
 	on.offerControl(&cfg, kit, p.opts.audit)
 	on.queries.offer(&cfg)
-	on.graphs.offer(&cfg, p.opts.mcp.limits, d.clock) // the same: a store that keeps no graph stores must say so
-	if accept := acceptFor(on, d); accept != nil {    // the same: a store without the record of definitions must say so (ADR-0164)
+	on.graphs.offer(&cfg, src.limits)              // the same: a store that keeps no graph stores must say so
+	if accept := acceptFor(on, d); accept != nil { // the same: a store without the record of definitions must say so (ADR-0164)
 		cfg.Accept = accept
 	}
 	return httpapi.New(cfg)

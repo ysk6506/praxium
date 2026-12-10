@@ -7,6 +7,8 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/proposalcheck"
 )
 
@@ -172,18 +174,41 @@ func intentReportView(r proposalcheck.IntentReport) map[string]any {
 	return map[string]any{"declared": r.Declared, "matches": r.Matches, "differences": diffs}
 }
 
-func dryRunView(a dryRunAnswer) map[string]any {
+func (c *call) dryRunView(a dryRunAnswer) map[string]any {
 	d := a.DryRun
 	return map[string]any{"adds": d.Adds, "modifies": d.Modifies, "removes": d.Removes, "kg_effect": d.KGEffect, "types": nonNilStrings(d.Types),
-		"intent_check": intentReportView(a.Intent), "candidate": candidateView(d.Candidate), "queries": d.Queries, "migration_check": migrationView(a.Migration)}
+		"intent_check": intentReportView(a.Intent), "candidate": c.candidateView(d.Candidate), "queries": d.Queries, "migration_check": migrationView(a.Migration)}
 }
 
-// candidateView is the candidate KG of a dry run, or null when the server computed none.
-func candidateView(c *proposalcheck.Candidate) any {
-	if c == nil {
+// candidateView is the candidate KG of a dry run, or null when the server computed none. The candidate is made of the main KG: the rows by type of it
+// are those of the types the caller reads there, the same rule as the counts of an event and the report of a run (REQ-1232), and the totals are of those.
+func (c *call) candidateView(cand *proposalcheck.Candidate) any {
+	if cand == nil {
 		return nil
 	}
-	return c
+	k := c.newSight().kg(graph.MainAlias)
+	if k.filter != nil && k.filter.Exact() && k.filter.Floor() == model.SensitivityConfidential {
+		return cand
+	}
+	reg := c.v().reg
+	out := *cand
+	out.Objects, out.Links = []proposalcheck.TypeDelta{}, []proposalcheck.TypeDelta{}
+	out.ObjectsBase, out.ObjectsNext, out.LinksBase, out.LinksNext = 0, 0, 0, 0
+	for _, d := range cand.Objects {
+		if tallyShown(reg, k.filter, "object", d.Type) {
+			out.Objects = append(out.Objects, d)
+			out.ObjectsBase += d.Base
+			out.ObjectsNext += d.Next
+		}
+	}
+	for _, d := range cand.Links {
+		if tallyShown(reg, k.filter, "link", d.Type) {
+			out.Links = append(out.Links, d)
+			out.LinksBase += d.Base
+			out.LinksNext += d.Next
+		}
+	}
+	return &out
 }
 
 func migrationView(m proposalcheck.MigrationCheck) map[string]any {
@@ -208,7 +233,7 @@ func (c *call) enrichProposal(ch *DefinitionChanges, p definitions.Proposal, vie
 	if has {
 		view["risk"] = riskView(ans.DryRun.Risk, p)
 		view["intent_check"] = intentReportView(ans.Intent)
-		view["candidate"], view["queries"], view["migration_check"] = candidateView(ans.DryRun.Candidate), ans.DryRun.Queries, migrationView(ans.Migration)
+		view["candidate"], view["queries"], view["migration_check"] = c.candidateView(ans.DryRun.Candidate), ans.DryRun.Queries, migrationView(ans.Migration)
 	}
 	return true
 }
@@ -338,7 +363,7 @@ func (c *call) proposalDryRun() {
 		c.changesFailed(err)
 		return
 	}
-	view := dryRunView(ans)
+	view := c.dryRunView(ans)
 	view["risk"] = riskView(ans.DryRun.Risk, p)
 	view["proposal_id"] = p.ID
 	view["rationale"] = rationaleView(p.Rationale)

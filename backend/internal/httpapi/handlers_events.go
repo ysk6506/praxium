@@ -171,20 +171,54 @@ type seeing struct {
 	subject access.Subject
 }
 
-// see gives the event as the subject may read it, or false when the subject may not read what it is about (REQ-537). An event of a change of
-// a KG names the types it changed; those the subject may not read go out of its counts, and an event that is left with no count of what the
-// subject may read is not for it. Which events are not for the subject is not told: the ids say nothing of their number.
+// see gives the event as the subject may read it, or false when the subject may not read what it is about (REQ-537, REQ-1231). The KG of the event is
+// asked first: a subject with no grant in it gets nothing of it (as a read of it is not found), and so is the source of a run, which the grants of the
+// subject must cover (the source scope reads the runs of a source, access-control.md 5-1). An event of a change of a KG names the types it changed; those
+// the subject may not read go out of its counts, and an event that is left with no count of what the subject may read is not for it. An event of a
+// change with no count (volatile values and change numbers only) says a KG moved and not what, so it goes only to a subject that reads every object of
+// the KG: to one that reads some types or some rows the word that "something changed" is itself a sign of what it may not read (ADR-0213). Which events
+// are not for the subject is not told: the ids say nothing of their number.
 func (s seeing) see(ev events.Event) (events.Event, bool) {
 	k, ok := events.KindOf(ev.Kind)
-	if !ok || !s.c.s.authz.Decide(s.subject, access.Ability(k.Ability), access.Target{Kind: ev.Resource.Type, ID: ev.Resource.ID}).Allowed {
+	if !ok || !s.c.s.authz.Decide(s.subject, access.Ability(k.Ability), access.Target{Kind: ev.Resource.Type, ID: ev.Resource.ID}).Allowed || !s.inScope(ev) {
+		return ev, false
+	}
+	if ev.Kind != events.KindKGChanged {
+		return ev, true
+	}
+	return s.changeSeen(ev)
+}
+
+// inScope says whether the KG and the source of the event are in the scope of the subject. The grants are read in the KG of the event; grants that cannot
+// be read show nothing (ADR-0194). The runs of a source are of the KG they ran against: a caller whose grant is of that source and that reads no object of
+// the KG is in it.
+func (s seeing) inScope(ev events.Event) bool {
+	in, problem := s.c.v().read.GrantedIn(s.c.r.Context(), s.subject, ev.KG)
+	if problem != nil || !in {
+		return false
+	}
+	src, _ := ev.Data["source_id"].(string)
+	return src == "" || s.sourceSeen(src)
+}
+
+// changeSeen is the event of a change of a KG as the subject may read it: a change of the KG is of its objects, so for a caller that reads none of them it is
+// not for it, and the counts keep the rows it may read.
+func (s seeing) changeSeen(ev events.Event) (events.Event, bool) {
+	filter, problem := s.c.v().read.ReadFilter(s.c.r.Context(), kgread.Request{Subject: s.subject, KG: ev.KG})
+	if problem != nil {
 		return ev, false
 	}
 	counts, has := ev.Data["counts"].([]events.Count)
 	if !has || len(counts) == 0 {
-		return ev, true
+		return ev, filter.Exact()
 	}
-	shown, ok := s.visibleCounts(ev, counts)
-	if !ok {
+	shown := []events.Count{}
+	for _, n := range counts {
+		if s.countVisible(n, filter) {
+			shown = append(shown, n)
+		}
+	}
+	if len(shown) == 0 {
 		return ev, false
 	}
 	data := make(map[string]any, len(ev.Data))
@@ -196,33 +230,14 @@ func (s seeing) see(ev events.Event) (events.Event, bool) {
 	return ev, true
 }
 
-// visibleCounts are the counts of an event that the subject may see, judged by the grants the subject has in the KG of the event; grants that
-// cannot be read show nothing (ADR-0194). false when none is left.
-func (s seeing) visibleCounts(ev events.Event, counts []events.Count) ([]events.Count, bool) {
-	filter, problem := s.c.v().read.ReadFilter(s.c.r.Context(), kgread.Request{Subject: s.subject, KG: ev.KG})
-	if problem != nil {
-		return nil, false
-	}
-	shown := []events.Count{}
-	for _, n := range counts {
-		if s.countVisible(n, filter) {
-			shown = append(shown, n)
-		}
-	}
-	return shown, len(shown) > 0
+// sourceSeen says whether the subject reads the definition and the runs of the source: the source scope of its grants.
+func (s seeing) sourceSeen(id string) bool {
+	return s.c.s.authz.Decide(s.subject, access.AbilityReadDefinitions, access.Target{Kind: "source", ID: id}).Allowed
 }
 
-// countVisible says whether the subject may read the rows a count is of: objects by the read filter of their type, and links only for a
-// subject whose scope is the whole, as a link is judged by its two ends.
+// countVisible says whether the subject may read the rows a count is of (tallyShown: the one rule of the counts of an event and of the report of a run).
 func (s seeing) countVisible(n events.Count, filter query.ReadFilter) bool {
-	if filter.Exact() {
-		return true
-	}
-	if n.Kind != "object" {
-		return false
-	}
-	ot, ok := s.c.v().reg.ObjectTypeByName(n.Type)
-	return ok && filter.Decide(query.Target{Type: ot}).Visible
+	return tallyShown(s.c.v().reg, filter, n.Kind, n.Type)
 }
 
 // scan reads the events after the place that the subject may see and the query picks, up to limit, and gives where it got to: the place after

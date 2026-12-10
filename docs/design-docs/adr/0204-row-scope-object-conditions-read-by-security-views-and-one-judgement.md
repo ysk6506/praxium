@@ -30,6 +30,9 @@ amends:
     what: 조직 속성 오버레이가 `scope_key`를 받는다
 amends_tests: []
 decision_hash: bb3d7fbbeeb24f21
+amended_by:
+  - adr: "0213"
+    what: 객체 조건이 있는 호출자에게 KG 변경 이벤트를 어떻게 줄지 정하고, 등급이 한 값이 아닌 호출자의 읽기 길을 정한다
 ---
 # ADR-0204 객체 조건 권한 - 범위용 속성의 값으로 읽기 행을 자르는 판정 하나와 질의 스키마의 보안 뷰
 

@@ -190,6 +190,7 @@ func (c *call) answerQuery(a QueryAnswer, kg string) {
 	if rows == nil {
 		rows = [][]any{}
 	}
+	c.s.readLimits.Read(c.subject.ID, len(rows))
 	data := map[string]any{"columns": queryColumnViews(a.Columns), "rows": rows, "truncated": a.Truncated, "hint": textOrNil(a.Hint), "elapsed_ms": a.ElapsedMS}
 	meta := map[string]any{
 		"as_of":           map[string]any{"kg": kg, "generation": a.Generation, "change_seq": a.ChangeSeq, "watermark": a.Watermark, "pinned": a.Pinned},
