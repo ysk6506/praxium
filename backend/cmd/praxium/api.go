@@ -212,6 +212,8 @@ type serveOptions struct {
 	devFlag string
 	// modeSet is whether -mode was on the command line: a start with no -mode at all is told how to get going.
 	modeSet bool
+	// given are the names of the flags on the command line (without their dash).
+	given map[string]bool
 	// definitionsPoll is how often a PostgreSQL server with a data folder follows the head of the definitions (ADR-0162); 0 only when a
 	// reload is asked.
 	definitionsPoll time.Duration
@@ -263,7 +265,9 @@ func parseServe(args []string) (serveOptions, error) {
 		return o, usageProblem{kernel.Wrap(kernel.CodeInvalidValue, flagProblem(err), "bad flags for api serve")}
 	}
 	noteMCPFlags(fs, &o.mcp)
+	o.given = map[string]bool{}
 	fs.Visit(func(f *flag.Flag) {
+		o.given[f.Name] = true
 		o.modeSet = o.modeSet || f.Name == "mode"
 		if o.devFlag == "" && strings.HasPrefix(f.Name, "dev-") {
 			o.devFlag = f.Name
@@ -332,6 +336,9 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 		return err
 	}
 	log := logger(stderr)
+	for _, note := range ignoredFlags(p.opts) {
+		log.Warn(note)
+	}
 	stopCtx, stop := d.signals()
 	defer stop()
 	h := &holder{}

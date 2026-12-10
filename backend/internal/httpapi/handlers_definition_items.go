@@ -451,7 +451,7 @@ func (c *call) itemsError(err error) {
 	case errors.As(err, &busy):
 		c.fail("server.unavailable", map[string]any{"reason": busy.Reason})
 	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
-		c.fail("server.unavailable", map[string]any{"reason": "the call did not end in time"})
+		c.fail("server.unavailable", map[string]any{"reason": "timeout"})
 	default:
 		c.s.log.Error("a request about the definition items failed", "error", err.Error(), "trace_id", c.trace)
 		c.fail("server.internal", nil)

@@ -307,7 +307,7 @@ func (c *call) secretError(err error, id string) {
 		c.s.log.Warn("the secret store cannot be used", "reason", unavailable.Reason, "trace_id", c.trace)
 		c.fail("server.unavailable", map[string]any{"reason": unavailable.Reason})
 	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
-		c.fail("server.unavailable", map[string]any{"reason": "the call did not end in time"})
+		c.fail("server.unavailable", map[string]any{"reason": "timeout"})
 	default:
 		c.s.log.Error("a request about the secrets failed", "secret_id", id, "trace_id", c.trace) // the words of the error are left out: they are the store's
 		c.fail("server.internal", nil)

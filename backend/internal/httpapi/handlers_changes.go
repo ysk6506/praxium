@@ -182,7 +182,7 @@ func (c *call) changesFailedByCode(err error) {
 		c.fail("conflict.state_not_allowed", map[string]any{"message": kgread.PlainMessage(err)})
 	default:
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			c.fail("server.unavailable", map[string]any{"reason": "the call did not end in time"})
+			c.fail("server.unavailable", map[string]any{"reason": "timeout"})
 			return
 		}
 		c.s.log.Error("the definitions could not be changed", slog.String("error", err.Error()), slog.String("trace_id", c.trace))
