@@ -14,6 +14,9 @@ updates_docs:
   - docs/design-docs/ingestion-service.md
   - docs/guides/ingest-definitions.md
 decision_hash: 0d1b66ca175d3f9d
+amended_by:
+  - adr: "0227"
+    what: 결정 5의 스트림 버퍼를 메모리에서 DB 표 `stream_event`로 옮기고, 서버가 다시 시작해도 이벤트가 남게 한다. 입구(REST)와 적용 주기와 바뀐 객체의 이벤트를 더한다
 ---
 # ADR-0189 증분 수집, 스트림의 최소 형태, 규모 측정 도구
 

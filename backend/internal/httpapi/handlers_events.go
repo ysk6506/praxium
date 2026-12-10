@@ -76,6 +76,10 @@ type eventQuery struct {
 	resource *events.Resource
 	kg       string
 	limit    int
+	// types and objects pick the events of the objects that changed (ADR-0227): the types they are of and the ids of the objects. Either one set picks only
+	// those events, and an event is cut to the ids that were named.
+	types   map[string]bool
+	objects map[string]bool
 }
 
 // parseEventQuery reads the parameters of the reads of events. A parameter it does not know is refused, as is a value out of the lists.
@@ -104,6 +108,8 @@ func (c *call) eventParam(q *eventQuery, key, value string, list bool) bool {
 		return c.eventKinds(q, value)
 	case key == "resource":
 		return c.eventResource(q, value)
+	case isObjectParam(key):
+		return c.eventObjectParam(q, key, value)
 	case key == "limit" && list:
 		return c.eventLimit(q, value)
 	default:
@@ -161,6 +167,11 @@ func (q eventQuery) matches(ev events.Event) bool {
 		return false
 	case q.resource != nil && ev.Resource != *q.resource:
 		return false
+	case (q.types != nil || q.objects != nil) && ev.Kind != events.KindObjectsChanged:
+		return false
+	case q.types != nil:
+		t, _ := ev.Data["type"].(string)
+		return q.types[t]
 	}
 	return true
 }
@@ -188,6 +199,8 @@ func (s seeing) see(ev events.Event) (events.Event, bool) {
 		return ev, s.alertSeen(ev)
 	case events.KindKGChanged:
 		return s.changeSeen(ev)
+	case events.KindObjectsChanged:
+		return s.objectsSeen(ev)
 	}
 	return ev, true
 }
@@ -270,7 +283,9 @@ func (c *call) scan(s seeing, q eventQuery, p events.Position, limit int) (out [
 				continue
 			}
 			if shown, ok := s.see(ev); ok {
-				out = append(out, shown)
+				if shown, ok = q.cut(shown); ok {
+					out = append(out, shown)
+				}
 			}
 		}
 		if len(batch) < scanBatch {

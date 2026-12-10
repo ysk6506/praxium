@@ -3,6 +3,8 @@ package ingest
 import (
 	"context"
 	"iter"
+	"sort"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
@@ -21,10 +23,14 @@ const TriggerStream = "stream"
 
 // ChangeEvent is one change of one record of a dataset: Record is the record as the source gives it (a JSON object, the document an HTTP or
 // a PostgreSQL dataset reads its columns from), and ID is the sender's: an event that comes twice with the same ID is applied once.
+//
+// Observed is when the sender says it saw the record so; zero is "when it was taken in". The events a run applies are read in the order of it (the
+// order they came in for the events that have the same time), so that of two events of one record the one seen later is the row, whichever came first.
 type ChangeEvent struct {
-	ID      string
-	Dataset string
-	Record  map[string]any
+	ID       string
+	Dataset  string
+	Record   map[string]any
+	Observed time.Time
 }
 
 // EventReader is the reader of the pages of a run that applies events. It gives, for every dataset that has events, the rows the definition
@@ -37,9 +43,11 @@ type EventReader struct {
 
 var _ PageReader = (*EventReader)(nil)
 
-// NewEventReader makes the reader of the events, in the order they are given.
+// NewEventReader makes the reader of the events, in the order they were seen and, for the same time, in the order they are given.
 func NewEventReader(events []ChangeEvent) *EventReader {
 	r := &EventReader{events: map[string][]ChangeEvent{}}
+	events = append([]ChangeEvent(nil), events...)
+	sort.SliceStable(events, func(i, j int) bool { return events[i].Observed.Before(events[j].Observed) })
 	for _, e := range events {
 		r.events[e.Dataset] = append(r.events[e.Dataset], e)
 		r.n++

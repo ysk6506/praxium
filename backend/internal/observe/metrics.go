@@ -78,6 +78,7 @@ const (
 	MOrphanObjects    = "orphan_objects"
 	MDuplicateObjects = "duplicate_objects"
 	MSourceConflicts  = "source_conflicts"
+	MStreamLag        = "stream_lag_s"
 )
 
 // QualityMetrics are the metrics of the quality of a KG (REQ-150), in the order the quality route gives them by default.
@@ -112,6 +113,7 @@ var catalog = []Metric{
 	{MOrphanObjects, "objects", Ratio, "ratio", []string{ResObjectType}, WindowVersion, "objects of the type that no link reaches, over the objects of the type"},
 	{MDuplicateObjects, "objects", Gauge, "objects", []string{ResObjectType}, WindowVersion, "objects of the type that share their name with an earlier one (an assumption of what a duplicate is)"},
 	{MSourceConflicts, "objects", Gauge, "problems", []string{ResKG}, WindowVersion, "records the latest runs of the sources lost to another source's value"},
+	{MStreamLag, "collection", Gauge, "seconds", []string{ResPipeline}, WindowRun, "how long the events a stream run applied had waited since they were received, the longest of them (ADR-0227)"},
 }
 
 // Catalog is the closed list of the metrics, in the order of this file.

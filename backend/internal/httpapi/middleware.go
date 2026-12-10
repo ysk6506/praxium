@@ -150,13 +150,18 @@ func (s *Server) bodyMiddleware(next http.Handler) http.Handler {
 			// an envelope may be larger than the other bodies (REQ-123); what it may not be is larger than its own limit
 			limit, tooLarge = max(limit, ingestsvc.MaxEnvelopeBytes+1), "invalid_input.envelope_too_large"
 		}
+		streamed := isStreamPush(r)
+		if streamed {
+			// the changes of a stream may be larger than the other bodies, up to the limit of the entrance
+			limit, tooLarge = max(limit, MaxStreamBytes+1), "invalid_input.envelope_too_large"
+		}
 		if r.ContentLength > limit {
 			c.fail(tooLarge, map[string]any{"max_bytes": limit})
 			return
 		}
 		if r.Body != nil && r.Body != http.NoBody {
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
-			if carriesBody(r.Method) && r.ContentLength != 0 && !jsonBody(r.Header.Get("Content-Type")) {
+			if carriesBody(r.Method) && r.ContentLength != 0 && !jsonBody(r.Header.Get("Content-Type")) && !(streamed && ndjsonBody(r.Header.Get("Content-Type"))) {
 				c.fail("invalid_input.unsupported_media_type", map[string]any{"content_type": r.Header.Get("Content-Type")})
 				return
 			}
@@ -208,4 +213,17 @@ func qualityOf(params string) float64 {
 		}
 	}
 	return 1
+}
+
+// isStreamPush says whether the request is a push of the changes of a stream: POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events.
+func isStreamPush(r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		return false
+	}
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	return len(parts) == 6 && parts[0] == "v1" && parts[1] == "sources" && parts[3] == "datasets" && parts[5] == "change-events"
+}
+
+func ndjsonBody(contentType string) bool {
+	return strings.ToLower(strings.TrimSpace(strings.SplitN(contentType, ";", 2)[0])) == "application/x-ndjson"
 }

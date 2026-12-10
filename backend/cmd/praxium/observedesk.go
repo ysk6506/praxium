@@ -233,7 +233,7 @@ func (o *observeDesk) changed(c ingestsvc.RunChange) {
 		return
 	}
 	f := observe.RunFacts{Run: c.Run, KG: c.KG.String(), Source: c.Source, Stage: c.End.Stage, Left: c.Left, Class: c.End.Class, Code: c.End.Code,
-		Started: c.Started, Ended: c.Ended, Set: c.Set, Report: c.Report, Guard: c.Guard, Times: c.Times}
+		Started: c.Started, Ended: c.Ended, Set: c.Set, Report: c.Report, Guard: c.Guard, Times: c.Times, Stream: c.Stream}
 	ctx, cancel := context.WithTimeout(o.base, 10*time.Second)
 	defer cancel()
 	if err := o.svc.Record(ctx, f); err != nil {

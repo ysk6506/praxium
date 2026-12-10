@@ -3,10 +3,12 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
@@ -19,6 +21,11 @@ import (
 // PushService is what the route of the envelopes needs of the service of the runs; *ingestsvc.Service is it.
 type PushService interface {
 	Push(ctx context.Context, kg string, env ingestsvc.Envelope, event string, viaWebhook bool) (ingestsvc.PushResult, error)
+}
+
+// StreamService is what the route of the changes of a stream needs; *ingestsvc.Service is it.
+type StreamService interface {
+	PushEvents(ctx context.Context, kg, source string, events []ingestsvc.ChangeEvent) (ingestsvc.StreamPushResult, error)
 }
 
 // RefreshService is what the route of the refreshes needs; *ingestsvc.Service is it.
@@ -37,6 +44,7 @@ var ingesters = []string{string(access.RoleIngester)}
 func pushRoutes() []routeSpec {
 	return []routeSpec{
 		post(envelopePath, ingesters, (*call).pushEnvelope),
+		post("/v1/sources/{source_id}/datasets/{dataset_id}/change-events", ingesters, (*call).pushChanges),
 		post("/v1/kgs/{kg}/refreshes", operators, (*call).startRefresh),
 		post("/v1/kgs/{kg}/raw-record-masks", admins, (*call).maskRawRecords),
 	}
@@ -90,6 +98,98 @@ func (c *call) pushEnvelope() {
 	}
 	c.accepted(map[string]any{"capture_id": env.CaptureID, "accepted": res.Records - res.Rejected, "rejected": res.Rejected, "redacted_again": 0,
 		"run_id": res.Run, "duplicate": res.Duplicate}, map[string]any{})
+}
+
+// MaxStreamBytes is the most bytes of the body of a push of changes the entrance reads.
+const MaxStreamBytes = 4 << 20
+
+// streamChangeBody is one change of a push: the id the sender gives it (an event sent twice is kept once), when it saw the record so (RFC 3339; when it is left
+// out, when the server took it in), and the record as the source gives it.
+type streamChangeBody struct {
+	EventID    string         `json:"event_id"`
+	ObservedAt *time.Time     `json:"observed_at"`
+	Record     map[string]any `json:"record"`
+}
+
+// readChanges reads the body of a push: a JSON array of changes, or one change on each line (application/x-ndjson). Numbers stay numbers of their own text.
+func (c *call) readChanges() ([]streamChangeBody, bool) {
+	raw, err := io.ReadAll(io.LimitReader(c.r.Body, MaxStreamBytes+1))
+	if err != nil || len(raw) > MaxStreamBytes {
+		c.fail("invalid_input.envelope_too_large", map[string]any{"max_bytes": MaxStreamBytes})
+		return nil, false
+	}
+	bad := func(where string) ([]streamChangeBody, bool) {
+		c.fail("invalid_input.field", nil, field(where, "invalid_input.field_format", map[string]any{"expected": "a JSON array of changes, or one change on each line: {\"event_id\", \"observed_at\", \"record\"}"}))
+		return nil, false
+	}
+	var out []streamChangeBody
+	ndjson := strings.Contains(c.r.Header.Get("Content-Type"), "ndjson")
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if !ndjson {
+		if err := dec.Decode(&out); err != nil || dec.More() {
+			return bad("/")
+		}
+		return out, true
+	}
+	for dec.More() {
+		var one streamChangeBody
+		if err := dec.Decode(&one); err != nil {
+			return bad("/" + strconv.Itoa(len(out)))
+		}
+		out = append(out, one)
+		if len(out) > ingestsvc.MaxStreamPush {
+			break
+		}
+	}
+	return out, true
+}
+
+// pushChanges serves POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events: the changes of records of a dataset are written to the database and the
+// answer is 202 only then (ADR-0212). A run applies them in a few seconds, by the definition the source's batch reads by. The same event id sent again
+// is kept once. A buffer that holds as many events as it may takes nothing of the push and answers 429 with Retry-After. The caller needs the right to push
+// to that source, and the source has to have opened the push in its definition.
+func (c *call) pushChanges() {
+	svc, ok := c.ingestService()
+	if !ok {
+		return
+	}
+	ss, ok := svc.(StreamService)
+	if !ok {
+		c.featureOff(featureIngest)
+		return
+	}
+	source, dataset := c.r.PathValue("source_id"), c.r.PathValue("dataset_id")
+	if !c.s.authz.Decide(c.subject, access.AbilityPushData, access.Target{Kind: "source", ID: source}).Allowed {
+		c.fail("permission.role_missing", map[string]any{"required": rolesOf(access.AbilityPushData), "ability": string(access.AbilityPushData)})
+		return
+	}
+	body, ok := c.readChanges()
+	if !ok {
+		return
+	}
+	if n := len(body); n == 0 || n > ingestsvc.MaxStreamPush {
+		c.fail("invalid_input.field", nil, field("/", "invalid_input.field_format", map[string]any{"expected": "from 1 to " + strconv.Itoa(ingestsvc.MaxStreamPush) + " changes"}))
+		return
+	}
+	events := make([]ingestsvc.ChangeEvent, len(body))
+	for i, b := range body {
+		events[i] = ingestsvc.ChangeEvent{ID: b.EventID, Dataset: dataset, Record: b.Record}
+		if b.ObservedAt != nil {
+			events[i].Observed = b.ObservedAt.UTC()
+		}
+	}
+	res, err := ss.PushEvents(c.r.Context(), pushKG, source, events)
+	if err != nil {
+		if kindInvalid(err) {
+			c.fail("invalid_input.field", nil, field("/", "invalid_input.field_format", map[string]any{"expected": "changes of a dataset of the source, each with an event_id and a record"}))
+			return
+		}
+		c.ingestError(err, ingestRef{kg: pushKG, source: source, dataset: dataset})
+		return
+	}
+	c.audit("stream_events_received", "source_id", source, "dataset_id", dataset, "accepted", res.Accepted, "duplicate", res.Duplicate)
+	c.accepted(map[string]any{"source_id": source, "dataset_id": dataset, "accepted": res.Accepted, "duplicate": res.Duplicate}, map[string]any{})
 }
 
 type refreshBody struct {
