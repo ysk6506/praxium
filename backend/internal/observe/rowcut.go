@@ -43,6 +43,9 @@ func aggregateCheck(name string) bool {
 	return strings.HasPrefix(name, CheckObjectivePrefix)
 }
 
+// AggregateCheck says whether the check of a health row is made of the rows or the records of what it is about (what a caller that is cut by rows is not told).
+func AggregateCheck(name string) bool { return aggregateCheck(name) }
+
 // RowCut says that the grants of the caller cut the rows of some type by object conditions.
 func (s Scope) RowCut() bool { return s.rows }
 

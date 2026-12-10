@@ -381,3 +381,23 @@ func (s *Service) Hint(ctx context.Context, kgRef string, reads []Read, brief bo
 	}
 	return HintOf(rows, reads, brief), nil
 }
+
+// Sight is how one caller looks at the resources of the observability: whether it sees a resource, reads the numbers made over the rows of it, and may be told
+// how many are hidden from it. Other units that tell something about resources (the alerts) judge what a caller sees by this and by nothing of their own
+// (ADR-0203 decision 8).
+type Sight struct{ l lens }
+
+// Sight makes the sight of a caller from its scope.
+func (s *Service) Sight(ctx context.Context, sc Scope) Sight { return Sight{l: s.lens(ctx, sc)} }
+
+// Sees says whether the caller sees the resource.
+func (x Sight) Sees(kind, id string) bool { return x.l.sees(kind, id) }
+
+// Counts says whether the caller reads the numbers made over the rows of the resource.
+func (x Sight) Counts(kind, id string) bool { return x.l.counts(kind, id) }
+
+// Exact says whether the number of what is hidden may be told.
+func (x Sight) Exact() bool { return x.l.sc.Exact() }
+
+// RowCut says that the grants of the caller cut the rows of some type by object conditions.
+func (x Sight) RowCut() bool { return x.l.sc.RowCut() }
