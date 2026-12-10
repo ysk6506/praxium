@@ -63,6 +63,9 @@ type kgOptions struct {
 	scopeKeys bool
 	// limits is the account limits the server shares with the other entries (ADR-0213); nil gives the server none.
 	limits *kgread.AccountLimits
+	// sealed seals a version of the KG after the world is loaded; graphs is the service of the graph stores the KGs are copied by (nil: none).
+	sealed bool
+	graphs httpapi.GraphStoreService
 }
 
 func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
@@ -134,6 +137,11 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 	if _, err := applier.Apply(ctx, kg.ID, lease, batch); err != nil {
 		t.Fatal(err)
 	}
+	if opts.sealed {
+		if _, err := applier.Seal(ctx, kg.ID, lease, graph.SealSync); err != nil {
+			t.Fatal(err)
+		}
+	}
 	engine, err := query.New(store, fx.Reg, clock)
 	if err != nil {
 		t.Fatal(err)
@@ -156,7 +164,7 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 	}
 	srv, err := httpapi.New(httpapi.Config{
 		Registry: fx.Reg, Authenticator: fixedAuthenticator{token: testToken, roles: roles}, Clock: clock, IDs: kernel.NewSequentialIDs(),
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs, Alerts: alerts, Events: opts.events, EventsFed: opts.events != nil, Grants: opts.grants, ReadLimits: opts.limits,
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs, Alerts: alerts, Events: opts.events, EventsFed: opts.events != nil, Grants: opts.grants, ReadLimits: opts.limits, GraphStores: opts.graphs,
 	})
 	if err != nil {
 		t.Fatal(err)

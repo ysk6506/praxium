@@ -16,18 +16,24 @@ func versionRoutes() []routeSpec {
 	}
 }
 
-// versionView is the JSON of one sealed version.
-func versionView(v graph.Version) map[string]any {
+// versionView is the JSON of one sealed version. The change number it was sealed at, the chain of its inputs and the hash of the whole graph change with
+// every change of the KG, hidden ones too, so they are said to a caller that reads the KG whole alone (ADR-0217); a caller cut by type or by row reads a version
+// by its id and its number, as before.
+func versionView(v graph.Version, whole bool) map[string]any {
 	var prev any
 	if !v.Prev.IsZero() {
 		prev = v.Prev.String()
 	}
-	return map[string]any{
-		"kg_version_id": v.ID.String(), "no": v.No, "previous_kg_version_id": prev, "change_seq": v.SealedSeq, "generation": v.Generation,
-		"definition_set": v.DefinitionSetHash.String(), "input_digest": v.InputDigest.String(), "graph_hash": v.GraphHash.String(),
+	out := map[string]any{
+		"kg_version_id": v.ID.String(), "no": v.No, "previous_kg_version_id": prev, "generation": v.Generation,
+		"definition_set":   v.DefinitionSetHash.String(),
 		"executor_version": v.EngineVersion, "hash_rule_version": v.HashRuleVersion, "seal_kind": string(v.Kind),
 		"created_at": v.SealedAt.UTC().Format("2006-01-02T15:04:05Z"),
 	}
+	if whole {
+		out["change_seq"], out["input_digest"], out["graph_hash"] = v.SealedSeq, v.InputDigest.String(), v.GraphHash.String()
+	}
+	return out
 }
 
 // versionList serves GET /v1/kgs/{kg}/graph-versions: the sealed versions, oldest first, in pages.
@@ -41,8 +47,13 @@ func (c *call) versionList() {
 		c.failProblem(p)
 		return
 	}
+	whole, p := c.v().read.WholeKG(c.r.Context(), c.request())
+	if p != nil {
+		c.failProblem(p)
+		return
+	}
 	for _, v := range versions {
-		def.rows = append(def.rows, row{id: v.ID.String(), vals: map[string]any{"no": v.No, "seal_kind": string(v.Kind)}, out: versionView(v)})
+		def.rows = append(def.rows, row{id: v.ID.String(), vals: map[string]any{"no": v.No, "seal_kind": string(v.Kind)}, out: versionView(v, whole)})
 	}
 	lq, fail := parseListQuery(c.r.URL.Query(), def)
 	if fail != nil {

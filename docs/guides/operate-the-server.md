@@ -411,7 +411,7 @@ praxium ingest run ... -store-dsn-file db.dsn \
 
 ### 증분 적재와 다시 적재
 
-적재가 끝나면 그 KG의 세대와 변경 번호를 PostgreSQL(`kg_export_cursor`)에 남겨요. 다음 실행은 그 뒤에 바뀐 객체와 링크만 보내요(바뀐 게 없으면 쿼리를 보내지 않아요). 기록이 없거나 KG를 복원해서 세대가 바뀌었으면 그래프를 지우고 전부 다시 넣어요. 복사하는 속성의 집합이 바뀌었을 때(속성의 민감 등급이나 저장소의 상한을 바꿨거나 속성을 더하거나 뺐을 때)도 그래프를 처음부터 다시 만들어요. 그래프를 손으로 고쳤을 때는 직접 시켜요.
+적재가 끝나면 그 KG의 세대와 변경 번호를 PostgreSQL(`kg_export_cursor`)에 남겨요. 다음 실행은 그 뒤에 바뀐 객체와 링크만 보내요(바뀐 게 없으면 쿼리를 보내지 않아요). 기록이 없거나 KG를 복원해서 세대가 바뀌었으면 그래프를 지우고 전부 다시 넣어요. 복사하는 속성의 집합이 바뀌었을 때(속성의 민감 등급이나 저장소의 상한을 바꿨거나 속성을 더하거나 뺐을 때)도 그래프를 처음부터 다시 만들어요. 서버가 쥔 정의가 바뀌면 다음 실행을 기다리지 않고 바로 만들어요. 그래프를 손으로 고쳤을 때는 직접 시켜요.
 
 ```
 praxium kg export falkordb -store-dsn-file db.dsn -kg main -falkordb-addr falkordb.example.test:6379 -falkordb-password-file falkordb.pw
@@ -456,7 +456,7 @@ MATCH (n {praxium_id: 'obj_...'})-[*1..2]-(m) RETURN n, m
 
    연결을 바꾸려면 `PATCH /v1/graph-stores/{id}`, 지우려면 `DELETE`예요. 둘 다(그리고 `PATCH /v1/kgs/{kg}`도) 읽을 때 받은 `ETag`를 `If-Match`로 보내야 해요. 없으면 428, 그 사이에 바뀌었으면 412예요(아직 없는 `main`에는 `*`). KG가 쓰는 연결은 지워지지 않아요(먼저 KG를 풀어요).
 3. **KG에 묶어요.** `PATCH /v1/kgs/main`에 `{"graph_store":{"id":"falkor-main","graph":"praxium_main"}}`를 주면 `main`(없으면 만들어요)의 수집 실행이 끝날 때마다 그 연결의 그 그래프로 적재해요. `graph`를 비우면 `praxium_{kg}`이에요. 이름에 `{kg}`가 없으면 고정 이름이라서 한 연결 안에서 KG 하나만 쓸 수 있어요. `{"graph_store":null}`은 묶음을 풀어서 서버의 `-falkordb-*` 플래그(있으면)를 따르게 해요. 묶음도 플래그도 없으면 적재하지 않아요.
-4. **민감도 상한을 정해요(선택).** 연결을 등록하거나 고칠 때 `max_sensitivity`(`open`, `restricted`, `confidential`. 기본 `open`)를 줘요. 그 연결의 그래프에 복사하는 속성의 가장 높은 민감도예요. 기본이면 `open`보다 높은 속성은 복사하지 않고, 그래서 그래프를 읽는 데 특별한 등급이 필요 없어요. 올리면 그 등급까지의 속성이 그래프에 들어가고, 그래프를 읽는 사람은 그 등급 이상이어야 해요(아래 "Cypher로 읽기"). 값을 바꾸면 `PATCH`의 답에 `reload_required: true`가 와요. 그 연결을 쓰는 KG의 다음 적재가 그래프를 처음부터 다시 만들어서 새 상한이 들어가요(바로 하려면 다음 단계의 다시 적재). 모델이나 오버레이가 속성의 민감 등급을 올릴 때도 같아요: 다음 적재가 그 속성을 그래프에서 지워요. 올릴 때는 그래프를 읽는 길(아래 "Cypher로 읽기"의 직접 연결)도 그 등급을 읽어도 되는 사람으로 좁혀져 있는지 먼저 확인해요. 플래그만 쓰는 KG는 `-falkordb-max-sensitivity`(기본 `open`)가 같은 일을 해요.
+4. **민감도 상한을 정해요(선택).** 연결을 등록하거나 고칠 때 `max_sensitivity`(`open`, `restricted`, `confidential`. 기본 `open`)를 줘요. 그 연결의 그래프에 복사하는 속성의 가장 높은 민감도예요. 기본이면 `open`보다 높은 속성은 복사하지 않고, 그래서 그래프를 읽는 데 특별한 등급이 필요 없어요. 올리면 그 등급까지의 속성이 그래프에 들어가고, 그래프를 읽는 사람은 그 등급 이상이어야 해요(아래 "Cypher로 읽기"). 값을 바꾸면 `PATCH`의 답에 `reload_required: true`가 와요. 그 연결을 쓰는 KG의 다음 적재가 그래프를 처음부터 다시 만들어서 새 상한이 들어가요(바로 하려면 다음 단계의 다시 적재). 모델이나 오버레이가 속성의 민감 등급을 올릴 때는 서버가 정의를 따라가는 대로 그래프를 바로 다시 만들어 그 속성을 지워요(소스 수집이 없어도 돼요). 다시 만드는 동안 그 그래프로 보내는 Cypher 질의는 `conflict.state_not_allowed`(이유 `graph_rebuilding`, `Retry-After`)로 거절돼요. `GET /v1/kgs/main`의 `graph_export.stale`이 그 상태를 알려요. 올릴 때는 그래프를 읽는 길(아래 "Cypher로 읽기"의 직접 연결)도 그 등급을 읽어도 되는 사람으로 좁혀져 있는지 먼저 확인해요. 플래그만 쓰는 KG는 `-falkordb-max-sensitivity`(기본 `open`)가 같은 일을 해요.
 5. **다시 적재하고 상태를 봐요.** `POST /v1/kgs/main/graph-store:rebuild`는 `202`로 답하고 서버가 그래프를 지우고 전부 다시 넣어요. 넣는 동안 그래프에는 메타 노드(맨 마지막에 써요)가 없어서 읽기는 `graph_not_loaded`로 거절돼요. 다시 적재가 중간에 실패하거나 서버가 내려가면 `graph_export`가 "적재하지 않음"으로 남고 다음 적재(실행이 끝날 때나 다시 `:rebuild`)가 처음부터 전부 다시 해요. 반쪽 그래프에 바뀐 것만 덧붙이지 않아요. `GET /v1/kgs/main`의 `graph_export`에 마지막 시도의 성공 여부, 실패 이유 코드, 전부/변경, 노드·관계·지운 수, 변경 번호, 시각, 이 서버에서 도는 중인지가 있어요. 명령줄 `ingest run`은 계속 플래그만 써요.
 
 ### Cypher로 읽기 (ADR-0207)
@@ -482,7 +482,7 @@ POST /v1/kgs/main/graph-store:query
 - 수는 `params`에서 소수점이나 지수가 없으면 정수, 있으면 실수로 가요(`2`와 `2.0`은 달라요).
 - 노드는 `{"_type":"node","id":...,"labels":[...],"properties":{...}}`, 관계는 `{"_type":"relationship","type":...,"src":...,"dst":...}`로 와요. `id`는 FalkorDB 안의 번호라 바뀔 수 있어요. 오래 쓸 키는 `praxium_id`예요.
 - 호출자는 **그 KG를 통째로 읽을 수 있어야** 해요(타입으로 잘린 권한이면 `permission.not_in_scope`예요). 등급은 그래프가 가진 가장 높은 민감도 이상이어야 해요(연결의 `max_sensitivity`와 메타 노드가 말하는 것 가운데 높은 쪽). 낮으면 `permission.not_in_scope`(이유 `graph_sensitivity`)이고 그래프에는 아무것도 보내지 않아요.
-- 적재 대상이 없는 KG, 아직 적재하지 않은 그래프는 `conflict.state_not_allowed`(이유 `kg_not_copied`, `graph_not_loaded`)예요.
+- 적재 대상이 없는 KG, 아직 적재하지 않은 그래프는 `conflict.state_not_allowed`(이유 `kg_not_copied`, `graph_not_loaded`, `graph_rebuilding`)예요. `graph_rebuilding`은 복사하는 속성의 집합이 바뀌어 서버가 그래프를 다시 만드는 중이라는 뜻이니 `Retry-After`만큼 기다렸다 다시 물어요.
 - 감사 기록(`GET /v1/audit-records?filter[action][equals]=graph_query`)에 호출마다 한 줄이 남아요: 누가, 어느 KG, 질의의 해시, 행 수, 결과(거절한 것도), 걸린 시간, 채널. **질의 글과 `params`의 값은 남기지 않아요.**
 - 로그인과 연결은 적재와 같은 연결 설정을 써요. 그래서 이 길은 `GRAPH.RO_QUERY`를 쓸 수 있는 계정이어야 해요(아래 "진짜 FalkorDB로 확인하기"의 ACL 예시에 `+GRAPH.RO_QUERY`를 더해요).
 
