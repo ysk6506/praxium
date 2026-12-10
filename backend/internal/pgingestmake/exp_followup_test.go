@@ -222,7 +222,7 @@ func TestExpTheMarkOfTheRegistryIsOnTheObjectsThatARetirableReferenceOfTheRunPoi
 func TestExpWhileTheIdentificationLeavesPairsNoObjectIsACandidateForRetirementWhoeverGoesOnWithTheExpansion(t *testing.T) {
 	s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.IdnServerSource, expServerRetiring()))
 	rows := idnChain("c", 60, 30)
-	l1, _ := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(rows...), pgingestrig.RdfT0, 2, 0, 0, 0, 0)
+	l1, _ := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(rows...), pgingestrig.RdfT0, pgingestrig.IdnLimits{PageRows: 2, Size: 0, Turns: 0, Rounds: 0, Settle: 0})
 	expApplyMarked(s, t)
 	s.RdfSettle(t, l1)
 	k := s.Ref.KGNo
@@ -232,7 +232,7 @@ func TestExpWhileTheIdentificationLeavesPairsNoObjectIsACandidateForRetirementWh
 	before := live()
 	// the records are changed in the eyes of the comparison, and the identification of this run is held to two turns and one pair
 	s.E.Exec(t, fmt.Sprintf(`UPDATE %s SET raw_hash = '\x00'`, pgingestrig.PgiTable(s.Ref, pgschema.TableRawRecord)))
-	l2, id := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(rows...), pgingestrig.RdfT0.Add(time.Hour), 2, 0, 2, 0, 1)
+	l2, id := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(rows...), pgingestrig.RdfT0.Add(time.Hour), pgingestrig.IdnLimits{PageRows: 2, Size: 0, Turns: 2, Rounds: 0, Settle: 1})
 	if id.Unsettled == 0 {
 		t.Fatalf("the identification left nothing (%+v): the test does not look at what it is meant to", id)
 	}

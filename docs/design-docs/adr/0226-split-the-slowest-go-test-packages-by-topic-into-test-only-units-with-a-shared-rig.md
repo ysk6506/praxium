@@ -48,7 +48,7 @@ touches_protected:
   - docs/design-docs/adr/0218-a-source-is-collected-when-a-run-is-applied-waits-have-reasons-and-dormant-waits-are-not-read-again.md
 updates_docs:
   - ARCHITECTURE.md
-decision_hash: 641dc8f0ff09bfe5
+decision_hash: 89ce83a1b33b851f
 ---
 # ADR-0226 가장 오래 걸리는 Go 테스트 패키지(pgingest, pgstore)를 주제별 테스트 전용 단위로 나누고 공용 도우미를 도우미 단위에 둔다
 
@@ -59,7 +59,7 @@ Go 커버리지 검사는 패키지마다 14분(840초) 제한을 두고(`harnes
 ## 결정
 
 1. **테스트를 주제별 테스트 전용 단위로 옮긴다.** Go 패키지는 폴더이므로 새 폴더가 필요하다. `adapter.pgingest`는 `pgingestmake`(식별·확장·계산), `pgingestrun`(실행 흐름·정리·보류·재개 등), `pgingestmeasure`(측정 테스트 아홉 개)로, `adapter.pgstore`는 `pgstoreschema`(질의 스키마, KG 확장), `pgstoremake`(KG 표의 생성과 조정), `pgstoreapply`(삭제, 만들기, 청크 쓰기, 읽기, 외부 패키지 테스트)로 나눈다. 새 단위는 `may_import: []`이고 테스트 파일만 `test_may_import`로 필요한 단위를 가져온다(`pgcheck`, `ingestpgcheck`, `sourcecheck`와 같은 모양). 규칙을 풀지 않고 새 단위를 등록한 것이다.
-2. **공용 도우미는 도우미 단위에 둔다.** 여러 새 단위가 같이 쓰는 도우미(테스트 서버 열기, 표본 소스, KG 만들기 등)는 `adapter.pgingestrig`, `adapter.pgstorerig`로 옮겨 이름을 대문자로 내보낸다. `*testing.T` 대신 `TB` 인터페이스를 받아 `testing`을 가져오지 않는다(GOARCH013). 도우미 단위는 테스트 단위만 `test_may_import`로 가져온다. 도우미가 옳게 동작하는지는 각 단위의 `rig_test.go`가 확인한다.
+2. **공용 도우미는 도우미 단위에 둔다.** 여러 새 단위가 같이 쓰는 도우미(테스트 서버 열기, 표본 소스, KG 만들기 등)는 `adapter.pgingestrig`, `adapter.pgstorerig`로 옮겨 이름을 대문자로 내보낸다. `*testing.T` 대신 `TB` 인터페이스를 받아 `testing`을 가져오지 않는다(GOARCH013). 운영 코드 규칙(복잡도, 인자 수, 드라이버 가져오기)도 적용되므로 함수를 쪼개고 인자는 `IdnLimits`로 묶고, 서버의 SQLSTATE를 읽는 `pgstore.SQLState`를 `seam.go`에 둔다. 도우미 단위는 테스트 단위만 `test_may_import`로 가져온다. 도우미가 옳게 동작하는지는 각 단위의 `rig_test.go`가 확인한다.
 3. **안 보이는 이름이 필요한 테스트는 원래 패키지에 남는다.** 필드나 메서드를 직접 쓰는 테스트는 그 패키지에 그대로 둔다(pgingest 45개, pgstore 약 110개). 그 테스트가 쓰는 도우미는 복사본을 함께 둔다(중복 약 1,200줄).
 4. **다른 폴더의 테스트가 읽어야 하는 이름은 최소로 내보낸다.** 시험용 훅 필드(`IdentSeen`, `ExpTest`, `RcpSeen`, `RclSeen`, `IsoSeen`, `DiffSeen`, `StlSeen`, `LiveSeen`, `PrbSeen`, `SchemaSeen`, `DeleteSeen`)와 `SchemaModel.Token`, `NoQuery`, `queryPart.Name`, `Mark`는 이름만 바꾸어 내보내고(동작은 같다, 운영 코드는 nil로 둔다), 안 보이는 함수와 상수는 각 패키지의 `seam.go`에 별칭으로 둔다.
 5. **`test_first`에 새 단위를 넣는다.** `go test`는 앞에 적은 패키지부터 시작한다(ADR-0151). 오래 걸리는 새 단위를 앞에 둔다.

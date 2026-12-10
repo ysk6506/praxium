@@ -1,5 +1,7 @@
 package pgstore
 
+import "github.com/lib/pq"
+
 // What this package keeps unexported and the tests of its units in other packages read (ADR-0226). The tests of the making
 // and the adjusting of the schemas of a KG live in pgstoreschema and pgstoremake so that each package has its own time limit;
 // a package of another folder reaches only what is exported, so the few names such a test reads are given here, under the same
@@ -38,3 +40,13 @@ var (
 	TestKGKey        = testKGKey
 	TestKGModels     = testKGModels
 )
+
+// SQLState is the SQLSTATE code of an error that the server answered (a *pq.Error that the error is, not one it wraps), and whether it is one.
+// The tests of the folders that may not import the driver read the codes of the server with it.
+func SQLState(err error) (string, bool) {
+	pe, ok := err.(*pq.Error)
+	if !ok {
+		return "", false
+	}
+	return string(pe.Code), true
+}

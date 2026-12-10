@@ -22,7 +22,7 @@ func idnConflict(t *testing.T, m int, explain bool) (map[string]*pgingestrig.Idn
 		first = append(first, "A"+strconv.Itoa(i)+",sn"+strconv.Itoa(i)+",Zorvane,u"+strconv.Itoa(i))
 		second = append(second, "A"+strconv.Itoa(i)+",sn"+strconv.Itoa(i)+",Zorvane,PH")
 	}
-	l1, _ := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(first...), pgingestrig.RdfT0, 1000, 500, 0, 0, 0)
+	l1, _ := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(first...), pgingestrig.RdfT0, pgingestrig.IdnLimits{PageRows: 1000, Size: 500, Turns: 0, Rounds: 0, Settle: 0})
 	pgingestrig.IdnApply(s, t)
 	s.RdfSettle(t, l1)
 	s.E.Exec(t, `VACUUM ANALYZE`)
@@ -32,7 +32,7 @@ func idnConflict(t *testing.T, m int, explain bool) (map[string]*pgingestrig.Idn
 		defer func() { s.E.St.IdentSeen = nil }()
 	}
 	began := pgingestrig.IdnNow.Now()
-	_, counts := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(second...), pgingestrig.RdfT0.Add(time.Hour), 1000, 500, 0, 0, 0)
+	_, counts := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(second...), pgingestrig.RdfT0.Add(time.Hour), pgingestrig.IdnLimits{PageRows: 1000, Size: 500, Turns: 0, Rounds: 0, Settle: 0})
 	return plans.Most, pgingestrig.IdnNow.Now().Sub(began), counts
 }
 
@@ -65,5 +65,8 @@ func TestIdnAGroupOfSeveralObjectsIsReadOnceForEachKeyAndWhatAUnitReadsOfItGrows
 // [REQ-883]
 func TestIdnMeasureTheIdentificationOfAGroupOfManyObjects(t *testing.T) {
 	_, took, counts := idnConflict(t, *idnGroup, false)
+	if counts.Rounds == 0 {
+		t.Errorf("the identification of a group of %d records made no round: %+v", *idnGroup, counts)
+	}
 	t.Logf("a group of %d records of %d objects: %v, %+v", *idnGroup, *idnGroup, took, counts)
 }

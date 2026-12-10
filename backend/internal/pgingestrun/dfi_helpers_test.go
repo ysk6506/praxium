@@ -34,7 +34,7 @@ func dfiRunTo(s *pgingestrig.RdfSetup, t *testing.T, texts pgingestrig.PgiTexts,
 func dfiRunToWith(s *pgingestrig.RdfSetup, t *testing.T, texts pgingestrig.PgiTexts, at time.Time, full bool, pageRows, rows, chunk int) (ingest.RunLease, ingest.DiffCounts) {
 	t.Helper()
 	plans := pgingestrig.RclPlans(s)
-	l, _ := pgingestrig.IdnPipelineWith(s, t, texts, at, pageRows, 0, 0, 0, 0)
+	l, _ := pgingestrig.IdnPipelineWith(s, t, texts, at, pgingestrig.IdnLimits{PageRows: pageRows, Size: 0, Turns: 0, Rounds: 0, Settle: 0})
 	pgingestrig.RcpExpand(s, t, l, full)
 	pgingestrig.RclObjects(s, t, l, plans, at.UTC().Format(time.RFC3339), 0)
 	pgingestrig.RclDo(s, t, l, plans, 0)

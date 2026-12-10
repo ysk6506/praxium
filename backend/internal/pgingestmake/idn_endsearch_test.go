@@ -123,10 +123,10 @@ func idnfAmbiguous(t *testing.T, second ...string) (ingest.IdentifyCounts, map[s
 	t.Helper()
 	s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.IdnServerSource, pgingestrig.IdnServerMapping))
 	first := []string{"A,sn1,Zorvane,u1", "B,sn2,Zorvane,u2"}
-	l1, _ := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(first...), pgingestrig.RdfT0, 3, 0, 0, 0, 0)
+	l1, _ := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(first...), pgingestrig.RdfT0, pgingestrig.IdnLimits{PageRows: 3, Size: 0, Turns: 0, Rounds: 0, Settle: 0})
 	pgingestrig.IdnApply(s, t)
 	s.RdfSettle(t, l1)
-	_, counts := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(append(first, second...)...), pgingestrig.RdfT0.Add(time.Hour), 4, 7, 0, 0, 0)
+	_, counts := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(append(first, second...)...), pgingestrig.RdfT0.Add(time.Hour), pgingestrig.IdnLimits{PageRows: 4, Size: 7, Turns: 0, Rounds: 0, Settle: 0})
 	bound := map[string]string{}
 	for _, b := range pgingestrig.IdnBounds(s, t) {
 		bound[b.Key] = b.Ref

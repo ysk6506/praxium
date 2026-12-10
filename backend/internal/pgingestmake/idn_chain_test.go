@@ -51,7 +51,7 @@ func TestIdnAChainOfRecordsLongerThanTheTurnsOfTheDefaultIsOneObjectAndTheTurnsI
 	turns := map[int]int{}
 	for _, n := range []int{27, 110, 440} {
 		s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.IdnServerSource, pgingestrig.IdnServerMapping))
-		_, counts := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(idnChain("r", n, n/2)...), pgingestrig.RdfT0, 2, 0, 0, 0, 0)
+		_, counts := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(idnChain("r", n, n/2)...), pgingestrig.RdfT0, pgingestrig.IdnLimits{PageRows: 2, Size: 0, Turns: 0, Rounds: 0, Settle: 0})
 		objs := idnObjectsOf(s, t)
 		if len(objs) != 1 || counts.NewObjects != 1 || counts.Unsettled != 0 || counts.Unresolved != 0 {
 			t.Fatalf("a chain of %d records is %d objects: %+v", n, len(objs), counts)
@@ -70,7 +70,7 @@ func TestIdnARoundWhoseSearchIsStoppedByItsLimitBindsNoGroupThatIsNotWholeAndLea
 	s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.IdnServerSource, pgingestrig.IdnServerMapping))
 	// a chain of 60 records, which two turns do not follow to its end (and Go is let hold one pair, so it does not end it either), and three records that share their keys, which they do
 	rows := append(idnChain("c", 60, 30), "s1,snS1,Zorvane,uS1", "s2,snS1,Zorvane,uS2", "s3,snS3,Zorvane,uS2")
-	_, counts := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(rows...), pgingestrig.RdfT0, 2, 0, 2, 0, 1)
+	_, counts := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(rows...), pgingestrig.RdfT0, pgingestrig.IdnLimits{PageRows: 2, Size: 0, Turns: 2, Rounds: 0, Settle: 1})
 	objs := idnObjectsOf(s, t)
 	if counts.Unsettled != 60 || counts.Unresolved != 60 || counts.NewObjects != 1 || len(objs) != 1 {
 		t.Fatalf("%+v, %d objects: %v", counts, len(objs), objs)
@@ -96,7 +96,7 @@ func TestIdnTheSameChainWithTheLimitOfTheTurnsRaisedIsOneObjectAndMakesTheSameOb
 	var want string
 	for n, order := range []func([]string) []string{func(r []string) []string { return r }, idnReversed, func(r []string) []string { return idnRotated(r, 17) }} {
 		s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.IdnServerSource, pgingestrig.IdnServerMapping))
-		_, counts := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(order(idnChain("c", 60, 30))...), pgingestrig.RdfT0, 2+n, 7, 0, 0, 0)
+		_, counts := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(order(idnChain("c", 60, 30))...), pgingestrig.RdfT0, pgingestrig.IdnLimits{PageRows: 2 + n, Size: 7, Turns: 0, Rounds: 0, Settle: 0})
 		if counts.NewObjects != 1 || counts.Unsettled != 0 {
 			t.Fatalf("%+v", counts)
 		}

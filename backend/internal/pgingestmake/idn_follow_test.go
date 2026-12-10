@@ -30,7 +30,7 @@ func idnfRackRun(later ...string) []string {
 func idnfFirstRun(t *testing.T) *pgingestrig.RdfSetup {
 	t.Helper()
 	s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.PgiSourceJSON, pgingestrig.IdnMapping))
-	l1, _ := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts("a0,S,B,F,R1,rkA,tA", "k0,S,B,F,R9,rkK,tK"), pgingestrig.RdfT0, 2, 0, 0, 0, 0)
+	l1, _ := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts("a0,S,B,F,R1,rkA,tA", "k0,S,B,F,R9,rkK,tK"), pgingestrig.RdfT0, pgingestrig.IdnLimits{PageRows: 2, Size: 0, Turns: 0, Rounds: 0, Settle: 0})
 	pgingestrig.IdnApply(s, t)
 	s.RdfSettle(t, l1)
 	return s
@@ -48,7 +48,7 @@ func TestIdnARecordThatSharesAKeyOnlyWithARecordThatIsLeftWithAChainIsLeftWithTh
 	// p0 shares the last tag of the chain, which is left (a turn, and Go holds one pair); q0 shares nothing with the chain, only its room
 	// and its name with p0, so it is in the group of p0 and is left with it
 	second := idnfRackRun("p0,S,B,F,RN,np,t5", "q0,S,B,F,RN,np,tQ")
-	l2, counts2 := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts(second...), pgingestrig.RdfT0.Add(time.Hour), 2, 0, 1, 0, 1)
+	l2, counts2 := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts(second...), pgingestrig.RdfT0.Add(time.Hour), pgingestrig.IdnLimits{PageRows: 2, Size: 0, Turns: 1, Rounds: 0, Settle: 1})
 	if counts2.Unsettled == 0 || idnfConflicts(s, t) != 0 {
 		t.Fatalf("the limited run: %+v, %d conflicts", counts2, idnfConflicts(s, t))
 	}
@@ -59,13 +59,13 @@ func TestIdnARecordThatSharesAKeyOnlyWithARecordThatIsLeftWithAChainIsLeftWithTh
 	}
 	// the same run with the rows in the other order (other numbers of the records, other units) leaves the same
 	other := idnfFirstRun(t)
-	_, countsR := pgingestrig.IdnPipelineWith(other, t, idnPlacesTexts(idnReversed(second)...), pgingestrig.RdfT0.Add(time.Hour), 2, 0, 1, 0, 1)
+	_, countsR := pgingestrig.IdnPipelineWith(other, t, idnPlacesTexts(idnReversed(second)...), pgingestrig.RdfT0.Add(time.Hour), pgingestrig.IdnLimits{PageRows: 2, Size: 0, Turns: 1, Rounds: 0, Settle: 1})
 	if got, want := idnState(other, t), idnState(s, t); got != want || countsR != counts2 {
 		t.Errorf("the rows in the other order make\n%s %+v\nand in this order\n%s %+v", got, countsR, want, counts2)
 	}
 	pgingestrig.IdnApply(s, t)
 	s.RdfSettle(t, l2)
-	_, counts3 := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts(second...), pgingestrig.RdfT0.Add(2*time.Hour), 2, 0, 0, 0, 0)
+	_, counts3 := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts(second...), pgingestrig.RdfT0.Add(2*time.Hour), pgingestrig.IdnLimits{PageRows: 2, Size: 0, Turns: 0, Rounds: 0, Settle: 0})
 	refs := map[string]bool{}
 	for _, b := range pgingestrig.IdnBounds(s, t) {
 		if b.Feed == 4 && (strings.HasPrefix(b.Key, "c") || b.Key == "p0" || b.Key == "q0" || b.Key == "k0") {
@@ -169,7 +169,7 @@ func TestIdnAGroupOfALaterRoundThatSharesAKeyWithAChainThatIsLeftIsLeftWholeEven
 	// the next run, with the limits of the default, makes the two chains and the rack they share a tag with one object
 	pgingestrig.IdnApply(s, t)
 	s.RdfSettle(t, l2)
-	_, counts3 := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts(rows...), pgingestrig.RdfT0.Add(2*time.Hour), 2, 0, 0, 0, 0)
+	_, counts3 := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts(rows...), pgingestrig.RdfT0.Add(2*time.Hour), pgingestrig.IdnLimits{PageRows: 2, Size: 0, Turns: 0, Rounds: 0, Settle: 0})
 	refs := map[string]bool{}
 	for _, b := range pgingestrig.IdnBounds(s, t) {
 		if b.Feed == 4 && (b.Key[0] == 'c' || b.Key[0] == 'q' || b.Key == "k0") {
@@ -194,7 +194,7 @@ func TestIdnTheKeyOfAGroupIsLookedAtOnceInTheEarlierRoundsForAPairTheyLeftAndWha
 		}
 		var reads []idnfStatementRead
 		s.E.St.IdentSeen = idnfWatch(map[string]bool{"leave the records of the groups that are not whole": true}, &reads)
-		_, counts := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts(rows...), pgingestrig.RdfT0.Add(time.Hour), 1000, 0, 1, 0, 1)
+		_, counts := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts(rows...), pgingestrig.RdfT0.Add(time.Hour), pgingestrig.IdnLimits{PageRows: 1000, Size: 0, Turns: 1, Rounds: 0, Settle: 1})
 		s.E.St.IdentSeen = nil
 		objs := map[string]bool{}
 		for _, b := range pgingestrig.IdnBounds(s, t) {
@@ -296,7 +296,7 @@ func idnfSettled(t *testing.T, n, size int) ([]idnfStatementRead, ingest.Identif
 	var reads []idnfStatementRead
 	s.E.St.IdentSeen = idnfWatch(idnfSettleWhats, &reads)
 	defer func() { s.E.St.IdentSeen = nil }()
-	_, counts := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(idnShuffled(n, int64(n))...), pgingestrig.RdfT0, 5000, size, 1, 0, 0)
+	_, counts := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(idnShuffled(n, int64(n))...), pgingestrig.RdfT0, pgingestrig.IdnLimits{PageRows: 5000, Size: size, Turns: 1, Rounds: 0, Settle: 0})
 	if objs := idnObjectsOf(s, t); len(objs) != 1 || counts.Unsettled != 0 {
 		t.Fatalf("a chain of %d records is %d objects: %+v", n, len(objs), counts)
 	}

@@ -51,7 +51,7 @@ func TestIdnAChainOfRecordsInAnyOrderIsOneObjectWhenTheTurnsEndBeforeItsEndAndGo
 		s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.IdnServerSource, pgingestrig.IdnServerMapping))
 		pages := 0
 		s.E.St.IdentSeen = idnfCount("read the pairs of the groups that are not whole", &pages)
-		_, counts := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(idnShuffled(tc.n, int64(tc.n))...), pgingestrig.RdfT0, 1000, 500, tc.turns, 0, tc.settle)
+		_, counts := pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(idnShuffled(tc.n, int64(tc.n))...), pgingestrig.RdfT0, pgingestrig.IdnLimits{PageRows: 1000, Size: 500, Turns: tc.turns, Rounds: 0, Settle: tc.settle})
 		s.E.St.IdentSeen = nil
 		objs := idnObjectsOf(s, t)
 		t.Logf("a chain of %d records, turns %d, Go holds %d pairs: %d objects, %d turns, Go read %d pages, %+v", tc.n, tc.turns, tc.settle, len(objs), idnTurns(s, t), pages, counts)
@@ -207,7 +207,7 @@ func idnPlacesTexts(rows ...string) pgingestrig.PgiTexts { return idnPlaces(rows
 func TestIdnAChainThatIsLeftAndARecordOfALaterRoundThatSharesAKeyWithItAreLeftTogetherAndThenMadeOneObject(t *testing.T) {
 	s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.PgiSourceJSON, pgingestrig.IdnMapping))
 	first := []string{"a0,S,B,F,R1,rkA,tA", "k0,S,B,F,R9,rkK,tK"}
-	l1, _ := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts(first...), pgingestrig.RdfT0, 2, 0, 0, 0, 0)
+	l1, _ := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts(first...), pgingestrig.RdfT0, pgingestrig.IdnLimits{PageRows: 2, Size: 0, Turns: 0, Rounds: 0, Settle: 0})
 	pgingestrig.IdnApply(s, t)
 	s.RdfSettle(t, l1)
 	// a chain of racks in a room there is, which the run leaves (a turn, and Go holds one pair), one of the tags of which is a tag of a
@@ -221,7 +221,7 @@ func TestIdnAChainThatIsLeftAndARecordOfALaterRoundThatSharesAKeyWithItAreLeftTo
 		second = append(second, fmt.Sprintf("c%02d,S,B,F,R1,n%d,%s", i, (i+1)/2, tag))
 	}
 	second = append(second, "q0,S,B,F,RN,nq,t5")
-	l2, counts2 := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts(second...), pgingestrig.RdfT0.Add(time.Hour), 2, 0, 1, 0, 1)
+	l2, counts2 := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts(second...), pgingestrig.RdfT0.Add(time.Hour), pgingestrig.IdnLimits{PageRows: 2, Size: 0, Turns: 1, Rounds: 0, Settle: 1})
 	if counts2.Unsettled == 0 {
 		t.Fatalf("the limited run left nothing: %+v", counts2)
 	}
@@ -235,7 +235,7 @@ func TestIdnAChainThatIsLeftAndARecordOfALaterRoundThatSharesAKeyWithItAreLeftTo
 	}
 	pgingestrig.IdnApply(s, t)
 	s.RdfSettle(t, l2)
-	_, counts3 := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts(second...), pgingestrig.RdfT0.Add(2*time.Hour), 2, 0, 0, 0, 0)
+	_, counts3 := pgingestrig.IdnPipelineWith(s, t, idnPlacesTexts(second...), pgingestrig.RdfT0.Add(2*time.Hour), pgingestrig.IdnLimits{PageRows: 2, Size: 0, Turns: 0, Rounds: 0, Settle: 0})
 	refs := map[string]bool{}
 	for _, b := range pgingestrig.IdnBounds(s, t) {
 		if b.Feed == 4 && (strings.HasPrefix(b.Key, "c") || b.Key == "q0" || b.Key == "k0") {
@@ -254,7 +254,7 @@ func TestIdnAChainThatIsLeftAndARecordOfALaterRoundThatSharesAKeyWithItAreLeftTo
 func TestIdnTheLabelsOfTheTurnsBeforeTheLastTwoAreTakenAwayAndTheRowsOfThemAreAtMostTwoForEachPair(t *testing.T) {
 	for _, turns := range []int{0, 3} {
 		s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.IdnServerSource, pgingestrig.IdnServerMapping))
-		pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(idnShuffled(1600, 5)...), pgingestrig.RdfT0, 1000, 500, turns, 0, 0)
+		pgingestrig.IdnPipelineWith(s, t, pgingestrig.IdnServers(idnShuffled(1600, 5)...), pgingestrig.RdfT0, pgingestrig.IdnLimits{PageRows: 1000, Size: 500, Turns: turns, Rounds: 0, Settle: 0})
 		k := s.Ref.KGNo
 		pairs := s.E.Count(t, fmt.Sprintf(`SELECT count(DISTINCT pid) FROM "s_%d".calc_label`, k))
 		rows := s.E.Count(t, fmt.Sprintf(`SELECT count(*) FROM "s_%d".calc_label`, k))

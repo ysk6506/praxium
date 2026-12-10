@@ -3,9 +3,9 @@ package pgstoreschema
 import (
 	"context"
 	"database/sql"
-	"github.com/lib/pq"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"github.com/ysk6506/praxium/backend/internal/pgstore"
 	"github.com/ysk6506/praxium/backend/internal/pgstorerig"
 	"strings"
 	"testing"
@@ -91,7 +91,7 @@ func TestQscAGradeRoleHasNoRightOnAnotherKGOnTheStorageSchemaOrOnAHigherGrade(t 
 	for _, q := range denied {
 		w.As(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
 			_, err := tx.Exec(q)
-			if pe, ok := err.(*pq.Error); !ok || pe.Code != "42501" {
+			if code, ok := pgstore.SQLState(err); !ok || code != "42501" {
 				t.Errorf("%s: %v (want permission denied)", q, err)
 			}
 		})

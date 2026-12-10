@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"github.com/lib/pq"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"github.com/ysk6506/praxium/backend/internal/pgstore"
 	"github.com/ysk6506/praxium/backend/internal/pgstorerig"
 	"strings"
 	"testing"
@@ -87,7 +87,7 @@ func TestQscAFunctionOfAPastTimeAnswersForTheNumberAndRaisesAnErrorForOneThatCan
 	for _, at := range []string{"1", "4", "99"} {
 		w.As(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
 			_, err := tx.Exec(`SELECT * FROM machine_at(` + at + `)`)
-			if pe, ok := err.(*pq.Error); !ok || string(pe.Code) != pgschema.CodeNotReadable {
+			if code, ok := pgstore.SQLState(err); !ok || code != pgschema.CodeNotReadable {
 				t.Errorf("machine_at(%s): %v (want %s)", at, err, pgschema.CodeNotReadable)
 			}
 		})
@@ -148,7 +148,7 @@ func TestQscAGradeRoleHasNoRightOnTheSetForALargeApplyOfAHigherGrade(t *testing.
 	w := qscOpen(t)
 	w.As(t, model.SensitivityOpen, true, func(tx *sql.Tx) {
 		_, err := tx.Exec("SELECT 1 FROM " + pgschema.QuoteIdent(pgschema.QuerySchemaName(w.No, model.SensitivityConfidential, true)) + ".machine")
-		if pe, ok := err.(*pq.Error); !ok || pe.Code != "42501" {
+		if code, ok := pgstore.SQLState(err); !ok || code != "42501" {
 			t.Errorf("the set of a higher grade for a large apply: %v (want permission denied)", err)
 		}
 	})
