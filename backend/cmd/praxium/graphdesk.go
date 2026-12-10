@@ -76,11 +76,11 @@ func serveGraphStores(ctx context.Context, p serverPlan, d wiring, on servedStor
 }
 
 // offer gives the routes of the graph stores the desk; a server that has none (a nil desk) leaves them to say so.
-func (g *graphDesk) offer(cfg *httpapi.Config, limits kgread.LimitSettings, clock kernel.Clock) {
+func (g *graphDesk) offer(cfg *httpapi.Config, limits *kgread.AccountLimits) {
 	if g != nil {
 		cfg.GraphStores = g
-		// the calls of the REST route of the graph are counted against the limits of the account like those of /mcp, apart from them
-		cfg.GraphQuery = g.cypher(kgread.NewAccountLimits(limits, clock))
+		// the calls of the REST route of the graph are counted against the limits of the account with those of /mcp, in the same count (ADR-0213)
+		cfg.GraphQuery = g.cypher(limits)
 	}
 }
 

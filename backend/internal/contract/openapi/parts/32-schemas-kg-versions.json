@@ -155,7 +155,7 @@
       },
       "GraphDiffAttribute": {
         "type": "object",
-        "description": "One attribute of a changed entity. A value above what the caller may read is masked: the change is there, the values are null.",
+        "description": "One attribute of a changed entity. A value above what the caller may read is masked: the change is there, and the values, the grades, the bases and grade_changed are not (ADR-0213).",
         "properties": {
           "name": {
             "type": "string",

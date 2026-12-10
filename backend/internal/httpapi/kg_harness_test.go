@@ -56,6 +56,8 @@ type kgOptions struct {
 	// scope key of the types that have it, so that a grant can cut their rows by it (ADR-0204).
 	grants    access.GrantStore
 	scopeKeys bool
+	// limits is the account limits the server shares with the other entries (ADR-0213); nil gives the server none.
+	limits *kgread.AccountLimits
 }
 
 func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
@@ -150,7 +152,7 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 	}
 	srv, err := httpapi.New(httpapi.Config{
 		Registry: fx.Reg, Authenticator: fixedAuthenticator{token: testToken, roles: roles}, Clock: clock, IDs: kernel.NewSequentialIDs(), Events: evlog,
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs, Grants: opts.grants,
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs, Grants: opts.grants, ReadLimits: opts.limits,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -128,6 +128,9 @@ type Config struct {
 	EventRecheck     time.Duration
 	// Limits are the limits of the calls of one account (zero is the defaults).
 	Limits Limits
+	// ReadLimits is the count of the objects an account reads in an hour (REQ-519), which the MCP interface and the reads of REST share (ADR-0213). Nil
+	// counts none.
+	ReadLimits *kgread.AccountLimits
 	// UI is the built web UI, served at / next to the API. Nil means the server serves the API only (ADR-0035).
 	UI fs.FS
 	// Version is the build version, reported by capabilities later and logged now.
@@ -194,6 +197,7 @@ type Server struct {
 	info         ServerInfo
 	eventsServed bool // a log was given (the server takes in runs); without it the routes of events say the feature is off
 	calls        *callLimits
+	readLimits   *kgread.AccountLimits
 	streams      eventStreams
 	eventConns   int
 	eventBeat    time.Duration
@@ -235,6 +239,7 @@ func New(cfg Config) (*Server, error) {
 		}
 	}
 	s.calls = newCallLimits(cfg.Limits)
+	s.readLimits = cfg.ReadLimits
 	if err := s.setEvents(cfg); err != nil {
 		return nil, err
 	}

@@ -29,6 +29,10 @@ func (c *call) resourceTimeline() {
 		c.notFound("resource_kind", kind)
 		return
 	}
+	if !c.newSight().source(id) {
+		c.notFound("source", id)
+		return
+	}
 	f, fp, ok := c.timelineFilter(id)
 	if !ok {
 		return

@@ -101,8 +101,16 @@ func (c *call) listDefinitionItems() {
 		c.itemsError(err)
 		return
 	}
+	// the definition of a source is read by the callers whose grants cover the source (REQ-1232)
+	sees := c.newSight()
+	kept := make([]ItemInfo, 0, len(list.Items))
+	for _, it := range list.Items {
+		if it.Kind != "source" || sees.source(it.Name) {
+			kept = append(kept, it)
+		}
+	}
 	// a cursor is of the set it was issued at: the set moves, and a page of another set is not one list
-	c.serveList(itemListDef(list.Items), "definition-items."+list.SetHash, "", map[string]any{"definition_set": setView(DefinitionSetRef{No: list.SetNo, Hash: list.SetHash})})
+	c.serveList(itemListDef(kept), "definition-items."+list.SetHash, "", map[string]any{"definition_set": setView(DefinitionSetRef{No: list.SetNo, Hash: list.SetHash})})
 }
 
 // getDefinitionItem serves GET /v1/definition-items/{item_id}: the item with its document, the tag to send back as if_match, and its
@@ -124,6 +132,10 @@ func (c *call) getDefinitionItem() {
 			return
 		}
 		c.itemsError(err)
+		return
+	}
+	if it.Kind == "source" && !c.newSight().source(it.Name) {
+		c.notFound("definition-item", id)
 		return
 	}
 	history := make([]map[string]any, 0, len(it.History))

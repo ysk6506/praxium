@@ -16,6 +16,9 @@ var runListDef = &listDef{filters: map[string][]string{"kg": {"equals"}, "source
 // since it goes on from a run number.
 const runCursorGeneration = "sync-runs"
 
+// maxRunPages is how many pages of the service one page of the list of runs reads to fill itself when the scope of the caller leaves some of them out.
+const maxRunPages = 20
+
 // listSyncRuns serves GET /v1/sync-runs: a page of the runs the filter picks, newest first. The cursor holds the number of the last run of
 // the page, and a page holds at most ingestsvc.MaxPage runs whatever the limit says.
 func (c *call) listSyncRuns() {
@@ -42,20 +45,49 @@ func (c *call) listSyncRuns() {
 		}
 		f.Before = before
 	}
-	page, err := svc.List(c.r.Context(), f)
-	if err != nil {
-		c.ingestError(err, ingestRef{kg: f.KG})
+	sees := c.newSight()
+	kept, next, ok := c.runsSeen(svc, sees, f, fp)
+	if !ok {
 		return
 	}
-	items := make([]map[string]any, 0, len(page.Runs))
-	for _, r := range page.Runs {
-		items = append(items, runView(r))
-	}
-	var next any
-	if page.Next > 0 {
-		next = encodeCursor(cursorBody{Gen: runCursorGeneration, Query: fp, ID: strconv.FormatInt(page.Next, 10)})
+	items := make([]map[string]any, 0, len(kept))
+	for _, r := range kept {
+		items = append(items, runView(sees.shown(r)))
 	}
 	c.ok(items, map[string]any{"result_complete": map[string]any{"returned": len(items), "truncated": false, "reason": nil, "next_cursor": next}})
+}
+
+// runsSeen reads the page of runs the caller may read. The runs a caller reads are those of the sources and the KGs its grants cover (REQ-1232). The service
+// pages by run number, so a page the scope leaves short is filled from the next ones (up to maxRunPages of them), and the cursor goes on from the last run the
+// page holds.
+func (c *call) runsSeen(svc IngestService, sees *sight, f ingestsvc.Filter, fp string) ([]ingestsvc.Run, any, bool) {
+	var kept []ingestsvc.Run
+	cursor := func(id int64) any {
+		return encodeCursor(cursorBody{Gen: runCursorGeneration, Query: fp, ID: strconv.FormatInt(id, 10)})
+	}
+	for pages := 0; ; pages++ {
+		page, err := svc.List(c.r.Context(), f)
+		if err != nil {
+			c.ingestError(err, ingestRef{kg: f.KG})
+			return nil, nil, false
+		}
+		for _, r := range page.Runs {
+			if sees.run(r) {
+				kept = append(kept, r)
+			}
+		}
+		if len(kept) > f.Limit {
+			kept = kept[:f.Limit]
+			return kept, cursor(kept[len(kept)-1].ID), true
+		}
+		if page.Next <= 0 {
+			return kept, nil, true
+		}
+		if len(kept) == f.Limit || pages+1 >= maxRunPages {
+			return kept, cursor(page.Next), true
+		}
+		f.Before = page.Next
+	}
 }
 
 // runFilter turns the filters of a list of runs into the filter of the service. A value that is no source id and no stage can match no run,
@@ -120,7 +152,15 @@ func (c *call) listSources() {
 		c.ingestError(err, ingestRef{})
 		return
 	}
-	c.serveList(sourceList(sources), "sources", "", nil)
+	// the sources a caller reads are those in the source scope of its grants (REQ-1232)
+	sees := c.newSight()
+	kept := sources[:0:0]
+	for _, s := range sources {
+		if sees.source(s.ID) {
+			kept = append(kept, s)
+		}
+	}
+	c.serveList(sourceList(kept), "sources", "", nil)
 }
 
 // getSource serves GET /v1/sources/{source_id}.
@@ -136,6 +176,10 @@ func (c *call) getSource() {
 	source, err := svc.Source(c.r.Context(), id)
 	if err != nil {
 		c.ingestError(err, ingestRef{source: id})
+		return
+	}
+	if !c.newSight().source(id) {
+		c.notFound("source", id)
 		return
 	}
 	c.ok(sourceView(source), map[string]any{"allowed_actions": []allowedAction{c.ingestAction("start", "source", id, true)}})

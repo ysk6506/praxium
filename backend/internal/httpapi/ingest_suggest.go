@@ -57,6 +57,10 @@ func (c *call) datasetCandidates() {
 		}
 	}
 	source := c.r.PathValue("source_id")
+	if !c.newSight().source(source) {
+		c.notFound("source", source)
+		return
+	}
 	got, err := finder.SuggestDatasets(c.r.Context(), source, objectType, attribute)
 	switch {
 	case err == nil:
@@ -92,6 +96,10 @@ func (c *call) suggestMapping() {
 		return
 	}
 	source, dataset := c.r.PathValue("source_id"), c.r.PathValue("dataset_id")
+	if !c.newSight().source(source) {
+		c.notFound("source", source)
+		return
+	}
 	got, err := suggester.Suggest(c.r.Context(), source, dataset, objectType)
 	switch {
 	case err == nil:

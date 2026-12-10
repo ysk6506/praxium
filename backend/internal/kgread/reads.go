@@ -172,7 +172,11 @@ func (s *Service) Flapping(ctx context.Context, req Request, in query.FlappingIn
 	if in.KG == "" {
 		in.KG = req.KG
 	}
-	data, err := s.Queries.Flapping(ctx, in, feed)
+	rf, p := s.ReadFilter(ctx, req)
+	if p != nil {
+		return none, p
+	}
+	data, err := s.Queries.Flapping(ctx, in, feed, rf)
 	if err != nil {
 		return none, s.Refuse(req, err)
 	}
