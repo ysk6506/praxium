@@ -3,9 +3,9 @@ package main
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"net"
 	"net/http"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -111,7 +111,7 @@ func sorted(set map[string]bool) []string {
 	return out
 }
 
-// upgServers lists the serial numbers of the physical servers of the KG main in the answer of the server (the source gives SN-1 and SN-2).
+// upgServers lists the ids of the physical servers of the KG main in the answer of the server (the first list in its data).
 func upgServers(t *testing.T, s *gsdServer) []string {
 	t.Helper()
 	var seen []string
@@ -119,11 +119,28 @@ func upgServers(t *testing.T, s *gsdServer) []string {
 	if code != http.StatusOK {
 		t.Fatalf("the objects: %d %v", code, out)
 	}
-	found := map[string]bool{}
-	for _, m := range regexp.MustCompile(`SN-[0-9]+`).FindAllString(seen[len(seen)-1], -1) {
-		found[m] = true
+	var list []any
+	switch d := out["data"].(type) {
+	case []any:
+		list = d
+	case map[string]any:
+		for _, v := range d {
+			if l, ok := v.([]any); ok {
+				list = l
+			}
+		}
 	}
-	return sorted(found)
+	var ids []string
+	for _, o := range list {
+		if m, ok := o.(map[string]any); ok {
+			ids = append(ids, fmt.Sprint(m["id"], m["object_id"]))
+		}
+	}
+	sort.Strings(ids)
+	if len(ids) == 0 {
+		t.Logf("the answer has no list of objects: %s", seen[len(seen)-1])
+	}
+	return ids
 }
 
 // [REQ-817]
