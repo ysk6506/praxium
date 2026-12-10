@@ -536,6 +536,7 @@ praxium api serve ... -store postgres -store-dsn-file db.dsn -queries -queries-h
 - 모든 호출은 로그에 `praxium query` 한 줄로 남아요(계정, 경로, 등급, 문장의 해시, 행 수, 걸린 시간, 결과). 문장의 글은 남기지 않아요. 같은 줄이 감사 기록(`query_audit`)에도 남아요(이 문서의 10절).
 - 임의 질의(`POST /v1/kgs/{kg}/queries:run`)는 사람인 편집자, 운영자, 관리자만 써요. 서비스 계정은 어떤 역할이어도 거절돼요.
 - 저장한 질의는 서버를 올릴 때와 서버가 정의를 따라가 바꿀 때 모두 다시 준비해 봐요(백그라운드). 안 되는 질의는 `broken`으로 표시되고 부르면 고정된 오류로 답해요. 운영자는 `POST /v1/saved-queries:recheck`로 직접 시킬 수 있어요. 깨진 이유는 `GET /v1/saved-queries/{id}`의 `problems`에 있어요.
+- 저장한 질의를 REST로 저장하거나 지우면(`POST`, `PUT`, `DELETE /v1/saved-queries`) 제안이 만들어져요. 기본 설정에서는 다른 승인자가 승인할 때까지 검토에서 기다리고(202, 응답에 제안 ID), `-solo-approval`을 켠 배포에서 `approver` 역할을 가진 사람이 저장하면 그 자리에서 병합돼요. 응답의 `state`가 `merged`, `in_review`, `unchanged` 중 무엇인지 알려요.
 
 ## 10. 범위가 있는 권한 부여와 감사 기록 (ADR-0194)
 

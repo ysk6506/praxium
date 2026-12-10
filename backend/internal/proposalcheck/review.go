@@ -1,11 +1,13 @@
 package proposalcheck
 
 import (
+	"bytes"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/definitions"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
@@ -14,14 +16,18 @@ import (
 
 // The codes of the reasons the candidate adds to a grade.
 const (
-	CodeObjectsRemoved  = "objects_removed"
-	CodeRemovedMany     = "removed_many"
-	CodeQueryDefinition = "query_definition"
-	CodeQueryRemoved    = "query_removed"
-	CodeEdgeAdded       = "edge_added"
-	CodeEdgeChanged     = "edge_changed"
+	CodeObjectsRemoved    = "objects_removed"
+	CodeRemovedMany       = "removed_many"
+	CodeValuesChanged     = "values_changed"
+	CodeValuesChangedMany = "values_changed_many"
+	CodeQueryDefinition   = "query_definition"
+	CodeQueryRemoved      = "query_removed"
+	CodeEdgeAdded         = "edge_added"
+	CodeEdgeChanged       = "edge_changed"
 	// RemovedShareForR3 is the share of the objects or the links of the head that, taken away, makes a change R3 (an assumption until measured).
-	RemovedShareForR3      = 0.10
+	RemovedShareForR3 = 0.10
+	// ModifiedShareForR3 is the share of the objects of the head whose attribute values change that makes a change R3 (an assumption until measured).
+	ModifiedShareForR3     = 0.10
 	incompleteNeedsPeople  = "the candidate was not computed for every source"
 	migrationUnavailable   = "candidate_unavailable"
 	migrationIncomplete    = "candidate_incomplete"
@@ -31,13 +37,17 @@ const (
 	maxBrokenQueriesListed = 50
 )
 
-// WithCandidate raises the grade of a risk by what the candidate KG shows, and never lowers it (REQ-220): objects or links that the change takes away are at
-// least R2, and R3 when a tenth or more of the objects or of the links of the head go. A candidate that was not computed changes nothing; the static grade
-// of the change stands.
+// WithCandidate raises the grade of a risk by what the candidate KG shows, and never lowers it (REQ-220, ADR-0208): objects or links that the change takes away are
+// at least R2, and R3 when a tenth or more of the objects or of the links of the head go; objects whose attribute values change are at least R2 as well, and R3 when
+// a tenth or more of the objects of the head change their values. A candidate that was not computed changes nothing; the static grade of the change stands. The
+// grade is not lowered because the candidate is a computation from the records the KG keeps, which lacks what the sources hold now, the merge with the KG and
+// the ranking of the feeds: a change that looks small there is not for that reason a small change, so a lower grade is the work of the policy that grades the
+// kinds of change, which has to be approved, and not of a dry run.
 func WithCandidate(r Risk, c *Candidate) Risk {
 	if c == nil || !c.Computed {
 		return r
 	}
+	r = withValues(r, c)
 	removedObjects, removedLinks := c.ObjectsRemoved(), c.LinksRemoved()
 	if removedObjects == 0 && removedLinks == 0 {
 		return r
@@ -47,6 +57,28 @@ func WithCandidate(r Risk, c *Candidate) Risk {
 	if share(removedObjects, c.ObjectsBase) >= RemovedShareForR3 || share(removedLinks, c.LinksBase) >= RemovedShareForR3 {
 		grade, code = R3, CodeRemovedMany
 		msg += fmt.Sprintf(": a tenth or more of what the head makes (%d of %d objects, %d of %d links)", removedObjects, c.ObjectsBase, removedLinks, c.LinksBase)
+	}
+	if c.Sampled {
+		msg += " (estimated from a sample of the records)"
+	}
+	r.Reasons = append(r.Reasons, Reason{Kind: "candidate", Op: "compute", Code: code, Grade: grade, Message: msg})
+	r.Grade = higher(r.Grade, grade)
+	r.KGEffect = true
+	r.Need = NeedOf(r.Grade)
+	return r
+}
+
+// withValues adds the reason of the objects whose attribute values change.
+func withValues(r Risk, c *Candidate) Risk {
+	modified := c.ObjectsModified()
+	if modified == 0 {
+		return r
+	}
+	grade, code := R2, CodeValuesChanged
+	msg := fmt.Sprintf("the candidate KG gives other attribute values to %d object(s) of %d that the KG of the head makes", modified, c.ObjectsBase)
+	if share(modified, c.ObjectsBase) >= ModifiedShareForR3 {
+		grade, code = R3, CodeValuesChangedMany
+		msg += ": a tenth or more of them"
 	}
 	if c.Sampled {
 		msg += " (estimated from a sample of the records)"
@@ -178,16 +210,37 @@ type BrokenQuery struct {
 	Certainty string   `json:"certainty"`
 }
 
+// BrokenInput is what the check of the saved queries reads (REQ-594, ADR-0208).
+type BrokenInput struct {
+	Entries []definitions.BranchEntry
+	// Base finds an item of the head by its id.
+	Base func(string) (definitions.ResolvedItem, bool)
+	// Queries are the saved queries of the head.
+	Queries []QueryRef
+	// EdgeView is the name of the view of an edge definition, by its id.
+	EdgeView func(id string) string
+	// Mappings are the mapping items of the head, and TypeView is the name of the view of an object type: with both, an object type that no feed makes any more is a
+	// name that goes. Without them the removal of a type is not looked for.
+	Mappings []definitions.ResolvedItem
+	TypeView func(typeName string) string
+}
+
 // BrokenQueries finds the saved queries of the head that name a property the entries take away or an edge definition they remove, by the words of the text of
 // the query (REQ-594). It is a reading of the text and not a preparation by the database: a word that is the name of a property the change removes may be
 // something else in the query, so it says may break, and the check that prepares every saved query again after the merge (ADR-0186) is what says it does.
 func BrokenQueries(entries []definitions.BranchEntry, base func(string) (definitions.ResolvedItem, bool), queries []QueryRef, edgeView func(id string) string) []BrokenQuery {
-	gone := goneNames(entries, base, edgeView)
-	if len(gone) == 0 || len(queries) == 0 {
+	return BrokenQueriesOf(BrokenInput{Entries: entries, Base: base, Queries: queries, EdgeView: edgeView})
+}
+
+// BrokenQueriesOf is BrokenQueries with the removal of an object type looked for too, and a changed edge definition: a query that reads the view of an edge
+// definition whose text changes may return other rows, and one that reads the view of a type no feed makes any more reads a view that is not there (ADR-0208).
+func BrokenQueriesOf(in BrokenInput) []BrokenQuery {
+	gone := goneNames(in)
+	if len(gone) == 0 || len(in.Queries) == 0 {
 		return []BrokenQuery{}
 	}
 	out := []BrokenQuery{}
-	for _, q := range queries {
+	for _, q := range in.Queries {
 		words := wordsOf(q.SQL)
 		var hit []string
 		for name := range gone {
@@ -207,23 +260,88 @@ func BrokenQueries(entries []definitions.BranchEntry, base func(string) (definit
 	return out
 }
 
-// goneNames are the names that the entries take away from what a saved query can read: the properties of an overlay that are removed or have another name, and
-// the view of an edge definition that is removed.
-func goneNames(entries []definitions.BranchEntry, base func(string) (definitions.ResolvedItem, bool), edgeView func(string) string) map[string]bool {
+// goneNames are the names that the entries take away from what a saved query can read or change under it: the properties of an overlay that are removed or have
+// another name, the view of an edge definition that is removed or changed, and the view of an object type that no feed makes any more.
+func goneNames(in BrokenInput) map[string]bool {
 	gone := map[string]bool{}
-	for _, e := range entries {
+	for _, e := range in.Entries {
+		if e.Kind == "" && in.Base != nil { // a removal of an older branch holds no kind; the item of the head says it
+			if it, ok := in.Base(e.ItemID); ok {
+				e.Kind = it.Kind
+			}
+		}
 		switch e.Kind {
 		case model.OverlayKind:
-			goneOfOverlay(e, base, gone)
+			goneOfOverlay(e, in.Base, gone)
 		case definitions.KindEdgeDefinition:
-			if e.Op == definitions.OpRemove && edgeView != nil {
-				if name := edgeView(strings.TrimPrefix(e.ItemID, definitions.EdgeItemPrefix)); name != "" {
+			if (e.Op == definitions.OpRemove || e.Op == definitions.OpModify) && in.EdgeView != nil {
+				if name := in.EdgeView(strings.TrimPrefix(e.ItemID, definitions.EdgeItemPrefix)); name != "" {
 					gone[name] = true
 				}
 			}
 		}
 	}
+	goneTypes(in, gone)
 	return gone
+}
+
+// goneTypes adds the views of the object types that the mappings of the head make and the mappings after the entries do not.
+func goneTypes(in BrokenInput, gone map[string]bool) {
+	if in.TypeView == nil || len(in.Mappings) == 0 {
+		return
+	}
+	after, touched := mappingsAfter(in)
+	if !touched {
+		return
+	}
+	now := map[string]bool{}
+	for _, body := range after {
+		for t := range typesOfMapping(body) {
+			now[t] = true
+		}
+	}
+	for _, it := range in.Mappings {
+		for t := range typesOfMapping(it.Body) {
+			if !now[t] {
+				gone[in.TypeView(t)] = true
+			}
+		}
+	}
+}
+
+// mappingsAfter are the mapping documents of the head with the entries applied, by item id, and whether an entry touched a mapping at all.
+func mappingsAfter(in BrokenInput) (after map[string][]byte, touched bool) {
+	after = map[string][]byte{}
+	for _, it := range in.Mappings {
+		after[it.ItemID] = it.Body
+	}
+	for _, e := range in.Entries {
+		if _, isMapping := after[e.ItemID]; !isMapping && e.Kind != ingest.ItemKindMapping {
+			continue
+		}
+		touched = true
+		if e.Op == definitions.OpRemove {
+			delete(after, e.ItemID)
+		} else {
+			after[e.ItemID] = e.Body
+		}
+	}
+	return after, touched
+}
+
+// typesOfMapping are the object types the feeds of a mapping document name.
+func typesOfMapping(body []byte) map[string]bool {
+	out := map[string]bool{}
+	m, err := ingest.ParseMapping(bytes.NewReader(body))
+	if err != nil {
+		return out
+	}
+	for _, f := range m.Feeds {
+		if f.ObjectType != "" {
+			out[f.ObjectType] = true
+		}
+	}
+	return out
 }
 
 // goneOfOverlay adds to gone the property names that an overlay entry removes or renames.
