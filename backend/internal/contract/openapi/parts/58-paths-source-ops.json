@@ -549,7 +549,8 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     }
                   }
                 }
@@ -577,6 +578,9 @@
           "503": {
             "$ref": "#/components/responses/IngestUnavailable"
           }
+        },
+        "x-list-exempt": {
+          "filter": "The secrets of the server, a short list read whole (the values are never given)."
         }
       },
       "post": {

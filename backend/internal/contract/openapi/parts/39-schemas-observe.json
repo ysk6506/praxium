@@ -375,6 +375,9 @@
                 "type": "integer",
                 "description": "How many were hidden. Only a caller whose scope is the whole may be told; left out otherwise.",
                 "minimum": 0
+              },
+              "hidden": {
+                "$ref": "#/components/schemas/Hidden"
               }
             },
             "required": ["trace_id", "result_complete", "kg", "summary", "some_hidden"]
@@ -896,6 +899,10 @@
             "description": "How many points at most, newest first; 200 when left out.",
             "minimum": 0,
             "maximum": 1000
+          },
+          "cursor": {
+            "type": "string",
+            "description": "The next_cursor of the page before, of the same query: the points after its last point."
           }
         },
         "required": [],
@@ -1011,10 +1018,16 @@
               },
               "truncated": {
                 "type": "boolean",
-                "description": "Whether more points matched than the limit."
+                "description": "Whether more points matched than the limit (the same as result_complete.has_more)."
+              },
+              "result_complete": {
+                "$ref": "#/components/schemas/PageComplete"
+              },
+              "hidden": {
+                "$ref": "#/components/schemas/Hidden"
               }
             },
-            "required": ["trace_id", "kg", "truncated"]
+            "required": ["trace_id", "kg", "truncated", "result_complete"]
           }
         },
         "required": ["data", "meta"]

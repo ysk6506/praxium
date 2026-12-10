@@ -29,7 +29,9 @@ type listQuery struct {
 	sort    []sortKey
 	fields  []string
 	include []string
-	others  map[string]string
+	// total is whether the caller asked for the count of the whole list (total=true), on the lists that count only on request.
+	total  bool
+	others map[string]string
 }
 
 type sortKey struct {
@@ -91,6 +93,11 @@ func (lq *listQuery) take(key string, values []string, def *listDef, extra []str
 		return lq.takeSort(values[len(values)-1], def)
 	case key == "fields":
 		return lq.takeFields(values[len(values)-1], def)
+	case key == "total":
+		lq.total = values[len(values)-1] == "true"
+		if v := values[len(values)-1]; v != "true" && v != "false" {
+			return bad("invalid_input.param_invalid", "param", "total")
+		}
 	case key == "include":
 		lq.include = splitList(values[len(values)-1])
 	case strings.HasPrefix(key, "filter["):
@@ -115,6 +122,10 @@ func (lq *listQuery) takeLimit(values []string) *queryFailure {
 func (lq *listQuery) takeSort(text string, def *listDef) *queryFailure {
 	for _, item := range splitList(text) {
 		key := sortKey{field: strings.TrimPrefix(item, "-"), desc: strings.HasPrefix(item, "-")}
+		if def.freeSort && validName(key.field) {
+			lq.sort = append(lq.sort, key)
+			continue
+		}
 		if !contains(def.sorts, key.field) {
 			return bad("invalid_input.sort_field_unknown", "field", key.field, "allowed", def.sorts)
 		}
@@ -125,6 +136,10 @@ func (lq *listQuery) takeSort(text string, def *listDef) *queryFailure {
 
 func (lq *listQuery) takeFields(text string, def *listDef) *queryFailure {
 	for _, name := range splitList(text) {
+		if def.freeFields && validName(name) {
+			lq.fields = append(lq.fields, name)
+			continue
+		}
 		if !contains(def.outFields, name) {
 			return bad("invalid_input.fields_unknown", "field", name, "allowed", def.outFields)
 		}
@@ -175,6 +190,29 @@ func splitList(text string) []string {
 func contains(list []string, item string) bool {
 	for _, s := range list {
 		if s == item {
+			return true
+		}
+	}
+	return false
+}
+
+// validName says whether a name of a sort or a fields list is made of letters, digits, underscores and dots: the names of the attributes of the model.
+func validName(name string) bool {
+	if name == "" || len(name) > 128 {
+		return false
+	}
+	for _, r := range name {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '.') {
+			return false
+		}
+	}
+	return true
+}
+
+// filtersOn says whether the request filters by the field.
+func (lq *listQuery) filtersOn(field string) bool {
+	for _, f := range lq.filters {
+		if f.field == field {
 			return true
 		}
 	}

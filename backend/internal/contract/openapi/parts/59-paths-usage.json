@@ -199,7 +199,8 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "window": {
                       "since": "2029-12-03T03:04:05Z",

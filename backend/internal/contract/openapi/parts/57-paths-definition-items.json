@@ -69,7 +69,8 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     }
                   }
                 }
@@ -94,6 +95,9 @@
           "500": {
             "$ref": "#/components/responses/ServerError"
           }
+        },
+        "x-list-exempt": {
+          "filter": "The adapters the server has, a short closed list read whole."
         }
       }
     },
@@ -191,7 +195,8 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "definition_set": {
                       "set_no": 13,

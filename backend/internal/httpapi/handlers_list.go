@@ -1,5 +1,7 @@
 package httpapi
 
+import "encoding/json"
+
 // registryETag is the entity tag of an answer from the registry: the model's
 // hash and the query, so the same URL keeps its tag until the model changes
 // (rest-api.md 3-6).
@@ -31,15 +33,15 @@ func (c *call) serveList(def *listDef, generation, etag string, extra map[string
 		c.fail(fail.code, fail.params)
 		return
 	}
+	if pg.answered {
+		return
+	}
 	switch cerr {
 	case cursorMalformed:
 		c.fail("invalid_input.cursor_invalid", nil)
 		return
 	case cursorStaleGeneration:
 		c.fail("conflict.generation_changed", nil)
-		return
-	}
-	if etag != "" && c.notModified(etag) {
 		return
 	}
 	items := pg.items
@@ -52,13 +54,45 @@ func (c *call) serveList(def *listDef, generation, etag string, extra map[string
 	}
 	meta := map[string]any{
 		"result_complete": map[string]any{
-			"total": pg.total, "returned": len(items), "truncated": false, "reason": nil, "next_cursor": next,
+			"total": pg.total, "returned": len(items), "truncated": false, "reason": nil, "next_cursor": next, "has_more": next != nil,
 		},
 	}
 	for k, v := range extra {
 		meta[k] = v
 	}
+	hiddenMeta(meta)
+	c.listOK(etag, items, meta)
+}
+
+// bodyETag asks serveList for the tag of the body: a list of the KG or of the changes has no model hash to tag it by, so its tag is the digest of what it
+// answers, the way a read of the KG tags its answer (ADR-0223).
+const bodyETag = "\x00body"
+
+// listOK writes a list. etag is the tag of the answer, bodyETag for the digest of the answer, empty for none (the lists of users and tokens); a request that
+// already holds the tag gets 304.
+func (c *call) listOK(etag string, items any, meta map[string]any) {
+	if etag == bodyETag {
+		raw, _ := json.Marshal(map[string]any{"data": items, "meta": meta})
+		etag = digestETag(raw)
+	}
+	if etag != "" && c.notModified(etag) {
+		return
+	}
 	c.ok(items, meta)
+}
+
+// hiddenMeta writes meta.hidden, the one shape of what the caller's scope hid, from the some_hidden and hidden_count a route of the observation area keeps
+// besides it (ADR-0223).
+func hiddenMeta(meta map[string]any) {
+	some, ok := meta["some_hidden"].(bool)
+	if !ok {
+		return
+	}
+	h := map[string]any{"has_hidden": some, "hidden_reached": some, "hidden_reached_count": nil}
+	if n, ok := meta["hidden_count"]; ok {
+		h["hidden_reached_count"] = n
+	}
+	meta["hidden"] = h
 }
 
 // getQuery reads the query of a single resource: only include, from a closed list.

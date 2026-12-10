@@ -133,11 +133,8 @@ func (e *Engine) Get(ctx context.Context, in GetInput, f ReadFilter) (Answer[Get
 	if !v.ok || !v.dec.Visible {
 		return zero, kernel.Errorf(CodeObjectNotFound, "no object %s", id)
 	}
-	data := e.objectHead(v)
-	if inc[IncludeProvenance] {
-		data.ProvenanceRefs = append([]string{}, v.row.SourceRefs...)
-	}
-	if err := e.sections(ctx, r, inc, v, &data); err != nil {
+	data, err := e.objectData(ctx, r, inc, v)
+	if err != nil {
 		return zero, err
 	}
 	env, err := e.envelope(ctx, r, ResultComplete{Total: 1, Returned: 1})
@@ -145,6 +142,16 @@ func (e *Engine) Get(ctx context.Context, in GetInput, f ReadFilter) (Answer[Get
 		return zero, err
 	}
 	return Answer[GetData]{Meta: env, Data: data}, nil
+}
+
+// objectData is the body of the answer of get for an object the caller may read: the head and the parts the include list names.
+func (e *Engine) objectData(ctx context.Context, r *read, inc map[string]bool, v visible) (GetData, error) {
+	data := e.objectHead(v)
+	if inc[IncludeProvenance] {
+		data.ProvenanceRefs = append([]string{}, v.row.SourceRefs...)
+	}
+	err := e.sections(ctx, r, inc, v, &data)
+	return data, err
 }
 
 func (e *Engine) objectHead(v visible) GetData {
@@ -162,7 +169,7 @@ func (e *Engine) objectHead(v visible) GetData {
 // sections fills the parts of the body that the include list names.
 func (e *Engine) sections(ctx context.Context, r *read, inc map[string]bool, v visible, data *GetData) error {
 	if inc[IncludeAttributes] || inc[IncludeEvidence] {
-		attrs, err := e.attributes(ctx, r, e.types.byNo[v.row.TypeNo], v)
+		attrs, err := e.attributes(ctx, r, e.types.byNo[v.row.TypeNo], v, nil)
 		if err != nil {
 			return err
 		}
@@ -233,7 +240,8 @@ func (e *Engine) resolveObject(ctx context.Context, r *read, in GetInput) (graph
 	return graph.ObjectID{}, inputf("object_id", "give object_id or identifier")
 }
 
-func (e *Engine) attributes(ctx context.Context, r *read, info *typeInfo, v visible) ([]AttributeValue, error) {
+// attributes are the attributes of an object in the order of the properties. only, when it is not nil, names the properties to give (find carries some of them on its items).
+func (e *Engine) attributes(ctx context.Context, r *read, info *typeInfo, v visible, only map[string]bool) ([]AttributeValue, error) {
 	nos := make([]int, 0, len(v.row.Attrs))
 	for no := range v.row.Attrs {
 		nos = append(nos, no)
@@ -243,6 +251,9 @@ func (e *Engine) attributes(ctx context.Context, r *read, info *typeInfo, v visi
 	for _, no := range nos {
 		a := v.row.Attrs[no]
 		prop, known := info.byAttr[no]
+		if only != nil && !only[prop.Name] {
+			continue
+		}
 		if !known || !r.designed(a.Basis) {
 			// A number the model does not know: the model is older than the row (definitions applied after this
 			// server started). The value is passed over, not shown without a name.
@@ -255,7 +266,7 @@ func (e *Engine) attributes(ctx context.Context, r *read, info *typeInfo, v visi
 	}
 	var vols []model.Property
 	for _, p := range info.byAttr {
-		if p.EffectiveHistory() == model.HistoryVolatile {
+		if p.EffectiveHistory() == model.HistoryVolatile && (only == nil || only[p.Name]) {
 			vols = append(vols, p)
 		}
 	}

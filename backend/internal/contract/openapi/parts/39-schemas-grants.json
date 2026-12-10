@@ -157,7 +157,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -348,7 +348,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -435,7 +435,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]

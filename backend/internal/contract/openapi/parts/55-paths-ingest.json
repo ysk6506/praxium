@@ -60,6 +60,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -68,6 +71,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -108,10 +114,22 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     }
                   }
                 }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             }
           },
@@ -517,6 +535,36 @@
                 }
               }
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: id, started_at, updated_at, stage, kg, source_id. Newest first (-id) when left out; any other sort reads the newest 5000 runs the caller may read and says so in result_complete (truncated, reason sort_window).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: accept, apply_mode, cancel_asked_at, end, ended_at, guard, id, kg, kind, report, review, source_id, stage, started_at, times, trigger, updated_at.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "total",
+            "in": "query",
+            "required": false,
+            "description": "true counts the runs the caller may read (up to 5000) and gives it as result_complete.total; otherwise total is null.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -525,6 +573,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -619,10 +670,23 @@
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "total": null,
+                      "has_more": false
                     }
                   }
                 }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             }
           },
@@ -1252,6 +1316,36 @@
                 }
               }
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: kind, dataset, key, field. The order of the store (dataset, key, field, kind, reason) when left out; a sort reads every problem of the source and is refused (invalid_input.param_invalid) when it has more than 50000.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: dataset, field, key, kind, reason.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "total",
+            "in": "query",
+            "required": false,
+            "description": "true counts the problems on this page too; the first page (no cursor) always does.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -1260,6 +1354,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -1284,10 +1381,22 @@
                       "returned": 1,
                       "truncated": false,
                       "reason": null,
-                      "next_cursor": null
+                      "next_cursor": null,
+                      "has_more": false
                     }
                   }
                 }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             }
           },
@@ -1688,6 +1797,9 @@
           },
           {
             "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -1696,6 +1808,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -1725,10 +1840,23 @@
                       "returned": 1,
                       "truncated": false,
                       "reason": null,
-                      "next_cursor": null
+                      "next_cursor": null,
+                      "total": null,
+                      "has_more": false
                     }
                   }
                 }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             }
           },
@@ -1756,6 +1884,11 @@
           "503": {
             "$ref": "#/components/responses/IngestUnavailable"
           }
+        },
+        "x-list-exempt": {
+          "filter": "The timeline of one resource, read whole.",
+          "sort": "The events come newest first and cannot be ordered otherwise.",
+          "fields": "An event of the timeline is small and is given whole."
         }
       }
     },

@@ -59,6 +59,24 @@
           },
           {
             "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: name, created_at.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: alias, created_at, definition_set, generation, head_change_seq, kg_id, name, projection_state, readable_through, role, state.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -99,7 +117,8 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -689,6 +708,24 @@
           },
           {
             "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: object_id, display_name, object_type, <an attribute name>. An attribute may be sorted when every object type the search can match has it as a text or numeric attribute that is not volatile, deprecated or above the caller's grade floor (invalid_input.sort_field_unknown, permission.hidden_attribute); an object without a value comes last whichever way the sort goes. At most 3 keys; the object id is always added last.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: <an attribute name>, display_name, matched_on, object_id, object_type. The four base fields are always given; the attributes named (at most 20) are added to each item as attributes, as get gives them: masked above the caller's grade floor, with their grade and age (invalid_input.fields_unknown for a name no chosen type has).",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -766,7 +803,8 @@
                       "reason": "limit",
                       "returned": 2,
                       "total": 4,
-                      "truncated": true
+                      "truncated": true,
+                      "has_more": true
                     },
                     "served_by": {
                       "role": "api_sql"
@@ -1054,7 +1092,8 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "served_by": {
                       "role": "api_sql"
@@ -1299,6 +1338,24 @@
           },
           {
             "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: step, link_type, direction, peer_type, peer_display_name. The order of the walk (step, link) when left out.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: basis, direction, grade, link_id, link_type, meaning, peer_display_name, peer_object_id, peer_type, step, via_hidden, via_object_id.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1385,7 +1442,8 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "served_by": {
                       "role": "api_sql"
@@ -1556,7 +1614,8 @@
                       "reason": "limit",
                       "returned": 2,
                       "total": 4,
-                      "truncated": true
+                      "truncated": true,
+                      "has_more": true
                     },
                     "served_by": {
                       "role": "api_sql"
@@ -1753,7 +1812,8 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "served_by": {
                       "role": "api_sql"
@@ -1922,7 +1982,8 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "served_by": {
                       "role": "api_sql"
@@ -2059,7 +2120,8 @@
                       "truncated": false,
                       "reason": null,
                       "next_cursor": null,
-                      "total": 1
+                      "total": 1,
+                      "has_more": false
                     },
                     "served_by": {
                       "role": "api_sql"
@@ -2228,6 +2290,189 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/objects:batch-get": {
+      "post": {
+        "operationId": "batchGetObjects",
+        "summary": "Get many objects",
+        "description": "Reads up to 100 objects by id in one call, each as get reads one (the same include, the grade masking and the permissions on object conditions). An object that does not exist and one the caller may not read both come back in not_found. The objects returned count in the per-hour read limit of the account as the objects of a get do (REQ-519); a batch over 100 ids is refused.",
+        "tags": ["kg"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The ids and the parts to read.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchGetRequest"
+              },
+              "example": {
+                "object_ids": [
+                  "obj_0e54625b65d5501a4bdb9af739ac1907",
+                  "obj_00000000000000000000000000000000"
+                ],
+                "include": ["attributes"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The objects found and the ids not found.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchGetAnswer"
+                },
+                "example": {
+                  "data": {
+                    "items": [
+                      {
+                        "object": {
+                          "object_id": "obj_0e54625b65d5501a4bdb9af739ac1907",
+                          "object_type": "PhysicalServer",
+                          "display_name": "Server SN-010100"
+                        },
+                        "attributes": [
+                          {
+                            "name": "model",
+                            "value": "M1",
+                            "grade": "fact",
+                            "basis": "configured",
+                            "seen_at": "2030-01-01T10:00:00Z",
+                            "source_ref": "src-inventory",
+                            "stale": false
+                          },
+                          {
+                            "name": "power_state",
+                            "value": "on",
+                            "grade": "fact",
+                            "basis": "observed",
+                            "seen_at": "2030-01-01T00:00:00Z",
+                            "stale": false,
+                            "volatile": true
+                          }
+                        ],
+                        "valid": {
+                          "from_change_seq": 1,
+                          "to_change_seq": null
+                        }
+                      }
+                    ],
+                    "not_found": ["obj_00000000000000000000000000000000"]
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": false,
+                        "reason_code": "forbidden.role"
+                      }
+                    ],
+                    "as_of": {
+                      "change_seq": 1,
+                      "generation": 1,
+                      "kg": "kg-63033b0ca389c35a",
+                      "sealed_version": null,
+                      "volatile_as_of": "current"
+                    },
+                    "evidence": {
+                      "counts": {
+                        "assumed": 0,
+                        "fact": 2,
+                        "unknown": 0
+                      },
+                      "kinds": ["configured", "observed"],
+                      "min_grade": "fact",
+                      "observation_age_seconds": 97445
+                    },
+                    "freshness": {
+                      "oldest_age_seconds": 97445,
+                      "state": "no_expected_period",
+                      "worst_source_id": null
+                    },
+                    "hidden": {
+                      "has_hidden": false,
+                      "hidden_passed": false,
+                      "hidden_passed_count": 0,
+                      "hidden_reached": false,
+                      "hidden_reached_count": 0
+                    },
+                    "model_limits": [],
+                    "result_complete": {
+                      "total": 1,
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null,
+                      "has_more": false
+                    },
+                    "served_by": {
+                      "role": "api_sql"
+                    },
+                    "trace_id": "tr-0123456789abcdef",
+                    "warnings": []
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"

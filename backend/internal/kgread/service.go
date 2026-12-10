@@ -49,6 +49,12 @@ type Reader interface {
 	Reach(ctx context.Context, who Who, in query.ReachInput) (query.Answer[query.ReachData], error)
 }
 
+// BatchReader is a reader that reads many objects in one statement. A reader that is not one is asked for the objects one at a time, pinned to the change number the
+// first answer was read at (BatchGet).
+type BatchReader interface {
+	BatchGet(ctx context.Context, who Who, in query.BatchGetInput) (query.Answer[query.BatchGetData], error)
+}
+
 // ReaderFor is a reader that can be had for another model: the types and links a question names are those of the model the server holds now (ADR-0152).
 type ReaderFor interface {
 	With(reg *model.Registry) Reader
@@ -199,6 +205,63 @@ func (s *Service) Get(ctx context.Context, req Request, in query.GetInput) (Resu
 	res := done(s, ans, capped, readsOfGet(ans.Data), 1)
 	res.Meta = s.withHint(ctx, req, res.Meta, res.Reads)
 	return res, nil
+}
+
+// BatchGet asks for many objects at once with the typed input (REQ-1306): the objects the caller may read, each as get gives it, from one state of the KG. The objects
+// it gives count into the objects the account may read in an hour, as those of get do.
+func (s *Service) BatchGet(ctx context.Context, req Request, in query.BatchGetInput) (Result[query.BatchGetData], *Problem) {
+	if p := s.Ready(); p != nil {
+		return Result[query.BatchGetData]{}, p
+	}
+	rd, who, p := s.who(ctx, req)
+	if p != nil {
+		return Result[query.BatchGetData]{}, p
+	}
+	capped := s.capWait(&in.Common)
+	var ans query.Answer[query.BatchGetData]
+	var err error
+	if br, ok := rd.(BatchReader); ok {
+		ans, err = br.BatchGet(ctx, who, in)
+	} else {
+		ans, err = batchByGet(ctx, rd, who, in)
+	}
+	if err != nil {
+		return Result[query.BatchGetData]{}, s.Refuse(req, err)
+	}
+	res := done(s, ans, capped, readsOfBatch(ans.Data), len(ans.Data.Items))
+	res.Meta = s.withHint(ctx, req, res.Meta, res.Reads)
+	return res, nil
+}
+
+// batchByGet is batch-get for a reader that has no read of many objects: one get for each id. The first answer says the change number it was read at and the
+// others are pinned to it, so the objects are of one state of the KG.
+func batchByGet(ctx context.Context, rd Reader, who Who, in query.BatchGetInput) (query.Answer[query.BatchGetData], error) {
+	var zero query.Answer[query.BatchGetData]
+	ids, err := query.CheckBatchGet(in)
+	if err != nil {
+		return zero, err
+	}
+	out := query.Answer[query.BatchGetData]{Data: query.BatchGetData{Items: []query.GetData{}, NotFound: []string{}}}
+	common := in.Common
+	for i, id := range ids {
+		one, err := rd.Get(ctx, who, query.GetInput{Common: common, ObjectID: id, Include: in.Include})
+		switch {
+		case err == nil:
+		case kernel.CodeOf(err) == query.CodeObjectNotFound:
+			out.Data.NotFound = append(out.Data.NotFound, id)
+			continue
+		default:
+			return zero, err
+		}
+		if i == 0 || len(out.Data.Items) == 0 {
+			out.Meta = one.Meta
+			seq := one.Meta.AsOf.ChangeSeq
+			common.ChangeSeq, common.KGVersionID = &seq, ""
+		}
+		out.Data.Items = append(out.Data.Items, one.Data)
+	}
+	out.Meta.ResultComplete = query.ResultComplete{Total: len(out.Data.Items), Returned: len(out.Data.Items)}
+	return out, nil
 }
 
 // Neighbors asks neighbors with the typed input.
@@ -374,6 +437,8 @@ var queryProblems = map[kernel.Code]queryProblem{
 	query.CodeVolatileFilter:   {"invalid_input.filter_field_unknown", detail},
 	query.CodeFilterField:      {"invalid_input.filter_field_unknown", detail},
 	query.CodeDeprecatedFilter: {"invalid_input.filter_field_deprecated", detail},
+	query.CodeSortField:        {"invalid_input.sort_field_unknown", detail},
+	query.CodeFieldsUnknown:    {"invalid_input.fields_unknown", detail},
 	query.CodeFilterOp:         {"invalid_input.filter_op_unknown", detail},
 	query.CodeIncludeUnknown:   {"invalid_input.include_unknown", detail},
 	query.CodeCursorInvalid:    {"invalid_input.cursor_invalid", func(error) map[string]any { return nil }},

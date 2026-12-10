@@ -33,7 +33,7 @@ func (c *call) resourceTimeline() {
 		c.notFound("source", id)
 		return
 	}
-	f, fp, ok := c.timelineFilter(id)
+	f, want, fp, ok := c.timelineFilter(id)
 	if !ok {
 		return
 	}
@@ -53,33 +53,43 @@ func (c *call) resourceTimeline() {
 	for _, r := range page.Runs {
 		items = append(items, timelineView(ingestsvc.TimelineOf(r)))
 	}
+	// one run more than the page is read, to know whether another page follows: a page that is full and has nothing after it gets no cursor (a page of the
+	// most the service gives cannot read the extra one, and gets the cursor the service gives)
 	var next any
-	if page.Next > 0 {
-		next = encodeCursor(cursorBody{Gen: timelineCursorGeneration, Query: fp, ID: strconv.FormatInt(page.Next, 10)})
+	cursor := func(run int64) any {
+		return encodeCursor(cursorBody{Gen: timelineCursorGeneration, Query: fp, ID: strconv.FormatInt(run, 10)})
 	}
-	c.ok(items, map[string]any{"result_complete": map[string]any{"returned": len(items), "truncated": false, "reason": nil, "next_cursor": next}})
+	switch {
+	case len(page.Runs) > want:
+		items = items[:want]
+		next = cursor(page.Runs[want-1].ID)
+	case want == ingestsvc.MaxPage && page.Next > 0 && len(page.Runs) == want:
+		next = cursor(page.Next)
+	}
+	c.listOK(bodyETag, items, map[string]any{"result_complete": pagedComplete(nil, len(items), next, false, nil)})
 }
 
 // timelineFilter reads the query of a timeline into the filter of the runs it is made of, and the fingerprint its cursors are issued
 // under. It answers the call itself when the query or the cursor is not right.
-func (c *call) timelineFilter(id string) (ingestsvc.Filter, string, bool) {
+func (c *call) timelineFilter(id string) (ingestsvc.Filter, int, string, bool) {
 	lq, fail := parseListQuery(c.r.URL.Query(), timelineListDef)
 	if fail != nil {
 		c.fail(fail.code, fail.params)
-		return ingestsvc.Filter{}, "", false
+		return ingestsvc.Filter{}, 0, "", false
 	}
-	f := ingestsvc.Filter{Source: id, Limit: min(lq.limit, ingestsvc.MaxPage)}
+	want := min(lq.limit, ingestsvc.MaxPage)
+	f := ingestsvc.Filter{Source: id, Limit: min(want+1, ingestsvc.MaxPage)}
 	fp := lq.fingerprint() + "|" + id
 	if lq.cursor != "" {
 		cur, status := decodeCursor(lq.cursor, timelineCursorGeneration, fp)
 		before, err := strconv.ParseInt(cur.ID, 10, 64)
 		if status != cursorOK || err != nil || before < 1 {
 			c.fail("invalid_input.cursor_invalid", nil)
-			return ingestsvc.Filter{}, "", false
+			return ingestsvc.Filter{}, 0, "", false
 		}
 		f.Before = before
 	}
-	return f, fp, true
+	return f, want, fp, true
 }
 
 // timelineView is an event of a timeline as the contract says it.

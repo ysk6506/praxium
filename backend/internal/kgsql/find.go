@@ -33,6 +33,9 @@ type findPlan struct {
 	text       string
 	// candidates are the types that may match: the named types and their subtypes, the types of the trait, the types that have every attribute.
 	candidates []*typeInfo
+	sorts      []sortPlan
+	// fields are the attributes (by the name of the property) the items carry.
+	fields map[string]bool
 }
 
 // Find is the read of the objects that match: the count of them by type, and with the shape items the page of them after the cursor. The page is read in
@@ -47,7 +50,7 @@ func (r *Reader) Find(ctx context.Context, who kgread.Who, in query.FindInput) (
 		return zero, err
 	}
 	fp := query.Fingerprint("find", in.ObjectType, in.IncludeSubtypes == nil || *in.IncludeSubtypes, in.Trait, attrParts(in.Attributes), identPart(in.Identifier), in.Text,
-		in.View, in.KGVersionID, seqPart(in.ChangeSeq), in.Shape)
+		in.View, in.KGVersionID, seqPart(in.ChangeSeq), in.Shape, query.SortParts(in.Sort), query.NamesPart(in.Fields))
 	cur, err := cursorOf(&in.Common, fp)
 	if err != nil {
 		return zero, err
@@ -65,7 +68,10 @@ func (r *Reader) Find(ctx context.Context, who kgread.Who, in query.FindInput) (
 	}
 	counts := map[string]int{}
 	var items []query.FindItem
+	var vals []query.CursorTexts
 	total := 0
+	use := query.NewUsage(r.cfg.Clock.Now())
+	width := len(p.sorts)
 	for _, row := range res.Rows {
 		name := r.ix.typeOfView(text(row[1]))
 		if text(row[0]) == "c" {
@@ -74,7 +80,18 @@ func (r *Reader) Find(ctx context.Context, who kgread.Who, in query.FindInput) (
 			total += n
 			continue
 		}
-		items = append(items, query.FindItem{ObjectID: text(row[4]), ObjectType: name, DisplayName: text(row[5]), MatchedOn: matchedOn(p)})
+		it := query.FindItem{ObjectID: text(row[4]), ObjectType: name, DisplayName: text(row[5]), MatchedOn: matchedOn(p)}
+		if len(items) < f.c.Limit {
+			if err := r.findAttributes(f, p, &it, r.ix.byView[text(row[1])], row[7+width], use); err != nil {
+				return zero, err
+			}
+		}
+		var sv query.CursorTexts
+		if err := document(row[6+width], &sv); err != nil {
+			return zero, kernel.Wrap(kernel.CodeInternal, err, "the sort values of an item do not parse")
+		}
+		items = append(items, it)
+		vals = append(vals, sv)
 	}
 	data := query.FindData{CountsByType: sortedCounts(counts)}
 	rc := query.ResultComplete{Total: total}
@@ -83,8 +100,12 @@ func (r *Reader) Find(ctx context.Context, who kgread.Who, in query.FindInput) (
 			items = items[:f.c.Limit]
 			reason := "limit"
 			rc.Truncated, rc.Reason = true, &reason
-			next := query.Cursor{Gen: res.Generation, Query: fp, After: items[len(items)-1].ObjectID}.Encode()
-			rc.NextCursor = &next
+			next := query.Cursor{Gen: res.Generation, Query: fp, After: items[len(items)-1].ObjectID}
+			if width > 0 {
+				next.Vals = vals[f.c.Limit-1]
+			}
+			text := next.Encode()
+			rc.NextCursor = &text
 		}
 		if items == nil {
 			items = []query.FindItem{}
@@ -92,7 +113,18 @@ func (r *Reader) Find(ctx context.Context, who kgread.Who, in query.FindInput) (
 		data.Items = items
 		rc.Returned = len(items)
 	}
-	return query.Answer[query.FindData]{Meta: r.envelope(f, res, rc, query.NewUsage(r.cfg.Clock.Now())), Data: data}, nil
+	return query.Answer[query.FindData]{Meta: r.envelope(f, res, rc, use), Data: data}, nil
+}
+
+// findAttributes puts the attributes the question asked for on an item, from the detail of the object: those of the property names alone, so only they count as
+// read.
+func (r *Reader) findAttributes(f *frame, p *findPlan, it *query.FindItem, info *typeInfo, detail any, use *query.Usage) error {
+	if p.fields == nil || info == nil {
+		return nil
+	}
+	attrs, _, err := r.attributes(f, info, detail, use, p.fields)
+	it.Attributes = attrs
+	return err
 }
 
 // cursorOf takes the cursor of a later page out of the input and holds the question to the generation it was issued in: a cursor of another generation
@@ -196,6 +228,12 @@ func (r *Reader) planFind(who kgread.Who, in query.FindInput) (*findPlan, error)
 		for _, t := range p.candidates {
 			p.types[t.typ.Name] = true
 		}
+	}
+	if err := r.planSort(p, in.Sort, who.Grade); err != nil {
+		return nil, err
+	}
+	if err := r.planFields(p, in.Fields); err != nil {
+		return nil, err
 	}
 	return p, nil
 }
@@ -346,8 +384,8 @@ func (r *Reader) textColumns(who kgread.Who, t *typeInfo) []string {
 	return cols
 }
 
-// findSQL writes the statement of a find: the rows of the matching objects, counted by type, and with the shape items the page after the cursor. paged says
-// that the statement asks for a page. The statement is one, so the counts and the page are of one state of the KG.
+// findSQL writes the statement of a find: the rows of the matching objects, counted by type, and with the shape items the page after the cursor in the order of
+// the sort (the object ids when it has none). paged says that the statement asks for a page. The statement is one, so the counts and the page are of one state of the KG.
 func (r *Reader) findSQL(f *frame, p *findPlan, b *binder) (string, bool) {
 	paged := f.c.Shape == query.ShapeItems
 	var parts []string
@@ -359,26 +397,61 @@ func (r *Reader) findSQL(f *frame, p *findPlan, b *binder) (string, bool) {
 		}
 	}
 	if len(parts) == 0 {
-		parts = []string{"SELECT NULL::bigint AS id, NULL::text AS ref, NULL::text AS type, NULL::text AS name WHERE false"}
+		empty := "SELECT NULL::bigint AS id, NULL::text AS ref, NULL::text AS type, NULL::text AS name"
+		for i, sp := range p.sorts {
+			empty += ", NULL::" + sp.col(i).cast() + " AS " + sp.col(i).name
+		}
+		parts = []string{empty + " WHERE false"}
+	}
+	cols := make([]orderCol, 0, len(p.sorts)+1)
+	var names, nulls, texts []string
+	for i, sp := range p.sorts {
+		c := sp.col(i)
+		cols = append(cols, c)
+		names = append(names, "p."+c.name)
+		nulls = append(nulls, "NULL::"+c.cast()+" AS "+c.name)
+		texts = append(texts, "p."+c.name+"::text")
+	}
+	cols = append(cols, orderCol{name: "ref"})
+	sv := "'[]'::jsonb"
+	if len(texts) > 0 {
+		sv = "jsonb_build_array(" + strings.Join(texts, ", ") + ")"
+	}
+	detail := "NULL::jsonb"
+	if p.fields != nil {
+		detail = "object_detail(p.id)"
 	}
 	var sb strings.Builder
 	sb.WriteString("WITH m AS (\n" + strings.Join(parts, "\nUNION ALL\n") + "\n)\n")
-	sb.WriteString("SELECT 'c' AS k, type, count(*)::bigint AS n, NULL::bigint AS id, NULL::text AS ref, NULL::text AS name FROM m GROUP BY type")
+	counts := "SELECT 'c' AS k, type, count(*)::bigint AS n, NULL::bigint AS id, NULL::text AS ref, NULL::text AS name"
+	for _, n := range nulls {
+		counts += ", " + n
+	}
+	sb.WriteString(counts + ", NULL::jsonb AS sv, NULL::jsonb AS detail FROM m GROUP BY type")
 	if paged {
 		after := ""
 		if f.cur != nil {
-			after = " WHERE ref > " + b.bind(f.cur.After, "text")
+			vals := []*string(f.cur.Vals)
+			if len(vals) != len(p.sorts) {
+				vals = make([]*string, len(p.sorts))
+			}
+			vals = append(append([]*string{}, vals...), &f.cur.After)
+			after = " WHERE " + b.after(cols, vals)
 		}
-		sb.WriteString("\nUNION ALL\n(SELECT 'i', type, NULL::bigint, id, ref, name FROM m" + after + " ORDER BY ref LIMIT " + b.bind(f.c.Limit+1, "bigint") + ")")
+		sel := "SELECT 'i', p.type, NULL::bigint, p.id, p.ref, p.name"
+		for _, n := range names {
+			sel += ", " + n
+		}
+		sb.WriteString("\nUNION ALL\n(" + sel + ", " + sv + ", " + detail + " FROM (SELECT * FROM m" + after + " ORDER BY " + orderBy(cols, true) + " LIMIT " + b.bind(f.c.Limit+1, "bigint") + ") p)")
 	}
-	sb.WriteString("\nORDER BY k, ref, type")
+	sb.WriteString("\nORDER BY k, " + orderBy(cols, false) + ", type")
 	return sb.String(), paged
 }
 
-// findPart is the rows of one root of the statement.
+// findPart is the rows of one root of the statement: the object and the value of each key of the sort.
 func (r *Reader) findPart(f *frame, p *findPlan, root *typeInfo, b *binder) string {
 	var conds []string
-	typed := root != nil && (len(p.attrs) > 0 || p.text != "")
+	typed := root != nil && (len(p.attrs) > 0 || p.text != "" || p.sortsAttribute())
 	if root != nil {
 		conds = append(conds, "o.type IN "+b.in(r.viewsOf(p, root)))
 	}
@@ -409,7 +482,25 @@ func (r *Reader) findPart(f *frame, p *findPlan, root *typeInfo, b *binder) stri
 	if len(conds) > 0 {
 		where = " WHERE " + strings.Join(conds, " AND ")
 	}
-	return "SELECT o.id AS id, o.ref AS ref, o.type AS type, o.name AS name FROM " + from + where
+	sel := "SELECT o.id AS id, o.ref AS ref, o.type AS type, o.name AS name"
+	for i, sp := range p.sorts {
+		expr := r.sortExpr(sp, root, b)
+		if sp.col(i).cast() == "text" {
+			expr = "(" + expr + `) COLLATE "C"`
+		}
+		sel += ", " + expr + " AS " + sp.col(i).name
+	}
+	return sel + " FROM " + from + where
+}
+
+// sortsAttribute says whether a key of the sort is an attribute, which is read from the view of the type.
+func (p *findPlan) sortsAttribute() bool {
+	for _, sp := range p.sorts {
+		if sp.props != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // viewsOf are the names the views say for the types a root covers that may match.

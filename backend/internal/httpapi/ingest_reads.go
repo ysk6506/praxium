@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
@@ -9,18 +10,33 @@ import (
 // The reads of the sources and of the list of runs (ADR-0135): the closed grammar of the lists (rest-api.md 3-3, 3-4) over what the
 // service gives.
 
-// runListDef is what the list of runs may be filtered by. It has no sort and no fields: the runs come newest first, whole.
-var runListDef = &listDef{filters: map[string][]string{"kg": {"equals"}, "source_id": {"equals"}, "stage": opsEqIn}}
+// runListDef is what the list of runs may be filtered, sorted and cut by. The runs come newest first (-id) unless a sort says otherwise; the id is the number of the
+// run, and the time a run started rises with it, so -started_at is the same order.
+var runListDef = &listDef{
+	filters: map[string][]string{"kg": {"equals"}, "source_id": {"equals"}, "stage": opsEqIn},
+	sorts:   []string{"id", "started_at", "updated_at", "stage", "kg", "source_id"},
+	outFields: []string{"id", "kg", "source_id", "kind", "trigger", "apply_mode", "stage", "started_at", "updated_at", "ended_at", "end", "accept", "cancel_asked_at", "report",
+		"guard", "times", "review"},
+}
 
 // runCursorGeneration is the generation the cursor of a list of runs is issued at: a list of runs has no state that makes a cursor stale,
-// since it goes on from a run number.
+// since it goes on from a run number (or from the keys of the last run, in a list sorted another way).
 const runCursorGeneration = "sync-runs"
 
 // maxRunPages is how many pages of the service one page of the list of runs reads to fill itself when the scope of the caller leaves some of them out.
 const maxRunPages = 20
 
-// listSyncRuns serves GET /v1/sync-runs: a page of the runs the filter picks, newest first. The cursor holds the number of the last run of
-// the page, and a page holds at most ingestsvc.MaxPage runs whatever the limit says.
+// runWindow is how many of the newest runs a caller may read sorted another way than newest first, or counted: the list of runs grows without end, and the
+// answer says it when it was cut at this number (reason sort_window), and gives no total then.
+const runWindow = 5000
+
+// newestFirst says whether the sort of a list of runs is the order the service gives: none, or the number of the run or the time it started, falling.
+func newestFirst(keys []sortKey) bool {
+	return len(keys) == 0 || len(keys) == 1 && keys[0].desc && (keys[0].field == "id" || keys[0].field == "started_at")
+}
+
+// listSyncRuns serves GET /v1/sync-runs: a page of the runs the filter picks, newest first unless sorted. The cursor holds the number of the last run of
+// the page. total=true counts the runs the caller reads (up to runWindow of them).
 func (c *call) listSyncRuns() {
 	svc, ok := c.ingestService()
 	if !ok {
@@ -35,6 +51,12 @@ func (c *call) listSyncRuns() {
 	if !ok {
 		return
 	}
+	sees := c.newSight()
+	if !newestFirst(lq.sort) {
+		c.sortedRuns(svc, sees, f, lq)
+		return
+	}
+	f.Limit = min(lq.limit+1, ingestsvc.MaxPage)
 	fp := lq.fingerprint()
 	if lq.cursor != "" {
 		cur, status := decodeCursor(lq.cursor, runCursorGeneration, fp)
@@ -45,22 +67,97 @@ func (c *call) listSyncRuns() {
 		}
 		f.Before = before
 	}
-	sees := c.newSight()
-	kept, next, ok := c.runsSeen(svc, sees, f, fp)
+	kept, next, ok := c.runsSeen(svc, sees, f, lq.limit, fp)
 	if !ok {
 		return
 	}
 	items := make([]map[string]any, 0, len(kept))
 	for _, r := range kept {
-		items = append(items, runView(sees.shown(r)))
+		items = append(items, project(runView(sees.shown(r)), lq.fields))
 	}
-	c.ok(items, map[string]any{"result_complete": map[string]any{"returned": len(items), "truncated": false, "reason": nil, "next_cursor": next}})
+	var total any
+	if lq.total {
+		all := f
+		all.Before, all.Limit = 0, ingestsvc.MaxPage
+		whole, exact, ok := c.runsScan(svc, sees, all, runWindow)
+		if !ok {
+			return
+		}
+		if exact {
+			total = len(whole)
+		}
+	}
+	c.listOK(bodyETag, items, map[string]any{"result_complete": pagedComplete(total, len(items), next, false, nil)})
+}
+
+// pagedComplete is the result_complete of a list that counts only when asked (PageComplete): total is null when it was not asked or cannot be counted.
+func pagedComplete(total any, returned int, next any, truncated bool, reason any) map[string]any {
+	return map[string]any{"total": total, "returned": returned, "truncated": truncated, "reason": reason, "next_cursor": next, "has_more": next != nil}
+}
+
+// sortedRuns serves the list of runs sorted another way than newest first: the newest runWindow runs the caller reads are sorted in memory and cut by the
+// cursor of the keys, the way the lists of the registry are. A list the window cut says so (truncated, reason sort_window) and has no total.
+func (c *call) sortedRuns(svc IngestService, sees *sight, f ingestsvc.Filter, lq *listQuery) {
+	runs, exact, ok := c.runsScan(svc, sees, f, runWindow)
+	if !ok {
+		return
+	}
+	def := &listDef{sorts: runListDef.sorts, outFields: runListDef.outFields}
+	for _, r := range runs {
+		def.rows = append(def.rows, row{id: fmt.Sprintf("%020d", r.ID), out: runView(sees.shown(r)), vals: map[string]any{
+			"id": int(r.ID), "started_at": timeText(r.StartedAt), "updated_at": timeText(r.UpdatedAt), "stage": string(r.Stage), "kg": r.KG, "source_id": r.Source}})
+	}
+	lq.filters = nil // the service has applied them
+	pg, fail, cerr := def.run(lq, runCursorGeneration)
+	if fail != nil || cerr != cursorOK {
+		c.fail("invalid_input.cursor_invalid", nil)
+		return
+	}
+	items := pg.items
+	if items == nil {
+		items = []map[string]any{}
+	}
+	var next, total, reason any
+	if pg.next != "" {
+		next = pg.next
+	}
+	if exact {
+		total = pg.total
+	} else {
+		reason = "sort_window"
+	}
+	c.listOK(bodyETag, items, map[string]any{"result_complete": pagedComplete(total, len(items), next, !exact, reason)})
+}
+
+// runsScan reads the runs the caller may read, newest first, up to max of them. exact is false when there were more.
+func (c *call) runsScan(svc IngestService, sees *sight, f ingestsvc.Filter, max int) ([]ingestsvc.Run, bool, bool) {
+	var all []ingestsvc.Run
+	for pages := 0; pages < max/ingestsvc.MaxPage+maxRunPages; pages++ {
+		page, err := svc.List(c.r.Context(), f)
+		if err != nil {
+			c.ingestError(err, ingestRef{kg: f.KG})
+			return nil, false, false
+		}
+		for _, r := range page.Runs {
+			if sees.run(r) {
+				all = append(all, r)
+			}
+		}
+		if len(all) > max {
+			return all[:max], false, true
+		}
+		if page.Next <= 0 {
+			return all, true, true
+		}
+		f.Before = page.Next
+	}
+	return all, false, true
 }
 
 // runsSeen reads the page of runs the caller may read. The runs a caller reads are those of the sources and the KGs its grants cover (REQ-1232). The service
-// pages by run number, so a page the scope leaves short is filled from the next ones (up to maxRunPages of them), and the cursor goes on from the last run the
-// page holds.
-func (c *call) runsSeen(svc IngestService, sees *sight, f ingestsvc.Filter, fp string) ([]ingestsvc.Run, any, bool) {
+// pages by run number (ingestsvc.MaxPage at a time), so a page is filled from as many of its pages as it takes (up to maxRunPages more than the limit needs
+// when the scope leaves some out). One run more than the page holds is read to know whether another page follows, so that the cursor is given only when it does.
+func (c *call) runsSeen(svc IngestService, sees *sight, f ingestsvc.Filter, want int, fp string) ([]ingestsvc.Run, any, bool) {
 	var kept []ingestsvc.Run
 	cursor := func(id int64) any {
 		return encodeCursor(cursorBody{Gen: runCursorGeneration, Query: fp, ID: strconv.FormatInt(id, 10)})
@@ -76,14 +173,14 @@ func (c *call) runsSeen(svc IngestService, sees *sight, f ingestsvc.Filter, fp s
 				kept = append(kept, r)
 			}
 		}
-		if len(kept) > f.Limit {
-			kept = kept[:f.Limit]
+		if len(kept) > want {
+			kept = kept[:want]
 			return kept, cursor(kept[len(kept)-1].ID), true
 		}
 		if page.Next <= 0 {
 			return kept, nil, true
 		}
-		if len(kept) == f.Limit || pages+1 >= maxRunPages {
+		if pages+1 >= maxRunPages+want/ingestsvc.MaxPage {
 			return kept, cursor(page.Next), true
 		}
 		f.Before = page.Next
@@ -93,7 +190,7 @@ func (c *call) runsSeen(svc IngestService, sees *sight, f ingestsvc.Filter, fp s
 // runFilter turns the filters of a list of runs into the filter of the service. A value that is no source id and no stage can match no run,
 // and is refused as a value of the parameter.
 func (c *call) runFilter(lq *listQuery) (ingestsvc.Filter, bool) {
-	f := ingestsvc.Filter{Limit: min(lq.limit, ingestsvc.MaxPage)}
+	f := ingestsvc.Filter{Limit: ingestsvc.MaxPage}
 	for _, cond := range lq.filters {
 		if !runFilterValue(cond) {
 			c.fail("invalid_input.param_invalid", map[string]any{"param": "filter[" + cond.field + "][" + cond.op + "]"})
@@ -160,7 +257,7 @@ func (c *call) listSources() {
 			kept = append(kept, s)
 		}
 	}
-	c.serveList(sourceList(kept), "sources", "", nil)
+	c.serveList(sourceList(kept), "sources", bodyETag, nil)
 }
 
 // getSource serves GET /v1/sources/{source_id}.

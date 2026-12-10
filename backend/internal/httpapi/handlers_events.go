@@ -331,7 +331,7 @@ func (c *call) listEvents() {
 	if more {
 		reason = "more_events"
 	}
-	meta := map[string]any{"result_complete": map[string]any{"returned": len(got), "truncated": more, "reason": reason, "next_cursor": next}}
+	meta := map[string]any{"result_complete": map[string]any{"returned": len(got), "truncated": more, "reason": reason, "next_cursor": next, "has_more": more, "total": nil}}
 	if !c.s.eventsFed {
 		// a server that has nothing that makes events (it was not started with -source-ingestion) answers with an empty list that is not "nothing happened"
 		meta["events"] = map[string]any{"served": false, "reason": "no_event_source"}

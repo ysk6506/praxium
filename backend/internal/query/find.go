@@ -48,7 +48,16 @@ type FindInput struct {
 	Text string
 	// ScopeID is refused: stored scopes do not exist yet.
 	ScopeID string
+	// Sort is the order of the items: the fields of an item (object_id, display_name, object_type) or an attribute that every type which may match has. Nothing
+	// keeps the order of the object ids. The id of the object is always the last key (REQ-1304).
+	Sort []SortKey
+	// Fields are the attributes whose values the items carry, in the form get gives them: masked above the grade of the caller and the object, stale and valueless
+	// when too old, and counted as read (REQ-1305).
+	Fields []string
 }
+
+// MaxFindFields is how many attributes an item of find carries at most.
+const MaxFindFields = 20
 
 // TypeCount is the number of matching objects of one type.
 type TypeCount struct {
@@ -62,6 +71,8 @@ type FindItem struct {
 	ObjectType  string   `json:"object_type"`
 	DisplayName string   `json:"display_name"`
 	MatchedOn   []string `json:"matched_on"`
+	// Attributes are the attributes the question asked for in Fields that the object has, in the order of the properties.
+	Attributes []AttributeValue `json:"attributes,omitempty"`
 }
 
 // FindData is the body of the answer of find.
@@ -87,6 +98,15 @@ type findPlan struct {
 	idents    map[graph.ObjectID]bool
 	identName string
 	text      string
+	sorts     []sortPlan
+	fields    map[string]bool
+}
+
+// sortPlan is one key of the sort in the terms of the model: the fixed field, or the attribute with its property in each type that may match.
+type sortPlan struct {
+	key    SortKey
+	class  SortClass
+	byType map[int]attrSpec
 }
 
 // Find answers find over the snapshot the input names.
@@ -96,7 +116,7 @@ func (e *Engine) Find(ctx context.Context, in FindInput, f ReadFilter) (Answer[F
 		return zero, kernel.Errorf(CodeScopeUnsupported, "scope_id needs stored scopes, which do not exist yet")
 	}
 	fp := fingerprint("find", in.ObjectType, in.IncludeSubtypes == nil || *in.IncludeSubtypes, in.Trait, attrParts(in.Attributes),
-		identPart(in.Identifier), in.Text, in.View, in.KGVersionID, seqPart(in.ChangeSeq), in.Shape)
+		identPart(in.Identifier), in.Text, in.View, in.KGVersionID, seqPart(in.ChangeSeq), in.Shape, SortParts(in.Sort), NamesPart(in.Fields))
 	r, err := e.open(ctx, in.Common, fp, f)
 	if err != nil {
 		return zero, err
@@ -105,7 +125,7 @@ func (e *Engine) Find(ctx context.Context, in FindInput, f ReadFilter) (Answer[F
 	if err != nil {
 		return zero, err
 	}
-	data, rc, err := e.runFind(ctx, r, plan, fp)
+	data, rc, err := e.runFind(ctx, r, plan, fp, in.Fields)
 	if err != nil {
 		return zero, err
 	}
@@ -163,7 +183,99 @@ func (e *Engine) planFind(ctx context.Context, r *read, in FindInput) (*findPlan
 			return nil, err
 		}
 	}
+	if err := e.planSort(p, in, candidates, r.filter); err != nil {
+		return nil, err
+	}
+	if err := e.planFields(p, in, candidates); err != nil {
+		return nil, err
+	}
 	return p, nil
+}
+
+// matchable are the types a row of the answer may be of: the types the question names, narrowed by the trait and by the attributes the conditions name.
+func (p *findPlan) matchable(candidates []*typeInfo) []*typeInfo {
+	var out []*typeInfo
+	for _, t := range candidates {
+		if p.traits != nil && !p.traits[t.typ.TypeNo] {
+			continue
+		}
+		ok := true
+		for _, c := range p.attrs {
+			if _, has := c.byType[t.typ.TypeNo]; !has {
+				ok = false
+			}
+		}
+		if ok {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// planSort resolves the keys of the sort. An attribute must be one every type that may match has, so that the order does not depend on which types the objects
+// are of.
+func (e *Engine) planSort(p *findPlan, in FindInput, candidates []*typeInfo, f ReadFilter) error {
+	if err := CheckSortKeys(in.Sort); err != nil {
+		return err
+	}
+	types := p.matchable(candidates)
+	for _, k := range in.Sort {
+		sp := sortPlan{key: k}
+		switch k.Field {
+		case SortObjectID, SortDisplayName, SortObjectType:
+		default:
+			var props []model.Property
+			missing := len(types) == 0
+			sp.byType = map[int]attrSpec{}
+			for _, t := range types {
+				prop, ok := t.byName[k.Field]
+				if !ok {
+					missing = true
+					break
+				}
+				props = append(props, prop)
+				sp.byType[t.typ.TypeNo] = attrSpec{no: prop.AttrNo, prop: prop}
+			}
+			class, err := SortAttribute(k.Field, props, missing, e.types.kindOf, f.Floor())
+			if err != nil {
+				return err
+			}
+			sp.class = class
+		}
+		p.sorts = append(p.sorts, sp)
+	}
+	return nil
+}
+
+// planFields checks the attributes the items carry: each is one the types that may match have, or a field of an item, which an item carries anyway.
+func (e *Engine) planFields(p *findPlan, in FindInput, candidates []*typeInfo) error {
+	if len(in.Fields) > MaxFindFields {
+		return kernel.Errorf(CodeFieldsUnknown, "an item carries at most %d attributes, not %d", MaxFindFields, len(in.Fields))
+	}
+	if len(in.Fields) == 0 {
+		return nil
+	}
+	p.fields = map[string]bool{}
+	types := p.matchable(candidates)
+	for _, name := range in.Fields {
+		if IsBaseField(name) {
+			continue
+		}
+		known := false
+		for _, t := range types {
+			if prop, ok := t.byName[name]; ok {
+				known = true
+				p.fields[prop.Name] = true
+			}
+		}
+		if !known {
+			return kernel.Errorf(CodeFieldsUnknown, "no attribute %q on the chosen types", name)
+		}
+	}
+	if len(p.fields) == 0 {
+		p.fields = nil
+	}
+	return nil
 }
 
 // planTypes fills the type set of the plan and returns the types a condition on attributes may name.
@@ -269,22 +381,40 @@ func (e *Engine) planIdentifier(ctx context.Context, r *read, p *findPlan, id Id
 	return nil
 }
 
-// findScan is the state of one pass over the snapshot: the counts of every
-// match, and the items of the page after the cursor.
-type findScan struct {
-	counts map[string]int
-	items  []FindItem
-	total  int
-	more   bool
-	after  string
-	limit  int
-	paged  bool
+// findHit is a matching row the page may hold, with the values of the keys it is ordered by.
+type findHit struct {
+	row     graph.ObjectRow
+	matched []string
+	vals    []sortVal
 }
 
-func (e *Engine) runFind(ctx context.Context, r *read, p *findPlan, fp string) (FindData, ResultComplete, error) {
-	sc := &findScan{counts: map[string]int{}, limit: r.c.Limit, paged: r.c.Shape == ShapeItems}
+// findScan is the state of one pass over the snapshot: the counts of every match, and the first rows after the cursor in the order of the sort (one more than
+// the page holds, to tell whether more follow), so the pass holds the page and not the matches.
+type findScan struct {
+	counts map[string]int
+	hits   []findHit
+	total  int
+	limit  int
+	paged  bool
+	sorts  []sortPlan
+	// after is the object id the page goes on after, and afterVals the values of the keys of the item it stands after (nil for the first page).
+	after     string
+	afterVals []sortVal
+	hasCursor bool
+}
+
+func (e *Engine) runFind(ctx context.Context, r *read, p *findPlan, fp string, fields []string) (FindData, ResultComplete, error) {
+	sc := &findScan{counts: map[string]int{}, limit: r.c.Limit, paged: r.c.Shape == ShapeItems, sorts: p.sorts}
 	if r.cur != nil {
-		sc.after = r.cur.After
+		sc.hasCursor, sc.after = true, r.cur.After
+		if len(p.sorts) > 0 {
+			if len(r.cur.Vals) != len(p.sorts) {
+				return FindData{}, ResultComplete{}, kernel.Errorf(CodeCursorInvalid, "the cursor is not one this query issued")
+			}
+			for i, sp := range p.sorts {
+				sc.afterVals = append(sc.afterVals, valOfCursor(r.cur.Vals[i], sp.class))
+			}
+		}
 	}
 	var after graph.ObjectID
 	for {
@@ -300,18 +430,50 @@ func (e *Engine) runFind(ctx context.Context, r *read, p *findPlan, fp string) (
 			break
 		}
 	}
-	data := FindData{CountsByType: sortedCounts(sc.counts), Items: sc.items}
-	if sc.paged && sc.items == nil {
+	more := len(sc.hits) > sc.limit
+	if more {
+		sc.hits = sc.hits[:sc.limit]
+	}
+	items, err := e.findItems(ctx, r, p, sc.hits)
+	if err != nil {
+		return FindData{}, ResultComplete{}, err
+	}
+	data := FindData{CountsByType: sortedCounts(sc.counts), Items: items}
+	if sc.paged && data.Items == nil {
 		data.Items = []FindItem{}
 	}
-	rc := ResultComplete{Total: sc.total, Returned: len(sc.items)}
-	if sc.more {
+	rc := ResultComplete{Total: sc.total, Returned: len(items)}
+	if more {
 		reason := "limit"
 		rc.Truncated, rc.Reason = true, &reason
-		next := cursor{Gen: r.info.Generation, Seq: r.info.Seq, Version: versionOf(r.info), Query: fp, After: sc.items[len(sc.items)-1].ObjectID}.encode()
-		rc.NextCursor = &next
+		last := sc.hits[len(sc.hits)-1]
+		next := cursor{Gen: r.info.Generation, Seq: r.info.Seq, Version: versionOf(r.info), Query: fp, After: last.row.ID.String()}
+		for _, v := range last.vals {
+			next.Vals = append(next.Vals, v.cursorText())
+		}
+		text := next.encode()
+		rc.NextCursor = &text
 	}
 	return data, rc, nil
+}
+
+// findItems makes the items of the page; the attributes asked for are read for them alone, so only those count as read.
+func (e *Engine) findItems(ctx context.Context, r *read, p *findPlan, hits []findHit) ([]FindItem, error) {
+	var items []FindItem
+	for _, h := range hits {
+		info := e.types.byNo[h.row.TypeNo]
+		it := FindItem{ObjectID: h.row.ID.String(), ObjectType: info.typ.Name, DisplayName: h.row.Name, MatchedOn: h.matched}
+		if p.fields != nil {
+			attrs, err := e.attributes(ctx, r, info, visible{row: h.row, ok: true, dec: e.judge(r, h.row)}, p.fields)
+			if err != nil {
+				return nil, err
+			}
+			it.Attributes = attrs
+		}
+		r.use.Add(h.row.MinGrade, "", "", "")
+		items = append(items, it)
+	}
+	return items, nil
 }
 
 // scanRow judges one row: whether it matches, whether the caller may see it, and whether it falls on the page.
@@ -320,22 +482,71 @@ func (e *Engine) scanRow(r *read, p *findPlan, sc *findScan, row graph.ObjectRow
 	if !ok {
 		return
 	}
-	if !e.judge(r, row).Visible {
+	dec := e.judge(r, row)
+	if !dec.Visible {
 		r.hid.reached[row.ID.String()] = true
 		return
 	}
 	sc.total++
 	info := e.types.byNo[row.TypeNo]
 	sc.counts[info.typ.Name]++
-	if !sc.paged || row.ID.String() <= sc.after {
+	if !sc.paged {
 		return
 	}
-	if len(sc.items) >= sc.limit {
-		sc.more = true
+	hit := findHit{row: row, matched: matched}
+	for _, sp := range sc.sorts {
+		hit.vals = append(hit.vals, e.sortValue(r, sp, row, info, dec.Cap))
+	}
+	if sc.hasCursor && sc.compare(hit.vals, row.ID.String(), sc.afterVals, sc.after) <= 0 {
 		return
 	}
-	sc.items = append(sc.items, FindItem{ObjectID: row.ID.String(), ObjectType: info.typ.Name, DisplayName: row.Name, MatchedOn: matched})
-	r.use.Add(row.MinGrade, "", "", "")
+	at := sort.Search(len(sc.hits), func(i int) bool {
+		return sc.compare(sc.hits[i].vals, sc.hits[i].row.ID.String(), hit.vals, row.ID.String()) > 0
+	})
+	if at > sc.limit {
+		return
+	}
+	sc.hits = append(sc.hits, findHit{})
+	copy(sc.hits[at+1:], sc.hits[at:])
+	sc.hits[at] = hit
+	if len(sc.hits) > sc.limit+1 {
+		sc.hits = sc.hits[:sc.limit+1]
+	}
+}
+
+// compare orders two rows by the keys of the sort and then by the object id.
+func (sc *findScan) compare(a []sortVal, aid string, b []sortVal, bid string) int {
+	for i, sp := range sc.sorts {
+		if c := a[i].cmp(b[i], sp.key.Desc); c != 0 {
+			return c
+		}
+	}
+	return strings.Compare(aid, bid)
+}
+
+// sortValue is the value of a key for a row. An attribute the caller may not read of this object (above the cap of the object) or that is not of the view has no
+// value, so the order tells nothing of it.
+func (e *Engine) sortValue(r *read, sp sortPlan, row graph.ObjectRow, info *typeInfo, cap model.Sensitivity) sortVal {
+	switch sp.key.Field {
+	case SortObjectID:
+		return textVal(row.ID.String())
+	case SortDisplayName:
+		return textVal(row.Name)
+	case SortObjectType:
+		return textVal(info.typ.Name)
+	}
+	spec, ok := sp.byType[row.TypeNo]
+	if !ok {
+		return nullVal()
+	}
+	a, has := row.Attrs[spec.no]
+	if !has || !r.designed(a.Basis) || SensitivityRank(spec.prop.EffectiveSensitivity()) > SensitivityRank(cap) {
+		return nullVal()
+	}
+	if sp.class == SortNumber {
+		return numberVal(valueText(a.Value))
+	}
+	return textVal(valueText(a.Value))
 }
 
 func versionOf(info graph.SnapshotInfo) string {

@@ -65,7 +65,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -82,7 +82,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -99,7 +99,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -116,7 +116,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -133,7 +133,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -150,7 +150,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -167,7 +167,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -184,7 +184,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -201,7 +201,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -231,7 +231,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -261,7 +261,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -278,7 +278,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -308,7 +308,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -338,7 +338,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": ["data", "meta"]
