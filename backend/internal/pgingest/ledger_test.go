@@ -10,9 +10,8 @@ import (
 
 // [REQ-700] [REQ-648]
 func TestPgiASourceHasOneRunThatIsNotOver(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	e.attach(t, kg, plan)
 	first := e.open(t, kg, plan.Source.ID, "server-a")
 	if first.Attempt != 1 || first.No == 0 {
@@ -43,9 +42,8 @@ func TestPgiASourceHasOneRunThatIsNotOver(t *testing.T) {
 
 // [REQ-700] [REQ-648]
 func TestPgiAWriteOfAnAttemptThatIsNotTheRunsIsRefusedAndChangesNothing(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	e.attach(t, kg, plan)
 	old := e.open(t, kg, plan.Source.ID, "server-a")
 	if _, err := e.st.AcquireRun(e.ctx, old.No, "server-b", time.Minute); !pgiCodeIs(err, ingest.CodeRunHeld) {
@@ -104,10 +102,9 @@ func TestPgiAWriteOfAnAttemptThatIsNotTheRunsIsRefusedAndChangesNothing(t *testi
 
 // [REQ-700]
 func TestPgiARunMovesOnlyAlongTheStagesAndTheGateOfTheKGHoldsOneRunAtWork(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	planA := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
 	planB := pgiPlan(t, `{"id":"src_other","adapter":"file","datasets":[{"id":"ds_one","parser":"csv","natural_key":["k"],"columns":[{"name":"k"}]}]}`, `{"feeds":[{"id":"f_one","dataset":"ds_one","object_type":"Rack","creates_objects":true,"basis":"declared","attributes":[{"attribute":"name","column":"k"}],"identity":[{"components":[{"property":"asset_tag","column":"k"}]}]}]}`)
-	kg := e.kg(t, 1)
 	e.attach(t, kg, planA)
 	e.attach(t, kg, planB)
 	a := e.open(t, kg, planA.Source.ID, "server-a")
@@ -172,9 +169,8 @@ func TestPgiTheTokenOfAPageIsWrittenAsTextAndReadBack(t *testing.T) {
 // [REQ-494] The record of runs keeps the newest fifty runs of a source: a run that is over and older is let go when the next is opened, one that
 // is not over never is, and another source keeps its own.
 func TestPgiARunOfASourceLetsGoOfTheOldestEndedRunsBeyondFifty(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	e.attach(t, kg, plan)
 	var first int64
 	for i := 0; i < ingest.RunsKept+5; i++ {

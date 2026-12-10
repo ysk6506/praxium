@@ -9,6 +9,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
@@ -42,9 +43,12 @@ func StandardDefinitions() (Definitions, error) {
 	return ReadDefinitions(sub)
 }
 
-// LoadStandard reads, checks and indexes the standard model. Every call reads
-// the files again and gives an equal registry.
-func LoadStandard() (*Registry, error) {
+// LoadStandard reads, checks and indexes the standard model, once for the process: the files are embedded, so every call
+// has the same answer, and a Registry is read-only once made (what it gives out is a copy), so every call gets the same
+// one. Reading, checking and hashing it takes some tens of milliseconds, which hundreds of tests would each pay again.
+func LoadStandard() (*Registry, error) { return loadStandard() }
+
+var loadStandard = sync.OnceValues(func() (*Registry, error) {
 	defs, err := StandardDefinitions()
 	if err != nil {
 		return nil, err
@@ -53,7 +57,7 @@ func LoadStandard() (*Registry, error) {
 		return nil, err
 	}
 	return NewRegistry(defs)
-}
+})
 
 // requireStandard rejects a definition outside std in the standard files:
 // org and ext definitions come from the definitions of a deployment and sys

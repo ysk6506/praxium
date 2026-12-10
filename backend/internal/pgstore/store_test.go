@@ -37,10 +37,18 @@ type rig struct {
 func newRig(t *testing.T, opts graph.Options) *rig {
 	t.Helper()
 	pgconn.TestInParallel(t)
-	return newRigOn(t, pgstore.NewTestStore(t), opts)
+	return newRigFrom(t, nil, opts)
 }
 
 func newRigOn(t *testing.T, s *pgstore.Store, opts graph.Options) *rig {
+	t.Helper()
+	return newRigFrom(t, s, opts)
+}
+
+// newRigFrom is a rig on s, with the KG "main-kg" made in it (graph.NewTestKG). With no store it opens one on a copy of a template that
+// holds that KG, made the same way (pgstore.NewTestStoreWithKG, ADR-0120): the KG is the same on every call, as its numbers come from a
+// generator with a fixed seed and its time from the rig's clock.
+func newRigFrom(t *testing.T, s *pgstore.Store, opts graph.Options) *rig {
 	t.Helper()
 	fx, err := graph.NewFixture()
 	if err != nil {
@@ -48,7 +56,16 @@ func newRigOn(t *testing.T, s *pgstore.Store, opts graph.Options) *rig {
 	}
 	r := &rig{t: t, ctx: context.Background(), s: s, fx: fx, clock: kernel.NewManualClock(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))}
 	ids := kernel.NewRandomIDs(kernel.NewSeededRng(11))
-	if r.kg, err = graph.NewTestKG(r.ctx, r.s, fx.Reg, ids, r.clock, graph.KGSpec{Name: "main-kg", Role: graph.RoleProduction}); err != nil {
+	if s != nil {
+		r.kg, err = graph.NewTestKG(r.ctx, r.s, fx.Reg, ids, r.clock, graph.KGSpec{Name: "main-kg", Role: graph.RoleProduction})
+	} else {
+		var id kernel.ID[graph.KGKind]
+		if id, err = kernel.NewID[graph.KGKind](ids, "kg"); err == nil {
+			r.s, r.kg = pgstore.NewTestStoreWithKG(t, graph.KG{ID: id, Name: "main-kg", Role: graph.RoleProduction, State: graph.StateBuilding,
+				DefinitionSetHash: fx.Reg.Hash(), CreatedAt: r.clock.Now()})
+		}
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	opts.Semantic = 1
