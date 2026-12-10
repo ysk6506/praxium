@@ -92,10 +92,16 @@ func (e *Exporter) Sync(ctx context.Context, kg graph.KG, graphName string, full
 	if err != nil {
 		return graph.ExportState{Graph: graphName, Code: string(kernel.CodeOf(err))}, err
 	}
-	out, err := e.run(ctx, kg, graphName, prev, full)
+	out, err := e.run(ctx, kg, graphName, target, prev, full)
+	whole := out.Full
 	out.Graph, out.At = graphName, e.Clock.Now()
 	if err != nil {
 		out = graph.ExportState{Loaded: prev.Loaded, Generation: prev.Generation, Seq: prev.Seq, Graph: graphName, At: out.At, Code: string(kernel.CodeOf(err))}
+		if whole {
+			// the whole load began, so the graph was deleted and holds part of the KG at best: the next try loads it whole again, and does not
+			// catch up over what is left (ADR-0212)
+			out.Loaded, out.Generation, out.Seq = false, 0, 0
+		}
 	} else {
 		out.OK = true
 	}
@@ -105,7 +111,7 @@ func (e *Exporter) Sync(ctx context.Context, kg graph.KG, graphName string, full
 	return out, err
 }
 
-func (e *Exporter) run(ctx context.Context, kg graph.KG, graphName string, prev graph.ExportState, full bool) (graph.ExportState, error) {
+func (e *Exporter) run(ctx context.Context, kg graph.KG, graphName, target string, prev graph.ExportState, full bool) (graph.ExportState, error) {
 	snap, err := e.Source.Snapshot(ctx, graph.ReadPoint{KG: kg.ID, Kind: graph.ReadLatest})
 	if err != nil {
 		return graph.ExportState{}, err
@@ -129,7 +135,15 @@ func (e *Exporter) run(ctx context.Context, kg graph.KG, graphName string, prev 
 	}
 	if whole {
 		out.Full = true
-		err = x.loadAll(ctx)
+		// The graph is deleted and made again in place (the commands the product is given on the server are GRAPH.QUERY, GRAPH.DELETE and
+		// GRAPH.LIST; a copy and a rename of a graph are not among them, and the fake server does not know them, so a graph made under another
+		// name and swapped in is not an option, ADR-0212). Until the load is over the graph has no meta node, which the reads of the graph ask for, so it is
+		// refused to them. The cursor is first set to "holds nothing whole", so that a load that does not finish, by an error or because the
+		// server goes down, is followed by a whole load and never by a catch-up that would write the meta node over half a graph.
+		mark := graph.ExportState{Graph: graphName, At: e.Clock.Now(), Code: "reload_incomplete", Full: true}
+		if err = e.Cursors.KeepExport(ctx, kg.ID, target, mark); err == nil {
+			err = x.loadAll(ctx)
+		}
 	} else {
 		err = x.catchUp(ctx, prev.Seq, info)
 	}

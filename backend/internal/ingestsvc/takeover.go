@@ -2,6 +2,7 @@ package ingestsvc
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
@@ -131,7 +132,11 @@ func (s *Service) resumeWith(ctx context.Context, setup Setup, rec ingest.RunRec
 	var via *readVia
 	if ofMemoryTrigger(rec.Trigger) {
 		if via = s.viaOf(rec.No); via == nil {
-			return nil, lostRows{}
+			var err error
+			if via, err = s.loadVia(ctx, rec.No); err != nil {
+				return nil, err
+			}
+			s.keepVia(ctx, rec.No, via)
 		}
 	}
 	reader, err := via.readerOf(setup, rec.Source)
@@ -151,9 +156,14 @@ func (s *Service) notResumed(ctx context.Context, lease ingest.RunLease, rec ing
 	class := ClassOf(cause)
 	_, code := ingest.ClassifyRunError(cause)
 	end := ingest.RunEnd{Stage: ingest.RunFailed, Class: class, Code: code, Reason: reasonOf(class)}
+	if errors.As(cause, new(lostRows)) {
+		// the sender reads this in the state of the run: it is the one place that tells it the rows it was answered for are gone
+		end.Code, end.Reason = string(CodeRowsLost), "the rows of this run are gone (the server that held them went down before they were kept): send them again"
+	}
 	if err := s.cfg.Store.EndRunEmptied(ctx, lease, end); err != nil {
 		return passOver(err)
 	}
+	s.finishVia(rec.No)
 	s.report(rec.No, ingest.FlowResult{End: end}, cause)
 	return nil
 }

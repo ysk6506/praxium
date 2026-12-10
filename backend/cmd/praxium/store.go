@@ -144,6 +144,7 @@ func openPostgresWith(ctx context.Context, o serveOptions, d wiring, models pgst
 	if err != nil {
 		return nil, nil, err
 	}
+	d.pools.opened()
 	return st, st.Close, nil
 }
 

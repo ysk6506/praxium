@@ -1,8 +1,12 @@
 package ingestsvc_test
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -201,5 +205,125 @@ func TestPshARunOfAnEnvelopeTakenOverWithoutItsRowsEndsAsAFailureThatMayPass(t *
 	}
 	if rec.Stage != string(ingest.RunFailed) || rec.End.Class != string(ingest.EndTransient) {
 		t.Fatalf("the run taken over without its rows is %s (%s)", rec.Stage, rec.End.Class)
+	}
+	// it does not fail quietly: the state of the run says that the rows are gone and what to do, which the sender reads (ADR-0212)
+	if rec.End.Code != string(ingestsvc.CodeRowsLost) || !strings.Contains(rec.End.Reason, "send them again") {
+		t.Fatalf("the run says %q / %q", rec.End.Code, rec.End.Reason)
+	}
+}
+
+// spyInputs is a record of runs that tells what was kept for a run, and can refuse to keep it.
+type spyInputs struct {
+	ingestsvc.Store
+	inputs  ingestsvc.RunInputs
+	refuse  bool
+	mu      sync.Mutex
+	saved   map[int64][]byte
+	dropped []int64
+}
+
+func (s *spyInputs) SaveRunInput(ctx context.Context, no int64, kind string, payload []byte) error {
+	if s.refuse {
+		return errors.New("the database cannot be written")
+	}
+	if err := s.inputs.SaveRunInput(ctx, no, kind, payload); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.saved == nil {
+		s.saved = map[int64][]byte{}
+	}
+	s.saved[no] = payload
+	return nil
+}
+func (s *spyInputs) ReadRunInput(ctx context.Context, no int64) (string, []byte, error) {
+	return s.inputs.ReadRunInput(ctx, no)
+}
+func (s *spyInputs) DropRunInput(ctx context.Context, no int64) error {
+	s.mu.Lock()
+	s.dropped = append(s.dropped, no)
+	s.mu.Unlock()
+	return s.inputs.DropRunInput(ctx, no)
+}
+
+// [REQ-1191]
+// The rows of an envelope are written to the record of runs before the push is answered, and go when the run is over: a push whose rows cannot be written
+// is not accepted (an error, no run left open), and the same event sent again is let through.
+func TestPshTheRowsOfAnEnvelopeAreWrittenBeforeThePushIsAnsweredAndGoWithTheRun(t *testing.T) {
+	e := svcOpen(t)
+	pshDefine(e, "open", true)
+	spy := &spyInputs{Store: e.store, inputs: e.store}
+	s, _ := e.svcService("srv-a", func(c *ingestsvc.Config) { c.Store = spy })
+
+	spy.refuse = true
+	_, err := s.Push(e.ctx, "svc", pshEnvelope("open", "cap_1", false), "", false)
+	if !svcCodeIs(err, ingestsvc.CodeRowsNotKept) {
+		t.Fatalf("a push whose rows cannot be written: %v", err)
+	}
+	if n := e.svcInt(`SELECT count(*) FROM sync_run WHERE stage = 'failed' AND end_code = 'ingest_rows_not_kept'`); n != 1 {
+		t.Fatalf("%d runs ended as not kept", n)
+	}
+	if n := e.svcInt(`SELECT count(*) FROM sync_run WHERE stage NOT IN ('succeeded', 'failed', 'canceled', 'discarded')`); n != 0 {
+		t.Fatalf("%d runs stay open, which would refuse the next push", n)
+	}
+
+	spy.refuse = false
+	env := pshEnvelope("open", "cap_1", false)
+	res, err := s.Push(e.ctx, "svc", env, "", false)
+	if err != nil || res.Duplicate {
+		t.Fatalf("the same event after the refusal: %+v %v", res, err)
+	}
+	spy.mu.Lock()
+	saved := spy.saved[res.Run]
+	spy.mu.Unlock()
+	var kept ingest.Envelope
+	if err := json.Unmarshal(saved, &kept); err != nil || len(kept.Records) != len(env.Records) || kept.CaptureID != "cap_1" {
+		t.Fatalf("the rows kept for the run answered: %v %+v", err, kept)
+	}
+	if d := e.svcAwait(res.Run); d.err != nil || d.res.End.Stage != ingest.RunSucceeded {
+		t.Fatalf("the run came out as %+v: %v", d.res, d.err)
+	}
+	svcEventually(t, "the rows of a run that is over are deleted", func() bool {
+		return e.svcInt(`SELECT count(*) FROM sync_run_input`) == 0
+	})
+}
+
+// [REQ-1191]
+// A run of an envelope whose server went down after the push was answered is taken over by the next server with the rows it kept, and succeeds:
+// the rows are not lost with the memory of the server that took them.
+func TestPshARunOfAnEnvelopeTakenOverAfterARestartUsesTheRowsItKept(t *testing.T) {
+	e := svcOpen(t)
+	pshDefine(e, "open", true)
+	if _, err := e.store.AttachSource(e.ctx, e.kg.ID, "src_open", []string{"ds_src_open"}); err != nil {
+		t.Fatal(err)
+	}
+	// what the server that is gone did: opened the run and kept the rows before it answered
+	lease, err := e.store.OpenRun(e.ctx, ingest.RunOpen{KG: e.kg.ID, Source: "src_open", Trigger: ingest.TriggerPush, Owner: "srv-gone", Term: time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(pshEnvelope("open", "cap_1", true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.SaveRunInput(e.ctx, lease.No, "envelope", payload); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond)
+
+	s, _ := e.svcService("srv-b", nil)
+	if _, err := s.TakeOver(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if d := e.svcAwait(lease.No); d.err != nil || d.res.End.Stage != ingest.RunSucceeded {
+		t.Fatalf("the run taken over came out as %+v: %v", d.res, d.err)
+	}
+	run, err := s.Get(e.ctx, lease.No)
+	if err != nil || run.Report.Identify.NewObjects != 3 {
+		t.Fatalf("the run applied %+v (%v), wanted the three records of the envelope", run.Report.Identify, err)
+	}
+	if e.svcHead(e.kg.ID).Rows == 0 {
+		t.Error("the rows that survived the restart left the KG empty")
 	}
 }

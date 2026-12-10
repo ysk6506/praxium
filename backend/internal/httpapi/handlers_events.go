@@ -257,11 +257,20 @@ func (c *call) startPlace(since string, fresh func() events.Position) (events.Po
 	case errors.Is(err, events.ErrIDMalformed):
 		c.fail("invalid_input.param_invalid", map[string]any{"param": "since"})
 	case errors.Is(err, events.ErrTooOld):
-		c.fail("stale.since_too_old", nil)
+		c.fail("stale.since_too_old", sinceTooOldParams(err))
 	default:
 		return p, true
 	}
 	return p, false
+}
+
+// sinceTooOldParams says why a since cannot be gone on from: the server was restarted since the id was given (the events are in its memory, and the
+// ones between the id and now are not known), or the events after it are no longer kept (ADR-0212). Either way the reader reads the state again.
+func sinceTooOldParams(err error) map[string]any {
+	if errors.Is(err, events.ErrRestarted) {
+		return map[string]any{"reason": "server_restarted"}
+	}
+	return map[string]any{"reason": "not_kept"}
 }
 
 // listEvents serves GET /v1/events: the events after since that the subject may read, at most limit of them.
@@ -276,7 +285,7 @@ func (c *call) listEvents() {
 	}
 	got, to, more, err := c.scan(seeing{c, c.subject}, q, p, q.limit)
 	if errors.Is(err, events.ErrTooOld) {
-		c.fail("stale.since_too_old", nil)
+		c.fail("stale.since_too_old", sinceTooOldParams(err))
 		return
 	}
 	if got == nil {
@@ -290,7 +299,12 @@ func (c *call) listEvents() {
 	if more {
 		reason = "more_events"
 	}
-	c.ok(got, map[string]any{"result_complete": map[string]any{"returned": len(got), "truncated": more, "reason": reason, "next_cursor": next}})
+	meta := map[string]any{"result_complete": map[string]any{"returned": len(got), "truncated": more, "reason": reason, "next_cursor": next}}
+	if !c.s.eventsFed {
+		// a server that has nothing that makes events (it was not started with -source-ingestion) answers with an empty list that is not "nothing happened"
+		meta["events"] = map[string]any{"served": false, "reason": "no_event_source"}
+	}
+	c.ok(got, meta)
 }
 
 // streamEvents serves GET /v1/events/stream: the events as they are appended, from after the id of Last-Event-ID or since, or from now. The

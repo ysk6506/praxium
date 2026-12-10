@@ -27,6 +27,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/mcpapi"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
@@ -69,6 +70,11 @@ type wiring struct {
 	// ticks gives the ticks a server follows the head of the definitions at, every period (ADR-0162), and the function that stops them;
 	// nil follows only when a reload is asked. The tests give their own channel.
 	ticks func(every time.Duration) (<-chan time.Time, func())
+	// serverLock is the times of the lock of the server on a PostgreSQL store (ADR-0212); zero is the defaults. The tests that make
+	// two servers on one database give the second its own key, or a short wait.
+	serverLock pgconn.ServerLockOptions
+	// pools counts the sets of pools the server opens (dbconns.go); runServer makes it when there is none.
+	pools *poolCount
 }
 
 // systemWiring is the wiring of the real process.
@@ -328,12 +334,22 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	log := logger(stderr)
 	stopCtx, stop := d.signals()
 	defer stop()
+	if d.pools == nil {
+		d.pools = &poolCount{}
+	}
 	h := &holder{}
 	store, closeStore, err := openStoreWith(stopCtx, p.opts, d, log, h.models)
 	if err != nil {
 		return err
 	}
 	defer closeLogged(closeStore, log)
+	// One server at a time on a PostgreSQL database (ADR-0212): before anything is read or written, the lock of the server is taken, and a
+	// second server is refused. The server stops when it loses the lock to another.
+	stopCtx, lockLost, releaseLock, err := holdServerLock(stopCtx, store, d, log)
+	if err != nil {
+		return err
+	}
+	defer releaseLock()
 	// The definitions are read once the store is open, so the folder of a file store is ours (its lock is held) and no change of
 	// the definitions can come between the read and the start. A PostgreSQL server reads its folder without a lock and follows its
 	// head when it starts: the KGs are brought to the set it holds before it answers (ADR-0133, ADR-0152). A change written later is
@@ -385,10 +401,14 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	ln := lease.ln
 	log.Info("praxium api listening", slog.String("addr", ln.Addr().String()), slog.String("mode", p.opts.mode),
 		slog.Bool("dev_auth", p.authn != nil), slog.String("auth", kit.name), slog.Bool("tls", tlsCfg != nil),
-		slog.String("store", p.opts.store), slog.Bool("mcp", p.opts.mcp.enabledFor(p.opts.mode)), slog.String("web_ui", uiState(p.opts)), slog.String("version", version))
+		slog.String("store", p.opts.store), slog.Int("db_pool_sets", d.pools.sets()), slog.Int("db_connections_max", d.pools.maxConnections(p.opts)), slog.Bool("mcp", p.opts.mcp.enabledFor(p.opts.mode)), slog.String("web_ui", uiState(p.opts)), slog.String("version", version))
 	p.announce(ln.Addr(), rep)
 	lease.serving = true
-	return srv.Serve(stopCtx, ln)
+	err = srv.Serve(stopCtx, ln)
+	if lost := lockLost(); lost != nil {
+		return lost
+	}
+	return err
 }
 
 // announce calls the plan's ready, when it has one.
@@ -475,7 +495,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	cfg := httpapi.Config{
 		Mounts:   mounts,
 		Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
-		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events,
+		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events, EventsFed: runs != nil,
 	}
 	if on.held != nil {
 		cfg.Model = on.held.registry

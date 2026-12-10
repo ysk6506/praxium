@@ -159,6 +159,12 @@ func sortedRoles(m map[Role]Limits) []Role {
 	return out
 }
 
+// MaxConnections is how many connections one set of the three pools of these sizes may have open (a size that is not above zero is the default).
+// A server that opens several sets, and the connection of its lock, may have the sum of them open (ADR-0212).
+func MaxConnections(write, read, query int) int {
+	return orInt(write, 8) + orInt(read, 8) + orInt(query, 4)
+}
+
 func orInt(v, def int) int {
 	if v > 0 {
 		return v

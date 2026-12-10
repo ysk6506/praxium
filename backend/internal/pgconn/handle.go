@@ -16,10 +16,12 @@ type Handle struct {
 	db   *sql.DB
 	gen  uint64
 	make func() *sql.DB
+	// conn is the connector the pool opens its connections with: the server lock opens its one connection with it (ServerLock).
+	conn driver.Connector
 }
 
 func newHandle(conn driver.Connector, open, idle int, life time.Duration) *Handle {
-	h := &Handle{}
+	h := &Handle{conn: conn}
 	h.make = func() *sql.DB {
 		db := sql.OpenDB(conn)
 		db.SetMaxOpenConns(open)

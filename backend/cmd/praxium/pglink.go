@@ -99,5 +99,6 @@ func openPool(ctx context.Context, l pgLink, d wiring) (*pgconn.Pool, error) {
 	if err != nil {
 		return nil, err
 	}
+	d.pools.opened()
 	return pool, nil
 }

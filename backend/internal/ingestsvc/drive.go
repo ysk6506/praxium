@@ -54,7 +54,7 @@ func (s *Service) drive(j *job, d *driven) {
 	res, err := s.flow(j).Run(s.ctx, j.lease, d.cancel)
 	s.settle(j.source, res, err)
 	if res.End.Stage != "" {
-		s.dropVia(j.lease.No)
+		s.finishVia(j.lease.No)
 	}
 	if s.cfg.Ended != nil {
 		s.cfg.Ended(s.ctx, j.lease.No, j.kg, res)
