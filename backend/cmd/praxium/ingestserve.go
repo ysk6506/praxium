@@ -53,6 +53,8 @@ type servedStore struct {
 	holds   *holdBook
 	// jobs are the daily jobs of the audit record; newServer gives them the secrets of the sources.
 	jobs *auditJobs
+	// observe is the observability of the data (ADR-0203): the signals of the runs, the health, the quality and the objectives; nil only in the tests that make a part alone.
+	observe *observeDesk
 }
 
 // serveSources puts the reading of sources together (assembleSources) and, with -source-ingestion, starts the service of the runs over
@@ -81,9 +83,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	kit.audit = on.audit
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, Spool: diskSpools(""), Hold: on.holdFunc()}
-	if on.events != nil {
-		cfg.Changed = (&eventSink{log: on.events, kgs: on.store, lg: on.log}).changed
-	}
+	cfg.Changed = changedHook(on)
 	if cfg.Ended, err = endedHook(p, d, on, kgs, runs); err != nil {
 		_ = closeRuns()
 		return func() {}, err
@@ -110,6 +110,29 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		}
 		closeLogged(closeRuns, on.log)
 	}, nil
+}
+
+// changedHook is the hook that tells what a run came to: to the log of events (ADR-0184) and to the observability, which keeps its signals (ADR-0203). It is
+// nil when there is nobody to tell.
+func changedHook(on servedStore) func(ingestsvc.RunChange) {
+	var tell []func(ingestsvc.RunChange)
+	if on.events != nil {
+		tell = append(tell, (&eventSink{log: on.events, kgs: on.store, lg: on.log}).changed)
+	}
+	if on.observe != nil {
+		tell = append(tell, on.observe.changed)
+	}
+	switch len(tell) {
+	case 0:
+		return nil
+	case 1:
+		return tell[0]
+	}
+	return func(c ingestsvc.RunChange) {
+		for _, f := range tell {
+			f(c)
+		}
+	}
 }
 
 // endedHook is the hook after a run that copies the KG into FalkorDB: that of the desk of the graph stores when the server has one, else one
@@ -146,14 +169,23 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 		return func() {}, err
 	}
 	on.queries = queries
+	observing, closeObserve, err := serveObserve(ctx, p, d, *on)
+	if err != nil {
+		closeQueries()
+		closeGraphs()
+		return func() {}, err
+	}
+	on.observe = observing
 	closeSources, err := serveSources(ctx, p, d, addr, *on)
 	if err != nil {
+		closeObserve()
 		closeQueries()
 		closeGraphs()
 		return func() {}, err
 	}
 	return func() {
 		closeSources()
+		closeObserve()
 		closeQueries()
 		closeGraphs()
 	}, nil

@@ -265,6 +265,10 @@
             "items": {
               "$ref": "#/components/schemas/AllowedAction"
             }
+          },
+          "health_hint": {
+            "$ref": "#/components/schemas/HealthHint",
+            "description": "Whether what the answer read has an input that is not healthy, and which. It is there when the server judges the health of its data (ADR-0203)."
           }
         },
         "required": [

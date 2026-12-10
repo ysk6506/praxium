@@ -428,46 +428,6 @@ func modelFolder(o serveOptions) string {
 	return ""
 }
 
-// authFor settles who may call the server: the built-in authentication of a production plan, else the development
-// authenticator (nil: only the open routes answer).
-func authFor(ctx context.Context, p serverPlan, d wiring, store graph.Store, log *slog.Logger) (authKit, error) {
-	var kit authKit
-	if p.auth != nil {
-		var err error
-		if kit, err = p.auth(ctx, store, log); err != nil {
-			return kit, err
-		}
-	} else {
-		kit = authKit{authn: p.authn, name: "none", close: func() error { return nil }}
-		if p.authn != nil {
-			kit.name = "development"
-		}
-	}
-	if kit.audit == nil {
-		kit.audit = auditLogFor(store, d, log)
-	}
-	return kit, nil
-}
-
-// closeLogged closes the store; the file store takes its last snapshot here, so a failure is worth a line.
-func closeLogged(closeStore func() error, log *slog.Logger) {
-	if err := closeStore(); err != nil {
-		log.Error("praxium store did not close cleanly", slog.String("error", err.Error()))
-	}
-}
-
-// loadFor runs the plan's load and says what it loaded.
-func loadFor(ctx context.Context, p serverPlan, store graph.Store, reg *model.Registry, log *slog.Logger) (*devload.Report, error) {
-	if p.load == nil {
-		return nil, nil
-	}
-	rep, err := p.load(ctx, store, reg)
-	if rep != nil {
-		log.Info("praxium dev truth loaded", slog.Int64("objects", rep.Objects), slog.Int64("links", rep.Links), slog.String("version", rep.VersionID))
-	}
-	return rep, err
-}
-
 // newServer wires the API server over the store. runs is the service of the runs of the sources, which the routes of the runs are the
 // transport of (ADR-0135), or nil when the server was not started with -source-ingestion: it then has no such service, which the routes
 // say by their own problem code.
@@ -486,7 +446,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if on.held != nil {
 		held = on.held.registry
 	}
-	src := mcpSourceOf(queries, store, reg, held, on.queries, mcpGate{log: log, grants: kit.grants, now: d.clock.Now, cap: p.opts.mcp.grantCap()})
+	src := mcpSourceOf(queries, store, reg, held, on.queries, mcpGate{log: log, grants: kit.grants, now: d.clock.Now, cap: p.opts.mcp.grantCap(), observe: on.observe.service()})
 	src.info, src.cypher = info, on.graphs.reader()
 	mounts, err := mcpMounts(p, kit, d, log, reg, src)
 	if err != nil {
@@ -495,7 +455,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	cfg := httpapi.Config{
 		Mounts:   mounts,
 		Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
-		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events, EventsFed: runs != nil,
+		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events, EventsFed: runs != nil, Observe: on.observe.service(),
 	}
 	if on.held != nil {
 		cfg.Model = on.held.registry

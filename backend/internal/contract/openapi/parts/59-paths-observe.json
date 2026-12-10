@@ -1,0 +1,1109 @@
+{
+  "paths": {
+    "/v1/metrics": {
+      "get": {
+        "operationId": "listMetrics",
+        "summary": "List the metrics",
+        "description": "The closed list of the metrics the runs and the measures of a KG give: the name, the area of the eight of the design, the kind (counter, gauge or ratio), the unit, the kinds of resource and the window of each. A name is never renamed or given another meaning. The export in an open format is not served yet; the names here are the ones it will use.",
+        "tags": ["observability"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "object",
+                  "description": "Filter on name.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "area": {
+                  "type": "object",
+                  "description": "Filter on area.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "kind": {
+                  "type": "object",
+                  "description": "Filter on kind.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "resource_kind": {
+                  "type": "object",
+                  "description": "Filter on resource_kind.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "window": {
+                  "type": "object",
+                  "description": "Filter on window.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: name, area.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: area, kind, meaning, name, resource_kinds, unit, window.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "200": {
+            "description": "A page of the metrics.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "name": "records_received",
+                      "area": "collection",
+                      "kind": "counter",
+                      "unit": "records",
+                      "resource_kinds": ["dataset"],
+                      "window": "run",
+                      "meaning": "records the run received of a dataset"
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/metrics:query": {
+      "post": {
+        "operationId": "queryMetrics",
+        "summary": "Query the signals",
+        "description": "The points of the metrics of a KG, newest first: one point per run for the run metrics, one per measure for the quality, one per evaluation for the freshness. It gives the points of the resources the caller may see, judged by the grants of the caller as the reads of the KG are, and says in meta.truncated whether more matched than the limit.",
+        "tags": ["observability"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "What to read.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetricsQueryRequest"
+              },
+              "example": {
+                "kg": "main",
+                "metrics": ["records_received"],
+                "resource_kind": "dataset",
+                "resource_id": "src_inventory/ds_servers",
+                "limit": 20
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "200": {
+            "description": "The points.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "resource_kind": "dataset",
+                      "resource_id": "src_inventory/ds_servers",
+                      "detail_key": null,
+                      "metric": "records_received",
+                      "window": "run",
+                      "at": "2030-01-02T03:04:05Z",
+                      "value": 120,
+                      "numerator": 0,
+                      "denominator": 0,
+                      "run_id": 7,
+                      "definition_set": 3,
+                      "kg_version": null,
+                      "change_seq": 0
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "kg": "main",
+                    "truncated": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/objectives": {
+      "get": {
+        "operationId": "listObjectives",
+        "summary": "List the objectives",
+        "description": "The objectives of the definition store (the kind objective: a freshness, a fill rate, a validity or a volume that a feed, a type or an attribute has to keep) with where each stands in a KG over its period: the judgements met, missed and unknown, the miss ratio and what is left of the allowed misses. An objective that misses more than it is allowed makes the health of its target degraded. Only the objectives about what the caller may see are given.",
+        "tags": ["observability"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "kg",
+            "in": "query",
+            "required": false,
+            "description": "The KG the standing is counted in: an id, a name or main (main when left out).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "object",
+                  "description": "Filter on kind.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "state": {
+                  "type": "object",
+                  "description": "Filter on state.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "severity": {
+                  "type": "object",
+                  "description": "Filter on severity.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "target_kind": {
+                  "type": "object",
+                  "description": "Filter on target_kind.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "target_id": {
+                  "type": "object",
+                  "description": "Filter on target_id.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: objective_id, miss_ratio, state.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: allowed_miss, budget_left, kind, latest, met, miss_ratio, missed, objective_id, period, severity, state, target, threshold, unknown, unknown_share.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "200": {
+            "description": "A page of the objectives.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectiveList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "objective_id": "ob.servers-fresh",
+                      "target": {
+                        "kind": "feed",
+                        "id": "feed.inventory.servers"
+                      },
+                      "kind": "freshness",
+                      "threshold": {
+                        "within": "36h"
+                      },
+                      "severity": "warning",
+                      "period": "28d",
+                      "allowed_miss": 0.05,
+                      "met": 26,
+                      "missed": 1,
+                      "unknown": 0,
+                      "miss_ratio": 0.037,
+                      "unknown_share": 0,
+                      "budget_left": 0.013,
+                      "state": "healthy",
+                      "latest": {
+                        "at": "2030-01-02T03:10:00Z",
+                        "outcome": "met",
+                        "observed": 0.4
+                      }
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "kg": "main"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/health": {
+      "get": {
+        "operationId": "listHealth",
+        "summary": "List the health of the data",
+        "description": "The health of the sources, datasets, feeds, types, attributes and link types of a KG: the state (healthy, degraded, failing, paused, unknown, or affected_upstream when something it depends on in the lineage is bad), the state its own checks give, the checks, the root causes and since when it is so. The state goes down the lineage: what depends on a bad resource is affected, and the cause points at the resource that is bad itself. It gives what the caller may see, judged by the grants as the reads of the KG are; meta says whether some was hidden.",
+        "tags": ["observability"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "resource_kind": {
+                  "type": "object",
+                  "description": "Filter on resource_kind.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "resource_id": {
+                  "type": "object",
+                  "description": "Filter on resource_id.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "health_state": {
+                  "type": "object",
+                  "description": "Filter on health_state.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "own_state": {
+                  "type": "object",
+                  "description": "Filter on own_state.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: resource_kind, resource_id, health_state, since.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: cause_refs, checks, definition_set, evaluated_at, health_state, own_state, resource_id, resource_kind, since.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "200": {
+            "description": "A page of the health.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "resource_kind": "feed",
+                      "resource_id": "feed.inventory.servers",
+                      "health_state": "affected_upstream",
+                      "own_state": "healthy",
+                      "checks": [
+                        {
+                          "check": "freshness",
+                          "state": "healthy",
+                          "observed": 0.4,
+                          "threshold": 1
+                        }
+                      ],
+                      "cause_refs": [
+                        {
+                          "resource_kind": "source",
+                          "resource_id": "src_inventory",
+                          "check": "auth_failed",
+                          "state": "failing"
+                        }
+                      ],
+                      "since": "2030-01-02T03:04:05Z",
+                      "evaluated_at": "2030-01-02T03:10:00Z",
+                      "definition_set": 3
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "kg": "kg-63033b0ca389c35a",
+                    "summary": {
+                      "total": 10,
+                      "by_state": {
+                        "healthy": 6,
+                        "degraded": 0,
+                        "failing": 1,
+                        "paused": 0,
+                        "unknown": 1,
+                        "affected_upstream": 2
+                      }
+                    },
+                    "some_hidden": false,
+                    "hidden_count": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/health/{resource_kind}/{resource_id}": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Read the health of one resource",
+        "description": "One resource with its checks, the root causes of its state and what is downstream of it in the lineage (the resources that depend on it, with their states). A resource that has no row, or that the caller may not see, is not found.",
+        "tags": ["observability"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource_kind",
+            "in": "path",
+            "required": true,
+            "description": "source, dataset, feed, pipeline, object_type, attribute, link_type or kg.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the resource in the definitions.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "200": {
+            "description": "The resource.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthDetailAnswer"
+                },
+                "example": {
+                  "data": {
+                    "resource_kind": "feed",
+                    "resource_id": "feed.inventory.servers",
+                    "health_state": "affected_upstream",
+                    "own_state": "healthy",
+                    "checks": [
+                      {
+                        "check": "freshness",
+                        "state": "healthy",
+                        "observed": 0.4,
+                        "threshold": 1
+                      }
+                    ],
+                    "cause_refs": [
+                      {
+                        "resource_kind": "source",
+                        "resource_id": "src_inventory",
+                        "check": "auth_failed",
+                        "state": "failing"
+                      }
+                    ],
+                    "since": "2030-01-02T03:04:05Z",
+                    "evaluated_at": "2030-01-02T03:10:00Z",
+                    "definition_set": 3,
+                    "downstream": {
+                      "count": 1,
+                      "by_kind": {
+                        "object_type": 1
+                      },
+                      "items": [
+                        {
+                          "resource_kind": "object_type",
+                          "resource_id": "PhysicalServer",
+                          "health_state": "affected_upstream"
+                        }
+                      ]
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "kg": "kg-63033b0ca389c35a"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/queries:health": {
+      "post": {
+        "operationId": "askHealth",
+        "summary": "Ask for the health",
+        "description": "The predefined query health: the state of one resource (with what is downstream of it when include says so), or the summary by state and kind and the resources of some kinds and states, up to the limit. The caller sees what its grants let it read.",
+        "tags": ["observability"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The input of the query.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HealthQueryRequest"
+              },
+              "example": {
+                "states": ["failing", "affected_upstream"],
+                "limit": 50
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "200": {
+            "description": "The health.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthQueryAnswer"
+                },
+                "example": {
+                  "data": {
+                    "summary": {
+                      "total": 10,
+                      "by_state": {
+                        "healthy": 6,
+                        "degraded": 0,
+                        "failing": 1,
+                        "paused": 0,
+                        "unknown": 1,
+                        "affected_upstream": 2
+                      },
+                      "matching": 3,
+                      "by_kind": {
+                        "feed": 2,
+                        "source": 1
+                      }
+                    },
+                    "items": [
+                      {
+                        "resource_kind": "feed",
+                        "resource_id": "feed.inventory.servers",
+                        "health_state": "affected_upstream",
+                        "own_state": "healthy",
+                        "checks": [
+                          {
+                            "check": "freshness",
+                            "state": "healthy",
+                            "observed": 0.4,
+                            "threshold": 1
+                          }
+                        ],
+                        "cause_refs": [
+                          {
+                            "resource_kind": "source",
+                            "resource_id": "src_inventory",
+                            "check": "auth_failed",
+                            "state": "failing"
+                          }
+                        ],
+                        "since": "2030-01-02T03:04:05Z",
+                        "evaluated_at": "2030-01-02T03:10:00Z",
+                        "definition_set": 3
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "truncated": false,
+                    "some_hidden": false,
+                    "hidden_count": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/queries:quality": {
+      "post": {
+        "operationId": "askQuality",
+        "summary": "Ask for the quality",
+        "description": "The predefined query quality: the numbers of the quality of a KG kept at each change number and, when the head was a sealed version, at that version: the share of objects that have a value of an attribute, the shares of fact, assumed and unknown values, the objects no link reaches, the objects that share a name (an assumption of what a duplicate is), the records lost to another source, the freshness and the objects of each type. compare gives the newest point of each series with the one before it, so two versions can be read against each other.",
+        "tags": ["observability"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The input of the query.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QualityQueryRequest"
+              },
+              "example": {
+                "metrics": ["attribute_fill"],
+                "resource_kind": "attribute",
+                "resource_id": "PhysicalServer.serial_number",
+                "compare": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "200": {
+            "description": "The quality.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityAnswer"
+                },
+                "example": {
+                  "data": {
+                    "measured": [
+                      {
+                        "at": "2030-01-02T03:10:00Z",
+                        "change_seq": 120,
+                        "kg_version": null
+                      }
+                    ],
+                    "series": [
+                      {
+                        "resource_kind": "attribute",
+                        "resource_id": "PhysicalServer.serial_number",
+                        "detail_key": null,
+                        "metric": "attribute_fill",
+                        "points": [
+                          {
+                            "at": "2030-01-01T03:10:00Z",
+                            "change_seq": 100,
+                            "kg_version": null,
+                            "value": 0.8,
+                            "numerator": 80,
+                            "denominator": 100
+                          },
+                          {
+                            "at": "2030-01-02T03:10:00Z",
+                            "change_seq": 120,
+                            "kg_version": null,
+                            "value": 0.9,
+                            "numerator": 99,
+                            "denominator": 110
+                          }
+                        ],
+                        "compare": {
+                          "previous": {
+                            "at": "2030-01-01T03:10:00Z",
+                            "change_seq": 100,
+                            "kg_version": null,
+                            "value": 0.8,
+                            "numerator": 80,
+                            "denominator": 100
+                          },
+                          "delta": 0.1
+                        }
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "some_hidden": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -387,22 +387,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/kgs/{kg}/health",
-      "feature": "헬스 상태와 헬스 상태 요약",
-      "adr": "ADR-0013",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/kgs/{kg}/health/{resource_kind}/{resource_id}",
-      "feature": "헬스 상태와 헬스 상태 요약",
-      "adr": "ADR-0013",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
       "path": "/v1/kgs/{kg}/identity-events",
       "feature": "이 합침을 리버트와 식별 이력",
       "adr": "ADR-0008",
@@ -507,23 +491,7 @@
     },
     {
       "method": "POST",
-      "path": "/v1/kgs/{kg}/queries:health",
-      "feature": "사전 정의 질의 13종",
-      "adr": "ADR-0010",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
       "path": "/v1/kgs/{kg}/queries:paths",
-      "feature": "사전 정의 질의 13종",
-      "adr": "ADR-0010",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/kgs/{kg}/queries:quality",
       "feature": "사전 정의 질의 13종",
       "adr": "ADR-0010",
       "phase": "alpha-1",
@@ -627,22 +595,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/metrics",
-      "feature": "지표, 목표, 알림의 규칙, 알림, 알림의 확인·스누즈·넘기기",
-      "adr": "ADR-0013",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/metrics/query",
-      "feature": "지표, 목표, 알림의 규칙, 알림, 알림의 확인·스누즈·넘기기",
-      "adr": "ADR-0013",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
       "path": "/v1/object-types/{type_id}/feed-candidates",
       "feature": "타입 쪽에서 보기와 빈 속성의 후보",
       "adr": "ADR-0007",
@@ -662,14 +614,6 @@
       "path": "/v1/object-types/{type_id}/usage",
       "feature": "비슷한 타입 찾기, 겹치는 짝의 목록, 타입의 쓰임",
       "adr": "ADR-0007",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/objectives",
-      "feature": "지표, 목표, 알림의 규칙, 알림, 알림의 확인·스누즈·넘기기",
-      "adr": "ADR-0013",
       "phase": "alpha-2",
       "status": "planned"
     },

@@ -183,18 +183,8 @@ func (s seeing) see(ev events.Event) (events.Event, bool) {
 	if !has || len(counts) == 0 {
 		return ev, true
 	}
-	// The counts are judged by the grants the subject has in the KG of the event; grants that cannot be read show nothing (ADR-0194).
-	filter, problem := s.c.v().read.ReadFilter(s.c.r.Context(), kgread.Request{Subject: s.subject, KG: ev.KG})
-	if problem != nil {
-		return ev, false
-	}
-	shown := []events.Count{}
-	for _, n := range counts {
-		if s.countVisible(n, filter) {
-			shown = append(shown, n)
-		}
-	}
-	if len(shown) == 0 {
+	shown, ok := s.visibleCounts(ev, counts)
+	if !ok {
 		return ev, false
 	}
 	data := make(map[string]any, len(ev.Data))
@@ -204,6 +194,22 @@ func (s seeing) see(ev events.Event) (events.Event, bool) {
 	data["counts"] = shown
 	ev.Data = data
 	return ev, true
+}
+
+// visibleCounts are the counts of an event that the subject may see, judged by the grants the subject has in the KG of the event; grants that
+// cannot be read show nothing (ADR-0194). false when none is left.
+func (s seeing) visibleCounts(ev events.Event, counts []events.Count) ([]events.Count, bool) {
+	filter, problem := s.c.v().read.ReadFilter(s.c.r.Context(), kgread.Request{Subject: s.subject, KG: ev.KG})
+	if problem != nil {
+		return nil, false
+	}
+	shown := []events.Count{}
+	for _, n := range counts {
+		if s.countVisible(n, filter) {
+			shown = append(shown, n)
+		}
+	}
+	return shown, len(shown) > 0
 }
 
 // countVisible says whether the subject may read the rows a count is of: objects by the read filter of their type, and links only for a

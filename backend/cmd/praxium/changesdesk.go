@@ -85,6 +85,9 @@ func belongingOf(e definitions.BranchEntry) definitions.Belonging {
 	case definitions.KindSavedQuery, definitions.KindEdgeDefinition:
 		// what it reads is not known from the entry alone (belongingWith reads it from the text of the query): until then only the whole scope covers it
 		return definitions.Belonging{WholeScopeOnly: true}
+	case definitions.KindObjective:
+		// an objective is about a feed, a type or an attribute and tells nothing of the types it reaches from the entry alone: only the whole scope covers it
+		return definitions.Belonging{WholeScopeOnly: true}
 	}
 	return definitions.Belonging{}
 }
