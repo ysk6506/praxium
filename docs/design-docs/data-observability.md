@@ -61,6 +61,7 @@ follows:
 | 파이프라인 | `stage_in`, `stage_out`, `stage_dropped`, `stage_balanced` | 단계별 입력·출력·제외 건수(제외 건수는 이유가 `detail_key`)와 입력 = 출력 + 제외가 성립하는가 | 건, 0/1 | 파이프라인(`detail_key`가 단계) | 배치는 동기화 1회, 스트림은 구간 1개 |
 | 파이프라인 | `reconciliation_balanced`, `record_outcome` | 레코드 하나의 최종 결과 4종(사용·필터링 제외·문제·미사용)의 합이 수집한 건수와 일치하는가(ADR-0011) | 0/1, 건 | 파이프라인 | 같음 |
 | 파이프라인 | `stage_duration_s`, `stage_backlog`, `retry_count`, `error_count` | 단계의 소요 시간(분포), 적체량, 재시도 횟수, 오류(`detail_key`가 오류 코드) | 초, 건, 회 | 파이프라인 | 적체량은 배치는 대기 중인 실행 수, 스트림은 처리하지 못한 이벤트 수(`detail_key`가 `runs`/`events`) |
+| 유효성 | `waiting_records`, `waiting_age` | 수집하지 않은 소스를 기다리는 행의 수(파이프라인, `detail_key`는 `<이유>:<기다리는 소스 id>`. 이유는 `not_yet_ingested`, `source_disabled`, `source_held`)와, 같은 기다림이 이어진 시간을 기준 시간으로 나눈 비율(소스, 1을 넘으면 너무 오래 기다림). 기다림은 문제가 아니므로 문제 수에 넣지 않는다(ADR-0205, ADR-0218) | 건, 비율 | 파이프라인, 소스 | 배치. 구현했어요 |
 | 파이프라인 | `apply_held`, `held_age_s` | 적용이 보류됐는가, 보류된 지 얼마나 됐는가 | 0/1, 초 | 파이프라인 | 배치는 확인을 기다림. 스트림은 `held`이고 수집은 계속 |
 | 객체 | `objects_total`, `objects_created`, `objects_updated`, `objects_retired` | 타입별 총수, 생성·수정·폐기(retired)된 수 | 개 | 타입 | 배치는 적용마다, 스트림은 구간마다 |
 | 객체 | `attribute_fill`, `attribute_age` | 채워진 비율(`required`가 분모), 속성 값을 관측한 때로부터 경과 시간(분포. 속성별 신선도) | 비율, 초 | 속성 | `volatile`은 관측한 때, `versioned`는 소유한 피드가 온전히 수집한 때 |
@@ -155,6 +156,7 @@ follows:
 | `no_data` | 데이터셋 | 온전한 수집인데 수집 건수가 0, 또는 스트림이 기대 간격 동안 이벤트가 없음 | `degraded` |
 | `schema_changed`, `guard_blocked` | 데이터셋, 파이프라인 | 수신한 스키마가 바뀜, 안전장치가 적용을 중단함(스트림은 `held`) | `failing` |
 | `stale`, `lagging` | 소스, 속성 | 주기의 2배를 넘음(ADR-0011), 스트림의 지연이 기대치를 넘음 | `degraded` |
+| `waiting_too_long:<소스 id>` | 소스 | 이 소스의 행이 아직 수집하지 않은 소스(`<소스 id>`)를 그 소스 주기의 2배보다 오래 기다림(일정이 없으면 기다리는 쪽의 주기, 둘 다 없으면 7일). 이유(`source_disabled` 등)는 신호 `waiting_age`에 있다(ADR-0218, 구현했어요) | `degraded` |
 | `unbalanced` | 파이프라인 | 단계별 건수 대조가 일치하지 않음 | `degraded` |
 
 ### 5.3 자원 하나의 헬스 상태를 정하는 규칙

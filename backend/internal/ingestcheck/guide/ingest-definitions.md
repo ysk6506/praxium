@@ -254,6 +254,51 @@ CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 이전 `ingest run
 - 같은 링크(링크 타입, 시작, 끝이 같음)를 다시 만들면 한 정의 안에서는 자연 키 순으로 뒤의 행이, 정의 사이에서는 매핑에 뒤에 적힌 정의가 쓰인다. 속성은 합치지 않는다. 속성이 서로 다르면 `link_conflict`로 알린다.
 - 한계. (1) 값이 끝(`to`) 쪽 행에 있는 소스는 읽을 수 없다. (2) 같은 두 객체 사이의 같은 타입 링크는 하나이고 속성도 하나다. 판별자(discriminator)를 매핑에서 정하는 방법은 아직 없다. (3) 서로 다른 소스가 같은 링크를 만들면 나중에 실행한 쪽의 것이 된다. (4) 정제의 `fill_empty`로 빈 칸에 값을 채우면 그 값도 컬럼에서 읽은 것이라 링크의 등급(사실)이 된다. 고정값을 사실로 만드는 방법이 열려 있는 셈이다. 가정으로 남기려면 `fill_empty` 대신 `value`를 쓴다.
 
+### 3.4 한 매핑이 여러 소스를 읽기
+
+관리 도구와 모니터링 도구처럼 소스가 둘 이상일 때 매핑 하나로 합칠 수 있다. 다른 소스의 데이터셋은 `<소스 id>.<데이터셋 id>`로 가리킨다. 소스 id에는 점을 쓸 수 없어서 어느 소스인지 틀리지 않는다.
+
+```json
+{
+  "id": "m_servers_and_racks",
+  "feeds": [
+    { "id": "f_sv", "dataset": "src_inventory.ds_servers", "object_type": "PhysicalServer", "creates_objects": true, "basis": "observed", "...": "..." },
+    { "id": "f_rack", "dataset": "src_assets.ds_racks", "object_type": "Rack", "creates_objects": true, "basis": "declared", "...": "..." }
+  ]
+}
+```
+
+- **어디에 쓰나.** 피드의 `dataset`, 정제의 `input`, 합치기(`join`)의 `with`, 이어붙이기(`union`)의 `inputs`에 쓴다. 점이 없는 이름은 그 매핑이 짝을 이루는 자기 소스의 데이터셋이나 같은 매핑의 정제이다. 읽는 소스가 하나뿐인 매핑은 지금처럼 점 없이 쓴다.
+- **실행은 소스마다 한다.** 매핑은 소스마다 조각으로 잘리고, 소스 A의 실행은 A의 원본 레코드만 읽고 A의 일정, 자격 증명, 안전장치를 따른다. 다른 소스의 객체는 키로 찾아서 값만 붙이는 피드(`creates_objects`가 `false`)가 닿는다. 두 소스를 한꺼번에 읽는 실행은 없다.
+- **기다림.** 소스 B가 만들 객체를 A의 행이 가리키는데 B의 실행이 KG에 적용된 적이 아직 없으면, 그 행은 문제가 아니라 기다림이다(`waiting`). 시작만 해 본 것은 수집이 아니다. B의 첫 실행이 실패했거나 거절됐으면 B는 아직 수집하지 않은 소스이다. B의 실행이 적용되면 A의 기다림은 그 실행에서 풀리고, 풀리지 않고 남은 행은 그때부터 문제가 된다. 기다림은 실행 결과에 이유와 함께 나온다.
+
+  ```
+  waiting value_without_object=2 link_target_missing=2
+    note: the waiting rows are not problems: they wait for the sources src_assets, which this KG has not collected yet (no run of them has been applied)
+    waiting source=src_assets reason=not_yet_ingested rows=4
+  ```
+
+  | 이유(`reason`) | 뜻 | 풀리려면 |
+  |---|---|---|
+  | `not_yet_ingested` | 막는 것은 없고 아직 적용된 실행이 없다 | 그 소스를 실행한다(일정을 기다리거나 `ingest run`) |
+  | `source_disabled` | 소스 정의에 `"disabled": true`이다 | 정의에서 `disabled`를 뺀다 |
+  | `source_held` | 운영자가 중단했거나, 계속 실패해서 차단됐다 | 중단을 풀거나 실패의 원인을 고친다 |
+
+  한 행이 소스 둘을 기다리면 둘에 모두 센다(`waiting_for`의 합이 `waiting`보다 클 수 있다). 기다림이 소스 주기의 두 배보다 오래 가면(일정이 없으면 7일) 기다리는 소스의 헬스가 `degraded`가 되고 이유는 `waiting_too_long:<소스 id>`이다. 기다림 때문에 문제 수와 안전장치는 바뀌지 않는다. 같은 타입의 행이 오타로 객체를 못 찾는 경우도 B를 수집하기 전에는 기다림으로 센다. B의 실행이 적용된 뒤에야 문제로 나오므로, 기다림이 오래 가면 `waiting_too_long`을 보고 소스를 확인한다.
+- **다른 소스의 실행이 기다림을 다시 읽지는 않는다.** 기다리는 행은 B가 그 객체 타입을 만드는 실행에서만 다시 읽는다. 그 밖의 실행은 기다리는 행을 다시 읽지 않고 개수만 센다.
+- **승인.** 이런 매핑을 승인하려면 매핑이 읽는 모든 소스의 범위를 가져야 한다. 소스 A의 범위만 가진 승인자는 소스 B의 데이터셋을 읽는 매핑을 승인할 수 없다.
+- **지원하지 않는 것.** 거절하는 것은 아래의 오류 코드로 나온다. 링크 정의의 양쪽 피드가 서로 다른 소스를 읽는 것, 합치기와 이어붙이기의 입력이 서로 다른 소스인 것, 여러 소스를 읽는 매핑에 매핑 자신의 시험(`tests`)을 두는 것, 링크 정의가 다른 매핑 문서의 피드를 id로 가리키는 것은 아직 안 된다. 소스가 다른 객체를 잇는 링크는 값만 붙이는 피드로 대상 객체를 찾아 같은 소스 안의 링크로 만든다(위의 예). 매핑 하나의 미리보기는 한 소스의 샘플이 필요해서, 여러 소스를 읽는 매핑은 어느 소스의 샘플인지 말해야 한다.
+
+| 코드 | 뜻 |
+|---|---|
+| `mapping.dataset.reference_invalid` | `<소스 id>.<데이터셋 id>`의 모양이 틀렸다 |
+| `mapping.dataset.source_unknown` | 정의에 없는 소스를 가리켰다 |
+| `mapping.dataset.not_in_source` | 그 소스에 없는 데이터셋을 가리켰다 |
+| `mapping.dataset.source_needed` | 자기 소스가 없는 매핑이 점 없는 이름을 썼다 |
+| `mapping.refinement.across_sources` | 합치기나 이어붙이기의 입력이 서로 다른 소스이다 |
+| `mapping.link.across_sources` | 링크 정의의 양쪽 피드가 서로 다른 소스를 읽는다 |
+| `mapping.tests.across_sources` | 여러 소스를 읽는 매핑에 `tests`가 있다 |
+
 ## 4. 식별 키와 식별자
 
 - **식별 키**는 객체가 "같은 것"임을 알아보는 값의 조합이다. 매핑의 `identity`가 정한다. 같은 키를 가진 행은 같은 객체이고, 다른 실행에서도 같은 객체이다.
@@ -454,4 +499,5 @@ praxium --endpoint <주소> --token <토큰> query get --include identifiers --i
 - 행의 개수를 바꾸는 정제 연산(3.1)과 두 행을 보는 링크 조건(3.3)은 파생 데이터셋으로 풀어서 하므로, 마지막 변경 뒤의 행만 읽는 데이터셋(`receive_mode: incremental`)을 입력으로 쓸 수 없고 이벤트로 받는 실행은 이를 만들지 않는다. 한 키의 행이 10만 개를 넘으면 그 파생 데이터셋은 완전하지 않은 것으로 끝난다.
 - 데이터셋 하나는 기본 5천만 행까지이고 `limits.max_dataset_rows`로 바꾼다(2.7).
 - 파일 수집에서 쓸 수 있는 식별 키는 속성이나 식별자 방식으로만 된 것이다.
+- 한 매핑이 여러 소스를 읽는 것은 서버(`-data-dir`의 정의 폴더)에서 쓴다(3.4). 명령 하나(`ingest run`)에 소스와 매핑을 한 쌍씩 주는 쓰임에서는 읽는 소스가 하나이다.
 - 정의를 편집하는 화면은 없다. JSON을 직접 쓴다.

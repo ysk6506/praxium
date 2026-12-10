@@ -196,6 +196,24 @@ func TestIngestRestWhatTheServiceRefusesIsAnsweredWithItsOwnCode(t *testing.T) {
 	}
 }
 
+// [REQ-220] [REQ-418]
+// A start that met a run waiting for its first-apply review is answered with why and when to send again, in the params and in the header Retry-After: the
+// sender that is told it was not taken in knows to keep what it sent (ADR-0218).
+func TestIngestRestAStartThatMetARunWaitingForItsReviewSaysWhenToComeBack(t *testing.T) {
+	fake := irNewFake()
+	fake.irFailing("Start", 0, &ingestsvc.OpenRunError{Existing: 7, Reason: ingestsvc.ReasonAwaitingReview, RetryAfter: 90 * time.Minute})
+	e := irServer(t, fake, access.RoleOperator)
+	r := e.irPost("/v1/sync-runs", irStartBody, "key-00000001")
+	e.irFits("POST", "/v1/sync-runs", r)
+	params := irParams(t, r)
+	if r.status != 409 || r.code(t) != "conflict.ingest_run_open" || params["run_id"] != 7.0 || params["reason"] != "awaiting_review" || params["retry_after_seconds"] != 5400.0 {
+		t.Fatalf("%d %s", r.status, r.body)
+	}
+	if got := r.header.Get("Retry-After"); got != "5400" {
+		t.Errorf("Retry-After is %q, want 5400", got)
+	}
+}
+
 // [REQ-717]
 // What is not there is not found, with what the request named: a run whose number is no number or is not a run, a source that is not
 // in the definitions, a KG that a filter or a start names and that does not exist; a path that is not a cancel is no route.
