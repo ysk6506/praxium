@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/url"
 	"sort"
 	"strings"
@@ -34,7 +35,8 @@ func (c *call) kgList() {
 	if !c.graphReady() {
 		return
 	}
-	def := &listDef{filters: map[string][]string{"role": {"equals", "in"}, "state": {"equals", "in"}}}
+	def := &listDef{filters: map[string][]string{"role": {"equals", "in"}, "state": {"equals", "in"}}, sorts: []string{"name", "created_at"},
+		outFields: []string{"kg_id", "name", "alias", "role", "state", "definition_set", "generation", "projection_state", "created_at", "head_change_seq", "readable_through"}}
 	kgs, err := c.s.kgs.ListKGs(c.r.Context())
 	if err != nil {
 		c.failErr(err)
@@ -58,13 +60,28 @@ func (c *call) kgList() {
 		}
 		def.rows = append(def.rows, r)
 	}
+	c.kgListOut(def, "kgs")
+}
+
+// kgListOut parses the query of a list read from the KG, cuts one page of def and writes it with its result_complete: the end the lists of the KG that are
+// held in memory share. The answer is tagged by its digest, as every read of the KG is.
+func (c *call) kgListOut(def *listDef, generation string) {
 	lq, fail := parseListQuery(c.r.URL.Query(), def)
 	if fail != nil {
 		c.fail(fail.code, fail.params)
 		return
 	}
-	pg, fail, cerr := def.run(lq, "kgs")
-	if fail != nil || cerr != cursorOK {
+	pg, fail, cerr := def.run(lq, generation)
+	switch {
+	case pg.answered:
+		return
+	case fail != nil:
+		c.fail(fail.code, fail.params)
+		return
+	case cerr == cursorStaleGeneration:
+		c.fail("conflict.generation_changed", nil)
+		return
+	case cerr != cursorOK:
 		c.fail("invalid_input.cursor_invalid", nil)
 		return
 	}
@@ -72,12 +89,16 @@ func (c *call) kgList() {
 	if items == nil {
 		items = []map[string]any{}
 	}
-	var next any
-	if pg.next != "" {
-		next = pg.next
+	c.kgOK(items, map[string]any{"result_complete": pageComplete(pg.total, len(items), pg.next)})
+}
+
+// pageComplete is the result_complete of a page of a list held in memory: the count of the whole list, the page and the cursor of the next one.
+func pageComplete(total, returned int, next string) map[string]any {
+	var cursor any
+	if next != "" {
+		cursor = next
 	}
-	c.kgOK(items, map[string]any{"result_complete": map[string]any{
-		"total": pg.total, "returned": len(items), "truncated": false, "reason": nil, "next_cursor": next}})
+	return map[string]any{"total": total, "returned": returned, "truncated": false, "reason": nil, "next_cursor": cursor, "has_more": next != ""}
 }
 
 // kgRow is the row of one KG of the list; its head is read for a caller that is told it (whole). false when the head cannot be read (the answer is made).
@@ -90,7 +111,7 @@ func (c *call) kgRow(kg graph.KG, whole bool) (row, bool) {
 			return row{}, false
 		}
 	}
-	return row{id: kg.ID.String(), vals: map[string]any{"role": string(kg.Role), "state": string(kg.State)}, out: kgView(kg, head, whole)}, true
+	return row{id: kg.ID.String(), vals: map[string]any{"role": string(kg.Role), "state": string(kg.State), "name": kg.Name, "created_at": kg.CreatedAt.UTC().Format("2006-01-02T15:04:05Z")}, out: kgView(kg, head, whole)}, true
 }
 
 // kgOne serves GET /v1/kgs/{kg}; {kg} is an id, a name or the alias main.
@@ -189,7 +210,7 @@ func (c *call) objectsFind() {
 		return
 	}
 	rest, filters := splitFilters(c.r.URL.Query())
-	lq, fail := parseListQuery(rest, &listDef{}, append([]string{"include_subtypes"}, kgParams...)...)
+	lq, fail := parseListQuery(rest, &listDef{freeSort: true, freeFields: true}, append([]string{"include_subtypes"}, kgParams...)...)
 	if fail != nil {
 		c.fail(fail.code, fail.params)
 		return
@@ -198,7 +219,7 @@ func (c *call) objectsFind() {
 	if !ok {
 		return
 	}
-	in := query.FindInput{Common: common}
+	in := query.FindInput{Common: common, Sort: queryKeys(lq.sort), Fields: lq.fields}
 	if v := lq.others["include_subtypes"]; v != "" {
 		flag := v == "true"
 		if v != "true" && v != "false" {
@@ -213,6 +234,18 @@ func (c *call) objectsFind() {
 	}
 	c.runFind(in)
 }
+
+// queryKeys are the keys of a sort as the reads take them.
+func queryKeys(keys []sortKey) []query.SortKey {
+	var out []query.SortKey
+	for _, k := range keys {
+		out = append(out, query.SortKey{Field: k.field, Desc: k.desc})
+	}
+	return out
+}
+
+// neighborFields are the fields of an item of neighbors that `fields` may select.
+var neighborFields = []string{"link_id", "link_type", "meaning", "direction", "step", "via_object_id", "via_hidden", "peer_object_id", "peer_type", "peer_display_name", "grade", "basis"}
 
 // runFind asks find and writes the answer; the GET and the POST form share it.
 func (c *call) runFind(in query.FindInput) {
@@ -252,7 +285,7 @@ func (c *call) objectLinks() {
 		return
 	}
 	def := &listDef{filters: map[string][]string{"link_type": {"in", "equals"}, "meaning": {"in", "equals"},
-		"peer_type": {"in", "equals"}, "direction": {"equals"}}}
+		"peer_type": {"in", "equals"}, "direction": {"equals"}}, sorts: query.NeighborSortFields(), outFields: neighborFields}
 	lq, fail := parseListQuery(c.r.URL.Query(), def, append([]string{"max_steps"}, kgParams...)...)
 	if fail != nil {
 		c.fail(fail.code, fail.params)
@@ -262,7 +295,7 @@ func (c *call) objectLinks() {
 	if !ok {
 		return
 	}
-	in := query.NeighborsInput{Common: common, ObjectID: c.r.PathValue("object_id")}
+	in := query.NeighborsInput{Common: common, ObjectID: c.r.PathValue("object_id"), Sort: queryKeys(lq.sort)}
 	if steps, err := kgread.OptInt(lq.others["max_steps"]); err != nil {
 		c.fail("invalid_input.param_invalid", map[string]any{"param": "max_steps"})
 		return
@@ -281,11 +314,34 @@ func (c *call) objectLinks() {
 			in.Direction = cond.values[0]
 		}
 	}
-	c.runNeighbors(in)
+	c.runNeighborsFields(in, lq.fields)
 }
 
 // runNeighbors asks neighbors and writes the answer; the GET and the POST form share it.
-func (c *call) runNeighbors(in query.NeighborsInput) {
+func (c *call) runNeighbors(in query.NeighborsInput) { c.runNeighborsFields(in, nil) }
+
+// runNeighborsFields is runNeighbors for a request that selects the fields of the items it wants.
+func (c *call) runNeighborsFields(in query.NeighborsInput, fields []string) {
 	ans, p := c.v().read.Neighbors(c.r.Context(), c.request(), in)
-	answerRead(c, "neighbors", ans, p)
+	if p != nil || len(fields) == 0 {
+		answerRead(c, "neighbors", ans, p)
+		return
+	}
+	answerRead(c, "neighbors", kgread.Result[any]{Data: selectItems(ans.Data, fields), Meta: ans.Meta, Reads: ans.Reads, Count: ans.Count}, nil)
+}
+
+// selectItems is the data of an answer with only the fields asked for in each of its items.
+func selectItems(data query.NeighborsData, fields []string) map[string]any {
+	items := make([]map[string]any, 0, len(data.Items))
+	for _, it := range data.Items {
+		raw, _ := json.Marshal(it)
+		var full map[string]any
+		_ = json.Unmarshal(raw, &full)
+		items = append(items, project(full, fields))
+	}
+	out := map[string]any{"object": data.Object, "groups": data.Groups}
+	if len(items) > 0 {
+		out["items"] = items
+	}
+	return out
 }

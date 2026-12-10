@@ -183,8 +183,17 @@ describe("[REQ-278] the screens read the catalog, the page of a type, an object 
   it("reads a page and then the attributes of each of its rows", async () => {
     const api = fakeApi({
       "POST /v1/kgs/main/queries:find": withMeta(found),
-      "POST /v1/kgs/main/queries:get": () => ({
-        body: { data: { object: {}, valid: {}, attributes: [] }, meta: { trace_id: "t" } },
+      "POST /v1/kgs/main/objects:batch-get": () => ({
+        body: {
+          data: {
+            items: [
+              { object: { object_id: "obj_1" }, valid: {}, attributes: [] },
+              { object: { object_id: "obj_2" }, valid: {}, attributes: [] },
+            ],
+            not_found: [],
+          },
+          meta: { trace_id: "t" },
+        },
       }),
     });
     const hook = await renderHook(() => {
@@ -195,6 +204,9 @@ describe("[REQ-278] the screens read the catalog, the page of a type, an object 
     await settle(8);
     expect(hook.result.current.page.state.status).toBe("ready");
     expect([...hook.result.current.details.keys()].sort()).toEqual(["obj_1", "obj_2"]);
+    // one call reads the rows of the page: no get for each row
+    expect(api.asked.filter((a) => a.path.endsWith("objects:batch-get"))).toHaveLength(1);
+    expect(api.asked.filter((a) => a.path.endsWith("queries:get"))).toHaveLength(0);
     const asked = api.asked.find((a) => a.path.endsWith("queries:find"));
     expect(asked?.body).toMatchObject({
       object_type: "Rack",
@@ -206,18 +218,30 @@ describe("[REQ-278] the screens read the catalog, the page of a type, an object 
     api.restore();
   });
 
-  it("shows a row whose read failed as failed and the others as read", async () => {
-    let calls = 0;
+  it("shows a row the server did not give as failed and the others as read", async () => {
     const api = fakeApi({
-      "POST /v1/kgs/main/queries:get": () =>
-        ++calls === 1
-          ? problem(404, "not_found.resource")
-          : { body: { data: { object: {}, valid: {} }, meta: {} } },
+      "POST /v1/kgs/main/objects:batch-get": {
+        body: {
+          data: { items: [{ object: { object_id: "obj_2" }, valid: {} }], not_found: ["obj_1"] },
+          meta: { trace_id: "t" },
+        },
+      },
     });
     const hook = await renderHook(() => useRowDetails("main", found.items as never));
     await settle(8);
-    const statuses = [...hook.result.current.values()].map((d) => d.status).sort();
-    expect(statuses).toEqual(["error", "ready"]);
+    expect(hook.result.current.get("obj_1")?.status).toBe("error");
+    expect(hook.result.current.get("obj_2")?.status).toBe("ready");
+    await hook.unmount();
+    api.restore();
+  });
+
+  it("shows every row as failed when the call fails", async () => {
+    const api = fakeApi({
+      "POST /v1/kgs/main/objects:batch-get": () => problem(403, "forbidden.role"),
+    });
+    const hook = await renderHook(() => useRowDetails("main", found.items as never));
+    await settle(8);
+    expect([...hook.result.current.values()].map((d) => d.status)).toEqual(["error", "error"]);
     await hook.unmount();
     api.restore();
   });

@@ -514,9 +514,18 @@
                     "message": {
                       "type": "string",
                       "description": "In words."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "The stable code of the difference: intent. or migration. and the field. A screen says it in its own words from the code and params."
+                    },
+                    "params": {
+                      "type": "object",
+                      "description": "The values the sentence is made of: declared and observed.",
+                      "additionalProperties": true
                     }
                   },
-                  "required": ["field", "declared", "observed", "message"]
+                  "required": ["field", "code", "declared", "observed", "params", "message"]
                 }
               }
             },
@@ -704,13 +713,36 @@
                     "message": {
                       "type": "string",
                       "description": "In words."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "The stable code of the difference: intent. or migration. and the field. A screen says it in its own words from the code and params."
+                    },
+                    "params": {
+                      "type": "object",
+                      "description": "The values the sentence is made of: declared and observed.",
+                      "additionalProperties": true
                     }
                   },
-                  "required": ["field", "declared", "observed", "message"]
+                  "required": ["field", "code", "declared", "observed", "params", "message"]
                 }
               }
             },
             "required": ["required", "breaking", "declared", "verified", "differences"]
+          },
+          "risk_grade": {
+            "type": ["string", "null"],
+            "description": "The grade of the risk of the proposal (R0 to R3), from the dry run the proposal shows; null when it is merged or closed or has no dry run. Given in the list and in selected fields only."
+          },
+          "approvals_needed": {
+            "type": ["integer", "null"],
+            "description": "How many approvals the grade asks for; null when risk_grade is null.",
+            "minimum": 0
+          },
+          "approvals_given": {
+            "type": "integer",
+            "description": "How many approvals the content of the branch now has.",
+            "minimum": 0
           }
         },
         "required": [
@@ -1041,7 +1073,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -1430,9 +1462,18 @@
                         "message": {
                           "type": "string",
                           "description": "In words."
+                        },
+                        "code": {
+                          "type": "string",
+                          "description": "The stable code of the difference: intent. or migration. and the field. A screen says it in its own words from the code and params."
+                        },
+                        "params": {
+                          "type": "object",
+                          "description": "The values the sentence is made of: declared and observed.",
+                          "additionalProperties": true
                         }
                       },
-                      "required": ["field", "declared", "observed", "message"]
+                      "required": ["field", "code", "declared", "observed", "params", "message"]
                     }
                   }
                 },
@@ -1620,9 +1661,18 @@
                         "message": {
                           "type": "string",
                           "description": "In words."
+                        },
+                        "code": {
+                          "type": "string",
+                          "description": "The stable code of the difference: intent. or migration. and the field. A screen says it in its own words from the code and params."
+                        },
+                        "params": {
+                          "type": "object",
+                          "description": "The values the sentence is made of: declared and observed.",
+                          "additionalProperties": true
                         }
                       },
-                      "required": ["field", "declared", "observed", "message"]
+                      "required": ["field", "code", "declared", "observed", "params", "message"]
                     }
                   }
                 },
@@ -1667,7 +1717,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -1966,9 +2016,18 @@
                 "message": {
                   "type": "string",
                   "description": "In words."
+                },
+                "code": {
+                  "type": "string",
+                  "description": "The stable code of the difference: intent. or migration. and the field. A screen says it in its own words from the code and params."
+                },
+                "params": {
+                  "type": "object",
+                  "description": "The values the sentence is made of: declared and observed.",
+                  "additionalProperties": true
                 }
               },
-              "required": ["field", "declared", "observed", "message"]
+              "required": ["field", "code", "declared", "observed", "params", "message"]
             }
           }
         },
@@ -2447,9 +2506,18 @@
                     "message": {
                       "type": "string",
                       "description": "In words."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "The stable code of the difference: intent. or migration. and the field. A screen says it in its own words from the code and params."
+                    },
+                    "params": {
+                      "type": "object",
+                      "description": "The values the sentence is made of: declared and observed.",
+                      "additionalProperties": true
                     }
                   },
-                  "required": ["field", "declared", "observed", "message"]
+                  "required": ["field", "code", "declared", "observed", "params", "message"]
                 }
               }
             },

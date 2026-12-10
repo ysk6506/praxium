@@ -439,6 +439,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		return nil, err
 	}
 	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records), p.opts.autoMerge
+	cfg.DefinitionKinds = kindsFor(p.opts, d)
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so
 		cfg.Ingest = runs
 		if dir := modelFolder(p.opts); dir != "" {

@@ -156,21 +156,26 @@ func (o opCheck) renameKept(op Op, kept []string) []string {
 	return renamed
 }
 
+// opReads is what each operation that makes or changes columns reads besides the column it names (op and the fields that none of the
+// others read are for every operation). The catalog of the operations (OpCatalog) tells it to a screen, so the check and the screen
+// have one list.
+var opReads = map[string][]string{
+	OpSplitColumn:   {"column", "separator", "into"},
+	OpSelectRename:  {"columns", "rename"},
+	OpCast:          {"column", "to"},
+	OpRegexExtract:  {"column", "pattern", "into"},
+	OpConcat:        {"columns", "separator", "into"},
+	OpLookupReplace: {"column", "table", "default", "into"},
+	OpExpandRows:    {"column", "separator", "into"},
+	OpPivot:         {"group_by", "pivot_column", "value_column", "pivot_values", "into"},
+	OpJoin:          {"with", "on", "kind", "columns", "rename"},
+	OpUnion:         {"inputs"},
+	OpDedupe:        {"columns", "order_by", "keep"},
+}
+
 // unusedFields tells a field the operation does not read: it would be taken for something that works and do nothing.
 func (o opCheck) unusedFields(op Op) {
-	used := map[string][]string{
-		OpSplitColumn:   {"column", "separator", "into"},
-		OpSelectRename:  {"columns", "rename"},
-		OpCast:          {"column", "to"},
-		OpRegexExtract:  {"column", "pattern", "into"},
-		OpConcat:        {"columns", "separator", "into"},
-		OpLookupReplace: {"column", "table", "default", "into"},
-		OpExpandRows:    {"column", "separator", "into"},
-		OpPivot:         {"group_by", "pivot_column", "value_column", "pivot_values", "into"},
-		OpJoin:          {"with", "on", "kind", "columns", "rename"},
-		OpUnion:         {"inputs"},
-		OpDedupe:        {"columns", "order_by", "keep"},
-	}[op.Op]
+	used := opReads[op.Op]
 	set := map[string]bool{
 		"column": op.Column != "", "in": len(op.In) > 0, "not_in": len(op.NotIn) > 0, "not_empty": op.NotEmpty, "value": op.Value != "",
 		"function": op.Func != "", "map": len(op.Map) > 0, "separator": op.Separator != "", "into": len(op.Into) > 0, "columns": len(op.Columns) > 0,

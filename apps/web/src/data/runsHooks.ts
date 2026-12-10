@@ -14,9 +14,9 @@ import {
   type IngestSource,
   listSources,
   listSyncRuns,
+  type PageComplete,
   type Requester,
   type SyncRun,
-  type SyncRunResultComplete,
   type SyncRunStart,
   startSyncRun,
 } from "../api";
@@ -54,7 +54,7 @@ export function useSources(): RefreshableResult<readonly IngestSource[]> {
 
 export interface RunPage {
   readonly runs: readonly SyncRun[];
-  readonly page: SyncRunResultComplete;
+  readonly page: PageComplete;
 }
 
 /** One page of the runs, newest first, as the view filters them. Read again while the page has a run that is not over. */

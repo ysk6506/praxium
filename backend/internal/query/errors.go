@@ -25,6 +25,10 @@ const (
 	CodeDeprecatedFilter kernel.Code = "query_deprecated_filter"
 	// CodeFilterField is a filter on a name no attribute of the chosen types has (invalid_input.filter_field_unknown).
 	CodeFilterField kernel.Code = "query_filter_field_unknown"
+	// CodeSortField is a sort on a name that is no field of the items and no attribute every chosen type has (invalid_input.sort_field_unknown).
+	CodeSortField kernel.Code = "query_sort_field_unknown"
+	// CodeFieldsUnknown is a field of an item that no attribute of the chosen types and no field of an item is (invalid_input.fields_unknown).
+	CodeFieldsUnknown kernel.Code = "query_fields_unknown"
 	// CodeFilterOp is an operation outside equals, in, prefix and range (invalid_input.filter_op_unknown).
 	CodeFilterOp kernel.Code = "query_filter_op_unknown"
 	// CodeCursorInvalid is a cursor this query did not issue (invalid_input.cursor_invalid).
@@ -48,6 +52,8 @@ var codeMeanings = map[kernel.Code]string{
 	CodeScopeUnsupported: "scope_id needs stored scopes, which do not exist yet",
 	CodeDeprecatedFilter: "a filter names a deprecated attribute",
 	CodeFilterField:      "no attribute of the chosen types has that name",
+	CodeSortField:        "the sort names a field no item has, or an attribute not every chosen type has",
+	CodeFieldsUnknown:    "the fields name something that is neither a field of an item nor an attribute of the chosen types",
 	CodeFilterOp:         "the filter operation is not equals, in, prefix or range",
 	CodeCursorInvalid:    "the cursor was not issued for this query",
 	CodeLimitInvalid:     "the limit is not a whole number from 1 to the maximum",
@@ -94,4 +100,9 @@ func FieldOf(err error) string {
 		return f.field
 	}
 	return ""
+}
+
+// FieldsError is a fields list that names what no item has (invalid_input.fields_unknown).
+func FieldsError(format string, args ...any) error {
+	return kernel.Errorf(CodeFieldsUnknown, format, args...)
 }

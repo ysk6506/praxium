@@ -21,6 +21,7 @@ export function lintOperations(ctx: LintContext, operations: readonly OperationR
     lintWrites(ctx, op, where);
     lintResponses(ctx, op, where);
     lintList(ctx, op, where);
+    lintListConventions(ctx, op, where);
     lintParameters(ctx, op, where);
   }
   lintComponentResponses(ctx);
@@ -304,6 +305,76 @@ function lintList(ctx: LintContext, op: OperationRef, where: string): void {
       "the list meta has no result_complete",
       "Put result_complete (total, returned, truncated, reason, next_cursor) in the meta schema.",
     );
+}
+
+/** What a list may declare, and the parameter or meta field that declares it (ADR-0223). */
+const LIST_ASPECTS = ["filter", "sort", "fields", "total"] as const;
+type ListAspect = (typeof LIST_ASPECTS)[number];
+
+/** A list is a GET whose data is an array, or an object that holds its page in `items` and takes a cursor. */
+function isListOperation(ctx: LintContext, op: OperationRef): boolean {
+  if (op.method !== "GET") return false;
+  if (dataIsList(ctx, op)) return true;
+  const ok = asObject(asObject(op.operation.responses)["200"]);
+  const schema = asObject(
+    deref(ctx.doc, asObject(asObject(mediaOf(ctx, ok)["application/json"]).schema)),
+  );
+  const data = asObject(deref(ctx.doc, asObject(schema.properties).data));
+  const items = asObject(asObject(data.properties).items);
+  return items.type === "array" && parameterNames(ctx, op).includes("cursor");
+}
+
+/** The result_complete schema of a list's meta, where `total` is declared. */
+function resultCompleteOf(ctx: LintContext, op: OperationRef): JsonObject {
+  const ok = asObject(asObject(op.operation.responses)["200"]);
+  const schema = asObject(
+    deref(ctx.doc, asObject(asObject(mediaOf(ctx, ok)["application/json"]).schema)),
+  );
+  const meta = asObject(deref(ctx.doc, asObject(schema.properties).meta));
+  return asObject(deref(ctx.doc, asObject(asObject(meta.properties).result_complete)));
+}
+
+/**
+ * Every list says how a caller narrows, orders, selects from and counts it, so that a screen can treat all lists the same way (ADR-0223): the filter, sort and
+ * fields parameters and the total in result_complete. A list that cannot do one of them says why in `x-list-exempt`, a text per aspect; an exemption that
+ * has no reason, names no aspect of the four, or excuses what the list declares is as wrong as no declaration.
+ */
+function lintListConventions(ctx: LintContext, op: OperationRef, where: string): void {
+  if (!isListOperation(ctx, op)) return;
+  const names = parameterNames(ctx, op);
+  const declared = (aspect: ListAspect): boolean =>
+    aspect === "total"
+      ? "total" in asObject(resultCompleteOf(ctx, op).properties)
+      : names.includes(aspect);
+  const exempt = asObject(op.operation["x-list-exempt"]);
+  for (const key of Object.keys(exempt))
+    if (!LIST_ASPECTS.includes(key as ListAspect))
+      add(
+        ctx,
+        "API019",
+        where,
+        `x-list-exempt names ${key}, which is none of ${LIST_ASPECTS.join(", ")}`,
+        "Name only filter, sort, fields or total.",
+      );
+  for (const aspect of LIST_ASPECTS) {
+    const reason = asString(exempt[aspect]).trim();
+    if (declared(aspect) && aspect in exempt)
+      add(
+        ctx,
+        "API019",
+        where,
+        `the list declares ${aspect} and also excuses it`,
+        "Remove the exemption from x-list-exempt.",
+      );
+    else if (!declared(aspect) && reason === "")
+      add(
+        ctx,
+        "API019",
+        where,
+        `the list declares no ${aspect} and gives no reason`,
+        `Declare ${aspect} (rest-api.md 3-3, 3-4), or write why the list cannot in x-list-exempt.${aspect}.`,
+      );
+  }
 }
 
 function lintParameters(ctx: LintContext, op: OperationRef, where: string): void {

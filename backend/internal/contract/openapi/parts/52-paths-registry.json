@@ -129,7 +129,8 @@
                       "reason": null,
                       "returned": 14,
                       "total": 14,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -232,7 +233,8 @@
                       "reason": null,
                       "returned": 10,
                       "total": 10,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -269,6 +271,10 @@
           "500": {
             "$ref": "#/components/responses/ServerError"
           }
+        },
+        "x-list-exempt": {
+          "filter": "A closed list read whole; there is nothing to narrow it by.",
+          "sort": "The list has one fixed order, the order of its definition."
         }
       }
     },
@@ -507,7 +513,8 @@
                       "reason": null,
                       "returned": 2,
                       "total": 41,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": true
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -1001,7 +1008,8 @@
                       "reason": null,
                       "returned": 2,
                       "total": 55,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": true
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -1264,7 +1272,8 @@
                       "reason": null,
                       "returned": 22,
                       "total": 22,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -1304,6 +1313,10 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           }
+        },
+        "x-list-exempt": {
+          "filter": "The bindings of one link type, read whole.",
+          "sort": "The list has one fixed order, the order of its definition."
         }
       }
     },
@@ -1492,7 +1505,8 @@
                       "reason": null,
                       "returned": 2,
                       "total": 112,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": true
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -1820,7 +1834,8 @@
                       "reason": null,
                       "returned": 2,
                       "total": 19,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": true
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -2124,7 +2139,8 @@
                       "reason": null,
                       "returned": 2,
                       "total": 37,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": true
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }

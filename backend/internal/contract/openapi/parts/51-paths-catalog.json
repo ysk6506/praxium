@@ -65,7 +65,8 @@
                       "reason": null,
                       "returned": 6,
                       "total": 6,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -99,6 +100,10 @@
           "500": {
             "$ref": "#/components/responses/ServerError"
           }
+        },
+        "x-list-exempt": {
+          "filter": "A closed list read whole; there is nothing to narrow it by.",
+          "sort": "The list has one fixed order, the order of its definition."
         }
       }
     },
@@ -173,7 +178,8 @@
                       "reason": null,
                       "returned": 11,
                       "total": 11,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -207,6 +213,10 @@
           "500": {
             "$ref": "#/components/responses/ServerError"
           }
+        },
+        "x-list-exempt": {
+          "filter": "A closed list read whole; there is nothing to narrow it by.",
+          "sort": "The list has one fixed order, the order of its definition."
         }
       }
     },
@@ -273,7 +283,8 @@
                       "reason": null,
                       "returned": 6,
                       "total": 6,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -307,6 +318,10 @@
           "500": {
             "$ref": "#/components/responses/ServerError"
           }
+        },
+        "x-list-exempt": {
+          "filter": "A closed list read whole; there is nothing to narrow it by.",
+          "sort": "The list has one fixed order, the order of its definition."
         }
       }
     },
@@ -432,7 +447,8 @@
                       "reason": null,
                       "returned": 43,
                       "total": 43,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -466,6 +482,9 @@
           "500": {
             "$ref": "#/components/responses/ServerError"
           }
+        },
+        "x-list-exempt": {
+          "sort": "The codes are in the order of the catalog (by group, then code)."
         }
       }
     },
@@ -532,7 +551,8 @@
                       "reason": null,
                       "returned": 6,
                       "total": 6,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -566,6 +586,10 @@
           "500": {
             "$ref": "#/components/responses/ServerError"
           }
+        },
+        "x-list-exempt": {
+          "filter": "A closed list read whole; there is nothing to narrow it by.",
+          "sort": "The list has one fixed order, the order of its definition."
         }
       }
     },
@@ -634,7 +658,8 @@
                       "reason": null,
                       "returned": 8,
                       "total": 8,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -668,6 +693,10 @@
           "500": {
             "$ref": "#/components/responses/ServerError"
           }
+        },
+        "x-list-exempt": {
+          "filter": "A closed list read whole; there is nothing to narrow it by.",
+          "sort": "The list has one fixed order, the order of its definition."
         }
       }
     },
@@ -743,7 +772,8 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -777,6 +807,10 @@
           "500": {
             "$ref": "#/components/responses/ServerError"
           }
+        },
+        "x-list-exempt": {
+          "filter": "A closed list read whole; there is nothing to narrow it by.",
+          "sort": "The list has one fixed order, the order of its definition."
         }
       }
     }

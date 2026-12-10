@@ -61,7 +61,7 @@ follows:
 | `served_by` | 응답한 역할(`api_sql`, `engine`) |
 | `freshness` | 응답에 사용된 소스 중 가장 나쁜 값: `worst_source_id`, `oldest_age_seconds`, `state` |
 | `evidence` | `min_grade`, `counts`(`fact`, `assumed`, `unknown`), `kinds`, `observation_age_seconds` |
-| `result_complete` | `total`, `returned`, `truncated`, `reason`, `next_cursor` |
+| `result_complete` | `total`, `returned`, `truncated`, `reason`, `next_cursor`, `has_more` |
 | `hidden` | 숨겨진 객체가 있는지 여부. 범위가 전체인 주체에게는 `hidden_passed_count`(경유한 수)와 `hidden_reached_count`(도달한 수)를 주고, 그 밖의 주체에게는 있음/없음만 줘요(설정으로 수를 공개할 수 있어요). 내용은 없어요 |
 | `health_hint`, `model_limits`, `warnings` | 사용된 것 중 헬스 상태가 나쁜 것(ADR-0013), 이 응답이 알 수 없는 것, 경고 |
 | `allowed_actions` | 자원 응답에서만. 지금 이 주체가 이 자원에 할 수 있는 액션(4절) |
@@ -72,7 +72,7 @@ follows:
  "meta": {"as_of": {"kg": "kg_main_01", "generation": 1, "change_seq": 88231, "sealed_version": "kv_0192", "pinned": null, "volatile_as_of": "current"},
           "served_by": {"role": "api_sql"}, "freshness": {"worst_source_id": "src_inventory", "oldest_age_seconds": 5400, "state": "fresh"},
           "evidence": {"min_grade": "assumed", "counts": {"fact": 11, "assumed": 1, "unknown": 0}},
-          "result_complete": {"total": 12, "returned": 12, "truncated": false, "next_cursor": null},
+          "result_complete": {"total": 12, "returned": 12, "truncated": false, "next_cursor": null, "has_more": false},
           "hidden": {"has_hidden": false}, "trace_id": "tr_5c1e"}}
 ```
 
@@ -80,6 +80,8 @@ KG와 무관한 자원(예: 작업)의 `meta`에는 `as_of`와 `freshness` 같�
 
 ### 3-3. 페이지네이션
 **규칙.** 목록은 키 기반이에요. 요청에 `limit`(기본 100, 상한 1,000은 기본값(설정))과 `cursor`, 응답의 `meta.result_complete.next_cursor`가 다음 페이지의 키예요. 페이지 번호와 건너뛰기(offset)는 없어요. `cursor`는 불투명한 문자열이고 `kg`, `generation`, `change_seq`, 정렬 키(객체는 객체 ID이고 엔진의 내부 번호가 아니에요)를 포함해서, 페이지를 넘기는 도중에 변경이 들어와도 같은 위치에서 이어져요. 세대가 달라진 `cursor`는 `conflict.generation_changed`(409)로 거절해요(3-15). 큰 응답은 건수와 그룹별 요약을 먼저 주고(`shape=summary`가 기본) 개별 항목은 `shape=items`로 받아요.
+
+**모든 목록이 같은 메타를 줘요(ADR-0223).** `meta`는 `trace_id`, `result_complete`, 그리고 범위 때문에 가려진 것이 있을 때의 `hidden`이에요. `has_more`는 다음 페이지가 있을 때만 true이고 `next_cursor`가 있을 때와 같아요. 개수를 세는 데 비용이 드는 목록(동기화 실행, 레코드 문제, 이벤트, 지표 점, 타임라인)은 `total`이 null일 수 있고, `total=true`로 요청한 목록에서만 세어 줘요(계약의 `PageComplete`). 그 밖의 목록은 `total`이 항상 숫자예요(`ResultComplete`). 객체 목록의 `limit`는 목록마다 같은 상한을 쓰고, 한 번에 여러 객체를 읽을 때는 `objects:batch-get`(최대 100개)을 써요.
 **이유.** 변경이 계속 들어오는 KG에서 offset은 항목을 빠뜨리거나 겹쳐요.
 ```
 GET /v1/kgs/main/issues?limit=2&filter[status][in]=open,in_progress
@@ -89,6 +91,8 @@ GET /v1/kgs/main/issues?limit=2&cursor=c_9aF2&filter[status][in]=open,in_progres
 
 ### 3-4. 필터링, 정렬, 필드 선택 (고정 문법)
 **규칙.** 필터링은 `filter[<필드>][<연산>]=<값>`이고, 연산은 `equals`, `in`, `prefix`, `range` 4가지뿐이에요(`find`의 연산과 같아요). `in`의 값은 쉼표로 구분하고, `range`는 `from..to`(한쪽을 비워도 돼요)예요. 정렬은 `sort=<필드>,-<필드>`(마이너스가 내림차순)이고 마지막에 ID가 붙어 순서가 확정돼요. 응답에 포함할 필드는 `fields=<필드>,<필드>`로 골라요. **자원마다 필터링할 수 있는 필드와 정렬할 수 있는 필드의 목록이 계약에 고정돼 있어요.** 목록 밖의 필드, 모르는 연산, 식(`and`/`or`)은 거절해요(`invalid_input.filter_field_unknown`, `invalid_input.filter_op_unknown`). 같은 필드에 필터를 둘 지정하면 AND로 적용해요. 숨겨진 속성으로 필터링하면 거절해요(ADR-0012).
+
+**모든 목록은 필터, 정렬, 필드 선택, 총 개수를 계약에 선언해요(ADR-0223).** 하나를 지원하지 못하는 목록(작게 닫힌 카탈로그, 시간 순서로만 나오는 이벤트 같은 것)은 그 경로의 `x-list-exempt`에 이유를 적어요. 하네스 린트(`API019`)가 선언도 이유도 없는 목록을 거절하고, 선언한 것을 이유로 다시 면제하는 것도 거절해요. 객체 목록(`GET /v1/kgs/{kg}/objects`)과 `queries:find`는 `sort`로 객체 ID, 표시 이름, 객체 유형, 또는 후보 유형이 모두 갖는 속성으로 정렬하고(`invalid_input.sort_field_unknown`, 가려진 속성이면 `permission.hidden_attribute`), `fields`로 고른 속성을 항목에 `attributes`로 붙여 줘요. 값은 `get`과 똑같이 등급 한도 위에서는 가려져요. 객체 하나씩 `queries:get`을 부르던 N+1 호출은 `POST /v1/kgs/{kg}/objects:batch-get`으로 바꿔요.
 **이유.** 열린 질의 언어로는 비용과 권한을 통제할 수 없어요. 고정 문법이면 계약이 모든 경우를 적을 수 있어요.
 
 ```
@@ -327,7 +331,7 @@ GET  /v1/jobs/job_9a/result?cursor=...   → {"meta": {...}}\n{"object_id": ...}
 - **모든 오류 `code`의 목록**이 계약에 있고 응답이 그 안의 것만 써요.
 - 페이지네이션 형식(`limit`, `cursor`, `meta.result_complete`)과 오류 형식(문제 상세 본문)이 모든 경로에서 같아요.
 - 사전 정의 질의에 "안전함" 표시가 있고 생성과 액션의 POST에 `Idempotency-Key`가, 수정 경로에 `If-Match`가 있어요.
-- 모든 경로에 필요한 역할(`x-required-role`), 상태를 바꾸지 않는 경로의 표시(`x-safe`), 오래 걸리는 작업의 표시(`x-long-running`)가 있어요. 목록의 `meta.result_complete`는 `total`, `returned`, `truncated`, `reason`, `next_cursor`를 모두 줘요. 커서는 모델 해시(세대)를 담고 있어서 잘못되면 `invalid_input.cursor_invalid`, 세대가 달라지면 `conflict.generation_changed`예요.
+- 모든 경로에 필요한 역할(`x-required-role`), 상태를 바꾸지 않는 경로의 표시(`x-safe`), 오래 걸리는 작업의 표시(`x-long-running`)가 있어요. 목록의 `meta.result_complete`는 `total`, `returned`, `truncated`, `reason`, `next_cursor`, `has_more`를 모두 줘요. 커서는 모델 해시(세대)를 담고 있어서 잘못되면 `invalid_input.cursor_invalid`, 세대가 달라지면 `conflict.generation_changed`예요.
 - **문서의 모든 기능에 `/v1` 경로가 있어요.** [기능별 경로](rest-api-feature-routes.md)의 표가 그 검사의 기준이에요. 액션은 콜론 표기만 써요.
 - KG에 속한 경로는 모두 `/v1/kgs/{kg}/...` 아래에 있어요.
 

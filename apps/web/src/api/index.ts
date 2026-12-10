@@ -22,6 +22,7 @@ export {
   askFind,
   askGet,
   askNeighbors,
+  batchGetObjects,
   cancelSyncRun,
   confirmSyncRun,
   createUser,
@@ -56,6 +57,8 @@ export type {
   IdentifierItem,
   IngestSource,
   KG,
+} from "./generated/types";
+export type {
   LinkCounts,
   LinkTypeSummary,
   NeighborGroup,
@@ -66,11 +69,11 @@ export type {
   ObjectRef,
   ObjectType,
   ObjectTypeSummary,
+  PageComplete,
   Problem,
   Property,
   QueryMeta,
   RecordProblem,
-  RecordProblemResultComplete,
   ResultComplete,
   SyncRun,
   SyncRunEnd,
@@ -79,9 +82,8 @@ export type {
   SyncRunReportCount,
   SyncRunReportDataset,
   SyncRunReportTally,
-  SyncRunResultComplete,
   SyncRunStage,
   SyncRunStart,
   TypeCount,
   Valid,
-} from "./generated/types";
+} from "./generated/types-names-02";

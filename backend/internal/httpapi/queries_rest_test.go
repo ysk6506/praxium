@@ -449,7 +449,7 @@ func TestQrTheEdgeDefinitionsSayWhatBecameOfThemInEachKG(t *testing.T) {
 	e.irFits("GET", "/v1/edge-definitions/{edge_id}", r)
 	d, _ := r.json(t)["data"].(map[string]any)
 	kgs, _ := d["kgs"].([]any)
-	if r.status != http.StatusOK || d["view"] != "next_machine" || r.header.Get("ETag") != `"2"` || len(kgs) != 2 {
+	if r.status != http.StatusOK || d["view"] != "next_machine" || r.header.Get("ETag") != `"r2"` || len(kgs) != 2 {
 		t.Fatalf("the read: %d %s", r.status, r.body)
 	}
 	bad := kgs[1].(map[string]any)

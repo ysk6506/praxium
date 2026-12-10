@@ -33,7 +33,11 @@ func (r *Reader) Neighbors(ctx context.Context, who kgread.Who, in query.Neighbo
 	if err != nil {
 		return zero, err
 	}
-	fp := query.Fingerprint("neighbors", in.ObjectID, strs(in.LinkTypes), strs(in.Meanings), in.Direction, w.steps, strs(in.PeerTypes), in.View, in.KGVersionID, seqPart(in.ChangeSeq), in.Shape)
+	if err := query.CheckNeighborSort(in.Sort); err != nil {
+		return zero, err
+	}
+	fp := query.Fingerprint("neighbors", in.ObjectID, strs(in.LinkTypes), strs(in.Meanings), in.Direction, w.steps, strs(in.PeerTypes), in.View, in.KGVersionID, seqPart(in.ChangeSeq), in.Shape,
+		query.SortParts(in.Sort))
 	cur, err := cursorOf(&in.Common, fp)
 	if err != nil {
 		return zero, err
@@ -58,23 +62,35 @@ func (r *Reader) Neighbors(ctx context.Context, who kgread.Who, in query.Neighbo
 		rc.Total += g.Count
 	}
 	if f.c.Shape == query.ShapeItems {
-		if len(items) > f.c.Limit {
-			items = items[:f.c.Limit]
-			reason := "limit"
-			rc.Truncated, rc.Reason = true, &reason
-			next := query.Cursor{Gen: res.Generation, Query: fp, Step: items[len(items)-1].Step, After: keys[f.c.Limit-1]}.Encode()
-			rc.NextCursor = &next
-		}
-		if items == nil {
-			items = []query.NeighborItem{}
-		}
-		data.Items = items
-		rc.Returned = len(items)
-		for _, it := range items {
+		data.Items, rc = neighborPage(items, keys, in.Sort, f.c.Limit, query.Cursor{Gen: res.Generation, Query: fp}, rc)
+		rc.Returned = len(data.Items)
+		for _, it := range data.Items {
 			use.Add(model.Grade(it.Grade), model.Basis(it.Basis), "", "")
 		}
 	}
 	return query.Answer[query.NeighborsData]{Meta: r.envelope(f, res, rc, use), Data: data}, nil
+}
+
+// neighborPage cuts the items to the page (the statement read one more to tell whether more follow) and says so in the completeness, with the cursor of the next
+// page: base (the generation and the question) with the step and the key of the last item and the values of the keys of the sort.
+func neighborPage(items []query.NeighborItem, keys []string, sorts []query.SortKey, limit int, base query.Cursor, rc query.ResultComplete) ([]query.NeighborItem, query.ResultComplete) {
+	if len(items) > limit {
+		items = items[:limit]
+		reason := "limit"
+		rc.Truncated, rc.Reason = true, &reason
+		last := items[len(items)-1]
+		cur := base
+		cur.Step, cur.After = last.Step, keys[limit-1]
+		for _, k := range sorts {
+			cur.Vals = append(cur.Vals, neighborKeyText(last, k.Field))
+		}
+		next := cur.Encode()
+		rc.NextCursor = &next
+	}
+	if items == nil {
+		items = []query.NeighborItem{}
+	}
+	return items, rc
 }
 
 // readWalk takes the start, the groups and the items (with the key each can be continued after) out of the rows of the statement of the walk.
@@ -259,7 +275,7 @@ func (r *Reader) walkSQL(f *frame, in query.NeighborsInput, w *walk, b *binder) 
 		}
 	}
 	sb.WriteString(")\n")
-	sb.WriteString(walkResult(f, b))
+	sb.WriteString(r.walkResult(f, b, in.Sort))
 	return sb.String()
 }
 
@@ -331,25 +347,94 @@ func walkSteps(sb *strings.Builder, steps int) []walkStep {
 	return out
 }
 
-// walkResult is the last part of the statement of the walk: the start, the groups and, with the shape items, the page after the cursor.
-func walkResult(f *frame, b *binder) string {
+// neighborKeyText is the value of a field of an item as a cursor keeps it.
+func neighborKeyText(it query.NeighborItem, field string) *string {
+	var v string
+	switch field {
+	case query.NeighborSortStep:
+		v = strconv.Itoa(it.Step)
+	case query.NeighborSortLinkType:
+		v = it.LinkType
+	case query.NeighborSortDirection:
+		v = it.Direction
+	case query.NeighborSortPeerType:
+		v = it.PeerType
+	default:
+		v = it.PeerDisplayName
+	}
+	return &v
+}
+
+// neighborExpr is the value of a field of an item for a row of the statement.
+func (r *Reader) neighborExpr(field string, b *binder) string {
+	switch field {
+	case query.NeighborSortStep:
+		return "step::bigint"
+	case query.NeighborSortLinkType:
+		return "(" + r.linkNameExpr("lt", b) + `) COLLATE "C"`
+	case query.NeighborSortDirection:
+		return `dir COLLATE "C"`
+	case query.NeighborSortPeerType:
+		return "(" + r.typeNameExpr("peer_type", b) + `) COLLATE "C"`
+	}
+	return `peer_name COLLATE "C"`
+}
+
+// walkResult is the last part of the statement of the walk: the start, the groups and, with the shape items, the page after the cursor in the order of the sort
+// (the step, the link type and the ends when it has none). The step and the ends are always the last keys, so the order is complete.
+func (r *Reader) walkResult(f *frame, b *binder, keys []query.SortKey) string {
+	var cols []orderCol
+	var exprs, nulls, names []string
+	for i, k := range keys {
+		name := "s" + strconv.Itoa(i)
+		cols = append(cols, orderCol{name: name, class: query.NeighborSortClass(k.Field), integer: k.Field == query.NeighborSortStep, desc: k.Desc})
+		exprs = append(exprs, r.neighborExpr(k.Field, b)+" AS "+name)
+		nulls = append(nulls, "NULL::"+cols[i].cast())
+		names = append(names, name)
+	}
+	cols = append(cols, orderCol{name: "step", integer: true}, orderCol{name: "lt"}, orderCol{name: "src_ref"}, orderCol{name: "dst_ref"})
 	var sb strings.Builder
+	source := "shown"
+	if len(exprs) > 0 {
+		sb.WriteString(",\nsorted AS (SELECT shown.*, " + strings.Join(exprs, ", ") + " FROM shown)\n")
+		source = "sorted"
+	}
+	pad := ""
+	if len(nulls) > 0 {
+		pad = ", " + strings.Join(nulls, ", ")
+	}
+	cname := ""
+	if len(names) > 0 {
+		cname = ", " + strings.Join(names, ", ")
+	}
 	sb.WriteString("SELECT 's' AS k, 0 AS step, NULL::text AS lt, NULL::text AS dir, type AS ptype, NULL::bigint AS n, NULL::text AS src_ref, NULL::text AS dst_ref, ref AS peer_ref, name AS peer_name, " +
-		"NULL::text AS grade, NULL::text AS basis, NULL::text AS via_ref FROM start\n")
-	sb.WriteString("UNION ALL SELECT 'g', 0, lt, dir, peer_type, count(*)::bigint, NULL, NULL, NULL, NULL, NULL, NULL, NULL FROM shown GROUP BY lt, dir, peer_type\n")
+		"NULL::text AS grade, NULL::text AS basis, NULL::text AS via_ref" + padNamed(nulls, names) + " FROM start\n")
+	sb.WriteString("UNION ALL SELECT 'g', 0, lt, dir, peer_type, count(*)::bigint, NULL, NULL, NULL, NULL, NULL, NULL, NULL" + pad + " FROM shown GROUP BY lt, dir, peer_type\n")
 	if f.c.Shape == query.ShapeItems {
 		after := ""
 		if f.cur != nil {
 			parts := strings.SplitN(f.cur.After, "\x1f", 3)
-			if len(parts) == 3 {
-				after = " WHERE (step, lt, src_ref, dst_ref) > (" + b.bind(f.cur.Step, "int") + ", " + b.bind(parts[0], "text") + ", " + b.bind(parts[1], "text") + ", " + b.bind(parts[2], "text") + ")"
+			vals := []*string(f.cur.Vals)
+			if len(parts) == 3 && len(vals) == len(keys) {
+				step := strconv.Itoa(f.cur.Step)
+				vals = append(append([]*string{}, vals...), &step, &parts[0], &parts[1], &parts[2])
+				after = " WHERE " + b.after(cols, vals)
 			}
 		}
-		sb.WriteString("UNION ALL (SELECT 'i', step, lt, dir, peer_type, NULL::bigint, src_ref, dst_ref, peer_ref, peer_name, grade, basis, CASE WHEN step > 1 THEN frm_ref END FROM shown" + after +
-			" ORDER BY step, lt, src_ref, dst_ref LIMIT " + b.bind(f.c.Limit+1, "bigint") + ")\n")
+		sb.WriteString("UNION ALL (SELECT 'i', step, lt, dir, peer_type, NULL::bigint, src_ref, dst_ref, peer_ref, peer_name, grade, basis, CASE WHEN step > 1 THEN frm_ref END" + cname + " FROM " + source + after +
+			" ORDER BY " + orderBy(cols, true) + " LIMIT " + b.bind(f.c.Limit+1, "bigint") + ")\n")
 	}
-	sb.WriteString("ORDER BY k, step, lt, src_ref, dst_ref")
+	sb.WriteString("ORDER BY k, " + orderBy(cols, false))
 	return sb.String()
+}
+
+// padNamed writes the null columns the start of the walk has for the keys of the sort, each with its name.
+func padNamed(nulls, names []string) string {
+	out := ""
+	for i := range nulls {
+		out += ", " + nulls[i] + " AS " + names[i]
+	}
+	return out
 }
 
 // neighborItem makes the item of a row of the page: the link, as the walk reached it, and the object at its far end.

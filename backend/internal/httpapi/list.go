@@ -27,6 +27,12 @@ type listDef struct {
 	defSort []string
 	// outFields lists the names `fields` may select.
 	outFields []string
+	// freeSort and freeFields say that the names of sort and fields are not a closed list of the route but are judged by the read (the attributes of a type): the
+	// grammar is checked here, the names there (find, ADR-0223).
+	freeSort, freeFields bool
+	// fill adds the fields that cost something to the rows of the page (not to every row of the list): the risk grade of a proposal. It answers the call itself
+	// and says false when it cannot (ADR-0223).
+	fill func(rows []row, lq *listQuery) bool
 }
 
 func (d *listDef) filterNames() []string {
@@ -44,6 +50,8 @@ type page struct {
 	total int
 	// next is the cursor of the following page, empty on the last page.
 	next string
+	// answered says that the call was answered while the page was made (fill).
+	answered bool
 }
 
 // run filters, sorts and cuts one page. generation is what a cursor must have been issued at.
@@ -56,7 +64,10 @@ func (d *listDef) run(lq *listQuery, generation string) (page, *queryFailure, cu
 		}
 	}
 	sortRows(rows, keys)
-	fp := lq.fingerprint()
+	fp := lq.frozenFP
+	if fp == "" {
+		fp = lq.fingerprint()
+	}
 	start := 0
 	if lq.cursor != "" {
 		cur, status := decodeCursor(lq.cursor, generation, fp)
@@ -70,6 +81,10 @@ func (d *listDef) run(lq *listQuery, generation string) (page, *queryFailure, cu
 		end = len(rows)
 	}
 	out := page{total: len(rows)}
+	if d.fill != nil && !d.fill(rows[start:end], lq) {
+		out.answered = true
+		return out, nil, cursorOK
+	}
 	for _, r := range rows[start:end] {
 		out.items = append(out.items, project(r.out, lq.fields))
 	}

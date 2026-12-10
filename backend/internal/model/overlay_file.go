@@ -68,6 +68,14 @@ type orgModelPropert struct {
 	SupersededBy string            `json:"superseded_by,omitempty"`
 }
 
+// OrgModelOverlay is one overlay of the file of organization properties as a person writes it, and OrgModelProperty one property of it: the
+// document a screen sends to add properties to one target (REQ-1274). A property names its value type by its short name, and the ids and numbers it
+// has not are filled in when it is stored.
+type (
+	OrgModelOverlay  = orgModelTarget
+	OrgModelProperty = orgModelPropert
+)
+
 // ParseOrgModelFile reads the file a person writes into overlays, in the
 // order of their targets' item ids. base gives the names of the targets and
 // of the value types. A field it does not know, a target or a value type it
