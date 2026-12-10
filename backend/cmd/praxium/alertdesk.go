@@ -295,6 +295,7 @@ func (e eventNotices) Publish(n alert.Notice) {
 // alertDesk is the alerts the server runs: the service, and the worker that does the work.
 type alertDesk struct {
 	svc    *alert.Service
+	store  alert.Store
 	sender *webhookSender
 	base   context.Context
 	once   sync.Once
@@ -341,7 +342,7 @@ func newAlertDesk(ctx context.Context, p serverPlan, d wiring, on servedStore, f
 	if pool != nil {
 		st = pgalert.New(pool)
 	}
-	ad := &alertDesk{sender: &webhookSender{book: book, log: on.log}}
+	ad := &alertDesk{sender: &webhookSender{book: book, log: on.log}, store: st}
 	cfg := alert.Config{Store: st, Health: health, Routes: book, Sender: ad.sender, Publisher: eventNotices{log: on.events, lg: on.log}, Clock: d.clock, Log: on.log, BeatEvery: p.opts.sources.alertBeat}
 	if defs != nil {
 		cfg.Rules = alertRules{desk: defs, log: on.log}
@@ -384,4 +385,15 @@ func (a *alertDesk) stop() {
 	}
 	cancel()
 	<-done
+}
+
+// keepersWith gives what forgets the rows of the observability (the store of the health) and of the alerts. A server that has no alerts forgets the first only.
+func (a *alertDesk) keepersWith(health observe.Store) keepers {
+	var k keepers
+	k.obs, _ = health.(observe.Keeper)
+	if a != nil && a.store != nil {
+		k.alerts, _ = a.store.(alert.Keeper)
+		k.cursor = a.store.Cursor
+	}
+	return k
 }

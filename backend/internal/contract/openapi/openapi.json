@@ -11664,12 +11664,14 @@
             "type": "string"
           },
           "kind": {
-            "description": "source, mapping, saved_query or edge_definition.",
+            "description": "source, mapping, saved_query, edge_definition, objective or alert_rule.",
             "enum": [
               "source",
               "mapping",
               "saved_query",
-              "edge_definition"
+              "edge_definition",
+              "objective",
+              "alert_rule"
             ],
             "type": "string"
           },
@@ -11915,7 +11917,9 @@
               "link_type",
               "link_attribute",
               "saved_query",
-              "edge_definition"
+              "edge_definition",
+              "objective",
+              "alert_rule"
             ],
             "type": "string"
           },
