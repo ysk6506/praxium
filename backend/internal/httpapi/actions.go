@@ -58,6 +58,7 @@ func (c *call) proposalActions(ch *DefinitionChanges, p definitions.Proposal, re
 	b, author := c.branchOf(ch, p)
 	review := c.roleHint("request_review", changeEditor, p.State == definitions.ProposalDraft && len(b.Entries) > 0)
 	approve := hint("approve", c.approveRefusal(p), p.State == definitions.ProposalInReview && !approvedBy(p, c.subject.ID))
+	reject := hint("reject", c.approveRefusal(p), p.State == definitions.ProposalInReview || p.State == definitions.ProposalApproved)
 	merge := c.roleHint("merge", mergers, p.State == definitions.ProposalApproved && rep != nil && len(blockersOf(p, *rep)) == 0)
 	closeRefusal := ""
 	if !c.isAdmin() && (!author || c.s.gate.Authorize(c.subject, changeEditor) != nil) {
@@ -66,7 +67,7 @@ func (c *call) proposalActions(ch *DefinitionChanges, p definitions.Proposal, re
 	closeIt := hint("close", closeRefusal, open)
 	rationale := c.roleHint("record_rationale", changeEditor, open)
 	edit := c.roleHint("edit", changeEditor, open && b.State == definitions.BranchOpen)
-	return actionsMeta(edit, review, approve, merge, closeIt, rationale)
+	return actionsMeta(edit, review, approve, reject, merge, closeIt, rationale)
 }
 
 // approveRefusal is the refusal of the role to approve a proposal: the route is open to the approver roles, and an emergency revert to every editor.

@@ -148,8 +148,10 @@ func TestAnOperatorTakesAndSilencesAnAlert(t *testing.T) {
 	validator := contractValidator(t)
 	var keys idemKeys
 	id := firstAlert(t, w, "src_servers")["issue_id"].(string)
+	// every change names the tag the issue has now (ADR-0225)
+	with := func() []string { return append(keys.next(), "If-Match", w.get("/v1/alerts/"+id).header.Get("ETag")) }
 
-	ack := w.post("/v1/alerts/"+id+":acknowledge", `{}`, keys.next()...)
+	ack := w.post("/v1/alerts/"+id+":acknowledge", `{}`, with()...)
 	if err := validator.ValidateResponse("POST", "/v1/alerts/{alert_id}:acknowledge", ack.status, ack.header.Get("Content-Type"), ack.headers, ack.body); err != nil {
 		t.Fatal(err)
 	}
@@ -157,12 +159,12 @@ func TestAnOperatorTakesAndSilencesAnAlert(t *testing.T) {
 	if got["data"].(map[string]any)["acknowledged_by"] != "test-user" || got["meta"].(map[string]any)["changed"] != true {
 		t.Errorf("acknowledge: %s", ack.body)
 	}
-	if again := okJSON(t, w.post("/v1/alerts/"+id+":acknowledge", `{}`, keys.next()...)); again["meta"].(map[string]any)["changed"] != false {
+	if again := okJSON(t, w.post("/v1/alerts/"+id+":acknowledge", `{}`, with()...)); again["meta"].(map[string]any)["changed"] != false {
 		t.Errorf("a second take changes nothing: %+v", again)
 	}
 
 	until := time.Date(2030, 1, 2, 5, 4, 5, 0, time.UTC).Format(time.RFC3339)
-	sil := w.post("/v1/alerts/"+id+":silence", `{"until":"`+until+`","reason":"the source is being moved"}`, keys.next()...)
+	sil := w.post("/v1/alerts/"+id+":silence", `{"until":"`+until+`","reason":"the source is being moved"}`, with()...)
 	if err := validator.ValidateResponse("POST", "/v1/alerts/{alert_id}:silence", sil.status, sil.header.Get("Content-Type"), sil.headers, sil.body); err != nil {
 		t.Fatal(err)
 	}
@@ -174,21 +176,21 @@ func TestAnOperatorTakesAndSilencesAnAlert(t *testing.T) {
 	}
 	for name, body := range map[string]string{"no time": `{}`, "not a time": `{"until":"tomorrow"}`, "in the past": `{"until":"2030-01-02T03:04:30Z"}`,
 		"too far": `{"until":"2031-01-02T03:04:05Z"}`, "a long reason": `{"until":"` + until + `","reason":"` + strings.Repeat("x", 300) + `"}`} {
-		if r := w.post("/v1/alerts/"+id+":silence", body, keys.next()...); r.status != 422 {
+		if r := w.post("/v1/alerts/"+id+":silence", body, with()...); r.status != 422 {
 			t.Errorf("%s: %d %s", name, r.status, r.body)
 		}
 	}
-	un := w.post("/v1/alerts/"+id+":unsilence", `{}`, keys.next()...)
+	un := w.post("/v1/alerts/"+id+":unsilence", `{}`, with()...)
 	if err := validator.ValidateResponse("POST", "/v1/alerts/{alert_id}:unsilence", un.status, un.header.Get("Content-Type"), un.headers, un.body); err != nil {
 		t.Fatal(err)
 	}
 	if okJSON(t, un)["meta"].(map[string]any)["changed"] != true || firstAlert(t, w, "src_servers")["silenced_until"] != nil {
 		t.Errorf("unsilence: %s", un.body)
 	}
-	if again := okJSON(t, w.post("/v1/alerts/"+id+":unsilence", `{}`, keys.next()...)); again["meta"].(map[string]any)["changed"] != false {
+	if again := okJSON(t, w.post("/v1/alerts/"+id+":unsilence", `{}`, with()...)); again["meta"].(map[string]any)["changed"] != false {
 		t.Errorf("a second unsilence changes nothing: %+v", again)
 	}
-	if nf := w.post("/v1/alerts/iss_0000000000000000:acknowledge", `{}`, keys.next()...); nf.status != 404 {
+	if nf := w.post("/v1/alerts/iss_0000000000000000:acknowledge", `{}`, append(keys.next(), "If-Match", `"x"`)...); nf.status != 404 {
 		t.Errorf("no such alert: %d", nf.status)
 	}
 	if noKey := w.post("/v1/alerts/"+id+":acknowledge", `{}`); noKey.status != 400 {
@@ -299,5 +301,35 @@ func TestEventsOfAlertsAreOfTheRootCauseTheCallerSees(t *testing.T) {
 	store.grants = append(store.grants, cutGrant())
 	if got := ids(); len(got) != 1 || got[0] != b {
 		t.Fatalf("a caller whose rows are cut is sent the alert about what it reads only: %v want %s", got, b)
+	}
+}
+
+// [REQ-1325] an action on an alert names the tag the alert was read with: none is 428, a tag that is no longer the alert's is 412 with the tag it has now, "*" is any,
+// and the answer of a change carries the new tag.
+func TestAnActionOnAnAlertNamesTheTagItWasReadWith(t *testing.T) {
+	w := alertWorld(t, kgOptions{}, false, access.RoleViewer, access.RoleOperator)
+	var keys idemKeys
+	id := firstAlert(t, w, "src_servers")["issue_id"].(string)
+	until := time.Date(2030, 1, 2, 5, 4, 5, 0, time.UTC).Format(time.RFC3339)
+	tagBefore := w.get("/v1/alerts/" + id).header.Get("ETag")
+	if r := w.post("/v1/alerts/"+id+":acknowledge", `{}`, keys.next()...); r.status != 428 || !strings.Contains(string(r.body), "invalid_input.precondition_required") {
+		t.Errorf("no If-Match: %d %s", r.status, r.body)
+	}
+	if r := w.post("/v1/alerts/"+id+":silence", `{"until":"`+until+`"}`, append(keys.next(), "If-Match", `"stale"`)...); r.status != 412 || r.header.Get("ETag") != tagBefore ||
+		!strings.Contains(string(r.body), tagBefore[1:len(tagBefore)-1]) {
+		t.Errorf("a stale tag: %d %v %s", r.status, r.header, r.body)
+	}
+	if r := w.post("/v1/alerts/"+id+":unsilence", `{}`, append(keys.next(), "If-Match", `"stale"`)...); r.status != 412 {
+		t.Errorf("a stale tag on unsilence: %d", r.status)
+	}
+	held := w.post("/v1/alerts/"+id+":silence", `{"until":"`+until+`"}`, append(keys.next(), "If-Match", "*")...)
+	if held.status != 200 || held.header.Get("ETag") == "" || held.header.Get("ETag") == tagBefore {
+		t.Errorf("the change gives the new tag: %d %v", held.status, held.header)
+	}
+	if got := w.get("/v1/alerts/" + id); got.header.Get("ETag") != held.header.Get("ETag") || okJSON(t, got)["data"].(map[string]any)["etag"] != held.header.Get("ETag") {
+		t.Errorf("the tag of the answer is the tag of the alert: %s %s", held.header.Get("ETag"), got.header.Get("ETag"))
+	}
+	if a := firstAlert(t, w, "src_servers"); a["etag"] != held.header.Get("ETag") {
+		t.Errorf("a list names the tag too: %+v", a)
 	}
 }

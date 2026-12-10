@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -38,16 +39,19 @@ const (
 	ActionSecretRotationDue  = "secret_rotation_due"
 	ActionAuditPurged        = "audit_purged"
 	// The actions on an alert (ADR-0216): an issue taken, held back for a time, and let go again.
-	ActionAlertAcknowledged   = "alert_acknowledged"
-	ActionAlertSilenced       = "alert_silenced"
-	ActionAlertSilenceEnded   = "alert_silence_ended"
-	ActionApproveProposal     = "definition_approved"
-	ActionPrincipalCreated    = "principal_created"
-	ActionPrincipalDisabled   = "principal_disabled"
-	ActionTokenIssued         = "token_issued"
-	ActionTokenRevoked        = "token_revoked"
-	ActionBootstrap           = "bootstrap"
-	ActionApprovalRefused     = "definition_approval_refused"
+	ActionAlertAcknowledged = "alert_acknowledged"
+	ActionAlertSilenced     = "alert_silenced"
+	ActionAlertSilenceEnded = "alert_silence_ended"
+	ActionApproveProposal   = "definition_approved"
+	ActionPrincipalCreated  = "principal_created"
+	ActionPrincipalDisabled = "principal_disabled"
+	ActionTokenIssued       = "token_issued"
+	ActionTokenRevoked      = "token_revoked"
+	ActionBootstrap         = "bootstrap"
+	ActionApprovalRefused   = "definition_approval_refused"
+	// The actions on a rejection of a proposal (ADR-0225): the proposal sent back with a reason, and a rejection that was refused (who, why and for which items).
+	ActionRejectProposal      = "definition_proposal_rejected"
+	ActionRejectionRefused    = "definition_rejection_refused"
 	ActionMaskedRead          = "read_masked"
 	ActionSourceRunHeldDenied = "source_run_held"
 	// ActionRESTRead is the line of a read of the KG over REST (find, get, neighbors): the same record as mcp_read, so that what the callers
@@ -83,9 +87,13 @@ type AuditEntry struct {
 }
 
 // AuditQuery picks lines: a field that is set must be equal, Since is the first moment and Until the first moment that is out. The newest
-// lines come first, at most Limit of them (a default when zero).
+// lines come first, at most Limit of them (a default when zero). A list (Actions, Actors, TargetKinds, TargetIDs, Outcomes) that is not empty picks the lines that
+// have one of its values, and ActionPrefix the lines whose action begins with it (ADR-0225); every condition that is set must hold.
 type AuditQuery struct {
 	Action, Actor, TargetKind, TargetID, Outcome string
+	Actions, Actors, TargetKinds, TargetIDs      []string
+	Outcomes                                     []string
+	ActionPrefix                                 string
 	Since, Until                                 time.Time
 	// BeforeSeq, when positive, picks only the lines with a number below it: the way to the next page of a long window (ADR-0201).
 	BeforeSeq int64
@@ -244,18 +252,22 @@ func (m *MemoryAuditLog) Purge(_ context.Context, before time.Time) (int64, erro
 
 // AuditMatches says whether a line is one the query picks.
 func AuditMatches(e AuditEntry, q AuditQuery) bool {
-	switch {
-	case q.Action != "" && e.Action != q.Action,
-		q.Actor != "" && e.Actor != q.Actor,
-		q.TargetKind != "" && e.TargetKind != q.TargetKind,
-		q.TargetID != "" && e.TargetID != q.TargetID,
-		q.Outcome != "" && e.Outcome != q.Outcome,
-		!q.Since.IsZero() && e.At.Before(q.Since),
-		!q.Until.IsZero() && !e.At.Before(q.Until),
-		q.BeforeSeq > 0 && e.Seq >= q.BeforeSeq:
-		return false
-	}
-	return true
+	return auditFieldsMatch(e, q) && auditWhenMatches(e, q)
+}
+
+// pickedBy says whether a value is the one a query names, or one of the list it names; a query that names none picks any.
+func pickedBy(one string, many []string, got string) bool {
+	return (one == "" || got == one) && (len(many) == 0 || slices.Contains(many, got))
+}
+
+func auditFieldsMatch(e AuditEntry, q AuditQuery) bool {
+	return pickedBy(q.Action, q.Actions, e.Action) && pickedBy(q.Actor, q.Actors, e.Actor) &&
+		pickedBy(q.TargetKind, q.TargetKinds, e.TargetKind) && pickedBy(q.TargetID, q.TargetIDs, e.TargetID) &&
+		pickedBy(q.Outcome, q.Outcomes, e.Outcome) && strings.HasPrefix(e.Action, q.ActionPrefix)
+}
+
+func auditWhenMatches(e AuditEntry, q AuditQuery) bool {
+	return (q.Since.IsZero() || !e.At.Before(q.Since)) && (q.Until.IsZero() || e.At.Before(q.Until)) && (q.BeforeSeq <= 0 || e.Seq < q.BeforeSeq)
 }
 
 // SortNewestFirst orders lines by their number, the newest first.

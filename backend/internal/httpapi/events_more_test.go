@@ -248,3 +248,28 @@ func TestEvmAChangeTellsItsProposalAndItsSet(t *testing.T) {
 		t.Errorf("sets told %d times, want 1", sets)
 	}
 }
+
+// [REQ-1315] [REQ-1320]
+// A rejection through the route tells the proposal as closed, with the reason rejected.
+func TestEvmARejectionTellsTheProposalAsClosedWithItsReason(t *testing.T) {
+	log, err := events.NewLog(events.Config{Clock: kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)), Bytes: kernel.NewSeededBytes(4)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dfcEvents = log
+	defer func() { dfcEvents = nil }()
+	e := dfcNew(t, false, nil)
+	_, proposal, hash, _ := e.open("ed1", "first", dfcPut("note", "one"))
+	e.review("ed1", proposal)
+	if st, out := e.call("ap1", "POST", "/v1/proposals/"+proposal+":reject", "", rejectBody(hash, "no owner")); st != 200 {
+		t.Fatalf("reject: %d %v", st, out)
+	}
+	_, out := e.call("viewer", "GET", "/v1/events?kinds=proposal_state_changed", "", "")
+	var last map[string]any
+	for _, x := range out["data"].([]any) {
+		last = x.(map[string]any)["data"].(map[string]any)
+	}
+	if last == nil || last["to"] != "closed" || last["from"] != "in_review" || last["close_reason"] != "rejected" || last["proposal_id"] != proposal {
+		t.Errorf("the last event of the proposal: %v", last)
+	}
+}

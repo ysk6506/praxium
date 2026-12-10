@@ -142,7 +142,8 @@
                       "expires_at": null,
                       "revoked_at": null,
                       "revoked_by": null,
-                      "delegate": null
+                      "delegate": null,
+                      "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                     }
                   ],
                   "meta": {
@@ -232,6 +233,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -263,7 +267,8 @@
                     "expires_at": null,
                     "revoked_at": null,
                     "revoked_by": null,
-                    "delegate": null
+                    "delegate": null,
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
@@ -322,7 +327,7 @@
       "post": {
         "operationId": "revokeGrant",
         "summary": "Take a grant back",
-        "description": "Takes the grant back from now on. A grant that is revoked stays listed. For administrators only.",
+        "description": "Takes the grant back from now on. A grant that is revoked stays listed. If-Match is needed (the tag of the grant from GET /v1/grants/{grant_id} or the list): 428 without it, 412 when the grant changed since. For administrators only.",
         "tags": ["identity"],
         "x-required-role": ["admin"],
         "x-safe": false,
@@ -339,6 +344,9 @@
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -347,6 +355,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -378,7 +389,8 @@
                     "expires_at": null,
                     "revoked_at": "2030-01-03T00:00:00Z",
                     "revoked_by": "root",
-                    "delegate": null
+                    "delegate": null,
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
@@ -412,11 +424,17 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -434,7 +452,7 @@
       "get": {
         "operationId": "listAuditRecords",
         "summary": "Read the audit record",
-        "description": "The audit record, the newest first: who did what, to what, and whether it was allowed. It is only added to, kept apart from the logs, and never holds a secret value, a token or the text of a statement. For administrators and auditors.",
+        "description": "The audit record, the newest first: who did what, to what, and whether it was allowed. It is only added to, kept apart from the logs, and never holds a secret value, a token or the text of a statement. For administrators and auditors. Every filter is given to the record, and a period or an action is read by an index, not out of the newest lines; a read of more lines than the server reads at once says meta.result_complete.truncated with the reason read_cap, and a narrower filter reads the rest.",
         "tags": ["identity"],
         "x-required-role": ["admin", "auditor"],
         "x-safe": true,
@@ -467,6 +485,10 @@
                     "in": {
                       "type": "string",
                       "description": "Any of these values, separated by commas."
+                    },
+                    "prefix": {
+                      "type": "string",
+                      "description": "Starts with this text: grant_ gives the actions on grants."
                     }
                   }
                 },
@@ -528,11 +550,15 @@
                 },
                 "at": {
                   "type": "object",
-                  "description": "Filter on at.",
+                  "description": "Filter on at, the moment of the line (UTC).",
                   "properties": {
                     "prefix": {
                       "type": "string",
-                      "description": "Starts with this text."
+                      "description": "Starts with this text; a prefix of a whole unit of time (2026-12, 2026-12-01, 2026-12-01T09) is the period it names."
+                    },
+                    "range": {
+                      "type": "string",
+                      "description": "from..to, two times in RFC 3339 (a plus sign of an offset is written %2B); either side may be empty. The first moment is in the range and the last is not."
                     }
                   }
                 }
@@ -543,7 +569,7 @@
             "name": "sort",
             "in": "query",
             "required": false,
-            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: at, seq. The default is the newest line first.",
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: action, actor, at, outcome, seq, target_kind. The default is the newest line first.",
             "schema": {
               "type": "string"
             }
@@ -1115,6 +1141,110 @@
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/grants/{grant_id}": {
+      "get": {
+        "operationId": "getGrant",
+        "summary": "Read one grant",
+        "description": "One grant with its tag (the ETag header and the field etag), which a revoke of it sends back as If-Match. For administrators and auditors.",
+        "tags": ["identity"],
+        "x-required-role": ["admin", "auditor"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "grant_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the grant.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The grant.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantAnswer"
+                },
+                "example": {
+                  "data": {
+                    "id": "g-0123abcd",
+                    "subject_id": "ada",
+                    "subject_kind": "person",
+                    "role": "approver",
+                    "scope": {
+                      "kgs": ["sales"],
+                      "members": [
+                        {
+                          "kind": "type",
+                          "id": "order"
+                        }
+                      ],
+                      "object_conditions": {}
+                    },
+                    "max_grade": "restricted",
+                    "state": "revoked",
+                    "reason": "approves the order type",
+                    "granted_by": "root",
+                    "granted_at": "2030-01-02T03:04:05Z",
+                    "expires_at": null,
+                    "revoked_at": "2030-01-03T00:00:00Z",
+                    "revoked_by": "root",
+                    "delegate": null,
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "revoke",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

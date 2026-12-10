@@ -51,10 +51,12 @@ func (c *call) contractDocument() {
 
 // problemDetail explains one error code: the address a problem's type points at.
 func (c *call) problemDetail() {
-	entry, ok := contract.LookupProblem(c.r.PathValue("code"))
-	if !ok {
-		c.notFound("problem", c.r.PathValue("code"))
-		return
+	code := c.r.PathValue("code")
+	for _, entry := range errorCodeEntries(c.s.defKinds) {
+		if entry["code"] == code {
+			c.ok(entry, nil)
+			return
+		}
 	}
-	c.ok(entry, nil)
+	c.notFound("problem", code)
 }

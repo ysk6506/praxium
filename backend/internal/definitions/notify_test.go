@@ -94,3 +94,33 @@ func TestNoticeADirectApplyTellsTheSetAlone(t *testing.T) {
 		t.Fatalf("notices: %+v", log.got)
 	}
 }
+
+// [REQ-1315] [REQ-1320]
+// A rejection is told like any other way a proposal moves: the proposal goes from review to closed with the reason rejected, once, and the branch is closed with it.
+func TestNoticeARejectionIsToldWithItsReason(t *testing.T) {
+	r, a, _ := seeded(t)
+	_, p := r.propose("work", putID(a, `{"v":10}`))
+	p, err := r.svc.RequestReview(ctx, p.ID, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := &noticeLog{}
+	r.svc.Observe(log.tell)
+	got, err := r.svc.Reject(ctx, RejectInput{ProposalID: p.ID, ContentHash: p.ContentHash, Reason: "the field has no reader", Actor: bob})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != ProposalClosed || got.CloseReason != CloseRejected || got.CloseNote != "the field has no reader" || got.ClosedBy != "bob" {
+		t.Fatalf("the proposal after the rejection: %+v", got)
+	}
+	if len(log.got) != 1 || len(log.got[0].Proposals) != 1 {
+		t.Fatalf("the rejection was told %d times: %+v", len(log.got), log.got)
+	}
+	n := log.got[0].Proposals[0]
+	if n.ID != p.ID || n.From != ProposalInReview || n.To != ProposalClosed || n.CloseReason != CloseRejected {
+		t.Errorf("the notice: %+v", n)
+	}
+	if b, err := r.svc.Branch(ctx, p.BranchID); err != nil || b.State != BranchClosed {
+		t.Errorf("the branch: %+v %v", b, err)
+	}
+}

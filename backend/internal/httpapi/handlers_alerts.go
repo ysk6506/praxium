@@ -75,11 +75,11 @@ func (c *call) listAlerts() {
 		sorts: []string{"opened_at", "severity", "state"}, defSort: []string{"-opened_at"}}
 	for _, v := range l.Views {
 		is := v.Issue
-		d.rows = append(d.rows, row{id: is.ID, out: v.JSON(), vals: map[string]any{"state": is.State, "severity": is.Severity, "rule_id": is.RuleID, "route": is.Route,
+		d.rows = append(d.rows, row{id: is.ID, out: alertViewWithTag(v.JSON()), vals: map[string]any{"state": is.State, "severity": is.Severity, "rule_id": is.RuleID, "route": is.Route,
 			"root_kind": is.RootKind, "root_id": is.RootID, "opened_at": stamp(is.OpenedAt)}})
 	}
 	d = finishFields(d, "issue_id", "kg", "state", "root_kind", "root_id", "check", "recurrence", "severity", "rule_id", "route", "first_opened_at", "opened_at", "resolved_at",
-		"acknowledged_by", "acknowledged_at", "silenced_until", "members", "hidden_members", "some_hidden")
+		"acknowledged_by", "acknowledged_at", "silenced_until", "members", "hidden_members", "some_hidden", "etag")
 	extra := map[string]any{"kg": req.KG, "some_hidden": l.SomeHidden}
 	if l.Hidden != nil {
 		extra["hidden_count"] = *l.Hidden
@@ -95,7 +95,10 @@ func (c *call) getAlert() {
 		return
 	}
 	c.w.Header().Set("Cache-Control", "no-store")
-	c.ok(d.JSON(), c.alertActions(d))
+	c.w.Header().Set("ETag", alertTag(d.View.JSON()))
+	out := d.JSON()
+	out["etag"] = alertTag(out)
+	c.ok(out, c.alertActions(d))
 }
 
 // acknowledgeAlert serves POST /v1/alerts/{alert_id}:acknowledge: the open occurrence is taken by the caller. Taking it again says no more than the first time.
@@ -107,6 +110,9 @@ func (c *call) acknowledgeAlert() {
 	if !c.readIdempotent(&struct{}{}) {
 		return
 	}
+	if !c.alertIfMatch(id) {
+		return
+	}
 	occ, changed, p := c.v().read.AlertAcknowledge(c.r.Context(), c.subject, c.trace, id)
 	if p != nil {
 		c.failProblem(p)
@@ -115,6 +121,7 @@ func (c *call) acknowledgeAlert() {
 	if changed {
 		c.audit(access.ActionAlertAcknowledged, "alert_id", id, "recurrence", occ.Recurrence)
 	}
+	c.alertTagNow(id)
 	meta := c.alertActionsOf(id)
 	meta["changed"] = changed
 	c.ok(occ.JSON(), meta)
@@ -145,12 +152,16 @@ func (c *call) silenceAlert() {
 		c.fail("invalid_input.field", nil, field("/reason", "invalid_input.field_format", map[string]any{"expected": "at most 256 characters"}))
 		return
 	}
+	if !c.alertIfMatch(id) {
+		return
+	}
 	sl, p := c.v().read.AlertSilence(c.r.Context(), c.subject, c.trace, id, until, b.Reason)
 	if p != nil {
 		c.failProblem(p)
 		return
 	}
 	c.audit(access.ActionAlertSilenced, "alert_id", id, "until", stamp(sl.Until))
+	c.alertTagNow(id)
 	c.ok(sl.JSON(), c.alertActionsOf(id))
 }
 
@@ -163,6 +174,9 @@ func (c *call) unsilenceAlert() {
 	if !c.readIdempotent(&struct{}{}) {
 		return
 	}
+	if !c.alertIfMatch(id) {
+		return
+	}
 	ended, p := c.v().read.AlertEndSilence(c.r.Context(), c.subject, c.trace, id)
 	if p != nil {
 		c.failProblem(p)
@@ -171,6 +185,7 @@ func (c *call) unsilenceAlert() {
 	if ended {
 		c.audit(access.ActionAlertSilenceEnded, "alert_id", id)
 	}
+	c.alertTagNow(id)
 	meta := c.alertActionsOf(id)
 	meta["changed"] = ended
 	c.ok(map[string]any{"issue_id": id, "silenced": false}, meta)

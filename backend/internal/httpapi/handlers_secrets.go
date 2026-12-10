@@ -12,7 +12,7 @@ import (
 // The routes of the secrets (REQ-475, secrets-and-encryption.md 9): the meta information is read like any other list, and the changes are
 // the roles operator and admin's (until grants have a scope, a secret is not bound to "its" sources, so every secret is theirs). No route
 // gives a value, and none keeps its body for an Idempotency-Key: the body holds the value, and a key would keep its hash. A repeated
-// creation is told by the id (conflict), and a repeated new version by the version the caller saw (current_version). Every change is one
+// creation is told by the id (conflict), and a change, a new version and the retiring of one by the tag the caller read (If-Match, ADR-0225). Every change is one
 // line of the audit log that names the secret and the version and never a value (REQ-497).
 
 // secretWriters are the roles that may put in, replace, retire, bind and delete a secret.
@@ -74,10 +74,11 @@ func (c *call) listSecrets() {
 		return
 	}
 	d := &listDef{filters: map[string][]string{"kind": opsEqIn}, sorts: []string{"id"}, defSort: []string{"id"},
-		outFields: []string{"allowed_hosts", "created_at", "field_names", "id", "kind", "rotation", "scope", "version", "versions"}}
+		outFields: []string{"allowed_hosts", "created_at", "etag", "field_names", "id", "kind", "rotation", "scope", "version", "versions"}}
 	for _, m := range all {
 		view := secretView(m)
 		view["rotation"] = rotationOf(m, c.s.rotationDays, c.s.clock.Now())
+		view["etag"] = secretETag(m)
 		d.rows = append(d.rows, row{id: m.ID, out: view, vals: map[string]any{"id": m.ID, "kind": m.Kind}})
 	}
 	c.serveList(d, "secrets", "", nil)
@@ -100,6 +101,7 @@ func (c *call) getSecret() {
 	c.w.Header().Set("ETag", secretETag(m))
 	view := secretView(m)
 	view["rotation"] = rotationOf(m, c.s.rotationDays, c.s.clock.Now())
+	view["etag"] = secretETag(m)
 	c.ok(view, c.secretActions())
 }
 
@@ -141,12 +143,11 @@ func (c *call) createSecret() {
 	c.audit("secret_created", "secret_id", m.ID, "kind", m.Kind, "version", m.Version, "scope", m.Scope, "allowed_hosts", len(m.AllowedHosts))
 	c.w.Header().Set("Location", "/v1/secrets/"+m.ID)
 	c.w.Header().Set("ETag", secretETag(m))
-	c.createdWith(secretView(m), c.secretActions())
+	c.createdWith(secretWithETag(m), c.secretActions())
 }
 
 type secretVersionBody struct {
-	Fields         map[string]string `json:"fields"`
-	CurrentVersion int               `json:"current_version"`
+	Fields map[string]string `json:"fields"`
 }
 
 func (c *call) addSecretVersion() {
@@ -159,18 +160,19 @@ func (c *call) addSecretVersion() {
 	if !c.readBody(&body) {
 		return
 	}
-	if body.CurrentVersion < 0 {
-		c.fail("invalid_input.field", nil, field("/current_version", "invalid_input.field_format", map[string]any{"expected": "a version number"}))
+	have, ok := c.secretMatches(svc, id)
+	if !ok {
 		return
 	}
-	m, err := svc.AddVersion(c.r.Context(), id, body.Fields, body.CurrentVersion)
+	// the version the caller read, which the tag names, is the one the new version follows: the store judges it again at the write
+	m, err := svc.AddVersion(c.r.Context(), id, body.Fields, have.Version)
 	if err != nil {
 		c.secretError(err, id)
 		return
 	}
 	c.audit("secret_version_added", "secret_id", m.ID, "version", m.Version)
 	c.w.Header().Set("ETag", secretETag(m))
-	c.createdWith(secretView(m), c.secretActions())
+	c.createdWith(secretWithETag(m), c.secretActions())
 }
 
 func (c *call) retireSecretVersion() {
@@ -191,6 +193,9 @@ func (c *call) retireSecretVersion() {
 	if !c.readBody(&struct{}{}) {
 		return
 	}
+	if _, ok := c.secretMatches(svc, id); !ok {
+		return
+	}
 	m, err := svc.RetireVersion(c.r.Context(), id, version)
 	if err != nil {
 		c.secretError(err, id)
@@ -198,7 +203,7 @@ func (c *call) retireSecretVersion() {
 	}
 	c.audit("secret_version_retired", "secret_id", m.ID, "retired_version", version, "version", m.Version)
 	c.w.Header().Set("ETag", secretETag(m))
-	c.ok(secretView(m), c.secretActions())
+	c.ok(secretWithETag(m), c.secretActions())
 }
 
 type secretChangeBody struct {
@@ -220,7 +225,7 @@ func (c *call) changeSecret() {
 		c.fail("invalid_input.field_required", map[string]any{"field": "scope"}, field("/scope", "invalid_input.field_required", map[string]any{}))
 		return
 	}
-	if !c.secretMatches(svc, id) {
+	if _, ok := c.secretMatches(svc, id); !ok {
 		return
 	}
 	change := SecretChange{Scope: body.Scope}
@@ -236,27 +241,25 @@ func (c *call) changeSecret() {
 	c.audit("secret_binding_changed", "secret_id", m.ID, "scope_changed", body.Scope != nil, "allowed_hosts_changed", body.AllowedHosts != nil,
 		"scope", m.Scope, "allowed_hosts", len(m.AllowedHosts))
 	c.w.Header().Set("ETag", secretETag(m))
-	c.ok(secretView(m), c.secretActions())
+	c.ok(secretWithETag(m), c.secretActions())
 }
 
-// secretMatches holds a change of a secret to the tag the caller read it with: none is 428, another is 412 with the tag it has now.
-func (c *call) secretMatches(svc SecretAdmin, id string) bool {
-	tag := c.r.Header.Get("If-Match")
-	if tag == "" {
-		c.fail("invalid_input.precondition_required", nil)
-		return false
-	}
+// secretMatches holds a change of a secret to the tag the caller read it with (ifMatch: none is 428, another is 412 with the tag it has now) and gives the secret
+// as it is now.
+func (c *call) secretMatches(svc SecretAdmin, id string) (SecretInfo, bool) {
 	have, err := svc.Get(c.r.Context(), id)
 	if err != nil {
 		c.secretError(err, id)
-		return false
+		return SecretInfo{}, false
 	}
-	if current := secretETag(have); !matchesETag(tag, current) {
-		c.w.Header().Set("ETag", current)
-		c.fail("conflict.version_mismatch", map[string]any{"current_etag": current})
-		return false
-	}
-	return true
+	return have, c.ifMatch(secretETag(have))
+}
+
+// secretWithETag is the answer about a secret that has changed or is new: the view and the tag to change it by.
+func secretWithETag(m SecretInfo) map[string]any {
+	view := secretView(m)
+	view["etag"] = secretETag(m)
+	return view
 }
 
 func (c *call) deleteSecret() {
@@ -265,7 +268,7 @@ func (c *call) deleteSecret() {
 		return
 	}
 	id := c.r.PathValue("secret_id")
-	if !c.secretMatches(svc, id) {
+	if _, ok := c.secretMatches(svc, id); !ok {
 		return
 	}
 	if err := svc.Delete(c.r.Context(), id); err != nil {

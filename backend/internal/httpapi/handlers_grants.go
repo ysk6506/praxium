@@ -3,7 +3,6 @@ package httpapi
 import (
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -22,6 +21,7 @@ func grantRoutes() []routeSpec {
 	return []routeSpec{
 		get("/v1/grants", grantReaders, (*call).listGrants),
 		post("/v1/grants", admins, (*call).createGrant),
+		get("/v1/grants/{grant_id}", grantReaders, (*call).getGrant),
 		revoke,
 		get("/v1/audit-records", grantReaders, (*call).listAuditRecords),
 	}
@@ -59,7 +59,14 @@ func grantView(g access.Grant, now time.Time) map[string]any {
 		"scope": map[string]any{"kgs": nonNilStrings(g.Scope.KGs), "members": members, "object_conditions": conds}, "max_grade": string(g.MaxGrade),
 		"state": g.State(now), "reason": g.Reason, "granted_by": g.GrantedBy, "granted_at": timeText(g.GrantedAt),
 		"expires_at": timeText(g.ExpiresAt), "revoked_at": timeText(g.RevokedAt), "revoked_by": textOrNil(g.RevokedBy), "delegate": delegate,
+		"etag": grantETag(g),
 	}
+}
+
+// grantETag is the entity tag of a grant (ADR-0225): a grant is never edited, it is only revoked, so the tag follows who revoked it and when. The state that time
+// gives it (expired) is not part of it.
+func grantETag(g access.Grant) string {
+	return tagOfFields(map[string]any{"id": g.ID, "revoked_at": timeText(g.RevokedAt), "revoked_by": g.RevokedBy})
 }
 
 func grantList(items []access.Grant, now time.Time) *listDef {
@@ -73,7 +80,7 @@ func grantList(items []access.Grant, now time.Time) *listDef {
 			"granted_at": g.GrantedAt.UTC().Format(time.RFC3339),
 		}})
 	}
-	return finishFields(d, "id", "subject_id", "subject_kind", "role", "scope", "max_grade", "state", "reason", "granted_by", "granted_at", "expires_at", "revoked_at", "revoked_by", "delegate")
+	return finishFields(d, "id", "subject_id", "subject_kind", "role", "scope", "max_grade", "state", "reason", "granted_by", "granted_at", "expires_at", "revoked_at", "revoked_by", "delegate", "etag")
 }
 
 func (c *call) listGrants() {
@@ -87,6 +94,21 @@ func (c *call) listGrants() {
 		return
 	}
 	c.serveList(grantList(items, c.s.clock.Now()), "identity", "", nil)
+}
+
+// getGrant serves GET /v1/grants/{grant_id}: one grant, with the tag a revoke of it names in If-Match (ADR-0225).
+func (c *call) getGrant() {
+	store, ok := c.grantStore()
+	if !ok {
+		return
+	}
+	g, err := store.GetGrant(c.r.Context(), c.r.PathValue("grant_id"))
+	if err != nil {
+		c.idError(err)
+		return
+	}
+	c.w.Header().Set("ETag", grantETag(g))
+	c.ok(grantView(g, c.s.clock.Now()), c.grantActions(g))
 }
 
 type grantBody struct {
@@ -146,6 +168,7 @@ func (c *call) createGrant() {
 		c.idError(err)
 		return
 	}
+	c.w.Header().Set("ETag", grantETag(g))
 	c.createdWith(grantView(g, c.s.clock.Now()), c.grantActions(g))
 }
 
@@ -158,11 +181,20 @@ func (c *call) revokeGrant() {
 	if !ok || !c.readIdempotent(&struct{}{}) {
 		return
 	}
+	have, err := store.GetGrant(c.r.Context(), id)
+	if err != nil {
+		c.idError(err)
+		return
+	}
+	if !c.ifMatch(grantETag(have)) {
+		return
+	}
 	g, err := store.RevokeGrant(c.r.Context(), c.subject, id)
 	if err != nil {
 		c.idError(err)
 		return
 	}
+	c.w.Header().Set("ETag", grantETag(g))
 	c.ok(grantView(g, c.s.clock.Now()), c.grantActions(g))
 }
 
@@ -183,8 +215,8 @@ func auditView(e access.AuditEntry) map[string]any {
 
 func auditList(items []access.AuditEntry) *listDef {
 	d := &listDef{
-		filters: map[string][]string{"action": opsEqIn, "actor": opsEqIn, "target_kind": opsEqIn, "target_id": opsEqIn, "outcome": opsEqIn, "at": {"prefix"}},
-		sorts:   []string{"at", "seq"}, defSort: []string{"-seq"},
+		filters: map[string][]string{"action": {"equals", "in", "prefix"}, "actor": opsEqIn, "target_kind": opsEqIn, "target_id": opsEqIn, "outcome": opsEqIn, "at": {"prefix", "range"}},
+		sorts:   []string{"at", "seq", "action", "actor", "target_kind", "outcome"}, defSort: []string{"-seq"}, times: []string{"at"},
 	}
 	for _, e := range items {
 		d.rows = append(d.rows, row{id: strconv.FormatInt(e.Seq, 10), out: auditView(e), vals: map[string]any{
@@ -195,28 +227,27 @@ func auditList(items []access.AuditEntry) *listDef {
 	return finishFields(d, "id", "at", "actor", "actor_kind", "action", "target_kind", "target_id", "kg", "outcome", "trace_id", "detail")
 }
 
-// listAuditRecords serves GET /v1/audit-records. The equals filters on action, actor, target_kind, target_id and outcome are given to the record, so a
-// question about one secret or one person reads that part of the record and not the newest few thousand lines.
+// listAuditRecords serves GET /v1/audit-records. Every filter the record can judge is given to the record (auditPick), so a question about one secret, one
+// person, one action or one period reads that part of the record, by an index, and not the newest few thousand lines; the list then applies the filters again
+// to what it read, so that what the record did not judge is judged here. A read that reached auditReadCap says it is truncated (ADR-0225).
 func (c *call) listAuditRecords() {
 	if c.s.audits == nil {
 		c.featureOff(featureAccess)
 		return
 	}
 	c.w.Header().Set("Cache-Control", "no-store")
-	q := c.r.URL.Query()
-	pick := access.AuditQuery{Limit: auditReadCap}
-	for field, dst := range map[string]*string{"action": &pick.Action, "actor": &pick.Actor, "target_kind": &pick.TargetKind, "target_id": &pick.TargetID, "outcome": &pick.Outcome} {
-		if v := q.Get("filter[" + field + "][equals]"); v != "" && !strings.Contains(v, ",") {
-			*dst = v
-		}
-	}
+	pick := auditPick(c.r.URL.Query())
 	items, err := c.s.audits.Query(c.r.Context(), pick)
 	if err != nil {
 		c.s.log.Error("the audit record could not be read", "error", err.Error(), "trace_id", c.trace)
 		c.fail("server.unavailable", nil)
 		return
 	}
-	c.serveList(auditList(items), "audit", "", nil)
+	def := auditList(items)
+	if len(items) >= auditReadCap {
+		def.cut = "read_cap"
+	}
+	c.serveList(def, "audit", "", nil)
 }
 
 // grantActions lists what the caller may do with a grant: revoking needs the ability to manage grants and a grant that is still in force.

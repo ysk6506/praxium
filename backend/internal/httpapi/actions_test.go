@@ -133,7 +133,9 @@ func TestActGrantsAndSecretsSayWhatTheCallerMayDo(t *testing.T) {
 	}
 	actWant(t, "admin gives", actOf(t, out), "revoke", true, "")
 	id := dfcStr(dfcData(out), "id")
+	e.ifMatch, _ = dfcData(out)["etag"].(string)
 	st, out = e.call("admin", "POST", "/v1/grants/"+id+":revoke", "/v1/grants/{grant_id}:revoke", "")
+	e.ifMatch = ""
 	if st != 200 {
 		t.Fatalf("revoke: %d %v", st, out)
 	}
@@ -171,9 +173,37 @@ func TestActAlertActionsFollowTheRoleAndTheSilence(t *testing.T) {
 	for _, a := range []string{"acknowledge", "silence", "unsilence"} {
 		actWant(t, "viewer", read(viewer), a, false, access.ReasonForbiddenRole)
 	}
-	silenced := okJSON(t, op.post("/v1/alerts/"+id+":silence", `{"until":"2030-01-03T00:00:00Z","reason":"maintenance"}`, keys.next()...))
+	with := func() []string { return append(keys.next(), "If-Match", op.get("/v1/alerts/"+id).header.Get("ETag")) }
+	silenced := okJSON(t, op.post("/v1/alerts/"+id+":silence", `{"until":"2030-01-03T00:00:00Z","reason":"maintenance"}`, with()...))
 	actWant(t, "after the silence", actOf(t, silenced), "unsilence", true, "")
 	actWant(t, "after the silence", read(op), "unsilence", true, "")
-	ended := okJSON(t, op.post("/v1/alerts/"+id+":unsilence", `{}`, keys.next()...))
+	ended := okJSON(t, op.post("/v1/alerts/"+id+":unsilence", `{}`, with()...))
 	actWant(t, "after the end", actOf(t, ended), "unsilence", false, access.ReasonConflictState)
+}
+
+// [REQ-1312] [REQ-1320]
+// A proposal says whether the caller may reject it: an approver may once it is in review, a viewer and an editor may not, and a rejected proposal says
+// conflict.state to everyone; the answer of the rejection carries the actions of the closed proposal.
+func TestActRejectFollowsTheRoleAndTheState(t *testing.T) {
+	e := dfcNew(t, false, nil)
+	_, proposal, hash, _ := e.open("ed1", "first", dfcPut("note", "one"))
+	read := func(who string) map[string]map[string]any {
+		st, out := e.call(who, "GET", "/v1/proposals/"+proposal, "/v1/proposals/{proposal_id}", "")
+		if st != 200 {
+			t.Fatalf("%s reads: %d %v", who, st, out)
+		}
+		return actOf(t, out)
+	}
+	actWant(t, "ap1 draft", read("ap1"), "reject", false, access.ReasonConflictState)
+	e.review("ed1", proposal)
+	actWant(t, "ap1 in review", read("ap1"), "reject", true, "")
+	actWant(t, "steward in review", read("steward"), "reject", true, "")
+	actWant(t, "ed1 in review", read("ed1"), "reject", false, access.ReasonForbiddenRole)
+	actWant(t, "viewer in review", read("viewer"), "reject", false, access.ReasonForbiddenRole)
+	st, out := e.call("ap1", "POST", "/v1/proposals/"+proposal+":reject", dfcAction+"reject", rejectBody(hash, "not now"))
+	if st != 200 {
+		t.Fatalf("reject: %d %v", st, out)
+	}
+	actWant(t, "ap1 after rejecting", actOf(t, out), "reject", false, access.ReasonConflictState)
+	actWant(t, "ap1 closed", read("ap1"), "reject", false, access.ReasonConflictState)
 }

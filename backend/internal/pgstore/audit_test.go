@@ -215,3 +215,80 @@ func TestALineOfTheAuditRecordIsWrittenWhileTheRunsHoldTheWholeWritePool(t *test
 		})
 	}
 }
+
+// [REQ-1321]
+// A pick by a period, by the beginning of an action, by who did it or by what it was about is answered by an index of the table and not by a read of all of it,
+// and gives the lines it names with the escape of a pattern (a percent sign or an underscore in a prefix is itself). The table has a long history: a plan that
+// reads every line would be the slowness of the first big deployment.
+func TestAuditPickIsAnsweredByAnIndex(t *testing.T) {
+	ctx := context.Background()
+	au := NewTestStore(t).Audit()
+	sh, err := au.shard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 150000 lines, one a second, from many actors, targets and about thirty actions; the lines of the window under test are few
+	if err := execOnShard(ctx, sh, `INSERT INTO audit_record (at, actor, actor_kind, action, target_kind, target_id, outcome)
+		SELECT timestamptz '2029-01-01 00:00:00+00' + (g || ' seconds')::interval, 'user' || (g % 700), 'person', 'action_' || (g % 29), 'grant', 'target' || (g % 9000), 'ok'
+		FROM generate_series(1, 150000) AS g`); err != nil {
+		t.Fatal(err)
+	}
+	if err := execOnShard(ctx, sh, `INSERT INTO audit_record (at, actor, actor_kind, action, target_kind, target_id, outcome)
+		VALUES ('2029-01-01 12:00:00+00', 'ada', 'person', 'grant_created', 'grant', 'g1', 'ok'), ('2029-01-01 12:00:01+00', 'ada', 'person', 'grantXcreated', 'grant', 'g2', 'ok'),
+		       ('2029-01-01 12:00:02+00', 'ada', 'person', '100%_done', 'grant', 'g3', 'ok')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := execOnShard(ctx, sh, `ANALYZE audit_record`); err != nil {
+		t.Fatal(err)
+	}
+	since, until := time.Date(2029, 1, 1, 11, 0, 0, 0, time.UTC), time.Date(2029, 1, 1, 13, 0, 0, 0, time.UTC)
+	for name, pick := range map[string]AuditPick{
+		"a period":                          {Since: since, Until: until},
+		"a period far from the newest":      {Since: since, Until: until, Limit: 10},
+		"the beginning of an action":        {ActionPrefix: "action_1", Since: since, Until: until},
+		"actions of a list and a day":       {Actions: []string{"action_3", "action_4"}, Since: since, Until: until},
+		"who did it":                        {Actor: "user17"},
+		"who did it, of a list":             {Actors: []string{"user17", "user18"}},
+		"what it was about":                 {TargetID: "target77"},
+		"the beginning of an action, alone": {ActionPrefix: "action_2"},
+		"the action, and nothing else":      {Action: "action_5"},
+		"an action and an outcome list":     {Action: "action_5", Outcomes: []string{"ok", "refused"}},
+	} {
+		q, args := auditSelect(pick)
+		var plan strings.Builder
+		err := sh.tx(ctx, RoleAPIRead, true, func(tx *sql.Tx) error {
+			rows, qerr := tx.QueryContext(ctx, "EXPLAIN "+q, args...)
+			if qerr != nil {
+				return qerr
+			}
+			defer func() { _ = rows.Close() }()
+			for rows.Next() {
+				var line string
+				if qerr = rows.Scan(&line); qerr != nil {
+					return qerr
+				}
+				plan.WriteString(line + "\n")
+			}
+			return rows.Err()
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if strings.Contains(plan.String(), "Seq Scan on audit_record") {
+			t.Errorf("%s: the plan reads the whole table:\n%s", name, plan.String())
+		}
+	}
+	// the lines the picks name
+	got, err := au.Query(ctx, AuditPick{ActionPrefix: "grant_", Since: since, Until: until})
+	if err != nil || len(got) != 1 || got[0].Action != "grant_created" {
+		t.Fatalf("the beginning grant_ is not the pattern grant_ (an underscore is itself): %+v %v", got, err)
+	}
+	got, _ = au.Query(ctx, AuditPick{ActionPrefix: "100%", Since: since, Until: until})
+	if len(got) != 1 || got[0].Action != "100%_done" {
+		t.Fatalf("a percent sign of a prefix is itself: %+v", got)
+	}
+	got, _ = au.Query(ctx, AuditPick{Actors: []string{"ada", "nobody"}, TargetIDs: []string{"g1", "g3"}, Outcomes: []string{"ok"}})
+	if len(got) != 2 || got[0].TargetID != "g3" || got[1].TargetID != "g1" {
+		t.Fatalf("lists: %+v", got)
+	}
+}

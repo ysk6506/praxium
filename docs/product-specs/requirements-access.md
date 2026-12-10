@@ -70,3 +70,6 @@ follows:
 | REQ-1236 | 버전 차이에서 호출자의 한도를 넘는 속성은 바뀌었다는 것(`changed`, `added`, `removed`)과 `masked`만 말하고 전후 값, 등급, 근거, `grade_changed`는 모두 비운다(ADR-0213). |
 | REQ-1237 | 시간당 읽은 객체 수의 한도는 REST와 MCP가 같은 계정 몫으로 함께 센다(ADR-0213). 같은 토큰으로 입구를 바꿔도 피할 수 없고, 넘으면 `rate_limited.compute_budget`(429)와 `Retry-After`로 답한다. 기본값은 MCP와 같다(`-mcp-objects-per-hour`). |
 | REQ-1238 | 두 읽기 엔진(SQL 길과 스냅샷 엔진)은 같은 객체에 같은 값을 준다(ADR-0213). 등급(열림, 제한, 비밀) x 허용 타입(전체, 일부) x 여러 쪽의 시험이 찾기, 가져오기, 이웃을 맞추고, ADR-0213의 의도한 차이만 허용한다. |
+| REQ-1321 | **구현(ADR-0225)** `GET /v1/audit-records`는 기간(`filter[at][range]=<시작>..<끝>`, 시작은 포함하고 끝은 제외, RFC 3339), 행위자(`actor`), 행위(`action`의 같음, 목록, 앞부분 `prefix`), 대상 종류와 대상 ID, 결과로 거르고 시각, 번호, 행위, 행위자, 대상 종류, 결과로 정렬한다. 기간 거름은 저장소의 색인(`audit_record_at`)을 쓰고, 한 번에 읽는 상한(5,000줄)에 걸리면 `meta.result_complete`가 `truncated`와 `read_cap`을 알린다. |
+| REQ-1326 | **구현(ADR-0225)** 권한 부여는 `GET /v1/grants/{grant_id}`와 목록에서 `ETag`와 필드 `etag`를 주고, 철회(`:revoke`)는 `If-Match`가 필요하다(없으면 428, 다르면 412와 지금의 `current_etag`). |
+| REQ-1327 | **구현(ADR-0225)** 시크릿의 읽기(`GET /v1/secrets/{secret_id}`, 목록, 만들기와 바꾼 답)는 `ETag`와 필드 `etag`를 주고, 새 버전 넣기와 버전 폐기도 바꾸기, 지우기와 같이 `If-Match`가 필요하다(없으면 428, 다르면 412). 본문의 `current_version`은 없어졌다. |

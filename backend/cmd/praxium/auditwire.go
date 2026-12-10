@@ -86,6 +86,7 @@ func (a *pgAudit) Append(ctx context.Context, e access.AuditEntry) error {
 
 func (a *pgAudit) Query(ctx context.Context, q access.AuditQuery) ([]access.AuditEntry, error) {
 	lines, err := a.t.Query(ctx, pgstore.AuditPick{Action: q.Action, Actor: q.Actor, TargetKind: q.TargetKind, TargetID: q.TargetID, Outcome: q.Outcome,
+		Actions: q.Actions, Actors: q.Actors, TargetKinds: q.TargetKinds, TargetIDs: q.TargetIDs, Outcomes: q.Outcomes, ActionPrefix: q.ActionPrefix,
 		Since: q.Since, Until: q.Until, BeforeSeq: q.BeforeSeq, Limit: q.Limit})
 	if err != nil {
 		return nil, err

@@ -22,7 +22,9 @@ type ErrorCode struct {
 // the ingestion keeps, and those of the other kinds, which are kept here.
 func ErrorCodes() []ErrorCode {
 	var out []ErrorCode
-	for _, c := range append(ingest.ErrorCodes(), ingest.SetErrorCodes()...) {
+	checks := append(ingest.ErrorCodes(), ingest.SetErrorCodes()...)
+	checks = append(append(checks, ingest.AdapterErrorCodes()...), ingest.ScaleErrorCodes()...)
+	for _, c := range checks {
 		out = append(out, ErrorCode{Code: c.Code, Document: c.Document, Meaning: c.Meaning, Params: c.Params})
 	}
 	add := func(kind, code, meaning string, params ...string) {

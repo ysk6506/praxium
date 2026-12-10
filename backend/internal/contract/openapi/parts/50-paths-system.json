@@ -209,7 +209,7 @@
       "get": {
         "operationId": "getProblem",
         "summary": "Explain an error code",
-        "description": "The address a problem's type points at: the meaning and status of one code of the closed catalogue. Needs no login.",
+        "description": "The address a problem's type points at: the meaning, the status and the keys of the params of one code of the closed catalogue (a code of a problem, or a code of a check of a definition). Needs no login.",
         "tags": ["contract"],
         "x-required-role": ["anonymous"],
         "x-safe": true,
@@ -242,8 +242,10 @@
                   "data": {
                     "code": "not_found.resource",
                     "group": "not_found",
+                    "kind": "problem",
                     "status": 404,
-                    "meaning": "The resource does not exist or is not visible to the subject."
+                    "meaning": "The resource does not exist or is not visible to the subject.",
+                    "params": ["resource", "id", "item"]
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"

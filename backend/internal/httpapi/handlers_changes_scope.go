@@ -30,8 +30,13 @@ func (c *call) approverScopes() ([]definitions.ScopeRef, error) {
 
 // recordRefusedApproval puts a refused approval into the audit record: which proposal, why and for which items, and no content (ADR-0194 8).
 func (c *call) recordRefusedApproval(proposalID string, err error) {
+	c.recordRefusal(access.ActionApprovalRefused, proposalID, err)
+}
+
+// recordRefusal puts the refusal of a step of a reviewer into the audit record under the action of the step.
+func (c *call) recordRefusal(action, proposalID string, err error) {
 	var refused *definitions.ApprovalError
 	if errors.As(err, &refused) {
-		c.record(access.ActionApprovalRefused, access.OutcomeDenied, []any{"proposal_id", proposalID, "reason", refused.Reason, "items", refused.Items})
+		c.record(action, access.OutcomeDenied, []any{"proposal_id", proposalID, "reason", refused.Reason, "items", refused.Items})
 	}
 }

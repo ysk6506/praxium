@@ -32,6 +32,8 @@ func (c *call) approvalFailed(err error, approval *definitions.ApprovalError) {
 type proposalBody struct {
 	ContentHash string `json:"content_hash"`
 	CloseReason string `json:"close_reason"`
+	// Reason is why a reviewer rejects the proposal (:reject).
+	Reason string `json:"reason"`
 	actorFields
 }
 
