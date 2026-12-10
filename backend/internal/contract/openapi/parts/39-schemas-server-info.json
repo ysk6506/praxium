@@ -22,10 +22,12 @@
             "description": "The number of the storage format of the build, and the one the database says it has (null without a database). A build refuses to start on a database of another format.",
             "properties": {
               "build": {
-                "type": "integer"
+                "type": "integer",
+                "description": "The number in this build of the server."
               },
               "stored": {
-                "type": ["integer", "null"]
+                "type": ["integer", "null"],
+                "description": "The number the database says it has; null without a database."
               }
             },
             "required": ["build", "stored"]
@@ -35,7 +37,8 @@
             "description": "The number of the rules by which the computation of the sources chooses between records. A source whose last run used another number stops its next run at the safeguard computation_rules_changed until a person accepts it.",
             "properties": {
               "build": {
-                "type": "integer"
+                "type": "integer",
+                "description": "The number in this build of the server."
               }
             },
             "required": ["build"]
@@ -45,7 +48,8 @@
             "description": "The number of the generator that makes the query schema of a KG, in the build and in each KG the database holds (a KG with another number is brought up when a server of the build starts, or refused with conflict.kg_schema_mismatch).",
             "properties": {
               "build": {
-                "type": "integer"
+                "type": "integer",
+                "description": "The number in this build of the server."
               },
               "kgs": {
                 "type": "array",
@@ -53,20 +57,25 @@
                   "type": "object",
                   "properties": {
                     "kg": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The id of the KG."
                     },
                     "name": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The name of the KG."
                     },
                     "generator": {
-                      "type": "integer"
+                      "type": "integer",
+                      "description": "The generator number the query schema of this KG was made with."
                     },
                     "state": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The state of the query schema of this KG."
                     }
                   },
                   "required": ["kg", "name", "generator", "state"]
-                }
+                },
+                "description": "The generator number of each KG the database holds."
               }
             },
             "required": ["build", "kgs"]
@@ -76,7 +85,8 @@
             "description": "The version of the shape of the graph that a copy into FalkorDB writes.",
             "properties": {
               "build": {
-                "type": "integer"
+                "type": "integer",
+                "description": "The number in this build of the server."
               }
             },
             "required": ["build"]
@@ -97,10 +107,12 @@
         "description": "The number of the last migration of the build, and the last one the database applied (null without a database). The migrations only add; a database that is ahead of the build is read by the build until a migration stops adding.",
         "properties": {
           "build": {
-            "type": "integer"
+            "type": "integer",
+            "description": "The number in this build of the server."
           },
           "applied": {
-            "type": ["integer", "null"]
+            "type": ["integer", "null"],
+            "description": "The number the database says it has applied; null without a database."
           }
         },
         "required": ["build", "applied"]

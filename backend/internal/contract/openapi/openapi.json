@@ -16427,6 +16427,7 @@
             "description": "The number of the rules by which the computation of the sources chooses between records. A source whose last run used another number stops its next run at the safeguard computation_rules_changed until a person accepts it.",
             "properties": {
               "build": {
+                "description": "The number in this build of the server.",
                 "type": "integer"
               }
             },
@@ -16439,6 +16440,7 @@
             "description": "The version of the shape of the graph that a copy into FalkorDB writes.",
             "properties": {
               "build": {
+                "description": "The number in this build of the server.",
                 "type": "integer"
               }
             },
@@ -16454,21 +16456,27 @@
             "description": "The number of the generator that makes the query schema of a KG, in the build and in each KG the database holds (a KG with another number is brought up when a server of the build starts, or refused with conflict.kg_schema_mismatch).",
             "properties": {
               "build": {
+                "description": "The number in this build of the server.",
                 "type": "integer"
               },
               "kgs": {
+                "description": "The generator number of each KG the database holds.",
                 "items": {
                   "properties": {
                     "generator": {
+                      "description": "The generator number the query schema of this KG was made with.",
                       "type": "integer"
                     },
                     "kg": {
+                      "description": "The id of the KG.",
                       "type": "string"
                     },
                     "name": {
+                      "description": "The name of the KG.",
                       "type": "string"
                     },
                     "state": {
+                      "description": "The state of the query schema of this KG.",
                       "type": "string"
                     }
                   },
@@ -16493,9 +16501,11 @@
             "description": "The number of the storage format of the build, and the one the database says it has (null without a database). A build refuses to start on a database of another format.",
             "properties": {
               "build": {
+                "description": "The number in this build of the server.",
                 "type": "integer"
               },
               "stored": {
+                "description": "The number the database says it has; null without a database.",
                 "type": [
                   "integer",
                   "null"
@@ -16553,12 +16563,14 @@
         "description": "The number of the last migration of the build, and the last one the database applied (null without a database). The migrations only add; a database that is ahead of the build is read by the build until a migration stops adding.",
         "properties": {
           "applied": {
+            "description": "The number the database says it has applied; null without a database.",
             "type": [
               "integer",
               "null"
             ]
           },
           "build": {
+            "description": "The number in this build of the server.",
             "type": "integer"
           }
         },

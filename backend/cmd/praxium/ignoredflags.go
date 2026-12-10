@@ -1,6 +1,9 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"log/slog"
+)
 
 // ignoredFlags are the flags on the command line that this start does not use, one line each. They are no mistake that stops
 // the start (the same command line may serve several set-ups), but a flag that does nothing is not left unsaid.
@@ -27,4 +30,11 @@ func ignoredFlags(o serveOptions) []string {
 		}
 	}
 	return notes
+}
+
+// warnIgnored writes one warning to the log for each flag this start does not use.
+func warnIgnored(log *slog.Logger, o serveOptions) {
+	for _, note := range ignoredFlags(o) {
+		log.Warn(note)
+	}
 }
