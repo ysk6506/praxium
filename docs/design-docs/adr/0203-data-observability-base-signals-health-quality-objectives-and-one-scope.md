@@ -40,6 +40,19 @@ ADR-0013은 관측성의 전체 설계(8개 영역의 신호, 헬스 상태, 목
 9. **알림이 앉을 자리.** 알림 묶음은 `Store.Transitions(kg, after, limit)`로 상태 전이를 번호 순서로 읽고, 서버 안에서는 `observe.Config.OnTransition`이 판정마다 전이 목록을 준다. 알림은 이 기반의 행을 바꾸지 않고 읽기만 한다.
 10. **API.** `GET /v1/metrics`(닫힌 지표 목록), `POST /v1/metrics:query`, `GET /v1/objectives`, `GET /v1/kgs/{kg}/health`, `GET /v1/kgs/{kg}/health/{resource_kind}/{resource_id}`, `POST /v1/kgs/{kg}/queries:health`, `POST /v1/kgs/{kg}/queries:quality`(모두 `read`). 찾기, 객체 읽기, 이웃의 응답(REST와 MCP)의 `meta.health_hint`(`has_unhealthy_inputs`, `worst_state`, `total`, `items`)는 읽은 타입과 속성의 상태에서 만들고 에이전트(MCP)에는 앞의 3개만 준다. 관측성이 없는 서버는 `server.unavailable`이고 힌트가 없다.
 11. **하네스.** 새 단위 `core.observe`와 `adapter.pgobserve`를 등록하고 `core.kgread`, `adapter.http`가 `core.observe`를 읽게 한다. 계획된 경로에서 일곱 경로를 뺀다.
+12. **행 조건이 있는 호출자(ADR-0204).** 부여가 객체 조건으로 타입의 행을 가르는 호출자는 `observe.Scope`의 `WithRows`로 만든 범위를 받는다(`kgread.ObserveScope`가 읽기 권한의 조건 여부와 타입별 행 범위로 만든다). 행 전체를 읽는 타입만 그 타입과 그 타입으로 이어지는 소스, 데이터셋, 피드의 개수와 비율을 읽는다. 행이 갈린 타입은 개수나 비율이 숨겨진 객체의 존재와 수를 드러내므로, 아래 표처럼 거르거나 거부한다. 범위가 없는 호출자는 이 규칙을 타지 않는다.
+
+    | 길 | 행이 갈린 자원에 대해 |
+    | --- | --- |
+    | 헬스 상태, 원인 자원, `since` | 그대로 준다(실행이 어떻게 끝났는지로 정해지고 행으로 정해지지 않는다) |
+    | 헬스의 `checks`와 원인의 `check` 이름 | 행이나 레코드 수로 정해지는 것(`no_data`, `unbalanced`, `expectation_violated`, `objective:*`)은 뺀다. 상태는 남는다 |
+    | 숨겨진 수(`hidden_count`) | 범위 전체를 읽는 호출자에게만 센다(변함없음) |
+    | 품질 질의, 목록 | 개수·비율 지표는 빼고 `some_hidden`을 참으로 한다 |
+    | 품질 질의, 자원과 개수·비율 지표를 지목 | 거부한다: `permission.not_in_scope`, `reason: row_scope_aggregate` |
+    | `POST /v1/metrics:query` | 목록은 같은 규칙으로 거르고, 개수·비율 지표를 자원과 함께 지목하면 같은 코드로 거부한다. 실행 시간, 단계 시간, 신선도, 에러, 보류 지표는 준다 |
+    | 목표(`GET /v1/objectives`) | 행이나 레코드로 판정하는 종류(`fill_rate`, `validity`, `volume`)는 빼고, `freshness`는 준다 |
+    | `meta.health_hint` | 같은 헬스 행을 쓰므로 원인의 `check` 이름이 같은 규칙으로 빈다 |
+    | 링크 타입, KG 전체 지표(`source_conflicts`) | 개수·비율 지표이므로 행이 갈린 호출자에게는 주지 않는다 |
 
 ## 이유
 
