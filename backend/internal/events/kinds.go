@@ -215,29 +215,24 @@ var (
 	typeForm = regexp.MustCompile(`^[A-Za-z0-9#][A-Za-z0-9_.:#-]{0,127}$`)
 )
 
+// forms are the fields whose value is a string of one form.
+var forms = map[FieldType]*regexp.Regexp{FieldID: idForm, FieldCode: codeForm, FieldRef: refForm, FieldTypeName: typeForm}
+
 // Valid says whether a value fits the type of a field.
 func (f Field) Valid(v any) bool {
+	if form, ok := forms[f.Type]; ok {
+		s, ok := v.(string)
+		return ok && form.MatchString(s)
+	}
 	switch f.Type {
 	case FieldInt:
 		return validInt(v)
-	case FieldID:
-		s, ok := v.(string)
-		return ok && idForm.MatchString(s)
-	case FieldCode:
-		s, ok := v.(string)
-		return ok && codeForm.MatchString(s)
 	case FieldEnum:
 		s, ok := v.(string)
 		return ok && slices.Contains(f.Values, s)
-	case FieldRef:
-		s, ok := v.(string)
-		return ok && refForm.MatchString(s)
 	case FieldCounts:
 		cs, ok := v.([]Count)
 		return ok && slices.IndexFunc(cs, func(c Count) bool { return !c.valid() }) < 0
-	case FieldTypeName:
-		s, ok := v.(string)
-		return ok && typeForm.MatchString(s)
 	case FieldIDs:
 		ids, ok := v.([]string)
 		return ok && len(ids) <= MaxObjectIDs && slices.IndexFunc(ids, func(s string) bool { return !idForm.MatchString(s) }) < 0

@@ -24,11 +24,7 @@ type changedKey struct{ typ, change string }
 
 // objectsChanged makes the events of the objects the run changed, one for each type and kind of change.
 func (e *eventSink) objectsChanged(ctx context.Context, c ingestsvc.RunChange, kg string, info graph.KG) {
-	if e.reg == nil {
-		return
-	}
-	reg := e.reg()
-	if reg == nil {
+	if e.reg == nil || e.reg() == nil {
 		return
 	}
 	ap := c.Applied
@@ -49,22 +45,37 @@ func (e *eventSink) objectsChanged(ctx context.Context, c ingestsvc.RunChange, k
 		return
 	}
 	groups := map[changedKey][]string{}
-	add := func(ids []graph.ObjectID, change string) {
-		for _, id := range ids {
-			row, ok, err := snap.Object(ctx, id)
-			if err != nil || !ok {
-				continue // retired since, or unreadable: nothing to read again
-			}
-			t, ok := reg.ObjectTypeByNo(row.TypeNo)
-			if !ok {
-				continue
-			}
+	e.group(ctx, snap, groups, versioned, events.ChangeVersioned)
+	e.group(ctx, snap, groups, volatile, events.ChangeVolatile)
+	for _, k := range changedKeys(groups) {
+		ids := groups[k]
+		more := overflow[k.change] || len(ids) > events.MaxObjectIDs
+		if len(ids) > events.MaxObjectIDs {
+			ids = ids[:events.MaxObjectIDs]
+		}
+		e.append(events.KindObjectsChanged, events.Resource{Type: "kgs", ID: kg}, kg, map[string]any{
+			"type": k.typ, "change": k.change, "object_ids": ids, "truncated": more, "run_id": c.Run, "generation": info.Generation})
+	}
+}
+
+// group puts the objects that are still there into the groups of their type; an object that was retired since, or that cannot be read, has nothing to read
+// again and is left out.
+func (e *eventSink) group(ctx context.Context, snap graph.Snapshot, groups map[changedKey][]string, ids []graph.ObjectID, change string) {
+	reg := e.reg()
+	for _, id := range ids {
+		row, ok, err := snap.Object(ctx, id)
+		if err != nil || !ok {
+			continue
+		}
+		if t, ok := reg.ObjectTypeByNo(row.TypeNo); ok {
 			k := changedKey{t.Name, change}
 			groups[k] = append(groups[k], id.String())
 		}
 	}
-	add(versioned, events.ChangeVersioned)
-	add(volatile, events.ChangeVolatile)
+}
+
+// changedKeys lists the groups by type and then by kind of change.
+func changedKeys(groups map[changedKey][]string) []changedKey {
 	keys := make([]changedKey, 0, len(groups))
 	for k := range groups {
 		keys = append(keys, k)
@@ -75,15 +86,7 @@ func (e *eventSink) objectsChanged(ctx context.Context, c ingestsvc.RunChange, k
 		}
 		return keys[i].change < keys[j].change
 	})
-	for _, k := range keys {
-		ids := groups[k]
-		more := overflow[k.change] || len(ids) > events.MaxObjectIDs
-		if len(ids) > events.MaxObjectIDs {
-			ids = ids[:events.MaxObjectIDs]
-		}
-		e.append(events.KindObjectsChanged, events.Resource{Type: "kgs", ID: kg}, kg, map[string]any{
-			"type": k.typ, "change": k.change, "object_ids": ids, "truncated": more, "run_id": c.Run, "generation": info.Generation})
-	}
+	return keys
 }
 
 // versionedChanged is the objects that the chunks after from and through to added or changed, the first changedScan of them; overflow says there are more.

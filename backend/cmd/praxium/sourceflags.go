@@ -49,7 +49,7 @@ func addSourceFlags(fs *flag.FlagSet, o *sourceOptions) {
 	fs.DurationVar(&o.checkEvery, "source-check-every", 0, "-source-ingestion: check the connection of every source this often, such as 15m, and leave alone a source that fails again and again (default: never)")
 	fs.StringVar(&o.alertRoutes, "alert-routes", "", "-source-ingestion: the JSON file of the routes alerts are handed over to by webhook: {\"routes\": [{\"route\": \"<routing key>\", \"url\": \"<address>\", \"secret\": \"<id of a token secret that signs the message>\"}]} (default: none, the alerts are still told by the stream of events)")
 	fs.DurationVar(&o.alertBeat, "alert-heartbeat-every", 0, "-alert-routes: how often a heartbeat is sent to each route, at least a minute (default 5m)")
-	fs.DurationVar(&o.streamEvery, "stream-apply-every", 0, "-source-ingestion: how long the events a source gets by POST /v1/sources/{id}/datasets/{id}/changes wait for more before a run applies them, from 1s to 1m (default 2s)")
+	fs.DurationVar(&o.streamEvery, "stream-apply-every", 0, "-source-ingestion: how long the events a source gets by POST /v1/sources/{id}/datasets/{id}/change-events wait for more before a run applies them, from 1s to 1m (default 2s)")
 	fs.StringVar(&o.instance, "instance-name", "", "-source-ingestion: the name this server holds the runs of the sources as, the same from one start to the next "+
 		"(in Kubernetes the name of the pod); a server takes over at once the runs left under its name (default: the host name and the port it listens on)")
 }

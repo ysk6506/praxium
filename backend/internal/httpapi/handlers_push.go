@@ -44,7 +44,7 @@ var ingesters = []string{string(access.RoleIngester)}
 func pushRoutes() []routeSpec {
 	return []routeSpec{
 		post(envelopePath, ingesters, (*call).pushEnvelope),
-		post("/v1/sources/{source_id}/datasets/{dataset_id}/changes", ingesters, (*call).pushChanges),
+		post("/v1/sources/{source_id}/datasets/{dataset_id}/change-events", ingesters, (*call).pushChanges),
 		post("/v1/kgs/{kg}/refreshes", operators, (*call).startRefresh),
 		post("/v1/kgs/{kg}/raw-record-masks", admins, (*call).maskRawRecords),
 	}
@@ -145,7 +145,7 @@ func (c *call) readChanges() ([]streamChangeBody, bool) {
 	return out, true
 }
 
-// pushChanges serves POST /v1/sources/{source_id}/datasets/{dataset_id}/changes: the changes of records of a dataset are written to the database and the
+// pushChanges serves POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events: the changes of records of a dataset are written to the database and the
 // answer is 202 only then (ADR-0212). A run applies them in a few seconds, by the definition the source's batch reads by. The same event id sent again
 // is kept once. A buffer that holds as many events as it may takes nothing of the push and answers 429 with Retry-After. The caller needs the right to push
 // to that source, and the source has to have opened the push in its definition.

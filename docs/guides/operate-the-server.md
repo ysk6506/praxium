@@ -413,7 +413,7 @@ spec:
 
 ### 스트림 입구를 운영하기 (ADR-0227)
 
-`POST /v1/sources/{source_id}/datasets/{dataset_id}/changes`(수집 정의 가이드 8절)로 온 이벤트는 PostgreSQL의 `stream_event` 표에 쓴 뒤에 202를 줘요. 서버가 죽거나 다시 시작해도 남고, 시작한 서버가 이어서 적용해요.
+`POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events`(수집 정의 가이드 8절)로 온 이벤트는 PostgreSQL의 `stream_event` 표에 쓴 뒤에 202를 줘요. 서버가 죽거나 다시 시작해도 남고, 시작한 서버가 이어서 적용해요.
 
 - 적용 주기는 `-stream-apply-every`(1초에서 1분, 기본 2초)예요. 가장 오래된 이벤트가 이만큼 기다렸거나 1만 개가 차면 실행이 하나 시작돼요. 실행 목록에 스트림 실행(`trigger: stream`)이 주기마다 하나씩 보여요.
 - 적용 안 된 이벤트는 전체 20만 개, 소스마다 5만 개까지 받아요. 넘으면 429 `rate_limited.ingest_stream_full`이에요. 이 한도는 지금 플래그로 바꾸지 못해요. 자주 나오면 적용이 밀리고 있는 것이니 지연 신호와 안전장치 보류를 봐요.

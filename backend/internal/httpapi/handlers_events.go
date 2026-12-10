@@ -11,8 +11,6 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/events"
-	"github.com/ysk6506/praxium/backend/internal/graph"
-	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
@@ -84,9 +82,6 @@ type eventQuery struct {
 	objects map[string]bool
 }
 
-// maxEventObjects is how many object ids one read of events may name.
-const maxEventObjects = 100
-
 // parseEventQuery reads the parameters of the reads of events. A parameter it does not know is refused, as is a value out of the lists.
 // The list takes limit and cursor (the same event_id as since); the stream takes neither.
 func (c *call) parseEventQuery(list bool) (eventQuery, bool) {
@@ -113,10 +108,8 @@ func (c *call) eventParam(q *eventQuery, key, value string, list bool) bool {
 		return c.eventKinds(q, value)
 	case key == "resource":
 		return c.eventResource(q, value)
-	case key == "type":
-		return c.eventTypes(q, value)
-	case key == "object_id":
-		return c.eventObjects(q, value)
+	case isObjectParam(key):
+		return c.eventObjectParam(q, key, value)
 	case key == "limit" && list:
 		return c.eventLimit(q, value)
 	default:
@@ -133,30 +126,6 @@ func (c *call) eventResource(q *eventQuery, value string) bool {
 	}
 	q.resource = &events.Resource{Type: typ, ID: id}
 	return true
-}
-
-func (c *call) eventTypes(q *eventQuery, value string) bool {
-	q.types = map[string]bool{}
-	for _, t := range splitList(value) {
-		if !(events.Field{Type: events.FieldTypeName}).Valid(t) {
-			return c.badEventParam("type", map[string]any{"value": t})
-		}
-		q.types[t] = true
-	}
-	return len(q.types) > 0 || c.badEventParam("type", nil)
-}
-
-func (c *call) eventObjects(q *eventQuery, value string) bool {
-	if q.objects == nil {
-		q.objects = map[string]bool{}
-	}
-	for _, id := range splitList(value) {
-		if !(events.Field{Type: events.FieldID}).Valid(id) || len(q.objects) >= maxEventObjects {
-			return c.badEventParam("object_id", map[string]any{"max": maxEventObjects})
-		}
-		q.objects[id] = true
-	}
-	return len(q.objects) > 0 || c.badEventParam("object_id", nil)
 }
 
 func (c *call) eventLimit(q *eventQuery, value string) bool {
@@ -207,32 +176,6 @@ func (q eventQuery) matches(ev events.Event) bool {
 	return true
 }
 
-// cut is the event as the query that picks it wants it: an event of the objects that changed is left with the ids the query names. It says false for an
-// event that has none of them and does not say that more changed (a truncated event goes on, because the object may be among those it does not list).
-func (q eventQuery) cut(ev events.Event) (events.Event, bool) {
-	if q.objects == nil || ev.Kind != events.KindObjectsChanged {
-		return ev, true
-	}
-	ids, _ := ev.Data["object_ids"].([]string)
-	kept := []string{}
-	for _, id := range ids {
-		if q.objects[id] {
-			kept = append(kept, id)
-		}
-	}
-	more, _ := ev.Data["truncated"].(bool)
-	if len(kept) == 0 && !more {
-		return ev, false
-	}
-	data := make(map[string]any, len(ev.Data))
-	for name, v := range ev.Data {
-		data[name] = v
-	}
-	data["object_ids"] = kept
-	ev.Data = data
-	return ev, true
-}
-
 // seeing is a subject as the reads of events know it: who it is and what it may read, which a stream takes anew while it is open.
 type seeing struct {
 	c       *call
@@ -259,44 +202,6 @@ func (s seeing) see(ev events.Event) (events.Event, bool) {
 	case events.KindObjectsChanged:
 		return s.objectsSeen(ev)
 	}
-	return ev, true
-}
-
-// objectsSeen is the event of the objects that changed as the subject may read them: the ids of the objects it may not read (by the type or by the values
-// of the scope keys of the object, the judgement every read of an object makes, ADR-0213) are taken out, and an event that is left with none is not for it.
-// A subject that reads the whole KG sees the event as it is. The event carries no value. The flag truncated stays as it is: it says to read the type again,
-// and what is read again is what the subject may read.
-func (s seeing) objectsSeen(ev events.Event) (events.Event, bool) {
-	ids, _ := ev.Data["object_ids"].([]string)
-	if len(ids) == 0 {
-		return ev, false
-	}
-	req := kgread.Request{Subject: s.subject, KG: ev.KG}
-	objs := make([]graph.ObjectID, 0, len(ids))
-	for _, id := range ids {
-		o, err := kernel.ParseID[graph.ObjectKind](id)
-		if err != nil {
-			return ev, false
-		}
-		objs = append(objs, o)
-	}
-	seen, problem := s.c.v().read.VisibleObjects(s.c.r.Context(), req, objs)
-	if problem != nil || len(seen) == 0 {
-		return ev, false
-	}
-	if len(seen) == len(ids) {
-		return ev, true
-	}
-	kept := make([]string, len(seen))
-	for i, o := range seen {
-		kept[i] = o.String()
-	}
-	data := make(map[string]any, len(ev.Data))
-	for name, v := range ev.Data {
-		data[name] = v
-	}
-	data["object_ids"] = kept
-	ev.Data = data
 	return ev, true
 }
 

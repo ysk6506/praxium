@@ -215,13 +215,13 @@ func qualityOf(params string) float64 {
 	return 1
 }
 
-// isStreamPush says whether the request is a push of the changes of a stream: POST /v1/sources/{source_id}/datasets/{dataset_id}/changes.
+// isStreamPush says whether the request is a push of the changes of a stream: POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events.
 func isStreamPush(r *http.Request) bool {
 	if r.Method != http.MethodPost {
 		return false
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-	return len(parts) == 6 && parts[0] == "v1" && parts[1] == "sources" && parts[3] == "datasets" && parts[5] == "changes"
+	return len(parts) == 6 && parts[0] == "v1" && parts[1] == "sources" && parts[3] == "datasets" && parts[5] == "change-events"
 }
 
 func ndjsonBody(contentType string) bool {

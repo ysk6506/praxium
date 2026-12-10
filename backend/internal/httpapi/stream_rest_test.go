@@ -34,7 +34,7 @@ func (f *stfFake) PushEvents(_ context.Context, kg, source string, events []inge
 	return ingestsvc.StreamPushResult{Accepted: len(events) - 1, Duplicate: 1}, nil
 }
 
-const stfTarget = "/v1/sources/src_inventory/datasets/ds_power/changes"
+const stfTarget = "/v1/sources/src_inventory/datasets/ds_power/change-events"
 
 func stfServer(t *testing.T, role access.Role) (*stfFake, *irEnv) {
 	f := &stfFake{irFake: irNewFake()}
@@ -54,7 +54,7 @@ const stfArray = `[{"event_id":"ev-1","observed_at":"2030-01-01T10:00:00Z","reco
 func TestStfEventsAreReceivedFromAnIngesterAndRefusedFromOtherRoles(t *testing.T) {
 	f, e := stfServer(t, access.RoleIngester)
 	r := e.stfPush(stfArray, "application/json")
-	e.irFits("POST", "/v1/sources/{source_id}/datasets/{dataset_id}/changes", r)
+	e.irFits("POST", "/v1/sources/{source_id}/datasets/{dataset_id}/change-events", r)
 	data := irData(t, r)
 	if r.status != http.StatusAccepted || data["accepted"] != 1.0 || data["duplicate"] != 1.0 || data["source_id"] != "src_inventory" || data["dataset_id"] != "ds_power" {
 		t.Fatalf("a push: %d %s", r.status, r.body)
@@ -90,7 +90,7 @@ func TestStfNDJSONAndTheLimitsOfAPush(t *testing.T) {
 	}
 	for name, body := range map[string]string{"none": `[]`, "not json": `nope`, "an object": `{"event_id":"x"}`, "too many": "[" + strings.Join(many, ",") + "]"} {
 		r := e.stfPush(body, "application/json")
-		e.irFits("POST", "/v1/sources/{source_id}/datasets/{dataset_id}/changes", r)
+		e.irFits("POST", "/v1/sources/{source_id}/datasets/{dataset_id}/change-events", r)
 		if r.status < 400 || r.status >= 500 || len(f.got) != 0 {
 			t.Errorf("%s: %d %s %+v", name, r.status, r.body, f.got)
 		}
@@ -108,7 +108,7 @@ func TestStfAFullBufferAndTheOtherRefusalsAreSaidInTheWordsOfTheContract(t *test
 	f, e := stfServer(t, access.RoleIngester)
 	f.err = &ingestsvc.StreamFullError{RetryAfter: 7 * time.Second, Which: "source"}
 	r := e.stfPush(stfArray, "application/json")
-	e.irFits("POST", "/v1/sources/{source_id}/datasets/{dataset_id}/changes", r)
+	e.irFits("POST", "/v1/sources/{source_id}/datasets/{dataset_id}/change-events", r)
 	if r.status != http.StatusTooManyRequests || r.code(t) != "rate_limited.ingest_stream_full" || r.header.Get("Retry-After") != "7" || irParams(t, r)["limit_kind"] != "source" {
 		t.Errorf("a full buffer: %d %v %s", r.status, r.header, r.body)
 	}
@@ -122,7 +122,7 @@ func TestStfAFullBufferAndTheOtherRefusalsAreSaidInTheWordsOfTheContract(t *test
 	}
 	f.err = kernel.Errorf(ingestsvc.CodeStreamUnsupported, "no buffer")
 	r = e.stfPush(stfArray, "application/json")
-	e.irFits("POST", "/v1/sources/{source_id}/datasets/{dataset_id}/changes", r)
+	e.irFits("POST", "/v1/sources/{source_id}/datasets/{dataset_id}/change-events", r)
 	if r.status != http.StatusNotImplemented && r.status != http.StatusServiceUnavailable {
 		t.Errorf("a server without a buffer: %d %s", r.status, r.body)
 	}

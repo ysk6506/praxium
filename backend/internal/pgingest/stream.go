@@ -8,8 +8,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/lib/pq"
-
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
@@ -33,22 +31,14 @@ func (s *Store) AddStream(ctx context.Context, kg, source string, events []inges
 	if len(events) == 0 {
 		return out, nil
 	}
-	ids, datasets, records := make([]string, len(events)), make([]string, len(events)), make([]string, len(events))
-	observed := make([]time.Time, len(events))
-	for i, e := range events {
-		raw, err := json.Marshal(e.Record)
-		if err != nil {
-			return out, kernel.Wrap(kernel.CodeInvalidValue, err, "the record of an event cannot be kept")
-		}
-		ids[i], datasets[i], records[i], observed[i] = e.ID, e.Dataset, string(raw), e.Observed
-		if observed[i].IsZero() {
-			observed[i] = now
-		}
+	given, err := streamRows(events, now)
+	if err != nil {
+		return out, err
 	}
-	err := s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
+	err = s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `INSERT INTO stream_event (kg_ref, source_id, event_id, dataset_id, record, observed_at, received_at)
-			SELECT $1, $2, u.id, u.ds, u.rec::jsonb, u.obs, $3 FROM unnest($4::text[], $5::text[], $6::text[], $7::timestamptz[]) WITH ORDINALITY AS u(id, ds, rec, obs, n)
-			ORDER BY u.n ON CONFLICT (kg_ref, source_id, event_id) DO NOTHING`, kg, source, now, pq.Array(ids), pq.Array(datasets), pq.Array(records), pq.Array(observed))
+			SELECT $1, $2, u.id, u.ds, u.rec, u.obs, $3 FROM jsonb_to_recordset($4::jsonb) AS u(id text, ds text, rec jsonb, obs timestamptz, n int)
+			ORDER BY u.n ON CONFLICT (kg_ref, source_id, event_id) DO NOTHING`, kg, source, now, given)
 		if err != nil {
 			return dbErr(err, "keep the events of the stream")
 		}
@@ -57,20 +47,11 @@ func (s *Store) AddStream(ctx context.Context, kg, source string, events []inges
 		if out.Accepted == 0 {
 			return nil
 		}
-		var total, mine int
-		err = tx.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE kg_ref = $1 AND source_id = $2) FROM stream_event WHERE applied_at IS NULL`, kg, source).Scan(&total, &mine)
-		if err != nil {
-			return dbErr(err, "count the events of the stream")
+		out.Which, err = overStreamLimit(ctx, tx, kg, source, lim)
+		if err == nil && out.Which != "" {
+			err = errStreamFull
 		}
-		switch {
-		case lim.PerSource > 0 && mine > lim.PerSource:
-			out.Which = "source"
-			return errStreamFull
-		case lim.Total > 0 && total > lim.Total:
-			out.Which = "total"
-			return errStreamFull
-		}
-		return nil
+		return err
 	})
 	if errors.Is(err, errStreamFull) {
 		return ingest.StreamAdd{Full: true, Which: out.Which}, nil
@@ -79,6 +60,49 @@ func (s *Store) AddStream(ctx context.Context, kg, source string, events []inges
 		return ingest.StreamAdd{}, err
 	}
 	return out, nil
+}
+
+// streamRows is the events as one JSON array the insert reads: the order they are given in, and the observed time or, without one, the time of the receipt.
+func streamRows(events []ingest.ChangeEvent, now time.Time) (string, error) {
+	type row struct {
+		ID  string          `json:"id"`
+		DS  string          `json:"ds"`
+		Rec json.RawMessage `json:"rec"`
+		Obs time.Time       `json:"obs"`
+		N   int             `json:"n"`
+	}
+	rows := make([]row, len(events))
+	for i, e := range events {
+		raw, err := json.Marshal(e.Record)
+		if err != nil {
+			return "", kernel.Wrap(kernel.CodeInvalidValue, err, "the record of an event cannot be kept")
+		}
+		rows[i] = row{ID: e.ID, DS: e.Dataset, Rec: raw, Obs: e.Observed, N: i}
+		if rows[i].Obs.IsZero() {
+			rows[i].Obs = now
+		}
+	}
+	given, err := json.Marshal(rows)
+	if err != nil {
+		return "", kernel.Wrap(kernel.CodeInvalidValue, err, "the events cannot be kept")
+	}
+	return string(given), nil
+}
+
+// overStreamLimit says which limit the events waiting for a run are over ("source", "total"), or "" when they are over none.
+func overStreamLimit(ctx context.Context, tx *sql.Tx, kg, source string, lim ingest.StreamLimits) (string, error) {
+	var total, mine int
+	err := tx.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE kg_ref = $1 AND source_id = $2) FROM stream_event WHERE applied_at IS NULL`, kg, source).Scan(&total, &mine)
+	if err != nil {
+		return "", dbErr(err, "count the events of the stream")
+	}
+	switch {
+	case lim.PerSource > 0 && mine > lim.PerSource:
+		return "source", nil
+	case lim.Total > 0 && total > lim.Total:
+		return "total", nil
+	}
+	return "", nil
 }
 
 // decodeEvent reads the record of a row as the sender gave it: numbers stay numbers of their own text.
@@ -132,8 +156,12 @@ func (s *Store) NextStream(ctx context.Context, kg, source string, limit int) ([
 
 // KeepStreamRun implements ingest.StreamBuffer.
 func (s *Store) KeepStreamRun(ctx context.Context, no int64, seqs []int64) error {
+	seqJSON, err := json.Marshal(seqs)
+	if err != nil {
+		return kernel.Wrap(kernel.CodeInternal, err, "the events of the run cannot be named")
+	}
 	return s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE stream_event SET run_no = $1 WHERE seq = ANY($2) AND run_no IS NULL AND applied_at IS NULL`, no, pq.Array(seqs))
+		res, err := tx.ExecContext(ctx, `UPDATE stream_event SET run_no = $1 WHERE seq IN (SELECT jsonb_array_elements_text($2::jsonb)::bigint) AND run_no IS NULL AND applied_at IS NULL`, no, string(seqJSON))
 		if err != nil {
 			return dbErr(err, "give the events to the run")
 		}

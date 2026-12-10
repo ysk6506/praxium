@@ -75,7 +75,7 @@ follows:
 | 타입 기준 조회와 빈 속성의 후보 | `GET /v1/object-types/{type_id}/feed-table`, `GET /v1/object-types/{type_id}/feed-candidates` |
 | 샘플 문서로 파서 후보와 트리 확인 | `POST /v1/parsers:probe` |
 | 푸시 수집(`ingester`) | `POST /v1/sources/{source_id}:push` |
-| 스트림 입구(`ingester`. 이벤트를 DB에 쓴 뒤 202. ADR-0227) | `POST /v1/sources/{source_id}/datasets/{dataset_id}/changes` |
+| 스트림 입구(`ingester`. 이벤트를 DB에 쓴 뒤 202. ADR-0227) | `POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events` |
 | 받는 웹훅(소스가 "바뀌었으니 다시 읽어라"는 신호를 보냄. 웹훅 자체 인증이라 사용자 토큰과 역할을 쓰지 않음. 예정, ADR-0107) | `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive` |
 | 원본 레코드의 내용 지우기(마스킹. 이유가 필수이고 감사 로그에 남아요. REQ-238) | `POST /v1/kgs/{kg}/raw-record-masks` |
 | 수집 엔벨로프(`ingester`) | `POST /v1/ingest/envelopes`, `GET /v1/collectors` |

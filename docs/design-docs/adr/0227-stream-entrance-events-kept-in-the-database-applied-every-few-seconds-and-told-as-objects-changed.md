@@ -30,7 +30,7 @@ amends:
   - adr: "0212"
     what: 표의 "스트림 버퍼 - 사라짐, 입구가 없어 운영에 닿지 않는다" 줄을 "DB에 있고 다시 시작을 넘는다"로 바꾼다
 amends_tests: []
-decision_hash: 02a5e4740e7a4016
+decision_hash: cf7755d269c16a24
 ---
 # ADR-0227 스트림 입구 - 이벤트는 DB에 쓴 뒤 202를 주고, 몇 초마다 같은 정의로 적용하며, 바뀐 객체의 id를 이벤트로 알린다
 
@@ -40,7 +40,7 @@ ADR-0189의 스트림은 이벤트를 메모리 버퍼에 모으고 입구가 �
 
 ## 결정
 
-1. **입구.** `POST /v1/sources/{source_id}/datasets/{dataset_id}/changes`는 JSON 배열이나 NDJSON(`application/x-ndjson`)으로 이벤트(`event_id`, `observed_at`, `record`)를 받는다. 한 번에 1000개, 본문 4 MiB까지이고 같은 `event_id`는 한 번만 반영한다. 역할은 ingester이고 소스 범위의 `push_data` 권한이 있어야 한다. 소스 정의에 `push.enabled`가 있어야 하고 없으면 `conflict.state_not_allowed`(`push_closed`)다. 계정의 한도는 기존 요청 한도에 소스마다의 버퍼 한도를 더한 것이다.
+1. **입구.** `POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events`는 JSON 배열이나 NDJSON(`application/x-ndjson`)으로 이벤트(`event_id`, `observed_at`, `record`)를 받는다. 한 번에 1000개, 본문 4 MiB까지이고 같은 `event_id`는 한 번만 반영한다. 역할은 ingester이고 소스 범위의 `push_data` 권한이 있어야 한다. 소스 정의에 `push.enabled`가 있어야 하고 없으면 `conflict.state_not_allowed`(`push_closed`)다. 계정의 한도는 기존 요청 한도에 소스마다의 버퍼 한도를 더한 것이다.
 2. **202 전에 DB.** 이벤트는 표 `stream_event`(마이그레이션 0027)에 쓴 다음에 202를 준다. 쓰지 못하면 받지 않는다(`ingest_rows_not_kept`). 이벤트 ID는 (KG, 소스, 이벤트 ID)에서 하나이고, 적용한 이벤트는 레코드를 지우고 ID만 중복 판정 기간(기본 1시간) 동안 둔다.
 3. **한도.** 전체(기본 20만 개)와 소스마다(기본 5만 개)의 적용 안 된 이벤트 수를 센다. 넘으면 그 푸시는 통째로 받지 않고 `rate_limited.ingest_stream_full`(429)과 `Retry-After`로 답한다.
 4. **적용.** 서버가 1초마다 소스별 버퍼를 보고, 가장 오래된 이벤트가 기다린 시간이 적용 주기(기본 2초)를 넘었거나 한 번의 몫(1만 개)이 차면 `kind: stream` 실행을 시작한다. 실행은 이벤트를 번호로 가져가고(같은 트랜잭션에서 `sync_run_input`에 `stream`으로 적는다), 배치와 같은 정의(RowBuilder)로 읽는다. 이벤트는 관측 시각, 도착 순으로 읽는다.

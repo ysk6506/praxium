@@ -2191,7 +2191,7 @@
         }
       }
     },
-    "/v1/sources/{source_id}/datasets/{dataset_id}/changes": {
+    "/v1/sources/{source_id}/datasets/{dataset_id}/change-events": {
       "parameters": [
         {
           "name": "source_id",
@@ -2215,10 +2215,12 @@
       "post": {
         "operationId": "pushStreamChanges",
         "summary": "Push changes of records of a dataset (stream)",
-        "description": "Takes the changes of the records of a dataset as events: a JSON array of changes, or one change on each line (application/x-ndjson), at most 1000 changes and 4 MiB. The changes are written to the database before the answer (202) and a run applies them every few seconds by the definition the source's batch reads by, so the same records give the same result as a batch. A change whose event_id the server has already is kept once (duplicate counts it). Changes that touch only values that have no history (volatile) are written in place and make no version; changes of other values or of new objects are applied like any run, and a safeguard that stops them holds the run for a person while the changes go on being kept. Deleted records are not told: the whole read that goes with the stream finds them. When the buffer holds as many changes as it may, nothing of the push is kept and the answer is 429 rate_limited.ingest_stream_full with Retry-After. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). For the service accounts of the role ingester that have the right to push to the source.",
+        "description": "Takes the changes of the records of a dataset as events: a JSON array of changes, or one change on each line (application/x-ndjson), at most 1000 changes and 4 MiB. The changes are written to the database before the answer (202) and a run applies them every few seconds by the definition the source's batch reads by, so the same records give the same result as a batch. A change whose event_id the server has already is kept once (duplicate counts it), so a push can be sent again whole; the Idempotency-Key header is not needed. Changes that touch only values that have no history (volatile) are written in place and make no version; changes of other values or of new objects are applied like any run, and a safeguard that stops them holds the run for a person while the changes go on being kept. Deleted records are not told: the whole read that goes with the stream finds them. When the buffer holds as many changes as it may, nothing of the push is kept and the answer is 429 rate_limited.ingest_stream_full with Retry-After. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). For the service accounts of the role ingester that have the right to push to the source.",
         "tags": ["ingest"],
         "x-required-role": ["ingester"],
         "x-safe": false,
+        "x-long-running": true,
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
         "requestBody": {
           "required": true,
           "description": "The changes.",

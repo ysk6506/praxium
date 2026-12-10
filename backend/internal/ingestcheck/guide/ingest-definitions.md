@@ -502,7 +502,7 @@ praxium --endpoint <주소> --token <토큰> query get --include identifiers --i
 # {"event_id":"ev-0002","record":{"asset_id":"a-2","power":"off"}}
 curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/x-ndjson" \
   --data-binary @events.ndjson \
-  https://praxium.example.test/v1/sources/src_inventory/datasets/ds_power/changes
+  https://praxium.example.test/v1/sources/src_inventory/datasets/ds_power/change-events
 ```
 
 - 본문은 JSON 배열이나 줄마다 이벤트 하나인 NDJSON이다. 한 번에 1000개, 4 MiB까지이다. `record`는 그 데이터셋의 한 행이고, 읽는 방법은 배치와 같은 소스 정의와 매핑이다(같은 값을 한 번에 넣은 결과와 나눠 보낸 결과가 같다).

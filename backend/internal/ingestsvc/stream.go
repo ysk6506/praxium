@@ -125,10 +125,15 @@ func (s *Service) PushEvents(ctx context.Context, kg, source string, events []in
 	if plan.Source.Push == nil || !plan.Source.Push.Enabled {
 		return StreamPushResult{}, kernel.Errorf(CodePushClosed, "the source %q has not opened the push: its definition says push.enabled to take events", source)
 	}
+	return s.addEvents(ctx, buf, kg, source, events)
+}
+
+// addEvents writes the events to the buffer, all or none. A buffer that is full is settled once (the events of runs that are over count until they are
+// settled) and tried again before the push is turned away.
+func (s *Service) addEvents(ctx context.Context, buf ingest.StreamBuffer, kg, source string, events []ingest.ChangeEvent) (StreamPushResult, error) {
 	now := s.cfg.Clock.Now()
 	res, err := buf.AddStream(ctx, kg, source, events, now, s.streamLimits())
 	if err == nil && res.Full {
-		// the events of runs that are over still count until they are settled: settle them and try once more
 		if _, serr := buf.SettleStreams(ctx, now, s.settleOf()); serr == nil {
 			res, err = buf.AddStream(ctx, kg, source, events, now, s.streamLimits())
 		}
