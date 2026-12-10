@@ -64,60 +64,97 @@ func srcNoOf(ctx context.Context, tx *sql.Tx, kg, source string) (int64, error) 
 func (s *Store) FoldStreamChunk(ctx context.Context, c ingest.StreamChunk) (ingest.StreamWindow, error) {
 	var out ingest.StreamWindow
 	err := s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
-		var src int64
-		var stage, trigger string
-		err := tx.QueryRowContext(ctx, "SELECT "+pgschema.ColSrcNo+", "+pgschema.ColStage+", "+pgschema.ColTrigger+" FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1 FOR UPDATE", c.Run).
-			Scan(&src, &stage, &trigger)
-		switch {
-		case isNoRows(err):
-			return kernel.Errorf(kernel.CodeNotFound, "no run %d", c.Run)
-		case err != nil:
-			return dbErr(err, "read the run to take in")
-		case ingest.RunStage(stage) != ingest.RunSucceeded || trigger != ingest.TriggerStream:
-			return kernel.Errorf(ingest.CodeRunStage, "the run %d is a %s run that is %s: only a run of events that succeeded is taken into an open run", c.Run, trigger, stage)
+		src, err := foldedRunSource(ctx, tx, c.Run)
+		if err != nil {
+			return err
 		}
-		w, err := scanWindow(tx.QueryRowContext(ctx, "SELECT "+windowColumns+windowFrom+" WHERE w.kg_id = $1 AND w.src_no = $2 FOR UPDATE OF w", c.KG.String(), src))
-		if err != nil && !isNoRows(err) {
-			return dbErr(err, "read the open run")
-		}
-		if isNoRows(err) {
-			w = ingest.StreamWindow{KG: c.KG, Source: c.Source}
-		}
-		var setHash []byte
-		if err := tx.QueryRowContext(ctx, "SELECT "+pgschema.ColDefSetNo+", "+pgschema.ColDefSetHash+" FROM "+pgschema.TableSyncRunDefinitions+" WHERE "+pgschema.ColRunNo+" = $1", c.Run).
-			Scan(&w.SetNo, &setHash); err != nil && !isNoRows(err) {
-			return dbErr(err, "read the definition set of the run")
-		} else if err == nil && len(setHash) == len(w.SetHash) {
-			copy(w.SetHash[:], setHash)
+		w, err := openWindowFor(ctx, tx, c, src)
+		if err != nil {
+			return err
 		}
 		w = w.Merge(c)
-		report, err := json.Marshal(w.Report)
-		if err != nil {
-			return kernel.Wrap(kernel.CodeInternal, err, "the report of an open run cannot be kept")
+		if w.No, err = keepWindow(ctx, tx, c, src, w); err != nil {
+			return err
 		}
-		var hash any
-		if w.SetHash != (kernel.Hash{}) {
-			hash = w.SetHash[:]
-		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO stream_run (kg_id, src_no, opened_at, last_at, chunks, loud, events, volatile_written, from_seq, to_seq, lag_max_ms, lag_sum_ms, set_no, set_hash, report)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb)
-			ON CONFLICT (kg_id, src_no) DO UPDATE SET opened_at = EXCLUDED.opened_at, last_at = EXCLUDED.last_at, chunks = EXCLUDED.chunks, loud = EXCLUDED.loud,
-				events = EXCLUDED.events, volatile_written = EXCLUDED.volatile_written, from_seq = EXCLUDED.from_seq, to_seq = EXCLUDED.to_seq,
-				lag_max_ms = EXCLUDED.lag_max_ms, lag_sum_ms = EXCLUDED.lag_sum_ms, set_no = EXCLUDED.set_no, set_hash = EXCLUDED.set_hash, report = EXCLUDED.report
-			RETURNING window_no`, c.KG.String(), src, w.Opened, w.Last, w.Chunks, w.Loud, w.Events, w.VolatileWritten, w.FromSeq, w.ToSeq,
-			w.LagMax.Milliseconds(), w.LagSum.Milliseconds(), w.SetNo, hash, string(report)).Scan(&w.No); err != nil {
-			return dbErr(err, "keep the open run")
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE stream_event SET applied_at = $1, record = NULL WHERE run_no = $2 AND applied_at IS NULL`, c.At, c.Run); err != nil {
-			return dbErr(err, "mark the events of the run applied")
-		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1", c.Run); err != nil {
-			return dbErr(err, "remove the run that was taken in")
+		if err := dropFoldedRun(ctx, tx, c); err != nil {
+			return err
 		}
 		out = w
 		return nil
 	})
 	return out, err
+}
+
+// foldedRunSource reads the source of a run that is taken into an open run, and refuses a run that is not a stream run that succeeded.
+func foldedRunSource(ctx context.Context, tx *sql.Tx, run int64) (int64, error) {
+	var src int64
+	var stage, trigger string
+	err := tx.QueryRowContext(ctx, "SELECT "+pgschema.ColSrcNo+", "+pgschema.ColStage+", "+pgschema.ColTrigger+" FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1 FOR UPDATE", run).
+		Scan(&src, &stage, &trigger)
+	switch {
+	case isNoRows(err):
+		return 0, kernel.Errorf(kernel.CodeNotFound, "no run %d", run)
+	case err != nil:
+		return 0, dbErr(err, "read the run to take in")
+	case ingest.RunStage(stage) != ingest.RunSucceeded || trigger != ingest.TriggerStream:
+		return 0, kernel.Errorf(ingest.CodeRunStage, "the run %d is a %s run that is %s: only a run of events that succeeded is taken into an open run", run, trigger, stage)
+	}
+	return src, nil
+}
+
+// openWindowFor reads the open run of the source (or starts one) with the definition set of the run that is taken in.
+func openWindowFor(ctx context.Context, tx *sql.Tx, c ingest.StreamChunk, src int64) (ingest.StreamWindow, error) {
+	w, err := scanWindow(tx.QueryRowContext(ctx, "SELECT "+windowColumns+windowFrom+" WHERE w.kg_id = $1 AND w.src_no = $2 FOR UPDATE OF w", c.KG.String(), src))
+	if err != nil && !isNoRows(err) {
+		return w, dbErr(err, "read the open run")
+	}
+	if isNoRows(err) {
+		w = ingest.StreamWindow{KG: c.KG, Source: c.Source}
+	}
+	var setHash []byte
+	err = tx.QueryRowContext(ctx, "SELECT "+pgschema.ColDefSetNo+", "+pgschema.ColDefSetHash+" FROM "+pgschema.TableSyncRunDefinitions+" WHERE "+pgschema.ColRunNo+" = $1", c.Run).
+		Scan(&w.SetNo, &setHash)
+	if err != nil && !isNoRows(err) {
+		return w, dbErr(err, "read the definition set of the run")
+	}
+	if err == nil && len(setHash) == len(w.SetHash) {
+		copy(w.SetHash[:], setHash)
+	}
+	return w, nil
+}
+
+// keepWindow writes the open run as it is after the chunk and gives its number.
+func keepWindow(ctx context.Context, tx *sql.Tx, c ingest.StreamChunk, src int64, w ingest.StreamWindow) (int64, error) {
+	report, err := json.Marshal(w.Report)
+	if err != nil {
+		return 0, kernel.Wrap(kernel.CodeInternal, err, "the report of an open run cannot be kept")
+	}
+	var hash any
+	if w.SetHash != (kernel.Hash{}) {
+		hash = w.SetHash[:]
+	}
+	var no int64
+	if err := tx.QueryRowContext(ctx, `INSERT INTO stream_run (kg_id, src_no, opened_at, last_at, chunks, loud, events, volatile_written, from_seq, to_seq, lag_max_ms, lag_sum_ms, set_no, set_hash, report)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb)
+		ON CONFLICT (kg_id, src_no) DO UPDATE SET opened_at = EXCLUDED.opened_at, last_at = EXCLUDED.last_at, chunks = EXCLUDED.chunks, loud = EXCLUDED.loud,
+			events = EXCLUDED.events, volatile_written = EXCLUDED.volatile_written, from_seq = EXCLUDED.from_seq, to_seq = EXCLUDED.to_seq,
+			lag_max_ms = EXCLUDED.lag_max_ms, lag_sum_ms = EXCLUDED.lag_sum_ms, set_no = EXCLUDED.set_no, set_hash = EXCLUDED.set_hash, report = EXCLUDED.report
+		RETURNING window_no`, c.KG.String(), src, w.Opened, w.Last, w.Chunks, w.Loud, w.Events, w.VolatileWritten, w.FromSeq, w.ToSeq,
+		w.LagMax.Milliseconds(), w.LagSum.Milliseconds(), w.SetNo, hash, string(report)).Scan(&no); err != nil {
+		return 0, dbErr(err, "keep the open run")
+	}
+	return no, nil
+}
+
+// dropFoldedRun marks the events of the run applied, before the run is removed (the foreign key would let them go back to the buffer), and removes the run.
+func dropFoldedRun(ctx context.Context, tx *sql.Tx, c ingest.StreamChunk) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE stream_event SET applied_at = $1, record = NULL WHERE run_no = $2 AND applied_at IS NULL`, c.At, c.Run); err != nil {
+		return dbErr(err, "mark the events of the run applied")
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1", c.Run); err != nil {
+		return dbErr(err, "remove the run that was taken in")
+	}
+	return nil
 }
 
 // StreamWindows implements ingest.StreamRuns.
