@@ -41033,7 +41033,7 @@
         "x-safe": true
       }
     },
-    "/v1/proposals/{proposal_id}/changes": {
+    "/v1/proposals/{proposal_id}/entries": {
       "get": {
         "description": "The items the branch of the proposal changes, each with the revision it started from, the revision the head holds now and what differs between the document it started from and the one the branch holds, by the pointer of each value. A reviewer reads it with the proposal (the risk and its reasons, the dry run, the candidate KG, the saved queries it may break, the check of the migration, the conflicts) and, for what each changed item reaches, GET /v1/definitions-lineage?item_id=. Filter on kind, change and base_moved. meta.proposal_content_hash is the content_hash of the proposal the list is of: the one an approval or a rejection names.",
         "operationId": "listDefinitionProposalChanges",

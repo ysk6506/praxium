@@ -40,7 +40,7 @@ func TestAProposalListsWhatItChangesItemByItem(t *testing.T) {
 	// the proposal starts from the set that has both notes: it changes one, removes one and adds one
 	_, p, _, _ := e.open("ed1", "three-ways", `[{"item_id":"`+keptID+`","kind":"note","name":"kept","schema_version":1,"body":{"a":2,"b":{"c":true},"d":[1]}},
 		{"item_id":"`+goneID+`","remove":true},{"kind":"note","name":"fresh","schema_version":1,"body":{"n":"new"}}]`)
-	st, out := e.call("viewer", "GET", "/v1/proposals/"+p+"/changes", "/v1/proposals/{proposal_id}/changes", "")
+	st, out := e.call("viewer", "GET", "/v1/proposals/"+p+"/entries", "/v1/proposals/{proposal_id}/entries", "")
 	items, _ := out["data"].([]any)
 	if st != 200 || len(items) != 3 {
 		t.Fatalf("changes: %d %v", st, out)
@@ -81,25 +81,25 @@ func TestAProposalListsWhatItChangesItemByItem(t *testing.T) {
 	}
 
 	// filters, sort, fields
-	if st, out = e.call("viewer", "GET", "/v1/proposals/"+p+"/changes?filter[change][equals]=added&fields=item_id,name,change", "", ""); st != 200 ||
+	if st, out = e.call("viewer", "GET", "/v1/proposals/"+p+"/entries?filter[change][equals]=added&fields=item_id,name,change", "", ""); st != 200 ||
 		len(out["data"].([]any)) != 1 || out["data"].([]any)[0].(map[string]any)["changes"] != nil {
 		t.Fatalf("filter and fields: %d %v", st, out)
 	}
-	if st, out = e.call("viewer", "GET", "/v1/proposals/"+p+"/changes?sort=-name", "", ""); st != 200 || out["data"].([]any)[0].(map[string]any)["name"] != "kept" {
+	if st, out = e.call("viewer", "GET", "/v1/proposals/"+p+"/entries?sort=-name", "", ""); st != 200 || out["data"].([]any)[0].(map[string]any)["name"] != "kept" {
 		t.Fatalf("sort: %d %v", st, out)
 	}
-	if st, _ = e.call("viewer", "GET", "/v1/proposals/"+p+"/changes?filter[change][equals]=added&sort=name&fields=nope", "", ""); st != 400 {
+	if st, _ = e.call("viewer", "GET", "/v1/proposals/"+p+"/entries?filter[change][equals]=added&sort=name&fields=nope", "", ""); st != 400 {
 		t.Fatalf("a field the list does not have: %d", st)
 	}
 
 	// the main line moves under the item the proposal modifies: the revision of the head is not the one it started from
 	mergeNote(t, e, keptID, "kept", `{"a":9,"b":{"c":true}}`)
-	st, out = e.call("viewer", "GET", "/v1/proposals/"+p+"/changes?filter[base_moved][equals]=true", "/v1/proposals/{proposal_id}/changes", "")
+	st, out = e.call("viewer", "GET", "/v1/proposals/"+p+"/entries?filter[base_moved][equals]=true", "/v1/proposals/{proposal_id}/entries", "")
 	moved := out["data"].([]any)
 	if st != 200 || len(moved) != 1 || moved[0].(map[string]any)["name"] != "kept" || moved[0].(map[string]any)["head_revision"] != float64(2) || moved[0].(map[string]any)["base_revision"] != float64(1) {
 		t.Fatalf("the item the main line moved under: %d %v", st, out)
 	}
-	if st, _ = e.call("viewer", "GET", "/v1/proposals/P-999999/changes", "", ""); st != 404 {
+	if st, _ = e.call("viewer", "GET", "/v1/proposals/P-999999/entries", "", ""); st != 404 {
 		t.Fatalf("a proposal that is not there: %d", st)
 	}
 }

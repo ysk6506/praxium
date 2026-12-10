@@ -42,33 +42,56 @@ func (s *Service) Reject(ctx context.Context, in RejectInput) (Proposal, error) 
 	if err := s.checkActor(in.Actor); err != nil {
 		return Proposal{}, err
 	}
-	note := strings.TrimSpace(in.Reason)
-	switch {
-	case note == "":
-		return Proposal{}, kernel.Errorf(kernel.CodeInvalidValue, "a proposal is rejected with a reason")
-	case len([]rune(note)) > MaxRejectNote:
-		return Proposal{}, kernel.Errorf(kernel.CodeInvalidValue, "the reason of a rejection has at most %d characters", MaxRejectNote)
+	note, err := rejectNote(in.Reason)
+	if err != nil {
+		return Proposal{}, err
 	}
 	b, p, err := s.loadPairOfProposal(ctx, in.ProposalID)
 	if err != nil {
 		return Proposal{}, err
 	}
-	if p.State != ProposalInReview && p.State != ProposalApproved {
-		return Proposal{}, kernel.Errorf(kernel.CodeConflict, "the proposal %q is %s; only one in review or approved is rejected", p.ID, p.State)
+	if err := checkRejectable(p, in.ContentHash); err != nil {
+		return Proposal{}, err
 	}
-	if in.ContentHash != p.ContentHash {
-		return Proposal{}, kernel.Errorf(kernel.CodeConflict, "the proposal %q has other content than the one that was looked at", p.ID)
-	}
-	if !in.Actor.IsPerson() {
-		return Proposal{}, refuseApproval(RefusedNotPerson, nil, "only a person rejects a proposal, and %q is an %s", in.Actor.ID, in.Actor.Kind)
-	}
-	if emergency := p.Emergency != "" && in.Policy.EmergencyApprover; isAuthor(in.Actor, p, b) && !in.Policy.SoloApproval && !emergency {
-		return Proposal{}, refuseApproval(RefusedSelf, nil, "an author of the proposal %q cannot reject it; the author closes it", p.ID)
-	}
-	if err := checkRejectorReach(b, p, in.Policy); err != nil {
+	if err := checkRejector(in, b, p); err != nil {
 		return Proposal{}, err
 	}
 	return s.closePair(ctx, b, p, in.Actor, CloseRejected, note)
+}
+
+// rejectNote is the reason as it is kept: it is needed and it is not longer than MaxRejectNote characters.
+func rejectNote(reason string) (string, error) {
+	note := strings.TrimSpace(reason)
+	switch {
+	case note == "":
+		return "", kernel.Errorf(kernel.CodeInvalidValue, "a proposal is rejected with a reason")
+	case len([]rune(note)) > MaxRejectNote:
+		return "", kernel.Errorf(kernel.CodeInvalidValue, "the reason of a rejection has at most %d characters", MaxRejectNote)
+	}
+	return note, nil
+}
+
+// checkRejectable refuses a proposal that is not in review or approved, or whose content is not the one that was looked at.
+func checkRejectable(p Proposal, contentHash string) error {
+	if p.State != ProposalInReview && p.State != ProposalApproved {
+		return kernel.Errorf(kernel.CodeConflict, "the proposal %q is %s; only one in review or approved is rejected", p.ID, p.State)
+	}
+	if contentHash != p.ContentHash {
+		return kernel.Errorf(kernel.CodeConflict, "the proposal %q has other content than the one that was looked at", p.ID)
+	}
+	return nil
+}
+
+// checkRejector refuses a reviewer who is not a person, who is an author of the proposal (unless the policy lets one approve alone, or it is an emergency of the
+// admin), or who does not hold the scope of the changed items.
+func checkRejector(in RejectInput, b Branch, p Proposal) error {
+	if !in.Actor.IsPerson() {
+		return refuseApproval(RefusedNotPerson, nil, "only a person rejects a proposal, and %q is an %s", in.Actor.ID, in.Actor.Kind)
+	}
+	if emergency := p.Emergency != "" && in.Policy.EmergencyApprover; isAuthor(in.Actor, p, b) && !in.Policy.SoloApproval && !emergency {
+		return refuseApproval(RefusedSelf, nil, "an author of the proposal %q cannot reject it; the author closes it", p.ID)
+	}
+	return checkRejectorReach(b, p, in.Policy)
 }
 
 // checkRejectorReach refuses a reviewer who does not hold the scope of every changed item: a rejection is judged by the scope alone.

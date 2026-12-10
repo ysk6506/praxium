@@ -107,6 +107,16 @@ func (a *AuditTable) Query(ctx context.Context, p AuditPick) ([]AuditLine, error
 	return out, nil
 }
 
+// inList is `col IN ($n, ...)` for the values, which are added to the arguments.
+func inList(col string, vals []string, args []any) (string, []any) {
+	marks := make([]string, len(vals))
+	for i, v := range vals {
+		args = append(args, v)
+		marks[i] = "$" + strconv.Itoa(len(args))
+	}
+	return col + " IN (" + strings.Join(marks, ", ") + ")", args
+}
+
 // likeEscape makes text a literal part of a pattern of LIKE with the escape character backslash.
 var likeEscape = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
@@ -129,15 +139,11 @@ func auditSelect(p AuditPick) (string, []any) {
 		col  string
 		vals []string
 	}{{"action", p.Actions}, {"actor", p.Actors}, {"target_kind", p.TargetKinds}, {"target_id", p.TargetIDs}, {"outcome", p.Outcomes}} {
-		if len(f.vals) == 0 {
-			continue
+		if len(f.vals) > 0 {
+			var cond string
+			cond, args = inList(f.col, f.vals, args)
+			where = append(where, cond)
 		}
-		marks := make([]string, len(f.vals))
-		for i, v := range f.vals {
-			args = append(args, v)
-			marks[i] = "$" + strconv.Itoa(len(args))
-		}
-		where = append(where, f.col+" IN ("+strings.Join(marks, ", ")+")")
 	}
 	if p.ActionPrefix != "" {
 		// the column is of the collation C, so a pattern that begins with text is a range of the index of the action

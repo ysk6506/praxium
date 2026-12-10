@@ -60,22 +60,28 @@ func auditPick(q url.Values) access.AuditQuery {
 	if v := q.Get("filter[action][prefix]"); v != "" {
 		pick.ActionPrefix = v
 	}
+	pick.Since, pick.Until = auditPeriod(q)
+	return pick
+}
+
+// auditPeriod is the period the filters on the time name: a prefix of a time names one, a range names one, and both together name where they meet.
+func auditPeriod(q url.Values) (since, until time.Time) {
 	if v := q.Get("filter[at][prefix]"); v != "" {
 		if from, to, ok := timesOfPrefix(v); ok {
-			pick.Since, pick.Until = from, to
+			since, until = from, to
 		}
 	}
 	if v := q.Get("filter[at][range]"); v != "" {
 		if from, to, ok := parseTimeRange(v); ok {
-			if !from.IsZero() && from.After(pick.Since) {
-				pick.Since = from
+			if from.After(since) {
+				since = from
 			}
-			if !to.IsZero() && (pick.Until.IsZero() || to.Before(pick.Until)) {
-				pick.Until = to
+			if !to.IsZero() && (until.IsZero() || to.Before(until)) {
+				until = to
 			}
 		}
 	}
-	return pick
+	return since, until
 }
 
 // parseTimeRange reads `from..to`, two times in RFC 3339 either of which may be empty; the first moment is in the range and the last is not.

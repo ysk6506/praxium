@@ -2332,7 +2332,7 @@
         }
       }
     },
-    "/v1/proposals/{proposal_id}/changes": {
+    "/v1/proposals/{proposal_id}/entries": {
       "get": {
         "operationId": "listDefinitionProposalChanges",
         "summary": "List what a proposal changes",

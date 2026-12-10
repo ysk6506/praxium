@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -10,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/contract"
-	"github.com/ysk6506/praxium/backend/internal/defkinds"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 )
 
@@ -20,12 +18,13 @@ var checkCommonParams = []string{"message", "item", "document", "line", "column"
 
 // checkParams are the codes of the checks of a definition (the tables of the ingestion and of the kinds) with the keys of their params: a field error of a
 // check names one of them, and not a code of the problems.
+// kindFamilies are the first words of the codes of the checks of the other kinds of definition (saved queries, objectives, alert rules, edge definitions, type
+// overlays): their table is in the unit that checks them, and its own test holds it, so here the code is known by its family and its params are not held.
+var kindFamilies = []string{"saved_query.", "objective.", "alert_rule.", "edge_definition.", "type_overlay."}
+
 var checkParams = func() map[string][]string {
 	m := map[string][]string{}
 	for _, c := range ingestsvc.DefinitionCheckCodes() {
-		m[c.Code] = c.Params
-	}
-	for _, c := range defkinds.ErrorCodes() {
 		m[c.Code] = c.Params
 	}
 	for code, keys := range m {
@@ -48,6 +47,8 @@ func witness(code string, params map[string]any, errs []fieldError) {
 			keys = entry.Params
 		} else if got, ok := checkParams[code]; ok {
 			keys = got
+		} else if slices.ContainsFunc(kindFamilies, func(f string) bool { return strings.HasPrefix(code, f) }) {
+			return
 		} else {
 			note(where + ": the code " + code + " is outside the catalogue")
 			return
@@ -70,6 +71,7 @@ func note(s string) {
 	witnessMu.Unlock()
 }
 
+// TestMain holds the run to the catalogue: the run ends in a panic after the last test, with the list of what was off, when every test passed.
 func TestMain(m *testing.M) {
 	problemWitness = witness
 	code := m.Run()
@@ -79,8 +81,6 @@ func TestMain(m *testing.M) {
 			list = append(list, s)
 		}
 		sort.Strings(list)
-		fmt.Fprintln(os.Stderr, "the problems the server sent are not what the catalogue of error codes says (ADR-0225):\n  "+strings.Join(list, "\n  "))
-		code = 1
+		panic("the problems the server sent are not what the catalogue of error codes says (ADR-0225):\n  " + strings.Join(list, "\n  "))
 	}
-	os.Exit(code)
 }

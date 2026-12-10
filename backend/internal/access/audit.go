@@ -252,24 +252,22 @@ func (m *MemoryAuditLog) Purge(_ context.Context, before time.Time) (int64, erro
 
 // AuditMatches says whether a line is one the query picks.
 func AuditMatches(e AuditEntry, q AuditQuery) bool {
-	switch {
-	case q.Action != "" && e.Action != q.Action,
-		q.Actor != "" && e.Actor != q.Actor,
-		q.TargetKind != "" && e.TargetKind != q.TargetKind,
-		q.TargetID != "" && e.TargetID != q.TargetID,
-		q.Outcome != "" && e.Outcome != q.Outcome,
-		len(q.Actions) > 0 && !slices.Contains(q.Actions, e.Action),
-		len(q.Actors) > 0 && !slices.Contains(q.Actors, e.Actor),
-		len(q.TargetKinds) > 0 && !slices.Contains(q.TargetKinds, e.TargetKind),
-		len(q.TargetIDs) > 0 && !slices.Contains(q.TargetIDs, e.TargetID),
-		len(q.Outcomes) > 0 && !slices.Contains(q.Outcomes, e.Outcome),
-		q.ActionPrefix != "" && !strings.HasPrefix(e.Action, q.ActionPrefix),
-		!q.Since.IsZero() && e.At.Before(q.Since),
-		!q.Until.IsZero() && !e.At.Before(q.Until),
-		q.BeforeSeq > 0 && e.Seq >= q.BeforeSeq:
-		return false
-	}
-	return true
+	return auditFieldsMatch(e, q) && auditWhenMatches(e, q)
+}
+
+// pickedBy says whether a value is the one a query names, or one of the list it names; a query that names none picks any.
+func pickedBy(one string, many []string, got string) bool {
+	return (one == "" || got == one) && (len(many) == 0 || slices.Contains(many, got))
+}
+
+func auditFieldsMatch(e AuditEntry, q AuditQuery) bool {
+	return pickedBy(q.Action, q.Actions, e.Action) && pickedBy(q.Actor, q.Actors, e.Actor) &&
+		pickedBy(q.TargetKind, q.TargetKinds, e.TargetKind) && pickedBy(q.TargetID, q.TargetIDs, e.TargetID) &&
+		pickedBy(q.Outcome, q.Outcomes, e.Outcome) && strings.HasPrefix(e.Action, q.ActionPrefix)
+}
+
+func auditWhenMatches(e AuditEntry, q AuditQuery) bool {
+	return (q.Since.IsZero() || !e.At.Before(q.Since)) && (q.Until.IsZero() || e.At.Before(q.Until)) && (q.BeforeSeq <= 0 || e.Seq < q.BeforeSeq)
 }
 
 // SortNewestFirst orders lines by their number, the newest first.

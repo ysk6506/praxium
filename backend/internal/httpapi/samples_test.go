@@ -165,7 +165,7 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/proposals/{proposal_id}:approve":          {Status: http.StatusForbidden},
 	"POST /v1/proposals/{proposal_id}:close":            {Status: http.StatusForbidden},
 	"POST /v1/proposals/{proposal_id}:reject":           {Status: http.StatusForbidden},
-	"GET /v1/proposals/{proposal_id}/changes":           {Status: http.StatusServiceUnavailable},
+	"GET /v1/proposals/{proposal_id}/entries":           {Status: http.StatusServiceUnavailable},
 	"POST /v1/proposals/{proposal_id}:merge":            {Status: http.StatusForbidden},
 	"POST /v1/proposals/{proposal_id}:record-rationale": {Status: http.StatusForbidden},
 	"POST /v1/proposals/{proposal_id}:dry-run":          {Status: http.StatusForbidden},

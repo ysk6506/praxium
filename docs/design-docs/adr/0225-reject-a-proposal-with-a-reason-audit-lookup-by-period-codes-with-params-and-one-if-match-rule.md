@@ -23,7 +23,7 @@ updates_docs:
   - docs/product-specs/requirements-query-api.md
 amends: []
 amends_tests: []
-decision_hash: 4f2fcfcad9195770
+decision_hash: 5cd840994016385c
 ---
 # ADR-0225 제안 거절, 감사 기록 조회, 오류 코드의 params, 동시 수정의 If-Match 한 가지 규칙
 
@@ -33,7 +33,7 @@ decision_hash: 4f2fcfcad9195770
 
 ## 결정
 
-1. **제안 거절.** `POST /v1/proposals/{proposal_id}:reject`(본문 `content_hash`와 필수 `reason`). 승인할 수 있는 사람이 같은 규칙으로 거절하고(작성자 제외), 제안과 브랜치가 `closed`(`close_reason: rejected`, `close_note`)가 된다. 감사 기록에 `definition_proposal_rejected`(막히면 `definition_rejection_refused`)를 남긴다. 승인 화면의 재료는 `GET /v1/proposals/{id}/changes`(항목마다 차이), 제안 상세(위험 이유, 드라이 런), 정의 계보로 채운다.
+1. **제안 거절.** `POST /v1/proposals/{proposal_id}:reject`(본문 `content_hash`와 필수 `reason`). 승인할 수 있는 사람이 같은 규칙으로 거절하고(작성자 제외), 제안과 브랜치가 `closed`(`close_reason: rejected`, `close_note`)가 된다. 감사 기록에 `definition_proposal_rejected`(막히면 `definition_rejection_refused`)를 남긴다. 승인 화면의 재료는 `GET /v1/proposals/{id}/entries`(항목마다 차이), 제안 상세(위험 이유, 드라이 런), 정의 계보로 채운다.
 2. **감사 기록 조회.** 기간(`filter[at][range]=<시작>..<끝>`), `action`(같음, 목록, `prefix`), `actor`, `target_kind`, `target_id`, `outcome`로 거르고 여섯 열로 정렬한다. 기존 색인(`audit_record_at` 외 셋)으로 충분하고 큰 표에서 순차 읽기가 없음을 테스트가 EXPLAIN으로 확인하므로 마이그레이션은 없다. 한 번에 읽는 상한(5,000줄)에 걸리면 `meta.result_complete`가 알린다.
 3. **오류 코드.** `GET /v1/catalog/error-codes` 항목은 `params`(키 목록)와 `kind`(`problem`, `definition_check`)를 갖고, 정의 검사 코드가 합쳐진다. 코드와 키는 계약이다. 서버가 쓰는 코드 문자열이 목록에 없으면 테스트가 실패하고, 테스트 중 서버가 보낸 모든 문제와 필드 오류의 키가 목록에 없어도 실패한다(이 검사로 코드에 있던 목록 밖 코드 `invalid_input.body_malformed`를 고쳤다). 사람이 읽는 문구는 화면 팀이 만든다.
 4. **동시 수정은 한 규칙.** 정의 경로 밖의 바꿀 수 있는 자원은 읽을 때 `ETag`(목록 항목과 상세에는 필드 `etag`도), 바꾸거나 지울 때 `If-Match`를 쓴다. 헤더가 없으면 428 `invalid_input.precondition_required`, 다르면 412 `conflict.version_mismatch`(`current_etag`와 `ETag` 헤더), `*`는 아무 태그, 쉼표로 나열한 여러 태그는 그중 하나와 맞으면 된다. 판정은 `call.ifMatch` 한 곳이고, 계약 테스트가 모든 PUT, PATCH, DELETE와 아래 표의 액션이 `If-Match`, 412, 428을 선언하고 읽기 답이 `ETag`를 주는지 검사한다.

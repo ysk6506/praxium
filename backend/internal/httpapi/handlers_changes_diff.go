@@ -8,7 +8,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
-// The difference a proposal makes, item by item (ADR-0225, REQ-1324): GET /v1/proposals/{id}/changes lists the items the branch of the proposal changes, each with
+// The difference a proposal makes, item by item (ADR-0225, REQ-1324): GET /v1/proposals/{id}/entries lists the items the branch of the proposal changes, each with
 // the revision it started from, the revision the head holds now and what differs between the document it started from and the one the branch holds, by the
 // pointer of each value. With the proposal itself (the risk and its reasons, the dry run, the candidate KG, the saved queries it may break, the check of the
 // migration, the conflicts) this is what a reviewer reads before deciding; what a changed item reaches in the lineage is read by
@@ -63,12 +63,7 @@ func (c *call) proposalChange(ch *DefinitionChanges, e definitions.BranchEntry) 
 			return nil, err
 		}
 	}
-	var base *definitions.Revision
-	for i := range revs {
-		if e.BaseHash != "" && revs[i].ContentHash == e.BaseHash {
-			base = &revs[i]
-		}
-	}
+	base := revisionOfHash(revs, e.BaseHash)
 	var baseNo, headNo any
 	var before json.RawMessage
 	if base != nil {
@@ -81,29 +76,48 @@ func (c *call) proposalChange(ch *DefinitionChanges, e definitions.BranchEntry) 
 	if found {
 		headNo = head.RevNo
 	}
-	changes := []map[string]any{}
-	switch e.Op {
-	case definitions.OpAdd:
-		changes = append(changes, map[string]any{"pointer": "", "op": "add", "before": nil, "after": json.RawMessage(rawOrEmpty(e.Body))})
-	case definitions.OpRemove:
-		changes = append(changes, map[string]any{"pointer": "", "op": "remove", "before": rawOrNil(before), "after": nil})
-	default:
-		if len(before) > 0 {
-			diff, err := diffBodies(before, e.Body)
-			if err != nil {
-				return nil, err
-			}
-			for _, x := range diff {
-				changes = append(changes, map[string]any{"pointer": x.Pointer, "op": x.Op, "before": x.Before, "after": x.After})
-			}
-			sort.SliceStable(changes, func(i, j int) bool { return changes[i]["pointer"].(string) < changes[j]["pointer"].(string) })
-		} else {
-			changes = append(changes, map[string]any{"pointer": "", "op": "add", "before": nil, "after": json.RawMessage(rawOrEmpty(e.Body))})
-		}
+	changes, err := entryChanges(e, before)
+	if err != nil {
+		return nil, err
 	}
 	return map[string]any{"item_id": e.ItemID, "kind": textOrNil(e.Kind), "name": textOrNil(e.Name), "change": changeWords[e.Op], "base_revision": baseNo,
 		"head_revision": headNo, "base_moved": base != nil && found && head.RevNo != base.RevNo, "content_hash": textOrNil(e.ContentHash),
 		"base_content_hash": textOrNil(e.BaseHash), "changes_count": len(changes), "changes": changes}, nil
+}
+
+// revisionOfHash is the revision of a list that holds the document of the hash (nil when none does or no hash is named).
+func revisionOfHash(revs []definitions.Revision, hash string) *definitions.Revision {
+	var found *definitions.Revision
+	for i := range revs {
+		if hash != "" && revs[i].ContentHash == hash {
+			found = &revs[i]
+		}
+	}
+	return found
+}
+
+// entryChanges are the differences of the document of a branch entry from the one it was based on, by pointer; an added item, a removed item and an item with no
+// document to compare are each one entry at the root.
+func entryChanges(e definitions.BranchEntry, before json.RawMessage) ([]map[string]any, error) {
+	root := func(op string, was, now any) []map[string]any {
+		return []map[string]any{{"pointer": "", "op": op, "before": was, "after": now}}
+	}
+	switch {
+	case e.Op == definitions.OpAdd || (e.Op != definitions.OpRemove && len(before) == 0):
+		return root("add", nil, json.RawMessage(rawOrEmpty(e.Body))), nil
+	case e.Op == definitions.OpRemove:
+		return root("remove", rawOrNil(before), nil), nil
+	}
+	diff, err := diffBodies(before, e.Body)
+	if err != nil {
+		return nil, err
+	}
+	changes := make([]map[string]any, 0, len(diff))
+	for _, x := range diff {
+		changes = append(changes, map[string]any{"pointer": x.Pointer, "op": x.Op, "before": x.Before, "after": x.After})
+	}
+	sort.SliceStable(changes, func(i, j int) bool { return changes[i]["pointer"].(string) < changes[j]["pointer"].(string) })
+	return changes, nil
 }
 
 func rawOrNil(b json.RawMessage) any {
