@@ -57,6 +57,8 @@ export type {
   IdentifierItem,
   IngestSource,
   KG,
+} from "./generated/types";
+export type {
   LinkCounts,
   LinkTypeSummary,
   NeighborGroup,
@@ -84,4 +86,4 @@ export type {
   SyncRunStart,
   TypeCount,
   Valid,
-} from "./generated/types";
+} from "./generated/types-names-02";

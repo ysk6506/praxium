@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -482,6 +481,6 @@ func (c *call) getEdgeDefinition() {
 		c.queryError(err, "edge-definition", id)
 		return
 	}
-	c.w.Header().Set("ETag", `"`+strconv.FormatInt(e.Revision, 10)+`"`)
+	c.w.Header().Set("ETag", ItemETag(e.Revision))
 	c.ok(edgeDefinitionView(e), nil)
 }

@@ -10,7 +10,7 @@ import {
   resolveParameter,
   type Schema,
 } from "./spec";
-import { docComment, propertyKey, typeOf } from "./types";
+import { docComment, propertyKey, typeModules, typeOf } from "./types";
 
 interface Field {
   readonly name: string;
@@ -145,16 +145,19 @@ export function generateOperations(
 ): string {
   const refs = new Set<string>();
   const code = entries.map((entry) => operationCode(entry, doc, refs));
-  const imports = [...refs].sort(compareText).join(", ");
+  const modules = typeModules(doc);
+  const byModule = new Map<string, string[]>();
+  for (const ref of [...refs].sort(compareText)) {
+    const module = modules.get(ref) ?? "./types";
+    byModule.set(module, [...(byModule.get(module) ?? []), ref]);
+  }
+  const imports = [...byModule].map(
+    ([module, names]) => `import type { ${names.join(", ")} } from "${module}";`,
+  );
   const body = code.join("\n");
   // a file of operations none of which takes a filter does not import its type (an unused import is a lint warning)
   const client = body.includes("QueryObject") ? "QueryObject, Requester" : "Requester";
-  return [
-    `import type { ${client} } from "../client";`,
-    imports === "" ? "" : `import type { ${imports} } from "./types";`,
-    "",
-    body,
-  ].join("\n");
+  return [`import type { ${client} } from "../client";`, ...imports, "", body].join("\n");
 }
 
 /** How many operations one generated file holds: the files stay under the size limit however many there are. */
