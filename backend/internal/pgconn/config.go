@@ -81,9 +81,12 @@ type Config struct {
 	// MaxOpenConns is the size of the write pool (default 8); ReadConns is the size of the read pool (default 8) and
 	// QueryConns the size of the pool of free-form queries (default 4). MaxIdleConns caps the idle connections of
 	// each pool (default 4) and ConnMaxLifetime is how long a connection lives (default 30 minutes).
-	MaxOpenConns    int
-	ReadConns       int
-	QueryConns      int
+	MaxOpenConns int
+	ReadConns    int
+	QueryConns   int
+	// AuditConns is the size of the pool that the lines of the audit record are written with, to the primary (ADR-0220). Zero opens none: the lines go
+	// to the write pool, behind whatever holds its connections.
+	AuditConns      int
 	MaxIdleConns    int
 	ConnMaxLifetime time.Duration
 	// ConnectTimeout is the longest a connection attempt waits (default 5 seconds). The driver waits for ever when

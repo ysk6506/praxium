@@ -20,6 +20,9 @@ updates_docs:
 amends: []
 amends_tests: []
 decision_hash: b8634e08ff143e43
+amended_by:
+  - adr: "0220"
+    what: 결정 12의 개수를 읽을 수 있는 호출자(타입으로만 좁은 호출자 포함)
 ---
 # ADR-0203 데이터 관측성의 기반 - 실행 보고서의 신호, 계보를 따르는 헬스 상태, KG 버전마다 남기는 품질, 정의 항목인 목표, 한 곳에서 정하는 읽기 범위
 

@@ -59,7 +59,9 @@ func (a *AuditTable) Append(ctx context.Context, l AuditLine) error {
 	if !json.Valid([]byte(detail)) {
 		return kernel.Errorf(kernel.CodeInvalidValue, "the detail of an audit line is JSON")
 	}
-	err = sh.tx(ctx, RoleApplier, false, func(tx *sql.Tx) error {
+	// a line is written with the connections kept for the audit when the server has them (ADR-0220): the read of a caller waits for its line, and the
+	// runs that hold the write pool must not leave it without
+	err = sh.pool.TxOn(ctx, sh.pool.AuditKind(), RoleApplier, false, func(tx *sql.Tx) error {
 		_, qerr := tx.ExecContext(ctx, `INSERT INTO audit_record (at, actor, actor_kind, action, target_kind, target_id, kg, outcome, trace_id, detail)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)`,
 			l.At.UTC(), l.Actor, l.ActorKind, l.Action, l.TargetKind, l.TargetID, l.KG, l.Outcome, l.TraceID, detail)

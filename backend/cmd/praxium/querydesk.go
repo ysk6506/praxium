@@ -179,7 +179,7 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 		_ = pool.Close()
 		return nil, func() {}, err
 	}
-	reads, err := builtinReads(ctx, pool, on, d, switches)
+	reads, err := builtinReads(ctx, pool, on, d, switches, exec.Lanes())
 	if err != nil {
 		_ = pool.Close()
 		return nil, func() {}, err
@@ -211,14 +211,15 @@ func hardenIf(ctx context.Context, p serverPlan, pool *pgconn.Pool) error {
 }
 
 // builtinReads makes the built-in reads (find, get, neighbors, reach): what a screen asks several of at once, so they run on an executor of their own over
-// the same pool, with a larger share per account than the free-form queries, which keep the small share of ADR-0181.
-func builtinReads(ctx context.Context, pool *pgconn.Pool, on servedStore, d wiring, switches *queryexec.Switches) (*kgsql.Reader, error) {
+// the same pool and the same places of it (lanes, ADR-0220), with a larger share per account than the free-form queries, which keep the small share of
+// ADR-0181.
+func builtinReads(ctx context.Context, pool *pgconn.Pool, on servedStore, d wiring, switches *queryexec.Switches, lanes *queryexec.Lanes) (*kgsql.Reader, error) {
 	readExec, err := queryexec.New(ctx, queryexec.Config{Pool: pool, Audit: queryAudit{slogAudit: slogAudit{on.log}, audit: on.audit, clock: d.clock},
-		Clock: d.clock, Switches: switches, PerAccount: builtinReadsPerAccount})
+		Clock: d.clock, Switches: switches, PerAccount: builtinReadsPerAccount, Lanes: lanes})
 	if err != nil {
 		return nil, err
 	}
-	return kgsql.New(kgsql.Config{Exec: readExec, Registry: on.reg, Resolve: kgsql.Catalog(pool), Clock: d.clock})
+	return kgsql.New(kgsql.Config{Exec: readExec, Registry: on.reg, Resolve: kgsql.CatalogVia(pool, readExec), Clock: d.clock})
 }
 
 // switchStore is where the switches are kept: the store of the control records of the server, or the memory.

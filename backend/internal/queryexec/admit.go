@@ -2,7 +2,7 @@ package queryexec
 
 import (
 	"context"
-	"time"
+	"errors"
 
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
@@ -11,12 +11,7 @@ import (
 // admit takes a place in the pool without waiting, and a share of the account. Both are given back by the function it returns. A pool that is
 // full does not make a caller wait behind it: the answer is "busy" (REQ-584).
 func (e *Executor) admit(kind pgconn.PoolKind, r Request) (func(), *Error) {
-	busy := func(why string) *Error {
-		x := newError(ReasonBusy, nil)
-		x.Message += " (" + why + ")"
-		x.RetryAfter = time.Second
-		return x
-	}
+	busy := busyError
 	key := string(kind) + "/" + r.Caller.Account
 	e.mu.Lock()
 	if e.perAcct[key] >= e.cfg.PerAccount {
@@ -33,22 +28,22 @@ func (e *Executor) admit(kind pgconn.PoolKind, r Request) (func(), *Error) {
 		e.mu.Unlock()
 	}
 	select {
-	case e.slots[kind] <- struct{}{}:
+	case e.lanes.slots[kind] <- struct{}{}:
 	default:
 		undo()
 		return nil, busy("the pool is full")
 	}
 	if r.ReadAt > 0 {
 		select {
-		case e.pins <- struct{}{}:
-			return func() { <-e.pins; <-e.slots[kind]; undo() }, nil
+		case e.lanes.pins <- struct{}{}:
+			return func() { <-e.lanes.pins; <-e.lanes.slots[kind]; undo() }, nil
 		default:
-			<-e.slots[kind]
+			<-e.lanes.slots[kind]
 			undo()
 			return nil, busy("reads of an older change number are running as many as they may")
 		}
 	}
-	return func() { <-e.slots[kind]; undo() }, nil
+	return func() { <-e.lanes.slots[kind]; undo() }, nil
 }
 
 // installToken is the token of the installation that the names of the roles carry.
@@ -59,7 +54,13 @@ func (e *Executor) installToken(ctx context.Context) (string, error) {
 		return e.token, nil
 	}
 	var token string
-	if err := e.pool.Handle(pgconn.ReadPool).QueryRowContext(ctx, `SELECT token FROM install_token WHERE id = 1`).Scan(&token); err != nil {
+	if err := e.Lookup(ctx, func(ctx context.Context) error {
+		return e.pool.Handle(pgconn.ReadPool).QueryRowContext(ctx, `SELECT token FROM install_token WHERE id = 1`).Scan(&token)
+	}); err != nil {
+		var xe *Error
+		if errors.As(err, &xe) {
+			return "", xe
+		}
 		return "", newError(ReasonInternal, err)
 	}
 	if err := pgschema.CheckInstallToken(token); err != nil {

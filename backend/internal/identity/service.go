@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -48,6 +49,8 @@ type Service struct {
 	random func(n int) string
 	log    *slog.Logger
 	rec    access.AuditLog
+	// extMu orders the changes that a sign-in through an identity provider makes to the grants of a person (external.go).
+	extMu sync.Mutex
 }
 
 var (
