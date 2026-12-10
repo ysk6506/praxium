@@ -103,6 +103,7 @@ spec:
             - -store-dsn-file=/etc/praxium/db/dsn
             - -store-data-dir=/var/lib/praxium
             - -source-ingestion
+            # - -queries   # REST 질의. 켜기 전에 설치 안내서 6절의 `api harden`을 한 번 실행해요
             - -secrets-key-file=/run/praxium/key/master.key
             - -instance-name=$(POD_NAME)
           env:

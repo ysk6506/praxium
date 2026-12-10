@@ -33,6 +33,9 @@ type sourceOptions struct {
 	inbox string
 	// checkEvery is how often the connection of every source is checked (-source-check-every); 0 is never.
 	checkEvery time.Duration
+	// alertRoutes is the file of the routes alerts are handed over to (-alert-routes, ADR-0216); alertBeat is how often a heartbeat goes to each (-alert-heartbeat-every).
+	alertRoutes string
+	alertBeat   time.Duration
 }
 
 func addSourceFlags(fs *flag.FlagSet, o *sourceOptions) {
@@ -42,6 +45,8 @@ func addSourceFlags(fs *flag.FlagSet, o *sourceOptions) {
 	fs.StringVar(&o.denyRanges, "source-deny-ranges", "", "-source-ingestion: IP addresses and ranges (CIDR, comma separated) no source may be reached at, besides those always refused")
 	fs.StringVar(&o.inbox, "source-inbox", "", "-source-ingestion: the input folder file sources read from, by the plain file names their definitions give; outside -store-data-dir and the folder of -secrets-key-file")
 	fs.DurationVar(&o.checkEvery, "source-check-every", 0, "-source-ingestion: check the connection of every source this often, such as 15m, and leave alone a source that fails again and again (default: never)")
+	fs.StringVar(&o.alertRoutes, "alert-routes", "", "-source-ingestion: the JSON file of the routes alerts are handed over to by webhook: {\"routes\": [{\"route\": \"<routing key>\", \"url\": \"<address>\", \"secret\": \"<id of a token secret that signs the message>\"}]} (default: none, the alerts are still told by the stream of events)")
+	fs.DurationVar(&o.alertBeat, "alert-heartbeat-every", 0, "-alert-routes: how often a heartbeat is sent to each route, at least a minute (default 5m)")
 	fs.StringVar(&o.instance, "instance-name", "", "-source-ingestion: the name this server holds the runs of the sources as, the same from one start to the next "+
 		"(in Kubernetes the name of the pod); a server takes over at once the runs left under its name (default: the host name and the port it listens on)")
 }
@@ -61,6 +66,10 @@ func (o sourceOptions) given() string {
 		return "instance-name"
 	case o.checkEvery != 0:
 		return "source-check-every"
+	case o.alertRoutes != "":
+		return "alert-routes"
+	case o.alertBeat != 0:
+		return "alert-heartbeat-every"
 	}
 	return ""
 }
@@ -97,8 +106,8 @@ func checkSourceFlags(o serveOptions) error {
 		return kernel.Errorf(kernel.CodeInvalidValue, "-source-ingestion needs -store-data-dir: the folder of the definitions and secrets of the sources (praxium ingest import, praxium secret put)")
 	case s.keyFile == "":
 		return kernel.Errorf(kernel.CodeInvalidValue, "-source-ingestion needs -secrets-key-file: the master key file that opens the secrets of the sources (praxium secret keygen makes one)")
-	case s.checkEvery < 0 || (s.checkEvery > 0 && s.checkEvery < time.Minute):
-		return kernel.Errorf(kernel.CodeInvalidValue, "-source-check-every %s is too often: one minute at least (0 is never)", s.checkEvery)
+	case s.checkTimings() != nil:
+		return s.checkTimings()
 	case s.instance != "" && !instanceWord.MatchString(s.instance):
 		return kernel.Errorf(kernel.CodeInvalidValue, "-instance-name %q is not a name: letters, digits and . _ : - only, at most 128", s.instance)
 	}
@@ -106,6 +115,18 @@ func checkSourceFlags(o serveOptions) error {
 		return err
 	}
 	return checkInbox(s.inbox, o.storeDataDir, s.keyFile)
+}
+
+// checkTimings judges the intervals of the flags: a connection check and a heartbeat of the alerts are a minute apart at least (0 is never, and for the
+// heartbeat the default).
+func (s sourceOptions) checkTimings() error {
+	if s.alertBeat != 0 && s.alertBeat < time.Minute {
+		return kernel.Errorf(kernel.CodeInvalidValue, "-alert-heartbeat-every %s is too often: one minute at least", s.alertBeat)
+	}
+	if s.checkEvery < 0 || (s.checkEvery > 0 && s.checkEvery < time.Minute) {
+		return kernel.Errorf(kernel.CodeInvalidValue, "-source-check-every %s is too often: one minute at least (0 is never)", s.checkEvery)
+	}
+	return nil
 }
 
 // startSources puts the reading of sources together once the server listens, so that the address it listens on is the

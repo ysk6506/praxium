@@ -33,10 +33,10 @@ func identityRoutes() []routeSpec {
 	}
 }
 
-// directory is the management port, or a 404 when the server has none (the development authenticator).
+// directory is the management port, or the answer of a server that has none (the development authenticator).
 func (c *call) directory() (access.Directory, bool) {
 	if c.s.dir == nil {
-		c.notFound("resource", c.r.URL.Path)
+		c.featureOff(featureAccess)
 		return nil, false
 	}
 	c.w.Header().Set("Cache-Control", "no-store")

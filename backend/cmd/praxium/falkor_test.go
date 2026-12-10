@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/falkorsink"
+	"github.com/ysk6506/praxium/backend/internal/graph"
 )
 
 // The tests of the copy of the KGs into FalkorDB (ADR-0172). Every helper starts with fko, so that none meets a name of another test file of
@@ -200,5 +201,22 @@ func TestFkoKGExportWritesTheKGWhole(t *testing.T) {
 			t.Errorf("%v must fail", args)
 		}
 		fkoNoPassword(t, errOut)
+	}
+}
+
+// [REQ-460] The copy keeps the outcomes of the newest runs only, so that a server that nobody asks does not keep one for every run it made.
+func TestFkoTheCopyKeepsTheOutcomesOfTheNewestRunsOnly(t *testing.T) {
+	c := &falkorCopy{last: map[int64]graph.ExportState{}}
+	for no := int64(1); no <= 3*maxOutcomes; no++ {
+		c.remember(no, graph.ExportState{Seq: no})
+	}
+	if len(c.last) != maxOutcomes {
+		t.Fatalf("%d outcomes kept, want %d", len(c.last), maxOutcomes)
+	}
+	if c.outcomeOf(1) != nil || c.outcomeOf(2*maxOutcomes) != nil {
+		t.Errorf("an old run still has its outcome")
+	}
+	if o := c.outcomeOf(3 * maxOutcomes); o == nil || o.Seq != 3*maxOutcomes {
+		t.Errorf("the newest run lost its outcome: %v", o)
 	}
 }

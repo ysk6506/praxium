@@ -321,7 +321,7 @@ func TestIrwAServerWithoutTheFlagAnswersTheRoutesOfTheRunsThatItHasNoService(t *
 		{http.MethodGet, "/v1/sources/src_api", ""}, {http.MethodPost, "/v1/sync-runs", `{"kg":"main","source_id":"src_api"}`},
 		{http.MethodPost, "/v1/sync-runs/1:cancel", ""},
 	} {
-		irwWant(t, c.method+" "+c.path, s.irwCall(t, c.method, c.path, "irw-key-0021", c.body), http.StatusServiceUnavailable, "server.ingest_disabled")
+		irwWant(t, c.method+" "+c.path, s.irwCall(t, c.method, c.path, "irw-key-0021", c.body), http.StatusServiceUnavailable, "server.feature_disabled")
 	}
 }
 

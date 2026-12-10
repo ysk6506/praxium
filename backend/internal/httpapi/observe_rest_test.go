@@ -22,7 +22,7 @@ func obsWorld(t *testing.T) *kgWorld { return obsWorldWith(t, kgOptions{}, false
 
 // obsWorldWith is obsWorld over the options (the grants the server judges by), and with rackData the racks' dataset that has no data, so that the health of
 // Rack has a reason made of records.
-func obsWorldWith(t *testing.T, opts kgOptions, rackData bool) *kgWorld {
+func obsWorldWith(t *testing.T, opts kgOptions, rackData bool, roles ...access.Role) *kgWorld {
 	t.Helper()
 	min := 0.9
 	obj, problems := observe.ObjectiveDoc{ID: "ob.racks-named", Target: observe.Target{Kind: observe.ResObjectType, ID: "Rack"}, Kind: observe.ObjFillRate,
@@ -77,7 +77,10 @@ func obsWorldWith(t *testing.T, opts kgOptions, rackData bool) *kgWorld {
 		}
 		return svc
 	}
-	return buildKGWorld(t, opts, access.RoleViewer)
+	if len(roles) == 0 {
+		roles = []access.Role{access.RoleViewer}
+	}
+	return buildKGWorld(t, opts, roles...)
 }
 
 func okJSON(t *testing.T, r reply) map[string]any {

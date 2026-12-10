@@ -119,7 +119,7 @@ func TestRvwRoutesConfirmAndDiscardARunThatWaits(t *testing.T) {
 	}
 	for _, verb := range []string{"confirm", "discard"} {
 		none := irServer(t, nil, access.RoleOperator)
-		if r = none.irPost("/v1/sync-runs/7:"+verb, "", "key-rvw-0020"); r.status != http.StatusServiceUnavailable || r.code(t) != "server.ingest_disabled" {
+		if r = none.irPost("/v1/sync-runs/7:"+verb, "", "key-rvw-0020"); r.status != http.StatusServiceUnavailable || r.code(t) != "server.feature_disabled" {
 			t.Errorf("a %s on a server without the service: %d %s", verb, r.status, r.body)
 		}
 	}

@@ -13,6 +13,9 @@ touches_protected:
   - docs/product-specs/requirements.md
 amends_tests: []
 decision_hash: f93eb5367ac45128
+amended_by:
+  - adr: "0216"
+    what: 결정 5의 알림 가운데 규칙 5종, 근본 원인 묶기, 확인과 묵음, 웹훅 전달과 결정 11의 하트비트를 구현한다
 ---
 # ADR-0013 데이터 관측성: 실행기가 신호를 발행하고, 헬스 상태가 계보를 따라 전파되고, 사람과 에이전트가 함께 질의한다
 

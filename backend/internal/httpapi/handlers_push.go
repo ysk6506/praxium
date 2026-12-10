@@ -58,7 +58,7 @@ func (c *call) pushEnvelope() {
 	}
 	ps, ok := svc.(PushService)
 	if !ok {
-		c.fail("server.ingest_disabled", nil)
+		c.featureOff(featureIngest)
 		return
 	}
 	raw, err := io.ReadAll(io.LimitReader(c.r.Body, ingestsvc.MaxEnvelopeBytes+1))
@@ -107,7 +107,7 @@ func (c *call) startRefresh() {
 	}
 	rs, ok := svc.(RefreshService)
 	if !ok {
-		c.fail("server.ingest_disabled", nil)
+		c.featureOff(featureIngest)
 		return
 	}
 	var body refreshBody
@@ -162,7 +162,7 @@ func (c *call) maskRawRecords() {
 	}
 	ms, ok := svc.(MaskService)
 	if !ok {
-		c.fail("server.ingest_disabled", nil)
+		c.featureOff(featureIngest)
 		return
 	}
 	var body maskBody

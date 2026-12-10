@@ -27,10 +27,10 @@ func grantRoutes() []routeSpec {
 	}
 }
 
-// grantStore is the management of the grants, or a 404 when the server has none (the development authenticator).
+// grantStore is the management of the grants, or the answer of a server that has none (the development authenticator).
 func (c *call) grantStore() (access.GrantStore, bool) {
 	if c.s.grants == nil {
-		c.notFound("resource", c.r.URL.Path)
+		c.featureOff(featureAccess)
 		return nil, false
 	}
 	c.w.Header().Set("Cache-Control", "no-store")
@@ -199,7 +199,7 @@ func auditList(items []access.AuditEntry) *listDef {
 // question about one secret or one person reads that part of the record and not the newest few thousand lines.
 func (c *call) listAuditRecords() {
 	if c.s.audits == nil {
-		c.notFound("resource", c.r.URL.Path)
+		c.featureOff(featureAccess)
 		return
 	}
 	c.w.Header().Set("Cache-Control", "no-store")

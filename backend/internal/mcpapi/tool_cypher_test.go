@@ -102,7 +102,7 @@ func TestCyphRefusesWhatIsWrongAndPassesTheRefusalsOfTheDesk(t *testing.T) {
 			t.Errorf("%s: %v %s", code, isErr, text)
 		}
 	}
-	if _, isErr, text := callTool(t, readRig(t, w), "kg_cypher", map[string]any{"query": "RETURN 1"}); !isErr || errorCode(t, text) != "server.unavailable" {
+	if _, isErr, text := callTool(t, readRig(t, w), "kg_cypher", map[string]any{"query": "RETURN 1"}); !isErr || errorCode(t, text) != "server.feature_disabled" {
 		t.Errorf("no desk: %v %s", isErr, text)
 	}
 }

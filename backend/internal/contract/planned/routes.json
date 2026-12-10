@@ -10,40 +10,8 @@
       "status": "planned"
     },
     {
-      "method": "GET",
-      "path": "/v1/alert-rules",
-      "feature": "지표, 목표, 알림의 규칙, 알림, 알림의 확인·스누즈·넘기기",
-      "adr": "ADR-0013",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/alerts",
-      "feature": "지표, 목표, 알림의 규칙, 알림, 알림의 확인·스누즈·넘기기",
-      "adr": "ADR-0013",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/alerts/{alert_id}:acknowledge",
-      "feature": "지표, 목표, 알림의 규칙, 알림, 알림의 확인·스누즈·넘기기",
-      "adr": "ADR-0013",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
       "method": "POST",
       "path": "/v1/alerts/{alert_id}:hand-over",
-      "feature": "지표, 목표, 알림의 규칙, 알림, 알림의 확인·스누즈·넘기기",
-      "adr": "ADR-0013",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/alerts/{alert_id}:snooze",
       "feature": "지표, 목표, 알림의 규칙, 알림, 알림의 확인·스누즈·넘기기",
       "adr": "ADR-0013",
       "phase": "alpha-2",

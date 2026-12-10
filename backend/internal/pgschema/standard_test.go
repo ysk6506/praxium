@@ -35,6 +35,7 @@ func expectedTables(t *testing.T, reg *model.Registry) (types, withState int) {
 	return len(all), withState
 }
 
+// [REQ-560]
 func TestTheStandardModelHasAPlan(t *testing.T) {
 	reg, err := model.LoadStandard()
 	if err != nil {

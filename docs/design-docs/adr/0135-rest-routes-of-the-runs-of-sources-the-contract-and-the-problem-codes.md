@@ -76,6 +76,8 @@ amended_by:
     what: 결정 5의 accept가 받는 코드(computation_rules_changed가 더해진다)
   - adr: "0154"
     what: 결정의 경로 목록과 실행의 응답(레코드 문제의 경로와 실행 응답의 guard를 더한다)
+  - adr: "0214"
+    what: 결정 11의 server.ingest_disabled를 server.feature_disabled로 바꾼다
 ---
 # ADR-0135 수집 실행과 소스의 REST 경로
 

@@ -171,7 +171,7 @@ func runSaved(ctx context.Context, deps ToolDeps, q QueryTool, c Call) Result {
 		return Result{Problem: p, Read: read}
 	}
 	if deps.Queries == nil {
-		return Result{Problem: &kgread.Problem{Code: "server.unavailable", Params: map[string]any{"reason": "queries_not_served"}}, Read: read}
+		return Result{Problem: kgread.FeatureOff("queries", "-queries", "postgres"), Read: read}
 	}
 	ans, p := deps.Queries.RunQuery(ctx, c.Subject, QueryRun{ID: q.ID, KG: kg, Params: params})
 	if p != nil {

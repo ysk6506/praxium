@@ -369,7 +369,7 @@ func TestQrAFreeFormQueryIsForAPersonWithTheRole(t *testing.T) {
 func TestQrWithoutTheServiceTheRoutesSaySo(t *testing.T) {
 	e := qrServer(t, nil, access.SubjectPerson, nil, access.RoleEditor, access.RoleOperator)
 	for _, c := range [][3]string{{"GET", "/v1/saved-queries", ""}, {"POST", "/v1/saved-queries/x:run", `{}`}, {"POST", "/v1/kgs/main/queries:run", `{"sql":"SELECT 1"}`}} {
-		if r := qrSend(e, c[0], c[1], c[2]); r.status != http.StatusServiceUnavailable || r.code(t) != "server.unavailable" {
+		if r := qrSend(e, c[0], c[1], c[2]); r.status != http.StatusServiceUnavailable || r.code(t) != "server.feature_disabled" || irParams(t, r)["flag"] != "-queries" {
 			t.Errorf("%s %s: %d %s", c[0], c[1], r.status, r.body)
 		}
 	}

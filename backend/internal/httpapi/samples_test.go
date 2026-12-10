@@ -34,7 +34,7 @@ var pathSamples = map[string]string{
 	"kg": "main", "object_id": sampleRackID,
 	"user_id": "ada", "account_id": "ingest-demo", "token_id": "pxm_0123456789abcdef",
 	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "edge_id": "next-machine", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack", "grant_id": "g-0123abcd", "switch_id": "saved_servers-in-rack",
-	"resource_kind": "source", "resource_id": "src_inventory",
+	"resource_kind": "source", "resource_id": "src_inventory", "alert_id": "iss_0123456789abcdef",
 	"from_kg_version_id": "kv_00000000000000000000000000000001", "to_kg_version_id": "kv_00000000000000000000000000000002",
 }
 
@@ -65,12 +65,22 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/secrets/{secret_id}:release-sources": {Status: http.StatusForbidden},
 	// The health of the data (ADR-0203): the catalog of the metrics is closed and fixed by the build; the rest is read from the observability, which a server
 	// put together without one lacks (503). Their answers with one are in observe_rest_test.go.
+	// The version numbers of the server are for operators and administrators; their answers are in serverinfo_test.go.
+	"GET /v1/server-info":                                   {Status: http.StatusForbidden},
 	"POST /v1/metrics:query":                                {Status: http.StatusServiceUnavailable},
 	"GET /v1/objectives":                                    {Status: http.StatusServiceUnavailable},
 	"GET /v1/kgs/{kg}/health":                               {Status: http.StatusServiceUnavailable},
 	"GET /v1/kgs/{kg}/health/{resource_kind}/{resource_id}": {Status: http.StatusServiceUnavailable},
 	"POST /v1/kgs/{kg}/queries:health":                      {Status: http.StatusServiceUnavailable},
 	"POST /v1/kgs/{kg}/queries:quality":                     {Status: http.StatusServiceUnavailable},
+	// The alerts (ADR-0216): the world of the samples has none, so they answer 503, and the actions are for operators. Their answers with alerts are in alerts_rest_test.go.
+	"GET /v1/alert-rules":                    {Status: http.StatusServiceUnavailable},
+	"GET /v1/alert-heartbeat":                {Status: http.StatusServiceUnavailable},
+	"GET /v1/alerts":                         {Status: http.StatusServiceUnavailable},
+	"GET /v1/alerts/{alert_id}":              {Status: http.StatusServiceUnavailable},
+	"POST /v1/alerts/{alert_id}:acknowledge": {Status: http.StatusForbidden},
+	"POST /v1/alerts/{alert_id}:silence":     {Status: http.StatusForbidden},
+	"POST /v1/alerts/{alert_id}:unsilence":   {Status: http.StatusForbidden},
 	// The difference of two versions (REQ-130): the world of the samples has sealed none, so the versions are not found. Its answers
 	// with versions are in kg_versions_test.go.
 	"GET /v1/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}": {Status: http.StatusNotFound},
@@ -79,8 +89,8 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/kgs/{kg}/value-checks":      {Body: `{"object_id":"` + sampleRackID + `","expected":{"name":"Rack 1"},"since":"2030-01-01T00:00:00Z"}`},
 	"POST /v1/kgs/{kg}/queries:find":      {Body: `{"object_type":"Rack","limit":2,"shape":"items"}`},
 	// The management of users, service accounts and tokens (ADR-0044). The samples run as a viewer on a server with
-	// no directory: the routes for administrators answer 403, and the two that any caller may use answer 404 as
-	// there is nothing to manage. Their answers with a directory are in identity_test.go.
+	// no directory: the routes for administrators answer 403, and the two that any caller may use answer 503 server.feature_disabled
+	// (ADR-0214) as there is nothing to manage. Their answers with a directory are in identity_test.go.
 	"GET /v1/users":                                 {Status: http.StatusForbidden},
 	"POST /v1/users":                                {Status: http.StatusForbidden},
 	"POST /v1/users/{user_id}:disable":              {Status: http.StatusForbidden},
@@ -88,9 +98,9 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/system-accounts":                      {Status: http.StatusForbidden},
 	"POST /v1/system-accounts/{account_id}:disable": {Status: http.StatusForbidden},
 	"POST /v1/tokens":                               {Status: http.StatusForbidden},
-	"GET /v1/tokens":                                {Status: http.StatusNotFound},
-	"GET /v1/tokens/{token_id}":                     {Status: http.StatusNotFound},
-	"POST /v1/tokens/{token_id}:revoke":             {Status: http.StatusNotFound},
+	"GET /v1/tokens":                                {Status: http.StatusServiceUnavailable},
+	"GET /v1/tokens/{token_id}":                     {Status: http.StatusServiceUnavailable},
+	"POST /v1/tokens/{token_id}:revoke":             {Status: http.StatusServiceUnavailable},
 	// The sources and the runs of the sources (ADR-0135). The samples run as a viewer on a server that was not started with
 	// -source-ingestion: the reads say so with their own code (a server without a service is not a route that is missing), and
 	// the start and the cancel are for operators. Their answers with a service are in ingestrest_test.go.
