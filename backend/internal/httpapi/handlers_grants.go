@@ -21,6 +21,7 @@ func grantRoutes() []routeSpec {
 	return []routeSpec{
 		get("/v1/grants", grantReaders, (*call).listGrants),
 		post("/v1/grants", admins, (*call).createGrant),
+		get("/v1/grants/{grant_id}", grantReaders, (*call).getGrant),
 		revoke,
 		get("/v1/audit-records", grantReaders, (*call).listAuditRecords),
 	}
@@ -58,7 +59,14 @@ func grantView(g access.Grant, now time.Time) map[string]any {
 		"scope": map[string]any{"kgs": nonNilStrings(g.Scope.KGs), "members": members, "object_conditions": conds}, "max_grade": string(g.MaxGrade),
 		"state": g.State(now), "reason": g.Reason, "granted_by": g.GrantedBy, "granted_at": timeText(g.GrantedAt),
 		"expires_at": timeText(g.ExpiresAt), "revoked_at": timeText(g.RevokedAt), "revoked_by": textOrNil(g.RevokedBy), "delegate": delegate,
+		"etag": grantETag(g),
 	}
+}
+
+// grantETag is the entity tag of a grant (ADR-0225): a grant is never edited, it is only revoked, so the tag follows who revoked it and when. The state that time
+// gives it (expired) is not part of it.
+func grantETag(g access.Grant) string {
+	return tagOfFields(map[string]any{"id": g.ID, "revoked_at": timeText(g.RevokedAt), "revoked_by": g.RevokedBy})
 }
 
 func grantList(items []access.Grant, now time.Time) *listDef {
@@ -72,7 +80,7 @@ func grantList(items []access.Grant, now time.Time) *listDef {
 			"granted_at": g.GrantedAt.UTC().Format(time.RFC3339),
 		}})
 	}
-	return finishFields(d, "id", "subject_id", "subject_kind", "role", "scope", "max_grade", "state", "reason", "granted_by", "granted_at", "expires_at", "revoked_at", "revoked_by", "delegate")
+	return finishFields(d, "id", "subject_id", "subject_kind", "role", "scope", "max_grade", "state", "reason", "granted_by", "granted_at", "expires_at", "revoked_at", "revoked_by", "delegate", "etag")
 }
 
 func (c *call) listGrants() {
@@ -86,6 +94,21 @@ func (c *call) listGrants() {
 		return
 	}
 	c.serveList(grantList(items, c.s.clock.Now()), "identity", "", nil)
+}
+
+// getGrant serves GET /v1/grants/{grant_id}: one grant, with the tag a revoke of it names in If-Match (ADR-0225).
+func (c *call) getGrant() {
+	store, ok := c.grantStore()
+	if !ok {
+		return
+	}
+	g, err := store.GetGrant(c.r.Context(), c.r.PathValue("grant_id"))
+	if err != nil {
+		c.idError(err)
+		return
+	}
+	c.w.Header().Set("ETag", grantETag(g))
+	c.ok(grantView(g, c.s.clock.Now()), nil)
 }
 
 type grantBody struct {
@@ -145,6 +168,7 @@ func (c *call) createGrant() {
 		c.idError(err)
 		return
 	}
+	c.w.Header().Set("ETag", grantETag(g))
 	c.created(grantView(g, c.s.clock.Now()))
 }
 
@@ -157,11 +181,20 @@ func (c *call) revokeGrant() {
 	if !ok || !c.readIdempotent(&struct{}{}) {
 		return
 	}
+	have, err := store.GetGrant(c.r.Context(), id)
+	if err != nil {
+		c.idError(err)
+		return
+	}
+	if !c.ifMatch(grantETag(have)) {
+		return
+	}
 	g, err := store.RevokeGrant(c.r.Context(), c.subject, id)
 	if err != nil {
 		c.idError(err)
 		return
 	}
+	c.w.Header().Set("ETag", grantETag(g))
 	c.ok(grantView(g, c.s.clock.Now()), nil)
 }
 

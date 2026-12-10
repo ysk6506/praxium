@@ -53,6 +53,7 @@ var requestSamples = map[string]sampleSpec{
 	// who holds none of the roles of these routes. Their answers are in grants_rest_test.go and audit_rest_test.go.
 	"GET /v1/grants":                               {Status: http.StatusForbidden},
 	"POST /v1/grants":                              {Status: http.StatusForbidden},
+	"GET /v1/grants/{grant_id}":                    {Status: http.StatusForbidden},
 	"POST /v1/grants/{grant_id}:revoke":            {Status: http.StatusForbidden},
 	"GET /v1/audit-records":                        {Status: http.StatusForbidden},
 	"GET /v1/usage-records":                        {Status: http.StatusForbidden},
@@ -163,6 +164,8 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/proposals/{proposal_id}:request-review":   {Status: http.StatusForbidden},
 	"POST /v1/proposals/{proposal_id}:approve":          {Status: http.StatusForbidden},
 	"POST /v1/proposals/{proposal_id}:close":            {Status: http.StatusForbidden},
+	"POST /v1/proposals/{proposal_id}:reject":           {Status: http.StatusForbidden},
+	"GET /v1/proposals/{proposal_id}/changes":           {Status: http.StatusServiceUnavailable},
 	"POST /v1/proposals/{proposal_id}:merge":            {Status: http.StatusForbidden},
 	"POST /v1/proposals/{proposal_id}:record-rationale": {Status: http.StatusForbidden},
 	"POST /v1/proposals/{proposal_id}:dry-run":          {Status: http.StatusForbidden},

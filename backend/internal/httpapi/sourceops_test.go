@@ -286,12 +286,28 @@ func TestSecretsAreChangedByOperatorsAndNeverAnswerOrLogAValue(t *testing.T) {
 	if r.status != 201 || sec.created.Fields["token"] != soSecret || sec.created.Scope[0] != "src_inventory" || sec.created.AllowedHosts[0].Port != 443 || r.header.Get("Location") != "/v1/secrets/inventory_login" {
 		t.Fatalf("a put: %d %s %+v", r.status, r.body, sec.created)
 	}
-	r = e.soSend("POST", "/v1/secrets/inventory_login/versions", `{"fields":{"token":"`+soSecret+`-2"},"current_version":1}`)
+	// [REQ-1327] a new version and a retire name the tag the secret was read with, like a change and a delete do
+	for _, target := range []string{"/v1/secrets/inventory_login/versions", "/v1/secrets/inventory_login/versions/1:retire"} {
+		body := `{"fields":{"token":"` + soSecret + `-2"}}`
+		if strings.HasSuffix(target, ":retire") {
+			body = ``
+		}
+		if r = e.soSend("POST", target, body); r.status != 428 {
+			t.Errorf("%s without If-Match: %d", target, r.status)
+		}
+		if r = e.soSend("POST", target, body, "If-Match", `"stale"`); r.status != 412 || r.header.Get("ETag") == "" {
+			t.Errorf("%s with a stale tag: %d %v", target, r.status, r.header)
+		}
+	}
+	if sec.added != nil {
+		t.Fatalf("a refused request put in a version: %+v", sec.added)
+	}
+	r = e.soSend("POST", "/v1/secrets/inventory_login/versions", `{"fields":{"token":"`+soSecret+`-2"}}`, "If-Match", etag)
 	e.irFits("POST", "/v1/secrets/{secret_id}/versions", r)
 	if r.status != 201 || sec.added["token"] != soSecret+"-2" || sec.current != 1 {
 		t.Fatalf("a new version: %d %s", r.status, r.body)
 	}
-	r = e.soSend("POST", "/v1/secrets/inventory_login/versions/1:retire", ``)
+	r = e.soSend("POST", "/v1/secrets/inventory_login/versions/1:retire", ``, "If-Match", etag)
 	e.irFits("POST", "/v1/secrets/{secret_id}/versions/{version}:retire", r)
 	if r.status != 200 {
 		t.Errorf("a retire: %d %s", r.status, r.body)

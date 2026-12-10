@@ -1027,7 +1027,7 @@
           },
           "group": {
             "type": "string",
-            "description": "The group: one of the nine groups of the problems, or source, mapping or definition for a code of a check."
+            "description": "The group: one of the nine groups of the problems; for a code of a check, the first word of the code, which is the kind of document it is about (source, mapping, objective, alert_rule, edge_definition, saved_query, type_overlay) or definition for what is wrong before the document is read."
           },
           "status": {
             "type": ["integer", "null"],
@@ -1036,7 +1036,7 @@
           "kind": {
             "type": "string",
             "enum": ["problem", "definition_check"],
-            "description": "problem: the code of the problem of an answer. definition_check: the code of one finding of the check of a source or a mapping (the code of an entry of errors[] of definition-items:validate and :apply)."
+            "description": "problem: the code of the problem of an answer. definition_check: the code of one finding of the check of a document of a definition (the code of an entry of errors[] of the routes that check or write one)."
           },
           "meaning": {
             "type": "string",

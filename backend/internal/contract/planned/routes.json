@@ -699,14 +699,6 @@
     },
     {
       "method": "POST",
-      "path": "/v1/proposals/{proposal_id}:reject",
-      "feature": "검토, 승인, 줄, 닫기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
       "path": "/v1/proposals:from-items",
       "feature": "작은 변경을 제안 하나로",
       "adr": "ADR-0014",

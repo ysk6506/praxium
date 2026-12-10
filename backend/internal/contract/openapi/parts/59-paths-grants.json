@@ -142,7 +142,8 @@
                       "expires_at": null,
                       "revoked_at": null,
                       "revoked_by": null,
-                      "delegate": null
+                      "delegate": null,
+                      "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                     }
                   ],
                   "meta": {
@@ -232,6 +233,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -263,7 +267,8 @@
                     "expires_at": null,
                     "revoked_at": null,
                     "revoked_by": null,
-                    "delegate": null
+                    "delegate": null,
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
@@ -315,7 +320,7 @@
       "post": {
         "operationId": "revokeGrant",
         "summary": "Take a grant back",
-        "description": "Takes the grant back from now on. A grant that is revoked stays listed. For administrators only.",
+        "description": "Takes the grant back from now on. A grant that is revoked stays listed. If-Match is needed (the tag of the grant from GET /v1/grants/{grant_id} or the list): 428 without it, 412 when the grant changed since. For administrators only.",
         "tags": ["identity"],
         "x-required-role": ["admin"],
         "x-safe": false,
@@ -332,6 +337,9 @@
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -340,6 +348,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -371,7 +382,8 @@
                     "expires_at": null,
                     "revoked_at": "2030-01-03T00:00:00Z",
                     "revoked_by": "root",
-                    "delegate": null
+                    "delegate": null,
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
@@ -398,11 +410,17 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -1109,6 +1127,103 @@
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/grants/{grant_id}": {
+      "get": {
+        "operationId": "getGrant",
+        "summary": "Read one grant",
+        "description": "One grant with its tag (the ETag header and the field etag), which a revoke of it sends back as If-Match. For administrators and auditors.",
+        "tags": ["identity"],
+        "x-required-role": ["admin", "auditor"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "grant_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the grant.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The grant.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantAnswer"
+                },
+                "example": {
+                  "data": {
+                    "id": "g-0123abcd",
+                    "subject_id": "ada",
+                    "subject_kind": "person",
+                    "role": "approver",
+                    "scope": {
+                      "kgs": ["sales"],
+                      "members": [
+                        {
+                          "kind": "type",
+                          "id": "order"
+                        }
+                      ],
+                      "object_conditions": {}
+                    },
+                    "max_grade": "restricted",
+                    "state": "revoked",
+                    "reason": "approves the order type",
+                    "granted_by": "root",
+                    "granted_at": "2030-01-02T03:04:05Z",
+                    "expires_at": null,
+                    "revoked_at": "2030-01-03T00:00:00Z",
+                    "revoked_by": "root",
+                    "delegate": null,
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

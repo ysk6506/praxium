@@ -118,7 +118,7 @@ func (c *call) readDocument(create bool) (json.RawMessage, bool) {
 		return nil, false
 	}
 	if len(raw) == 0 {
-		c.fail("invalid_input.body_malformed", nil)
+		c.fail("invalid_input.field", map[string]any{"message": "the body is the document, and it is empty"}, field("", "invalid_input.field_required", map[string]any{}))
 		return nil, false
 	}
 	return raw, true

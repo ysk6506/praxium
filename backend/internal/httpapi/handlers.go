@@ -52,7 +52,7 @@ func (c *call) contractDocument() {
 // problemDetail explains one error code: the address a problem's type points at.
 func (c *call) problemDetail() {
 	code := c.r.PathValue("code")
-	for _, entry := range errorCodeEntries() {
+	for _, entry := range errorCodeEntries(c.s.defKinds) {
 		if entry["code"] == code {
 			c.ok(entry, nil)
 			return

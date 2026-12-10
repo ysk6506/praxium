@@ -258,16 +258,37 @@ func TestGrantsAreGivenAndTakenBackByAnAdministrator(t *testing.T) {
 	if st, _ = e.call("viewer", "POST", "/v1/grants/"+id+":revoke", "", ""); st != 403 {
 		t.Fatalf("a viewer revokes nothing: %d", st)
 	}
+	// [REQ-1326] a revoke names the tag the grant was read with: none is 428, another is 412, and the grant is read with its tag from its own address
+	if st, out = e.call("admin", "POST", "/v1/grants/"+id+":revoke", "", ""); st != 428 || dfcStr(out, "code") != "invalid_input.precondition_required" {
+		t.Fatalf("a revoke with no If-Match: %d %v", st, out)
+	}
+	e.ifMatch = `"stale"`
+	if st, out = e.call("admin", "POST", "/v1/grants/"+id+":revoke", "", ""); st != 412 || dfcStr(out, "code") != "conflict.version_mismatch" || dfcStr(out["params"].(map[string]any), "current_etag") != d["etag"] {
+		t.Fatalf("a revoke with a stale tag: %d %v", st, out)
+	}
+	e.ifMatch = ""
+	if st, out = e.call("auditor", "GET", "/v1/grants/"+id, "/v1/grants/{grant_id}", ""); st != 200 || dfcData(out)["etag"] != d["etag"] {
+		t.Fatalf("a grant is read with its tag: %d %v", st, out)
+	}
+	if st, _ = e.call("viewer", "GET", "/v1/grants/"+id, "", ""); st != 403 {
+		t.Fatalf("a viewer reads no grant: %d", st)
+	}
+	e.ifMatch, _ = d["etag"].(string)
 	st, out = e.call("admin", "POST", "/v1/grants/"+id+":revoke", "/v1/grants/{grant_id}:revoke", "")
 	if d = dfcData(out); st != 200 || d["state"] != "revoked" || d["revoked_by"] != "admin" {
 		t.Fatalf("revoke: %d %v", st, out)
 	}
+	if st, _ = e.call("admin", "POST", "/v1/grants/"+id+":revoke", "", ""); st != 412 {
+		t.Fatalf("the tag of a revoked grant is not the one it was read with: %d", st)
+	}
+	e.ifMatch = "*"
 	if st, _ = e.call("admin", "POST", "/v1/grants/"+id+":revoke", "", ""); st != 409 {
 		t.Fatalf("a revoked grant is revoked once: %d", st)
 	}
 	if st, _ = e.call("admin", "POST", "/v1/grants/g-nope:revoke", "", ""); st != 404 {
 		t.Fatalf("a grant that is not there: %d", st)
 	}
+	e.ifMatch = ""
 }
 
 // [REQ-163] [REQ-221]
@@ -308,7 +329,9 @@ func TestAnApproverWithNoActiveGrantApprovesNothing(t *testing.T) {
 	}
 	e := grNew(t, belongs)
 	_, out := e.call("admin", "POST", "/v1/grants", "", `{"subject_id":"ap1","role":"approver","scope":{"members":[{"kind":"type","id":"server"}]}}`)
+	e.ifMatch = "*"
 	e.call("admin", "POST", "/v1/grants/"+dfcStr(dfcData(out), "id")+":revoke", "", "")
+	e.ifMatch = ""
 	_, p, h, _ := e.open("ed1", "x", dfcPut("note", "server"))
 	e.review("ed1", p)
 	if st, out := e.call("ap1", "POST", "/v1/proposals/"+p+":approve", "", `{"content_hash":"`+h+`"}`); st != 403 || dfcStr(out, "code") != "permission.not_in_scope" {

@@ -200,6 +200,10 @@
           "some_hidden": {
             "type": "boolean",
             "description": "Whether some resource under it is hidden from the caller."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag of the alert as it is now: send it back as If-Match to change it (ADR-0225)."
           }
         },
         "required": [
@@ -219,7 +223,8 @@
           "acknowledged_at",
           "silenced_until",
           "members",
-          "some_hidden"
+          "some_hidden",
+          "etag"
         ]
       },
       "AlertList": {
@@ -542,6 +547,10 @@
               "$ref": "#/components/schemas/AlertDelivery"
             },
             "description": "How its messages were handed over."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag of the alert as it is now: send it back as If-Match to change it (ADR-0225)."
           }
         },
         "required": [
@@ -564,7 +573,8 @@
           "some_hidden",
           "occurrences",
           "silences",
-          "deliveries"
+          "deliveries",
+          "etag"
         ]
       },
       "AlertDetailAnswer": {

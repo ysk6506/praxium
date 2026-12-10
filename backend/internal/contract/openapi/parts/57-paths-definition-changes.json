@@ -729,7 +729,7 @@
             "name": "fields",
             "in": "query",
             "required": false,
-            "description": "Comma-separated fields to keep in each item. Selectable: approvals, approvals_given, approvals_needed, branch_id, close_reason, closed_by, content_hash, created_at, created_by, emergency_reason, merged_set_no, origin, proposal_id, risk_grade, state, summary, title, updated_at, version.",
+            "description": "Comma-separated fields to keep in each item. Selectable: approvals, approvals_given, approvals_needed, branch_id, close_note, close_reason, closed_by, content_hash, created_at, created_by, emergency_reason, merged_set_no, origin, proposal_id, risk_grade, state, summary, title, updated_at, version.",
             "schema": {
               "type": "string"
             }
@@ -2167,6 +2167,333 @@
                     "trace_id": "tr-0123456789abcdef"
                   }
                 }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/proposals/{proposal_id}:reject": {
+      "post": {
+        "operationId": "rejectDefinitionProposal",
+        "summary": "Reject a proposal",
+        "description": "Sends back a proposal that is in review or approved: it is closed, with its branch, with the reason rejected and the reason the reviewer wrote (close_note), which is required. It is the counterpart of an approval and is judged by the same people: only a person rejects; an author of the proposal, and whoever acts for or is acted for by an author, is refused (permission.self_approval; the author closes the proposal) unless solo_approval is on; a reviewer must hold the scope of every changed item (permission.not_in_scope). The rules of the organization standard and of the sensitivity are for approving: a reviewer who may not approve an item may still send it back. A rejection is final: the authors make a new branch. The proposal says it in an event of proposal_state_changed, the audit record has definition_proposal_rejected (and definition_rejection_refused for a refusal), and meta.allowed_actions of the proposal has reject. The Idempotency-Key is needed.",
+        "tags": ["definitions"],
+        "x-required-role": ["approver", "model_steward", "admin"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the proposal.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The content that was looked at, and why it is sent back.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectDefinitionProposalRequest"
+              },
+              "example": {
+                "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "reason": "The new property would be read by no one; name the source that fills it."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The proposal, closed as rejected.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionProposalAnswer"
+                },
+                "example": {
+                  "data": {
+                    "proposal_id": "P-000001",
+                    "branch_id": "B-000001",
+                    "title": "Add an owner property",
+                    "summary": null,
+                    "state": "closed",
+                    "origin": "change",
+                    "created_by": {
+                      "id": "ada",
+                      "kind": "person",
+                      "on_behalf_of": null,
+                      "agent_run_id": null
+                    },
+                    "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "approvals": [
+                      {
+                        "by": {
+                          "id": "grace",
+                          "kind": "person",
+                          "on_behalf_of": null,
+                          "agent_run_id": null
+                        },
+                        "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        "at": "2030-01-02T03:04:05Z",
+                        "solo": false,
+                        "emergency": false
+                      }
+                    ],
+                    "close_reason": "rejected",
+                    "closed_by": "ap1",
+                    "close_note": "The new property would be read by no one; name the source that fills it.",
+                    "merged_set_no": null,
+                    "emergency_reason": null,
+                    "version": 2,
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "updated_at": "2030-01-02T03:04:05Z"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/proposals/{proposal_id}/changes": {
+      "get": {
+        "operationId": "listDefinitionProposalChanges",
+        "summary": "List what a proposal changes",
+        "description": "The items the branch of the proposal changes, each with the revision it started from, the revision the head holds now and what differs between the document it started from and the one the branch holds, by the pointer of each value. A reviewer reads it with the proposal (the risk and its reasons, the dry run, the candidate KG, the saved queries it may break, the check of the migration, the conflicts) and, for what each changed item reaches, GET /v1/definitions-lineage?item_id=. Filter on kind, change and base_moved. meta.proposal_content_hash is the content_hash of the proposal the list is of: the one an approval or a rejection names.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the proposal.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "object",
+                  "description": "Filter on kind.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "change": {
+                  "type": "object",
+                  "description": "Filter on change.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "base_moved": {
+                  "type": "object",
+                  "description": "Filter on base_moved.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: change, item_id, kind, name. By item_id when left out.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: base_content_hash, base_moved, base_revision, change, changes, changes_count, content_hash, head_revision, item_id, kind, name.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the items the proposal changes.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionProposalChangeList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "item_id": "item-000001",
+                      "kind": "overlay",
+                      "name": "server",
+                      "change": "modified",
+                      "base_revision": 3,
+                      "head_revision": 3,
+                      "base_moved": false,
+                      "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "base_content_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+                      "changes_count": 1,
+                      "changes": [
+                        {
+                          "pointer": "/properties/owner/required",
+                          "op": "replace",
+                          "before": false,
+                          "after": true
+                        }
+                      ]
+                    }
+                  ],
+                  "meta": {
+                    "proposal_id": "P-000001",
+                    "proposal_content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false,
+                      "has_more": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             }
           },

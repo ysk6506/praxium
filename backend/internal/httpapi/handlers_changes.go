@@ -73,6 +73,7 @@ func changeRoutes() []routeSpec {
 		get("/v1/branches/{branch_id}/conflicts", reader, (*call).branchConflicts),
 		get("/v1/proposals", reader, (*call).listProposals),
 		get("/v1/proposals/{proposal_id}", reader, (*call).getProposal),
+		get("/v1/proposals/{proposal_id}/changes", reader, (*call).listProposalChanges),
 		action("/v1/proposals/{proposal_id}:request-review", "proposal_action", changeEditor, (*call).requestReview),
 		action("/v1/proposals/{proposal_id}:approve", "proposal_action", approvers, (*call).approveProposal),
 		action("/v1/proposals/{proposal_id}:reject", "proposal_action", approvers, (*call).rejectProposal),

@@ -78,7 +78,7 @@ func (s *Server) routeSpecs() []routeSpec {
 		get("/v1/catalog", authed, (*call).listCatalogs),
 		get("/v1/catalog/link-meanings", authed, listHandler(func(l *registryLists) *listDef { return l.meanings })),
 		get("/v1/catalog/channels", authed, listHandler(func(l *registryLists) *listDef { return l.channels })),
-		get("/v1/catalog/error-codes", authed, listHandler(func(l *registryLists) *listDef { return l.errorCodes })),
+		get("/v1/catalog/error-codes", authed, (*call).listErrorCodes),
 		get("/v1/catalog/reason-codes", authed, listHandler(func(l *registryLists) *listDef { return l.reasonCodes })),
 		get("/v1/roles", authed, listHandler(func(l *registryLists) *listDef { return l.roles })),
 		get("/v1/value-types", reader, listHandler(func(l *registryLists) *listDef { return l.valueTypes })),

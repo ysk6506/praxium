@@ -417,7 +417,8 @@
                           "health_state": "affected_upstream"
                         }
                       ],
-                      "hidden_members": 0
+                      "hidden_members": 0,
+                      "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                     }
                   ],
                   "meta": {
@@ -507,6 +508,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -582,7 +586,8 @@
                         "sent_at": "2030-01-02T03:04:05Z",
                         "created_at": "2030-01-02T03:04:05Z"
                       }
-                    ]
+                    ],
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
@@ -598,7 +603,7 @@
       "post": {
         "operationId": "acknowledgeAlert",
         "summary": "Take an alert",
-        "description": "Marks the open occurrence of an alert as taken by the caller. Taking it again changes nothing (meta.changed is false). An alert that is resolved cannot be taken (conflict.state). The Idempotency-Key is needed. For operators and administrators.",
+        "description": "Marks the open occurrence of an alert as taken by the caller. Taking it again changes nothing (meta.changed is false). An alert that is resolved cannot be taken (conflict.state). The Idempotency-Key is needed. For operators and administrators. If-Match is needed (the tag of the alert from its detail or the list): 428 without it, 412 when the alert changed since (taken, held back, let go or resolved); the answer carries the tag it has now.",
         "tags": ["alerts"],
         "x-required-role": ["operator", "admin"],
         "x-safe": false,
@@ -615,6 +620,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -623,6 +631,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -665,6 +676,21 @@
           "406": {
             "$ref": "#/components/responses/NotAcceptable"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           },
@@ -673,15 +699,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }
@@ -690,7 +707,7 @@
       "post": {
         "operationId": "silenceAlert",
         "summary": "Hold an alert back",
-        "description": "Holds the alert back from the hand-over to its route until the time (at least a minute and at most 30 days from now). The alert goes on and the stream of events still tells it; a silence that held it before ends. The Idempotency-Key is needed. For operators and administrators.",
+        "description": "Holds the alert back from the hand-over to its route until the time (at least a minute and at most 30 days from now). The alert goes on and the stream of events still tells it; a silence that held it before ends. The Idempotency-Key is needed. For operators and administrators. If-Match is needed (the tag of the alert from its detail or the list): 428 without it, 412 when the alert changed since (taken, held back, let go or resolved); the answer carries the tag it has now.",
         "tags": ["alerts"],
         "x-required-role": ["operator", "admin"],
         "x-safe": false,
@@ -707,6 +724,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "requestBody": {
@@ -730,6 +750,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -769,17 +792,11 @@
           "406": {
             "$ref": "#/components/responses/NotAcceptable"
           },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/Unavailable"
-          },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -789,6 +806,18 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
           }
         }
       }
@@ -797,7 +826,7 @@
       "post": {
         "operationId": "unsilenceAlert",
         "summary": "Let an alert go again",
-        "description": "Ends the silence that holds an alert, so it is handed over again. meta.changed says whether a silence held it. The Idempotency-Key is needed. For operators and administrators.",
+        "description": "Ends the silence that holds an alert, so it is handed over again. meta.changed says whether a silence held it. The Idempotency-Key is needed. For operators and administrators. If-Match is needed (the tag of the alert from its detail or the list): 428 without it, 412 when the alert changed since (taken, held back, let go or resolved); the answer carries the tag it has now.",
         "tags": ["alerts"],
         "x-required-role": ["operator", "admin"],
         "x-safe": false,
@@ -814,6 +843,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -822,6 +854,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -857,6 +892,21 @@
           "406": {
             "$ref": "#/components/responses/NotAcceptable"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           },
@@ -865,15 +915,6 @@
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
           }
         }
       }

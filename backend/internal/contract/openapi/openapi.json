@@ -892,6 +892,10 @@
             "description": "The check of the root cause that says what is wrong; left out for a caller cut by rows when the check is made of rows.",
             "type": "string"
           },
+          "etag": {
+            "description": "The tag of the alert as it is now: send it back as If-Match to change it (ADR-0225).",
+            "type": "string"
+          },
           "first_opened_at": {
             "description": "When the first occurrence began.",
             "format": "date-time",
@@ -996,7 +1000,8 @@
           "acknowledged_at",
           "silenced_until",
           "members",
-          "some_hidden"
+          "some_hidden",
+          "etag"
         ],
         "type": "object"
       },
@@ -1222,6 +1227,10 @@
             },
             "type": "array"
           },
+          "etag": {
+            "description": "The tag of the alert as it is now: send it back as If-Match to change it (ADR-0225).",
+            "type": "string"
+          },
           "first_opened_at": {
             "description": "When the first occurrence began.",
             "format": "date-time",
@@ -1343,7 +1352,8 @@
           "some_hidden",
           "occurrences",
           "silences",
-          "deliveries"
+          "deliveries",
+          "etag"
         ],
         "type": "object"
       },
@@ -7446,6 +7456,13 @@
               "null"
             ]
           },
+          "close_note": {
+            "description": "The reason the reviewer wrote when the proposal was rejected (POST /v1/proposals/{proposal_id}:reject); null for a proposal that was closed any other way.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "close_reason": {
             "description": "abandoned, rejected or superseded once closed; null while it is not.",
             "type": [
@@ -8076,6 +8093,142 @@
         ],
         "type": "object"
       },
+      "DefinitionProposalChange": {
+        "description": "One item a proposal changes, with what differs between the document it started from and the one the branch holds.",
+        "properties": {
+          "base_content_hash": {
+            "description": "The content hash of the document the branch started from; null for an item the base did not have.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base_moved": {
+            "description": "True when the head holds another revision than the one the branch started from: the item changed on the main line since, and the merge may conflict (GET /v1/branches/{branch_id}/conflicts).",
+            "type": "boolean"
+          },
+          "base_revision": {
+            "description": "The revision of the item the branch started from; null for an item the base did not have.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "change": {
+            "description": "What the branch does to the item.",
+            "enum": [
+              "added",
+              "modified",
+              "removed"
+            ],
+            "type": "string"
+          },
+          "changes": {
+            "description": "What differs, by the pointer of each value (RFC 6901), sorted by pointer. An added or removed item is one entry at the pointer of the whole document.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionDiffChange"
+            },
+            "type": "array"
+          },
+          "changes_count": {
+            "description": "How many entries changes has.",
+            "type": "integer"
+          },
+          "content_hash": {
+            "description": "The content hash of the document the branch holds; null for a removal.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "head_revision": {
+            "description": "The revision the head of the definitions holds now; null when the head has none.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "item_id": {
+            "description": "The id of the item.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of the item.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The name of the item.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "change",
+          "base_revision",
+          "head_revision",
+          "base_moved",
+          "content_hash",
+          "base_content_hash",
+          "changes_count",
+          "changes"
+        ],
+        "type": "object"
+      },
+      "DefinitionProposalChangeList": {
+        "description": "The items a proposal changes.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionProposalChange"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DefinitionProposalChangeListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionProposalChangeListMeta": {
+        "description": "The meta of the items a proposal changes.",
+        "properties": {
+          "proposal_content_hash": {
+            "description": "The content_hash of the proposal the list is of: the content an approval or a rejection names.",
+            "type": "string"
+          },
+          "proposal_id": {
+            "description": "The id of the proposal the list is of.",
+            "type": "string"
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete",
+          "proposal_id",
+          "proposal_content_hash"
+        ],
+        "type": "object"
+      },
       "DefinitionProposalDetailAnswer": {
         "description": "One proposal with what blocks its merge.",
         "properties": {
@@ -8213,6 +8366,13 @@
                 },
                 "type": [
                   "object",
+                  "null"
+                ]
+              },
+              "close_note": {
+                "description": "The reason the reviewer wrote when the proposal was rejected (POST /v1/proposals/{proposal_id}:reject); null for a proposal that was closed any other way.",
+                "type": [
+                  "string",
                   "null"
                 ]
               },
@@ -9977,11 +10137,11 @@
             "type": "string"
           },
           "group": {
-            "description": "The group: one of the nine groups of the problems, or source, mapping or definition for a code of a check.",
+            "description": "The group: one of the nine groups of the problems; for a code of a check, the first word of the code, which is the kind of document it is about (source, mapping, objective, alert_rule, edge_definition, saved_query, type_overlay) or definition for what is wrong before the document is read.",
             "type": "string"
           },
           "kind": {
-            "description": "problem: the code of the problem of an answer. definition_check: the code of one finding of the check of a source or a mapping (the code of an entry of errors[] of definition-items:validate and :apply).",
+            "description": "problem: the code of the problem of an answer. definition_check: the code of one finding of the check of a document of a definition (the code of an entry of errors[] of the routes that check or write one).",
             "enum": [
               "problem",
               "definition_check"
@@ -10985,6 +11145,10 @@
               "null"
             ]
           },
+          "etag": {
+            "description": "The tag of the grant as it is now: send it back as If-Match to change it (ADR-0225).",
+            "type": "string"
+          },
           "expires_at": {
             "description": "When it ends, UTC; null when it does not end.",
             "format": "date-time",
@@ -11077,7 +11241,8 @@
           "expires_at",
           "revoked_at",
           "revoked_by",
-          "delegate"
+          "delegate",
+          "etag"
         ],
         "type": "object"
       },
@@ -19222,6 +19387,26 @@
         ],
         "type": "object"
       },
+      "RejectDefinitionProposalRequest": {
+        "description": "The rejection of the content that was looked at, with the reason.",
+        "properties": {
+          "content_hash": {
+            "description": "The content_hash of the proposal as it was read; another content is refused.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the proposal is sent back, in the words of the reviewer: 1 to 2000 characters. The authors read it in close_note of the proposal.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_hash",
+          "reason"
+        ],
+        "type": "object"
+      },
       "RestoreDefinitionSetRequest": {
         "description": "Brings the content of an earlier set back as a new proposal.",
         "properties": {
@@ -20241,6 +20426,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "etag": {
+            "description": "The tag of the secret as it is now: send it back as If-Match to change it (ADR-0225).",
+            "type": "string"
+          },
           "field_names": {
             "description": "The fields of the kind.",
             "items": {
@@ -20321,7 +20510,8 @@
           "versions",
           "created_at",
           "scope",
-          "allowed_hosts"
+          "allowed_hosts",
+          "etag"
         ],
         "type": "object"
       },
@@ -20585,10 +20775,6 @@
       "SecretVersionInput": {
         "description": "The next version of a secret.",
         "properties": {
-          "current_version": {
-            "description": "The version the caller saw in use; when the secret has moved on the call is refused (412), so that a request that was already taken is not taken twice.",
-            "type": "integer"
-          },
           "fields": {
             "additionalProperties": {
               "type": "string"
@@ -25221,6 +25407,7 @@
                       "acknowledged_at": null,
                       "acknowledged_by": null,
                       "check": "run_failed",
+                      "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
                       "first_opened_at": "2030-01-02T03:04:05Z",
                       "hidden_members": 0,
                       "issue_id": "iss_0123456789abcdef",
@@ -25371,6 +25558,7 @@
                         "state": "sent"
                       }
                     ],
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
                     "first_opened_at": "2030-01-02T03:04:05Z",
                     "hidden_members": 0,
                     "issue_id": "iss_0123456789abcdef",
@@ -25432,6 +25620,9 @@
             },
             "description": "The answer.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -25475,7 +25666,7 @@
     },
     "/v1/alerts/{alert_id}:acknowledge": {
       "post": {
-        "description": "Marks the open occurrence of an alert as taken by the caller. Taking it again changes nothing (meta.changed is false). An alert that is resolved cannot be taken (conflict.state). The Idempotency-Key is needed. For operators and administrators.",
+        "description": "Marks the open occurrence of an alert as taken by the caller. Taking it again changes nothing (meta.changed is false). An alert that is resolved cannot be taken (conflict.state). The Idempotency-Key is needed. For operators and administrators. If-Match is needed (the tag of the alert from its detail or the list): 428 without it, 412 when the alert changed since (taken, held back, let go or resolved); the answer carries the tag it has now.",
         "operationId": "acknowledgeAlert",
         "parameters": [
           {
@@ -25489,6 +25680,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -25519,6 +25713,9 @@
             },
             "description": "The answer.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -25542,11 +25739,17 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -25572,7 +25775,7 @@
     },
     "/v1/alerts/{alert_id}:silence": {
       "post": {
-        "description": "Holds the alert back from the hand-over to its route until the time (at least a minute and at most 30 days from now). The alert goes on and the stream of events still tells it; a silence that held it before ends. The Idempotency-Key is needed. For operators and administrators.",
+        "description": "Holds the alert back from the hand-over to its route until the time (at least a minute and at most 30 days from now). The alert goes on and the stream of events still tells it; a silence that held it before ends. The Idempotency-Key is needed. For operators and administrators. If-Match is needed (the tag of the alert from its detail or the list): 428 without it, 412 when the alert changed since (taken, held back, let go or resolved); the answer carries the tag it has now.",
         "operationId": "silenceAlert",
         "parameters": [
           {
@@ -25586,6 +25789,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "requestBody": {
@@ -25628,6 +25834,9 @@
             },
             "description": "The answer.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -25651,6 +25860,9 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
@@ -25659,6 +25871,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -25684,7 +25899,7 @@
     },
     "/v1/alerts/{alert_id}:unsilence": {
       "post": {
-        "description": "Ends the silence that holds an alert, so it is handed over again. meta.changed says whether a silence held it. The Idempotency-Key is needed. For operators and administrators.",
+        "description": "Ends the silence that holds an alert, so it is handed over again. meta.changed says whether a silence held it. The Idempotency-Key is needed. For operators and administrators. If-Match is needed (the tag of the alert from its detail or the list): 428 without it, 412 when the alert changed since (taken, held back, let go or resolved); the answer carries the tag it has now.",
         "operationId": "unsilenceAlert",
         "parameters": [
           {
@@ -25698,6 +25913,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -25721,6 +25939,9 @@
             },
             "description": "The answer.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -25744,11 +25965,17 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -26890,7 +27117,7 @@
     },
     "/v1/catalog/error-codes": {
       "get": {
-        "description": "The closed catalogue of error codes: the codes of the problems of the API (kind problem, with a status) and the codes of the checks of a definition (kind definition_check, no status; they come in errors[] of definition-items:validate and :apply). Every code has the keys its params may have, and no problem or finding has another key: a test of the server holds every problem it sends to this list. The words a screen shows are the screen's own, built from the code and params.",
+        "description": "The closed catalogue of error codes: the codes of the problems of the API (kind problem, with a status) and the codes of the checks of a definition (kind definition_check, no status; they come in errors[] of the routes that check or write a definition, and /v1/catalog/definition-error-codes lists the same codes by the kind of document they are about). Every code has the keys its params may have, and no problem or finding has another key (a finding of a check has, besides, the keys message, item, document, line and column when they apply, which are not listed for each code): a test of the server holds every problem it sends to this list. The words a screen shows are the screen's own, built from the code and params.",
         "operationId": "listErrorCodes",
         "parameters": [
           {
@@ -30881,6 +31108,7 @@
                   "data": [
                     {
                       "delegate": null,
+                      "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
                       "expires_at": null,
                       "granted_at": "2030-01-02T03:04:05Z",
                       "granted_by": "root",
@@ -31011,6 +31239,7 @@
                 "example": {
                   "data": {
                     "delegate": null,
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
                     "expires_at": null,
                     "granted_at": "2030-01-02T03:04:05Z",
                     "granted_by": "root",
@@ -31047,6 +31276,9 @@
             },
             "description": "The new grant.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -31100,9 +31332,113 @@
         "x-safe": false
       }
     },
+    "/v1/grants/{grant_id}": {
+      "get": {
+        "description": "One grant with its tag (the ETag header and the field etag), which a revoke of it sends back as If-Match. For administrators and auditors.",
+        "operationId": "getGrant",
+        "parameters": [
+          {
+            "description": "The id of the grant.",
+            "in": "path",
+            "name": "grant_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "delegate": null,
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "expires_at": null,
+                    "granted_at": "2030-01-02T03:04:05Z",
+                    "granted_by": "root",
+                    "id": "g-0123abcd",
+                    "max_grade": "restricted",
+                    "reason": "approves the order type",
+                    "revoked_at": "2030-01-03T00:00:00Z",
+                    "revoked_by": "root",
+                    "role": "approver",
+                    "scope": {
+                      "kgs": [
+                        "sales"
+                      ],
+                      "members": [
+                        {
+                          "id": "order",
+                          "kind": "type"
+                        }
+                      ],
+                      "object_conditions": {}
+                    },
+                    "state": "revoked",
+                    "subject_id": "ada",
+                    "subject_kind": "person"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrantAnswer"
+                }
+              }
+            },
+            "description": "The grant.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read one grant",
+        "tags": [
+          "identity"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "auditor"
+        ],
+        "x-safe": true
+      }
+    },
     "/v1/grants/{grant_id}:revoke": {
       "post": {
-        "description": "Takes the grant back from now on. A grant that is revoked stays listed. For administrators only.",
+        "description": "Takes the grant back from now on. A grant that is revoked stays listed. If-Match is needed (the tag of the grant from GET /v1/grants/{grant_id} or the list): 428 without it, 412 when the grant changed since. For administrators only.",
         "operationId": "revokeGrant",
         "parameters": [
           {
@@ -31116,6 +31452,9 @@
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -31125,6 +31464,7 @@
                 "example": {
                   "data": {
                     "delegate": null,
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
                     "expires_at": null,
                     "granted_at": "2030-01-02T03:04:05Z",
                     "granted_by": "root",
@@ -31161,6 +31501,9 @@
             },
             "description": "The revoked grant.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -31184,11 +31527,17 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -40412,7 +40761,7 @@
             }
           },
           {
-            "description": "Comma-separated fields to keep in each item. Selectable: approvals, approvals_given, approvals_needed, branch_id, close_reason, closed_by, content_hash, created_at, created_by, emergency_reason, merged_set_no, origin, proposal_id, risk_grade, state, summary, title, updated_at, version.",
+            "description": "Comma-separated fields to keep in each item. Selectable: approvals, approvals_given, approvals_needed, branch_id, close_note, close_reason, closed_by, content_hash, created_at, created_by, emergency_reason, merged_set_no, origin, proposal_id, risk_grade, state, summary, title, updated_at, version.",
             "in": "query",
             "name": "fields",
             "required": false,
@@ -40674,6 +41023,202 @@
           }
         },
         "summary": "Read a proposal",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/proposals/{proposal_id}/changes": {
+      "get": {
+        "description": "The items the branch of the proposal changes, each with the revision it started from, the revision the head holds now and what differs between the document it started from and the one the branch holds, by the pointer of each value. A reviewer reads it with the proposal (the risk and its reasons, the dry run, the candidate KG, the saved queries it may break, the check of the migration, the conflicts) and, for what each changed item reaches, GET /v1/definitions-lineage?item_id=. Filter on kind, change and base_moved. meta.proposal_content_hash is the content_hash of the proposal the list is of: the one an approval or a rejection names.",
+        "operationId": "listDefinitionProposalChanges",
+        "parameters": [
+          {
+            "description": "The id of the proposal.",
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "base_moved": {
+                  "description": "Filter on base_moved.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "change": {
+                  "description": "Filter on change.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "kind": {
+                  "description": "Filter on kind.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: change, item_id, kind, name. By item_id when left out.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: base_content_hash, base_moved, base_revision, change, changes, changes_count, content_hash, head_revision, item_id, kind, name.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "base_content_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+                      "base_moved": false,
+                      "base_revision": 3,
+                      "change": "modified",
+                      "changes": [
+                        {
+                          "after": true,
+                          "before": false,
+                          "op": "replace",
+                          "pointer": "/properties/owner/required"
+                        }
+                      ],
+                      "changes_count": 1,
+                      "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "head_revision": 3,
+                      "item_id": "item-000001",
+                      "kind": "overlay",
+                      "name": "server"
+                    }
+                  ],
+                  "meta": {
+                    "proposal_content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "proposal_id": "P-000001",
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionProposalChangeList"
+                }
+              }
+            },
+            "description": "A page of the items the proposal changes.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List what a proposal changes",
         "tags": [
           "definitions"
         ],
@@ -41452,6 +41997,147 @@
         "x-long-running": false,
         "x-required-role": [
           "editor",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/proposals/{proposal_id}:reject": {
+      "post": {
+        "description": "Sends back a proposal that is in review or approved: it is closed, with its branch, with the reason rejected and the reason the reviewer wrote (close_note), which is required. It is the counterpart of an approval and is judged by the same people: only a person rejects; an author of the proposal, and whoever acts for or is acted for by an author, is refused (permission.self_approval; the author closes the proposal) unless solo_approval is on; a reviewer must hold the scope of every changed item (permission.not_in_scope). The rules of the organization standard and of the sensitivity are for approving: a reviewer who may not approve an item may still send it back. A rejection is final: the authors make a new branch. The proposal says it in an event of proposal_state_changed, the audit record has definition_proposal_rejected (and definition_rejection_refused for a refusal), and meta.allowed_actions of the proposal has reject. The Idempotency-Key is needed.",
+        "operationId": "rejectDefinitionProposal",
+        "parameters": [
+          {
+            "description": "The id of the proposal.",
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "reason": "The new property would be read by no one; name the source that fills it."
+              },
+              "schema": {
+                "$ref": "#/components/schemas/RejectDefinitionProposalRequest"
+              }
+            }
+          },
+          "description": "The content that was looked at, and why it is sent back.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals": [
+                      {
+                        "at": "2030-01-02T03:04:05Z",
+                        "by": {
+                          "agent_run_id": null,
+                          "id": "grace",
+                          "kind": "person",
+                          "on_behalf_of": null
+                        },
+                        "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        "emergency": false,
+                        "solo": false
+                      }
+                    ],
+                    "branch_id": "B-000001",
+                    "close_note": "The new property would be read by no one; name the source that fills it.",
+                    "close_reason": "rejected",
+                    "closed_by": "ap1",
+                    "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "created_by": {
+                      "agent_run_id": null,
+                      "id": "ada",
+                      "kind": "person",
+                      "on_behalf_of": null
+                    },
+                    "emergency_reason": null,
+                    "merged_set_no": null,
+                    "origin": "change",
+                    "proposal_id": "P-000001",
+                    "state": "closed",
+                    "summary": null,
+                    "title": "Add an owner property",
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "version": 2
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionProposalAnswer"
+                }
+              }
+            },
+            "description": "The proposal, closed as rejected.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Reject a proposal",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "approver",
+          "model_steward",
           "admin"
         ],
         "x-safe": false
@@ -43556,6 +44242,7 @@
                         }
                       ],
                       "created_at": "2030-01-02T03:04:05Z",
+                      "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
                       "field_names": [
                         "username",
                         "password"
@@ -43683,6 +44370,7 @@
                       }
                     ],
                     "created_at": "2030-01-02T03:04:05Z",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
                     "field_names": [
                       "username",
                       "password"
@@ -43712,6 +44400,9 @@
             },
             "description": "The secret that was made.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -43849,7 +44540,7 @@
         "x-safe": false
       },
       "get": {
-        "description": "What the secret is and may be used for, with the tag to send back as If-Match to change what it may be used for. No value.",
+        "description": "What the secret is and may be used for, with its tag (the ETag header and the field etag) to send back as If-Match to change it, to give it a version or to retire one. No value.",
         "operationId": "getSecret",
         "parameters": [
           {
@@ -43875,6 +44566,7 @@
                       }
                     ],
                     "created_at": "2030-01-02T03:04:05Z",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
                     "field_names": [
                       "username",
                       "password"
@@ -43904,6 +44596,9 @@
             },
             "description": "The secret.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -43990,6 +44685,7 @@
                       }
                     ],
                     "created_at": "2030-01-02T03:04:05Z",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
                     "field_names": [
                       "username",
                       "password"
@@ -44019,6 +44715,9 @@
             },
             "description": "The secret as it is now.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -44078,7 +44777,7 @@
     },
     "/v1/secrets/{secret_id}/versions": {
       "post": {
-        "description": "Puts in the next version, which is the one in use from then on (an older one stays until it is retired). The fields are all of the fields of the kind. current_version, when it is given, is the version the caller saw in use: a secret that moved on is refused with 412 so that a request that was already taken is not taken twice. It is not kept for an Idempotency-Key (the body holds the value, and a key would keep its hash). The change is one line of the audit log that names the secret and the version and never a value. Until grants have a scope, the roles operator and admin change any secret.",
+        "description": "Puts in the next version, which is the one in use from then on (an older one stays until it is retired). The fields are all of the fields of the kind. If-Match is needed (the tag the caller read the secret with): a secret that moved on is refused with 412 and one read with no tag with 428, so that a request that was already taken is not taken twice. It is not kept for an Idempotency-Key (the body holds the value, and a key would keep its hash). The change is one line of the audit log that names the secret and the version and never a value. Until grants have a scope, the roles operator and admin change any secret.",
         "operationId": "addSecretVersion",
         "parameters": [
           {
@@ -44092,13 +44791,15 @@
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "example": {
-                "current_version": 1,
                 "fields": {
                   "password": "example-not-a-real-password-2",
                   "username": "reader"
@@ -44125,6 +44826,7 @@
                       }
                     ],
                     "created_at": "2030-01-02T03:04:05Z",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
                     "field_names": [
                       "username",
                       "password"
@@ -44154,6 +44856,9 @@
             },
             "description": "The secret with its new version.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -44186,6 +44891,9 @@
           "422": {
             "$ref": "#/components/responses/Unprocessable"
           },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           },
@@ -44210,7 +44918,7 @@
     },
     "/v1/secrets/{secret_id}/versions/{version}:retire": {
       "post": {
-        "description": "Retires one version: its ciphertext is deleted and the retirement is sealed under the master key. A secret that sources refer to keeps at least one version in use: retiring the last is conflict.state_not_allowed (reason referenced_by_source). A version that is retired already is refused (reason already_retired). The unit of retiring is the version; there is no body. It is not kept for an Idempotency-Key (the body holds the value, and a key would keep its hash). The change is one line of the audit log that names the secret and the version and never a value. Until grants have a scope, the roles operator and admin change any secret.",
+        "description": "Retires one version: its ciphertext is deleted and the retirement is sealed under the master key. A secret that sources refer to keeps at least one version in use: retiring the last is conflict.state_not_allowed (reason referenced_by_source). A version that is retired already is refused (reason already_retired). The unit of retiring is the version; there is no body. It is not kept for an Idempotency-Key (the body holds the value, and a key would keep its hash). The change is one line of the audit log that names the secret and the version and never a value. Until grants have a scope, the roles operator and admin change any secret. If-Match is needed (the tag the caller read the secret with): 428 without it and 412 when the secret changed since.",
         "operationId": "retireSecretVersion",
         "parameters": [
           {
@@ -44234,6 +44942,9 @@
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -44249,6 +44960,7 @@
                       }
                     ],
                     "created_at": "2030-01-02T03:04:05Z",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
                     "field_names": [
                       "username",
                       "password"
@@ -44278,6 +44990,9 @@
             },
             "description": "The secret with the version retired.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -44301,8 +45016,14 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

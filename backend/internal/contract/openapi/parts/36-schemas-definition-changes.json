@@ -236,6 +236,10 @@
             "type": ["string", "null"],
             "description": "Who closed it."
           },
+          "close_note": {
+            "type": ["string", "null"],
+            "description": "The reason the reviewer wrote when the proposal was rejected (POST /v1/proposals/{proposal_id}:reject); null for a proposal that was closed any other way."
+          },
           "merged_set_no": {
             "type": ["integer", "null"],
             "description": "The set the merge made; null before."
@@ -1159,6 +1163,10 @@
               "closed_by": {
                 "type": ["string", "null"],
                 "description": "Who closed it."
+              },
+              "close_note": {
+                "type": ["string", "null"],
+                "description": "The reason the reviewer wrote when the proposal was rejected (POST /v1/proposals/{proposal_id}:reject); null for a proposal that was closed any other way."
               },
               "merged_set_no": {
                 "type": ["integer", "null"],
@@ -2773,6 +2781,129 @@
           }
         },
         "required": ["type", "base", "next", "added", "removed", "modified"]
+      },
+      "RejectDefinitionProposalRequest": {
+        "type": "object",
+        "description": "The rejection of the content that was looked at, with the reason.",
+        "properties": {
+          "content_hash": {
+            "type": "string",
+            "description": "The content_hash of the proposal as it was read; another content is refused."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Why the proposal is sent back, in the words of the reviewer: 1 to 2000 characters. The authors read it in close_note of the proposal."
+          }
+        },
+        "required": ["content_hash", "reason"]
+      },
+      "DefinitionProposalChange": {
+        "type": "object",
+        "description": "One item a proposal changes, with what differs between the document it started from and the one the branch holds.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "kind": {
+            "type": ["string", "null"],
+            "description": "The kind of the item."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "The name of the item."
+          },
+          "change": {
+            "type": "string",
+            "enum": ["added", "modified", "removed"],
+            "description": "What the branch does to the item."
+          },
+          "base_revision": {
+            "type": ["integer", "null"],
+            "description": "The revision of the item the branch started from; null for an item the base did not have."
+          },
+          "head_revision": {
+            "type": ["integer", "null"],
+            "description": "The revision the head of the definitions holds now; null when the head has none."
+          },
+          "base_moved": {
+            "type": "boolean",
+            "description": "True when the head holds another revision than the one the branch started from: the item changed on the main line since, and the merge may conflict (GET /v1/branches/{branch_id}/conflicts)."
+          },
+          "content_hash": {
+            "type": ["string", "null"],
+            "description": "The content hash of the document the branch holds; null for a removal."
+          },
+          "base_content_hash": {
+            "type": ["string", "null"],
+            "description": "The content hash of the document the branch started from; null for an item the base did not have."
+          },
+          "changes_count": {
+            "type": "integer",
+            "description": "How many entries changes has."
+          },
+          "changes": {
+            "type": "array",
+            "description": "What differs, by the pointer of each value (RFC 6901), sorted by pointer. An added or removed item is one entry at the pointer of the whole document.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionDiffChange"
+            }
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "change",
+          "base_revision",
+          "head_revision",
+          "base_moved",
+          "content_hash",
+          "base_content_hash",
+          "changes_count",
+          "changes"
+        ]
+      },
+      "DefinitionProposalChangeList": {
+        "type": "object",
+        "description": "The items a proposal changes.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionProposalChange"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DefinitionProposalChangeListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DefinitionProposalChangeListMeta": {
+        "type": "object",
+        "description": "The meta of the items a proposal changes.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "proposal_id": {
+            "type": "string",
+            "description": "The id of the proposal the list is of."
+          },
+          "proposal_content_hash": {
+            "type": "string",
+            "description": "The content_hash of the proposal the list is of: the content an approval or a rejection names."
+          }
+        },
+        "required": ["trace_id", "result_complete", "proposal_id", "proposal_content_hash"]
       }
     }
   }

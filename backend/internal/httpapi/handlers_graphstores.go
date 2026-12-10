@@ -192,25 +192,6 @@ func graphStoreETag(s GraphStoreInfo) string {
 	return digestETag(raw)
 }
 
-// ifMatch judges the If-Match header of a change against the entity tag of what is there now (rest-api.md 3-6): none is 428, another tag is
-// 412, which says the tag that is current. "*" matches whatever is there; with nothing there (current "") it matches too, as the change
-// that makes it needs no version to hold.
-func (c *call) ifMatch(current string) bool {
-	got := strings.TrimSpace(c.r.Header.Get("If-Match"))
-	switch {
-	case got == "":
-		c.fail("invalid_input.precondition_required", nil)
-	case got == "*" || strings.TrimPrefix(got, "W/") == current:
-		return true
-	default:
-		if current != "" {
-			c.w.Header().Set("ETag", current)
-		}
-		c.fail("conflict.version_mismatch", map[string]any{"current_etag": current})
-	}
-	return false
-}
-
 // storeIfMatch judges If-Match of a change of a graph store against the store as it is now: a store that is not there is not found.
 func (c *call) storeIfMatch(svc GraphStoreService, id string) bool {
 	cur, err := svc.GraphStore(c.r.Context(), id)

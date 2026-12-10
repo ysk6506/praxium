@@ -33,7 +33,6 @@ type registryLists struct {
 	roles       *listDef
 	meanings    *listDef
 	channels    *listDef
-	errorCodes  *listDef
 	reasonCodes *listDef
 	eventCodes  *listDef
 	catalogs    *listDef
@@ -56,7 +55,6 @@ func buildRegistryLists(reg *model.Registry) *registryLists {
 	l.roles = roleList()
 	l.meanings = meaningList()
 	l.channels = channelList()
-	l.errorCodes = errorCodeList()
 	l.reasonCodes = reasonCodeList()
 	l.eventCodes = eventCodeList()
 	l.catalogs = catalogList()
@@ -271,26 +269,54 @@ func channelList() *listDef {
 
 // errorCodeList is the catalogue of the codes a screen builds its words from: the codes of the problems of the API (kind problem), which have a status, and the
 // codes of the checks of a definition (kind definition_check), which come in errors[] of the answers that check one and have none. Each has the keys of its params.
-func errorCodeList() *listDef {
+func errorCodeList(dk DefinitionKinds) *listDef {
 	d := &listDef{filters: map[string][]string{"group": opsEqIn, "status": opsNumber, "code": {"prefix"}, "kind": opsEqIn}}
-	for _, out := range errorCodeEntries() {
+	for _, out := range errorCodeEntries(dk) {
 		d.rows = append(d.rows, row{id: out["code"].(string), vals: map[string]any{"group": out["group"], "status": out["status"], "code": out["code"], "kind": out["kind"]}, out: out})
 	}
 	return finish(d)
 }
 
-// errorCodeEntries are the entries of the catalogue as an answer shows them: the codes of the problems, then the codes of the checks.
-func errorCodeEntries() []map[string]any {
+// errorCodeEntries are the entries of the catalogue as an answer shows them: the codes of the problems, then the codes of the checks of sources and mappings and,
+// where the server has the kinds of definition, of the other kinds (objectives, alert rules, edge definitions, saved queries, type overlays), by code.
+func errorCodeEntries(dk DefinitionKinds) []map[string]any {
 	var out []map[string]any
 	for _, p := range contract.ProblemCodes() {
 		out = append(out, map[string]any{"code": p.Code, "group": p.Group, "status": p.Status, "kind": "problem", "meaning": p.Meaning, "params": p.Params})
 	}
+	type check struct {
+		meaning string
+		params  []string
+	}
+	checks := map[string]check{}
 	for _, c := range ingestsvc.DefinitionCheckCodes() {
-		group, _, _ := strings.Cut(c.Code, ".")
-		out = append(out, map[string]any{"code": c.Code, "group": group, "status": nil, "kind": "definition_check", "meaning": c.Meaning, "params": c.Params})
+		checks[c.Code] = check{c.Meaning, c.Params}
+	}
+	if dk != nil {
+		for _, cat := range dk.Catalogs() {
+			if cat.Name != definitionErrorCodes {
+				continue
+			}
+			for _, it := range cat.Items {
+				params, _ := it.Attributes["params"].([]string)
+				checks[it.ID] = check{it.Description, params}
+			}
+		}
+	}
+	codes := make([]string, 0, len(checks))
+	for code := range checks {
+		codes = append(codes, code)
+	}
+	sort.Strings(codes)
+	for _, code := range codes {
+		group, _, _ := strings.Cut(code, ".")
+		out = append(out, map[string]any{"code": code, "group": group, "status": nil, "kind": "definition_check", "meaning": checks[code].meaning, "params": nonNilStrings(checks[code].params)})
 	}
 	return out
 }
+
+// definitionErrorCodes is the name of the catalog of the codes of the checks of the kinds of definition (GET /v1/catalog/definition-error-codes).
+const definitionErrorCodes = "definition-error-codes"
 
 func reasonCodeList() *listDef {
 	d := &listDef{}

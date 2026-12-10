@@ -539,7 +539,8 @@
                           "host": "inventory.example.test",
                           "port": 443
                         }
-                      ]
+                      ],
+                      "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                     }
                   ],
                   "meta": {
@@ -628,6 +629,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -655,7 +659,8 @@
                         "host": "inventory.example.test",
                         "port": 443
                       }
-                    ]
+                    ],
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
@@ -704,7 +709,7 @@
       "get": {
         "operationId": "getSecret",
         "summary": "Read a secret's meta",
-        "description": "What the secret is and may be used for, with the tag to send back as If-Match to change what it may be used for. No value.",
+        "description": "What the secret is and may be used for, with its tag (the ETag header and the field etag) to send back as If-Match to change it, to give it a version or to retire one. No value.",
         "tags": ["secrets"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -726,6 +731,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -753,7 +761,8 @@
                         "host": "inventory.example.test",
                         "port": 443
                       }
-                    ]
+                    ],
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
@@ -830,6 +839,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -857,7 +869,8 @@
                         "host": "inventory.example.test",
                         "port": 443
                       }
-                    ]
+                    ],
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
@@ -991,7 +1004,7 @@
       "post": {
         "operationId": "addSecretVersion",
         "summary": "Give a secret its next version",
-        "description": "Puts in the next version, which is the one in use from then on (an older one stays until it is retired). The fields are all of the fields of the kind. current_version, when it is given, is the version the caller saw in use: a secret that moved on is refused with 412 so that a request that was already taken is not taken twice. It is not kept for an Idempotency-Key (the body holds the value, and a key would keep its hash). The change is one line of the audit log that names the secret and the version and never a value. Until grants have a scope, the roles operator and admin change any secret.",
+        "description": "Puts in the next version, which is the one in use from then on (an older one stays until it is retired). The fields are all of the fields of the kind. If-Match is needed (the tag the caller read the secret with): a secret that moved on is refused with 412 and one read with no tag with 428, so that a request that was already taken is not taken twice. It is not kept for an Idempotency-Key (the body holds the value, and a key would keep its hash). The change is one line of the audit log that names the secret and the version and never a value. Until grants have a scope, the roles operator and admin change any secret.",
         "tags": ["secrets"],
         "x-required-role": ["operator", "admin"],
         "x-safe": false,
@@ -1008,6 +1021,9 @@
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "requestBody": {
@@ -1022,8 +1038,7 @@
                 "fields": {
                   "username": "reader",
                   "password": "example-not-a-real-password-2"
-                },
-                "current_version": 1
+                }
               }
             }
           }
@@ -1034,6 +1049,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -1061,7 +1079,8 @@
                         "host": "inventory.example.test",
                         "port": 443
                       }
-                    ]
+                    ],
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
@@ -1097,6 +1116,9 @@
           "422": {
             "$ref": "#/components/responses/Unprocessable"
           },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           },
@@ -1113,7 +1135,7 @@
       "post": {
         "operationId": "retireSecretVersion",
         "summary": "Retire a version of a secret",
-        "description": "Retires one version: its ciphertext is deleted and the retirement is sealed under the master key. A secret that sources refer to keeps at least one version in use: retiring the last is conflict.state_not_allowed (reason referenced_by_source). A version that is retired already is refused (reason already_retired). The unit of retiring is the version; there is no body. It is not kept for an Idempotency-Key (the body holds the value, and a key would keep its hash). The change is one line of the audit log that names the secret and the version and never a value. Until grants have a scope, the roles operator and admin change any secret.",
+        "description": "Retires one version: its ciphertext is deleted and the retirement is sealed under the master key. A secret that sources refer to keeps at least one version in use: retiring the last is conflict.state_not_allowed (reason referenced_by_source). A version that is retired already is refused (reason already_retired). The unit of retiring is the version; there is no body. It is not kept for an Idempotency-Key (the body holds the value, and a key would keep its hash). The change is one line of the audit log that names the secret and the version and never a value. Until grants have a scope, the roles operator and admin change any secret. If-Match is needed (the tag the caller read the secret with): 428 without it and 412 when the secret changed since.",
         "tags": ["secrets"],
         "x-required-role": ["operator", "admin"],
         "x-safe": false,
@@ -1140,6 +1162,9 @@
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -1148,6 +1173,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -1175,7 +1203,8 @@
                         "host": "inventory.example.test",
                         "port": 443
                       }
-                    ]
+                    ],
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
@@ -1202,8 +1231,14 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

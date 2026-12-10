@@ -15,6 +15,10 @@ func listHandler(pick func(*registryLists) *listDef) func(*call) {
 	return func(c *call) { listWith(c, pick(c.v().lists)) }
 }
 
+// listErrorCodes serves GET /v1/catalog/error-codes: the codes of the problems and of the checks of the definitions, which the server may hold more of than a build
+// of the registry knows (the kinds of definition are the server's).
+func (c *call) listErrorCodes() { listWith(c, errorCodeList(c.s.defKinds)) }
+
 // listWith serves one list definition of the registry.
 func listWith(c *call, def *listDef) {
 	c.serveList(def, c.v().lists.generation, c.registryETag(), map[string]any{"model_hash": c.v().lists.generation})

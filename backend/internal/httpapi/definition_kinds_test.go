@@ -68,7 +68,7 @@ func (dkKinds) Plan(_ context.Context, kind, name string, body json.RawMessage, 
 		problems = append(problems, httpapi.DocProblem{Pointer: "/id", Code: "dk.id.name_mismatch", Params: map[string]any{"name": name, "id": doc.ID}, Message: "the id is not the name"})
 	}
 	if doc.Severity != "info" && doc.Severity != "warning" && doc.Severity != "critical" {
-		problems = append(problems, httpapi.DocProblem{Pointer: "/severity", Code: "dk.severity.value", Params: map[string]any{"allowed": []string{"info", "warning", "critical"}}, Message: "the severity is one of info, warning, critical"})
+		problems = append(problems, httpapi.DocProblem{Pointer: "/severity", Code: "objective.severity.value", Params: map[string]any{"allowed": []string{"info", "warning", "critical"}}, Message: "the severity is one of info, warning, critical"})
 	}
 	if len(problems) > 0 {
 		return httpapi.DefinitionPlan{Name: name, Problems: problems}, nil
@@ -163,7 +163,7 @@ func TestDkValidateTellsTheFieldTheCodeAndTheValues(t *testing.T) {
 		t.Fatalf("a check of a wrong document: %d %v", st, out)
 	}
 	p := ps[0].(map[string]any)
-	if p["pointer"] != "/severity" || p["code"] != "dk.severity.value" || p["params"].(map[string]any)["allowed"] == nil || p["message"] == "" {
+	if p["pointer"] != "/severity" || p["code"] != "objective.severity.value" || p["params"].(map[string]any)["allowed"] == nil || p["message"] == "" {
 		t.Fatalf("the problem: %v", p)
 	}
 	st, out = e.call("viewer", "POST", dkObjectives+":validate", dkObjectives+":validate", dkDoc())
@@ -202,7 +202,7 @@ func TestDkWriteIsAProposalOfTheDefinitions(t *testing.T) {
 	}
 	st, out = s.call("both", "POST", dkObjectives, dkObjectives, dkDocWith("loud"))
 	errs, _ := out["errors"].([]any)
-	if st != 422 || len(errs) != 1 || errs[0].(map[string]any)["pointer"] != "/severity" || errs[0].(map[string]any)["code"] != "dk.severity.value" {
+	if st != 422 || len(errs) != 1 || errs[0].(map[string]any)["pointer"] != "/severity" || errs[0].(map[string]any)["code"] != "objective.severity.value" {
 		t.Fatalf("a wrong document is refused at its field: %d %v", st, out)
 	}
 	if st, _ = s.call("viewer", "POST", dkObjectives, dkObjectives, dkDoc()); st != 403 {

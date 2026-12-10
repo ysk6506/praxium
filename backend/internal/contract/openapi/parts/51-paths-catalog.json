@@ -329,7 +329,7 @@
       "get": {
         "operationId": "listErrorCodes",
         "summary": "The error codes",
-        "description": "The closed catalogue of error codes: the codes of the problems of the API (kind problem, with a status) and the codes of the checks of a definition (kind definition_check, no status; they come in errors[] of definition-items:validate and :apply). Every code has the keys its params may have, and no problem or finding has another key: a test of the server holds every problem it sends to this list. The words a screen shows are the screen's own, built from the code and params.",
+        "description": "The closed catalogue of error codes: the codes of the problems of the API (kind problem, with a status) and the codes of the checks of a definition (kind definition_check, no status; they come in errors[] of the routes that check or write a definition, and /v1/catalog/definition-error-codes lists the same codes by the kind of document they are about). Every code has the keys its params may have, and no problem or finding has another key (a finding of a check has, besides, the keys message, item, document, line and column when they apply, which are not listed for each code): a test of the server holds every problem it sends to this list. The words a screen shows are the screen's own, built from the code and params.",
         "tags": ["catalog"],
         "x-required-role": ["authenticated"],
         "x-safe": true,
