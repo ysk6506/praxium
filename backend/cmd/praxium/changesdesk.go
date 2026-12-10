@@ -136,7 +136,9 @@ func belongingWith(ctx context.Context, st *modelState) func(definitions.BranchE
 	}
 }
 
-// withReadSources adds to the belonging of a mapping the sources whose datasets its feeds and refinements read.
+// withReadSources adds to the belonging of a mapping the sources whose datasets its feeds, refinements and the inputs of their joins and unions
+// read. A dataset named <source id>.<dataset id> (ADR-0205) names its source itself, so that the approver of a mapping that reads the datasets of
+// another source needs the scope of that source as well (REQ-221); a name with no source is found by the sources of the head that define it.
 func withReadSources(bel definitions.Belonging, e definitions.BranchEntry, owners map[string][]string) definitions.Belonging {
 	m, err := ingest.ParseMapping(bytes.NewReader(e.Body))
 	if err != nil {
@@ -148,14 +150,30 @@ func withReadSources(bel definitions.Belonging, e definitions.BranchEntry, owner
 	}
 	for _, r := range m.Refinements {
 		read = append(read, r.Input)
+		for _, op := range r.Ops {
+			read = append(read, op.With)
+			read = append(read, op.Inputs...)
+		}
 	}
 	seen := map[string]bool{}
+	add := func(src string) {
+		if !seen[src] {
+			seen[src] = true
+			bel.Scopes = append(bel.Scopes, definitions.ScopeRef{Kind: "source", ID: src})
+		}
+	}
 	for _, dataset := range read {
-		for _, src := range owners[dataset] {
-			if !seen[src] {
-				seen[src] = true
-				bel.Scopes = append(bel.Scopes, definitions.ScopeRef{Kind: "source", ID: src})
+		if dataset == "" {
+			continue
+		}
+		if src, _, qualified := ingest.SplitDatasetRef(dataset); qualified {
+			if src != "" {
+				add(src)
 			}
+			continue
+		}
+		for _, src := range owners[dataset] {
+			add(src)
 		}
 	}
 	return bel

@@ -201,11 +201,13 @@ type runTotalsCounts struct {
 	// ProblemsOther is the problems of the records of other sources that the computation of the run gave (REQ-480).
 	ProblemsOther map[string]int `json:"problems_other"`
 	// Waiting is what the run set aside for a source that is not collected yet (REQ-478), by kind.
-	Waiting map[string]int   `json:"waiting"`
-	Guard   json.RawMessage  `json:"guard"`
-	Time    map[string]int64 `json:"time"`
-	Review  *reviewCounts    `json:"review"`
-	Settle  *struct {
+	Waiting map[string]int `json:"waiting"`
+	// WaitingRefs is the same rows by the reference they are of (ingest.WaitingRef.Key).
+	WaitingRefs map[string]int   `json:"waiting_refs"`
+	Guard       json.RawMessage  `json:"guard"`
+	Time        map[string]int64 `json:"time"`
+	Review      *reviewCounts    `json:"review"`
+	Settle      *struct {
 		Counts ingest.SettleCounts `json:"counts"`
 	} `json:"settle"`
 }
@@ -233,7 +235,7 @@ func totalsOf(counts []byte) (ingest.RunTotals, error) {
 		return ingest.RunTotals{}, kernel.Wrap(kernel.CodeInternal, err, "read the counts of the run")
 	}
 	out := ingest.RunTotals{Identify: in.Identify.Counts, Expand: in.Expand.Counts, Recompute: in.Recompute.Counts, Links: in.Links.Counts,
-		Isolate: in.Isolate.Counts, Problems: in.Problems, OtherProblems: in.ProblemsOther, Waiting: in.Waiting, Times: in.Time, RawDiff: ingest.RawDiffReport{Counts: in.RawDiff.Totals}, Guard: ingest.GuardReasonsOf(in.Guard), SourceRevision: in.Receive.SourceRevision}
+		Isolate: in.Isolate.Counts, Problems: in.Problems, OtherProblems: in.ProblemsOther, Waiting: in.Waiting, WaitingRefs: in.WaitingRefs, Dormant: in.Identify.DormantCounts, Times: in.Time, RawDiff: ingest.RawDiffReport{Counts: in.RawDiff.Totals}, Guard: ingest.GuardReasonsOf(in.Guard), SourceRevision: in.Receive.SourceRevision}
 	if in.Review != nil {
 		out.Review = in.Review.state()
 	}

@@ -143,7 +143,7 @@ func (s *Service) resumeWith(ctx context.Context, setup Setup, rec ingest.RunRec
 	if err != nil {
 		return nil, err
 	}
-	return s.jobFor(ctx, setup, rec.KG, reader)
+	return s.jobFor(ctx, setup, rec.KG, rec.Source, reader)
 }
 
 // notResumed ends a run that cannot be driven, when nothing of it is applied; a later one is left where it is.

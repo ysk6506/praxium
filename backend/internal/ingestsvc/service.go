@@ -2,7 +2,6 @@ package ingestsvc
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"regexp"
 	"sort"
@@ -94,24 +93,6 @@ const (
 	// CodeServiceClosed is a call to a service whose server is going down.
 	CodeServiceClosed kernel.Code = "ingest_service_closed"
 )
-
-// OpenRunError is a start of a source that has a run that is not over (ingest.CodeRunOpen): Existing is that run.
-type OpenRunError struct {
-	Existing RunID
-	err      error
-}
-
-func (e *OpenRunError) Error() string { return e.err.Error() }
-func (e *OpenRunError) Unwrap() error { return e.err }
-
-// ExistingRun is the run a refused start met, when the start was refused because the source has a run that is not over.
-func ExistingRun(err error) (RunID, bool) {
-	var o *OpenRunError
-	if errors.As(err, &o) {
-		return o.Existing, true
-	}
-	return 0, false
-}
 
 // acceptWord is the form of the reason code of a safeguard.
 var acceptWord = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
@@ -293,7 +274,7 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 	if _, err := s.cfg.Store.PutSource(ctx, kg, source, datasetsOf(plan)); err != nil {
 		return nil, err
 	}
-	j, err := s.jobFor(ctx, setup, kg, reader)
+	j, err := s.jobFor(ctx, setup, kg, source, reader)
 	if j != nil && reaches {
 		j.source = source
 	}
@@ -311,19 +292,6 @@ func (s *Service) setOf(setup Setup) (HeldSources, Definitions) {
 		set.Hash = s.cfg.DefinitionSet()
 	}
 	return nil, set
-}
-
-// openRefused is the error of a start whose run was not opened: a source with a run that is not over names that run.
-func (s *Service) openRefused(ctx context.Context, err error, kg graph.KGID, source string) error {
-	if kernel.CodeOf(err) != ingest.CodeRunOpen {
-		return err
-	}
-	runs, lerr := s.cfg.Store.ListRuns(ctx, ingest.RunFilter{KG: kg, Source: source, Stages: openStages(), Limit: 1})
-	if lerr != nil || len(runs) == 0 {
-		// the run ended in the meantime: the start is refused all the same, and may be made again
-		return err
-	}
-	return &OpenRunError{Existing: runs[0].No, err: kernel.Errorf(ingest.CodeRunOpen, "the source %q has the run %d, which is not over", source, runs[0].No)}
 }
 
 // openStages are the stages of a run that is not over.
@@ -383,27 +351,54 @@ func (s *Service) kgFor(ctx context.Context, ref string, set kernel.Hash) (graph
 }
 
 // bundle is the bundle of the plans of the sources put to the KG that the definitions have (D3): the computation of a run reads the records
-// of every source of its KG, each by the mapping of its own source.
-func (s *Service) bundle(ctx context.Context, kg graph.KGID, plans []*ingest.Plan) (*ingest.PlanBundle, error) {
+// of every source of its KG, each by the mapping of its own source. What waits for a source of the definitions that the KG has not collected is told
+// apart from a problem of the rows (REQ-478): a source is collected when a run of it has been applied to the KG (AppliedSources), not when a run of it
+// was started, so that a first start that failed or was refused does not turn the waiting into problems (ADR-0218). The source the run is of is never
+// waited for: its own rows that find no object are problems. Each source that is not collected has the reason it is not (not yet ingested, disabled in its
+// definition, or on hold or cut off).
+func (s *Service) bundle(ctx context.Context, kg graph.KGID, source string, plans []*ingest.Plan) (*ingest.PlanBundle, error) {
 	nos, err := s.cfg.Store.SourcesOf(ctx, kg)
+	if err != nil {
+		return nil, err
+	}
+	applied, err := s.cfg.Store.AppliedSources(ctx, kg)
 	if err != nil {
 		return nil, err
 	}
 	byID, kept := map[string]*ingest.Plan{}, map[string]int64{}
 	var uncollected []*ingest.Plan
+	why := map[string]string{}
 	for _, p := range plans {
-		if no, ok := nos[p.Source.ID]; ok {
-			byID[p.Source.ID], kept[p.Source.ID] = p, no
-		} else {
-			uncollected = append(uncollected, p)
+		id := p.Source.ID
+		if no, ok := nos[id]; ok {
+			byID[id], kept[id] = p, no
 		}
+		if applied[id] || id == source {
+			continue
+		}
+		uncollected = append(uncollected, p)
+		why[id] = s.notCollectedBecause(p.Source)
 	}
 	b, err := ingest.NewPlanBundleByID(byID, kept)
 	if err != nil {
 		return nil, err
 	}
-	// what waits for a source the KG has not collected yet is told apart from a problem of the rows (REQ-478)
-	return b.WithUncollected(uncollected), nil
+	return b.WithUncollectedBecause(uncollected, why), nil
+}
+
+// notCollectedBecause is why a source that was not collected is not running now: it is disabled in its definition, or an operator put it on hold or its breaker
+// cut it off, or nothing stops it and it has not run yet.
+func (s *Service) notCollectedBecause(src ingest.Source) string {
+	switch {
+	case src.Disabled:
+		return ingest.WaitSourceDisabled
+	case s.cfg.Hold != nil && s.cfg.Hold(src.ID):
+		return ingest.WaitSourceHeld
+	}
+	if _, open := s.breaker.Open(src.ID, s.cfg.Clock.Now()); open {
+		return ingest.WaitSourceHeld
+	}
+	return ingest.WaitNotYetIngested
 }
 
 // open refuses a call to a service that is closed.

@@ -65,6 +65,7 @@ func FromRun(f RunFacts) []Signal {
 	m.ofTheRun(res)
 	if res == ResultSucceeded || res == ResultAwaiting {
 		m.ofTheDatasets()
+		m.ofTheWaiting()
 		m.ofTheExpectations()
 		m.ofTheDifference()
 	}
@@ -161,6 +162,19 @@ func (m *runSignals) ofTheDatasets() {
 		}
 	}
 }
+
+// ofTheWaiting is the rows that wait for a source that is not collected, by the source and the reason it is not collected (ADR-0218). They are no problems
+// and the signal says how many there are and for what, so that a wait that does not end is seen.
+func (m *runSignals) ofTheWaiting() {
+	for _, w := range m.f.Report.WaitingFor {
+		if detail := WaitDetail(w.Reason, w.Source); SafeText(detail) && w.Count > 0 {
+			m.count(ResPipeline, m.f.Source, MWaitingRecords, detail, w.Count)
+		}
+	}
+}
+
+// WaitDetail is the detail of the signals of a wait: the reason the source waited for is not collected, a colon and the id of the source.
+func WaitDetail(reason, source string) string { return reason + ":" + source }
 
 // ofTheExpectations is the violations of the expectations that held the run.
 func (m *runSignals) ofTheExpectations() {
