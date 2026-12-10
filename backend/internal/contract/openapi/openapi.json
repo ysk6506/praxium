@@ -27470,6 +27470,7 @@
                     "catalog": "receive-modes",
                     "description": "How a run reads a dataset.",
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -28112,6 +28113,7 @@
                   "meta": {
                     "current_revision": 2,
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 2,
@@ -48139,6 +48141,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,

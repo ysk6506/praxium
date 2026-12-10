@@ -2267,6 +2267,7 @@
                       "returned": 1,
                       "truncated": false,
                       "reason": null,
+                      "has_more": false,
                       "next_cursor": null
                     },
                     "set_no": 4
@@ -2837,6 +2838,7 @@
                       "returned": 1,
                       "truncated": false,
                       "reason": null,
+                      "has_more": false,
                       "next_cursor": null
                     },
                     "catalog": "receive-modes",
@@ -3000,6 +3002,7 @@
                       "returned": 2,
                       "truncated": false,
                       "reason": null,
+                      "has_more": false,
                       "next_cursor": null
                     },
                     "current_revision": 2
