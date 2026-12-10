@@ -403,3 +403,58 @@ func TestSavedQueriesAndEdgeDefinitionsAreInTheLineage(t *testing.T) {
 		t.Errorf("a deleted edge definition breaks the saved query that reads it: %+v %v", im, err)
 	}
 }
+
+// [REQ-1283] [ADR-0219] an objective and a rule of the alerts are nodes of the lineage, read from what they are about and a rule from its objective: a type that is
+// retired or deleted breaks the objective and the rule behind it, a modification only may change them, and a thing that is not in the graph gives no edge.
+func TestObjectivesAndAlertRulesAreInTheLineage(t *testing.T) {
+	src := ingest.Source{ID: "src_inventory", Adapter: "file", Datasets: []ingest.Dataset{{ID: "ds_racks", NaturalKey: []string{"rack_id"}, Columns: cols("rack_id", "label")}}}
+	m := ingest.Mapping{ID: "src_inventory", Feeds: []ingest.Feed{{ID: "f_racks", Dataset: "ds_racks", ObjectType: "Rack", Basis: "configured", CreatesObjects: true,
+		Attributes: []ingest.AttrMap{{Attribute: "name", Column: "label"}}, Identity: []ingest.IdentityMap{{Components: []ingest.KeyComponent{{Property: "rack_id", Column: "rack_id"}}}}}}}
+	g := lineage.Build(lineage.Input{SetNo: 1, SetHash: "h",
+		Sources:  []lineage.SourceDoc{{ItemID: "item-src", Source: src}},
+		Mappings: []lineage.MappingDoc{{ItemID: "item-map", Mapping: m, SourceID: "src_inventory"}},
+		Monitors: []lineage.MonitorDoc{
+			{ItemID: "ob.racks", Kind: "objective", Name: "racks-filled", Targets: []string{"type:Rack"}},
+			{ItemID: "ob.lost", Kind: "objective", Name: "lost", Targets: []string{"type:NoSuchType"}},
+			{ItemID: "ar.racks", Kind: "alert_rule", Alert: true, Name: "racks-late", Objective: "racks-filled"},
+		}})
+	for _, id := range []string{"objective:racks-filled", "alert_rule:racks-late", "objective:lost"} {
+		if !g.HasNode(id) {
+			t.Fatalf("%s is not a node", id)
+		}
+	}
+	if n, ok := g.Node("objective:racks-filled"); !ok || n.Kind != lineage.NodeObjective || n.ItemID != "ob.racks" {
+		t.Errorf("the node of an objective: %+v", n)
+	}
+	nodes, _, err := g.Walk(lineage.Start{ItemID: "ar.racks"}, lineage.Up)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, n := range nodes {
+		ids = append(ids, n.ID)
+	}
+	for _, want := range []string{"objective:racks-filled", "type:Rack", "feed:f_racks"} {
+		if !slices.Contains(ids, want) {
+			t.Errorf("%s is not upstream of the rule: %v", want, ids)
+		}
+	}
+	retire, err := g.WhatDepends(lineage.Target{Kind: lineage.TargetType, ObjectType: "Rack"}, lineage.ActionRetire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range []string{"ob.racks", "ar.racks"} {
+		if d := dependent(t, retire, item); d.Class != lineage.ClassWillBreak {
+			t.Errorf("%s of a retired type = %+v", item, d)
+		}
+	}
+	modify, err := g.WhatDepends(lineage.Target{Kind: lineage.TargetType, ObjectType: "Rack"}, lineage.ActionModify)
+	if err != nil || dependent(t, modify, "ob.racks").Class != lineage.ClassMayChange {
+		t.Errorf("a modified type may change the objective: %+v %v", modify, err)
+	}
+	for _, d := range retire.Depends {
+		if d.ItemID == "ob.lost" {
+			t.Errorf("an objective about a type the graph does not have is not read from anything: %+v", d)
+		}
+	}
+}

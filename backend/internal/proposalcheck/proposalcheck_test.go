@@ -207,3 +207,25 @@ func wideOf(t *testing.T, reach Reach) Risk {
 	e := entry("source", definitions.OpModify, `{"id":"s","adapter":"file","disabled":true,"datasets":[{"id":"d","parser":"csv","natural_key":["a"],"columns":[{"name":"a"}]}]}`)
 	return Assess(Input{Entries: []definitions.BranchEntry{e}, Base: baseOf("source", fileSource), Reach: func(string) Reach { return reach }})
 }
+
+// [REQ-1283] [ADR-0219] a removal that takes away what an objective or a rule of the alerts is about says so in its reason, and is R2 at least whatever the removal
+// alone would be; a change that is no removal does not.
+func TestARemovalThatBreaksAnObjectiveIsTold(t *testing.T) {
+	grade := func(kind string, op definitions.Op, reach Reach) Risk {
+		e := entry(kind, op, `{"id":"x"}`)
+		return Assess(Input{Entries: []definitions.BranchEntry{e}, Base: baseOf(kind, `{"id":"x"}`), Reach: func(string) Reach { return reach }})
+	}
+	breaking := Reach{Monitors: []string{"ob.racks", "ar.racks"}, Breaking: []string{"ob.racks", "ar.racks"}}
+	for _, kind := range []string{"mapping", "objective"} {
+		r := grade(kind, definitions.OpRemove, breaking)
+		if r.Grade.Rank() < R2.Rank() || !strings.Contains(r.Reasons[0].Message, "ob.racks, ar.racks") {
+			t.Errorf("a removed %s that breaks monitors: %+v", kind, r)
+		}
+		if plain := grade(kind, definitions.OpRemove, Reach{}); strings.Contains(plain.Reasons[0].Message, "judge nothing") {
+			t.Errorf("a removal that breaks none says it does: %+v", plain)
+		}
+	}
+	if m := grade("objective", definitions.OpModify, breaking); strings.Contains(m.Reasons[0].Message, "judge nothing") {
+		t.Errorf("a modification is not a removal: %+v", m)
+	}
+}

@@ -61,13 +61,27 @@ func lineageReach(ctx context.Context, st *modelState, head []definitions.Resolv
 			r.Types = append(r.Types, t.Name)
 		}
 		for _, d := range imp.Depends {
+			if d.Kind == definitions.KindObjective || d.Kind == definitions.KindAlertRule {
+				r.Monitors = append(r.Monitors, d.ItemID) // shown with the reason, not counted towards the wide reach (ADR-0219)
+				continue
+			}
 			if d.Kind == definitions.KindSavedQuery || d.Kind == definitions.KindEdgeDefinition {
 				r.Queries = append(r.Queries, d.ItemID) // shown with the reason, not counted towards the wide reach (ADR-0208)
 				continue
 			}
 			r.Dependents = append(r.Dependents, d.ItemID)
 		}
+		// What the removal of the item takes away from an objective or a rule of the alerts is the thing it is about, which they are then left judging nothing of.
+		if del, err := graph.WhatDepends(lineage.Target{Kind: lineage.TargetItem, ItemID: id}, lineage.ActionDelete); err == nil {
+			for _, d := range del.Depends {
+				if (d.Kind == definitions.KindObjective || d.Kind == definitions.KindAlertRule) && d.Class == lineage.ClassWillBreak {
+					r.Breaking = append(r.Breaking, d.ItemID)
+				}
+			}
+		}
 		sort.Strings(r.Queries)
+		sort.Strings(r.Monitors)
+		sort.Strings(r.Breaking)
 		sort.Strings(r.Types)
 		return r
 	}

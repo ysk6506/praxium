@@ -2,6 +2,7 @@ package observe
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -176,6 +177,9 @@ func (s *Service) MeasureQuality(ctx context.Context, kgRef string, force bool) 
 		return nil, err
 	}
 	out, err := Measure(ctx, snap, MeasureInput{KG: id, At: s.cfg.Clock.Now().UTC(), Seq: snap.Info().Seq, Version: version, Registry: s.cfg.Registry(), Conflicts: conflicts})
+	if errors.Is(err, ErrHeadBusy) {
+		return nil, nil // the head is being written: the next round measures it
+	}
 	if err != nil {
 		return nil, err
 	}

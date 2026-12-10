@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/alert"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
@@ -64,6 +65,8 @@ const (
 	CodeKindUnknown     = "kind_unclassified"
 	CodeUnreadable      = "unreadable_body"
 	CodeWideReach       = "wide_reach"
+	// CodeMonitorBreaks is a change that takes away what an objective or a rule of the alerts is about: it judges nothing from then on, and no one is told.
+	CodeMonitorBreaks = "monitor_target_gone"
 )
 
 // Reason says why one item gives the grade it gives: a floor of its kind, or the change itself.
@@ -87,6 +90,11 @@ type Reach struct {
 	// Queries are the saved queries and the edge definitions that read what the change reaches. They are told with the reason but never counted towards the
 	// wide reach, which counts the types, mappings and sources only: a type read by many queries would else be R3 for that alone (ADR-0208).
 	Queries []string
+	// Monitors are the objectives and the rules of the alerts that are about what the change reaches, and Breaking those of them that the removal of the item
+	// leaves about nothing (the lineage says will_break for a delete: what they are about is taken away with it). They are not counted towards the wide
+	// reach either (ADR-0219).
+	Monitors []string
+	Breaking []string
 }
 
 // Limits are the sizes of a reach above which a change is R3. The values are assumptions until they are measured (defaults.md).
@@ -196,6 +204,14 @@ func assessEntry(in Input, e definitions.BranchEntry, lim Limits) (verdict, Reac
 	if c.effect && (len(reach.Types) > lim.WideTypes || len(reach.Dependents) > lim.WideDependents) {
 		c = verdict{grade: R3, code: CodeWideReach, effect: true,
 			msg: wideMessage(reach, lim)}
+	}
+	if n := len(reach.Breaking); n > 0 && e.Op == definitions.OpRemove {
+		told := fmt.Sprintf("the change takes away what %d objective or alert rule item(s) are about (%s); they judge nothing from then on", n, strings.Join(reach.Breaking, ", "))
+		if c.grade.Rank() < R2.Rank() {
+			c = verdict{grade: R2, code: CodeMonitorBreaks, effect: c.effect, msg: told}
+		} else {
+			c.msg += "; " + told
+		}
 	}
 	return c, reach
 }

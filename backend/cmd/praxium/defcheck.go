@@ -113,8 +113,43 @@ func (c setCheck) mergeCheck() definitions.CheckFunc {
 			return ""
 		}
 		out := sampleTestProblems(plans, itemOf)
-		return append(out, c.queryItemProblems(merged)...)
+		out = append(out, c.queryItemProblems(merged)...)
+		return append(out, c.monitorProblems(merged, plans)...)
 	}
+}
+
+// monitorProblems judges what the objectives and the rules of the alerts of a merged set are about (ADR-0219): the feed, the object type or the attribute an
+// objective is about, the resource and the objective a rule names have to be in the lineage of the set, or what it says is judged by nothing for ever (its health
+// is unknown) and no one is told. The check is of the set the merge makes, so an objective may come with the mapping it is about.
+func (c setCheck) monitorProblems(merged []definitions.ResolvedItem, plans []*ingest.Plan) []definitions.Problem {
+	docs := monitorDocsOf(merged)
+	if len(docs) == 0 {
+		return nil
+	}
+	g, err := lineageOfItems(c.st, merged, plans)
+	if err != nil {
+		return problemsOf(err)
+	}
+	var out []definitions.Problem
+	for _, d := range docs {
+		what := "the objective "
+		if d.Alert {
+			what = "the alert rule "
+		}
+		for _, t := range d.Targets {
+			if !g.HasNode(t) {
+				out = append(out, definitions.Problem{ItemID: d.ItemID, Code: string(kernel.CodeInvalidValue),
+					Message: what + d.Name + " is about " + strings.Replace(t, ":", " ", 1) + ", which the definitions of the set do not have: no source and mapping of the set makes it"})
+			}
+		}
+		if d.Objective != "" {
+			if id := "objective:" + d.Objective; !g.HasNode(id) {
+				out = append(out, definitions.Problem{ItemID: d.ItemID, Code: string(kernel.CodeInvalidValue),
+					Message: what + d.Name + " is about the objective " + d.Objective + ", which the definitions of the set do not have"})
+			}
+		}
+	}
+	return out
 }
 
 // queryItemProblems judges the saved queries and the edge definitions of a merged set without a database (ADR-0195): the documents are what a document of
