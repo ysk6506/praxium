@@ -14,6 +14,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/contract"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
+	"github.com/ysk6506/praxium/backend/internal/events"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
@@ -51,6 +52,9 @@ type dfcEnv struct {
 // dfcLimits are the limits of the service of the next dfcNew; a test that sets them puts them back.
 var dfcLimits definitions.Limits
 
+// dfcEvents is the log of events of the server of the next dfcNew (nil: the server makes its own); a test that sets it puts it back.
+var dfcEvents *events.Log
+
 func dfcNew(t *testing.T, solo bool, changes func(*httpapi.DefinitionChanges)) *dfcEnv {
 	t.Helper()
 	reg, err := model.LoadStandard()
@@ -75,7 +79,7 @@ func dfcNew(t *testing.T, solo bool, changes func(*httpapi.DefinitionChanges)) *
 	}
 	logs := &bytes.Buffer{}
 	srv, err := httpapi.New(httpapi.Config{Registry: reg, Authenticator: authn, Clock: clock, IDs: kernel.NewSequentialIDs(),
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Changes: httpapi.StaticChanges(ch), SoloApproval: solo})
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Changes: httpapi.StaticChanges(ch), SoloApproval: solo, Events: dfcEvents})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -544,7 +544,24 @@
                     ]
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "acknowledge",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "silence",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "unsilence",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      }
+                    ]
                   }
                 }
               }
@@ -603,7 +620,24 @@
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
-                    "changed": true
+                    "changed": true,
+                    "allowed_actions": [
+                      {
+                        "action": "acknowledge",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "silence",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "unsilence",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      }
+                    ]
                   }
                 }
               }
@@ -707,7 +741,24 @@
                     "issue_id": "iss_0123456789abcdef"
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "acknowledge",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "silence",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "unsilence",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      }
+                    ]
                   }
                 }
               }
@@ -795,7 +846,24 @@
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
-                    "changed": true
+                    "changed": true,
+                    "allowed_actions": [
+                      {
+                        "action": "acknowledge",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "silence",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "unsilence",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      }
+                    ]
                   }
                 }
               }

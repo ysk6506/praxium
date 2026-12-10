@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 )
 
@@ -167,12 +168,11 @@ func (c *call) itemActions(id, kind string) []allowedAction {
 }
 
 func decisionAction(action string, d access.Decision) allowedAction {
-	a := allowedAction{Action: action, Allowed: d.Allowed}
+	refusal := ""
 	if !d.Allowed {
-		reason := d.ReasonCode
-		a.ReasonCode = &reason
+		refusal = d.ReasonCode
 	}
-	return a
+	return hint(action, refusal, true)
 }
 
 // itemsBody is the body of :validate and :apply.
@@ -294,6 +294,9 @@ func (c *call) applyDefinitionItems() {
 		return
 	}
 	c.auditItems(res)
+	if res.Changed && res.SetNo > 0 {
+		c.s.tellDefinitionSet(res.SetNo, string(definitions.OriginChange), "")
+	}
 	items := make([]map[string]any, 0, len(res.Items))
 	for _, it := range res.Items {
 		items = append(items, verdictView(it))

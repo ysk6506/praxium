@@ -654,7 +654,24 @@
                     ]
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "add_version",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
@@ -752,7 +769,24 @@
                     ]
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "add_version",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
@@ -856,7 +890,24 @@
                     ]
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "add_version",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
@@ -1060,7 +1111,24 @@
                     ]
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "add_version",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
@@ -1174,7 +1242,24 @@
                     ]
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "add_version",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }

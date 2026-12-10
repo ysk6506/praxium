@@ -208,6 +208,7 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 	}
 	s.keepVia(ctx, lease.No, via)
 	s.cfg.Log.Info("praxium started a run of a source", slog.Int64("run", lease.No), slog.String("kg", j.kg.String()), slog.String("source", source))
+	s.noteStarted(j, source, trigger)
 	return lease.No, s.launch(j)
 }
 

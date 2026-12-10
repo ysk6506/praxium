@@ -214,12 +214,17 @@ queued ─▶ running ─▶ succeeded
 | 이벤트의 `kind` | 그룹 | 담는 내용 |
 |---|---|---|
 | `job_progress`, `job_finished` | 기반 | `job_id`, `state`, `progress` |
-| `proposal_state_changed` | 정의 | `proposal_id`, 앞뒤 상태, 차단 사유의 수 |
-| `definition_merged`, `definition_reverted`, `kg_version_sealed` | 정의, KG | `set_no`나 `sealed_version` |
+| `proposal_state_changed` | 정의 | `proposal_id`, `branch_id`, 앞뒤 상태(`from`, `to`), 승인 수, 닫은 이유, 병합한 `set_no`. 정의를 전체로 읽는 호출자에게만(구현한 것, ADR-0224) |
+| `definition_merged` | 정의 | `set_no`, 출처(`change`, `import`, `bootstrap`, `restore`), `proposal_id`. 정의를 전체로 읽는 호출자에게만(구현한 것, ADR-0224). 이 서버의 호출이 만든 집합만 알린다 |
+| `definition_reverted` | 정의 | `set_no` (예정) |
+| `kg_version_sealed` | KG | `version_id`, `version_no`, 닫은 종류, `generation`. KG 전체를 읽는 호출자에게만(구현한 것, ADR-0224) |
 | `kg_changed` | KG | `generation`, `from_seq`와 `to_seq`(변경 번호의 구간), 타입별 수(`counts`, 읽을 수 없는 타입은 뺀 수), 쓴 경량 변경(`volatile`)의 수 `volatile_written`, 만든 실행 `run_id`. 내용은 없어요(구현한 것, ADR-0184). 내용은 읽기로 다시 읽어요 |
 | `objects_changed` | KG | `type`, `change`(`volatile`, `versioned`), 바뀐 객체의 `object_ids`(최대 200개, 읽을 수 없는 객체는 뺌), 더 있으면 `truncated`, `run_id`, `generation`. 값은 없어요(구현한 것, ADR-0227). `GET /v1/events`와 `/v1/events/stream`은 `type`과 `object_id`로 걸러요 |
 | `sync_run_awaiting_confirmation`, `sync_run_succeeded`, `sync_run_failed`, `sync_run_canceled` | 수집 | `run_id`, `source_id`, `state`, `kg`와 끝난 이유의 `end_class`, `end_code`(구현한 것, ADR-0184) |
-| `health_changed`, `alert_opened`, `alert_resolved` | 관측 | 자원, 상태 |
+| `health_changed` | 관측 | `resource_kind`, `resource_id`, 앞뒤 상태. 호출자가 그 자원을 볼 때만(구현한 것, ADR-0224) |
+| `metrics_changed` | 관측 | 문턱보다 많이 바뀐 계열 `series`(지표, 자원 종류, 자원 ID)와 `truncated`. 값은 없고 지표를 다시 읽으라는 알림이다. 호출자가 보는 계열만(구현한 것, ADR-0224) |
+| `sync_run_started`, `sync_run_stage_changed`, `sync_run_progress` | 수집 | `run_id`, `source_id`, `kg`, 시작의 `trigger`, 단계의 `from`과 `to`, 진행의 `stage`, `done`, `total`(구현한 것, ADR-0224). 진행은 KG 전체를 읽는 호출자에게만, 스트림 실행은 알리지 않는다 |
+| `alert_opened`, `alert_resolved` | 관측 | 자원, 상태 |
 | `guard_blocked`, `stream_held` | 실행 | 소스, 데이터셋 |
 | `serving_pin_changed` | KG | `pin_id`, 고정 또는 해제 |
 

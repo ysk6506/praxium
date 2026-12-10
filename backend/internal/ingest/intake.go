@@ -34,6 +34,8 @@ type Intake struct {
 	// received and before the report is kept, and an error from it ends the receiving with the pages that were staged to be thrown away.
 	Pin    string
 	Verify func(ctx context.Context) error
+	// Progress is told after each page that was stored how many rows the receiving has taken in so far, over all the datasets of the run (nil is told nothing).
+	Progress func(rows int64)
 }
 
 // now is the time on the clock of the intake, the zero time without one.
@@ -89,6 +91,15 @@ type IntakeReport struct {
 	// Read, Prepare and Stage are how long the receiving spent reading and parsing the files, making the keys and hashes of the records, and
 	// storing the pages (ADR-0180).
 	Read, Prepare, Stage time.Duration
+}
+
+// recordsWith is how many records the datasets received so far have, and the one that is being received.
+func (r *IntakeReport) recordsWith(line *DatasetIntake) int64 {
+	n := int64(line.Records)
+	for _, d := range r.Datasets {
+		n += int64(d.Records)
+	}
+	return n
 }
 
 // Run receives every dataset of the source of the plan. A dataset the reader does not give this time (the error not_found)
@@ -313,6 +324,9 @@ func (in Intake) receive(ctx context.Context, ds Dataset, line *DatasetIntake, r
 			return err
 		}
 		line.count(sp)
+		if in.Progress != nil {
+			in.Progress(rep.recordsWith(line))
+		}
 		if err := run.judged(ds, judged, line, page, sp); err != nil {
 			return err
 		}

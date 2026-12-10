@@ -314,9 +314,10 @@ func (s *Service) Close(ctx context.Context, proposalID string, actor Actor, rea
 		return Proposal{}, kernel.Errorf(kernel.CodeConflict, "the proposal %q is %s and cannot be closed", p.ID, p.State)
 	}
 	bv, pv := b.Version, p.Version
+	was := p
 	b.State, b.UpdatedAt = BranchClosed, s.now()
 	p.State, p.CloseReason, p.ClosedBy, p.UpdatedAt = ProposalClosed, reason, actor.ID, b.UpdatedAt
-	if err := s.store.Commit(ctx, Write{Branches: []BranchWrite{{Branch: b, Expect: bv}}, Proposals: []ProposalWrite{{Proposal: p, Expect: pv}}}); err != nil {
+	if err := s.commit(ctx, Write{Branches: []BranchWrite{{Branch: b, Expect: bv}}, Proposals: []ProposalWrite{{Proposal: p, Expect: pv}}}, was); err != nil {
 		return Proposal{}, err
 	}
 	p.Version = pv + 1
@@ -335,9 +336,11 @@ func (s *Service) loadPairOfProposal(ctx context.Context, proposalID string) (Br
 // saveProposal changes a proposal alone, from the version that was read.
 func (s *Service) saveProposal(ctx context.Context, p Proposal, change func(*Proposal)) (Proposal, error) {
 	expect := p.Version
+	was := p
+	was.Approvals = append([]Approval(nil), p.Approvals...)
 	change(&p)
 	p.UpdatedAt = s.now()
-	if err := s.store.Commit(ctx, Write{Proposals: []ProposalWrite{{Proposal: p, Expect: expect}}}); err != nil {
+	if err := s.commit(ctx, Write{Proposals: []ProposalWrite{{Proposal: p, Expect: expect}}}, was); err != nil {
 		return Proposal{}, err
 	}
 	p.Version = expect + 1

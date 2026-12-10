@@ -65,6 +65,15 @@ func (c *call) created(data any) {
 	c.writeJSON(http.StatusCreated, jsonMediaType, envelope{Data: data, Meta: map[string]any{"trace_id": c.trace}})
 }
 
+// createdWith answers 201 with the envelope and the meta of the caller (trace_id is added).
+func (c *call) createdWith(data any, meta map[string]any) {
+	if meta == nil {
+		meta = map[string]any{}
+	}
+	meta["trace_id"] = c.trace
+	c.writeJSON(http.StatusCreated, jsonMediaType, envelope{Data: data, Meta: meta})
+}
+
 // actionID reads the id of `{id}:verb` from the wildcard segment; any other shape is a path that does not exist.
 func (c *call) actionID(wild, verb string) (string, bool) {
 	id, found := strings.CutSuffix(c.r.PathValue(wild), ":"+verb)

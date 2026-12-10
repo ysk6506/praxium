@@ -180,11 +180,14 @@ func serveObserve(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 	// The alerts read the transitions the evaluation makes (ADR-0216); the evaluation wakes them through the pointer, which is set before the worker starts.
 	var waking atomic.Pointer[alert.Service]
 	cfg := observe.Config{Store: st, KGs: on.store, Reader: on.store, Registry: func() *model.Registry { return servedRegistry(on) }, Clock: d.clock, Log: on.log}
-	cfg.OnTransition = func([]observe.Transition) {
+	told := newObserveEvents(on.events, on.log, p.opts.events)
+	cfg.OnTransition = func(list []observe.Transition) {
+		told.transitions(list)
 		if a := waking.Load(); a != nil {
 			a.Wake()
 		}
 	}
+	cfg.OnSignals = told.signals
 	var defs *itemsDesk
 	if dir := modelFolder(p.opts); dir != "" {
 		defs = newItemsDesk(dir, d, on.follow)

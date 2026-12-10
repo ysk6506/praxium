@@ -436,6 +436,9 @@ curl -H "Authorization: Bearer $TOKEN" https://praxium.example.test/v1/catalog/e
 
 - `sync_run_awaiting_confirmation`, `sync_run_succeeded`, `sync_run_failed`, `sync_run_canceled`는 실행(`run_id`)의 상태 변화이고, `kg_changed`는 적용된 변경 번호의 구간(`from_seq`, `to_seq`)과 타입별 건수예요. 실행이 성공하면 `kg_changed`가 실행의 이벤트보다 먼저 나와요.
 - `objects_changed`는 한 실행이 추가하거나 바꾼 객체의 id를 타입과 변경 종류(`volatile`, `versioned`)마다 하나로 알려요(ADR-0227). 값은 없고 id만 최대 200개이며, 더 있으면 `truncated`가 `true`예요. 호출자가 읽을 수 없는 객체의 id는 빠지고 하나도 남지 않으면 그 호출자에게는 오지 않아요. 읽는 범위가 타입이나 행 조건으로 좁은 계정은 `truncated`로 "이 타입에 더 있다"는 사실 하나를 알 수 있어요. `type=Rack`, `object_id=...`로 걸러요(쓰면 `objects_changed`만 나와요).
+- 화면이 최신 상태를 유지하도록 `sync_run_started`, `sync_run_stage_changed`, `sync_run_progress`(받은 행 수 `done`과 예상 `total`), `kg_version_sealed`, `proposal_state_changed`, `definition_merged`, `health_changed`, `metrics_changed`가 더 나가요(ADR-0224). 모두 값 없이 알림만이고, 보는 사람의 범위에 맞게 걸러져요(진행과 버전 닫힘은 KG 전체를 읽는 계정에게만, 정의 이벤트는 정의를 전체로 읽는 계정에게만). 스트림 실행은 시작, 단계, 진행을 알리지 않아요.
+- 이벤트가 서버 한 대의 메모리를 채우지 않도록 양을 조절해요. `-event-progress-every`(실행마다 진행 알림 간격, 기본 2초, 0.5초에서 1분), `-metrics-change-threshold`(지표가 알린 값보다 이 비율 넘게 바뀌면 `metrics_changed`, 기본 0.2), `-metrics-change-every`(KG마다 `metrics_changed` 간격, 기본 15초, 1초에서 1시간)예요. 지표 값은 보내지 않으니 대시보드는 알림을 받으면 지표를 다시 읽어요.
+- 화면은 로그인한 뒤 `GET /v1/me`로 역할과 범위, 읽는 최대 등급, 켜진 기능을 한 번 읽어 버튼을 감추고, `GET /v1/capabilities`로 서버의 기능과 한도를 읽어요. 자원 하나를 돌려주는 응답의 `meta.allowed_actions`는 지금 그 자원에 할 수 있는 일이에요. 모두 힌트이고 호출마다 서버가 다시 판정해요.
 - 이벤트는 서버 한 대의 메모리에 하루, 1만 개까지 둬요(가정). 서버가 다시 시작하면 이벤트는 사라지고 이전 `event_id`는 410 `stale.since_too_old`예요. 이때 `params.reason`이 `server_restarted`(서버가 다시 시작해서 그 사이 이벤트를 몰라요)이면 실행 목록과 KG를 다시 읽고 이어 받아요. `not_kept`는 그 id 뒤의 이벤트를 이미 지웠거나 이 서버가 준 id가 아니라는 뜻이고 같게 해요. `event_id`를 만드는 키와 서버의 시작 번호는 데이터베이스에 있어서 재시작해도 이전 id를 알아봐요(파일과 메모리 저장소는 시작마다 새 키예요).
 - 계정마다 열어 둘 수 있는 스트림은 5개예요(넘으면 429 `rate_limited.concurrency`). 토큰을 지우거나 계정을 끄면 30초 안에 스트림이 끊겨요.
 

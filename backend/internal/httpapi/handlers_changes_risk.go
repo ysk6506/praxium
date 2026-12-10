@@ -326,7 +326,7 @@ func (c *call) recordRationale() {
 	if !c.enrichProposal(ch, p, view) {
 		return
 	}
-	c.ok(view, nil)
+	c.ok(view, c.proposalActions(ch, p, c.conflictsOf(ch, p)))
 }
 
 // proposalDryRun serves POST /v1/proposals/{id}:dry-run: the dry run of the change on the main line as it is now, with the risk and the

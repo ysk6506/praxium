@@ -40,6 +40,9 @@ type Config struct {
 	// OnTransition is told the transitions of the health an evaluation made, in order: the place the alerts take them from (ADR-0203 decision 9). It runs on the
 	// goroutine of the evaluation, may not fail it and keeps its own failures.
 	OnTransition func([]Transition)
+	// OnSignals is told the signals that were just kept, in the order they were: the place the events of the metrics that moved are made from (ADR-0224). It runs on the
+	// goroutine of the call, may not fail it and must be quick.
+	OnSignals func([]Signal)
 }
 
 // Service is the observability of the product. It is safe for concurrent use.
@@ -82,7 +85,18 @@ func (s *Service) Record(ctx context.Context, f RunFacts) error {
 	if len(sig) == 0 {
 		return nil
 	}
-	return s.cfg.Store.AppendSignals(ctx, sig)
+	return s.keepSignals(ctx, sig)
+}
+
+// keepSignals keeps signals and tells OnSignals of those that were kept.
+func (s *Service) keepSignals(ctx context.Context, sig []Signal) error {
+	if err := s.cfg.Store.AppendSignals(ctx, sig); err != nil {
+		return err
+	}
+	if s.cfg.OnSignals != nil && len(sig) > 0 {
+		s.cfg.OnSignals(sig)
+	}
+	return nil
 }
 
 // Evaluate judges the objectives and the health of a KG from the signals and the lineage, keeps them and tells the transitions to OnTransition.
@@ -103,7 +117,7 @@ func (s *Service) Evaluate(ctx context.Context, kgRef string) (EvalResult, error
 		return none, err
 	}
 	res := Evaluate(in)
-	if err := s.cfg.Store.AppendSignals(ctx, res.Signals); err != nil {
+	if err := s.keepSignals(ctx, res.Signals); err != nil {
 		return none, err
 	}
 	if err := s.cfg.Store.AppendJudgements(ctx, res.Judgements); err != nil {
@@ -183,7 +197,7 @@ func (s *Service) MeasureQuality(ctx context.Context, kgRef string, force bool) 
 	if err != nil {
 		return nil, err
 	}
-	return out, s.cfg.Store.AppendSignals(ctx, out)
+	return out, s.keepSignals(ctx, out)
 }
 
 // versionAt is the id of the sealed version the KG is at when the change number is its seal, else nothing.
@@ -397,6 +411,12 @@ func (s *Service) Sight(ctx context.Context, sc Scope) Sight { return Sight{l: s
 
 // Sees says whether the caller sees the resource.
 func (x Sight) Sees(kind, id string) bool { return x.l.sees(kind, id) }
+
+// Point says whether the caller reads the points of a metric of the resource: the judgement every read of the signals makes (ADR-0203, ADR-0213), which the
+// events of the metrics that changed make too (ADR-0224).
+func (x Sight) Point(metric, kind, id string) bool {
+	return x.l.point(Signal{Metric: metric, Kind: kind, ID: id})
+}
 
 // Counts says whether the caller reads the numbers made over the rows of the resource.
 func (x Sight) Counts(kind, id string) bool { return x.l.counts(kind, id) }

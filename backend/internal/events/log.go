@@ -112,6 +112,9 @@ func NewLog(cfg Config) (*Log, error) {
 	return l, nil
 }
 
+// Limits gives how many events the log keeps and for how long (what GET /v1/capabilities tells).
+func (l *Log) Limits() (maxEvents int, maxAge time.Duration) { return l.maxEvents, l.maxAge }
+
 // Append puts an event of the kind into the log, at the end: the order of the calls (one lock) is the order readers see, so an event is
 // never seen after one that was appended later. A field the kind does not list, a value that does not fit its type, or a missing field the
 // kind does not mark optional is refused and nothing is kept (REQ-535). It gives the event with its id.

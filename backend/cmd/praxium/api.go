@@ -213,6 +213,8 @@ type serveOptions struct {
 	// may call the API (oidcwire.go, ADR-0221).
 	oidc    oidcOptions
 	browser browserOptions
+	// events are the settings of how much the events tell of progress and of the metrics that moved (eventflags.go, ADR-0224).
+	events eventOptions
 	// sources are the flags of the reading of sources (sourceflags.go, ADR-0133).
 	sources sourceOptions
 	// falkor are the flags of the copy of the KGs into FalkorDB after each run the server drives (falkor.go, ADR-0172).
@@ -438,6 +440,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if cfg.CORS, err = p.opts.browser.corsFor(); err != nil {
 		return nil, err
 	}
+	cfg.OIDC, cfg.EventSettings = p.opts.oidc.enabled(), p.opts.events.settings()
 	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records), p.opts.autoMerge
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so
 		cfg.Ingest = runs

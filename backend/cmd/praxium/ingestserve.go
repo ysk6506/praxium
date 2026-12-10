@@ -84,7 +84,11 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	on.observe.alertDesk().attach(kit)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, Spool: diskSpools(""), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
-	cfg.Changed = changedHook(on)
+	sink := newEventSink(on, p.opts.events, d.clock)
+	cfg.Changed = changedHook(on, sink)
+	if sink != nil {
+		cfg.Note, cfg.Sealed = sink.note, sink.sealed
+	}
 	if cfg.Ended, err = endedHook(p, d, on, kgs, runs); err != nil {
 		_ = closeRuns()
 		return func() {}, err
@@ -113,12 +117,21 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	}, nil
 }
 
+// newEventSink makes the sink that turns what the runs tell into events of the log, nil when the server has no log.
+func newEventSink(on servedStore, o eventOptions, clock kernel.Clock) *eventSink {
+	if on.events == nil {
+		return nil
+	}
+	return &eventSink{log: on.events, kgs: on.store, lg: on.log, reg: func() *model.Registry { return servedRegistry(on) },
+		progress: progressGate{every: o.progress(), now: clock.Now}}
+}
+
 // changedHook is the hook that tells what a run came to: to the log of events (ADR-0184) and to the observability, which keeps its signals (ADR-0203). It is
 // nil when there is nobody to tell.
-func changedHook(on servedStore) func(ingestsvc.RunChange) {
+func changedHook(on servedStore, sink *eventSink) func(ingestsvc.RunChange) {
 	var tell []func(ingestsvc.RunChange)
-	if on.events != nil {
-		tell = append(tell, (&eventSink{log: on.events, kgs: on.store, lg: on.log, reg: func() *model.Registry { return servedRegistry(on) }}).changed)
+	if sink != nil {
+		tell = append(tell, sink.changed)
 	}
 	if on.observe != nil {
 		tell = append(tell, on.observe.changed)

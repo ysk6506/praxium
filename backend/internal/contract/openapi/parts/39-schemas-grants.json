@@ -170,7 +170,7 @@
             "$ref": "#/components/schemas/Grant"
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ActionsMeta"
           }
         },
         "required": ["data", "meta"]

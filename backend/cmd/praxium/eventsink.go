@@ -26,6 +26,8 @@ type eventSink struct {
 	lg  *slog.Logger
 	// reg is the model the server holds now, which the types of the changed objects are named by; nil tells no change of objects.
 	reg func() *model.Registry
+	// progress holds what the events of progress of a run need (eventnotes.go); the zero value tells every page.
+	progress progressGate
 }
 
 // toldWait is how long the sink may take to read the KG it names.
@@ -38,6 +40,7 @@ func (e *eventSink) changed(c ingestsvc.RunChange) {
 		return
 	}
 	kg := c.KG.String()
+	e.progress.forget(c.Run)
 	if c.End.Stage == ingest.RunSucceeded {
 		e.kgChanged(c, kg)
 	}

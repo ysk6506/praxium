@@ -737,6 +737,27 @@
         ],
         "type": "object"
       },
+      "ActionsMeta": {
+        "description": "The meta of the answer about one mutable resource: what the caller may do with it next. Every such answer lists the same entries, whatever the resource (ADR-0224).",
+        "properties": {
+          "allowed_actions": {
+            "description": "What the caller may do with this resource now, as {action, allowed, reason_code}. A hint for screens, to hide or grey a button; the server judges again on every request. The reason is one of /v1/catalog/reason-codes.",
+            "items": {
+              "$ref": "#/components/schemas/AllowedAction"
+            },
+            "type": "array"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "allowed_actions"
+        ],
+        "type": "object"
+      },
       "AdHocQuery": {
         "description": "A free-form query. Only a person whose role may write queries (editor, operator, admin) runs one; a service account is refused whatever role it has.",
         "properties": {
@@ -1026,6 +1047,13 @@
           "meta": {
             "description": "What is known about the answer itself.",
             "properties": {
+              "allowed_actions": {
+                "description": "What the caller may do with the issue now: acknowledge and silence need an open issue, unsilence needs a silence that holds it. A hint for screens; the server judges again on every request.",
+                "items": {
+                  "$ref": "#/components/schemas/AllowedAction"
+                },
+                "type": "array"
+              },
               "changed": {
                 "description": "Whether it was not taken before.",
                 "type": "boolean"
@@ -1037,7 +1065,8 @@
             },
             "required": [
               "trace_id",
-              "changed"
+              "changed",
+              "allowed_actions"
             ],
             "type": "object"
           }
@@ -1373,13 +1402,21 @@
           "meta": {
             "description": "What is known about the answer itself.",
             "properties": {
+              "allowed_actions": {
+                "description": "What the caller may do with the issue now: acknowledge and silence need an open issue, unsilence needs a silence that holds it. A hint for screens; the server judges again on every request.",
+                "items": {
+                  "$ref": "#/components/schemas/AllowedAction"
+                },
+                "type": "array"
+              },
               "trace_id": {
                 "description": "The id of this call, for the audit record and the logs.",
                 "type": "string"
               }
             },
             "required": [
-              "trace_id"
+              "trace_id",
+              "allowed_actions"
             ],
             "type": "object"
           }
@@ -1815,13 +1852,21 @@
           "meta": {
             "description": "What is known about the answer itself.",
             "properties": {
+              "allowed_actions": {
+                "description": "What the caller may do with the issue now: acknowledge and silence need an open issue, unsilence needs a silence that holds it. A hint for screens; the server judges again on every request.",
+                "items": {
+                  "$ref": "#/components/schemas/AllowedAction"
+                },
+                "type": "array"
+              },
               "trace_id": {
                 "description": "The id of this call, for the audit record and the logs.",
                 "type": "string"
               }
             },
             "required": [
-              "trace_id"
+              "trace_id",
+              "allowed_actions"
             ],
             "type": "object"
           }
@@ -1911,6 +1956,13 @@
           "meta": {
             "description": "What is known about the answer itself.",
             "properties": {
+              "allowed_actions": {
+                "description": "What the caller may do with the issue now: acknowledge and silence need an open issue, unsilence needs a silence that holds it. A hint for screens; the server judges again on every request.",
+                "items": {
+                  "$ref": "#/components/schemas/AllowedAction"
+                },
+                "type": "array"
+              },
               "changed": {
                 "description": "Whether a silence held it.",
                 "type": "boolean"
@@ -1922,7 +1974,8 @@
             },
             "required": [
               "trace_id",
-              "changed"
+              "changed",
+              "allowed_actions"
             ],
             "type": "object"
           }
@@ -2324,6 +2377,141 @@
         "required": [
           "link_type",
           "binding"
+        ],
+        "type": "object"
+      },
+      "Capabilities": {
+        "description": "What the server offers.",
+        "properties": {
+          "api_version": {
+            "description": "The version of the API.",
+            "type": "string"
+          },
+          "features": {
+            "description": "The features, in the order of their ids.",
+            "items": {
+              "description": "One feature of the server.",
+              "properties": {
+                "enabled": {
+                  "description": "Whether the server has it on.",
+                  "type": "boolean"
+                },
+                "id": {
+                  "description": "The id of the feature.",
+                  "type": "string"
+                },
+                "limits": {
+                  "additionalProperties": {
+                    "description": "A limit.",
+                    "type": [
+                      "number",
+                      "integer"
+                    ]
+                  },
+                  "description": "The numbers that bound it.",
+                  "type": "object"
+                },
+                "needs": {
+                  "description": "What turns the feature on, when it is off.",
+                  "properties": {
+                    "flag": {
+                      "description": "The flag of the server.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "store": {
+                      "description": "The store it needs.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "flag",
+                    "store"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "options": {
+                  "additionalProperties": {
+                    "description": "A setting.",
+                    "type": "boolean"
+                  },
+                  "description": "What else was set for it.",
+                  "type": "object"
+                }
+              },
+              "required": [
+                "id",
+                "enabled",
+                "limits",
+                "options",
+                "needs"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "limits": {
+            "description": "The limits every caller meets.",
+            "properties": {
+              "concurrent_requests": {
+                "description": "Calls at one time.",
+                "type": "integer"
+              },
+              "max_body_bytes": {
+                "description": "The biggest body.",
+                "type": "integer"
+              },
+              "request_burst": {
+                "description": "The burst.",
+                "type": "integer"
+              },
+              "requests_per_second": {
+                "description": "Calls per second of one caller.",
+                "type": "number"
+              }
+            },
+            "required": [
+              "requests_per_second",
+              "request_burst",
+              "concurrent_requests",
+              "max_body_bytes"
+            ],
+            "type": "object"
+          },
+          "version": {
+            "description": "The version of the build.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "api_version",
+          "version",
+          "features",
+          "limits"
+        ],
+        "type": "object"
+      },
+      "CapabilitiesAnswer": {
+        "description": "What the server offers.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Capabilities"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
         ],
         "type": "object"
       },
@@ -2774,7 +2962,7 @@
             "$ref": "#/components/schemas/DefinitionBranchAndProposal"
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ActionsMeta"
           }
         },
         "required": [
@@ -2790,7 +2978,7 @@
             "$ref": "#/components/schemas/DefinitionBranch"
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ActionsMeta"
           }
         },
         "required": [
@@ -5393,7 +5581,7 @@
             "$ref": "#/components/schemas/DefinitionProposal"
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ActionsMeta"
           }
         },
         "required": [
@@ -6136,7 +6324,7 @@
             "type": "object"
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ActionsMeta"
           }
         },
         "required": [
@@ -7183,7 +7371,7 @@
             "type": "boolean"
           },
           "type": {
-            "description": "integer, id, code, enum, ref or counts.",
+            "description": "integer, id, code, enum, ref, counts, type_name, ids, boolean or metric_refs (a list of the series of the metrics that moved, each with the metric and the resource it is of).",
             "enum": [
               "integer",
               "id",
@@ -7193,7 +7381,8 @@
               "counts",
               "type_name",
               "ids",
-              "boolean"
+              "boolean",
+              "metric_refs"
             ],
             "type": "string"
           }
@@ -7524,6 +7713,73 @@
           "attribute",
           "verdict",
           "expected"
+        ],
+        "type": "object"
+      },
+      "Feature": {
+        "description": "One feature of the server.",
+        "properties": {
+          "enabled": {
+            "description": "Whether the server has it on.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The id of the feature.",
+            "type": "string"
+          },
+          "limits": {
+            "additionalProperties": {
+              "description": "A limit.",
+              "type": [
+                "number",
+                "integer"
+              ]
+            },
+            "description": "The numbers that bound it.",
+            "type": "object"
+          },
+          "needs": {
+            "description": "What turns the feature on, when it is off.",
+            "properties": {
+              "flag": {
+                "description": "The flag of the server.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "store": {
+                "description": "The store it needs.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "flag",
+              "store"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "options": {
+            "additionalProperties": {
+              "description": "A setting.",
+              "type": "boolean"
+            },
+            "description": "What else was set for it.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "enabled",
+          "limits",
+          "options",
+          "needs"
         ],
         "type": "object"
       },
@@ -8099,7 +8355,7 @@
             "$ref": "#/components/schemas/Grant"
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ActionsMeta"
           }
         },
         "required": [
@@ -13069,6 +13325,249 @@
         ],
         "type": "object"
       },
+      "Me": {
+        "description": "Who the caller is and what it may do. It holds no token and no secret.",
+        "properties": {
+          "abilities": {
+            "description": "What the roles of the caller may do (the abilities of the role table), whatever the scope. A grant narrows where.",
+            "items": {
+              "description": "A name.",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "features": {
+            "description": "The features the server has on (the ids of GET /v1/capabilities).",
+            "items": {
+              "description": "A name.",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "grade_ceiling": {
+            "description": "The highest grade of data the caller reads; null when its roles read nothing.",
+            "enum": [
+              "open",
+              "restricted",
+              "confidential",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "Where the roles reach.",
+            "properties": {
+              "grants": {
+                "description": "The grants of the caller that hold now.",
+                "items": {
+                  "description": "One grant of the caller that holds now: no other person's grant is told.",
+                  "properties": {
+                    "expires_at": {
+                      "description": "When it ends (RFC 3339), or null.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "The id of the grant.",
+                      "type": "string"
+                    },
+                    "max_grade": {
+                      "description": "The highest grade it lets through.",
+                      "enum": [
+                        "open",
+                        "restricted",
+                        "confidential"
+                      ],
+                      "type": "string"
+                    },
+                    "role": {
+                      "description": "The role it gives.",
+                      "type": "string"
+                    },
+                    "scope": {
+                      "description": "What the grant covers; a list that is empty means all of that kind.",
+                      "properties": {
+                        "kgs": {
+                          "description": "The names of the KGs it covers.",
+                          "items": {
+                            "description": "A name.",
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "layers": {
+                          "description": "The layers it names.",
+                          "items": {
+                            "description": "A name.",
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "mappings": {
+                          "description": "The mappings it names.",
+                          "items": {
+                            "description": "A name.",
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "object_conditions": {
+                          "additionalProperties": {
+                            "description": "The values allowed.",
+                            "items": {
+                              "description": "A name.",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "description": "The conditions on the objects it reads: a scope key of a type and the values it lets through.",
+                          "type": "object"
+                        },
+                        "sources": {
+                          "description": "The sources it names.",
+                          "items": {
+                            "description": "A name.",
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "types": {
+                          "description": "The types it names.",
+                          "items": {
+                            "description": "A name.",
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "kgs",
+                        "sources",
+                        "types",
+                        "layers",
+                        "mappings",
+                        "object_conditions"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "role",
+                    "max_grade",
+                    "expires_at",
+                    "scope"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "unrestricted_roles": {
+                "description": "The roles that no grant limits; they cover everything at the grade open.",
+                "items": {
+                  "description": "A name.",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "whole": {
+                "description": "True when the caller reads the whole deployment: a role with no grant records, or a grant with no limit.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "whole",
+              "unrestricted_roles",
+              "grants"
+            ],
+            "type": "object"
+          },
+          "server": {
+            "description": "The server.",
+            "properties": {
+              "api_version": {
+                "description": "The version of the API.",
+                "type": "string"
+              },
+              "version": {
+                "description": "The version of the build.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "version",
+              "api_version"
+            ],
+            "type": "object"
+          },
+          "subject": {
+            "description": "The caller.",
+            "properties": {
+              "display_name": {
+                "description": "The name to show; empty when none was given.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The id of the person or of the service account.",
+                "type": "string"
+              },
+              "kind": {
+                "description": "person or service_account.",
+                "enum": [
+                  "person",
+                  "service_account"
+                ],
+                "type": "string"
+              },
+              "roles": {
+                "description": "The roles of the caller.",
+                "items": {
+                  "description": "A name.",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "display_name",
+              "roles"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "subject",
+          "abilities",
+          "scope",
+          "grade_ceiling",
+          "features",
+          "server"
+        ],
+        "type": "object"
+      },
+      "MeAnswer": {
+        "description": "Who the caller is.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Me"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "MeaningParam": {
         "description": "One parameter of a link meaning.",
         "properties": {
@@ -17210,7 +17709,7 @@
             "$ref": "#/components/schemas/Secret"
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ActionsMeta"
           }
         },
         "required": [
@@ -21352,6 +21851,23 @@
                     "state": "open"
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "acknowledge",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "silence",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "unsilence",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -21438,6 +21954,23 @@
                     "severity": "critical"
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "acknowledge",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "silence",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "unsilence",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      }
+                    ],
                     "changed": true,
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -21548,6 +22081,23 @@
                     "until": "2030-01-02T05:04:05Z"
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "acknowledge",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "silence",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "unsilence",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -21640,6 +22190,23 @@
                     "silenced": false
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "acknowledge",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "silence",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "unsilence",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      }
+                    ],
                     "changed": true,
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -22119,6 +22686,38 @@
                     }
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -22238,6 +22837,38 @@
                     "version": 2
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -22481,6 +23112,38 @@
                     }
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -22545,6 +23208,98 @@
           "editor"
         ],
         "x-safe": false
+      }
+    },
+    "/v1/capabilities": {
+      "get": {
+        "description": "The features the server was started with, whether each is on, the numbers that bound it (the limits of the events, of a stream push, of the reads, of the runs) and, for one that is off, the flag or the store that turns it on. For any signed-in caller: it holds no secret and no value of a source (ADR-0224, REQ-1311).",
+        "operationId": "getCapabilities",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "api_version": "v1",
+                    "features": [
+                      {
+                        "enabled": true,
+                        "id": "events",
+                        "limits": {
+                          "metrics_change_threshold": 0.2,
+                          "retained_events": 10000,
+                          "retention_seconds": 86400
+                        },
+                        "needs": null,
+                        "options": {}
+                      },
+                      {
+                        "enabled": false,
+                        "id": "oidc",
+                        "limits": {},
+                        "needs": {
+                          "flag": "-oidc-issuer",
+                          "store": null
+                        },
+                        "options": {}
+                      }
+                    ],
+                    "limits": {
+                      "concurrent_requests": 32,
+                      "max_body_bytes": 1048576,
+                      "request_burst": 100,
+                      "requests_per_second": 50
+                    },
+                    "version": "0.1.0-beta.3"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilitiesAnswer"
+                }
+              }
+            },
+            "description": "What the server offers.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "What the server offers",
+        "tags": [
+          "health"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "authenticated"
+        ],
+        "x-safe": true
       }
     },
     "/v1/catalog": {
@@ -25151,7 +25906,7 @@
     },
     "/v1/events": {
       "get": {
-        "description": "The events after since that the caller may read, in the order they were committed in, at most limit of them. The same events, with the same event_id, that GET /v1/events/stream sends (REQ-535). An event is a notice, never a value: read the resource it points at. The server gives only the events up to what is committed, so a read that goes on from next_cursor misses none (REQ-536). The events about what the caller may not read are not in the answer, and nothing in it says how many they are (REQ-537): an event of a KG that no grant of the caller reaches, of a source outside its source scope, or a change of a KG with no counts when the caller does not read every object of the KG (ADR-0213). The log is kept for a limited time and in the memory of one server.",
+        "description": "The events after since that the caller may read, in the order they were committed in, at most limit of them. The same events, with the same event_id, that GET /v1/events/stream sends (REQ-535). An event is a notice, never a value: read the resource it points at. The server gives only the events up to what is committed, so a read that goes on from next_cursor misses none (REQ-536). The events about what the caller may not read are not in the answer, and nothing in it says how many they are (REQ-537): an event of a KG that no grant of the caller reaches, of a source outside its source scope, or a change of a KG with no counts when the caller does not read every object of the KG (ADR-0213). The log is kept for a limited time and in the memory of one server. The kinds that tell what a screen keeps itself up to date by (ADR-0224): sync_run_started, sync_run_stage_changed and sync_run_progress (a run began, came to a stage, took rows in; the progress at most once in a few seconds for a run, and only a run of a source, never a stream run), kg_version_sealed, proposal_state_changed and definition_merged (the changes of the definitions), health_changed (a resource came to another state of health) and metrics_changed (the series that moved by more than the threshold of the server: read the metrics again, the event holds no value). The progress and the sealing of a version are told only to a caller that reads the whole KG, the events of the proposals and of the sets only to a caller that reads the definitions as a whole, a health_changed only for a resource the caller sees, and a metrics_changed is cut to the series the caller sees (an event with none left is not sent). The fields of each kind are in GET /v1/catalog/event-codes.",
         "operationId": "listEvents",
         "parameters": [
           {
@@ -25331,7 +26086,7 @@
     },
     "/v1/events/stream": {
       "get": {
-        "description": "The events as they are committed, as server-sent events (text/event-stream): each event has id (its event_id), event (its kind) and data (the event as JSON). A client that reconnects sends the last id it got as Last-Event-ID (or since) and goes on after it. A line starting with a colon is a keep-alive. The stream ends when the account is disabled or its token is revoked or expires (within 30 seconds), and when the server goes down. An account has a limited number of streams open (rate_limited.concurrency), counted apart from the concurrent requests. The token goes in the Authorization header and never in the address (a token in the address is not read: the answer is 401), so a browser reads the stream by fetch and its readable body, not by EventSource, which cannot set a header; the page sets Last-Event-ID itself when it reconnects. A stream that carries the JWT of an OpenID Connect provider ends within the time of the recheck of the token after the token expires, and the page reconnects with a fresh token and the last id.",
+        "description": "The events as they are committed, as server-sent events (text/event-stream): each event has id (its event_id), event (its kind) and data (the event as JSON). A client that reconnects sends the last id it got as Last-Event-ID (or since) and goes on after it. A line starting with a colon is a keep-alive. The stream ends when the account is disabled or its token is revoked or expires (within 30 seconds), and when the server goes down. An account has a limited number of streams open (rate_limited.concurrency), counted apart from the concurrent requests. The token goes in the Authorization header and never in the address (a token in the address is not read: the answer is 401), so a browser reads the stream by fetch and its readable body, not by EventSource, which cannot set a header; the page sets Last-Event-ID itself when it reconnects. A stream that carries the JWT of an OpenID Connect provider ends within the time of the recheck of the token after the token expires, and the page reconnects with a fresh token and the last id. The kinds that tell what a screen keeps itself up to date by (ADR-0224): sync_run_started, sync_run_stage_changed and sync_run_progress (a run began, came to a stage, took rows in; the progress at most once in a few seconds for a run, and only a run of a source, never a stream run), kg_version_sealed, proposal_state_changed and definition_merged (the changes of the definitions), health_changed (a resource came to another state of health) and metrics_changed (the series that moved by more than the threshold of the server: read the metrics again, the event holds no value). The progress and the sealing of a version are told only to a caller that reads the whole KG, the events of the proposals and of the sets only to a caller that reads the definitions as a whole, a health_changed only for a resource the caller sees, and a metrics_changed is cut to the series the caller sees (an event with none left is not sent). The fields of each kind are in GET /v1/catalog/event-codes.",
         "operationId": "streamEvents",
         "parameters": [
           {
@@ -25732,6 +26487,13 @@
                     "subject_kind": "person"
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "revoke",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -25846,6 +26608,13 @@
                     "subject_kind": "person"
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "revoke",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -32646,6 +33415,119 @@
         "x-safe": true
       }
     },
+    "/v1/me": {
+      "get": {
+        "description": "The caller as the server knows it: the subject (a person or a service account), its roles and the abilities they give, where its grants reach (the KGs, the sources, the types, the object conditions) and up to which grade, the features the server has on and its version. A screen reads it once after sign-in to hide what the caller may not do; every call is judged again. It holds no token, no secret and nothing of any other caller (ADR-0224, REQ-1310).",
+        "operationId": "getMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "abilities": [
+                      "read",
+                      "read_definitions",
+                      "edit_definitions"
+                    ],
+                    "features": [
+                      "alerts",
+                      "events",
+                      "queries",
+                      "source_ingestion"
+                    ],
+                    "grade_ceiling": "open",
+                    "scope": {
+                      "grants": [
+                        {
+                          "expires_at": null,
+                          "id": "grant-0123456789abcdef",
+                          "max_grade": "open",
+                          "role": "editor",
+                          "scope": {
+                            "kgs": [
+                              "main"
+                            ],
+                            "layers": [],
+                            "mappings": [],
+                            "object_conditions": {
+                              "region": [
+                                "north"
+                              ]
+                            },
+                            "sources": [
+                              "crm"
+                            ],
+                            "types": []
+                          }
+                        }
+                      ],
+                      "unrestricted_roles": [],
+                      "whole": false
+                    },
+                    "server": {
+                      "api_version": "v1",
+                      "version": "0.1.0-beta.3"
+                    },
+                    "subject": {
+                      "display_name": "Example User",
+                      "id": "user-example",
+                      "kind": "person",
+                      "roles": [
+                        "editor"
+                      ]
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MeAnswer"
+                }
+              }
+            },
+            "description": "Who the caller is.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Who the caller is",
+        "tags": [
+          "health"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "authenticated"
+        ],
+        "x-safe": true
+      }
+    },
     "/v1/merge-policies": {
       "get": {
         "description": "The table of the risk grades and what each asks of the approvals, the item changes that are R3 whatever the KG says, the limits of one principal and the state of the automatic merge, which is off.",
@@ -34159,6 +35041,38 @@
                     "version": 2
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -34284,6 +35198,38 @@
                     "version": 2
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -34410,6 +35356,38 @@
                     "version": 2
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -34919,6 +35897,38 @@
                     "version": 2
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -35042,6 +36052,38 @@
                     "version": 2
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -37193,6 +38235,23 @@
                     ]
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "add_version",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -37385,6 +38444,23 @@
                     ]
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "add_version",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -37500,6 +38576,23 @@
                     ]
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "add_version",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -37635,6 +38728,23 @@
                     ]
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "add_version",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -37759,6 +38869,23 @@
                     ]
                   },
                   "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "add_version",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },

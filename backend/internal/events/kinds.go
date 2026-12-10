@@ -31,11 +31,16 @@ const (
 	FieldIDs FieldType = "ids"
 	// FieldBool is true or false.
 	FieldBool FieldType = "boolean"
+	// FieldMetricRefs is the list of MetricRef (the series of metrics that moved a lot), which a reader may only see the resources of that it sees.
+	FieldMetricRefs FieldType = "metric_refs"
 )
 
 // MaxObjectIDs is how many object ids one event of a change of objects carries: a change of more objects is told as several events or, past the
 // limit the sender of the events keeps, as one that says truncated and leaves the reader to read again (ADR-0227).
 const MaxObjectIDs = 200
+
+// MaxMetricRefs is how many series one event of metrics that changed names: more are told as truncated, and the reader reads the metrics again.
+const MaxMetricRefs = 100
 
 // The values of the field change of the event of the objects that changed.
 const (
@@ -59,6 +64,17 @@ type Count struct {
 	Type   string `json:"type"`
 	Change string `json:"change"`
 	Rows   int    `json:"rows"`
+}
+
+// MetricRef is one series of a metric that moved a lot: the metric by its name in the catalog, and the resource it is about by its kind and id.
+type MetricRef struct {
+	Metric       string `json:"metric"`
+	ResourceKind string `json:"resource_kind"`
+	ResourceID   string `json:"resource_id"`
+}
+
+func (m MetricRef) valid() bool {
+	return codeForm.MatchString(m.Metric) && codeForm.MatchString(m.ResourceKind) && refForm.MatchString(m.ResourceID)
 }
 
 // Kind is one kind of event: what it tells, how serious it is, what to look at, what an operator may do, the resource it points at, the
@@ -88,6 +104,19 @@ const (
 	// KindObjectsChanged names the objects of a type that a run or a stream changed (ADR-0227). It carries ids and no value: a reader that may read an
 	// object reads it again, and the ids it may not read are not in the event.
 	KindObjectsChanged = "objects_changed"
+	// The kinds of the runs that tell more than how a run ended (ADR-0224): that it started, which stage it came to, and how far its receiving is.
+	KindRunStarted  = "sync_run_started"
+	KindRunStage    = "sync_run_stage_changed"
+	KindRunProgress = "sync_run_progress"
+	// KindVersionSealed is told when a KG seals a version (ADR-0224).
+	KindVersionSealed = "kg_version_sealed"
+	// The kinds of the definitions (ADR-0224): a proposal came to a state, and the set of the definitions changed.
+	KindProposalState    = "proposal_state_changed"
+	KindDefinitionMerged = "definition_merged"
+	// KindHealthChanged is told when the health of a resource comes to another state (ADR-0224), as the alerts read it.
+	KindHealthChanged = "health_changed"
+	// KindMetricsChanged tells a reader of the metrics to read them again: some series moved by more than the threshold of the server (ADR-0224).
+	KindMetricsChanged = "metrics_changed"
 	// The kinds of the alerts (ADR-0216): an issue is opened when a root cause turns bad, resolved when it is not bad any more, and recurred when it turns bad
 	// again after it was resolved (the same issue_id with the recurrence number one higher).
 	KindIssueOpened   = "issue_opened"
@@ -134,7 +163,7 @@ var runFields = func(state string, extra ...Field) []Field {
 	return append(f, extra...)
 }
 
-var kinds = []Kind{
+var coreKinds = []Kind{
 	{Code: KindRunAwaiting, Group: "sync_run", Severity: "info", Resource: "sync-runs", Ability: "read",
 		Meaning: "A run of a source waits for a person to confirm what its safeguards held.",
 		Check:   "Read the run: its guard says what stopped it.", Action: "Confirm the run or cancel it (an operator).",
@@ -239,6 +268,9 @@ func (f Field) Valid(v any) bool {
 	case FieldBool:
 		_, ok := v.(bool)
 		return ok
+	case FieldMetricRefs:
+		refs, ok := v.([]MetricRef)
+		return ok && len(refs) <= MaxMetricRefs && slices.IndexFunc(refs, func(m MetricRef) bool { return !m.valid() }) < 0
 	}
 	return false
 }

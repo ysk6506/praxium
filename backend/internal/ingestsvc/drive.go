@@ -148,7 +148,8 @@ func (s *Service) flow(j *job) *ingest.Flow {
 		guard = s.cfg.Guards(j.accept)
 	}
 	return &ingest.Flow{Store: s.cfg.Store, Graph: s.cfg.KGs, KG: j.app, Keys: s.cfg.Keys, Plans: j.plans, Reader: j.reader, Pages: s.cfg.Pages,
-		Sizes: s.cfg.Sizes, Clock: s.cfg.Clock, Guard: guard, Wait: s.cfg.Wait, ReviewOnStop: j.unwatched, Pin: s.pin(), Spool: s.cfg.Spool}
+		Sizes: s.cfg.Sizes, Clock: s.cfg.Clock, Guard: guard, Wait: s.cfg.Wait, ReviewOnStop: j.unwatched, Pin: s.pin(), Spool: s.cfg.Spool,
+		Note: s.noterOf(j)}
 }
 
 // report says how a run came out.
@@ -181,7 +182,7 @@ func (s *Service) jobFor(ctx context.Context, setup Setup, kg graph.KGID, source
 		return nil, err
 	}
 	var kgs graph.Store = s.cfg.KGs
-	opts := graph.Options{Semantic: Semantic}
+	opts := graph.Options{Semantic: Semantic, Sealed: s.cfg.Sealed}
 	if j.held != nil {
 		kgs, opts.DefinitionSet = &bringingKGs{KGs: s.cfg.KGs, j: j}, j.set.Hash
 	}

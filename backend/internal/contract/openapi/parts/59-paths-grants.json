@@ -265,7 +265,14 @@
                     "delegate": null
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "revoke",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
@@ -373,7 +380,14 @@
                     "delegate": null
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "revoke",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
