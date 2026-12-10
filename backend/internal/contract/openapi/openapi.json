@@ -887,6 +887,1070 @@
         ],
         "type": "object"
       },
+      "Alert": {
+        "description": "An alert: the issue of one root cause in one KG, with the occurrence that is the latest.",
+        "properties": {
+          "acknowledged_at": {
+            "description": "When the latest occurrence was taken.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "acknowledged_by": {
+            "description": "Who took the latest occurrence.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "check": {
+            "description": "The check of the root cause that says what is wrong; left out for a caller cut by rows when the check is made of rows.",
+            "type": "string"
+          },
+          "first_opened_at": {
+            "description": "When the first occurrence began.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "hidden_members": {
+            "description": "How many resources under it the caller does not see; told only to a caller that may be told the number of what is hidden.",
+            "type": "integer"
+          },
+          "issue_id": {
+            "description": "The id of the issue: the same for the same root cause, whenever it comes back.",
+            "type": "string"
+          },
+          "kg": {
+            "description": "The KG the root cause is in.",
+            "type": "string"
+          },
+          "members": {
+            "description": "The resources under it that the caller sees; empty when it is resolved.",
+            "items": {
+              "$ref": "#/components/schemas/AlertMember"
+            },
+            "type": "array"
+          },
+          "opened_at": {
+            "description": "When the latest occurrence began.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "recurrence": {
+            "description": "The number of the time it came up: 1 the first time, one more each time it comes back after it was resolved.",
+            "type": "integer"
+          },
+          "resolved_at": {
+            "description": "When the latest occurrence was resolved; null while it is open.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "root_id": {
+            "description": "The id of the resource that is the root cause.",
+            "type": "string"
+          },
+          "root_kind": {
+            "description": "The kind of the resource that is the root cause.",
+            "type": "string"
+          },
+          "route": {
+            "description": "The routing key it goes to.",
+            "type": "string"
+          },
+          "rule_id": {
+            "description": "The rule that matched.",
+            "type": "string"
+          },
+          "severity": {
+            "description": "The severity of the rule that matched.",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "silenced_until": {
+            "description": "Until when a silence holds it back; null when none does.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "some_hidden": {
+            "description": "Whether some resource under it is hidden from the caller.",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "open, or resolved when the root cause is gone.",
+            "enum": [
+              "open",
+              "resolved"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue_id",
+          "kg",
+          "state",
+          "root_kind",
+          "root_id",
+          "recurrence",
+          "severity",
+          "rule_id",
+          "route",
+          "first_opened_at",
+          "opened_at",
+          "resolved_at",
+          "acknowledged_by",
+          "acknowledged_at",
+          "silenced_until",
+          "members",
+          "some_hidden"
+        ],
+        "type": "object"
+      },
+      "AlertAcknowledgeAnswer": {
+        "description": "The occurrence that was taken.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AlertAcknowledgeData"
+          },
+          "meta": {
+            "description": "What is known about the answer itself.",
+            "properties": {
+              "changed": {
+                "description": "Whether it was not taken before.",
+                "type": "boolean"
+              },
+              "trace_id": {
+                "description": "The id of this call, for the audit record and the logs.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "trace_id",
+              "changed"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "AlertAcknowledgeData": {
+        "description": "The occurrence that was taken.",
+        "properties": {
+          "acknowledged_at": {
+            "description": "When it was taken.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "acknowledged_by": {
+            "description": "Who took it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue_id": {
+            "description": "The alert.",
+            "type": "string"
+          },
+          "opened_at": {
+            "description": "When it began.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "recurrence": {
+            "description": "Its number.",
+            "type": "integer"
+          },
+          "resolved_at": {
+            "description": "When it was resolved.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "route": {
+            "description": "The routing key.",
+            "type": "string"
+          },
+          "rule_id": {
+            "description": "The rule that matched.",
+            "type": "string"
+          },
+          "severity": {
+            "description": "The severity it had.",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "recurrence",
+          "opened_at",
+          "resolved_at",
+          "severity",
+          "rule_id",
+          "route",
+          "acknowledged_by",
+          "acknowledged_at",
+          "issue_id"
+        ],
+        "type": "object"
+      },
+      "AlertDelivery": {
+        "description": "How one message of an alert was handed over to its route.",
+        "properties": {
+          "attempts": {
+            "description": "How many times it was tried.",
+            "type": "integer"
+          },
+          "created_at": {
+            "description": "When it was made.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "delivery_id": {
+            "description": "The id of the delivery.",
+            "type": "integer"
+          },
+          "event": {
+            "description": "What it tells.",
+            "enum": [
+              "issue_opened",
+              "issue_recurred",
+              "issue_resolved"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "description": "The key of the message, which the receiver gets as Idempotency-Key and drops a repeat by.",
+            "type": "string"
+          },
+          "last_attempt_at": {
+            "description": "When it was tried last.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "The code of the last failure: no_route, secret, connect, timeout, refused or server_error.",
+            "type": "string"
+          },
+          "next_attempt_at": {
+            "description": "When it is tried next.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recurrence": {
+            "description": "The occurrence it is about.",
+            "type": "integer"
+          },
+          "route": {
+            "description": "The routing key.",
+            "type": "string"
+          },
+          "sent_at": {
+            "description": "When it went through.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "pending is to be tried, sent went through, failed will be tried again, dead was given up and silenced was held back by a silence.",
+            "enum": [
+              "pending",
+              "sent",
+              "failed",
+              "dead",
+              "silenced"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "delivery_id",
+          "key",
+          "recurrence",
+          "event",
+          "route",
+          "state",
+          "attempts",
+          "next_attempt_at",
+          "last_attempt_at",
+          "sent_at",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AlertDetail": {
+        "description": "An alert with its history.",
+        "properties": {
+          "acknowledged_at": {
+            "description": "When the latest occurrence was taken.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "acknowledged_by": {
+            "description": "Who took the latest occurrence.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "check": {
+            "description": "The check of the root cause that says what is wrong; left out for a caller cut by rows when the check is made of rows.",
+            "type": "string"
+          },
+          "deliveries": {
+            "description": "How its messages were handed over.",
+            "items": {
+              "$ref": "#/components/schemas/AlertDelivery"
+            },
+            "type": "array"
+          },
+          "first_opened_at": {
+            "description": "When the first occurrence began.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "hidden_members": {
+            "description": "How many resources under it the caller does not see; told only to a caller that may be told the number of what is hidden.",
+            "type": "integer"
+          },
+          "issue_id": {
+            "description": "The id of the issue: the same for the same root cause, whenever it comes back.",
+            "type": "string"
+          },
+          "kg": {
+            "description": "The KG the root cause is in.",
+            "type": "string"
+          },
+          "members": {
+            "description": "The resources under it that the caller sees; empty when it is resolved.",
+            "items": {
+              "$ref": "#/components/schemas/AlertMember"
+            },
+            "type": "array"
+          },
+          "occurrences": {
+            "description": "Every time it came up, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/AlertOccurrence"
+            },
+            "type": "array"
+          },
+          "opened_at": {
+            "description": "When the latest occurrence began.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "recurrence": {
+            "description": "The number of the time it came up: 1 the first time, one more each time it comes back after it was resolved.",
+            "type": "integer"
+          },
+          "resolved_at": {
+            "description": "When the latest occurrence was resolved; null while it is open.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "root_id": {
+            "description": "The id of the resource that is the root cause.",
+            "type": "string"
+          },
+          "root_kind": {
+            "description": "The kind of the resource that is the root cause.",
+            "type": "string"
+          },
+          "route": {
+            "description": "The routing key it goes to.",
+            "type": "string"
+          },
+          "rule_id": {
+            "description": "The rule that matched.",
+            "type": "string"
+          },
+          "severity": {
+            "description": "The severity of the rule that matched.",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "silenced_until": {
+            "description": "Until when a silence holds it back; null when none does.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "silences": {
+            "description": "The silences set on it.",
+            "items": {
+              "$ref": "#/components/schemas/AlertSilence"
+            },
+            "type": "array"
+          },
+          "some_hidden": {
+            "description": "Whether some resource under it is hidden from the caller.",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "open, or resolved when the root cause is gone.",
+            "enum": [
+              "open",
+              "resolved"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue_id",
+          "kg",
+          "state",
+          "root_kind",
+          "root_id",
+          "recurrence",
+          "severity",
+          "rule_id",
+          "route",
+          "first_opened_at",
+          "opened_at",
+          "resolved_at",
+          "acknowledged_by",
+          "acknowledged_at",
+          "silenced_until",
+          "members",
+          "some_hidden",
+          "occurrences",
+          "silences",
+          "deliveries"
+        ],
+        "type": "object"
+      },
+      "AlertDetailAnswer": {
+        "description": "One alert.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AlertDetail"
+          },
+          "meta": {
+            "description": "What is known about the answer itself.",
+            "properties": {
+              "trace_id": {
+                "description": "The id of this call, for the audit record and the logs.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "trace_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "AlertHeartbeat": {
+        "description": "Whether the way alerts go is well.",
+        "properties": {
+          "every_seconds": {
+            "description": "How often a heartbeat is sent to each route.",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Why it is degraded.",
+            "enum": [
+              "engine_stalled",
+              "store_unavailable"
+            ],
+            "type": "string"
+          },
+          "routes": {
+            "description": "The routes.",
+            "items": {
+              "$ref": "#/components/schemas/AlertRouteBeat"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "ok, or degraded when the work does not go through.",
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "type": "string"
+          },
+          "worked_at": {
+            "description": "When the work last went through.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "every_seconds",
+          "status",
+          "worked_at",
+          "routes"
+        ],
+        "type": "object"
+      },
+      "AlertHeartbeatAnswer": {
+        "description": "The heartbeat.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AlertHeartbeat"
+          },
+          "meta": {
+            "description": "What is known about the answer itself.",
+            "properties": {
+              "trace_id": {
+                "description": "The id of this call, for the audit record and the logs.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "trace_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "AlertList": {
+        "description": "A page of the alerts.",
+        "properties": {
+          "data": {
+            "description": "The rows of this page.",
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "description": "What is known about the answer itself.",
+            "properties": {
+              "hidden_count": {
+                "description": "How many alerts are hidden from the caller; told only to a caller that may be told.",
+                "type": "integer"
+              },
+              "kg": {
+                "description": "The KG the alerts are about.",
+                "type": "string"
+              },
+              "result_complete": {
+                "$ref": "#/components/schemas/ResultComplete"
+              },
+              "some_hidden": {
+                "description": "Whether some alert of the KG is hidden from the caller.",
+                "type": "boolean"
+              },
+              "trace_id": {
+                "description": "The id of this call, for the audit record and the logs.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "trace_id",
+              "result_complete",
+              "kg",
+              "some_hidden"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "AlertMember": {
+        "description": "A resource under an open alert: the root cause and what depends on it that is not good.",
+        "properties": {
+          "health_state": {
+            "description": "Its health state.",
+            "type": "string"
+          },
+          "resource_id": {
+            "description": "The id of the resource.",
+            "type": "string"
+          },
+          "resource_kind": {
+            "description": "The kind of the resource.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource_kind",
+          "resource_id",
+          "health_state"
+        ],
+        "type": "object"
+      },
+      "AlertOccurrence": {
+        "description": "One time an issue came up.",
+        "properties": {
+          "acknowledged_at": {
+            "description": "When it was taken.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "acknowledged_by": {
+            "description": "Who took it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "opened_at": {
+            "description": "When it began.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "recurrence": {
+            "description": "Its number.",
+            "type": "integer"
+          },
+          "resolved_at": {
+            "description": "When it was resolved.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "route": {
+            "description": "The routing key.",
+            "type": "string"
+          },
+          "rule_id": {
+            "description": "The rule that matched.",
+            "type": "string"
+          },
+          "severity": {
+            "description": "The severity it had.",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "recurrence",
+          "opened_at",
+          "resolved_at",
+          "severity",
+          "rule_id",
+          "route",
+          "acknowledged_by",
+          "acknowledged_at"
+        ],
+        "type": "object"
+      },
+      "AlertRouteBeat": {
+        "description": "Where the heartbeat to one route stands.",
+        "properties": {
+          "failures": {
+            "description": "How many heartbeats in a row failed.",
+            "type": "integer"
+          },
+          "last_beat_at": {
+            "description": "When a heartbeat was last tried.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "The code of the last failure.",
+            "type": "string"
+          },
+          "last_ok_at": {
+            "description": "When one last went through.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "late": {
+            "description": "Whether the last heartbeat is older than two intervals (or none went).",
+            "type": "boolean"
+          },
+          "route": {
+            "description": "The routing key.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "route",
+          "late",
+          "failures",
+          "last_beat_at",
+          "last_ok_at"
+        ],
+        "type": "object"
+      },
+      "AlertRule": {
+        "description": "A rule that makes an alert of a problem of the health.",
+        "properties": {
+          "enabled": {
+            "description": "Whether it is in force.",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "The kind of problem it is about.",
+            "enum": [
+              "health_worsened",
+              "objective_missed",
+              "no_data",
+              "expectation_violated",
+              "run_failed"
+            ],
+            "type": "string"
+          },
+          "match": {
+            "description": "What the rule is narrowed to; left out when it is not.",
+            "properties": {
+              "objective": {
+                "description": "The objective (a rule of the kind objective_missed).",
+                "type": "string"
+              },
+              "resource_id": {
+                "description": "The id of the root cause.",
+                "type": "string"
+              },
+              "resource_kind": {
+                "description": "The kind of the root cause.",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "min_state": {
+            "description": "The state the health has to reach (a rule of the kind health_worsened).",
+            "type": "string"
+          },
+          "origin": {
+            "description": "builtin is one the product brings; definition is one of the definitions.",
+            "enum": [
+              "builtin",
+              "definition"
+            ],
+            "type": "string"
+          },
+          "route": {
+            "description": "The routing key of the owner it goes to (never the name of a person).",
+            "type": "string"
+          },
+          "rule_id": {
+            "description": "The id of the rule.",
+            "type": "string"
+          },
+          "severity": {
+            "description": "info, warning or critical.",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id",
+          "kind",
+          "severity",
+          "route",
+          "enabled",
+          "origin"
+        ],
+        "type": "object"
+      },
+      "AlertRuleList": {
+        "description": "A page of the alert rules.",
+        "properties": {
+          "data": {
+            "description": "The rows of this page.",
+            "items": {
+              "$ref": "#/components/schemas/AlertRule"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "description": "What is known about the answer itself.",
+            "properties": {
+              "result_complete": {
+                "$ref": "#/components/schemas/ResultComplete"
+              },
+              "trace_id": {
+                "description": "The id of this call, for the audit record and the logs.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "trace_id",
+              "result_complete"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "AlertSilence": {
+        "description": "A silence on an alert.",
+        "properties": {
+          "by": {
+            "description": "Who set it.",
+            "type": "string"
+          },
+          "ended_at": {
+            "description": "When it was ended before its time.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_by": {
+            "description": "Who ended it.",
+            "type": "string"
+          },
+          "from": {
+            "description": "When it began.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "The alert it holds back.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why, in the words of who set it.",
+            "type": "string"
+          },
+          "silence_id": {
+            "description": "The id of the silence.",
+            "type": "integer"
+          },
+          "until": {
+            "description": "Until when it holds.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "silence_id",
+          "from",
+          "until",
+          "by",
+          "ended_at"
+        ],
+        "type": "object"
+      },
+      "AlertSilenceAnswer": {
+        "description": "The silence that was set.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AlertSilenceData"
+          },
+          "meta": {
+            "description": "What is known about the answer itself.",
+            "properties": {
+              "trace_id": {
+                "description": "The id of this call, for the audit record and the logs.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "trace_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "AlertSilenceData": {
+        "description": "The silence that was set.",
+        "properties": {
+          "by": {
+            "description": "Who set it.",
+            "type": "string"
+          },
+          "ended_at": {
+            "description": "When it was ended before its time.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_by": {
+            "description": "Who ended it.",
+            "type": "string"
+          },
+          "from": {
+            "description": "When it began.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "The alert it holds back.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why, in the words of who set it.",
+            "type": "string"
+          },
+          "silence_id": {
+            "description": "The id of the silence.",
+            "type": "integer"
+          },
+          "until": {
+            "description": "Until when it holds.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "silence_id",
+          "from",
+          "until",
+          "by",
+          "ended_at"
+        ],
+        "type": "object"
+      },
+      "AlertSilenceRequest": {
+        "description": "How long to hold an alert back.",
+        "properties": {
+          "reason": {
+            "description": "Why, in at most 256 characters.",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "until": {
+            "description": "Until when: a time in RFC 3339, at least a minute and at most 30 days from now.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "until"
+        ],
+        "type": "object"
+      },
+      "AlertUnsilenceAnswer": {
+        "description": "The alert that is handed over again.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AlertUnsilenceData"
+          },
+          "meta": {
+            "description": "What is known about the answer itself.",
+            "properties": {
+              "changed": {
+                "description": "Whether a silence held it.",
+                "type": "boolean"
+              },
+              "trace_id": {
+                "description": "The id of this call, for the audit record and the logs.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "trace_id",
+              "changed"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "AlertUnsilenceData": {
+        "description": "The alert that is handed over again.",
+        "properties": {
+          "issue_id": {
+            "description": "The alert.",
+            "type": "string"
+          },
+          "silenced": {
+            "description": "Always false.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "issue_id",
+          "silenced"
+        ],
+        "type": "object"
+      },
       "AllowedAction": {
         "description": "One action the caller may or may not do, with the reason when not.",
         "properties": {
@@ -6119,12 +7183,13 @@
             "type": "boolean"
           },
           "type": {
-            "description": "integer, id, code, enum or counts.",
+            "description": "integer, id, code, enum, ref or counts.",
             "enum": [
               "integer",
               "id",
               "code",
               "enum",
+              "ref",
               "counts"
             ],
             "type": "string"
@@ -19570,6 +20635,946 @@
           "read"
         ],
         "x-safe": true
+      }
+    },
+    "/v1/alert-heartbeat": {
+      "get": {
+        "description": "Whether the way alerts go is well: ok, or degraded with the reason (engine_stalled or store_unavailable), when the work last went through, and when a heartbeat last went to each route. The same heartbeat is sent to each route by webhook, so someone outside who hears no alert can tell \"nothing is wrong\" from \"the alerts do not go\".",
+        "operationId": "getAlertHeartbeat",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "every_seconds": 300,
+                    "routes": [
+                      {
+                        "failures": 0,
+                        "last_beat_at": "2030-01-02T03:04:05Z",
+                        "last_ok_at": "2030-01-02T03:04:05Z",
+                        "late": false,
+                        "route": "default"
+                      }
+                    ],
+                    "status": "ok",
+                    "worked_at": "2030-01-02T03:04:05Z"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertHeartbeatAnswer"
+                }
+              }
+            },
+            "description": "The answer.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read the heartbeat of the alerts",
+        "tags": [
+          "alerts"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/alert-rules": {
+      "get": {
+        "description": "The rules that decide which problems of the health become an alert, how severe it is and which route it goes to: the ones the product brings (origin builtin) and the ones of the definitions (the kind alert_rule) that replace them. The kinds are the fixed ones: health_worsened, objective_missed, no_data, expectation_violated and run_failed.",
+        "operationId": "listAlertRules",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "enabled": {
+                  "description": "Filter on enabled.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "kind": {
+                  "description": "Filter on kind.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "origin": {
+                  "description": "Filter on origin.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "route": {
+                  "description": "Filter on route.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "severity": {
+                  "description": "Filter on severity.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: rule_id.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: enabled, kind, match, min_state, origin, route, rule_id, severity.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "enabled": true,
+                      "kind": "run_failed",
+                      "origin": "builtin",
+                      "route": "default",
+                      "rule_id": "default-run-failed",
+                      "severity": "critical"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleList"
+                }
+              }
+            },
+            "description": "A page of the alert rules.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the alert rules",
+        "tags": [
+          "alerts"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/alerts": {
+      "get": {
+        "description": "The issues the health made in a KG: one for each root cause, however many resources it reaches, with the number of the time it came up (recurrence). The pair of issue_id and recurrence names an alert. Only the issues whose root cause the caller may see are given; a caller whose grants cut the rows is told no number of what is hidden.",
+        "operationId": "listAlerts",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "The KG the alerts are about: an id, a name or main (main when left out).",
+            "in": "query",
+            "name": "kg",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "root_id": {
+                  "description": "Filter on root_id.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "root_kind": {
+                  "description": "Filter on root_kind.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "route": {
+                  "description": "Filter on route.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "rule_id": {
+                  "description": "Filter on rule_id.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "severity": {
+                  "description": "Filter on severity.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "state": {
+                  "description": "Filter on state.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: opened_at, severity, state.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: acknowledged_at, acknowledged_by, check, first_opened_at, hidden_members, issue_id, kg, members, opened_at, recurrence, resolved_at, root_id, root_kind, route, rule_id, severity, silenced_until, some_hidden, state.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "acknowledged_at": null,
+                      "acknowledged_by": null,
+                      "check": "run_failed",
+                      "first_opened_at": "2030-01-02T03:04:05Z",
+                      "hidden_members": 0,
+                      "issue_id": "iss_0123456789abcdef",
+                      "kg": "kg-63033b0ca389c35a",
+                      "members": [
+                        {
+                          "health_state": "failing",
+                          "resource_id": "src_inventory",
+                          "resource_kind": "source"
+                        },
+                        {
+                          "health_state": "affected_upstream",
+                          "resource_id": "feed.inventory.servers",
+                          "resource_kind": "feed"
+                        }
+                      ],
+                      "opened_at": "2030-01-02T03:04:05Z",
+                      "recurrence": 1,
+                      "resolved_at": null,
+                      "root_id": "src_inventory",
+                      "root_kind": "source",
+                      "route": "default",
+                      "rule_id": "default-run-failed",
+                      "severity": "critical",
+                      "silenced_until": null,
+                      "some_hidden": false,
+                      "state": "open"
+                    }
+                  ],
+                  "meta": {
+                    "hidden_count": 0,
+                    "kg": "kg-63033b0ca389c35a",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "some_hidden": false,
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertList"
+                }
+              }
+            },
+            "description": "A page of the alerts.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the alerts",
+        "tags": [
+          "alerts"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/alerts/{alert_id}": {
+      "get": {
+        "description": "One issue with every time it came up, the silences set on it and how each message was handed over to its route (attempts, state and the code of the last failure; never the message). An alert the caller may not see is not found.",
+        "operationId": "getAlert",
+        "parameters": [
+          {
+            "description": "The id of the alert (issue_id).",
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "acknowledged_at": null,
+                    "acknowledged_by": null,
+                    "check": "run_failed",
+                    "deliveries": [
+                      {
+                        "attempts": 1,
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "delivery_id": 1,
+                        "event": "issue_opened",
+                        "key": "iss_0123456789abcdef#1#issue_opened#default",
+                        "last_attempt_at": "2030-01-02T03:04:05Z",
+                        "next_attempt_at": null,
+                        "recurrence": 1,
+                        "route": "default",
+                        "sent_at": "2030-01-02T03:04:05Z",
+                        "state": "sent"
+                      }
+                    ],
+                    "first_opened_at": "2030-01-02T03:04:05Z",
+                    "hidden_members": 0,
+                    "issue_id": "iss_0123456789abcdef",
+                    "kg": "kg-63033b0ca389c35a",
+                    "members": [
+                      {
+                        "health_state": "failing",
+                        "resource_id": "src_inventory",
+                        "resource_kind": "source"
+                      },
+                      {
+                        "health_state": "affected_upstream",
+                        "resource_id": "feed.inventory.servers",
+                        "resource_kind": "feed"
+                      }
+                    ],
+                    "occurrences": [
+                      {
+                        "acknowledged_at": null,
+                        "acknowledged_by": null,
+                        "opened_at": "2030-01-02T03:04:05Z",
+                        "recurrence": 1,
+                        "resolved_at": null,
+                        "route": "default",
+                        "rule_id": "default-run-failed",
+                        "severity": "critical"
+                      }
+                    ],
+                    "opened_at": "2030-01-02T03:04:05Z",
+                    "recurrence": 1,
+                    "resolved_at": null,
+                    "root_id": "src_inventory",
+                    "root_kind": "source",
+                    "route": "default",
+                    "rule_id": "default-run-failed",
+                    "severity": "critical",
+                    "silenced_until": null,
+                    "silences": [
+                      {
+                        "by": "principal-ops",
+                        "ended_at": null,
+                        "from": "2030-01-02T03:04:05Z",
+                        "reason": "the source is being moved",
+                        "silence_id": 1,
+                        "until": "2030-01-02T05:04:05Z"
+                      }
+                    ],
+                    "some_hidden": false,
+                    "state": "open"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertDetailAnswer"
+                }
+              }
+            },
+            "description": "The answer.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read one alert",
+        "tags": [
+          "alerts"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/alerts/{alert_id}:acknowledge": {
+      "post": {
+        "description": "Marks the open occurrence of an alert as taken by the caller. Taking it again changes nothing (meta.changed is false). An alert that is resolved cannot be taken (conflict.state). The Idempotency-Key is needed. For operators and administrators.",
+        "operationId": "acknowledgeAlert",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "description": "The id of the alert (issue_id).",
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "acknowledged_at": "2030-01-02T03:04:05Z",
+                    "acknowledged_by": "principal-ops",
+                    "issue_id": "iss_0123456789abcdef",
+                    "opened_at": "2030-01-02T03:04:05Z",
+                    "recurrence": 1,
+                    "resolved_at": null,
+                    "route": "default",
+                    "rule_id": "default-run-failed",
+                    "severity": "critical"
+                  },
+                  "meta": {
+                    "changed": true,
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertAcknowledgeAnswer"
+                }
+              }
+            },
+            "description": "The answer.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Take an alert",
+        "tags": [
+          "alerts"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/alerts/{alert_id}:silence": {
+      "post": {
+        "description": "Holds the alert back from the hand-over to its route until the time (at least a minute and at most 30 days from now). The alert goes on and the stream of events still tells it; a silence that held it before ends. The Idempotency-Key is needed. For operators and administrators.",
+        "operationId": "silenceAlert",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "description": "The id of the alert (issue_id).",
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "reason": "the source is being moved",
+                "until": "2030-01-02T05:04:05Z"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/AlertSilenceRequest"
+              }
+            }
+          },
+          "description": "The request.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "by": "principal-ops",
+                    "ended_at": null,
+                    "from": "2030-01-02T03:04:05Z",
+                    "issue_id": "iss_0123456789abcdef",
+                    "reason": "the source is being moved",
+                    "silence_id": 1,
+                    "until": "2030-01-02T05:04:05Z"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertSilenceAnswer"
+                }
+              }
+            },
+            "description": "The answer.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Hold an alert back",
+        "tags": [
+          "alerts"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/alerts/{alert_id}:unsilence": {
+      "post": {
+        "description": "Ends the silence that holds an alert, so it is handed over again. meta.changed says whether a silence held it. The Idempotency-Key is needed. For operators and administrators.",
+        "operationId": "unsilenceAlert",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "description": "The id of the alert (issue_id).",
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "issue_id": "iss_0123456789abcdef",
+                    "silenced": false
+                  },
+                  "meta": {
+                    "changed": true,
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertUnsilenceAnswer"
+                }
+              }
+            },
+            "description": "The answer.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Let an alert go again",
+        "tags": [
+          "alerts"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": false
       }
     },
     "/v1/audit-records": {
@@ -40251,6 +42256,10 @@
     {
       "description": "The health of the data: the metrics the runs and the measures give, the health of the sources, feeds, types and attributes of a KG with its reasons, the quality of each version and the objectives.",
       "name": "observability"
+    },
+    {
+      "description": "The alerts the health makes: the rules, one issue for each root cause with the number of the time it came up, how each was handed over, and the heartbeat of the way alerts go.",
+      "name": "alerts"
     }
   ]
 }

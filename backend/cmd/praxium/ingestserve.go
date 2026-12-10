@@ -81,6 +81,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	on.records.set(on.store, runs.StoredRecords)
 	on.records.setFirstApply(runs.RecordFirstApply)
 	kit.audit = on.audit
+	on.observe.alertDesk().attach(kit)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, Spool: diskSpools(""), Hold: on.holdFunc()}
 	cfg.Changed = changedHook(on)
@@ -177,6 +178,9 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 	}
 	on.observe = observing
 	closeSources, err := serveSources(ctx, p, d, addr, *on)
+	if err == nil {
+		observing.alertDesk().start() // after the sources: the first heartbeat goes out by what they put together
+	}
 	if err != nil {
 		closeObserve()
 		closeQueries()

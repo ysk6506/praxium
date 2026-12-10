@@ -34,7 +34,7 @@ var pathSamples = map[string]string{
 	"kg": "main", "object_id": sampleRackID,
 	"user_id": "ada", "account_id": "ingest-demo", "token_id": "pxm_0123456789abcdef",
 	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "edge_id": "next-machine", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack", "grant_id": "g-0123abcd", "switch_id": "saved_servers-in-rack",
-	"resource_kind": "source", "resource_id": "src_inventory",
+	"resource_kind": "source", "resource_id": "src_inventory", "alert_id": "iss_0123456789abcdef",
 	"from_kg_version_id": "kv_00000000000000000000000000000001", "to_kg_version_id": "kv_00000000000000000000000000000002",
 }
 
@@ -73,6 +73,14 @@ var requestSamples = map[string]sampleSpec{
 	"GET /v1/kgs/{kg}/health/{resource_kind}/{resource_id}": {Status: http.StatusServiceUnavailable},
 	"POST /v1/kgs/{kg}/queries:health":                      {Status: http.StatusServiceUnavailable},
 	"POST /v1/kgs/{kg}/queries:quality":                     {Status: http.StatusServiceUnavailable},
+	// The alerts (ADR-0216): the world of the samples has none, so they answer 503, and the actions are for operators. Their answers with alerts are in alerts_rest_test.go.
+	"GET /v1/alert-rules":                    {Status: http.StatusServiceUnavailable},
+	"GET /v1/alert-heartbeat":                {Status: http.StatusServiceUnavailable},
+	"GET /v1/alerts":                         {Status: http.StatusServiceUnavailable},
+	"GET /v1/alerts/{alert_id}":              {Status: http.StatusServiceUnavailable},
+	"POST /v1/alerts/{alert_id}:acknowledge": {Status: http.StatusForbidden},
+	"POST /v1/alerts/{alert_id}:silence":     {Status: http.StatusForbidden},
+	"POST /v1/alerts/{alert_id}:unsilence":   {Status: http.StatusForbidden},
 	// The difference of two versions (REQ-130): the world of the samples has sealed none, so the versions are not found. Its answers
 	// with versions are in kg_versions_test.go.
 	"GET /v1/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}": {Status: http.StatusNotFound},

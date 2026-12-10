@@ -20,6 +20,9 @@ const (
 	FieldCode FieldType = "code"
 	// FieldEnum is one of the values the field lists.
 	FieldEnum FieldType = "enum"
+	// FieldRef is the id of a resource of the definitions (a source, a dataset, a feed, a type, an attribute): the letters, digits and . _ : / # @ + - of the
+	// ids the definitions give, up to 200 characters.
+	FieldRef FieldType = "ref"
 	// FieldCounts is the list of Count (the rows of a change by type), which a reader may only see the types it may read of.
 	FieldCounts FieldType = "counts"
 )
@@ -66,7 +69,34 @@ const (
 	KindRunFailed    = "sync_run_failed"
 	KindRunCanceled  = "sync_run_canceled"
 	KindKGChanged    = "kg_changed"
+	// The kinds of the alerts (ADR-0216): an issue is opened when a root cause turns bad, resolved when it is not bad any more, and recurred when it turns bad
+	// again after it was resolved (the same issue_id with the recurrence number one higher).
+	KindIssueOpened   = "issue_opened"
+	KindIssueRecurred = "issue_recurred"
+	KindIssueResolved = "issue_resolved"
 )
+
+// The values of the fields severity and delivery of the events of the alerts.
+var (
+	issueSeverities = []string{"info", "warning", "critical"}
+	issueDeliveries = []string{"webhook", "silenced", "none"}
+)
+
+// issueFields are the fields of the three events of an alert. The root cause is named by its kind and id and nothing of what is wrong with it
+// beyond the rule that matched; the reader reads the alert by its issue_id (and sees what its grants cover).
+func issueFields() []Field {
+	return []Field{
+		{Name: "issue_id", Type: FieldID, Meaning: "The issue: the same for the same root cause, whenever it comes back."},
+		{Name: "recurrence", Type: FieldInt, Meaning: "The number of the time the issue came up: 1 the first time, one more each time it comes back after it was resolved. An alert is named by the pair of issue_id and recurrence."},
+		{Name: "kg", Type: FieldID, Meaning: "The KG the root cause is in."},
+		{Name: "severity", Type: FieldEnum, Values: issueSeverities, Meaning: "The severity of the rule that matched."},
+		{Name: "rule_id", Type: FieldID, Meaning: "The rule that matched."},
+		{Name: "route", Type: FieldID, Meaning: "The routing key of the owner the rule names."},
+		{Name: "root_kind", Type: FieldCode, Meaning: "The kind of the resource that is the root cause."},
+		{Name: "root_id", Type: FieldRef, Optional: true, Meaning: "The id of the resource that is the root cause; left out when it cannot be written in an event (GET /v1/alerts tells it)."},
+		{Name: "delivery", Type: FieldEnum, Values: issueDeliveries, Meaning: "webhook: it is sent to the route; silenced: a silence holds it back; none: no webhook is set for the route."},
+	}
+}
 
 // The values of the field state of the events of a run.
 const (
@@ -104,6 +134,17 @@ var kinds = []Kind{
 		Check:   "Read the run: its end code says who or what stopped it.", Action: "Start the run again after the cause is dealt with (an operator).",
 		Fields: runFields(StateCanceled, Field{Name: "kg", Type: FieldID, Meaning: "The KG of the run."},
 			Field{Name: "end_code", Type: FieldCode, Optional: true, Meaning: "The code the run ended with."})},
+	{Code: KindIssueOpened, Group: "alert", Severity: "warning", Resource: "alerts", Ability: "read",
+		Meaning: "A root cause turned bad and an issue was opened for it. Everything that depends on it is part of the same issue.",
+		Check:   "Read the alert (GET /v1/alerts/{issue_id}): it names the root cause, the check, and what is affected.", Action: "Acknowledge the alert or silence it for a time (an operator).",
+		Fields: issueFields()},
+	{Code: KindIssueRecurred, Group: "alert", Severity: "warning", Resource: "alerts", Ability: "read",
+		Meaning: "A root cause that was resolved turned bad again. It is the same issue with the next recurrence number.",
+		Check:   "Read the alert: its occurrences say when each recurrence began and ended.", Action: "Acknowledge the alert or silence it for a time (an operator).",
+		Fields: issueFields()},
+	{Code: KindIssueResolved, Group: "alert", Severity: "info", Resource: "alerts", Ability: "read",
+		Meaning: "A root cause is not bad any more, and the issue is resolved.",
+		Check:   "Read the alert for how long it lasted.", Fields: issueFields()},
 	{Code: KindKGChanged, Group: "kg", Severity: "info", Resource: "kgs", Ability: "read",
 		Meaning: "The change of a KG moved: a run applied rows to it or wrote volatile values.",
 		Check:   "Read what you follow in the KG again; the event carries no value.",
@@ -138,6 +179,8 @@ func KindOf(code string) (Kind, bool) {
 var (
 	idForm   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`)
 	codeForm = regexp.MustCompile(`^[a-z][a-z0-9_.]{0,63}$`)
+	// refForm is the id of a resource of the definitions.
+	refForm = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:/#@+-]{0,199}$`)
 	// typeForm is the name of a type of the model, or #n for a number the model does not have.
 	typeForm = regexp.MustCompile(`^[A-Za-z0-9#][A-Za-z0-9_.:#-]{0,127}$`)
 )
@@ -156,6 +199,9 @@ func (f Field) Valid(v any) bool {
 	case FieldEnum:
 		s, ok := v.(string)
 		return ok && slices.Contains(f.Values, s)
+	case FieldRef:
+		s, ok := v.(string)
+		return ok && refForm.MatchString(s)
 	case FieldCounts:
 		cs, ok := v.([]Count)
 		return ok && slices.IndexFunc(cs, func(c Count) bool { return !c.valid() }) < 0
@@ -181,3 +227,6 @@ func (c Count) valid() bool {
 
 // ValidCode says whether a text is a code a field of the type code may hold, so that a caller can leave out a code that is not one.
 func ValidCode(s string) bool { return codeForm.MatchString(s) }
+
+// ValidRef says whether a text is an id of a resource a field of the type ref may hold.
+func ValidRef(s string) bool { return refForm.MatchString(s) }

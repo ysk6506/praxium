@@ -299,6 +299,31 @@ curl -H "Authorization: Bearer $TOKEN" https://praxium.example.test/v1/catalog/e
 - 이벤트는 서버 한 대의 메모리에 하루, 1만 개까지 둬요(가정). 서버가 다시 시작하면 이벤트는 사라지고 이전 `event_id`는 410 `stale.since_too_old`예요. 이때 `params.reason`이 `server_restarted`(서버가 다시 시작해서 그 사이 이벤트를 몰라요)이면 실행 목록과 KG를 다시 읽고 이어 받아요. `not_kept`는 그 id 뒤의 이벤트를 이미 지웠거나 이 서버가 준 id가 아니라는 뜻이고 같게 해요. `event_id`를 만드는 키와 서버의 시작 번호는 데이터베이스에 있어서 재시작해도 이전 id를 알아봐요(파일과 메모리 저장소는 시작마다 새 키예요).
 - 계정마다 열어 둘 수 있는 스트림은 5개예요(넘으면 429 `rate_limited.concurrency`). 토큰을 지우거나 계정을 끄면 30초 안에 스트림이 끊겨요.
 
+### 알림을 웹훅으로 받기 (ADR-0216)
+
+관측성(헬스 상태)이 나빠지면 서버는 근본 원인마다 알림 하나를 만들고 이벤트(`issue_opened`, `issue_recurred`, `issue_resolved`)로 알려요. 웹훅으로도 받으려면 라우팅 키마다 주소를 적은 JSON 파일을 `-alert-routes`로 줘요(`-source-ingestion`이 있어야 해요. 주소는 수집과 같은 송신 규칙을 따라요).
+
+```
+{"routes": [
+  {"route": "oncall", "url": "https://hooks.example.test/praxium-alerts", "secret": "alert-signing"},
+  {"route": "default", "url": "https://hooks.example.test/praxium-default"}
+]}
+```
+
+- `route`는 규칙(`GET /v1/alert-rules`)이 가리키는 라우팅 키예요. 사람 이름을 쓰지 않아요. 기본 규칙은 `default`로 보내요. 주소가 없는 라우트의 알림은 웹훅 없이 이벤트와 `GET /v1/alerts`로만 알려요.
+- `url`에는 사용자, 쿼리, 조각을 쓸 수 없어요. 토큰은 주소가 아니라 시크릿 저장소에 둬요.
+- `secret`이 있으면 메시지에 `Webhook-Signature`를 달아요(`v1,` 뒤에 `<Webhook-Id>.<Webhook-Timestamp>.<본문>`의 HMAC-SHA256을 base64로). 종류가 `token`인 시크릿이고, 범위에 라우팅 키를, 허용 주소에 웹훅의 `host:port`를 넣어야 열려요.
+- 받는 쪽은 `Idempotency-Key`(`Webhook-Id`와 같아요)로 같은 메시지를 한 번만 처리해요. 서버는 실패하면 30초, 2분, 10분, 1시간, 6시간 간격으로 최대 6번 보내요.
+- `-alert-heartbeat-every`(기본 5분, 최소 1분)마다 라우트마다 `heartbeat` 메시지(`status`: `ok` 또는 `degraded`)가 가요. 정한 시간 동안 하트비트도 알림도 안 오면 알림 길이 멈춘 거예요. `GET /v1/alert-heartbeat`로도 볼 수 있어요.
+
+```
+curl -H "Authorization: Bearer $TOKEN" "https://praxium.example.test/v1/alerts?kg=main"
+# 확인하기, 한 시간 묵음(웹훅만 보류해요. 최소 1분, 최대 30일), 묵음 풀기(operator나 admin, Idempotency-Key가 필요해요)
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: ack-0001-abcd" "https://praxium.example.test/v1/alerts/$ISSUE_ID:acknowledge"
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: sil-0001-abcd" -d '{"until":"2030-01-02T05:04:05Z","reason":"소스를 옮기는 중"}' "https://praxium.example.test/v1/alerts/$ISSUE_ID:silence"
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: uns-0001-abcd" "https://praxium.example.test/v1/alerts/$ISSUE_ID:unsilence"
+```
+
 ### 수집 실행을 화면에서 하기 (ADR-0140)
 
 `-source-ingestion`으로 뜬 서버의 웹 화면에는 왼쪽 메뉴에 "수집 실행"이 있어요(주소는 `#/runs`). 위의 REST 경로를 화면으로 부르는 것이라서 규칙은 같아요. 이 화면은 기능을 확인하는 수준의 임시 화면이에요. 켜지 않은 서버에서는 화면이 "이 서버는 `-source-ingestion` 없이 시작되어 수집을 하지 않습니다"라고 말해요.

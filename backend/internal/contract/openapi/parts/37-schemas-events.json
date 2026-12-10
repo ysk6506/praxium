@@ -101,8 +101,8 @@
           },
           "type": {
             "type": "string",
-            "description": "integer, id, code, enum or counts.",
-            "enum": ["integer", "id", "code", "enum", "counts"]
+            "description": "integer, id, code, enum, ref or counts.",
+            "enum": ["integer", "id", "code", "enum", "ref", "counts"]
           },
           "optional": {
             "type": "boolean",

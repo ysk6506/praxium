@@ -26,6 +26,9 @@ const (
 	CodeEdgeChanged       = "edge_changed"
 	CodeObjectiveAdded    = "objective_added"
 	CodeObjectiveChanged  = "objective_changed"
+	CodeAlertRuleAdded    = "alert_rule_added"
+	CodeAlertRuleChanged  = "alert_rule_changed"
+	CodeAlertRuleOff      = "alert_rule_off"
 	// RemovedShareForR3 is the share of the objects or the links of the head that, taken away, makes a change R3 (an assumption until measured).
 	RemovedShareForR3 = 0.10
 	// ModifiedShareForR3 is the share of the objects of the head whose attribute values change that makes a change R3 (an assumption until measured).
