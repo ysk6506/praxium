@@ -1,6 +1,8 @@
 package proposalcheck
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -177,4 +179,31 @@ func TestARemovalIsGradedByTheKindOfTheItemItRemoves(t *testing.T) {
 			t.Errorf("%s: %+v", id, r)
 		}
 	}
+}
+
+// [ADR-0208] The saved queries and the edge definitions that read what a change reaches are told with the reason and are not counted towards the wide reach.
+func TestQueriesThatReadWhatAChangeReachesAreNotCountedInTheWideReach(t *testing.T) {
+	var qs []string
+	for i := 0; i < 30; i++ {
+		qs = append(qs, fmt.Sprintf("sq.q%d", i))
+	}
+	many := Reach{Types: []string{"A"}, Dependents: []string{"m1"}, Queries: qs}
+	if r := wideOf(t, many); r.Grade == R3 {
+		t.Fatalf("30 queries that read one type are no wide reach: %+v", r)
+	}
+	wide := Reach{Types: []string{"A"}, Queries: qs}
+	for i := 0; i <= DefaultLimits.WideDependents; i++ {
+		wide.Dependents = append(wide.Dependents, fmt.Sprintf("m%d", i))
+	}
+	r := wideOf(t, wide)
+	if r.Grade != R3 || r.Reasons[0].Code != CodeWideReach || !strings.Contains(r.Reasons[0].Message, "30 saved query") {
+		t.Fatalf("11 mappings are a wide reach and the queries are told: %+v", r)
+	}
+}
+
+// wideOf grades a modification of a source whose reach is the given one.
+func wideOf(t *testing.T, reach Reach) Risk {
+	t.Helper()
+	e := entry("source", definitions.OpModify, `{"id":"s","adapter":"file","disabled":true,"datasets":[{"id":"d","parser":"csv","natural_key":["a"],"columns":[{"name":"a"}]}]}`)
+	return Assess(Input{Entries: []definitions.BranchEntry{e}, Base: baseOf("source", fileSource), Reach: func(string) Reach { return reach }})
 }

@@ -82,6 +82,9 @@ type Reason struct {
 type Reach struct {
 	Types      []string
 	Dependents []string
+	// Queries are the saved queries and the edge definitions that read what the change reaches. They are told with the reason but never counted towards the
+	// wide reach, which counts the types, mappings and sources only: a type read by many queries would else be R3 for that alone (ADR-0208).
+	Queries []string
 }
 
 // Limits are the sizes of a reach above which a change is R3. The values are assumptions until they are measured (defaults.md).
@@ -190,7 +193,7 @@ func assessEntry(in Input, e definitions.BranchEntry, lim Limits) (verdict, Reac
 	}
 	if c.effect && (len(reach.Types) > lim.WideTypes || len(reach.Dependents) > lim.WideDependents) {
 		c = verdict{grade: R3, code: CodeWideReach, effect: true,
-			msg: fmt.Sprintf("the change reaches %d type(s) and %d dependent item(s), more than %d and %d", len(reach.Types), len(reach.Dependents), lim.WideTypes, lim.WideDependents)}
+			msg: wideMessage(reach, lim)}
 	}
 	return c, reach
 }
@@ -389,4 +392,13 @@ func classifyEdge(e definitions.BranchEntry) verdict {
 		return verdict{R1, CodeEdgeAdded, "an edge definition is added; it becomes a view of the query schema of every KG", false, false}
 	}
 	return verdict{R2, CodeEdgeChanged, "an edge definition is changed or removed; the queries that name its view may break", false, false}
+}
+
+// wideMessage says the size of a wide reach, and how many saved queries and edge definitions read what it reaches (they are not counted in it).
+func wideMessage(reach Reach, lim Limits) string {
+	msg := fmt.Sprintf("the change reaches %d type(s) and %d dependent item(s), more than %d and %d", len(reach.Types), len(reach.Dependents), lim.WideTypes, lim.WideDependents)
+	if n := len(reach.Queries); n > 0 {
+		msg += fmt.Sprintf("; %d saved query or edge definition item(s) read it (not counted)", n)
+	}
+	return msg
 }
