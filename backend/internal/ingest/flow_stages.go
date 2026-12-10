@@ -80,6 +80,10 @@ func (r *flowRun) compute(st RunState) error {
 	b := r.f.Plans
 	rec := b.recomputeStart(r.at, z)
 	ident := b.identifyStart(z, st.Marks.Full())
+	if !st.Marks.Full() {
+		// the references that wait for a source that is not collected, and that this run cannot resolve, are not read again (ADR-0218)
+		ident.Dormant = b.DormantRefs(r.src)
+	}
 	if st.Marks.Recheck() {
 		// the definitions changed: the problems they give the records of the run's source are made again (ADR-0146)
 		rec.Recheck, ident.Recheck = r.src, true

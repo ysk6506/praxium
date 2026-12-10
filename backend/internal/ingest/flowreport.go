@@ -53,6 +53,11 @@ type RunTotals struct {
 	OtherProblems map[string]int
 	// Waiting is what the computation set aside because it waits for a source that is not collected (REQ-478), by the kind of problem it would have been.
 	Waiting map[string]int
+	// WaitingRefs is the rows of Waiting by the reference they are of (WaitingRef.Key).
+	WaitingRefs map[string]int
+	// Dormant is the records the identification did not read again because their unresolved references wait for a source that is not collected and
+	// the run cannot resolve them (IdentifyStart.Dormant), by the reference (WaitingRef.Key); they wait as the rows of WaitingRefs do (ADR-0218).
+	Dormant map[string]int
 	Guard   []GuardReason
 	// Times is how many milliseconds each step took (by TimedSteps), as the runners of the run kept them (ADR-0180).
 	Times map[string]int64
@@ -88,6 +93,9 @@ type RunReport struct {
 	// Both are left out when nothing waits.
 	Waiting        []ReportCount `json:"waiting,omitempty"`
 	WaitingSources []string      `json:"waiting_sources,omitempty"`
+	// WaitingFor is the same rows by the source they wait for, with the reason that source is not collected (not_yet_ingested, source_disabled or
+	// source_held; ADR-0218). A row that waits for two sources is counted for both. It is left out when nothing waits.
+	WaitingFor []WaitingFor `json:"waiting_for,omitempty"`
 	// Notices are the things that passed and still ask a look: a link that only a general rule of the bindings allows. They are not
 	// problems and are counted apart from them; -fail-on-problem does not fail for them (ADR-0059, REQ-431).
 	Notices []ReportCount `json:"notices,omitempty"`

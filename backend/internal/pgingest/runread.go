@@ -233,6 +233,30 @@ func (s *Store) PutSource(ctx context.Context, kg graph.KGID, source string, dat
 	return ref.SrcNo, err
 }
 
+// AppliedSources gives the id of every source of the KG that a run of has been applied to it: the cleaning of a run that succeeded writes the definition
+// set the source applied last, and a source has none before its first apply (ADR-0130). A source that was put to the KG by a start that then failed, was
+// refused or is still on its first run is not one (REQ-478, ADR-0218).
+func (s *Store) AppliedSources(ctx context.Context, kg graph.KGID) (map[string]bool, error) {
+	out := map[string]bool{}
+	err := s.read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT "+pgschema.ColSourceID+" FROM "+pgschema.TableSourceState+" WHERE "+pgschema.ColKGID+" = $1 AND applied_definition_set IS NOT NULL",
+			kg.String())
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			out[id] = true
+		}
+		return rows.Err()
+	})
+	return out, dbErr(err, "read the sources of the KG that were applied")
+}
+
 // SourcesOf gives the number of every source put to the KG, by its id.
 func (s *Store) SourcesOf(ctx context.Context, kg graph.KGID) (map[string]int64, error) {
 	out := map[string]int64{}

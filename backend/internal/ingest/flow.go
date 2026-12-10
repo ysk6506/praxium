@@ -363,8 +363,28 @@ func (r *flowRun) result(err error) (FlowResult, error) {
 func (b *PlanBundle) Report(t RunTotals) RunReport {
 	r := RunReportOf(t, b.first().reg)
 	r.Notices = noticeCounts(b.Notices())
+	// what waits is what the computation set aside and what the identification did not read again because the run cannot resolve it (ADR-0218)
+	leftKinds, by := b.WaitingCounts(t.WaitingRefs, t.Dormant)
+	if len(leftKinds) > 0 {
+		kinds := map[string]int{}
+		for k, n := range t.Waiting {
+			kinds[k] += n
+		}
+		for k, n := range leftKinds {
+			kinds[k] += n
+		}
+		r.Waiting = reportCounts(kinds)
+	}
 	if len(r.Waiting) > 0 {
 		r.WaitingSources = b.WaitingSources()
+		if len(by) > 0 {
+			r.WaitingFor, r.WaitingSources = by, nil
+			for _, w := range by {
+				if len(r.WaitingSources) == 0 || r.WaitingSources[len(r.WaitingSources)-1] != w.Source {
+					r.WaitingSources = append(r.WaitingSources, w.Source)
+				}
+			}
+		}
 	}
 	return r
 }
