@@ -10,7 +10,14 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -48,9 +55,28 @@ export function generateAll(): Record<string, string> {
   return out;
 }
 
+/** The numbered pieces (`types-03.ts`, `operations-12.ts`...) that are in the directory but not in this result. */
+export function leftoverPieces(wanted: readonly string[], dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  const names = new Set(wanted.map((file) => path.basename(file)));
+  return readdirSync(dir)
+    .filter((name) => /-\d+\.ts$/.test(name) && !names.has(name))
+    .map((name) => `${GENERATED_DIR}/${name}`);
+}
+
 const check = process.argv.includes("--check");
 let stale = 0;
-for (const [file, text] of Object.entries(generateAll())) {
+const generated = generateAll();
+for (const file of leftoverPieces(Object.keys(generated), path.join(root, GENERATED_DIR))) {
+  if (check) {
+    process.stderr.write(`${file} is left over from another contract; run \`pnpm web:gen-api\`\n`);
+    stale++;
+  } else {
+    unlinkSync(path.join(root, file));
+    process.stdout.write(`removed ${file}\n`);
+  }
+}
+for (const [file, text] of Object.entries(generated)) {
   const full = path.join(root, file);
   if (check) {
     if (!existsSync(full) || readFileSync(full, "utf8") !== text) {

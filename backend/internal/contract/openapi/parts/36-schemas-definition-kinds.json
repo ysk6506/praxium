@@ -1,0 +1,748 @@
+{
+  "components": {
+    "schemas": {
+      "DefinitionCatalogField": {
+        "type": "object",
+        "description": "One field an item of a catalog reads.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the field."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Whether the item cannot do without it."
+          }
+        },
+        "required": ["name", "required"]
+      },
+      "DefinitionCatalogItem": {
+        "type": "object",
+        "description": "One value of a catalog: the text a document holds, what it means, where it can be used and what it reads.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The value, as a document holds it."
+          },
+          "description": {
+            "type": "string",
+            "description": "What it means, in one line; empty where the value says it all."
+          },
+          "applies_to": {
+            "type": "array",
+            "description": "Where it can be used (the adapters of a parser, the kinds of target of an objective, the document an error code belongs to); empty when it can be used anywhere.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fields": {
+            "type": "array",
+            "description": "The fields it reads, each with whether it is required.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionCatalogField"
+            }
+          },
+          "attributes": {
+            "type": "object",
+            "description": "What only this catalog says of a value (definition-kinds: title, schema, read_schema, item_id_prefix and collection; definition-error-codes: params; alert-rule-kinds: available).",
+            "additionalProperties": true
+          }
+        },
+        "required": ["id", "description", "applies_to", "fields", "attributes"]
+      },
+      "DefinitionCatalogListMeta": {
+        "type": "object",
+        "description": "The meta of the list of a catalog of the definitions.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "catalog": {
+            "type": "string",
+            "description": "The name of the catalog."
+          },
+          "description": {
+            "type": "string",
+            "description": "What the catalog lists."
+          }
+        },
+        "required": ["trace_id", "result_complete", "catalog", "description"]
+      },
+      "DefinitionCatalogList": {
+        "type": "object",
+        "description": "The values of one catalog of the definitions.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionCatalogItem"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DefinitionCatalogListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DocumentProblem": {
+        "type": "object",
+        "description": "One thing wrong in a document: where, which code, the values its sentence is made of and the sentence.",
+        "properties": {
+          "pointer": {
+            "type": "string",
+            "description": "A JSON Pointer to the field in the document the problem is about; empty when it is about the document as a whole."
+          },
+          "code": {
+            "type": "string",
+            "description": "The stable code of the problem (GET /v1/catalog/definition-error-codes says what each means and the keys of its params)."
+          },
+          "params": {
+            "type": "object",
+            "description": "The values the sentence is made of, such as the list a value had to be one of.",
+            "additionalProperties": true
+          },
+          "message": {
+            "type": "string",
+            "description": "The sentence in English, for a screen that has no words of its own for the code."
+          }
+        },
+        "required": ["pointer", "code", "params", "message"]
+      },
+      "DefinitionDocumentCheck": {
+        "type": "object",
+        "description": "What a check of a document says; nothing was stored.",
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "description": "Whether a write of the document would be accepted as far as the document goes."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of definition."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "The name of the item the document is for, null when the document does not say it."
+          },
+          "item_id": {
+            "type": ["string", "null"],
+            "description": "The id of the item, null when the document does not say its name."
+          },
+          "problems": {
+            "type": "array",
+            "description": "Every problem found, each at the pointer of its field.",
+            "items": {
+              "$ref": "#/components/schemas/DocumentProblem"
+            }
+          }
+        },
+        "required": ["valid", "kind", "name", "item_id", "problems"]
+      },
+      "DefinitionDocumentCheckAnswer": {
+        "type": "object",
+        "description": "The answer of a check of a document.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionDocumentCheck"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "ObjectiveItem": {
+        "type": "object",
+        "description": "The objective item of the head of the definitions: its document, the revision and the tag to change it by.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of definition."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the item."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The revision the head holds."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag to send as If-Match when the document is changed; it is also the ETag header."
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "The hash of the content of the revision."
+          },
+          "schema_version": {
+            "type": "integer",
+            "description": "The version of the form of the document."
+          },
+          "document": {
+            "$ref": "#/components/schemas/ObjectiveBody"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "document"
+        ]
+      },
+      "AlertRuleItem": {
+        "type": "object",
+        "description": "The alert rule item of the head of the definitions: its document, the revision and the tag to change it by.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of definition."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the item."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The revision the head holds."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag to send as If-Match when the document is changed; it is also the ETag header."
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "The hash of the content of the revision."
+          },
+          "schema_version": {
+            "type": "integer",
+            "description": "The version of the form of the document."
+          },
+          "document": {
+            "$ref": "#/components/schemas/AlertRuleBody"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "document"
+        ]
+      },
+      "EdgeDefinitionItem": {
+        "type": "object",
+        "description": "The edge definition item of the head of the definitions: its document, the revision and the tag to change it by.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of definition."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the item."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The revision the head holds."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag to send as If-Match when the document is changed; it is also the ETag header."
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "The hash of the content of the revision."
+          },
+          "schema_version": {
+            "type": "integer",
+            "description": "The version of the form of the document."
+          },
+          "document": {
+            "$ref": "#/components/schemas/EdgeDefinitionBody"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "document"
+        ]
+      },
+      "TypeOverlayItem": {
+        "type": "object",
+        "description": "The type overlay item of the head of the definitions: its document, the revision and the tag to change it by.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of definition."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the item."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The revision the head holds."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag to send as If-Match when the document is changed; it is also the ETag header."
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "The hash of the content of the revision."
+          },
+          "schema_version": {
+            "type": "integer",
+            "description": "The version of the form of the document."
+          },
+          "document": {
+            "$ref": "#/components/schemas/TypeOverlayBody"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "document"
+        ]
+      },
+      "ObjectiveItemAnswer": {
+        "type": "object",
+        "description": "One objective with its tag.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ObjectiveItem"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "AlertRuleItemAnswer": {
+        "type": "object",
+        "description": "One alert rule with its tag.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AlertRuleItem"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "TypeOverlayItemAnswer": {
+        "type": "object",
+        "description": "One type overlay with its tag.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TypeOverlayItem"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "TypeOverlayItemSummary": {
+        "type": "object",
+        "description": "A type overlay of the head without its document.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of definition."
+          },
+          "name": {
+            "type": "string",
+            "description": "The id of the target."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The revision the head holds."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag to change it by."
+          }
+        },
+        "required": ["item_id", "kind", "name", "revision", "etag"]
+      },
+      "TypeOverlayListMeta": {
+        "type": "object",
+        "description": "The meta of the list of the overlays.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "set_no": {
+            "type": "integer",
+            "description": "The definition set the list is of; 0 when nothing is stored."
+          }
+        },
+        "required": ["trace_id", "result_complete"]
+      },
+      "TypeOverlayList": {
+        "type": "object",
+        "description": "The overlays of the types the head holds.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/TypeOverlayItemSummary"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/TypeOverlayListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DefinitionChange": {
+        "type": "object",
+        "description": "How a save or a removal of a definition ended. It goes as a proposal of the definitions: state merged says it is in the main line now (and item is the document as the head holds it, null after a removal); in_review says it waits for the approval of another person, approved that it is approved and waits behind another proposal that changes the same item; unchanged says the document is the one the head holds and no proposal was made (item is then the one of the head). Follow a proposal with GET /v1/proposals/{proposal_id}.",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["merged", "in_review", "approved", "unchanged"],
+            "description": "Where the change stands."
+          },
+          "proposal_id": {
+            "type": ["string", "null"],
+            "description": "The proposal that carries the change; null when nothing was proposed."
+          },
+          "risk_grade": {
+            "type": ["string", "null"],
+            "enum": ["R0", "R1", "R2", "R3", null],
+            "description": "The risk of the change, as the server graded it: it decides how many approvals the change needs."
+          },
+          "approvals_needed": {
+            "type": "object",
+            "description": "What the grade asks of the approvals.",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "description": "How many people approve."
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "When not empty, one of the approvals is given with one of these roles."
+              }
+            },
+            "required": ["count", "roles"]
+          },
+          "approvals_given": {
+            "type": "integer",
+            "description": "How many approvals the proposal holds for its content."
+          },
+          "set_no": {
+            "type": ["integer", "null"],
+            "description": "The number of the definition set the merge made; null while the change is not merged."
+          },
+          "item": {
+            "type": ["object", "null"],
+            "description": "The item after a merge of a save, or when unchanged (its fields are those of the item of the kind: item_id, kind, name, revision, etag, content_hash, schema_version and document); null in any other state and after a removal.",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "state",
+          "proposal_id",
+          "risk_grade",
+          "approvals_needed",
+          "approvals_given",
+          "set_no",
+          "item"
+        ]
+      },
+      "DefinitionChangeAnswer": {
+        "type": "object",
+        "description": "How a change of a definition ended.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionChange"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DefinitionRevision": {
+        "type": "object",
+        "description": "One revision of an item of the definitions.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The number of the revision."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag of the revision, as If-Match takes it."
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "The hash of the content."
+          },
+          "schema_version": {
+            "type": "integer",
+            "description": "The version of the form of the document."
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Who made the revision."
+          },
+          "created_at": {
+            "type": "string",
+            "description": "When the merge made it.",
+            "format": "date-time"
+          },
+          "message": {
+            "type": ["string", "null"],
+            "description": "The message of the change, null when it had none."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Whether the head holds this revision."
+          }
+        },
+        "required": [
+          "item_id",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "created_by",
+          "created_at",
+          "message",
+          "current"
+        ]
+      },
+      "DefinitionRevisionDetail": {
+        "type": "object",
+        "description": "One revision of an item with its document.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The number of the revision."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag of the revision, as If-Match takes it."
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "The hash of the content."
+          },
+          "schema_version": {
+            "type": "integer",
+            "description": "The version of the form of the document."
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Who made the revision."
+          },
+          "created_at": {
+            "type": "string",
+            "description": "When the merge made it.",
+            "format": "date-time"
+          },
+          "message": {
+            "type": ["string", "null"],
+            "description": "The message of the change, null when it had none."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Whether the head holds this revision."
+          },
+          "document": {
+            "type": "object",
+            "description": "The document of the revision, whole; its fields are those of the schema of the kind (GET /v1/catalog/definition-kinds).",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "item_id",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "created_by",
+          "created_at",
+          "message",
+          "current",
+          "document"
+        ]
+      },
+      "DefinitionRevisionAnswer": {
+        "type": "object",
+        "description": "One revision of an item with its document.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionRevisionDetail"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DefinitionRevisionListMeta": {
+        "type": "object",
+        "description": "The meta of the revisions of an item.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "current_revision": {
+            "type": "integer",
+            "description": "The revision the head holds; 0 when the head holds none (the item was removed)."
+          }
+        },
+        "required": ["trace_id", "result_complete"]
+      },
+      "DefinitionRevisionList": {
+        "type": "object",
+        "description": "The revisions of an item, the newest first.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionRevision"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DefinitionRevisionListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DefinitionDiffChange": {
+        "type": "object",
+        "description": "One difference between two documents.",
+        "properties": {
+          "pointer": {
+            "type": "string",
+            "description": "A JSON Pointer to the smallest value that differs: the field, or the place in an array of the same length."
+          },
+          "op": {
+            "type": "string",
+            "enum": ["add", "remove", "replace"],
+            "description": "What happened to the value at the pointer."
+          },
+          "before": {
+            "description": "The value in the first revision; null for add."
+          },
+          "after": {
+            "description": "The value in the second revision; null for remove."
+          }
+        },
+        "required": ["pointer", "op", "before", "after"]
+      },
+      "DefinitionDiff": {
+        "type": "object",
+        "description": "What differs between two revisions of an item.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "from": {
+            "$ref": "#/components/schemas/DefinitionRevision"
+          },
+          "to": {
+            "$ref": "#/components/schemas/DefinitionRevision"
+          },
+          "same": {
+            "type": "boolean",
+            "description": "Whether the two documents are the same."
+          },
+          "changes": {
+            "type": "array",
+            "description": "The differences, sorted by pointer.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionDiffChange"
+            }
+          }
+        },
+        "required": ["item_id", "from", "to", "same", "changes"]
+      },
+      "DefinitionDiffAnswer": {
+        "type": "object",
+        "description": "What differs between two revisions of an item.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionDiff"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      }
+    }
+  }
+}
