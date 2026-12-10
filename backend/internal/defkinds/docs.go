@@ -51,8 +51,7 @@ func docsOf(pkgPath string) *pkgDocs {
 	if root == "" || !ok {
 		return d
 	}
-	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, filepath.Join(root, filepath.FromSlash(rel)), func(fi fs.FileInfo) bool {
+	pkgs, err := parser.ParseDir(token.NewFileSet(), filepath.Join(root, filepath.FromSlash(rel)), func(fi fs.FileInfo) bool {
 		return !strings.HasSuffix(fi.Name(), "_test.go")
 	}, parser.ParseComments)
 	if err != nil {
@@ -61,35 +60,40 @@ func docsOf(pkgPath string) *pkgDocs {
 	for _, pkg := range pkgs {
 		for _, f := range pkg.Files {
 			for _, decl := range f.Decls {
-				gen, ok := decl.(*ast.GenDecl)
-				if !ok || gen.Tok != token.TYPE {
-					continue
-				}
-				for _, spec := range gen.Specs {
-					ts := spec.(*ast.TypeSpec)
-					doc := ts.Doc
-					if doc == nil && len(gen.Specs) == 1 {
-						doc = gen.Doc
-					}
-					d.types[ts.Name.Name] = clean(doc)
-					st, ok := ts.Type.(*ast.StructType)
-					if !ok {
-						continue
-					}
-					for _, field := range st.Fields.List {
-						text := clean(field.Doc)
-						if text == "" {
-							text = clean(field.Comment)
-						}
-						for _, name := range field.Names {
-							d.fields[ts.Name.Name+"."+name.Name] = text
-						}
-					}
+				if gen, ok := decl.(*ast.GenDecl); ok && gen.Tok == token.TYPE {
+					d.addTypes(gen)
 				}
 			}
 		}
 	}
 	return d
+}
+
+// addTypes keeps the comments of the types of one declaration and of the fields of its structs.
+func (d *pkgDocs) addTypes(gen *ast.GenDecl) {
+	for _, spec := range gen.Specs {
+		ts := spec.(*ast.TypeSpec)
+		doc := ts.Doc
+		if doc == nil && len(gen.Specs) == 1 {
+			doc = gen.Doc
+		}
+		d.types[ts.Name.Name] = clean(doc)
+		if st, ok := ts.Type.(*ast.StructType); ok {
+			d.addFields(ts.Name.Name, st)
+		}
+	}
+}
+
+func (d *pkgDocs) addFields(typeName string, st *ast.StructType) {
+	for _, field := range st.Fields.List {
+		text := clean(field.Doc)
+		if text == "" {
+			text = clean(field.Comment)
+		}
+		for _, name := range field.Names {
+			d.fields[typeName+"."+name.Name] = text
+		}
+	}
 }
 
 // clean makes the text of a comment one line of prose.

@@ -46,31 +46,7 @@ func diffValue(ptr string, a, b any, out *[]bodyChange) {
 	switch x := a.(type) {
 	case map[string]any:
 		if y, ok := b.(map[string]any); ok {
-			keys := map[string]bool{}
-			for k := range x {
-				keys[k] = true
-			}
-			for k := range y {
-				keys[k] = true
-			}
-			names := make([]string, 0, len(keys))
-			for k := range keys {
-				names = append(names, k)
-			}
-			sort.Strings(names)
-			for _, k := range names {
-				av, inA := x[k]
-				bv, inB := y[k]
-				p := ptr + "/" + escapePointer(k)
-				switch {
-				case !inA:
-					*out = append(*out, bodyChange{Pointer: p, Op: "add", After: bv})
-				case !inB:
-					*out = append(*out, bodyChange{Pointer: p, Op: "remove", Before: av})
-				default:
-					diffValue(p, av, bv, out)
-				}
-			}
+			diffObjects(ptr, x, y, out)
 			return
 		}
 	case []any:
@@ -85,5 +61,34 @@ func diffValue(ptr string, a, b any, out *[]bodyChange) {
 	jb, _ := json.Marshal(b)
 	if !bytes.Equal(ja, jb) {
 		*out = append(*out, bodyChange{Pointer: ptr, Op: "replace", Before: a, After: b})
+	}
+}
+
+// diffObjects compares two objects by their fields, in the order of the names.
+func diffObjects(ptr string, x, y map[string]any, out *[]bodyChange) {
+	keys := map[string]bool{}
+	for k := range x {
+		keys[k] = true
+	}
+	for k := range y {
+		keys[k] = true
+	}
+	names := make([]string, 0, len(keys))
+	for k := range keys {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	for _, k := range names {
+		av, inA := x[k]
+		bv, inB := y[k]
+		p := ptr + "/" + escapePointer(k)
+		switch {
+		case !inA:
+			*out = append(*out, bodyChange{Pointer: p, Op: "add", After: bv})
+		case !inB:
+			*out = append(*out, bodyChange{Pointer: p, Op: "remove", Before: av})
+		default:
+			diffValue(p, av, bv, out)
+		}
 	}
 }

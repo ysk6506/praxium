@@ -61,30 +61,36 @@ func isID(t reflect.Type) bool {
 	return t.Kind() == reflect.Struct && strings.HasPrefix(t.Name(), "ID[")
 }
 
+// scalarSchema is the schema of a type that has no parts, and false for any other.
+func scalarSchema(t reflect.Type) (map[string]any, bool) {
+	switch k := t.Kind(); {
+	case isID(t), k == reflect.String:
+		return map[string]any{"type": "string"}, true
+	case k >= reflect.Int && k <= reflect.Uint64:
+		return map[string]any{"type": "integer"}, true
+	case k == reflect.Float32 || k == reflect.Float64:
+		return map[string]any{"type": "number"}, true
+	case k == reflect.Bool:
+		return map[string]any{"type": "boolean"}, true
+	case k == reflect.Interface, k == reflect.Slice && t.Elem().Kind() == reflect.Uint8:
+		return map[string]any{}, true
+	}
+	return nil, false
+}
+
 // typeSchema is the schema of a type; a struct is a reference to its component.
 func (g *generator) typeSchema(t reflect.Type) map[string]any {
-	switch {
-	case isID(t):
-		return map[string]any{"type": "string"}
-	case t.Kind() == reflect.Pointer:
+	if s, ok := scalarSchema(t); ok {
+		return s
+	}
+	switch t.Kind() {
+	case reflect.Pointer:
 		return g.typeSchema(t.Elem())
-	case t.Kind() == reflect.String:
-		return map[string]any{"type": "string"}
-	case t.Kind() >= reflect.Int && t.Kind() <= reflect.Uint64:
-		return map[string]any{"type": "integer"}
-	case t.Kind() == reflect.Float32 || t.Kind() == reflect.Float64:
-		return map[string]any{"type": "number"}
-	case t.Kind() == reflect.Bool:
-		return map[string]any{"type": "boolean"}
-	case t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8:
-		return map[string]any{}
-	case t.Kind() == reflect.Slice || t.Kind() == reflect.Array:
+	case reflect.Slice, reflect.Array:
 		return map[string]any{"type": "array", "items": g.typeSchema(t.Elem())}
-	case t.Kind() == reflect.Map:
+	case reflect.Map:
 		return map[string]any{"type": "object", "additionalProperties": g.typeSchema(t.Elem())}
-	case t.Kind() == reflect.Interface:
-		return map[string]any{}
-	case t.Kind() == reflect.Struct:
+	case reflect.Struct:
 		return map[string]any{"$ref": "#/components/schemas/" + g.component(t)}
 	}
 	panic(fmt.Sprintf("defkinds: no schema for the type %s", t))
@@ -109,29 +115,12 @@ func (g *generator) component(t reflect.Type) string {
 	props := map[string]any{}
 	var required []string
 	for i := 0; i < t.NumField(); i++ {
-		f := t.Field(i)
-		jsonName, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
-		if !f.IsExported() || jsonName == "-" || jsonName == "" || g.skip[t.String()+"."+jsonName] {
+		jsonName, fs, req, ok := g.field(t, t.Field(i), docs)
+		if !ok {
 			continue
 		}
-		key := t.String() + "." + jsonName
-		r, hasRule := g.rules[key]
-		if hasRule {
-			g.used[key] = true
-		}
-		fs := g.typeSchema(f.Type)
-		desc := r.Describe
-		if desc == "" {
-			desc = docs.fieldDoc(t, f.Name)
-		}
-		if desc == "" {
-			g.missing = append(g.missing, key)
-		} else {
-			fs["description"] = desc
-		}
-		applyRule(fs, r)
 		props[jsonName] = fs
-		if (!strings.Contains(opts, "omitempty") && !r.Optional || r.Required) && f.Type.Kind() != reflect.Pointer {
+		if req {
 			required = append(required, jsonName)
 		}
 	}
@@ -142,25 +131,48 @@ func (g *generator) component(t reflect.Type) string {
 	return name
 }
 
+// field makes the schema of one field of a struct, and says whether the field is required; ok is false for a field a document does not have.
+func (g *generator) field(t reflect.Type, f reflect.StructField, docs *pkgDocs) (jsonName string, fs map[string]any, required, ok bool) {
+	jsonName, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
+	if !f.IsExported() || jsonName == "-" || jsonName == "" || g.skip[t.String()+"."+jsonName] {
+		return "", nil, false, false
+	}
+	key := t.String() + "." + jsonName
+	r, hasRule := g.rules[key]
+	if hasRule {
+		g.used[key] = true
+	}
+	fs = g.typeSchema(f.Type)
+	desc := r.Describe
+	if desc == "" {
+		desc = docs.fieldDoc(t, f.Name)
+	}
+	if desc == "" {
+		g.missing = append(g.missing, key)
+	} else {
+		fs["description"] = desc
+	}
+	applyRule(fs, r)
+	required = (!strings.Contains(opts, "omitempty") && !r.Optional || r.Required) && f.Type.Kind() != reflect.Pointer
+	return jsonName, fs, required, true
+}
+
 func applyRule(fs map[string]any, r rule) {
-	setEnum := func(target map[string]any, values []string) {
-		list := make([]any, len(values))
-		for i, v := range values {
-			list[i] = v
-		}
-		target["enum"] = list
-	}
 	if r.Enum != nil {
-		setEnum(fs, r.Enum)
+		fs["enum"] = anyStrings(r.Enum)
 	}
-	if r.ItemEnum != nil {
-		if items, ok := fs["items"].(map[string]any); ok {
-			setEnum(items, r.ItemEnum)
+	if items, ok := fs["items"].(map[string]any); ok && r.ItemEnum != nil {
+		items["enum"] = anyStrings(r.ItemEnum)
+	}
+	set := func(key string, value any, present bool) {
+		if present {
+			fs[key] = value
 		}
 	}
-	if r.Default != nil {
-		fs["default"] = r.Default
-	}
+	set("default", r.Default, r.Default != nil)
+	set("example", r.Example, r.Example != nil)
+	set("pattern", r.Pattern, r.Pattern != "")
+	set("format", r.Format, r.Format != "")
 	if r.Min != nil {
 		fs["minimum"] = *r.Min
 	}
@@ -173,15 +185,14 @@ func applyRule(fs map[string]any, r rule) {
 	if r.MaxLen != nil {
 		fs["maxLength"] = *r.MaxLen
 	}
-	if r.Pattern != "" {
-		fs["pattern"] = r.Pattern
+}
+
+func anyStrings(values []string) []any {
+	list := make([]any, len(values))
+	for i, v := range values {
+		list[i] = v
 	}
-	if r.Format != "" {
-		fs["format"] = r.Format
-	}
-	if r.Example != nil {
-		fs["example"] = r.Example
-	}
+	return list
 }
 
 // staleRules are the rules that name no field of the types.

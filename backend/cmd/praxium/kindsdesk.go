@@ -117,60 +117,76 @@ func (k kindsDesk) planOverlay(target string, body json.RawMessage, remove bool)
 	if err != nil {
 		return httpapi.DefinitionPlan{}, err
 	}
-	var wanted []model.Overlay
-	title := "remove the overlay of " + target
-	var entry model.Overlay
-	if remove {
-		for _, o := range st.stored {
-			if o.Target.ID != target {
-				wanted = append(wanted, o)
-			}
-		}
-	} else {
-		if ps := defkinds.OverlayProblems(st.base, body); len(ps) > 0 {
-			return httpapi.DefinitionPlan{Name: target, Problems: docProblems(ps)}, nil
-		}
-		var raw any
-		_ = json.Unmarshal(body, &raw)
-		file, _ := json.Marshal(map[string]any{"format": model.OrgModelFormat, "version": model.OrgModelVersion, "overlays": []any{raw}})
-		parsed, err := model.ParseOrgModelFile(file, st.base)
-		if err != nil || len(parsed) != 1 {
-			return httpapi.DefinitionPlan{}, err
-		}
-		entry = parsed[0]
-		if target != "" && entry.Target.ID != target {
-			return httpapi.DefinitionPlan{Name: target, Problems: []httpapi.DocProblem{{Pointer: "/type", Code: "type_overlay.id.name_mismatch",
-				Params: map[string]any{"name": target, "id": entry.Target.ID}, Message: "the overlay is of " + target + " and its document is of " + entry.Target.ID}}}, nil
-		}
-		target = entry.Target.ID
-		title = "overlay of " + target
-		for _, o := range st.stored {
-			if o.Target.ID != target {
-				wanted = append(wanted, o)
-			}
-		}
-		wanted = append(wanted, entry)
+	wanted, name, problems, err := wantedOverlays(st, target, body, remove)
+	if err != nil || len(problems) > 0 {
+		return httpapi.DefinitionPlan{Name: name, Problems: problems}, err
 	}
 	p, err := planOverlays(st, wanted)
 	if err != nil {
 		return httpapi.DefinitionPlan{}, err
 	}
-	var problems []httpapi.DocProblem
-	for _, e := range p.errs {
-		problems = append(problems, httpapi.DocProblem{Code: "type_overlay." + strings.TrimPrefix(string(e.Code), "model_"), Params: map[string]any{}, Message: errText(e)})
-	}
-	for _, c := range p.breaking() {
-		problems = append(problems, httpapi.DocProblem{Code: "type_overlay.breaking_change", Message: c.Detail,
-			Params: map[string]any{"property": c.Property, "field": c.Field, "target": c.Target}})
-	}
-	if len(problems) > 0 {
-		return httpapi.DefinitionPlan{Name: target, Problems: problems}, nil
+	if problems = planProblems(p); len(problems) > 0 {
+		return httpapi.DefinitionPlan{Name: name, Problems: problems}, nil
 	}
 	changes, err := overlayChanges(st, p)
 	if err != nil {
 		return httpapi.DefinitionPlan{}, err
 	}
-	return httpapi.DefinitionPlan{Name: target, Title: title, Changes: changes}, nil
+	title := "overlay of " + name
+	if remove {
+		title = "remove the overlay of " + name
+	}
+	return httpapi.DefinitionPlan{Name: name, Title: title, Changes: changes}, nil
+}
+
+// wantedOverlays is the whole of the overlays the caller wants: those of the head, with the one of the target put in place of the stored one (or left out for
+// a removal). name is the id of the target; a document that is wrong gives its problems.
+func wantedOverlays(st *modelState, target string, body json.RawMessage, remove bool) (wanted []model.Overlay, name string, problems []httpapi.DocProblem, err error) {
+	if !remove {
+		entry, ps, err := overlayOf(st, target, body)
+		if err != nil || len(ps) > 0 {
+			return nil, target, ps, err
+		}
+		target, wanted = entry.Target.ID, []model.Overlay{entry}
+	}
+	for _, o := range st.stored {
+		if o.Target.ID != target {
+			wanted = append(wanted, o)
+		}
+	}
+	return wanted, target, nil, nil
+}
+
+// overlayOf reads the entry a person wrote into an overlay of the model; target is the one the path names, empty for a new one.
+func overlayOf(st *modelState, target string, body json.RawMessage) (model.Overlay, []httpapi.DocProblem, error) {
+	if ps := defkinds.OverlayProblems(st.base, body); len(ps) > 0 {
+		return model.Overlay{}, docProblems(ps), nil
+	}
+	var raw any
+	_ = json.Unmarshal(body, &raw)
+	file, _ := json.Marshal(map[string]any{"format": model.OrgModelFormat, "version": model.OrgModelVersion, "overlays": []any{raw}})
+	parsed, err := model.ParseOrgModelFile(file, st.base)
+	if err != nil || len(parsed) != 1 {
+		return model.Overlay{}, nil, err
+	}
+	entry := parsed[0]
+	if target != "" && entry.Target.ID != target {
+		return model.Overlay{}, []httpapi.DocProblem{{Pointer: "/type", Code: "type_overlay.id.name_mismatch", Params: map[string]any{"name": target, "id": entry.Target.ID},
+			Message: "the overlay is of " + target + " and its document is of " + entry.Target.ID}}, nil
+	}
+	return entry, nil, nil
+}
+
+// planProblems are the errors of the model a plan found and the breaking changes it makes.
+func planProblems(p *modelPlan) []httpapi.DocProblem {
+	var out []httpapi.DocProblem
+	for _, e := range p.errs {
+		out = append(out, httpapi.DocProblem{Code: "type_overlay." + strings.TrimPrefix(string(e.Code), "model_"), Params: map[string]any{}, Message: errText(e)})
+	}
+	for _, c := range p.breaking() {
+		out = append(out, httpapi.DocProblem{Code: "type_overlay.breaking_change", Message: c.Detail, Params: map[string]any{"property": c.Property, "field": c.Field, "target": c.Target}})
+	}
+	return out
 }
 
 // kindsFor is the kinds of the definitions the server serves: the catalogs and the check of a document need no data folder, the writes do (the routes say so).

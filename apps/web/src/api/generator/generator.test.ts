@@ -117,6 +117,18 @@ describe("[REQ-276] the generator turns schemas into TypeScript types", () => {
     expect(typeOf({ enum: [] })).toBe("never");
   });
 
+  it("splits the barrel of a long contract over files that types.ts re-exports", () => {
+    const schemas: Record<string, { type: string }> = {};
+    for (let i = 0; i < 24 * 13 + 1; i++)
+      schemas[`S${String(i).padStart(3, "0")}`] = { type: "object" };
+    const files = generateTypeFiles({ components: { schemas } });
+    expect(files["types.ts"]).toBe(
+      'export * from "./types-barrel-01";\nexport * from "./types-barrel-02";\n',
+    );
+    expect(files["types-barrel-01.ts"]).toContain('} from "./types-01";');
+    expect(files["types-barrel-02.ts"]).toContain("S312");
+  });
+
   it("splits many schemas over files, imports across them and re-exports every name from types.ts", () => {
     const schemas: Record<string, { type: string; properties?: Record<string, { $ref: string }> }> =
       {};

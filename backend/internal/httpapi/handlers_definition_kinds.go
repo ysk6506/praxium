@@ -5,11 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"sort"
-	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/definitions"
-	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
@@ -250,65 +247,29 @@ func (c *call) listKind(k kindRoute) {
 	c.serveList(d, "", "", map[string]any{"set_no": set.No})
 }
 
+// kindWrite is one write of a kind in progress: what the route is, the plan the document makes and what the head holds of the item now.
+type kindWrite struct {
+	k      kindRoute
+	info   DefinitionKindInfo
+	op     string
+	plan   DefinitionPlan
+	ch     *DefinitionChanges
+	itemID string
+	cur    definitions.Revision
+	exists bool
+}
+
 // writeKind serves POST, PUT and DELETE of a kind: the document is checked, the change goes in a proposal and the answer says where it stands.
 func (c *call) writeKind(k kindRoute, op string) {
-	dk, ok := c.kinds()
-	if !ok {
+	w, ok := c.planWrite(k, op)
+	if !ok || !c.guardWrite(w) {
 		return
 	}
-	info, ok := c.kindInfo(dk, k.kind)
-	if !ok {
+	if len(w.plan.Changes) == 0 || (w.exists && op != opDelete && sameAsHead(w.plan.Changes, w.itemID, w.cur)) { // the document makes no change to the definitions
+		c.answerUnchanged(w, proposedChange{state: changeUnchanged})
 		return
 	}
-	name := ""
-	if op != opCreate {
-		name = c.r.PathValue(k.param)
-	}
-	var raw json.RawMessage
-	if op != opDelete {
-		if raw, ok = c.readDocument(op == opCreate); !ok {
-			return
-		}
-	}
-	plan, err := dk.Plan(c.r.Context(), k.kind, name, raw, op == opDelete)
-	if err != nil {
-		c.changesFailed(err)
-		return
-	}
-	if len(plan.Problems) > 0 {
-		c.failProblem(&kgread.Problem{Code: "invalid_input.field", Fields: problemFields(plan.Problems)})
-		return
-	}
-	ch, ok := c.changes()
-	if !ok {
-		return
-	}
-	itemID := info.Prefix + plan.Name
-	cur, exists, err := c.headRevision(ch, itemID)
-	if err != nil {
-		c.changesFailed(err)
-		return
-	}
-	switch {
-	case op == opCreate && exists:
-		c.fail("conflict.state_not_allowed", map[string]any{"resource": k.kind, "id": plan.Name, "reason": "already_exists", "current_etag": ItemETag(cur.RevNo)})
-		return
-	case op != opCreate && !exists:
-		c.notFound(k.kind, plan.Name)
-		return
-	case op != opCreate && !c.ifMatch(ItemETag(cur.RevNo)):
-		return
-	}
-	if len(plan.Changes) == 0 || (exists && op != opDelete && sameAsHead(plan.Changes, itemID, cur)) { // the document makes no change to the definitions
-		var item any
-		if exists {
-			c.w.Header().Set("ETag", ItemETag(cur.RevNo))
-			item = kindItemView(info, plan.Name, cur)
-		}
-		c.ok(proposedChange{state: changeUnchanged}.viewAs("item", item), nil)
-		return
-	}
-	out, err := c.proposeChange(ch, branchTitle(k.kind+"/", plan.Name), plan.Title, plan.Changes)
+	out, err := c.proposeChange(w.ch, branchTitle(k.kind+"/", w.plan.Name), w.plan.Title, w.plan.Changes)
 	if c.release != nil {
 		c.release()
 		c.release = nil
@@ -324,18 +285,88 @@ func (c *call) writeKind(k kindRoute, op string) {
 	if op == opDelete {
 		event = "definition_removed"
 	}
-	c.audit(event, "kind", k.kind, "name", plan.Name, "proposal_id", out.proposal.ID, "state", out.state, "risk_grade", string(out.risk.Grade))
+	c.audit(event, "kind", k.kind, "name", w.plan.Name, "proposal_id", out.proposal.ID, "state", out.state, "risk_grade", string(out.risk.Grade))
+	c.answerWrite(w, out)
+}
+
+// planWrite reads the document of a write, has the kind check it and opens the definitions; it answers and says false for a document that is wrong.
+func (c *call) planWrite(k kindRoute, op string) (*kindWrite, bool) {
+	dk, ok := c.kinds()
+	if !ok {
+		return nil, false
+	}
+	info, ok := c.kindInfo(dk, k.kind)
+	if !ok {
+		return nil, false
+	}
+	name := ""
+	if op != opCreate {
+		name = c.r.PathValue(k.param)
+	}
+	var raw json.RawMessage
+	if op != opDelete {
+		if raw, ok = c.readDocument(op == opCreate); !ok {
+			return nil, false
+		}
+	}
+	plan, err := dk.Plan(c.r.Context(), k.kind, name, raw, op == opDelete)
+	if err != nil {
+		c.changesFailed(err)
+		return nil, false
+	}
+	if len(plan.Problems) > 0 {
+		c.failProblem(&kgread.Problem{Code: "invalid_input.field", Fields: problemFields(plan.Problems)})
+		return nil, false
+	}
+	ch, ok := c.changes()
+	if !ok {
+		return nil, false
+	}
+	w := &kindWrite{k: k, info: info, op: op, plan: plan, ch: ch, itemID: info.Prefix + plan.Name}
+	if w.cur, w.exists, err = c.headRevision(ch, w.itemID); err != nil {
+		c.changesFailed(err)
+		return nil, false
+	}
+	return w, true
+}
+
+// guardWrite refuses what the head says no to: an item added twice, one that is not there, a tag that is not the current one.
+func (c *call) guardWrite(w *kindWrite) bool {
+	switch {
+	case w.op == opCreate && w.exists:
+		c.fail("conflict.state_not_allowed", map[string]any{"resource": w.k.kind, "id": w.plan.Name, "reason": "already_exists", "current_etag": ItemETag(w.cur.RevNo)})
+		return false
+	case w.op != opCreate && !w.exists:
+		c.notFound(w.k.kind, w.plan.Name)
+		return false
+	case w.op != opCreate:
+		return c.ifMatch(ItemETag(w.cur.RevNo))
+	}
+	return true
+}
+
+// answerUnchanged answers a write that changes nothing, with the item of the head when there is one.
+func (c *call) answerUnchanged(w *kindWrite, out proposedChange) {
+	var item any
+	if w.exists {
+		c.w.Header().Set("ETag", ItemETag(w.cur.RevNo))
+		item = kindItemView(w.info, w.plan.Name, w.cur)
+	}
+	c.ok(out.viewAs("item", item), nil)
+}
+
+// answerWrite answers a change that was proposed, by where it stands.
+func (c *call) answerWrite(w *kindWrite, out proposedChange) {
 	switch {
 	case out.state == changeUnchanged:
-		c.w.Header().Set("ETag", ItemETag(cur.RevNo))
-		c.ok(out.viewAs("item", kindItemView(info, plan.Name, cur)), nil)
+		c.answerUnchanged(w, out)
 	case out.state != changeMerged:
 		c.w.Header().Set("Location", "/v1/proposals/"+out.proposal.ID)
 		c.accepted(out.viewAs("item", nil), map[string]any{})
-	case op == opDelete:
+	case w.op == opDelete:
 		c.ok(out.viewAs("item", nil), nil)
 	default:
-		c.answerKindMerged(k, info, plan.Name, out, op == opCreate)
+		c.answerKindMerged(w.k, w.info, w.plan.Name, out, w.op == opCreate)
 	}
 }
 
@@ -357,170 +388,6 @@ func (c *call) answerKindMerged(k kindRoute, info DefinitionKindInfo, name strin
 		status = http.StatusCreated
 	}
 	c.writeJSON(status, jsonMediaType, envelope{Data: out.viewAs("item", kindItemView(info, name, rev)), Meta: map[string]any{"trace_id": c.trace}})
-}
-
-// getCatalog serves GET /v1/catalog/{catalog_name}: a list a document of the definitions chooses its values from, made from the lists the checks use.
-func (c *call) getCatalog() {
-	if c.s.defKinds == nil {
-		c.notFound("catalog", c.r.PathValue("catalog_name"))
-		return
-	}
-	name := c.r.PathValue("catalog_name")
-	for _, cat := range c.s.defKinds.Catalogs() {
-		if cat.Name != name {
-			continue
-		}
-		d := &listDef{filters: map[string][]string{"id": opsText, "applies_to": opsEqIn}, sorts: []string{"id"},
-			outFields: []string{"applies_to", "attributes", "description", "fields", "id"}}
-		for _, it := range cat.Items {
-			fields := []map[string]any{}
-			for _, f := range it.Fields {
-				fields = append(fields, map[string]any{"name": f.Name, "required": f.Required})
-			}
-			attrs := it.Attributes
-			if attrs == nil {
-				attrs = map[string]any{}
-			}
-			d.rows = append(d.rows, row{id: it.ID, vals: map[string]any{"id": it.ID, "applies_to": nonNilStrings(it.AppliesTo)},
-				out: map[string]any{"id": it.ID, "description": it.Description, "applies_to": nonNilStrings(it.AppliesTo), "fields": fields, "attributes": attrs}})
-		}
-		c.serveList(d, "definition-catalogs", quote(fingerprint("catalog", name)), map[string]any{"catalog": name, "description": cat.Description})
-		return
-	}
-	c.notFound("catalog", name)
-}
-
-// itemHistory reads the revisions of an item: the changes service is the one that holds them, for every kind.
-func (c *call) itemHistory() (*DefinitionChanges, string, []definitions.Revision, int64, bool) {
-	ch, ok := c.changes()
-	if !ok {
-		return nil, "", nil, 0, false
-	}
-	id := c.r.PathValue("item_id")
-	revs, err := ch.Svc.ItemHistory(c.r.Context(), id)
-	if err != nil {
-		if kernel.CodeOf(err) == kernel.CodeNotFound {
-			c.notFound("definition-item", id)
-			return nil, "", nil, 0, false
-		}
-		c.changesFailed(err)
-		return nil, "", nil, 0, false
-	}
-	var current int64
-	if cur, found, err := c.headRevision(ch, id); err == nil && found {
-		current = cur.RevNo
-	}
-	return ch, id, revs, current, true
-}
-
-func revisionView(r definitions.Revision, current int64, withBody bool) map[string]any {
-	out := map[string]any{"item_id": r.ItemID, "revision": r.RevNo, "etag": ItemETag(r.RevNo), "content_hash": r.ContentHash, "schema_version": r.SchemaVersion,
-		"created_by": r.CreatedBy, "created_at": r.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"), "message": textOrNil(r.Message), "current": r.RevNo == current}
-	if withBody {
-		out["document"] = rawOrEmpty(r.Body)
-	}
-	return out
-}
-
-// listItemRevisions serves GET /v1/definition-items/{item_id}/revisions: the revisions an item had, the newest first, of any kind.
-func (c *call) listItemRevisions() {
-	_, _, revs, current, ok := c.itemHistory()
-	if !ok {
-		return
-	}
-	d := &listDef{filters: map[string][]string{}, sorts: []string{"revision"}, defSort: []string{"-revision"},
-		outFields: []string{"content_hash", "created_at", "created_by", "current", "etag", "item_id", "message", "revision", "schema_version"}}
-	for _, r := range revs {
-		d.rows = append(d.rows, row{id: strconv.FormatInt(r.RevNo, 10), vals: map[string]any{"revision": int(r.RevNo)}, out: revisionView(r, current, false)})
-	}
-	c.serveList(d, "", "", map[string]any{"current_revision": current})
-}
-
-func pickRevision(revs []definitions.Revision, no int64) (definitions.Revision, bool) {
-	for _, r := range revs {
-		if r.RevNo == no {
-			return r, true
-		}
-	}
-	return definitions.Revision{}, false
-}
-
-// getItemRevision serves GET /v1/definition-items/{item_id}/revisions/{revision}: one revision with its document.
-func (c *call) getItemRevision() {
-	_, id, revs, current, ok := c.itemHistory()
-	if !ok {
-		return
-	}
-	no, err := strconv.ParseInt(c.r.PathValue("revision"), 10, 64)
-	r, found := pickRevision(revs, no)
-	if err != nil || !found {
-		c.notFound("definition-item-revision", id+"/"+c.r.PathValue("revision"))
-		return
-	}
-	c.w.Header().Set("ETag", ItemETag(r.RevNo))
-	c.ok(revisionView(r, current, true), nil)
-}
-
-// diffItemRevisions serves GET /v1/definition-items/{item_id}/diff?from=&to=: what differs between two revisions, by the pointer of each value; to is the
-// revision the head holds when it is left out.
-func (c *call) diffItemRevisions() {
-	_, id, revs, current, ok := c.itemHistory()
-	if !ok {
-		return
-	}
-	q := c.r.URL.Query()
-	number := func(name string, fallback int64) (int64, bool) {
-		text := q.Get(name)
-		if text == "" {
-			return fallback, fallback > 0
-		}
-		n, err := strconv.ParseInt(text, 10, 64)
-		return n, err == nil && n > 0
-	}
-	if q.Get("from") == "" {
-		c.fail("invalid_input.field", map[string]any{"message": "from is the revision to start from"}, fieldError{Pointer: "/from", Code: "invalid_input.field_required", Params: map[string]any{}})
-		return
-	}
-	from, okFrom := number("from", 0)
-	to, okTo := number("to", current)
-	if !okFrom || !okTo {
-		c.fail("invalid_input.field", map[string]any{"message": "from and to are revision numbers"})
-		return
-	}
-	a, foundA := pickRevision(revs, from)
-	b, foundB := pickRevision(revs, to)
-	if !foundA || !foundB {
-		missing := from
-		if foundA {
-			missing = to
-		}
-		c.notFound("definition-item-revision", id+"/"+strconv.FormatInt(missing, 10))
-		return
-	}
-	diff, err := diffBodies(a.Body, b.Body)
-	if err != nil {
-		c.changesFailed(err)
-		return
-	}
-	changes := make([]map[string]any, 0, len(diff))
-	for _, d := range diff {
-		changes = append(changes, map[string]any{"pointer": d.Pointer, "op": d.Op, "before": d.Before, "after": d.After})
-	}
-	sort.SliceStable(changes, func(i, j int) bool { return changes[i]["pointer"].(string) < changes[j]["pointer"].(string) })
-	c.ok(map[string]any{"item_id": id, "from": revisionView(a, current, false), "to": revisionView(b, current, false), "same": len(changes) == 0, "changes": changes}, nil)
-}
-
-// listCatalogs serves GET /v1/catalog: the catalogs of the registry and, where the server has the kinds of definition, the catalogs of the definitions.
-func (c *call) listCatalogs() {
-	d := *c.v().lists.catalogs
-	d.rows = append([]row{}, d.rows...)
-	if c.s.defKinds != nil {
-		for _, cat := range c.s.defKinds.Catalogs() {
-			d.rows = append(d.rows, row{id: cat.Name, vals: map[string]any{},
-				out: map[string]any{"name": cat.Name, "href": "/v1/catalog/" + cat.Name, "description": cat.Description}})
-		}
-	}
-	listWith(c, &d)
 }
 
 // sameAsHead says the only change of a plan is the document the head holds already.

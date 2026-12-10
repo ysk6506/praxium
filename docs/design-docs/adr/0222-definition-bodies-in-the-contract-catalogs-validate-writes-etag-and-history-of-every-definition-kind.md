@@ -7,7 +7,7 @@ enforced_by:
   - backend/internal/httpapi/definition_kinds_test.go
   - backend/cmd/praxium/kds_kinds_test.go
 touches_protected:
-  - docs/design-docs/adr/0208-saved-query-rest-save-by-proposal-query-approval-scope-sensitivity-grade-candidate-values-broken-queries-lineage.md
+  - harness/config/architecture.yaml
 updates_docs:
   - docs/design-docs/rest-api-feature-routes.md
   - docs/product-specs/requirements-definitions.md

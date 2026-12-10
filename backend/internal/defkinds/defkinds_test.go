@@ -3,8 +3,6 @@ package defkinds_test
 import (
 	"bytes"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -35,31 +33,33 @@ var samples = map[string]string{
 	"type_overlay":    `{"type":"PhysicalServer","properties":[{"name":"org.management_department","value_type":"string","display_names":{"ko":"관리 부서"}}]}`,
 }
 
-func partFile(t *testing.T) string {
-	t.Helper()
-	return filepath.Join("..", "..", filepath.FromSlash(defkinds.PartPath))
-}
-
 // [REQ-1270] The schemas in the contract are what the Go types of the documents make: a field that is added to, or taken from, a type that a
 // document is read into, a rule that names no field and a field with no sentence all fail here, until `praxium contract defschemas` is run.
 func TestSchemasInTheContractAreWhatTheCodeMakes(t *testing.T) {
-	want, err := defkinds.Part()
-	if err != nil {
+	res := defkinds.Schemas()
+	if len(res.Missing) > 0 || len(res.Stale) > 0 {
+		t.Fatalf("a field has no sentence: %v; a rule names no field: %v", res.Missing, res.Stale)
+	}
+	var doc struct {
+		Components struct {
+			Schemas map[string]any `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(contract.OpenAPI(), &doc); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(partFile(t))
-	if err != nil {
-		t.Fatal(err)
+	for name, want := range res.Schemas {
+		var a, b any
+		raw, _ := json.Marshal(want)
+		_ = json.Unmarshal(raw, &a)
+		b = doc.Components.Schemas[name]
+		if !reflect.DeepEqual(a, b) {
+			t.Errorf("the schema %s of the contract is not what the code makes of the type; run `go run ./cmd/praxium contract defschemas`, format the part with biome and assemble the contract", name)
+		}
 	}
-	var a, b any
-	if err := json.Unmarshal(want, &a); err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(got, &b); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(a, b) {
-		t.Fatal("the committed schemas of the documents are not what the code makes of the types; run `go run ./cmd/praxium contract defschemas` and format the file with biome")
+	part, err := defkinds.Part()
+	if err != nil || len(part) == 0 {
+		t.Fatalf("the part of the contract: %v", err)
 	}
 }
 
