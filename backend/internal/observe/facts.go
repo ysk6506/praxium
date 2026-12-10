@@ -159,50 +159,11 @@ func (f *Facts) loadWaiting(ctx context.Context, st Store, kg string) error {
 	if err != nil {
 		return err
 	}
-	type report struct {
-		run   int64
-		at    time.Time
-		whole bool
-		waits map[string]bool
-	}
-	reports := map[string]map[int64]*report{}
-	for _, s := range history {
-		r := reports[s.ID][s.Run]
-		if r == nil {
-			if reports[s.ID] == nil {
-				reports[s.ID] = map[int64]*report{}
-			}
-			r = &report{run: s.Run, at: s.At, waits: map[string]bool{}}
-			reports[s.ID][s.Run] = r
-		}
-		switch {
-		case s.Metric == MWaitingRecords && s.Num > 0:
-			r.waits[s.Detail] = true
-		case s.Metric == MRunResult && (s.Detail == ResultSucceeded || s.Detail == ResultAwaiting):
-			r.at, r.whole = s.At, true // a run that failed or was canceled has no report: it neither says nor breaks a wait
-		}
-	}
+	reports := wholeReports(history)
 	for id, sigs := range current {
-		var list []*report
-		for _, r := range reports[id] {
-			if r.whole {
-				list = append(list, r)
-			}
-		}
-		sort.Slice(list, func(i, j int) bool { return list[i].run > list[j].run })
 		for _, s := range sigs {
-			since := s.At
-			for _, r := range list {
-				if r.run > s.Run {
-					continue
-				}
-				if !r.waits[s.Detail] {
-					break
-				}
-				since = r.at
-			}
 			reason, source, _ := strings.Cut(s.Detail, ":")
-			f.Waiting[id] = append(f.Waiting[id], WaitFact{Source: source, Reason: reason, Count: s.Num, Since: since})
+			f.Waiting[id] = append(f.Waiting[id], WaitFact{Source: source, Reason: reason, Count: s.Num, Since: waitingSince(reports[id], s)})
 		}
 		sort.Slice(f.Waiting[id], func(i, j int) bool {
 			a, b := f.Waiting[id][i], f.Waiting[id][j]
@@ -210,6 +171,61 @@ func (f *Facts) loadWaiting(ctx context.Context, st Store, kg string) error {
 		})
 	}
 	return nil
+}
+
+// waitReport is what one whole report of a source says of what its rows wait for.
+type waitReport struct {
+	run   int64
+	at    time.Time
+	whole bool
+	waits map[string]bool
+}
+
+// wholeReports groups the signals of the pipeline by source and run, and gives for each source its whole reports, the newest run first. A run that failed or
+// was canceled has no report: it neither says nor breaks a wait.
+func wholeReports(history []Signal) map[string][]*waitReport {
+	all := map[string]map[int64]*waitReport{}
+	for _, s := range history {
+		r := all[s.ID][s.Run]
+		if r == nil {
+			if all[s.ID] == nil {
+				all[s.ID] = map[int64]*waitReport{}
+			}
+			r = &waitReport{run: s.Run, at: s.At, waits: map[string]bool{}}
+			all[s.ID][s.Run] = r
+		}
+		switch {
+		case s.Metric == MWaitingRecords && s.Num > 0:
+			r.waits[s.Detail] = true
+		case s.Metric == MRunResult && (s.Detail == ResultSucceeded || s.Detail == ResultAwaiting):
+			r.at, r.whole = s.At, true
+		}
+	}
+	out := map[string][]*waitReport{}
+	for id, runs := range all {
+		for _, r := range runs {
+			if r.whole {
+				out[id] = append(out[id], r)
+			}
+		}
+		sort.Slice(out[id], func(i, j int) bool { return out[id][i].run > out[id][j].run })
+	}
+	return out
+}
+
+// waitingSince is when a wait began: the oldest report of the unbroken run of reports, up to the one of the signal, that said the same.
+func waitingSince(list []*waitReport, s Signal) time.Time {
+	since := s.At
+	for _, r := range list {
+		if r.run > s.Run {
+			continue
+		}
+		if !r.waits[s.Detail] {
+			break
+		}
+		since = r.at
+	}
+	return since
 }
 
 // loadDatasets reads what the newest whole run said of each dataset.

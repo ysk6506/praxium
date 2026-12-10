@@ -29,16 +29,7 @@ var sourceStops = map[kernel.Code]string{
 // ingestProblem is the code and the params an error of the service is answered with.
 func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 	if no, ok := ingestsvc.ExistingRun(err); ok {
-		params := map[string]any{"run_id": no}
-		var open *ingestsvc.OpenRunError
-		if errors.As(err, &open) && open.Reason != "" {
-			// the run waits for a person (ADR-0218): a sender that was refused knows why and when to send again
-			params["reason"] = open.Reason
-			if open.RetryAfter > 0 {
-				params["retry_after_seconds"] = int(open.RetryAfter.Round(time.Second).Seconds())
-			}
-		}
-		return "conflict.ingest_run_open", params
+		return "conflict.ingest_run_open", openRunParams(no, err)
 	}
 	if ingestsvc.AcceptRefused(err) {
 		return "invalid_input.accept_invalid", map[string]any{"allowed": ingestsvc.AcceptCodes()}
@@ -68,6 +59,21 @@ func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 		return "server.unavailable", nil
 	}
 	return "server.internal", nil
+}
+
+// openRunParams are the params of the answer to a start that met a run that is not over: the run, and, when the run waits for a person (ADR-0218), why and
+// when to send again, so that a sender that was refused knows to keep what it sent.
+func openRunParams(no ingestsvc.RunID, err error) map[string]any {
+	params := map[string]any{"run_id": no}
+	var open *ingestsvc.OpenRunError
+	if !errors.As(err, &open) || open.Reason == "" {
+		return params
+	}
+	params["reason"] = open.Reason
+	if open.RetryAfter > 0 {
+		params["retry_after_seconds"] = int(open.RetryAfter.Round(time.Second).Seconds())
+	}
+	return params
 }
 
 // entranceProblem is the answer to what is refused for the source or the entrance: a source that is stopped (sourceStops), one that takes no push, a dataset it does not
