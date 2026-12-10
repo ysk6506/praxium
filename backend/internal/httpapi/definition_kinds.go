@@ -7,7 +7,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 )
 
-// The definitions of the kinds that are not a source or a mapping (ADR-0222, REQ-1270 to REQ-1279): objectives, alert rules, edge definitions and the overlays
+// The definitions of the kinds that are not a source or a mapping (ADR-0222, REQ-1270 to REQ-1276): objectives, alert rules, edge definitions and the overlays
 // of the types. The routes of this file write them the way the saved queries are written: one call checks the document, opens a branch with the change, puts it
 // in review and has its risk graded; the answer says whether it was merged. What a document is, which fields it has and what the check says of it belong to the
 // kinds (cmd/praxium gives them through DefinitionKinds); the routes carry them.

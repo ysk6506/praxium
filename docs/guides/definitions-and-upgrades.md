@@ -48,6 +48,10 @@ D-1    2026-12-03T20:37:48Z  effd7c6b  change    P-1586ef1dd634908f cli  관리 
 
 새 세트부터 차례로 나와요. 컬럼은 세트 번호, 시각(UTC), 해시 앞 8자, 만든 방법(`change`는 `model apply`, `import`는 `ingest import`와 `ingest run`, `restore`는 리버트), 제안 번호, 만든 주체, 메시지예요. `-limit N`으로 개수를 줄이고(기본 20) `--json`도 있어요. 폴더를 잠그지 않으므로 서버가 실행 중이어도 돼요. 위의 D-4는 소스에 컬럼 하나(`cost_center`)를 추가하고, 그 컬럼을 새 속성 `org.cost_center`에 연결하도록 매핑을 바꾼 세트예요. 이 컬럼 추가가 잘못이었다고 해 봐요.
 
+화면이나 스크립트는 같은 이력을 REST로 읽어요. `GET /v1/definition-items/{item_id}/revisions`는 항목 하나의 개정을 새것부터 주고(`current`가 지금 서버가 쓰는 개정), `GET /v1/definition-items/{item_id}/revisions/{revision}`은 그 개정의 본문을, `GET /v1/definition-items/{item_id}/diff?from=1&to=2`는 두 개정에서 달라진 값을 JSON Pointer로 알려 줘요(`to`를 빼면 지금 개정과 비교해요). 항목 ID는 소스와 매핑은 목록에서, 나머지는 `ob.`(목표), `al.`(알림 규칙), `ed.`(간선 정의), `sq.`(저장한 질의), `ov.`(타입 오버레이) 뒤에 이름을 붙여 만들어요. 지워진 항목도 이력이 남아요.
+
+목표, 알림 규칙, 간선 정의, 타입 오버레이는 `POST /v1/objectives`, `PUT /v1/objectives/{id}`처럼 라우트로 쓰고, 저장하기 전에 `POST /v1/objectives:validate`로 검사해요(문제마다 필드 위치와 코드가 있어요). 쓰기는 저장한 질의처럼 브랜치와 제안을 라우트가 만들고, 승인할 수 있는 호출자면 바로 병합돼요(201 또는 200). 아니면 검토를 기다려요(202, `Location`이 제안이에요). 읽을 때 받은 `ETag`를 바꾸기와 지우기의 `If-Match`에 그대로 보내요. 폼에 쓸 스키마와 값의 목록은 계약의 `ObjectiveBody` 같은 스키마와 `GET /v1/catalog/{이름}`에 있어요.
+
 ### 2.2 리버트
 
 먼저 `-dry-run`으로 무엇이 바뀌는지 확인해요. 아무것도 저장하지 않고 잠금도 잡지 않아요.
