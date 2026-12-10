@@ -19,9 +19,9 @@ func traceOf(ctx context.Context) string {
 }
 
 // chain wraps a handler in the middleware, outermost first: trace id, access
-// log, panic recovery, the mounted handlers of other adapters, body limit and media type of the body.
+// log, the cross-origin headers (cors.go), panic recovery, the mounted handlers of other adapters, body limit and media type of the body.
 func (s *Server) chain(next http.Handler) http.Handler {
-	return s.traceMiddleware(s.logMiddleware(s.recoverMiddleware(s.mountMiddleware(s.bodyMiddleware(next)))))
+	return s.traceMiddleware(s.logMiddleware(s.corsMiddleware(s.recoverMiddleware(s.mountMiddleware(s.bodyMiddleware(next))))))
 }
 
 // mountMiddleware gives the paths of a mount to its handler before anything else of this server looks at them: the
