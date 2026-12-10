@@ -10,7 +10,7 @@ import (
 
 // targetKeys are the attributes of a log line that name what the call was about: the first of them found becomes the target of the line in the
 // audit record, the rest are its detail.
-var targetKeys = []string{"proposal_id", "secret_id", "query_id", "source_id", "store_id", "branch_id", "run_id", "grant_id", "switch_id"}
+var targetKeys = []string{"proposal_id", "secret_id", "query_id", "source_id", "store_id", "branch_id", "run_id", "grant_id", "switch_id", "alert_id"}
 
 // record keeps what a call did in the audit record (ADR-0194), beside the log line. The attributes are the same ones: ids and counts, never a value
 // (the record cuts a secret out of them as well). A failure to write is logged and does not undo the change that was made: the places that must

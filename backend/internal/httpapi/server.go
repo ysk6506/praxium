@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/alert"
 	"github.com/ysk6506/praxium/backend/internal/events"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
@@ -75,6 +76,8 @@ type Config struct {
 	// Observe is the observability of the product: the health, the quality, the objectives and the hint on the answers (ADR-0203). Nil means the server judges
 	// none: its routes answer server.unavailable and no answer carries a hint.
 	Observe *observe.Service
+	// Alerts are the alerts of the product (ADR-0216). Nil means the server makes none: its routes answer server.unavailable.
+	Alerts *alert.Service
 	// Reads makes the built-in reads (find, get, neighbors, the reachable set) over the query schema of a KG through the executor of the queries
 	// (ADR-0198). Nil means the server does not answer them: it was not started with -queries on PostgreSQL, and the routes answer server.unavailable.
 	Reads kgread.Reader
@@ -155,6 +158,7 @@ type Server struct {
 	queries      *query.Engine
 	reads        kgread.Reader
 	observe      *observe.Service
+	alerts       *alert.Service
 	authz        access.Authorizer
 	grants       access.GrantStore
 	audits       access.AuditLog
@@ -221,7 +225,7 @@ func New(cfg Config) (*Server, error) {
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "a server needs a registry, a clock, an id generator and a logger")
 	}
 	s := &Server{
-		model: current, queries: cfg.Queries, reads: cfg.Reads, observe: cfg.Observe, authz: cfg.Authorizer, clock: cfg.Clock,
+		model: current, queries: cfg.Queries, reads: cfg.Reads, observe: cfg.Observe, alerts: cfg.Alerts, authz: cfg.Authorizer, clock: cfg.Clock,
 		ids: cfg.IDs, log: cfg.Logger, kgs: cfg.KGs, ui: cfg.UI, maxBody: cfg.MaxBodyBytes, grace: cfg.Grace, version: cfg.Version, mounts: cfg.Mounts,
 		mux: http.NewServeMux(), dir: cfg.Directory, trustProxy: cfg.TrustProxy, idem: newIdemCache(cfg.Clock), ingest: cfg.Ingest,
 		accept: cfg.Accept,
@@ -281,6 +285,7 @@ func (s *Server) view() *modelView {
 		v.read.Queries = s.queries.With(reg)
 	}
 	v.read.Observe = s.observe
+	v.read.Alerts = s.alerts
 	if s.reads != nil {
 		v.read.Reads = s.reads
 		if f, ok := s.reads.(kgread.ReaderFor); ok {

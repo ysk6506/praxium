@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/alert"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
@@ -16,6 +18,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/lineage"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/observe"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgobserve"
 )
 
@@ -40,6 +43,8 @@ type observeDesk struct {
 	wake    chan struct{}
 	every   time.Duration
 	done    chan struct{}
+	// alerts are the alerts of the server (ADR-0216); they live and stop with the observability, whose transitions they read.
+	alerts *alertDesk
 }
 
 // service is the observability service, or nil for a server that has none (never a typed nil in an interface or a field that is tested against nil).
@@ -48,6 +53,14 @@ func (o *observeDesk) service() *observe.Service {
 		return nil
 	}
 	return o.svc
+}
+
+// alertDesk is the alerts of the server, or nil for a server that has none.
+func (o *observeDesk) alertDesk() *alertDesk {
+	if o == nil {
+		return nil
+	}
+	return o.alerts
 }
 
 // observeDefs is observe.Definitions over the definition items of the folder of the server.
@@ -113,24 +126,42 @@ func (o observeDefs) Objectives(ctx context.Context) ([]observe.Objective, error
 // closes the pool.
 func serveObserve(ctx context.Context, p serverPlan, d wiring, on servedStore) (*observeDesk, func(), error) {
 	var st observe.Store = observe.NewMem()
+	var pool *pgconn.Pool
 	closePool := func() {}
 	if p.opts.store == storePostgres {
-		pool, err := openPool(ctx, p.opts.pgLink(), d, partObserve)
+		var err error
+		pool, err = openPool(ctx, p.opts.pgLink(), d, partObserve)
 		if err != nil {
 			return nil, func() {}, err
 		}
 		st, closePool = pgobserve.New(pool), func() { closeLogged(pool.Close, on.log) }
 	}
+	// The alerts read the transitions the evaluation makes (ADR-0216); the evaluation wakes them through the pointer, which is set before the worker starts.
+	var waking atomic.Pointer[alert.Service]
 	cfg := observe.Config{Store: st, KGs: on.store, Reader: on.store, Registry: func() *model.Registry { return servedRegistry(on) }, Clock: d.clock, Log: on.log}
-	if dir := modelFolder(p.opts); dir != "" {
-		cfg.Defs = observeDefs{desk: newItemsDesk(dir, d, on.follow), holds: on.holdFunc(), log: on.log}
+	cfg.OnTransition = func([]observe.Transition) {
+		if a := waking.Load(); a != nil {
+			a.Wake()
+		}
 	}
-	o := &observeDesk{svc: observe.New(cfg), kgs: on.store, log: on.log, base: ctx, pending: map[string]bool{}, wake: make(chan struct{}, 1), every: observeEvery, done: make(chan struct{})}
+	var defs *itemsDesk
+	if dir := modelFolder(p.opts); dir != "" {
+		defs = newItemsDesk(dir, d, on.follow)
+		cfg.Defs = observeDefs{desk: defs, holds: on.holdFunc(), log: on.log}
+	}
+	alerts, err := newAlertDesk(ctx, p, pool, st, defs, d, on)
+	if err != nil {
+		closePool()
+		return nil, func() {}, err
+	}
+	waking.Store(alerts.service())
+	o := &observeDesk{svc: observe.New(cfg), kgs: on.store, log: on.log, base: ctx, pending: map[string]bool{}, wake: make(chan struct{}, 1), every: observeEvery, done: make(chan struct{}), alerts: alerts}
 	stop := make(chan struct{})
 	go o.work(stop)
 	return o, func() {
 		close(stop)
 		<-o.done
+		alerts.stop()
 		closePool()
 	}, nil
 }
