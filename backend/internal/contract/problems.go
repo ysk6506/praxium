@@ -74,7 +74,7 @@ var problemCodes = []ProblemCode{
 	{"rate_limited.webhook_rate", "rate_limited", 429, "The webhook gets more calls than its limit allows; see Retry-After."},
 	{"invalid_input.webhook_body", "invalid_input", 400, "The body of a webhook call is not JSON, or it is deeper or longer than the limits of the entrance."},
 	// The runs of the sources (ADR-0135): what a start or a cancel of a run says besides the codes above.
-	{"conflict.ingest_run_open", "conflict", 409, "The source has a run that is not over; params.run_id is that run."},
+	{"conflict.ingest_run_open", "conflict", 409, "The source has a run that is not over; params.run_id is that run. When the run waits for a person to confirm or discard it, params.reason is awaiting_review and params.retry_after_seconds (also the Retry-After header) is when it expires at the latest."},
 	{"conflict.ingest_config_error", "conflict", 409, "The definitions, the secrets or the key the source is read with cannot be used now; an operator mends them and starts again."},
 	{"invalid_input.accept_invalid", "invalid_input", 400, "The accept list of a start names a reason the safeguards do not give, or has too many entries; params.allowed lists the reasons."},
 	{"server.ingest_disabled", "server", 503, "This server was not started with -source-ingestion, so it takes no part in the runs of sources."},

@@ -47,11 +47,15 @@ func (s cliShown) endText() string {
 	return "left (" + s.res.Left + ")"
 }
 
-// printWaiting prints what waits for a source that is not collected yet (REQ-478): the counts, and a note that says they are no problems.
+// printWaiting prints what waits for a source that is not collected yet (REQ-478): the counts, a note that says they are no problems, and for each source the
+// rows wait for and why it is not collected (ADR-0218).
 func printWaiting(out io.Writer, r ingest.RunReport) {
 	printCounts(out, "waiting", r.Waiting)
 	if len(r.WaitingSources) > 0 {
-		writeLine(out, "  note: the waiting rows are not problems: they wait for the sources %s, which this KG has not collected yet", strings.Join(r.WaitingSources, ", "))
+		writeLine(out, "  note: the waiting rows are not problems: they wait for the sources %s, which this KG has not collected yet (no run of them has been applied)", strings.Join(r.WaitingSources, ", "))
+	}
+	for _, w := range r.WaitingFor {
+		writeLine(out, "  waiting source=%s reason=%s rows=%d", w.Source, w.Reason, w.Count)
 	}
 }
 

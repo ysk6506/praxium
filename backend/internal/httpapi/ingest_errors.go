@@ -1,6 +1,10 @@
 package httpapi
 
 import (
+	"errors"
+	"strconv"
+	"time"
+
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -25,7 +29,16 @@ var sourceStops = map[kernel.Code]string{
 // ingestProblem is the code and the params an error of the service is answered with.
 func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 	if no, ok := ingestsvc.ExistingRun(err); ok {
-		return "conflict.ingest_run_open", map[string]any{"run_id": no}
+		params := map[string]any{"run_id": no}
+		var open *ingestsvc.OpenRunError
+		if errors.As(err, &open) && open.Reason != "" {
+			// the run waits for a person (ADR-0218): a sender that was refused knows why and when to send again
+			params["reason"] = open.Reason
+			if open.RetryAfter > 0 {
+				params["retry_after_seconds"] = int(open.RetryAfter.Round(time.Second).Seconds())
+			}
+		}
+		return "conflict.ingest_run_open", params
 	}
 	if ingestsvc.AcceptRefused(err) {
 		return "invalid_input.accept_invalid", map[string]any{"allowed": ingestsvc.AcceptCodes()}
@@ -90,6 +103,9 @@ func missing(ref ingestRef) map[string]any {
 // record of runs, a bug) is logged with its words and the trace id of the answer.
 func (c *call) ingestError(err error, ref ingestRef) {
 	code, params := ingestProblem(err, ref)
+	if after, ok := params["retry_after_seconds"].(int); ok && after > 0 {
+		c.w.Header().Set("Retry-After", strconv.Itoa(after))
+	}
 	switch code {
 	case "conflict.ingest_config_error", "server.unavailable", "server.internal":
 		c.s.log.Warn("a request about the runs of the sources was refused", "code", code, "error", err.Error(), "trace_id", c.trace)
