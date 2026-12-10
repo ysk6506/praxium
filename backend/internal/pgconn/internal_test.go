@@ -125,6 +125,33 @@ func TestMigrationsAreRecordedAndAnAppliedOneIsNeverEdited(t *testing.T) {
 	}
 }
 
+// A database that has every step is told so by one transaction, not one for each step; a step that is missing is applied step by step.
+//
+// [REQ-270]
+func TestADatabaseThatHasEveryMigrationIsToldSoByOneTransaction(t *testing.T) {
+	ctx := context.Background()
+	sh := NewTestPool(t)
+	steps, err := embedded()
+	noErr(t, "embedded", err)
+	if len(steps) < 3 {
+		t.Fatalf("%d migrations", len(steps))
+	}
+	commits := 0
+	sh.hook = func(context.Context, *sql.Tx) error { commits++; return nil }
+	noErr(t, "all applied", migrate(ctx, sh, steps))
+	if commits != 1 {
+		t.Errorf("%d transactions to see %d migrations that are there, wanted 1", commits, len(steps))
+	}
+	more := append(append([]migration(nil), steps...), migration{version: len(steps) + 1, name: "extra", sql: "CREATE TABLE extra_table (kg_id text PRIMARY KEY)", checksum: "x"})
+	commits = 0
+	noErr(t, "one more", migrate(ctx, sh, more))
+	if commits != 1+len(more) {
+		t.Errorf("%d transactions for a step that is missing, wanted %d (the look, then a transaction for each step)", commits, 1+len(more))
+	}
+	var n int
+	noErr(t, "count", sh.db.QueryRowContext(ctx, `SELECT count(*) FROM extra_table`).Scan(&n))
+}
+
 // holdMigrationLock holds the lock the runner takes until release is called.
 func holdMigrationLock(t *testing.T, sh *Pool) (release func()) {
 	t.Helper()
