@@ -139,6 +139,8 @@ type QueryCaller struct {
 	Human   bool
 	AdHoc   bool
 	Grade   model.Sensitivity
+	// Scope is the row scope of a caller whose grants cut its rows by conditions on scope keys (ADR-0204); nil reads every row of the grade.
+	Scope *model.RowScope
 }
 
 // AdHocCall is a free-form query: on which KG, the text, the values by position ($1), and the limits it asks for.
@@ -231,7 +233,7 @@ func (c *call) queryCaller(adhoc bool, kg string) (QueryCaller, bool) {
 	if kg == "" {
 		kg = "main"
 	}
-	grade, ok, p := c.s.view().read.QueryGrade(c.r.Context(), c.subject, kg)
+	st, ok, p := c.s.view().read.QueryStanding(c.r.Context(), c.subject, kg)
 	if p != nil {
 		c.failProblem(p)
 		return who, false
@@ -240,7 +242,7 @@ func (c *call) queryCaller(adhoc bool, kg string) (QueryCaller, bool) {
 		c.fail("permission.not_in_scope", map[string]any{"reason": "no_whole_read", "kg": kg})
 		return who, false
 	}
-	who.Grade = grade
+	who.Grade, who.Scope = st.Grade, st.Scope
 	return who, true
 }
 

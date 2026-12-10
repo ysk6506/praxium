@@ -102,7 +102,7 @@ func TestScreenWhatTheWrapperKeepsAndWhatItRefuses(t *testing.T) {
 			s, err := Screen(q, 1, MaxSQLBytes)
 			if err == nil {
 				// a name of a schema is judged against the current set and the grade
-				err = s.CheckSchemas(1, model.SensitivityOpen, false)
+				err = s.CheckSchemas(1, model.SensitivityOpen, false, false)
 			}
 			if err == nil {
 				t.Fatalf("%q was not refused", q)
@@ -141,7 +141,7 @@ func TestScreenSchemasOfTheCurrentSetOfTheGradeAreTheOnlyOnesLetThrough(t *testi
 		if err != nil {
 			t.Fatalf("%s: %v", c.q, err)
 		}
-		if got := s.CheckSchemas(c.kg, c.grade, c.watermark) == nil; got != c.ok {
+		if got := s.CheckSchemas(c.kg, c.grade, c.watermark, false) == nil; got != c.ok {
 			t.Errorf("%s at %s (watermark %v): let through %v, want %v", c.q, c.grade, c.watermark, got, c.ok)
 		}
 	}

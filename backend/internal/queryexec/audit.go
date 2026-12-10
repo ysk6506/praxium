@@ -46,6 +46,8 @@ type Event struct {
 	SQLState string
 	// Truncated says the answer was cut at a limit.
 	Truncated bool
+	// Scoped says the call read the rows its row scope covers and not every row (ADR-0204).
+	Scoped bool
 }
 
 // Auditor takes the audit lines. Record must not fail the call: a sink that cannot keep a line reports that itself.

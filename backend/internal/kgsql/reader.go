@@ -218,7 +218,7 @@ func (r *Reader) run(ctx context.Context, f *frame, sql string, args []any, maxR
 func (r *Reader) runOn(ctx context.Context, f *frame, sql string, args []any, agent bool) (*queryexec.Result, error) {
 	maxRows := 0
 	req := queryexec.Request{
-		Caller: queryexec.Caller{Account: f.who.Account}, Path: queryexec.PathBuiltin, Channel: queryexec.ChannelREST, KGNo: f.target.No, Grade: f.who.Grade,
+		Caller: queryexec.Caller{Account: f.who.Account}, Path: queryexec.PathBuiltin, Channel: queryexec.ChannelREST, KGNo: f.target.No, Grade: f.who.Grade, Scope: f.who.Scope,
 		SQL: sql, Args: args, MaxRows: maxRows, ReadAt: f.readAt, Generation: f.c.Generation,
 	}
 	if agent {

@@ -18,6 +18,7 @@ type qObject struct {
 	Sig      string // a function: the arguments and what it returns, as they stand after its name
 	Language string // a function: sql or plpgsql
 	Invoker  bool   // a function: runs with the rights and the search path of the caller (the graph functions) and not those of its owner
+	Barrier  bool   // a view: a security barrier, so that no condition of the caller runs on a row before the conditions of the view (the scoped views)
 	Body     string // a view: the query; a function: the body
 	Comment  string
 	Columns  []qComment
@@ -26,7 +27,7 @@ type qObject struct {
 // key is what two objects are compared by.
 func (o qObject) key() string {
 	var b strings.Builder
-	b.WriteString(o.What + "\x00" + o.Name + "\x00" + o.Sig + "\x00" + o.Language + "\x00" + strconv.FormatBool(o.Invoker) + "\x00" + o.Body + "\x00" + o.Comment)
+	b.WriteString(o.What + "\x00" + o.Name + "\x00" + o.Sig + "\x00" + o.Language + "\x00" + strconv.FormatBool(o.Invoker) + "\x00" + strconv.FormatBool(o.Barrier) + "\x00" + o.Body + "\x00" + o.Comment)
 	for _, c := range o.Columns {
 		b.WriteString("\x00" + c.Column + "\x00" + c.Text)
 	}
@@ -42,7 +43,11 @@ func (o qObject) statement(schema string) string {
 	q := Qualified(schema, o.Name)
 	var b strings.Builder
 	if o.What == WhatView {
-		b.WriteString("CREATE VIEW " + q + " AS " + o.Body + ";\n")
+		options := ""
+		if o.Barrier {
+			options = " WITH (security_barrier = true)"
+		}
+		b.WriteString("CREATE VIEW " + q + options + " AS " + o.Body + ";\n")
 		b.WriteString("COMMENT ON VIEW " + q + " IS " + QuoteLiteral(o.Comment) + ";\n")
 		for _, c := range o.Columns {
 			b.WriteString("COMMENT ON COLUMN " + q + "." + QuoteIdent(c.Column) + " IS " + QuoteLiteral(c.Text) + ";\n")
@@ -64,6 +69,9 @@ func (o qObject) statement(schema string) string {
 func (o qObject) argTypes() string {
 	open := strings.Index(o.Sig, "(")
 	end := strings.Index(o.Sig, ")")
+	if strings.TrimSpace(o.Sig[open+1:end]) == "" {
+		return "()"
+	}
 	args := strings.Split(o.Sig[open+1:end], ",")
 	for i, a := range args {
 		if d := strings.Index(a, " DEFAULT "); d >= 0 {
@@ -81,6 +89,8 @@ type qGen struct {
 	grade     gradeView
 	store     string // the storage schema of the KG
 	watermark bool   // the set for a large apply: it shows the KG as of the read watermark
+	kgNo      int64  // the number of the KG, which names the schemas the scoped views read their functions from
+	scoped    bool   // the set for callers whose rows are cut by object conditions (ADR-0204): every source of rows is cut by the row scope of the transaction
 }
 
 func (g qGen) tbl(name string) string { return Qualified(g.store, name) }
@@ -121,17 +131,42 @@ func gradeText(col string) string {
 }
 
 // objectRows is where the rows of the objects of a type come from, with the columns obj_no, ref, name, min_grade and doc: the table
-// of the type, or for the set of a large apply the rows as of the read watermark.
+// of the type, or for the set of a large apply the rows as of the read watermark. In a scoped set it is the rows the row scope covers.
 func (g qGen) objectRows(typeNo int, alias string) string {
+	if g.scoped {
+		return g.scopedRows(typeNo, g.rawObjectSource(typeNo), alias)
+	}
+	return g.rawObjectRows(typeNo, alias)
+}
+
+// rawObjectSource is the rows of the type as a table expression with no alias.
+func (g qGen) rawObjectSource(typeNo int) string {
+	if !g.watermark {
+		return g.tbl(TypeTable(typeNo))
+	}
+	return "(" + g.rawObjectRowsAt(typeNo, g.readWatermark()) + ")"
+}
+
+// rawObjectRows is objectRows with nothing cut by a row scope.
+func (g qGen) rawObjectRows(typeNo int, alias string) string {
 	if !g.watermark {
 		return g.tbl(TypeTable(typeNo)) + " " + alias
 	}
-	return "(" + g.objectRowsAt(typeNo, g.readWatermark()) + ") " + alias
+	return "(" + g.rawObjectRowsAt(typeNo, g.readWatermark()) + ") " + alias
 }
 
 // objectRowsAt is the rows of the objects of a type as they stood at a change number: the open rows from then on and the rows of the
-// history that cover the number. at is an SQL value.
+// history that cover the number. at is an SQL value. In a scoped set it is the rows the row scope covers.
 func (g qGen) objectRowsAt(typeNo int, at string) string {
+	raw := g.rawObjectRowsAt(typeNo, at)
+	if !g.scoped {
+		return raw
+	}
+	return "SELECT t.obj_no, t.ref, t.name, t.min_grade, t.doc FROM " + g.scopedRows(typeNo, "("+raw+")", "t")
+}
+
+// rawObjectRowsAt is objectRowsAt with nothing cut by a row scope.
+func (g qGen) rawObjectRowsAt(typeNo int, at string) string {
 	cols := "t.obj_no, t.ref, t.name, t.min_grade, t.doc"
 	hist := "h.obj_no, o.ref, h.name, h.min_grade, h.doc"
 	return "SELECT " + cols + " FROM " + g.tbl(TypeTable(typeNo)) + " t WHERE t.seq_from <= " + at +
@@ -139,8 +174,17 @@ func (g qGen) objectRowsAt(typeNo int, at string) string {
 		" WHERE h.type_no = " + strconv.Itoa(typeNo) + " AND h.seq_from <= " + at + " AND h.seq_to > " + at
 }
 
-// linkRows is where the rows of the links come from, with the columns link_no, type_no, src, dst, grade, basis and doc.
+// linkRows is where the rows of the links come from, with the columns link_no, type_no, src, dst, grade, basis and doc. In a scoped set a link is a
+// row only when both of the objects it joins are rows the row scope covers: a link whose one end is hidden is not there, and says nothing of the end.
 func (g qGen) linkRows(alias string) string {
+	if g.scoped {
+		return "(SELECT lk.* FROM " + g.rawLinkRows("lk") + " WHERE " + g.visibleLink("lk") + ") " + alias
+	}
+	return g.rawLinkRows(alias)
+}
+
+// rawLinkRows is linkRows with nothing cut by a row scope.
+func (g qGen) rawLinkRows(alias string) string {
 	if !g.watermark {
 		return g.tbl(TableLink) + " " + alias
 	}

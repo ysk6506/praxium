@@ -7118,6 +7118,18 @@
                   "type": "object"
                 },
                 "type": "array"
+              },
+              "object_conditions": {
+                "additionalProperties": {
+                  "description": "The values allowed for the key.",
+                  "items": {
+                    "description": "A value.",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "description": "Narrows what is read to the objects whose scope keys have one of the values given: the name of a property that a type declares as a scope key (at most four keys), and the values allowed for it (at most 256). Every key must fit and any one value of a key is enough. A type that does not have the key is not covered. It narrows reads only.",
+                "type": "object"
               }
             },
             "required": [],
@@ -7174,11 +7186,24 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "object_conditions": {
+            "additionalProperties": {
+              "description": "The values allowed for the key.",
+              "items": {
+                "description": "A value.",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "Narrows what is read to the objects whose scope keys have one of the values given: the name of a property that a type declares as a scope key, and the values allowed. Every key must fit. Empty means no condition.",
+            "type": "object"
           }
         },
         "required": [
           "kgs",
-          "members"
+          "members",
+          "object_conditions"
         ],
         "type": "object"
       },
@@ -21660,7 +21685,8 @@
                             "id": "order",
                             "kind": "type"
                           }
-                        ]
+                        ],
+                        "object_conditions": {}
                       },
                       "state": "active",
                       "subject_id": "ada",
@@ -21750,7 +21776,8 @@
                       "id": "order",
                       "kind": "type"
                     }
-                  ]
+                  ],
+                  "object_conditions": {}
                 },
                 "subject_id": "ada"
               },
@@ -21787,7 +21814,8 @@
                           "id": "order",
                           "kind": "type"
                         }
-                      ]
+                      ],
+                      "object_conditions": {}
                     },
                     "state": "active",
                     "subject_id": "ada",
@@ -21900,7 +21928,8 @@
                           "id": "order",
                           "kind": "type"
                         }
-                      ]
+                      ],
+                      "object_conditions": {}
                     },
                     "state": "revoked",
                     "subject_id": "ada",

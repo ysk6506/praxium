@@ -132,7 +132,7 @@ func (e *Executor) Run(ctx context.Context, req Request) (*Result, error) {
 	start := e.clock.Now()
 	hash := HashSQL(req.SQL)
 	ev := Event{At: start, Account: req.Caller.Account, Path: req.Path, Channel: req.Channel, KGNo: req.KGNo, Grade: string(req.Grade),
-		SQLHash: hash, SavedID: req.SavedID, Mode: req.Mode}
+		SQLHash: hash, SavedID: req.SavedID, Mode: req.Mode, Scoped: req.Scope != nil}
 	res, err := e.run(ctx, req, hash)
 	ev.Elapsed = e.clock.Now().Sub(start)
 	if err == nil {
@@ -226,20 +226,32 @@ func (e *Executor) check(r Request) *Error {
 	if gradeRank(r.Grade) < 0 {
 		return forbid("the grade is not one of the sensitivity grades")
 	}
+	if why := pathRefusal(r); why != "" {
+		return forbid(why)
+	}
+	return nil
+}
+
+// pathRefusal says why the path, the channel and the mode of a call are not allowed, or "" when they are.
+func pathRefusal(r Request) string {
 	switch r.Path {
 	case PathBuiltin, PathSaved:
 	case PathAdHoc:
 		if !r.Caller.Human || !r.Caller.AdHoc {
-			return forbid("a free-form query needs a person with that ability; a service account never has it")
+			return "a free-form query needs a person with that ability; a service account never has it"
 		}
 		if r.Channel == ChannelMCP {
-			return forbid("an agent has no free-form query")
+			return "an agent has no free-form query"
 		}
 	default:
-		return forbid("the path is unknown")
+		return "the path is unknown"
 	}
 	if r.Channel != ChannelREST && r.Channel != ChannelMCP {
-		return forbid("the channel is unknown")
+		return "the channel is unknown"
 	}
-	return nil
+	if r.Scope != nil && r.Mode == ModeExplain {
+		// the plan of the database holds how many rows it expects of each table, before the scope cuts them: a count of what the caller may not read
+		return "a caller whose rows are cut by conditions gets no plan"
+	}
+	return ""
 }

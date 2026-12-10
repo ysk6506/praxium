@@ -18,7 +18,7 @@ func (g qGen) attributeView() qObject {
 	for _, a := range g.shown(g.qm.Common) {
 		branches = append(branches, g.attributeOfState(a, g.stateRows(TableObjectState), "os"))
 	}
-	return qObject{What: WhatView, Name: ViewAttribute, Body: strings.Join(branches, "\nUNION ALL\n"),
+	return qObject{What: WhatView, Name: ViewAttribute, Barrier: g.scoped, Body: strings.Join(branches, "\nUNION ALL\n"),
 		Comment: "One row for each attribute of each object, with the evidence of its value. It is slow for many objects: use the view of a type to read them.",
 		Columns: []qComment{{colID, "The number of the object."}, {colName, "The name of the attribute."}, {"value", "The value, as jsonb."},
 			{"grade", "The evidence grade of the value: fact, assumed or unknown."}, {"basis", "What the value is based on."},
@@ -38,5 +38,5 @@ func (g qGen) attributeOfState(a qAttr, table, alias string) string {
 	entry := alias + ".prov->'" + no + "'"
 	return "SELECT " + alias + ".obj_no AS id, " + QuoteLiteral(a.Name) + " AS name, to_jsonb(" + alias + "." + QuoteIdent(StateColumn(a.No)) + ") AS value, " +
 		entry + "->>'g' AS grade, " + entry + "->>'b' AS basis, " + TimeFunc + "(" + entry + "->>'t') AS seen_at FROM " + table + " " + alias +
-		" JOIN " + g.tbl(TableObject) + " o ON o.obj_no = " + alias + ".obj_no WHERE " + entry + " IS NOT NULL AND " + g.alive("o")
+		" JOIN " + g.tbl(TableObject) + " o ON o.obj_no = " + alias + ".obj_no WHERE " + entry + " IS NOT NULL AND " + g.alive("o") + g.scopedAnd(g.visibleReg("o"))
 }

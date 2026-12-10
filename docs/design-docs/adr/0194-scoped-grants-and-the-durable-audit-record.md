@@ -26,6 +26,8 @@ decision_hash: f429b8b8a845c7f4
 amended_by:
   - adr: "0201"
     what: 결정 9의 "일반 읽기는 쓰지 않는다"를 고쳐 KG를 읽는 호출의 성공마다 한 줄(`rest_read`, `mcp_read`)을 쓴다
+  - adr: "0204"
+    what: 범위에 객체 조건(`object_conditions`)을 더한다
   - adr: "0207"
     what: 감사 기록에 작업 `graph_query`가 더해진다(질의의 해시와 행 수만, 값은 없다)
   - adr: "0208"
