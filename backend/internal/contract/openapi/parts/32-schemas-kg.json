@@ -36,11 +36,11 @@
           },
           "head_change_seq": {
             "type": "integer",
-            "description": "The last applied change number."
+            "description": "The last applied change number. Only a caller that reads the whole KG is told it: it counts every change of the KG, hidden ones too."
           },
           "readable_through": {
             "type": "integer",
-            "description": "The last change number that readers may see."
+            "description": "The last change number that readers may see. Only a caller that reads the whole KG is told it."
           },
           "projection_state": {
             "type": "string",
@@ -96,19 +96,19 @@
               },
               "nodes": {
                 "type": "integer",
-                "description": "The nodes the last try wrote."
+                "description": "The nodes the last try wrote. Only a caller that reads the whole KG is told it (as relationships, removed and change_seq): after a whole copy it is the number of objects of the KG, hidden ones too."
               },
               "relationships": {
                 "type": "integer",
-                "description": "The relationships the last try wrote."
+                "description": "The relationships the last try wrote. Only a caller that reads the whole KG is told it."
               },
               "removed": {
                 "type": "integer",
-                "description": "The nodes and relationships the last try deleted."
+                "description": "The nodes and relationships the last try deleted. Only a caller that reads the whole KG is told it."
               },
               "change_seq": {
                 "type": "integer",
-                "description": "The change number of the KG the graph holds."
+                "description": "The change number of the KG the graph holds. Only a caller that reads the whole KG is told it."
               },
               "generation": {
                 "type": "integer",
@@ -121,6 +121,10 @@
               "running": {
                 "type": "boolean",
                 "description": "Whether this server is copying the KG whole now (a rebuild)."
+              },
+              "stale": {
+                "type": "boolean",
+                "description": "Whether the graph holds another set of properties than the one that is copied now (a definition moved a property across the sensitivity the graph store holds). The copy is made again at once, and a Cypher read of the graph is refused (conflict.state_not_allowed, reason graph_rebuilding) until it is."
               }
             },
             "required": [
@@ -130,13 +134,10 @@
               "ok",
               "code",
               "whole",
-              "nodes",
-              "relationships",
-              "removed",
-              "change_seq",
               "generation",
               "at",
-              "running"
+              "running",
+              "stale"
             ]
           }
         },
@@ -148,8 +149,6 @@
           "state",
           "definition_set",
           "generation",
-          "head_change_seq",
-          "readable_through",
           "projection_state",
           "created_at"
         ]
