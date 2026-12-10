@@ -10,7 +10,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
-// PoolKind names one of the three pools of a Pool.
+// PoolKind names one of the pools of a Pool.
 type PoolKind string
 
 // The pools: writes go to the primary server; the read pool serves the built-in reads and the saved queries; the
@@ -19,6 +19,9 @@ const (
 	WritePool PoolKind = "write"
 	ReadPool  PoolKind = "read"
 	QueryPool PoolKind = "query"
+	// AuditPool is the connections that only the lines of the audit record are written with (ADR-0220): they go to the primary as the write pool does, and
+	// a server that has opened it with Config.AuditConns never has a line wait behind the runs that hold every connection of the write pool.
+	AuditPool PoolKind = "audit"
 )
 
 // Pool is a database with the limits of its roles: three pools of connections (write, read, query) and the settings
@@ -27,6 +30,7 @@ type Pool struct {
 	db     *Handle // the write pool
 	read   *Handle
 	query  *Handle
+	audit  *Handle // nil when the pool has no connections of its own for the audit record
 	limits map[Role]Limits
 	sizes  map[PoolKind]int
 	hook   func(ctx context.Context, tx *sql.Tx) error
@@ -81,7 +85,17 @@ func build(rc resolved) (*Pool, error) {
 		return nil, err
 	}
 	sizes := map[PoolKind]int{WritePool: rc.MaxOpenConns, ReadPool: rc.ReadConns, QueryPool: rc.QueryConns}
-	return &Pool{db: w, read: r, query: q, limits: rc.limits, sizes: sizes, hook: rc.BeforeCommit}, nil
+	var a *Handle
+	if rc.AuditConns > 0 {
+		if a, err = mk(rc.DSN, true, rc.AuditConns); err != nil {
+			_ = w.close()
+			_ = r.close()
+			_ = q.close()
+			return nil, err
+		}
+		sizes[AuditPool] = rc.AuditConns
+	}
+	return &Pool{db: w, read: r, query: q, audit: a, limits: rc.limits, sizes: sizes, hook: rc.BeforeCommit}, nil
 }
 
 // start reaches the server(s), applies the version gate and the gate of the old tables, runs the migrations and applies the gate of the storage format.
@@ -128,6 +142,15 @@ func (p *Pool) Generation(kind PoolKind) uint64 {
 // executor of free-form queries takes its connections from it (REQ-584).
 func (p *Pool) Handle(kind PoolKind) *Handle { return p.handle(kind) }
 
+// AuditKind is the pool the lines of the audit record are written with: the pool of its own when it has been opened (Config.AuditConns), the write pool
+// when not.
+func (p *Pool) AuditKind() PoolKind {
+	if p.audit != nil {
+		return AuditPool
+	}
+	return WritePool
+}
+
 // Size is how many connections the pool of that kind may have open.
 func (p *Pool) Size(kind PoolKind) int { return p.sizes[kind] }
 
@@ -139,6 +162,8 @@ func (p *Pool) handle(kind PoolKind) *Handle {
 		return p.read
 	case QueryPool:
 		return p.query
+	case AuditPool:
+		return p.audit
 	}
 	return nil
 }
@@ -147,7 +172,10 @@ func (p *Pool) handle(kind PoolKind) *Handle {
 func (p *Pool) Close() error {
 	p.closed.Store(true)
 	var first error
-	for _, h := range []*Handle{p.db, p.read, p.query} {
+	for _, h := range []*Handle{p.db, p.read, p.query, p.audit} {
+		if h == nil {
+			continue
+		}
 		if err := h.close(); err != nil && first == nil {
 			first = err
 		}

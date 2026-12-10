@@ -402,8 +402,8 @@ func TestExecAReadPinnedToAChangeNumberSeesTheKGAsOfItAndNoCallerCanMoveThePin(t
 		t.Errorf("the database lets a query move the pin: %v", err)
 	}
 	// only so many pinned reads run at once
-	w.exec.pins <- struct{}{}
-	w.exec.pins <- struct{}{}
+	w.exec.lanes.pins <- struct{}{}
+	w.exec.lanes.pins <- struct{}{}
 	if _, err := pin(3, 0, count); reasonOf2(err) != ReasonBusy {
 		t.Errorf("more pinned reads than may run: %v", err)
 	}
