@@ -209,6 +209,10 @@ type serveOptions struct {
 	allowUnverifiedDBTLS bool // production may use a PostgreSQL link to another machine that does not check the server (ADR-0064)
 	// mcp are the flags of the MCP interface (mcp.go).
 	mcp mcpOptions
+	// oidc and browser are the flags of the sign-in of people through an OpenID Connect provider and of the origins of the web pages that
+	// may call the API (oidcwire.go, ADR-0221).
+	oidc    oidcOptions
+	browser browserOptions
 	// sources are the flags of the reading of sources (sourceflags.go, ADR-0133).
 	sources sourceOptions
 	// falkor are the flags of the copy of the KGs into FalkorDB after each run the server drives (falkor.go, ADR-0172).
@@ -430,6 +434,9 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	}
 	if on.follow != nil {
 		cfg.Definitions = definitionsDesk{f: on.follow, h: on.held, folder: modelFolder(p.opts) != ""}
+	}
+	if cfg.CORS, err = p.opts.browser.corsFor(); err != nil {
+		return nil, err
 	}
 	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records), p.opts.autoMerge
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so

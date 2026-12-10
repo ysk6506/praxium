@@ -21,6 +21,8 @@ amends: []
 amends_tests: []
 decision_hash: b8634e08ff143e43
 amended_by:
+  - adr: "0220"
+    what: 결정 12의 개수를 읽을 수 있는 호출자(타입으로만 좁은 호출자 포함)
   - adr: "0219"
     what: 품질 측정의 읽는 방식과 판정 일꾼의 나눔, 기록의 보존을 정한다
 ---

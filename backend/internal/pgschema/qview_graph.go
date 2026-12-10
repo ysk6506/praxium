@@ -68,8 +68,8 @@ func (g qGen) reachableFunction() qObject {
 		"  IF start IS NULL THEN\n    RETURN;\n  END IF;\n" +
 		"  v_visited := ARRAY[start]; v_frontier := v_visited;\n" +
 		"  WHILE v_level < v_depth LOOP\n    v_level := v_level + 1;\n" +
-		"    EXECUTE 'SELECT COALESCE(array_agg(n.id ORDER BY n.id), ''{}''::bigint[]) FROM (SELECT DISTINCT x.dst AS id FROM unnest($1::bigint[]) f(id) JOIN (' || v_sql || ') x ON x.src = f.id\n" +
-		"      WHERE NOT EXISTS (SELECT 1 FROM unnest($2::bigint[]) v(id) WHERE v.id = x.dst) LIMIT $3) n'\n" +
+		"    EXECUTE 'SELECT COALESCE(array_agg(n.id ORDER BY n.id), ''{}''::bigint[]) FROM (SELECT DISTINCT x.dst AS id FROM (' || v_sql || ') x\n" +
+		"      LEFT JOIN unnest($2::bigint[]) v(id) ON v.id = x.dst WHERE x.src = ANY($1::bigint[]) AND v.id IS NULL LIMIT $3) n'\n" +
 		"      INTO v_next USING v_frontier, v_visited, v_nodes - cardinality(v_visited) + 1;\n" +
 		"    IF cardinality(v_next) = 0 THEN\n      EXIT;\n    END IF;\n" +
 		"    IF cardinality(v_visited) + cardinality(v_next) > v_nodes THEN\n" +
@@ -93,8 +93,8 @@ func (g qGen) shortestPathFunction() qObject {
 	side := func(me, other, sql string) string {
 		return "" +
 			"      EXECUTE 'SELECT COALESCE(array_agg(t.id ORDER BY t.id), ''{}''::bigint[]), COALESCE(array_agg(t.par ORDER BY t.id), ''{}''::bigint[]), COALESCE(array_agg(t.via ORDER BY t.id), ''{}''::text[])\n" +
-			"        FROM (SELECT DISTINCT ON (x.dst) x.dst AS id, x.src AS par, x.via FROM unnest($1::bigint[]) f(id) JOIN (' || " + sql + " || ') x ON x.src = f.id\n" +
-			"        WHERE NOT EXISTS (SELECT 1 FROM unnest($2::bigint[]) v(id) WHERE v.id = x.dst) ORDER BY x.dst, x.src, x.via LIMIT $3) t'\n" +
+			"        FROM (SELECT DISTINCT ON (x.dst) x.dst AS id, x.src AS par, x.via FROM (' || " + sql + " || ') x\n" +
+			"        LEFT JOIN unnest($2::bigint[]) v(id) ON v.id = x.dst WHERE x.src = ANY($1::bigint[]) AND v.id IS NULL ORDER BY x.dst, x.src, x.via LIMIT $3) t'\n" +
 			"        INTO n_ids, n_par, n_via USING " + me + "_front, " + me + "_ids, v_nodes - cardinality(a_ids) - cardinality(b_ids) + 1;\n" +
 			"      IF cardinality(a_ids) + cardinality(b_ids) + cardinality(n_ids) > v_nodes THEN\n" +
 			"        RAISE EXCEPTION 'the budget of nodes is spent' USING ERRCODE = '" + CodeBudgetSpent + "',\n" +

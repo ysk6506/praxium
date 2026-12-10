@@ -29,6 +29,9 @@ type Config struct {
 	// PinnedReads is how many reads pinned to an older change number may run at once (default 2): they read the history as well, which costs more
 	// than a read of the head (ADR-0198).
 	PinnedReads int
+	// Lanes are the places of the pool that the executors over it share (ADR-0220): give the places of the first executor to the next, so that a server
+	// has the places of its read pool once. Default the places of a pool of its own.
+	Lanes *Lanes
 	// SkipHardenCheck leaves out the check that the dangerous functions have no right to run. Only a test of the check does.
 	SkipHardenCheck bool
 
@@ -43,8 +46,7 @@ type Executor struct {
 	audit   Auditor
 	sw      *Switches
 	clock   kernel.Clock
-	slots   map[pgconn.PoolKind]chan struct{}
-	pins    chan struct{}
+	lanes   *Lanes
 	mu      sync.Mutex
 	perAcct map[string]int
 	tokenMu sync.Mutex
@@ -75,11 +77,10 @@ func New(ctx context.Context, cfg Config) (*Executor, error) {
 	if cfg.Clock == nil {
 		cfg.Clock = kernel.SystemClock{}
 	}
-	e := &Executor{pool: cfg.Pool, cfg: cfg, audit: cfg.Audit, sw: cfg.Switches, clock: cfg.Clock,
-		slots: map[pgconn.PoolKind]chan struct{}{}, pins: make(chan struct{}, cfg.PinnedReads), perAcct: map[string]int{}}
-	for _, k := range []pgconn.PoolKind{pgconn.ReadPool, pgconn.QueryPool} {
-		e.slots[k] = make(chan struct{}, max(cfg.Pool.Size(k), 1))
+	if cfg.Lanes == nil {
+		cfg.Lanes = NewLanes(cfg.Pool, cfg.PinnedReads, 0)
 	}
+	e := &Executor{pool: cfg.Pool, cfg: cfg, audit: cfg.Audit, sw: cfg.Switches, clock: cfg.Clock, lanes: cfg.Lanes, perAcct: map[string]int{}}
 	if !cfg.SkipHardenCheck {
 		if err := CheckHardened(ctx, cfg.Pool.Handle(pgconn.QueryPool)); err != nil {
 			return nil, err

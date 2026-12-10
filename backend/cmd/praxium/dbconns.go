@@ -31,10 +31,11 @@ const (
 	partObserve
 )
 
-// poolSize is the size of the three pools of a set.
-type poolSize struct{ write, read, query int }
+// poolSize is the size of the pools of a set: the three of every set, and the connections that only the lines of the audit record are written with (the
+// store of the KGs has them, ADR-0220).
+type poolSize struct{ write, read, query, audit int }
 
-func (s poolSize) sum() int { return s.write + s.read + s.query }
+func (s poolSize) sum() int { return s.write + s.read + s.query + s.audit }
 
 // connSpec is what a part needs: the least of each pool and the weight with which it shares what is left of the budget.
 type connSpec struct {
@@ -48,11 +49,11 @@ type connSpec struct {
 // (ingestsvc.MaxRunning), so that a run never waits for a connection of another run; the others are small. The read pool has two, so that a read that waits
 // for another does not stop a request; the pool of free-form queries has one, and a query waits for it.
 var connSpecs = []connSpec{
-	{partStore, "store", 4, poolSize{ingestsvc.MaxRunning, 2, 1}},
-	{partRuns, "runs", 3, poolSize{ingestsvc.MaxRunning, 2, 1}},
-	{partQueries, "queries", 2, poolSize{2, 2, 1}},
-	{partGraphs, "graphs", 1, poolSize{2, 2, 1}},
-	{partObserve, "observe", 1, poolSize{2, 2, 1}},
+	{partStore, "store", 4, poolSize{ingestsvc.MaxRunning, 2, 1, 1}},
+	{partRuns, "runs", 3, poolSize{ingestsvc.MaxRunning, 2, 1, 0}},
+	{partQueries, "queries", 2, poolSize{2, 3, 1, 0}},
+	{partGraphs, "graphs", 1, poolSize{2, 2, 1, 0}},
+	{partObserve, "observe", 1, poolSize{2, 2, 1, 0}},
 }
 
 // connPlan is the sizes of the sets of a server and its budget.
@@ -118,7 +119,7 @@ func planConnections(o serveOptions) (*connPlan, error) {
 	for i, extra := range shareOut(budget-least, weights) {
 		s := p.parts[i]
 		by := shareOut(extra, []int{2, 2, 1})
-		p.sizes[s.part] = poolSize{s.least.write + by[0], s.least.read + by[1], s.least.query + by[2]}
+		p.sizes[s.part] = poolSize{s.least.write + by[0], s.least.read + by[1], s.least.query + by[2], s.least.audit}
 	}
 	p.override(o)
 	if most := p.most(); most > budget {
@@ -186,7 +187,7 @@ func (p *connPlan) sizeOf(part connPart, flags poolSize) poolSize {
 
 // flagSize is the size the flags give one set, the defaults (8, 8 and 4) where a flag is not given.
 func flagSize(write, read, query int) poolSize {
-	return poolSize{orSize(write, 8), orSize(read, 8), orSize(query, 4)}
+	return poolSize{orSize(write, 8), orSize(read, 8), orSize(query, 4), 0}
 }
 
 func orSize(v, def int) int {

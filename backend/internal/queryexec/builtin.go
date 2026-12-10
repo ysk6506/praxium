@@ -75,7 +75,9 @@ func (r Reach) checkStart() *BadReach {
 
 // Statement is the one statement of the read, with its arguments: a row for each object reached (ref, type, name, depth) with the object the search starts
 // from beside it (ref, type, name), and one row with nothing reached when there is nothing to reach. No row at all is an object that is not there. One
-// statement is one snapshot: the start and what it reaches are of the same point of the KG.
+// statement is one snapshot: the start and what it reaches are of the same point of the KG. The objects reached are looked up one by one by their numbers (a
+// LATERAL subquery with LIMIT 1, which the planner cannot fold into a join): a join of the view of the objects can be a pass over every object of the KG,
+// which in a scoped set judges each of them (ADR-0215).
 func (r Reach) Statement() (string, []any) {
 	dir := r.Direction
 	if dir == "" {
@@ -93,7 +95,7 @@ func (r Reach) Statement() (string, []any) {
 		args = append(args, "max_nodes => "+strconv.Itoa(r.MaxNodes))
 	}
 	return "SELECT o.ref, o.type, o.name, r.depth, s.ref AS start_ref, s.type AS start_type, s.name AS start_name FROM object s LEFT JOIN LATERAL reachable(" +
-		strings.Join(args, ", ") + ") r ON true LEFT JOIN object o ON o.id = r.id WHERE s.ref = $1 ORDER BY r.depth, o.name, o.ref", []any{r.Ref}
+		strings.Join(args, ", ") + ") r ON true LEFT JOIN LATERAL (SELECT x.ref, x.type, x.name FROM object x WHERE x.id = r.id LIMIT 1) o ON true WHERE s.ref = $1 ORDER BY r.depth, o.name, o.ref", []any{r.Ref}
 }
 
 // Reachable gives the objects that can be reached from an object (ref, type, name, depth), nearest first. found is false when no object has the
