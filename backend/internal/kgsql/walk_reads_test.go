@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"sort"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"github.com/ysk6506/praxium/backend/internal/query"
 	"github.com/ysk6506/praxium/backend/internal/queryexec"
 )
@@ -156,4 +158,41 @@ func (r *rig) anyLinkView(ctx context.Context, start string) string {
 		r.t.Fatalf("no link at %s: %v", start, err)
 	}
 	return r.rd.ix.linkView[a.Data.Items[0].LinkType]
+}
+
+func (r *rig) admin(t *testing.T) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("postgres", r.dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+// inRole runs fn in a transaction the way the executor sets one up: in the role of the grade, with its search path and the row scope.
+func (r *rig) inRole(t *testing.T, ctx context.Context, tg Target, who kgread.Who, fn func(tx *sql.Tx)) {
+	t.Helper()
+	adm := r.admin(t)
+	tx, err := adm.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var role string
+	if err := tx.QueryRowContext(ctx, `SELECT rolname FROM pg_roles WHERE rolname LIKE $1 AND has_schema_privilege(rolname, $2, 'USAGE')`,
+		"%\\_"+fmt.Sprint(tg.No)+"\\_"+string(who.Grade), pgschema.QuerySchemaName(tg.No, model.SensitivityOpen, false)).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	path := pgschema.SearchPath(tg.No, who.Grade, false)
+	if who.Scope != nil {
+		path = pgschema.ScopedSearchPath(tg.No, who.Grade, false)
+		if _, err := tx.ExecContext(ctx, `SELECT set_config('`+pgschema.RowScopeSetting+`', $1, true)`, who.Scope.Setting()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, "SET LOCAL ROLE "+pgschema.QuoteIdent(role)+"; SET LOCAL search_path = "+path+"; SET LOCAL work_mem = '64MB'; SET LOCAL max_parallel_workers_per_gather = 0"); err != nil {
+		t.Fatal(err)
+	}
+	fn(tx)
 }

@@ -41,9 +41,6 @@ var rigStart = time.Date(2031, 3, 1, 0, 0, 0, 0, time.UTC)
 
 func newRig(t *testing.T, seed uint64, scale int64) *rig { return newRigWith(t, seed, scale, nil) }
 
-// rigBatchItems is how many objects or links a change batch of the load of a rig holds; the measurement of a large world raises it.
-var rigBatchItems = 200
-
 // newRigWith is the world of the tests with the standard model changed by edit (nil: as it is).
 func newRigWith(t *testing.T, seed uint64, scale int64, edit func(*model.Definitions)) *rig {
 	t.Helper()
@@ -96,7 +93,7 @@ func newRigWith(t *testing.T, seed uint64, scale int64, edit func(*model.Definit
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (devload.Loader{Store: store, Reg: reg, Clock: clock, IDs: ids, BatchItems: rigBatchItems}).Load(ctx, kg.ID, bytes.NewReader(truth)); err != nil {
+	if _, err := (devload.Loader{Store: store, Reg: reg, Clock: clock, IDs: ids, BatchItems: 200}).Load(ctx, kg.ID, bytes.NewReader(truth)); err != nil {
 		t.Fatal(err)
 	}
 	head, err := store.Head(ctx, kg.ID)
