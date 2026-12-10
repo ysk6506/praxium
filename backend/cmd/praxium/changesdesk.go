@@ -7,6 +7,7 @@ import (
 	"flag"
 	"os"
 
+	"github.com/ysk6506/praxium/backend/internal/alert"
 	"github.com/ysk6506/praxium/backend/internal/consumers"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
@@ -85,11 +86,27 @@ func belongingOf(e definitions.BranchEntry) definitions.Belonging {
 	case definitions.KindSavedQuery, definitions.KindEdgeDefinition:
 		// what it reads is not known from the entry alone (belongingWith reads it from the text of the query): until then only the whole scope covers it
 		return definitions.Belonging{WholeScopeOnly: true}
+	case definitions.KindAlertRule:
+		return alertRuleBelonging(e.Body)
 	case definitions.KindObjective:
 		// an objective is about a feed, a type or an attribute and tells nothing of the types it reaches from the entry alone: only the whole scope covers it
 		return definitions.Belonging{WholeScopeOnly: true}
 	}
 	return definitions.Belonging{}
+}
+
+// alertRuleBelonging is what a rule of the alerts belongs to (ADR-0013 decision 5): a rule that names the source or the type its root cause is is of that
+// scope; one that names none, or a resource the scopes do not tell, only an approver of the whole scope approves.
+func alertRuleBelonging(body []byte) definitions.Belonging {
+	if rule, ps := alert.ParseRule(body); len(ps) == 0 && rule.Match.ResourceID != "" {
+		switch rule.Match.ResourceKind {
+		case "source":
+			return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "source", ID: rule.Match.ResourceID}}}
+		case "object_type":
+			return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "type", ID: rule.Match.ResourceID}}}
+		}
+	}
+	return definitions.Belonging{WholeScopeOnly: true}
 }
 
 // belongingWith is belongingOf with the sources a mapping reads: a mapping belongs to the sources of the datasets it reads as well, so

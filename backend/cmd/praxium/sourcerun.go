@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
 	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -384,4 +385,43 @@ func credentialReader(ctx context.Context, f ingestFlags, src ingest.Source, w w
 		return nil, err
 	}
 	return readerOpeners[src.Adapter](src, readerDeps{opener: svc.Opener(), dialer: dialer, clock: w.clock, rng: kit.rng})
+}
+
+// openRouteSecret opens the secret that signs the messages of a route the way a graph store opens its password (openGraphStoreLogin): the secret store as it is
+// now, the master key, and the checks of its scope (it holds the routing key) and its allowed addresses (the address of the webhook); the open is in the
+// audit record. It gives the token.
+func openRouteSecret(ctx context.Context, kit *sourceKit, r routeEntry) ([]byte, error) {
+	if kit.loc.dataDir == "" {
+		return nil, errors.New("the route has a secret: start the server with -store-data-dir, where the secrets are")
+	}
+	sec, err := openSecretStore(kit.w, kit.loc, secretServe)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = sec.Close() }()
+	if _, err := sec.keys.MasterKey(); err != nil {
+		return nil, err
+	}
+	u, _ := url.Parse(r.URL)
+	port := 443
+	if u.Scheme == "http" {
+		port = 80
+	}
+	if p := u.Port(); p != "" {
+		port, _ = strconv.Atoi(p)
+	}
+	host := u.Hostname()
+	if ip := net.ParseIP(host); ip != nil {
+		host = ip.String()
+	}
+	opened, err := auditedOpener{inner: sec.svc.Opener(), actor: "server", audit: kit.audit, clock: kit.w.clock}.Open(ctx, r.Secret, secrets.Use{SourceID: r.Route, Host: host, Port: port, Purpose: secrets.PurposeRun})
+	if err != nil {
+		return nil, fmt.Errorf("cannot open the secret %q for the route %q: its scope has to hold %q and its allowed addresses the address of the webhook", r.Secret, r.Route, r.Route)
+	}
+	defer opened.Close()
+	v, ok := opened.Value("token")
+	if !ok || v.Reveal() == "" {
+		return nil, fmt.Errorf("the secret %q has no token", r.Secret)
+	}
+	return []byte(v.Reveal()), nil
 }
