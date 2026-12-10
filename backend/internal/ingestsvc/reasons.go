@@ -40,6 +40,9 @@ const (
 // person starts it again by storing the definition without it.
 const CodeSourceDisabled kernel.Code = "ingest_source_disabled"
 
+// CodeSourceStreamOnly is a start of a source of the kafka adapter: the server reads it all the time (ADR-0231) and a run reads nothing of it.
+const CodeSourceStreamOnly kernel.Code = "ingest_source_stream_only"
+
 // CodeSourceHeld is a start of a source that an operator put on hold, as when a secret it uses may have leaked (REQ-217). The operator lets it go.
 const CodeSourceHeld kernel.Code = "ingest_source_held"
 

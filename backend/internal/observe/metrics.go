@@ -82,6 +82,11 @@ const (
 	MStreamReceived   = "stream_events_received"
 	MStreamApplied    = "stream_events_applied"
 	MStreamFailures   = "stream_failures"
+	// The signals of the consumer of a Kafka source (ADR-0231). The events it hands to the stream are counted by stream_events_received like any others.
+	MKafkaLag             = "kafka_consumer_lag"
+	MKafkaReadDelay       = "kafka_read_delay_s"
+	MKafkaConnectFailures = "kafka_connect_failures"
+	MKafkaProblems        = "kafka_problem_messages"
 )
 
 // QualityMetrics are the metrics of the quality of a KG (REQ-150), in the order the quality route gives them by default.
@@ -120,6 +125,10 @@ var catalog = []Metric{
 	{MStreamReceived, "collection", Counter, "events", []string{ResDataset}, WindowRun, "events a stream of the dataset received in the minute; a point for each minute that had some, with no run (ADR-0228)"},
 	{MStreamApplied, "collection", Counter, "events", []string{ResDataset}, WindowRun, "events of the dataset that the runs of a stream applied in the minute; a point for each minute that had some, with no run (ADR-0228)"},
 	{MStreamFailures, "pipeline", Counter, "runs", []string{ResPipeline}, WindowRun, "runs of a stream that failed in the minute; a point for each minute that had some, with no run (ADR-0228)"},
+	{MKafkaLag, "collection", Gauge, "messages", []string{ResDataset}, WindowRun, "messages of the topic of the dataset that the consumer group has not read yet, at the last look in the minute (ADR-0231); a point for each minute"},
+	{MKafkaReadDelay, "collection", Gauge, "seconds", []string{ResPipeline}, WindowRun, "how long the oldest message of a batch the consumer of a Kafka source read waited in its topic, by the time the broker gave it, the longest of the minute (ADR-0231)"},
+	{MKafkaConnectFailures, "pipeline", Counter, "connections", []string{ResPipeline}, WindowRun, "connections of the consumer of a Kafka source to a broker that failed in the minute (ADR-0231)"},
+	{MKafkaProblems, "validity", Counter, "messages", []string{ResDataset}, WindowRun, "messages of the topic of the dataset that were passed over because they are no JSON object (ADR-0231)"},
 }
 
 // Catalog is the closed list of the metrics, in the order of this file.

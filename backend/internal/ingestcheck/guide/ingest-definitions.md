@@ -515,6 +515,25 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/x-n
 - 안전장치나 첫 적용 보류가 걸리면 적용이 확인을 기다리고, 그동안 이벤트는 한도 안에서 계속 쌓인다. 운영자가 소스를 멈춰도 받아 두기만 한다.
 - 화면과 에이전트는 이벤트 `objects_changed`(타입, `volatile`이나 `versioned`, 바뀐 객체의 id 최대 200개, `truncated`)로 바뀐 객체를 알고 그 id를 다시 읽는다. 값은 이벤트에 없다. 읽을 수 없는 객체의 id는 빠지고 하나도 남지 않으면 이벤트를 받지 못한다. `GET /v1/events?kinds=objects_changed&type=Rack&object_id=...`처럼 타입과 객체로 거를 수 있다. `truncated`가 `true`이면 그 타입을 다시 읽는다.
 
+## 8-1. Kafka 소스: 서버가 토픽을 직접 읽기 (ADR-0231)
+
+이벤트를 보내는 쪽이 이미 Kafka에 쓰고 있으면, HTTP로 다시 보내는 중계기 없이 서버가 토픽을 읽게 할 수 있다. 소스의 어댑터를 `kafka`로 하고 `kafka` 블록과 데이터셋의 `topic`을 쓴다. 데이터셋의 `natural_key`, `columns`와 매핑은 스트림 입구와 같다.
+
+```json
+{ "id": "src_bus", "adapter": "kafka",
+  "kafka": { "brokers": ["kafka-1.example.test:9093"], "group": "praxium-bus", "start": "earliest",
+             "tls": { "ca": { "secret_id": "sec_bus_ca" } },
+             "sasl": { "mechanism": "scram-sha-256", "credential": { "secret_id": "sec_bus_login" } } },
+  "datasets": [ { "id": "ds_power", "topic": "infra.power", "natural_key": ["asset_id"],
+                  "columns": [ { "name": "asset_id" }, { "name": "power" } ] } ] }
+```
+
+- 메시지 값은 JSON 객체 하나이고, 그 필드가 칼럼이다. 이벤트 ID는 `kafka:<토픽>:<파티션>:<오프셋>`이라서 같은 메시지를 다시 읽어도 한 번만 반영한다. 관측 시각은 브로커가 메시지를 받은 시각이다.
+- TLS는 끌 수 없다. 사설 CA는 시크릿(종류 `certificate`, 필드 `ca_pem`, 여러 줄 PEM)으로 넣고 `tls.ca`로 가리킨다. 비우면 시스템의 CA를 쓴다. SASL의 `mechanism`은 `plain`, `scram-sha-256`, `scram-sha-512`이고 사용자와 비밀번호는 `password` 종류의 시크릿이다. 두 시크릿은 브로커 주소를 허용 주소로 가져야 한다(`praxium secret`의 허용 호스트).
+- `connection`, `push`, `schedule`, `windows`, `webhooks`, `limits`는 쓰지 않는다. 실행 시작은 `ingest_source_stream_only`, HTTP 이벤트 입구는 `push_closed`로 거절한다.
+- 그룹의 위치는 이벤트가 데이터베이스에 저장된 뒤에만 커밋한다. 서버를 다시 시작하면 그 위치부터 읽는다. 버퍼가 차면 읽기를 멈추고 자리가 나면 이어 읽는다. 비어 있거나 JSON 객체가 아닌 메시지는 건너뛰고 문제로 센다.
+- 소스를 읽으면(`GET /v1/sources/{id}`) `kafka`에 상태(`connecting`, `reading`, `buffer_full`, `failed`, `stopped`), 이유(`auth_failed`, `tls_failed`, `unreachable` 등), 파티션마다 위치와 밀림, 받은 수, 문제 수, 최근 문제 메시지의 위치가 있다. 메시지 내용과 주소는 나오지 않는다.
+
 ## 9. 지금의 한계
 
 - 명령줄의 소스는 파일(CSV, JSON Lines)뿐이다. CSV는 UTF-8만(구분자는 `delimiter`). 워크북(`.xlsx`)은 1차 클로즈드 베타에서 수집하지 않고(살펴보기만), `.xls`는 읽지 못한다.

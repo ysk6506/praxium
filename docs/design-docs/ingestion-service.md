@@ -271,6 +271,15 @@ follows:
 - **스트림.** 입구 `POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events`(`Service.PushEvents`)가 변경 이벤트를 DB 표 `stream_event`에 쓰고 나서 202를 줘요([ADR-0227](adr/0227-stream-entrance-events-kept-in-the-database-applied-every-few-seconds-and-told-as-objects-changed.md)). 이벤트 ID로 중복을 버리고, 전체와 소스마다의 한도가 차면 푸시를 통째로 받지 않고 `ingest_stream_full`로 답해요. `FlushStream`과 `FlushDueStreams`(서버는 1초마다 봐요)가 모인 것을 작은 실행(조각)으로 적용해요. 조각은 성공하면 소스의 **열린 스트림 실행**에 쌓이고 실행 기록에서 지워져요([ADR-0228](adr/0228-the-open-stream-run-chunks-volatile-only-makes-no-run-minute-signals-and-audit.md)): 열린 실행은 10분이 지나거나 조각이 1000개가 되면 닫히고, 버전이나 새 객체나 문제를 만든 조각이 있었을 때만 `kind: stream` 실행 하나(조각들의 보고서를 더한 것)가 실행 기록에 생겨 실행 이벤트, 신호, 알림 판정을 한 번 내요. `volatile`만 바꾼 조각은 실행도 실행 신호도 남기지 않고, 소스와 데이터셋마다 1분에 한 점(받은 수, 적용한 수, 지연, 실패 수)이 남아요. 열린 실행은 표 `stream_run`에 있어서 다시 시작해도 이어져요. 확인을 기다리는 실행, 안전장치 이유가 있는 실행, 실패한 실행은 조각이 아니라 보통의 실행이에요. 실행은 이벤트를 번호로 가져가고(`sync_run_input`의 `stream`), 다른 서버가 이어받아도 번호로 다시 읽어요. `RowBuilder`가 배치와 같아서 같은 정의로 같은 결과가 나와요(REQ-125). `volatile`만 바꾸는 이벤트는 버전을 만들지 않아요(결정 5). 안전장치가 걸리면 `awaiting_confirmation`에서 확인이나 폐기를 기다리고 그동안 이벤트는 한도 안에서 쌓여요(REQ-127). 삭제 이벤트와 메시지 브로커(Kafka 등)에서 읽는 일은 아직 없어요.
 - **푸시한 행(봉투, `records` 웹훅)과 재수집의 대상은 202 전에 DB에 써요([ADR-0212](adr/0212-one-server-in-the-closed-beta-server-lock-and-state-kept-across-restarts.md)).** 표 `sync_run_input`에 실행 번호별로 두고 실행이 끝나면 지워요. 서버가 다시 시작하면 이어받은 실행이 이 표에서 행을 읽어 계속해요. 쓰지 못하면 푸시를 받지 않고(`ingest_rows_not_kept`), 행이 없는 실행(열고 나서 쓰기 전에 서버가 죽음)은 `failed`, 코드 `ingest_rows_lost`로 닫혀 `GET /v1/sync-runs/{id}`로 보낸 쪽이 알 수 있어요. 푸시 중복 방지 장부는 아직 서버 메모리에 있어요(ADR-0212의 표). 스트림 버퍼는 DB에 있어요(ADR-0227).
 
+### Kafka 소비자 ([ADR-0231](adr/0231-kafka-source-the-server-reads-topics-with-a-consumer-group-and-hands-messages-to-the-stream-buffer.md))
+
+- **소스마다 소비자 하나.** `adapter: kafka`이고 비활성이 아니고 보류가 아닌 소스마다 서버(`adapter.kafkasource`의 `Manager`)가 컨슈머 그룹으로 토픽을 읽어요. 정의가 바뀌면(브로커, 그룹, 시작, TLS, SASL, 토픽) 소비자를 새로 만들고, 소스가 빠지면 그룹을 떠나요. 서버는 하나라서(ADR-0212) 소비자도 하나예요.
+- **들어가는 길.** 메시지 묶음(최대 1000개)을 이벤트로 바꿔 `Service.PushBrokerEvents`로 `stream_event`에 넣어요. HTTP 입구의 `PushEvents`와 같은 버퍼, 중복 판정, 한도(`ingest_stream_full`), 적용이고, 푸시를 열지 않아도 돼요. 이벤트 ID는 토픽, 파티션, 오프셋이에요.
+- **커밋은 저장한 뒤에.** 버퍼 트랜잭션이 커밋된 뒤에만 그룹의 위치를 커밋해요. 저장에 실패하면(`buffer_unavailable`) 늘어나는 간격으로 같은 묶음을 다시 보내요. 버퍼가 차면 토픽 읽기를 멈추고 `RetryAfter` 뒤에 다시 보내요(`buffer_full`). 서버가 다시 시작하면 커밋한 위치부터 읽어요(마이그레이션 없음).
+- **차단기, 시간대, 첫 적용 보류.** 읽는 실행이 없어서 차단기와 읽기 시간대는 적용하지 않아요. 첫 적용 보류와 안전장치는 스트림 실행이 그대로 받아요. 보류(hold)는 소비자를 닫아요(시크릿 사용 중단).
+- **연결 예산.** 소비자는 DB 연결을 따로 열지 않고 HTTP 입구와 같은 풀과 소스당 한 번에 한 묶음의 밀어 넣기를 써요(ADR-0212의 연결 예산 그대로).
+- **보이는 것.** 소스 읽기의 `kafka`(상태, 이유, 파티션마다 위치, 끝, 밀림, 받은 수, 문제 수, 연결 실패 수, 읽기 지연, 최근 문제의 위치와 이유)와 신호(`kafka_consumer_lag` 외 셋), 건강 점검(`kafka_*`)이에요. 값과 주소와 사용자 이름은 나오지 않아요.
+
 ## 12. 알려진 한계와 미결
 - 수집과 API가 한 프로세스라서 큰 실행은 API와 메모리를 나눠 써요. 한도와 권장 크기는 측정해서 정해요. **예정(ADR-0086)에서** 새 흐름의 메모리는 페이지 하나로 한정돼요.
 - 원격 수집기가 없어요(스케줄은 7.3.1). 증분 수집과 스트림의 최소 형태는 12절 앞의 "증분 수집과 스트림"에 있어요. 일정의 설계가 따를 원칙은 아래 문서에 있어요. 일정의 설계가 따를 원칙(스케줄러, 실행 중에 새로 온 것의 처리, `tick`과 운영의 기한)은 [상시 가동 에이전트와 프락시움](agent-integration.md) 9.2절에 있어요(ADR-0074).

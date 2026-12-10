@@ -85,10 +85,11 @@ func hxbName(s hxbSite) string { return s.file + ":" + s.fn }
 // The places the scan allows. Everything else that the scan sees is a violation.
 var (
 	// hxbTypeSites are the functions that may spell the type tls.Config (as a pointer, or as the type of a literal).
-	hxbTypeSites = []string{"tls.go:tlsConfig", "tls.go:RegisterPostgresTLS", "tls.go:connectionTLS", "pin.go:pinnedConfig", "pin.go:probeConfig", "pin.go:pinnedTLSConfig"}
+	hxbTypeSites = []string{"tls.go:tlsConfig", "tls.go:brokerTLS", "tls.go:RegisterPostgresTLS", "tls.go:connectionTLS", "pin.go:pinnedConfig", "pin.go:probeConfig", "pin.go:pinnedTLSConfig"}
 	// hxbLiteralSites are the two places that make settings, with the fields each may write.
 	hxbLiteralFields = map[string][]string{
 		"tls.go:tlsConfig":       {"MinVersion", "RootCAs"},
+		"tls.go:brokerTLS":       {"MinVersion", "RootCAs", "ServerName"},
 		"pin.go:pinnedTLSConfig": {"InsecureSkipVerify", "MinVersion", "ServerName", "VerifyConnection"},
 	}
 	// hxbCallers are who may use a function of the package that makes or holds settings (each use is a call, and each place
@@ -99,6 +100,7 @@ var (
 		"probeConfig":     {"probe.go:probe"},
 		"connectionTLS":   {"client.go:NewClient", "tls.go:RegisterPostgresTLS"},
 		"tlsConfig":       {"tls.go:connectionTLS"},
+		"brokerTLS":       {"broker.go:BrokerDial"},
 		"parsePins":       {"pin.go:pinnedConfig"},
 	}
 	hxbBannedImports = []string{"reflect", "unsafe", "runtime/debug"}

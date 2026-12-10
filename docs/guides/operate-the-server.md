@@ -424,6 +424,28 @@ spec:
 - 입구의 감사는 요청마다가 아니라 호출자, 소스, 데이터셋마다 1분에 한 줄(`stream_events_received`: 요청 수, 받은 수, 중복 수)이에요. 그 분이 지난 뒤 같은 호출자의 다음 요청이나 서버의 주기적인 쓰기(10초)가 쓰고, 서버가 내려갈 때 남은 줄을 써요. 서버가 갑자기 죽으면 그 분의 줄은 없을 수 있어요.
 - 이벤트 `kg_changed`·`objects_changed`는 조각마다 나가요. 조각은 실행 기록에 남지 않으므로 `kg_changed`의 `run_id`는 0이고 `objects_changed`에는 `run_id`가 없어요.
 
+### Kafka 소스를 운영하기 (ADR-0231)
+
+`adapter: kafka` 소스는 서버가 컨슈머 그룹으로 토픽을 계속 읽어요(수집 정의 가이드 8-1절). 소스를 정의에 넣고 시크릿(CA, SASL 로그인)을 브로커 주소를 허용 주소로 해서 만들면, 서버가 5초 안에 소비자를 시작해요. 서버가 다시 시작해도 그룹에 커밋한 위치부터 읽어요(별도 저장소 없음).
+
+- **상태.** `GET /v1/sources/{id}`의 `kafka`: `reading`(읽는 중), `buffer_full`(스트림 버퍼가 차서 멈춤, 자리가 나면 이어서 읽어요), `failed`(이유 코드가 있어요), `connecting`, `stopped`(비활성). 이유는 `auth_failed`(로그인 실패, 사용자와 비밀번호와 방식을 확인), `tls_failed`(인증서를 못 믿거나 이름이 맞지 않거나 TLS가 아닌 포트, CA 시크릿과 포트를 확인), `unreachable`(연결 안 됨), `secret_unusable`(시크릿이 없거나 브로커 주소에 허용되지 않음), `egress_refused`, `broker_not_listed`(브로커가 알려 준 주소가 `brokers`에 없음, 모두 나열), `topic_missing`, `not_authorized`(브로커의 접근 권한), `buffer_unavailable`(데이터베이스에 못 씀)이에요. 실패하면 1초에서 1분까지 늘려 가며 다시 시도해요.
+- **밀림.** 파티션마다 `position`, `end`, `lag`이에요. 신호 `kafka_consumer_lag`, `kafka_read_delay_s`, `kafka_connect_failures`, `kafka_problem_messages`와 건강 점검 `kafka_*`(밀림 5만 건 초과는 주의)로 봐요. 나쁜 메시지는 `kafka.recent_problems`에 위치와 이유만 있어요.
+- **보류와 비활성.** 소스를 보류(hold)하거나 비활성으로 하면 소비자가 그룹을 떠나고, 풀면 마지막 커밋 위치부터 다시 읽어요. 그동안 쌓인 메시지는 풀린 뒤 읽어요.
+- **중복.** 커밋이 실패하거나 1시간보다 오래 끊긴 뒤에는 같은 메시지를 다시 읽을 수 있어요. 이벤트 ID가 같아 버퍼가 걸러 내고, 걸러지지 않아도 같은 값의 적용이라 객체 값은 같아요.
+- **서버가 두 대가 되면** 같은 그룹의 소비자가 파티션을 나누어 읽어서 순서가 파티션별로만 지켜져요. 클로즈드 베타는 서버가 하나예요(ADR-0212).
+
+### 직접 확인: 실제 Kafka에 붙이기 전에 볼 것
+
+자동 시험은 kfake(Go로 만든 가짜 브로커, TLS와 SASL을 말해요)로 해요. 실제 브로커의 설정은 다음을 직접 확인해요.
+
+1. 브로커의 `advertised.listeners`가 `brokers`에 나열한 주소와 같은지(다르면 `broker_not_listed`). 부트스트랩 주소 하나만 쓰지 말고 브로커가 알려 주는 주소를 모두 나열해요.
+2. 브로커 인증서의 이름(SAN)이 `brokers`의 호스트와 맞고, 서명한 CA를 `certificate` 시크릿에 넣었는지.
+3. SASL 방식(`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`)과 계정에 토픽 읽기(`Read`), 그룹 읽기(`Read`, `Describe`) 권한이 있는지(없으면 `not_authorized`).
+4. 처음 읽을 때의 `start`(`earliest`는 보관된 모든 메시지를 읽어요)와 보관 기간. 큰 토픽은 처음에 버퍼가 차서(`buffer_full`) 천천히 읽어요.
+5. 메시지가 JSON 객체인지(Avro, Protobuf, 배열은 문제로 건너뛰어요), 키와 헤더는 쓰지 않는다는 점.
+6. 같은 그룹 이름을 다른 소비자가 쓰고 있지 않은지(파티션을 나누어 가져 일부가 읽히지 않아요).
+7. 방화벽과 egress 정책이 브로커 주소와 포트를 허용하는지(`egress_refused`).
+
 ### 실행의 상태 변화와 KG의 변경을 이벤트로 받기 (ADR-0184)
 
 이 서버가 돌린 실행이 확인 대기가 되거나 끝나면, 그리고 그 실행이 KG를 바꾸면 서버가 이벤트를 만들어요. 명령줄 `praxium ingest run`, 정의 받아들이기(`definitions:accept`), 되돌리기, 시점 복구, 다른 서버가 돌린 실행은 이벤트를 만들지 않아요. 이벤트를 받는 쪽은 이벤트가 없어도 KG가 바뀌었을 수 있다고 보고 가끔 상태를 다시 읽어요. 다만 관측 신호(헬스 상태와 알림의 바탕)는 달라요. PostgreSQL을 쓰는 서버는 시작할 때와 5분마다 실행 기록을 읽어서, 명령줄 `ingest run`이나 다른 곳에서 끝난 실행의 신호를 따라잡아 만들어요(ADR-0219). 그래서 명령줄로 돌린 실행도 최대 5분 뒤에는 헬스 상태에 반영돼요. `-source-ingestion` 없이 뜬 서버는 이벤트를 만들지 않아서 `GET /v1/events`가 빈 목록과 함께 `meta.events`로 `{"served": false, "reason": "no_event_source"}`를 줘요. 이벤트는 알림이라서 값이 없고, 받은 쪽이 실행이나 KG를 다시 읽어요. 읽기 역할(`viewer` 등)의 토큰으로 받아요.

@@ -91,8 +91,34 @@ func sourceView(s ingestsvc.SourceInfo) map[string]any {
 	}
 	out := map[string]any{"id": s.ID, "name": s.Name, "adapter": s.Adapter, "collector": s.Collector, "disabled": s.Disabled, "revision": s.Revision, "datasets": datasets, "last_run": last,
 		"windows": windows, "breaker_open_until": until, "connection": conn}
+	if k := s.Kafka; k != nil {
+		out["kafka"] = kafkaView(*k)
+	}
 	if sc := s.Schedule; sc != nil {
 		out["schedule"] = map[string]any{"every_seconds": int64(sc.Every.Seconds()), "apply": sc.Apply, "next_at": timeText(sc.NextAt), "paused": sc.Paused}
 	}
 	return out
+}
+
+// kafkaView is the consumer of a Kafka source as the contract says it: where it is and how far behind. It holds codes, counts and positions, never a message, an
+// address or a word of a broker (ADR-0231).
+func kafkaView(k ingestsvc.KafkaStatus) map[string]any {
+	parts := make([]map[string]any, 0, len(k.Partitions))
+	for _, p := range k.Partitions {
+		parts = append(parts, map[string]any{"dataset_id": p.Dataset, "topic": p.Topic, "partition": p.Partition, "position": p.Position, "end": p.End, "lag": p.Lag})
+	}
+	problems := make([]map[string]any, 0, len(k.RecentProblems))
+	for _, p := range k.RecentProblems {
+		problems = append(problems, map[string]any{"dataset_id": p.Dataset, "topic": p.Topic, "partition": p.Partition, "offset": p.Offset, "reason": p.Reason, "at": timeText(p.At)})
+	}
+	var reason, last any
+	if k.Reason != "" {
+		reason = k.Reason
+	}
+	if !k.LastMessageAt.IsZero() {
+		last = timeText(k.LastMessageAt)
+	}
+	return map[string]any{"state": k.State, "reason": reason, "group": k.Group, "since": timeText(k.Since), "received": k.Received, "problems": k.Problems,
+		"connect_failures": k.ConnectFailures, "commit_failures": k.CommitFailures, "last_message_at": last, "read_delay_seconds": k.ReadDelay.Seconds(), "lag": k.Lag(),
+		"partitions": parts, "recent_problems": problems}
 }

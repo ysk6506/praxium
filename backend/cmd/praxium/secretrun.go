@@ -117,7 +117,7 @@ func secretPutOrRotate(ctx context.Context, name string, st *secretStore, f secr
 	}
 	names, ok := secrets.FieldNames(kind)
 	if !ok {
-		return kernel.Errorf(kernel.CodeInvalidValue, "unknown -kind: use password or token")
+		return kernel.Errorf(kernel.CodeInvalidValue, "unknown -kind: use password, token or certificate")
 	}
 	fields, err := readSecretFields(f.fields, names, w)
 	if err != nil {
