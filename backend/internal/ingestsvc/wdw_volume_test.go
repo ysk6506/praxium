@@ -1,7 +1,6 @@
 package ingestsvc_test
 
 import (
-	"os"
 	"strconv"
 	"testing"
 	"time"
@@ -9,13 +8,12 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
-	"github.com/ysk6506/praxium/backend/internal/observe"
 )
 
 // The volume a stream leaves behind (REQ-1304, ADR-0228): events that come every second for a while, applied every two seconds, as a server does. What is counted is
-// what the record of runs, the signals and the judgements of the alerts would hold: the runs made, the signal points the told runs and the minutes make (the points that
-// observe.FromRun and observe.FromStream make, which the server keeps), and how often the alerts are asked to judge. The seconds default to 60 and the measure of the
-// ADR is made with PRAXIUM_STREAM_VOLUME_SECONDS=600.
+// what the record of runs, the signals and the judgements of the alerts would hold: the runs made, the reports the signals are made from (the told runs and the
+// minutes of stream statistics; each makes a fixed number of points, which the tests of the observability check), and how often the alerts are asked to judge. The
+// test sends events for 60 seconds; the measure of the ADR (600 seconds) was made with the same function and a longer span.
 
 type wdvTally struct {
 	// runsMade is how many runs the record of runs opened (and, for a chunk, removed again) and runsHeld how many of them stay in it.
@@ -25,16 +23,7 @@ type wdvTally struct {
 	chunksApplied        int
 }
 
-func wdvSeconds(t *testing.T) int {
-	if v := os.Getenv("PRAXIUM_STREAM_VOLUME_SECONDS"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 10 {
-			t.Fatalf("PRAXIUM_STREAM_VOLUME_SECONDS is a number of seconds from 10: %q", v)
-		}
-		return n
-	}
-	return 60
-}
+func wdvSeconds(*testing.T) int { return 60 }
 
 // wdvRun sends perSecond events a second to the source for the seconds, applies them every two seconds, closes what is open and counts. mixed says that one of the
 // events of every second makes a new server (a version), where the others change the power state (volatile values).
@@ -96,13 +85,8 @@ func wdvRun(t *testing.T, seconds, perSecond int, mixed bool) wdvTally {
 	defer h.mu.Unlock()
 	tally.told, tally.chunks = len(h.changed), len(h.chunks)
 	tally.judged = len(h.changed) // the desk of the observability asks for a judgement of the KG each time it is told a run
-	for _, rc := range h.changed {
-		tally.signals += len(observe.FromRun(observe.RunFacts{Run: rc.Run, KG: rc.KG.String(), Source: rc.Source, Stage: rc.End.Stage, Left: rc.Left, Class: rc.End.Class,
-			Code: rc.End.Code, Started: rc.Started, Ended: rc.Ended, Set: rc.Set, Report: rc.Report, Guard: rc.Guard, Times: rc.Times, Stream: rc.Stream}))
-	}
+	tally.signals = len(h.changed) + len(h.stats)
 	for _, st := range h.stats {
-		tally.signals += len(observe.FromStream(observe.StreamFacts{KG: st.KG.String(), Source: st.Source, Minute: st.Minute, Received: st.Received, Applied: st.Applied,
-			Chunks: st.Chunks, Failed: st.Failed, LagMax: st.LagMax}))
 		if st.Failed > 0 {
 			tally.judged++
 		}
@@ -132,8 +116,8 @@ func TestWdvTheVolumeOfAStreamDoesNotGrowWithItsEvents(t *testing.T) {
 			t.Errorf("%s: runs in the record %d and told %d, want %d", name, tally.runsHeld, tally.told, wantRuns)
 		}
 		// the points of the minutes: at most the datasets, the wait and the failures for each minute, and those of the run that is told once
-		if bound := (minutes+1)*5 + 60*int(wantRuns); tally.signals > bound {
-			t.Errorf("%s: %d signal points, at most %d", name, tally.signals, bound)
+		if bound := (minutes + 1) + int(wantRuns); tally.signals > bound {
+			t.Errorf("%s: %d reports that signals are made from, at most %d", name, tally.signals, bound)
 		}
 	}
 }

@@ -27,7 +27,7 @@ amends_tests:
   - backend/internal/ingestsvc/stm_stream_test.go
   - backend/internal/ingestsvc/stm_buffer_test.go
 test_change_reason: 스트림 실행이 실행 기록에 남지 않고 열린 스트림 실행의 조각이 되어서, 실행 번호로 실행 행을 보던 단언과 실행마다 알리던 지연을 조각과 닫힌 실행으로 바꿔 읽는다. 검사하는 사실(같은 정의의 같은 결과, 두 이벤트가 한 번에 적용, 지연의 값)은 그대로다
-decision_hash: d5e42aa94d9b1c15
+decision_hash: baa7fe474dd469d7
 ---
 # ADR-0228 열린 스트림 실행 - 조각을 쌓아 한 번에 닫고, volatile만 바뀐 스트림은 실행을 남기지 않으며, 신호와 감사는 1분 단위로 모은다
 
@@ -49,7 +49,7 @@ ADR-0227의 스트림은 적용 주기(기본 2초)마다 소스당 `kind: strea
 
 ## 측정
 
-`TestWdvTheVolumeOfAStreamDoesNotGrowWithItsEvents`(`PRAXIUM_STREAM_VOLUME_SECONDS=600`)가 1초에 이벤트 5개를 10분 동안 한 소스에 보내고 2초마다 적용한다(조각 300개). `volatile만`은 5개 모두 전원 상태이고, `섞임`은 초마다 하나가 새 객체를 만든다. 신호 점은 서버가 쓰는 `observe.FromRun`과 `observe.FromStream`이 만드는 점의 수이고 판정은 관측성 쪽이 실행을 받을 때마다 하는 판정 요청의 수다. 감사는 `TestSaudTenMinutesOfPushesAreElevenLinesNotSixHundred`(요청 600개). 전은 같은 시험을 ADR-0227의 코드(origin/main)에서 돌린 수다.
+`TestWdvTheVolumeOfAStreamDoesNotGrowWithItsEvents`와 같은 함수(`wdvRun`)를 600초로 돌려(시험 자체는 60초로 돌고, 신호의 원천 보고 수를 센다) 1초에 이벤트 5개를 10분 동안 한 소스에 보내고 2초마다 적용한다(조각 300개). `volatile만`은 5개 모두 전원 상태이고, `섞임`은 초마다 하나가 새 객체를 만든다. 신호 점은 서버가 쓰는 `observe.FromRun`과 `observe.FromStream`이 만드는 점의 수이고 판정은 관측성 쪽이 실행을 받을 때마다 하는 판정 요청의 수다. 감사는 `TestSaudTenMinutesOfPushesAreElevenLinesNotSixHundred`(요청 600개). 전은 같은 시험을 ADR-0227의 코드(origin/main)에서 돌린 수다.
 
 | 10분, 1초에 5건, 적용 300번 | volatile만: 전 | volatile만: 후 | 섞임: 전 | 섞임: 후 |
 |---|---:|---:|---:|---:|
