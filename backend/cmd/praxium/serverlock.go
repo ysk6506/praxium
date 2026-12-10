@@ -24,9 +24,14 @@ type serverLocker interface {
 // (d.pools), gives the context the server runs under (it ends when the server loses the lock to another), a function that takes the error the server
 // ends with and gives the reason it lost the lock instead when it did, and the function that lets the lock go and closes the store.
 func openHeldStore(ctx context.Context, o serveOptions, d *wiring, log *slog.Logger, models pgstore.ModelProvider) (context.Context, graph.Store, func(error) error, func() error, error) {
+	plan, err := planConnections(o)
+	if err != nil {
+		return ctx, nil, nil, nil, err
+	}
 	if d.pools == nil {
 		d.pools = &poolCount{}
 	}
+	d.pools.plan = plan
 	store, closeStore, err := openStoreWith(ctx, o, *d, log, models)
 	if err != nil {
 		return ctx, nil, nil, nil, err

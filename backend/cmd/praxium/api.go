@@ -191,6 +191,8 @@ type serveOptions struct {
 	// storeDSNFile); the sizes are those of the three pools and the most new connections a second (0: the default).
 	storeReadDSNFile                                                string
 	storeWriteConns, storeReadConns, storeQueryConns, storeNewConns int
+	// dbMaxConns is the budget of connections of a server to its PostgreSQL, all its sets and the lock of the server together (0: DefaultDBConnections).
+	dbMaxConns int
 	// web is whether the server also serves the embedded web UI at / (ADR-0035).
 	web bool
 	// tlsCert and tlsKey are the files of the certificate and key the server speaks TLS with; behindProxy says that a
@@ -236,6 +238,8 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	fs.StringVar(&o.store, "store", storeMemory, "memory, postgres or file")
 	fs.StringVar(&o.storeDSNFile, "store-dsn-file", "", "-store postgres: the file that holds the connection string")
 	addPoolFlags(fs, o)
+	fs.IntVar(&o.dbMaxConns, "db-max-connections", 0, "-store postgres: the most connections the server holds to PostgreSQL, all its parts and the lock of the server together (default 40); "+
+		"the parts share it, and a start that cannot fit them is refused")
 	fs.BoolVar(&o.web, "web", true, "serve the web UI at / (false: the API only)")
 	fs.StringVar(&o.storeDataDir, "store-data-dir", "", "-store file: the data folder that keeps the KG (and, in production, the users and tokens); "+
 		"-store postgres: the data folder of the definitions and secrets, which the server only reads, without a lock")
@@ -392,7 +396,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	ln := lease.ln
 	log.Info("praxium api listening", slog.String("addr", ln.Addr().String()), slog.String("mode", p.opts.mode),
 		slog.Bool("dev_auth", p.authn != nil), slog.String("auth", kit.name), slog.Bool("tls", tlsCfg != nil),
-		slog.String("store", p.opts.store), slog.Int("db_pool_sets", d.pools.sets()), slog.Int("db_connections_max", d.pools.maxConnections(p.opts)), slog.Bool("mcp", p.opts.mcp.enabledFor(p.opts.mode)), slog.String("web_ui", uiState(p.opts)), slog.String("version", version))
+		slog.String("store", p.opts.store), slog.Int("db_pool_sets", d.pools.sets()), slog.Int("db_connections_max", d.pools.maxConnections()), slog.Int("db_connections_budget", d.pools.budget()), slog.String("db_connections_by_part", d.pools.shares()), slog.Bool("mcp", p.opts.mcp.enabledFor(p.opts.mode)), slog.String("web_ui", uiState(p.opts)), slog.String("version", version))
 	p.announce(ln.Addr(), rep)
 	lease.serving = true
 	return lockLost(srv.Serve(stopCtx, ln))

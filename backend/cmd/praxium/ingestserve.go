@@ -73,7 +73,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	if !ok {
 		return func() {}, kernel.Errorf(kernel.CodeInternal, "the store of the KGs has no staged apply, which the runs of the sources need")
 	}
-	runs, closeRuns, err := openIngestStore(ctx, p.opts.pgLink(), d)
+	runs, closeRuns, err := openIngestStore(ctx, p.opts.pgLink(), d, partRuns)
 	if err != nil {
 		return func() {}, err
 	}

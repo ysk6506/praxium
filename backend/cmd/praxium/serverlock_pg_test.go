@@ -24,7 +24,7 @@ type lockServer struct {
 
 // lockServe starts `api serve` on the database of the connection string file with the times of the lock given, and waits until it listens or
 // ends. addr is empty when it ended instead.
-func lockServe(t *testing.T, dsnFile string, lock pgconn.ServerLockOptions) (*lockServer, int) {
+func lockServe(t *testing.T, dsnFile string, lock pgconn.ServerLockOptions, extra ...string) (*lockServer, int) {
 	t.Helper()
 	d, listeners, cancel := apiDeps(map[string]string{"/dev-token": fakeToken}, nil)
 	files := d.env.ReadFile
@@ -39,6 +39,7 @@ func lockServe(t *testing.T, dsnFile string, lock pgconn.ServerLockOptions) (*lo
 	s := &lockServer{done: make(chan int, 1), logs: errText}
 	args := []string{"api", "serve", "-addr", "127.0.0.1:0", "-mode", "development", "-dev-token-file", "/dev-token", "-dev-roles", "viewer",
 		"-store", "postgres", "-store-dsn-file", dsnFile}
+	args = append(args, extra...)
 	go func() { s.done <- execute(args, &bytes.Buffer{}, errFile, d) }()
 	stopped := false
 	s.stop = func() {
@@ -127,24 +128,37 @@ func dbConnections(t *testing.T, logs func() string) (sets, most int) {
 }
 
 // [REQ-1195]
-// A server says how many sets of pools it opened and the most connections they may hold, which is what the database is sized by (ADR-0212): the store of
-// the KGs, the desk of the graph stores and the record of the observability are three sets of 8 + 8 + 4, the service of the runs of the sources (-source-ingestion) a fourth, and the lock of the
-// server is one more connection. The numbers are counted as the sets are opened, not worked out from the flags.
-func TestAServerSaysHowManyConnectionsItMayHoldToItsDatabase(t *testing.T) {
+// A server holds the connections of all its parts to one budget (-db-max-connections, 40 by default), the lock of the server included, and says how many sets
+// of pools it opened, the most they may hold and how the budget was divided (ADR-0212). The numbers are counted as the sets are opened, not worked out from
+// the flags. A server that cannot fit its parts in the budget does not start.
+func TestAServerHoldsItsConnectionsToOneBudgetAndSaysHowItDividedThem(t *testing.T) {
 	plain, code := lockServe(t, dsnFile(t, pgconn.NewMigratedTestDatabase(t)), pgconn.ServerLockOptions{})
 	if code != -1 {
 		t.Fatalf("the server ended with %d: %s", code, plain.logs())
 	}
-	if sets, most := dbConnections(t, plain.logs); sets != 3 || most != 3*20+1 {
-		t.Errorf("a server without -source-ingestion: %d sets, at most %d connections", sets, most)
+	if sets, most := dbConnections(t, plain.logs); sets != 3 || most != DefaultDBConnections {
+		t.Errorf("a server without -source-ingestion: %d sets, at most %d connections, the budget is %d", sets, most, DefaultDBConnections)
+	}
+	if logs := plain.logs(); !strings.Contains(logs, `"db_connections_budget":40`) || !strings.Contains(logs, `"db_connections_by_part":"store=`) {
+		t.Errorf("the server does not say its budget and the shares of the parts: %s", logs)
 	}
 
 	r := srkNewRig(t)
 	r.srkDefine(srkHTTPSource("src_api", "http://example.test:9/v1", "sec_api"), "src_api")
 	r.srkPutToken("sec_api", "src_api", "example.test:9", srkTok1)
-	s := gsdServe(t, pgstore.NewTestDatabase(t), "-store-data-dir", r.e.dataDir, "-source-ingestion", "-secrets-key-file", r.keyFile, "-instance-name", "praxium-0",
-		"-store-write-conns", "5", "-store-read-conns", "3", "-store-query-conns", "2")
-	if sets, most := dbConnections(t, s.errs); sets != 4 || most != 4*(5+3+2)+1 {
+	s := gsdServe(t, pgstore.NewTestDatabase(t), "-store-data-dir", r.e.dataDir, "-source-ingestion", "-secrets-key-file", r.keyFile, "-instance-name", "praxium-0")
+	if sets, most := dbConnections(t, s.errs); sets != 4 || most != DefaultDBConnections {
+		t.Errorf("a server with -source-ingestion: %d sets, at most %d connections, the budget is %d", sets, most, DefaultDBConnections)
+	}
+	s = gsdServe(t, pgstore.NewTestDatabase(t), "-store-data-dir", r.e.dataDir, "-source-ingestion", "-secrets-key-file", r.keyFile, "-instance-name", "praxium-0",
+		"-db-max-connections", "64", "-store-write-conns", "4", "-store-read-conns", "3", "-store-query-conns", "2")
+	if sets, most := dbConnections(t, s.errs); sets != 4 || most != 4*(4+3+2)+1 {
 		t.Errorf("a server with -source-ingestion and its own sizes: %d sets, at most %d connections", sets, most)
+	}
+
+	// a budget the parts cannot live in is refused at the start, with the number they need
+	small, code := lockServe(t, dsnFile(t, pgconn.NewMigratedTestDatabase(t)), pgconn.ServerLockOptions{}, "-db-max-connections", "10")
+	if code != exitFailure || !strings.Contains(small.logs(), "-db-max-connections 10 is too small") {
+		t.Errorf("a budget of 10: %d %s", code, small.logs())
 	}
 }

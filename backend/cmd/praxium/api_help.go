@@ -32,7 +32,9 @@ of the run). -mcp-allowed-origins lists the browser origins that may call it (no
 -store file keeps the KG in a data folder (-store-data-dir, ADR-0034); -store postgres reads the connection string
 from a file (-store-dsn-file) so no secret is in the process list. The connections are three pools: writes (always the
 primary server; -store-write-conns, 8), reads (-store-read-conns, 8, with -store-read-dsn-file for another connection
-string) and free-form queries (-store-query-conns, 4); -store-new-conns-per-second (20) spaces new connections. The
+string) and free-form queries (-store-query-conns, 4) in every part of the server (the KGs, the runs of the sources, the graph stores, the observability,
+the queries); the server holds at most -db-max-connections (40) to PostgreSQL in all, the lock of the server included, divides them among the parts it runs and
+refuses to start when they do not fit; -store-new-conns-per-second (20) spaces new connections. The
 server refuses to start on PostgreSQL older than 18, and while an environment variable of the driver (PGHOST, ...) is set.
 
 With -store postgres, -store-data-dir is the folder of the definitions and secrets (ADR-0133): the server reads the

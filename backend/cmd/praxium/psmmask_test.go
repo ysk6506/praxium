@@ -316,7 +316,7 @@ func TestPsmTheValuesOfTheSecretOfTwoPostgresSourcesWhoseValuesLoseAreInNoSenten
 	}
 	d := wiring{deps: fixedDeps()}
 	d.env.ReadFile = os.ReadFile
-	st, closeStore, err := openIngestStore(context.Background(), pgLink{dsnFile: dsnFile(t, dsn)}, d)
+	st, closeStore, err := openIngestStore(context.Background(), pgLink{dsnFile: dsnFile(t, dsn)}, d, partRuns)
 	if err != nil {
 		t.Fatal(err)
 	}

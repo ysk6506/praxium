@@ -150,7 +150,7 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 	if !p.opts.queries.enabled {
 		return nil, func() {}, nil
 	}
-	pool, err := openPool(ctx, p.opts.pgLink(), d)
+	pool, err := openPool(ctx, p.opts.pgLink(), d, partQueries)
 	if err != nil {
 		return nil, func() {}, err
 	}

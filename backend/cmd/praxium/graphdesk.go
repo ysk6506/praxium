@@ -48,7 +48,7 @@ func serveGraphStores(ctx context.Context, p serverPlan, d wiring, on servedStor
 	if p.opts.store != storePostgres {
 		return nil, func() {}, nil
 	}
-	keeper, closeRuns, err := openIngestStore(ctx, p.opts.pgLink(), d)
+	keeper, closeRuns, err := openIngestStore(ctx, p.opts.pgLink(), d, partGraphs)
 	if err != nil {
 		return nil, func() {}, err
 	}
