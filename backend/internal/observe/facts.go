@@ -146,12 +146,7 @@ func (f *Facts) loadWaiting(ctx context.Context, st Store, kg string) error {
 	if err != nil {
 		return err
 	}
-	current := map[string][]Signal{}
-	for _, s := range now {
-		if sr := f.Runs[s.ID]; sr != nil && sr.Reported != nil && sr.Reported.Run == s.Run && s.Num > 0 {
-			current[s.ID] = append(current[s.ID], s)
-		}
-	}
+	current := f.newestWaits(now)
 	if len(current) == 0 {
 		return nil
 	}
@@ -165,12 +160,28 @@ func (f *Facts) loadWaiting(ctx context.Context, st Store, kg string) error {
 			reason, source, _ := strings.Cut(s.Detail, ":")
 			f.Waiting[id] = append(f.Waiting[id], WaitFact{Source: source, Reason: reason, Count: s.Num, Since: waitingSince(reports[id], s)})
 		}
-		sort.Slice(f.Waiting[id], func(i, j int) bool {
-			a, b := f.Waiting[id][i], f.Waiting[id][j]
-			return a.Source < b.Source || a.Source == b.Source && a.Reason < b.Reason
-		})
+		sortWaits(f.Waiting[id])
 	}
 	return nil
+}
+
+// newestWaits keeps the signals of waiting rows that belong to the newest whole report of their source, by source.
+func (f *Facts) newestWaits(signals []Signal) map[string][]Signal {
+	current := map[string][]Signal{}
+	for _, s := range signals {
+		if sr := f.Runs[s.ID]; sr != nil && sr.Reported != nil && sr.Reported.Run == s.Run && s.Num > 0 {
+			current[s.ID] = append(current[s.ID], s)
+		}
+	}
+	return current
+}
+
+// sortWaits orders the waits by the source waited for, then the reason.
+func sortWaits(waits []WaitFact) {
+	sort.Slice(waits, func(i, j int) bool {
+		a, b := waits[i], waits[j]
+		return a.Source < b.Source || a.Source == b.Source && a.Reason < b.Reason
+	})
 }
 
 // waitReport is what one whole report of a source says of what its rows wait for.
