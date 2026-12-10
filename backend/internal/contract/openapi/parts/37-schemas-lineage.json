@@ -679,7 +679,14 @@
             "description": "How many free-form statements ran in the window. A statement names no type, so it is in no use."
           }
         },
-        "required": ["since", "until", "lines_read", "truncated", "truncated_records", "ad_hoc_statements"]
+        "required": [
+          "since",
+          "until",
+          "lines_read",
+          "truncated",
+          "truncated_records",
+          "ad_hoc_statements"
+        ]
       },
       "LineageReaders": {
         "type": "object",
