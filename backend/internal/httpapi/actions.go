@@ -55,16 +55,7 @@ func actionsMeta(list ...allowedAction) map[string]any {
 // the scope of the approver and the risk of the change are judged by the approval itself, which says why it refuses.
 func (c *call) proposalActions(ch *DefinitionChanges, p definitions.Proposal, rep *definitions.ConflictReport) map[string]any {
 	open := p.State != definitions.ProposalMerged && p.State != definitions.ProposalClosed
-	var b definitions.Branch
-	author := false
-	if got, err := ch.Svc.Branch(c.r.Context(), p.BranchID); err == nil {
-		b = got
-		for _, a := range b.Authors {
-			if a.ID == c.subject.ID {
-				author = true
-			}
-		}
-	}
+	b, author := c.branchOf(ch, p)
 	review := c.roleHint("request_review", changeEditor, p.State == definitions.ProposalDraft && len(b.Entries) > 0)
 	approve := hint("approve", c.approveRefusal(p), p.State == definitions.ProposalInReview && !approvedBy(p, c.subject.ID))
 	merge := c.roleHint("merge", mergers, p.State == definitions.ProposalApproved && rep != nil && len(blockersOf(p, *rep)) == 0)
@@ -106,4 +97,18 @@ func (c *call) conflictsOf(ch *DefinitionChanges, p definitions.Proposal) *defin
 		return nil
 	}
 	return &rep
+}
+
+// branchOf is the branch of a proposal and whether the caller wrote it; a branch that cannot be read is empty, so that no action that needs it is offered.
+func (c *call) branchOf(ch *DefinitionChanges, p definitions.Proposal) (definitions.Branch, bool) {
+	b, err := ch.Svc.Branch(c.r.Context(), p.BranchID)
+	if err != nil {
+		return definitions.Branch{}, false
+	}
+	for _, a := range b.Authors {
+		if a.ID == c.subject.ID {
+			return b, true
+		}
+	}
+	return b, false
 }

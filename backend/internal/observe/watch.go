@@ -5,6 +5,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
 // A watch over the signals for the events of the metrics that moved (ADR-0224). The server does not push the points of the metrics: a dashboard reads them
@@ -24,7 +26,7 @@ type WatchConfig struct {
 	Threshold float64
 	// Every is the least time between two events of one KG; zero is DefaultMetricsEvery.
 	Every time.Duration
-	// Now is the clock; nil is the wall clock. After runs f once after d and gives the way to stop it; nil is time.AfterFunc. Both are for tests.
+	// Now is the clock; nil is the system clock. After runs f once after d and gives the way to stop it; nil is time.AfterFunc. Both are for tests.
 	Now   func() time.Time
 	After func(d time.Duration, f func()) (stop func())
 	// Emit is told the series that moved in a KG, at most MaxSeries of them, and whether more moved. It runs on a goroutine of the watch and must be quick.
@@ -65,7 +67,7 @@ func NewWatch(cfg WatchConfig) *Watch {
 		cfg.Every = DefaultMetricsEvery
 	}
 	if cfg.Now == nil {
-		cfg.Now = time.Now
+		cfg.Now = kernel.SystemClock{}.Now
 	}
 	if cfg.After == nil {
 		cfg.After = func(d time.Duration, f func()) func() { t := time.AfterFunc(d, f); return func() { t.Stop() } }

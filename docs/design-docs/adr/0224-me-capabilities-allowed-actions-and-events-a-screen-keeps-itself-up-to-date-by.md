@@ -11,6 +11,7 @@ enforced_by:
   - backend/internal/definitions/notify_test.go
   - backend/cmd/praxium/eventnotes_test.go
 touches_protected:
+  - harness/config/api-contract.yaml
   - docs/design-docs/adr/0212-one-server-in-the-closed-beta-server-lock-and-state-kept-across-restarts.md
   - docs/design-docs/adr/0213-one-judgement-of-scope-for-every-read-and-the-counts-it-hides.md
 updates_docs:
@@ -20,7 +21,7 @@ updates_docs:
   - docs/product-specs/requirements-query-api.md
 amends: []
 amends_tests: []
-decision_hash: 172f0ae49b5dd84a
+decision_hash: d95cc65e263f0089
 ---
 # ADR-0224 화면이 할 수 있는 일을 알고 바뀐 것을 받는 길 - `/v1/me`, `/v1/capabilities`, 하나의 `allowed_actions`, 이벤트 종류 확대, 지표 변화 알림
 
@@ -59,5 +60,5 @@ decision_hash: 172f0ae49b5dd84a
 
 ## 결과
 
-- 요구사항 REQ-1310~1318. 계약 조각 `20-schemas-common`(`ActionsMeta`), `39-schemas-me`, `59-paths-me`, `37-schemas-events`, `58-paths-events`와 병합본, 웹 생성 코드, 기능별 경로 표를 함께 고쳤다. 예정 경로 목록에서 `/v1/me`와 `/v1/capabilities`를 뺐다.
+- 요구사항 REQ-1310~1318. 계약 조각 `20-schemas-common`(`ActionsMeta`), `39-schemas-me`, `59-paths-me`, `37-schemas-events`, `58-paths-events`와 병합본, 웹 생성 코드, 기능별 경로 표를 함께 고쳤다. 예정 경로 목록에서 `/v1/me`와 `/v1/capabilities`를 뺐다. 하네스 설정 `harness/config/api-contract.yaml`의 단수 경로 이름 목록(`singular_segments`)에 `me`를 더했다. `me`는 복수형이 아닌 이름이고 API002 검사가 막기 때문이다.
 - 다음 단계: CLI와 따라 읽기가 만든 정의 집합을 알리기, 승인자 범위를 힌트에서 판정하기, 여러 서버(ADR-0212 이후)에서 이벤트 로그를 DB로 옮기기.

@@ -259,15 +259,24 @@ func (f Field) Valid(v any) bool {
 	case FieldEnum:
 		s, ok := v.(string)
 		return ok && slices.Contains(f.Values, s)
+	case FieldCounts, FieldIDs, FieldMetricRefs:
+		return validList(f.Type, v)
+	case FieldBool:
+		_, ok := v.(bool)
+		return ok
+	}
+	return false
+}
+
+// validList says whether a value is a list that fits the type of a field: counts, ids of objects or series of the metrics.
+func validList(t FieldType, v any) bool {
+	switch t {
 	case FieldCounts:
 		cs, ok := v.([]Count)
 		return ok && slices.IndexFunc(cs, func(c Count) bool { return !c.valid() }) < 0
 	case FieldIDs:
 		ids, ok := v.([]string)
 		return ok && len(ids) <= MaxObjectIDs && slices.IndexFunc(ids, func(s string) bool { return !idForm.MatchString(s) }) < 0
-	case FieldBool:
-		_, ok := v.(bool)
-		return ok
 	case FieldMetricRefs:
 		refs, ok := v.([]MetricRef)
 		return ok && len(refs) <= MaxMetricRefs && slices.IndexFunc(refs, func(m MetricRef) bool { return !m.valid() }) < 0

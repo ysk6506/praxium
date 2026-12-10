@@ -323,10 +323,7 @@ func (in Intake) receive(ctx context.Context, ds Dataset, line *DatasetIntake, r
 		if err != nil {
 			return err
 		}
-		line.count(sp)
-		if in.Progress != nil {
-			in.Progress(rep.recordsWith(line))
-		}
+		in.counted(rep, line, sp)
 		if err := run.judged(ds, judged, line, page, sp); err != nil {
 			return err
 		}
@@ -338,6 +335,14 @@ func (in Intake) receive(ctx context.Context, ds Dataset, line *DatasetIntake, r
 		}
 	}
 	return kernel.Errorf(kernel.CodeInternal, "the reader of dataset %s ended without a last page", ds.ID)
+}
+
+// counted counts a stored page into the line of its dataset and tells how many rows the run has taken in.
+func (in Intake) counted(rep *IntakeReport, line *DatasetIntake, sp StagePage) {
+	line.count(sp)
+	if in.Progress != nil {
+		in.Progress(rep.recordsWith(line))
+	}
 }
 
 // stageBudget is the bytes one run has put in its staging tables so far, against the limit of its source (Limits.MaxStageBytes).

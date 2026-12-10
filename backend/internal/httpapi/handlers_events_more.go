@@ -1,8 +1,6 @@
 package httpapi
 
 import (
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/events"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
@@ -52,11 +50,7 @@ func (s seeing) readsDefinitionsWhole() bool {
 	if err != nil {
 		return false // grants that cannot be read show nothing (ADR-0194)
 	}
-	now := time.Now()
-	if s.c.s.clock != nil {
-		now = s.c.s.clock.Now()
-	}
-	return access.StandingOf(grants, s.subject.Roles, now).CoversWhole(access.RolesFor(access.AbilityReadDefinitions))
+	return access.StandingOf(grants, s.subject.Roles, s.c.s.clock.Now()).CoversWhole(access.RolesFor(access.AbilityReadDefinitions))
 }
 
 // healthSeen says whether the caller sees the resource whose health changed.
