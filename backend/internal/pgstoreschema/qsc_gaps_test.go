@@ -196,6 +196,10 @@ func TestQscNoFileOfAServerMakesTheLightModelThatHasNoQuerySchema(t *testing.T) 
 			return err
 		case d.IsDir() && (d.Name() == "testdata" || d.Name() == "vendor" || d.Name() == "node_modules"):
 			return filepath.SkipDir
+		case d.IsDir() && (d.Name() == "pgstorerig" || d.Name() == "pgingestrig") && filepath.Dir(path) == filepath.Join(root, "internal"):
+			// The rigs are the helpers of the tests that moved out of pgstore and pgingest (ADR-0226): only test files may import them
+			// (adapter.pgstorerig and adapter.pgingestrig are in the units of tests only, GOARCH010), so they are test helpers like testdb.go.
+			return filepath.SkipDir
 		case d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == filepath.Join(root, "internal", "pgstore", "testdb.go"):
 			return nil
 		}
