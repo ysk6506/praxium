@@ -255,6 +255,9 @@
               "hidden_count": {
                 "type": "integer",
                 "description": "How many alerts are hidden from the caller; told only to a caller that may be told."
+              },
+              "hidden": {
+                "$ref": "#/components/schemas/Hidden"
               }
             },
             "required": ["trace_id", "result_complete", "kg", "some_hidden"]

@@ -325,24 +325,10 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/SavedQueryListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]
-      },
-      "SavedQueryListMeta": {
-        "type": "object",
-        "description": "The meta of the list of saved queries. The answer is never cached.",
-        "properties": {
-          "trace_id": {
-            "type": "string",
-            "description": "The trace id, the same as the X-Trace-Id header."
-          },
-          "result_complete": {
-            "$ref": "#/components/schemas/ResultComplete"
-          }
-        },
-        "required": ["trace_id", "result_complete"]
       },
       "SavedQueryCheck": {
         "type": "object",
@@ -750,7 +736,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/SavedQueryListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]

@@ -4,6 +4,7 @@ import {
   askFind,
   askGet,
   askNeighbors,
+  batchGetObjects,
   createClient,
   type FindItem,
   type GetData,
@@ -13,7 +14,6 @@ import {
   type Requester,
   type ResultComplete,
 } from "../api";
-import { mapLimit } from "./concurrency";
 import { useToken } from "./connection";
 import { describeError, type ErrorView } from "./errors";
 import { type AsyncResult, useAsync } from "./useAsync";
@@ -46,12 +46,20 @@ export type RowDetail =
   | { readonly status: "ready"; readonly data: GetData }
   | { readonly status: "error"; readonly error: ErrorView };
 
-/** How many rows are read at once: enough to fill a page quickly, few enough not to crowd the server. */
-export const ROW_READ_PARALLELISM = 6;
+/** The failure of a row the server did not give: the object is gone, or the caller may not read it (the two look the same). */
+const NOT_GIVEN: ErrorView = {
+  kind: "other",
+  title: "읽지 못한 객체",
+  message: "객체가 없거나 읽을 권한이 없습니다.",
+};
+
+/** How many rows one call of batch-get reads: the most the server takes at once. */
+export const ROW_BATCH_SIZE = 100;
 
 /**
- * The attributes and identifiers of the rows of a page. The find query lists names only, so each row is read with
- * `get`; the details come in one by one and the table fills as they do.
+ * The attributes and identifiers of the rows of a page. The find query lists names only, so the rows are read with
+ * `batch-get`, a hundred to a call (one call for a page); the table fills when the call is answered. An object the
+ * server does not give (it is gone, or the caller may not read it) is shown as failed.
  */
 export function useRowDetails(
   kg: string,
@@ -64,25 +72,35 @@ export function useRowDetails(
     if (items.length === 0) return;
     const controller = new AbortController();
     const client = createClient({ token, signal: controller.signal });
-    const put = (id: string, detail: RowDetail): void => {
-      if (!controller.signal.aborted) setDetails((previous) => new Map(previous).set(id, detail));
+    const put = (entries: ReadonlyMap<string, RowDetail>): void => {
+      if (!controller.signal.aborted) setDetails((previous) => new Map([...previous, ...entries]));
     };
-    void mapLimit(items, ROW_READ_PARALLELISM, async (item) => {
-      try {
-        const answer = await askGet(client, {
-          path: { kg },
-          body: {
-            object_id: item.object_id,
-            include: ["attributes", "identifiers"],
-            shape: "items",
-          },
-        });
-        put(item.object_id, { status: "ready", data: answer.data });
-      } catch (error) {
-        if (!controller.signal.aborted)
-          put(item.object_id, { status: "error", error: describeError(error) });
-      }
-    });
+    const ids = items.map((item) => item.object_id);
+    const chunks: string[][] = [];
+    for (let at = 0; at < ids.length; at += ROW_BATCH_SIZE)
+      chunks.push(ids.slice(at, at + ROW_BATCH_SIZE));
+    void Promise.all(
+      chunks.map(async (chunk) => {
+        try {
+          const answer = await batchGetObjects(client, {
+            path: { kg },
+            body: { object_ids: chunk, include: ["attributes", "identifiers"] },
+          });
+          const entries = new Map<string, RowDetail>();
+          for (const data of answer.data.items) {
+            const id = data.object.object_id;
+            if (chunk.includes(id)) entries.set(id, { status: "ready", data });
+          }
+          for (const id of chunk) {
+            if (!entries.has(id)) entries.set(id, { status: "error", error: NOT_GIVEN });
+          }
+          put(entries);
+        } catch (error) {
+          const failed = describeError(error);
+          put(new Map(chunk.map((id) => [id, { status: "error", error: failed } as RowDetail])));
+        }
+      }),
+    );
     return () => controller.abort();
   }, [kg, items, token]);
   return details;

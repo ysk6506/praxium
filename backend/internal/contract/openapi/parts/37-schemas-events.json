@@ -53,7 +53,7 @@
             "description": "The trace id, the same as the X-Trace-Id header."
           },
           "result_complete": {
-            "$ref": "#/components/schemas/EventResultComplete"
+            "$ref": "#/components/schemas/PageComplete"
           },
           "events": {
             "type": "object",
@@ -190,34 +190,10 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": ["data", "meta"]
-      },
-      "EventResultComplete": {
-        "type": "object",
-        "description": "How much of the events this answer holds. There is no total: a total would count the events the caller may not read.",
-        "properties": {
-          "returned": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "How many events this page holds."
-          },
-          "truncated": {
-            "type": "boolean",
-            "description": "True when events are left after next_cursor."
-          },
-          "reason": {
-            "type": ["string", "null"],
-            "description": "more_events when truncated, else null."
-          },
-          "next_cursor": {
-            "type": ["string", "null"],
-            "description": "Where to go on: give it as cursor (or since) for the next page. It is the place after the last event this read looked at, also when it returned none; null when the log has no event yet and no cursor was given."
-          }
-        },
-        "required": ["returned", "truncated", "reason", "next_cursor"]
       }
     }
   }

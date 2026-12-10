@@ -79,7 +79,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/KGListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]

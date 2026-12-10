@@ -103,7 +103,7 @@
             "name": "sort",
             "in": "query",
             "required": false,
-            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: rule_id.",
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: rule_id, kind, severity.",
             "schema": {
               "type": "string"
             }
@@ -116,6 +116,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -148,6 +151,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -173,10 +179,22 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     }
                   }
                 }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             }
           }
@@ -322,6 +340,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -354,6 +375,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -403,13 +427,30 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "kg": "kg-63033b0ca389c35a",
                     "some_hidden": false,
-                    "hidden_count": 0
+                    "hidden_count": 0,
+                    "hidden": {
+                      "has_hidden": false,
+                      "hidden_reached": false,
+                      "hidden_reached_count": 0
+                    }
                   }
                 }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             }
           }

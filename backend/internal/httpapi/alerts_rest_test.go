@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -96,6 +97,12 @@ func TestAlertsOfAKGAreOneIssueForOneRootCause(t *testing.T) {
 	}
 	if nf := w.get("/v1/alerts/iss_0000000000000000"); nf.status != 404 || nf.code(t) != "not_found.resource" {
 		t.Errorf("no such alert: %d %s", nf.status, nf.body)
+	}
+	// [REQ-1302] the list is tagged by its body and a request that holds the tag gets 304
+	if tag := r.header.Get("ETag"); tag == "" {
+		t.Error("the list of alerts has no tag")
+	} else if again := w.send(sample{method: http.MethodGet, target: "/v1/alerts?kg=main"}, true, "If-None-Match", tag); again.status != http.StatusNotModified {
+		t.Errorf("the same tag: %d", again.status)
 	}
 	if bad := w.get("/v1/alerts?filter[colour][equals]=red"); bad.status != 400 {
 		t.Errorf("an unknown filter: %d", bad.status)
@@ -237,6 +244,10 @@ func TestAlertsOfACallerWhoseRowsAreCut(t *testing.T) {
 	meta := body["meta"].(map[string]any)
 	if meta["some_hidden"] != true || meta["hidden_count"] != nil {
 		t.Errorf("the number of what is hidden is told to a caller whose rows are cut: %+v", meta)
+	}
+	// [REQ-1300] the one shape of what is hidden says the same, and tells no number either
+	if h, _ := meta["hidden"].(map[string]any); h["has_hidden"] != true || h["hidden_reached"] != true || h["hidden_reached_count"] != nil {
+		t.Errorf("meta.hidden of a caller whose rows are cut: %+v", meta["hidden"])
 	}
 	if nf := w.get("/v1/alerts/" + hidden); nf.status != 404 || nf.code(t) != "not_found.resource" {
 		t.Errorf("an alert of what the caller does not read: %d %s", nf.status, nf.body)

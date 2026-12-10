@@ -20,7 +20,8 @@ func (r *Reader) oldNeighbors(ctx context.Context, who kgread.Who, in query.Neig
 	if err != nil {
 		return zero, err
 	}
-	fp := query.Fingerprint("neighbors", in.ObjectID, strs(in.LinkTypes), strs(in.Meanings), in.Direction, w.steps, strs(in.PeerTypes), in.View, in.KGVersionID, seqPart(in.ChangeSeq), in.Shape)
+	fp := query.Fingerprint("neighbors", in.ObjectID, strs(in.LinkTypes), strs(in.Meanings), in.Direction, w.steps, strs(in.PeerTypes), in.View, in.KGVersionID, seqPart(in.ChangeSeq), in.Shape,
+		query.SortParts(in.Sort))
 	cur, err := cursorOf(&in.Common, fp)
 	if err != nil {
 		return zero, err

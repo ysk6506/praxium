@@ -13,6 +13,7 @@ func kgRoutes() []routeSpec {
 		get("/v1/kgs/{kg}/objects/{object_id}/links", reader, budgeted((*call).objectLinks)),
 		post("/v1/kgs/{kg}/queries:find", reader, budgeted((*call).askFind)),
 		post("/v1/kgs/{kg}/queries:get", reader, budgeted((*call).askGet)),
+		post("/v1/kgs/{kg}/objects:batch-get", reader, budgeted((*call).batchGet)),
 		post("/v1/kgs/{kg}/queries:neighbors", reader, budgeted((*call).askNeighbors)),
 		post("/v1/kgs/{kg}/queries:reach", reader, budgeted((*call).askReach)),
 		get("/v1/kgs/{kg}/schema", reader, (*call).schemaRead),

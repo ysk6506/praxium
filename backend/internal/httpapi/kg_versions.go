@@ -41,7 +41,9 @@ func (c *call) versionList() {
 	if !c.graphReady() {
 		return
 	}
-	def := &listDef{defSort: []string{"no"}, filters: map[string][]string{"seal_kind": {"equals", "in"}}}
+	def := &listDef{defSort: []string{"no"}, sorts: []string{"no", "created_at"}, filters: map[string][]string{"seal_kind": {"equals", "in"}},
+		outFields: []string{"kg_version_id", "no", "previous_kg_version_id", "generation", "definition_set", "executor_version", "hash_rule_version", "seal_kind", "created_at",
+			"change_seq", "input_digest", "graph_hash"}}
 	_, versions, p := c.v().read.Versions(c.r.Context(), c.request())
 	if p != nil {
 		c.failProblem(p)
@@ -53,28 +55,9 @@ func (c *call) versionList() {
 		return
 	}
 	for _, v := range versions {
-		def.rows = append(def.rows, row{id: v.ID.String(), vals: map[string]any{"no": v.No, "seal_kind": string(v.Kind)}, out: versionView(v, whole)})
+		def.rows = append(def.rows, row{id: v.ID.String(), vals: map[string]any{"no": v.No, "seal_kind": string(v.Kind), "created_at": v.SealedAt.UTC().Format("2006-01-02T15:04:05Z")}, out: versionView(v, whole)})
 	}
-	lq, fail := parseListQuery(c.r.URL.Query(), def)
-	if fail != nil {
-		c.fail(fail.code, fail.params)
-		return
-	}
-	pg, fail, cerr := def.run(lq, "graph-versions")
-	if fail != nil || cerr != cursorOK {
-		c.fail("invalid_input.cursor_invalid", nil)
-		return
-	}
-	items := pg.items
-	if items == nil {
-		items = []map[string]any{}
-	}
-	var next any
-	if pg.next != "" {
-		next = pg.next
-	}
-	c.kgOK(items, map[string]any{"result_complete": map[string]any{
-		"total": pg.total, "returned": len(items), "truncated": false, "reason": nil, "next_cursor": next}})
+	c.kgListOut(def, "graph-versions")
 }
 
 // versionDiff serves GET /v1/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}.

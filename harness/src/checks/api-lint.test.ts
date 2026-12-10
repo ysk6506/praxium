@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { API_CONFIG, healthyContract } from "../test-support/api-fixture";
-import { asObject, type JsonObject } from "./api-json";
+import { asArray, asObject, type JsonObject } from "./api-json";
 import { lintDocument } from "./api-lint";
 
 const lint = (doc: JsonObject) => lintDocument(doc, API_CONFIG, "openapi.json");
@@ -34,6 +34,12 @@ const queryParam = (name: string, describe = true): JsonObject => ({
   ...(describe ? { description: "x" } : {}),
   schema: { type: "string" },
 });
+
+/** The parameters of the list of the fixture without one of the shared ones. */
+const without = (doc: JsonObject, name: string): unknown[] =>
+  asArray(op(doc, "/v1/things", "get").parameters).filter(
+    (p) => asObject(p).$ref !== `#/components/parameters/${name}`,
+  );
 
 type Mutation = (doc: JsonObject) => void;
 const GETS = "/v1/things";
@@ -207,6 +213,66 @@ const MUTATIONS: Array<[code: string, what: string, change: Mutation]> = [
   ["API017", "a GET that is not safe", (d) => put(op(d, GETS, "get"), "x-safe", false)],
   ["API017", "a PATCH that is safe", (d) => put(op(d, PATCHES, "patch"), "x-safe", true)],
   ["API018", "a path outside /v1", (d) => clone(d, GETS, "/things")],
+  [
+    "API019",
+    "a list without a sort and no reason",
+    (d) => put(op(d, GETS, "get"), "parameters", without(d, "Sort")),
+  ],
+  [
+    "API019",
+    "a list without fields and no reason",
+    (d) => put(op(d, GETS, "get"), "parameters", without(d, "Fields")),
+  ],
+  [
+    "API019",
+    "a list without a filter and no reason",
+    (d) => put(op(d, GETS, "get"), "parameters", without(d, "Filter")),
+  ],
+  [
+    "API019",
+    "a list whose result_complete has no total and no reason",
+    (d) => put(asObject(asObject(props(d, "ListMeta").result_complete)), "properties", {}),
+  ],
+  [
+    "API019",
+    "an exemption with no reason",
+    (d) => {
+      put(op(d, GETS, "get"), "parameters", without(d, "Sort"));
+      put(op(d, GETS, "get"), "x-list-exempt", { sort: "  " });
+    },
+  ],
+  [
+    "API019",
+    "an exemption of what the list declares",
+    (d) => put(op(d, GETS, "get"), "x-list-exempt", { sort: "the order is fixed" }),
+  ],
+  [
+    "API019",
+    "an exemption of something that is no aspect",
+    (d) => put(op(d, GETS, "get"), "x-list-exempt", { colour: "none" }),
+  ],
+  [
+    "API019",
+    "a list that holds its page in items and declares nothing",
+    (d) => {
+      const answer = asObject(schemas(d).ThingList);
+      put(asObject(answer.properties), "data", {
+        type: "object",
+        description: "A page.",
+        properties: {
+          items: {
+            type: "array",
+            description: "Items.",
+            items: { $ref: "#/components/schemas/Thing" },
+          },
+        },
+      });
+      put(op(d, GETS, "get"), "parameters", [
+        { $ref: "#/components/parameters/Limit" },
+        { $ref: "#/components/parameters/Cursor" },
+      ]);
+    },
+  ],
 ];
 
 describe("contract lint [REQ-143]", () => {
@@ -218,6 +284,25 @@ describe("contract lint [REQ-143]", () => {
     const doc = structuredClone(healthyContract());
     change(doc);
     expect(lint(doc).map((v) => v.code)).toContain(code);
+  });
+
+  test("a list that excuses what it cannot do with a reason is healthy [REQ-1308]", () => {
+    const doc = structuredClone(healthyContract());
+    put(op(doc, GETS, "get"), "parameters", without(doc, "Sort"));
+    put(op(doc, GETS, "get"), "x-list-exempt", {
+      sort: "a closed list of three, in the order they were made",
+    });
+    expect(lint(doc)).toEqual([]);
+  });
+
+  test("the message of a list without a declaration names the aspect [REQ-1308]", () => {
+    const doc = structuredClone(healthyContract());
+    put(op(doc, GETS, "get"), "parameters", without(doc, "Fields"));
+    const found = lint(doc).filter((v) => v.code === "API019");
+    expect(found).toHaveLength(1);
+    expect(found[0]?.message).toContain("GET /v1/things");
+    expect(found[0]?.message).toContain("no fields");
+    expect(found[0]?.fix).toContain("x-list-exempt.fields");
   });
 
   test("a message names the place and the way out", () => {

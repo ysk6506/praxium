@@ -19,6 +19,8 @@ type cursor struct {
 	Query   string `json:"q"`
 	Step    int    `json:"t,omitempty"`
 	After   string `json:"k"`
+	// Vals are the values of the sort keys of the last item of the page, nil for an item that has none; there are none for the default order.
+	Vals CursorTexts `json:"o,omitempty"`
 }
 
 func (c cursor) encode() string {

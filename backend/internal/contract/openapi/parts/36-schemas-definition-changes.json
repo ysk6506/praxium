@@ -711,6 +711,20 @@
               }
             },
             "required": ["required", "breaking", "declared", "verified", "differences"]
+          },
+          "risk_grade": {
+            "type": ["string", "null"],
+            "description": "The grade of the risk of the proposal (R0 to R3), from the dry run the proposal shows; null when it is merged or closed or has no dry run. Given in the list and in selected fields only."
+          },
+          "approvals_needed": {
+            "type": ["integer", "null"],
+            "description": "How many approvals the grade asks for; null when risk_grade is null.",
+            "minimum": 0
+          },
+          "approvals_given": {
+            "type": "integer",
+            "description": "How many approvals the content of the branch now has.",
+            "minimum": 0
           }
         },
         "required": [
@@ -1041,7 +1055,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -1667,7 +1681,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]

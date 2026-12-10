@@ -20,6 +20,8 @@ type Cursor struct {
 	Query string `json:"q"`
 	Step  int    `json:"t,omitempty"`
 	After string `json:"k"`
+	// Vals are the values of the sort keys of the last item of the page (a text, or null for an item that has none); there are none for the default order.
+	Vals []*string `json:"o,omitempty"`
 }
 
 // Encode writes the cursor as the opaque text an answer gives.

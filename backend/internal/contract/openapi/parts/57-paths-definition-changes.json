@@ -42,6 +42,27 @@
                 }
               }
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: created_at, updated_at, name, state. Newest created first when left out.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: authors, base_set_no, branch_id, content_hash, created_at, items, name, origin, proposal_id, restores_set_no, state, updated_at, version.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -50,6 +71,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -99,10 +123,22 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     }
                   }
                 }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             }
           },
@@ -755,8 +791,43 @@
                       "description": "Any of these values, separated by commas."
                     }
                   }
+                },
+                "risk_grade": {
+                  "type": "object",
+                  "description": "Filter on the grade of the risk (R0 to R3) of a proposal that is not merged or closed; the proposals of the other states have none.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
                 }
               }
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: created_at, updated_at, state. Newest created first when left out.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: approvals, approvals_given, approvals_needed, branch_id, close_reason, closed_by, content_hash, created_at, created_by, emergency_reason, merged_set_no, origin, proposal_id, risk_grade, state, summary, title, updated_at, version.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -766,6 +837,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -796,7 +870,10 @@
                       "emergency_reason": null,
                       "version": 2,
                       "created_at": "2030-01-02T03:04:05Z",
-                      "updated_at": "2030-01-02T03:04:05Z"
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "risk_grade": "R1",
+                      "approvals_needed": 1,
+                      "approvals_given": 0
                     }
                   ],
                   "meta": {
@@ -806,10 +883,22 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     }
                   }
                 }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             }
           },

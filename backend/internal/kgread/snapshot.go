@@ -29,3 +29,7 @@ func (r snapshotReads) Neighbors(ctx context.Context, who Who, in query.Neighbor
 func (r snapshotReads) Reach(context.Context, Who, query.ReachInput) (query.Answer[query.ReachData], error) {
 	return query.Answer[query.ReachData]{}, errors.New("the snapshots of the store give no reachable set")
 }
+
+func (r snapshotReads) BatchGet(ctx context.Context, who Who, in query.BatchGetInput) (query.Answer[query.BatchGetData], error) {
+	return r.engine.BatchGet(ctx, in, who.Filter)
+}

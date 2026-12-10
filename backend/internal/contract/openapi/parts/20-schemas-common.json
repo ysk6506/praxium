@@ -92,21 +92,20 @@
       },
       "ListMeta": {
         "type": "object",
-        "description": "The meta of a list of the type registry.",
+        "description": "The meta every list answers with: the trace id, how much of the list this page holds (result_complete) and, when the caller's scope hid something, what it hid.",
         "properties": {
           "trace_id": {
             "type": "string",
             "description": "The trace id, the same as the X-Trace-Id header."
           },
-          "model_hash": {
-            "type": "string",
-            "description": "The hash of the model the answer was read from; a cursor of another model hash is refused."
-          },
           "result_complete": {
             "$ref": "#/components/schemas/ResultComplete"
+          },
+          "hidden": {
+            "$ref": "#/components/schemas/Hidden"
           }
         },
-        "required": ["trace_id", "model_hash", "result_complete"]
+        "required": ["trace_id", "result_complete"]
       },
       "AllowedAction": {
         "type": "object",
@@ -152,9 +151,13 @@
           "next_cursor": {
             "type": ["string", "null"],
             "description": "The cursor of the next page; null on the last page."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Whether another page follows: true exactly when next_cursor is given."
           }
         },
-        "required": ["total", "returned", "truncated", "reason", "next_cursor"]
+        "required": ["total", "returned", "truncated", "reason", "next_cursor", "has_more"]
       },
       "AsOf": {
         "type": "object",
@@ -309,6 +312,74 @@
           }
         },
         "required": ["job_id", "kind", "state", "created_at"]
+      },
+      "RegistryListMeta": {
+        "type": "object",
+        "description": "The meta of a list of the type registry: the generic list meta and the model hash.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "model_hash": {
+            "type": "string",
+            "description": "The hash of the model the answer was read from; a cursor of another model hash is refused."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          }
+        },
+        "required": ["trace_id", "model_hash", "result_complete"]
+      },
+      "PageComplete": {
+        "type": "object",
+        "description": "How much of a list this answer holds when the list counts only on request (total=true) or cannot always count: the same as ResultComplete, but total is null when it was not asked or cannot be counted.",
+        "properties": {
+          "total": {
+            "type": ["integer", "null"],
+            "description": "How many items match the filter, without those hidden from the caller; null when the count was not asked (total=true) or cannot be made.",
+            "minimum": 0
+          },
+          "returned": {
+            "type": "integer",
+            "description": "How many items this page holds.",
+            "minimum": 0
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Whether the answer was cut by a limit other than the page size."
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "description": "Why it was cut, when truncated."
+          },
+          "next_cursor": {
+            "type": ["string", "null"],
+            "description": "The cursor of the next page; null on the last page."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Whether another page follows: true exactly when next_cursor is given."
+          }
+        },
+        "required": ["total", "returned", "truncated", "reason", "next_cursor", "has_more"]
+      },
+      "PagedListMeta": {
+        "type": "object",
+        "description": "The meta of a list that counts only on request: ListMeta with PageComplete.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/PageComplete"
+          },
+          "hidden": {
+            "$ref": "#/components/schemas/Hidden"
+          }
+        },
+        "required": ["trace_id", "result_complete"]
       },
       "ActionsMeta": {
         "type": "object",

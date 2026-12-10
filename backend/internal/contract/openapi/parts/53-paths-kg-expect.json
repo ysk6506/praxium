@@ -111,7 +111,8 @@
                       "returned": 1,
                       "truncated": false,
                       "reason": null,
-                      "next_cursor": null
+                      "next_cursor": null,
+                      "has_more": false
                     },
                     "served_by": {
                       "role": "api_sql"

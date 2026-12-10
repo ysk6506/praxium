@@ -21,10 +21,17 @@ type typeIndex struct {
 	byNo   map[int]*typeInfo
 	byName map[string]*typeInfo
 	all    []*typeInfo
+	kinds  map[model.ValueTypeID]model.BaseKind
 }
 
+// kindOf is the kind of the value of a property.
+func (ix *typeIndex) kindOf(p model.Property) model.BaseKind { return ix.kinds[p.ValueType] }
+
 func newTypeIndex(reg *model.Registry) *typeIndex {
-	ix := &typeIndex{byNo: map[int]*typeInfo{}, byName: map[string]*typeInfo{}}
+	ix := &typeIndex{byNo: map[int]*typeInfo{}, byName: map[string]*typeInfo{}, kinds: map[model.ValueTypeID]model.BaseKind{}}
+	for _, vt := range reg.ValueTypes() {
+		ix.kinds[vt.ID] = vt.Base
+	}
 	traits := reg.Traits()
 	for _, t := range reg.ObjectTypes() {
 		info := &typeInfo{typ: t, byAttr: map[int]model.Property{}, byName: map[string]model.Property{},
