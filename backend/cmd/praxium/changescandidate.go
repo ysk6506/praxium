@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"sync"
 
+	"github.com/ysk6506/praxium/backend/internal/consumers"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
@@ -136,8 +137,12 @@ func brokenOf(st *modelState) func(context.Context, []definitions.BranchEntry) [
 		}
 		byID := map[string]definitions.ResolvedItem{}
 		var queries []proposalcheck.QueryRef
+		var mappings []definitions.ResolvedItem
 		for _, it := range head {
 			byID[it.ItemID] = it
+			if it.Kind == ingest.ItemKindMapping {
+				mappings = append(mappings, it)
+			}
 			if it.Kind != definitions.KindSavedQuery {
 				continue
 			}
@@ -150,6 +155,9 @@ func brokenOf(st *modelState) func(context.Context, []definitions.BranchEntry) [
 			}
 		}
 		edge := func(id string) string { name, _ := pgschema.EdgeViewName(id); return name }
-		return proposalcheck.BrokenQueries(entries, func(id string) (definitions.ResolvedItem, bool) { it, ok := byID[id]; return it, ok }, queries, edge)
+		return proposalcheck.BrokenQueriesOf(proposalcheck.BrokenInput{
+			Entries: entries, Base: func(id string) (definitions.ResolvedItem, bool) { it, ok := byID[id]; return it, ok }, Queries: queries, EdgeView: edge,
+			Mappings: mappings, TypeView: consumers.ViewName,
+		})
 	}
 }

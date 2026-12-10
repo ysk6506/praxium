@@ -104,7 +104,7 @@ func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model
 		Info:       mcpapi.Info{Name: "praxium", Version: version, ModelVersion: strconv.Itoa(reg.ModelVersion()), ModelHash: reg.Hash().String()},
 		InfoNow:    src.info,
 		Directory:  kit.dir,
-		ReadsNow:   src.reads, Queries: src.queries, Audit: kit.audit,
+		ReadsNow:   src.reads, Queries: src.queries, Cypher: src.cypher, Audit: kit.audit,
 		Limits: kgread.NewAccountLimits(p.opts.mcp.limits, d.clock),
 		Clock:  d.clock, IDs: d.ids, Log: log,
 	})
@@ -119,6 +119,8 @@ func mcpMounts(p serverPlan, kit authKit, d wiring, log *slog.Logger, reg *model
 type mcpSource struct {
 	reads   func() *kgread.Service
 	queries mcpapi.Queries
+	// cypher is the port of kg_cypher over the copy of the KGs in FalkorDB (ADR-0207); nil for a server that keeps no graph stores.
+	cypher kgread.CypherReader
 	// info is what the server tells of itself at a call; nil tells of the model the server started with.
 	info func() mcpapi.Info
 }

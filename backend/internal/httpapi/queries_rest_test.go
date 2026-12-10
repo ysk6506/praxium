@@ -192,6 +192,10 @@ func TestQrEveryRouteAnswersWhatTheContractSays(t *testing.T) {
 	r = qrSend(e, http.MethodPost, "/v1/saved-queries", qrDef, "Idempotency-Key", "key-00000002")
 	e.irFits("POST", "/v1/saved-queries", r)
 	d := irData(t, r)
+	if d["state"] != "merged" || d["proposal_id"] != nil { // a service that keeps the queries in its table alone makes no proposal (ADR-0208)
+		t.Fatalf("the state of a save: %s", r.body)
+	}
+	d, _ = d["saved_query"].(map[string]any)
 	if r.status != http.StatusCreated || r.header.Get("Location") != "/v1/saved-queries/servers-in-rack" || r.header.Get("ETag") != `"r1"` || d["tool_name"] != "q_servers_in_rack" ||
 		d["title"] != "Servers in a rack" || d["status"] != "ok" {
 		t.Fatalf("a save: %d %v %s", r.status, r.header, r.body)
@@ -208,7 +212,7 @@ func TestQrEveryRouteAnswersWhatTheContractSays(t *testing.T) {
 	}
 	r = qrSend(e, http.MethodPut, "/v1/saved-queries/servers-in-rack", qrDef, "If-Match", `"r1"`)
 	e.irFits("PUT", "/v1/saved-queries/{query_id}", r)
-	if r.status != http.StatusOK || r.header.Get("ETag") != `"r2"` || irData(t, r)["revision"] != 2.0 {
+	if sq, _ := irData(t, r)["saved_query"].(map[string]any); r.status != http.StatusOK || r.header.Get("ETag") != `"r2"` || sq["revision"] != 2.0 {
 		t.Fatalf("a new revision: %d %s", r.status, r.body)
 	}
 	r = qrSend(e, http.MethodPost, "/v1/saved-queries/servers-in-rack:run", `{"kg":"main","params":{"rack_name":"rack-a-01"},"max_rows":50}`)
@@ -242,7 +246,7 @@ func TestQrEveryRouteAnswersWhatTheContractSays(t *testing.T) {
 	}
 	r = qrSend(e, http.MethodDelete, "/v1/saved-queries/servers-in-rack", ``, "If-Match", `"r2"`)
 	e.irFits("DELETE", "/v1/saved-queries/{query_id}", r)
-	if d := irData(t, r); r.status != http.StatusOK || d["deleted"] != true {
+	if d := irData(t, r); r.status != http.StatusOK || d["state"] != "merged" || d["saved_query"] != nil {
 		t.Fatalf("a delete: %d %s", r.status, r.body)
 	}
 	var events []string

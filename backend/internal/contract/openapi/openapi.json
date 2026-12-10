@@ -2016,7 +2016,7 @@
                 "type": "boolean"
               },
               "unchecked": {
-                "description": "What the candidate does not compute, such as attribute_values.",
+                "description": "What the candidate does not compute, such as attribute_ranking (the values are those each feed gives alone) or, when the candidate was not computed, attribute_values.",
                 "items": {
                   "type": "string"
                 },
@@ -3720,7 +3720,7 @@
                 "type": "boolean"
               },
               "unchecked": {
-                "description": "What the candidate does not compute, such as attribute_values.",
+                "description": "What the candidate does not compute, such as attribute_ranking (the values are those each feed gives alone) or, when the candidate was not computed, attribute_values.",
                 "items": {
                   "type": "string"
                 },
@@ -4461,7 +4461,7 @@
                     "type": "boolean"
                   },
                   "unchecked": {
-                    "description": "What the candidate does not compute, such as attribute_values.",
+                    "description": "What the candidate does not compute, such as attribute_ranking (the values are those each feed gives alone) or, when the candidate was not computed, attribute_values.",
                     "items": {
                       "type": "string"
                     },
@@ -5568,6 +5568,10 @@
             "description": "How many the current definitions make of it.",
             "type": "integer"
           },
+          "modified": {
+            "description": "How many objects both make whose attribute values differ (a hash of the values each feed gives from the row of the object; the volatile attributes are left out). Zero for a link type.",
+            "type": "integer"
+          },
           "next": {
             "description": "How many the candidate definitions make of it.",
             "type": "integer"
@@ -5586,7 +5590,8 @@
           "base",
           "next",
           "added",
-          "removed"
+          "removed",
+          "modified"
         ],
         "type": "object"
       },
@@ -7416,6 +7421,188 @@
         ],
         "type": "object"
       },
+      "GraphQuery": {
+        "description": "A Cypher query that only reads, for the copy of a KG in FalkorDB. Values go in params ($name in the query), never into the text of the query.",
+        "properties": {
+          "max_rows": {
+            "description": "Fewer rows than the 200 it starts at, or more, up to 1000.",
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "params": {
+            "additionalProperties": true,
+            "description": "The values of $name in the query. A number with no point and no exponent is an integer, any other number a float. A name is a to z, 0 to 9 and _, starting with a letter, at most 32.",
+            "type": "object"
+          },
+          "query": {
+            "description": "One query of Cypher that reads (MATCH ... RETURN ...). It runs with GRAPH.RO_QUERY, so a query that writes is refused by the server. It does not start with CYPHER: give the parameters in params. At most 8192 bytes.",
+            "maxLength": 8192,
+            "minLength": 1,
+            "type": "string"
+          },
+          "timeout_ms": {
+            "description": "A shorter or longer time than the 5 seconds it starts at, up to 30 seconds. FalkorDB is given the time (TIMEOUT) and the server waits a little longer for its answer.",
+            "maximum": 30000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "GraphQueryAnswer": {
+        "description": "The rows of a Cypher query.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GraphQueryResult"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/GraphQueryMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "GraphQueryMeta": {
+        "description": "The meta of the rows of a Cypher query: the graph they were read from and how current it is, as the meta node of the graph says.",
+        "properties": {
+          "graph": {
+            "description": "The graph that was asked.",
+            "properties": {
+              "applied_seq": {
+                "description": "The last change number of the KG that the graph holds.",
+                "type": "integer"
+              },
+              "generation": {
+                "description": "The generation of the KG the graph was loaded from.",
+                "type": "integer"
+              },
+              "kg_version_id": {
+                "description": "The sealed version of the KG that the last load saw, or null when it had none.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "loaded_at": {
+                "description": "When the graph was last changed by a load (RFC 3339).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "max_sensitivity": {
+                "description": "The highest sensitivity of a property copied into the graph.",
+                "enum": [
+                  "open",
+                  "restricted",
+                  "confidential"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "description": "The name of the graph in FalkorDB.",
+                "type": "string"
+              },
+              "schema_version": {
+                "description": "The version of the shape of the graph (docs/design-docs/falkordb-graph-schema.md).",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "name",
+              "kg_version_id",
+              "applied_seq",
+              "generation",
+              "loaded_at",
+              "schema_version",
+              "max_sensitivity"
+            ],
+            "type": "object"
+          },
+          "result_complete": {
+            "description": "How much was returned.",
+            "properties": {
+              "next_cursor": {
+                "description": "Always null: a query has no pages.",
+                "type": "null"
+              },
+              "reason": {
+                "description": "Always null: the answer says in truncated that it was cut.",
+                "type": "null"
+              },
+              "returned": {
+                "description": "How many rows.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "truncated": {
+                "description": "Whether the rows were cut.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "returned",
+              "truncated",
+              "reason",
+              "next_cursor"
+            ],
+            "type": "object"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "graph",
+          "result_complete"
+        ],
+        "type": "object"
+      },
+      "GraphQueryResult": {
+        "description": "The rows of a Cypher query. A node is an object with _type node, id, labels and properties; a relationship an object with _type relationship, id, type, src, dst and properties; a path an object with _type path, nodes and relationships; a point an object with _type point, latitude and longitude. A float that is not finite is the text inf, -inf or nan.",
+        "properties": {
+          "columns": {
+            "description": "The names of the columns.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "elapsed_ms": {
+            "description": "How long the query took in FalkorDB.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rows": {
+            "description": "The rows, each a list of values in the order of the columns.",
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "description": "Whether the rows were cut at max_rows.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "truncated",
+          "elapsed_ms"
+        ],
+        "type": "object"
+      },
       "GraphStore": {
         "description": "A FalkorDB that the server copies KGs into. The password is never here: a store names a secret of the secret store.",
         "properties": {
@@ -7446,12 +7633,25 @@
             ],
             "type": "string"
           },
+          "max_sensitivity": {
+            "description": "The highest sensitivity of a property that is copied into the store: the graph has no access control of the KG's, so a property above it is not copied. open is the lowest and the default.",
+            "enum": [
+              "open",
+              "restricted",
+              "confidential"
+            ],
+            "type": "string"
+          },
           "password_secret": {
             "description": "The id of the secret of the secret store that holds the password; null for a store without one.",
             "type": [
               "string",
               "null"
             ]
+          },
+          "reload_required": {
+            "description": "Only in the answer to a change that moved max_sensitivity: the graphs hold what the old level let in, so they are loaded again (POST /v1/kgs/{kg}/graph-store:rebuild).",
+            "type": "boolean"
           },
           "tls": {
             "description": "Whether it is spoken to over TLS; the certificate is always checked.",
@@ -7475,6 +7675,7 @@
           "has_ca",
           "password_secret",
           "has_password",
+          "max_sensitivity",
           "created_at",
           "updated_at"
         ],
@@ -7578,6 +7779,15 @@
             "description": "The certificate authority, PEM.",
             "type": "string"
           },
+          "max_sensitivity": {
+            "description": "The highest sensitivity of a property that is copied. A change needs the graphs loaded again; the answer says reload_required.",
+            "enum": [
+              "open",
+              "restricted",
+              "confidential"
+            ],
+            "type": "string"
+          },
           "password_secret": {
             "description": "The id of the secret that holds the password.",
             "type": "string"
@@ -7607,6 +7817,15 @@
           },
           "id": {
             "description": "The id of the store: a to z, 0 to 9, _ and -, starting with a letter, at most 63 characters.",
+            "type": "string"
+          },
+          "max_sensitivity": {
+            "description": "The highest sensitivity of a property that is copied into the store. Leave it out for open, the lowest.",
+            "enum": [
+              "open",
+              "restricted",
+              "confidential"
+            ],
             "type": "string"
           },
           "password_secret": {
@@ -9527,10 +9746,12 @@
             "type": "string"
           },
           "kind": {
-            "description": "source or mapping.",
+            "description": "source, mapping, saved_query or edge_definition.",
             "enum": [
               "source",
-              "mapping"
+              "mapping",
+              "saved_query",
+              "edge_definition"
             ],
             "type": "string"
           },
@@ -9579,7 +9800,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "What the dependency is: has_dataset and has_column (what a source or dataset holds), reads (a refinement or feed reads a dataset or refinement), column_from (a column of a refinement comes from a column of its input; op says which operations rewrite it), filters (a refinement keeps rows by a column), maps_to (a column gives a value to an attribute, key part, identifier or link attribute), produces (a feed makes an object type, attribute or identifier), defines_link (a column or feed is an end of a link definition).",
+            "description": "What the dependency is: has_dataset and has_column (what a source or dataset holds), reads (a refinement or feed reads a dataset or refinement; a saved query or an edge definition reads the object types and the edge definitions its text names, as far as the text shows it), column_from (a column of a refinement comes from a column of its input; op says which operations rewrite it), filters (a refinement keeps rows by a column), maps_to (a column gives a value to an attribute, key part, identifier or link attribute), produces (a feed makes an object type, attribute or identifier), defines_link (a column or feed is an end of a link definition).",
             "enum": [
               "has_dataset",
               "has_column",
@@ -9740,7 +9961,7 @@
         "type": "object"
       },
       "LineageNode": {
-        "description": "One thing of the lineage: a source, dataset, column, refinement or feed of the definitions, or an object type, attribute, identifier, link type or link attribute they make.",
+        "description": "One thing of the lineage: a source, dataset, column, refinement or feed of the definitions, an object type, attribute, identifier, link type or link attribute they make, or a saved query or an edge definition that reads the object types.",
         "properties": {
           "attribute": {
             "description": "The attribute or identifier scheme, or the attribute of a link type.",
@@ -9759,7 +9980,7 @@
             "type": "string"
           },
           "item_id": {
-            "description": "The definition item that holds the node: a source for its datasets and columns, a mapping for its refinements and feeds. Types, attributes and link types belong to the model and have none.",
+            "description": "The definition item that holds the node: a source for its datasets and columns, a mapping for its refinements and feeds, the item of a saved query or an edge definition. Types, attributes and link types belong to the model and have none.",
             "type": "string"
           },
           "kind": {
@@ -9774,7 +9995,9 @@
               "attribute",
               "identifier",
               "link_type",
-              "link_attribute"
+              "link_attribute",
+              "saved_query",
+              "edge_definition"
             ],
             "type": "string"
           },
@@ -13651,6 +13874,108 @@
         },
         "type": "object"
       },
+      "SavedQueryChange": {
+        "description": "How a save or a removal of a saved query ended. It goes as a proposal of the definitions: state merged says it is in the main line now (and saved_query is the query as the table holds it, null after a removal); in_review says it waits for the approval of another person, approved that it is approved and waits behind another proposal that changes the same item; unchanged says the definition is the one the main line holds and no proposal was made. Nothing of a change that waits is stored or served until it is merged: follow it with GET /v1/proposals/{proposal_id}.",
+        "properties": {
+          "approvals_given": {
+            "description": "How many approvals the proposal holds for its content.",
+            "type": "integer"
+          },
+          "approvals_needed": {
+            "description": "What the grade asks of the approvals.",
+            "properties": {
+              "count": {
+                "description": "How many people approve.",
+                "type": "integer"
+              },
+              "roles": {
+                "description": "When not empty, one of the approvals is given with one of these roles.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "count",
+              "roles"
+            ],
+            "type": "object"
+          },
+          "proposal_id": {
+            "description": "The proposal that carries the change (GET /v1/proposals/{proposal_id}); null when nothing was proposed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "risk_grade": {
+            "description": "The risk of the change, as the server graded it: it decides how many approvals the change needs.",
+            "enum": [
+              "R0",
+              "R1",
+              "R2",
+              "R3",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "saved_query": {
+            "additionalProperties": true,
+            "description": "The saved query after a merge of a save, or when unchanged, with the fields of SavedQuery; null in any other state and after a removal.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "set_no": {
+            "description": "The number of the definition set the merge made; null while the change is not merged.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "Where the change stands.",
+            "enum": [
+              "merged",
+              "in_review",
+              "approved",
+              "unchanged"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "proposal_id",
+          "risk_grade",
+          "approvals_needed",
+          "approvals_given",
+          "set_no",
+          "saved_query"
+        ],
+        "type": "object"
+      },
+      "SavedQueryChangeAnswer": {
+        "description": "How a change of a saved query ended.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SavedQueryChange"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "SavedQueryCheck": {
         "description": "What a check says of a definition. valid is false when a problem breaks it; the problems are told in either case.",
         "properties": {
@@ -13693,40 +14018,6 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/SavedQueryCheck"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/Meta"
-          }
-        },
-        "required": [
-          "data",
-          "meta"
-        ],
-        "type": "object"
-      },
-      "SavedQueryDeleted": {
-        "description": "A saved query that was deleted.",
-        "properties": {
-          "deleted": {
-            "description": "Always true.",
-            "type": "boolean"
-          },
-          "id": {
-            "description": "The id.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "deleted"
-        ],
-        "type": "object"
-      },
-      "SavedQueryDeletedAnswer": {
-        "description": "A saved query that was deleted.",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/SavedQueryDeleted"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -21746,6 +22037,7 @@
                       "has_password": true,
                       "id": "falkor-main",
                       "kind": "falkordb",
+                      "max_sensitivity": "open",
                       "password_secret": "sec_falkor",
                       "tls": true,
                       "updated_at": "2030-01-02T03:04:05Z",
@@ -21812,7 +22104,7 @@
         "x-safe": true
       },
       "post": {
-        "description": "Registers a FalkorDB the server may copy KGs into. The body has no password: the password is a secret of the secret store (praxium secret put), named in password_secret; its scope holds the id of the store and its allowed addresses hold addr. The address has to be host:port; a link-local, multicast or unspecified address is refused when the server connects. The Idempotency-Key is needed; the same key and body within ten minutes replay the first answer. For administrators and operators.",
+        "description": "Registers a FalkorDB the server may copy KGs into. The body has no password: the password is a secret of the secret store (praxium secret put), named in password_secret; its scope holds the id of the store and its allowed addresses hold addr. The address has to be host:port; a link-local, multicast or unspecified address is refused when the server connects. max_sensitivity is the highest sensitivity of a property that is copied into the graphs of the store (open when left out): the graph has no access control of the KG, so a Cypher query on it needs a caller whose grade is at least that (ADR-0207). The Idempotency-Key is needed; the same key and body within ten minutes replay the first answer. For administrators and operators.",
         "operationId": "createGraphStore",
         "parameters": [
           {
@@ -21849,6 +22141,7 @@
                     "has_password": true,
                     "id": "falkor-main",
                     "kind": "falkordb",
+                    "max_sensitivity": "open",
                     "password_secret": "sec_falkor",
                     "tls": true,
                     "updated_at": "2030-01-02T03:04:05Z",
@@ -22043,6 +22336,7 @@
                     "has_password": true,
                     "id": "falkor-main",
                     "kind": "falkordb",
+                    "max_sensitivity": "open",
                     "password_secret": "sec_falkor",
                     "tls": true,
                     "updated_at": "2030-01-02T03:04:05Z",
@@ -22104,7 +22398,7 @@
         "x-safe": true
       },
       "patch": {
-        "description": "Changes what a graph store holds: its address, user, TLS, certificate authority or the secret of its password. A field that is left out stays. The next copy of every KG that uses the store connects with the new settings. Needs If-Match with the ETag of the store as read (428 without it, 412 when the store changed since). For administrators and operators.",
+        "description": "Changes what a graph store holds: its address, user, TLS, certificate authority, the secret of its password or max_sensitivity. A field that is left out stays. The next copy of every KG that uses the store connects with the new settings. A change of max_sensitivity does not change the graphs that are loaded: the answer says reload_required true, and the graphs of the KGs that use the store hold the new level after they are copied whole again (POST /v1/kgs/{kg}/graph-store:rebuild). Needs If-Match with the ETag of the store as read (428 without it, 412 when the store changed since). For administrators and operators.",
         "operationId": "changeGraphStore",
         "parameters": [
           {
@@ -22147,6 +22441,7 @@
                     "has_password": true,
                     "id": "falkor-main",
                     "kind": "falkordb",
+                    "max_sensitivity": "open",
                     "password_secret": "sec_falkor",
                     "tls": true,
                     "updated_at": "2030-01-02T03:04:05Z",
@@ -23521,6 +23816,141 @@
           "admin",
           "auditor",
           "operator"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/graph-store:query": {
+      "post": {
+        "description": "Runs a query of Cypher that only reads on the graph the KG is copied into (GRAPH.RO_QUERY), for the caller. The copy has no access control of the KG, so the route asks more of the caller than a read does: it reads the whole KG (no grant cut by type or by row), and its grade is at least the highest sensitivity the graph holds (the sensitivity of the graph store, and what the meta node of the graph says), or the route answers permission.not_in_scope. FalkorDB is given the time (TIMEOUT) and the server waits a little longer; at most 1000 rows come back (200 when max_rows is not given) and a larger answer is invalid_input.query_failed with the reason result_too_large. A query FalkorDB refuses or stops is invalid_input.query_failed with the reason graph_query_failed or timeout. A KG that is copied nowhere, or whose graph has not been loaded yet, is conflict.state_not_allowed; a graph store that cannot be reached is server.unavailable. The calls of an account are limited as the MCP interface limits them (rate_limited codes). Every run is in the audit record (action graph_query) with the hash of the query and the number of rows, never the text or a value. The meta says which sealed version and which change number the graph holds and when it was loaded. The graph is a copy: it is as old as the last load.",
+        "operationId": "queryKGGraph",
+        "parameters": [
+          {
+            "description": "The KG: its id, its name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "max_rows": 50,
+                "params": {
+                  "rack": "rack-a01"
+                },
+                "query": "MATCH (s:PhysicalServer)-[:LOCATED_IN]->(r:Rack) WHERE r.praxium_name = $rack RETURN s.praxium_name, s.model LIMIT 50"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/GraphQuery"
+              }
+            }
+          },
+          "description": "The query.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "columns": [
+                      "s.praxium_name",
+                      "s.model"
+                    ],
+                    "elapsed_ms": 3,
+                    "rows": [
+                      [
+                        "srv-0001",
+                        "Model A"
+                      ],
+                      [
+                        "srv-0002",
+                        "Model A"
+                      ]
+                    ],
+                    "truncated": false
+                  },
+                  "meta": {
+                    "graph": {
+                      "applied_seq": 88231,
+                      "generation": 1,
+                      "kg_version_id": "v-0123456789abcdef",
+                      "loaded_at": "2030-01-02T03:04:05Z",
+                      "max_sensitivity": "open",
+                      "name": "praxium_main",
+                      "schema_version": 1
+                    },
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 2,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GraphQueryAnswer"
+                }
+              }
+            },
+            "description": "The rows.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Run a Cypher query on the copy of a KG",
+        "tags": [
+          "graph-stores"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
         ],
         "x-safe": true
       }
@@ -30313,7 +30743,7 @@
         "x-safe": true
       },
       "post": {
-        "description": "Saves a query when its check finds nothing wrong. The check prepares the SQL at every sensitivity grade (open, restricted, confidential) against the KG in check_kg (main by default), writes down the columns and the lowest grade at which it worked, and refuses what is wrong with every problem told and where it is: a field that is missing, a value that is not a :name or is not declared, SELECT *, a statement that does not read, a SQL the database cannot prepare. The id never changes and its tool name (the id with - written _) is never another query's. Needs the Idempotency-Key. For editors.",
+        "description": "Proposes a new saved query when its check finds nothing wrong, and merges the proposal where the policy of the server lets the caller approve it (a test deployment of one person with solo approval, and the caller holds the approver role); in any other case the proposal waits in review for the approval of another person (202). The saved query is a definition: the risk of the change (R1) and the approvals it asks of are those of every change of the definitions. The check prepares the SQL at every sensitivity grade (open, restricted, confidential) against the KG in check_kg (main by default), writes down the columns and the lowest grade at which it worked, and refuses what is wrong with every problem told and where it is: a field that is missing, a value that is not a :name or is not declared, SELECT *, a statement that does not read, a SQL the database cannot prepare. The id never changes and its tool name (the id with - written _) is never another query's. Needs the Idempotency-Key. For editors.",
         "operationId": "createSavedQuery",
         "parameters": [
           {
@@ -30360,68 +30790,118 @@
               "application/json": {
                 "example": {
                   "data": {
-                    "checked_at": "2030-01-02T03:04:05Z",
-                    "checked_kg": "main",
-                    "columns": [
-                      {
-                        "name": "serial",
-                        "type": "text"
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "saved_query": {
+                      "checked_at": "2030-01-02T03:04:05Z",
+                      "checked_kg": "main",
+                      "columns": [
+                        {
+                          "name": "serial",
+                          "type": "text"
+                        },
+                        {
+                          "name": "name",
+                          "type": "text"
+                        }
+                      ],
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "created_by": "u-editor",
+                      "description": "Takes the name of a rack and gives the serial of each server mounted in it.",
+                      "engine": "sql",
+                      "estimate": {
+                        "cost": 12.5,
+                        "rows": 3
                       },
-                      {
-                        "name": "name",
-                        "type": "text"
-                      }
-                    ],
-                    "created_at": "2030-01-02T03:04:05Z",
-                    "created_by": "u-editor",
-                    "description": "Takes the name of a rack and gives the serial of each server mounted in it.",
-                    "engine": "sql",
-                    "estimate": {
-                      "cost": 12.5,
-                      "rows": 3
+                      "expose": [
+                        "rest"
+                      ],
+                      "id": "servers-in-rack",
+                      "limits": {
+                        "max_rows": 200,
+                        "timeout_ms": 10000
+                      },
+                      "min_grade": "open",
+                      "params": [
+                        {
+                          "description": "The name of the rack, such as rack-a-01.",
+                          "name": "rack_name",
+                          "required": true,
+                          "type": "string"
+                        }
+                      ],
+                      "problems": [],
+                      "revision": 1,
+                      "sql": "SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial",
+                      "status": "ok",
+                      "title": "Servers in a rack",
+                      "tool_name": "q_servers_in_rack",
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "updated_by": "u-editor"
                     },
-                    "expose": [
-                      "rest"
-                    ],
-                    "id": "servers-in-rack",
-                    "limits": {
-                      "max_rows": 200,
-                      "timeout_ms": 10000
-                    },
-                    "min_grade": "open",
-                    "params": [
-                      {
-                        "description": "The name of the rack, such as rack-a-01.",
-                        "name": "rack_name",
-                        "required": true,
-                        "type": "string"
-                      }
-                    ],
-                    "problems": [],
-                    "revision": 1,
-                    "sql": "SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial",
-                    "status": "ok",
-                    "title": "Servers in a rack",
-                    "tool_name": "q_servers_in_rack",
-                    "updated_at": "2030-01-02T03:04:05Z",
-                    "updated_by": "u-editor"
+                    "set_no": 3,
+                    "state": "merged"
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
                 "schema": {
-                  "$ref": "#/components/schemas/SavedQueryAnswer"
+                  "$ref": "#/components/schemas/SavedQueryChangeAnswer"
                 }
               }
             },
-            "description": "The saved query.",
+            "description": "The query was saved: the proposal was merged. ETag is its revision.",
             "headers": {
               "ETag": {
                 "$ref": "#/components/headers/ETag"
               },
               "Location": {
                 "description": "The address of the new resource.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "saved_query": null,
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review: the query is saved when it is merged. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the proposal: /v1/proposals/{proposal_id}.",
                 "required": true,
                 "schema": {
                   "type": "string"
@@ -30482,7 +30962,7 @@
     },
     "/v1/saved-queries/{query_id}": {
       "delete": {
-        "description": "Deletes it. Needs If-Match with the ETag as read. For editors.",
+        "description": "Proposes the removal of the query (a change of the definitions of risk R2); it is merged or waits in review as a save is (202). Needs If-Match with the ETag as read. For editors.",
         "operationId": "deleteSavedQuery",
         "parameters": [
           {
@@ -30504,20 +30984,67 @@
               "application/json": {
                 "example": {
                   "data": {
-                    "deleted": true,
-                    "id": "servers-in-rack"
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R2",
+                    "saved_query": null,
+                    "set_no": 5,
+                    "state": "merged"
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
                 "schema": {
-                  "$ref": "#/components/schemas/SavedQueryDeletedAnswer"
+                  "$ref": "#/components/schemas/SavedQueryChangeAnswer"
                 }
               }
             },
-            "description": "The query, deleted.",
+            "description": "The query was removed: the proposal was merged.",
             "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "saved_query": null,
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review: the query is removed when it is merged. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the proposal: /v1/proposals/{proposal_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -30688,7 +31215,7 @@
         "x-safe": true
       },
       "put": {
-        "description": "Replaces the definition and checks it as saving a new one does. The id is the one in the path. Needs If-Match with the ETag as read (428 without it, 412 when the query changed since). For editors.",
+        "description": "Proposes the definition as a new revision and checks it as saving a new one does; the proposal is merged or waits in review as for a new query (202). A definition that is the one the main line holds makes no proposal (state unchanged). The id is the one in the path. Needs If-Match with the ETag as read (428 without it, 412 when the query changed since). For editors.",
         "operationId": "replaceSavedQuery",
         "parameters": [
           {
@@ -30744,65 +31271,115 @@
               "application/json": {
                 "example": {
                   "data": {
-                    "checked_at": "2030-01-02T03:04:05Z",
-                    "checked_kg": "main",
-                    "columns": [
-                      {
-                        "name": "serial",
-                        "type": "text"
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "saved_query": {
+                      "checked_at": "2030-01-02T03:04:05Z",
+                      "checked_kg": "main",
+                      "columns": [
+                        {
+                          "name": "serial",
+                          "type": "text"
+                        },
+                        {
+                          "name": "name",
+                          "type": "text"
+                        }
+                      ],
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "created_by": "u-editor",
+                      "description": "Takes the name of a rack and gives the serial of each server mounted in it.",
+                      "engine": "sql",
+                      "estimate": {
+                        "cost": 12.5,
+                        "rows": 3
                       },
-                      {
-                        "name": "name",
-                        "type": "text"
-                      }
-                    ],
-                    "created_at": "2030-01-02T03:04:05Z",
-                    "created_by": "u-editor",
-                    "description": "Takes the name of a rack and gives the serial of each server mounted in it.",
-                    "engine": "sql",
-                    "estimate": {
-                      "cost": 12.5,
-                      "rows": 3
+                      "expose": [
+                        "rest"
+                      ],
+                      "id": "servers-in-rack",
+                      "limits": {
+                        "max_rows": 200,
+                        "timeout_ms": 10000
+                      },
+                      "min_grade": "open",
+                      "params": [
+                        {
+                          "description": "The name of the rack, such as rack-a-01.",
+                          "name": "rack_name",
+                          "required": true,
+                          "type": "string"
+                        }
+                      ],
+                      "problems": [],
+                      "revision": 2,
+                      "sql": "SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial",
+                      "status": "ok",
+                      "title": "Servers in a rack",
+                      "tool_name": "q_servers_in_rack",
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "updated_by": "u-editor"
                     },
-                    "expose": [
-                      "rest"
-                    ],
-                    "id": "servers-in-rack",
-                    "limits": {
-                      "max_rows": 200,
-                      "timeout_ms": 10000
-                    },
-                    "min_grade": "open",
-                    "params": [
-                      {
-                        "description": "The name of the rack, such as rack-a-01.",
-                        "name": "rack_name",
-                        "required": true,
-                        "type": "string"
-                      }
-                    ],
-                    "problems": [],
-                    "revision": 2,
-                    "sql": "SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial",
-                    "status": "ok",
-                    "title": "Servers in a rack",
-                    "tool_name": "q_servers_in_rack",
-                    "updated_at": "2030-01-02T03:04:05Z",
-                    "updated_by": "u-editor"
+                    "set_no": 4,
+                    "state": "merged"
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
                 "schema": {
-                  "$ref": "#/components/schemas/SavedQueryAnswer"
+                  "$ref": "#/components/schemas/SavedQueryChangeAnswer"
                 }
               }
             },
-            "description": "The saved query.",
+            "description": "The query was saved (merged) or is as it was (unchanged). ETag is its revision.",
             "headers": {
               "ETag": {
                 "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "saved_query": null,
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review: the new revision is stored when it is merged. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the proposal: /v1/proposals/{proposal_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
               },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"

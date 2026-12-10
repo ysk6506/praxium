@@ -1,6 +1,8 @@
 package proposalcheck
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -129,4 +131,79 @@ func TestCacheKeysAndBudget(t *testing.T) {
 	if !b.Spend("ada", now.Add(24*time.Hour)) {
 		t.Fatal("the next day")
 	}
+}
+
+func overlayWith(sensitivity string) string {
+	prop := `{"id":"pr.org.server.a","name":"org.a","value_type":"vt.string","change_class":"slow","attr_no":100001`
+	if sensitivity != "" {
+		prop += `,"sensitivity":"` + sensitivity + `"`
+	}
+	return `{"schema_version":1,"kind":"type_overlay","target":{"kind":"object_type","id":"ot.server"},"properties":[` + prop + `}]}`
+}
+
+// [REQ-220] [REQ-173] [ADR-0208] A sensitivity that goes up is R2 (what a caller below the grade sees is taken away and a copy kept outside the KG may hold the values of
+// before), one that goes down is R3, and a change of an overlay that keeps every sensitivity is R1.
+func TestGradeOfAnOverlayThatChangesASensitivity(t *testing.T) {
+	base := baseOf("type_overlay", overlayWith(""))
+	cases := []struct {
+		name  string
+		after string
+		grade Grade
+		code  string
+	}{
+		{"raised", overlayWith("restricted"), R2, CodeSensitivityUp},
+		{"raised to confidential", overlayWith("confidential"), R2, CodeSensitivityUp},
+		{"as it was", overlayWith(""), R1, CodeOverlayChange},
+	}
+	for _, c := range cases {
+		r := Assess(Input{Entries: []definitions.BranchEntry{entry("type_overlay", definitions.OpModify, c.after)}, Base: base})
+		if r.Grade != c.grade || len(r.Reasons) != 1 || r.Reasons[0].Code != c.code || r.Reasons[0].Floor {
+			t.Errorf("%s: want %s %s, got %+v", c.name, c.grade, c.code, r)
+		}
+	}
+	lowered := Assess(Input{Entries: []definitions.BranchEntry{entry("type_overlay", definitions.OpModify, overlayWith("open"))}, Base: baseOf("type_overlay", overlayWith("confidential"))})
+	if lowered.Grade != R3 || lowered.Reasons[0].Code != CodeSensitivityDown {
+		t.Fatalf("a sensitivity that goes down: %+v", lowered)
+	}
+}
+
+// [REQ-220] [REQ-163] [ADR-0208] The entry of a removal that a branch kept as the ID of the item alone is graded by the kind of the item of the main line: a saved
+// query that is removed is R2 and an edge definition that is removed is R2, not the R3 of a kind that is not known.
+func TestARemovalIsGradedByTheKindOfTheItemItRemoves(t *testing.T) {
+	head := map[string]definitions.ResolvedItem{
+		"sq.q": {ItemID: "sq.q", Kind: definitions.KindSavedQuery, Name: "q"}, "ed.e": {ItemID: "ed.e", Kind: definitions.KindEdgeDefinition, Name: "e"}}
+	base := func(id string) (definitions.ResolvedItem, bool) { it, ok := head[id]; return it, ok }
+	for id, want := range map[string]string{"sq.q": CodeQueryRemoved, "ed.e": CodeEdgeChanged} {
+		r := Assess(Input{Entries: []definitions.BranchEntry{{ItemID: id, Op: definitions.OpRemove}}, Base: base})
+		if r.Grade != R2 || r.Reasons[0].Code != want || r.Reasons[0].Kind == "" {
+			t.Errorf("%s: %+v", id, r)
+		}
+	}
+}
+
+// [ADR-0208] The saved queries and the edge definitions that read what a change reaches are told with the reason and are not counted towards the wide reach.
+func TestQueriesThatReadWhatAChangeReachesAreNotCountedInTheWideReach(t *testing.T) {
+	var qs []string
+	for i := 0; i < 30; i++ {
+		qs = append(qs, fmt.Sprintf("sq.q%d", i))
+	}
+	many := Reach{Types: []string{"A"}, Dependents: []string{"m1"}, Queries: qs}
+	if r := wideOf(t, many); r.Grade == R3 {
+		t.Fatalf("30 queries that read one type are no wide reach: %+v", r)
+	}
+	wide := Reach{Types: []string{"A"}, Queries: qs}
+	for i := 0; i <= DefaultLimits.WideDependents; i++ {
+		wide.Dependents = append(wide.Dependents, fmt.Sprintf("m%d", i))
+	}
+	r := wideOf(t, wide)
+	if r.Grade != R3 || r.Reasons[0].Code != CodeWideReach || !strings.Contains(r.Reasons[0].Message, "30 saved query") {
+		t.Fatalf("11 mappings are a wide reach and the queries are told: %+v", r)
+	}
+}
+
+// wideOf grades a modification of a source whose reach is the given one.
+func wideOf(t *testing.T, reach Reach) Risk {
+	t.Helper()
+	e := entry("source", definitions.OpModify, `{"id":"s","adapter":"file","disabled":true,"datasets":[{"id":"d","parser":"csv","natural_key":["a"],"columns":[{"name":"a"}]}]}`)
+	return Assess(Input{Entries: []definitions.BranchEntry{e}, Base: baseOf("source", fileSource), Reach: func(string) Reach { return reach }})
 }

@@ -73,6 +73,7 @@ type queryDesk struct {
 var (
 	_ httpapi.QueryService         = (*queryDesk)(nil)
 	_ httpapi.EdgeDefinitionReader = (*queryDesk)(nil)
+	_ httpapi.SavedQueryProposer   = (*queryDesk)(nil)
 )
 
 // slogAudit writes each line of the audit of the executor to the log of the server: the hash of the statement and never its text.
@@ -378,28 +379,6 @@ func (q *queryDesk) CheckSavedQuery(ctx context.Context, in httpapi.SavedQueryIn
 		return httpapi.SavedQueryVerdict{}, queryRefusal(err)
 	}
 	return httpapi.SavedQueryVerdict{Problems: queryProblems(v.Problems), Columns: queryColumns(v.Columns), MinGrade: v.MinGrade}, nil
-}
-
-func (q *queryDesk) SaveSavedQuery(ctx context.Context, id string, in httpapi.SavedQueryInput) (httpapi.SavedQueryInfo, error) {
-	doc, err := readDoc(in.Doc)
-	if err != nil {
-		return httpapi.SavedQueryInfo{}, err
-	}
-	save := savedquery.SaveInput{Doc: doc, CheckKG: in.CheckKG, Actor: in.Actor, IfRevision: in.IfRevision}
-	var rec savedquery.Record
-	if id == "" {
-		rec, err = q.svc.Create(ctx, save)
-	} else {
-		rec, err = q.svc.Replace(ctx, id, save)
-	}
-	if err != nil {
-		return httpapi.SavedQueryInfo{}, queryRefusal(err)
-	}
-	return savedInfo(rec), nil
-}
-
-func (q *queryDesk) DeleteSavedQuery(ctx context.Context, id, actor string) error {
-	return queryRefusal(q.svc.Delete(ctx, id, actor))
 }
 
 func (q *queryDesk) RecheckSavedQueries(ctx context.Context, actor string) (httpapi.RecheckSummary, error) {

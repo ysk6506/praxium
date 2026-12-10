@@ -10,7 +10,7 @@ import (
 func (c *candidateRun) diff(base, next *counts) {
 	c.diffObjects(base, next)
 	c.diffLinks(base, next)
-	c.out.Changed = c.out.ObjectsAdded() != 0 || c.out.ObjectsRemoved() != 0 || c.out.LinksAdded() != 0 || c.out.LinksRemoved() != 0
+	c.out.Changed = c.out.ObjectsAdded() != 0 || c.out.ObjectsRemoved() != 0 || c.out.LinksAdded() != 0 || c.out.LinksRemoved() != 0 || c.out.ObjectsModified() != 0
 	sort.Slice(c.out.Datasets, func(i, j int) bool {
 		a, b := c.out.Datasets[i], c.out.Datasets[j]
 		return a.Source+"/"+a.Dataset < b.Source+"/"+b.Dataset
@@ -30,6 +30,7 @@ func (c *candidateRun) diffObjects(base, next *counts) {
 		d := TypeDelta{Type: t}
 		d.Base, d.Removed = weighed(base.objects[t], next.objects[t])
 		d.Next, d.Added = weighed(next.objects[t], base.objects[t])
+		d.Modified = modified(base.objects[t], next.objects[t], base.values[t], next.values[t])
 		c.out.ObjectsBase += d.Base
 		c.out.ObjectsNext += d.Next
 		c.out.Objects = append(c.out.Objects, d)
@@ -45,6 +46,23 @@ func weighed(side, other map[ingest.KeyHash]float64) (total, lacking int64) {
 		}
 	}
 	return total, lacking
+}
+
+// modified is the weight of the objects both sides make whose values are not the same on the two sides. An object that one side gives no value hash for (its source
+// was not computed on that side) is not counted.
+func modified(base, next map[ingest.KeyHash]float64, baseVals, nextVals map[ingest.KeyHash]uint64) int64 {
+	var n int64
+	for h, w := range next {
+		if _, both := base[h]; !both {
+			continue
+		}
+		vb, okb := baseVals[h]
+		vn, okn := nextVals[h]
+		if okb && okn && vb != vn {
+			n += round(w)
+		}
+	}
+	return n
 }
 
 // diffLinks does the same for the link types, which are counted and not hashed.
