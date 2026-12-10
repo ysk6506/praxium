@@ -23,7 +23,7 @@ func TestTheQualityThePostgresCountsIsTheQualityOfReadingEverything(t *testing.T
 	ctx := context.Background()
 	store := pgstore.NewTestStore(t)
 	if store == nil {
-		t.Skip("no PostgreSQL")
+		t.Skip("ADR-0159: this environment has no PostgreSQL")
 	}
 	reg, err := model.LoadStandard()
 	if err != nil {

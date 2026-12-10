@@ -8,7 +8,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/observe"
 )
 
-// What the stores forget (ADR-0219): the same checks run on the memory store and on PostgreSQL (migration 0026).
+// What the stores forget (ADR-0219): the same checks run on the memory store and on PostgreSQL (migration 0027).
 
 func kept(t *testing.T, st observe.Store) observe.Keeper {
 	t.Helper()

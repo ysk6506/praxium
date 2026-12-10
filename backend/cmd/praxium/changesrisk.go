@@ -52,39 +52,49 @@ func lineageReach(ctx context.Context, st *modelState, head []definitions.Resolv
 		if graphErr != nil {
 			return proposalcheck.Reach{}
 		}
-		imp, err := graph.WhatDepends(lineage.Target{Kind: lineage.TargetItem, ItemID: id}, lineage.ActionModify)
-		if err != nil {
-			return proposalcheck.Reach{}
-		}
-		var r proposalcheck.Reach
-		for _, t := range append(slices.Clone(imp.Types), imp.LinkTypes...) {
-			r.Types = append(r.Types, t.Name)
-		}
-		for _, d := range imp.Depends {
-			if d.Kind == definitions.KindObjective || d.Kind == definitions.KindAlertRule {
-				r.Monitors = append(r.Monitors, d.ItemID) // shown with the reason, not counted towards the wide reach (ADR-0219)
-				continue
-			}
-			if d.Kind == definitions.KindSavedQuery || d.Kind == definitions.KindEdgeDefinition {
-				r.Queries = append(r.Queries, d.ItemID) // shown with the reason, not counted towards the wide reach (ADR-0208)
-				continue
-			}
+		return reachOfItem(graph, id)
+	}
+}
+
+// isMonitorKind says whether an item kind is an objective or a rule of the alerts.
+func isMonitorKind(kind string) bool {
+	return kind == definitions.KindObjective || kind == definitions.KindAlertRule
+}
+
+// reachOfItem is what a change of an item reaches in the lineage: the types, the items that depend on it (the saved queries, the edge definitions and the
+// objectives and rules are told apart and not counted towards the wide reach), and what its removal would leave an objective or a rule about nothing.
+func reachOfItem(graph *lineage.Graph, id string) proposalcheck.Reach {
+	imp, err := graph.WhatDepends(lineage.Target{Kind: lineage.TargetItem, ItemID: id}, lineage.ActionModify)
+	if err != nil {
+		return proposalcheck.Reach{}
+	}
+	var r proposalcheck.Reach
+	for _, t := range append(slices.Clone(imp.Types), imp.LinkTypes...) {
+		r.Types = append(r.Types, t.Name)
+	}
+	for _, d := range imp.Depends {
+		switch {
+		case isMonitorKind(d.Kind):
+			r.Monitors = append(r.Monitors, d.ItemID) // shown with the reason, not counted towards the wide reach (ADR-0219)
+		case d.Kind == definitions.KindSavedQuery || d.Kind == definitions.KindEdgeDefinition:
+			r.Queries = append(r.Queries, d.ItemID) // shown with the reason, not counted towards the wide reach (ADR-0208)
+		default:
 			r.Dependents = append(r.Dependents, d.ItemID)
 		}
-		// What the removal of the item takes away from an objective or a rule of the alerts is the thing it is about, which they are then left judging nothing of.
-		if del, err := graph.WhatDepends(lineage.Target{Kind: lineage.TargetItem, ItemID: id}, lineage.ActionDelete); err == nil {
-			for _, d := range del.Depends {
-				if (d.Kind == definitions.KindObjective || d.Kind == definitions.KindAlertRule) && d.Class == lineage.ClassWillBreak {
-					r.Breaking = append(r.Breaking, d.ItemID)
-				}
+	}
+	// What the removal of the item takes away from an objective or a rule of the alerts is the thing it is about, which they are then left judging nothing of.
+	if del, err := graph.WhatDepends(lineage.Target{Kind: lineage.TargetItem, ItemID: id}, lineage.ActionDelete); err == nil {
+		for _, d := range del.Depends {
+			if isMonitorKind(d.Kind) && d.Class == lineage.ClassWillBreak {
+				r.Breaking = append(r.Breaking, d.ItemID)
 			}
 		}
-		sort.Strings(r.Queries)
-		sort.Strings(r.Monitors)
-		sort.Strings(r.Breaking)
-		sort.Strings(r.Types)
-		return r
 	}
+	sort.Strings(r.Queries)
+	sort.Strings(r.Monitors)
+	sort.Strings(r.Breaking)
+	sort.Strings(r.Types)
+	return r
 }
 
 // sampleTestProblems runs the sample tests of every mapping of the plans a merged set compiles to and says each failed test as a problem of

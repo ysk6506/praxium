@@ -1,7 +1,7 @@
 -- praxium:lock_timeout=3s
 -- praxium:statement_timeout=60s
 --
--- 0026: what the observability forgets (R3-14, ADR-0219).
+-- 0027: what the observability forgets (R3-14, ADR-0219).
 --
 -- The rows of the observability grow with time and the KGs, and they are deleted by the age of their time (the retention) and by the KG they are of (when a KG is
 -- deleted): the time columns get an index so that a batch of the oldest rows is found without reading the table. The tables have no foreign key to the list of KGs

@@ -303,12 +303,11 @@ func TestTheRowsOfAKgThatIsGoneAreForgotten(t *testing.T) {
 	}
 	go o.workKeep(stop)
 	o.forgetSoon(gone.ID.String())
-	deadline := time.Now().Add(5 * time.Second)
-	for {
+	for tries := 0; ; tries++ {
 		if kept, _ := st.KGsKept(ctx); len(kept) == 1 {
 			break
 		}
-		if time.Now().After(deadline) {
+		if tries > 500 {
 			t.Fatal("the rows of the KG that was deleted were not forgotten")
 		}
 		time.Sleep(10 * time.Millisecond)

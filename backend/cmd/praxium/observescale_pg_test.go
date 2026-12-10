@@ -84,7 +84,7 @@ func BenchmarkQualityMeasureScale(b *testing.B) {
 	files = nil
 	store := pgstore.NewTestStore(b)
 	if store == nil {
-		b.Skip("no PostgreSQL")
+		b.Skip("ADR-0159: this environment has no PostgreSQL")
 	}
 	clock := kernel.NewManualClock(time.Date(2031, 3, 1, 0, 0, 0, 0, time.UTC))
 	ids := kernel.NewRandomIDs(kernel.NewSeededRng(5))
@@ -92,12 +92,12 @@ func BenchmarkQualityMeasureScale(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	start := time.Now()
+	b.ResetTimer()
 	if _, err := (devload.Loader{Store: store, Reg: reg, Clock: clock, IDs: ids}).Load(ctx, kg.ID, bytes.NewReader(truth)); err != nil {
 		b.Fatal(err)
 	}
 	truth = nil
-	b.Logf("loaded %d objects and %d links in %v", man.Counts.Objects, man.Counts.Links, time.Since(start).Round(time.Second))
+	b.Logf("loaded %d objects and %d links in %v", man.Counts.Objects, man.Counts.Links, b.Elapsed().Round(time.Second))
 	snap, err := store.Snapshot(ctx, graph.ReadPoint{KG: kg.ID, Kind: graph.ReadLatest})
 	if err != nil {
 		b.Fatal(err)
@@ -117,12 +117,12 @@ func BenchmarkQualityMeasureScale(b *testing.B) {
 				var m runtime.MemStats
 				runtime.ReadMemStats(&m)
 				pk := startPeak()
-				t := time.Now()
+				b.ResetTimer()
 				n, err := c.run()
 				if err != nil {
 					b.Fatal(err)
 				}
-				b.ReportMetric(time.Since(t).Seconds(), "s")
+				b.ReportMetric(b.Elapsed().Seconds(), "s")
 				b.ReportMetric(pk.end(m.HeapAlloc), "MB-peak")
 				b.ReportMetric(float64(n), "signals")
 			}

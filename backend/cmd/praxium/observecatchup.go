@@ -59,33 +59,9 @@ func (o *observeDesk) catchUp(ctx context.Context, reg func() *model.Registry) {
 	o.mu.Lock()
 	floor := o.runFloor
 	o.mu.Unlock()
-	newest, kgs := int64(0), map[string]bool{}
-	var before int64
-	for looked := 0; looked < catchUpMaxRuns; {
-		page, err := o.runs.ListRuns(ctx, ingest.RunFilter{Stages: endedStages, Before: before, Limit: ingest.MaxRunListLimit})
-		if err != nil {
-			o.log.Warn("the runs could not be read to make their signals", slog.String("error", err.Error()))
-			return
-		}
-		stop := len(page) == 0
-		for _, rec := range page {
-			looked++
-			before = rec.No
-			newest = max(newest, rec.No)
-			if rec.No <= floor || !rec.EndedAt.IsZero() && rec.EndedAt.Before(horizon) {
-				stop = true
-				break
-			}
-			if o.made(rec) {
-				continue
-			}
-			if o.record(ctx, rec, reg) {
-				kgs[rec.KG.String()] = true
-			}
-		}
-		if stop || len(page) < ingest.MaxRunListLimit {
-			break
-		}
+	newest, kgs, ok := o.catchUpEnded(ctx, reg, floor, horizon)
+	if !ok {
+		return // the floor stays where it was, so the runs that were not looked at are looked at in the next round
 	}
 	for _, rec := range opened {
 		if rec.Stage == ingest.RunAwaitingConfirmation && !o.made(rec) && o.record(ctx, rec, reg) {
@@ -96,6 +72,37 @@ func (o *observeDesk) catchUp(ctx context.Context, reg func() *model.Registry) {
 	for kg := range kgs {
 		o.judgeSoon(kg)
 	}
+}
+
+// catchUpEnded makes the signals of the runs that are over, from the newest back to the floor or to the horizon, and gives the newest number it saw and the KGs it
+// made signals of. A read that fails gives ok false: the round ends and moves nothing.
+func (o *observeDesk) catchUpEnded(ctx context.Context, reg func() *model.Registry, floor int64, horizon time.Time) (newest int64, kgs map[string]bool, ok bool) {
+	kgs = map[string]bool{}
+	var before int64
+	for looked := 0; looked < catchUpMaxRuns; {
+		page, err := o.runs.ListRuns(ctx, ingest.RunFilter{Stages: endedStages, Before: before, Limit: ingest.MaxRunListLimit})
+		if err != nil {
+			o.log.Warn("the runs could not be read to make their signals", slog.String("error", err.Error()))
+			return newest, kgs, false
+		}
+		stop := len(page) == 0
+		for _, rec := range page {
+			looked++
+			before = rec.No
+			newest = max(newest, rec.No)
+			if rec.No <= floor || !rec.EndedAt.IsZero() && rec.EndedAt.Before(horizon) {
+				stop = true
+				break
+			}
+			if !o.made(rec) && o.record(ctx, rec, reg) {
+				kgs[rec.KG.String()] = true
+			}
+		}
+		if stop || len(page) < ingest.MaxRunListLimit {
+			break
+		}
+	}
+	return newest, kgs, true
 }
 
 // listAll reads the runs of the stages, newest first, up to max of them.
