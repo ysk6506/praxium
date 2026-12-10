@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/observe"
 )
 
@@ -99,8 +100,40 @@ type Rule struct {
 // Problem is one thing wrong with a document: where in it and what.
 type Problem struct {
 	Pointer string `json:"pointer"`
-	Message string `json:"message"`
+	// Code is the stable code of the problem (the Code constants of this file) and Params the values its sentence is made of (REQ-1272).
+	Code    string         `json:"code"`
+	Params  map[string]any `json:"params,omitempty"`
+	Message string         `json:"message"`
 }
+
+// The codes of the problems of a rule document.
+const (
+	CodeBody            = "alert_rule.body.invalid"
+	CodeUnknownField    = "alert_rule.field.unknown"
+	CodeFieldType       = "alert_rule.field.type"
+	CodeID              = "alert_rule.id.format"
+	CodeKind            = "alert_rule.kind.value"
+	CodeKindUnavailable = "alert_rule.kind.unavailable"
+	CodeSeverity        = "alert_rule.severity.value"
+	CodeRoute           = "alert_rule.route.format"
+	CodeResourceKind    = "alert_rule.match.resource_kind.value"
+	CodeResourceID      = "alert_rule.match.resource_id.invalid"
+	CodeMatchObjective  = "alert_rule.match.objective.invalid"
+	CodeMinState        = "alert_rule.min_state.invalid"
+	CodeNameMismatch    = "alert_rule.id.name_mismatch"
+)
+
+// Severities are the severities of a rule, the lowest first.
+func Severities() []string { return []string{SevInfo, SevWarning, SevCritical} }
+
+// ResourceKinds are the kinds of resource a root cause can be, which a rule may name in match.resource_kind.
+func ResourceKinds() []string { return append([]string(nil), resourceKinds...) }
+
+// AvailableKinds are the kinds a rule may have now: Kinds without the one that has no detection yet.
+func AvailableKinds() []string { return Kinds()[:len(Kinds())-1] }
+
+// MinStates are the states health_worsened may ask a root cause to reach.
+func MinStates() []string { return []string{observe.Degraded, observe.Failing} }
 
 var (
 	ruleIDForm = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
@@ -117,7 +150,12 @@ func ParseRule(body []byte) (Rule, []Problem) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&doc); err != nil {
-		return Rule{}, []Problem{{Message: "the body is not the document of an alert rule: " + err.Error()}}
+		ptr, reason, params := kernel.DecodeProblem(err)
+		code := map[string]string{"unknown_field": CodeUnknownField, "type": CodeFieldType}[reason]
+		if code == "" {
+			code = CodeBody
+		}
+		return Rule{}, []Problem{{Pointer: ptr, Code: code, Params: params, Message: "the body is not the document of an alert rule: " + err.Error()}}
 	}
 	return doc.Normalize(OriginDefinition)
 }
@@ -136,25 +174,27 @@ func (d RuleDoc) Normalize(origin string) (Rule, []Problem) {
 	return r, ps
 }
 
-func problem(ptr, msg string) []Problem { return []Problem{{Pointer: ptr, Message: msg}} }
+func problem(ptr, code string, params map[string]any, msg string) []Problem {
+	return []Problem{{Pointer: ptr, Code: code, Params: params, Message: msg}}
+}
 
 // checkHead judges the id, the kind, the severity and the route of a rule.
 func (r Rule) checkHead() []Problem {
 	var ps []Problem
 	if !ruleIDForm.MatchString(r.ID) {
-		ps = append(ps, problem("/id", "the id is a lowercase name: a letter, then letters, digits, _ and -, up to 64 characters")...)
+		ps = append(ps, problem("/id", CodeID, nil, "the id is a lowercase name: a letter, then letters, digits, _ and -, up to 64 characters")...)
 	}
 	switch {
 	case r.Kind == KindAnomaly:
-		ps = append(ps, problem("/kind", "the kind anomaly is not available yet (the detection of anomalies, REQ-183, is not built)")...)
+		ps = append(ps, problem("/kind", CodeKindUnavailable, map[string]any{"kind": KindAnomaly}, "the kind anomaly is not available yet (the detection of anomalies, REQ-183, is not built)")...)
 	case !contains(Kinds(), r.Kind):
-		ps = append(ps, problem("/kind", "the kind is one of "+strings.Join(Kinds()[:len(Kinds())-1], ", "))...)
+		ps = append(ps, problem("/kind", CodeKind, map[string]any{"allowed": AvailableKinds()}, "the kind is one of "+strings.Join(Kinds()[:len(Kinds())-1], ", "))...)
 	}
 	if !contains([]string{SevInfo, SevWarning, SevCritical}, r.Severity) {
-		ps = append(ps, problem("/severity", "the severity is info, warning or critical")...)
+		ps = append(ps, problem("/severity", CodeSeverity, map[string]any{"allowed": Severities()}, "the severity is info, warning or critical")...)
 	}
 	if !ruleIDForm.MatchString(r.Route) {
-		ps = append(ps, problem("/route", "the route is a routing key of the deployment: a lowercase name, and never the name of a person")...)
+		ps = append(ps, problem("/route", CodeRoute, nil, "the route is a routing key of the deployment: a lowercase name, and never the name of a person")...)
 	}
 	return ps
 }
@@ -164,10 +204,10 @@ func (r Rule) checkMatch() []Problem {
 	var ps []Problem
 	m := r.Match
 	if m.ResourceKind != "" && !contains(resourceKinds, m.ResourceKind) {
-		ps = append(ps, problem("/match/resource_kind", "the resource kind is one of "+strings.Join(resourceKinds, ", "))...)
+		ps = append(ps, problem("/match/resource_kind", CodeResourceKind, map[string]any{"allowed": ResourceKinds()}, "the resource kind is one of "+strings.Join(resourceKinds, ", "))...)
 	}
 	if m.ResourceID != "" && (!observe.SafeText(m.ResourceID) || m.ResourceKind == "") {
-		ps = append(ps, problem("/match/resource_id", "the resource id is the id of a resource in the definitions, and goes with resource_kind")...)
+		ps = append(ps, problem("/match/resource_id", CodeResourceID, nil, "the resource id is the id of a resource in the definitions, and goes with resource_kind")...)
 	}
 	return append(ps, r.checkCondition()...)
 }
@@ -177,10 +217,10 @@ func (r Rule) checkCondition() []Problem {
 	var ps []Problem
 	m := r.Match
 	if m.Objective != "" && (r.Kind != KindObjectiveMissed || !observe.SafeText(m.Objective)) {
-		ps = append(ps, problem("/match/objective", "an objective is named by a rule of the kind objective_missed, by its id")...)
+		ps = append(ps, problem("/match/objective", CodeMatchObjective, nil, "an objective is named by a rule of the kind objective_missed, by its id")...)
 	}
 	if r.MinState != "" && (r.Kind != KindHealthWorsened || r.MinState != observe.Degraded && r.MinState != observe.Failing) {
-		ps = append(ps, problem("/min_state", "min_state is degraded or failing, and belongs to a rule of the kind health_worsened")...)
+		ps = append(ps, problem("/min_state", CodeMinState, map[string]any{"allowed": MinStates()}, "min_state is degraded or failing, and belongs to a rule of the kind health_worsened")...)
 	}
 	return ps
 }
