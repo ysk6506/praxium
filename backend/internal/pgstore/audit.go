@@ -136,27 +136,55 @@ func auditSelect(p AuditPick) (string, []any) {
 	return q + " ORDER BY seq DESC LIMIT " + strconv.Itoa(limit), args
 }
 
+// The size of the work of the retention. One transaction of the writer has 60 seconds (ADR-0188), and a delete of every old line in one statement is
+// passed that when many have piled up (each line goes through the guard of the table and four indexes), so the lines go in batches, each in a transaction
+// of its own, and one call stops after so many batches; the work that is left is done by the next call (ADR-0209). They are variables so that a test can
+// make a small table long.
+var (
+	purgeBatch      = 10000
+	purgeMaxBatches = 500
+)
+
 // Purge deletes the lines older than a moment, which is the retention, and says how many. It is the one way a line leaves, and the one transaction in
-// which the table lets a line go.
+// which the table lets a line go. The lines go oldest first in batches of purgeBatch, each batch in a transaction of its own, so that no transaction is
+// near the time limit of the writer and what was deleted stays deleted when a later batch fails (the count is of what was deleted, with the error). A
+// call stops after purgeMaxBatches batches: when it deleted a whole number of them there may be more, and the next call goes on. A context that ends
+// stops it between two batches.
 func (a *AuditTable) Purge(ctx context.Context, before time.Time) (int64, error) {
 	sh, err := a.shard()
 	if err != nil {
 		return 0, err
 	}
-	var n int64
-	err = sh.tx(ctx, RoleApplier, false, func(tx *sql.Tx) error {
-		if _, qerr := tx.ExecContext(ctx, `SELECT set_config('praxium.audit_purge', 'on', true)`); qerr != nil {
-			return qerr
+	var total int64
+	for range purgeMaxBatches {
+		if err := ctx.Err(); err != nil {
+			return total, dbErr(err, "purge the audit record")
 		}
-		res, qerr := tx.ExecContext(ctx, `DELETE FROM audit_record WHERE at < $1`, before.UTC())
-		if qerr != nil {
+		var n int64
+		err = sh.tx(ctx, RoleApplier, false, func(tx *sql.Tx) error {
+			if _, qerr := tx.ExecContext(ctx, `SELECT set_config('praxium.audit_purge', 'on', true)`); qerr != nil {
+				return qerr
+			}
+			res, qerr := tx.ExecContext(ctx, `DELETE FROM audit_record WHERE seq IN (SELECT seq FROM audit_record WHERE at < $1 ORDER BY seq LIMIT $2)`,
+				before.UTC(), purgeBatch)
+			if qerr != nil {
+				return qerr
+			}
+			n, qerr = res.RowsAffected()
 			return qerr
+		})
+		if err != nil {
+			return total, dbErr(err, "purge the audit record")
 		}
-		n, qerr = res.RowsAffected()
-		return qerr
-	})
-	if err != nil {
-		return 0, dbErr(err, "purge the audit record")
+		total += n
+		if n < int64(purgeBatch) {
+			break
+		}
 	}
-	return n, nil
+	return total, nil
+}
+
+// PurgeLeft says whether a call of Purge that deleted n lines may have left old lines behind: it stopped at its limit, not for want of lines.
+func (a *AuditTable) PurgeLeft(n int64) bool {
+	return n > 0 && n >= int64(purgeBatch)*int64(purgeMaxBatches)
 }

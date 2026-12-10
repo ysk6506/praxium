@@ -27,11 +27,12 @@ func (s *Service) Expect(ctx context.Context, req Request, in query.ExpectInput)
 	if p != nil {
 		return Result[query.ExpectData]{}, p
 	}
+	capped := s.capWait(&in.Common)
 	ans, err := s.Queries.Expect(ctx, in, rf)
 	if err != nil {
 		return Result[query.ExpectData]{}, s.Refuse(req, err)
 	}
-	return Result[query.ExpectData]{Data: ans.Data, Meta: MetaOf(ans.Meta)}, nil
+	return done(s, ans, capped, readsOfExpect(ans.Data), len(ans.Data.Results)), nil
 }
 
 // CheckValues reads the JSON body of an expect question and asks it.

@@ -104,7 +104,7 @@
       },
       "UnreadItems": {
         "type": "object",
-        "description": "What the definitions make and no caller read in the window.",
+        "description": "What the definitions make and no caller read in the window. When the history was cut (meta.truncated) nothing is judged unread: what no kept line read is in undetermined, and these lists are empty.",
         "properties": {
           "object_types": {
             "type": "array",
@@ -159,6 +159,70 @@
               "required": ["id", "object_type", "attributes"]
             },
             "description": "Feeds whose type and attributes were all unread."
+          },
+          "undetermined": {
+            "$ref": "#/components/schemas/UnreadUndetermined"
+          }
+        },
+        "required": ["object_types", "attributes", "feeds", "undetermined"]
+      },
+      "UnreadUndetermined": {
+        "type": "object",
+        "description": "What no kept line of the history read when the history was cut (meta.truncated). That nobody read it is not known; the lists are empty when the history was not cut.",
+        "properties": {
+          "object_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Types no kept line read."
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "object_type": {
+                  "type": "string",
+                  "description": "The object type name."
+                },
+                "attribute": {
+                  "type": "string",
+                  "description": "The attribute name."
+                }
+              },
+              "required": ["object_type", "attribute"]
+            },
+            "description": "Attributes of the types that were read, that no kept line read."
+          },
+          "feeds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The id of the account or of the saved query."
+                },
+                "object_type": {
+                  "type": "string",
+                  "description": "The object type name."
+                },
+                "item_id": {
+                  "type": "string",
+                  "description": "The id of the definition item."
+                },
+                "attributes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The attribute names."
+                }
+              },
+              "required": ["id", "object_type", "attributes"]
+            },
+            "description": "Feeds whose type and attributes no kept line read."
           }
         },
         "required": ["object_types", "attributes", "feeds"]
@@ -195,7 +259,15 @@
               },
               "truncated": {
                 "type": "boolean",
-                "description": "True when the window had more lines than a history reads, so the oldest are not in it."
+                "description": "True when a kind of line had more lines in the window than a history reads (each kind has its own bound), so its oldest are not in it."
+              },
+              "truncated_records": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["mcp_read", "rest_read", "query_audit"]
+                },
+                "description": "Which kinds of line of the audit record were cut, each at its own bound. A use that is in no kept line may still have happened."
               },
               "ad_hoc_statements": {
                 "type": "integer",
@@ -209,6 +281,7 @@
               "until",
               "lines_read",
               "truncated",
+              "truncated_records",
               "ad_hoc_statements"
             ],
             "description": "What is known about the answer itself: the trace id and the facts the caller needs to read it."

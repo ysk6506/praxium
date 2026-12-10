@@ -25,7 +25,10 @@ type versionWorld struct {
 	changed, added, retired string
 }
 
-func newVersionWorld(t *testing.T) *versionWorld {
+func newVersionWorld(t *testing.T) *versionWorld { return newVersionWorldWith(t, nil) }
+
+// newVersionWorldWith is the world of the versions with an audit record on the server (nil is none).
+func newVersionWorldWith(t *testing.T, audit access.AuditLog) *versionWorld {
 	t.Helper()
 	fx, err := graph.NewFixture()
 	if err != nil {
@@ -103,7 +106,7 @@ func newVersionWorld(t *testing.T) *versionWorld {
 	logs := &bytes.Buffer{}
 	srv, err := httpapi.New(httpapi.Config{
 		Registry: fx.Reg, Authenticator: fixedAuthenticator{token: testToken, roles: []access.Role{access.RoleViewer}}, Clock: clock, IDs: kernel.NewSequentialIDs(),
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: past,
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: past, Audit: audit,
 	})
 	if err != nil {
 		t.Fatal(err)

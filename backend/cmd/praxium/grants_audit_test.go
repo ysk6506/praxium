@@ -350,3 +350,93 @@ func TestGaTheAuditFlagsAreChecked(t *testing.T) {
 		t.Errorf("raised: %v", raised.mcp.grantCap())
 	}
 }
+
+// gaPurger is an audit record whose retention deletes a bounded number of lines per call: it says what each call deleted, and whether it stopped at its limit.
+type gaPurger struct {
+	*access.MemoryAuditLog
+	calls []int64
+	fail  map[int]error
+}
+
+func (p *gaPurger) Purge(_ context.Context, _ time.Time) (int64, error) {
+	i := 0
+	for ; i < len(p.calls); i++ {
+		if p.calls[i] >= 0 {
+			break
+		}
+	}
+	n := p.calls[i]
+	p.calls[i] = -1
+	return n, p.fail[i]
+}
+
+func (p *gaPurger) PurgeLeft(n int64) bool { return n >= 100 }
+
+// [REQ-586]
+// The retention goes on while a call says that it stopped at its limit, and writes a line for each call that deleted lines; a call that fails after
+// deleting some is a line marked partial, and the rest is left for the next day (ADR-0209).
+func TestGaTheRetentionGoesOnWhileACallStoppedAtItsLimit(t *testing.T) {
+	clock := kernel.NewManualClock(time.Date(2030, 6, 1, 3, 0, 0, 0, time.UTC))
+	ctx := context.Background()
+	p := &gaPurger{MemoryAuditLog: gaAudit(clock), calls: []int64{100, 100, 7, 55}}
+	j := &auditJobs{audit: p, opts: auditOptions{retentionDays: 365}, clock: clock, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	j.purge(ctx)
+	lines := gaLines(t, p, access.ActionAuditPurged)
+	if len(lines) != 3 || p.calls[3] != 55 {
+		t.Fatalf("three calls (100, 100, 7) and no fourth: %d lines, calls left %v", len(lines), p.calls)
+	}
+	p = &gaPurger{MemoryAuditLog: gaAudit(clock), calls: []int64{100, 40, 50}, fail: map[int]error{1: errors.New("the writer was busy")}}
+	j.audit = p
+	j.purge(ctx)
+	lines = gaLines(t, p, access.ActionAuditPurged)
+	if len(lines) != 2 || p.calls[2] != 50 {
+		t.Fatalf("the failed call stops the job: %d lines, calls left %v", len(lines), p.calls)
+	}
+	var partial int
+	for _, l := range lines {
+		if l.Detail["partial"] == true {
+			partial++
+			if l.Detail["deleted"] != int64(40) {
+				t.Errorf("the partial line says what was deleted: %+v", l.Detail)
+			}
+		}
+	}
+	if partial != 1 {
+		t.Errorf("one line is partial: %+v", lines)
+	}
+	cctx, cancel := context.WithCancel(ctx)
+	cancel()
+	p = &gaPurger{MemoryAuditLog: gaAudit(clock), calls: []int64{100, 100}}
+	j.audit = p
+	j.purge(cctx)
+	if p.calls[0] != 100 {
+		t.Errorf("a context that has ended starts nothing: %v", p.calls)
+	}
+}
+
+// [REQ-586] [REQ-186]
+// A built-in read is in the log only: its durable line is the one of its route (ADR-0209). What the database refused of it is kept as a line of its own
+// kind, and a free-form statement and a saved query are lines as before.
+func TestGaABuiltinReadWritesNoDurableLineOfTheStatement(t *testing.T) {
+	clock := kernel.NewManualClock(time.Date(2030, 6, 1, 3, 0, 0, 0, time.UTC))
+	audit := gaAudit(clock)
+	a := queryAudit{slogAudit: slogAudit{slog.New(slog.NewTextHandler(io.Discard, nil))}, audit: audit, clock: clock}
+	ctx := context.Background()
+	for _, e := range []queryexec.Event{
+		{Account: "ada", Path: queryexec.PathBuiltin, SQLHash: "h1", Outcome: queryexec.OutcomeOK},
+		{Account: "ada", Path: queryexec.PathBuiltin, SQLHash: "h1", Outcome: queryexec.OutcomeBusy},
+		{Account: "ada", Path: queryexec.PathBuiltin, SQLHash: "h2", Outcome: queryexec.OutcomeDenied},
+		{Account: "ada", Path: queryexec.PathAdHoc, SQLHash: "h3", Outcome: queryexec.OutcomeOK},
+		{Account: "ada", Path: queryexec.PathSaved, SavedID: "rack-power", SQLHash: "h4", Outcome: queryexec.OutcomeOK},
+	} {
+		a.Record(ctx, e)
+	}
+	got := map[string]string{}
+	lines := gaLines(t, audit, access.ActionQueryAudit)
+	for _, l := range lines {
+		got[l.TargetKind+"/"+l.TargetID] = l.Outcome
+	}
+	if len(lines) != 3 || got["builtin_read/h2"] != access.OutcomeDenied || got["statement/h3"] != access.OutcomeOK || got["saved_query/rack-power"] != access.OutcomeOK {
+		t.Errorf("the lines of the record: %+v", got)
+	}
+}

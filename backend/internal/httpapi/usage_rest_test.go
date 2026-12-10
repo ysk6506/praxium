@@ -293,3 +293,83 @@ func TestTheUnreadItemsOfTheDefinitions(t *testing.T) {
 		t.Errorf("a viewer reads no history")
 	}
 }
+
+// readLines is the lines of the REST reads of the record, the oldest first, as route and the types they say were read.
+func readLines(t *testing.T, audit access.AuditLog) []access.AuditEntry {
+	t.Helper()
+	lines := usageLines(t, audit, access.ActionRESTRead)
+	for i, j := 0, len(lines)-1; i < j; i, j = i+1, j-1 {
+		lines[i], lines[j] = lines[j], lines[i]
+	}
+	return lines
+}
+
+// [REQ-186] [REQ-189]
+// Every read of the KG that gives data is in the read record, by every route that gives it: the questions sent by POST as well as the GET forms, the
+// check of values, the reachable set and the difference of two versions (ADR-0209). A type that is only read by them is not "read by nobody".
+func TestEveryReadOfTheKGIsInTheReadRecord(t *testing.T) {
+	audit := access.NewMemoryAuditLog(0, nil)
+	reads := &scriptedReads{}
+	w := buildKGWorld(t, kgOptions{audit: audit, reads: reads})
+	rack := sampleRackID
+	for _, call := range []struct{ path, body string }{
+		{"/v1/kgs/main/queries:find", `{"object_type":"Rack"}`},
+		{"/v1/kgs/main/queries:get", `{"object_id":"` + rack + `"}`},
+		{"/v1/kgs/main/queries:neighbors", `{"object_id":"` + rack + `"}`},
+		{"/v1/kgs/main/queries:reach", `{"object_id":"` + rack + `","link_types":["LOCATED_IN"]}`},
+		{"/v1/kgs/main/value-checks", `{"object_id":"` + rack + `","expected":{"name":"nobody-calls-it-this"}}`},
+	} {
+		if r := w.post(call.path, call.body); r.status != 200 {
+			t.Fatalf("%s: %d %s", call.path, r.status, r.body)
+		}
+	}
+	// a read that was refused is not in the record
+	if r := w.post("/v1/kgs/main/value-checks", `{"object_id":"obj_00000000000000000000000000000000","expected":{"name":"x"}}`); r.status != 404 {
+		t.Fatalf("a refused check: %d", r.status)
+	}
+	got := map[string]access.AuditEntry{}
+	for _, l := range readLines(t, audit) {
+		got[l.TargetID] = l
+	}
+	if len(readLines(t, audit)) != 5 {
+		t.Errorf("the five answered reads are in the record, the refused one is not: %+v", readLines(t, audit))
+	}
+	reach := got["reach"]
+	if rs := access.ParseReads(reach.Detail); len(rs) != 2 || rs[0].Type != "Rack" || rs[1].Type != "Site" || reach.KG != "main" || reach.Outcome != access.OutcomeOK {
+		t.Errorf("the reachable set: %+v", reach)
+	}
+	if _, ok := got["expect"]; !ok {
+		t.Errorf("the check of values is in the record: %+v", got)
+	}
+	if _, ok := got["find"]; !ok {
+		t.Errorf("the question of find by POST is in the record: %+v", got)
+	}
+}
+
+// [REQ-186] [REQ-130]
+// The difference of two versions is in the read record with the object types it showed and the attributes whose values came back.
+func TestTheDifferenceOfTwoVersionsIsInTheReadRecord(t *testing.T) {
+	audit := access.NewMemoryAuditLog(0, nil)
+	w := newVersionWorldWith(t, audit)
+	r := w.get(w.diffPath(w.v1, w.v2, "?shape=items"))
+	if r.status != 200 {
+		t.Fatalf("diff = %d %s", r.status, r.body)
+	}
+	lines := readLines(t, audit)
+	if len(lines) != 1 || lines[0].TargetID != "diff" {
+		t.Fatalf("one line for the diff: %+v", lines)
+	}
+	var sawServer, sawModel bool
+	for _, rd := range access.ParseReads(lines[0].Detail) {
+		sawServer = sawServer || rd.Type == "PhysicalServer"
+		for _, a := range rd.Attributes {
+			sawModel = sawModel || a == "model"
+		}
+	}
+	if !sawServer || !sawModel {
+		t.Errorf("the types and attributes of the diff: %+v", lines[0].Detail)
+	}
+	if strings.Contains(fmt.Sprint(lines[0].Detail), "M2") {
+		t.Errorf("no value in the record: %+v", lines[0].Detail)
+	}
+}
