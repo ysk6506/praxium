@@ -2,6 +2,8 @@ package falkorsink
 
 import (
 	"errors"
+	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -128,14 +130,35 @@ func (p *litParser) word() (any, error) {
 	case "false":
 		return false, nil
 	default:
-		if n, err := strconv.ParseInt(w, 10, 64); err == nil {
-			return n, nil
-		}
-		if x, err := strconv.ParseFloat(w, 64); err == nil {
-			return x, nil
-		}
-		return nil, errors.New("not a literal: " + w)
+		return literalNumber(w)
 	}
+}
+
+// The numbers a server reads as literals. An integer is digits only and has to fit in 64 bits; a float has a point with digits on both
+// sides or an exponent (a minus sign only: a plus is not in the grammar), and is finite. Text that is not one of the two (NaN, Infinity,
+// a number that is not in this form) is an error, as it is for the server; so the tests see a number written as an integer where a float
+// was meant, and a number that does not fit.
+var (
+	reIntLit   = regexp.MustCompile(`^-?[0-9]+$`)
+	reFloatLit = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?([eE]-?[0-9]+)?$`)
+)
+
+func literalNumber(w string) (any, error) {
+	if reIntLit.MatchString(w) {
+		n, err := strconv.ParseInt(w, 10, 64)
+		if err != nil {
+			return nil, errors.New("an integer literal that does not fit in 64 bits: " + w)
+		}
+		return n, nil
+	}
+	if reFloatLit.MatchString(w) {
+		x, err := strconv.ParseFloat(w, 64)
+		if err != nil || math.IsInf(x, 0) {
+			return nil, errors.New("a float literal that does not fit: " + w)
+		}
+		return x, nil
+	}
+	return nil, errors.New("not a literal: " + w)
 }
 
 func (p *litParser) str() (string, error) {

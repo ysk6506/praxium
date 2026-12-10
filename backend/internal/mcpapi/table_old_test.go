@@ -64,7 +64,7 @@ func TestTableOlderVersionRows5To9(t *testing.T) {
 			r := rg.do(legacyCall(t, tokViewer, v, "tools/list", nil))
 			res := r.result(t)
 			wantNoMembers(t, res, "resultType", "ttlMs", "cacheScope")
-			if r.status != 200 || strings.Join(toolNames(t, res), ",") != "kg_find,kg_get,kg_neighbors,kg_reachable,kg_schema,kg_whoami" {
+			if r.status != 200 || strings.Join(toolNames(t, res), ",") != "kg_cypher,kg_find,kg_get,kg_neighbors,kg_reachable,kg_schema,kg_whoami" {
 				t.Errorf("got %d %s", r.status, r.body)
 			}
 		})
@@ -84,7 +84,7 @@ func TestTableOlderVersionRows5To9(t *testing.T) {
 			r := rg.do(legacyCall(t, tokViewer, v, "tools/call", map[string]any{"name": "kg_nothing"}))
 			wantRPCError(t, r, http.StatusOK, codeInvalidParams)
 			data, _ := r.rpc(t)["error"].(map[string]any)["data"].(map[string]any)
-			if names, _ := data["tools"].([]any); len(names) != 6 || names[5] != "kg_whoami" {
+			if names, _ := data["tools"].([]any); len(names) != 7 || names[6] != "kg_whoami" {
 				t.Errorf("data = %v", data)
 			}
 		})

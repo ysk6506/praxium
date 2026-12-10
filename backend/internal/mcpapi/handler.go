@@ -51,6 +51,8 @@ type Config struct {
 	// ReadsNow gives the use case at the moment of a call, with the model the server holds then; nil means Reads.
 	ReadsNow func() *kgread.Service
 	Queries  Queries
+	// Cypher runs the query of kg_cypher on the copy of the KG in FalkorDB (ADR-0207); nil means the server keeps no copy: the tool answers server.unavailable.
+	Cypher kgread.CypherReader
 	// Limits are the limits of an account (REQ-513, REQ-519); nil means none.
 	Limits *kgread.AccountLimits
 	// Audit, when it is set, also keeps the read record of each call in the audit record (REQ-514, ADR-0194).
@@ -86,7 +88,7 @@ func New(cfg Config) (*Handler, error) {
 		h.origins[strings.TrimSpace(o)] = true
 	}
 	h.deps = ToolDeps{Info: cfg.Info, InfoNow: cfg.InfoNow, Directory: cfg.Directory, Counts: h.counts.snapshot, Reads: cfg.reads(),
-		Queries: cfg.Queries, Limits: cfg.Limits, MaxResultBytes: cfg.MaxResultBytes}
+		Queries: cfg.Queries, Cypher: cfg.Cypher, Limits: cfg.Limits, MaxResultBytes: cfg.MaxResultBytes}
 	h.reg = DefaultRegistry(h.deps)
 	for _, t := range cfg.Tools {
 		h.reg.Add(t)

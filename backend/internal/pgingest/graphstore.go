@@ -6,6 +6,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 )
 
@@ -13,13 +14,21 @@ import (
 
 var _ graph.GraphStoreKeeper = (*Store)(nil)
 
-const graphStoreColumns = "store_id, kind, addr, username, use_tls, ca_pem, password_secret, created_at, updated_at"
+const graphStoreColumns = "store_id, kind, addr, username, use_tls, ca_pem, password_secret, created_at, updated_at, max_sensitivity"
+
+// sensitivityOf is the text a store keeps: an empty level is open.
+func sensitivityOf(s model.Sensitivity) string {
+	if s == "" {
+		return string(model.SensitivityOpen)
+	}
+	return string(s)
+}
 
 type rowScanner interface{ Scan(dest ...any) error }
 
 func scanGraphStore(r rowScanner) (graph.GraphStore, error) {
 	var s graph.GraphStore
-	err := r.Scan(&s.ID, &s.Kind, &s.Addr, &s.User, &s.TLS, &s.CAPEM, &s.PasswordSecret, &s.CreatedAt, &s.UpdatedAt)
+	err := r.Scan(&s.ID, &s.Kind, &s.Addr, &s.User, &s.TLS, &s.CAPEM, &s.PasswordSecret, &s.CreatedAt, &s.UpdatedAt, &s.MaxSensitivity)
 	s.CreatedAt, s.UpdatedAt = s.CreatedAt.UTC(), s.UpdatedAt.UTC()
 	return s, err
 }
@@ -63,8 +72,8 @@ func (s *Store) GraphStore(ctx context.Context, id string) (graph.GraphStore, bo
 // CreateGraphStore makes a store; one with that id is a conflict.
 func (s *Store) CreateGraphStore(ctx context.Context, g graph.GraphStore) error {
 	err := s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "INSERT INTO graph_store ("+graphStoreColumns+") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-			g.ID, g.Kind, g.Addr, g.User, g.TLS, g.CAPEM, g.PasswordSecret, g.CreatedAt.UTC(), g.UpdatedAt.UTC())
+		_, err := tx.ExecContext(ctx, "INSERT INTO graph_store ("+graphStoreColumns+") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+			g.ID, g.Kind, g.Addr, g.User, g.TLS, g.CAPEM, g.PasswordSecret, g.CreatedAt.UTC(), g.UpdatedAt.UTC(), sensitivityOf(g.MaxSensitivity))
 		return err
 	})
 	if pgconn.IsUniqueViolation(err) {
@@ -76,8 +85,8 @@ func (s *Store) CreateGraphStore(ctx context.Context, g graph.GraphStore) error 
 // UpdateGraphStore replaces what a store holds but its id, kind and creation time.
 func (s *Store) UpdateGraphStore(ctx context.Context, g graph.GraphStore) error {
 	err := s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE graph_store SET addr = $2, username = $3, use_tls = $4, ca_pem = $5, password_secret = $6, updated_at = $7
-			WHERE store_id = $1`, g.ID, g.Addr, g.User, g.TLS, g.CAPEM, g.PasswordSecret, g.UpdatedAt.UTC())
+		res, err := tx.ExecContext(ctx, `UPDATE graph_store SET addr = $2, username = $3, use_tls = $4, ca_pem = $5, password_secret = $6, updated_at = $7, max_sensitivity = $8
+			WHERE store_id = $1`, g.ID, g.Addr, g.User, g.TLS, g.CAPEM, g.PasswordSecret, g.UpdatedAt.UTC(), sensitivityOf(g.MaxSensitivity))
 		if err != nil {
 			return err
 		}
