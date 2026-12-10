@@ -7,7 +7,6 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/mcpapi"
-	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/queryexec"
 	"github.com/ysk6506/praxium/backend/internal/savedquery"
 )
@@ -31,16 +30,16 @@ var (
 // agent is who asks, as the executor judges: an account that is never a person with the ability of a free-form query. The grade is the highest the
 // grants of the account give for every type of the KG, kept under the cap of the MCP interface (-mcp-max-sensitivity); an account that reads no type whole
 // runs no query, and one whose grants cannot be read runs none either (ADR-0194).
-func (d *mcpDesk) agent(ctx context.Context, who access.Subject, kg string) (queryexec.Caller, model.Sensitivity, *kgread.Problem) {
+func (d *mcpDesk) agent(ctx context.Context, who access.Subject, kg string) (queryexec.Caller, kgread.QueryStanding, *kgread.Problem) {
 	caller := queryexec.Caller{Account: who.ID}
-	grade, ok, p := d.reads().QueryGrade(ctx, who, kg)
+	st, ok, p := d.reads().QueryStanding(ctx, who, kg)
 	if p != nil {
-		return caller, "", p
+		return caller, kgread.QueryStanding{}, p
 	}
 	if !ok {
-		return caller, "", &kgread.Problem{Code: "permission.not_in_scope", Params: map[string]any{"reason": "no_whole_read", "kg": kg}}
+		return caller, kgread.QueryStanding{}, &kgread.Problem{Code: "permission.not_in_scope", Params: map[string]any{"reason": "no_whole_read", "kg": kg}}
 	}
-	return caller, grade, nil
+	return caller, st, nil
 }
 
 // refused turns an error of the executor or of the saved queries into the problem, and logs the one that no code names.
@@ -103,11 +102,11 @@ func (d *mcpDesk) QueryTool(ctx context.Context, name string) (mcpapi.QueryTool,
 }
 
 func (d *mcpDesk) RunQuery(ctx context.Context, who access.Subject, c mcpapi.QueryRun) (mcpapi.QueryAnswer, *kgread.Problem) {
-	caller, grade, denied := d.agent(ctx, who, c.KG)
+	caller, standing, denied := d.agent(ctx, who, c.KG)
 	if denied != nil {
 		return mcpapi.QueryAnswer{}, denied
 	}
-	res, _, err := d.q.svc.Run(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, Grade: grade, Caller: caller, Channel: queryexec.ChannelMCP})
+	res, _, err := d.q.svc.Run(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, Grade: standing.Grade, Scope: standing.Scope, Caller: caller, Channel: queryexec.ChannelMCP})
 	if err != nil {
 		return mcpapi.QueryAnswer{}, d.refused(err, "saved-query", c.ID, c.KG)
 	}

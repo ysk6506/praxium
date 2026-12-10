@@ -51,6 +51,8 @@ type qType struct {
 	Docs         []qAttr // the versioned properties, kept in the document, by attribute number
 	Own          []qAttr // the volatile properties that not every type has, kept in the table of values of the type
 	Subtree      []int   // the number of the type and of every type below it, ascending
+	// ScopeSlots are the attribute numbers of the scope keys of the type in slot order (model.Registry.ScopeSlots): what a row scope cuts the rows of the type by.
+	ScopeSlots []int
 }
 
 // qLink is one link type as the query schema shows it.
@@ -76,6 +78,8 @@ type qModel struct {
 	Links  []qLink
 	Rules  []qRule
 	Search map[[2]int]bool
+	// HasScope says that some type has a scope key: then a KG has the scoped sets of the query schema.
+	HasScope bool
 	// Assumed is, by number of type, how the default min_alive of the groups of the type is worked out (model.Registry.AssumedRuleOf).
 	Assumed map[int]model.AssumedRule
 }
@@ -143,6 +147,7 @@ func gatherType(reg *model.Registry, grades map[int]model.Sensitivity, t model.O
 		qt.Subtree = append(qt.Subtree, s.TypeNo)
 	}
 	sort.Ints(qt.Subtree)
+	qt.ScopeSlots = reg.ScopeSlots(t.ID)
 	return qt, nil
 }
 
@@ -171,6 +176,7 @@ func gatherModel(reg *model.Registry, sh shape, search SearchSet) (qModel, error
 			return qModel{}, err
 		}
 		qm.Types = append(qm.Types, qt)
+		qm.HasScope = qm.HasScope || len(qt.ScopeSlots) > 0
 	}
 	sortAttrs(qm.Common)
 	sort.Slice(qm.Types, func(i, j int) bool { return qm.Types[i].No < qm.Types[j].No })

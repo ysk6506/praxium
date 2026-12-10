@@ -22,24 +22,26 @@ type grantsRec struct {
 }
 
 type grantRec struct {
-	ID        string          `json:"id"`
-	Kind      string          `json:"subject_kind"`
-	Role      string          `json:"role"`
-	KGs       []string        `json:"kgs,omitempty"`
-	Members   []access.Member `json:"members,omitempty"`
-	MaxGrade  string          `json:"max_grade"`
-	Reason    string          `json:"reason,omitempty"`
-	GrantedBy string          `json:"granted_by"`
-	GrantedAt time.Time       `json:"granted_at"`
-	ExpiresAt time.Time       `json:"expires_at,omitzero"`
-	RevokedAt time.Time       `json:"revoked_at,omitzero"`
-	RevokedBy string          `json:"revoked_by,omitempty"`
-	Delegate  []string        `json:"delegate_grantable_roles,omitempty"`
+	ID      string          `json:"id"`
+	Kind    string          `json:"subject_kind"`
+	Role    string          `json:"role"`
+	KGs     []string        `json:"kgs,omitempty"`
+	Members []access.Member `json:"members,omitempty"`
+	// Conditions are the object conditions of the scope (ADR-0204); a record without them is a grant as it was before.
+	Conditions map[string][]string `json:"object_conditions,omitempty"`
+	MaxGrade   string              `json:"max_grade"`
+	Reason     string              `json:"reason,omitempty"`
+	GrantedBy  string              `json:"granted_by"`
+	GrantedAt  time.Time           `json:"granted_at"`
+	ExpiresAt  time.Time           `json:"expires_at,omitzero"`
+	RevokedAt  time.Time           `json:"revoked_at,omitzero"`
+	RevokedBy  string              `json:"revoked_by,omitempty"`
+	Delegate   []string            `json:"delegate_grantable_roles,omitempty"`
 }
 
 func (r grantRec) grant(subject string) access.Grant {
 	g := access.Grant{
-		ID: r.ID, SubjectID: subject, SubjectKind: access.SubjectKind(r.Kind), Role: access.Role(r.Role), Scope: access.Scope{KGs: r.KGs, Members: r.Members},
+		ID: r.ID, SubjectID: subject, SubjectKind: access.SubjectKind(r.Kind), Role: access.Role(r.Role), Scope: access.Scope{KGs: r.KGs, Members: r.Members, Conditions: r.Conditions},
 		MaxGrade: access.Grade(r.MaxGrade), Reason: r.Reason, GrantedBy: r.GrantedBy, GrantedAt: r.GrantedAt, ExpiresAt: r.ExpiresAt,
 		RevokedAt: r.RevokedAt, RevokedBy: r.RevokedBy,
 	}
@@ -111,7 +113,7 @@ func (s *Service) CreateGrant(ctx context.Context, actor access.Subject, req acc
 		return access.Grant{}, kernel.Errorf(kernel.CodeInvalidValue, "%q does not hold the role %s: a grant sets the scope of a role the subject has, it does not give the role", req.SubjectID, string(req.Role))
 	}
 	rec := grantRec{
-		ID: "g-" + s.random(8), Kind: owner.Kind, Role: string(req.Role), KGs: req.Scope.KGs, Members: req.Scope.Members, MaxGrade: string(req.MaxGrade),
+		ID: "g-" + s.random(8), Kind: owner.Kind, Role: string(req.Role), KGs: req.Scope.KGs, Members: req.Scope.Members, Conditions: req.Scope.Conditions, MaxGrade: string(req.MaxGrade),
 		Reason: req.Reason, GrantedBy: actor.ID, GrantedAt: now, ExpiresAt: req.ExpiresAt,
 	}
 	if req.Delegate != nil {
@@ -130,7 +132,7 @@ func (s *Service) CreateGrant(ctx context.Context, actor access.Subject, req acc
 			return access.Grant{}, err
 		}
 		s.audit(access.ActionGrantCreated, actor, "target", rec.ID, "target_kind", "grant", "subject", req.SubjectID, "role", rec.Role,
-			"kgs", rec.KGs, "members", memberTexts(rec.Members), "max_grade", rec.MaxGrade, "expires_at", rec.ExpiresAt)
+			"kgs", rec.KGs, "members", memberTexts(rec.Members), "condition_keys", conditionKeys(rec.Conditions), "max_grade", rec.MaxGrade, "expires_at", rec.ExpiresAt)
 		return rec.grant(req.SubjectID), nil
 	}
 	return access.Grant{}, kernel.Errorf(kernel.CodeConflict, "the grants of %q were changed at the same time; try again", req.SubjectID)
@@ -242,4 +244,15 @@ func (s *Service) ListGrants(ctx context.Context, subjectID string) ([]access.Gr
 
 func sortGrants(gs []access.Grant) {
 	sort.Slice(gs, func(i, j int) bool { return gs[i].ID < gs[j].ID })
+}
+
+// conditionKeys are the names of the properties an object condition names, sorted: the record of the audit says which scope keys a grant cuts by and never the
+// values, which may name people or places.
+func conditionKeys(conds map[string][]string) []string {
+	keys := make([]string, 0, len(conds))
+	for k := range conds {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }

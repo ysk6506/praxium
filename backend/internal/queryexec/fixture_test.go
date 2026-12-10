@@ -34,7 +34,10 @@ func fxProp(t *testing.T, id, name string, no int, vt string, class model.Change
 
 // fxModel is a machine (no 1) with a serial (open), a number of cpus (restricted) and a boot password (confidential), and a server (no 2)
 // below it; and two link types that go from a machine to a machine, one with a number weight.
-func fxModel(t *testing.T) pgstore.SchemaModel {
+func fxModel(t *testing.T) pgstore.SchemaModel { return fxModelWith(t, nil) }
+
+// fxModelWith is fxModel with the definitions changed by edit before the registry is made.
+func fxModelWith(t *testing.T, edit func(*model.Definitions)) pgstore.SchemaModel {
 	t.Helper()
 	common := model.Trait{
 		ID: fxID[model.TraitKind](t, "tr.common"), Name: "Common",
@@ -59,14 +62,24 @@ func fxModel(t *testing.T) pgstore.SchemaModel {
 		return model.LinkType{ID: fxID[model.LinkTypeKind](t, id), Name: name, Namespace: model.NamespaceStd, Meaning: meaning, Status: model.StatusActive,
 			Properties: props, Bindings: []model.Binding{{ID: fxID[model.BindingKind](t, "bd."+strings.TrimPrefix(id, "lt.")), From: end, To: end, Cardinality: model.CardManyToMany}}}
 	}
-	reg, err := model.NewRegistry(model.Definitions{ModelVersion: 1, Traits: []model.Trait{common}, ObjectTypes: []model.ObjectType{machine, server},
+	defs := model.Definitions{ModelVersion: 1, Traits: []model.Trait{common}, ObjectTypes: []model.ObjectType{machine, server},
 		LinkTypes: []model.LinkType{
 			ltype("lt.runs_on", "RUNS_ON", model.MeaningRunsOn, fxProp(t, "pr.runs_on.weight", "weight", 30, "vt.number", model.ChangeSlow)),
-			ltype("lt.connected_to", "CONNECTED_TO", model.MeaningConnectedTo)}})
+			ltype("lt.connected_to", "CONNECTED_TO", model.MeaningConnectedTo)}}
+	if edit != nil {
+		edit(&defs)
+	}
+	reg, err := model.NewRegistry(defs)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return pgstore.SchemaModel{Registry: reg, Search: pgschema.NewSearchSet(), WithStats: true}
+	search := pgschema.NewSearchSet()
+	if reg.HasScopeKeys() {
+		if search, err = pgschema.DefaultSearchSet(reg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return pgstore.SchemaModel{Registry: reg, Search: search, WithStats: true}
 }
 
 // world is the database and the executor on it.
@@ -85,6 +98,8 @@ type world struct {
 type worldOpts struct {
 	pool   pgconn.Config
 	config func(*Config)
+	// model is the model the KGs are made of (fxModel when nil).
+	model func(*testing.T) pgstore.SchemaModel
 }
 
 func fxKG(t *testing.T, n int) graph.KGID {
@@ -113,7 +128,11 @@ func newWorld(t *testing.T, opts ...worldOpts) *world {
 	t.Cleanup(func() { _ = pool.Close() })
 	w := &world{t: t, pool: pool, db: pool.DB(), st: st, audit: NewMemoryAudit(0)}
 	for n := 1; n <= 2; n++ {
-		rec, err := st.CreateStorageSchema(ctx, fxKG(t, n), fxModel(t))
+		made := fxModel
+		if o.model != nil {
+			made = o.model
+		}
+		rec, err := st.CreateStorageSchema(ctx, fxKG(t, n), made(t))
 		if err != nil {
 			t.Fatal(err)
 		}

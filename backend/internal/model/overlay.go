@@ -255,9 +255,6 @@ func checkOverlayFields(what string, p Property) []*kernel.Error {
 	if p.Required {
 		refuse("is required: required properties wait for the fill rate to mean something")
 	}
-	if p.ScopeKey {
-		refuse("is a scope key: the stored rows have no scope column yet")
-	}
 	if p.HistoryKind != "" {
 		refuse("sets history_kind: it follows from the change class")
 	}

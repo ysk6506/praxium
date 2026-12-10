@@ -20,7 +20,7 @@ func (g qGen) typeView(t qType) qObject {
 	for _, c := range t.Subtree {
 		branches = append(branches, g.typeBranch(t, g.typeByNo(c)))
 	}
-	return qObject{What: WhatView, Name: t.View, Body: strings.Join(branches, "\nUNION ALL\n"), Comment: typeComment(t), Columns: g.typeColumnComments(t)}
+	return qObject{What: WhatView, Name: t.View, Barrier: g.scoped, Body: strings.Join(branches, "\nUNION ALL\n"), Comment: typeComment(t), Columns: g.typeColumnComments(t)}
 }
 
 // typeBranch is the rows of one table of the union: the table of the type c, with the columns of the view of t.

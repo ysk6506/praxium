@@ -83,7 +83,9 @@ covers:
 | `id` | 아니오 | 저장할 때 채움 | 속성의 바뀌지 않는 ID(`pr.org.physical_server.management_department`). 처음 저장할 때 정해지고 이름을 바꿔도 그대로다. 손으로 쓰지 말고 `export`한 파일에서 가져온다 |
 | `attr_no` | 아니오 | 저장할 때 채움 | 속성 번호. 저장소가 처음 저장할 때 100000부터 차례로 준다. 한 번 준 번호는 다시 쓰이지 않는다 |
 
-다음 필드는 받지 않고, 쓰면 이유와 함께 오류다: `required`(채움률의 뜻이 정해질 때까지), `scope_key`, `history_kind`, `superseded_by`(조직 속성은 후속 속성 없이 `deprecated`로만 폐기한다), `change_class: dynamic`(흐름 수집이 생길 때까지).
+다음 필드는 받지 않고, 쓰면 이유와 함께 오류다: `required`(채움률의 뜻이 정해질 때까지), `history_kind`, `superseded_by`(조직 속성은 후속 속성 없이 `deprecated`로만 폐기한다), `change_class: dynamic`(흐름 수집이 생길 때까지).
+
+`scope_key: true`는 받는다. 문자열 속성에 쓰고 타입마다(상속 포함) 4개까지이며, 이 속성의 값으로 권한 부여의 객체 조건(`object_conditions`)이 읽기를 좁힌다(ADR-0204). 켜고 끄면 질의 스키마를 다시 만든다.
 
 ### 2.4 이름 규칙
 
