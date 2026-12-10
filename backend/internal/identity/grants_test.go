@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -129,4 +130,31 @@ func detailTexts(d map[string]any) []string {
 		}
 	}
 	return out
+}
+
+// [REQ-165] A grant keeps its object conditions, sorted and without repeats; the audit line names the keys and not one value; the rules of the conditions hold.
+func TestGrantsKeepObjectConditions(t *testing.T) {
+	r := idtNewRig(t)
+	rec := access.NewMemoryAuditLog(0, nil)
+	r.svc.rec = rec
+	r.person("ada", access.RoleViewer)
+	g, err := r.svc.CreateGrant(r.ctx, idtAdmin, access.GrantRequest{SubjectID: "ada", Role: access.RoleViewer,
+		Scope: access.Scope{Conditions: map[string][]string{"org.team": {"red-team", "blue-team", "blue-team"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.svc.GrantsOf(r.ctx, "ada")
+	if err != nil || len(got) != 1 || strings.Join(got[0].Scope.Conditions["org.team"], ",") != "blue-team,red-team" || g.Scope.Conditions["org.team"] == nil {
+		t.Fatalf("the conditions are kept: %+v %v", got, err)
+	}
+	lines, _ := rec.Query(r.ctx, access.AuditQuery{Action: access.ActionGrantCreated})
+	if len(lines) != 1 {
+		t.Fatalf("one audit line: %+v", lines)
+	}
+	text := fmt.Sprint(lines[0].Detail)
+	if !strings.Contains(text, "org.team") || strings.Contains(text, "red-team") || strings.Contains(text, "blue-team") {
+		t.Errorf("the audit line names the keys and no value: %s", text)
+	}
+	_, err = r.svc.CreateGrant(r.ctx, idtAdmin, access.GrantRequest{SubjectID: "ada", Role: access.RoleViewer, Scope: access.Scope{Conditions: map[string][]string{"org.team": {}}}})
+	idtWantCode(t, "a key with no value", err, kernel.CodeInvalidValue)
 }

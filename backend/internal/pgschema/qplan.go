@@ -11,6 +11,9 @@ import (
 // storage schema and nothing in another query schema, so what a grade does not make for itself is the one of the grade below it.
 func (g qGen) objects() []qObject {
 	var out []qObject
+	if g.scoped {
+		out = append(out, g.scopeFunctions()...)
+	}
 	for _, t := range g.qm.Types {
 		out = append(out, g.typeView(t))
 	}
@@ -61,12 +64,17 @@ func buildQuery(reg *model.Registry, sh shape, opts Options, search SearchSet) (
 		b.grades = append(b.grades, newGradeView(reg, grade))
 	}
 	steps := qm.fillSteps(b.store)
-	for _, watermark := range []bool{false, true} {
-		made, err := b.schemas(watermark)
-		if err != nil {
-			return nil, err
+	for _, scoped := range []bool{false, true} {
+		if scoped && !qm.HasScope {
+			continue
 		}
-		steps = append(steps, made...)
+		for _, watermark := range []bool{false, true} {
+			made, err := b.schemas(watermark, scoped)
+			if err != nil {
+				return nil, err
+			}
+			steps = append(steps, made...)
+		}
 	}
 	return steps, nil
 }
@@ -74,14 +82,14 @@ func buildQuery(reg *model.Registry, sh shape, opts Options, search SearchSet) (
 // schemas makes the three schemas of a set, each from the step that drops it to the step of its rights. A grade makes the objects
 // that are not the same as those the grade below it sees, so the schema of the highest grade has what is special to it and the search
 // path finds the rest in the schemas below.
-func (b queryBuild) schemas(watermark bool) ([]Step, error) {
+func (b queryBuild) schemas(watermark, scoped bool) ([]Step, error) {
 	var steps []Step
 	seen := map[string]string{}
 	for i, g := range b.grades {
-		schema := QuerySchemaName(b.kgNo, g.grade, watermark)
+		schema := setSchemaName(b.kgNo, g.grade, watermark, scoped)
 		steps = append(steps, Step{Phase: InTx, What: WhatSchema, Name: schema, SQL: "DROP SCHEMA IF EXISTS " + QuoteIdent(schema) + " CASCADE"},
 			Step{Phase: InTx, What: WhatSchema, Name: schema, SQL: "CREATE SCHEMA " + QuoteIdent(schema)})
-		gen := qGen{qm: b.qm, grade: g, store: b.store, watermark: watermark}
+		gen := qGen{qm: b.qm, grade: g, store: b.store, watermark: watermark, kgNo: b.kgNo, scoped: scoped}
 		for _, o := range gen.objects() {
 			if strings.Contains(o.Body, bodyTag) {
 				return nil, kernel.Errorf(kernel.CodeInternal, "the body of %s holds the quote of a function", o.Name)

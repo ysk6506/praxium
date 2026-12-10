@@ -17,7 +17,7 @@ func (g qGen) linkView(l qLink) qObject {
 	if text == "" {
 		text = "The links of the type " + l.Name + "."
 	}
-	return qObject{What: WhatView, Name: l.View, Comment: text + " It goes from src to dst, so the other way round is dst to src.", Columns: cols,
+	return qObject{What: WhatView, Name: l.View, Barrier: g.scoped, Comment: text + " It goes from src to dst, so the other way round is dst to src.", Columns: cols,
 		Body: "SELECT " + strings.Join(sel, ", ") + " FROM " + g.linkRows("l") + " WHERE l.type_no = " + strconv.Itoa(l.No)}
 }
 
@@ -48,7 +48,7 @@ func (g qGen) linkAll() qObject {
 	}
 	body := "SELECT lt.name AS type, l.src AS src, l.dst AS dst, l.grade AS grade, l.basis AS basis, " + props + " AS props FROM " + g.linkRows("l") +
 		" JOIN " + g.tbl(TableModelLinkType) + " lt ON lt.link_type_no = l.type_no"
-	return qObject{What: WhatView, Name: ViewLink, Body: body, Comment: "Every link of the KG. To read one type of link, use the view of the type: it has the properties as columns.",
+	return qObject{What: WhatView, Name: ViewLink, Barrier: g.scoped, Body: body, Comment: "Every link of the KG. To read one type of link, use the view of the type: it has the properties as columns.",
 		Columns: append([]qComment{{"type", "The name of the link type, the same as the name of its view."}}, append(linkBaseComments(),
 			qComment{"props", "The properties of the link by name, as a jsonb document."})...)}
 }
@@ -66,8 +66,8 @@ func (g qGen) objectView() qObject {
 		cols = append(cols, qComment{a.Name, attrComment(a)})
 	}
 	body := "SELECT " + strings.Join(sel, ", ") + " FROM " + g.tbl(TableObject) + " o JOIN " + g.tbl(TableModelType) + " mt ON mt.type_no = o.type_no" +
-		" LEFT JOIN " + g.stateRows(TableObjectState) + " os ON os.obj_no = o.obj_no WHERE " + g.alive("o")
-	return qObject{What: WhatView, Name: ViewObject, Body: body, Columns: cols,
+		" LEFT JOIN " + g.stateRows(TableObjectState) + " os ON os.obj_no = o.obj_no WHERE " + g.alive("o") + g.scopedAnd(g.visibleReg("o"))
+	return qObject{What: WhatView, Name: ViewObject, Body: body, Columns: cols, Barrier: g.scoped,
 		Comment: "Every object of the KG, of any type. To read the properties of a type, use the view of the type."}
 }
 
@@ -76,7 +76,8 @@ func (g qGen) identifierView() qObject {
 	if g.watermark {
 		cond = "i.seq_from <= " + g.readWatermark() + " AND (i.seq_to IS NULL OR i.seq_to > " + g.readWatermark() + ")"
 	}
-	return qObject{What: WhatView, Name: ViewIdentifier, Comment: "The identifiers that objects have in other systems (a serial number, an id in a management system).",
+	cond += g.scopedAnd(g.visibleObjNo("i.obj_no"))
+	return qObject{What: WhatView, Name: ViewIdentifier, Barrier: g.scoped, Comment: "The identifiers that objects have in other systems (a serial number, an id in a management system).",
 		Body: "SELECT i.obj_no AS id, i.scheme AS scheme, i.value AS value, i.scope AS scope FROM " + g.tbl(TableObjectIdentifier) + " i WHERE " + cond,
 		Columns: []qComment{{colID, "The number of the object."}, {"scheme", "The kind of identifier."}, {"value", "The identifier."},
 			{"scope", "The border the identifier is valid in; empty when it is valid everywhere."}}}

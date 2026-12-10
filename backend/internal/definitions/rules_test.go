@@ -2,6 +2,7 @@ package definitions
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -191,5 +192,33 @@ func TestLoweringASensitivityNeedsTheAdmin(t *testing.T) {
 	}
 	if _, err := r.svc.Approve(ctx, ApproveInput{ProposalID: p.ID, ContentHash: p.ContentHash, Actor: bob, Policy: Policy{Belongs: belongs, SensitivityApprover: true}}); err != nil {
 		t.Fatalf("the admin approves: %v", err)
+	}
+}
+
+// [REQ-163] [ADR-0208] an item that belongs to the whole scope alone (a saved query that reads no type) is refused to an approver of a part, and the refusal says why;
+// an approver of the whole scope approves it. A removal entry keeps the kind and the name of the item it removes.
+func TestWholeScopeOnlyItemsAreRefusedToAScopedApprover(t *testing.T) {
+	r := newRig(t)
+	_, p := r.propose("q", put("saved_query", "q1", `{}`))
+	p = review(t, r, p)
+	belongs := func(BranchEntry) Belonging { return Belonging{WholeScopeOnly: true} }
+	_, err := r.svc.Approve(ctx, ApproveInput{ProposalID: p.ID, ContentHash: p.ContentHash, Actor: bob, Policy: Policy{Belongs: belongs, ApproverScopes: []ScopeRef{{"type", "Rack"}}}})
+	if ae, ok := isErr[*ApprovalError](err); !ok || ae.Reason != RefusedOutOfScope || !strings.Contains(ae.Error(), "whole scope") {
+		t.Fatalf("a scoped approver: %v", err)
+	}
+	if _, err := r.svc.Approve(ctx, ApproveInput{ProposalID: p.ID, ContentHash: p.ContentHash, Actor: bob, Policy: Policy{Belongs: belongs}}); err != nil {
+		t.Fatalf("an approver of the whole scope: %v", err)
+	}
+}
+
+// [REQ-163] [ADR-0208] the entry of a removal keeps the kind and the name of the item, so that the grade and the scope of the change know what it removes.
+func TestARemovalEntryKeepsTheKindAndTheNameOfTheItem(t *testing.T) {
+	r := newRig(t)
+	set := r.apply(0, put("saved_query", "q1", `{"a":1}`)).Set
+	id := r.idOf(set, "q1")
+	b, _ := r.propose("drop", Change{ItemID: id, Remove: true})
+	got, err := r.svc.Branch(ctx, b.ID)
+	if err != nil || len(got.Entries) != 1 || got.Entries[0].Op != OpRemove || got.Entries[0].Kind != "saved_query" || got.Entries[0].Name != "q1" {
+		t.Fatalf("the entry: %+v %v", got.Entries, err)
 	}
 }

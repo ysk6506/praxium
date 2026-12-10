@@ -166,9 +166,8 @@ func TestRqcAChildOfAContextWhoseParentSourceComesLaterIsSolvedByTheRunOfThePare
 
 // [REQ-648]
 func TestRqcTwoRequestsToRunTheSameSourceAtTheSameTimeLetOneRunIn(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	e.attach(t, kg, plan)
 	const n = 6
 	errs := make([]error, n)

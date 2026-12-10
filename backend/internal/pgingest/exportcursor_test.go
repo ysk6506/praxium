@@ -12,8 +12,7 @@ import (
 //
 // [REQ-463]
 func TestPgiTheStateOfTheCopyOfAKGIsKeptAndGoesWithTheKG(t *testing.T) {
-	e := pgiOpen(t)
-	kg := e.kg(t, 1)
+	e, kg := pgiOpenKG(t)
 	if _, ok, err := e.st.ExportState(e.ctx, kg.ID, "falkordb:a"); err != nil || ok {
 		t.Fatalf("a KG that was not copied has no state: %v %v", ok, err)
 	}

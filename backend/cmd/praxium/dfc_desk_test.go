@@ -68,3 +68,34 @@ func TestDfcBelongingOfAMappingThatLowersASensitivity(t *testing.T) {
 		t.Fatalf("plain %+v, lowered %+v", plain, lowered)
 	}
 }
+
+// [REQ-163] [REQ-592] [REQ-600] [ADR-0208]
+// A saved query and an edge definition belong to the object types their text reads, so an approver who holds the scope of those types approves them; a removal
+// belongs to what the item of the head read; one that reads no type of the model belongs to the whole scope alone.
+func TestDfcBelongingOfAQueryIsTheTypesItReads(t *testing.T) {
+	reg, err := model.LoadStandard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := &queryReads{reg: reg, head: map[string]definitions.ResolvedItem{
+		"sq.old": {ItemID: "sq.old", Kind: definitions.KindSavedQuery, Name: "old", Body: []byte(`{"id":"old","sql":"SELECT r.id FROM rack r JOIN site s ON s.id = r.id"}`)}}}
+	put := q.belonging(definitions.BranchEntry{ItemID: "sq.by-rack", Op: definitions.OpAdd, Kind: definitions.KindSavedQuery, Name: "by-rack", Body: []byte(`{"id":"by-rack","sql":"SELECT id FROM rack"}`)})
+	if len(put.Scopes) != 1 || put.Scopes[0] != (definitions.ScopeRef{Kind: "type", ID: "Rack"}) || put.WholeScopeOnly {
+		t.Fatalf("a saved query that reads a rack: %+v", put)
+	}
+	edge := q.belonging(definitions.BranchEntry{ItemID: "ed.next", Op: definitions.OpAdd, Kind: definitions.KindEdgeDefinition, Name: "next", Body: []byte(`{"id":"next","sql":"SELECT a.id AS src, b.id AS dst FROM site a JOIN site b ON b.id = a.id"}`)})
+	if len(edge.Scopes) != 1 || edge.Scopes[0].ID != "Site" {
+		t.Fatalf("an edge definition: %+v", edge)
+	}
+	gone := q.belonging(definitions.BranchEntry{ItemID: "sq.old", Op: definitions.OpRemove, Kind: definitions.KindSavedQuery, Name: "old"})
+	if len(gone.Scopes) != 2 {
+		t.Fatalf("a removal belongs to what the item read: %+v", gone)
+	}
+	none := q.belonging(definitions.BranchEntry{ItemID: "sq.one", Op: definitions.OpAdd, Kind: definitions.KindSavedQuery, Name: "one", Body: []byte(`{"id":"one","sql":"SELECT 1"}`)})
+	if !none.WholeScopeOnly || len(none.Scopes) != 0 {
+		t.Fatalf("a query that reads no type belongs to the whole scope: %+v", none)
+	}
+	if bare := belongingOf(definitions.BranchEntry{ItemID: "sq.x", Kind: definitions.KindSavedQuery, Name: "x"}); !bare.WholeScopeOnly {
+		t.Fatalf("what the entry alone says: %+v", bare)
+	}
+}

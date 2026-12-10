@@ -21,6 +21,9 @@ amends_tests:
   - go:backend/internal/httpapi::TestWithoutAnAuthenticatorOnlyTheOpenRoutesAnswer
 test_change_reason: 계약에 경로 여덟 개가 더해져 경로마다 쓰는 표본 표(`pathSamples`, `requestSamples`)에 새 경로의 값을 더해야 했다. 표에 값을 더했을 뿐 어느 단언도 약해지지 않았고, 새 경로의 답과 역할은 같은 테스트들이 그대로 확인한다. 성공 응답은 새 테스트 `graphstore_test.go`가 서비스와 함께 확인한다.
 decision_hash: 31bf48056f5cbfd4
+amended_by:
+  - adr: "0207"
+    what: 그래프 저장소가 `max_sensitivity`(기본 `open`)를 가진다. 연결을 만들거나 고칠 때 주고, 바꾸면 `PATCH`의 응답이 `reload_required`를 준다. 테이블 `graph_store`에 열이 하나 더해진다(마이그레이션)
 ---
 # ADR-0173 그래프 저장소와 KG마다의 적재 대상을 REST로 고른다 — 비밀번호는 시크릿 저장소의 비밀을 가리킨다
 

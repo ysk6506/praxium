@@ -31,9 +31,8 @@ func pgiPlaceOf(t *testing.T, e *pgiEnv, run int64) string {
 
 // [REQ-701]
 func TestPgiAPageThatFailsHalfWayLeavesNothingNotEvenItsPlaceAndNoRowIsHalfWritten(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	ref := e.attach(t, kg, plan)
 	lease := e.open(t, kg, plan.Source.ID, "server-a")
 	sink, err := e.st.newSink(e.ctx, lease, plan)
@@ -93,9 +92,8 @@ func TestPgiAPageThatFailsHalfWayLeavesNothingNotEvenItsPlaceAndNoRowIsHalfWritt
 
 // [REQ-701] [REQ-648]
 func TestPgiAWriteOfAnOldAttemptAfterAnotherServerTookTheRunOverWritesNothing(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	ref := e.attach(t, kg, plan)
 	lease := e.open(t, kg, plan.Source.ID, "server-a")
 	sink, err := e.st.newSink(e.ctx, lease, plan)
@@ -149,11 +147,10 @@ func TestPgiAWriteOfAnOldAttemptAfterAnotherServerTookTheRunOverWritesNothing(t 
 
 // [REQ-702]
 func TestPgiReceivingAgainEmptiesTheSourcesPartitionAndBeginsAtTheFirstPageAndTheOtherSourcesAreLeftAlone(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
 	other := pgiPlan(t, `{"id":"src_two","adapter":"file","datasets":[{"id":"ds_one","parser":"csv","natural_key":["k"],"columns":[{"name":"k"}]}]}`,
 		`{"feeds":[{"id":"f_one","dataset":"ds_one","object_type":"Rack","creates_objects":true,"basis":"declared","attributes":[{"attribute":"name","column":"k"}],"identity":[{"components":[{"property":"asset_tag","column":"k"}]}]}]}`)
-	kg := e.kg(t, 1)
 	ref := e.attach(t, kg, plan)
 	refOther := e.attach(t, kg, other)
 	a := e.open(t, kg, plan.Source.ID, "server-a")
@@ -233,9 +230,8 @@ func (f pgiFailAfter) ReadPages(ctx context.Context, source string, ds ingest.Da
 
 // [REQ-701]
 func TestPgiAPageOfTenThousandRowsGoesInWithOneCopyOfEachTable(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	ref := e.attach(t, kg, plan)
 	lease := e.open(t, kg, plan.Source.ID, "server-a")
 	var b strings.Builder

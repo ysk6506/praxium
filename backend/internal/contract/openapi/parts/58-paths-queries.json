@@ -194,7 +194,7 @@
       "post": {
         "operationId": "createSavedQuery",
         "summary": "Save a query",
-        "description": "Saves a query when its check finds nothing wrong. The check prepares the SQL at every sensitivity grade (open, restricted, confidential) against the KG in check_kg (main by default), writes down the columns and the lowest grade at which it worked, and refuses what is wrong with every problem told and where it is: a field that is missing, a value that is not a :name or is not declared, SELECT *, a statement that does not read, a SQL the database cannot prepare. The id never changes and its tool name (the id with - written _) is never another query's. Needs the Idempotency-Key. For editors.",
+        "description": "Proposes a new saved query when its check finds nothing wrong, and merges the proposal where the policy of the server lets the caller approve it (a test deployment of one person with solo approval, and the caller holds the approver role); in any other case the proposal waits in review for the approval of another person (202). The saved query is a definition: the risk of the change (R1) and the approvals it asks of are those of every change of the definitions. The check prepares the SQL at every sensitivity grade (open, restricted, confidential) against the KG in check_kg (main by default), writes down the columns and the lowest grade at which it worked, and refuses what is wrong with every problem told and where it is: a field that is missing, a value that is not a :name or is not declared, SELECT *, a statement that does not read, a SQL the database cannot prepare. The id never changes and its tool name (the id with - written _) is never another query's. Needs the Idempotency-Key. For editors.",
         "tags": ["queries"],
         "x-required-role": ["editor"],
         "x-safe": false,
@@ -238,7 +238,7 @@
         },
         "responses": {
           "201": {
-            "description": "The saved query.",
+            "description": "The query was saved: the proposal was merged. ETag is its revision.",
             "headers": {
               "ETag": {
                 "$ref": "#/components/headers/ETag"
@@ -257,53 +257,103 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SavedQueryAnswer"
+                  "$ref": "#/components/schemas/SavedQueryChangeAnswer"
                 },
                 "example": {
                   "data": {
-                    "id": "servers-in-rack",
-                    "title": "Servers in a rack",
-                    "description": "Takes the name of a rack and gives the serial of each server mounted in it.",
-                    "sql": "SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial",
-                    "params": [
-                      {
-                        "name": "rack_name",
-                        "type": "string",
-                        "description": "The name of the rack, such as rack-a-01.",
-                        "required": true
-                      }
-                    ],
-                    "limits": {
-                      "timeout_ms": 10000,
-                      "max_rows": 200
+                    "state": "merged",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
                     },
-                    "expose": ["rest"],
-                    "engine": "sql",
-                    "tool_name": "q_servers_in_rack",
-                    "revision": 1,
-                    "columns": [
-                      {
-                        "name": "serial",
-                        "type": "text"
+                    "approvals_given": 1,
+                    "set_no": 3,
+                    "saved_query": {
+                      "id": "servers-in-rack",
+                      "title": "Servers in a rack",
+                      "description": "Takes the name of a rack and gives the serial of each server mounted in it.",
+                      "sql": "SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial",
+                      "params": [
+                        {
+                          "name": "rack_name",
+                          "type": "string",
+                          "description": "The name of the rack, such as rack-a-01.",
+                          "required": true
+                        }
+                      ],
+                      "limits": {
+                        "timeout_ms": 10000,
+                        "max_rows": 200
                       },
-                      {
-                        "name": "name",
-                        "type": "text"
-                      }
-                    ],
-                    "min_grade": "open",
-                    "status": "ok",
-                    "problems": [],
-                    "estimate": {
-                      "cost": 12.5,
-                      "rows": 3
+                      "expose": ["rest"],
+                      "engine": "sql",
+                      "tool_name": "q_servers_in_rack",
+                      "revision": 1,
+                      "columns": [
+                        {
+                          "name": "serial",
+                          "type": "text"
+                        },
+                        {
+                          "name": "name",
+                          "type": "text"
+                        }
+                      ],
+                      "min_grade": "open",
+                      "status": "ok",
+                      "problems": [],
+                      "estimate": {
+                        "cost": 12.5,
+                        "rows": 3
+                      },
+                      "checked_kg": "main",
+                      "checked_at": "2030-01-02T03:04:05Z",
+                      "created_by": "u-editor",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "updated_by": "u-editor",
+                      "updated_at": "2030-01-02T03:04:05Z"
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The proposal waits in review: the query is saved when it is merged. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the proposal: /v1/proposals/{proposal_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryChangeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "in_review",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
                     },
-                    "checked_kg": "main",
-                    "checked_at": "2030-01-02T03:04:05Z",
-                    "created_by": "u-editor",
-                    "created_at": "2030-01-02T03:04:05Z",
-                    "updated_by": "u-editor",
-                    "updated_at": "2030-01-02T03:04:05Z"
+                    "approvals_given": 0,
+                    "set_no": null,
+                    "saved_query": null
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
@@ -662,7 +712,7 @@
       "put": {
         "operationId": "replaceSavedQuery",
         "summary": "Save a new revision of a query",
-        "description": "Replaces the definition and checks it as saving a new one does. The id is the one in the path. Needs If-Match with the ETag as read (428 without it, 412 when the query changed since). For editors.",
+        "description": "Proposes the definition as a new revision and checks it as saving a new one does; the proposal is merged or waits in review as for a new query (202). A definition that is the one the main line holds makes no proposal (state unchanged). The id is the one in the path. Needs If-Match with the ETag as read (428 without it, 412 when the query changed since). For editors.",
         "tags": ["queries"],
         "x-required-role": ["editor"],
         "x-safe": false,
@@ -715,7 +765,7 @@
         },
         "responses": {
           "200": {
-            "description": "The saved query.",
+            "description": "The query was saved (merged) or is as it was (unchanged). ETag is its revision.",
             "headers": {
               "ETag": {
                 "$ref": "#/components/headers/ETag"
@@ -727,53 +777,103 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SavedQueryAnswer"
+                  "$ref": "#/components/schemas/SavedQueryChangeAnswer"
                 },
                 "example": {
                   "data": {
-                    "id": "servers-in-rack",
-                    "title": "Servers in a rack",
-                    "description": "Takes the name of a rack and gives the serial of each server mounted in it.",
-                    "sql": "SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial",
-                    "params": [
-                      {
-                        "name": "rack_name",
-                        "type": "string",
-                        "description": "The name of the rack, such as rack-a-01.",
-                        "required": true
-                      }
-                    ],
-                    "limits": {
-                      "timeout_ms": 10000,
-                      "max_rows": 200
+                    "state": "merged",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
                     },
-                    "expose": ["rest"],
-                    "engine": "sql",
-                    "tool_name": "q_servers_in_rack",
-                    "revision": 2,
-                    "columns": [
-                      {
-                        "name": "serial",
-                        "type": "text"
+                    "approvals_given": 1,
+                    "set_no": 4,
+                    "saved_query": {
+                      "id": "servers-in-rack",
+                      "title": "Servers in a rack",
+                      "description": "Takes the name of a rack and gives the serial of each server mounted in it.",
+                      "sql": "SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial",
+                      "params": [
+                        {
+                          "name": "rack_name",
+                          "type": "string",
+                          "description": "The name of the rack, such as rack-a-01.",
+                          "required": true
+                        }
+                      ],
+                      "limits": {
+                        "timeout_ms": 10000,
+                        "max_rows": 200
                       },
-                      {
-                        "name": "name",
-                        "type": "text"
-                      }
-                    ],
-                    "min_grade": "open",
-                    "status": "ok",
-                    "problems": [],
-                    "estimate": {
-                      "cost": 12.5,
-                      "rows": 3
+                      "expose": ["rest"],
+                      "engine": "sql",
+                      "tool_name": "q_servers_in_rack",
+                      "revision": 2,
+                      "columns": [
+                        {
+                          "name": "serial",
+                          "type": "text"
+                        },
+                        {
+                          "name": "name",
+                          "type": "text"
+                        }
+                      ],
+                      "min_grade": "open",
+                      "status": "ok",
+                      "problems": [],
+                      "estimate": {
+                        "cost": 12.5,
+                        "rows": 3
+                      },
+                      "checked_kg": "main",
+                      "checked_at": "2030-01-02T03:04:05Z",
+                      "created_by": "u-editor",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "updated_by": "u-editor",
+                      "updated_at": "2030-01-02T03:04:05Z"
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The proposal waits in review: the new revision is stored when it is merged. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the proposal: /v1/proposals/{proposal_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryChangeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "in_review",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
                     },
-                    "checked_kg": "main",
-                    "checked_at": "2030-01-02T03:04:05Z",
-                    "created_by": "u-editor",
-                    "created_at": "2030-01-02T03:04:05Z",
-                    "updated_by": "u-editor",
-                    "updated_at": "2030-01-02T03:04:05Z"
+                    "approvals_given": 0,
+                    "set_no": null,
+                    "saved_query": null
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
@@ -829,7 +929,7 @@
       "delete": {
         "operationId": "deleteSavedQuery",
         "summary": "Delete a saved query",
-        "description": "Deletes it. Needs If-Match with the ETag as read. For editors.",
+        "description": "Proposes the removal of the query (a change of the definitions of risk R2); it is merged or waits in review as a save is (202). Needs If-Match with the ETag as read. For editors.",
         "tags": ["queries"],
         "x-required-role": ["editor"],
         "x-safe": false,
@@ -850,7 +950,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The query, deleted.",
+            "description": "The query was removed: the proposal was merged.",
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
@@ -859,12 +959,59 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SavedQueryDeletedAnswer"
+                  "$ref": "#/components/schemas/SavedQueryChangeAnswer"
                 },
                 "example": {
                   "data": {
-                    "id": "servers-in-rack",
-                    "deleted": true
+                    "state": "merged",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R2",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "approvals_given": 1,
+                    "set_no": 5,
+                    "saved_query": null
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The proposal waits in review: the query is removed when it is merged. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the proposal: /v1/proposals/{proposal_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryChangeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "in_review",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "approvals_given": 0,
+                    "set_no": null,
+                    "saved_query": null
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"

@@ -50,7 +50,7 @@ var forbiddenPrefixes = []string{
 var forbiddenRelations = map[string]bool{"pg_stat_activity": true, "pg_stat_ssl": true, "pg_stat_gssapi": true}
 
 var (
-	setSchemaForm     = regexp.MustCompile(`^q_[0-9]+_(open|restricted|confidential)(_w)?$`)
+	setSchemaForm     = regexp.MustCompile(`^q_[0-9]+_(open|restricted|confidential)(_r)?(_w)?$`)
 	storageSchemaForm = regexp.MustCompile(`^s_[0-9]+$`)
 )
 
@@ -195,11 +195,16 @@ func (s *Screened) checkQualifier(name string) *Error {
 // the grade and of those below it, the usual set or the one for a large apply, whichever the head of the KG says is the current (REQ-666,
 // REQ-627). Without it a query could name the other set, and read the KG as it was not meant to be seen. A name in the database that is
 // not a schema of this KG is refused by its rights.
-func (s *Screened) CheckSchemas(kgNo int64, grade model.Sensitivity, watermark bool) *Error {
+func (s *Screened) CheckSchemas(kgNo int64, grade model.Sensitivity, watermark, scoped bool) *Error {
 	allowed := map[string]bool{}
 	for _, g := range pgschema.QueryGrades() {
 		if gradeRank(g) <= gradeRank(grade) {
-			allowed[pgschema.QuerySchemaName(kgNo, g, watermark)] = true
+			name := pgschema.QuerySchemaName(kgNo, g, watermark)
+			if scoped {
+				// a caller whose rows are cut reads the scoped set and no schema of the usual one (ADR-0204)
+				name = pgschema.ScopedSchemaName(kgNo, g, watermark)
+			}
+			allowed[name] = true
 		}
 	}
 	for _, name := range s.schemas {

@@ -386,34 +386,6 @@
         },
         "required": ["data", "meta"]
       },
-      "SavedQueryDeleted": {
-        "type": "object",
-        "description": "A saved query that was deleted.",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "The id."
-          },
-          "deleted": {
-            "type": "boolean",
-            "description": "Always true."
-          }
-        },
-        "required": ["id", "deleted"]
-      },
-      "SavedQueryDeletedAnswer": {
-        "type": "object",
-        "description": "A saved query that was deleted.",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/SavedQueryDeleted"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/Meta"
-          }
-        },
-        "required": ["data", "meta"]
-      },
       "SavedQueryRecheck": {
         "type": "object",
         "description": "What the check of all the saved queries found.",
@@ -798,6 +770,79 @@
             "description": "The workers one node of the plan may start."
           }
         }
+      },
+      "SavedQueryChange": {
+        "type": "object",
+        "description": "How a save or a removal of a saved query ended. It goes as a proposal of the definitions: state merged says it is in the main line now (and saved_query is the query as the table holds it, null after a removal); in_review says it waits for the approval of another person, approved that it is approved and waits behind another proposal that changes the same item; unchanged says the definition is the one the main line holds and no proposal was made. Nothing of a change that waits is stored or served until it is merged: follow it with GET /v1/proposals/{proposal_id}.",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["merged", "in_review", "approved", "unchanged"],
+            "description": "Where the change stands."
+          },
+          "proposal_id": {
+            "type": ["string", "null"],
+            "description": "The proposal that carries the change (GET /v1/proposals/{proposal_id}); null when nothing was proposed."
+          },
+          "risk_grade": {
+            "type": ["string", "null"],
+            "enum": ["R0", "R1", "R2", "R3", null],
+            "description": "The risk of the change, as the server graded it: it decides how many approvals the change needs."
+          },
+          "approvals_needed": {
+            "type": "object",
+            "description": "What the grade asks of the approvals.",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "description": "How many people approve."
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "When not empty, one of the approvals is given with one of these roles."
+              }
+            },
+            "required": ["count", "roles"]
+          },
+          "approvals_given": {
+            "type": "integer",
+            "description": "How many approvals the proposal holds for its content."
+          },
+          "set_no": {
+            "type": ["integer", "null"],
+            "description": "The number of the definition set the merge made; null while the change is not merged."
+          },
+          "saved_query": {
+            "type": ["object", "null"],
+            "description": "The saved query after a merge of a save, or when unchanged, with the fields of SavedQuery; null in any other state and after a removal.",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "state",
+          "proposal_id",
+          "risk_grade",
+          "approvals_needed",
+          "approvals_given",
+          "set_no",
+          "saved_query"
+        ]
+      },
+      "SavedQueryChangeAnswer": {
+        "type": "object",
+        "description": "How a change of a saved query ended.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SavedQueryChange"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
       }
     }
   }

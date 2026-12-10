@@ -117,6 +117,15 @@ func pgiOpen(t *testing.T) *pgiEnv {
 	return pgiOpenOn(t, pgconn.NewMigratedTestDatabase(t))
 }
 
+// pgiOpenKG is pgiOpen and the first KG of the standard model (pgiKG(t, 1)) made in it, as e.kg(t, 1) makes it: the database is a copy of a
+// template that holds it (pgstore.NewTestDatabaseWithKG, ADR-0120), which saves the second or so that making the KG's tables takes.
+func pgiOpenKG(t *testing.T) (*pgiEnv, graph.KG) {
+	t.Helper()
+	pgiParallel(t)
+	dsn, kg := pgstore.NewTestDatabaseWithKG(t, true, pgiKG(t, 1), "", nil)
+	return pgiOpenOn(t, dsn), kg
+}
+
 // pgiSerial are the tests that run alone, after the others of this unit (ADR-0120): the ones that hold what the planner reads to
 // bounds, whose plans come from the statistics ANALYZE and the autovacuum make, and the one that measures the lock table every
 // connection of the server shares.

@@ -11,6 +11,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/secrets"
 )
@@ -75,15 +76,25 @@ func serveGraphStores(ctx context.Context, p serverPlan, d wiring, on servedStor
 }
 
 // offer gives the routes of the graph stores the desk; a server that has none (a nil desk) leaves them to say so.
-func (g *graphDesk) offer(cfg *httpapi.Config) {
+func (g *graphDesk) offer(cfg *httpapi.Config, limits kgread.LimitSettings, clock kernel.Clock) {
 	if g != nil {
 		cfg.GraphStores = g
+		// the calls of the REST route of the graph are counted against the limits of the account like those of /mcp, apart from them
+		cfg.GraphQuery = g.cypher(kgread.NewAccountLimits(limits, clock))
 	}
+}
+
+// storeLevel is the highest sensitivity a store holds: an empty one is open.
+func storeLevel(s graph.GraphStore) model.Sensitivity {
+	if !s.MaxSensitivity.Valid() {
+		return model.SensitivityOpen
+	}
+	return s.MaxSensitivity
 }
 
 func graphStoreInfoOf(s graph.GraphStore) httpapi.GraphStoreInfo {
 	return httpapi.GraphStoreInfo{ID: s.ID, Kind: s.Kind, Addr: s.Addr, User: s.User, TLS: s.TLS, HasCA: s.CAPEM != "", PasswordSecret: s.PasswordSecret,
-		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}
+		MaxSensitivity: string(s.MaxSensitivity), CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}
 }
 
 // refusal is a rule that a request broke, in the code of an invalid request, so that the route says it as a wrong field.
@@ -147,7 +158,7 @@ func (g *graphDesk) check(ctx context.Context, s graph.GraphStore) error {
 func (g *graphDesk) CreateGraphStore(ctx context.Context, in httpapi.GraphStoreInput) (httpapi.GraphStoreInfo, error) {
 	now := g.clock.Now().UTC()
 	s := graph.GraphStore{ID: in.ID, Kind: graph.GraphStoreKindFalkorDB, Addr: in.Addr, User: in.User, TLS: in.TLS, CAPEM: in.CAPEM,
-		PasswordSecret: in.PasswordSecret, CreatedAt: now, UpdatedAt: now}
+		PasswordSecret: in.PasswordSecret, MaxSensitivity: model.Sensitivity(in.MaxSensitivity), CreatedAt: now, UpdatedAt: now}
 	if err := g.check(ctx, s); err != nil {
 		return httpapi.GraphStoreInfo{}, err
 	}
@@ -177,6 +188,15 @@ func (g *graphDesk) ChangeGraphStore(ctx context.Context, id string, in httpapi.
 	if in.PasswordSecret != nil {
 		s.PasswordSecret = *in.PasswordSecret
 	}
+	moved := false
+	if in.MaxSensitivity != nil {
+		level := model.Sensitivity(*in.MaxSensitivity)
+		if level == "" {
+			level = model.SensitivityOpen
+		}
+		moved = level.Rank() != storeLevel(s).Rank()
+		s.MaxSensitivity = level
+	}
 	s.UpdatedAt = g.clock.Now().UTC()
 	if err := g.check(ctx, s); err != nil {
 		return httpapi.GraphStoreInfo{}, err
@@ -184,7 +204,9 @@ func (g *graphDesk) ChangeGraphStore(ctx context.Context, id string, in httpapi.
 	if err := g.stores.UpdateGraphStore(ctx, s); err != nil {
 		return httpapi.GraphStoreInfo{}, err
 	}
-	return graphStoreInfoOf(s), nil
+	out := graphStoreInfoOf(s)
+	out.ReloadRequired = moved // the graphs hold what the old level let in: they are loaded again (POST /v1/kgs/{kg}/graph-store:rebuild)
+	return out, nil
 }
 
 func (g *graphDesk) DeleteGraphStore(ctx context.Context, id string) error {

@@ -32,20 +32,26 @@ func writeCommand(w io.Writer, args []string) error {
 	return bw.Flush()
 }
 
+// budget is what one reply may still take: bytes, and how deep it may nest.
+type budget struct{ left, depth int }
+
 // readReply reads one reply: a string, an int64, nil, a []any of replies; an error reply comes back as a *serverError.
 func readReply(r *bufio.Reader) (any, error) {
-	budget := maxReplyBytes
-	return readValue(r, 0, &budget)
+	b := budget{left: maxReplyBytes, depth: maxReplyDepth}
+	return readValue(r, 0, &b)
 }
 
-func readLine(r *bufio.Reader, budget *int) (string, error) {
+// errTooLong is a reply that took more than its budget: a query that asks for more than the caller may be given.
+var errTooLong = errors.New("the reply is too long")
+
+func readLine(r *bufio.Reader, b *budget) (string, error) {
 	line, err := r.ReadString('\n')
-	*budget -= len(line)
+	b.left -= len(line)
 	if err != nil {
 		return "", err
 	}
-	if *budget < 0 {
-		return "", errors.New("the reply is too long")
+	if b.left < 0 {
+		return "", errTooLong
 	}
 	if len(line) < 2 || line[len(line)-2] != '\r' {
 		return "", errors.New("a line of the reply does not end with CRLF")
@@ -53,11 +59,11 @@ func readLine(r *bufio.Reader, budget *int) (string, error) {
 	return line[:len(line)-2], nil
 }
 
-func readValue(r *bufio.Reader, depth int, budget *int) (any, error) {
-	if depth > maxReplyDepth {
+func readValue(r *bufio.Reader, depth int, b *budget) (any, error) {
+	if depth > b.depth {
 		return nil, errors.New("the reply is nested too deep")
 	}
-	line, err := readLine(r, budget)
+	line, err := readLine(r, b)
 	if err != nil {
 		return nil, err
 	}
@@ -73,14 +79,14 @@ func readValue(r *bufio.Reader, depth int, budget *int) (any, error) {
 	case ':':
 		return readInteger(body)
 	case '$':
-		return readBulk(r, body, budget)
+		return readBulk(r, body, b)
 	case '*':
-		return readArray(r, body, depth, budget)
+		return readArray(r, body, depth, b)
 	}
 	return nil, errors.New("the reply has a type this client does not read")
 }
 
-func readBulk(r *bufio.Reader, lenText string, budget *int) (any, error) {
+func readBulk(r *bufio.Reader, lenText string, b *budget) (any, error) {
 	n, err := strconv.Atoi(lenText)
 	if err != nil || n < -1 || n > maxReplyBytes {
 		return nil, errors.New("the length of a string of the reply is not usable")
@@ -88,9 +94,9 @@ func readBulk(r *bufio.Reader, lenText string, budget *int) (any, error) {
 	if n == -1 {
 		return nil, nil
 	}
-	*budget -= n
-	if *budget < 0 {
-		return nil, errors.New("the reply is too long")
+	b.left -= n
+	if b.left < 0 {
+		return nil, errTooLong
 	}
 	buf := make([]byte, n+2)
 	if _, err := io.ReadFull(r, buf); err != nil {
@@ -110,7 +116,7 @@ func readInteger(body string) (any, error) {
 	return n, nil
 }
 
-func readArray(r *bufio.Reader, lenText string, depth int, budget *int) (any, error) {
+func readArray(r *bufio.Reader, lenText string, depth int, b *budget) (any, error) {
 	n, err := strconv.Atoi(lenText)
 	if err != nil || n < -1 || n > maxReplyItems {
 		return nil, errors.New("the length of an array of the reply is not usable")
@@ -120,7 +126,7 @@ func readArray(r *bufio.Reader, lenText string, depth int, budget *int) (any, er
 	}
 	out := make([]any, 0, min(n, 64))
 	for i := 0; i < n; i++ {
-		v, err := readValue(r, depth+1, budget)
+		v, err := readValue(r, depth+1, b)
 		var se *serverError
 		if errors.As(err, &se) {
 			v, err = se.text, nil // an error inside an array is data of the array

@@ -4,9 +4,9 @@ import "testing"
 
 // [REQ-863]
 func TestHkaASignalIsMarkedOnceOnEveryRowOfTheSourceAndNeverTwice(t *testing.T) {
-	e := pgiOpen(t)
+	e, kgA := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kgA, kgB := e.kg(t, 1), e.kg(t, 2)
+	kgB := e.kg(t, 2)
 	e.attach(t, kgA, plan)
 	e.attach(t, kgB, plan)
 	if n := e.count(t, `SELECT count(*) FROM source_state WHERE signal_pending_at IS NOT NULL`); n != 0 {

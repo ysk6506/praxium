@@ -21,6 +21,9 @@ updates_docs:
   - ARCHITECTURE.md
 amends_tests: []
 decision_hash: 3858685034e5ba95
+amended_by:
+  - adr: "0207"
+    what: MCP의 기본 툴이 여섯에서 일곱이 된다. `kg_cypher`가 더해진다. REQ-599("임의의 SQL을 받는 툴이 없다")는 그대로이고, 이 툴은 SQL이 아니라 적재한 그래프에 읽기 전용 Cypher를 보낸다(결정 14)
 ---
 # ADR-0190 KG를 읽는 MCP 툴과 저장한 질의의 툴
 

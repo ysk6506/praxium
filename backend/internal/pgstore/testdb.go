@@ -140,6 +140,25 @@ func NewTestStoreWith(tb TB, clock LeaseClock) *Store {
 	if dsn == "" {
 		return nil
 	}
+	return openTestStore(tb, dsn, clock)
+}
+
+// NewTestStoreWithKG is NewTestStore with kg made in it, as CreateKG makes it, and returns the KG as CreateKG returned it. The
+// database is a copy of a template that holds the KG (NewTestDatabaseWithKG, ADR-0120), which saves the second or so that making
+// the KG's tables takes; the KG is the same for every call that gives the same one.
+func NewTestStoreWithKG(tb TB, kg graph.KG) (*Store, graph.KG) {
+	tb.Helper()
+	dsn, made := NewTestDatabaseWithKG(tb, false, kg, "", nil)
+	if dsn == "" {
+		return nil, graph.KG{}
+	}
+	return openTestStore(tb, dsn, LeaseClockCaller), made
+}
+
+// openTestStore opens a Store with the standard model (without the statistics objects) on a test database, closed when the test
+// ends.
+func openTestStore(tb TB, dsn string, clock LeaseClock) *Store {
+	tb.Helper()
 	models, err := StandardModels(false)
 	if err != nil {
 		tb.Fatalf("cannot load the standard model: %v", err)

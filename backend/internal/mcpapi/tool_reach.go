@@ -57,6 +57,7 @@ func runReachable(ctx context.Context, deps ToolDeps, c Call) Result {
 	if p != nil {
 		return Result{Problem: p, Read: read}
 	}
+	read.Reads = res.Reads
 	// the data of the use case says the object it started from; the tool says its id, and the items nearest first
 	objectID, items, ok := reachedOf(res.Data)
 	if !ok {

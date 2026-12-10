@@ -73,6 +73,7 @@ type queryDesk struct {
 var (
 	_ httpapi.QueryService         = (*queryDesk)(nil)
 	_ httpapi.EdgeDefinitionReader = (*queryDesk)(nil)
+	_ httpapi.SavedQueryProposer   = (*queryDesk)(nil)
 )
 
 // slogAudit writes each line of the audit of the executor to the log of the server: the hash of the statement and never its text.
@@ -86,11 +87,14 @@ func (a slogAudit) Record(ctx context.Context, e queryexec.Event) {
 	a.log.Log(ctx, level, "praxium query", slog.String("event", "query_audit"), slog.String("account", e.Account), slog.String("path", string(e.Path)),
 		slog.String("channel", string(e.Channel)), slog.Int64("kg_no", e.KGNo), slog.String("grade", e.Grade), slog.String("sql_hash", e.SQLHash),
 		slog.String("saved_id", e.SavedID), slog.String("mode", string(e.Mode)), slog.Int("rows", e.Rows), slog.Duration("elapsed", e.Elapsed),
-		slog.String("outcome", string(e.Outcome)), slog.String("reason", string(e.Reason)), slog.String("sqlstate", e.SQLState), slog.Bool("truncated", e.Truncated))
+		slog.String("outcome", string(e.Outcome)), slog.String("reason", string(e.Reason)), slog.String("sqlstate", e.SQLState), slog.Bool("truncated", e.Truncated), slog.Bool("scoped", e.Scoped))
 }
 
 // queryAudit writes each line of the audit of the executor to the log and to the durable audit record (REQ-586, ADR-0194 9): the hash of the statement and
 // never its text, who asked, how it went. A failure to write the record is logged; the call that was audited has been answered already.
+//
+// A built-in read (find, get, neighbors, reach) is in the log only: its durable line is the one of its route (rest_read, mcp_read), which says who read
+// what. What the database refused of it (a right not given) is kept too, as a line of the target kind builtin_read (ADR-0209).
 type queryAudit struct {
 	slogAudit
 	audit access.AuditLog
@@ -102,9 +106,15 @@ func (a queryAudit) Record(ctx context.Context, e queryexec.Event) {
 	if a.audit == nil {
 		return
 	}
-	targetKind, targetID := "statement", e.SQLHash
-	if e.SavedID != "" {
-		targetKind, targetID = "saved_query", e.SavedID
+	targetKind, targetID := access.TargetStatement, e.SQLHash
+	switch {
+	case e.Path == queryexec.PathBuiltin:
+		if e.Outcome != queryexec.OutcomeDenied {
+			return
+		}
+		targetKind = access.TargetBuiltinRead
+	case e.SavedID != "":
+		targetKind, targetID = access.TargetSavedQuery, e.SavedID
 	}
 	outcome := access.OutcomeFailed
 	switch e.Outcome {
@@ -121,6 +131,9 @@ func (a queryAudit) Record(ctx context.Context, e queryexec.Event) {
 	}
 	detail := map[string]any{"path": string(e.Path), "channel": string(e.Channel), "kg_no": e.KGNo, "grade": e.Grade, "mode": string(e.Mode), "rows": e.Rows,
 		"elapsed_ms": e.Elapsed.Milliseconds(), "result": string(e.Outcome), "reason": string(e.Reason), "sqlstate": e.SQLState, "truncated": e.Truncated}
+	if e.Scoped {
+		detail["scoped"] = true
+	}
 	if e.SQLHash != "" {
 		detail["sql_hash"] = e.SQLHash
 	}
@@ -371,28 +384,6 @@ func (q *queryDesk) CheckSavedQuery(ctx context.Context, in httpapi.SavedQueryIn
 	return httpapi.SavedQueryVerdict{Problems: queryProblems(v.Problems), Columns: queryColumns(v.Columns), MinGrade: v.MinGrade}, nil
 }
 
-func (q *queryDesk) SaveSavedQuery(ctx context.Context, id string, in httpapi.SavedQueryInput) (httpapi.SavedQueryInfo, error) {
-	doc, err := readDoc(in.Doc)
-	if err != nil {
-		return httpapi.SavedQueryInfo{}, err
-	}
-	save := savedquery.SaveInput{Doc: doc, CheckKG: in.CheckKG, Actor: in.Actor, IfRevision: in.IfRevision}
-	var rec savedquery.Record
-	if id == "" {
-		rec, err = q.svc.Create(ctx, save)
-	} else {
-		rec, err = q.svc.Replace(ctx, id, save)
-	}
-	if err != nil {
-		return httpapi.SavedQueryInfo{}, queryRefusal(err)
-	}
-	return savedInfo(rec), nil
-}
-
-func (q *queryDesk) DeleteSavedQuery(ctx context.Context, id, actor string) error {
-	return queryRefusal(q.svc.Delete(ctx, id, actor))
-}
-
 func (q *queryDesk) RecheckSavedQueries(ctx context.Context, actor string) (httpapi.RecheckSummary, error) {
 	if err := q.svc.Sync(ctx, actor); err != nil {
 		return httpapi.RecheckSummary{}, queryRefusal(err)
@@ -421,7 +412,7 @@ func queryAnswerOf(res *queryexec.Result) httpapi.QueryAnswer {
 }
 
 func (q *queryDesk) RunSavedQuery(ctx context.Context, c httpapi.QueryCall) (httpapi.QueryAnswer, error) {
-	res, _, err := q.svc.Run(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, MaxRows: c.MaxRows, Grade: c.Caller.Grade, Caller: queryCallerOf(c.Caller),
+	res, _, err := q.svc.Run(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, MaxRows: c.MaxRows, Grade: c.Caller.Grade, Scope: c.Caller.Scope, Caller: queryCallerOf(c.Caller),
 		Channel: queryexec.ChannelREST, Pin: pinOf(c.Pin)})
 	if err != nil {
 		return httpapi.QueryAnswer{}, queryRefusal(err)
@@ -430,7 +421,7 @@ func (q *queryDesk) RunSavedQuery(ctx context.Context, c httpapi.QueryCall) (htt
 }
 
 func (q *queryDesk) ExplainSavedQuery(ctx context.Context, c httpapi.QueryCall) (json.RawMessage, error) {
-	plan, err := q.svc.Explain(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, MaxRows: c.MaxRows, Grade: c.Caller.Grade, Caller: queryCallerOf(c.Caller),
+	plan, err := q.svc.Explain(ctx, savedquery.Call{ID: c.ID, KG: c.KG, Params: c.Params, MaxRows: c.MaxRows, Grade: c.Caller.Grade, Scope: c.Caller.Scope, Caller: queryCallerOf(c.Caller),
 		Channel: queryexec.ChannelREST, Pin: pinOf(c.Pin)})
 	if err != nil {
 		return nil, queryRefusal(err)
@@ -439,7 +430,7 @@ func (q *queryDesk) ExplainSavedQuery(ctx context.Context, c httpapi.QueryCall) 
 }
 
 func adHocCallOf(c httpapi.AdHocCall) savedquery.AdHoc {
-	return savedquery.AdHoc{KG: c.KG, SQL: c.SQL, Args: c.Args, MaxRows: c.MaxRows, Timeout: time.Duration(c.TimeoutMS) * time.Millisecond, Grade: c.Caller.Grade,
+	return savedquery.AdHoc{KG: c.KG, SQL: c.SQL, Args: c.Args, MaxRows: c.MaxRows, Timeout: time.Duration(c.TimeoutMS) * time.Millisecond, Grade: c.Caller.Grade, Scope: c.Caller.Scope,
 		Caller: queryCallerOf(c.Caller), Pin: pinOf(c.Pin)}
 }
 

@@ -136,8 +136,11 @@ type Request struct {
 	Channel Channel
 	KGNo    int64
 	Grade   model.Sensitivity
-	SQL     string
-	Args    []any
+	// Scope is the row scope of a caller whose grants cut the objects it reads by conditions on scope keys (ADR-0204): the call runs in the scoped set of the
+	// query schema, whose views show the rows the scope covers and nothing else. Nil is a caller who reads every row of the grade; it reads the usual set.
+	Scope *model.RowScope
+	SQL   string
+	Args  []any
 	// ReadAt reads the KG as of this change number and not as of the head (ADR-0198): zero reads the head. A change number above what can be read
 	// or under what the history keeps is refused (ReasonNotReady). A pinned read is costly, so only PinnedReads of them run at a time and each has
 	// half the time of the channel.

@@ -37,38 +37,44 @@ type proposalBody struct {
 
 func (c *call) approveProposal() {
 	c.proposalStep("approve", "definition_approved", func(ch *DefinitionChanges, id string, actor definitions.Actor, body *proposalBody) (any, error) {
-		pol := definitions.Policy{SoloApproval: c.s.soloApproval, Belongs: ch.Belongs,
-			HoldsOrgStandard:    c.subject.Holds(access.RoleModelSteward),
-			SensitivityApprover: c.subject.Holds(access.RoleAdmin), EmergencyApprover: c.subject.Holds(access.RoleAdmin), Roles: c.rolesOfApprover()}
-		before, err := ch.Svc.Proposal(c.r.Context(), id)
-		if err != nil {
-			return nil, err
-		}
-		if !c.subject.HoldsAny(access.RoleApprover, access.RoleModelSteward) && before.Emergency == "" {
-			return nil, &roleMissing{}
-		}
-		if ans, has, ok := c.dryRun(ch, before, false); !ok {
-			return nil, errAnswered
-		} else if has {
-			pol.Need = ans.DryRun.Risk.Need
-			if !c.migrationGate(ans) {
-				return nil, errAnswered
-			}
-		}
-		if pol.ApproverScopes, err = c.approverScopes(); err != nil {
-			return nil, err
-		}
-		p, err := ch.Svc.Approve(c.r.Context(), definitions.ApproveInput{ProposalID: id, ContentHash: body.ContentHash, Actor: actor, Policy: pol})
-		if err == nil {
-			c.s.kickQueue()
-		}
-		if err == nil && len(p.Approvals) > 0 {
-			last := p.Approvals[len(p.Approvals)-1]
-			c.audit("definition_approval_marks", "proposal_id", id, "solo", last.Solo, "emergency", last.Emergency, "roles", strings.Join(last.Roles, ","))
-		}
-		c.recordRefusedApproval(id, err)
-		return p, err
+		return c.approveStep(ch, id, actor, body.ContentHash)
 	})
+}
+
+// approveStep is the approval of a proposal by the caller, under the policy of the server and the grants of the caller: the risk it has now says how many
+// approvals it needs. A route that makes a change in one call (ADR-0208) takes the same step, so a change that way is approved as any other.
+func (c *call) approveStep(ch *DefinitionChanges, id string, actor definitions.Actor, contentHash string) (any, error) {
+	pol := definitions.Policy{SoloApproval: c.s.soloApproval, Belongs: ch.Belongs,
+		HoldsOrgStandard:    c.subject.Holds(access.RoleModelSteward),
+		SensitivityApprover: c.subject.Holds(access.RoleAdmin), EmergencyApprover: c.subject.Holds(access.RoleAdmin), Roles: c.rolesOfApprover()}
+	before, err := ch.Svc.Proposal(c.r.Context(), id)
+	if err != nil {
+		return nil, err
+	}
+	if !c.subject.HoldsAny(access.RoleApprover, access.RoleModelSteward) && before.Emergency == "" {
+		return nil, &roleMissing{}
+	}
+	if ans, has, ok := c.dryRun(ch, before, false); !ok {
+		return nil, errAnswered
+	} else if has {
+		pol.Need = ans.DryRun.Risk.Need
+		if !c.migrationGate(ans) {
+			return nil, errAnswered
+		}
+	}
+	if pol.ApproverScopes, err = c.approverScopes(); err != nil {
+		return nil, err
+	}
+	p, err := ch.Svc.Approve(c.r.Context(), definitions.ApproveInput{ProposalID: id, ContentHash: contentHash, Actor: actor, Policy: pol})
+	if err == nil {
+		c.s.kickQueue()
+	}
+	if err == nil && len(p.Approvals) > 0 {
+		last := p.Approvals[len(p.Approvals)-1]
+		c.audit("definition_approval_marks", "proposal_id", id, "solo", last.Solo, "emergency", last.Emergency, "roles", strings.Join(last.Roles, ","))
+	}
+	c.recordRefusedApproval(id, err)
+	return p, err
 }
 
 // errAnswered is what a step returns after it answered the call itself.
