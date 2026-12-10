@@ -8,6 +8,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
 // The closed beta supports one server on a database (ADR-0212). A server on a PostgreSQL store takes a lock of the database at its start and
@@ -17,6 +18,31 @@ import (
 // serverLocker is a store that can take the lock of the server (the PostgreSQL store).
 type serverLocker interface {
 	TakeServerLock(ctx context.Context, opts pgconn.ServerLockOptions) (*pgconn.ServerLock, error)
+}
+
+// openHeldStore opens the store and takes the lock of the server on it. It makes the count of the sets of pools the server opens when there is none
+// (d.pools), gives the context the server runs under (it ends when the server loses the lock to another), a function that takes the error the server
+// ends with and gives the reason it lost the lock instead when it did, and the function that lets the lock go and closes the store.
+func openHeldStore(ctx context.Context, o serveOptions, d *wiring, log *slog.Logger, models pgstore.ModelProvider) (context.Context, graph.Store, func(error) error, func() error, error) {
+	if d.pools == nil {
+		d.pools = &poolCount{}
+	}
+	store, closeStore, err := openStoreWith(ctx, o, *d, log, models)
+	if err != nil {
+		return ctx, nil, nil, nil, err
+	}
+	ctx, lost, release, err := holdServerLock(ctx, store, *d, log)
+	if err != nil {
+		_ = closeStore()
+		return ctx, nil, nil, nil, err
+	}
+	endedBy := func(err error) error {
+		if cause := lost(); cause != nil {
+			return cause
+		}
+		return err
+	}
+	return ctx, store, endedBy, func() error { release(); return closeStore() }, nil
 }
 
 // holdServerLock takes the lock of the server when the store is one that has it. It gives the context the server runs under (it ends when the

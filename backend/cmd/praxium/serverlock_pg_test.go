@@ -128,14 +128,14 @@ func dbConnections(t *testing.T, logs func() string) (sets, most int) {
 
 // [REQ-1195]
 // A server says how many sets of pools it opened and the most connections they may hold, which is what the database is sized by (ADR-0212): the store of
-// the KGs and the desk of the graph stores are two sets of 8 + 8 + 4, the service of the runs of the sources (-source-ingestion) a third, and the lock of the
+// the KGs, the desk of the graph stores and the record of the observability are three sets of 8 + 8 + 4, the service of the runs of the sources (-source-ingestion) a fourth, and the lock of the
 // server is one more connection. The numbers are counted as the sets are opened, not worked out from the flags.
 func TestAServerSaysHowManyConnectionsItMayHoldToItsDatabase(t *testing.T) {
 	plain, code := lockServe(t, dsnFile(t, pgconn.NewMigratedTestDatabase(t)), pgconn.ServerLockOptions{})
 	if code != -1 {
 		t.Fatalf("the server ended with %d: %s", code, plain.logs())
 	}
-	if sets, most := dbConnections(t, plain.logs); sets != 2 || most != 2*20+1 {
+	if sets, most := dbConnections(t, plain.logs); sets != 3 || most != 3*20+1 {
 		t.Errorf("a server without -source-ingestion: %d sets, at most %d connections", sets, most)
 	}
 
@@ -144,7 +144,7 @@ func TestAServerSaysHowManyConnectionsItMayHoldToItsDatabase(t *testing.T) {
 	r.srkPutToken("sec_api", "src_api", "example.test:9", srkTok1)
 	s := gsdServe(t, pgstore.NewTestDatabase(t), "-store-data-dir", r.e.dataDir, "-source-ingestion", "-secrets-key-file", r.keyFile, "-instance-name", "praxium-0",
 		"-store-write-conns", "5", "-store-read-conns", "3", "-store-query-conns", "2")
-	if sets, most := dbConnections(t, s.errs); sets != 3 || most != 3*(5+3+2)+1 {
+	if sets, most := dbConnections(t, s.errs); sets != 4 || most != 4*(5+3+2)+1 {
 		t.Errorf("a server with -source-ingestion and its own sizes: %d sets, at most %d connections", sets, most)
 	}
 }

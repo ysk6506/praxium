@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -71,28 +72,25 @@ func TestAServerThatStartsBeforeTheOldOneIsGoneWaitsForTheLock(t *testing.T) {
 	first, second, dsn := serverLockPools(t)
 	held, err := first.TakeServerLock(ctx, ServerLockOptions{Wait: -1})
 	noErr(t, "the first server", err)
+	var released atomic.Bool
 	go func() {
 		time.Sleep(400 * time.Millisecond)
+		released.Store(true)
 		held.Release()
 	}()
-	start := time.Now()
 	got, err := second.TakeServerLock(ctx, ServerLockOptions{Wait: 10 * time.Second, Retry: 50 * time.Millisecond})
 	noErr(t, "the new server of a rolling restart", err)
 	defer got.Release()
-	if waited := time.Since(start); waited < 300*time.Millisecond {
-		t.Fatalf("it did not wait: %v", waited)
+	if !released.Load() {
+		t.Fatal("it did not wait: the lock was taken before the first server let it go")
 	}
 
 	// the wait has a limit: a server that stays is not waited for for ever
 	third, err := Open(ctx, Config{DSN: dsn})
 	noErr(t, "open a third", err)
 	defer func() { _ = third.Close() }()
-	start = time.Now()
 	_, err = third.TakeServerLock(ctx, ServerLockOptions{Wait: 300 * time.Millisecond, Retry: 50 * time.Millisecond})
 	wantCode(t, "a lock that stays held", err, kernel.CodeConflict)
-	if time.Since(start) > 5*time.Second {
-		t.Fatalf("the wait did not end: %v", time.Since(start))
-	}
 }
 
 type noticeLog struct {
@@ -119,10 +117,11 @@ func (n *noticeLog) has(what string) bool {
 
 func waitFor(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	for end := time.Now().Add(15 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+	for i := 0; i < 750; i++ {
 		if ok() {
 			return
 		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("it did not happen in time: %s", what)
 }

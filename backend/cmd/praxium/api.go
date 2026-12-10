@@ -334,22 +334,13 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	log := logger(stderr)
 	stopCtx, stop := d.signals()
 	defer stop()
-	if d.pools == nil {
-		d.pools = &poolCount{}
-	}
 	h := &holder{}
-	store, closeStore, err := openStoreWith(stopCtx, p.opts, d, log, h.models)
+	// The store is opened and the lock of the server is taken on it before anything is read or written (ADR-0212).
+	stopCtx, store, lockLost, closeStore, err := openHeldStore(stopCtx, p.opts, &d, log, h.models)
 	if err != nil {
 		return err
 	}
 	defer closeLogged(closeStore, log)
-	// One server at a time on a PostgreSQL database (ADR-0212): before anything is read or written, the lock of the server is taken, and a
-	// second server is refused. The server stops when it loses the lock to another.
-	stopCtx, lockLost, releaseLock, err := holdServerLock(stopCtx, store, d, log)
-	if err != nil {
-		return err
-	}
-	defer releaseLock()
 	// The definitions are read once the store is open, so the folder of a file store is ours (its lock is held) and no change of
 	// the definitions can come between the read and the start. A PostgreSQL server reads its folder without a lock and follows its
 	// head when it starts: the KGs are brought to the set it holds before it answers (ADR-0133, ADR-0152). A change written later is
@@ -404,11 +395,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 		slog.String("store", p.opts.store), slog.Int("db_pool_sets", d.pools.sets()), slog.Int("db_connections_max", d.pools.maxConnections(p.opts)), slog.Bool("mcp", p.opts.mcp.enabledFor(p.opts.mode)), slog.String("web_ui", uiState(p.opts)), slog.String("version", version))
 	p.announce(ln.Addr(), rep)
 	lease.serving = true
-	err = srv.Serve(stopCtx, ln)
-	if lost := lockLost(); lost != nil {
-		return lost
-	}
-	return err
+	return lockLost(srv.Serve(stopCtx, ln))
 }
 
 // announce calls the plan's ready, when it has one.

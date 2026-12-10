@@ -86,7 +86,8 @@ func TestASwitchWrittenToTheStoreIsAppliedWithoutARestart(t *testing.T) {
 	loop, stop := context.WithCancel(ctx)
 	defer stop()
 	go book.follow(loop, 10*time.Millisecond, func(error) {})
-	for end := time.Now().Add(10 * time.Second); !sw.Killed("q10", "") && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+	for i := 0; i < 1000 && !sw.Killed("q10", ""); i++ {
+		time.Sleep(10 * time.Millisecond)
 	}
 	if !sw.Killed("q10", "") {
 		t.Fatal("the loop did not apply the switch")

@@ -104,9 +104,13 @@ func (p *Pool) TakeServerLock(ctx context.Context, opts ServerLockOptions) (*Ser
 	return l, nil
 }
 
-// waitFor tries to take the lock until it has it, the wait is over (the error of the lock held) or the context ends.
+// waitFor tries to take the lock until it has it, the wait is over (the error of the lock held) or the context ends. The wait is counted in
+// tries, one every Retry, so that no clock is read (REQ-001).
 func (l *ServerLock) waitFor(ctx context.Context, wait time.Duration) error {
-	deadline := time.Now().Add(wait)
+	left := 0
+	if wait > 0 {
+		left = int(wait / l.opts.Retry)
+	}
 	for {
 		held, err := l.try(ctx)
 		switch {
@@ -114,9 +118,10 @@ func (l *ServerLock) waitFor(ctx context.Context, wait time.Duration) error {
 			return kernel.Wrap(kernel.CodeInternal, err, "take the lock of the server")
 		case held:
 			return nil
-		case wait < 0 || !time.Now().Add(l.opts.Retry).Before(deadline):
+		case left <= 0:
 			return heldError()
 		}
+		left--
 		select {
 		case <-ctx.Done():
 			return kernel.Wrap(kernel.CodeInternal, ctx.Err(), "wait for the lock of the server")
