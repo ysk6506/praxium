@@ -6,12 +6,12 @@ enforced_by:
   - GOARCH010
   - TLOCK001
   - backend/internal/pgingest/rdf_fates_test.go
-  - backend/internal/pgingest/rdf_modes_test.go
+  - backend/internal/pgingestmake/rdf_modes_test.go
   - backend/internal/pgingest/rdf_buckets_test.go
   - backend/internal/pgingest/rdf_receive_test.go
-  - backend/internal/pgingest/rdf_parity_test.go
+  - backend/internal/pgingestmake/rdf_parity_test.go
   - backend/internal/pgingest/rdf_plan_test.go
-  - backend/internal/pgingest/rdf_faults_test.go
+  - backend/internal/pgingestmake/rdf_faults_test.go
   - backend/internal/ingest/rawdiff_rdf_test.go
   - backend/internal/pgschema/rdf_generation_test.go
   - backend/internal/pgstore/rdf_generation_test.go

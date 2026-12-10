@@ -3,7 +3,7 @@ title: ADR-0170 걸러진 행은 아무것도 먹이지 않고 그 행만으로 
 kind: decision
 status: active
 enforced_by:
-  - backend/internal/pgingest/hld_flow_test.go
+  - backend/internal/pgingestrun/hld_flow_test.go
   - backend/internal/ingest/semantics_test.go
   - backend/cmd/praxium/ingestsemantics_test.go
 touches_protected:

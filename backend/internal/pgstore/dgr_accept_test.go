@@ -4,18 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"strings"
+	"testing"
 )
-
-// The tests of the order of two builds by the standard model a row was written with, and of the acceptance (ADR-0164). Their names
-// start with dgr so that they never meet a name of the other tests of this unit; they declare no method. A build other than this one is
-// a model whose Standard is another hash: its standard model is the one of a newer release that this build does not know.
 
 // dgrRelabelled is the standard model of a newer release that changed its labels and its model version only: another hash, the same
 // shape.

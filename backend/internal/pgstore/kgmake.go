@@ -36,7 +36,7 @@ import (
 // or two; the term is only there to tell a making that stopped from one that is going on.
 const makingTerm = 10 * time.Minute
 
-// The steps of a making or an adjustment, as schemaSeen is told them.
+// The steps of a making or an adjustment, as SchemaSeen is told them.
 const (
 	schemaStepMake   = "make"
 	schemaStepAdjust = "adjust"
@@ -49,10 +49,10 @@ const queryMarkPrefix = "praxium query plan "
 
 // schemaStep tells the hook of the tests, if there is one, that a transaction of a making or an adjustment is at its end.
 func (s *Store) schemaStep(ctx context.Context, step string, tx *sql.Tx) error {
-	if s.schemaSeen == nil {
+	if s.SchemaSeen == nil {
 		return nil
 	}
-	return s.schemaSeen(ctx, step, tx)
+	return s.SchemaSeen(ctx, step, tx)
 }
 
 // made is what the first transaction of a making leaves for the rest: the record, and the plan whose query schema is still to be
@@ -65,9 +65,9 @@ type made struct {
 // queryPart is one query schema of a plan: its name, the steps from the one that drops it to the one of its rights, the mark its
 // comment carries once they ran, and the roles of the plan, which the steps give rights to.
 type queryPart struct {
-	name  string
+	Name  string
 	steps []pgschema.Step
-	mark  string
+	Mark  string
 	roles []string
 }
 
@@ -79,12 +79,12 @@ func queryParts(p pgschema.Plan) ([]queryPart, error) {
 	var lead []pgschema.Step
 	seen := map[string]bool{}
 	for _, st := range p.Query {
-		if st.What == pgschema.WhatSchema && (len(parts) == 0 || parts[len(parts)-1].name != st.Name) {
+		if st.What == pgschema.WhatSchema && (len(parts) == 0 || parts[len(parts)-1].Name != st.Name) {
 			if seen[st.Name] {
 				return nil, kernel.Errorf(kernel.CodeInternal, "the steps of the query schema %s are not together", st.Name)
 			}
 			seen[st.Name] = true
-			parts = append(parts, queryPart{name: st.Name, steps: lead})
+			parts = append(parts, queryPart{Name: st.Name, steps: lead})
 			lead = nil
 		}
 		if len(parts) == 0 {
@@ -102,7 +102,7 @@ func queryParts(p pgschema.Plan) ([]queryPart, error) {
 		for _, st := range parts[i].steps {
 			text.WriteString(st.What + "\x00" + st.Name + "\x00" + st.SQL + "\x00")
 		}
-		parts[i].mark = queryMarkPrefix + kernel.HashBytes([]byte(text.String())).String()
+		parts[i].Mark = queryMarkPrefix + kernel.HashBytes([]byte(text.String())).String()
 		parts[i].roles = p.Roles
 	}
 	return parts, nil
@@ -141,17 +141,17 @@ func (s *Store) makeQueryPart(ctx context.Context, tx *sql.Tx, kg graph.KGID, pa
 	if err := partGoesOn(ctx, tx, kg, making); err != nil {
 		return err
 	}
-	have, err := queryMark(ctx, tx, part.name)
+	have, err := queryMark(ctx, tx, part.Name)
 	if err != nil {
 		return err
 	}
 	step := schemaStepFresh
-	if have != part.mark {
+	if have != part.Mark {
 		step = schemaStepQuery
 		if err := runQuerySteps(ctx, tx, pgschema.Plan{Query: part.steps, Roles: part.roles}); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `COMMENT ON SCHEMA `+pgschema.QuoteIdent(part.name)+` IS `+pgschema.QuoteLiteral(part.mark)); err != nil {
+		if _, err := tx.ExecContext(ctx, `COMMENT ON SCHEMA `+pgschema.QuoteIdent(part.Name)+` IS `+pgschema.QuoteLiteral(part.Mark)); err != nil {
 			return dbErr(err, "mark a query schema")
 		}
 	}

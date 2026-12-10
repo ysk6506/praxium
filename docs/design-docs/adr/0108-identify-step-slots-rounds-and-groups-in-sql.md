@@ -5,21 +5,21 @@ status: active
 enforced_by:
   - GOARCH010
   - TLOCK001
-  - backend/internal/pgingest/identify_test.go
-  - backend/internal/pgingest/idn_alias_test.go
-  - backend/internal/pgingest/idn_claims_test.go
-  - backend/internal/pgingest/idn_resume_test.go
-  - backend/internal/pgingest/idn_unresolved_test.go
-  - backend/internal/pgingest/idn_owner_test.go
-  - backend/internal/pgingest/idn_parity_test.go
-  - backend/internal/pgingest/idn_parity_more_test.go
-  - backend/internal/pgingest/idn_chain_test.go
-  - backend/internal/pgingest/idn_fates_test.go
-  - backend/internal/pgingest/idn_sources_test.go
-  - backend/internal/pgingest/idn_begin_test.go
+  - backend/internal/pgingestmake/identify_test.go
+  - backend/internal/pgingestmake/idn_alias_test.go
+  - backend/internal/pgingestmake/idn_claims_test.go
+  - backend/internal/pgingestmake/idn_resume_test.go
+  - backend/internal/pgingestmake/idn_unresolved_test.go
+  - backend/internal/pgingestmake/idn_owner_test.go
+  - backend/internal/pgingestmake/idn_parity_test.go
+  - backend/internal/pgingestmake/idn_parity_more_test.go
+  - backend/internal/pgingestmake/idn_chain_test.go
+  - backend/internal/pgingestmake/idn_fates_test.go
+  - backend/internal/pgingestmake/idn_sources_test.go
+  - backend/internal/pgingestmake/idn_begin_test.go
   - backend/internal/pgstore/ident_generation_test.go
-  - backend/internal/pgingest/idn_plan_test.go
-  - backend/internal/pgingest/idn_second_test.go
+  - backend/internal/pgingestmeasure/idn_plan_test.go
+  - backend/internal/pgingestmake/idn_second_test.go
   - backend/internal/ingest/idn_settle_test.go
   - backend/internal/ingest/idn_name_test.go
   - backend/internal/pgschema/ident_generation_test.go

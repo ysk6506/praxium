@@ -3,16 +3,15 @@ package pgstore
 import (
 	"bytes"
 	"context"
-	"sync"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/devload"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/worldgen"
+	"sync"
+	"testing"
+	"time"
 )
 
 var sapStart = time.Date(2031, 3, 1, 0, 0, 0, 0, time.UTC)

@@ -4,7 +4,7 @@ kind: decision
 status: active
 enforced_by:
   - backend/internal/ingest/inc_read_test.go
-  - backend/internal/pgingest/inc_flow_test.go
+  - backend/internal/pgingestrun/inc_flow_test.go
   - backend/internal/ingestsvc/stm_stream_test.go
   - backend/cmd/praxium/bench_test.go
 touches_protected:

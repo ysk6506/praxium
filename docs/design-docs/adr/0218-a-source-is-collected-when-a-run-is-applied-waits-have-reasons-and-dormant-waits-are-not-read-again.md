@@ -4,7 +4,7 @@ kind: decision
 status: active
 enforced_by:
   - backend/internal/ingestsvc/wtg_waiting_test.go
-  - backend/internal/pgingest/msr_wait_test.go
+  - backend/internal/pgingestmake/msr_wait_test.go
   - backend/internal/observe/waiting_test.go
   - backend/cmd/praxium/msr_scope_test.go
 touches_protected:

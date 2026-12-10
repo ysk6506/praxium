@@ -4,16 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"testing"
+	"time"
 )
-
-// The test of the deletion of a KG that has sources put to it. The helpers start with pgsrc.
 
 // pgsrcKG makes a KG of the standard model with the number its id says and puts sources to it with SQL.
 func pgsrcKG(t *testing.T, st *Store, admin *sql.DB, n, sources int) graph.KGID {

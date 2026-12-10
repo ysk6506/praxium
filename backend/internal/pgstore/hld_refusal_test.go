@@ -4,15 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"testing"
+	"time"
 )
-
-// The tests of what a server that follows the head of the definitions reads of the store (ADR-0152). Their names start with hld so that
-// they never meet a name of the other tests of this unit.
 
 // [REQ-791] [REQ-793]
 // The refusal of a write is the judgement of a write of the server now, and its reason is read by a reader that does not know this unit;

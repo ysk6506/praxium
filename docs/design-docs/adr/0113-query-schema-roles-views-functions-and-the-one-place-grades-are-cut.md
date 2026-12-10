@@ -11,11 +11,11 @@ enforced_by:
   - backend/internal/pgschema/qsc_refuse_test.go
   - backend/internal/model/qsc_model_test.go
   - backend/internal/pgstore/qsc_query_test.go
-  - backend/internal/pgstore/qsc_oracle_test.go
-  - backend/internal/pgstore/qsc_gaps_test.go
-  - backend/internal/pgstore/qsc_past_test.go
-  - backend/internal/pgstore/qsc_schema_test.go
-  - backend/internal/pgstore/qsc_installer_test.go
+  - backend/internal/pgstoreschema/qsc_oracle_test.go
+  - backend/internal/pgstoreschema/qsc_gaps_test.go
+  - backend/internal/pgstoreschema/qsc_past_test.go
+  - backend/internal/pgstoreschema/qsc_schema_test.go
+  - backend/internal/pgstoreschema/qsc_installer_test.go
 touches_protected:
   - docs/design-docs/adr/0018-secrets-and-encryption.md
   - docs/design-docs/adr/0085-new-kg-storage-implementation-decisions-and-the-schema-plan-unit.md

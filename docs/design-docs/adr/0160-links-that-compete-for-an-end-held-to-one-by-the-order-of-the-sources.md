@@ -5,9 +5,9 @@ status: active
 enforced_by:
   - TLOCK001
   - backend/internal/ingest/isr_order_test.go
-  - backend/internal/pgingest/slo_flow_test.go
-  - backend/internal/pgingest/slo_seats_test.go
-  - backend/internal/pgingest/dfi_card_test.go
+  - backend/internal/pgingestrun/slo_flow_test.go
+  - backend/internal/pgingestrun/slo_seats_test.go
+  - backend/internal/pgingestrun/dfi_card_test.go
   - backend/internal/pgschema/isr_generation_test.go
   - backend/internal/ingestpgcheck/ipl_links_test.go
 touches_protected:
@@ -91,7 +91,7 @@ decision_hash: bb08f55d37c7a3f4
 ## 결과
 
 - 요구사항: REQ-778을 구현했다(예정 표시를 지웠다).
-- 새 테스트: `backend/internal/ingest/isr_order_test.go`(순서와 문장의 여섯 경우, 손대지 않는 링크, 페이지를 넘은 자리와 그 링크, 섞인 소스의 `1:1` 사슬을 무작위 열 두 번 × 쪽 크기 1~4와 따로 쓴 한 번 지남의 대조, 계산 규칙 4), `backend/internal/pgingest/slo_flow_test.go`(두 소스가 한 서버의 랙을 다르게 말함: 순위 둘과 수집 순서 둘, 순위를 뒤바꾼 실행과 처음부터 그 순위로 만든 KG의 같음과 다른 소스의 차이 0줄, 이긴 레코드가 닫히는 실행, 규칙 3으로 적용한 소스의 멈춤과 받아들인 실행, 다른 소스 순서로 링크 계산을 이어받는 서버의 거절), `backend/internal/pgingest/slo_seats_test.go`(SQL로 만든 두 소스: 이번 실행의 링크는 `calc_linkwin`의, 손대지 않는 링크는 `record_ref`의 소스를 읽음, 두 소스의 레코드가 받치는 링크는 앞 자리, 순서 표, 쪽 크기와 번호 순서, 쪽 사이에서 서버가 바뀐 실행, 순서에 없는 소스의 내부 오류 둘과 자리 없는 단계), `backend/internal/pgingest/dfi_card_test.go`(두 소스에서 격리가 뺀 KG 링크와 차이가 닫는 링크가 같음), `backend/internal/pgschema/isr_generation_test.go`(생성기 15), `backend/internal/ingestpgcheck/ipl_links_test.go`(끝에서 끝까지 ⑨ 같은 링크의 속성, ⑩ 가상 머신의 호스트, 수집 순서, 순위 뒤바꿈).
+- 새 테스트: `backend/internal/ingest/isr_order_test.go`(순서와 문장의 여섯 경우, 손대지 않는 링크, 페이지를 넘은 자리와 그 링크, 섞인 소스의 `1:1` 사슬을 무작위 열 두 번 × 쪽 크기 1~4와 따로 쓴 한 번 지남의 대조, 계산 규칙 4), `backend/internal/pgingestrun/slo_flow_test.go`(두 소스가 한 서버의 랙을 다르게 말함: 순위 둘과 수집 순서 둘, 순위를 뒤바꾼 실행과 처음부터 그 순위로 만든 KG의 같음과 다른 소스의 차이 0줄, 이긴 레코드가 닫히는 실행, 규칙 3으로 적용한 소스의 멈춤과 받아들인 실행, 다른 소스 순서로 링크 계산을 이어받는 서버의 거절), `backend/internal/pgingestrun/slo_seats_test.go`(SQL로 만든 두 소스: 이번 실행의 링크는 `calc_linkwin`의, 손대지 않는 링크는 `record_ref`의 소스를 읽음, 두 소스의 레코드가 받치는 링크는 앞 자리, 순서 표, 쪽 크기와 번호 순서, 쪽 사이에서 서버가 바뀐 실행, 순서에 없는 소스의 내부 오류 둘과 자리 없는 단계), `backend/internal/pgingestrun/dfi_card_test.go`(두 소스에서 격리가 뺀 KG 링크와 차이가 닫는 링크가 같음), `backend/internal/pgschema/isr_generation_test.go`(생성기 15), `backend/internal/ingestpgcheck/ipl_links_test.go`(끝에서 끝까지 ⑨ 같은 링크의 속성, ⑩ 가상 머신의 호스트, 수집 순서, 순위 뒤바꿈).
 - 잠긴 테스트의 변경(옛 기대 → 새 기대). 단언을 줄이거나 느슨하게 한 것은 없다.
 
   | 테스트 | 무엇이 바뀌었나 | 같음·강함 | 근거 |

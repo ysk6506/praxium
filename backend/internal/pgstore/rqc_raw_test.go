@@ -2,15 +2,10 @@ package pgstore
 
 import (
 	"database/sql"
-	"testing"
-
 	"github.com/lib/pq"
-
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"testing"
 )
-
-// The raw records of the sources are for the ingestion only: no role of a grade reads them or the tables of the ingestion around them,
-// and no query schema has a view of them. The helpers of this file start with rqc.
 
 // [REQ-647]
 func TestRqcNoGradeRoleReadsTheRawRecordsOrTheTablesOfTheIngestionOfAKG(t *testing.T) {

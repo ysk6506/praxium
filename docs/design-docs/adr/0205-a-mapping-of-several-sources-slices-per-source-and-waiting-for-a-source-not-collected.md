@@ -5,7 +5,7 @@ status: active
 enforced_by:
   - backend/internal/ingest/msrc_test.go
   - backend/internal/ingest/dset_test.go
-  - backend/internal/pgingest/msr_flow_test.go
+  - backend/internal/pgingestmake/msr_flow_test.go
   - backend/internal/lineage/lineage_test.go
   - backend/internal/proposalcheck/candidate_test.go
   - backend/cmd/praxium/firstapply_test.go

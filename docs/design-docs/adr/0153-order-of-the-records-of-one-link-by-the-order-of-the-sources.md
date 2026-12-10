@@ -5,7 +5,7 @@ status: active
 enforced_by:
   - TLOCK001
   - backend/internal/ingest/lko_order_test.go
-  - backend/internal/pgingest/lko_flow_test.go
+  - backend/internal/pgingestmake/lko_flow_test.go
 touches_protected:
   - harness/config/test-lock.json
   - docs/product-specs/requirements-ingestion.md
@@ -64,7 +64,7 @@ decision_hash: dbc6ff83f950bae7
 ## 결과
 
 - 요구사항: REQ-769를 구현했다(예정 표시를 지웠다). REQ-766의 링크 부분을 확인했다. REQ-869와 REQ-870의 글을 새 순서에 맞췄다.
-- 새 테스트: `backend/internal/ingest/lko_order_test.go`(전순서와 자리의 방향, 두 소스의 고름이 소스 번호·끝의 순서·페이지와 무관, 문맥의 링크, 묶음의 자리가 시작과 계산기에 감, 계산 규칙 3), `backend/internal/pgingest/lko_flow_test.go`(두 소스의 같은 링크와 진 레코드와 문장을 소스 번호와 페이지 크기를 바꿔, Go와 SQL 창의 대조, 수집 순서 A→B와 B→A, 이긴 레코드가 닫힌 뒤와 마지막 레코드가 닫힌 뒤, 순위 변경과 되돌림, 규칙 2로 적용한 소스의 멈춤과 받아들인 실행).
+- 새 테스트: `backend/internal/ingest/lko_order_test.go`(전순서와 자리의 방향, 두 소스의 고름이 소스 번호·끝의 순서·페이지와 무관, 문맥의 링크, 묶음의 자리가 시작과 계산기에 감, 계산 규칙 3), `backend/internal/pgingestmake/lko_flow_test.go`(두 소스의 같은 링크와 진 레코드와 문장을 소스 번호와 페이지 크기를 바꿔, Go와 SQL 창의 대조, 수집 순서 A→B와 B→A, 이긴 레코드가 닫힌 뒤와 마지막 레코드가 닫힌 뒤, 순위 변경과 되돌림, 규칙 2로 적용한 소스의 멈춤과 받아들인 실행).
 - 잠긴 테스트의 변경(옛 기대 → 새 기대). 단언을 줄이거나 느슨하게 한 것은 없다.
 
   | 테스트 | 옛 기대 | 새 기대 | 같음·강함 | 근거 |

@@ -6,11 +6,11 @@ enforced_by:
   - GOARCH010
   - TLOCK001
   - backend/internal/ingest/rcp_order_test.go
-  - backend/internal/pgingest/rcp_parity_test.go
-  - backend/internal/pgingest/rcp_full_test.go
-  - backend/internal/pgingest/rcp_scale_test.go
-  - backend/internal/pgingest/rcp_resume_test.go
-  - backend/internal/pgingest/rcp_values_test.go
+  - backend/internal/pgingestmake/rcp_parity_test.go
+  - backend/internal/pgingestmake/rcp_full_test.go
+  - backend/internal/pgingestmeasure/rcp_scale_test.go
+  - backend/internal/pgingestmake/rcp_resume_test.go
+  - backend/internal/pgingestmake/rcp_values_test.go
   - backend/internal/pgschema/rcp_generation_test.go
 touches_protected:
   - harness/config/test-lock.json

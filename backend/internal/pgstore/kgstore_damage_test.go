@@ -2,16 +2,12 @@ package pgstore
 
 import (
 	"context"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"testing"
+	"time"
 )
-
-// The tests of what the new storage does when its tables are damaged or hold what it did not write: every
-// operation fails with an error and none answers wrongly. Their names start with v2d.
 
 type v2dOps map[string]func() error
 

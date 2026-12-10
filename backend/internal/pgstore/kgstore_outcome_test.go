@@ -3,16 +3,13 @@ package pgstore
 import (
 	"context"
 	"database/sql"
-	"sync/atomic"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"sync/atomic"
+	"testing"
+	"time"
 )
-
-// A write whose COMMIT gets no answer is decided by the head, on the new storage too. The names start with v2o.
 
 // v2oStore opens a Store on a new test database. After arm() is called, the next transaction that moves a head has
 // its backend ended by the server just before its COMMIT.

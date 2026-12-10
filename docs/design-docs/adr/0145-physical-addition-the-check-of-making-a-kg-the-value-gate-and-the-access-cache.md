@@ -4,7 +4,7 @@ kind: decision
 status: active
 enforced_by:
   - backend/internal/pgstore/pxt_extend_test.go
-  - backend/internal/pgstore/pxt_closed_test.go
+  - backend/internal/pgstoreschema/pxt_closed_test.go
   - backend/internal/pgstore/pxt_cache_test.go
   - backend/internal/pgstore/pxt_gate_test.go
   - backend/internal/pgstore/ingest_runs_test.go

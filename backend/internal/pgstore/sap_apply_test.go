@@ -3,17 +3,13 @@ package pgstore
 import (
 	"context"
 	"database/sql"
-	"strconv"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"strconv"
+	"testing"
+	"time"
 )
-
-// The tests of the way a staged apply goes: from chunk to chunk, after a crash, when it is empty, when an object
-// retires, when it is abandoned. Every name starts with sap.
 
 // sapCount runs a query that gives one number in the schema of a KG.
 func sapCount(t *testing.T, k *sapKG, query string) int {

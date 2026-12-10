@@ -1,10 +1,9 @@
 package pgstore
 
 import (
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"testing"
 )
 
 // The same number sent again in another form is the same value in the row path too, as in the staged path: the column keeps a number and

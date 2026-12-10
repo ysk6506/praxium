@@ -1,30 +1,28 @@
-package pgstore
+package pgstoreschema
 
 import (
 	"context"
-	"database/sql"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"github.com/ysk6506/praxium/backend/internal/pgstore"
+	"github.com/ysk6506/praxium/backend/internal/pgstorerig"
+	"testing"
+	"time"
 )
-
-// The tests of the query schema of the standard model (ADR-0113). Their names start with Qsc.
 
 // [REQ-574]
 func TestQscTheQuerySchemaOfTheStandardModelHasAViewForEveryTypeAndEveryLinkTypeAndTheTimeToBuildItIsKnown(t *testing.T) {
-	st, admin := sxOpen(t)
-	m := sxStandard(t, false)
-	start := qscClock(t, admin)
-	rec, err := st.CreateStorageSchema(context.Background(), sxKG(t, 1), m)
+	st, admin := pgstorerig.SxOpen(t)
+	m := pgstorerig.SxStandard(t, false)
+	start := pgstorerig.QscClock(t, admin)
+	rec, err := st.CreateStorageSchema(context.Background(), pgstorerig.SxKG(t, 1), m)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("a KG of the standard model with its query schema is made in %v", qscClock(t, admin).Sub(start))
+	t.Logf("a KG of the standard model with its query schema is made in %v", pgstorerig.QscClock(t, admin).Sub(start))
 	open := pgschema.QuerySchemaName(rec.KGNo, model.SensitivityOpen, false)
 	has := func(name string) bool {
-		return sxInt(t, admin, `SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind = 'v'`, open, name) == 1
+		return pgstorerig.SxInt(t, admin, `SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind = 'v'`, open, name) == 1
 	}
 	for _, v := range []string{"object", "link", "attribute", "identifier", "model_type", "model_attribute", "model_link_type", "model_link_rule"} {
 		if !has(v) {
@@ -42,12 +40,12 @@ func TestQscTheQuerySchemaOfTheStandardModelHasAViewForEveryTypeAndEveryLinkType
 		}
 	}
 	for view, want := range map[string]int{"model_type": len(m.Registry.ObjectTypes()), "model_link_type": len(m.Registry.LinkTypes())} {
-		if n := sxInt(t, admin, `SELECT count(*) FROM `+pgschema.QuoteIdent(open)+`.`+view); n != want {
+		if n := pgstorerig.SxInt(t, admin, `SELECT count(*) FROM `+pgschema.QuoteIdent(open)+`.`+view); n != want {
 			t.Errorf("%s has %d rows, the model has %d", view, n, want)
 		}
 	}
 	for _, view := range []string{"model_attribute", "model_link_rule"} {
-		if sxInt(t, admin, `SELECT count(*) FROM `+pgschema.QuoteIdent(open)+`.`+view) == 0 {
+		if pgstorerig.SxInt(t, admin, `SELECT count(*) FROM `+pgschema.QuoteIdent(open)+`.`+view) == 0 {
 			t.Errorf("%s is empty", view)
 		}
 	}
@@ -55,11 +53,11 @@ func TestQscTheQuerySchemaOfTheStandardModelHasAViewForEveryTypeAndEveryLinkType
 
 // [REQ-561] [REQ-562]
 func TestQscTheTimeToBuildAllTheViewsAgainIsMeasuredByKindOfStatement(t *testing.T) {
-	_, admin := sxOpen(t)
+	_, admin := pgstorerig.SxOpen(t)
 	ctx := context.Background()
-	m := sxStandard(t, false)
-	m.token = sxText(t, admin, `SELECT token FROM install_token`)
-	plan, err := buildPlan(m, 5)
+	m := pgstorerig.SxStandard(t, false)
+	m.Token = pgstorerig.SxText(t, admin, `SELECT token FROM install_token`)
+	plan, err := pgstore.BuildPlan(m, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,30 +74,30 @@ func TestQscTheTimeToBuildAllTheViewsAgainIsMeasuredByKindOfStatement(t *testing
 			t.Fatalf("%s %s: %v", s.What, s.Name, err)
 		}
 	}
-	if err := ensureQueryRoles(ctx, tx, plan.Roles); err != nil {
+	if err := pgstore.EnsureQueryRoles(ctx, tx, plan.Roles); err != nil {
 		t.Fatal(err)
 	}
 	byKind := map[string]time.Duration{}
-	start := qscClock(t, tx)
+	start := pgstorerig.QscClock(t, tx)
 	for _, s := range plan.Query {
-		t0 := qscClock(t, tx)
+		t0 := pgstorerig.QscClock(t, tx)
 		if _, err := tx.ExecContext(ctx, s.SQL); err != nil {
 			t.Fatalf("%s %s: %v", s.What, s.Name, err)
 		}
-		byKind[s.What] += qscClock(t, tx).Sub(t0)
+		byKind[s.What] += pgstorerig.QscClock(t, tx).Sub(t0)
 	}
-	t.Logf("all the views of the standard model are built in %v (%d statements); by kind: %v", qscClock(t, tx).Sub(start), len(plan.Query), byKind)
+	t.Logf("all the views of the standard model are built in %v (%d statements); by kind: %v", pgstorerig.QscClock(t, tx).Sub(start), len(plan.Query), byKind)
 	var views int
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname LIKE 'q\_5\_%' AND c.relkind = 'v'`).Scan(&views); err != nil {
 		t.Fatal(err)
 	}
-	start = qscClock(t, tx)
+	start = pgstorerig.QscClock(t, tx)
 	for _, s := range plan.Query {
 		if _, err := tx.ExecContext(ctx, s.SQL); err != nil {
 			t.Fatalf("again %s %s: %v", s.What, s.Name, err)
 		}
 	}
-	t.Logf("and built again over the ones that are there in %v", qscClock(t, tx).Sub(start))
+	t.Logf("and built again over the ones that are there in %v", pgstorerig.QscClock(t, tx).Sub(start))
 	var after int
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname LIKE 'q\_5\_%' AND c.relkind = 'v'`).Scan(&after); err != nil {
 		t.Fatal(err)
@@ -107,17 +105,4 @@ func TestQscTheTimeToBuildAllTheViewsAgainIsMeasuredByKindOfStatement(t *testing
 	if after != views {
 		t.Errorf("building the query schema twice left %d views, the first time %d", after, views)
 	}
-}
-
-// qscClock is the clock of the database server (clock_timestamp advances inside a transaction), so a test measures a time without
-// reading the clock of the process.
-func qscClock(t *testing.T, q interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}) time.Time {
-	t.Helper()
-	var now time.Time
-	if err := q.QueryRowContext(context.Background(), `SELECT clock_timestamp()`).Scan(&now); err != nil {
-		t.Fatal(err)
-	}
-	return now
 }

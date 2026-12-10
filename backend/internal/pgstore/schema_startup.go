@@ -163,11 +163,11 @@ func (s *Store) remakeQuery(ctx context.Context, kg graph.KGID, rec SchemaRecord
 			return err
 		}
 		for _, part := range parts {
-			have, err := queryMark(ctx, tx, part.name)
+			have, err := queryMark(ctx, tx, part.Name)
 			if err != nil {
 				return err
 			}
-			stale = stale || have != part.mark
+			stale = stale || have != part.Mark
 		}
 		return nil
 	})

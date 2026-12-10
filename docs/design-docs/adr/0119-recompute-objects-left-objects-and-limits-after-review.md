@@ -6,9 +6,9 @@ enforced_by:
   - TLOCK001
   - GOCOV001
   - backend/internal/ingest/rcp_left_make_test.go
-  - backend/internal/pgingest/rcp_left_test.go
-  - backend/internal/pgingest/rcp_kill_test.go
-  - backend/internal/pgingest/rcp_conflict_parity_test.go
+  - backend/internal/pgingestmake/rcp_left_test.go
+  - backend/internal/pgingestmake/rcp_kill_test.go
+  - backend/internal/pgingestmake/rcp_conflict_parity_test.go
   - backend/internal/pgschema/rcp_left_generation_test.go
   - backend/internal/graph/rcp_left_stagedrows_test.go
 touches_protected:

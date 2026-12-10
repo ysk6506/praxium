@@ -6,7 +6,7 @@ enforced_by:
   - TLOCK001
   - backend/internal/ingest/srk_order_test.go
   - backend/internal/ingest/srk_rules_test.go
-  - backend/internal/pgingest/prk_flow_test.go
+  - backend/internal/pgingestrun/prk_flow_test.go
 touches_protected:
   - harness/config/test-lock.json
   - docs/product-specs/requirements-ingestion.md

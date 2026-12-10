@@ -4,7 +4,7 @@ kind: decision
 status: active
 enforced_by:
   - TLOCK001
-  - backend/internal/pgingest/idn_plan_test.go
+  - backend/internal/pgingestmeasure/idn_plan_test.go
 touches_protected:
   - harness/config/test-lock.json
 amends_tests:

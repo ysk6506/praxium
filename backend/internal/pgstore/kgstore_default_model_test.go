@@ -2,9 +2,8 @@ package pgstore
 
 import (
 	"context"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"testing"
 )
 
 // A store opened without a model holds the standard model with its statistics objects, the same model that

@@ -2,15 +2,11 @@ package pgstore
 
 import (
 	"context"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"testing"
+	"time"
 )
-
-// The test of the record a KG is made with (ADR-0156). Its names start with rhs so that they never meet a name of the other tests of this
-// unit; it declares no method.
 
 // [REQ-795]
 // A KG made from the model of a set with a number writes the first row of its record in the transaction that makes it: the number, the

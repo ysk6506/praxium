@@ -7,11 +7,11 @@ enforced_by:
   - GOCOV001
   - backend/internal/ingest/rcl_elect_test.go
   - backend/internal/ingest/rcl_make_test.go
-  - backend/internal/pgingest/rcl_parity_test.go
-  - backend/internal/pgingest/rcl_scale_test.go
-  - backend/internal/pgingest/rcl_order_test.go
-  - backend/internal/pgingest/rcl_edge_test.go
-  - backend/internal/pgingest/rcl_ends_test.go
+  - backend/internal/pgingestmake/rcl_parity_test.go
+  - backend/internal/pgingestmake/rcl_scale_test.go
+  - backend/internal/pgingestmake/rcl_order_test.go
+  - backend/internal/pgingestmake/rcl_edge_test.go
+  - backend/internal/pgingestmake/rcl_ends_test.go
   - backend/internal/pgschema/rcl_generation_test.go
 touches_protected:
   - harness/config/test-lock.json

@@ -42,7 +42,7 @@ func StandardModels(withStats bool) (ModelProvider, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := SchemaModel{Registry: reg, Search: search, WithStats: withStats, noQuery: !withStats}
+	m := SchemaModel{Registry: reg, Search: search, WithStats: withStats, NoQuery: !withStats}
 	return func(kernel.Hash) (SchemaModel, error) { return m, nil }, nil
 }
 
@@ -72,14 +72,14 @@ type Store struct {
 	// hook is called between the transactions of an abandon or a restore. Only the tests of this unit set it, to
 	// stop the work in the middle.
 	hook func(stage string, seq int64) error
-	// deleteSeen is called at the end of every transaction of a delete of a KG, in the transaction, with its step ("mark",
+	// DeleteSeen is called at the end of every transaction of a delete of a KG, in the transaction, with its step ("mark",
 	// "source", "compute", "query", "last"). Only the tests of this unit (and StopDeleteAt) set it, to count the locks a transaction
 	// holds or to stop the delete in the middle.
-	deleteSeen func(ctx context.Context, step string, tx *sql.Tx) error
-	// schemaSeen is called at the end of every transaction of a making or an adjustment of a KG's schemas (ADR-0126), in the
+	DeleteSeen func(ctx context.Context, step string, tx *sql.Tx) error
+	// SchemaSeen is called at the end of every transaction of a making or an adjustment of a KG's schemas (ADR-0126), in the
 	// transaction, with its step ("make", "adjust", "query" for a query schema that was made, "fresh" for one that was left as it
 	// was). Only the tests of this unit set it, to count the locks a transaction holds or to stop the work in the middle.
-	schemaSeen func(ctx context.Context, step string, tx *sql.Tx) error
+	SchemaSeen func(ctx context.Context, step string, tx *sql.Tx) error
 	// record is called with every chunk that ApplyChunk wrote. Only tests set it (RecordChunks).
 	record func(graph.ChunkWrite)
 }

@@ -4,22 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"maps"
-	"regexp"
-	"sort"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"github.com/ysk6506/praxium/backend/internal/query"
+	"maps"
+	"regexp"
+	"sort"
+	"testing"
 )
-
-// The second step of the equality test: a change batch the test builds by hand (an attribute changes, a link goes and
-// another is added, an object is retired with its links, an identifier is replaced) goes into the rows path as a batch
-// and into the staged apply as the difference of the same rows. There is no calculation of a difference here: the
-// batch says what changes, and the chunks the rows path wrote for it are what is staged.
 
 // sapFacts are the rows of the first load the batch is built from.
 type sapFacts struct {

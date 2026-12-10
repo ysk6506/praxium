@@ -2,15 +2,12 @@ package pgstore
 
 import (
 	"context"
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"sort"
 	"strings"
 	"testing"
-
-	"github.com/ysk6506/praxium/backend/internal/graph"
-	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
-
-// The tests of the name indexes of the tables of the types (ADR-0101) and of where an object is kept. Their names start with tix.
 
 // tixPlan is the plan of a statement as the lines of EXPLAIN, with a transaction that holds the settings.
 func tixPlan(t *testing.T, w *v2rWorld, setup []string, query string) string {

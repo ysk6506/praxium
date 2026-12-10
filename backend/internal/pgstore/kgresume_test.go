@@ -1,15 +1,11 @@
 package pgstore
 
 import (
-	"strings"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"strings"
+	"testing"
 )
-
-// The work an abandon or a restore leaves half done is ended by the server when it starts (ResumeAllWork) and by the
-// call that gives out a lease (AcquireLease), ADR-0094. The names of these tests and their helpers start with rsm.
 
 // rsmCut leaves an abandon half done on the rig: the first chunks of an apply are in, the abandon took one number out.
 func rsmCut(t *testing.T, r *v2wRig) {

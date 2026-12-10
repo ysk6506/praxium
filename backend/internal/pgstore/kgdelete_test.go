@@ -5,18 +5,15 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"strings"
+	"testing"
+	"time"
 )
-
-// The tests of the delete of a KG in steps (ADR-0125). The helpers start with kgd.
 
 // errKgdStop is the error a test stops a delete with, as a server that dies there.
 var errKgdStop = errors.New("the server stops here")

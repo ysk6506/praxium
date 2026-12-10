@@ -3,10 +3,9 @@ package pgstore
 import (
 	"context"
 	"errors"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"testing"
 )
 
 // What the staged apply refuses: a KG that is not there, a generation or a lease that is not the caller's, a limit of

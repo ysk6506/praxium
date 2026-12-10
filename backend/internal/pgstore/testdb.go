@@ -81,13 +81,13 @@ func testKGKey(models ModelProvider, kg graph.KG, thenKey string) (string, error
 	if m.Registry == nil || m.Registry.Hash() != kg.DefinitionSetHash {
 		return "", kernel.Errorf(kernel.CodeInvalidValue, "the definition set of the KG is not the model of the template")
 	}
-	if !m.noQuery {
+	if !m.NoQuery {
 		return "", kernel.Errorf(kernel.CodeInvalidValue, "a template of a KG has no query schema: the roles of one would be shared by every copy")
 	}
 	// a plan that cannot be made gives its error with the key, which the caller does not use then
 	plan, err := buildPlan(m, 1)
 	var b strings.Builder
-	b.WriteString(migrations + fmt.Sprintf("\nmodel: statistics objects %t, query schema %t", m.WithStats, !m.noQuery))
+	b.WriteString(migrations + fmt.Sprintf("\nmodel: statistics objects %t, query schema %t", m.WithStats, !m.NoQuery))
 	b.WriteString("\nkg " + fmt.Sprintf("%+v", kg) + "\nmanifest " + fmt.Sprintf("%+v", plan.Manifest))
 	for _, st := range append(append([]pgschema.Step(nil), plan.Steps...), plan.Deferred...) {
 		b.WriteString(fmt.Sprintf("\nstep %+v", st))
@@ -120,7 +120,7 @@ func TestOnlyModelsWithoutQuerySchema() (ModelProvider, error) {
 	}
 	return func(h kernel.Hash) (SchemaModel, error) {
 		m, err := std(h)
-		m.noQuery = true
+		m.NoQuery = true
 		return m, err
 	}, nil
 }
@@ -184,7 +184,7 @@ func (s *Store) RecordChunks(fn func(graph.ChunkWrite)) { s.record = fn }
 // again ends the delete.
 func (s *Store) StopDeleteAt(step string, err error) {
 	stopped := false
-	s.deleteSeen = func(_ context.Context, at string, _ *sql.Tx) error {
+	s.DeleteSeen = func(_ context.Context, at string, _ *sql.Tx) error {
 		if at != step || stopped {
 			return nil
 		}

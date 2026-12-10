@@ -6,9 +6,9 @@ enforced_by:
   - TLOCK001
   - GOCOV001
   - backend/internal/ingest/grd_guard_test.go
-  - backend/internal/pgingest/grd_flow_test.go
-  - backend/internal/pgingest/grd_more_test.go
-  - backend/internal/pgingest/grd_plan_test.go
+  - backend/internal/pgingestrun/grd_flow_test.go
+  - backend/internal/pgingestrun/grd_more_test.go
+  - backend/internal/pgingestrun/grd_plan_test.go
 touches_protected:
   - harness/config/test-lock.json
   - docs/product-specs/requirements-ingestion.md

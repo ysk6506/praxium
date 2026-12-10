@@ -5,18 +5,10 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-
 	"github.com/lib/pq"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
-
-// The answer loader of the tests of the staged apply (ADR-0099). The rows path writes a KG and the loader writes what
-// the rows path wrote, as the stored difference (ingest_diff) and the staged rows, so the staged apply can be
-// checked against it. The loader is the test's: it takes the rows (and so the content hashes, the row sums and the
-// ids) from the applier of the product through a store that records the chunks it is given, and it gives them the
-// shape of the staged tables. No meaning of a row is made a second time here. Every name starts with sap.
 
 // sapTape keeps the chunks that the rows path wrote, as the Store hands them over (RecordChunks).
 type sapTape struct{ chunks []graph.ChunkWrite }

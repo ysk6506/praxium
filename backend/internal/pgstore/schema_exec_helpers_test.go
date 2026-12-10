@@ -4,17 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"testing"
 )
-
-// The helpers of the tests of the schema executor. Their names start with sx so that they never meet a helper of
-// another test file of this folder.
 
 func sxKG(t *testing.T, n int) graph.KGID {
 	t.Helper()
@@ -86,15 +82,6 @@ func sxRun(t *testing.T, admin *sql.DB, query string, args ...any) {
 	if _, err := admin.ExecContext(context.Background(), query, args...); err != nil {
 		t.Fatalf("%s: %v", query, err)
 	}
-}
-
-func sxTables(t *testing.T, admin *sql.DB, schema string) int {
-	return sxInt(t, admin, `SELECT count(*) FROM pg_tables WHERE schemaname = $1`, schema)
-}
-
-func sxInvalid(t *testing.T, admin *sql.DB, schema string) int {
-	return sxInt(t, admin, `SELECT count(*) FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
-		JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND NOT i.indisvalid`, schema)
 }
 
 // sxSnapshot is the schema as one text: every relation with its kind and file number, and the row of the state.

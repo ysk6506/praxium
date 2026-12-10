@@ -2,9 +2,8 @@ package pgstore
 
 import (
 	"context"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"testing"
 )
 
 // sapInterval writes one interval of the staged volatile values.

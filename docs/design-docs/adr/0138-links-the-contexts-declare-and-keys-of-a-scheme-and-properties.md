@@ -4,8 +4,8 @@ kind: decision
 status: active
 enforced_by:
   - TLOCK001
-  - backend/internal/pgingest/ctl_links_test.go
-  - backend/internal/pgingest/ctl_resume_test.go
+  - backend/internal/pgingestrun/ctl_links_test.go
+  - backend/internal/pgingestrun/ctl_resume_test.go
   - backend/internal/ingest/rcl_ctx_test.go
   - backend/internal/ingest/scalecompile_schemeprops_test.go
   - backend/internal/ingestpgcheck/ipc_whole_test.go

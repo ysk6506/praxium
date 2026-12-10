@@ -6,13 +6,13 @@ enforced_by:
   - TLOCK001
   - API041
   - backend/internal/ingest/cfv_decide_test.go
-  - backend/internal/pgingest/cfv_problems_test.go
-  - backend/internal/pgingest/cfv_guard_test.go
+  - backend/internal/pgingestrun/cfv_problems_test.go
+  - backend/internal/pgingestrun/cfv_guard_test.go
   - backend/internal/httpapi/cfv_problems_test.go
   - backend/internal/ingestsvc/cfv_service_test.go
   - backend/cmd/praxium/cfv_import_test.go
   - backend/cmd/praxium/cfv_mask_test.go
-  - backend/internal/pgingest/cfv_resume_test.go
+  - backend/internal/pgingestrun/cfv_resume_test.go
   - backend/internal/ingestpgcheck/ipr_rank_test.go
 touches_protected:
   - harness/config/test-lock.json

@@ -2,15 +2,12 @@ package pgstore
 
 import (
 	"context"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"testing"
+	"time"
 )
-
-// More tests of the catalog, the read points and the refusals of the new storage. Their names start with v2e.
 
 func TestV2eTheTestStoreMakesKGsAndTheCatalogFindsThemByIdNameAndMain(t *testing.T) {
 	sxParallel(t) // its store is on a database of its own (ADR-0159)

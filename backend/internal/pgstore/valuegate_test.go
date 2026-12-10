@@ -3,14 +3,13 @@ package pgstore
 import (
 	"context"
 	"database/sql"
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
 	"math/big"
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/ysk6506/praxium/backend/internal/graph"
-	"github.com/ysk6506/praxium/backend/internal/kernel"
-	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // A value that the check of the graph lets through is a value that the column of its kind takes and gives back as it is: random inputs (a

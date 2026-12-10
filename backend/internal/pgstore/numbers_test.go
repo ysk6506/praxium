@@ -2,10 +2,9 @@ package pgstore
 
 import (
 	"context"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"testing"
 )
 
 // [REQ-1197] The store says the numbers its database has: the last migration applied, the storage format and the generator of the storage schema of each KG.

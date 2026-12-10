@@ -4,9 +4,9 @@ kind: decision
 status: active
 enforced_by:
   - TLOCK001
-  - backend/internal/pgingest/idn_follow_test.go
-  - backend/internal/pgingest/idn_endsearch_test.go
-  - backend/internal/pgingest/idn_second_test.go
+  - backend/internal/pgingestmake/idn_follow_test.go
+  - backend/internal/pgingestmake/idn_endsearch_test.go
+  - backend/internal/pgingestmake/idn_second_test.go
 touches_protected:
   - harness/config/test-lock.json
   - docs/design-docs/adr/0108-identify-step-slots-rounds-and-groups-in-sql.md

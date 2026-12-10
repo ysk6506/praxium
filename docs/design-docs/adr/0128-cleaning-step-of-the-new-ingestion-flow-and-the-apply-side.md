@@ -6,12 +6,12 @@ enforced_by:
   - TLOCK001
   - GOCOV001
   - backend/internal/ingest/stl_settle_test.go
-  - backend/internal/pgingest/stl_rules_test.go
-  - backend/internal/pgingest/stl_flow_test.go
-  - backend/internal/pgingest/stl_resume_test.go
-  - backend/internal/pgingest/stl_scale_test.go
-  - backend/internal/pgingest/stl_state_test.go
-  - backend/internal/pgingest/stl_frozen_test.go
+  - backend/internal/pgingestrun/stl_rules_test.go
+  - backend/internal/pgingestrun/stl_flow_test.go
+  - backend/internal/pgingestrun/stl_resume_test.go
+  - backend/internal/pgingestrun/stl_scale_test.go
+  - backend/internal/pgingestrun/stl_state_test.go
+  - backend/internal/pgingestrun/stl_frozen_test.go
   - backend/internal/pgschema/problemdef_test.go
   - backend/internal/pgstore/stm_mark_test.go
 touches_protected:

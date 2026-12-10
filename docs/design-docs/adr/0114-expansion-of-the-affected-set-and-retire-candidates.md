@@ -6,10 +6,10 @@ enforced_by:
   - GOARCH010
   - TLOCK001
   - backend/internal/ingest/exp_run_test.go
-  - backend/internal/pgingest/exp_rules_test.go
-  - backend/internal/pgingest/exp_parity_test.go
-  - backend/internal/pgingest/exp_sources_test.go
-  - backend/internal/pgingest/exp_scale_test.go
+  - backend/internal/pgingestmake/exp_rules_test.go
+  - backend/internal/pgingestmake/exp_parity_test.go
+  - backend/internal/pgingestmake/exp_sources_test.go
+  - backend/internal/pgingestmake/exp_scale_test.go
 touches_protected:
   - harness/config/test-lock.json
   - docs/design-docs/adr/0108-identify-step-slots-rounds-and-groups-in-sql.md

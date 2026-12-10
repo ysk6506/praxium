@@ -7,9 +7,9 @@ enforced_by:
   - backend/internal/ingest/dvd_spool_test.go
   - backend/internal/ingest/lkc_cond_test.go
   - backend/internal/ingest/exq_kinds_test.go
-  - backend/internal/pgingest/dvd_flow_test.go
-  - backend/internal/pgingest/rec_census_test.go
-  - backend/internal/pgingest/pin_source_test.go
+  - backend/internal/pgingestmake/dvd_flow_test.go
+  - backend/internal/pgingestrun/rec_census_test.go
+  - backend/internal/pgingestrun/pin_source_test.go
 touches_protected:
   - docs/design-docs/adr/**
   - docs/product-specs/requirements-ingestion.md

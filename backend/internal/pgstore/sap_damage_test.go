@@ -3,10 +3,9 @@ package pgstore
 import (
 	"context"
 	"database/sql"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"testing"
 )
 
 // sapDamaged is a staged pair whose store has a connection of its own to the database, to take a table away.

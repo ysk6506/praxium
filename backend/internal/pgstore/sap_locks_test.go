@@ -3,11 +3,10 @@ package pgstore
 import (
 	"context"
 	"database/sql"
-	"sync"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"sync"
+	"testing"
 )
 
 // sapLockTaps keeps the number of locks that the transactions which moved a head held just before their COMMIT.

@@ -3,18 +3,14 @@ package pgstore
 import (
 	"context"
 	"database/sql"
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"sort"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/ysk6506/praxium/backend/internal/graph"
-	"github.com/ysk6506/praxium/backend/internal/kernel"
-	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
-
-// The tests of the writes of the new storage that only it has: the registry, the abandon and the restore in steps,
-// the refusals, and what a write touches. Their names start with v2w.
 
 type v2wRig struct {
 	*v2rWorld

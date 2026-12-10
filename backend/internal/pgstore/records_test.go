@@ -2,9 +2,8 @@ package pgstore
 
 import (
 	"context"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"testing"
 )
 
 // [REQ-310]

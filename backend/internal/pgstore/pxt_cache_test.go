@@ -3,16 +3,14 @@ package pgstore
 import (
 	"context"
 	"database/sql"
-	"strconv"
-	"strings"
-	"sync"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
 )
 
 // pxtHeld is a model provider whose model can be changed, as a server that holds another definition set from a moment on.
@@ -35,7 +33,7 @@ func (h *pxtHeld) pxtGive(kernel.Hash) (SchemaModel, error) {
 
 // pxtLight is a model without its query schema (the tests of the cache are not about it, and it costs seconds for each KG).
 func pxtLight(m SchemaModel) SchemaModel {
-	m.noQuery = true
+	m.NoQuery = true
 	return m
 }
 
@@ -138,66 +136,4 @@ func pxtApplierOf(t *testing.T, st *Store, reg *model.Registry) *graph.Applier {
 		kernel.NewRandomIDs(kernel.NewSeededRng(4)), graph.Options{Semantic: 1})
 	noErr(t, "applier", err)
 	return app
-}
-
-// A KG is made from the model the provider gives for its definition set, when the model is of that set and stands: a set with
-// organisation properties (whose hash is not the hash of the registry) makes a KG whose shape has them, and the values of them are
-// written. A set that is not the one the model is of is refused as before (the standard model alone gives the same answers as
-// before: the hash of its registry is made, another is not); so is a model that has no registry; and a model whose plan cannot be
-// made leaves nothing behind.
-//
-// [REQ-790]
-func TestPxtAKGIsMadeFromTheModelOfItsDefinitionSetWhenItStands(t *testing.T) {
-	pxtParallel(t)
-	ctx := context.Background()
-	dsn := NewTestDatabase(t)
-	set := kernel.HashBytes([]byte("pxt effective hash of D-4"))
-	org := pxtLight(pxtOrgModelOn(t, sxStandard(t, true)))
-	org.DefinitionSet = set
-	held := &pxtHeld{m: org}
-	w := pxtWriterOf(t, dsn, held.pxtGive, org.Registry, 5)
-	made, err := w.st.CreateKG(ctx, graph.KG{ID: sxKG(t, 1), Name: "pxtorg", Role: graph.RoleTest, DefinitionSetHash: set, CreatedAt: time.Unix(1000, 0)})
-	noErr(t, "a KG of a set with organisation properties", err)
-	rec, err := w.st.StorageSchema(ctx, made.ID)
-	noErr(t, "record", err)
-	server, _ := org.Registry.ObjectTypeByName("PhysicalServer")
-	if rec.RegistryHash != org.Registry.Hash().String() || !docAttrs(rec.Manifest)[server.TypeNo][pxtOrgDoc] || made.DefinitionSetHash != set {
-		t.Fatalf("the KG of the set: %+v", rec)
-	}
-	fx, err := graph.NewFixture()
-	noErr(t, "fixture", err)
-	s := fx.Server("SN-000000", "M1")
-	s.Attrs[pxtOrgDoc] = pxtAttr("team-a")
-	noErr(t, "a value of an organisation property", w.pxtWrite(t, made.ID, graph.Batch{Objects: []graph.ObjectUpsert{s}}))
-	for name, c := range map[string]struct {
-		model SchemaModel
-		hash  kernel.Hash
-	}{
-		"the hash of the registry of a set that has another": {org, org.Registry.Hash()},
-		"a set the model is not of":                          {org, kernel.HashBytes([]byte("pxt D-5"))},
-		"the standard model and another hash":                {pxtLight(sxStandard(t, true)), set},
-		"a model without a registry":                         {SchemaModel{DefinitionSet: set}, set},
-	} {
-		held.pxtHold(c.model)
-		_, err := w.st.CreateKG(ctx, graph.KG{ID: sxKG(t, 2), Name: "pxtno", Role: graph.RoleTest, DefinitionSetHash: c.hash, CreatedAt: time.Unix(1000, 0)})
-		wantCode(t, name, err, kernel.CodeInvalidValue)
-		if !strings.Contains(err.Error(), "is not the model the server holds") {
-			t.Fatalf("%s: %v", name, err)
-		}
-	}
-	broken := org
-	broken.Search = pgschema.NewSearchSet(pgschema.SearchEntry{TypeNo: server.TypeNo, AttrNo: pxtOrgDoc + 1})
-	held.pxtHold(broken)
-	if _, err := w.st.CreateKG(ctx, graph.KG{ID: sxKG(t, 3), Name: "pxtbroken", Role: graph.RoleTest, DefinitionSetHash: set, CreatedAt: time.Unix(1000, 0)}); err == nil {
-		t.Fatal("a KG of a model whose plan cannot be made")
-	}
-	admin, err := sql.Open("postgres", dsn)
-	noErr(t, "admin", err)
-	defer func() { _ = admin.Close() }()
-	if n := sxInt(t, admin, `SELECT count(*) FROM kg_catalog`); n != 1 {
-		t.Fatalf("%d KGs are in the list, want the one that was made", n)
-	}
-	if n := sxInt(t, admin, `SELECT count(*) FROM kg_schema_state`); n != 1 {
-		t.Fatalf("%d storage schemas are there, want the one that was made", n)
-	}
 }

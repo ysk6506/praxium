@@ -1,30 +1,25 @@
-package pgstore
+package pgstoreschema
 
 import (
 	"database/sql"
+	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgstorerig"
 	"strings"
 	"testing"
-
-	"github.com/ysk6506/praxium/backend/internal/model"
 )
-
-// The tests of the value of a hidden attribute (ADR-0113): a role of a grade must never get one, not even as the text of an error,
-// as a yes or no, or as what a function of its own saw. The role is no superuser, and the function that watches is made by the
-// superuser in a schema of the test, with the cost of a function that the planner runs first (a role of the grade can make no
-// function: it has no TEMP right to rely on, so the test does not).
 
 // qscProbe makes the function that watches: it writes down every value it is called with, and the role of each grade may call it.
 func qscProbe(t *testing.T, w *qscWorld) {
 	t.Helper()
-	sxRun(t, w.admin, `CREATE SCHEMA qscprobe`)
-	sxRun(t, w.admin, `CREATE TABLE qscprobe.hits (v text)`)
+	pgstorerig.SxRun(t, w.admin, `CREATE SCHEMA qscprobe`)
+	pgstorerig.SxRun(t, w.admin, `CREATE TABLE qscprobe.hits (v text)`)
 	for _, arg := range []string{"jsonb", "text"} {
-		sxRun(t, w.admin, `CREATE FUNCTION qscprobe.see(j `+arg+`) RETURNS boolean LANGUAGE plpgsql COST 0.0001 SECURITY DEFINER SET search_path = pg_catalog
+		pgstorerig.SxRun(t, w.admin, `CREATE FUNCTION qscprobe.see(j `+arg+`) RETURNS boolean LANGUAGE plpgsql COST 0.0001 SECURITY DEFINER SET search_path = pg_catalog
 			AS $f$ BEGIN INSERT INTO qscprobe.hits VALUES (j::text); RETURN true; END $f$`)
 	}
 	for _, grade := range qscGrades {
-		sxRun(t, w.admin, `GRANT USAGE ON SCHEMA qscprobe TO `+w.role(grade))
-		sxRun(t, w.admin, `GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA qscprobe TO `+w.role(grade))
+		pgstorerig.SxRun(t, w.admin, `GRANT USAGE ON SCHEMA qscprobe TO `+w.role(grade))
+		pgstorerig.SxRun(t, w.admin, `GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA qscprobe TO `+w.role(grade))
 	}
 }
 

@@ -5,7 +5,7 @@ status: active
 enforced_by:
   - TLOCK001
   - backend/internal/ingest/rck_recheck_test.go
-  - backend/internal/pgingest/rck_problems_test.go
+  - backend/internal/pgingestrun/rck_problems_test.go
   - backend/cmd/praxium/rckguide_test.go
 touches_protected:
   - harness/config/test-lock.json

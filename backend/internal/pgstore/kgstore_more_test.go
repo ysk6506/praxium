@@ -2,14 +2,11 @@ package pgstore
 
 import (
 	"context"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"testing"
 )
-
-// More refusals of the writes of the new storage. The names start with v2m.
 
 func v2mGuarded(t *testing.T, r *v2wRig) graph.ChunkWrite {
 	t.Helper()

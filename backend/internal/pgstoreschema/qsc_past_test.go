@@ -1,20 +1,16 @@
-package pgstore
+package pgstoreschema
 
 import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
-	"testing"
-
 	"github.com/lib/pq"
-
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"github.com/ysk6506/praxium/backend/internal/pgstorerig"
+	"strings"
+	"testing"
 )
-
-// The tests of the functions of a past time, the detail of an object, the set for a large apply and the change records of the query
-// schema (ADR-0113). Their names start with Qsc.
 
 // [REQ-626]
 func TestQscTheFunctionsAndTheChangeViewsOfAGradeAreCutByTheSameSetOfAttributeNumbers(t *testing.T) {
@@ -55,7 +51,7 @@ func TestQscAFunctionOfAPastTimeAnswersForTheNumberAndRaisesAnErrorForOneThatCan
 	// an object that was changed twice: three states, one in each interval
 	qscRow(t, w, 4, 1, 3, qscDoc("S3"))
 	for _, h := range []struct{ from, to int }{{1, 2}, {2, 3}} {
-		sxRun(t, w.admin, fmt.Sprintf(`INSERT INTO %s (obj_no, type_no, name, min_grade, doc, content_hash, row_hash, seq_from, seq_to)
+		pgstorerig.SxRun(t, w.admin, fmt.Sprintf(`INSERT INTO %s (obj_no, type_no, name, min_grade, doc, content_hash, row_hash, seq_from, seq_to)
 			VALUES (4, 1, 'obj4', 0, $1::jsonb, '\x00', '\x00', %d, %d)`, pgschema.Qualified(w.schema, pgschema.TableObjectHist), h.from, h.to), qscDoc(fmt.Sprintf("S%d", h.from)))
 	}
 	w.as(t, model.SensitivityConfidential, false, func(tx *sql.Tx) {
@@ -87,7 +83,7 @@ func TestQscAFunctionOfAPastTimeAnswersForTheNumberAndRaisesAnErrorForOneThatCan
 			t.Errorf("an object of an apply that is not readable is in the past: %v", got)
 		}
 	})
-	sxRun(t, w.admin, `UPDATE `+pgschema.Qualified(w.schema, pgschema.TableHead)+` SET history_floor = 2`)
+	pgstorerig.SxRun(t, w.admin, `UPDATE `+pgschema.Qualified(w.schema, pgschema.TableHead)+` SET history_floor = 2`)
 	for _, at := range []string{"1", "4", "99"} {
 		w.as(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
 			_, err := tx.Exec(`SELECT * FROM machine_at(` + at + `)`)
@@ -136,8 +132,8 @@ func detailPath(path string) string {
 // [REQ-561] [REQ-575]
 func TestQscARenameWithAnAddedAttributeBuildsTheFunctionOfAPastTimeAgainWithTheNewName(t *testing.T) {
 	w := qscOpen(t)
-	added := sxProp(t, "pr.machine.rack", "rack", 22, "vt.string", model.ChangeSlow)
-	if _, err := w.st.AdjustStorageSchema(context.Background(), sxKG(t, 1), qscModelNamed(t, "serial_no", added)); err != nil {
+	added := pgstorerig.SxProp(t, "pr.machine.rack", "rack", 22, "vt.string", model.ChangeSlow)
+	if _, err := w.st.AdjustStorageSchema(context.Background(), pgstorerig.SxKG(t, 1), qscModelNamed(t, "serial_no", added)); err != nil {
 		t.Fatal(err)
 	}
 	w.as(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
@@ -174,7 +170,7 @@ func TestQscTheSetForALargeApplyHasOnlyWhatIsReadableThroughTheWatermark(t *test
 			}
 		})
 	}
-	sxRun(t, w.admin, `UPDATE `+pgschema.Qualified(w.schema, pgschema.TableHead)+` SET readable_through = 2`)
+	pgstorerig.SxRun(t, w.admin, `UPDATE `+pgschema.Qualified(w.schema, pgschema.TableHead)+` SET readable_through = 2`)
 	w.as(t, model.SensitivityOpen, true, func(tx *sql.Tx) {
 		if got := qscStrings(t, tx, `SELECT serial FROM machine WHERE id = 1`); len(got) != 1 || got[0] != qscSecretSerial {
 			t.Errorf("the set for a large apply reads the row that was there at the watermark: %v", got)
@@ -184,28 +180,28 @@ func TestQscTheSetForALargeApplyHasOnlyWhatIsReadableThroughTheWatermark(t *test
 
 // [REQ-575] [REQ-627]
 func TestQscTheStandardModelHasAFunctionOfAPastTimeForEveryTypeTheViewsOfTheChangesAndTheSixSchemas(t *testing.T) {
-	st, admin := sxOpen(t)
-	m := sxStandard(t, false)
-	rec, err := st.CreateStorageSchema(context.Background(), sxKG(t, 1), m)
+	st, admin := pgstorerig.SxOpen(t)
+	m := pgstorerig.SxStandard(t, false)
+	rec, err := st.CreateStorageSchema(context.Background(), pgstorerig.SxKG(t, 1), m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	open := pgschema.QuerySchemaName(rec.KGNo, model.SensitivityOpen, false)
 	for _, v := range []string{"kg_version", "change", "value_change"} {
-		if sxInt(t, admin, `SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind = 'v'`, open, v) != 1 {
+		if pgstorerig.SxInt(t, admin, `SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind = 'v'`, open, v) != 1 {
 			t.Errorf("no view %s", v)
 		}
 	}
 	for _, ot := range m.Registry.ObjectTypes() {
 		name := pgschema.AtFunctionName(pgschema.TypeViewName(ot.Name))
-		if sxInt(t, admin, `SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = $1 AND p.proname = $2`, open, name) != 1 {
+		if pgstorerig.SxInt(t, admin, `SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = $1 AND p.proname = $2`, open, name) != 1 {
 			t.Errorf("no function %s", name)
 		}
 	}
-	if sxInt(t, admin, `SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = $1 AND p.proname = 'object_detail'`, open) != 1 {
+	if pgstorerig.SxInt(t, admin, `SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = $1 AND p.proname = 'object_detail'`, open) != 1 {
 		t.Error("no function object_detail")
 	}
-	if n := sxInt(t, admin, `SELECT count(*) FROM pg_namespace WHERE nspname LIKE 'q\_'||$1::text||'\_%'`, rec.KGNo); n != 6 {
+	if n := pgstorerig.SxInt(t, admin, `SELECT count(*) FROM pg_namespace WHERE nspname LIKE 'q\_'||$1::text||'\_%'`, rec.KGNo); n != 6 {
 		t.Errorf("the KG has %d query schemas", n)
 	}
 }

@@ -1,10 +1,10 @@
-package pgstore
+package pgstoreschema
 
 import (
 	"context"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgstore"
+	"testing"
 )
 
 // The model the tests of other packages make their KGs from (pgingest's pgiOpen) is the model of a server less the query schema, and
@@ -12,11 +12,11 @@ import (
 //
 // [REQ-626]
 func TestQscTheModelOfTheTestsOfOtherPackagesIsTheModelOfAServerWithItsStatisticsAndWithoutTheQuerySchema(t *testing.T) {
-	light, err := TestOnlyModelsWithoutQuerySchema()
+	light, err := pgstore.TestOnlyModelsWithoutQuerySchema()
 	if err != nil {
 		t.Fatal(err)
 	}
-	server, err := StandardModels(true)
+	server, err := pgstore.StandardModels(true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,18 +32,18 @@ func TestQscTheModelOfTheTestsOfOtherPackagesIsTheModelOfAServerWithItsStatistic
 	if !m.WithStats || !s.WithStats {
 		t.Errorf("the statistics objects: tests %v, server %v", m.WithStats, s.WithStats)
 	}
-	if !m.noQuery || s.noQuery {
-		t.Errorf("without the query schema: tests %v, server %v", m.noQuery, s.noQuery)
+	if !m.NoQuery || s.NoQuery {
+		t.Errorf("without the query schema: tests %v, server %v", m.NoQuery, s.NoQuery)
 	}
 	if m.Registry.Hash() != s.Registry.Hash() || len(m.Search) != len(s.Search) {
 		t.Errorf("the model of the tests is not the model of a server: %v and %v", m.Registry.Hash(), s.Registry.Hash())
 	}
 	// a model without the query schema reads no token of the installation, so its plan has none (no transaction is needed for it)
-	got, err := readToken(context.Background(), nil, m)
-	if err != nil || got.token != "" {
-		t.Errorf("the model without the query schema read a token %q: %v", got.token, err)
+	got, err := pgstore.ReadToken(context.Background(), nil, m)
+	if err != nil || got.Token != "" {
+		t.Errorf("the model without the query schema read a token %q: %v", got.Token, err)
 	}
-	p, err := buildPlan(got, 1)
+	p, err := pgstore.BuildPlan(got, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

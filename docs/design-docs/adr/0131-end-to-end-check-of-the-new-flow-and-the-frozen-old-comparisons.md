@@ -6,11 +6,11 @@ enforced_by:
   - TLOCK001
   - backend/internal/ingestpgcheck/ipc_accept_test.go
   - backend/internal/ingestpgcheck/ipc_whole_test.go
-  - backend/internal/pgingest/frz_rdf_test.go
-  - backend/internal/pgingest/frz_idn_test.go
-  - backend/internal/pgingest/frz_exp_test.go
-  - backend/internal/pgingest/frz_rcl_test.go
-  - backend/internal/pgingest/frz_rcp_test.go
+  - backend/internal/pgingestmake/frz_rdf_test.go
+  - backend/internal/pgingestmake/frz_idn_test.go
+  - backend/internal/pgingestmake/frz_exp_test.go
+  - backend/internal/pgingestmake/frz_rcl_test.go
+  - backend/internal/pgingestmake/frz_rcp_test.go
 touches_protected:
   - harness/config/architecture.yaml
   - harness/config/test-lock.json

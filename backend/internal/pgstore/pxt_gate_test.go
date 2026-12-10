@@ -2,24 +2,16 @@ package pgstore
 
 import (
 	"context"
-	"strconv"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"strconv"
+	"testing"
 )
 
-// The tests of the value gate of the writes (ADR-0145): the storage does not take a value of an attribute that the physical shape
-// of the KG (the manifest of its record) has no place for. Their names start with pxt, as the other tests of the physical
-// addition do.
+const pxtOrgDoc = model.OrgNumberBase + 41
 
-// pxtOrgDoc is the number of the organisation property the writer's model has and the KG's shape has not; pxtNoState is a number
-// that no table of values of the KG has.
-const (
-	pxtOrgDoc  = model.OrgNumberBase + 41
-	pxtNoState = model.OrgNumberBase + 42
-)
+const pxtNoState = model.OrgNumberBase + 42
 
 // pxtOrgModel is the standard model with an organisation property on PhysicalServer. An organisation property is never volatile
 // (a property that changes all the time comes with flow ingestion), so it lives in the document of the rows.

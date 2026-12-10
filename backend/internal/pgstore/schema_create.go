@@ -14,18 +14,18 @@ import (
 type planner func(model SchemaModel, kgNo int64) (pgschema.Plan, error)
 
 func buildPlan(m SchemaModel, kgNo int64) (pgschema.Plan, error) {
-	return pgschema.Build(m.Registry, pgschema.Options{KGNo: kgNo, Search: m.Search, WithStats: m.WithStats, InstallToken: m.token})
+	return pgschema.Build(m.Registry, pgschema.Options{KGNo: kgNo, Search: m.Search, WithStats: m.WithStats, InstallToken: m.Token})
 }
 
 // readToken gives the model the token of the installation, which makes the plan have a query schema (ADR-0113). A model that has no
 // query schema (SchemaModel.noQuery) is left without it, and its plan has no query schema (the tables, and the statistics objects
 // when the model makes them).
 func readToken(ctx context.Context, tx *sql.Tx, m SchemaModel) (SchemaModel, error) {
-	if m.noQuery {
+	if m.NoQuery {
 		return m, nil
 	}
 	var err error
-	m.token, err = readInstallToken(ctx, tx)
+	m.Token, err = readInstallToken(ctx, tx)
 	return m, err
 }
 

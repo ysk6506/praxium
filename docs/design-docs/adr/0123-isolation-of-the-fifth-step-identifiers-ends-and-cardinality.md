@@ -6,11 +6,11 @@ enforced_by:
   - TLOCK001
   - GOCOV001
   - backend/internal/ingest/iso_make_test.go
-  - backend/internal/pgingest/iso_edge_test.go
-  - backend/internal/pgingest/iso_flow_test.go
-  - backend/internal/pgingest/iso_parity_test.go
-  - backend/internal/pgingest/iso_scale_test.go
-  - backend/internal/pgingest/iso_damage_test.go
+  - backend/internal/pgingestrun/iso_edge_test.go
+  - backend/internal/pgingestrun/iso_flow_test.go
+  - backend/internal/pgingestrun/iso_parity_test.go
+  - backend/internal/pgingestrun/iso_scale_test.go
+  - backend/internal/pgingestrun/iso_damage_test.go
   - backend/internal/pgschema/iso_generation_test.go
 touches_protected:
   - harness/config/test-lock.json

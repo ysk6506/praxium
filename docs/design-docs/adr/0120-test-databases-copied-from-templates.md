@@ -5,8 +5,8 @@ status: active
 enforced_by:
   - TLOCK001
   - backend/internal/pgconn/tpl_test.go
-  - backend/internal/pgstore/tpl_test.go
-  - backend/internal/pgingest/tpl_test.go
+  - backend/internal/pgstoremake/tpl_test.go
+  - backend/internal/pgingestmeasure/tpl_test.go
 touches_protected:
   - harness/config/test-lock.json
 updates_docs:

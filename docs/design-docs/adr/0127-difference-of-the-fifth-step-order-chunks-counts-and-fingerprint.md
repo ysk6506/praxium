@@ -6,14 +6,14 @@ enforced_by:
   - TLOCK001
   - GOCOV001
   - backend/internal/ingest/dfi_run_test.go
-  - backend/internal/pgingest/dfi_edge_test.go
-  - backend/internal/pgingest/dfi_flow_test.go
-  - backend/internal/pgingest/dfi_parity_test.go
-  - backend/internal/pgingest/dfi_props_test.go
-  - backend/internal/pgingest/dfi_card_test.go
-  - backend/internal/pgingest/dfi_resume_test.go
-  - backend/internal/pgingest/dfi_scale_test.go
-  - backend/internal/pgingest/dfi_damage_test.go
+  - backend/internal/pgingestrun/dfi_edge_test.go
+  - backend/internal/pgingestrun/dfi_flow_test.go
+  - backend/internal/pgingestrun/dfi_parity_test.go
+  - backend/internal/pgingestrun/dfi_props_test.go
+  - backend/internal/pgingestrun/dfi_card_test.go
+  - backend/internal/pgingestrun/dfi_resume_test.go
+  - backend/internal/pgingestrun/dfi_scale_test.go
+  - backend/internal/pgingestrun/dfi_damage_test.go
   - backend/internal/pgschema/dfi_generation_test.go
 touches_protected:
   - harness/config/test-lock.json

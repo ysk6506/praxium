@@ -9,10 +9,10 @@ enforced_by:
   - backend/internal/ingest/flw_end_test.go
   - backend/internal/ingest/flw_edge_test.go
   - backend/internal/ingest/flw_plan_test.go
-  - backend/internal/pgingest/flw_parity_test.go
-  - backend/internal/pgingest/flw_resume_test.go
-  - backend/internal/pgingest/flw_end_test.go
-  - backend/internal/pgingest/flw_report_test.go
+  - backend/internal/pgingestrun/flw_parity_test.go
+  - backend/internal/pgingestrun/flw_resume_test.go
+  - backend/internal/pgingestrun/flw_end_test.go
+  - backend/internal/pgingestrun/flw_report_test.go
 touches_protected:
   - harness/config/test-lock.json
   - docs/product-specs/requirements-ingestion.md

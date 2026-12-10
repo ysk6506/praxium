@@ -3,18 +3,13 @@ package pgstore
 import (
 	"context"
 	"database/sql"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"testing"
+	"time"
 )
-
-// The tests of the catalog and the reads of the new storage. Their names start with v2r so that they never meet a
-// name of another test file of this folder. The rows are written by hand: the writer of the new storage is
-// tested with the conformance cases.
 
 type v2rWorld struct {
 	st         *Store

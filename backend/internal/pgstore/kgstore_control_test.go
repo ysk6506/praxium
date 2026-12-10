@@ -3,17 +3,13 @@ package pgstore
 import (
 	"context"
 	"database/sql"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"testing"
+	"time"
 )
-
-// The tests of the control rows of the new storage: the lease, the head, the guard of the writes and the codecs.
-// Their names start with v2c.
 
 func v2cLease(t *testing.T, st *Store, kg graph.KGID, owner string, now time.Time, ttl time.Duration, semantic int) (graph.Lease, error) {
 	t.Helper()

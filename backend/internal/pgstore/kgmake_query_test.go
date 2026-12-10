@@ -5,17 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
-	"sync"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"strings"
+	"sync"
+	"testing"
 )
-
-// The tests of the marks of the query schemas and of the server that makes the stale ones again (ADR-0126). The helpers start with kgm
-// (kgmake_test.go has the rest of them).
 
 // kgmShape is the query schemas of the KG of number no, by their place in pgschema.QuerySchemaNames: every relation with its kind and
 // its columns, every function, and what each role of the KG may use and read there.
@@ -61,7 +57,7 @@ func TestKgmAQuerySchemaLeftStaleByAnAdjustmentThatStoppedIsMadeAgainWhenAServer
 	if _, err := st.AdjustStorageSchema(ctx, first.ID, added); !errors.Is(err, errKgmStop) {
 		t.Fatalf("the adjustment that stops: %v", err)
 	}
-	st.schemaSeen = nil
+	st.SchemaSeen = nil
 	if err := st.CheckStorageSchema(ctx, first.ID, added); err != nil {
 		t.Fatalf("the storage schema is not adjusted: %v", err)
 	}
@@ -133,7 +129,7 @@ func TestKgmServersThatStartTogetherMakeEachStaleQuerySchemaOnce(t *testing.T) {
 	var mu sync.Mutex
 	made := 0
 	for _, s := range servers {
-		s.schemaSeen = func(_ context.Context, step string, _ *sql.Tx) error {
+		s.SchemaSeen = func(_ context.Context, step string, _ *sql.Tx) error {
 			mu.Lock()
 			defer mu.Unlock()
 			if step == schemaStepQuery {
@@ -183,7 +179,7 @@ func TestKgmTheModelWithoutAQuerySchemaMakesAKGInOneTransactionAndAServerThatSta
 // [REQ-921]
 func TestKgmTheStepsOfTheQuerySchemaAreCutIntoItsSchemasAndAPlanThatMixesThemIsRefused(t *testing.T) {
 	m := qscModel(t)
-	m.token = "0123456789ab"
+	m.Token = "0123456789ab"
 	p, err := buildPlan(m, 7)
 	if err != nil {
 		t.Fatal(err)
@@ -196,17 +192,17 @@ func TestKgmTheStepsOfTheQuerySchemaAreCutIntoItsSchemasAndAPlanThatMixesThemIsR
 	marks := map[string]bool{}
 	steps := 0
 	for i, part := range parts {
-		if i >= len(names) || part.name != names[i] || !strings.HasPrefix(part.mark, queryMarkPrefix) {
-			t.Fatalf("the part %d is %s with the mark %q", i, part.name, part.mark)
+		if i >= len(names) || part.Name != names[i] || !strings.HasPrefix(part.Mark, queryMarkPrefix) {
+			t.Fatalf("the part %d is %s with the mark %q", i, part.Name, part.Mark)
 		}
 		first := part.steps[0]
 		if i > 0 && (first.What != pgschema.WhatSchema || !strings.HasPrefix(first.SQL, "DROP SCHEMA")) {
-			t.Errorf("the part %s starts with %s %s", part.name, first.What, first.Name)
+			t.Errorf("the part %s starts with %s %s", part.Name, first.What, first.Name)
 		}
-		if last := part.steps[len(part.steps)-1]; last.What != pgschema.WhatGrant || last.Name != part.name {
-			t.Errorf("the part %s ends with %s %s", part.name, last.What, last.Name)
+		if last := part.steps[len(part.steps)-1]; last.What != pgschema.WhatGrant || last.Name != part.Name {
+			t.Errorf("the part %s ends with %s %s", part.Name, last.What, last.Name)
 		}
-		marks[part.mark] = true
+		marks[part.Mark] = true
 		steps += len(part.steps)
 	}
 	if len(parts) != len(names) || len(marks) != len(names) || steps != len(p.Query) || parts[0].steps[0].What != pgschema.WhatRows {
@@ -214,8 +210,8 @@ func TestKgmTheStepsOfTheQuerySchemaAreCutIntoItsSchemasAndAPlanThatMixesThemIsR
 	}
 	again, _ := queryParts(p)
 	for i := range again {
-		if again[i].mark != parts[i].mark {
-			t.Errorf("the mark of %s is not the same the second time", parts[i].name)
+		if again[i].Mark != parts[i].Mark {
+			t.Errorf("the mark of %s is not the same the second time", parts[i].Name)
 		}
 	}
 	schema := func(name string) pgschema.Step {

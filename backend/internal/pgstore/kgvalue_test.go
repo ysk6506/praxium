@@ -4,16 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"sort"
-	"strconv"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"sort"
+	"strconv"
+	"testing"
 )
-
-// The tests of the volatile values in their columns (ADR-0101). Their names start with vcol.
 
 // vcolCase is a value of a kind and what is read back from its column.
 type vcolCase struct {

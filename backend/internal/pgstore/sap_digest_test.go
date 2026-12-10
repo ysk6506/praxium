@@ -4,14 +4,10 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"testing"
 )
-
-// The digests of the staged apply are made in SQL, over the rows that are in the table, and the Go functions of
-// adapter.pgschema are what they are checked against. Every name starts with sap.
 
 // The hash of an identifier row and of a key row, made by the expressions of SQL, are those of the Go functions, for
 // texts that are empty, plain, long and not Latin.

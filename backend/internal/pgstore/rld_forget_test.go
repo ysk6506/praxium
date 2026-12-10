@@ -2,18 +2,12 @@ package pgstore
 
 import (
 	"context"
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/ysk6506/praxium/backend/internal/graph"
-	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
-
-// The tests of the accesses the store keeps of the KGs when the model the provider gives changes (ADR-0162): a server that holds another
-// bundle of the definitions drops them all, so that no read or write is judged by what was kept before; and of a move of the definitions
-// of a KG while a run reads it by another set. Every helper and type they add starts with rld, and the type declares no method of a name
-// another test file of this folder declares or calls.
 
 // rldSwitch is a provider whose model the test changes, and which holds a call that asks it (once hold is set) until the test lets it go:
 // the call gives the model it read when it came in.

@@ -1,21 +1,18 @@
-package pgstore
+package pgstoremake
 
 import (
 	"context"
 	"fmt"
-	"strings"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"github.com/ysk6506/praxium/backend/internal/pgstore"
+	"strings"
+	"testing"
+	"time"
 )
-
-// The tests of the templates of KGs that the tests of other units copy (ADR-0120). Every helper they add starts with tpl, so that
-// none of them meets a name of another test file of this folder.
 
 func tplKG(t *testing.T, n int) graph.KG {
 	t.Helper()
@@ -33,11 +30,11 @@ func tplKG(t *testing.T, n int) graph.KG {
 // tplSecond makes a second KG on a database, as a test's own step on top of the template would.
 func tplSecond(t *testing.T) func(dsn string) error {
 	return func(dsn string) error {
-		models, err := StandardModels(false)
+		models, err := pgstore.StandardModels(false)
 		if err != nil {
 			return err
 		}
-		return makeTestKG(dsn, models, tplKG(t, 2))
+		return pgstore.MakeTestKG(dsn, models, tplKG(t, 2))
 	}
 }
 
@@ -51,12 +48,12 @@ func TestTplACopyOfAKGTemplateIsTheDatabaseThatOpenAndCreateKGMakeTheSlowWay(t *
 		thenKey string
 		then    func(string) error
 	}{{true, "", nil}, {false, "a second KG", tplSecond(t)}} {
-		models, err := testKGModels(c.stats)
+		models, err := pgstore.TestKGModels(c.stats)
 		if err != nil {
 			t.Fatal(err)
 		}
-		fresh := NewTestDatabase(t)
-		if err := makeTestKG(fresh, models, kg); err != nil {
+		fresh := pgstore.NewTestDatabase(t)
+		if err := pgstore.MakeTestKG(fresh, models, kg); err != nil {
 			t.Fatal(err)
 		}
 		if c.then != nil {
@@ -64,7 +61,7 @@ func TestTplACopyOfAKGTemplateIsTheDatabaseThatOpenAndCreateKGMakeTheSlowWay(t *
 				t.Fatal(err)
 			}
 		}
-		copied, made := NewTestDatabaseWithKG(t, c.stats, kg, c.thenKey, c.then)
+		copied, made := pgstore.NewTestDatabaseWithKG(t, c.stats, kg, c.thenKey, c.then)
 		want, err := pgconn.DumpTestDatabase(ctx, fresh)
 		if err != nil {
 			t.Fatal(err)
@@ -81,7 +78,7 @@ func TestTplACopyOfAKGTemplateIsTheDatabaseThatOpenAndCreateKGMakeTheSlowWay(t *
 			strings.Contains(joined, "statistics object ") != c.stats || strings.Contains(joined, "\nview ") {
 			t.Errorf("stats %v: the dump does not show the KG, the empty statistics and the statistics objects: %d lines", c.stats, len(want))
 		}
-		st, err := Open(ctx, Config{DSN: copied, Models: models})
+		st, err := pgstore.Open(ctx, pgstore.Config{DSN: copied, Models: models})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -104,14 +101,14 @@ func TestTplACopyOfAKGTemplateIsTheDatabaseThatOpenAndCreateKGMakeTheSlowWay(t *
 func TestTplTwoCopiesOfATemplateMakeAndDeleteKGsWithAQuerySchemaWithoutMeetingTheirRoles(t *testing.T) {
 	pgconn.TestInParallel(t)
 	ctx := context.Background()
-	server, err := StandardModels(true)
+	server, err := pgstore.StandardModels(true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var stores []*Store
+	var stores []*pgstore.Store
 	for range 2 {
-		dsn, _ := NewTestDatabaseWithKG(t, false, tplKG(t, 1), "", nil)
-		st, err := Open(ctx, Config{DSN: dsn, Models: server})
+		dsn, _ := pgstore.NewTestDatabaseWithKG(t, false, tplKG(t, 1), "", nil)
+		st, err := pgstore.Open(ctx, pgstore.Config{DSN: dsn, Models: server})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -133,11 +130,11 @@ func TestTplTwoCopiesOfATemplateMakeAndDeleteKGsWithAQuerySchemaWithoutMeetingTh
 
 // [REQ-270]
 func TestTplTheKeyOfAKGTemplateChangesWithEverythingThatDecidesWhatTheTemplateHolds(t *testing.T) {
-	std, err := testKGModels(true)
+	std, err := pgstore.TestKGModels(true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	light, err := testKGModels(false)
+	light, err := pgstore.TestKGModels(false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,13 +142,13 @@ func TestTplTheKeyOfAKGTemplateChangesWithEverythingThatDecidesWhatTheTemplateHo
 	if err != nil {
 		t.Fatal(err)
 	}
-	noSearch := func(kernel.Hash) (SchemaModel, error) {
-		return SchemaModel{Registry: reg, WithStats: true, noQuery: true}, nil
+	noSearch := func(kernel.Hash) (pgstore.SchemaModel, error) {
+		return pgstore.SchemaModel{Registry: reg, WithStats: true, NoQuery: true}, nil
 	}
 	kg := tplKG(t, 1)
-	key := func(models ModelProvider, kg graph.KG, then string) string {
+	key := func(models pgstore.ModelProvider, kg graph.KG, then string) string {
 		t.Helper()
-		k, err := testKGKey(models, kg, then)
+		k, err := pgstore.TestKGKey(models, kg, then)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -189,21 +186,21 @@ func TestTplTheKeyOfAKGTemplateChangesWithEverythingThatDecidesWhatTheTemplateHo
 			t.Errorf("a template of another %s has the same key", name)
 		}
 	}
-	if _, err := testKGKey(func(kernel.Hash) (SchemaModel, error) {
-		return SchemaModel{}, kernel.Errorf(kernel.CodeNotFound, "no model")
+	if _, err := pgstore.TestKGKey(func(kernel.Hash) (pgstore.SchemaModel, error) {
+		return pgstore.SchemaModel{}, kernel.Errorf(kernel.CodeNotFound, "no model")
 	}, kg, ""); err == nil {
 		t.Error("a key without a model")
 	}
 	// a KG of another definition set is not made from the standard model: there is no key, as CreateKG would refuse it
-	if _, err := testKGKey(std, other(func(k *graph.KG) { k.DefinitionSetHash = kernel.HashBytes([]byte("other")) }), ""); err == nil {
+	if _, err := pgstore.TestKGKey(std, other(func(k *graph.KG) { k.DefinitionSetHash = kernel.HashBytes([]byte("other")) }), ""); err == nil {
 		t.Error("a key for a KG of another definition set")
 	}
 	// the model of a server makes a query schema, whose roles belong to the cluster: it has no template
-	server, err := StandardModels(true)
+	server, err := pgstore.StandardModels(true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := testKGKey(server, kg, ""); err == nil || !strings.Contains(err.Error(), "no query schema") {
+	if _, err := pgstore.TestKGKey(server, kg, ""); err == nil || !strings.Contains(err.Error(), "no query schema") {
 		t.Errorf("a key for a model that makes a query schema: %v", err)
 	}
 	if !strings.Contains(base, "model: statistics objects true, query schema false") ||
@@ -217,32 +214,32 @@ func TestTplAKGTemplateThatCannotBeMadeFailsTheTestAndIsNotMadeAnotherWay(t *tes
 	bad := tplKG(t, 4)
 	bad.Name = ""
 	f := &failRecorder{}
-	if dsn, _ := NewTestDatabaseWithKG(f, false, bad, "", nil); dsn != "" || !f.failed || !strings.Contains(f.message, "cannot make the template database") ||
+	if dsn, _ := pgstore.NewTestDatabaseWithKG(f, false, bad, "", nil); dsn != "" || !f.failed || !strings.Contains(f.message, "cannot make the template database") ||
 		!strings.Contains(f.message, "a KG needs an id, a name and a role") {
 		t.Fatalf("a KG that CreateKG refuses: %q failed=%v %q", dsn, f.failed, f.message)
 	}
 	f = &failRecorder{}
 	other := tplKG(t, 8)
 	other.DefinitionSetHash = kernel.HashBytes([]byte("another model"))
-	if dsn, _ := NewTestDatabaseWithKG(f, false, other, "", nil); dsn != "" || !f.failed || !strings.Contains(f.message, "not the model of the template") {
+	if dsn, _ := pgstore.NewTestDatabaseWithKG(f, false, other, "", nil); dsn != "" || !f.failed || !strings.Contains(f.message, "not the model of the template") {
 		t.Fatalf("a KG of another model: %q failed=%v %q", dsn, f.failed, f.message)
 	}
 	f = &failRecorder{}
-	if dsn, _ := NewTestDatabaseWithKG(f, false, tplKG(t, 5), "a step that fails", func(string) error {
+	if dsn, _ := pgstore.NewTestDatabaseWithKG(f, false, tplKG(t, 5), "a step that fails", func(string) error {
 		return kernel.Errorf(kernel.CodeConflict, "the step failed")
 	}); dsn != "" || !f.failed || !strings.Contains(f.message, "the step failed") {
 		t.Fatalf("a step that fails: %q failed=%v %q", dsn, f.failed, f.message)
 	}
-	models, err := StandardModels(false)
+	models, err := pgstore.StandardModels(false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := makeTestKG("host=/nonexistent-socket-dir user=u sslmode=disable connect_timeout=2", models, tplKG(t, 6)); err == nil {
+	if err := pgstore.MakeTestKG("host=/nonexistent-socket-dir user=u sslmode=disable connect_timeout=2", models, tplKG(t, 6)); err == nil {
 		t.Error("a KG was made on a server that cannot be reached")
 	}
-	t.Setenv(TestDSNEnv, "")
+	t.Setenv(pgstore.TestDSNEnv, "")
 	f = &failRecorder{}
-	if dsn, _ := NewTestDatabaseWithKG(f, false, tplKG(t, 7), "", nil); dsn != "" || !f.failed || !strings.Contains(f.message, "with-postgres.sh") {
+	if dsn, _ := pgstore.NewTestDatabaseWithKG(f, false, tplKG(t, 7), "", nil); dsn != "" || !f.failed || !strings.Contains(f.message, "with-postgres.sh") {
 		t.Fatalf("without the server: %q failed=%v %q", dsn, f.failed, f.message)
 	}
 }

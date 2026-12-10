@@ -5,17 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/ysk6506/praxium/backend/internal/graph"
-	"github.com/ysk6506/praxium/backend/internal/kernel"
-	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
-
-// The tests of the making of a KG in steps and of the marks of its query schemas (ADR-0126). The helpers start with kgm.
 
 // errKgmStop is the error a test stops a making with.
 var errKgmStop = errors.New("the making stops here")
@@ -75,7 +72,7 @@ func kgmLeft(t *testing.T, admin *sql.DB, kg graph.KGID, no int64) string {
 // cancelled there too, as a server that dies does: what was made cannot be deleted by the making.
 func kgmStopAt(st *Store, n int, cancel context.CancelFunc) {
 	seen := 0
-	st.schemaSeen = func(_ context.Context, step string, _ *sql.Tx) error {
+	st.SchemaSeen = func(_ context.Context, step string, _ *sql.Tx) error {
 		if step != schemaStepQuery && step != schemaStepFresh {
 			return nil
 		}
@@ -93,7 +90,7 @@ func kgmStopAt(st *Store, n int, cancel context.CancelFunc) {
 func kgmCount(st *Store) map[string]int {
 	var mu sync.Mutex
 	steps := map[string]int{}
-	st.schemaSeen = func(_ context.Context, step string, _ *sql.Tx) error {
+	st.SchemaSeen = func(_ context.Context, step string, _ *sql.Tx) error {
 		mu.Lock()
 		defer mu.Unlock()
 		steps[step]++
@@ -117,7 +114,7 @@ func TestKgmAMakingThatFailsAtAnyQuerySchemaDeletesWhatItMadeAndReturnsItsError(
 			t.Errorf("a making stopped at the query schema %d left %s", at, got)
 		}
 	}
-	st.schemaSeen = nil
+	st.SchemaSeen = nil
 	// a storage schema alone, whose fifth query schema has a statement that PostgreSQL refuses
 	broken := func(m SchemaModel, no int64) (pgschema.Plan, error) {
 		p, err := buildPlan(m, no)
@@ -154,7 +151,7 @@ func TestKgmAMakingWhoseServerStopsIsClosedAndIsDeletedOnlyOnceItsTermIsOver(t *
 	if _, err := st.CreateKG(stopped, kg); !errors.Is(err, errKgmStop) {
 		t.Fatalf("the making that stops: %v", err)
 	}
-	st.schemaSeen = nil
+	st.SchemaSeen = nil
 	half := "listed=1 making=1 deleting=0 record=1 storage=1 query=1 roles=3"
 	if got := kgmLeft(t, admin, kg.ID, 1); got != half {
 		t.Fatalf("the making whose server stopped left %s", got)
@@ -191,7 +188,7 @@ func TestKgmAMakingWhoseServerStopsIsClosedAndIsDeletedOnlyOnceItsTermIsOver(t *
 	if _, err := st.CreateKG(stopped, other); !errors.Is(err, errKgmStop) {
 		t.Fatalf("the making that stops: %v", err)
 	}
-	st.schemaSeen = nil
+	st.SchemaSeen = nil
 	sxRun(t, admin, `UPDATE kg_making SET expires_at = now() - interval '1 second'`)
 	resumed, err := kgmServer(t, dsn, &m).ResumeAllWork(ctx)
 	if err != nil || len(resumed) != 1 || resumed[0] != other.ID {
@@ -216,7 +213,7 @@ func TestKgmAMakingThatRunsPastItsTermOrWhoseKGIsDeletedStopsAndLeavesNothing(t 
 	} {
 		kg := kgmKG(t, m, 1+i)
 		seen := 0
-		st.schemaSeen = func(ctx context.Context, step string, tx *sql.Tx) error {
+		st.SchemaSeen = func(ctx context.Context, step string, tx *sql.Tx) error {
 			if step == schemaStepQuery {
 				if seen++; seen == 2 {
 					_, err := tx.ExecContext(ctx, c.statement, kg.ID.String())
@@ -249,7 +246,7 @@ func TestKgmAStorageSchemaThatAnotherRunIsMakingIsEndedByARunOfTheSameModelAndOn
 	if _, err := st.CreateStorageSchema(stopped, id, m); !errors.Is(err, errKgmStop) {
 		t.Fatalf("the making that stops: %v", err)
 	}
-	st.schemaSeen = nil
+	st.SchemaSeen = nil
 	// a making within its term is not deleted as one that stopped
 	if done, err := st.unmake(ctx, sh, id, true); done || err != nil {
 		t.Errorf("a making within its term was deleted: %v %v", done, err)
@@ -268,7 +265,7 @@ func TestKgmAStorageSchemaThatAnotherRunIsMakingIsEndedByARunOfTheSameModelAndOn
 	if _, err := st.CreateStorageSchema(stopped, other, m); !errors.Is(err, errKgmStop) {
 		t.Fatalf("the making that stops: %v", err)
 	}
-	st.schemaSeen = nil
+	st.SchemaSeen = nil
 	sxRun(t, admin, `UPDATE kg_making SET expires_at = now() - interval '1 second'`)
 	tx, err := admin.BeginTx(ctx, nil)
 	if err != nil {
@@ -359,7 +356,7 @@ func TestKgmADeleteOfAMakingThatFailsLeavesItForTheNextOneAndAStrayMarkIsAFailur
 	if _, err := st.CreateStorageSchema(stopped, alone, m); !errors.Is(err, errKgmStop) {
 		t.Fatalf("the making of a storage schema that stops: %v", err)
 	}
-	st.schemaSeen = nil
+	st.SchemaSeen = nil
 	sxRun(t, admin, `UPDATE kg_making SET expires_at = now() - interval '1 second'`)
 	// a delete of a stopped making that fails is said by the run that would make it again, and by a server that starts; the KG whose
 	// delete stopped after its mark is ended as a delete by the same start
@@ -371,7 +368,7 @@ func TestKgmADeleteOfAMakingThatFailsLeavesItForTheNextOneAndAStrayMarkIsAFailur
 	if resumed, err := st.ResumeAllWork(ctx); !errors.Is(err, errKgmStop) || len(resumed) != 2 || resumed[0] != alone || resumed[1] != kg.ID {
 		t.Errorf("the server whose first delete fails ended %v: %v", resumed, err)
 	}
-	st.deleteSeen = nil
+	st.DeleteSeen = nil
 	if _, err := st.CreateKG(ctx, kg); err != nil {
 		t.Fatalf("the KG made after the deletes: %v", err)
 	}

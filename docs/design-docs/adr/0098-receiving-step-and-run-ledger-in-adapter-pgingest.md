@@ -14,7 +14,7 @@ enforced_by:
   - backend/internal/pgingest/rules_test.go
   - backend/internal/ingest/runs_test.go
   - backend/internal/pgschema/ingest_test.go
-  - backend/internal/pgstore/ingest_held_test.go
+  - backend/internal/pgstoremake/ingest_held_test.go
 touches_protected:
   - harness/config/architecture.yaml
   - docs/product-specs/requirements-ingestion.md

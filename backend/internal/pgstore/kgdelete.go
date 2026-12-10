@@ -35,7 +35,7 @@ import (
 // types and its TOAST table is about a dozen locks, so a batch is a few hundred whatever the number of the tables grows to.
 const computeDropBatch = 8
 
-// The steps of a delete, as deleteSeen is told them.
+// The steps of a delete, as DeleteSeen is told them.
 const (
 	deleteStepMark    = "mark"
 	deleteStepSource  = "source"
@@ -46,10 +46,10 @@ const (
 
 // seen tells the hook of the tests, if there is one, that a transaction of a delete is at its end.
 func (s *Store) seen(ctx context.Context, step string, tx *sql.Tx) error {
-	if s.deleteSeen == nil {
+	if s.DeleteSeen == nil {
 		return nil
 	}
-	return s.deleteSeen(ctx, step, tx)
+	return s.DeleteSeen(ctx, step, tx)
 }
 
 // DeleteKG deletes a KG: its sources, its storage schema with everything in it, its state records and its row of the list, in

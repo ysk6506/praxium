@@ -4,14 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"strings"
+	"testing"
 )
-
-// The helpers of the tests of the query schema (ADR-0113). Their names start with qsc.
 
 // qscWorld is a KG with a small model of two types (a machine and a server below it), two objects, the head, and one object of a
 // large apply that is not readable yet.
@@ -23,11 +20,11 @@ type qscWorld struct {
 	schema string
 }
 
-const (
-	qscSecretSerial = "SN-OPEN"
-	qscCPUs         = 8
-	qscSecretBoot   = "boot-secret"
-)
+const qscSecretSerial = "SN-OPEN"
+
+const qscCPUs = 8
+
+const qscSecretBoot = "boot-secret"
 
 // qscModel is the model: a machine (no 1) with a serial (open), a number of cpus (restricted), a boot password (confidential), a
 // temperature (volatile, open) and a coolant level (volatile, confidential), and a server (no 2) below it with a bay (open).
@@ -167,28 +164,4 @@ func qscStrings(t *testing.T, tx *sql.Tx, query string, args ...any) []string {
 		t.Fatal(err)
 	}
 	return out
-}
-
-// qscColumns are the names of the columns a query answers with.
-func qscColumns(t *testing.T, tx *sql.Tx, query string) []string {
-	t.Helper()
-	rows, err := tx.Query(query)
-	if err != nil {
-		t.Fatalf("%s: %v", query, err)
-	}
-	defer rows.Close()
-	cols, err := rows.Columns()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return cols
-}
-
-func qscHas(list []string, want string) bool {
-	for _, s := range list {
-		if s == want {
-			return true
-		}
-	}
-	return false
 }

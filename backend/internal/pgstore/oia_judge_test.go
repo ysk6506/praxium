@@ -2,16 +2,13 @@ package pgstore
 
 import (
 	"database/sql"
-	"strings"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"strings"
+	"testing"
 )
-
-// The tests of the judgements that open a KG as pure functions (ADR-0149): no database.
 
 // The order of a server against a KG (ADR-0142 decision 12): the same model is the same; otherwise the number of the set; with the
 // same number, a model the shape lacks something of is ahead, and one the shape holds is ahead only when the shape was last brought

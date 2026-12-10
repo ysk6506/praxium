@@ -4,13 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
-	"testing"
-
 	"github.com/lib/pq"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"strings"
+	"testing"
 )
 
 func wantCode(t *testing.T, what string, err error, code kernel.Code) {
@@ -186,11 +184,14 @@ type failRecorder struct {
 }
 
 func (f *failRecorder) Helper() {}
+
 func (f *failRecorder) Fatalf(format string, args ...any) {
 	f.failed, f.message = true, fmt.Sprintf(format, args...)
 }
+
 func (f *failRecorder) Logf(string, ...any) {}
-func (f *failRecorder) Cleanup(func())      {}
+
+func (f *failRecorder) Cleanup(func()) {}
 
 // [REQ-270]
 func TestAStoreClosesItsPoolAndReportsTheFirstFailure(t *testing.T) {

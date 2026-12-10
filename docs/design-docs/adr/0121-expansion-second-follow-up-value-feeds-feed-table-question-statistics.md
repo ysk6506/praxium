@@ -5,9 +5,9 @@ status: active
 enforced_by:
   - TLOCK001
   - backend/internal/ingest/exp_run_test.go
-  - backend/internal/pgingest/exp_valueonly_test.go
-  - backend/internal/pgingest/idn_askplan_test.go
-  - backend/internal/pgingest/exp_opplan_test.go
+  - backend/internal/pgingestmake/exp_valueonly_test.go
+  - backend/internal/pgingestmeasure/idn_askplan_test.go
+  - backend/internal/pgingestmeasure/exp_opplan_test.go
 touches_protected:
   - harness/config/test-lock.json
   - docs/design-docs/adr/0108-identify-step-slots-rounds-and-groups-in-sql.md

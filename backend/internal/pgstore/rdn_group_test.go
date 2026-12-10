@@ -4,15 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"testing"
 )
-
-// The tests of the evaluation of the redundancy groups and of the identity events in the query schema (ADR-0199). Their names start with
-// Rdn. The world is the standard model with rows put in the tables by hand: groups of three kinds with members in several states.
 
 type rdnWorld struct {
 	*qscWorld

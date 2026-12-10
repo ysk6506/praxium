@@ -1,9 +1,12 @@
-package pgstore
+package pgstoreschema
 
 import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"github.com/ysk6506/praxium/backend/internal/pgstorerig"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -11,12 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/ysk6506/praxium/backend/internal/model"
-	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
-
-// The tests of what the other tests of the query schema left open (ADR-0113). Their names start with Qsc.
 
 // What an organisation writes in a description is text: a quote, a backslash, a dollar quote, a statement and a new line go into the
 // comments and the tables of the model as they were and come out as they were, and nothing else is run.
@@ -24,7 +22,7 @@ import (
 // [REQ-574] [REQ-576]
 func TestQscADescriptionWithQuotesBackslashesAndStatementsComesBackAsTheTextItWasAndRunsNothing(t *testing.T) {
 	evil := `it's \ "q" $qb$ $$ \' '); DROP SCHEMA public CASCADE; -- ` + "\n" + `E'x' A \n %DOC%`
-	st, admin := sxOpen(t)
+	st, admin := pgstorerig.SxOpen(t)
 	m := qscModel(t)
 	defs := m.Registry.Definitions()
 	for i := range defs.ObjectTypes {
@@ -38,25 +36,25 @@ func TestQscADescriptionWithQuotesBackslashesAndStatementsComesBackAsTheTextItWa
 		t.Fatalf("the model with the hostile descriptions is refused: %v", err)
 	}
 	m.Registry = reg
-	rec, err := st.CreateStorageSchema(context.Background(), sxKG(t, 1), m)
+	rec, err := st.CreateStorageSchema(context.Background(), pgstorerig.SxKG(t, 1), m)
 	if err != nil {
 		t.Fatalf("the KG with the hostile descriptions is not made: %v", err)
 	}
-	if n := sxInt(t, admin, `SELECT count(*) FROM pg_namespace WHERE nspname = 'public'`); n != 1 {
+	if n := pgstorerig.SxInt(t, admin, `SELECT count(*) FROM pg_namespace WHERE nspname = 'public'`); n != 1 {
 		t.Fatal("the schema public is gone")
 	}
 	open := pgschema.QuerySchemaName(rec.KGNo, model.SensitivityOpen, false)
-	if got := sxText(t, admin, `SELECT description FROM `+pgschema.QuoteIdent(open)+`.model_type WHERE name = 'machine'`); got != evil {
+	if got := pgstorerig.SxText(t, admin, `SELECT description FROM `+pgschema.QuoteIdent(open)+`.model_type WHERE name = 'machine'`); got != evil {
 		t.Errorf("the description of a type came out as %q", got)
 	}
-	if got := sxText(t, admin, `SELECT description FROM `+pgschema.QuoteIdent(open)+`.model_attribute WHERE name = 'serial'`); got != evil {
+	if got := pgstorerig.SxText(t, admin, `SELECT description FROM `+pgschema.QuoteIdent(open)+`.model_attribute WHERE name = 'serial'`); got != evil {
 		t.Errorf("the description of an attribute came out as %q", got)
 	}
-	view := sxText(t, admin, `SELECT obj_description(c.oid, 'pg_class') FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = 'machine'`, open)
+	view := pgstorerig.SxText(t, admin, `SELECT obj_description(c.oid, 'pg_class') FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = 'machine'`, open)
 	if !strings.Contains(view, evil) {
 		t.Errorf("the comment of the view came out as %q", view)
 	}
-	column := sxText(t, admin, `SELECT col_description(c.oid, a.attnum) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+	column := pgstorerig.SxText(t, admin, `SELECT col_description(c.oid, a.attnum) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 		JOIN pg_attribute a ON a.attrelid = c.oid WHERE n.nspname = $1 AND c.relname = 'machine' AND a.attname = 'serial'`, open)
 	if !strings.Contains(column, evil) {
 		t.Errorf("the comment of the column came out as %q", column)
@@ -69,7 +67,7 @@ func TestQscADescriptionWithQuotesBackslashesAndStatementsComesBackAsTheTextItWa
 func TestQscEveryFunctionOfTheQuerySchemaHasAFixedSearchPathAndNoRightForThePublicAndNoRoleCanLogInOrMakeRoles(t *testing.T) {
 	w := qscOpen(t)
 	functions := `FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname ~ '^q_[0-9]+_'`
-	if n := sxInt(t, w.admin, `SELECT count(*) `+functions); n < 6 {
+	if n := pgstorerig.SxInt(t, w.admin, `SELECT count(*) `+functions); n < 6 {
 		t.Fatalf("the query schemas have %d functions", n)
 	}
 	// The two graph functions are the exception, and they are held to the opposite: they run as their caller, with the search path of
@@ -83,7 +81,7 @@ func TestQscEveryFunctionOfTheQuerySchemaHasAFixedSearchPathAndNoRightForThePubl
 		{"may be run by the public", `has_function_privilege('public', p.oid, 'EXECUTE')`},
 		{"has an acl that gives the public", `EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE')`},
 	} {
-		if bad := sxText(t, w.admin, `SELECT COALESCE(string_agg(n.nspname || '.' || p.proname, ', '), '') `+functions+` AND `+c.cond); bad != "" {
+		if bad := pgstorerig.SxText(t, w.admin, `SELECT COALESCE(string_agg(n.nspname || '.' || p.proname, ', '), '') `+functions+` AND `+c.cond); bad != "" {
 			t.Errorf("a function %s: %s", c.what, bad)
 		}
 	}
@@ -143,8 +141,8 @@ func TestQscTheSetForALargeApplyHasTheObjectAtTheWatermarkAndNotTheObjectAfterIt
 // [REQ-572] [REQ-685]
 func TestQscAKGMadeByTheCatalogHasItsQuerySchemaAndRolesAndAServerThatStartsMakesThemForAKGOfAnOlderGenerator(t *testing.T) {
 	ctx := context.Background()
-	st, admin := igtOpenStandard(t)
-	kg, _ := ssuOldKG(t, st, admin, 61)
+	st, admin := pgstorerig.IgtOpenStandard(t)
+	kg, _ := pgstorerig.SsuOldKG(t, st, admin, 61)
 	rec, err := st.StorageSchema(ctx, kg)
 	if err != nil {
 		t.Fatal(err)
@@ -152,34 +150,34 @@ func TestQscAKGMadeByTheCatalogHasItsQuerySchemaAndRolesAndAServerThatStartsMake
 	schemas := `SELECT count(*) FROM pg_namespace WHERE nspname LIKE 'q\_'||$1::text||'\_%'`
 	// roles belong to the cluster, so the count is the roles of this installation (its token) and not of every database of the cluster
 	roles := `SELECT count(*) FROM pg_roles WHERE rolname LIKE 'pq\_'||(SELECT token FROM install_token)||'\_'||$1::text||'\_%'`
-	if n := sxInt(t, admin, schemas, rec.KGNo); n != 6 {
+	if n := pgstorerig.SxInt(t, admin, schemas, rec.KGNo); n != 6 {
 		t.Fatalf("the KG that the catalog made has %d query schemas", n)
 	}
-	if n := sxInt(t, admin, roles, rec.KGNo); n != 3 {
+	if n := pgstorerig.SxInt(t, admin, roles, rec.KGNo); n != 3 {
 		t.Fatalf("the KG that the catalog made has %d roles", n)
 	}
 	// a KG of the generator before has no query schema: take it away as it was not there
 	for _, name := range pgschema.QuerySchemaNames(rec.KGNo) {
-		sxRun(t, admin, `DROP SCHEMA `+pgschema.QuoteIdent(name)+` CASCADE`)
+		pgstorerig.SxRun(t, admin, `DROP SCHEMA `+pgschema.QuoteIdent(name)+` CASCADE`)
 	}
-	for _, role := range pgschema.QueryRoleNames(sxText(t, admin, `SELECT token FROM install_token`), rec.KGNo) {
-		sxRun(t, admin, `DROP ROLE `+pgschema.QuoteIdent(role))
+	for _, role := range pgschema.QueryRoleNames(pgstorerig.SxText(t, admin, `SELECT token FROM install_token`), rec.KGNo) {
+		pgstorerig.SxRun(t, admin, `DROP ROLE `+pgschema.QuoteIdent(role))
 	}
-	if n := sxInt(t, admin, schemas, rec.KGNo) + sxInt(t, admin, roles, rec.KGNo); n != 0 {
+	if n := pgstorerig.SxInt(t, admin, schemas, rec.KGNo) + pgstorerig.SxInt(t, admin, roles, rec.KGNo); n != 0 {
 		t.Fatalf("the query schema of the KG is not taken away: %d", n)
 	}
 	done, err := st.AdjustOldSchemas(ctx)
 	if err != nil || len(done) != 1 || !done[0].Adjusted || done[0].KG != kg {
 		t.Fatalf("the adjustment at the start: %+v, %v", done, err)
 	}
-	if n := sxInt(t, admin, schemas, rec.KGNo); n != 6 {
+	if n := pgstorerig.SxInt(t, admin, schemas, rec.KGNo); n != 6 {
 		t.Errorf("a server that starts made %d query schemas for the KG of the generator before", n)
 	}
-	if n := sxInt(t, admin, roles, rec.KGNo); n != 3 {
+	if n := pgstorerig.SxInt(t, admin, roles, rec.KGNo); n != 3 {
 		t.Errorf("a server that starts made %d roles for the KG of the generator before", n)
 	}
 	open := pgschema.QuerySchemaName(rec.KGNo, model.SensitivityOpen, false)
-	if n := sxInt(t, admin, `SELECT count(*) FROM pg_views WHERE schemaname = $1 AND viewname IN ('object', 'attribute', 'link')`, open); n != 3 {
+	if n := pgstorerig.SxInt(t, admin, `SELECT count(*) FROM pg_views WHERE schemaname = $1 AND viewname IN ('object', 'attribute', 'link')`, open); n != 3 {
 		t.Errorf("the views of the query schema that the start made: %d of 3", n)
 	}
 }

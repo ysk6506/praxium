@@ -6,8 +6,8 @@ enforced_by:
   - TLOCK001
   - GOARCH010
   - backend/internal/ingest/exp_cards_test.go
-  - backend/internal/pgingest/exp_followup_test.go
-  - backend/internal/pgingest/exp_scale_test.go
+  - backend/internal/pgingestmake/exp_followup_test.go
+  - backend/internal/pgingestmake/exp_scale_test.go
   - backend/internal/pgschema/exp_generation_test.go
 touches_protected:
   - harness/config/test-lock.json

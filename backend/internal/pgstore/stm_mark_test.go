@@ -3,17 +3,12 @@ package pgstore
 import (
 	"context"
 	"database/sql"
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/ysk6506/praxium/backend/internal/graph"
-	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
-
-// The mark of the objects held to retire for good, as the apply of a chunk keeps it (ADR-0128): the objects of the chunk that a retirable
-// reference of the run points at are marked, and an object the chunk retires loses its mark in the same transaction, after it. Every name
-// starts with stm.
 
 // stmTable is the name of a table of the storage schema of the KG, quoted and qualified.
 func stmTable(t *testing.T, k *sapKG, table string) string {

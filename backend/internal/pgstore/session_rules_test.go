@@ -1,9 +1,8 @@
 package pgstore
 
 import (
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"testing"
 )
 
 // [REQ-559]

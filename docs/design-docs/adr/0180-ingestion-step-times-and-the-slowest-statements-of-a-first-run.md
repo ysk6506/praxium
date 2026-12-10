@@ -3,7 +3,7 @@ title: ADR-0180 수집 실행의 단계별 시간을 기록하고, 첫 실행에
 kind: decision
 status: active
 enforced_by:
-  - backend/internal/pgingest/tim_times_test.go
+  - backend/internal/pgingestmake/tim_times_test.go
 touches_protected:
   - harness/config/test-lock.json
   - docs/product-specs/requirements-ingestion.md
