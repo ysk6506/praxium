@@ -424,17 +424,24 @@ func propertyVerdict(before, after model.Overlay) (v verdict, done bool) {
 			off = p.Name
 		}
 	}
-	// a property that is new and a scope key from the start is as much a switch on as one that was switched on
+	if name := newScopeKey(before, after); name != "" {
+		return scopeKeyOn(name), true
+	}
+	return tighterVerdict(raised, off)
+}
+
+// newScopeKey is the name of a property that is new and a scope key from the start, which is as much a switch on as one that was switched on; "" when none is.
+func newScopeKey(before, after model.Overlay) string {
 	had := map[model.PropertyID]bool{}
 	for _, p := range before.Properties {
 		had[p.ID] = true
 	}
 	for _, p := range after.Properties {
 		if !had[p.ID] && p.ScopeKey {
-			return scopeKeyOn(p.Name), true
+			return p.Name
 		}
 	}
-	return tighterVerdict(raised, off)
+	return ""
 }
 
 // propertyChange is the verdict of one property that was there before: R3 when it is gone, less sensitive or newly a scope key.
