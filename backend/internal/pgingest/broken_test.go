@@ -119,9 +119,8 @@ func TestPgiACallThatNeedsATableThatIsDamagedFailsWithAnError(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			e := pgiOpen(t)
+			e, kg := pgiOpenKG(t)
 			plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-			kg := e.kg(t, 1)
 			ref := e.attach(t, kg, plan)
 			lease := e.open(t, kg, plan.Source.ID, "server-a")
 			calls := c.calls(e, kg.ID, ref, plan, lease)

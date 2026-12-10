@@ -26,7 +26,19 @@ type FeedRef struct {
 
 // Unread is what nobody read in the window: the types, the attributes of the types that were read, and the feeds whose type and attributes were all not
 // read. A saved query that was called in the window reads what its text names (StaticReads).
+//
+// When the history was cut (History.Truncated) a use that is in no kept line may still have happened, so nothing is said to be unread: what no kept line
+// read is Undetermined, a list of the same shape, and Unread holds nothing. A thing that a kept line read is read in either case.
 type Unread struct {
+	Types      []string       `json:"object_types"`
+	Attributes []AttributeRef `json:"attributes"`
+	Feeds      []FeedRef      `json:"feeds"`
+	// Undetermined is what no kept line read when the history was cut, so that "nobody read it" is not known (empty when it was not cut).
+	Undetermined Undetermined `json:"undetermined"`
+}
+
+// Undetermined is the part of the question of the unread that the history cannot answer: what no kept line read, when lines of the window are not kept.
+type Undetermined struct {
 	Types      []string       `json:"object_types"`
 	Attributes []AttributeRef `json:"attributes"`
 	Feeds      []FeedRef      `json:"feeds"`
@@ -36,7 +48,19 @@ type Unread struct {
 // attribute when a caller read it. An attribute of a type that nobody read is not listed again: the type is.
 func (h *History) UnreadOf(p Produced, queries QueryReads) Unread {
 	typeRead, attrRead := h.readMarks(queries)
-	out := Unread{Types: []string{}, Attributes: []AttributeRef{}, Feeds: []FeedRef{}}
+	out := h.unreadOf(p, typeRead, attrRead)
+	if h.Truncated {
+		// nothing is judged unread from a history that lost lines: what looks unread waits
+		out.Undetermined = Undetermined{Types: out.Types, Attributes: out.Attributes, Feeds: out.Feeds}
+		out.Types, out.Attributes, out.Feeds = []string{}, []AttributeRef{}, []FeedRef{}
+	}
+	return out
+}
+
+// unreadOf lists what no kept line read.
+func (h *History) unreadOf(p Produced, typeRead map[string]bool, attrRead map[AttributeRef]bool) Unread {
+	out := Unread{Types: []string{}, Attributes: []AttributeRef{}, Feeds: []FeedRef{},
+		Undetermined: Undetermined{Types: []string{}, Attributes: []AttributeRef{}, Feeds: []FeedRef{}}}
 	for _, t := range p.Types {
 		if !typeRead[t] {
 			out.Types = append(out.Types, t)

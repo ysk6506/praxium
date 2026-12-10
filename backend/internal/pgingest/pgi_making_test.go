@@ -10,9 +10,8 @@ import (
 
 // [REQ-920]
 func TestPgiAKGBeingMadeRefusesTheIngestionUntilItsMakingEnds(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	// the mark of a making that has not ended (ADR-0126): the KG is closed as one being deleted is.
 	e.exec(t, `INSERT INTO kg_making (kg_id, expires_at) VALUES ($1, now() + interval '1 hour')`, kg.ID.String())
 	if _, err := e.st.AttachSource(e.ctx, kg.ID, plan.Source.ID, []string{"ds_a"}); !pgiCodeIs(err, graph.CodeKGNotFound) {

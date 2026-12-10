@@ -187,10 +187,7 @@ func (c *call) objectsFind() {
 // runFind asks find and writes the answer; the GET and the POST form share it.
 func (c *call) runFind(in query.FindInput) {
 	ans, p := c.v().read.Find(c.r.Context(), c.request(), in)
-	if p == nil {
-		c.readRecord("find", ans.Reads, len(ans.Data.Items))
-	}
-	c.answer(ans.Data, ans.Meta, p)
+	answerRead(c, "find", ans, p)
 }
 
 // objectGet serves GET /v1/kgs/{kg}/objects/{object_id}: get.
@@ -213,13 +210,10 @@ func (c *call) objectGet() {
 // runGet asks get and writes the answer; the GET and the POST form share it.
 func (c *call) runGet(in query.GetInput) {
 	ans, p := c.v().read.Get(c.r.Context(), c.request(), in)
-	if p != nil {
-		c.failProblem(p)
-		return
+	if p == nil {
+		ans.Meta["allowed_actions"] = c.allowedActions("object", ans.Data.Object.ObjectID)
 	}
-	ans.Meta["allowed_actions"] = c.allowedActions("object", ans.Data.Object.ObjectID)
-	c.readRecord("get", ans.Reads, 1)
-	c.kgOK(ans.Data, ans.Meta)
+	answerRead(c, "get", ans, p)
 }
 
 // objectLinks serves GET /v1/kgs/{kg}/objects/{object_id}/links: neighbors.
@@ -263,8 +257,5 @@ func (c *call) objectLinks() {
 // runNeighbors asks neighbors and writes the answer; the GET and the POST form share it.
 func (c *call) runNeighbors(in query.NeighborsInput) {
 	ans, p := c.v().read.Neighbors(c.r.Context(), c.request(), in)
-	if p == nil {
-		c.readRecord("neighbors", ans.Reads, len(ans.Data.Items))
-	}
-	c.answer(ans.Data, ans.Meta, p)
+	answerRead(c, "neighbors", ans, p)
 }

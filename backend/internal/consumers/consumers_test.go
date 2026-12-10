@@ -207,3 +207,83 @@ func TestTheViewNameIsTheOneOfTheQuerySchema(t *testing.T) {
 		}
 	}
 }
+
+// [REQ-189]
+// Each kind of line has its own bound: a kind with many lines does not take the place of another, so the saved query that was called is still seen when
+// the reads of REST are past their bound. The history says which kind it cut (ADR-0209).
+func TestEachKindOfLineHasItsOwnBound(t *testing.T) {
+	l := newLines()
+	for i := 0; i < 12; i++ {
+		l.read(access.ActionRESTRead, "ada", time.Duration(i)*time.Minute, "main", access.TypeRead{Type: "Rack"})
+	}
+	l.read(access.ActionMCPRead, "agent-1", time.Minute, "main", access.TypeRead{Type: "Site"})
+	l.query("agent-2", time.Minute, "saved_query", "rack-power", access.OutcomeOK)
+	defer func(p int, m int) { pageSize, maxScan = p, m }(pageSize, maxScan)
+	pageSize, maxScan = 4, 8
+	h := collect(t, l, 1)
+	if !h.Truncated || !reflect.DeepEqual(h.TruncatedRecords, []string{access.ActionRESTRead}) {
+		t.Fatalf("only the REST reads were cut: %v %v", h.Truncated, h.TruncatedRecords)
+	}
+	var sawSite, sawQuery bool
+	rest := 0
+	for _, u := range h.Uses() {
+		sawSite = sawSite || u.Type == "Site"
+		sawQuery = sawQuery || u.SavedQuery == "rack-power"
+		if u.Channel == ChannelREST && u.Kind == KindType {
+			rest = u.Reads
+		}
+	}
+	if !sawSite || !sawQuery || rest != 8 || h.Lines != 10 {
+		t.Errorf("the other kinds are read whole (site %v, query %v), the REST reads up to the bound (%d), lines %d", sawSite, sawQuery, rest, h.Lines)
+	}
+	// a kind with exactly as many lines as the bound is not cut
+	maxScan = 12
+	if h = collect(t, l, 1); h.Truncated || len(h.TruncatedRecords) != 0 || h.Lines != 14 {
+		t.Errorf("12 lines under a bound of 12: %v %v lines %d", h.Truncated, h.TruncatedRecords, h.Lines)
+	}
+}
+
+// [REQ-189]
+// When the history lost lines nothing is judged unread: what no kept line read waits as undetermined, what a kept line read is read in either case, and a
+// history that was whole answers as before (ADR-0209).
+func TestNothingIsJudgedUnreadFromAHistoryThatLostLines(t *testing.T) {
+	l := newLines()
+	for i := 0; i < 6; i++ {
+		l.read(access.ActionMCPRead, "agent-1", time.Duration(i)*time.Minute, "main", access.TypeRead{Type: "Rack", Attributes: []string{"name"}})
+	}
+	p := Produced{Types: []string{"Rack", "Site"}, Attributes: []AttributeRef{{"Rack", "name"}, {"Rack", "u_height"}, {"Site", "name"}},
+		Feeds: []FeedRef{{ID: "f_sites", ObjectType: "Site", Attributes: []string{"name"}}, {ID: "f_racks", ObjectType: "Rack", Attributes: []string{"name"}}}}
+	whole := collect(t, l, 1).UnreadOf(p, nil)
+	if !reflect.DeepEqual(whole.Types, []string{"Site"}) || len(whole.Attributes) != 1 || len(whole.Undetermined.Types) != 0 || whole.Undetermined.Attributes == nil {
+		t.Fatalf("a whole history: %+v", whole)
+	}
+	defer func(p int, m int) { pageSize, maxScan = p, m }(pageSize, maxScan)
+	pageSize, maxScan = 4, 4
+	cut := collect(t, l, 1)
+	if !cut.Truncated {
+		t.Fatal("the history was cut")
+	}
+	u := cut.UnreadOf(p, nil)
+	if len(u.Types) != 0 || len(u.Attributes) != 0 || len(u.Feeds) != 0 {
+		t.Errorf("nothing is unread from a cut history: %+v", u)
+	}
+	if !reflect.DeepEqual(u.Undetermined.Types, []string{"Site"}) || !reflect.DeepEqual(u.Undetermined.Attributes, []AttributeRef{{"Rack", "u_height"}}) ||
+		len(u.Undetermined.Feeds) != 1 || u.Undetermined.Feeds[0].ID != "f_sites" {
+		t.Errorf("what no kept line read waits: %+v", u.Undetermined)
+	}
+}
+
+// [REQ-189] [REQ-586]
+// A statement that the server made for a built-in read is no free-form statement: a line of that kind from before they were kept out of the record, and the
+// line of a refusal of the database, are not counted as ad hoc.
+func TestABuiltinStatementIsNotAFreeFormStatement(t *testing.T) {
+	l := newLines()
+	l.query("agent-2", time.Minute, "statement", "abc123", access.OutcomeOK)
+	_ = l.log.Append(context.Background(), access.AuditEntry{At: t0.Add(-time.Minute), Actor: "ada", Action: access.ActionQueryAudit, TargetKind: access.TargetStatement,
+		TargetID: "def456", Outcome: access.OutcomeOK, Detail: map[string]any{"path": "builtin"}})
+	_ = l.log.Append(context.Background(), access.AuditEntry{At: t0.Add(-time.Minute), Actor: "ada", Action: access.ActionQueryAudit, TargetKind: access.TargetBuiltinRead,
+		TargetID: "def456", Outcome: access.OutcomeDenied, Detail: map[string]any{"path": "builtin"}})
+	if h := collect(t, l, 1); h.AdHoc != 1 {
+		t.Errorf("one free-form statement of three lines: %d", h.AdHoc)
+	}
+}

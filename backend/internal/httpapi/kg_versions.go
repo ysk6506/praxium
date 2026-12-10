@@ -93,5 +93,5 @@ func (c *call) versionDiff() {
 		}
 	}
 	ans, p := c.v().read.Diff(c.r.Context(), c.request(), in)
-	c.answer(ans.Data, ans.Meta, p)
+	answerRead(c, "diff", ans, p)
 }

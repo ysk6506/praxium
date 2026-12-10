@@ -92,6 +92,9 @@ func (a slogAudit) Record(ctx context.Context, e queryexec.Event) {
 
 // queryAudit writes each line of the audit of the executor to the log and to the durable audit record (REQ-586, ADR-0194 9): the hash of the statement and
 // never its text, who asked, how it went. A failure to write the record is logged; the call that was audited has been answered already.
+//
+// A built-in read (find, get, neighbors, reach) is in the log only: its durable line is the one of its route (rest_read, mcp_read), which says who read
+// what. What the database refused of it (a right not given) is kept too, as a line of the target kind builtin_read (ADR-0209).
 type queryAudit struct {
 	slogAudit
 	audit access.AuditLog
@@ -103,9 +106,15 @@ func (a queryAudit) Record(ctx context.Context, e queryexec.Event) {
 	if a.audit == nil {
 		return
 	}
-	targetKind, targetID := "statement", e.SQLHash
-	if e.SavedID != "" {
-		targetKind, targetID = "saved_query", e.SavedID
+	targetKind, targetID := access.TargetStatement, e.SQLHash
+	switch {
+	case e.Path == queryexec.PathBuiltin:
+		if e.Outcome != queryexec.OutcomeDenied {
+			return
+		}
+		targetKind = access.TargetBuiltinRead
+	case e.SavedID != "":
+		targetKind, targetID = access.TargetSavedQuery, e.SavedID
 	}
 	outcome := access.OutcomeFailed
 	switch e.Outcome {

@@ -422,3 +422,23 @@ func TestStandardMountingAndServiceDependencies(t *testing.T) {
 		t.Error("DEPENDS_ON has no binding between application services")
 	}
 }
+
+// [REQ-100] The standard model is read once for the process (ADR-0210): every call gets the same Registry, and what it gives out is a
+// copy, so a test that changes what it was given changes nothing for the next call.
+func TestLoadStandardIsReadOnceAndWhatItGivesOutIsACopy(t *testing.T) {
+	a, b := loadStd(t), loadStd(t)
+	if a != b {
+		t.Fatalf("two calls gave two registries")
+	}
+	before := a.Definitions()
+	types := a.ObjectTypes()
+	if len(types) == 0 {
+		t.Fatal("no object types")
+	}
+	types[0].Name = "changed"
+	defs := a.Definitions()
+	defs.ObjectTypes = nil
+	if again := loadStd(t); !reflect.DeepEqual(again.Definitions(), before) || again.ObjectTypes()[0].Name == "changed" {
+		t.Errorf("a change to what the registry gave out reached the registry")
+	}
+}

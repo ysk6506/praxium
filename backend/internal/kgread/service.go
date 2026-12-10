@@ -58,6 +58,9 @@ type Service struct {
 	Registry *model.Registry
 	// Reads makes the built-in reads; nil means the server has no query schema to read them from (see Ready).
 	Reads Reader
+	// MaxWait is the longest a question waits for a change number (min_seq with wait_timeout); a longer wait_timeout is cut to it and the answer says so in
+	// meta.warnings. Zero is query.MaxWaitTimeout.
+	MaxWait time.Duration
 	// Queries serves the difference of two versions and the list of versions, which still read the snapshots of the store (ADR-0182, ADR-0080).
 	Queries *query.Engine
 	// KGs says which KGs there are.
@@ -108,6 +111,8 @@ type Result[D any] struct {
 	// Reads is what the read touched: the object types and the attributes of them it used. The adapters write it into the read record (ADR-0201). It holds
 	// names of the model and no value.
 	Reads []access.TypeRead
+	// Count is how many results the read gave (items, or one for an object); it goes into the read record with Reads.
+	Count int
 }
 
 // Ready says whether there is something to read the KGs from; without it every built-in read is server.unavailable.
@@ -153,11 +158,12 @@ func (s *Service) Find(ctx context.Context, req Request, in query.FindInput) (Re
 	if p != nil {
 		return Result[query.FindData]{}, p
 	}
+	capped := s.capWait(&in.Common)
 	ans, err := rd.Find(ctx, who, in)
 	if err != nil {
 		return Result[query.FindData]{}, s.Refuse(req, err)
 	}
-	return Result[query.FindData]{Data: ans.Data, Meta: MetaOf(ans.Meta), Reads: s.readsOfFind(in, ans.Data)}, nil
+	return done(s, ans, capped, s.readsOfFind(in, ans.Data), len(ans.Data.Items)), nil
 }
 
 // Get asks get with the typed input.
@@ -175,11 +181,12 @@ func (s *Service) Get(ctx context.Context, req Request, in query.GetInput) (Resu
 	if p != nil {
 		return Result[query.GetData]{}, p
 	}
+	capped := s.capWait(&in.Common)
 	ans, err := rd.Get(ctx, who, in)
 	if err != nil {
 		return Result[query.GetData]{}, s.Refuse(req, err)
 	}
-	return Result[query.GetData]{Data: ans.Data, Meta: MetaOf(ans.Meta), Reads: readsOfGet(ans.Data)}, nil
+	return done(s, ans, capped, readsOfGet(ans.Data), 1), nil
 }
 
 // Neighbors asks neighbors with the typed input.
@@ -191,11 +198,12 @@ func (s *Service) Neighbors(ctx context.Context, req Request, in query.Neighbors
 	if p != nil {
 		return Result[query.NeighborsData]{}, p
 	}
+	capped := s.capWait(&in.Common)
 	ans, err := rd.Neighbors(ctx, who, in)
 	if err != nil {
 		return Result[query.NeighborsData]{}, s.Refuse(req, err)
 	}
-	return Result[query.NeighborsData]{Data: ans.Data, Meta: MetaOf(ans.Meta), Reads: readsOfNeighbors(ans.Data)}, nil
+	return done(s, ans, capped, readsOfNeighbors(ans.Data), len(ans.Data.Items)), nil
 }
 
 // Reach asks for the objects that can be reached with the typed input.
@@ -213,6 +221,7 @@ func (s *Service) Reach(ctx context.Context, req Request, in query.ReachInput) (
 	if who.Filter != nil {
 		return Result[query.ReachData]{}, &Problem{Code: "permission.not_in_scope", Params: map[string]any{"reason": "no_whole_read", "kg": req.KG}}
 	}
+	capped := s.capWait(&in.Common)
 	ans, err := rd.Reach(ctx, who, in)
 	if err != nil {
 		if req.Object == "" {
@@ -220,7 +229,7 @@ func (s *Service) Reach(ctx context.Context, req Request, in query.ReachInput) (
 		}
 		return Result[query.ReachData]{}, s.Refuse(req, err)
 	}
-	return Result[query.ReachData]{Data: ans.Data, Meta: MetaOf(ans.Meta)}, nil
+	return done(s, ans, capped, readsOfReach(ans.Data), len(ans.Data.Items)), nil
 }
 
 // Diff asks for the difference of two versions of a KG with the typed input.
@@ -232,11 +241,12 @@ func (s *Service) Diff(ctx context.Context, req Request, in query.DiffInput) (Re
 	if p != nil {
 		return Result[query.DiffData]{}, p
 	}
+	capped := s.capWait(&in.Common)
 	ans, err := s.Queries.Diff(ctx, in, rf)
 	if err != nil {
 		return Result[query.DiffData]{}, s.Refuse(req, err)
 	}
-	return Result[query.DiffData]{Data: ans.Data, Meta: MetaOf(ans.Meta)}, nil
+	return done(s, ans, capped, readsOfDiff(in, ans.Data), len(ans.Data.Items)), nil
 }
 
 // Versions lists the sealed versions of a KG, oldest first.

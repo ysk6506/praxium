@@ -9,9 +9,8 @@ import (
 
 // [REQ-783]
 func TestRdfTheCountsOfTheRunSayForEachDatasetHowMuchOfItTheNextStepMayCount(t *testing.T) {
-	e := pgiOpen(t)
+	e, kg := pgiOpenKG(t)
 	plan := pgiPlan(t, pgiSourceJSON, pgiMappingJSON)
-	kg := e.kg(t, 1)
 	e.attach(t, kg, plan)
 	lease := e.open(t, kg, plan.Source.ID, "server-a")
 	sink, err := e.st.newSink(e.ctx, lease, plan)
