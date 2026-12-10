@@ -49,6 +49,12 @@ type Reader interface {
 	Reach(ctx context.Context, who Who, in query.ReachInput) (query.Answer[query.ReachData], error)
 }
 
+// BatchReader is a reader that reads many objects in one statement. A reader that is not one is asked for the objects one at a time, pinned to the change number the
+// first answer was read at (BatchGet).
+type BatchReader interface {
+	BatchGet(ctx context.Context, who Who, in query.BatchGetInput) (query.Answer[query.BatchGetData], error)
+}
+
 // ReaderFor is a reader that can be had for another model: the types and links a question names are those of the model the server holds now (ADR-0152).
 type ReaderFor interface {
 	With(reg *model.Registry) Reader
@@ -374,6 +380,8 @@ var queryProblems = map[kernel.Code]queryProblem{
 	query.CodeVolatileFilter:   {"invalid_input.filter_field_unknown", detail},
 	query.CodeFilterField:      {"invalid_input.filter_field_unknown", detail},
 	query.CodeDeprecatedFilter: {"invalid_input.filter_field_deprecated", detail},
+	query.CodeSortField:        {"invalid_input.sort_field_unknown", detail},
+	query.CodeFieldsUnknown:    {"invalid_input.fields_unknown", detail},
 	query.CodeFilterOp:         {"invalid_input.filter_op_unknown", detail},
 	query.CodeIncludeUnknown:   {"invalid_input.include_unknown", detail},
 	query.CodeCursorInvalid:    {"invalid_input.cursor_invalid", func(error) map[string]any { return nil }},

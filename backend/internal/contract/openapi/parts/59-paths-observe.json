@@ -116,6 +116,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -148,6 +151,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -174,10 +180,22 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     }
                   }
                 }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             }
           }
@@ -276,7 +294,15 @@
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
                     "kg": "main",
-                    "truncated": false
+                    "truncated": false,
+                    "result_complete": {
+                      "total": null,
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null,
+                      "has_more": false
+                    }
                   }
                 }
               }
@@ -410,6 +436,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -442,6 +471,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -485,11 +517,23 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "kg": "main"
                   }
                 }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             }
           }
@@ -607,6 +651,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -639,6 +686,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -681,7 +731,8 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "kg": "kg-63033b0ca389c35a",
                     "summary": {
@@ -696,9 +747,25 @@
                       }
                     },
                     "some_hidden": false,
-                    "hidden_count": 0
+                    "hidden_count": 0,
+                    "hidden": {
+                      "has_hidden": false,
+                      "hidden_reached": false,
+                      "hidden_reached_count": 0
+                    }
                   }
                 }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             }
           }

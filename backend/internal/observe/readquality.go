@@ -200,6 +200,48 @@ type SeriesQuery struct {
 	Since   time.Time
 	Until   time.Time
 	Limit   int
+	// After is the place the page goes on from: the points that come after it in the newest first order (the last point of the page before).
+	After *SignalPlace
+}
+
+// SignalPlace is the place of a point in the newest first order of the points: the time and run it was measured at, and the rest of its key.
+type SignalPlace struct {
+	At     time.Time
+	Run    int64
+	Kind   string
+	ID     string
+	Metric string
+	Detail string
+}
+
+// PlaceOf is the place of a point.
+func PlaceOf(s Signal) SignalPlace {
+	return SignalPlace{At: s.At.UTC(), Run: s.Run, Kind: s.Kind, ID: s.ID, Metric: s.Metric, Detail: s.Detail}
+}
+
+// follows says whether the point comes after the place in the newest first order (the order of SortSignals).
+func (p SignalPlace) follows(s Signal) bool {
+	switch {
+	case !s.At.Equal(p.At):
+		return s.At.Before(p.At)
+	case s.Run != p.Run:
+		return s.Run < p.Run
+	case s.Kind != p.Kind:
+		return s.Kind > p.Kind
+	case s.ID != p.ID:
+		return s.ID > p.ID
+	case s.Metric != p.Metric:
+		return s.Metric > p.Metric
+	}
+	return s.Detail > p.Detail
+}
+
+// until is the end of the time the points are read from: the end the question names, or the time of the point a later page goes on after when that is earlier.
+func (q SeriesQuery) until() time.Time {
+	if q.After != nil && (q.Until.IsZero() || q.After.At.Before(q.Until)) {
+		return q.After.At
+	}
+	return q.Until
 }
 
 // Signals reads the points the caller sees, newest first.
@@ -216,13 +258,13 @@ func (s *Service) Signals(ctx context.Context, q SeriesQuery, sc Scope) (points 
 	if limit < 1 || limit > 1000 {
 		limit = 200
 	}
-	got, err := s.cfg.Store.Signals(ctx, SignalQuery{KG: kg.ID.String(), Kind: q.Kind, ID: q.ID, Metrics: q.Metrics, Detail: q.Detail, Since: q.Since, Until: q.Until, Newest: true, Limit: MaxSignals})
+	got, err := s.cfg.Store.Signals(ctx, SignalQuery{KG: kg.ID.String(), Kind: q.Kind, ID: q.ID, Metrics: q.Metrics, Detail: q.Detail, Since: q.Since, Until: q.until(), Newest: true, Limit: MaxSignals})
 	if err != nil {
 		return nil, false, err
 	}
 	points = []Signal{}
 	for _, sg := range got {
-		if !l.point(sg) {
+		if !l.point(sg) || q.After != nil && !q.After.follows(sg) {
 			continue
 		}
 		if len(points) == limit {

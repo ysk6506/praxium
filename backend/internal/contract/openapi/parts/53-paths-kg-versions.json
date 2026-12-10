@@ -54,6 +54,24 @@
           },
           {
             "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: no, created_at. Oldest first (no) when left out; -no gives the newest first.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: change_seq, created_at, definition_set, executor_version, generation, graph_hash, hash_rule_version, input_digest, kg_version_id, no, previous_kg_version_id, seal_kind.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -95,7 +113,8 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "trace_id": "tr-0123456789abcdef"
                   }
@@ -341,7 +360,8 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
-                      "truncated": false
+                      "truncated": false,
+                      "has_more": false
                     },
                     "served_by": {
                       "role": "api_sql"
@@ -394,6 +414,10 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
+        },
+        "x-list-exempt": {
+          "sort": "The changes come in the order of the diff (entity, type, change kind).",
+          "fields": "A change is given whole."
         }
       }
     }

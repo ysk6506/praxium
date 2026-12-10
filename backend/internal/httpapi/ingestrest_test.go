@@ -235,7 +235,7 @@ func TestIngestRestTheListOfRunsIsCutAndContinuedByACursor(t *testing.T) {
 		e.irFits("GET", "/v1/sync-runs", r)
 		meta := r.json(t)["meta"].(map[string]any)["result_complete"].(map[string]any)
 		next, _ := meta["next_cursor"].(string)
-		if _, has := meta["total"]; has || meta["truncated"] != false || meta["reason"] != nil || meta["returned"] != float64(len(ids(r))) {
+		if meta["total"] != nil || meta["truncated"] != false || meta["reason"] != nil || meta["returned"] != float64(len(ids(r))) || meta["has_more"] != (next != "") {
 			t.Errorf("the result_complete of %s: %v", target, meta)
 		}
 		return r, next
@@ -277,6 +277,7 @@ func TestIngestRestTheListOfRunsIsCutAndContinuedByACursor(t *testing.T) {
 func TestIngestRestTheListOfRunsRefusesWhatItCannotRead(t *testing.T) {
 	fake := irNewFake()
 	fake.irPut(irRun(7, "src_a", "succeeded"))
+	fake.irPut(irRun(6, "src_a", "succeeded")) // a page that is full and has no run after it gets no cursor, so the first page needs a run after it
 	e := irServer(t, fake, access.RoleViewer)
 	_, cursor := func() (reply, string) {
 		r := e.get("/v1/sync-runs?limit=1")
@@ -305,8 +306,8 @@ func TestIngestRestTheListOfRunsRefusesWhatItCannotRead(t *testing.T) {
 		"/v1/sync-runs?filter[source_id][equals]=Not%20Id":  "invalid_input.param_invalid",
 		"/v1/sync-runs?filter[colour][equals]=red":          "invalid_input.filter_field_unknown",
 		"/v1/sync-runs?filter[kg][prefix]=m":                "invalid_input.filter_op_unknown",
-		"/v1/sync-runs?sort=id":                             "invalid_input.sort_field_unknown",
-		"/v1/sync-runs?fields=id":                           "invalid_input.fields_unknown",
+		"/v1/sync-runs?sort=colour":                         "invalid_input.sort_field_unknown",
+		"/v1/sync-runs?fields=colour":                       "invalid_input.fields_unknown",
 		"/v1/sync-runs?limit=0":                             "invalid_input.limit_invalid",
 		"/v1/sync-runs?colour=red":                          "invalid_input.param_unknown",
 		"/v1/sync-runs?cursor=not-a-cursor":                 "invalid_input.cursor_invalid",

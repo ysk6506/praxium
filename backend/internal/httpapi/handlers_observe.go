@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/observe"
@@ -40,7 +41,7 @@ func (c *call) listMetrics() {
 		d.rows = append(d.rows, row{id: m.Name, out: m.View(), vals: map[string]any{"name": m.Name, "area": m.Area, "kind": m.Kind, "resource_kind": m.Resources, "window": m.Window}})
 	}
 	d = finishFields(d, "name", "area", "kind", "unit", "resource_kinds", "window", "meaning")
-	c.serveList(d, "", "", nil)
+	c.serveList(d, "", bodyETag, nil)
 }
 
 // metricsQueryBody is the body of POST /v1/metrics:query: which points of which metrics of which resource of which KG over which time.
@@ -53,6 +54,8 @@ type metricsQueryBody struct {
 	Since        string   `json:"since"`
 	Until        string   `json:"until"`
 	Limit        int      `json:"limit"`
+	// Cursor is the next_cursor of a page of the same query: the points after the last point of that page.
+	Cursor string `json:"cursor"`
 }
 
 // seriesQuery checks the body and makes the query of the points; what is wrong is the field that says it.
@@ -107,6 +110,16 @@ func (c *call) queryMetrics() {
 	if req.KG == "" {
 		req.KG = "main"
 	}
+	fp := fingerprint(req.KG, strings.Join(b.Metrics, ","), b.ResourceKind, b.ResourceID, b.DetailKey, b.Since, b.Until, strconv.Itoa(b.Limit))
+	if b.Cursor != "" {
+		cur, status := decodeCursor(b.Cursor, metricsCursorGeneration, fp)
+		place, ok := metricsPlace(cur)
+		if status != cursorOK || !ok {
+			c.fail("invalid_input.cursor_invalid", nil)
+			return
+		}
+		q.After = &place
+	}
 	points, truncated, p := c.v().read.Signals(c.r.Context(), req, q)
 	if p != nil {
 		c.failProblem(p)
@@ -116,7 +129,29 @@ func (c *call) queryMetrics() {
 	for _, sg := range points {
 		items = append(items, sg.View())
 	}
-	c.ok(items, map[string]any{"kg": req.KG, "truncated": truncated})
+	var next any
+	if truncated && len(points) > 0 {
+		at := observe.PlaceOf(points[len(points)-1])
+		next = encodeCursor(cursorBody{Gen: metricsCursorGeneration, Query: fp, ID: at.At.Format(time.RFC3339Nano),
+			Keys: []string{strconv.FormatInt(at.Run, 10), at.Kind, at.ID, at.Metric, at.Detail}})
+	}
+	c.ok(items, map[string]any{"kg": req.KG, "truncated": truncated, "result_complete": pagedComplete(nil, len(items), next, false, nil)})
+}
+
+// metricsCursorGeneration is the generation the cursor of the points is issued at: the points of the past do not change, so a cursor does not go stale.
+const metricsCursorGeneration = "metrics"
+
+// metricsPlace is the place of a point a cursor of the points holds.
+func metricsPlace(cur cursorBody) (observe.SignalPlace, bool) {
+	at, err := time.Parse(time.RFC3339Nano, cur.ID)
+	if err != nil || len(cur.Keys) != 5 {
+		return observe.SignalPlace{}, false
+	}
+	run, err := strconv.ParseInt(cur.Keys[0], 10, 64)
+	if err != nil {
+		return observe.SignalPlace{}, false
+	}
+	return observe.SignalPlace{At: at.UTC(), Run: run, Kind: cur.Keys[1], ID: cur.Keys[2], Metric: cur.Keys[3], Detail: cur.Keys[4]}, true
 }
 
 // kgQuery is the KG a read names in its query (the objectives are not under a KG): main when it names none.
@@ -147,7 +182,7 @@ func (c *call) listObjectives() {
 			"target_kind": o.Target.Kind, "target_id": o.Target.ID, "miss_ratio": st.MissRatio}})
 	}
 	d = finishFields(d, "objective_id", "target", "kind", "threshold", "severity", "period", "allowed_miss", "met", "missed", "unknown", "miss_ratio", "unknown_share", "budget_left", "state", "latest")
-	c.serveList(d, "", "", map[string]any{"kg": req.KG}, "kg")
+	c.serveList(d, "", bodyETag, map[string]any{"kg": req.KG}, "kg")
 }
 
 // listHealth serves GET /v1/kgs/{kg}/health: the health of what the caller sees in the KG with the summary by state (REQ-181).
@@ -168,7 +203,7 @@ func (c *call) listHealth() {
 	}
 	d = finishFields(d, "resource_kind", "resource_id", "health_state", "own_state", "checks", "cause_refs", "since", "evaluated_at", "definition_set")
 	extra := healthExtra(v)
-	c.serveList(d, "", "", extra)
+	c.serveList(d, "", bodyETag, extra)
 }
 
 // healthExtra is what rides beside the health list: the summary by state and whether something is hidden from the caller.

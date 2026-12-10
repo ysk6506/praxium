@@ -105,6 +105,11 @@ func (s *Service) readsOfFind(in query.FindInput, data query.FindData) []access.
 	for _, f := range in.Attributes {
 		names = append(names, f.Name)
 	}
+	// the attributes the items carry and the one a sort orders by are read too
+	names = append(names, in.Fields...)
+	for _, k := range in.Sort {
+		names = append(names, k.Field)
+	}
 	out := make([]access.TypeRead, 0, len(types))
 	for _, t := range types {
 		r := access.TypeRead{Type: t}
@@ -139,6 +144,15 @@ func readsOfGet(data query.GetData) []access.TypeRead {
 		}
 	}
 	return []access.TypeRead{r}
+}
+
+// readsOfBatch: the types of the objects and the attributes whose values came back, on each type. A masked value did not come back.
+func readsOfBatch(data query.BatchGetData) []access.TypeRead {
+	var out []access.TypeRead
+	for _, one := range data.Items {
+		out = append(out, readsOfGet(one)...)
+	}
+	return out
 }
 
 // readsOfNeighbors: the type of the object and the types of its peers. The links carry no attribute value.

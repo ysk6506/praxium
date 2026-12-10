@@ -45,6 +45,13 @@ func (c *call) askGet() {
 	answerRead(c, "get", ans, p)
 }
 
+// batchGet serves POST /v1/kgs/{kg}/objects:batch-get: many objects in one call, each read as queries:get reads it, counted in the per-hour read limit by the
+// objects it returned (ADR-0223).
+func (c *call) batchGet() {
+	ans, p := c.v().read.AskBatchGet(c.r.Context(), c.request(), c.body())
+	answerRead(c, "batch-get", ans, p)
+}
+
 // askNeighbors serves POST /v1/kgs/{kg}/queries:neighbors.
 func (c *call) askNeighbors() {
 	ans, p := c.v().read.AskNeighbors(c.r.Context(), c.request(), c.body())

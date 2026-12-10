@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -202,12 +203,12 @@ func (c *call) listBranches() {
 		c.changesFailed(err)
 		return
 	}
-	d := &listDef{filters: map[string][]string{"state": opsEqIn}, sorts: []string{"created_at"}, defSort: []string{"-created_at"}}
+	d := &listDef{filters: map[string][]string{"state": opsEqIn}, sorts: []string{"created_at", "updated_at", "name", "state"}, defSort: []string{"-created_at"}}
 	for _, b := range list {
-		d.rows = append(d.rows, row{id: b.ID, out: branchView(b, false), vals: map[string]any{"state": string(b.State), "created_at": stamp(b.CreatedAt)}})
+		d.rows = append(d.rows, row{id: b.ID, out: branchView(b, false), vals: map[string]any{"state": string(b.State), "created_at": stamp(b.CreatedAt),
+			"updated_at": stamp(b.UpdatedAt), "name": b.Name}})
 	}
-	c.w.Header().Set("Cache-Control", "no-store")
-	c.serveList(finishFields(d, branchFields...), "definitions", "", nil)
+	c.serveList(finishFields(d, branchFields...), "definitions", bodyETag, nil)
 }
 
 func (c *call) getBranch() {
@@ -248,12 +249,62 @@ func (c *call) listProposals() {
 		c.changesFailed(err)
 		return
 	}
-	d := &listDef{filters: map[string][]string{"state": opsEqIn}, sorts: []string{"created_at"}, defSort: []string{"-created_at"}}
+	d := &listDef{filters: map[string][]string{"state": opsEqIn, "risk_grade": opsEqIn}, sorts: []string{"created_at", "updated_at", "state"}, defSort: []string{"-created_at"}}
+	byID := map[string]definitions.Proposal{}
 	for _, p := range list {
-		d.rows = append(d.rows, row{id: p.ID, out: proposalView(p), vals: map[string]any{"state": string(p.State), "created_at": stamp(p.CreatedAt)}})
+		byID[p.ID] = p
+		d.rows = append(d.rows, row{id: p.ID, out: proposalView(p), vals: map[string]any{"state": string(p.State), "created_at": stamp(p.CreatedAt),
+			"updated_at": stamp(p.UpdatedAt)}})
 	}
-	c.w.Header().Set("Cache-Control", "no-store")
-	c.serveList(finishFields(d, proposalFields...), "definitions", "", nil)
+	d.fill = func(rows []row, lq *listQuery) bool { return c.fillRisk(ch, rows, byID, lq) }
+	if lq, fail := parseListQuery(c.r.URL.Query(), finishFields(d, append(proposalFields, riskFields...)...)); fail == nil && lq.filtersOn("risk_grade") {
+		// a filter by the grade needs the grade of every proposal, not of the page's
+		if !c.fillRisk(ch, d.rows, byID, lq) {
+			return
+		}
+	}
+	c.serveList(finishFields(d, append(proposalFields, riskFields...)...), "definitions", bodyETag, nil)
+}
+
+// riskFields are the fields of a proposal of the list that its dry run gives: the grade of its risk, the approvals it needs and the approvals it has. A
+// proposal that is merged or closed has no risk to assess any more: its grade and its need are null.
+var riskFields = []string{"risk_grade", "approvals_needed", "approvals_given"}
+
+// fillRisk gives the rows the fields of riskFields. It asks the dry run of each proposal that is not merged or closed, from the cache of the dry runs when
+// it is there (the same dry run the proposal itself shows, REQ-219) and without spending the budget of the caller. It does nothing for a request that selects
+// fields without them, and for rows that already have them.
+func (c *call) fillRisk(ch *DefinitionChanges, rows []row, byID map[string]definitions.Proposal, lq *listQuery) bool {
+	if len(lq.fields) > 0 && !slices.ContainsFunc(lq.fields, func(f string) bool { return contains(riskFields, f) }) && !lq.filtersOn("risk_grade") {
+		return true
+	}
+	for _, r := range rows {
+		if _, done := r.out["risk_grade"]; done {
+			continue
+		}
+		p := byID[r.id]
+		given := 0
+		for _, a := range p.Approvals {
+			if a.ContentHash == p.ContentHash {
+				given++
+			}
+		}
+		r.out["risk_grade"], r.out["approvals_needed"], r.out["approvals_given"] = nil, nil, given
+		r.vals["risk_grade"] = ""
+		if p.State == definitions.ProposalMerged || p.State == definitions.ProposalClosed {
+			continue
+		}
+		ans, has, ok := c.dryRun(ch, p, false)
+		if !ok {
+			return false
+		}
+		if !has {
+			continue
+		}
+		view := riskView(ans.DryRun.Risk, p)
+		r.out["risk_grade"], r.out["approvals_needed"], r.out["approvals_given"] = view["grade"], view["approvals_needed"].(map[string]any)["count"], view["approvals_given"]
+		r.vals["risk_grade"] = view["grade"]
+	}
+	return true
 }
 
 func (c *call) getProposal() {

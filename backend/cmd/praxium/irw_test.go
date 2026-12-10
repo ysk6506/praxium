@@ -296,13 +296,9 @@ func TestIrwTheFirstRunOfASourceNeedsItsFirstApplyAcceptedAndTheRunsArePaged(t *
 	a = s.irwCall(t, http.MethodGet, "/v1/sync-runs?limit=1&cursor="+cursor, "", "")
 	second, _ := irwAt(a.doc, "data").([]any)
 	cursor, _ = irwAt(a.doc, "meta", "result_complete", "next_cursor").(string)
-	if len(second) != 1 || irwAt(second[0], "stage") != "canceled" || cursor == "" {
+	// the page of the last run has no cursor and says it has nothing more (the list reads one run more than the page to know)
+	if len(second) != 1 || irwAt(second[0], "stage") != "canceled" || cursor != "" || irwAt(a.doc, "meta", "result_complete", "has_more") != false {
 		t.Fatalf("the second page of the runs: %s", a.text)
-	}
-	// a full page has a cursor even when no run follows (the service does not count), and the page it leads to is empty
-	a = s.irwCall(t, http.MethodGet, "/v1/sync-runs?limit=1&cursor="+cursor, "", "")
-	if last, _ := irwAt(a.doc, "data").([]any); a.status != http.StatusOK || len(last) != 0 || irwAt(a.doc, "meta", "result_complete", "next_cursor") != nil {
-		t.Errorf("the page after the last run: %d %s", a.status, a.text)
 	}
 	a = s.irwCall(t, http.MethodGet, "/v1/sync-runs?filter[stage][equals]=succeeded", "", "")
 	if items, _ := irwAt(a.doc, "data").([]any); len(items) != 1 {

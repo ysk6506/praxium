@@ -926,44 +926,6 @@
         },
         "required": ["data", "meta"]
       },
-      "SyncRunResultComplete": {
-        "type": "object",
-        "description": "How much of the list of runs this answer holds. The list is read newest first by page and has no total.",
-        "properties": {
-          "returned": {
-            "type": "integer",
-            "description": "How many runs this page holds.",
-            "minimum": 0
-          },
-          "truncated": {
-            "type": "boolean",
-            "description": "Always false: a page is cut by its size only."
-          },
-          "reason": {
-            "type": ["string", "null"],
-            "description": "Always null."
-          },
-          "next_cursor": {
-            "type": ["string", "null"],
-            "description": "The cursor of the next page; null on a page that is not full. A full page has one even when no run follows, and the page it leads to is then empty."
-          }
-        },
-        "required": ["returned", "truncated", "reason", "next_cursor"]
-      },
-      "SyncRunListMeta": {
-        "type": "object",
-        "description": "The meta of a list of runs.",
-        "properties": {
-          "trace_id": {
-            "type": "string",
-            "description": "The trace id, the same as the X-Trace-Id header."
-          },
-          "result_complete": {
-            "$ref": "#/components/schemas/SyncRunResultComplete"
-          }
-        },
-        "required": ["trace_id", "result_complete"]
-      },
       "SyncRunList": {
         "type": "object",
         "description": "Runs, newest first.",
@@ -976,7 +938,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/SyncRunListMeta"
+            "$ref": "#/components/schemas/PagedListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -1382,20 +1344,6 @@
         },
         "required": ["data", "meta"]
       },
-      "IngestSourceListMeta": {
-        "type": "object",
-        "description": "The meta of a list of sources.",
-        "properties": {
-          "trace_id": {
-            "type": "string",
-            "description": "The trace id, the same as the X-Trace-Id header."
-          },
-          "result_complete": {
-            "$ref": "#/components/schemas/ResultComplete"
-          }
-        },
-        "required": ["trace_id", "result_complete"]
-      },
       "IngestSourceList": {
         "type": "object",
         "description": "Sources.",
@@ -1408,7 +1356,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/IngestSourceListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -1440,49 +1388,6 @@
         },
         "required": ["kind", "dataset", "key", "field", "reason"]
       },
-      "RecordProblemResultComplete": {
-        "type": "object",
-        "description": "How much of the list of the record problems this answer holds.",
-        "properties": {
-          "total": {
-            "type": ["integer", "null"],
-            "description": "How many problems of the kinds the filter names the source has: on the first page (no cursor) only, null on the pages after it, so that reading every page does not count them all again for each.",
-            "minimum": 0
-          },
-          "returned": {
-            "type": "integer",
-            "description": "How many problems this page holds.",
-            "minimum": 0
-          },
-          "truncated": {
-            "type": "boolean",
-            "description": "Always false: a page is cut by its size only."
-          },
-          "reason": {
-            "type": ["string", "null"],
-            "description": "Always null."
-          },
-          "next_cursor": {
-            "type": ["string", "null"],
-            "description": "The cursor of the next page; null when no problem follows this page."
-          }
-        },
-        "required": ["total", "returned", "truncated", "reason", "next_cursor"]
-      },
-      "RecordProblemListMeta": {
-        "type": "object",
-        "description": "The meta of a list of record problems.",
-        "properties": {
-          "trace_id": {
-            "type": "string",
-            "description": "The trace id, the same as the X-Trace-Id header."
-          },
-          "result_complete": {
-            "$ref": "#/components/schemas/RecordProblemResultComplete"
-          }
-        },
-        "required": ["trace_id", "result_complete"]
-      },
       "RecordProblemList": {
         "type": "object",
         "description": "Record problems of a source, in the order of the dataset, the key, the field, the kind and the reason (each by its bytes).",
@@ -1495,7 +1400,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/RecordProblemListMeta"
+            "$ref": "#/components/schemas/PagedListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -1584,7 +1489,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/SyncRunListMeta"
+            "$ref": "#/components/schemas/PagedListMeta"
           }
         },
         "required": ["data", "meta"]

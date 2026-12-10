@@ -153,20 +153,6 @@
           "created_at"
         ]
       },
-      "KGListMeta": {
-        "type": "object",
-        "description": "The meta of a list of KGs.",
-        "properties": {
-          "trace_id": {
-            "type": "string",
-            "description": "The trace id, the same as the X-Trace-Id header."
-          },
-          "result_complete": {
-            "$ref": "#/components/schemas/ResultComplete"
-          }
-        },
-        "required": ["trace_id", "result_complete"]
-      },
       "KGItemMeta": {
         "type": "object",
         "description": "The meta of one KG.",
@@ -197,7 +183,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/KGListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -337,6 +323,13 @@
             "items": {
               "type": "string",
               "description": "A filter field."
+            }
+          },
+          "attributes": {
+            "type": "array",
+            "description": "The attributes asked for in fields, as get gives them; absent when fields names none.",
+            "items": {
+              "$ref": "#/components/schemas/AttributeValue"
             }
           }
         },
@@ -889,6 +882,24 @@
           "cursor": {
             "type": "string",
             "description": "The cursor of the previous page."
+          },
+          "sort": {
+            "type": "array",
+            "description": "The keys to order by: object_id, display_name, object_type or an attribute name, a minus for descending; at most 3. The object id is always added last.",
+            "items": {
+              "type": "string",
+              "description": "A key, with a minus for descending."
+            },
+            "maxItems": 3
+          },
+          "fields": {
+            "type": "array",
+            "description": "Attributes to add to each item as attributes (at most 20); the base fields of an item are always given.",
+            "items": {
+              "type": "string",
+              "description": "An attribute name."
+            },
+            "maxItems": 20
           }
         }
       },
@@ -1170,6 +1181,15 @@
           "cursor": {
             "type": "string",
             "description": "The cursor of the previous page."
+          },
+          "sort": {
+            "type": "array",
+            "description": "The keys to order by: step, link_type, direction, peer_type or peer_display_name, a minus for descending; at most 3.",
+            "items": {
+              "type": "string",
+              "description": "A key, with a minus for descending."
+            },
+            "maxItems": 3
           }
         },
         "required": ["object_id"]
@@ -1535,6 +1555,98 @@
           },
           "meta": {
             "$ref": "#/components/schemas/SchemaMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "BatchGetRequest": {
+        "type": "object",
+        "description": "The input of batch-get: many objects by id, each read as get reads one.",
+        "properties": {
+          "object_ids": {
+            "type": "array",
+            "description": "The object ids, 1 to 100, each obj_ and 32 hex digits.",
+            "items": {
+              "type": "string",
+              "description": "An object id."
+            },
+            "minItems": 1,
+            "maxItems": 100
+          },
+          "include": {
+            "type": "array",
+            "description": "The parts to add to each object; default attributes.",
+            "items": {
+              "type": "string",
+              "description": "attributes, identifiers, link_counts, evidence or provenance."
+            }
+          },
+          "kg_version_id": {
+            "type": "string",
+            "description": "Read this sealed KG version (REQ-129): the KG as it was when the version was sealed. Not with change_seq."
+          },
+          "change_seq": {
+            "type": "integer",
+            "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
+            "minimum": 0
+          },
+          "generation": {
+            "type": "integer",
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
+            "minimum": 1
+          },
+          "view": {
+            "type": "string",
+            "description": "as_observed (default) or as_designed.",
+            "enum": ["as_observed", "as_designed"]
+          },
+          "min_seq": {
+            "type": "integer",
+            "description": "Wait until this change number is readable.",
+            "minimum": 0
+          },
+          "wait_timeout": {
+            "type": "string",
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S. The server waits at most 30 seconds: a longer time is cut to it and the answer says so in meta.warnings (wait_timeout_capped)."
+          },
+          "max_staleness": {
+            "type": "string",
+            "description": "Refuse values older than this, an ISO 8601 duration."
+          }
+        },
+        "required": ["object_ids"]
+      },
+      "BatchGetData": {
+        "type": "object",
+        "description": "What batch-get returns: the objects found, in the order of the ids asked, and the ids that were not found. An object the caller may not read is not told from one that does not exist.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "The objects found, each as get gives one.",
+            "items": {
+              "$ref": "#/components/schemas/GetData"
+            }
+          },
+          "not_found": {
+            "type": "array",
+            "description": "The ids that are no object of this KG at this point, or that the caller may not read.",
+            "items": {
+              "type": "string",
+              "description": "An object id."
+            }
+          }
+        },
+        "required": ["items", "not_found"]
+      },
+      "BatchGetAnswer": {
+        "type": "object",
+        "description": "The answer of batch-get.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BatchGetData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/QueryMeta"
           }
         },
         "required": ["data", "meta"]

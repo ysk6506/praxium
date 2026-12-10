@@ -275,20 +275,6 @@
         "required": ["owner"],
         "additionalProperties": false
       },
-      "IdentityListMeta": {
-        "type": "object",
-        "description": "The meta of a list of users, service accounts or tokens. The answer is never cached.",
-        "properties": {
-          "trace_id": {
-            "type": "string",
-            "description": "The trace id, the same as the X-Trace-Id header."
-          },
-          "result_complete": {
-            "$ref": "#/components/schemas/ResultComplete"
-          }
-        },
-        "required": ["trace_id", "result_complete"]
-      },
       "PrincipalAnswer": {
         "type": "object",
         "description": "One user or service account.",
@@ -314,7 +300,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -357,7 +343,7 @@
             }
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]

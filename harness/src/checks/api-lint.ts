@@ -11,6 +11,7 @@
  * API013 a write lacks Idempotency-Key or If-Match  API014 a KG resource is outside /v1/kgs/{kg}/
  * API015 an action is not written after a colon     API016 security does not match x-required-role
  * API017 x-safe does not match the method           API018 a path is outside /v1
+ * API019 a list declares no filter, sort, fields or total and gives no reason (x-list-exempt)
  */
 import type { Violation } from "../common";
 import type { ApiConfig } from "./api-config";
