@@ -352,3 +352,31 @@ func TestSapALargeStagedApplyIsFollowedByAVacuumAndAnalyzeOfTheTablesOfTheKG(t *
 		}
 	}
 }
+
+// The cleaning after a large apply cleans every table, with one statement for the tables that have no page (ADR-0211) and one for each
+// of the others, not one for each of the hundreds of tables of the KG.
+//
+// [REQ-622]
+func TestSapTheCleaningAfterALargeApplyTakesOneStatementForTheTablesThatHaveNoPage(t *testing.T) {
+	p := sapStaged(t)
+	ctx := context.Background()
+	k := p.staged
+	a, err := k.st.access(ctx, k.kg.ID)
+	noErr(t, "access", err)
+	before := tidyStatements.Load()
+	cur, err := k.st.StagedProgress(ctx, k.sapApply("sap-run"))
+	noErr(t, "progress", err)
+	for cur.State != graph.StagedDone {
+		cur, err = k.st.ApplyStagedChunk(ctx, k.sapApply("sap-run"), cur)
+		noErr(t, "chunk", err)
+	}
+	var tables, withPages int
+	noErr(t, "count", a.sh.tx(ctx, RoleAPIRead, true, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE pg_relation_size(oid) > 0) FROM pg_class
+			WHERE relnamespace = $1::regnamespace AND relkind = 'r' AND NOT relispartition`, a.rec.Schema()).Scan(&tables, &withPages)
+	}))
+	got := int(tidyStatements.Load() - before)
+	if tables < 100 || withPages == 0 || got < 2 || got > withPages+2+tables/tidyBatch {
+		t.Errorf("%d statements to clean %d tables, %d of which have pages", got, tables, withPages)
+	}
+}

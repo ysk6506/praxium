@@ -115,7 +115,10 @@ func sapLoadBoth(t *testing.T, reg *model.Registry, truth []byte, items int) *sa
 
 // sapSerial are the tests of the staged apply that run alone, after the others of this unit (ADR-0120): the one that counts the
 // locks a chunk takes.
-var sapSerial = map[string]bool{"TestSapLocksOfAChunkDoNotGrowWithItsRows": true}
+var sapSerial = map[string]bool{
+	"TestSapLocksOfAChunkDoNotGrowWithItsRows":                                      true,
+	"TestSapTheCleaningAfterALargeApplyTakesOneStatementForTheTablesThatHaveNoPage": true, // reads the counter of the cleanings that the other large apply moves too
+}
 
 // sapParallel lets the test run beside the other tests of this unit, each on stores of its own, unless it is one of sapSerial.
 func sapParallel(t *testing.T) {
