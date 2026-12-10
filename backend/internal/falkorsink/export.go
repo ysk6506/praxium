@@ -140,7 +140,7 @@ func (e *Exporter) run(ctx context.Context, kg graph.KG, graphName, target strin
 		// name and swapped in is not an option, ADR-0212). Until the load is over the graph has no meta node, which the reads of the graph ask for, so it is
 		// refused to them. The cursor is first set to "holds nothing whole", so that a load that does not finish, by an error or because the
 		// server goes down, is followed by a whole load and never by a catch-up that would write the meta node over half a graph.
-		mark := graph.ExportState{Graph: graphName, At: e.Clock.Now(), Code: "reload_incomplete", Full: true}
+		mark := graph.ExportState{Graph: graphName, Code: "reload_incomplete", Full: true} // no time: the copy is not over, and a status shows it as not yet tried
 		if err = e.Cursors.KeepExport(ctx, kg.ID, target, mark); err == nil {
 			err = x.loadAll(ctx)
 		}

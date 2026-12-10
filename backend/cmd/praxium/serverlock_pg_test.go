@@ -107,12 +107,19 @@ func TestANewServerOfARollingRestartWaitsForTheOldOneToEnd(t *testing.T) {
 	}
 }
 
-// dbConnections reads the two numbers a server says about its connections from the line it logs when it listens.
-func dbConnections(t *testing.T, logs string) (sets, most int) {
+// dbConnections reads the two numbers a server says about its connections from the line it logs when it listens; the line follows the
+// moment the listener is given, so it is waited for.
+func dbConnections(t *testing.T, logs func() string) (sets, most int) {
 	t.Helper()
-	m := regexp.MustCompile(`"db_pool_sets":(\d+),"db_connections_max":(\d+)`).FindStringSubmatch(logs)
+	re := regexp.MustCompile(`"db_pool_sets":(\d+),"db_connections_max":(\d+)`)
+	var m []string
+	for i := 0; i < 500 && m == nil; i++ {
+		if m = re.FindStringSubmatch(logs()); m == nil {
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
 	if m == nil {
-		t.Fatalf("the server did not say its connections: %s", logs)
+		t.Fatalf("the server did not say its connections: %s", logs())
 	}
 	sets, _ = strconv.Atoi(m[1])
 	most, _ = strconv.Atoi(m[2])
@@ -128,14 +135,16 @@ func TestAServerSaysHowManyConnectionsItMayHoldToItsDatabase(t *testing.T) {
 	if code != -1 {
 		t.Fatalf("the server ended with %d: %s", code, plain.logs())
 	}
-	if sets, most := dbConnections(t, plain.logs()); sets != 2 || most != 2*20+1 {
+	if sets, most := dbConnections(t, plain.logs); sets != 2 || most != 2*20+1 {
 		t.Errorf("a server without -source-ingestion: %d sets, at most %d connections", sets, most)
 	}
 
 	r := srkNewRig(t)
+	r.srkDefine(srkHTTPSource("src_api", "http://example.test:9/v1", "sec_api"), "src_api")
+	r.srkPutToken("sec_api", "src_api", "example.test:9", srkTok1)
 	s := gsdServe(t, pgstore.NewTestDatabase(t), "-store-data-dir", r.e.dataDir, "-source-ingestion", "-secrets-key-file", r.keyFile, "-instance-name", "praxium-0",
 		"-store-write-conns", "5", "-store-read-conns", "3", "-store-query-conns", "2")
-	if sets, most := dbConnections(t, s.errs()); sets != 3 || most != 3*(5+3+2)+1 {
+	if sets, most := dbConnections(t, s.errs); sets != 3 || most != 3*(5+3+2)+1 {
 		t.Errorf("a server with -source-ingestion and its own sizes: %d sets, at most %d connections", sets, most)
 	}
 }

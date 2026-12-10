@@ -17,5 +17,5 @@ CREATE TABLE sync_run_input (
 CREATE TABLE event_log_state (
     only_row smallint PRIMARY KEY CHECK (only_row = 1),
     id_key   bytea    NOT NULL CHECK (octet_length(id_key) = 16),
-    epoch    bigint   NOT NULL CHECK (epoch >= 1)
+    epoch    bigint   NOT NULL CHECK (epoch >= 0)
 );

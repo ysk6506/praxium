@@ -299,7 +299,24 @@ func TestPshARunOfAnEnvelopeTakenOverAfterARestartUsesTheRowsItKept(t *testing.T
 		t.Fatal(err)
 	}
 	// what the server that is gone did: opened the run and kept the rows before it answered
-	lease, err := e.store.OpenRun(e.ctx, ingest.RunOpen{KG: e.kg.ID, Source: "src_open", Trigger: ingest.TriggerPush, Owner: "srv-gone", Term: time.Millisecond})
+	nos, err := e.store.SourcesOf(e.ctx, e.kg.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans := map[int64]*ingest.Plan{}
+	e.src.mu.Lock()
+	for _, p := range e.src.plans {
+		if no, ok := nos[p.Source.ID]; ok {
+			plans[no] = p
+		}
+	}
+	e.src.mu.Unlock()
+	bundle, err := ingest.NewPlanBundle(plans)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := e.store.OpenRunAsked(e.ctx, ingest.RunOpen{KG: e.kg.ID, Source: "src_open", Trigger: ingest.TriggerPush, Owner: "srv-gone", Term: time.Millisecond,
+		DefinitionSet: bundle.DefinitionSet()}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
