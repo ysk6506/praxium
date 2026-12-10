@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"sort"
 
+	"github.com/ysk6506/praxium/backend/internal/alert"
 	"github.com/ysk6506/praxium/backend/internal/consumers"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/lineage"
+	"github.com/ysk6506/praxium/backend/internal/observe"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
@@ -50,7 +52,58 @@ func lineageOfHead(ctx context.Context, st *modelState, items []definitions.Reso
 		}
 	}
 	in.Queries = queryDocsOf(st, items)
+	in.Monitors = monitorDocsOf(items)
 	return lineage.Build(in), nil
+}
+
+// lineageOfItems is the lineage of the items of a set that is not the head (the set a merge would make), from the plans the set compiles to. It has no number
+// and no hash of a set; what it is for is to say which things the definitions have (the check of what an objective or a rule of the alerts is about).
+func lineageOfItems(st *modelState, items []definitions.ResolvedItem, plans []*ingest.Plan) (*lineage.Graph, error) {
+	docs, err := ingestionOf(items)
+	if err != nil {
+		return nil, err
+	}
+	in := lineage.Input{}
+	for name, src := range docs.sources {
+		in.Sources = append(in.Sources, lineage.SourceDoc{ItemID: docs.items[ingest.ItemKindSource][name].ItemID, Source: src})
+	}
+	for _, p := range plans {
+		in.Mappings = append(in.Mappings, lineage.MappingDoc{ItemID: docs.items[ingest.ItemKindMapping][p.Mapping.ID].ItemID, Mapping: p.Mapping, SourceID: p.Source.ID})
+	}
+	in.Queries = queryDocsOf(st, items)
+	in.Monitors = monitorDocsOf(items)
+	return lineage.Build(in), nil
+}
+
+// monitorDocsOf gives the objectives and the rules of the alerts of the items to the lineage, with the nodes they are about: the feed, the object type or the
+// attribute of an objective, and the resource and the objective a rule names (ADR-0219). A document that is not read as one gives none.
+func monitorDocsOf(items []definitions.ResolvedItem) []lineage.MonitorDoc {
+	var out []lineage.MonitorDoc
+	for _, it := range items {
+		switch it.Kind {
+		case definitions.KindObjective:
+			if obj, problems := observe.ParseObjective(it.Body); len(problems) == 0 {
+				out = append(out, lineage.MonitorDoc{ItemID: it.ItemID, Kind: it.Kind, Name: it.Name, Targets: targetNodes(obj.Target.Kind, obj.Target.ID)})
+			}
+		case definitions.KindAlertRule:
+			if rule, problems := alert.ParseRule(it.Body); len(problems) == 0 {
+				out = append(out, lineage.MonitorDoc{ItemID: it.ItemID, Kind: it.Kind, Alert: true, Name: it.Name,
+					Targets: targetNodes(rule.Match.ResourceKind, rule.Match.ResourceID), Objective: rule.Match.Objective})
+			}
+		}
+	}
+	return out
+}
+
+// targetNodes is the node of the lineage a resource is, or none for a resource that has no node (the pipeline of a source) or none that is named.
+func targetNodes(kind, id string) []string {
+	if kind == "" || id == "" {
+		return nil
+	}
+	if n := observe.NodeID(kind, id); n != "" {
+		return []string{n}
+	}
+	return nil
 }
 
 // queryDocsOf gives the saved queries and the edge definitions of the items to the lineage, with what their text reads: the object types of the model whose views
