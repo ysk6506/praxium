@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"flag"
 	"os"
 
+	"github.com/ysk6506/praxium/backend/internal/consumers"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
@@ -66,7 +68,8 @@ func (k changesDesk) Open(ctx context.Context, write bool) (*httpapi.DefinitionC
 }
 
 // belongingOf is what an item belongs to for the scope of its approval (ADR-0012 decision 7): an organization property to the
-// type it adds to, and it is of the organization standard; a source to itself; a mapping to its own name.
+// type it adds to, and it is of the organization standard; a source to itself; a mapping to its own name. A saved query and an edge definition belong to the
+// types they read (belongingWith); where those are not known only an approver of the whole scope approves them.
 func belongingOf(e definitions.BranchEntry) definitions.Belonging {
 	switch e.Kind {
 	case model.OverlayKind:
@@ -79,10 +82,9 @@ func belongingOf(e definitions.BranchEntry) definitions.Belonging {
 		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "source", ID: e.Name}}}
 	case ingest.ItemKindMapping:
 		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "mapping", ID: e.Name}}, LowersSensitivity: ingest.MappingLowersSensitivity(e.Body)}
-	case definitions.KindSavedQuery:
-		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "query", ID: e.Name}}}
-	case definitions.KindEdgeDefinition:
-		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "edge", ID: e.Name}}}
+	case definitions.KindSavedQuery, definitions.KindEdgeDefinition:
+		// what it reads is not known from the entry alone (belongingWith reads it from the text of the query): until then only the whole scope covers it
+		return definitions.Belonging{WholeScopeOnly: true}
 	}
 	return definitions.Belonging{}
 }
@@ -92,36 +94,51 @@ func belongingOf(e definitions.BranchEntry) definitions.Belonging {
 // no source of the head has belongs to its own name only.
 func belongingWith(ctx context.Context, st *modelState) func(definitions.BranchEntry) definitions.Belonging {
 	var owners map[string][]string // dataset id -> names of the sources of the head that define it
+	var reads *queryReads
 	return func(e definitions.BranchEntry) definitions.Belonging {
+		if e.Kind == "" { // a removal that a branch kept before its entries had the kind: the head knows what it was
+			e = namedByHead(ctx, st, e)
+		}
 		bel := belongingOf(e)
+		if bel.WholeScopeOnly {
+			if reads == nil {
+				reads = newQueryReads(ctx, st)
+			}
+			return reads.belonging(e)
+		}
 		if e.Kind != ingest.ItemKindMapping || e.Op == definitions.OpRemove {
 			return bel
 		}
 		if owners == nil {
 			owners = datasetOwners(ctx, st)
 		}
-		m, err := ingest.ParseMapping(bytes.NewReader(e.Body))
-		if err != nil {
-			return bel
-		}
-		var read []string
-		for _, f := range m.Feeds {
-			read = append(read, f.Dataset)
-		}
-		for _, r := range m.Refinements {
-			read = append(read, r.Input)
-		}
-		seen := map[string]bool{}
-		for _, dataset := range read {
-			for _, src := range owners[dataset] {
-				if !seen[src] {
-					seen[src] = true
-					bel.Scopes = append(bel.Scopes, definitions.ScopeRef{Kind: "source", ID: src})
-				}
-			}
-		}
+		return withReadSources(bel, e, owners)
+	}
+}
+
+// withReadSources adds to the belonging of a mapping the sources whose datasets its feeds and refinements read.
+func withReadSources(bel definitions.Belonging, e definitions.BranchEntry, owners map[string][]string) definitions.Belonging {
+	m, err := ingest.ParseMapping(bytes.NewReader(e.Body))
+	if err != nil {
 		return bel
 	}
+	var read []string
+	for _, f := range m.Feeds {
+		read = append(read, f.Dataset)
+	}
+	for _, r := range m.Refinements {
+		read = append(read, r.Input)
+	}
+	seen := map[string]bool{}
+	for _, dataset := range read {
+		for _, src := range owners[dataset] {
+			if !seen[src] {
+				seen[src] = true
+				bel.Scopes = append(bel.Scopes, definitions.ScopeRef{Kind: "source", ID: src})
+			}
+		}
+	}
+	return bel
 }
 
 // datasetOwners names, for each dataset id, the sources of the head that define it.
@@ -174,4 +191,71 @@ func changesFor(o serveOptions, d wiring, records *recordsHolder) httpapi.Defini
 		return changesDesk{dir: dir, d: deps{clock: d.clock, ids: d.ids}, records: records}
 	}
 	return nil
+}
+
+// namedByHead gives an entry that has no kind (the removal an older branch kept) the kind and the name of the item of the head it removes.
+func namedByHead(ctx context.Context, st *modelState, e definitions.BranchEntry) definitions.BranchEntry {
+	if st == nil || st.svc == nil || !st.hasHead {
+		return e
+	}
+	items, err := st.svc.SetItems(ctx, st.head.No)
+	if err != nil {
+		return e
+	}
+	for _, it := range items {
+		if it.ItemID == e.ItemID {
+			e.Kind, e.Name = it.Kind, it.Name
+		}
+	}
+	return e
+}
+
+// queryReads tells which object types the saved queries and the edge definitions of a proposal read, from their text (ADR-0208): the scope of the approval of
+// one is the scope of those types. What it reads is a reading of names and errs wide (consumers.StaticReads), so a scope is asked for that is the larger.
+type queryReads struct {
+	reg  *model.Registry
+	head map[string]definitions.ResolvedItem
+}
+
+func newQueryReads(ctx context.Context, st *modelState) *queryReads {
+	q := &queryReads{head: map[string]definitions.ResolvedItem{}}
+	if st == nil {
+		return q
+	}
+	if reg, errs := st.registry(); len(errs) == 0 {
+		q.reg = reg
+	} else {
+		q.reg = st.std
+	}
+	if st.svc != nil && st.hasHead {
+		if items, err := st.svc.SetItems(ctx, st.head.No); err == nil {
+			for _, it := range items {
+				q.head[it.ItemID] = it
+			}
+		}
+	}
+	return q
+}
+
+// belonging is the scope of the entry of a saved query or an edge definition: the types its text reads (a removal reads what the item of the head read), or,
+// when no type is named, the whole scope alone.
+func (q *queryReads) belonging(e definitions.BranchEntry) definitions.Belonging {
+	body := e.Body
+	if e.Op == definitions.OpRemove || len(body) == 0 {
+		body = q.head[e.ItemID].Body
+	}
+	var doc struct {
+		SQL string `json:"sql"`
+	}
+	if json.Unmarshal(body, &doc) != nil {
+		return definitions.Belonging{WholeScopeOnly: true}
+	}
+	var scopes []definitions.ScopeRef
+	for _, r := range consumers.StaticReads(doc.SQL, q.reg) {
+		scopes = append(scopes, definitions.ScopeRef{Kind: "type", ID: r.Type})
+	}
+	if len(scopes) == 0 {
+		return definitions.Belonging{WholeScopeOnly: true}
+	}
+	return definitions.Belonging{Scopes: scopes}
 }

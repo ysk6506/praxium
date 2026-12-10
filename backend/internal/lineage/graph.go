@@ -26,6 +26,10 @@ const (
 	NodeIdentifier    = "identifier"
 	NodeLinkType      = "link_type"
 	NodeLinkAttribute = "link_attribute"
+	// NodeSavedQuery and NodeEdgeDefinition are the saved queries and the edge definitions of the definition set (ADR-0208): what reads the object types and, for a
+	// saved query, the views of the edge definitions.
+	NodeSavedQuery     = "saved_query"
+	NodeEdgeDefinition = "edge_definition"
 )
 
 // The kinds of an edge. An edge runs the way the data flows: From is what is read and To is what it is read into.
@@ -33,7 +37,8 @@ const (
 	// EdgeHasDataset runs from a source to its dataset, and EdgeHasColumn from a dataset or refinement to its column.
 	EdgeHasDataset = "has_dataset"
 	EdgeHasColumn  = "has_column"
-	// EdgeReads runs from a dataset or refinement to the refinement or feed that reads it.
+	// EdgeReads runs from a dataset or refinement to the refinement or feed that reads it; from an object type to the saved query or the edge definition whose text
+	// reads it, and from an edge definition to the saved query that names its view.
 	EdgeReads = "reads"
 	// EdgeColumnFrom runs from a column to the column of a refinement it becomes; Op says which operations rewrite it.
 	EdgeColumnFrom = "column_from"
@@ -106,6 +111,8 @@ type Input struct {
 	SetHash  string
 	Sources  []SourceDoc
 	Mappings []MappingDoc
+	// Queries are the saved queries and the edge definitions.
+	Queries []QueryDoc
 }
 
 // Graph is the lineage of one definition set.
@@ -196,6 +203,7 @@ func Build(in Input) *Graph {
 	for _, m := range g.mappings {
 		g.addLinks(m, feeds)
 	}
+	g.addQueries(in.Queries)
 	return g
 }
 

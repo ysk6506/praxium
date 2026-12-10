@@ -18,6 +18,9 @@ touches_protected:
 updates_docs:
   - docs/design-docs/rest-api-feature-routes.md
 decision_hash: d68351f0d1fbf563
+amended_by:
+  - adr: "0208"
+    what: 결정 6의 후보 KG를 "등급을 낮추는 근거"로 쓴다는 말을 고친다. 후보는 등급을 올리기만 하고 낮추지 않는다(코드가 맞다). 후보는 값이 바뀐 객체도 비교한다
 ---
 # ADR-0195 저장한 질의·간선 정의를 정의 종류로, 후보 KG 드라이 런, 높은 등급 변경의 첫 적용 보류, 서버의 병합 큐 처리
 

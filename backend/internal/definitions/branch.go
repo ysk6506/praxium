@@ -222,7 +222,7 @@ func (s *Service) editOverlay(ctx context.Context, b Branch, changes []Change, a
 	}
 	for _, c := range changes {
 		if c.Remove {
-			err = overlayRemove(overlay, base, c.ItemID)
+			err = overlayRemove(overlay, base, known, c.ItemID)
 		} else {
 			err = s.overlayPut(overlay, base, known, c, actor)
 		}
@@ -238,9 +238,11 @@ func (s *Service) editOverlay(ctx context.Context, b Branch, changes []Change, a
 	return out, nil
 }
 
-func overlayRemove(overlay map[string]BranchEntry, base map[string]SetEntry, id string) error {
+// overlayRemove puts the removal of an item in the branch. The entry has the kind and the name of the item: what judges a change by what it changes (the grade of
+// its risk, the scope of its approval) has to know what it removes (ADR-0208).
+func overlayRemove(overlay map[string]BranchEntry, base map[string]SetEntry, known map[string]Item, id string) error {
 	if e, ok := base[id]; ok {
-		overlay[id] = BranchEntry{ItemID: id, Op: OpRemove, BaseHash: e.ContentHash}
+		overlay[id] = BranchEntry{ItemID: id, Op: OpRemove, Kind: known[id].Kind, Name: known[id].Name, BaseHash: e.ContentHash}
 		return nil
 	}
 	if e, ok := overlay[id]; ok && e.Op == OpAdd {

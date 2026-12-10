@@ -14,9 +14,10 @@ import (
 // read-only transaction, and the plans of the head and of the candidate each make their keys and link ends from them in the memory of the process. So it is isolated
 // by construction, and bounded: a size for each dataset and for the whole, a time, and a sample when a dataset has more records than its share.
 //
-// What it tells is what the rows make: the objects (the distinct first keys the feeds give, by object type) and the links (the from ends that find their to end).
-// It does not tell the values of attributes (a rename of a column of an attribute leaves the keys as they were), the merge with what the KG holds, or the
-// objects another source makes of the same key; the dry run keeps the static grade for those (Unchecked).
+// What it tells is what the rows make: the objects (the distinct first keys the feeds give, by object type), the objects whose attribute values differ (a hash of the
+// values each feed gives from the row of an object, ADR-0208) and the links (the from ends that find their to end). The values are those the feeds give, one feed at a
+// time: how the feeds that give one attribute rank against each other, the merge with what the KG holds and the objects another source makes of the same key are not
+// told, and the dry run keeps the static grade for those (Unchecked). The values of the attributes that are volatile are left out, for they change with every run.
 
 // Records is where a candidate reads the records a KG keeps.
 type Records interface {
@@ -68,8 +69,11 @@ const (
 	IncompleteDeclaration = "declaration_changed"
 	// IncompleteNoRecords: the KG keeps no record of the dataset.
 	IncompleteNoRecords = "no_records"
-	// UncheckedValues: the values of the attributes are not computed.
+	// UncheckedValues: the values of the attributes are not computed. A candidate that was computed leaves it out (it tells the objects whose values change);
+	// a candidate that was not computed has it.
 	UncheckedValues = "attribute_values"
+	// UncheckedRanking: the values are those of each feed alone; how the feeds that give an attribute rank is not computed.
+	UncheckedRanking = "attribute_ranking"
 )
 
 // DatasetUse says how much of a dataset a candidate used.
@@ -97,6 +101,8 @@ type TypeDelta struct {
 	Next    int64  `json:"next"`
 	Added   int64  `json:"added"`
 	Removed int64  `json:"removed"`
+	// Modified is the objects both sides make whose attribute values differ (objects only; zero for a link type).
+	Modified int64 `json:"modified"`
 }
 
 // Candidate is the summary of the difference between the KG of the head and the candidate KG.
@@ -114,7 +120,7 @@ type Candidate struct {
 	ObjectsNext int64        `json:"objects_next"`
 	LinksBase   int64        `json:"links_base"`
 	LinksNext   int64        `json:"links_next"`
-	// Changed says that an object or a link is added or removed.
+	// Changed says that an object or a link is added or removed, or that the values of an object differ.
 	Changed   bool     `json:"changed"`
 	Unchecked []string `json:"unchecked"`
 }
@@ -130,6 +136,9 @@ func (c Candidate) ObjectsRemoved() int64 {
 }
 func (c Candidate) ObjectsAdded() int64 {
 	return sumOf(c.Objects, func(d TypeDelta) int64 { return d.Added })
+}
+func (c Candidate) ObjectsModified() int64 {
+	return sumOf(c.Objects, func(d TypeDelta) int64 { return d.Modified })
 }
 func (c Candidate) LinksRemoved() int64 {
 	return sumOf(c.Links, func(d TypeDelta) int64 { return d.Removed })
@@ -231,6 +240,7 @@ func (c *candidateRun) run() string {
 		return ReasonNoSource
 	}
 	c.out.Computed = true
+	c.out.Unchecked = []string{UncheckedRanking}
 	c.diff(baseObj, nextObj)
 	return ""
 }
@@ -390,11 +400,13 @@ func (c *candidateRun) read(source string, ds ingest.Dataset, share int) (*usedR
 // counts are the objects (by object type, the weight of each first key) and the links (by link type) of one side.
 type counts struct {
 	objects map[string]map[ingest.KeyHash]float64
-	links   map[string]float64
+	// values are the hashes of the values of each object of a type, by the hash of its first key.
+	values map[string]map[ingest.KeyHash]uint64
+	links  map[string]float64
 }
 
 func newCounts() *counts {
-	return &counts{objects: map[string]map[ingest.KeyHash]float64{}, links: map[string]float64{}}
+	return &counts{objects: map[string]map[ingest.KeyHash]float64{}, values: map[string]map[ingest.KeyHash]uint64{}, links: map[string]float64{}}
 }
 
 // addTo puts what the previews make into the counts.
@@ -413,6 +425,14 @@ func (p *previewed) addTo(c *counts) {
 				}
 				for h := range f.Sigs {
 					set[h] = w
+				}
+				vals := c.values[f.ObjectType]
+				if vals == nil {
+					vals = map[ingest.KeyHash]uint64{}
+					c.values[f.ObjectType] = vals
+				}
+				for h, v := range f.Values {
+					vals[h] ^= v
 				}
 			}
 		}
