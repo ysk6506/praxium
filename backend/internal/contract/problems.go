@@ -62,6 +62,7 @@ var problemCodes = []ProblemCode{
 	{"rate_limited.requests", "rate_limited", 429, "Too many requests in the period."},
 	{"rate_limited.concurrency", "rate_limited", 429, "Too many requests at the same time."},
 	{"rate_limited.compute_budget", "rate_limited", 429, "The compute budget of the subject is used up."},
+	{"rate_limited.ingest_stream_full", "rate_limited", 429, "The buffer of the stream holds as many events as it may and took nothing of the push; send it again after Retry-After."},
 	{"blocked.proposal", "blocked", 409, "The proposal is blocked; see blockers."},
 	{"stale.branch_behind_trunk", "stale", 409, "The branch is behind the trunk; align it first."},
 	{"stale.since_too_old", "stale", 410, "The event id is older than the events kept; read the state again."},

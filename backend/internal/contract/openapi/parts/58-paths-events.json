@@ -47,6 +47,24 @@
             }
           },
           {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated names of types. Only the events of objects that changed (objects_changed) of those types are sent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "object_id",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated ids of objects, at most 100. Only the events of objects that changed (objects_changed) that name one of them are sent, cut to those ids; an event that says truncated is sent whole to the ids it lists and may hold the object.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "kg",
             "in": "query",
             "required": false,
@@ -191,6 +209,24 @@
             "in": "query",
             "required": false,
             "description": "Only events that point at this resource, as <type>:<id> (sync-runs:7).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated names of types. Only the events of objects that changed (objects_changed) of those types are sent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "object_id",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated ids of objects, at most 100. Only the events of objects that changed (objects_changed) that name one of them are sent, cut to those ids; an event that says truncated is sent whole to the ids it lists and may hold the object.",
             "schema": {
               "type": "string"
             }

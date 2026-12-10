@@ -83,7 +83,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	kit.audit = on.audit
 	on.observe.alertDesk().attach(kit)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
-		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, Spool: diskSpools(""), Hold: on.holdFunc()}
+		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, Spool: diskSpools(""), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
 	cfg.Changed = changedHook(on)
 	if cfg.Ended, err = endedHook(p, d, on, kgs, runs); err != nil {
 		_ = closeRuns()
@@ -118,7 +118,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 func changedHook(on servedStore) func(ingestsvc.RunChange) {
 	var tell []func(ingestsvc.RunChange)
 	if on.events != nil {
-		tell = append(tell, (&eventSink{log: on.events, kgs: on.store, lg: on.log}).changed)
+		tell = append(tell, (&eventSink{log: on.events, kgs: on.store, lg: on.log, reg: func() *model.Registry { return servedRegistry(on) }}).changed)
 	}
 	if on.observe != nil {
 		tell = append(tell, on.observe.changed)

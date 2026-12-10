@@ -61,6 +61,8 @@ type kgOptions struct {
 	// scope key of the types that have it, so that a grant can cut their rows by it (ADR-0204).
 	grants    access.GrantStore
 	scopeKeys bool
+	// rackLabels gives the racks the labels alpha and beta in turn (the scope key of attribute 35), so that a grant of a label reads some of them.
+	rackLabels bool
 	// limits is the account limits the server shares with the other entries (ADR-0213); nil gives the server none.
 	limits *kgread.AccountLimits
 	// sealed seals a version of the KG after the world is loaded; graphs is the service of the graph stores the KGs are copied by (nil: none).
@@ -132,6 +134,19 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 		if o := &batch.Objects[i]; o.Type == server.ID {
 			o.Attrs = map[int]graph.Attr{graph.AttrServerModel: {Value: "M1", Grade: model.GradeFact, Basis: model.BasisConfigured,
 				SourceTime: "2030-01-01T10:00:00Z", SourceRef: "src-inventory"}}
+		}
+	}
+	if opts.rackLabels {
+		rack, _ := fx.Reg.ObjectTypeByName("Rack")
+		n := 0
+		for i := range batch.Objects {
+			if o := &batch.Objects[i]; o.Type == rack.ID {
+				if o.Attrs == nil {
+					o.Attrs = map[int]graph.Attr{}
+				}
+				o.Attrs[35] = graph.Attr{Value: []string{"alpha", "beta"}[n%2], Grade: model.GradeFact, Basis: model.BasisConfigured}
+				n++
+			}
 		}
 	}
 	if _, err := applier.Apply(ctx, kg.ID, lease, batch); err != nil {

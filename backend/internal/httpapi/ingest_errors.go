@@ -35,7 +35,7 @@ func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 		return "invalid_input.accept_invalid", map[string]any{"allowed": ingestsvc.AcceptCodes()}
 	}
 	code := kernel.CodeOf(err)
-	if problem, params, ok := entranceProblem(code, ref); ok {
+	if problem, params, ok := entranceProblem(err, ref); ok {
 		return problem, params
 	}
 	switch code {
@@ -61,6 +61,15 @@ func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 	return "server.internal", nil
 }
 
+// streamProblem is the answer to a push of the changes of a stream that the buffer did not take: how it is full and when to send again (ADR-0227).
+func streamProblem(err error) (string, map[string]any, bool) {
+	var full *ingestsvc.StreamFullError
+	if !errors.As(err, &full) {
+		return "", nil, false
+	}
+	return "rate_limited.ingest_stream_full", map[string]any{"limit_kind": full.Which, "retry_after_seconds": int(full.RetryAfter.Round(time.Second).Seconds())}, true
+}
+
 // openRunParams are the params of the answer to a start that met a run that is not over: the run, and, when the run waits for a person (ADR-0218), why and
 // when to send again, so that a sender that was refused knows to keep what it sent.
 func openRunParams(no ingestsvc.RunID, err error) map[string]any {
@@ -78,7 +87,11 @@ func openRunParams(no ingestsvc.RunID, err error) map[string]any {
 
 // entranceProblem is the answer to what is refused for the source or the entrance: a source that is stopped (sourceStops), one that takes no push, a dataset it does not
 // have, and a store that cannot mask.
-func entranceProblem(code kernel.Code, ref ingestRef) (string, map[string]any, bool) {
+func entranceProblem(err error, ref ingestRef) (string, map[string]any, bool) {
+	if problem, params, ok := streamProblem(err); ok {
+		return problem, params, true
+	}
+	code := kernel.CodeOf(err)
 	if reason, ok := sourceStops[code]; ok {
 		return "conflict.state_not_allowed", map[string]any{"resource": "source", "id": ref.source, "reason": reason}, true
 	}
@@ -87,6 +100,8 @@ func entranceProblem(code kernel.Code, ref ingestRef) (string, map[string]any, b
 		return "conflict.state_not_allowed", map[string]any{"resource": "source", "id": ref.source, "reason": "push_closed"}, true
 	case ingestsvc.CodePushDataset:
 		return "not_found.resource", map[string]any{"resource": "dataset", "id": ref.dataset}, true
+	case ingestsvc.CodeStreamUnsupported:
+		return "server.feature_disabled", map[string]any{"feature": "source_stream", "store": "postgres"}, true
 	case ingestsvc.CodeMaskUnsupported:
 		return "server.feature_disabled", map[string]any{"feature": "source_masking", "store": "postgres"}, true
 	}

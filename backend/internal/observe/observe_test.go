@@ -366,3 +366,25 @@ func TestRootCauseIsTheOneOnTop(t *testing.T) {
 		t.Errorf("the causes of a feed: %+v", feed.Causes)
 	}
 }
+
+// [REQ-1292] a stream run tells how long its longest-waiting event waited from its receipt to the end of the run, in seconds; a run that applied no events,
+// and a run that did not succeed, tell none.
+func TestSignalsOfAStreamRunTellTheLagOfItsEvents(t *testing.T) {
+	f := succeeded(11, "src_inventory", epoch, report(4, 0))
+	f.Stream = &ingest.StreamLag{Events: 4, Max: 5 * time.Second, Mean: 3500 * time.Millisecond}
+	sig := observe.FromRun(f)
+	lag := metricsOf(sig, observe.MStreamLag)
+	if len(lag) != 1 || lag[0].Value != 5 || lag[0].Kind != observe.ResPipeline {
+		t.Fatalf("stream_lag_s: %+v", lag)
+	}
+	if err := lag[0].Validate(); err != nil {
+		t.Fatalf("the lag does not pass the catalog: %v", err)
+	}
+	f.Stream = &ingest.StreamLag{}
+	if got := metricsOf(observe.FromRun(f), observe.MStreamLag); len(got) != 0 {
+		t.Errorf("a run without events gave a lag: %+v", got)
+	}
+	if got := metricsOf(observe.FromRun(succeeded(12, "src_inventory", epoch, report(4, 0))), observe.MStreamLag); len(got) != 0 {
+		t.Errorf("a batch run gave a lag: %+v", got)
+	}
+}
