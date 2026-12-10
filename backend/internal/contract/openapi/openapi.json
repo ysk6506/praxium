@@ -18481,14 +18481,21 @@
             "type": "string"
           },
           "waiting": {
-            "description": "What waits for a source that is not collected yet (value_without_object, link_target_missing, context_parent_missing), counted apart from the problems, because a later run of that source settles it; only the kinds that occurred, and left out when nothing waits.",
+            "description": "What waits for a source that is not collected yet, that is, no run of it has been applied to the KG (value_without_object, link_target_missing, context_parent_missing), counted apart from the problems, because a later run of that source settles it; only the kinds that occurred, and left out when nothing waits.",
             "items": {
               "$ref": "#/components/schemas/SyncRunReportCount"
             },
             "type": "array"
           },
+          "waiting_for": {
+            "description": "The rows that wait by the source they wait for, with the reason that source is not collected; a wait that goes on is also a signal (waiting_records) and, when it is too long, a reason of the health of the source (waiting_too_long:<source id>). Left out when nothing waits.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportWaiting"
+            },
+            "type": "array"
+          },
           "waiting_sources": {
-            "description": "The ids of the sources the definitions use that no run has put to the KG yet and that the counts of waiting are for; left out when nothing waits.",
+            "description": "The ids of the sources the definitions use that no run has applied to the KG yet and that the counts of waiting are for; left out when nothing waits.",
             "items": {
               "type": "string"
             },
@@ -19041,6 +19048,35 @@
           "type",
           "change",
           "rows"
+        ],
+        "type": "object"
+      },
+      "SyncRunReportWaiting": {
+        "description": "How many rows of a run wait for one source that is not collected, and why that source is not collected.",
+        "properties": {
+          "count": {
+            "description": "How many rows wait for it; a row that waits for two sources is counted for each.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Why the source is not collected: not_yet_ingested (no run of it has been applied to the KG yet), source_disabled (its definition says disabled) or source_held (an operator put it on hold, or its breaker cut it off).",
+            "enum": [
+              "not_yet_ingested",
+              "source_disabled",
+              "source_held"
+            ],
+            "type": "string"
+          },
+          "source": {
+            "description": "The id of the source the rows wait for.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "reason",
+          "count"
         ],
         "type": "object"
       },

@@ -19,13 +19,13 @@ func (s *Store) SetAsideWaiting(ctx context.Context, l ingest.RunLease, refs []i
 	if len(refs) == 0 {
 		return map[string]int{}, nil
 	}
-	srcs, defs := make([]string, 0, len(refs)), make([]string, 0, len(refs))
+	srcs, defs, keys := make([]string, 0, len(refs)), make([]string, 0, len(refs)), make([]string, 0, len(refs))
 	for _, r := range refs {
 		def := pgschema.ProblemDefOfFeed(r.Def)
 		if r.Link {
 			def = pgschema.ProblemDefOfLink(r.Def)
 		}
-		srcs, defs = append(srcs, strconv.FormatInt(r.SrcNo, 10)), append(defs, strconv.Itoa(def))
+		srcs, defs, keys = append(srcs, strconv.FormatInt(r.SrcNo, 10)), append(defs, strconv.Itoa(def)), append(keys, r.Key())
 	}
 	var text []byte
 	err := s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
@@ -38,13 +38,14 @@ func (s *Store) SetAsideWaiting(ctx context.Context, l ingest.RunLease, refs []i
 		}
 		calc, rec := pgschema.TableRef(r.kgNo, pgschema.TableCalcProblem), pgschema.TableRef(r.kgNo, pgschema.TableCalcRecord)
 		kinds := stlKinds(pgschema.ProblemOrphanValue, pgschema.ProblemLinkTarget, pgschema.ProblemContextParent)
-		err = tx.QueryRowContext(ctx, "WITH w AS (SELECT u.src_no, u.def_no FROM unnest($4::text::int[], $5::text::int[]) AS u(src_no, def_no)), "+
+		err = tx.QueryRowContext(ctx, "WITH w AS (SELECT u.src_no, u.def_no, u.ref FROM unnest($4::text::int[], $5::text::int[], $6::text::text[]) AS u(src_no, def_no, ref)), "+
 			"d AS (DELETE FROM "+calc+" p USING "+rec+" c, w WHERE c.rid = p.rid AND c."+pgschema.ColSrcNo+" = w.src_no AND p.def_no = w.def_no AND p."+pgschema.ColKind+" IN ("+kinds+") "+
-			"RETURNING p."+pgschema.ColKind+" AS k), a AS (SELECT k, count(*) AS n FROM d GROUP BY k) "+
+			"RETURNING p."+pgschema.ColKind+" AS k, w.ref AS ref), a AS (SELECT k, count(*) AS n FROM d GROUP BY k), b AS (SELECT ref, count(*) AS n FROM d GROUP BY ref) "+
 			"UPDATE "+pgschema.TableSyncRun+" SET "+pgschema.ColCounts+" = CASE WHEN EXISTS (SELECT 1 FROM a) THEN "+pgschema.ColCounts+
-			" || jsonb_build_object('waiting', (SELECT jsonb_object_agg(k, n) FROM a)) ELSE "+pgschema.ColCounts+" END, "+pgschema.ColLeaseUntil+" = "+lease("$3")+
+			" || jsonb_build_object('waiting', (SELECT jsonb_object_agg(k, n) FROM a), 'waiting_refs', (SELECT jsonb_object_agg(ref, n) FROM b)) ELSE "+pgschema.ColCounts+" END, "+
+			pgschema.ColLeaseUntil+" = "+lease("$3")+
 			", "+pgschema.ColUpdatedAt+" = now() WHERE "+guard()+" RETURNING COALESCE("+pgschema.ColCounts+" -> 'waiting', '{}'::jsonb)",
-			l.No, l.Attempt, l.Term.Seconds(), textArray(srcs), textArray(defs)).Scan(&text)
+			l.No, l.Attempt, l.Term.Seconds(), textArray(srcs), textArray(defs), textArray(keys)).Scan(&text)
 		return dbErr(err, "set aside what waits for a source that is not collected")
 	})
 	if err != nil {

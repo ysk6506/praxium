@@ -63,6 +63,8 @@ const (
 	MRecordOutcome    = "record_outcome"
 	MReconciliation   = "reconciliation_balanced"
 	MProblemRecords   = "problem_records"
+	MWaitingRecords   = "waiting_records"
+	MWaitingAge       = "waiting_age"
 	MObjectsCreated   = "objects_created"
 	MObjectsUpdated   = "objects_updated"
 	MObjectsRetired   = "objects_retired"
@@ -95,6 +97,8 @@ var catalog = []Metric{
 	{MRecordOutcome, "pipeline", Counter, "records", []string{ResDataset}, WindowRun, "records by their end: used, filtered, problem or unused"},
 	{MReconciliation, "pipeline", Gauge, "0/1", []string{ResDataset}, WindowRun, "1 when the four ends of the records add up to the records received"},
 	{MProblemRecords, "validity", Counter, "records", []string{ResPipeline}, WindowRun, "problems the run gave records; the detail is the kind of the problem"},
+	{MWaitingRecords, "validity", Counter, "records", []string{ResPipeline}, WindowRun, "rows of the run that wait for a source that is not collected, so that they are no problems; the detail is the reason that source is not collected (not_yet_ingested, source_disabled, source_held), a colon and the id of the source waited for. A row that waits for two sources is counted for each"},
+	{MWaitingAge, "validity", Ratio, "ratio", []string{ResSource}, WindowEval, "how long a source's rows have waited for another source, over the time after which the wait is too long; the detail is the reason, a colon and the source waited for; above 1 the wait is too long"},
 	{MObjectsCreated, "objects", Counter, "objects", []string{ResObjectType}, WindowRun, "objects a run added to the KG"},
 	{MObjectsUpdated, "objects", Counter, "objects", []string{ResObjectType}, WindowRun, "objects a run changed in the KG"},
 	{MObjectsRetired, "objects", Counter, "objects", []string{ResObjectType}, WindowRun, "objects a run retired from the KG"},

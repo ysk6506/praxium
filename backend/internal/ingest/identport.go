@@ -67,6 +67,10 @@ type IdentifyStart struct {
 	// objects) again for the records of the run's source whose keys Go makes again (ADR-0146): the definitions changed since the source
 	// applied last, so the ones the records got when they were received are not the definitions' any more. It goes with Full.
 	Recheck bool
+	// Dormant are the references that wait for a source that is not collected and that the run cannot resolve (PlanBundle.DormantRefs): the records
+	// whose only unresolved references they are are not starting records of the run, and are counted instead (IdentifyCounts.Dormant). It is not used
+	// by an identification of everything.
+	Dormant []WaitingRef
 	Feeds   []IdentifyFeed
 	// Schemes are the numbers the rows received name the identifier schemes by, and the names the identifiers are kept by.
 	Schemes    map[string]int

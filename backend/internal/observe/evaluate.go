@@ -19,8 +19,19 @@ const (
 	CheckCaptureIncomplete = "capture_incomplete"
 	CheckExpectation       = "expectation_violated"
 	CheckPaused            = "paused"
-	CheckObjectivePrefix   = "objective:"
+	// CheckWaitingPrefix is the check of a source whose rows have waited too long for another source that is not collected (ADR-0218); it is named
+	// waiting_too_long: and the id of the source waited for.
+	CheckWaitingPrefix   = "waiting_too_long:"
+	CheckObjectivePrefix = "objective:"
 )
+
+// WaitFactor is how many periods of a source that is waited for the rows that wait for it may go without it being collected before the wait is too long: the
+// same number as for a source that is not read (StaleFactor), since a source that is waited for is late the same way (assumption, defaults.md).
+const WaitFactor = StaleFactor
+
+// WaitDefaultLimit is the time after which a wait is too long when neither the source that waits nor the one waited for has a schedule to measure it by (assumption,
+// defaults.md).
+const WaitDefaultLimit = 7 * 24 * time.Hour
 
 // StaleFactor is how many periods of its schedule a source may go without a whole read before it is stale (assumption, defaults.md).
 const StaleFactor = 2.0
@@ -163,6 +174,9 @@ func (ev *evaluation) ownChecks() {
 		switch kind {
 		case ResSource:
 			ev.signalled[n.ID] = ownSource(o, infos[id], ev.facts.Runs[id], ev.in.Now, &ev.res, ev.in)
+			if !infos[id].Paused {
+				waitChecks(o, infos[id], infos, ev.facts.Waiting[id], ev.in, &ev.res)
+			}
 		case ResDataset:
 			ev.signalled[n.ID] = ownDataset(o, ev.facts.Datasets[id])
 		}
@@ -291,6 +305,42 @@ func ownSource(o *own, info SourceInfo, runs *SourceRuns, now time.Time, res *Ev
 		}
 	}
 	return true
+}
+
+// waitLimit is how long rows may wait for a source before the wait is too long: WaitFactor periods of the source waited for, or of the one that waits when
+// the first has no schedule, or WaitDefaultLimit when neither has one.
+func waitLimit(waiting, waited SourceInfo) time.Duration {
+	every := waited.Every
+	if every <= 0 {
+		every = waiting.Every
+	}
+	if every <= 0 {
+		return WaitDefaultLimit
+	}
+	return time.Duration(WaitFactor * float64(every))
+}
+
+// waitChecks gives the signal of each wait of a source and adds the check of the ones that are too long: rows of the source have waited for a source that is
+// not collected (not yet ingested, disabled or on hold) for longer than its period says it should take. The rows are no problems, so only this tells that the
+// wait does not end (ADR-0218).
+func waitChecks(o *own, info SourceInfo, infos map[string]SourceInfo, waits []WaitFact, in EvalInput, res *EvalResult) {
+	for _, w := range waits {
+		detail := WaitDetail(w.Reason, w.Source)
+		limit := waitLimit(info, infos[w.Source])
+		if !SafeText(detail) || limit <= 0 || w.Since.IsZero() {
+			continue
+		}
+		age := in.Now.Sub(w.Since)
+		if age < 0 {
+			age = 0
+		}
+		s := Signal{KG: in.KG, Kind: ResSource, ID: info.ID, Detail: detail, Metric: MWaitingAge, Window: WindowEval, At: in.Now, Set: in.Set}
+		s = ratio(s, int64(age.Seconds()), int64(limit.Seconds()))
+		res.Signals = append(res.Signals, s)
+		if age > limit && SafeText(CheckWaitingPrefix+w.Source) {
+			o.add(CheckWaitingPrefix+w.Source, Degraded, s.Value, 1)
+		}
+	}
 }
 
 // lastRunChecks adds the check of how the newest run of a source ended.
