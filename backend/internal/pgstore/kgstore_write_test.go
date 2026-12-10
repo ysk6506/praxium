@@ -61,6 +61,7 @@ func (r *v2wRig) v2wCount(t *testing.T, query string, args ...any) int {
 
 func (r *v2wRig) v2wTable(name string) string { return r.a.t(name) }
 
+// [REQ-563]
 func TestV2wARetiredObjectComesBackWithTheSameNumberAndTheKeyStaysBound(t *testing.T) {
 	r := v2wRigOf(t, graph.Options{})
 	srv := r.fx.ServerID("SN-000000")
@@ -100,6 +101,7 @@ func TestV2wARetiredObjectComesBackWithTheSameNumberAndTheKeyStaysBound(t *testi
 	}
 }
 
+// [REQ-563]
 func TestV2wARefThatCameBackWithAnotherTypeIsRefused(t *testing.T) {
 	r := v2wRigOf(t, graph.Options{})
 	srv := r.fx.ServerID("SN-000000")
@@ -158,6 +160,7 @@ func v2wHalfDone(t *testing.T, r *v2wRig) {
 	}
 }
 
+// [REQ-567]
 func TestV2wAbandonTakesTheChunksOutOneNumberAtATimeAndLeavesNoTraceAndAnInterruptedOneIsEnded(t *testing.T) {
 	r := v2wRigOf(t, graph.Options{ChunkRows: 7})
 	r.v2wApply(t, r.fx.World(1, 1, 1))
@@ -290,6 +293,7 @@ func TestV2wAWriteIsRefusedWhenTheSchemaWasMadeFromAnotherModel(t *testing.T) {
 	}
 }
 
+// [REQ-566]
 func TestV2wAChangeOfValuesAloneDoesNotTouchTheRowsOfTheObjectAndTheRowsAreWrittenInOrder(t *testing.T) {
 	r := v2wRigOf(t, graph.Options{})
 	r.v2wApply(t, r.fx.World(2, 2, 3))
