@@ -48,10 +48,10 @@ func (c *call) listItemRevisions() {
 	if !ok {
 		return
 	}
-	d := &listDef{filters: map[string][]string{}, sorts: []string{"revision"}, defSort: []string{"-revision"},
+	d := &listDef{filters: map[string][]string{"created_by": opsEqIn, "current": opsEq}, sorts: []string{"revision", "created_at"}, defSort: []string{"-revision"},
 		outFields: []string{"content_hash", "created_at", "created_by", "current", "etag", "item_id", "message", "revision", "schema_version"}}
 	for _, r := range revs {
-		d.rows = append(d.rows, row{id: strconv.FormatInt(r.RevNo, 10), vals: map[string]any{"revision": int(r.RevNo)}, out: revisionView(r, current, false)})
+		d.rows = append(d.rows, row{id: strconv.FormatInt(r.RevNo, 10), vals: map[string]any{"revision": int(r.RevNo), "created_by": r.CreatedBy, "created_at": stamp(r.CreatedAt), "current": strconv.FormatBool(r.RevNo == current)}, out: revisionView(r, current, false)})
 	}
 	c.serveList(d, "", "", map[string]any{"current_revision": current})
 }

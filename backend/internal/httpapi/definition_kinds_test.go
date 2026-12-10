@@ -133,6 +133,10 @@ func TestDkCatalogOfTheDefinitionsIsAListOfValues(t *testing.T) {
 	if snap["id"] != "snapshot" || len(fields) != 1 || fields[0].(map[string]any)["required"] != true || snap["applies_to"] == nil || snap["attributes"] == nil {
 		t.Fatalf("an item of a catalog: %v", snap)
 	}
+	_, out2 := e.call("viewer", "GET", "/v1/catalog/receive-modes?filter[id][prefix]=snap", "/v1/catalog/{catalog_name}", "")
+	if one, _ := out2["data"].([]any); len(one) != 1 || one[0].(map[string]any)["id"] != "snapshot" {
+		t.Fatalf("a catalog is narrowed by the id: %v", out2)
+	}
 	if meta := out["meta"].(map[string]any); meta["catalog"] != "receive-modes" {
 		t.Fatalf("the meta says the catalog: %v", meta)
 	}
@@ -269,6 +273,15 @@ func TestDkHistoryAndDiffOfAnItem(t *testing.T) {
 	revs, _ := out["data"].([]any)
 	if st != 200 || len(revs) != 2 || revs[0].(map[string]any)["revision"] != 2.0 || revs[0].(map[string]any)["current"] != true || revs[1].(map[string]any)["current"] != false {
 		t.Fatalf("the revisions: %d %v", st, out)
+	}
+	// a list of the revisions is narrowed and ordered as the other lists are
+	_, out = e.call("viewer", "GET", "/v1/definition-items/ob.dk-fresh/revisions?filter[current][equals]=true", list, "")
+	if cur, _ := out["data"].([]any); len(cur) != 1 || cur[0].(map[string]any)["revision"] != 2.0 {
+		t.Fatalf("the revision the head holds: %v", out)
+	}
+	_, out = e.call("viewer", "GET", "/v1/definition-items/ob.dk-fresh/revisions?sort=revision", list, "")
+	if asc, _ := out["data"].([]any); len(asc) != 2 || asc[0].(map[string]any)["revision"] != 1.0 {
+		t.Fatalf("the oldest first: %v", out)
 	}
 	st, out = e.call("viewer", "GET", "/v1/definition-items/ob.dk-fresh/revisions/1", list+"/{revision}", "")
 	if d := dfcData(out); st != 200 || d["document"].(map[string]any)["severity"] != "warning" || d["etag"] != `"r1"` {
