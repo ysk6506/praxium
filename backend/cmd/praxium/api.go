@@ -136,6 +136,12 @@ func runAPICommand(args []string, stdout, stderr io.Writer, w wiring) (int, bool
 	if args[1] == "serve" || args[1] == "routes" {
 		return runAPI(args[1:], stdout, stderr, w), true
 	}
+	if args[1] == "harden" {
+		if len(args) > 2 && helpFlagWord(args[2]) {
+			return 0, false
+		}
+		return runHarden(args[2:], stdout, stderr, w), true
+	}
 	return usageFail(stderr, kernel.Errorf(kernel.CodeInvalidValue, "api has no command %q", args[1]), "api"), true
 }
 
@@ -475,7 +481,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	cfg := httpapi.Config{
 		Mounts:   mounts,
 		Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
-		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events, Observe: on.observe.service(),
+		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Observe: on.observe.service(),
 	}
 	if on.held != nil {
 		cfg.Model = on.held.registry
@@ -486,10 +492,12 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records), p.opts.autoMerge
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so
 		cfg.Ingest = runs
+		cfg.Events = on.events // the runs are what append to the log: a server without them says the events are off (ADR-0214)
 		if dir := modelFolder(p.opts); dir != "" {
 			wireItems(&cfg, dir, d, on.follow, sources)
 		}
 	}
+	cfg.Info = serverInfoFor(p.opts.store, store)
 	on.offerControl(&cfg, kit, p.opts.audit)
 	on.queries.offer(&cfg)
 	on.graphs.offer(&cfg, p.opts.mcp.limits, d.clock) // the same: a store that keeps no graph stores must say so

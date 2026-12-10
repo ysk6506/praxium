@@ -117,6 +117,8 @@ type Config struct {
 	// AutoMerge makes the server merge the approved proposals of the merge queue itself, in the order of the queue, each one that is ready (REQ-221, ADR-0195). Off by
 	// default: a person merges.
 	AutoMerge bool
+	// Info gives the version numbers of the build and of the database for GET /v1/server-info (ADR-0214). Nil gives the version alone.
+	Info ServerInfo
 	// Events is the log of events the routes of events read (ADR-0184). Nil means the server was not started with -source-ingestion, which is what appends to the log: the routes of events answer server.feature_disabled.
 	Events *events.Log
 	// EventConnections is how many streams of events one account may keep open (zero is DefaultEventConnections); EventHeartbeat and
@@ -189,6 +191,7 @@ type Server struct {
 	dryCache     *proposalcheck.Cache
 	dryBudget    *proposalcheck.Budget
 	events       *events.Log
+	info         ServerInfo
 	eventsServed bool // a log was given (the server takes in runs); without it the routes of events say the feature is off
 	calls        *callLimits
 	streams      eventStreams
@@ -217,7 +220,7 @@ func New(cfg Config) (*Server, error) {
 		model: current, queries: cfg.Queries, reads: cfg.Reads, observe: cfg.Observe, authz: cfg.Authorizer, clock: cfg.Clock,
 		ids: cfg.IDs, log: cfg.Logger, kgs: cfg.KGs, ui: cfg.UI, maxBody: cfg.MaxBodyBytes, grace: cfg.Grace, version: cfg.Version, mounts: cfg.Mounts,
 		mux: http.NewServeMux(), dir: cfg.Directory, trustProxy: cfg.TrustProxy, idem: newIdemCache(cfg.Clock), ingest: cfg.Ingest,
-		accept: cfg.Accept,
+		accept: cfg.Accept, info: cfg.Info,
 		defs:   cfg.Definitions,
 		items:  cfg.DefinitionItems,
 		graphs: cfg.GraphStores, qsvc: cfg.SavedQueries, cypher: cfg.GraphQuery, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval, autoMerge: cfg.AutoMerge, queueKick: make(chan struct{}, 1),

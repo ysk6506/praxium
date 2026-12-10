@@ -1,0 +1,122 @@
+{
+  "components": {
+    "schemas": {
+      "ServerInfo": {
+        "type": "object",
+        "description": "The version numbers of the running server: the ones that decide what an upgrade or a way back costs (ADR-0214). Numbers and names only, no value of a source or a secret.",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The version of the build."
+          },
+          "store": {
+            "type": "string",
+            "enum": ["none", "memory", "file", "postgres"],
+            "description": "The store of the server. Only postgres has a database to read the stored numbers from; for the others they are null."
+          },
+          "migrations": {
+            "$ref": "#/components/schemas/ServerNumberPair"
+          },
+          "storage_format": {
+            "type": "object",
+            "description": "The number of the storage format of the build, and the one the database says it has (null without a database). A build refuses to start on a database of another format.",
+            "properties": {
+              "build": {
+                "type": "integer"
+              },
+              "stored": {
+                "type": ["integer", "null"]
+              }
+            },
+            "required": ["build", "stored"]
+          },
+          "computation_rules": {
+            "type": "object",
+            "description": "The number of the rules by which the computation of the sources chooses between records. A source whose last run used another number stops its next run at the safeguard computation_rules_changed until a person accepts it.",
+            "properties": {
+              "build": {
+                "type": "integer"
+              }
+            },
+            "required": ["build"]
+          },
+          "query_schema_generator": {
+            "type": "object",
+            "description": "The number of the generator that makes the query schema of a KG, in the build and in each KG the database holds (a KG with another number is brought up when a server of the build starts, or refused with conflict.kg_schema_mismatch).",
+            "properties": {
+              "build": {
+                "type": "integer"
+              },
+              "kgs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kg": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "generator": {
+                      "type": "integer"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["kg", "name", "generator", "state"]
+                }
+              }
+            },
+            "required": ["build", "kgs"]
+          },
+          "falkordb_schema": {
+            "type": "object",
+            "description": "The version of the shape of the graph that a copy into FalkorDB writes.",
+            "properties": {
+              "build": {
+                "type": "integer"
+              }
+            },
+            "required": ["build"]
+          }
+        },
+        "required": [
+          "version",
+          "store",
+          "migrations",
+          "storage_format",
+          "computation_rules",
+          "query_schema_generator",
+          "falkordb_schema"
+        ]
+      },
+      "ServerNumberPair": {
+        "type": "object",
+        "description": "The number of the last migration of the build, and the last one the database applied (null without a database). The migrations only add; a database that is ahead of the build is read by the build until a migration stops adding.",
+        "properties": {
+          "build": {
+            "type": "integer"
+          },
+          "applied": {
+            "type": ["integer", "null"]
+          }
+        },
+        "required": ["build", "applied"]
+      },
+      "ServerInfoAnswer": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ServerInfo"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      }
+    }
+  }
+}

@@ -16420,6 +16420,154 @@
         ],
         "type": "object"
       },
+      "ServerInfo": {
+        "description": "The version numbers of the running server: the ones that decide what an upgrade or a way back costs (ADR-0214). Numbers and names only, no value of a source or a secret.",
+        "properties": {
+          "computation_rules": {
+            "description": "The number of the rules by which the computation of the sources chooses between records. A source whose last run used another number stops its next run at the safeguard computation_rules_changed until a person accepts it.",
+            "properties": {
+              "build": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "build"
+            ],
+            "type": "object"
+          },
+          "falkordb_schema": {
+            "description": "The version of the shape of the graph that a copy into FalkorDB writes.",
+            "properties": {
+              "build": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "build"
+            ],
+            "type": "object"
+          },
+          "migrations": {
+            "$ref": "#/components/schemas/ServerNumberPair"
+          },
+          "query_schema_generator": {
+            "description": "The number of the generator that makes the query schema of a KG, in the build and in each KG the database holds (a KG with another number is brought up when a server of the build starts, or refused with conflict.kg_schema_mismatch).",
+            "properties": {
+              "build": {
+                "type": "integer"
+              },
+              "kgs": {
+                "items": {
+                  "properties": {
+                    "generator": {
+                      "type": "integer"
+                    },
+                    "kg": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kg",
+                    "name",
+                    "generator",
+                    "state"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "build",
+              "kgs"
+            ],
+            "type": "object"
+          },
+          "storage_format": {
+            "description": "The number of the storage format of the build, and the one the database says it has (null without a database). A build refuses to start on a database of another format.",
+            "properties": {
+              "build": {
+                "type": "integer"
+              },
+              "stored": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "build",
+              "stored"
+            ],
+            "type": "object"
+          },
+          "store": {
+            "description": "The store of the server. Only postgres has a database to read the stored numbers from; for the others they are null.",
+            "enum": [
+              "none",
+              "memory",
+              "file",
+              "postgres"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the build.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "store",
+          "migrations",
+          "storage_format",
+          "computation_rules",
+          "query_schema_generator",
+          "falkordb_schema"
+        ],
+        "type": "object"
+      },
+      "ServerInfoAnswer": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ServerInfo"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "ServerNumberPair": {
+        "description": "The number of the last migration of the build, and the last one the database applied (null without a database). The migrations only add; a database that is ahead of the build is read by the build until a migration stops adding.",
+        "properties": {
+          "applied": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "build": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "build",
+          "applied"
+        ],
+        "type": "object"
+      },
       "Signal": {
         "description": "One point of a metric.",
         "properties": {
@@ -35638,6 +35786,95 @@
           "admin"
         ],
         "x-safe": false
+      }
+    },
+    "/v1/server-info": {
+      "get": {
+        "description": "The numbers that decide what an upgrade or a way back costs, in the build and in the database: the version, the last migration, the storage format, the number of the computation rules, the generator of the query schema of the build and of each KG, and the version of the shape of the graph copied into FalkorDB. Read at each call. For operators and administrators; it holds numbers and names of KGs only.",
+        "operationId": "getServerInfo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "computation_rules": {
+                      "build": 5
+                    },
+                    "falkordb_schema": {
+                      "build": 1
+                    },
+                    "migrations": {
+                      "applied": 22,
+                      "build": 22
+                    },
+                    "query_schema_generator": {
+                      "build": 16,
+                      "kgs": [
+                        {
+                          "generator": 16,
+                          "kg": "kg-63033b0ca389c35a",
+                          "name": "main",
+                          "state": "ready"
+                        }
+                      ]
+                    },
+                    "storage_format": {
+                      "build": 2,
+                      "stored": 2
+                    },
+                    "store": "postgres",
+                    "version": "0.1.0-beta.3"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ServerInfoAnswer"
+                }
+              }
+            },
+            "description": "The numbers of the server.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "The version numbers of the running server",
+        "tags": [
+          "health"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": true
       }
     },
     "/v1/sources": {

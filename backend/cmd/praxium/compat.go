@@ -43,6 +43,10 @@ type compatLine struct {
 	// Raised are the formats this build has a higher number of than the release, as "name from -> to", by name; and
 	// "standard_model" when the standard model is not an addition to the release's.
 	Raised []string `json:"raised"`
+	// Changed are the numbers that are not the release's (buildNumbers), as "name from -> to", by name: the computation rules (the first run of each source
+	// stops at the safeguard computation_rules_changed in either direction) and the migrations (the build before reads a database that has more of them).
+	// They do not change Back.
+	Changed []string `json:"changed"`
 }
 
 // The two answers of a line.
@@ -59,7 +63,7 @@ func compatOf(releases []pgschema.Release, own string, formats map[string]int, n
 		if r.Version == own {
 			continue
 		}
-		line := compatLine{Version: r.Version, Back: backCan, Raised: []string{}}
+		line := compatLine{Version: r.Version, Back: backCan, Raised: []string{}, Changed: []string{}}
 		names := make([]string, 0, len(formats))
 		for name := range formats {
 			names = append(names, name)
@@ -81,10 +85,39 @@ func compatOf(releases []pgschema.Release, own string, formats map[string]int, n
 	return out
 }
 
+// withNumbers says on each line which of the numbers of the build are not the release's. A release whose record has no number of one says nothing of it.
+// The lines are those compatOf made of the same releases (the one of the build's own version is not among them).
+func withNumbers(lines []compatLine, releases []pgschema.Release, numbers map[string]int) {
+	byVersion := map[string]pgschema.Release{}
+	for _, r := range releases {
+		byVersion[r.Version] = r
+	}
+	for i := range lines {
+		r := byVersion[lines[i].Version]
+		for _, name := range sortedNames(numbers) {
+			if had, ok := r.Numbers[name]; ok && numbers[name] != had {
+				lines[i].Changed = append(lines[i].Changed, fmt.Sprintf("%s %d -> %d", name, had, numbers[name]))
+			}
+		}
+	}
+}
+
+// sortedNames are the names of a map of numbers, in order.
+func sortedNames(m map[string]int) []string {
+	names := make([]string, 0, len(m))
+	for name := range m {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
 // compatReport is what `praxium version --compat` says.
 type compatReport struct {
-	Version  string         `json:"version"`
-	Formats  map[string]int `json:"formats"`
+	Version string         `json:"version"`
+	Formats map[string]int `json:"formats"`
+	// Numbers are the computation rules and the migrations of the build (buildNumbers).
+	Numbers  map[string]int `json:"numbers"`
 	Standard string         `json:"standard_model_hash"`
 	Releases []compatLine   `json:"releases"`
 }
@@ -120,8 +153,9 @@ func runVersionCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "praxium: %s\n", errText(err))
 		return exitFailure
 	}
-	rep := compatReport{Version: version, Formats: buildFormats(), Standard: now.RegistryHash}
+	rep := compatReport{Version: version, Formats: buildFormats(), Numbers: buildNumbers(), Standard: now.RegistryHash}
 	rep.Releases = compatOf(releases, version, rep.Formats, now)
+	withNumbers(rep.Releases, releases, rep.Numbers)
 	if *asJSON {
 		return writeJSON(stdout, stderr, rep)
 	}
@@ -131,7 +165,7 @@ func runVersionCommand(args []string, stdout, stderr io.Writer) int {
 
 // printRecord prints the record of this build under the name of its release, as one line of JSON.
 func printRecord(stdout, stderr io.Writer, name string, now pgschema.Manifest) int {
-	r := pgschema.Release{Version: name, Formats: buildFormats(), Standard: now}
+	r := pgschema.Release{Version: name, Formats: buildFormats(), Numbers: buildNumbers(), Standard: now}
 	raw, err := json.Marshal(r)
 	if err == nil {
 		_, err = pgschema.ParseRelease(raw)
@@ -157,16 +191,14 @@ func writeJSON(stdout, stderr io.Writer, v any) int {
 
 // printCompat prints the report for a person: the formats, the standard model, and one line for each release.
 func printCompat(w io.Writer, rep compatReport) {
-	names := make([]string, 0, len(rep.Formats))
-	for name := range rep.Formats {
-		names = append(names, name)
+	list := func(m map[string]int) string {
+		parts := make([]string, 0, len(m))
+		for _, name := range sortedNames(m) {
+			parts = append(parts, fmt.Sprintf("%s %d", name, m[name]))
+		}
+		return strings.Join(parts, ", ")
 	}
-	sort.Strings(names)
-	parts := make([]string, 0, len(names))
-	for _, name := range names {
-		parts = append(parts, fmt.Sprintf("%s %d", name, rep.Formats[name]))
-	}
-	fmt.Fprintf(w, "praxium %s\nformats:         %s\nstandard model:  %s\n", rep.Version, strings.Join(parts, ", "), rep.Standard)
+	fmt.Fprintf(w, "praxium %s\nformats:         %s\nnumbers:         %s\nstandard model:  %s\n", rep.Version, list(rep.Formats), list(rep.Numbers), rep.Standard)
 	if len(rep.Releases) == 0 {
 		fmt.Fprintln(w, "releases:        none before this build")
 		return
@@ -174,8 +206,11 @@ func printCompat(w io.Writer, rep compatReport) {
 	for _, l := range rep.Releases {
 		if l.Back == backCan {
 			fmt.Fprintf(w, "back to %s: can go back (it reads the KGs at once; it writes after praxium kg definitions accept)\n", l.Version)
-			continue
+		} else {
+			fmt.Fprintf(w, "back to %s: needs the backup from before the upgrade (%s)\n", l.Version, strings.Join(l.Raised, ", "))
 		}
-		fmt.Fprintf(w, "back to %s: needs the backup from before the upgrade (%s)\n", l.Version, strings.Join(l.Raised, ", "))
+		if len(l.Changed) > 0 {
+			fmt.Fprintf(w, "                 other numbers that differ: %s (a computation_rules difference stops the first run of each source at the safeguard computation_rules_changed)\n", strings.Join(l.Changed, ", "))
+		}
 	}
 }
