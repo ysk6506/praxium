@@ -4,7 +4,7 @@
       "get": {
         "operationId": "listKGs",
         "summary": "List KGs",
-        "description": "The KGs the caller may see, by id: the production KG, candidates, tests and the system KG.",
+        "description": "The KGs the caller may see, by id: the production KG, candidates, tests and the system KG. A KG that no grant of the caller reaches is not in the list (ADR-0213).",
         "tags": ["kg"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -146,7 +146,7 @@
       "get": {
         "operationId": "getKG",
         "summary": "Get a KG",
-        "description": "One KG by id, name or the alias main, with its generation and how far it can be read.",
+        "description": "One KG by id, name or the alias main, with its generation and how far it can be read. A KG that no grant of the caller reaches is not_found.resource, the answer of a KG that is not there, here and on every other route of the KG (ADR-0213).",
         "tags": ["kg"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -809,6 +809,9 @@
           "422": {
             "$ref": "#/components/responses/Unprocessable"
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "500": {
             "$ref": "#/components/responses/ServerError"
           },
@@ -1093,6 +1096,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -1422,6 +1428,9 @@
           "422": {
             "$ref": "#/components/responses/Unprocessable"
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "500": {
             "$ref": "#/components/responses/ServerError"
           },
@@ -1584,6 +1593,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -1779,6 +1791,9 @@
           "422": {
             "$ref": "#/components/responses/Unprocessable"
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "500": {
             "$ref": "#/components/responses/ServerError"
           },
@@ -1945,6 +1960,9 @@
           "422": {
             "$ref": "#/components/responses/Unprocessable"
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "500": {
             "$ref": "#/components/responses/ServerError"
           },
@@ -2089,6 +2107,9 @@
           "422": {
             "$ref": "#/components/responses/Unprocessable"
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "500": {
             "$ref": "#/components/responses/ServerError"
           },
@@ -2102,7 +2123,7 @@
       "get": {
         "operationId": "describeSchema",
         "summary": "Describe the model of a KG",
-        "description": "The model the KGs are read by, in pieces that fit a model's context: the names of the object types, link types and identifier schemes, those that match a word, or one type in full with its properties (cut by the grade of the caller) and the links it may have. It reads no KG: the KG in the path says which one the caller asks under, and the answer carries its generation.",
+        "description": "The model the KGs are read by, in pieces that fit a model's context: the names of the object types, link types and identifier schemes, those that match a word, or one type in full with its properties (cut by the grade of the caller) and the links it may have. It reads no KG: the KG in the path says which one the caller asks under (a KG that no grant of the caller reaches is not_found.resource), and the answer carries its generation. A property above the grade of the caller is left out, as in the reads (ADR-0213).",
         "tags": ["kg"],
         "x-required-role": ["read"],
         "x-safe": true,

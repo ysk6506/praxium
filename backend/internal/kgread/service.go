@@ -224,7 +224,7 @@ func (s *Service) Reach(ctx context.Context, req Request, in query.ReachInput) (
 	if s.Reads == nil {
 		return Result[query.ReachData]{}, &Problem{Code: "server.unavailable", Params: map[string]any{"reason": "queries_not_served"}}
 	}
-	rd, who, p := s.who(ctx, req)
+	rd, who, p := s.whoFor(ctx, req, true)
 	if p != nil {
 		return Result[query.ReachData]{}, p
 	}
@@ -262,6 +262,9 @@ func (s *Service) Diff(ctx context.Context, req Request, in query.DiffInput) (Re
 // Versions lists the sealed versions of a KG, oldest first.
 func (s *Service) Versions(ctx context.Context, req Request) (graph.KG, []graph.Version, *Problem) {
 	if p := s.ReadyHistory(); p != nil {
+		return graph.KG{}, nil, p
+	}
+	if _, p := s.seen(ctx, req.Subject, req.KG); p != nil {
 		return graph.KG{}, nil, p
 	}
 	kg, vs, err := s.Queries.Versions(ctx, req.KG)

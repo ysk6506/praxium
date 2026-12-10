@@ -113,7 +113,7 @@ func (c *call) runAnswer(run ingestsvc.Run) (map[string]any, map[string]any) {
 		waiting := run.Stage == ingestsvc.StageAwaitingConfirmation
 		actions = append(actions, c.reviewAction("confirm", id, waiting), c.reviewAction("discard", id, waiting))
 	}
-	return runView(run), map[string]any{"allowed_actions": actions}
+	return runView(c.newSight().shown(run)), map[string]any{"allowed_actions": actions}
 }
 
 // reviewAction is an entry of meta.allowed_actions of the confirm or the discard of a run: they need the ability confirm_guards.
@@ -242,6 +242,11 @@ func (c *call) getSyncRun() {
 	run, err := svc.Get(c.r.Context(), no)
 	if err != nil {
 		c.ingestError(err, ingestRef{run: c.r.PathValue("run_id")})
+		return
+	}
+	// a run of a source or a KG the caller reads nothing of is not found, as a run that is not there (REQ-1232)
+	if !c.newSight().run(run) {
+		c.notFound("sync-run", c.r.PathValue("run_id"))
 		return
 	}
 	data, meta := c.runAnswer(run)

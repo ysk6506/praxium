@@ -117,3 +117,26 @@ func TestTheGradeOfACypherCallIsTheOneOfTheGrantsOrARefusal(t *testing.T) {
 		t.Fatalf("a book that cannot be read reads nothing: %+v", p)
 	}
 }
+
+// [REQ-1182] A caller whose only read grant cuts the objects by a condition (ADR-0204) is refused for the Cypher call too: the graph holds
+// every object and has no row scope, so a condition cannot be kept; the refusal is the one of the types, whichever the grade.
+func TestACypherCallOfACallerWithOnlyObjectConditionsIsRefused(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	w.svc.Registry = scopedRegistry(t, w)
+	cond := access.Scope{Conditions: map[string][]string{"domain_scope_label": {"alpha"}}}
+	for _, grade := range []access.Grade{access.GradeOpen, access.GradeRestricted, access.GradeConfidential} {
+		w.withGrants(book{grants: []access.Grant{viewerGrant(cond, grade)}})
+		g, p := w.svc.CypherGrade(ctx, w.req("main").Subject, "main")
+		if p == nil || p.Code != "permission.not_in_scope" || p.Params["reason"] != "no_whole_read" {
+			t.Fatalf("grade %s: an object condition is no whole read: %q %+v", grade, g, p)
+		}
+	}
+	// one grant that reads the whole KG beside it lifts the refusal, at the grade of that grant
+	whole := viewerGrant(access.Scope{}, access.GradeOpen)
+	whole.ID = "g-2"
+	w.withGrants(book{grants: []access.Grant{viewerGrant(cond, access.GradeConfidential), whole}})
+	if g, p := w.svc.CypherGrade(ctx, w.req("main").Subject, "main"); p != nil || g != model.SensitivityOpen {
+		t.Fatalf("a whole grant beside the condition: %q %+v", g, p)
+	}
+}

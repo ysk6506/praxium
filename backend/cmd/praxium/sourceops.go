@@ -234,7 +234,17 @@ func (o *sourceOps) sample(ctx context.Context, pv ingest.Previewer, source stri
 		}
 		sort.Strings(s.Columns)
 	}
-	s.Stats = ingest.SampleStats(s.Columns, s.Rows)
+	// the values of the columns the definition does not declare open are left out of what a person reads (ADR-0213); the statistics are of the columns shown
+	if ingest.MaskDeclared(ds, s.Rows) {
+		s.Masked = true
+	}
+	var shown []string
+	for _, c := range s.Columns {
+		if ds.ColumnShown(c) {
+			shown = append(shown, c)
+		}
+	}
+	s.Stats = ingest.SampleStats(shown, s.Rows)
 	s.KeyCandidates = ingest.KeyCandidates(s.Stats)
 }
 

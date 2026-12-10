@@ -18,26 +18,28 @@ import (
 // has no type to cut by), so it is read for by the engine of the snapshots, which cuts by the types; and for the read of the reachable set, which only the
 // executor makes, such a subject is refused.
 func (s *Service) who(ctx context.Context, req Request) (Reader, Who, *Problem) {
+	return s.whoFor(ctx, req, false)
+}
+
+// whoFor is who; wholeOnly asks for the reader over the query schema whenever the subject can be served by it, however the caps of its grants differ: the
+// reachable set is the one read that only the executor makes and gives no attribute value, so the grade it runs in changes no value it shows.
+func (s *Service) whoFor(ctx context.Context, req Request, wholeOnly bool) (Reader, Who, *Problem) {
 	w := Who{Account: req.Subject.ID, Agent: req.Agent}
-	if s.Reads != nil {
-		kg := req.KG
-		if kg == "" {
-			kg = graph.MainAlias
-		}
-		st, ok, p := s.QueryStanding(ctx, req.Subject, kg)
-		if p != nil {
-			return nil, w, p
-		}
-		if ok {
+	kg := req.KG
+	if kg == "" {
+		kg = graph.MainAlias
+	}
+	ra, p := s.seen(ctx, req.Subject, kg)
+	if p != nil {
+		return nil, w, p
+	}
+	if s.Reads != nil && (wholeOnly || s.Queries == nil || ra.Uniform()) {
+		if st, ok := s.standingOf(ra); ok {
 			w.Grade, w.Scope = st.Grade, st.Scope
 			return s.Reads, w, nil
 		}
 	}
-	rf, p := s.ReadFilter(ctx, req)
-	if p != nil {
-		return nil, w, p
-	}
-	w.Filter = rf
+	w.Filter = s.filterOf(ra)
 	if s.Queries == nil {
 		return nil, w, &Problem{Code: "permission.not_in_scope", Params: map[string]any{"reason": "no_whole_read", "kg": req.KG}}
 	}
@@ -69,6 +71,71 @@ func (s *Service) ReadAccess(ctx context.Context, subject access.Subject, kgRef 
 	return ra, nil
 }
 
+// seen is ReadAccess for a read of the KG: a KG in which the subject has no grant is answered as a KG that is not there, the same answer as for a KG
+// that does not exist, so that the answer does not tell what exists beyond the scope of the subject (ADR-0213). Every read of a KG asks the grants here.
+func (s *Service) seen(ctx context.Context, subject access.Subject, kgRef string) (access.ReadAccess, *Problem) {
+	ra, p := s.ReadAccess(ctx, subject, kgRef)
+	if p != nil {
+		return ra, p
+	}
+	if !ra.Any() {
+		return ra, NotFound("kg", kgRef)
+	}
+	return ra, nil
+}
+
+// GrantedIn says whether a grant of the subject holds in the KG, whatever it covers there: the runs and the events of a source are of the KG they ran
+// against, and a caller whose grant is of that source (and reads no object) is in it. A grant that cannot be read says no (ADR-0194).
+func (s *Service) GrantedIn(ctx context.Context, subject access.Subject, kgRef string) (bool, *Problem) {
+	if s.Grants == nil {
+		return true, nil
+	}
+	grants, err := s.Grants.GrantsOf(ctx, subject.ID)
+	if err != nil {
+		if s.Log != nil {
+			s.Log.Error("the grants of a caller cannot be read", "error", err.Error())
+		}
+		return false, &Problem{Code: "server.unavailable"}
+	}
+	now := kernel.SystemClock{}.Now()
+	if s.Now != nil {
+		now = s.Now()
+	}
+	return access.StandingOf(grants, subject.Roles, now).InKG(s.kgNames(ctx, kgRef)...), nil
+}
+
+// CheckKG is the answer of a read of a KG's own description (its head, its versions) to a subject that has no grant in it: a KG that is not there.
+func (s *Service) CheckKG(ctx context.Context, req Request) *Problem {
+	_, p := s.seen(ctx, req.Subject, req.KG)
+	return p
+}
+
+// SeesKG gives, for a subject, what says whether it may see a KG, with its grants read once: the list of the KGs asks it for every KG of the list.
+func (s *Service) SeesKG(ctx context.Context, subject access.Subject) (func(graph.KG) bool, *Problem) {
+	if s.Grants == nil {
+		return func(graph.KG) bool { return true }, nil
+	}
+	grants, err := s.Grants.GrantsOf(ctx, subject.ID)
+	if err != nil {
+		if s.Log != nil {
+			s.Log.Error("the grants of a caller cannot be read", "error", err.Error())
+		}
+		return nil, &Problem{Code: "server.unavailable"}
+	}
+	now := kernel.SystemClock{}.Now()
+	if s.Now != nil {
+		now = s.Now()
+	}
+	st := access.StandingOf(grants, subject.Roles, now)
+	return func(kg graph.KG) bool {
+		names := []string{kg.ID.String(), kg.Name}
+		if kg.Role == graph.RoleProduction {
+			names = append(names, graph.MainAlias) // the alias is a name of the production KG, which a grant may use
+		}
+		return st.Read(names...).Any()
+	}, nil
+}
+
 // kgNames are the names a KG goes by: what the caller wrote, and the id and the name the store knows it by.
 func (s *Service) kgNames(ctx context.Context, ref string) []string {
 	names := []string{ref}
@@ -82,7 +149,7 @@ func (s *Service) kgNames(ctx context.Context, ref string) []string {
 
 // ReadFilter maps the caller to the read filter of the queries: the types its grants cover, each with the highest grade it lets through.
 func (s *Service) ReadFilter(ctx context.Context, req Request) (query.ReadFilter, *Problem) {
-	ra, p := s.ReadAccess(ctx, req.Subject, req.KG)
+	ra, p := s.seen(ctx, req.Subject, req.KG)
 	if p != nil {
 		return nil, p
 	}
@@ -105,7 +172,7 @@ func (s *Service) filterOf(ra access.ReadAccess) query.ReadFilter {
 // QueryGrade is the grade a free-form or saved query runs in for the subject in the KG: the highest grade the subject may read of every type. ok
 // is false when the subject reads no type whole there (a query schema has no type to cut by, so such a subject runs no query).
 func (s *Service) QueryGrade(ctx context.Context, subject access.Subject, kgRef string) (model.Sensitivity, bool, *Problem) {
-	ra, p := s.ReadAccess(ctx, subject, kgRef)
+	ra, p := s.seen(ctx, subject, kgRef)
 	if p != nil {
 		return "", false, p
 	}
@@ -125,15 +192,21 @@ type QueryStanding struct {
 // what the grant of the row allows, and reads the rows of the row scope of its grants: the same grants make the read filter of the snapshots, so the two
 // readings are one judgement (ADR-0204). ok is false for a subject whose grants cut by types alone, which a query schema cannot serve.
 func (s *Service) QueryStanding(ctx context.Context, subject access.Subject, kgRef string) (QueryStanding, bool, *Problem) {
-	ra, p := s.ReadAccess(ctx, subject, kgRef)
+	ra, p := s.seen(ctx, subject, kgRef)
 	if p != nil {
 		return QueryStanding{}, false, p
 	}
+	st, ok := s.standingOf(ra)
+	return st, ok, nil
+}
+
+// standingOf is QueryStanding of the grants read.
+func (s *Service) standingOf(ra access.ReadAccess) (QueryStanding, bool) {
 	if g, ok := ra.Grade(); ok {
-		return QueryStanding{Grade: model.Sensitivity(g)}, true, nil
+		return QueryStanding{Grade: model.Sensitivity(g)}, true
 	}
 	if !ra.Conditioned() || s.Registry == nil {
-		return QueryStanding{}, false, nil
+		return QueryStanding{}, false
 	}
-	return QueryStanding{Grade: model.Sensitivity(ra.RowGrade()), Scope: rowScopeOf(s.Registry, ra)}, true, nil
+	return QueryStanding{Grade: model.Sensitivity(ra.RowGrade()), Scope: rowScopeOf(s.Registry, ra)}, true
 }

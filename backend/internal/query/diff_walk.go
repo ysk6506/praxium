@@ -297,7 +297,9 @@ func (e *Engine) attributeChanges(old, now map[int]graph.Attr, dec Decision) []D
 		}
 		at := attributeChange(ref.Property.Name, a, had, b, has)
 		if SensitivityRank(ref.Property.EffectiveSensitivity()) > SensitivityRank(dec.Cap) {
-			at.Masked, at.Before, at.After = true, nil, nil
+			// what the caller may not read says nothing of the value, not even that it stayed the same (grade_changed) or what grade and basis it
+			// had: those are of the value, and a caller whose limit is below the sensitivity of the attribute reads none of them (REQ-1236)
+			at = DiffAttribute{Name: at.Name, Change: at.Change, Masked: true}
 		}
 		out = append(out, at)
 	}

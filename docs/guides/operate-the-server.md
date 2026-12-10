@@ -107,7 +107,7 @@ praxium api serve -addr 127.0.0.1:8080 -store file -store-data-dir /var/lib/prax
 ```
 
 - **허용하는 토큰**: 토큰이 가진 역할이 `viewer` 하나뿐인 서비스 계정의 토큰만 허용해요(`praxium admin account create`로 만들고 `viewer`만 주거나, 다른 역할이 있는 계정이면 `viewer`로 좁혀 토큰을 발급해요). 사람의 토큰이나 `viewer` 말고 다른 역할이 있는 토큰은 HTTP 403 `permission.mcp_not_allowed`이고 본문에 이유가 있어요. 개발 모드와 `local`의 실행용 토큰은 허용해요.
-- **한도**: 계정마다 동시 호출 4, 분당 호출 120, 시간당 읽는 객체 20000이 시작값이에요(ADR-0190). `-mcp-concurrent`, `-mcp-calls-per-minute`, `-mcp-objects-per-hour`로 바꾸고 0은 한도 없음이에요. 넘은 호출은 기다리지 않고 `rate_limited` 코드와 기다릴 초를 받아요. 값은 서버 프로세스의 메모리에서 세므로 서버가 여러 대면 대수만큼 늘어요. `kg_reachable`과 저장한 질의의 툴은 `-queries`로 띄운 서버에서만 답해요.
+- **한도**: 계정마다 동시 호출 4, 분당 호출 120, 시간당 읽는 객체 20000이 시작값이에요(ADR-0190). `-mcp-concurrent`, `-mcp-calls-per-minute`, `-mcp-objects-per-hour`로 바꾸고 0은 한도 없음이에요. 넘은 호출은 기다리지 않고 `rate_limited` 코드와 기다릴 초를 받아요. 시간당 읽는 객체 수는 REST로 읽은 것도 같은 계정 몫에서 함께 세고(같은 토큰으로 입구를 바꿔도 피할 수 없어요), REST는 한도를 넘으면 429와 `Retry-After`를 받아요(ADR-0213). 값은 서버 프로세스의 메모리에서 세므로 서버가 여러 대면 대수만큼 늘어요. `kg_reachable`과 저장한 질의의 툴은 `-queries`로 띄운 서버에서만 답해요.
 - **브라우저**: 브라우저가 아닌 클라이언트는 `Origin`을 보내지 않아서 그대로 받아요. 브라우저에서 부르려면 `-mcp-allowed-origins https://console.example`처럼 출처를 적어요(쉼표로 여럿). 목록에 없는 `Origin`은 403이에요. 서버를 루프백 주소에 묶었고 `-behind-proxy`를 주지 않았으면 `Host`도 루프백 이름(`localhost`, `127.0.0.1`, `::1`)만 받아요. 프록시 뒤(`-behind-proxy`)에서는 프록시가 바깥 이름을 `Host`로 넘기므로 `Host`는 보지 않고 `Origin`과 토큰만 봐요.
 - **꺼져 있을 때**: `/mcp`와 `/.well-known/` 아래는 JSON 404이고 웹 화면이 대신 나오지 않아요.
 - **지켜볼 것**: 툴을 부를 때마다 로그에 `read_record: true`인 `mcp_read` 줄이 한 줄 남아요(토큰 ID, 추적 ID, 툴, 프로토콜 버전, 클라이언트 이름, 걸린 시간). 프로토콜 버전별 요청 수와 버전 헤더가 없어 거절한 수는 `kg_whoami`의 `server.requests_by_version`에서 봐요(프로세스가 뜬 뒤의 숫자예요).
