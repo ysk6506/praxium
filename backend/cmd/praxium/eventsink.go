@@ -11,6 +11,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // The events of the runs (ADR-0184): what the service of the runs tells when a run comes to a state someone waits for becomes events of the
@@ -23,6 +24,8 @@ type eventSink struct {
 	log *events.Log
 	kgs graph.Store
 	lg  *slog.Logger
+	// reg is the model the server holds now, which the types of the changed objects are named by; nil tells no change of objects.
+	reg func() *model.Registry
 }
 
 // toldWait is how long the sink may take to read the KG it names.
@@ -88,6 +91,7 @@ func (e *eventSink) kgChanged(c ingestsvc.RunChange, kg string) {
 		data["counts"] = counts
 	}
 	e.append(events.KindKGChanged, events.Resource{Type: "kgs", ID: kg}, kg, data)
+	e.objectsChanged(ctx, c, kg, info)
 }
 
 // countsOf is the rows of the difference of a run by kind, type and change: the objects and the links, as the report names the types.

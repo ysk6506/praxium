@@ -492,7 +492,30 @@ praxium --endpoint <주소> --token <토큰> query get --include identifiers --i
 
 두 번째 명령은 서버 4대를, 세 번째는 `web-01`과 식별자 `bmc_mac 02005e000001`을 보여 준다. 식별자는 정규화한 값(구분자 없는 소문자)으로 찾는다.
 
-## 8. 지금의 한계
+## 8. 스트림 입구: 객체의 상태를 몇 초 단위로 받기 (ADR-0227)
+
+전원 상태처럼 자주 바뀌는 값(`volatile` 속성)은 파일을 다시 읽지 않고 변경 이벤트로 보낼 수 있다. 소스 정의에 푸시를 열고(`"push": {"enabled": true}`) 서비스 계정(`ingester` 역할, 그 소스의 푸시 권한)으로 보낸다. 서버는 PostgreSQL 저장소(`-store postgres`)에서 `-source-ingestion`으로 떠 있어야 한다.
+
+```
+# events.ndjson: 줄마다 이벤트 하나
+# {"event_id":"ev-0001","observed_at":"2030-01-01T10:00:00Z","record":{"asset_id":"a-1","power":"on"}}
+# {"event_id":"ev-0002","record":{"asset_id":"a-2","power":"off"}}
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/x-ndjson" \
+  --data-binary @events.ndjson \
+  https://praxium.example.test/v1/sources/src_inventory/datasets/ds_power/change-events
+```
+
+- 본문은 JSON 배열이나 줄마다 이벤트 하나인 NDJSON이다. 한 번에 1000개, 4 MiB까지이다. `record`는 그 데이터셋의 한 행이고, 읽는 방법은 배치와 같은 소스 정의와 매핑이다(같은 값을 한 번에 넣은 결과와 나눠 보낸 결과가 같다).
+- `event_id`는 보내는 쪽이 정한다. 같은 `event_id`를 다시 보내도(재시도) 한 번만 반영하고 답의 `duplicate`로 센다. 적용한 뒤에도 1시간은 기억한다.
+- `observed_at`은 값을 본 때(RFC 3339)이다. 없으면 서버가 받은 때이다. 이벤트는 관측 시각, 받은 순으로 적용한다.
+- 답 202는 이벤트가 데이터베이스에 쓰였다는 뜻이다. 서버가 죽어도 잃지 않는다. 적용은 몇 초 뒤에 한다(기본 2초). `accepted`는 새로 받은 수, `duplicate`는 이미 있던 수이다.
+- 받아 둘 수 있는 양에 한도가 있다(적용 안 된 이벤트가 전체 20만 개, 소스마다 5만 개). 넘으면 그 요청은 통째로 받지 않고 429 `rate_limited.ingest_stream_full`과 `Retry-After`(초)로 답한다. 기다렸다가 같은 요청을 다시 보내면 된다.
+- 소스에 푸시를 열지 않았으면 409(`push_closed`), 소스에 없는 데이터셋이면 404이다.
+- `volatile` 속성만 바꾸는 이벤트는 새 버전을 만들지 않고 마지막 값만 쓴다(같은 값은 쓰지 않는다). 이력이 있는 속성이나 새 객체가 섞이면 보통의 수집처럼 적용한다. 삭제는 이벤트로 알리지 않는다. 전체 읽기가 사라진 행을 찾는다.
+- 안전장치나 첫 적용 보류가 걸리면 적용이 확인을 기다리고, 그동안 이벤트는 한도 안에서 계속 쌓인다. 운영자가 소스를 멈춰도 받아 두기만 한다.
+- 화면과 에이전트는 이벤트 `objects_changed`(타입, `volatile`이나 `versioned`, 바뀐 객체의 id 최대 200개, `truncated`)로 바뀐 객체를 알고 그 id를 다시 읽는다. 값은 이벤트에 없다. 읽을 수 없는 객체의 id는 빠지고 하나도 남지 않으면 이벤트를 받지 못한다. `GET /v1/events?kinds=objects_changed&type=Rack&object_id=...`처럼 타입과 객체로 거를 수 있다. `truncated`가 `true`이면 그 타입을 다시 읽는다.
+
+## 9. 지금의 한계
 
 - 명령줄의 소스는 파일(CSV, JSON Lines)뿐이다. CSV는 UTF-8만(구분자는 `delimiter`). 워크북(`.xlsx`)은 1차 클로즈드 베타에서 수집하지 않고(살펴보기만), `.xls`는 읽지 못한다.
 - 조직 속성(`org.` 이름)을 매핑에 쓰려면 `-data-dir`로 그 속성이 들어 있는 정의 폴더를 준다. `ingest run`은 시작할 때 그 폴더의 최신 정의를 반영하고 그 정의 세트로 수집한다([조직 속성](org-model.md)).

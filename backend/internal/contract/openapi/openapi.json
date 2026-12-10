@@ -10059,7 +10059,10 @@
               "code",
               "enum",
               "ref",
-              "counts"
+              "counts",
+              "type_name",
+              "ids",
+              "boolean"
             ],
             "type": "string"
           }
@@ -17460,6 +17463,7 @@
           "permission.self_approval",
           "rate_limited.compute_budget",
           "rate_limited.concurrency",
+          "rate_limited.ingest_stream_full",
           "rate_limited.requests",
           "rate_limited.webhook_rate",
           "server.feature_disabled",
@@ -17651,6 +17655,10 @@
             "status": 429
           },
           "rate_limited.concurrency": {
+            "group": "rate_limited",
+            "status": 429
+          },
+          "rate_limited.ingest_stream_full": {
             "group": "rate_limited",
             "status": 429
           },
@@ -21238,6 +21246,86 @@
         },
         "required": [
           "source"
+        ],
+        "type": "object"
+      },
+      "StreamChange": {
+        "description": "One change of one record of a dataset.",
+        "properties": {
+          "event_id": {
+            "description": "The id the sender gives the change: a change sent again with the same id is kept once (for an hour after it was applied, by default).",
+            "type": "string"
+          },
+          "observed_at": {
+            "description": "When the sender saw the record so. Left out, it is when the server took the change in. The changes of one record are applied in the order of it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "record": {
+            "additionalProperties": true,
+            "description": "The record as the source gives it, the document the columns of the dataset read their paths from.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "event_id",
+          "record"
+        ],
+        "type": "object"
+      },
+      "StreamChangesAnswer": {
+        "description": "What was taken of a push of changes.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/StreamChangesReceipt"
+          },
+          "meta": {
+            "description": "The meta of the answer: the trace id.",
+            "properties": {
+              "trace_id": {
+                "description": "The trace id, the same as the X-Trace-Id header.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "trace_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "StreamChangesReceipt": {
+        "description": "What the server took of a push of changes.",
+        "properties": {
+          "accepted": {
+            "description": "The changes kept, written to the database before this answer.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dataset_id": {
+            "description": "The dataset.",
+            "type": "string"
+          },
+          "duplicate": {
+            "description": "The changes whose id the server had already.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "source_id": {
+            "description": "The source.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "dataset_id",
+          "accepted",
+          "duplicate"
         ],
         "type": "object"
       },
@@ -30132,6 +30220,24 @@
             }
           },
           {
+            "description": "Comma-separated names of types. Only the events of objects that changed (objects_changed) of those types are sent.",
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated ids of objects, at most 100. Only the events of objects that changed (objects_changed) that name one of them are sent, cut to those ids; an event that says truncated is sent whole to the ids it lists and may hold the object.",
+            "in": "query",
+            "name": "object_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "Only events of this KG.",
             "in": "query",
             "name": "kg",
@@ -30279,6 +30385,24 @@
             "description": "Only events that point at this resource, as <type>:<id> (sync-runs:7).",
             "in": "query",
             "name": "resource",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated names of types. Only the events of objects that changed (objects_changed) of those types are sent.",
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated ids of objects, at most 100. Only the events of objects that changed (objects_changed) that name one of them are sent, cut to those ids; an event that says truncated is sent whole to the ids it lists and may hold the object.",
+            "in": "query",
+            "name": "object_id",
             "required": false,
             "schema": {
               "type": "string"
@@ -44060,6 +44184,141 @@
           "read"
         ],
         "x-safe": true
+      }
+    },
+    "/v1/sources/{source_id}/datasets/{dataset_id}/change-events": {
+      "parameters": [
+        {
+          "description": "The source.",
+          "in": "path",
+          "name": "source_id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "A dataset of the source whose records come as JSON objects.",
+          "in": "path",
+          "name": "dataset_id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Takes the changes of the records of a dataset as events: a JSON array of changes, or one change on each line (application/x-ndjson), at most 1000 changes and 4 MiB. The changes are written to the database before the answer (202) and a run applies them every few seconds by the definition the source's batch reads by, so the same records give the same result as a batch. A change whose event_id the server has already is kept once (duplicate counts it), so a push can be sent again whole; the Idempotency-Key header is not needed. Changes that touch only values that have no history (volatile) are written in place and make no version; changes of other values or of new objects are applied like any run, and a safeguard that stops them holds the run for a person while the changes go on being kept. Deleted records are not told: the whole read that goes with the stream finds them. When the buffer holds as many changes as it may, nothing of the push is kept and the answer is 429 rate_limited.ingest_stream_full with Retry-After. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). For the service accounts of the role ingester that have the right to push to the source.",
+        "operationId": "pushStreamChanges",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": [
+                {
+                  "event_id": "e-0001",
+                  "observed_at": "2031-03-01T09:00:00Z",
+                  "record": {
+                    "asset_id": "srv-0417",
+                    "power": "on"
+                  }
+                }
+              ],
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/StreamChange"
+                },
+                "maxItems": 1000,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "application/x-ndjson": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamChange"
+              }
+            }
+          },
+          "description": "The changes.",
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "accepted": 2,
+                    "dataset_id": "ds_servers",
+                    "duplicate": 0,
+                    "source_id": "src_inventory"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/StreamChangesAnswer"
+                }
+              }
+            },
+            "description": "The changes, kept in the database. A run applies them in a few seconds.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Push changes of records of a dataset (stream)",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "ingester"
+        ],
+        "x-safe": false
       }
     },
     "/v1/sources/{source_id}/datasets/{dataset_id}/suggestions": {

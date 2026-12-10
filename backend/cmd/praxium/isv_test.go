@@ -262,6 +262,11 @@ func TestIsvTheServiceIsOnlyWithTheFlagAndItsNameIsChecked(t *testing.T) {
 		{"a space", func(o serveOptions) serveOptions { o.sources.instance = "pod 0"; return o }, "is not a name"},
 		{"too long", func(o serveOptions) serveOptions { o.sources.instance = strings.Repeat("p", 129); return o }, "is not a name"},
 		{"a pod", func(o serveOptions) serveOptions { o.sources.instance = "praxium-7d9f-x2:8080"; return o }, ""},
+		// [REQ-1291] the wait of a stream before its events are applied is from a second to a minute
+		{"a stream wait off", func(o serveOptions) serveOptions { o.sources = sourceOptions{streamEvery: 2 * time.Second}; return o }, "-stream-apply-every belongs to -source-ingestion"},
+		{"a stream wait too short", func(o serveOptions) serveOptions { o.sources.streamEvery = 100 * time.Millisecond; return o }, "-stream-apply-every"},
+		{"a stream wait too long", func(o serveOptions) serveOptions { o.sources.streamEvery = time.Hour; return o }, "-stream-apply-every"},
+		{"a stream wait", func(o serveOptions) serveOptions { o.sources.streamEvery = 5 * time.Second; return o }, ""},
 	} {
 		err := checkSourceFlags(c.o(base))
 		if (c.want == "" && err != nil) || (c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want))) {

@@ -231,3 +231,24 @@ func (s *Service) standingOf(ra access.ReadAccess) (QueryStanding, bool) {
 	}
 	return QueryStanding{Grade: model.Sensitivity(ra.RowGrade()), Scope: rowScopeOf(s.Registry, ra)}, true
 }
+
+// VisibleObjects is the objects among ids that the subject may read in the KG as it is now: the same judgement of the type and of the scope keys that
+// every read of an object makes (ADR-0213, ADR-0227). It is for the events of the objects that changed. A subject that reads the whole KG reads them
+// all without a read of the KG; for any other the ids are judged one by one, and a server that has no queries judges none (fail closed).
+func (s *Service) VisibleObjects(ctx context.Context, req Request, ids []graph.ObjectID) ([]graph.ObjectID, *Problem) {
+	filter, p := s.ReadFilter(ctx, req)
+	if p != nil {
+		return nil, p
+	}
+	if filter.Exact() && filter.Floor() == model.SensitivityConfidential {
+		return ids, nil
+	}
+	if s.Queries == nil {
+		return nil, nil
+	}
+	got, err := s.Queries.Visible(ctx, req.KG, filter, ids)
+	if err != nil {
+		return nil, s.Refuse(req, err)
+	}
+	return got, nil
+}

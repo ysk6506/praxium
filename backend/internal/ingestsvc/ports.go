@@ -148,7 +148,13 @@ type Config struct {
 	StreamBatch  int
 	StreamWait   time.Duration
 	StreamBuffer int
-	ScheduleKG   string
+	// StreamSourceBuffer is how many events one source may have gathered before more of it are refused (0 is DefaultStreamSourceBuffer), StreamDedupe how
+	// long the id of an applied event is remembered (0 is DefaultStreamDedupe) and StreamAttempts how many runs may fail with the same events before they are
+	// dropped (0 is DefaultStreamAttempts). The events are kept in the record of runs (ingest.StreamBuffer).
+	StreamSourceBuffer int
+	StreamDedupe       time.Duration
+	StreamAttempts     int
+	ScheduleKG         string
 	// ReviewLimit is how long a run waits for its review before it ends as canceled (0 is DefaultReviewLimit), and ReviewSweep how often the
 	// service looks for runs that waited too long (0 is DefaultReviewSweep).
 	ReviewLimit, ReviewSweep time.Duration
@@ -225,4 +231,7 @@ type RunChange struct {
 	Set            int64
 	Guard          []ingest.GuardReason
 	Times          []ingest.ReportTime
+	// Stream is how long the events of a run of a stream waited between being taken in and the end of the run (nil for any other run, and for one that did not
+	// succeed): the lag of the stream (ADR-0227).
+	Stream *ingest.StreamLag
 }

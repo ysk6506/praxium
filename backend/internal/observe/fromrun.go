@@ -32,6 +32,8 @@ type RunFacts struct {
 	Report  ingest.RunReport
 	Guard   []ingest.GuardReason
 	Times   []ingest.ReportTime
+	// Stream is how long the events of a stream run waited from their receipt to the end of the run; nil for a run that applied no events (ADR-0227).
+	Stream *ingest.StreamLag
 }
 
 // result is the detail of run_result for the run, or "" for a run that gives no signal (one that is left for another reason).
@@ -115,6 +117,11 @@ func (m *runSignals) ofTheRun(res string) {
 	if !f.Started.IsZero() && !f.Ended.IsZero() && !f.Ended.Before(f.Started) {
 		s := m.base(ResPipeline, f.Source, MRunDuration)
 		s.Value = f.Ended.Sub(f.Started).Seconds()
+		m.out = append(m.out, s)
+	}
+	if f.Stream != nil && f.Stream.Events > 0 && res == ResultSucceeded {
+		s := m.base(ResPipeline, f.Source, MStreamLag)
+		s.Value = f.Stream.Max.Seconds()
 		m.out = append(m.out, s)
 	}
 	for _, t := range f.Times {

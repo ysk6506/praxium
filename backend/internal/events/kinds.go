@@ -25,6 +25,22 @@ const (
 	FieldRef FieldType = "ref"
 	// FieldCounts is the list of Count (the rows of a change by type), which a reader may only see the types it may read of.
 	FieldCounts FieldType = "counts"
+	// FieldTypeName is the name of a type of the model.
+	FieldTypeName FieldType = "type_name"
+	// FieldIDs is a list of ids as FieldID gives them, at most MaxObjectIDs of them.
+	FieldIDs FieldType = "ids"
+	// FieldBool is true or false.
+	FieldBool FieldType = "boolean"
+)
+
+// MaxObjectIDs is how many object ids one event of a change of objects carries: a change of more objects is told as several events or, past the
+// limit the sender of the events keeps, as one that says truncated and leaves the reader to read again (ADR-0227).
+const MaxObjectIDs = 200
+
+// The values of the field change of the event of the objects that changed.
+const (
+	ChangeVolatile  = "volatile"
+	ChangeVersioned = "versioned"
 )
 
 // Field is one field of the data of a kind of event.
@@ -69,6 +85,9 @@ const (
 	KindRunFailed    = "sync_run_failed"
 	KindRunCanceled  = "sync_run_canceled"
 	KindKGChanged    = "kg_changed"
+	// KindObjectsChanged names the objects of a type that a run or a stream changed (ADR-0227). It carries ids and no value: a reader that may read an
+	// object reads it again, and the ids it may not read are not in the event.
+	KindObjectsChanged = "objects_changed"
 	// The kinds of the alerts (ADR-0216): an issue is opened when a root cause turns bad, resolved when it is not bad any more, and recurred when it turns bad
 	// again after it was resolved (the same issue_id with the recurrence number one higher).
 	KindIssueOpened   = "issue_opened"
@@ -156,6 +175,17 @@ var kinds = []Kind{
 			{Name: "volatile_written", Type: FieldInt, Optional: true, Meaning: "How many volatile values the run wrote; they take no change number."},
 			{Name: "counts", Type: FieldCounts, Optional: true, Meaning: "The rows of the change by kind, type and change, without the types the reader may not read."},
 		}},
+	{Code: KindObjectsChanged, Group: "kg", Severity: "info", Resource: "kgs", Ability: "read",
+		Meaning: "Objects of a type were changed by a run or by the events of a stream: their ids, and whether their volatile values or their versioned values changed.",
+		Check:   "Read the objects again by their ids; the event carries no value. When truncated is true there are more changed objects than the ids it lists: read the type again.",
+		Fields: []Field{
+			{Name: "type", Type: FieldTypeName, Meaning: "The type the objects are of."},
+			{Name: "change", Type: FieldEnum, Values: []string{ChangeVolatile, ChangeVersioned}, Meaning: "volatile: only values that have no history changed; versioned: a value that has history changed or the objects were added."},
+			{Name: "object_ids", Type: FieldIDs, Meaning: "The ids of the changed objects of the type that the reader may read, at most 200."},
+			{Name: "truncated", Type: FieldBool, Meaning: "True when more objects of the type changed than the ids tell."},
+			{Name: "run_id", Type: FieldInt, Optional: true, Meaning: "The run that changed them."},
+			{Name: "generation", Type: FieldInt, Meaning: "The generation of the KG (it goes up at a restore)."},
+		}},
 }
 
 // Kinds lists the kinds of events, sorted by code.
@@ -185,26 +215,30 @@ var (
 	typeForm = regexp.MustCompile(`^[A-Za-z0-9#][A-Za-z0-9_.:#-]{0,127}$`)
 )
 
+// forms are the fields whose value is a string of one form.
+var forms = map[FieldType]*regexp.Regexp{FieldID: idForm, FieldCode: codeForm, FieldRef: refForm, FieldTypeName: typeForm}
+
 // Valid says whether a value fits the type of a field.
 func (f Field) Valid(v any) bool {
+	if form, ok := forms[f.Type]; ok {
+		s, ok := v.(string)
+		return ok && form.MatchString(s)
+	}
 	switch f.Type {
 	case FieldInt:
 		return validInt(v)
-	case FieldID:
-		s, ok := v.(string)
-		return ok && idForm.MatchString(s)
-	case FieldCode:
-		s, ok := v.(string)
-		return ok && codeForm.MatchString(s)
 	case FieldEnum:
 		s, ok := v.(string)
 		return ok && slices.Contains(f.Values, s)
-	case FieldRef:
-		s, ok := v.(string)
-		return ok && refForm.MatchString(s)
 	case FieldCounts:
 		cs, ok := v.([]Count)
 		return ok && slices.IndexFunc(cs, func(c Count) bool { return !c.valid() }) < 0
+	case FieldIDs:
+		ids, ok := v.([]string)
+		return ok && len(ids) <= MaxObjectIDs && slices.IndexFunc(ids, func(s string) bool { return !idForm.MatchString(s) }) < 0
+	case FieldBool:
+		_, ok := v.(bool)
+		return ok
 	}
 	return false
 }
