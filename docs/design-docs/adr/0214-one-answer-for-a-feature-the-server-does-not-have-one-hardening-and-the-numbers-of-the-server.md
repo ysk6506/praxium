@@ -14,6 +14,7 @@ enforced_by:
   - backend/internal/access/audit_test.go
 touches_protected:
   - harness/config/api-contract.yaml
+  - docs/design-docs/adr/0135-rest-routes-of-the-runs-of-sources-the-contract-and-the-problem-codes.md
 updates_docs:
   - docs/guides/operate-the-server.md
   - docs/guides/install-on-kubernetes.md
@@ -23,7 +24,7 @@ updates_docs:
 amends:
   - adr: "0135"
     what: 결정 11의 server.ingest_disabled를 server.feature_disabled로 바꾼다
-decision_hash: dadc39152a5465f4
+decision_hash: 74b446f710d2099b
 ---
 # ADR-0214 켜지 않은 기능의 답은 하나다 - server.feature_disabled, 질의용 일회 회수, 서버 번호 읽기
 
@@ -46,6 +47,7 @@ decision_hash: dadc39152a5465f4
 
 ## 결과
 
+- ADR-0135에는 `amended_by` 줄만 더한다(본문은 그대로다).
 - 경로 `/v1/server-info`는 복수 자원 이름이 아니라서 `harness/config/api-contract.yaml`의 `singular_segments`에 더한다(보호된 경로라 이 결정이 허락한다).
 - 클라이언트는 `server.feature_disabled` 하나만 알면 된다. 웹 화면은 `params.feature`로 문구를 고른다(수집은 전과 같은 문구).
 - 이전에 404였던 사용자, 부여, 감사 기록 경로와 409였던 그래프 저장소, 받아들이기 경로가 503으로 바뀐다. 계약의 응답 코드와 예시를 같이 고쳤다.
