@@ -127,11 +127,14 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 }
 
 // [REQ-1190]
+// The server asks whether it still holds the lock only when the test says so (the ticks), after the lock is gone from the database: with a ticker
+// of its own it could ask while the cut connection was still ending, and a machine that runs other tests made the order of the case a matter of time.
 func TestAServerThatLosesItsConnectionTakesTheLockAgain(t *testing.T) {
 	ctx := context.Background()
 	first, _, _ := serverLockPools(t)
 	var log noticeLog
-	held, err := first.TakeServerLock(ctx, ServerLockOptions{Wait: -1, Check: 50 * time.Millisecond, Retry: 20 * time.Millisecond, Notice: log.add})
+	ticks := make(chan time.Time)
+	held, err := first.TakeServerLock(ctx, ServerLockOptions{Wait: -1, Retry: 20 * time.Millisecond, Notice: log.add, ticks: ticks})
 	noErr(t, "take", err)
 	defer held.Release()
 	pid := serverLockPID(t, first, ServerLockKey)
@@ -140,6 +143,8 @@ func TestAServerThatLosesItsConnectionTakesTheLockAgain(t *testing.T) {
 	}
 	var cut bool
 	noErr(t, "cut the connection", first.DB().QueryRowContext(ctx, `SELECT pg_terminate_backend($1)`, pid).Scan(&cut))
+	waitFor(t, "the cut connection has let the lock go", func() bool { return serverLockPID(t, first, ServerLockKey) == 0 })
+	ticks <- time.Time{}
 	waitFor(t, "the lock is taken again", func() bool { return log.has("lost") && log.has("retaken") })
 	if now := serverLockPID(t, first, ServerLockKey); now == 0 || now == pid {
 		t.Fatalf("the holder is %d after the cut of %d", now, pid)
