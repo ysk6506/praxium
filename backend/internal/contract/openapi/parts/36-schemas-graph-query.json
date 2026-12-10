@@ -1,0 +1,159 @@
+{
+  "components": {
+    "schemas": {
+      "GraphQuery": {
+        "type": "object",
+        "description": "A Cypher query that only reads, for the copy of a KG in FalkorDB. Values go in params ($name in the query), never into the text of the query.",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "One query of Cypher that reads (MATCH ... RETURN ...). It runs with GRAPH.RO_QUERY, so a query that writes is refused by the server. It does not start with CYPHER: give the parameters in params. At most 8192 bytes.",
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "params": {
+            "type": "object",
+            "description": "The values of $name in the query. A number with no point and no exponent is an integer, any other number a float. A name is a to z, 0 to 9 and _, starting with a letter, at most 32.",
+            "additionalProperties": true
+          },
+          "max_rows": {
+            "type": "integer",
+            "description": "Fewer rows than the 200 it starts at, or more, up to 1000.",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "description": "A shorter or longer time than the 5 seconds it starts at, up to 30 seconds. FalkorDB is given the time (TIMEOUT) and the server waits a little longer for its answer.",
+            "minimum": 1,
+            "maximum": 30000
+          }
+        },
+        "required": ["query"]
+      },
+      "GraphQueryResult": {
+        "type": "object",
+        "description": "The rows of a Cypher query. A node is an object with _type node, id, labels and properties; a relationship an object with _type relationship, id, type, src, dst and properties; a path an object with _type path, nodes and relationships; a point an object with _type point, latitude and longitude. A float that is not finite is the text inf, -inf or nan.",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "description": "The names of the columns.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "description": "The rows, each a list of values in the order of the columns.",
+            "items": {
+              "type": "array",
+              "items": {}
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Whether the rows were cut at max_rows."
+          },
+          "elapsed_ms": {
+            "type": "integer",
+            "description": "How long the query took in FalkorDB.",
+            "minimum": 0
+          }
+        },
+        "required": ["columns", "rows", "truncated", "elapsed_ms"]
+      },
+      "GraphQueryMeta": {
+        "type": "object",
+        "description": "The meta of the rows of a Cypher query: the graph they were read from and how current it is, as the meta node of the graph says.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "graph": {
+            "type": "object",
+            "description": "The graph that was asked.",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The name of the graph in FalkorDB."
+              },
+              "kg_version_id": {
+                "type": ["string", "null"],
+                "description": "The sealed version of the KG that the last load saw, or null when it had none."
+              },
+              "applied_seq": {
+                "type": "integer",
+                "description": "The last change number of the KG that the graph holds."
+              },
+              "generation": {
+                "type": "integer",
+                "description": "The generation of the KG the graph was loaded from."
+              },
+              "loaded_at": {
+                "type": ["string", "null"],
+                "description": "When the graph was last changed by a load (RFC 3339)."
+              },
+              "schema_version": {
+                "type": "integer",
+                "description": "The version of the shape of the graph (docs/design-docs/falkordb-graph-schema.md)."
+              },
+              "max_sensitivity": {
+                "type": "string",
+                "description": "The highest sensitivity of a property copied into the graph.",
+                "enum": ["open", "restricted", "confidential"]
+              }
+            },
+            "required": [
+              "name",
+              "kg_version_id",
+              "applied_seq",
+              "generation",
+              "loaded_at",
+              "schema_version",
+              "max_sensitivity"
+            ]
+          },
+          "result_complete": {
+            "type": "object",
+            "description": "How much was returned.",
+            "properties": {
+              "returned": {
+                "type": "integer",
+                "description": "How many rows.",
+                "minimum": 0
+              },
+              "truncated": {
+                "type": "boolean",
+                "description": "Whether the rows were cut."
+              },
+              "reason": {
+                "type": "null",
+                "description": "Always null: the answer says in truncated that it was cut."
+              },
+              "next_cursor": {
+                "type": "null",
+                "description": "Always null: a query has no pages."
+              }
+            },
+            "required": ["returned", "truncated", "reason", "next_cursor"]
+          }
+        },
+        "required": ["trace_id", "graph", "result_complete"]
+      },
+      "GraphQueryAnswer": {
+        "type": "object",
+        "description": "The rows of a Cypher query.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GraphQueryResult"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/GraphQueryMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      }
+    }
+  }
+}

@@ -86,7 +86,7 @@ func TestTableNewVersionRows1To7(t *testing.T) {
 		r := rg.do(modernCall(t, tokViewer, "tools/list", nil))
 		res := r.result(t)
 		hasMembers(t, res, "resultType", "tools", "ttlMs", "cacheScope")
-		if r.status != 200 || res["resultType"] != "complete" || strings.Join(toolNames(t, res), ",") != "kg_find,kg_get,kg_neighbors,kg_reachable,kg_schema,kg_whoami" {
+		if r.status != 200 || res["resultType"] != "complete" || strings.Join(toolNames(t, res), ",") != "kg_cypher,kg_find,kg_get,kg_neighbors,kg_reachable,kg_schema,kg_whoami" {
 			t.Errorf("got %d %s", r.status, r.body)
 		}
 	})
@@ -145,7 +145,7 @@ func TestTableNewVersionRows11To13(t *testing.T) {
 		wantRPCError(t, r, http.StatusBadRequest, codeInvalidParams)
 		data, _ := r.rpc(t)["error"].(map[string]any)["data"].(map[string]any)
 		names, _ := data["tools"].([]any)
-		if len(names) != 7 || names[0] != "kg_boom" || names[6] != "kg_whoami" || data["requested"] != "kg_nothing" {
+		if len(names) != 8 || names[0] != "kg_boom" || names[7] != "kg_whoami" || data["requested"] != "kg_nothing" {
 			t.Errorf("data = %v", data)
 		}
 	})

@@ -45,6 +45,15 @@
           "updated_at": {
             "type": "string",
             "description": "When the store was last changed, UTC."
+          },
+          "max_sensitivity": {
+            "type": "string",
+            "enum": ["open", "restricted", "confidential"],
+            "description": "The highest sensitivity of a property that is copied into the store: the graph has no access control of the KG's, so a property above it is not copied. open is the lowest and the default."
+          },
+          "reload_required": {
+            "type": "boolean",
+            "description": "Only in the answer to a change that moved max_sensitivity: the graphs hold what the old level let in, so they are loaded again (POST /v1/kgs/{kg}/graph-store:rebuild)."
           }
         },
         "required": [
@@ -56,6 +65,7 @@
           "has_ca",
           "password_secret",
           "has_password",
+          "max_sensitivity",
           "created_at",
           "updated_at"
         ]
@@ -87,6 +97,11 @@
           "password_secret": {
             "type": "string",
             "description": "The id of the secret of kind password that holds the password."
+          },
+          "max_sensitivity": {
+            "type": "string",
+            "enum": ["open", "restricted", "confidential"],
+            "description": "The highest sensitivity of a property that is copied into the store. Leave it out for open, the lowest."
           }
         },
         "required": ["id", "addr"]
@@ -114,6 +129,11 @@
           "password_secret": {
             "type": "string",
             "description": "The id of the secret that holds the password."
+          },
+          "max_sensitivity": {
+            "type": "string",
+            "enum": ["open", "restricted", "confidential"],
+            "description": "The highest sensitivity of a property that is copied. A change needs the graphs loaded again; the answer says reload_required."
           }
         },
         "required": []

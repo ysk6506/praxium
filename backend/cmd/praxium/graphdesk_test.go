@@ -29,12 +29,25 @@ type gsdServer struct {
 	*isvServer
 	base string
 	errs func() string
+	dsn  string
 }
+
+// gsdTweak changes the wiring of a server before it starts (nil changes nothing).
+type gsdTweak func(*wiring)
 
 // gsdServe starts the server as isvServe does and keeps the address it listens on.
 func gsdServe(t *testing.T, dsn string, extra ...string) *gsdServer {
 	t.Helper()
+	return gsdServeWith(t, dsn, nil, extra...)
+}
+
+// gsdServeWith starts the server as gsdServe does, with the wiring changed by tweak.
+func gsdServeWith(t *testing.T, dsn string, tweak gsdTweak, extra ...string) *gsdServer {
+	t.Helper()
 	d, listeners, cancel := apiDeps(map[string]string{"/dev-token": fakeToken}, nil)
+	if tweak != nil {
+		tweak(&d)
+	}
 	files := d.env.ReadFile
 	d.env.ReadFile = func(path string) ([]byte, error) {
 		if data, err := files(path); err == nil {
@@ -50,7 +63,7 @@ func gsdServe(t *testing.T, dsn string, extra ...string) *gsdServer {
 	args := append([]string{"api", "serve", "-addr", "127.0.0.1:0", "-mode", "development", "-dev-token-file", "/dev-token", "-dev-roles", "admin,operator",
 		"-store", "postgres", "-store-dsn-file", dsnFile(t, dsn)}, extra...)
 	go func() { s.done <- execute(args, &bytes.Buffer{}, errFile, d) }()
-	out := &gsdServer{isvServer: s, errs: errText}
+	out := &gsdServer{isvServer: s, errs: errText, dsn: dsn}
 	select {
 	case ln := <-listeners:
 		out.base = "http://" + ln.Addr().String()
