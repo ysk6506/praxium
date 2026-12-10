@@ -212,13 +212,22 @@ curl -sS --cacert deploy/kubernetes/with-postgres/secrets/ca.crt -X POST https:/
 
 시작은 202이고 `Location`의 주소(`/v1/sync-runs/<번호>`)를 `GET`으로 읽어 `stage`가 `succeeded`, `failed`, `canceled` 중 하나가 될 때까지 봐요. 같은 소스에 끝나지 않은 실행이 있으면 409 `conflict.ingest_run_open`이에요. 안전장치가 멈춘 이유는 실행 응답의 `guard`에 있고, 업그레이드한 뒤의 첫 실행은 `computation_rules_changed`로 멈출 수 있어요(7절). 웹 화면의 "수집 실행"에서도 같은 일을 할 수 있어요. 화면은 기능을 확인하는 수준의 임시 화면이에요. 모든 경로와 응답은 운영 안내서 7절에 있어요.
 
-**주기 실행.** 서버 안에는 일정이 없어요. 바깥의 CronJob이 같은 REST를 불러요. 예는 운영 안내서 7절에 있고, 이 설치에서는 세 가지를 바꿔요. 주소는 `https://praxium.praxium.svc`(2절의 인증서가 이 이름을 가져요)이고, `praxium-ca` ConfigMap의 `ca.crt`를 마운트해 `--cacert`로 주고, 파드는 네임스페이스의 `restricted` 표준을 지켜요(9절과 같은 보안 설정). 토큰은 Secret에 두고, `accept`는 주지 않아요.
+**주기 실행.** 서버가 직접 돌리게 하려면 소스의 정의에 `schedule`을 적어요(운영 안내서 7절). 바깥의 CronJob이 같은 REST를 부르는 길도 있어요(둘을 한 소스에 함께 쓰지 않아요). 예는 운영 안내서 7절에 있고, 이 설치에서는 세 가지를 바꿔요. 주소는 `https://praxium.praxium.svc`(2절의 인증서가 이 이름을 가져요)이고, `praxium-ca` ConfigMap의 `ca.crt`를 마운트해 `--cacert`로 주고, 파드는 네임스페이스의 `restricted` 표준을 지켜요(9절과 같은 보안 설정). 토큰은 Secret에 두고, `accept`는 주지 않아요.
+
+**질의 켜기(선택).** REST로 질의를 받으려면 서버에 `-queries`를 줘야 하고(기본은 꺼져 있어요. 켜지 않으면 질의의 경로가 503 `server.feature_disabled`로 답해요), 그 전에 데이터베이스에서 위험한 카탈로그 함수를 회수해 둬야 해요. 이 설치의 서버 계정 `praxium`은 슈퍼유저가 아니라서 서버가 직접 회수할 수 없어요(`-queries-harden`을 쓰지 않아요). 회수는 슈퍼유저로 한 번만 하고, 서버 계정이 쓰는 함수의 권한은 그대로 남겨요. 서버 파드가 SQL을 만들고 PostgreSQL 파드의 `psql`이 실행해요.
+
+```
+kubectl -n praxium exec praxium-0 -- praxium api harden -print -grantee praxium \
+  | kubectl -n praxium exec -i praxium-postgres-0 -- psql -U postgres -d praxium -v ON_ERROR_STOP=1
+```
+
+여러 번 해도 같아요. 그다음 `deploy/kubernetes/base/statefulset.yaml`의 `args`에서 `# - -queries` 줄의 `#`를 지우고 `kubectl apply -k`를 다시 해요. 서버가 시작하면서 회수가 되어 있는지 확인하고, 안 되어 있으면 뜨지 않고 이유를 로그에 남겨요. 질의의 규칙은 [서버 운영하기](operate-the-server.md) 9절이에요.
 
 ## 7. 업그레이드와 설정 변경
 
 - 새 버전은 1절처럼 새 이미지를 레지스트리에 올리고, `images`의 `newTag`를 바꾸고 `kubectl apply -k`를 다시 해요. StatefulSet은 옛 파드를 멈춘 뒤에 새 파드를 띄워요(둘이 겹치지 않아요). 그동안 서버는 응답하지 않아요.
 - 새 버전은 시작할 때 저장소를 새 버전에 맞게 업그레이드해요. 그러니 업그레이드하기 전에 PostgreSQL을 백업해 둬요. 업그레이드한 뒤에는 이전 버전이 데이터베이스를 열지 못할 수 있어요.
-- 이전 버전으로 다운그레이드할 수 있는지는 새 버전의 `praxium version --compat`이 판정해요. 릴리스 노트에도 이전 버전에 대한 줄이 있어요. 다운그레이드 순서는 [정의의 이력과 프로그램 업그레이드·다운그레이드](definitions-and-upgrades.md) 4절이에요.
+- 업그레이드의 순서, 확인(`GET /v1/server-info`), 되돌리기는 [정의의 이력과 프로그램 업그레이드·다운그레이드](definitions-and-upgrades.md) 4절 한 곳에 모았어요. 이전 버전으로 다운그레이드할 수 있는지는 새 버전의 `praxium version --compat`이 판정하고, 릴리스 노트에도 이전 버전에 대한 줄이 있어요.
 - 소스 사이에서 값을 선택하는 계산 규칙의 번호가 바뀐 버전으로 업그레이드하면, 소스마다 첫 실행이 KG 전체를 다시 계산해요. 서버에서는 이 실행이 안전장치 `computation_rules_changed`로 멈춰요. 확인하고 `accept`에 그 이유를 주어 다시 시작해요. 버전마다 해야 하는 일은 릴리스 노트의 "업그레이드하는 사람이 할 일" 절에 있어요.
 - 인증서, DSN, 마스터 키 Secret이나 CA ConfigMap `praxium-ca`를 바꿨으면 `kubectl apply -k`(또는 ConfigMap을 다시 만든 것) 뒤에 `kubectl -n praxium rollout restart statefulset/praxium`이에요. 서버는 시작할 때 읽어요.
 - 지울 때 `kubectl delete -k`는 데이터 폴더의 PVC를 지우지 않아요(StatefulSet의 규칙). 정의와 시크릿이 거기에 있어요.

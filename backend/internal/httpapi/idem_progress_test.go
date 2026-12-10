@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// [REQ-313] A request that comes with the key of one that is still running is told so with the code of the contract, conflict.request_in_progress,
+// [REQ-313] [REQ-1190] A request that comes with the key of one that is still running is told so with the code of the contract, conflict.request_in_progress,
 // which is not conflict.idempotency_key_reused (the key meant for another body): the first is a reason to wait and ask again with the same key, the second
 // is a mistake. When the first call is over, the same key and body replay its answer.
 func TestAKeyOfARunningCallIsRequestInProgressNotKeyReused(t *testing.T) {
