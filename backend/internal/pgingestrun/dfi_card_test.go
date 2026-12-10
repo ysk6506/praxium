@@ -65,7 +65,7 @@ func TestDfiTheLinksTheDifferenceClosesAreTheOnesTheCheckOfTheCardinalityLetsGoW
 	}
 	// two sources (ADR-0160): the second source's link is in the KG, and the run of the first, first in the order, reads its record again and
 	// stages it again; the check of the cardinality takes it out for the first source's link, and the difference closes it and nothing else
-	planA, planB := pgingestrig.PrkPlans(t, 0, 1)
+	planA, planB := prkPlans(t, 0, 1)
 	two := pgingestrig.PrkNew(t, planA, planB, true)
 	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, two.Vb, sloTextsB, 0))
 	plans := map[int64]*ingest.Plan{two.A.Ref.SrcNo: planA, two.B.Ref.SrcNo: planB}

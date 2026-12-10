@@ -46,8 +46,8 @@ func rqcWhole(t *testing.T, source, mapping string) []string {
 	v := pgingestrig.FlwServerOf(s, t, "server-a", nil)
 	var out []string
 	for n, texts := range dfiI1Steps() {
-		pgingestrig.FlwWhole(v, t, texts, pgingestrig.RdfT0.Add(time.Duration(n)*13*time.Hour))
-		out = append(out, pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t))+"\n"+dfiKGText(s, t))
+		flwWhole(v, t, texts, pgingestrig.RdfT0.Add(time.Duration(n)*13*time.Hour))
+		out = append(out, flwHashText(flwHead(v, t))+"\n"+dfiKGText(s, t))
 	}
 	return out
 }
@@ -131,30 +131,30 @@ func rqcTwo(t *testing.T) (site, building *pgingestrig.RdfSetup, vSite, vBuildin
 // [REQ-638] [REQ-645]
 func TestRqcAChildOfAContextWhoseParentSourceComesLaterIsSolvedByTheRunOfTheParentsSource(t *testing.T) {
 	site, building, vSite, vBuilding := rqcTwo(t)
-	pgingestrig.FlwWhole(vBuilding, t, rqcBuildingTexts, pgingestrig.RdfT0)
-	if got := pgingestrig.CtlProblems(building, t); got != "ds_blds/B1/context_parent_missing" {
+	flwWhole(vBuilding, t, rqcBuildingTexts, pgingestrig.RdfT0)
+	if got := ctlProblems(building, t); got != "ds_blds/B1/context_parent_missing" {
 		t.Fatalf("the problems of the records after the buildings: %q", got)
 	}
 	if got := ctlLinks(site, t, false); len(got) != 0 {
 		t.Fatalf("links before the sites: %v", got)
 	}
-	pgingestrig.FlwWhole(vSite, t, rqcSiteTexts, pgingestrig.RdfT0.Add(13*time.Hour))
-	if got := pgingestrig.CtlProblems(site, t); got != "" {
+	flwWhole(vSite, t, rqcSiteTexts, pgingestrig.RdfT0.Add(13*time.Hour))
+	if got := ctlProblems(site, t); got != "" {
 		t.Errorf("the problems of the records after the sites: %q", got)
 	}
 	if got := ctlLinks(site, t, false); len(got) != 1 || got[0] != "LOCATED_IN Building:main>Site:HQ" {
 		t.Errorf("the links after the sites: %v", got)
 	}
-	after := pgingestrig.FlwHashText(pgingestrig.FlwHead(vSite, t))
+	after := flwHashText(flwHead(vSite, t))
 
 	// the other order of the runs
 	site2, _, vSite2, vBuilding2 := rqcTwo(t)
-	pgingestrig.FlwWhole(vSite2, t, rqcSiteTexts, pgingestrig.RdfT0)
-	pgingestrig.FlwWhole(vBuilding2, t, rqcBuildingTexts, pgingestrig.RdfT0.Add(13*time.Hour))
-	if got := pgingestrig.CtlProblems(site2, t); got != "" {
+	flwWhole(vSite2, t, rqcSiteTexts, pgingestrig.RdfT0)
+	flwWhole(vBuilding2, t, rqcBuildingTexts, pgingestrig.RdfT0.Add(13*time.Hour))
+	if got := ctlProblems(site2, t); got != "" {
 		t.Errorf("the problems of the records when the sites come first: %q", got)
 	}
-	if other := pgingestrig.FlwHashText(pgingestrig.FlwHead(vSite2, t)); other != after {
+	if other := flwHashText(flwHead(vSite2, t)); other != after {
 		t.Errorf("the KG is %s when the buildings come first and %s when the sites do", after, other)
 	}
 }
@@ -206,7 +206,7 @@ func TestRqcARawRecordKeepsTheDeclaredColumnsOnly(t *testing.T) {
 	v := pgingestrig.FlwServerOf(s, t, "server-a", nil)
 	texts := pgingestrig.RclTextsA([]string{"RK1,RK1"}, []string{"SV1,Zorvane,sn1,RK1,5,on"}, []string{"u1"})
 	texts["ds_rk"] = "rack_id,tag,extra\nRK1,RK1," + mark + "\n"
-	report := pgingestrig.FlwWhole(v, t, texts, pgingestrig.RdfT0).Report
+	report := flwWhole(v, t, texts, pgingestrig.RdfT0).Report
 	table := pgingestrig.PgiTable(s.Ref, pgschema.TableRawRecord)
 	if n := s.E.Count(t, `SELECT count(*) FROM `+table); n != 3 {
 		t.Fatalf("%d raw records", n)
@@ -273,7 +273,7 @@ func TestRqcARunCutOffWhileItReceivesIsTakenOverAndEndsAsARunThatWasNot(t *testi
 	if err != nil || res.End.Stage != ingest.RunSucceeded {
 		t.Fatalf("the run taken over came out as %+v: %v", res, err)
 	}
-	if got := pgingestrig.FlwHashText(pgingestrig.FlwHead(b, t)); got != flwFrozen[0] {
+	if got := flwHashText(flwHead(b, t)); got != flwFrozen[0] {
 		t.Errorf("the KG of the run taken over has the hash %s, and a run that was not cut off %s", got, flwFrozen[0])
 	}
 	if got := flwReportText(t, res.Report); got != flwFrozenReport {
@@ -310,15 +310,15 @@ func TestRqcARecordWhoseContextKeyIsReadyLateJoinsTheObjectOfItsOtherKeyAndTheCo
 	}) {
 		t.Errorf("the rack has no link to its room: %v", got)
 	}
-	if got := pgingestrig.CtlProblems(s, t); got != "" {
+	if got := ctlProblems(s, t); got != "" {
 		t.Errorf("the problems of the records: %q", got)
 	}
-	before, objects := pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)), racks()
+	before, objects := flwHashText(flwHead(v, t)), racks()
 	s.E.Exec(t, `UPDATE source_state SET full_compute = true`)
 	if rep := ctlRun(v, t, c, 1); rep.Diff.Rows != 0 {
 		t.Errorf("the computation of everything changes %d rows: %+v", rep.Diff.Rows, rep.Diff.Tally)
 	}
-	if after := pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)); after != before || racks() != objects {
+	if after := flwHashText(flwHead(v, t)); after != before || racks() != objects {
 		t.Errorf("the KG is %s and %s after the computation of everything, and was %s and %s", after, racks(), before, objects)
 	}
 }

@@ -1,24 +1,8 @@
 package pgingestrig
 
 import (
-	"fmt"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
-	"github.com/ysk6506/praxium/backend/internal/pgschema"
-	"strings"
 )
-
-// prkPlans are the plans of the two sources with the ranks given (a rank below 0 leaves the field out): the first one names a server by its
-// asset id (SV...), the second one by its mount (M...), and both make the servers, so that one serial is one server whatever the source.
-func PrkPlans(t TB, rankA, rankB int) (*ingest.Plan, *ingest.Plan) {
-	t.Helper()
-	ranked := func(src string, rank int) string {
-		if rank < 0 {
-			return src
-		}
-		return strings.Replace(src, `"adapter":"file"`, fmt.Sprintf(`"rank":%d,"adapter":"file"`, rank), 1)
-	}
-	return PgiPlan(t, ranked(RclSourceA, rankA), RclMappingA), PgiPlan(t, ranked(RclSourceB, rankB), RclMappingBOwn)
-}
 
 // prkKG is a KG with the two sources put to it, and a server of each source's runs with the plans of both.
 type PrkKG struct {
@@ -55,10 +39,6 @@ func PrkServe(k *PrkKG, t TB, planA, planB *ingest.Plan) {
 	k.Va, k.Vb = FlwServerOf(k.A, t, "server-a", plans), FlwServerOf(k.B, t, "server-b", plans)
 }
 
-var PrkTextsA = RclTextsA([]string{"RA,RK1"}, []string{"SV7,Zorvane,sn7,RK1,3,on"}, []string{"u1"})
-
-var PrkTextsB = RclTextsB([]string{"RA,RK1"}, []string{"M7,Zorvane,sn7,RK1,5", "M9,Zorvane,sn9,RK1,6"})
-
 // prkGo runs the texts of a source by its server at the n-th time with the guard given (none when nil), and says how it ended.
 func PrkGo(v *FlwServer, t TB, texts PgiTexts, n int, guard ingest.Guard) (ingest.RunLease, ingest.FlowResult) {
 	t.Helper()
@@ -84,10 +64,4 @@ func PrkRun(t TB, v *FlwServer, texts PgiTexts, n int) ingest.FlowResult {
 func PrkService(s *RdfSetup, t TB, accept ...string) *ingest.Safeguard {
 	t.Helper()
 	return GrdSafeguard(s, t, ingest.ServicePolicy, accept...)
-}
-
-// prkRulesOf is the number of the rules of the computation the source of the setup applied last by.
-func PrkRulesOf(s *RdfSetup, t TB) int {
-	t.Helper()
-	return s.E.Count(t, `SELECT `+pgschema.ColAppliedRules+` FROM source_state WHERE src_no = $1`, s.Ref.SrcNo)
 }

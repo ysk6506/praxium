@@ -19,7 +19,7 @@ func TestFlwTheReportOfARunCountsItsStepsAndItsProblemsByKindAndHoldsNoValueOfTh
 	texts := pgingestrig.PgiAll()
 	// a power state that is not one, and a row whose identity cells are empty
 	texts["ds_servers"] = "asset_id,serial,manufacturer,rack_tag,power_state\nSV1,sn1,Zorvane,RK1,maybe\nSV2,sn2,Zorvane,RK2,off\nSV9,,,RK2,on\n"
-	res := pgingestrig.FlwWhole(v, t, texts, pgingestrig.RdfT0)
+	res := flwWhole(v, t, texts, pgingestrig.RdfT0)
 	text := flwReportText(t, res.Report)
 	for _, value := range []string{"SV1", "SV9", "sn1", "Zorvane", "RK1", "maybe", "vm one", "u-1", "rack a", "HQ"} {
 		if strings.Contains(text, value) {
@@ -114,7 +114,7 @@ func TestFlwTheWritesOfTheRunnerAreTheRunsAndTheJobsOfItsRecordAreTheOnesTheRunn
 func TestFlwAComparisonThatBeginsAgainCountsAtTheTimeOfTheRunAndNotAtTheTimeOfTheServerThatTakesItOver(t *testing.T) {
 	texts, at := dfiParitySteps()[0], pgingestrig.RdfT0
 	ref := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.RclSourceA, dfiMappingRetire))
-	want := flwReportText(t, pgingestrig.FlwWhole(pgingestrig.FlwServerOf(ref, t, "server-a", nil), t, texts, at).Report)
+	want := flwReportText(t, flwWhole(pgingestrig.FlwServerOf(ref, t, "server-a", nil), t, texts, at).Report)
 	s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.RclSourceA, dfiMappingRetire))
 	ctx, cancel := context.WithCancel(s.E.Ctx)
 	defer cancel()

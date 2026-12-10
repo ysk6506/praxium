@@ -37,6 +37,8 @@ const (
 )
 
 // Store is the record of runs, the sources of the KGs and the receiving of a source, on one database.
+// The hook fields below are exported only so the tests that live in other packages
+// (pgingestmake, pgingestrun, pgingestmeasure; ADR-0226) can set them.
 type Store struct {
 	pool *pgconn.Pool
 	// IdentSeen is the hook the tests of the identification watch its statements by (see IdentObserver); it is nil in the code that runs.

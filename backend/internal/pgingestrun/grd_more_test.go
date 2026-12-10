@@ -52,8 +52,8 @@ func TestGrdARunDiscardedInItsCleaningKeepsWhatItAppliedAndTheNextRunComputesEve
 	pgingestrig.GrdGo(v, t, steps[0], pgingestrig.GrdAt(0), nil)
 	// the second run is left in its cleaning (its apply and its volatile values are done), as one whose cleaning failed
 	l := grdLeave(v, t, steps[1], pgingestrig.GrdAt(1), grdStlSeen, "take away the problems of what the run computed", 1)
-	if flwStage(s, t, l.No) != ingest.RunSettling || pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)) != flwFrozen[1] {
-		t.Fatalf("the run was left %s with the KG %s", flwStage(s, t, l.No), pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)))
+	if flwStage(s, t, l.No) != ingest.RunSettling || flwHashText(flwHead(v, t)) != flwFrozen[1] {
+		t.Fatalf("the run was left %s with the KG %s", flwStage(s, t, l.No), flwHashText(flwHead(v, t)))
 	}
 	applied := pgingestrig.GrdContent(s, t)
 	w := pgingestrig.FlwServerOf(s, t, "server-b", nil)
@@ -63,8 +63,8 @@ func TestGrdARunDiscardedInItsCleaningKeepsWhatItAppliedAndTheNextRunComputesEve
 	if err != nil || end != want || flwStage(s, t, l.No) != ingest.RunDiscarded || stlEmpty(s, t) != 0 || grdMarks(s, t) != "true true" {
 		t.Fatalf("the discard came out as %+v (%v), the run %s, %d staged rows, the marks %s", end, err, flwStage(s, t, l.No), stlEmpty(s, t), grdMarks(s, t))
 	}
-	if pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)) != flwFrozen[1] {
-		t.Errorf("the discard took back what the run applied: %s", pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)))
+	if flwHashText(flwHead(v, t)) != flwFrozen[1] {
+		t.Errorf("the discard took back what the run applied: %s", flwHashText(flwHead(v, t)))
 	}
 	if _, err := pgingestrig.FlwFlowOf(w, steps[1]).Discard(s.E.Ctx, held); err == nil {
 		t.Error("a run that is over was discarded again")
@@ -76,10 +76,10 @@ func TestGrdARunDiscardedInItsCleaningKeepsWhatItAppliedAndTheNextRunComputesEve
 		t.Errorf("the run after the discard came out as %s, computing everything %s, the marks %s, the KG\n%s\nand as the discarded run applied it\n%s", res.End.Stage,
 			pgingestrig.GrdCounts(s, t, l.No, "identify,full"), grdMarks(s, t), pgingestrig.GrdContent(s, t), applied)
 	}
-	if pgingestrig.GrdContent(s, t) == "" || pgingestrig.FlwHashText(pgingestrig.FlwHead(w, t)) == flwFrozen[0] {
+	if pgingestrig.GrdContent(s, t) == "" || flwHashText(flwHead(w, t)) == flwFrozen[0] {
 		t.Error("the KG after the discard is the one before the run that was discarded")
 	}
-	pgingestrig.FlwHead(w, t) // the KG is what its head says
+	flwHead(w, t) // the KG is what its head says
 }
 
 // [REQ-996] [REQ-477]
@@ -94,7 +94,7 @@ func TestGrdARunDiscardedBeforeItsApplyLeavesWhatIsKeptAndTheMarksAsTheyWere(t *
 	if err != nil || end != (ingest.RunEnd{Stage: ingest.RunDiscarded, Code: string(ingest.CodeRunDiscarded)}) || stlEmpty(s, t) != 0 {
 		t.Fatalf("the discard of a run that computes came out as %+v: %v", end, err)
 	}
-	if after := grdPermanent(s, t); after != before || pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)) != flwFrozen[0] {
+	if after := grdPermanent(s, t); after != before || flwHashText(flwHead(v, t)) != flwFrozen[0] {
 		t.Errorf("the discard before the apply changed what is kept or the KG:\n%s\n%s", before, after)
 	}
 }
@@ -193,8 +193,8 @@ func TestGrdTheIdentificationOfEverythingCutOffInItsSeedIsTakenOverToTheRunThatW
 	u.Sizes.IdentifyRows = 2
 	u.Clock.Set(pgingestrig.GrdAt(1).Add(5 * time.Hour))
 	res, err := pgingestrig.FlwFlowOf(u, steps[1]).Run(s.E.Ctx, flwTakeOver(u, t, l.No), nil)
-	if err != nil || res.End.Stage != ingest.RunSucceeded || !pgingestrig.FlwHead(u, t).Equal(pgingestrig.FlwHead(w, t)) {
-		t.Fatalf("the run taken over came out as %+v (%v) with %s, and the run that was not cut %s", res, err, pgingestrig.FlwHashText(pgingestrig.FlwHead(u, t)), pgingestrig.FlwHashText(pgingestrig.FlwHead(w, t)))
+	if err != nil || res.End.Stage != ingest.RunSucceeded || !flwHead(u, t).Equal(flwHead(w, t)) {
+		t.Fatalf("the run taken over came out as %+v (%v) with %s, and the run that was not cut %s", res, err, flwHashText(flwHead(u, t)), flwHashText(flwHead(w, t)))
 	}
 	if got, exp := grdReport(t, res.Report), grdReport(t, want.Report); got != exp {
 		t.Errorf("the report of the run taken over is\n%s\nand of the run that was not cut\n%s", got, exp)

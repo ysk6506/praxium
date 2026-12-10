@@ -20,7 +20,7 @@ func flwBefore(t *testing.T) (*pgingestrig.RdfSetup, *pgingestrig.FlwServer) {
 	t.Helper()
 	s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.RclSourceA, dfiMappingRetire))
 	v := pgingestrig.FlwServerOf(s, t, "server-a", nil)
-	pgingestrig.FlwWhole(v, t, dfiParitySteps()[0], pgingestrig.RdfT0)
+	flwWhole(v, t, dfiParitySteps()[0], pgingestrig.RdfT0)
 	return s, v
 }
 
@@ -71,7 +71,7 @@ func TestFlwACanceledRunEndsAsCanceledBeforeItsApplyAndBetweenItsChunksAndGoesOn
 	s, v := flwBefore(t)
 	n := 1
 	for _, c := range cases {
-		before := pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t))
+		before := flwHashText(flwHead(v, t))
 		v.Guard, v.Graph = nil, s.E.Pst
 		cancel := c.arm(v)
 		v.Clock.Set(pgingestrig.RdfT0.Add(time.Duration(n) * 13 * time.Hour))
@@ -85,7 +85,7 @@ func TestFlwACanceledRunEndsAsCanceledBeforeItsApplyAndBetweenItsChunksAndGoesOn
 			t.Errorf("%s: %d staged rows are left", c.name, k)
 		}
 		if c.ended == ingest.RunSucceeded {
-			if got := pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)); got != flwFrozen[n] {
+			if got := flwHashText(flwHead(v, t)); got != flwFrozen[n] {
 				t.Errorf("%s: the KG of a run that went on to its end is %s", c.name, got)
 			}
 			n++ // the source runs again: that run is the one that was canceled had it not been
@@ -94,7 +94,7 @@ func TestFlwACanceledRunEndsAsCanceledBeforeItsApplyAndBetweenItsChunksAndGoesOn
 		if res.End.Code != string(ingest.CodeRunCanceled) || res.End.Class != "" {
 			t.Errorf("%s: a canceled run ends with %+v", c.name, res.End)
 		}
-		if got := pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)); got != before {
+		if got := flwHashText(flwHead(v, t)); got != before {
 			t.Errorf("%s: the KG of a canceled run is %s, and it was %s before", c.name, got, before)
 		}
 	}
@@ -120,7 +120,7 @@ func TestFlwAServerThatLostTheRunWritesNothingAndComesBackQuietlyAndOneThatHolds
 		t.Fatalf("the server that lost the run wrote to it: %s", st)
 	}
 	res, err = pgingestrig.FlwFlowOf(b, dfiParitySteps()[0]).Run(s.E.Ctx, taken, nil)
-	if err != nil || res.End.Stage != ingest.RunSucceeded || pgingestrig.FlwHashText(pgingestrig.FlwHead(b, t)) != flwFrozen[0] {
+	if err != nil || res.End.Stage != ingest.RunSucceeded || flwHashText(flwHead(b, t)) != flwFrozen[0] {
 		t.Fatalf("the server that holds the run came out as %+v: %v", res, err)
 	}
 }
@@ -183,7 +183,7 @@ func TestFlwARunTakenOverAfterTheDefinitionsOfItsKGChangedFailsAsConfigWithItsSt
 		t.Errorf("%d staged rows are left", n)
 	}
 	// the next run is opened with the definitions there are now
-	pgingestrig.FlwWhole(changed, t, dfiParitySteps()[0], pgingestrig.RdfT0)
+	flwWhole(changed, t, dfiParitySteps()[0], pgingestrig.RdfT0)
 }
 
 // [REQ-989] [REQ-650]
@@ -203,7 +203,7 @@ func TestFlwARunThatChangesNothingAppliesNothingAndStillCleans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after.AppliedSeq != head.AppliedSeq || after.LastApplyID == ingest.ApplyIDOf(l.No) || pgingestrig.FlwHashText(after.Hash) != flwFrozen[0] {
+	if after.AppliedSeq != head.AppliedSeq || after.LastApplyID == ingest.ApplyIDOf(l.No) || flwHashText(after.Hash) != flwFrozen[0] {
 		t.Errorf("a run that changes nothing moved the head from %+v to %+v", head, after)
 	}
 	if n := stlEmpty(s, t); n != 0 {

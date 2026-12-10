@@ -23,10 +23,10 @@ func (p *pinRevision) SourceRevision(_ context.Context, source string) (string, 
 // A run is pinned to the revision of its source and keeps it, apart from the definition set it applies by; it ends well when the source is the same when
 // the collecting is over.
 func TestPinARunKeepsTheRevisionOfTheSourceItCollectedBy(t *testing.T) {
-	s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.DvfDerivedSource, pgingestrig.DvfDerivedMapping))
+	s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, dvfDerivedSource, dvfDerivedMapping))
 	v := pgingestrig.FlwServerOf(s, t, "server-a", nil)
 	pin := &pinRevision{now: s.Plan.SourceRevision()}
-	f := pgingestrig.FlwFlowOf(v, pgingestrig.PgiTexts{"ds_a": pgingestrig.DvfText([][2]string{{"a1", "x;y"}})})
+	f := pgingestrig.FlwFlowOf(v, pgingestrig.PgiTexts{"ds_a": dvfText([][2]string{{"a1", "x;y"}})})
 	f.Pin = pin
 	v.Clock.Set(pgingestrig.RdfT0)
 	res, err := f.Run(s.E.Ctx, pgingestrig.FlwOpen(v, t), nil)
@@ -42,9 +42,9 @@ func TestPinARunKeepsTheRevisionOfTheSourceItCollectedBy(t *testing.T) {
 // A run whose source was changed while it collected throws what it collected away and fails: nothing is computed, nothing is applied, and the staged tables
 // are empty.
 func TestPinARunWhoseSourceChangedWhileItCollectedDiscardsWhatItCollectedAndFails(t *testing.T) {
-	s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.DvfDerivedSource, pgingestrig.DvfDerivedMapping))
+	s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, dvfDerivedSource, dvfDerivedMapping))
 	v := pgingestrig.FlwServerOf(s, t, "server-a", nil)
-	f := pgingestrig.FlwFlowOf(v, pgingestrig.PgiTexts{"ds_a": pgingestrig.DvfText([][2]string{{"a1", "x;y"}, {"a2", "z"}})})
+	f := pgingestrig.FlwFlowOf(v, pgingestrig.PgiTexts{"ds_a": dvfText([][2]string{{"a1", "x;y"}, {"a2", "z"}})})
 	f.Pin = &pinRevision{now: "another-revision"}
 	v.Clock.Set(pgingestrig.RdfT0)
 	res, err := f.Run(s.E.Ctx, pgingestrig.FlwOpen(v, t), nil)

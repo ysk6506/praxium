@@ -40,7 +40,7 @@ func TestRecEveryRecordOfARunEndsInOneOfFourAndTheFourAddUp(t *testing.T) {
 		"ds_r": "rack,tag,label\nk1,T1,L1\nk2,T2,\nk3,,L3\nk4,T4,L4\nk4,T4,L4 again\n",
 		"ds_x": "id,val\nx1,a\nx2,b\nx3,c\n",
 	}
-	res := pgingestrig.FlwWhole(v, t, texts, pgingestrig.RdfT0)
+	res := flwWhole(v, t, texts, pgingestrig.RdfT0)
 	r := recFates(t, res, "ds_r")
 	// k1 and k4 make objects (k4 twice: the later row is the record, the earlier is a duplicate), k2 is filtered by the rule, k3 has no key
 	if *r != (ingest.ReportFates{Used: 3, Filtered: 1, Problem: 1}) {
@@ -61,7 +61,7 @@ func TestRecEveryRecordOfARunEndsInOneOfFourAndTheFourAddUp(t *testing.T) {
 	}
 	// the census follows the records: k3 is fixed, k4 loses its rule's label, a row is added
 	texts["ds_r"] = "rack,tag,label\nk1,T1,L1\nk2,T2,L2\nk3,T3,L3\nk4,T4,\nk5,T5,L5\n"
-	res = pgingestrig.FlwWhole(v, t, texts, pgingestrig.RdfT0.Add(13*time.Hour))
+	res = flwWhole(v, t, texts, pgingestrig.RdfT0.Add(13*time.Hour))
 	if r := recFates(t, res, "ds_r"); *r != (ingest.ReportFates{Used: 4, Filtered: 1}) {
 		t.Fatalf("%+v", r)
 	}
@@ -73,8 +73,8 @@ func TestRecARunThatSawFewRowsCountsOnlyThem(t *testing.T) {
 	s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, recSource, recMapping))
 	v := pgingestrig.FlwServerOf(s, t, "server-a", nil)
 	texts := pgingestrig.PgiTexts{"ds_r": "rack,tag,label\nk1,T1,L1\nk2,T2,L2\nk3,T3,L3\n", "ds_x": "id,val\nx1,a\n"}
-	pgingestrig.FlwWhole(v, t, texts, pgingestrig.RdfT0)
-	res := pgingestrig.FlwWhole(v, t, pgingestrig.PgiTexts{"ds_r": "rack,tag,label\nk1,T1,L1\nk2,T2,L2\nk3,T3,L3\n", "ds_x": "id,val\nx1,a\nx2,b\n"}, pgingestrig.RdfT0.Add(13*time.Hour))
+	flwWhole(v, t, texts, pgingestrig.RdfT0)
+	res := flwWhole(v, t, pgingestrig.PgiTexts{"ds_r": "rack,tag,label\nk1,T1,L1\nk2,T2,L2\nk3,T3,L3\n", "ds_x": "id,val\nx1,a\nx2,b\n"}, pgingestrig.RdfT0.Add(13*time.Hour))
 	if r := recFates(t, res, "ds_x"); r.Total() != 2 || r.Unused != 2 {
 		t.Fatalf("%+v", r)
 	}

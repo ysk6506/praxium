@@ -2,7 +2,6 @@ package pgingestrun
 
 import (
 	"github.com/ysk6506/praxium/backend/internal/ingest"
-	"github.com/ysk6506/praxium/backend/internal/pgingestrig"
 	"slices"
 	"sort"
 	"strings"
@@ -47,7 +46,7 @@ func TestCtlTheContextOfAKeyMakesTheLinkToTheNearestParentOfItsTypeWithTheBasisA
 	if rep.Links.Links != len(ctlFirstLinks) || rep.Links.Ambiguous != 1 || rep.Links.Missing != 0 {
 		t.Errorf("the computation of the links says %+v", rep.Links)
 	}
-	if got, want := pgingestrig.CtlProblems(s, t), "ds_planes/P2/link_target_ambiguous ds_racks/K6/context_parent_missing"; got != want {
+	if got, want := ctlProblems(s, t), "ds_planes/P2/link_target_ambiguous ds_racks/K6/context_parent_missing"; got != want {
 		t.Errorf("the problems of the records are %q, want %q", got, want)
 	}
 	// the building is on three rows and the floor F1 on two: the records that make a link another record makes are not used for it, as
@@ -114,7 +113,7 @@ func TestCtlTheLinkOfAContextFollowsItsObjectAndItsParentAndTheSameCaptureAgainC
 	same("a room that retired", noRoom, ctlLinesWith(wantMoved, "LOCATED_IN Rack:rack b>Room:R1 declared [src_ctl/ds_racks/K2]", "",
 		"LOCATED_IN Rack:rack a>Room:R2 declared [src_ctl/ds_racks/K1]", "LOCATED_IN Rack:rack c>Room:R2 declared [src_ctl/ds_racks/K3]",
 		"LOCATED_IN Room:R2>Floor:F2 declared [src_ctl/ds_places/3]", "LOCATED_IN Floor:F2>Building:B1 declared [src_ctl/ds_places/3]"))
-	if got := pgingestrig.CtlProblems(s, t); !strings.Contains(got, "ds_racks/K1/link_target_missing") || !strings.Contains(got, "ds_racks/K3/link_target_missing") {
+	if got := ctlProblems(s, t); !strings.Contains(got, "ds_racks/K1/link_target_missing") || !strings.Contains(got, "ds_racks/K3/link_target_missing") {
 		t.Errorf("the racks whose room is gone are not told: %s", got)
 	}
 }

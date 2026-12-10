@@ -45,7 +45,7 @@ func ctlNoPrint(report string) string {
 func TestCtlARunCutOffWhileItGivesTheEndsOfTheContextsOrMakesTheirLinksIsTakenOverAndEndsAsARunThatWasNot(t *testing.T) {
 	ref, rv := ctlNew(t)
 	whole := ctlRun(rv, t, ctlFirst(), 0)
-	want, wantReport := pgingestrig.FlwHashText(pgingestrig.FlwHead(rv, t)), flwReportText(t, whole)
+	want, wantReport := flwHashText(flwHead(rv, t)), flwReportText(t, whole)
 	if whole.Links.Links == 0 {
 		t.Fatal("the capture makes no link")
 	}
@@ -98,7 +98,7 @@ func TestCtlARunCutOffWhileItGivesTheEndsOfTheContextsOrMakesTheirLinksIsTakenOv
 			t.Fatalf("%s: a run whose server went down came out as %+v (%v), and its record is %s", c.name, res, err, flwStage(s, t, l.No))
 		}
 	}
-	if got := pgingestrig.FlwHashText(pgingestrig.FlwHead(pgingestrig.FlwServerOf(s, t, "reader", nil), t)); got != want {
+	if got := flwHashText(flwHead(pgingestrig.FlwServerOf(s, t, "reader", nil), t)); got != want {
 		t.Errorf("the KG of the run taken over has the hash %s, and a run that was not cut off %s", got, want)
 	}
 	if got := ctlLinks(s, t, true); fmt.Sprint(got) != fmt.Sprint(ctlLinks(ref, t, true)) {

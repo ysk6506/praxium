@@ -2,7 +2,6 @@ package pgingestrig
 
 import (
 	"context"
-	"fmt"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -61,31 +60,3 @@ func FlwOpen(v *FlwServer, t TB) ingest.RunLease {
 	}
 	return l
 }
-
-// flwWhole opens a run of the texts at a time and runs it to its end, which must be a success.
-func FlwWhole(v *FlwServer, t TB, texts PgiTexts, at time.Time) ingest.FlowResult {
-	t.Helper()
-	v.Clock.Set(at)
-	l := FlwOpen(v, t)
-	res, err := FlwFlowOf(v, texts).Run(v.S.E.Ctx, l, nil)
-	if err != nil || res.End.Stage != ingest.RunSucceeded {
-		t.Fatalf("the run of %s ended at %+v: %v", at, res, err)
-	}
-	return res
-}
-
-// flwHead is the state hash of the KG, which is checked against the rows it has (Verify).
-func FlwHead(v *FlwServer, t TB) graph.HashState {
-	t.Helper()
-	h, err := v.S.E.Pst.Head(v.S.E.Ctx, v.S.Kg.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := v.App.Verify(v.S.E.Ctx, v.S.Kg.ID); err != nil {
-		t.Fatalf("the KG is not what its head says: %v", err)
-	}
-	return h.Hash
-}
-
-// flwHashText is the first 16 hex digits of a state hash and its rows.
-func FlwHashText(h graph.HashState) string { return fmt.Sprintf("%x/%d", h.Sum[:8], h.Rows) }

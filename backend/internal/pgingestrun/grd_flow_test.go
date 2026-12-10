@@ -55,7 +55,7 @@ func TestGrdTheServiceStopsAFirstApplyAndTheRunChangesNothingPermanentAndTheSame
 	ref := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.RclSourceA, dfiMappingRetire))
 	w := pgingestrig.FlwServerOf(ref, t, "server-b", nil)
 	_, want := pgingestrig.GrdGo(w, t, texts, pgingestrig.RdfT0, pgingestrig.GrdSafeguard(ref, t, ingest.CommandLinePolicy))
-	if want.End.Stage != ingest.RunSucceeded || pgingestrig.FlwHashText(pgingestrig.FlwHead(w, t)) != flwFrozen[0] || flwReportText(t, want.Report) != flwFrozenReport {
+	if want.End.Stage != ingest.RunSucceeded || flwHashText(flwHead(w, t)) != flwFrozen[0] || flwReportText(t, want.Report) != flwFrozenReport {
 		t.Fatalf("a first apply on the command line came out as %+v", want)
 	}
 	s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.RclSourceA, dfiMappingRetire))
@@ -79,8 +79,8 @@ func TestGrdTheServiceStopsAFirstApplyAndTheRunChangesNothingPermanentAndTheSame
 	}
 	// the service lets it go when it is accepted, and the run is the one a run with no guard is
 	_, accepted := pgingestrig.GrdGo(v, t, texts, pgingestrig.RdfT0, pgingestrig.GrdSafeguard(s, t, ingest.ServicePolicy, ingest.GuardFirstApply))
-	if accepted.End.Stage != ingest.RunSucceeded || pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)) != flwFrozen[0] || pgingestrig.GrdContent(s, t) != pgingestrig.GrdContent(ref, t) {
-		t.Fatalf("the accepted run came out as %+v with %s", accepted, pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)))
+	if accepted.End.Stage != ingest.RunSucceeded || flwHashText(flwHead(v, t)) != flwFrozen[0] || pgingestrig.GrdContent(s, t) != pgingestrig.GrdContent(ref, t) {
+		t.Fatalf("the accepted run came out as %+v with %s", accepted, flwHashText(flwHead(v, t)))
 	}
 	if got, exp := grdReport(t, accepted.Report), grdReport(t, want.Report); got != exp {
 		t.Errorf("the report of the accepted run is\n%s\nand of a run with no guard\n%s", got, exp)
@@ -118,8 +118,8 @@ func TestGrdTheCommandLineStopsAMassLossOfATypeWithItsNumbersAndTheSameRunAccept
 	}
 	// the same input again, the mass loss accepted: the KG and the report are the ones of the run that had no guard
 	_, res = pgingestrig.GrdGo(v, t, steps[3], pgingestrig.GrdAt(3), pgingestrig.GrdSafeguard(s, t, ingest.CommandLinePolicy, ingest.GuardMassLoss))
-	if res.End.Stage != ingest.RunSucceeded || !pgingestrig.FlwHead(v, t).Equal(pgingestrig.FlwHead(w, t)) {
-		t.Fatalf("the accepted run came out as %+v with %s, and the run with no guard %s", res, pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)), pgingestrig.FlwHashText(pgingestrig.FlwHead(w, t)))
+	if res.End.Stage != ingest.RunSucceeded || !flwHead(v, t).Equal(flwHead(w, t)) {
+		t.Fatalf("the accepted run came out as %+v with %s, and the run with no guard %s", res, flwHashText(flwHead(v, t)), flwHashText(flwHead(w, t)))
 	}
 	if got, exp := flwReportText(t, res.Report), flwReportText(t, want.Report); got != exp {
 		t.Errorf("the report of the accepted run is\n%s\nand of the run with no guard\n%s", got, exp)
@@ -153,7 +153,7 @@ func TestGrdTheFirstRunOfANewSourceComputesEverythingAndTheCleaningPutsOutTheMar
 	}
 	l, res = pgingestrig.GrdGo(v, t, steps[1], pgingestrig.GrdAt(1), nil)
 	if res.End.Stage != ingest.RunSucceeded || pgingestrig.GrdCounts(s, t, l.No, "identify,full") != "" || pgingestrig.GrdCounts(s, t, l.No, "marks,full_compute") != "false" ||
-		pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)) != flwFrozen[1] {
+		flwHashText(flwHead(v, t)) != flwFrozen[1] {
 		t.Errorf("the second run computed everything: %s %s", pgingestrig.GrdCounts(s, t, l.No, "identify,full"), pgingestrig.GrdCounts(s, t, l.No, "marks"))
 	}
 	st, err := s.E.St.RunState(s.E.Ctx, l.No)
@@ -177,8 +177,8 @@ func TestGrdARestoreMarksTheSourcesAndTheFirstRunAfterItComputesEverythingAndPut
 		t.Fatal(err)
 	}
 	// the KG is the one of the first run again; the definitions are the ones of the run applied then, so the source is not received whole
-	if pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)) != flwFrozen[0] || grdMarks(s, t) != "false true" {
-		t.Fatalf("after the restore the KG is %s and the marks %s", pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)), grdMarks(s, t))
+	if flwHashText(flwHead(v, t)) != flwFrozen[0] || grdMarks(s, t) != "false true" {
+		t.Fatalf("after the restore the KG is %s and the marks %s", flwHashText(flwHead(v, t)), grdMarks(s, t))
 	}
 	// the run after the restore computes everything, and the cleaning puts the marks out (a link the restore brought back that no reference
 	// names is not closed by it: the known limit of ADR-0130, so the KG is not held to the one of the runs with no restore here)
@@ -187,7 +187,7 @@ func TestGrdARestoreMarksTheSourcesAndTheFirstRunAfterItComputesEverythingAndPut
 		pgingestrig.GrdCounts(s, t, l.No, "marks,generation") != "2" || grdMarks(s, t) != "false false" {
 		t.Errorf("the run after the restore came out as %s, computing everything %s, the marks %s", res.End.Stage, pgingestrig.GrdCounts(s, t, l.No, "identify,full"), grdMarks(s, t))
 	}
-	pgingestrig.FlwHead(v, t) // the KG is what its head says
+	flwHead(v, t) // the KG is what its head says
 	// and a computation of everything of that state has no row of difference
 	s.E.Exec(t, `UPDATE source_state SET full_compute = true WHERE src_no = $1`, s.Ref.SrcNo)
 	if _, again := pgingestrig.GrdGo(v, t, steps[2], pgingestrig.GrdAt(2).Add(time.Hour), nil); again.Report.Diff.Rows != 0 {
@@ -245,8 +245,8 @@ func TestGrdASourceReceivedWholeTakesAgainTheRecordsKeptUnderAnotherDeclarationA
 	if n := s.E.Count(t, fmt.Sprintf(`SELECT count(*) FROM %s WHERE dataset_no = $1 AND decl_rev = 1`, pgingestrig.PgiTable(s.Ref, pgschema.TableRawRecord)), s.RdfNo("ds_rk")); n != 3 {
 		t.Errorf("%d racks are kept under the declaration of now", n)
 	}
-	if pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)) != flwFrozen[0] {
-		t.Errorf("the KG of the source received whole is %s", pgingestrig.FlwHashText(pgingestrig.FlwHead(v, t)))
+	if flwHashText(flwHead(v, t)) != flwFrozen[0] {
+		t.Errorf("the KG of the source received whole is %s", flwHashText(flwHead(v, t)))
 	}
 	// a dataset left out whole (its header is not the declared one): the source was not received whole, and stays marked
 	s.E.Exec(t, `UPDATE source_state SET full_receive = true WHERE src_no = $1`, s.Ref.SrcNo)

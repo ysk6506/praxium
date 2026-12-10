@@ -56,7 +56,7 @@ func TestSloTheRackTwoSourcesSayIsTheOneOfTheSourceFirstInTheOrderWhicheverWasRe
 		{"the second source by its rank", 1, 0, []bool{false}, `RB ["src_rcl_b/ds_mt/M7"]`,
 			"ds_sv/SV7: " + sloDecided("M7", "RA", "RB", "its source src_rcl_b comes first in the order of the sources (its rank 0 is before the rank 1 of src_rcl_a)")},
 	} {
-		planA, planB := pgingestrig.PrkPlans(t, c.rankA, c.rankB)
+		planA, planB := prkPlans(t, c.rankA, c.rankB)
 		for _, bFirst := range c.orders {
 			k := pgingestrig.PrkNew(t, planA, planB, bFirst)
 			first, second, textsFirst, textsSecond := k.Va, k.Vb, sloTextsA, sloTextsB
@@ -85,13 +85,13 @@ func TestSloTheRackTwoSourcesSayIsTheOneOfTheSourceFirstInTheOrderWhicheverWasRe
 
 // [REQ-778] [REQ-772]
 func TestSloRanksTurnedRoundGiveTheOtherRackAtTheNextRunAndOnceTheWinnersRecordClosesTheOtherRecordIsReadAgainAndItsRackComesIn(t *testing.T) {
-	planA, planB := pgingestrig.PrkPlans(t, 0, 1)
+	planA, planB := prkPlans(t, 0, 1)
 	k := pgingestrig.PrkNew(t, planA, planB, false)
 	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, k.Va, sloTextsA, 0))
 	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, k.Vb, sloTextsB, 1))
 	objects := prkObjects(k.A, t)
 	// the second source put first by its rank: the run accepted computes everything and the rack is the second source's
-	planA1, planB0 := pgingestrig.PrkPlans(t, 1, 0)
+	planA1, planB0 := prkPlans(t, 1, 0)
 	pgingestrig.PrkServe(&k, t, planA1, planB0)
 	_, res := pgingestrig.PrkGo(k.Va, t, sloTextsA, 2, pgingestrig.PrkService(k.A, t, ingest.GuardDefinitionsChanged))
 	pgingestrig.PrkOK(t, "the run after the ranks changed", res)
@@ -127,7 +127,7 @@ func TestSloRanksTurnedRoundGiveTheOtherRackAtTheNextRunAndOnceTheWinnersRecordC
 func TestSloAKGWhereTheLinkTheKGHadKeptTheEndIsStoppedForTheRules3AndTheRunAcceptedTakesTheRackOfTheSourceFirstInTheOrder(t *testing.T) {
 	// the KG the rules 3 made of the second source received first: its link kept the end whatever the order of the sources. It is made
 	// here with the second source first in the order, which gives the same KG.
-	planA1, planB0 := pgingestrig.PrkPlans(t, 1, 0)
+	planA1, planB0 := prkPlans(t, 1, 0)
 	k := pgingestrig.PrkNew(t, planA1, planB0, true)
 	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, k.Vb, sloTextsB, 0))
 	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, k.Va, sloTextsA, 1))
@@ -135,7 +135,7 @@ func TestSloAKGWhereTheLinkTheKGHadKeptTheEndIsStoppedForTheRules3AndTheRunAccep
 		t.Fatalf("the KG of the rules before: %s", got)
 	}
 	// the definitions put the first source first, and the first source is written down as having applied them by the rules 3
-	planA, planB := pgingestrig.PrkPlans(t, 0, 1)
+	planA, planB := prkPlans(t, 0, 1)
 	pgingestrig.PrkServe(&k, t, planA, planB)
 	set := k.Va.Plans.DefinitionSet()
 	k.A.E.Exec(t, `UPDATE source_state SET applied_definition_set = $2, `+pgschema.ColAppliedRules+` = 3 WHERE src_no = $1`, k.A.Ref.SrcNo, set[:])
@@ -148,9 +148,9 @@ func TestSloAKGWhereTheLinkTheKGHadKeptTheEndIsStoppedForTheRules3AndTheRunAccep
 	}
 	l, res = pgingestrig.PrkGo(k.Va, t, sloTextsA, 2, pgingestrig.PrkService(k.A, t, ingest.GuardRulesChanged))
 	pgingestrig.PrkOK(t, "the run accepted", res)
-	if pgingestrig.GrdCounts(k.A, t, l.No, "identify,full") != "true" || pgingestrig.PrkRulesOf(k.A, t) != ingest.ComputationRules || ingest.ComputationRules != 5 || res.Report.Isolate.Cardinality != 1 {
+	if pgingestrig.GrdCounts(k.A, t, l.No, "identify,full") != "true" || prkRulesOf(k.A, t) != ingest.ComputationRules || ingest.ComputationRules != 5 || res.Report.Isolate.Cardinality != 1 {
 		t.Errorf("the run accepted computed everything %s, applied by the rules %d, %d links lost a place", pgingestrig.GrdCounts(k.A, t, l.No, "identify,full"),
-			pgingestrig.PrkRulesOf(k.A, t), res.Report.Isolate.Cardinality)
+			prkRulesOf(k.A, t), res.Report.Isolate.Cardinality)
 	}
 	fresh := pgingestrig.PrkNew(t, planA, planB, true)
 	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, fresh.Vb, sloTextsB, 0))
@@ -205,7 +205,7 @@ func sloRacksSorted(s *pgingestrig.RdfSetup, t *testing.T) string {
 func TestSloAfterRandomChangesOfTwoSourcesEveryServerHasTheRackOfTheSourceFirstInTheOrderAndTheComputationOfEverythingChangesNothing(t *testing.T) {
 	rng := kernel.NewSeededRng(41)
 	pick := func(n int) int { return int(rng.Uint64() % uint64(n)) }
-	planA, planB := pgingestrig.PrkPlans(t, 0, 1)
+	planA, planB := prkPlans(t, 0, 1)
 	k := pgingestrig.PrkNew(t, planA, planB, false)
 	racks := []string{"RA,RK1", "RB,RK2", "RC,RK3"}
 	a := []sloMount{{"SV1", "sn1", 1}}
@@ -267,7 +267,7 @@ func TestSloAfterRandomChangesOfTwoSourcesEveryServerHasTheRackOfTheSourceFirstI
 
 // [REQ-778]
 func TestSloAServerThatTakesTheComputationOfTheLinksOverWithAnotherOrderOfTheSourcesIsRefused(t *testing.T) {
-	k := pgingestrig.LkoTwo(t, 0, 1, false)
+	k := lkoTwo(t, 0, 1, false)
 	la := pgingestrig.RclPrepare(k.A, t, sloTextsA, pgingestrig.RclAt(0), true)
 	ctx, st := k.A.E.Ctx, k.A.E.St
 	start := pgingestrig.RclStart(k.Plans, 1)
@@ -275,7 +275,7 @@ func TestSloAServerThatTakesTheComputationOfTheLinksOverWithAnotherOrderOfTheSou
 		t.Fatal(err)
 	}
 	// the same sources in the other order: the ranks turned round
-	turned := map[int64]*ingest.Plan{k.A.Ref.SrcNo: pgingestrig.PgiPlan(t, pgingestrig.LkoRanked(pgingestrig.RclSourceA, 1), pgingestrig.RclMappingA), k.B.Ref.SrcNo: pgingestrig.PgiPlan(t, pgingestrig.LkoRanked(pgingestrig.RclSourceB, 0), pgingestrig.RclMappingB)}
+	turned := map[int64]*ingest.Plan{k.A.Ref.SrcNo: pgingestrig.PgiPlan(t, lkoRanked(pgingestrig.RclSourceA, 1), pgingestrig.RclMappingA), k.B.Ref.SrcNo: pgingestrig.PgiPlan(t, lkoRanked(pgingestrig.RclSourceB, 0), pgingestrig.RclMappingB)}
 	next := pgingestrig.RclTakeOver(k.A, t, la, "server-b")
 	if _, err := ingest.RunRecomputeLinks(ctx, st, next, pgingestrig.RclStart(turned, 1), pgingestrig.RclMaker(t, k.A, turned)); kernel.CodeOf(err) != kernel.CodeConflict {
 		t.Errorf("a server with another order of the sources took the run over: %v", err)

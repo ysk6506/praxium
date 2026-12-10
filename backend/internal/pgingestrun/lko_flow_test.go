@@ -1,4 +1,4 @@
-package pgingestmake
+package pgingestrun
 
 import (
 	"database/sql"
@@ -14,17 +14,41 @@ import (
 	"time"
 )
 
+// lkoRanked is the definition of a source with the rank given (a negative rank leaves the field out).
+func lkoRanked(src string, rank int) string {
+	if rank < 0 {
+		return src
+	}
+	return strings.Replace(src, `"adapter":"file"`, fmt.Sprintf(`"rank":%d,"adapter":"file"`, rank), 1)
+}
+
+// lkoTwo is a KG with the two sources of the links attached with the ranks given (the second one finds the rack and the server the first
+// makes, rclMappingB), the second attached first when bFirst, so that its number is the smaller one.
+func lkoTwo(t *testing.T, rankA, rankB int, bFirst bool) pgingestrig.RclKnown {
+	t.Helper()
+	planA, planB := pgingestrig.PgiPlan(t, lkoRanked(pgingestrig.RclSourceA, rankA), pgingestrig.RclMappingA), pgingestrig.PgiPlan(t, lkoRanked(pgingestrig.RclSourceB, rankB), pgingestrig.RclMappingB)
+	var a, b *pgingestrig.RdfSetup
+	if bFirst {
+		b = pgingestrig.RdfNew(t, planB)
+		a = &pgingestrig.RdfSetup{E: b.E, Kg: b.Kg, Plan: planA, Ref: b.E.Attach(t, b.Kg, planA)}
+	} else {
+		a = pgingestrig.RdfNew(t, planA)
+		b = &pgingestrig.RdfSetup{E: a.E, Kg: a.Kg, Plan: planB, Ref: a.E.Attach(t, a.Kg, planB)}
+	}
+	return pgingestrig.RclKnown{A: a, B: b, Plans: map[int64]*ingest.Plan{a.Ref.SrcNo: a.Plan, b.Ref.SrcNo: b.Plan}}
+}
+
 // lkoReasons is the reasons of the conflicts of the links of the run, as dataset/key: reason.
 func lkoReasons(s *pgingestrig.RdfSetup, t *testing.T) []string {
 	t.Helper()
 	return pgingestrig.ExpList(s.E, t, fmt.Sprintf(`SELECT d.dataset_id || '/' || c.key || ': ' || p.reason FROM "s_%[1]d".calc_problem p JOIN "s_%[1]d".calc_record c ON c.rid = p.rid
-		JOIN source_dataset d ON d.dataset_no = c.dataset_no WHERE p.kind = '%[2]s' AND p.reason LIKE '%[3]s%%' ORDER BY 1`, s.Ref.KGNo, pgschema.ProblemSourceConflict, rclConflictReason))
+		JOIN source_dataset d ON d.dataset_no = c.dataset_no WHERE p.kind = '%[2]s' AND p.reason LIKE '%[3]s%%' ORDER BY 1`, s.Ref.KGNo, pgschema.ProblemSourceConflict, pgingestrig.RclConflictReason))
 }
 
 // lkoStepOutcome runs the first source (the server SV7 in the rack at 3) and then the second (the mount M7 of the same server in the same
 // rack at 5) up to their links, with pages of the size given, and gives what the run of the second made: the links staged, the references
 // of the ends, the problems and their reasons, and whether a record that was used for a link on a page lost it to one of a later page.
-func lkoStepOutcome(k pgingestrig.RclKnown, t *testing.T, lines int) (string, rclLink, bool) {
+func lkoStepOutcome(k pgingestrig.RclKnown, t *testing.T, lines int) (string, pgingestrig.RclLink, bool) {
 	t.Helper()
 	la := pgingestrig.RclPrepare(k.A, t, pgingestrig.RclTextsA([]string{"RA,RK1"}, []string{"SV7,Zorvane,sn7,RK1,3,on"}, []string{"u1"}), pgingestrig.RclAt(0), true)
 	if n := pgingestrig.RclDo(k.A, t, la, k.Plans, lines).Links; n != 1 {
@@ -43,15 +67,15 @@ func lkoStepOutcome(k pgingestrig.RclKnown, t *testing.T, lines int) (string, rc
 	}
 	counts := pgingestrig.RclDo(k.B, t, lb, k.Plans, lines)
 	k.B.E.St.RclSeen = nil
-	got := rclStaged(k.B, t)
+	got := pgingestrig.RclStaged(k.B, t)
 	if len(got) != 1 || counts.Links != 1 || counts.Lost != 1 || counts.Carried == 0 || counts.Conflicts != 1 {
-		t.Fatalf("the links: %s (%+v)", rclText(got), counts)
+		t.Fatalf("the links: %s (%+v)", pgingestrig.RclText(got), counts)
 	}
-	var link rclLink
+	var link pgingestrig.RclLink
 	for _, g := range got {
 		link = g
 	}
-	out := rclText(got) + "\n" + strings.Join(rclRefs(k.B, t), "\n") + "\n" + strings.Join(rclProblems(k.B, t), " ") + "\n" + strings.Join(lkoReasons(k.B, t), "\n")
+	out := pgingestrig.RclText(got) + "\n" + strings.Join(pgingestrig.RclRefs(k.B, t), "\n") + "\n" + strings.Join(pgingestrig.RclProblems(k.B, t), " ") + "\n" + strings.Join(lkoReasons(k.B, t), "\n")
 	return out, link, displaced
 }
 
@@ -79,7 +103,7 @@ func TestLkoTheSameLinkOfTwoSourcesIsMadeByTheSourceFirstInTheOrderAndTheOtherRe
 			bFirst bool
 			lines  int
 		}{{false, 1}, {true, 0}} {
-			k := pgingestrig.LkoTwo(t, c.rankA, c.rankB, run.bFirst)
+			k := lkoTwo(t, c.rankA, c.rankB, run.bFirst)
 			got, link, flipped := lkoStepOutcome(k, t, run.lines)
 			if flipped {
 				displaced++
@@ -90,16 +114,16 @@ func TestLkoTheSameLinkOfTwoSourcesIsMadeByTheSourceFirstInTheOrderAndTheOtherRe
 				t.Errorf("%s: with the second source put first %v and pages of %d the run made\n%s\nand not\n%s", c.name, run.bFirst, run.lines, got, want)
 			}
 			if !strings.Contains(link.SourceRefs, c.winner) || strings.Count(link.SourceRefs, "/") != 2 || !strings.Contains(strings.ReplaceAll(link.Doc, " ", ""), c.position) {
-				t.Errorf("%s: the link is %s", c.name, link.rclText())
+				t.Errorf("%s: the link is %s", c.name, link.RclText())
 			}
 			winRef, loseRef := "ds_sv/SV7/2/0/"+link.Ref, "ds_mt/M7/2/1/-"
 			if c.rankB == 0 {
 				winRef, loseRef = "ds_mt/M7/2/0/"+link.Ref, "ds_sv/SV7/2/1/-"
 			}
-			if refs := strings.Join(rclRefs(k.B, t), "\n"); !strings.Contains(refs, winRef) || !strings.Contains(refs, loseRef) {
+			if refs := strings.Join(pgingestrig.RclRefs(k.B, t), "\n"); !strings.Contains(refs, winRef) || !strings.Contains(refs, loseRef) {
 				t.Errorf("%s: the references:\n%s", c.name, refs)
 			}
-			if problems := strings.Join(rclProblems(k.B, t), " "); problems != c.lost {
+			if problems := strings.Join(pgingestrig.RclProblems(k.B, t), " "); problems != c.lost {
 				t.Errorf("%s: the problems are %v, want %s", c.name, problems, c.lost)
 			}
 			if reasons := strings.Join(lkoReasons(k.B, t), "\n"); reasons != c.reason {
@@ -207,13 +231,13 @@ func lkoMount(s *pgingestrig.RdfSetup, t *testing.T) string {
 
 // [REQ-766] [REQ-769]
 func TestLkoTheLinkOfTwoSourcesIsTheFirstSourcesWhicheverWasReceivedFirstAndWhenItsRecordClosesTheNextOnesAndThenNone(t *testing.T) {
-	planA, planB := pgingestrig.PrkPlans(t, -1, -1) // one rank: src_rcl_a is first by its id
+	planA, planB := prkPlans(t, -1, -1) // one rank: src_rcl_a is first by its id
 	ab := pgingestrig.PrkNew(t, planA, planB, false)
-	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, ab.Va, pgingestrig.PrkTextsA, 0))
-	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, ab.Vb, pgingestrig.PrkTextsB, 1))
+	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, ab.Va, prkTextsA, 0))
+	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, ab.Vb, prkTextsB, 1))
 	ba := pgingestrig.PrkNew(t, planA, planB, true)
-	pgingestrig.PrkOK(t, "the second source first", pgingestrig.PrkRun(t, ba.Vb, pgingestrig.PrkTextsB, 0))
-	pgingestrig.PrkOK(t, "the first source after it", pgingestrig.PrkRun(t, ba.Va, pgingestrig.PrkTextsA, 1))
+	pgingestrig.PrkOK(t, "the second source first", pgingestrig.PrkRun(t, ba.Vb, prkTextsB, 0))
+	pgingestrig.PrkOK(t, "the first source after it", pgingestrig.PrkRun(t, ba.Va, prkTextsA, 1))
 	if a, b := lkoLinks(ab.A, t), lkoLinks(ba.A, t); a != b || a == "" {
 		t.Errorf("the order the sources were put and received in changes the links:\n%s\n---\n%s", a, b)
 	}
@@ -244,32 +268,32 @@ func TestLkoTheLinkOfTwoSourcesIsTheFirstSourcesWhicheverWasReceivedFirstAndWhen
 
 // [REQ-772] [REQ-769]
 func TestLkoAfterTheRanksChangeTheLinksAreTheOnesAKGMadeWithTheNewRanksHasAndTheRanksTakenBackGiveTheOldOnes(t *testing.T) {
-	planA, planB := pgingestrig.PrkPlans(t, -1, -1)
+	planA, planB := prkPlans(t, -1, -1)
 	k := pgingestrig.PrkNew(t, planA, planB, false)
-	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, k.Va, pgingestrig.PrkTextsA, 0))
-	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, k.Vb, pgingestrig.PrkTextsB, 1))
+	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, k.Va, prkTextsA, 0))
+	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, k.Vb, prkTextsB, 1))
 	before := lkoLinks(k.A, t)
 	// the second source is put first by its rank: the run accepted computes everything, and the link is its record's
-	planA1, planB0 := pgingestrig.PrkPlans(t, 1, 0)
+	planA1, planB0 := prkPlans(t, 1, 0)
 	pgingestrig.PrkServe(&k, t, planA1, planB0)
-	_, res := pgingestrig.PrkGo(k.Va, t, pgingestrig.PrkTextsA, 2, pgingestrig.PrkService(k.A, t, ingest.GuardDefinitionsChanged))
+	_, res := pgingestrig.PrkGo(k.Va, t, prkTextsA, 2, pgingestrig.PrkService(k.A, t, ingest.GuardDefinitionsChanged))
 	pgingestrig.PrkOK(t, "the run after the ranks changed", res)
 	if got := lkoMount(k.A, t); !strings.Contains(got, `["src_rcl_b/ds_mt/M7"]`) {
 		t.Errorf("after the ranks changed the link is %s", got)
 	}
 	fresh := pgingestrig.PrkNew(t, planA1, planB0, false)
-	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, fresh.Va, pgingestrig.PrkTextsA, 0))
-	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, fresh.Vb, pgingestrig.PrkTextsB, 1))
+	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, fresh.Va, prkTextsA, 0))
+	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, fresh.Vb, prkTextsB, 1))
 	if a, b := lkoLinks(k.A, t), lkoLinks(fresh.A, t); a != b {
 		t.Errorf("the links after the ranks changed are not the ones made with them:\n%s\n---\n%s", a, b)
 	}
 	// the other source's next run computes everything and finds nothing to change; the ranks taken back give the links back
-	_, res = pgingestrig.PrkGo(k.Vb, t, pgingestrig.PrkTextsB, 3, pgingestrig.PrkService(k.B, t, ingest.GuardDefinitionsChanged))
+	_, res = pgingestrig.PrkGo(k.Vb, t, prkTextsB, 3, pgingestrig.PrkService(k.B, t, ingest.GuardDefinitionsChanged))
 	if pgingestrig.PrkOK(t, "the other source", res); res.Report.Diff.Rows != 0 {
 		t.Errorf("the other source's run after the ranks changed has %d rows of difference", res.Report.Diff.Rows)
 	}
 	pgingestrig.PrkServe(&k, t, planA, planB)
-	_, res = pgingestrig.PrkGo(k.Va, t, pgingestrig.PrkTextsA, 4, pgingestrig.PrkService(k.A, t, ingest.GuardDefinitionsChanged))
+	_, res = pgingestrig.PrkGo(k.Va, t, prkTextsA, 4, pgingestrig.PrkService(k.A, t, ingest.GuardDefinitionsChanged))
 	if pgingestrig.PrkOK(t, "the run with the ranks taken back", res); lkoLinks(k.A, t) != before {
 		t.Errorf("the ranks taken back left the links\n%s\nand not\n%s", lkoLinks(k.A, t), before)
 	}
@@ -279,35 +303,35 @@ func TestLkoAfterTheRanksChangeTheLinksAreTheOnesAKGMadeWithTheNewRanksHasAndThe
 func TestLkoALinkTheRulesBeforeGaveTheLargerNumberIsTheFirstSourcesInTheRunAcceptedAfterTheStopForTheRules(t *testing.T) {
 	// the KG is made where the second source's record is used for the link: what the rules 2 made of two sources of one rank when the
 	// second has the larger number (it is put to the KG after the first)
-	planA1, planB0 := pgingestrig.PrkPlans(t, 1, 0)
+	planA1, planB0 := prkPlans(t, 1, 0)
 	k := pgingestrig.PrkNew(t, planA1, planB0, false)
-	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, k.Va, pgingestrig.PrkTextsA, 0))
-	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, k.Vb, pgingestrig.PrkTextsB, 1))
+	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, k.Va, prkTextsA, 0))
+	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, k.Vb, prkTextsB, 1))
 	if k.B.Ref.SrcNo <= k.A.Ref.SrcNo || !strings.Contains(lkoMount(k.A, t), `["src_rcl_b/ds_mt/M7"]`) {
 		t.Fatalf("the KG of the rules before: the numbers %d and %d, the link %s", k.A.Ref.SrcNo, k.B.Ref.SrcNo, lkoMount(k.A, t))
 	}
 	// the definitions are of one rank, and the first source is written down as having applied them by the rules 2 (a program before this one)
-	planA, planB := pgingestrig.PrkPlans(t, -1, -1)
+	planA, planB := prkPlans(t, -1, -1)
 	pgingestrig.PrkServe(&k, t, planA, planB)
 	set := k.Va.Plans.DefinitionSet()
 	k.A.E.Exec(t, `UPDATE source_state SET applied_definition_set = $2, `+pgschema.ColAppliedRules+` = 2 WHERE src_no = $1`, k.A.Ref.SrcNo, set[:])
-	l, res := pgingestrig.PrkGo(k.Va, t, pgingestrig.PrkTextsA, 2, pgingestrig.PrkService(k.A, t))
+	l, res := pgingestrig.PrkGo(k.Va, t, prkTextsA, 2, pgingestrig.PrkService(k.A, t))
 	if res.End.Code != string(ingest.CodeGuardStop) || pgingestrig.GrdCounts(k.A, t, l.No, "guard") != `[{"code": "computation_rules_changed", "stop": true}]` {
 		t.Fatalf("the run of the rules 2 came out as %+v: %s", res.End, pgingestrig.GrdCounts(k.A, t, l.No, "guard"))
 	}
 	if !strings.Contains(lkoMount(k.A, t), "src_rcl_b") {
 		t.Errorf("the stopped run changed the link: %s", lkoMount(k.A, t))
 	}
-	l, res = pgingestrig.PrkGo(k.Va, t, pgingestrig.PrkTextsA, 2, pgingestrig.PrkService(k.A, t, ingest.GuardRulesChanged))
+	l, res = pgingestrig.PrkGo(k.Va, t, prkTextsA, 2, pgingestrig.PrkService(k.A, t, ingest.GuardRulesChanged))
 	pgingestrig.PrkOK(t, "the run accepted", res)
-	if pgingestrig.GrdCounts(k.A, t, l.No, "identify,full") != "true" || pgingestrig.PrkRulesOf(k.A, t) != ingest.ComputationRules || res.Report.Diff.Rows == 0 {
+	if pgingestrig.GrdCounts(k.A, t, l.No, "identify,full") != "true" || prkRulesOf(k.A, t) != ingest.ComputationRules || res.Report.Diff.Rows == 0 {
 		t.Errorf("the run accepted computed everything %s, applied by the rules %d, with %d rows of difference", pgingestrig.GrdCounts(k.A, t, l.No, "identify,full"),
-			pgingestrig.PrkRulesOf(k.A, t), res.Report.Diff.Rows)
+			prkRulesOf(k.A, t), res.Report.Diff.Rows)
 	}
 	// the link is the first source's now, as in a KG made with these definitions by these rules from the start
 	fresh := pgingestrig.PrkNew(t, planA, planB, false)
-	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, fresh.Va, pgingestrig.PrkTextsA, 0))
-	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, fresh.Vb, pgingestrig.PrkTextsB, 1))
+	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, fresh.Va, prkTextsA, 0))
+	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, fresh.Vb, prkTextsB, 1))
 	if got := lkoMount(k.A, t); !strings.Contains(got, `["src_rcl_a/ds_sv/SV7"]`) || lkoLinks(k.A, t) != lkoLinks(fresh.A, t) {
 		t.Errorf("after the run of the new rules the links are\n%s\nand made from the start\n%s", lkoLinks(k.A, t), lkoLinks(fresh.A, t))
 	}

@@ -95,7 +95,7 @@ func TestHldAValueARowARuleFiltersOutWroteBeforeIsGoneInTheNextRunWhichComputesE
 	taken := &pgingestrig.RdfSetup{E: s.E, Kg: s.Kg, Plan: pgingestrig.PgiPlan(t, pgingestrig.RclSourceA, hldNoteMapping(hldKeepNon)), Ref: s.Ref}
 	l, res := pgingestrig.GrdGo(pgingestrig.FlwServerOf(taken, t, "server-a", nil), t, texts, pgingestrig.GrdAt(1), nil)
 	pgingestrig.PrkOK(t, "the next run", res)
-	if got := hldNames(s, t); got != "SV1 SV2" || pgingestrig.GrdCounts(s, t, l.No, "identify,full") != "true" || pgingestrig.PrkRulesOf(s, t) != ingest.ComputationRules {
+	if got := hldNames(s, t); got != "SV1 SV2" || pgingestrig.GrdCounts(s, t, l.No, "identify,full") != "true" || prkRulesOf(s, t) != ingest.ComputationRules {
 		t.Errorf("the names after the next run are %q (everything computed: %s)", got, pgingestrig.GrdCounts(s, t, l.No, "identify,full"))
 	}
 }

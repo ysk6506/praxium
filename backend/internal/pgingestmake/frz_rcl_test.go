@@ -17,7 +17,7 @@ func frzRclLine(t *testing.T, ref, src, dst, grade, basis string, doc, refs []by
 }
 
 // frzRclStaged is the lines of the links staged.
-func frzRclStaged(t *testing.T, staged map[string]rclLink) []string {
+func frzRclStaged(t *testing.T, staged map[string]pgingestrig.RclLink) []string {
 	t.Helper()
 	var out []string
 	for _, l := range staged {
@@ -83,17 +83,17 @@ func TestFrzRclTheStagedLinksAreTheOnesTheOldPipelineMadeFromTheSameCapturesAsFr
 
 // frzRclStep runs a step of the two sources up to their links and gives the links staged by the two, the problems of each and how many
 // links each staged.
-func frzRclStep(k pgingestrig.RclKnown, t *testing.T, n int, st rclStep) (map[string]rclLink, [2][]string, [2]int) {
+func frzRclStep(k pgingestrig.RclKnown, t *testing.T, n int, st rclStep) (map[string]pgingestrig.RclLink, [2][]string, [2]int) {
 	t.Helper()
 	at := pgingestrig.RdfT0.Add(time.Duration(n) * 13 * time.Hour)
 	texts := [2]pgingestrig.PgiTexts{pgingestrig.RclTextsA(st.racks, st.servers, st.vms), pgingestrig.RclTextsB(rclOwnRacks(st.racks), st.mounts)}
-	union := map[string]rclLink{}
+	union := map[string]pgingestrig.RclLink{}
 	var problems [2][]string
 	var links [2]int
 	for i, s := range []*pgingestrig.RdfSetup{k.A, k.B} {
 		l := pgingestrig.RclPrepare(s, t, texts[i], at, true)
 		counts := pgingestrig.RclDo(s, t, l, pgingestrig.RclPlans(s), 0)
-		staged := rclStaged(s, t)
+		staged := pgingestrig.RclStaged(s, t)
 		if counts.Links != len(staged) {
 			t.Errorf("step %d source %d: the report says %d links and %d are staged", n, i, counts.Links, len(staged))
 		}
@@ -101,7 +101,7 @@ func frzRclStep(k pgingestrig.RclKnown, t *testing.T, n int, st rclStep) (map[st
 			union[ref] = row
 		}
 		links[i] = len(staged)
-		problems[i] = rclProblems(s, t)
+		problems[i] = pgingestrig.RclProblems(s, t)
 		pgingestrig.RcpApply(s, t)
 		s.RdfSettle(t, l)
 	}

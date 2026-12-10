@@ -25,7 +25,7 @@ func TestFlwTheKGTheRunnerMakesIsTheOneTheOldPipelineMakesFromTheSameCapturesAnd
 		if _, err := o.Runner.Run(context.Background(), o.Plan, o.Kg.ID); err != nil {
 			t.Fatalf("run %d: the old run: %v", n, err)
 		}
-		res := pgingestrig.FlwWhole(v, t, texts, at)
+		res := flwWhole(v, t, texts, at)
 		retired += res.Report.Diff.RetiredObjects
 		// the objects the run closes are the candidates the expansion found not retired yet, and the fourth step counts the ones retired
 		// already too
@@ -36,12 +36,12 @@ func TestFlwTheKGTheRunnerMakesIsTheOneTheOldPipelineMakesFromTheSameCapturesAnd
 		if err != nil {
 			t.Fatal(err)
 		}
-		got := pgingestrig.FlwHead(v, t)
+		got := flwHead(v, t)
 		if !got.Equal(old.Hash) {
-			t.Errorf("run %d: the state hash of the runner is %s and the old pipeline's %s", n, pgingestrig.FlwHashText(got), pgingestrig.FlwHashText(old.Hash))
+			t.Errorf("run %d: the state hash of the runner is %s and the old pipeline's %s", n, flwHashText(got), flwHashText(old.Hash))
 		}
-		if pgingestrig.FlwHashText(got) != flwFrozen[n] {
-			t.Errorf("run %d: the state hash is %s, and %s was frozen", n, pgingestrig.FlwHashText(got), flwFrozen[n])
+		if flwHashText(got) != flwFrozen[n] {
+			t.Errorf("run %d: the state hash is %s, and %s was frozen", n, flwHashText(got), flwFrozen[n])
 		}
 	}
 	if retired < 2 {

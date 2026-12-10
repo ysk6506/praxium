@@ -9,6 +9,23 @@ import (
 	"testing"
 )
 
+// prkPlans are the plans of the two sources with the ranks given (a rank below 0 leaves the field out): the first one names a server by its
+// asset id (SV...), the second one by its mount (M...), and both make the servers, so that one serial is one server whatever the source.
+func prkPlans(t *testing.T, rankA, rankB int) (*ingest.Plan, *ingest.Plan) {
+	t.Helper()
+	ranked := func(src string, rank int) string {
+		if rank < 0 {
+			return src
+		}
+		return strings.Replace(src, `"adapter":"file"`, fmt.Sprintf(`"rank":%d,"adapter":"file"`, rank), 1)
+	}
+	return pgingestrig.PgiPlan(t, ranked(pgingestrig.RclSourceA, rankA), pgingestrig.RclMappingA), pgingestrig.PgiPlan(t, ranked(pgingestrig.RclSourceB, rankB), pgingestrig.RclMappingBOwn)
+}
+
+var prkTextsA = pgingestrig.RclTextsA([]string{"RA,RK1"}, []string{"SV7,Zorvane,sn7,RK1,3,on"}, []string{"u1"})
+
+var prkTextsB = pgingestrig.RclTextsB([]string{"RA,RK1"}, []string{"M7,Zorvane,sn7,RK1,5", "M9,Zorvane,sn9,RK1,6"})
+
 var prkTextsB2 = pgingestrig.RclTextsB([]string{"RA,RK1"}, []string{"M7,Zorvane,sn7,RK1,8", "M9,Zorvane,sn9,RK1,6"})
 
 // prkServers is the names of the servers of the KG that are alive, sorted.
@@ -25,15 +42,15 @@ func prkObjects(s *pgingestrig.RdfSetup, t *testing.T) string {
 
 // [REQ-766] [REQ-767] [REQ-479]
 func TestPrkTheSourceFirstInOrderWinsWhicheverSourceWasPutToTheKGOrReceivedFirstAndWhicheverRecordChangedLast(t *testing.T) {
-	planA, planB := pgingestrig.PrkPlans(t, -1, -1) // one rank: src_rcl_a is before src_rcl_b by its id
+	planA, planB := prkPlans(t, -1, -1) // one rank: src_rcl_a is before src_rcl_b by its id
 	ab := pgingestrig.PrkNew(t, planA, planB, false)
-	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, ab.Va, pgingestrig.PrkTextsA, 0))
-	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, ab.Vb, pgingestrig.PrkTextsB, 1))
+	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, ab.Va, prkTextsA, 0))
+	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, ab.Vb, prkTextsB, 1))
 	// the second source's record of sn7 changes after the first source's: the later record, of the source that is second
 	pgingestrig.PrkOK(t, "the second source again", pgingestrig.PrkRun(t, ab.Vb, prkTextsB2, 2))
 	ba := pgingestrig.PrkNew(t, planA, planB, true)
 	pgingestrig.PrkOK(t, "the second source first", pgingestrig.PrkRun(t, ba.Vb, prkTextsB2, 0))
-	pgingestrig.PrkOK(t, "the first source after it", pgingestrig.PrkRun(t, ba.Va, pgingestrig.PrkTextsA, 1))
+	pgingestrig.PrkOK(t, "the first source after it", pgingestrig.PrkRun(t, ba.Va, prkTextsA, 1))
 	if got := prkServers(ab.A, t); got != "M9 SV7" {
 		t.Errorf("the servers are %s: the first source's name of sn7 lost", got)
 	}
@@ -41,10 +58,10 @@ func TestPrkTheSourceFirstInOrderWinsWhicheverSourceWasPutToTheKGOrReceivedFirst
 		t.Errorf("the order the sources were received in changes the KG:\n%s\n---\n%s", a, b)
 	}
 	// the second source put first in the order by its rank: its name wins, whoever was received first
-	planA1, planB0 := pgingestrig.PrkPlans(t, 1, 0)
+	planA1, planB0 := prkPlans(t, 1, 0)
 	first := pgingestrig.PrkNew(t, planA1, planB0, false)
-	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, first.Va, pgingestrig.PrkTextsA, 0))
-	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, first.Vb, pgingestrig.PrkTextsB, 1))
+	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, first.Va, prkTextsA, 0))
+	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, first.Vb, prkTextsB, 1))
 	if got := prkServers(first.A, t); got != "M7 M9" {
 		t.Errorf("with the second source first the servers are %s", got)
 	}
@@ -52,19 +69,19 @@ func TestPrkTheSourceFirstInOrderWinsWhicheverSourceWasPutToTheKGOrReceivedFirst
 
 // [REQ-772] [REQ-770]
 func TestPrkARankThatChangesIsADefinitionsChangedRunThatComputesWhatAKGMadeWithTheNewRanksHasAndKeepsTheObjects(t *testing.T) {
-	planA, planB := pgingestrig.PrkPlans(t, -1, -1)
+	planA, planB := prkPlans(t, -1, -1)
 	k := pgingestrig.PrkNew(t, planA, planB, false)
-	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, k.Va, pgingestrig.PrkTextsA, 0))
-	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, k.Vb, pgingestrig.PrkTextsB, 1))
+	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, k.Va, prkTextsA, 0))
+	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, k.Vb, prkTextsB, 1))
 	objects, before := prkObjects(k.A, t), pgingestrig.GrdContent(k.A, t)
 	// the second source is put first: another definition set, which the service stops for as definitions_changed
-	planA1, planB0 := pgingestrig.PrkPlans(t, 1, 0)
+	planA1, planB0 := prkPlans(t, 1, 0)
 	pgingestrig.PrkServe(&k, t, planA1, planB0)
-	l, res := pgingestrig.PrkGo(k.Va, t, pgingestrig.PrkTextsA, 2, pgingestrig.PrkService(k.A, t))
+	l, res := pgingestrig.PrkGo(k.Va, t, prkTextsA, 2, pgingestrig.PrkService(k.A, t))
 	if res.End.Code != string(ingest.CodeGuardStop) || pgingestrig.GrdCounts(k.A, t, l.No, "guard") != `[{"code": "definitions_changed", "stop": true}]` {
 		t.Fatalf("a run after the ranks changed came out as %+v: %s", res.End, pgingestrig.GrdCounts(k.A, t, l.No, "guard"))
 	}
-	l, res = pgingestrig.PrkGo(k.Va, t, pgingestrig.PrkTextsA, 2, pgingestrig.PrkService(k.A, t, ingest.GuardDefinitionsChanged))
+	l, res = pgingestrig.PrkGo(k.Va, t, prkTextsA, 2, pgingestrig.PrkService(k.A, t, ingest.GuardDefinitionsChanged))
 	pgingestrig.PrkOK(t, "the run accepted", res)
 	if pgingestrig.GrdCounts(k.A, t, l.No, "identify,full") != "true" || prkServers(k.A, t) != "M7 M9" {
 		t.Errorf("the run after the ranks changed computed everything %s and the servers are %s", pgingestrig.GrdCounts(k.A, t, l.No, "identify,full"), prkServers(k.A, t))
@@ -74,19 +91,19 @@ func TestPrkARankThatChangesIsADefinitionsChangedRunThatComputesWhatAKGMadeWithT
 		t.Errorf("the ranks changed the objects:\n%s\n---\n%s", objects, got)
 	}
 	fresh := pgingestrig.PrkNew(t, planA1, planB0, false)
-	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, fresh.Va, pgingestrig.PrkTextsA, 0))
-	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, fresh.Vb, pgingestrig.PrkTextsB, 1))
+	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, fresh.Va, prkTextsA, 0))
+	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, fresh.Vb, prkTextsB, 1))
 	if a, b := pgingestrig.GrdContent(k.A, t), pgingestrig.GrdContent(fresh.A, t); a != b {
 		t.Errorf("the KG after the ranks changed is not the one made with them:\n%s\n---\n%s", a, b)
 	}
 	// the other source's next run computes everything too, and finds nothing to change
-	_, res = pgingestrig.PrkGo(k.Vb, t, pgingestrig.PrkTextsB, 3, pgingestrig.PrkService(k.B, t, ingest.GuardDefinitionsChanged))
+	_, res = pgingestrig.PrkGo(k.Vb, t, prkTextsB, 3, pgingestrig.PrkService(k.B, t, ingest.GuardDefinitionsChanged))
 	if pgingestrig.PrkOK(t, "the other source", res); res.Report.Diff.Rows != 0 {
 		t.Errorf("the other source's run after the ranks changed has %d rows of difference", res.Report.Diff.Rows)
 	}
 	// the ranks taken back: the values come back
 	pgingestrig.PrkServe(&k, t, planA, planB)
-	_, res = pgingestrig.PrkGo(k.Va, t, pgingestrig.PrkTextsA, 4, pgingestrig.PrkService(k.A, t, ingest.GuardDefinitionsChanged))
+	_, res = pgingestrig.PrkGo(k.Va, t, prkTextsA, 4, pgingestrig.PrkService(k.A, t, ingest.GuardDefinitionsChanged))
 	if pgingestrig.PrkOK(t, "the run with the ranks taken back", res); pgingestrig.GrdContent(k.A, t) != before || prkObjects(k.A, t) != objects {
 		t.Errorf("the ranks taken back left the KG\n%s\nand not\n%s", pgingestrig.GrdContent(k.A, t), before)
 	}
@@ -94,15 +111,15 @@ func TestPrkARankThatChangesIsADefinitionsChangedRunThatComputesWhatAKGMadeWithT
 
 // [REQ-771] [REQ-114] [REQ-479]
 func TestPrkTheValueOfASourceThatWasStoppedOrReadInPartOrIsDisabledStillWinsWhenAnotherSourceComputesEverything(t *testing.T) {
-	planA, planB := pgingestrig.PrkPlans(t, -1, -1)
+	planA, planB := prkPlans(t, -1, -1)
 	k := pgingestrig.PrkNew(t, planA, planB, false)
-	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, k.Va, pgingestrig.PrkTextsA, 0))
-	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, k.Vb, pgingestrig.PrkTextsB, 1))
-	part := pgingestrig.PgiTexts{"ds_rk": pgingestrig.PrkTextsA["ds_rk"], "ds_vm": pgingestrig.PrkTextsA["ds_vm"]} // the servers are not given
+	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, k.Va, prkTextsA, 0))
+	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, k.Vb, prkTextsB, 1))
+	part := pgingestrig.PgiTexts{"ds_rk": prkTextsA["ds_rk"], "ds_vm": prkTextsA["ds_vm"]} // the servers are not given
 	everything := func(n int, what string) {
 		t.Helper()
 		k.B.E.Exec(t, `UPDATE source_state SET full_compute = true WHERE src_no = $1`, k.B.Ref.SrcNo)
-		l, res := pgingestrig.PrkGo(k.Vb, t, pgingestrig.PrkTextsB, n, nil)
+		l, res := pgingestrig.PrkGo(k.Vb, t, prkTextsB, n, nil)
 		if pgingestrig.PrkOK(t, what, res); pgingestrig.GrdCounts(k.B, t, l.No, "identify,full") != "true" || prkServers(k.A, t) != "M9 SV7" {
 			t.Errorf("%s: the other source computed everything %s and the servers are %s", what, pgingestrig.GrdCounts(k.B, t, l.No, "identify,full"), prkServers(k.A, t))
 		}
@@ -130,6 +147,12 @@ func prkRules(s *pgingestrig.RdfSetup, t *testing.T, n int) {
 	s.E.Exec(t, `UPDATE source_state SET `+pgschema.ColAppliedRules+` = $2 WHERE src_no = $1`, s.Ref.SrcNo, n)
 }
 
+// prkRulesOf is the number of the rules of the computation the source of the setup applied last by.
+func prkRulesOf(s *pgingestrig.RdfSetup, t *testing.T) int {
+	t.Helper()
+	return s.E.Count(t, `SELECT `+pgschema.ColAppliedRules+` FROM source_state WHERE src_no = $1`, s.Ref.SrcNo)
+}
+
 // prkProblems is a digest of the problems of the records of the KG.
 func prkProblems(s *pgingestrig.RdfSetup, t *testing.T) string {
 	t.Helper()
@@ -140,14 +163,14 @@ func prkProblems(s *pgingestrig.RdfSetup, t *testing.T) string {
 func TestPrkOtherRulesOfTheComputationStopTheServiceForAReasonOfTheirOwnAndTheRunAcceptedComputesEverythingAndChangesNothing(t *testing.T) {
 	steps := dfiParitySteps()
 	s := pgingestrig.RdfNew(t, pgingestrig.PgiPlan(t, pgingestrig.RclSourceA, dfiMappingRetire))
-	if pgingestrig.PrkRulesOf(s, t) != 0 {
-		t.Fatalf("a source that never applied applied by the rules %d", pgingestrig.PrkRulesOf(s, t))
+	if prkRulesOf(s, t) != 0 {
+		t.Fatalf("a source that never applied applied by the rules %d", prkRulesOf(s, t))
 	}
 	v := pgingestrig.FlwServerOf(s, t, "server-a", nil)
 	pgingestrig.GrdGo(v, t, steps[0], pgingestrig.GrdAt(0), nil)
 	_, res := pgingestrig.GrdGo(v, t, steps[1], pgingestrig.GrdAt(1), nil)
-	if pgingestrig.PrkOK(t, "the second run", res); pgingestrig.PrkRulesOf(s, t) != ingest.ComputationRules {
-		t.Fatalf("the source applied by the rules %d", pgingestrig.PrkRulesOf(s, t))
+	if pgingestrig.PrkOK(t, "the second run", res); prkRulesOf(s, t) != ingest.ComputationRules {
+		t.Fatalf("the source applied by the rules %d", prkRulesOf(s, t))
 	}
 	// an older program applied last: the definitions are the same, the rules are not
 	prkRules(s, t, 1)
@@ -167,8 +190,8 @@ func TestPrkOtherRulesOfTheComputationStopTheServiceForAReasonOfTheirOwnAndTheRu
 			pgingestrig.GrdCounts(s, t, l.No, "identify,full"), pgingestrig.GrdCounts(s, t, l.No, "identify,recheck"))
 	}
 	// a KG of one source computed by the new rules is what it was: no row of difference, the same problems, and the rules are the program's
-	if res.Report.Diff.Rows != 0 || prkProblems(s, t) != problems || pgingestrig.PrkRulesOf(s, t) != ingest.ComputationRules {
-		t.Errorf("the run of other rules has %d rows, the problems %s (were %s), the rules %d", res.Report.Diff.Rows, prkProblems(s, t), problems, pgingestrig.PrkRulesOf(s, t))
+	if res.Report.Diff.Rows != 0 || prkProblems(s, t) != problems || prkRulesOf(s, t) != ingest.ComputationRules {
+		t.Errorf("the run of other rules has %d rows, the problems %s (were %s), the rules %d", res.Report.Diff.Rows, prkProblems(s, t), problems, prkRulesOf(s, t))
 	}
 	// and the next run is an ordinary one
 	l, res = pgingestrig.GrdGo(v, t, steps[1], pgingestrig.GrdAt(3), pgingestrig.PrkService(s, t))
@@ -200,21 +223,21 @@ func TestPrkOtherRulesAndOtherDefinitionsGiveBothReasonsAndTheCommandLineLetsOth
 	// the command line does not stop for other rules, and computes everything
 	prkRules(s, t, 1)
 	l, res := pgingestrig.GrdGo(w, t, steps[2], pgingestrig.GrdAt(2), pgingestrig.GrdSafeguard(s, t, ingest.CommandLinePolicy))
-	if pgingestrig.PrkOK(t, "the command line", res); pgingestrig.GrdCounts(s, t, l.No, "identify,full") != "true" || pgingestrig.PrkRulesOf(s, t) != ingest.ComputationRules {
-		t.Errorf("the command line computed everything %s and applied by the rules %d", pgingestrig.GrdCounts(s, t, l.No, "identify,full"), pgingestrig.PrkRulesOf(s, t))
+	if pgingestrig.PrkOK(t, "the command line", res); pgingestrig.GrdCounts(s, t, l.No, "identify,full") != "true" || prkRulesOf(s, t) != ingest.ComputationRules {
+		t.Errorf("the command line computed everything %s and applied by the rules %d", pgingestrig.GrdCounts(s, t, l.No, "identify,full"), prkRulesOf(s, t))
 	}
 }
 
 // [REQ-770]
 func TestPrkARecordOfASourceTheDefinitionsNoLongerHaveLeavesTheObjectsItStandsUnderAsTheyAre(t *testing.T) {
-	planA, planB := pgingestrig.PrkPlans(t, -1, -1)
+	planA, planB := prkPlans(t, -1, -1)
 	k := pgingestrig.PrkNew(t, planA, planB, false)
-	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, k.Va, pgingestrig.PrkTextsA, 0))
-	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, k.Vb, pgingestrig.PrkTextsB, 1))
+	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, k.Va, prkTextsA, 0))
+	pgingestrig.PrkOK(t, "the second source", pgingestrig.PrkRun(t, k.Vb, prkTextsB, 1))
 	objects, before := prkObjects(k.A, t), pgingestrig.GrdContent(k.A, t)
 	// the second source is taken out of the definitions (its records are still in the KG): the first source's next run computes everything
 	pgingestrig.PrkServe(&k, t, planA, nil)
-	l, res := pgingestrig.PrkGo(k.Va, t, pgingestrig.PrkTextsA, 2, nil)
+	l, res := pgingestrig.PrkGo(k.Va, t, prkTextsA, 2, nil)
 	pgingestrig.PrkOK(t, "the run without the second source", res)
 	if pgingestrig.GrdCounts(k.A, t, l.No, "identify,full") != "true" {
 		t.Errorf("the run without the second source did not compute everything")

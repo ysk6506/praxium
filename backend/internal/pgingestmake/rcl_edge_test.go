@@ -26,22 +26,22 @@ func TestRclALinkToAnObjectThatWasRolledBackIsNoLinkAndALinkFromOneIsNoLinkAndNo
 		[]string{"S1,Zorvane,sn1,T1,1,on", "S2,Zorvane,sn2,T3,2,on", "S3,Zorvane,sn3,T3,3,on", "S3b,Zorvane,sn3,T3,4,on"}, []string{"u1"})
 	l := pgingestrig.RclPrepareMax(s, t, texts, pgingestrig.RclAt(0), true, 1)
 	counts := pgingestrig.RclDo(s, t, l, pgingestrig.RclPlans(s), 0)
-	got := rclStaged(s, t)
+	got := pgingestrig.RclStaged(s, t)
 	if len(got) != 1 || counts.Links != 1 {
-		t.Fatalf("the links: %s (%+v)", rclText(got), counts)
+		t.Fatalf("the links: %s (%+v)", pgingestrig.RclText(got), counts)
 	}
 	for _, g := range got {
 		if g.Src == "" || g.Dst == "" {
-			t.Errorf("a link has an end that no table knows: %s", g.rclText())
+			t.Errorf("a link has an end that no table knows: %s", g.RclText())
 		}
 	}
-	if problems := rclProblems(s, t); strings.Join(problems, " ") != "link_target_missing/ds_sv/S1" {
+	if problems := pgingestrig.RclProblems(s, t); strings.Join(problems, " ") != "link_target_missing/ds_sv/S1" {
 		t.Errorf("the problems are %v: a rack that was rolled back is a missing target, and a server that was rolled back is no problem", problems)
 	}
 	if n := rclDangling(s, t); n != 0 {
 		t.Errorf("%d links point at an object that is not there", n)
 	}
-	refs := strings.Join(rclRefs(s, t), "\n")
+	refs := strings.Join(pgingestrig.RclRefs(s, t), "\n")
 	for _, no := range []string{"/S3/2/", "/S3b/2/"} {
 		if strings.Contains(refs, no) {
 			t.Errorf("a record whose object was rolled back has a reference of a link (%s):\n%s", no, refs)
@@ -81,9 +81,9 @@ func TestRclALinkToAnObjectThatIsALeftAsItIsOrACandidateForRetirementIsMade(t *t
 		t.Fatalf("the record of the rack T1 is not one the run only reads again (%d)", again)
 	}
 	counts := pgingestrig.RclDo(s, t, l, pgingestrig.RclPlans(s), 0)
-	got := rclStaged(s, t)
-	if counts.Links != 2 || len(got) != 2 || len(rclProblems(s, t)) != 0 || rclDangling(s, t) != 0 {
-		t.Errorf("the links: %s (%+v, %v)", rclText(got), counts, rclProblems(s, t))
+	got := pgingestrig.RclStaged(s, t)
+	if counts.Links != 2 || len(got) != 2 || len(pgingestrig.RclProblems(s, t)) != 0 || rclDangling(s, t) != 0 {
+		t.Errorf("the links: %s (%+v, %v)", pgingestrig.RclText(got), counts, pgingestrig.RclProblems(s, t))
 	}
 	marked := s.E.Count(t, fmt.Sprintf(`SELECT count(*) FROM "s_%[1]d".stage_link l JOIN "s_%[1]d".calc_object o ON o.obj_no = l.dst AND o.why = %[2]d`, k, pgschema.ObjectWhyRetire))
 	if marked != 1 {
@@ -101,25 +101,25 @@ func TestRclTheLinkOfADuplicateIsMadeByTheRecordThatComesLastACellThatGaveNoValu
 		"S2,Zorvane,sn2,RK2,front,on", "S3,Zorvane,sn3,RK2,,on", "S1h,Zorvane,sn1,RK9,2,off", "S4,Zorvane,sn4,,4,on", "S5,Zorvane,sn5,RK1,3,off"}, []string{"u1"})
 	l := pgingestrig.RclPrepare(s, t, texts, pgingestrig.RclAt(0), true)
 	counts := pgingestrig.RclDo(s, t, l, pgingestrig.RclPlans(s), 0)
-	got := rclStaged(s, t)
+	got := pgingestrig.RclStaged(s, t)
 	if len(got) != 3 || counts.Links != 3 || counts.Lost != 2 || counts.Cells != 1 {
-		t.Fatalf("the links: %s (%+v)", rclText(got), counts)
+		t.Fatalf("the links: %s (%+v)", pgingestrig.RclText(got), counts)
 	}
-	var link rclLink
+	var link pgingestrig.RclLink
 	for _, g := range got {
 		if strings.Contains(g.SourceRefs, "/S1") {
 			link = g
 		}
 	}
 	if !strings.Contains(link.Doc, "5") || !strings.Contains(link.SourceRefs, "S1c") {
-		t.Errorf("the record that comes last does not make the link: %s", link.rclText())
+		t.Errorf("the record that comes last does not make the link: %s", link.RclText())
 	}
 	cells := pgingestrig.ExpList(s.E, t, fmt.Sprintf(`SELECT c.key || '/' || p.kind || '/' || p.def_no || '/' || p.field FROM "s_%[1]d".calc_problem p JOIN "s_%[1]d".calc_record c ON c.rid = p.rid
 		WHERE p.kind = 'invalid_value' ORDER BY 1`, s.Ref.KGNo))
 	if strings.Join(cells, " ") != "S2/invalid_value/-1/" {
 		t.Errorf("the problems of the cells are %v: a cell that is blank gives none", cells)
 	}
-	refs := strings.Join(rclRefs(s, t), "\n")
+	refs := strings.Join(pgingestrig.RclRefs(s, t), "\n")
 	for _, w := range []string{"ds_sv/S1/2/1/-", "ds_sv/S1b/2/1/-", "ds_sv/S1c/2/0/" + link.Ref} {
 		if !strings.Contains(refs, w) {
 			t.Errorf("no reference %s in:\n%s", w, refs)
@@ -130,7 +130,7 @@ func TestRclTheLinkOfADuplicateIsMadeByTheRecordThatComesLastACellThatGaveNoValu
 	}
 	// the chain of the records: S1 and S1b made it with other attributes (S1 is told), S1b and S1c with the same (nobody is); the filtered
 	// record and the blank key are no problem
-	if problems := strings.Join(rclProblems(s, t), " "); problems != "link_conflict/ds_sv/S1" {
+	if problems := strings.Join(pgingestrig.RclProblems(s, t), " "); problems != "link_conflict/ds_sv/S1" {
 		t.Errorf("the problems are %v", problems)
 	}
 }
@@ -151,10 +151,10 @@ func TestRclARecordThatTheRunOnlyReadsAgainBecauseItsEndMovedIsResolvedByTheEnds
 	if counts.Carried == 0 || counts.Links != 0 {
 		t.Errorf("%+v", counts)
 	}
-	if got := rclProblems(s, t); strings.Join(got, " ") != "link_target_missing/ds_sv/SV2" {
+	if got := pgingestrig.RclProblems(s, t); strings.Join(got, " ") != "link_target_missing/ds_sv/SV2" {
 		t.Errorf("the problems are %v", got)
 	}
-	refs := strings.Join(rclRefs(s, t), "\n")
+	refs := strings.Join(pgingestrig.RclRefs(s, t), "\n")
 	if !strings.Contains(refs, "ds_sv/SV2/2/1/-") || strings.Contains(refs, "ds_sv/SV1/") || !strings.Contains(refs, "ds_rk/RB/3/0/obj_") {
 		t.Errorf("the references:\n%s", refs)
 	}

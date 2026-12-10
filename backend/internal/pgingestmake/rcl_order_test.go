@@ -39,7 +39,7 @@ type rclOutcome struct {
 
 func rclOutcomeOf(s *pgingestrig.RdfSetup, t *testing.T, counts ingest.RecomputeLinksCounts) rclOutcome {
 	t.Helper()
-	return rclOutcome{links: rclText(rclStaged(s, t)), problems: strings.Join(rclProblems(s, t), "\n"), refs: strings.Join(rclRefs(s, t), "\n"), counts: counts}
+	return rclOutcome{links: pgingestrig.RclText(pgingestrig.RclStaged(s, t)), problems: strings.Join(pgingestrig.RclProblems(s, t), "\n"), refs: strings.Join(pgingestrig.RclRefs(s, t), "\n"), counts: counts}
 }
 
 // rclWhole does the computation of the links of a world in pages of the size given, and checks that the report counts the rows that were
@@ -95,7 +95,7 @@ func rclRows(s *pgingestrig.RdfSetup, t *testing.T, counts ingest.RecomputeLinks
 		{"records that lost", fmt.Sprintf(`SELECT count(*) FROM "s_%d".calc_linklost`, k), counts.Lost},
 		{"references", fmt.Sprintf(`SELECT count(*) FROM "s_%d".calc_ref WHERE role IN (%d, %d)`, k, pgschema.RefRoleLinkFrom, pgschema.RefRoleLinkTo), counts.Refs},
 		{"problems of the ends", fmt.Sprintf(`SELECT count(*) FROM "s_%d".calc_problem WHERE kind IN ('%s', '%s')`, k, pgschema.ProblemLinkTarget, pgschema.ProblemLinkAmbiguous), counts.Missing + counts.Ambiguous},
-		{"link conflicts", fmt.Sprintf(`SELECT count(*) FROM "s_%d".calc_problem WHERE kind = '%s' AND reason LIKE '%s%%'`, k, pgschema.ProblemSourceConflict, rclConflictReason), counts.Conflicts},
+		{"link conflicts", fmt.Sprintf(`SELECT count(*) FROM "s_%d".calc_problem WHERE kind = '%s' AND reason LIKE '%s%%'`, k, pgschema.ProblemSourceConflict, pgingestrig.RclConflictReason), counts.Conflicts},
 		{"cells", fmt.Sprintf(`SELECT count(*) FROM "s_%d".calc_problem WHERE kind = '%s'`, k, pgschema.ProblemInvalidValue), counts.Cells},
 	} {
 		if got := s.E.Count(t, c.query); got != c.said || got == 0 {
@@ -213,7 +213,7 @@ func TestRclALinkTheRegistryHasKeepsItsNumberAndANewOneGetsANumberNoLinkHas(t *t
 	if first.Links != 1 {
 		t.Fatalf("%+v", first)
 	}
-	old := rclStaged(s, t)
+	old := pgingestrig.RclStaged(s, t)
 	k := s.Ref.KGNo
 	s.E.Exec(t, fmt.Sprintf(`INSERT INTO "s_%[1]d".link (link_no, ref, type_no, src, dst, grade, basis, content_hash, row_hash, seq_from)
 		SELECT link_no, ref, type_no, src, dst, grade, basis, content_hash, row_hash, 1 FROM "s_%[1]d".stage_link`, k))
@@ -223,9 +223,9 @@ func TestRclALinkTheRegistryHasKeepsItsNumberAndANewOneGetsANumberNoLinkHas(t *t
 	l = pgingestrig.RclPrepare(s, t, texts, pgingestrig.RclAt(1), true)
 	// pages of one end: the page of the link the registry has takes no new number, the one of the new link takes one
 	pgingestrig.RclDo(s, t, l, pgingestrig.RclPlans(s), 1)
-	got := rclStaged(s, t)
+	got := pgingestrig.RclStaged(s, t)
 	if len(got) != 2 {
-		t.Fatalf("%d links: %s", len(got), rclText(got))
+		t.Fatalf("%d links: %s", len(got), pgingestrig.RclText(got))
 	}
 	used := map[int64]bool{}
 	for ref, g := range got {
@@ -240,7 +240,7 @@ func TestRclALinkTheRegistryHasKeepsItsNumberAndANewOneGetsANumberNoLinkHas(t *t
 		}
 	}
 	// and the record that made it says the number
-	refs := strings.Join(rclRefs(s, t), "\n")
+	refs := strings.Join(pgingestrig.RclRefs(s, t), "\n")
 	for _, g := range got {
 		if !strings.Contains(refs, "/2/0/"+g.Ref) {
 			t.Errorf("no record says the link %s:\n%s", g.Ref, refs)

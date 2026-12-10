@@ -169,7 +169,14 @@ func ctlName(names map[graph.ObjectID]string, id graph.ObjectID) string {
 // ctlRun runs a capture to its end on the server at the n-th time of the tests (13 hours apart) and gives its report.
 func ctlRun(v *pgingestrig.FlwServer, t *testing.T, c ctlCapture, n int) ingest.RunReport {
 	t.Helper()
-	return pgingestrig.FlwWhole(v, t, ctlFiles(c), pgingestrig.RdfT0.Add(time.Duration(n)*13*time.Hour)).Report
+	return flwWhole(v, t, ctlFiles(c), pgingestrig.RdfT0.Add(time.Duration(n)*13*time.Hour)).Report
+}
+
+// ctlProblems is the problems the records of the KG have, as dataset/key/kind, in that order.
+func ctlProblems(s *pgingestrig.RdfSetup, t *testing.T) string {
+	t.Helper()
+	return s.E.Text(t, fmt.Sprintf(`SELECT COALESCE(string_agg(d.dataset_id || '/' || p.key || '/' || p.kind, ' ' ORDER BY d.dataset_id, p.key COLLATE "C", p.kind), '')
+		FROM "s_%d".record_problem p JOIN source_dataset d ON d.dataset_no = p.dataset_no`, s.Ref.KGNo))
 }
 
 // ctlUnsolved is how many references of the From ends of the records of the KG are not solved (the mapping of the tests has no link

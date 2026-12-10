@@ -148,7 +148,7 @@ func flwChain(t *testing.T, cuts []flwCut) {
 			t.Fatalf("%s: a run whose server went down came out as %+v (%v), and its record is %s", c.name, res, err, flwStage(s, t, l.No))
 		}
 	}
-	if got := pgingestrig.FlwHashText(pgingestrig.FlwHead(pgingestrig.FlwServerOf(s, t, "reader", nil), t)); got != flwFrozen[0] {
+	if got := flwHashText(flwHead(pgingestrig.FlwServerOf(s, t, "reader", nil), t)); got != flwFrozen[0] {
 		t.Errorf("the KG of the run taken over has the hash %s, and a run that was not cut off %s", got, flwFrozen[0])
 	}
 	if n := stlEmpty(s, t); n != 0 {
@@ -190,8 +190,8 @@ func TestFlwARunCutOffInItsVolatileValuesIsTakenOverAndWritesThemAllOnce(t *test
 	ref := pgingestrig.RdfNew(t, plan())
 	r := pgingestrig.FlwServerOf(ref, t, "server-a", nil)
 	r.Sizes.VolatileLimit = 1
-	whole := pgingestrig.FlwWhole(r, t, pgingestrig.PgiAll(), pgingestrig.RdfT0)
-	refHash := pgingestrig.FlwHashText(pgingestrig.FlwHead(r, t))
+	whole := flwWhole(r, t, pgingestrig.PgiAll(), pgingestrig.RdfT0)
+	refHash := flwHashText(flwHead(r, t))
 	s := pgingestrig.RdfNew(t, plan())
 	ctx, cancel := context.WithCancel(s.E.Ctx)
 	defer cancel()
@@ -209,7 +209,7 @@ func TestFlwARunCutOffInItsVolatileValuesIsTakenOverAndWritesThemAllOnce(t *test
 	if err != nil || res.End.Stage != ingest.RunSucceeded {
 		t.Fatalf("the run taken over came out as %+v: %v", res, err)
 	}
-	if got := pgingestrig.FlwHashText(pgingestrig.FlwHead(w, t)); got != refHash {
+	if got := flwHashText(flwHead(w, t)); got != refHash {
 		t.Errorf("the KG of the run taken over has the hash %s, and a run that was not cut off %s", got, refHash)
 	}
 	got, want := flwLatest(s, t), flwLatest(ref, t)

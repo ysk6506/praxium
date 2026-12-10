@@ -27,9 +27,9 @@ func cfvAtRead(n int, cancel context.CancelFunc) pgingest.IdentObserver {
 // the second source's server with pages of three lines in the computation of the objects.
 func cfvTwoSources(t *testing.T) pgingestrig.PrkKG {
 	t.Helper()
-	planA, planB := pgingestrig.PrkPlans(t, -1, -1)
+	planA, planB := prkPlans(t, -1, -1)
 	k := pgingestrig.PrkNew(t, planA, planB, false)
-	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, k.Va, pgingestrig.PrkTextsA, 0))
+	pgingestrig.PrkOK(t, "the first source", pgingestrig.PrkRun(t, k.Va, prkTextsA, 0))
 	k.Vb.Sizes.RecomputeLines, k.Vb.Sizes.ObjectMax = 3, 3
 	return k
 }
@@ -41,7 +41,7 @@ func cfvTwoSources(t *testing.T) pgingestrig.PrkKG {
 // [REQ-774] [REQ-994] [REQ-990]
 func TestCfvARunOfTwoSourcesTakenOverCountsTheAttributesOnceAndKeepsTheReasonsOfARunThatWasNot(t *testing.T) {
 	ref := cfvTwoSources(t)
-	refLease, want := pgingestrig.PrkGo(ref.Vb, t, pgingestrig.PrkTextsB, 1, pgingestrig.GrdSafeguard(ref.B, t, ingest.CommandLinePolicy))
+	refLease, want := pgingestrig.PrkGo(ref.Vb, t, prkTextsB, 1, pgingestrig.GrdSafeguard(ref.B, t, ingest.CommandLinePolicy))
 	pgingestrig.PrkOK(t, "the run that was not cut off", want)
 	if rc := want.Report.Recompute; rc.MultiSource == 0 || rc.BySourceID != rc.MultiSource {
 		t.Fatalf("the case does not count anything: %+v", rc)
@@ -75,7 +75,7 @@ func TestCfvARunOfTwoSourcesTakenOverCountsTheAttributesOnceAndKeepsTheReasonsOf
 		if c.arm != nil {
 			c.arm(v, cancel)
 		}
-		res, err := pgingestrig.FlwFlowOf(v, pgingestrig.PrkTextsB).Run(ctx, l, nil)
+		res, err := pgingestrig.FlwFlowOf(v, prkTextsB).Run(ctx, l, nil)
 		cancel()
 		flwWatchAll(k.B.E.St, nil)
 		if c.arm != nil {

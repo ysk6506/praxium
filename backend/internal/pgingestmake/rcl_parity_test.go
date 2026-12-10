@@ -18,7 +18,7 @@ import (
 // the differences from the old flow).
 func rclProblemsOf(r ingest.Report, held map[string]bool) (out, ofHeld []string) {
 	for _, p := range r.Problems {
-		for _, k := range rclKinds {
+		for _, k := range pgingestrig.RclKinds {
 			switch {
 			case p.Kind != k:
 			case held[p.Key]:
@@ -54,7 +54,7 @@ func rclOwnRacks(racks []string) []string {
 }
 
 // rclDiff says how the staged row of a link differs from the row the old pipeline made of it: the names of the parts.
-func rclDiff(t *testing.T, old graph.LinkRow, got rclLink) []string {
+func rclDiff(t *testing.T, old graph.LinkRow, got pgingestrig.RclLink) []string {
 	t.Helper()
 	var out []string
 	if old.Src.String() != got.Src || old.Dst.String() != got.Dst {
@@ -137,7 +137,7 @@ func TestRclTheStagedLinksAreTheOnesTheOldPipelineMakesFromTheSameCaptures(t *te
 			}
 		}
 		o.Clock.Set(at)
-		union := map[string]rclLink{}
+		union := map[string]pgingestrig.RclLink{}
 		for i, s := range []*pgingestrig.RdfSetup{k.A, k.B} {
 			report, err := o.Runner.Run(context.Background(), o.Plans[i], o.Kg.ID)
 			if err != nil {
@@ -149,7 +149,7 @@ func TestRclTheStagedLinksAreTheOnesTheOldPipelineMakesFromTheSameCaptures(t *te
 			}
 			l := pgingestrig.RclPrepare(s, t, texts, at, true)
 			counts := pgingestrig.RclDo(s, t, l, pgingestrig.RclPlans(s), 0)
-			staged := rclStaged(s, t)
+			staged := pgingestrig.RclStaged(s, t)
 			if counts.Links != len(staged) {
 				t.Errorf("step %d source %d: the report says %d links and %d are staged", n, i, counts.Links, len(staged))
 			}
@@ -160,7 +160,7 @@ func TestRclTheStagedLinksAreTheOnesTheOldPipelineMakesFromTheSameCaptures(t *te
 				ofB += len(staged)
 			}
 			old, oldHeld := rclProblemsOf(report, heldKeys)
-			got := rclProblems(s, t)
+			got := pgingestrig.RclProblems(s, t)
 			problems += len(got)
 			ofHeld += len(oldHeld)
 			// a record a rule filtered out is told in neither flow (the old pipeline feeds nothing of it either)
@@ -179,7 +179,7 @@ func TestRclTheStagedLinksAreTheOnesTheOldPipelineMakesFromTheSameCaptures(t *te
 			}
 			compared++
 			if d := rclDiff(t, old, row); len(d) > 0 {
-				t.Errorf("step %d %s differs from the old pipeline in %v\n old %+v\n new %s", n, ref, d, old, row.rclText())
+				t.Errorf("step %d %s differs from the old pipeline in %v\n old %+v\n new %s", n, ref, d, old, row.RclText())
 			}
 		}
 		for ref := range oldLinks {

@@ -26,7 +26,7 @@ type sloKG struct {
 func sloNew(t *testing.T, both bool) *sloKG {
 	t.Helper()
 	f := isoNewFix(t)
-	planB := pgingestrig.PgiPlan(t, pgingestrig.LkoRanked(pgingestrig.RclSourceB, 1), pgingestrig.RclMappingB)
+	planB := pgingestrig.PgiPlan(t, lkoRanked(pgingestrig.RclSourceB, 1), pgingestrig.RclMappingB)
 	refB := f.s.E.Attach(t, f.s.Kg, planB)
 	plans := map[int64]*ingest.Plan{f.s.Ref.SrcNo: f.s.Plan}
 	if both {
