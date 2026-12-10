@@ -25,6 +25,9 @@ amends:
     what: 결정 7의 역할별 한도에 더해 연결을 쓰기 풀, 읽기 풀, 임의 질의 풀의 셋으로 나누고 여러 호스트의 연결 문자열과 풀 폐기와 죽은 연결 감지를 두는 것, 그리고 결정 10의 테스트 서버 PostgreSQL 16(18로)
 amends_tests: []
 decision_hash: da5c12550b78c395
+amended_by:
+  - adr: "0212"
+    what: 규칙 6의 세션 advisory lock 금지에 서버 잠금 하나를 예외로 둔다
 ---
 # ADR-0081 PostgreSQL의 HA
 

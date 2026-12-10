@@ -209,6 +209,18 @@ type ReportTally struct {
 	Rows   int    `json:"rows"`
 }
 
+// WithTally gives the report with the rows by type that keep says yes to, by kind and type name; the report given is not changed and the list is never nil.
+func (r RunReport) WithTally(keep func(kind, typ string) bool) RunReport {
+	out := make([]ReportTally, 0, len(r.Diff.Tally))
+	for _, t := range r.Diff.Tally {
+		if keep(t.Kind, t.Type) {
+			out = append(out, t)
+		}
+	}
+	r.Diff.Tally = out
+	return r
+}
+
 // ReportCount is how many there are of a code (a kind of problem, or a warning).
 type ReportCount struct {
 	Code  string `json:"code"`

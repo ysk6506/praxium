@@ -106,7 +106,7 @@ func TestHealthIsCutByTheGrantsOfTheCaller(t *testing.T) {
 func TestHealthOfACallerThatReadsNothing(t *testing.T) {
 	w := newWorld(t)
 	w.withObserve(t)
-	w.withGrants(book{grants: []access.Grant{viewerGrant(access.Scope{KGs: []string{"other-kg"}}, access.GradeOpen)}})
+	w.withGrants(book{grants: []access.Grant{viewerGrant(access.Scope{Members: []access.Member{{Kind: access.MemberType, ID: "NoSuchType"}}}, access.GradeOpen)}})
 	res, p := w.svc.AskHealth(context.Background(), w.req("main"), body(`{}`))
 	if p != nil {
 		t.Fatal(p)

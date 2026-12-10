@@ -57,6 +57,25 @@ func (c *call) askReach() {
 	answerRead(c, "reach", ans, p)
 }
 
+// readBudget refuses the read of an account that has read as many objects in the hour as it may: the same count as the MCP interface keeps (REQ-519,
+// ADR-0213), answered 429 with the seconds to wait, as /mcp answers it. A route that gives data of the KG asks it before it reads.
+func (c *call) readBudget() bool {
+	if p := c.s.readLimits.Budget(c.subject.ID); p != nil {
+		c.failProblem(p)
+		return false
+	}
+	return true
+}
+
+// budgeted is a handler that asks readBudget first.
+func budgeted(h func(*call)) func(*call) {
+	return func(c *call) {
+		if c.readBudget() {
+			h(c)
+		}
+	}
+}
+
 // answerRead writes the result of a read of the KG, and keeps it in the read record (ADR-0201): the one place where an answer of a read leaves, so that
 // every read that gives data of the KG is in the record, whichever route it came by. A read that was refused wrote nothing was read and leaves no line.
 func answerRead[D any](c *call, route string, res kgread.Result[D], p *kgread.Problem) {
@@ -65,6 +84,7 @@ func answerRead[D any](c *call, route string, res kgread.Result[D], p *kgread.Pr
 		return
 	}
 	c.readRecord(route, res.Reads, res.Count)
+	c.s.readLimits.Read(c.subject.ID, res.Count)
 	c.kgOK(res.Data, res.Meta)
 }
 

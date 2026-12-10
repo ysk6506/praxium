@@ -73,8 +73,8 @@ func (l pgLink) tlsState(d wiring) (st pgconn.TLSState, ok bool, err error) {
 // store of the KGs: the same connection strings, pool sizes, limit on new connections, version gate, migrations, refusal of
 // the driver's environment variables, and, in production, the same refusal of a link to another machine that does not
 // check the server (ADR-0133). The function it returns closes the pools.
-func openIngestStore(ctx context.Context, l pgLink, d wiring) (*pgingest.Store, func() error, error) {
-	pool, err := openPool(ctx, l, d)
+func openIngestStore(ctx context.Context, l pgLink, d wiring, part connPart) (*pgingest.Store, func() error, error) {
+	pool, err := openPool(ctx, l, d, part)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -83,7 +83,7 @@ func openIngestStore(ctx context.Context, l pgLink, d wiring) (*pgingest.Store, 
 
 // openPool opens the pools of the product's PostgreSQL by the rules above. The pool of the saved queries and the executor is one more of them
 // (ADR-0186): it takes the share of the query pool that -store-query-conns gives.
-func openPool(ctx context.Context, l pgLink, d wiring) (*pgconn.Pool, error) {
+func openPool(ctx context.Context, l pgLink, d wiring, part connPart) (*pgconn.Pool, error) {
 	if l.production {
 		st, ok, err := l.tlsState(d)
 		if err := refuseUnverifiedDB(st, ok, err, l.allowUnverifiedTLS); err != nil {
@@ -94,10 +94,12 @@ func openPool(ctx context.Context, l pgLink, d wiring) (*pgconn.Pool, error) {
 	if err != nil {
 		return nil, err
 	}
-	pool, err := pgconn.Open(ctx, pgconn.Config{DSN: dsn, ReadDSN: readDSN, MaxOpenConns: l.writeConns, ReadConns: l.readConns,
-		QueryConns: l.queryConns, NewConnsPerSecond: l.newConns})
+	size := d.pools.sizeFor(part, flagSize(l.writeConns, l.readConns, l.queryConns))
+	pool, err := pgconn.Open(ctx, pgconn.Config{DSN: dsn, ReadDSN: readDSN, MaxOpenConns: size.write, ReadConns: size.read,
+		QueryConns: size.query, NewConnsPerSecond: l.newConns})
 	if err != nil {
 		return nil, err
 	}
+	d.pools.opened(part, size)
 	return pool, nil
 }

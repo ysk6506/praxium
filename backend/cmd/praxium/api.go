@@ -25,8 +25,10 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/mcpapi"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
@@ -69,6 +71,11 @@ type wiring struct {
 	// ticks gives the ticks a server follows the head of the definitions at, every period (ADR-0162), and the function that stops them;
 	// nil follows only when a reload is asked. The tests give their own channel.
 	ticks func(every time.Duration) (<-chan time.Time, func())
+	// serverLock is the times of the lock of the server on a PostgreSQL store (ADR-0212); zero is the defaults. The tests that make
+	// two servers on one database give the second its own key, or a short wait.
+	serverLock pgconn.ServerLockOptions
+	// pools counts the sets of pools the server opens (dbconns.go); runServer makes it when there is none.
+	pools *poolCount
 }
 
 // systemWiring is the wiring of the real process.
@@ -185,6 +192,8 @@ type serveOptions struct {
 	// storeDSNFile); the sizes are those of the three pools and the most new connections a second (0: the default).
 	storeReadDSNFile                                                string
 	storeWriteConns, storeReadConns, storeQueryConns, storeNewConns int
+	// dbMaxConns is the budget of connections of a server to its PostgreSQL, all its sets and the lock of the server together (0: DefaultDBConnections).
+	dbMaxConns int
 	// web is whether the server also serves the embedded web UI at / (ADR-0035).
 	web bool
 	// tlsCert and tlsKey are the files of the certificate and key the server speaks TLS with; behindProxy says that a
@@ -230,6 +239,8 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	fs.StringVar(&o.store, "store", storeMemory, "memory, postgres or file")
 	fs.StringVar(&o.storeDSNFile, "store-dsn-file", "", "-store postgres: the file that holds the connection string")
 	addPoolFlags(fs, o)
+	fs.IntVar(&o.dbMaxConns, "db-max-connections", 0, "-store postgres: the most connections the server holds to PostgreSQL, all its parts and the lock of the server together (default 40); "+
+		"the parts share it, and a start that cannot fit them is refused")
 	fs.BoolVar(&o.web, "web", true, "serve the web UI at / (false: the API only)")
 	fs.StringVar(&o.storeDataDir, "store-data-dir", "", "-store file: the data folder that keeps the KG (and, in production, the users and tokens); "+
 		"-store postgres: the data folder of the definitions and secrets, which the server only reads, without a lock")
@@ -329,7 +340,8 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	stopCtx, stop := d.signals()
 	defer stop()
 	h := &holder{}
-	store, closeStore, err := openStoreWith(stopCtx, p.opts, d, log, h.models)
+	// The store is opened and the lock of the server is taken on it before anything is read or written (ADR-0212).
+	stopCtx, store, lockLost, closeStore, err := openHeldStore(stopCtx, p.opts, &d, log, h.models)
 	if err != nil {
 		return err
 	}
@@ -385,10 +397,10 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	ln := lease.ln
 	log.Info("praxium api listening", slog.String("addr", ln.Addr().String()), slog.String("mode", p.opts.mode),
 		slog.Bool("dev_auth", p.authn != nil), slog.String("auth", kit.name), slog.Bool("tls", tlsCfg != nil),
-		slog.String("store", p.opts.store), slog.Bool("mcp", p.opts.mcp.enabledFor(p.opts.mode)), slog.String("web_ui", uiState(p.opts)), slog.String("version", version))
+		slog.String("store", p.opts.store), slog.Int("db_pool_sets", d.pools.sets()), slog.Int("db_connections_max", d.pools.maxConnections()), slog.Int("db_connections_budget", d.pools.budget()), slog.String("db_connections_by_part", d.pools.shares()), slog.Bool("mcp", p.opts.mcp.enabledFor(p.opts.mode)), slog.String("web_ui", uiState(p.opts)), slog.String("version", version))
 	p.announce(ln.Addr(), rep)
 	lease.serving = true
-	return srv.Serve(stopCtx, ln)
+	return lockLost(srv.Serve(stopCtx, ln))
 }
 
 // announce calls the plan's ready, when it has one.
@@ -406,46 +418,6 @@ func modelFolder(o serveOptions) string {
 		return o.storeDataDir
 	}
 	return ""
-}
-
-// authFor settles who may call the server: the built-in authentication of a production plan, else the development
-// authenticator (nil: only the open routes answer).
-func authFor(ctx context.Context, p serverPlan, d wiring, store graph.Store, log *slog.Logger) (authKit, error) {
-	var kit authKit
-	if p.auth != nil {
-		var err error
-		if kit, err = p.auth(ctx, store, log); err != nil {
-			return kit, err
-		}
-	} else {
-		kit = authKit{authn: p.authn, name: "none", close: func() error { return nil }}
-		if p.authn != nil {
-			kit.name = "development"
-		}
-	}
-	if kit.audit == nil {
-		kit.audit = auditLogFor(store, d, log)
-	}
-	return kit, nil
-}
-
-// closeLogged closes the store; the file store takes its last snapshot here, so a failure is worth a line.
-func closeLogged(closeStore func() error, log *slog.Logger) {
-	if err := closeStore(); err != nil {
-		log.Error("praxium store did not close cleanly", slog.String("error", err.Error()))
-	}
-}
-
-// loadFor runs the plan's load and says what it loaded.
-func loadFor(ctx context.Context, p serverPlan, store graph.Store, reg *model.Registry, log *slog.Logger) (*devload.Report, error) {
-	if p.load == nil {
-		return nil, nil
-	}
-	rep, err := p.load(ctx, store, reg)
-	if rep != nil {
-		log.Info("praxium dev truth loaded", slog.Int64("objects", rep.Objects), slog.Int64("links", rep.Links), slog.String("version", rep.VersionID))
-	}
-	return rep, err
 }
 
 // newServer wires the API server over the store. runs is the service of the runs of the sources, which the routes of the runs are the
@@ -467,15 +439,14 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		held = on.held.registry
 	}
 	src := mcpSourceOf(queries, store, reg, held, on.queries, mcpGate{log: log, grants: kit.grants, now: d.clock.Now, cap: p.opts.mcp.grantCap(), observe: on.observe.service()})
-	src.info, src.cypher = info, on.graphs.reader()
+	src.info, src.cypher, src.limits = info, on.graphs.reader(), kgread.NewAccountLimits(p.opts.mcp.limits, d.clock) // one count of the objects read, for /mcp and REST (ADR-0213)
 	mounts, err := mcpMounts(p, kit, d, log, reg, src)
 	if err != nil {
 		return nil, err
 	}
 	cfg := httpapi.Config{
-		Mounts:   mounts,
-		Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
-		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events, Observe: on.observe.service(),
+		Mounts: mounts, ReadLimits: src.limits, Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
+		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events, EventsFed: runs != nil, Observe: on.observe.service(),
 	}
 	if on.held != nil {
 		cfg.Model = on.held.registry
@@ -492,8 +463,8 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	}
 	on.offerControl(&cfg, kit, p.opts.audit)
 	on.queries.offer(&cfg)
-	on.graphs.offer(&cfg, p.opts.mcp.limits, d.clock) // the same: a store that keeps no graph stores must say so
-	if accept := acceptFor(on, d); accept != nil {    // the same: a store without the record of definitions must say so (ADR-0164)
+	on.graphs.offer(&cfg, src.limits)              // the same: a store that keeps no graph stores must say so
+	if accept := acceptFor(on, d); accept != nil { // the same: a store without the record of definitions must say so (ADR-0164)
 		cfg.Accept = accept
 	}
 	return httpapi.New(cfg)

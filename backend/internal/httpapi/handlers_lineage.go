@@ -81,13 +81,41 @@ func (c *call) lineageGraph() {
 		}
 		return
 	}
-	if nodes == nil {
-		nodes = []lineage.Node{}
-	}
-	if edges == nil {
-		edges = []lineage.Edge{}
-	}
+	nodes, edges = c.lineageSeen(nodes, edges)
 	c.ok(map[string]any{"nodes": nodes, "edges": edges}, map[string]any{"definition_set": setView(DefinitionSetRef{No: g.SetNo, Hash: g.SetHash})})
+}
+
+// lineageSeen is the nodes and the edges of the lineage the caller may read: what is made of a source it does not read is not in the graph (REQ-1232), the
+// nodes of that source and the edges that touch them. The lists are never nil.
+func (c *call) lineageSeen(nodes []lineage.Node, edges []lineage.Edge) ([]lineage.Node, []lineage.Edge) {
+	sees := c.newSight()
+	kept := map[string]bool{}
+	shown := make([]lineage.Node, 0, len(nodes))
+	for _, n := range nodes {
+		if n.Source == "" || sees.source(n.Source) {
+			kept[n.ID] = true
+			shown = append(shown, n)
+		}
+	}
+	seen := make([]lineage.Edge, 0, len(edges))
+	for _, e := range edges {
+		if kept[e.From] && kept[e.To] {
+			seen = append(seen, e)
+		}
+	}
+	return shown, seen
+}
+
+// dependsSeen is what a change reaches that the caller may read: a source it does not read is left out.
+func (c *call) dependsSeen(list []lineage.Dependent) []lineage.Dependent {
+	sees := c.newSight()
+	out := list[:0:0]
+	for _, d := range list {
+		if d.Kind != "source" || sees.source(d.Name) {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 // whatDependsBody is the body of what-depends.
@@ -134,11 +162,16 @@ func (c *call) lineageWhatDepends() {
 		c.fail("invalid_input.field", nil, field("/usage_days", "invalid_input.field_format", map[string]any{"expected": "a number of days from 1 to 3650"}))
 		return
 	}
+	if t.Source != "" && !c.newSight().source(t.Source) {
+		c.notFound("lineage-target", "")
+		return
+	}
 	impact, err := g.WhatDepends(target, body.Action)
 	if err != nil {
 		c.lineageTargetError(err, t.Kind)
 		return
 	}
+	impact.Depends = c.dependsSeen(impact.Depends)
 	readers, included, failed := c.readersOf(impact, body.UsageDays)
 	if failed {
 		return
@@ -216,6 +249,10 @@ func (c *call) lineageTrace() {
 	g, err := svc.Lineage(c.r.Context())
 	if err != nil {
 		c.itemsError(err)
+		return
+	}
+	if rec, perr := lineage.ParseRef(in.SourceRef); perr == nil && !c.newSight().source(rec.SourceID) {
+		c.notFound("source", rec.SourceID)
 		return
 	}
 	res, err := g.Trace(in)

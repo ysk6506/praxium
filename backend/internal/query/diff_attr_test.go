@@ -39,3 +39,33 @@ func TestDiffAttributeChangesSayAddedRemovedAndGradeOnly(t *testing.T) {
 		t.Errorf("one attribute is removed: %s", js(t, got))
 	}
 }
+
+// [REQ-1236]
+// The change of an attribute above the limit of the caller says that it changed and nothing of the value: no before or after, no grade or basis, and no
+// grade_changed, which would tell that the value stayed and its grade did not. The one at or below the limit is shown whole.
+func TestDiffOfAnAttributeAboveTheLimitSaysNothingOfItsGrade(t *testing.T) {
+	r := newRig(t, true) // the model of a server is above open here
+	old := map[int]graph.Attr{
+		graph.AttrServerModel: {Value: "M1", Grade: model.GradeFact, Basis: model.BasisConfigured},
+		59:                    {Value: int64(1), Grade: model.GradeFact, Basis: model.BasisConfigured},
+	}
+	now := map[int]graph.Attr{
+		graph.AttrServerModel: {Value: "M1", Grade: model.GradeAssumed, Basis: model.BasisConfigured},
+		59:                    {Value: int64(1), Grade: model.GradeAssumed, Basis: model.BasisConfigured},
+	}
+	got := r.eng.attributeChanges(old, now, Decision{Visible: true, Cap: model.SensitivityOpen})
+	if len(got) != 2 {
+		t.Fatalf("the changes: %s", js(t, got))
+	}
+	for _, a := range got {
+		if a.Name != "model" {
+			if a.Masked || !a.GradeChanged || a.BeforeGrade != "fact" || a.AfterGrade != "assumed" {
+				t.Errorf("an attribute within the limit is shown whole: %s", js(t, a))
+			}
+			continue
+		}
+		if !a.Masked || a.Change != DiffChanged || a.GradeChanged || a.BeforeGrade != "" || a.AfterGrade != "" || a.Before != nil || a.After != nil || a.BeforeBasis != "" || a.AfterBasis != "" {
+			t.Errorf("a masked attribute carries nothing of the value: %s", js(t, a))
+		}
+	}
+}

@@ -35,8 +35,17 @@ func (c *call) kgList() {
 		c.failErr(err)
 		return
 	}
+	// a KG the caller has no grant in is not in the list, as it is not found by its name (ADR-0213)
+	sees, p := c.v().read.SeesKG(c.r.Context(), c.subject)
+	if p != nil {
+		c.failProblem(p)
+		return
+	}
 	sort.Slice(kgs, func(i, j int) bool { return kgs[i].ID.String() < kgs[j].ID.String() })
 	for _, kg := range kgs {
+		if !sees(kg) {
+			continue
+		}
 		head, err := c.s.kgs.Head(c.r.Context(), kg.ID)
 		if err != nil {
 			c.failErr(err)
@@ -78,6 +87,10 @@ func (c *call) kgOne() {
 	kg, err := c.s.kgs.GetKG(c.r.Context(), c.r.PathValue("kg"))
 	if err != nil {
 		c.failErr(err)
+		return
+	}
+	if p := c.v().read.CheckKG(c.r.Context(), c.request()); p != nil {
+		c.failProblem(p)
 		return
 	}
 	view, ok := c.kgAnswer(kg)

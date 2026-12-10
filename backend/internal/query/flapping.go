@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // Flapping (ADR-0201, REQ-189): the states that turn over and over. The light change line records, for every volatile attribute (a state), a short mark of
@@ -145,26 +146,26 @@ func rankFlapping(states map[flapKey]*flapState, min int) []flapKey {
 }
 
 // groupFlapping looks up the type and the attribute name of the pairs and sums them by type and attribute.
-func (e *Engine) groupFlapping(ctx context.Context, snap graph.Snapshot, pairs []flapKey, states map[flapKey]*flapState) ([]FlappingGroup, error) {
-	groups := map[[2]string]*FlappingGroup{}
+//
+// A pair the caller may not read is left out (REQ-189): an object it does not read (by its type, by the values of its scope keys) and an attribute above the
+// sensitivity its grants let through name nothing of the object, its type or the attribute. visible is how many pairs were kept.
+func (e *Engine) groupFlapping(ctx context.Context, snap graph.Snapshot, pairs []flapKey, states map[flapKey]*flapState, rf ReadFilter) (groups []FlappingGroup, visible int, err error) {
+	byType := map[[2]string]*FlappingGroup{}
+	judge := &read{filter: rf}
 	for _, k := range pairs {
-		row, ok, err := snap.Object(ctx, k.obj)
+		typeName, attr, ok, err := e.flapPair(ctx, snap, k, judge)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if !ok {
 			continue
 		}
-		t, ok := e.reg.ObjectTypeByNo(row.TypeNo)
-		p, found := e.reg.PropertyByNo(k.attr)
-		if !ok || !found || p.Property.Name == "" {
-			continue
-		}
-		key := [2]string{t.Name, p.Property.Name}
-		g := groups[key]
+		visible++
+		key := [2]string{typeName, attr}
+		g := byType[key]
 		if g == nil {
-			g = &FlappingGroup{ObjectType: t.Name, Attribute: p.Property.Name, Examples: []string{}}
-			groups[key] = g
+			g = &FlappingGroup{ObjectType: typeName, Attribute: attr, Examples: []string{}}
+			byType[key] = g
 		}
 		g.Objects++
 		g.Flips += states[k].flips
@@ -173,9 +174,33 @@ func (e *Engine) groupFlapping(ctx context.Context, snap graph.Snapshot, pairs [
 		}
 	}
 	out := []FlappingGroup{}
-	for _, g := range groups {
+	for _, g := range byType {
 		out = append(out, *g)
 	}
+	sortFlapGroups(out)
+	return out, visible, nil
+}
+
+// flapPair names the type and the attribute of a pair, and says whether the caller may read it: the object is there, the model knows its type and the
+// attribute, the read filter lets the object through and the attribute is not above the grade of the grants that cover the object.
+func (e *Engine) flapPair(ctx context.Context, snap graph.Snapshot, k flapKey, judge *read) (typeName, attr string, ok bool, err error) {
+	row, found, err := snap.Object(ctx, k.obj)
+	if err != nil || !found {
+		return "", "", false, err
+	}
+	t, hasType := e.reg.ObjectTypeByNo(row.TypeNo)
+	p, hasProp := e.reg.PropertyByNo(k.attr)
+	if !hasType || !hasProp || p.Property.Name == "" {
+		return "", "", false, nil
+	}
+	if dec := e.judge(judge, row); !dec.Visible || SensitivityRank(p.Property.EffectiveSensitivity()) > SensitivityRank(dec.Cap) {
+		return "", "", false, nil
+	}
+	return t.Name, p.Property.Name, true, nil
+}
+
+// sortFlapGroups puts the groups with the most flips first, then by type and attribute.
+func sortFlapGroups(out []FlappingGroup) {
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		switch {
@@ -186,12 +211,15 @@ func (e *Engine) groupFlapping(ctx context.Context, snap graph.Snapshot, pairs [
 		}
 		return a.Attribute < b.Attribute
 	})
-	return out, nil
 }
 
-// Flapping answers the question over the light change line the feed gives.
-func (e *Engine) Flapping(ctx context.Context, in FlappingInput, feed LightFeed) (FlappingData, error) {
+// Flapping answers the question over the light change line the feed gives, for the objects and the attributes the read filter lets through (nil lets
+// everything through).
+func (e *Engine) Flapping(ctx context.Context, in FlappingInput, feed LightFeed, rf ReadFilter) (FlappingData, error) {
 	var zero FlappingData
+	if rf == nil {
+		rf = AllowAll()
+	}
 	if err := in.check(); err != nil {
 		return zero, err
 	}
@@ -215,11 +243,20 @@ func (e *Engine) Flapping(ctx context.Context, in FlappingInput, feed LightFeed)
 	states := countFlips(lines)
 	pairs := rankFlapping(states, in.MinFlips)
 	out := FlappingData{FromSeq: after, ToSeq: head, LinesRead: len(lines), Truncated: len(lines) >= MaxFlapLines, Flapping: len(pairs)}
+	rest := 0
 	if len(pairs) > maxFlapTyped {
+		rest = len(pairs) - maxFlapTyped
 		pairs = pairs[:maxFlapTyped]
 	}
-	if out.Groups, err = e.groupFlapping(ctx, snap, pairs, states); err != nil {
+	var visible int
+	if out.Groups, visible, err = e.groupFlapping(ctx, snap, pairs, states, rf); err != nil {
 		return zero, err
+	}
+	if !rf.Exact() || rf.Floor() != model.SensitivityConfidential {
+		// a caller that does not read everything is told of the states it reads: the pairs beyond the ones looked up are not judged, so the window is
+		// said to be cut rather than counted
+		out.Flapping = visible
+		out.Truncated = out.Truncated || rest > 0
 	}
 	return out, nil
 }

@@ -406,7 +406,7 @@ func exportKG(f kgExportFlags, w wiring) (graph.ExportState, error) {
 		return graph.ExportState{}, err
 	}
 	defer func() { _ = closeStore() }()
-	keeper, closeRuns, err := openIngestStore(ctx, pgLink{dsnFile: f.dsnFile}, w)
+	keeper, closeRuns, err := openIngestStore(ctx, pgLink{dsnFile: f.dsnFile}, w, partRuns)
 	if err != nil {
 		return graph.ExportState{}, err
 	}

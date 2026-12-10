@@ -4,7 +4,7 @@
       "get": {
         "operationId": "listEvents",
         "summary": "Read the events",
-        "description": "The events after since that the caller may read, in the order they were committed in, at most limit of them. The same events, with the same event_id, that GET /v1/events/stream sends (REQ-535). An event is a notice, never a value: read the resource it points at. The server gives only the events up to what is committed, so a read that goes on from next_cursor misses none (REQ-536). The events about what the caller may not read are not in the answer, and nothing in it says how many they are (REQ-537). The log is kept for a limited time and in the memory of one server.",
+        "description": "The events after since that the caller may read, in the order they were committed in, at most limit of them. The same events, with the same event_id, that GET /v1/events/stream sends (REQ-535). An event is a notice, never a value: read the resource it points at. The server gives only the events up to what is committed, so a read that goes on from next_cursor misses none (REQ-536). The events about what the caller may not read are not in the answer, and nothing in it says how many they are (REQ-537): an event of a KG that no grant of the caller reaches, of a source outside its source scope, or a change of a KG with no counts when the caller does not read every object of the KG (ADR-0213). The log is kept for a limited time and in the memory of one server.",
         "tags": ["events"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -14,7 +14,7 @@
             "name": "since",
             "in": "query",
             "required": false,
-            "description": "The event_id to go on after: the events after that event. A since the log cannot go on from (its following events are no longer kept, or it is of a server that has gone) is stale.since_too_old: read the state again. Without since a read starts at the oldest event kept, and a stream at the end.",
+            "description": "The event_id to go on after: the events after that event. A since the log cannot go on from is stale.since_too_old (410) with the reason server_restarted (the server was restarted since the id was given: the events are in its memory and the ones between are gone) or not_kept (the events after it are no longer kept, or the id is of another log): read the state again. Without since a read starts at the oldest event kept, and a stream at the end.",
             "schema": {
               "type": "string"
             }
@@ -172,7 +172,7 @@
             "name": "since",
             "in": "query",
             "required": false,
-            "description": "The event_id to go on after: the events after that event. A since the log cannot go on from (its following events are no longer kept, or it is of a server that has gone) is stale.since_too_old: read the state again. Without since a read starts at the oldest event kept, and a stream at the end.",
+            "description": "The event_id to go on after: the events after that event. A since the log cannot go on from is stale.since_too_old (410) with the reason server_restarted (the server was restarted since the id was given: the events are in its memory and the ones between are gone) or not_kept (the events after it are no longer kept, or the id is of another log): read the state again. Without since a read starts at the oldest event kept, and a stream at the end.",
             "schema": {
               "type": "string"
             }

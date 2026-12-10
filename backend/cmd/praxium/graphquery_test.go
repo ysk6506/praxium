@@ -8,6 +8,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/falkorsink"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -64,7 +65,8 @@ func gqdRebuild(t *testing.T, s *gsdServer, call func(method, path, body, key st
 // makes its stores and runs its copies as an administrator).
 func (s *gsdServer) viewer(t *testing.T) *gsdServer {
 	t.Helper()
-	return gsdServe(t, s.dsn, "-dev-roles", "viewer")
+	// the closed beta runs one server on a database (ADR-0212), so this second one takes a lock of its own key: what it tests is the gate of the grade, not the lock
+	return gsdServeWith(t, s.dsn, func(d *wiring) { d.serverLock = pgconn.ServerLockOptions{Key: 0x7669657765720001} }, "-dev-roles", "viewer")
 }
 
 func gqdAudit(t *testing.T, call func(method, path, body, key string) (int, map[string]any)) []map[string]any {

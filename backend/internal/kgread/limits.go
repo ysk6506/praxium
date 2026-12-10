@@ -82,9 +82,8 @@ func (l *AccountLimits) Enter(account string) (func(), *Problem) {
 		wait := secondsUntil(u.starts[0].Add(time.Minute), now)
 		return nil, &Problem{Code: "rate_limited.requests", Params: map[string]any{"limit_kind": "requests", "limit": l.set.PerMinute, "retry_after_seconds": wait}, RetryAfter: wait}
 	}
-	if l.set.ObjectsPerHour > 0 && sumReads(u.reads) >= l.set.ObjectsPerHour {
-		wait := secondsUntil(u.reads[0].at.Add(time.Hour), now)
-		return nil, &Problem{Code: "rate_limited.compute_budget", Params: map[string]any{"limit_kind": "objects_read", "limit": l.set.ObjectsPerHour, "retry_after_seconds": wait}, RetryAfter: wait}
+	if p := l.overBudget(u, now); p != nil {
+		return nil, p
 	}
 	u.running++
 	u.starts = append(u.starts, now)
@@ -93,6 +92,34 @@ func (l *AccountLimits) Enter(account string) (func(), *Problem) {
 		defer l.mu.Unlock()
 		u.running--
 	}, nil
+}
+
+// overBudget is the problem of an account that has read as many objects in the hour as it may, or nil.
+func (l *AccountLimits) overBudget(u *usage, now time.Time) *Problem {
+	if l.set.ObjectsPerHour > 0 && sumReads(u.reads) >= l.set.ObjectsPerHour {
+		wait := secondsUntil(u.reads[0].at.Add(time.Hour), now)
+		return &Problem{Code: "rate_limited.compute_budget", Params: map[string]any{"limit_kind": "objects_read", "limit": l.set.ObjectsPerHour, "retry_after_seconds": wait}, RetryAfter: wait}
+	}
+	return nil
+}
+
+// Budget asks only the count of the objects read in the hour (REQ-519), the one limit that every way of reading the KG of an account shares: the tools of
+// /mcp (through Enter) and the reads of REST count into the same hour of the same account, so that a token cannot read more by going the other way (ADR-0213).
+// The concurrency and the calls in a minute are the limits of the way in (REST has its own, ADR-0044), and are not asked here. It gives the problem of
+// rate_limited.compute_budget with the seconds after which it is worth trying again, as Enter does.
+func (l *AccountLimits) Budget(account string) *Problem {
+	if l == nil || l.set.ObjectsPerHour <= 0 {
+		return nil
+	}
+	now := l.clock.Now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	u := l.acct[account]
+	if u == nil {
+		return nil
+	}
+	u.reads = keepReads(u.reads, now.Add(-time.Hour))
+	return l.overBudget(u, now)
 }
 
 // Read counts the objects a call of the account read.

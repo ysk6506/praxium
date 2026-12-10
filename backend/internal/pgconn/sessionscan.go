@@ -33,14 +33,16 @@ var setLocal = regexp.MustCompile(`(^|;)\s*SET\s+LOCAL\b`)
 
 // execExempt are the files that may run statements on something that is not a transaction: the helper that makes
 // test databases, and the one place that runs a statement PostgreSQL does not allow in a transaction (CREATE INDEX
-// CONCURRENTLY; Pool.ExecOutsideTx). Neither is scanned.
-var execExempt = map[string]bool{"testdb.go": true, "online_exec.go": true}
+// CONCURRENTLY; Pool.ExecOutsideTx), and the one session lock the product takes: that of the server, held on a connection that
+// belongs to it alone and is never given back to a pool (serverlock.go, ADR-0212). None of the three is scanned.
+var execExempt = map[string]bool{"testdb.go": true, "online_exec.go": true, "serverlock.go": true}
 
 // SessionStateViolations reads the Go files of fsys (the files of a PostgreSQL adapter, tests left out) and lists what
 // breaks the rules above: an SQL string that leaves something on the session, a statement prepared on a pool or a
 // connection, and an Exec on anything but a transaction (a variable named tx). The test helper of the connection
-// base that makes databases (testdb.go) and the one that runs a statement outside a transaction (online_exec.go) are the
-// files that may run statements on a pool or a connection.
+// base that makes databases (testdb.go), the one that runs a statement outside a transaction (online_exec.go) and the one
+// that holds the lock of the server on a connection of its own (serverlock.go, ADR-0212) are the files that may run
+// statements on a pool or a connection.
 func SessionStateViolations(fsys fs.FS) ([]string, error) {
 	names, err := fs.Glob(fsys, "*.go")
 	if err != nil {

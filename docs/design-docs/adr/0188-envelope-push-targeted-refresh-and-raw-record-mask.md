@@ -18,6 +18,9 @@ updates_docs:
   - docs/design-docs/rest-api-feature-routes.md
 amends: []
 decision_hash: 0ed8cdd807e581b2
+amended_by:
+  - adr: "0212"
+    what: 결정 1·2의 행이 서버 메모리에만 있다는 것(202 전에 DB에 쓴다)
 ---
 # ADR-0188 수집 엔벨로프와 푸시 실행, 지정 재수집, 원본 레코드 마스킹, 적용 트랜잭션 시한
 

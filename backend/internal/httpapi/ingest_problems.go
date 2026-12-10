@@ -50,19 +50,18 @@ func (c *call) listRecordProblems() {
 		return
 	}
 	kg, source := c.r.PathValue("kg"), c.r.PathValue("source_id")
+	if !c.problemsSeen(kg, source) {
+		return
+	}
 	q := ingestsvc.ProblemQuery{Limit: min(lq.limit, ingestsvc.MaxProblemPage), Count: lq.cursor == ""}
 	if q.Kinds, ok = c.problemKinds(lq); !ok {
 		return
 	}
 	fp := fingerprint(kg, source, lq.fingerprint())
 	if lq.cursor != "" {
-		cur, status := decodeCursor(lq.cursor, problemCursorGeneration, fp)
-		given, err := strconv.Atoi(cur.ID)
-		if status != cursorOK || len(cur.Keys) != 4 || err != nil || given < 1 {
-			c.fail("invalid_input.cursor_invalid", nil)
+		if q.After, ok = c.problemPlace(lq.cursor, fp); !ok {
 			return
 		}
-		q.After = &ingestsvc.ProblemPlace{Dataset: cur.Keys[0], Key: cur.Keys[1], Field: cur.Keys[2], Kind: cur.Keys[3], Given: given}
 	}
 	page, err := reader.RecordProblems(c.r.Context(), kg, source, q)
 	if err != nil {
@@ -70,6 +69,34 @@ func (c *call) listRecordProblems() {
 		return
 	}
 	c.ok(problemItems(page.Problems), map[string]any{"result_complete": problemComplete(page, fp, q.Count)})
+}
+
+// problemsSeen says whether the caller may read the problems of the source in the KG and answers when it may not. The problems hold values of the source (the
+// key, the words of the reason), which are of no type: the caller has to read the source and the whole of the KG, as the sample of a source asks the reading of
+// the types it fills (access-control.md 7-6, ADR-0213). A source or a KG it has no grant in is not found.
+func (c *call) problemsSeen(kg, source string) bool {
+	sees := c.newSight()
+	k := sees.kg(kg)
+	if !sees.source(source) || !k.in {
+		c.notFound("source", source)
+		return false
+	}
+	if k.filter == nil || !k.filter.Exact() {
+		c.fail("permission.not_in_scope", map[string]any{"reason": "no_whole_read", "kg": kg})
+		return false
+	}
+	return true
+}
+
+// problemPlace is the place a cursor of the problems goes on from; a cursor that is not one of this list is refused.
+func (c *call) problemPlace(cursor, fp string) (*ingestsvc.ProblemPlace, bool) {
+	cur, status := decodeCursor(cursor, problemCursorGeneration, fp)
+	given, err := strconv.Atoi(cur.ID)
+	if status != cursorOK || len(cur.Keys) != 4 || err != nil || given < 1 {
+		c.fail("invalid_input.cursor_invalid", nil)
+		return nil, false
+	}
+	return &ingestsvc.ProblemPlace{Dataset: cur.Keys[0], Key: cur.Keys[1], Field: cur.Keys[2], Kind: cur.Keys[3], Given: given}, true
 }
 
 // problemKinds is the kinds the filter names, sorted and each once: a kind that is none of the closed list is refused as a value of the

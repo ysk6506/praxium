@@ -171,22 +171,46 @@ type seeing struct {
 	subject access.Subject
 }
 
-// see gives the event as the subject may read it, or false when the subject may not read what it is about (REQ-537). An event of a change of
-// a KG names the types it changed; those the subject may not read go out of its counts, and an event that is left with no count of what the
-// subject may read is not for it. Which events are not for the subject is not told: the ids say nothing of their number.
+// see gives the event as the subject may read it, or false when the subject may not read what it is about (REQ-537, REQ-1231). The KG of the event is
+// asked first: a subject with no grant in it gets nothing of it (as a read of it is not found), and so is the source of a run, which the grants of the
+// subject must cover (the source scope reads the runs of a source, access-control.md 5-1). An event of a change of a KG names the types it changed; those
+// the subject may not read go out of its counts, and an event that is left with no count of what the subject may read is not for it. An event of a
+// change with no count (volatile values and change numbers only) says a KG moved and not what, so it goes only to a subject that reads every object of
+// the KG: to one that reads some types or some rows the word that "something changed" is itself a sign of what it may not read (ADR-0213). Which events
+// are not for the subject is not told: the ids say nothing of their number.
 func (s seeing) see(ev events.Event) (events.Event, bool) {
 	k, ok := events.KindOf(ev.Kind)
-	if !ok || !s.c.s.authz.Decide(s.subject, access.Ability(k.Ability), access.Target{Kind: ev.Resource.Type, ID: ev.Resource.ID}).Allowed {
+	if !ok || !s.c.s.authz.Decide(s.subject, access.Ability(k.Ability), access.Target{Kind: ev.Resource.Type, ID: ev.Resource.ID}).Allowed || !s.inScope(ev) {
+		return ev, false
+	}
+	if ev.Kind != events.KindKGChanged {
+		return ev, true
+	}
+	return s.changeSeen(ev)
+}
+
+// inScope says whether the KG and the source of the event are in the scope of the subject. The grants are read in the KG of the event; grants that cannot
+// be read show nothing (ADR-0194). The runs of a source are of the KG they ran against: a caller whose grant is of that source and that reads no object of
+// the KG is in it.
+func (s seeing) inScope(ev events.Event) bool {
+	in, problem := s.c.v().read.GrantedIn(s.c.r.Context(), s.subject, ev.KG)
+	if problem != nil || !in {
+		return false
+	}
+	src, _ := ev.Data["source_id"].(string)
+	return src == "" || s.sourceSeen(src)
+}
+
+// changeSeen is the event of a change of a KG as the subject may read it: a change of the KG is of its objects, so for a caller that reads none of them it is
+// not for it, and the counts keep the rows it may read.
+func (s seeing) changeSeen(ev events.Event) (events.Event, bool) {
+	filter, problem := s.c.v().read.ReadFilter(s.c.r.Context(), kgread.Request{Subject: s.subject, KG: ev.KG})
+	if problem != nil {
 		return ev, false
 	}
 	counts, has := ev.Data["counts"].([]events.Count)
 	if !has || len(counts) == 0 {
-		return ev, true
-	}
-	// The counts are judged by the grants the subject has in the KG of the event; grants that cannot be read show nothing (ADR-0194).
-	filter, problem := s.c.v().read.ReadFilter(s.c.r.Context(), kgread.Request{Subject: s.subject, KG: ev.KG})
-	if problem != nil {
-		return ev, false
+		return ev, filter.Exact()
 	}
 	shown := []events.Count{}
 	for _, n := range counts {
@@ -206,17 +230,14 @@ func (s seeing) see(ev events.Event) (events.Event, bool) {
 	return ev, true
 }
 
-// countVisible says whether the subject may read the rows a count is of: objects by the read filter of their type, and links only for a
-// subject whose scope is the whole, as a link is judged by its two ends.
+// sourceSeen says whether the subject reads the definition and the runs of the source: the source scope of its grants.
+func (s seeing) sourceSeen(id string) bool {
+	return s.c.s.authz.Decide(s.subject, access.AbilityReadDefinitions, access.Target{Kind: "source", ID: id}).Allowed
+}
+
+// countVisible says whether the subject may read the rows a count is of (tallyShown: the one rule of the counts of an event and of the report of a run).
 func (s seeing) countVisible(n events.Count, filter query.ReadFilter) bool {
-	if filter.Exact() {
-		return true
-	}
-	if n.Kind != "object" {
-		return false
-	}
-	ot, ok := s.c.v().reg.ObjectTypeByName(n.Type)
-	return ok && filter.Decide(query.Target{Type: ot}).Visible
+	return tallyShown(s.c.v().reg, filter, n.Kind, n.Type)
 }
 
 // scan reads the events after the place that the subject may see and the query picks, up to limit, and gives where it got to: the place after
@@ -257,11 +278,20 @@ func (c *call) startPlace(since string, fresh func() events.Position) (events.Po
 	case errors.Is(err, events.ErrIDMalformed):
 		c.fail("invalid_input.param_invalid", map[string]any{"param": "since"})
 	case errors.Is(err, events.ErrTooOld):
-		c.fail("stale.since_too_old", nil)
+		c.fail("stale.since_too_old", sinceTooOldParams(err))
 	default:
 		return p, true
 	}
 	return p, false
+}
+
+// sinceTooOldParams says why a since cannot be gone on from: the server was restarted since the id was given (the events are in its memory, and the
+// ones between the id and now are not known), or the events after it are no longer kept (ADR-0212). Either way the reader reads the state again.
+func sinceTooOldParams(err error) map[string]any {
+	if errors.Is(err, events.ErrRestarted) {
+		return map[string]any{"reason": "server_restarted"}
+	}
+	return map[string]any{"reason": "not_kept"}
 }
 
 // listEvents serves GET /v1/events: the events after since that the subject may read, at most limit of them.
@@ -276,7 +306,7 @@ func (c *call) listEvents() {
 	}
 	got, to, more, err := c.scan(seeing{c, c.subject}, q, p, q.limit)
 	if errors.Is(err, events.ErrTooOld) {
-		c.fail("stale.since_too_old", nil)
+		c.fail("stale.since_too_old", sinceTooOldParams(err))
 		return
 	}
 	if got == nil {
@@ -290,7 +320,12 @@ func (c *call) listEvents() {
 	if more {
 		reason = "more_events"
 	}
-	c.ok(got, map[string]any{"result_complete": map[string]any{"returned": len(got), "truncated": more, "reason": reason, "next_cursor": next}})
+	meta := map[string]any{"result_complete": map[string]any{"returned": len(got), "truncated": more, "reason": reason, "next_cursor": next}}
+	if !c.s.eventsFed {
+		// a server that has nothing that makes events (it was not started with -source-ingestion) answers with an empty list that is not "nothing happened"
+		meta["events"] = map[string]any{"served": false, "reason": "no_event_source"}
+	}
+	c.ok(got, meta)
 }
 
 // streamEvents serves GET /v1/events/stream: the events as they are appended, from after the id of Last-Event-ID or since, or from now. The

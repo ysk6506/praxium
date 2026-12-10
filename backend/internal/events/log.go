@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +48,10 @@ var (
 	ErrIDMalformed = errors.New("events: not an event id")
 	// ErrTooOld is an id that no event of the log answers to any more: pruned by the retention, or of a server that started before this one.
 	ErrTooOld = errors.New("events: the event id is older than the events kept")
+	// ErrRestarted is an id the log gave before the server was restarted: the events are in the memory of a server and a restart loses them, so
+	// the events between that id and now are not known. It is an ErrTooOld (the reader reads the state again), told apart so that the answer can
+	// say why (ADR-0212).
+	ErrRestarted = fmt.Errorf("%w: the server was restarted since the id was given, and the events of before are gone", ErrTooOld)
 )
 
 // Config is what a log is made of.
@@ -54,6 +59,11 @@ type Config struct {
 	Clock kernel.Clock
 	// Bytes gives the random key the ids are made with; the ids of one log are not read by another.
 	Bytes kernel.ByteSource
+	// Key is the key the ids are made with, kept across the restarts of a server (16 bytes), and Epoch the number of this start of the server,
+	// which every id carries (ADR-0212). With a Key the ids of an earlier start are read as such (ErrRestarted) and not as the ids of another
+	// log; without one the key is made from Bytes at each start and the ids of an earlier start are only too old.
+	Key   []byte
+	Epoch uint32
 	// MaxEvents and MaxAge are how many events and for how long the log keeps them; zero is the default.
 	MaxEvents int
 	MaxAge    time.Duration
@@ -68,6 +78,7 @@ type entry struct {
 type Log struct {
 	clock     kernel.Clock
 	block     cipher.Block
+	epoch     uint32
 	maxEvents int
 	maxAge    time.Duration
 
@@ -82,13 +93,16 @@ func NewLog(cfg Config) (*Log, error) {
 	if cfg.Clock == nil || cfg.Bytes == nil {
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "a log of events needs a clock and a source of random bytes")
 	}
-	key := make([]byte, 16)
-	cfg.Bytes.Fill(key)
+	key := cfg.Key
+	if key == nil {
+		key = make([]byte, 16)
+		cfg.Bytes.Fill(key)
+	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, kernel.Wrap(kernel.CodeInternal, err, "the key of the ids of events")
 	}
-	l := &Log{clock: cfg.Clock, block: block, maxEvents: cfg.MaxEvents, maxAge: cfg.MaxAge, next: 1, changed: make(chan struct{})}
+	l := &Log{clock: cfg.Clock, block: block, epoch: cfg.Epoch, maxEvents: cfg.MaxEvents, maxAge: cfg.MaxAge, next: 1, changed: make(chan struct{})}
 	if l.maxEvents <= 0 {
 		l.maxEvents = DefaultMaxEvents
 	}
@@ -194,8 +208,11 @@ func (l *Log) After(id string) (Position, error) {
 		return Position{}, ErrIDMalformed
 	}
 	l.block.Decrypt(b, b)
-	if string(b[:4]) != magic || binary.BigEndian.Uint32(b[4:8]) != 0 {
-		return Position{}, ErrTooOld // an id this log did not make: of a server that has gone, or not one at all
+	if string(b[:4]) != magic {
+		return Position{}, ErrTooOld // an id this log did not make: of a server that has gone with another key, or not one at all
+	}
+	if binary.BigEndian.Uint32(b[4:8]) != l.epoch {
+		return Position{}, ErrRestarted // an id of an earlier start of this server: its events are gone
 	}
 	seq := binary.BigEndian.Uint64(b[8:])
 	l.mu.Lock()
@@ -262,6 +279,7 @@ func (l *Log) withID(e entry) Event {
 func (l *Log) idOf(seq uint64) string {
 	b := make([]byte, 16)
 	copy(b, magic)
+	binary.BigEndian.PutUint32(b[4:], l.epoch)
 	binary.BigEndian.PutUint64(b[8:], seq)
 	l.block.Encrypt(b, b)
 	return idPrefix + hex.EncodeToString(b)

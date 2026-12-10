@@ -243,3 +243,81 @@ func TestACopyToAServerThatIsNotThereFailsWithACode(t *testing.T) {
 		t.Fatalf("the state kept is %+v", st)
 	}
 }
+
+// A whole load that does not finish leaves a graph that holds part of the KG, and the next try does not catch up over it: the cursor says the graph holds
+// nothing whole from the moment the load begins, so the next try loads whole and the half graph is never marked as complete. While it is half made the
+// graph has no meta node, which the reads of the graph ask for (ADR-0212).
+//
+// [REQ-1194]
+func TestAWholeLoadThatFailsHalfWayIsFollowedByAWholeLoadAndNeverByACatchUp(t *testing.T) {
+	r := newRig(t)
+	r.apply(r.fx.World(1, 2, 2))
+	r.must(false)
+	nodes0, rels0 := len(r.fake.Nodes("praxium_main")), len(r.fake.Rels("praxium_main"))
+	r.apply(graph.Batch{Kind: graph.BatchSync, SourceID: "fixture", Objects: []graph.ObjectUpsert{r.fx.Server("SN-000000", "M2")}})
+	hasMeta := func() bool {
+		cli, err := falkorsink.Dial(r.ctx, falkorsink.Config{Addr: r.fake.Addr(), Password: "pw-for-the-test", Timeout: 5 * time.Second})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = cli.Close() }()
+		_, found, err := cli.MetaRead(r.ctx, "praxium_main")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found
+	}
+	if !hasMeta() {
+		t.Fatal("a loaded graph has no meta node")
+	}
+
+	// the load fails after the first batch of nodes
+	merges := 0
+	failing := true
+	r.fake.SetFault(func(args []string) string {
+		if failing && args[0] == "GRAPH.QUERY" && strings.Contains(args[2], "MERGE") {
+			if merges++; merges > 1 {
+				return "ERR Out of memory"
+			}
+		}
+		return ""
+	})
+	out, err := r.sync(true)
+	if err == nil || out.OK || out.Loaded || out.Seq != 0 {
+		t.Fatalf("a whole load that fails: %+v %v", out, err)
+	}
+	if st, ok, _ := r.cur.ExportState(r.ctx, r.kg.ID, "falkordb:test/praxium_main"); !ok || st.Loaded || st.OK {
+		t.Fatalf("the cursor after the failed load: %+v", st)
+	}
+	if hasMeta() {
+		t.Fatal("a graph that is half made says it is whole")
+	}
+	if n := len(r.fake.Nodes("praxium_main")); n == nodes0 {
+		t.Fatalf("the failure did not leave a half graph (%d nodes)", n)
+	}
+
+	// the next try, asked for nothing special, loads whole
+	failing = false
+	out = r.must(false)
+	if !out.OK || !out.Full || !hasMeta() || len(r.fake.Nodes("praxium_main")) != nodes0 || len(r.fake.Rels("praxium_main")) != rels0 {
+		t.Fatalf("the try after the failure: %+v, %d nodes, %d relationships (wanted %d and %d)", out, len(r.fake.Nodes("praxium_main")), len(r.fake.Rels("praxium_main")), nodes0, rels0)
+	}
+	if r.fake.Nodes("praxium_main")[r.fx.ServerID("SN-000000").String()].Props["model"] != "M2" {
+		t.Error("the whole load did not carry the change that came meanwhile")
+	}
+
+	// the server going down in the middle is the same: the mark is made before the graph is deleted
+	r.fake.SetFault(func(args []string) string {
+		if args[0] == "GRAPH.DELETE" {
+			return "ERR connection lost"
+		}
+		return ""
+	})
+	if out, err := r.sync(true); err == nil || out.Loaded {
+		t.Fatalf("a load that cannot delete the graph: %+v %v", out, err)
+	}
+	r.fake.SetFault(nil)
+	if out := r.must(false); !out.Full || !out.OK {
+		t.Fatalf("the try after a load that was cut: %+v", out)
+	}
+}

@@ -258,3 +258,37 @@ func commonPrefix(a, b string) int {
 	}
 	return n
 }
+
+// [REQ-1192]
+// With the key kept across a restart (ADR-0212), an id the server gave before the restart is read as that: it is too old, and says why (the events
+// of before are gone), and an id made with another key is still only too old. The ids of one start are the ones that work in that start.
+func TestAnIDOfAnEarlierStartOfTheServerSaysItWasBeforeTheRestart(t *testing.T) {
+	key := []byte("0123456789abcdef")
+	open := func(key []byte, epoch uint32) *events.Log {
+		l, err := events.NewLog(events.Config{Clock: kernel.NewManualClock(start), Bytes: kernel.NewSeededBytes(9), Key: key, Epoch: epoch})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	first := open(key, 1)
+	old := runEvent(t, first, events.KindRunSucceeded, 1)
+	if _, err := first.After(old.ID); err != nil {
+		t.Fatalf("an id of this start: %v", err)
+	}
+
+	second := open(key, 2)
+	runEvent(t, second, events.KindRunSucceeded, 1)
+	_, err := second.After(old.ID)
+	if !errors.Is(err, events.ErrRestarted) || !errors.Is(err, events.ErrTooOld) {
+		t.Fatalf("an id of the start before: %v, want restarted (and so too old)", err)
+	}
+	if got, want := second.ID(second.End()), old.ID; got == want {
+		t.Error("the ids of two starts are the same: the epoch is not in the id")
+	}
+
+	other := open([]byte("fedcba9876543210"), 2)
+	if _, err := other.After(old.ID); !errors.Is(err, events.ErrTooOld) || errors.Is(err, events.ErrRestarted) {
+		t.Errorf("an id made with another key: %v, want too old only", err)
+	}
+}

@@ -88,7 +88,7 @@ func TestSrkTheSmallRulesOfTheAssembly(t *testing.T) {
 		t.Errorf("a range that is not one: %v", err)
 	}
 	d.env.ReadFile = os.ReadFile
-	_, _, err := openIngestStore(context.Background(), pgLink{dsnFile: dsnFile(t, "host="+filepath.Join(t.TempDir(), "nosocket")+" dbname=praxium")}, d)
+	_, _, err := openIngestStore(context.Background(), pgLink{dsnFile: dsnFile(t, "host="+filepath.Join(t.TempDir(), "nosocket")+" dbname=praxium")}, d, partRuns)
 	if err == nil {
 		t.Errorf("the record of runs opened on a database that is not there")
 	}
