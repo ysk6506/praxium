@@ -3,7 +3,9 @@ package kgread_test
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -139,5 +141,76 @@ func TestAStateThatTurnsOverAndOverIsFlapping(t *testing.T) {
 	plain.readsTheSnapshots(t)
 	if _, p = plain.svc.Flapping(ctx, plain.req("main"), query.FlappingInput{}); p == nil || p.Code != "server.unavailable" {
 		t.Errorf("a store with no light change line answers that it is unavailable: %+v", p)
+	}
+}
+
+// [REQ-222] [REQ-586]
+// A question that waits for a change number waits at most as long as the server allows: a longer wait_timeout is cut to it, the reader is asked with the
+// cut time, and the answer says so in its warnings; a wait within the limit is left alone and says nothing.
+func TestAWaitForAChangeNumberIsCutToTheLongestTheServerAllows(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	if _, p := w.svc.AskFind(ctx, w.req("main"), body(`{"object_type":"Rack","min_seq":3,"wait_timeout":"PT1H"}`)); p != nil {
+		t.Fatalf("find: %+v", p)
+	}
+	if got := w.reads.find[len(w.reads.find)-1].WaitTimeout; got != query.MaxWaitTimeout {
+		t.Errorf("the reader was asked to wait %v, want the limit %v", got, query.MaxWaitTimeout)
+	}
+	ans, p := w.svc.AskFind(ctx, w.req("main"), body(`{"object_type":"Rack","min_seq":3,"wait_timeout":"PT1H"}`))
+	if p != nil {
+		t.Fatalf("find: %+v", p)
+	}
+	warns, _ := ans.Meta["warnings"].([]any)
+	if len(warns) != 1 || !strings.HasPrefix(warns[0].(string), "wait_timeout_capped: ") || !strings.Contains(warns[0].(string), "PT30S") {
+		t.Errorf("the warning of the cut: %v", ans.Meta["warnings"])
+	}
+	ans, p = w.svc.AskFind(ctx, w.req("main"), body(`{"object_type":"Rack","min_seq":3,"wait_timeout":"PT5S"}`))
+	if p != nil {
+		t.Fatalf("find: %+v", p)
+	}
+	if got := w.reads.find[len(w.reads.find)-1].WaitTimeout; got != 5*time.Second {
+		t.Errorf("a wait within the limit is as asked: %v", got)
+	}
+	if warns, _ := ans.Meta["warnings"].([]any); len(warns) != 0 {
+		t.Errorf("no warning for a wait that was not cut: %v", warns)
+	}
+	w.svc.MaxWait = 2 * time.Second
+	if _, p = w.svc.AskFind(ctx, w.req("main"), body(`{"object_type":"Rack","min_seq":3,"wait_timeout":"PT5S"}`)); p != nil {
+		t.Fatalf("find: %+v", p)
+	}
+	if got := w.reads.find[len(w.reads.find)-1].WaitTimeout; got != 2*time.Second {
+		t.Errorf("the limit the server is set to: %v", got)
+	}
+	// a question that does not wait has nothing to cut
+	if ans, p = w.svc.AskFind(ctx, w.req("main"), body(`{"object_type":"Rack","wait_timeout":"PT1H"}`)); p != nil {
+		t.Fatalf("find: %+v", p)
+	} else if warns, _ := ans.Meta["warnings"].([]any); len(warns) != 0 {
+		t.Errorf("no min_seq, no wait, no warning: %v", warns)
+	}
+}
+
+// [REQ-186]
+// Reach, the check of values and the difference say what they touched, and how many results they gave, in the same place as find, get and neighbors.
+func TestReachExpectAndDiffSayWhatTheyTouched(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	reach, p := w.svc.AskReach(ctx, w.req("main"), body(`{"object_id":"`+rackID+`","link_types":["CONTAINS"]}`))
+	if p != nil {
+		t.Fatalf("reach: %+v", p)
+	}
+	if reach.Count != 1 {
+		t.Errorf("reach gave one object: %d", reach.Count)
+	}
+	w.readsTheSnapshots(t)
+	racks, p := w.svc.AskFind(ctx, w.req("main"), body(`{"object_type":"Rack","shape":"items","limit":1}`))
+	if p != nil || len(racks.Data.Items) == 0 {
+		t.Fatalf("a rack: %+v", p)
+	}
+	ex, p := w.svc.CheckValues(ctx, w.req("main"), body(`{"object_id":"`+racks.Data.Items[0].ObjectID+`","expected":{"name":"x"}}`))
+	if p != nil {
+		t.Fatalf("expect: %+v", p)
+	}
+	if r, ok := readOf(ex.Reads, "Rack"); !ok || !reflect.DeepEqual(r.Attributes, []string{"name"}) || ex.Count != 1 {
+		t.Errorf("expect reads the type and the attribute it looked at: %+v count %d", ex.Reads, ex.Count)
 	}
 }

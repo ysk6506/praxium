@@ -36,25 +36,36 @@ func (c *call) readBody(dst any) bool {
 // askFind serves POST /v1/kgs/{kg}/queries:find.
 func (c *call) askFind() {
 	ans, p := c.v().read.AskFind(c.r.Context(), c.request(), c.body())
-	c.answer(ans.Data, ans.Meta, p)
+	answerRead(c, "find", ans, p)
 }
 
 // askGet serves POST /v1/kgs/{kg}/queries:get.
 func (c *call) askGet() {
 	ans, p := c.v().read.AskGet(c.r.Context(), c.request(), c.body())
-	c.answer(ans.Data, ans.Meta, p)
+	answerRead(c, "get", ans, p)
 }
 
 // askNeighbors serves POST /v1/kgs/{kg}/queries:neighbors.
 func (c *call) askNeighbors() {
 	ans, p := c.v().read.AskNeighbors(c.r.Context(), c.request(), c.body())
-	c.answer(ans.Data, ans.Meta, p)
+	answerRead(c, "neighbors", ans, p)
 }
 
 // askReach serves POST /v1/kgs/{kg}/queries:reach: the objects that can be reached from an object along links of the named types.
 func (c *call) askReach() {
 	ans, p := c.v().read.AskReach(c.r.Context(), c.request(), c.body())
-	c.answer(ans.Data, ans.Meta, p)
+	answerRead(c, "reach", ans, p)
+}
+
+// answerRead writes the result of a read of the KG, and keeps it in the read record (ADR-0201): the one place where an answer of a read leaves, so that
+// every read that gives data of the KG is in the record, whichever route it came by. A read that was refused wrote nothing was read and leaves no line.
+func answerRead[D any](c *call, route string, res kgread.Result[D], p *kgread.Problem) {
+	if p != nil {
+		c.failProblem(p)
+		return
+	}
+	c.readRecord(route, res.Reads, res.Count)
+	c.kgOK(res.Data, res.Meta)
 }
 
 // answer writes the result of a question read from a KG, or its problem.

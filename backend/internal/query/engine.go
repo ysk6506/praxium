@@ -16,6 +16,9 @@ const (
 	DefaultMaxSteps = 1
 	MaxSteps        = 3
 	scanPage        = 1000
+	// MaxWaitTimeout is the longest a question waits for a change number (min_seq with wait_timeout): the server cuts a longer wait_timeout to it and the
+	// answer says so in its warnings. A wait holds a request, so the time is the server's, not the caller's.
+	MaxWaitTimeout = 30 * time.Second
 )
 
 // Views of kg-queries.md 3.
