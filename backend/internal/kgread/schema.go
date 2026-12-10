@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/observe"
 )
 
 // The description of the schema an agent reads before it asks (REQ-589, REQ-596; query-execution.md 4, query-schema.md 7). The model is the
@@ -135,8 +135,9 @@ func (l schemaLister) schemes(reg *model.Registry) []SchemaEntry {
 	return out
 }
 
-// Schema describes the model for a caller. It reads no KG; the model is the one the server holds.
-func (s *Service) Schema(_ access.Subject, in SchemaInput) SchemaData {
+// Schema describes the model for a caller who reads the types and the sensitivities the scope says (the zero scope reads none: only the open attributes
+// are described). It reads no KG; the model is the one the server holds.
+func (s *Service) Schema(sc observe.Scope, in SchemaInput) SchemaData {
 	reg := s.Registry
 	if reg == nil {
 		return SchemaData{ObjectTypes: []SchemaEntry{}, LinkTypes: []SchemaEntry{}, IdentifierSchemes: []SchemaEntry{}}
@@ -147,16 +148,16 @@ func (s *Service) Schema(_ access.Subject, in SchemaInput) SchemaData {
 		sort.Slice(*list, func(i, j int) bool { return (*list)[i].Name < (*list)[j].Name })
 	}
 	if l.word != "" {
-		out.Detail = s.schemaDetail(strings.TrimSpace(in.Name))
+		out.Detail = s.schemaDetail(sc, strings.TrimSpace(in.Name))
 	}
 	return out
 }
 
 // schemaDetail reads one name in full when it is exactly the name of a type, a link type or a scheme.
-func (s *Service) schemaDetail(name string) *SchemaDetail {
+func (s *Service) schemaDetail(sc observe.Scope, name string) *SchemaDetail {
 	reg := s.Registry
 	if t, ok := reg.ObjectTypeByName(name); ok {
-		return s.typeDetail(t)
+		return s.typeDetail(sc, t)
 	}
 	if l, ok := reg.LinkTypeByName(name); ok {
 		d := &SchemaDetail{Kind: "link_type", Name: l.Name, Description: l.Description, Traits: []string{}, Properties: []SchemaProperty{}, LinkRules: []SchemaLinkRule{}}
@@ -172,7 +173,9 @@ func (s *Service) schemaDetail(name string) *SchemaDetail {
 	return nil
 }
 
-func (s *Service) typeDetail(t model.ObjectType) *SchemaDetail {
+// typeDetail describes a type. An attribute is described when it is open or when the caller reads it (the type is one it reads and the attribute is not
+// above the grade its grants give it, the one judgement of every read of the KG); the others are counted and not named.
+func (s *Service) typeDetail(sc observe.Scope, t model.ObjectType) *SchemaDetail {
 	reg := s.Registry
 	d := &SchemaDetail{Kind: "object_type", Name: t.Name, Description: t.Description, Traits: []string{}, Properties: []SchemaProperty{}, LinkRules: []SchemaLinkRule{}}
 	if p, ok := reg.ObjectType(t.Parent); ok {
@@ -186,7 +189,7 @@ func (s *Service) typeDetail(t model.ObjectType) *SchemaDetail {
 		}
 	}
 	for _, p := range reg.EffectiveProperties(t.ID) {
-		if p.EffectiveSensitivity() != model.SensitivityOpen {
+		if p.EffectiveSensitivity() != model.SensitivityOpen && !sc.SeesAttribute(t.Name, p.Name) {
 			d.HiddenProperties++
 			continue
 		}
@@ -250,8 +253,9 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// DescribeModel is Schema for a KG a caller names (a route under /v1/kgs/{kg}): the KG has to be there, and the answer says which model it describes. The
-// model is the one the server holds, which every KG is read by (ADR-0152).
+// DescribeModel is Schema for a KG a caller names (a route under /v1/kgs/{kg}): the KG has to be there and the caller has to read something of it, and the
+// answer says which model it describes. The model is the one the server holds, which every KG is read by (ADR-0152); the attributes it names are those the
+// caller reads in the KG (ADR-0213).
 func (s *Service) DescribeModel(ctx context.Context, req Request, in SchemaInput) (Result[SchemaData], *Problem) {
 	if p := s.ReadyKGs(); p != nil {
 		return Result[SchemaData]{}, p
@@ -260,10 +264,14 @@ func (s *Service) DescribeModel(ctx context.Context, req Request, in SchemaInput
 	if err != nil {
 		return Result[SchemaData]{}, s.Refuse(req, err)
 	}
+	sc, p := s.ObserveScope(ctx, req)
+	if p != nil {
+		return Result[SchemaData]{}, p
+	}
 	meta := map[string]any{"as_of": map[string]any{"kg": kg.ID.String(), "generation": kg.Generation}}
 	if s.Registry != nil {
 		meta["model_version"] = s.Registry.ModelVersion()
 		meta["model_hash"] = s.Registry.Hash().String()
 	}
-	return Result[SchemaData]{Data: s.Schema(req.Subject, in), Meta: meta}, nil
+	return Result[SchemaData]{Data: s.Schema(sc, in), Meta: meta}, nil
 }

@@ -4,6 +4,8 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+
+	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // MaskedValue stands where a value was left out.
@@ -70,6 +72,47 @@ func MaskPage(p Page) (Page, bool) {
 	}
 	p.Rows = rows
 	return p, masked
+}
+
+// ColumnShown says whether the values of a column may be given in a sample of the dataset (ADR-0213). The definition says how sensitive each column is
+// (Column.Sensitivity); only the columns it declares open are shown, and a column with a secret's name is never shown. A column the definition does not
+// declare is open, as the definition itself says, unless the dataset sorts its columns at all (some column declares a sensitivity): the author has begun
+// to say which columns may be read, and a column left out of that is one nobody judged, so it is left out of the sample as well. A definition that says
+// nothing of any column is a draft, and its columns are shown so that a person can read them to sort them.
+func (d Dataset) ColumnShown(name string) bool {
+	if SensitiveName(name) {
+		return false
+	}
+	sorted := false
+	for _, c := range d.Columns {
+		if c.Sensitivity != "" {
+			sorted = true
+		}
+		if c.Name == name && c.Sensitivity != "" {
+			return model.Sensitivity(c.Sensitivity) == model.SensitivityOpen
+		}
+	}
+	return !sorted
+}
+
+// MaskDeclared leaves out, in the rows of a sample, the value of every column that ColumnShown does not show, and tells whether any was. The rows are
+// changed in place: they are the sample's own copy.
+func MaskDeclared(ds Dataset, rows []map[string]string) bool {
+	masked := false
+	shown := map[string]bool{}
+	for _, r := range rows {
+		for k, v := range r {
+			ok, known := shown[k]
+			if !known {
+				ok = ds.ColumnShown(k)
+				shown[k] = ok
+			}
+			if !ok && v != "" {
+				r[k], masked = MaskedValue, true
+			}
+		}
+	}
+	return masked
 }
 
 // MaskText takes the values of secrets out of a text: each of them, wherever it is, is replaced. It is the second wall,

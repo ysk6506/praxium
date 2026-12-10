@@ -40,6 +40,9 @@ amends:
     what: 감사 기록에 작업 `graph_query`가 더해진다(질의의 해시와 행 수만, 값은 없다)
 amends_tests: []
 decision_hash: 2c8610d46eb198ec
+amended_by:
+  - adr: "0213"
+    what: 결정 14(c)의 "MCP와는 따로 센다"를 고쳐 REST와 MCP가 시간당 읽은 객체 수를 함께 센다
 ---
 # ADR-0207 FalkorDB 두 계열(6.2.x, 4.22.x)에서 같게 동작한다 — 오류 글을 읽지 않고, 실수는 실수로 보내고, 진짜 서버는 한 명령으로 확인한다
 

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"log/slog"
 	"time"
 )
@@ -83,6 +84,14 @@ func (c *call) definitionsStatus() {
 		c.definitionsFailed(err)
 		return
 	}
+	// the KGs a caller reads nothing of are not in the list: what set a KG is at says that the KG is there (REQ-1230)
+	kept := st.KGs[:0:0]
+	for _, k := range st.KGs {
+		if c.v().read.CheckKG(c.r.Context(), kgread.Request{Subject: c.subject, KG: k.KG}) == nil {
+			kept = append(kept, k)
+		}
+	}
+	st.KGs = kept
 	c.w.Header().Set("Cache-Control", "no-store")
 	c.ok(definitionsView(st), nil)
 }

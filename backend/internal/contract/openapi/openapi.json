@@ -7224,7 +7224,7 @@
         "type": "object"
       },
       "GraphDiffAttribute": {
-        "description": "One attribute of a changed entity. A value above what the caller may read is masked: the change is there, the values are null.",
+        "description": "One attribute of a changed entity. A value above what the caller may read is masked: the change is there, and the values, the grades, the bases and grade_changed are not (ADR-0213).",
         "properties": {
           "after": {
             "description": "The value in the second version; null when removed or masked.",
@@ -22835,7 +22835,7 @@
     },
     "/v1/events": {
       "get": {
-        "description": "The events after since that the caller may read, in the order they were committed in, at most limit of them. The same events, with the same event_id, that GET /v1/events/stream sends (REQ-535). An event is a notice, never a value: read the resource it points at. The server gives only the events up to what is committed, so a read that goes on from next_cursor misses none (REQ-536). The events about what the caller may not read are not in the answer, and nothing in it says how many they are (REQ-537). The log is kept for a limited time and in the memory of one server.",
+        "description": "The events after since that the caller may read, in the order they were committed in, at most limit of them. The same events, with the same event_id, that GET /v1/events/stream sends (REQ-535). An event is a notice, never a value: read the resource it points at. The server gives only the events up to what is committed, so a read that goes on from next_cursor misses none (REQ-536). The events about what the caller may not read are not in the answer, and nothing in it says how many they are (REQ-537): an event of a KG that no grant of the caller reaches, of a source outside its source scope, or a change of a KG with no counts when the caller does not read every object of the KG (ADR-0213). The log is kept for a limited time and in the memory of one server.",
         "operationId": "listEvents",
         "parameters": [
           {
@@ -24754,7 +24754,7 @@
     },
     "/v1/kgs": {
       "get": {
-        "description": "The KGs the caller may see, by id: the production KG, candidates, tests and the system KG.",
+        "description": "The KGs the caller may see, by id: the production KG, candidates, tests and the system KG. A KG that no grant of the caller reaches is not in the list (ADR-0213).",
         "operationId": "listKGs",
         "parameters": [
           {
@@ -24900,7 +24900,7 @@
     },
     "/v1/kgs/{kg}": {
       "get": {
-        "description": "One KG by id, name or the alias main, with its generation and how far it can be read.",
+        "description": "One KG by id, name or the alias main, with its generation and how far it can be read. A KG that no grant of the caller reaches is not_found.resource, the answer of a KG that is not there, here and on every other route of the KG (ADR-0213).",
         "operationId": "getKG",
         "parameters": [
           {
@@ -26060,6 +26060,9 @@
           "422": {
             "$ref": "#/components/responses/Unprocessable"
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "500": {
             "$ref": "#/components/responses/ServerError"
           },
@@ -26722,6 +26725,9 @@
           "422": {
             "$ref": "#/components/responses/Unprocessable"
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "500": {
             "$ref": "#/components/responses/ServerError"
           },
@@ -27019,6 +27025,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -27360,6 +27369,9 @@
           "422": {
             "$ref": "#/components/responses/Unprocessable"
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "500": {
             "$ref": "#/components/responses/ServerError"
           },
@@ -27649,6 +27661,9 @@
           "422": {
             "$ref": "#/components/responses/Unprocessable"
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "500": {
             "$ref": "#/components/responses/ServerError"
           },
@@ -27852,6 +27867,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -28169,6 +28187,9 @@
           "422": {
             "$ref": "#/components/responses/Unprocessable"
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "500": {
             "$ref": "#/components/responses/ServerError"
           },
@@ -28464,6 +28485,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -29211,7 +29235,7 @@
     },
     "/v1/kgs/{kg}/schema": {
       "get": {
-        "description": "The model the KGs are read by, in pieces that fit a model's context: the names of the object types, link types and identifier schemes, those that match a word, or one type in full with its properties (cut by the grade of the caller) and the links it may have. It reads no KG: the KG in the path says which one the caller asks under, and the answer carries its generation.",
+        "description": "The model the KGs are read by, in pieces that fit a model's context: the names of the object types, link types and identifier schemes, those that match a word, or one type in full with its properties (cut by the grade of the caller) and the links it may have. It reads no KG: the KG in the path says which one the caller asks under (a KG that no grant of the caller reaches is not_found.resource), and the answer carries its generation. A property above the grade of the caller is left out, as in the reads (ADR-0213).",
         "operationId": "describeSchema",
         "parameters": [
           {
@@ -29333,7 +29357,7 @@
     },
     "/v1/kgs/{kg}/sources/{source_id}/record-problems": {
       "get": {
-        "description": "The problems the records of a source have now in the KG, in the order of the dataset, the key, the field, the kind and the reason (each by its bytes): what the cleaning of the runs of the source left, not a record of one run. They hold values of the source (the keys, the words of the reasons), so the caller needs the role that reads the KG, as for its objects; reading the runs is not enough. A source that the definitions have and that is not put to the KG has no problem (an empty list); one that neither the definitions have nor the KG is not_found.resource, and a KG that is not there too. The first page counts them all (result_complete.total); the pages after it do not. The cursor is a place in the order, not a moment: a run that changes the problems between two pages does not make the cursor fail, and the pages are then not one moment's list. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The problems the records of a source have now in the KG, in the order of the dataset, the key, the field, the kind and the reason (each by its bytes): what the cleaning of the runs of the source left, not a record of one run. They hold values of the source (the keys, the words of the reasons), so the caller needs the role that reads the KG, as for its objects, and a grant that reads the whole KG (permission.not_in_scope, no_whole_read, otherwise); reading the runs is not enough. A source outside the source scope of the caller is not_found.resource (ADR-0213). A source that the definitions have and that is not put to the KG has no problem (an empty list); one that neither the definitions have nor the KG is not_found.resource, and a KG that is not there too. The first page counts them all (result_complete.total); the pages after it do not. The cursor is a place in the order, not a moment: a run that changes the problems between two pages does not make the cursor fail, and the pages are then not one moment's list. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
         "operationId": "listRecordProblems",
         "parameters": [
           {
@@ -29608,6 +29632,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -35637,7 +35664,7 @@
     },
     "/v1/sources": {
       "get": {
-        "description": "The sources of the definitions that have a mapping, which is what a run can be started for, each with the run it had last. A source is shown by its id, its name, its adapter and its datasets, never by how it is reached: no address, no database, no name of a secret and no value. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The sources of the definitions that have a mapping, which is what a run can be started for, each with the run it had last. A source is shown by its id, its name, its adapter and its datasets, never by how it is reached: no address, no database, no name of a secret and no value. The source scope of the caller's grants decides which sources are listed: one outside it is left out (ADR-0213). Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
         "operationId": "listSources",
         "parameters": [
           {
@@ -35782,7 +35809,7 @@
     },
     "/v1/sources/{source_id}": {
       "get": {
-        "description": "One source of the definitions that has a mapping, with the run it had last in any KG. The meta says whether the caller may start a run of it. Never how the source is reached: no address, no database, no name of a secret and no value. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "One source of the definitions that has a mapping, with the run it had last in any KG. A source outside the source scope of the caller is not_found.resource (ADR-0213). The meta says whether the caller may start a run of it. Never how the source is reached: no address, no database, no name of a secret and no value. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
         "operationId": "getSource",
         "parameters": [
           {
@@ -36618,7 +36645,7 @@
     },
     "/v1/sync-runs": {
       "get": {
-        "description": "The runs, newest first, of every source and KG or of those the filter picks. A page holds at most 100 runs whatever the limit; the cursor goes on from its last run, and a full page has one even when no run follows. The list has no total. A run is shown as its record says, with its report of counts and codes; never the server that drives it or its lease. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The runs, newest first, of every source and KG or of those the filter picks. A page holds at most 100 runs whatever the limit; the cursor goes on from its last run, and a full page has one even when no run follows. The list has no total. A run of a source outside the source scope of the caller, or of a KG that none of its grants reaches, is left out, and the rows by type of its report are those of the types the caller reads (ADR-0213). A run is shown as its record says, with its report of counts and codes; never the server that drives it or its lease. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
         "operationId": "listSyncRuns",
         "parameters": [
           {
@@ -37010,7 +37037,7 @@
     },
     "/v1/sync-runs/{run_id}": {
       "get": {
-        "description": "One run as its record says, with its report of counts and codes; the report grows while the run goes on. A run that ended other than by succeeding says why in end.code (ingest_guard_stop is a safeguard that stopped it) and, for a failure, in end.class. Never the server that drives the run, its lease or a value of the source. guard lists the reasons the safeguards found before the apply, each with whether it stopped the run: kept for a run they let go on too, so a run that computed everything says why (definitions_changed, computation_rules_changed, first_apply). The meta says whether the caller may cancel it now. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "One run as its record says, with its report of counts and codes; the report grows while the run goes on. A run outside the source scope of the caller is not_found.resource, and the rows by type of its report are those of the types the caller reads (ADR-0213). A run that ended other than by succeeding says why in end.code (ingest_guard_stop is a safeguard that stopped it) and, for a failure, in end.class. Never the server that drives the run, its lease or a value of the source. guard lists the reasons the safeguards found before the apply, each with whether it stopped the run: kept for a run they let go on too, so a run that computed everything says why (definitions_changed, computation_rules_changed, first_apply). The meta says whether the caller may cancel it now. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
         "operationId": "getSyncRun",
         "parameters": [
           {

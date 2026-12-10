@@ -32,15 +32,20 @@ func (s *Service) ReadyObserve() *Problem {
 // of the KG and, for a caller whose grants cut the objects by conditions on scope keys (ADR-0204), of the row scope those grants make: the types the caller
 // reads whole are the only ones whose numbers over the rows it reads (ADR-0203 decision 12).
 func (s *Service) ObserveScope(ctx context.Context, req Request) (observe.Scope, *Problem) {
-	ra, p := s.ReadAccess(ctx, req.Subject, req.KG)
+	ra, p := s.seen(ctx, req.Subject, req.KG)
 	if p != nil {
 		return observe.Scope{}, p
 	}
+	return s.scopeOf(ra), nil
+}
+
+// scopeOf is the scope of the grants of a caller in a KG.
+func (s *Service) scopeOf(ra access.ReadAccess) observe.Scope {
 	sc := ScopeOf(s.filterOf(ra), s.Registry)
 	if sc.Whole() || !ra.Conditioned() || s.Registry == nil {
-		return sc, nil
+		return sc
 	}
-	return conditionedScope(s.Registry, ra), nil
+	return conditionedScope(s.Registry, ra)
 }
 
 // conditionedScope is the scope of a caller whose grants cut the objects by conditions: a type is seen when some grant covers it by its type and by having the

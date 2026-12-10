@@ -257,6 +257,24 @@ func (a ReadAccess) Whole() bool {
 	return false
 }
 
+// Any says whether the subject may read something of the KG: some triple holds. No triple is a KG the subject has no grant in, which a read answers as
+// a KG that is not there (the grants say nothing of what is not theirs). It is the one question that every read of a KG asks first.
+func (a ReadAccess) Any() bool { return len(a.Triples) > 0 }
+
+// Uniform says that one grade is the grade of every object the subject reads: a subject who reads some grant whole has no triple of some types or
+// rows that lets through more than the grants of the whole do, and a subject whose rows are cut by conditions has the same cap in every triple. The reads
+// of a query schema run in one grade (Grade, RowGrade); a subject who is not uniform is read for object by object, by the highest cap of the triples that
+// cover the object, so that the grade of an object is the one judgement on every path (ADR-0213).
+func (a ReadAccess) Uniform() bool {
+	whole, ok := a.Grade()
+	for _, t := range a.Triples {
+		if ok && t.Max.Rank() > whole.Rank() || !ok && t.Max.Rank() != a.Triples[0].Max.Rank() {
+			return false
+		}
+	}
+	return true
+}
+
 // Conditioned says whether some triple has object conditions: then the rows a caller may read are cut by the values of scope keys.
 func (a ReadAccess) Conditioned() bool {
 	for _, t := range a.Triples {
@@ -325,6 +343,25 @@ func (st Standing) Read(kgNames ...string) ReadAccess {
 		}
 	}
 	return out
+}
+
+// InKG says whether some grant of the subject holds in the KG, whatever it covers there: a grant of sources only reads no object (Read has no triple for it)
+// and is in the KG all the same, as the runs of its sources are of that KG. A role with no grant record holds everywhere, as it does for Read.
+func (st Standing) InKG(kgNames ...string) bool {
+	for _, r := range st.roles {
+		if !r.IncludesRead() {
+			continue
+		}
+		if !st.under(r) {
+			return true
+		}
+		for _, g := range st.active(r) {
+			if len(g.Scope.KGs) == 0 || anyIn(g.Scope.KGs, kgNames) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // readOf is what one active grant lets its holder read: the whole KG, or the types and layers of its members.

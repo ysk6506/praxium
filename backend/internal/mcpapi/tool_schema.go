@@ -52,7 +52,7 @@ func SchemaTool(deps ToolDeps) Tool {
 		Run:    func(ctx context.Context, c Call) Result { return runSchema(ctx, deps, c) }}
 }
 
-func runSchema(_ context.Context, deps ToolDeps, c Call) Result {
+func runSchema(ctx context.Context, deps ToolDeps, c Call) Result {
 	obj, p := argsOf(c.Args, "name")
 	if p != nil {
 		return Result{Problem: p}
@@ -67,11 +67,16 @@ func runSchema(_ context.Context, deps ToolDeps, c Call) Result {
 	}
 	name := stringArg(obj, "name")
 	read := ReadNote{KG: kg}
-	data := svc.Schema(c.Subject, kgread.SchemaInput{Name: name, Full: full})
+	// the attributes the tool names are those the caller reads in the KG, under the cap of the interface (ADR-0213)
+	scope, p := svc.ObserveScope(ctx, kgread.Request{Subject: c.Subject, KG: kg, Agent: true})
+	if p != nil {
+		return Result{Problem: p, Read: read}
+	}
+	data := svc.Schema(scope, kgread.SchemaInput{Name: name, Full: full})
 	next := schemaNextList
 	cut := false
 	if full && sizeOf(data) > deps.maxBytes() {
-		data, next, cut = svc.Schema(c.Subject, kgread.SchemaInput{Name: name}), schemaNextCut, true
+		data, next, cut = svc.Schema(scope, kgread.SchemaInput{Name: name}), schemaNextCut, true
 	}
 	if data.Detail != nil {
 		next = schemaNextDetail

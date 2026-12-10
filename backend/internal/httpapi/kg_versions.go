@@ -12,7 +12,7 @@ import (
 func versionRoutes() []routeSpec {
 	return []routeSpec{
 		get("/v1/kgs/{kg}/graph-versions", reader, (*call).versionList),
-		get("/v1/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}", reader, (*call).versionDiff),
+		get("/v1/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}", reader, budgeted((*call).versionDiff)),
 	}
 }
 
