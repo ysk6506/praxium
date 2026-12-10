@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/ysk6506/praxium/backend/internal/alert"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -130,6 +131,8 @@ func (c setCheck) queryItemProblems(merged []definitions.ResolvedItem) []definit
 			out = append(out, savedQueryProblems(it, tools)...)
 		case definitions.KindObjective:
 			out = append(out, objectiveProblems(it)...)
+		case definitions.KindAlertRule:
+			out = append(out, alertRuleProblems(it)...)
 		case definitions.KindEdgeDefinition:
 			ps, ok := edgeDefinitionProblems(it)
 			out = append(out, ps...)
@@ -153,6 +156,19 @@ func objectiveProblems(it definitions.ResolvedItem) []definitions.Problem {
 	}
 	if len(ps) == 0 && obj.ID != it.Name {
 		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the objective is named " + it.Name + " and its document says " + obj.ID})
+	}
+	return out
+}
+
+// alertRuleProblems judges one rule of the alerts (ADR-0216): the document is what a document of a rule must be, and its id is the name of the item.
+func alertRuleProblems(it definitions.ResolvedItem) []definitions.Problem {
+	rule, ps := alert.ParseRule(it.Body)
+	var out []definitions.Problem
+	for _, p := range ps {
+		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the alert rule " + it.Name + p.Pointer + ": " + p.Message})
+	}
+	if len(ps) == 0 && rule.ID != it.Name {
+		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the alert rule is named " + it.Name + " and its document says " + rule.ID})
 	}
 	return out
 }
