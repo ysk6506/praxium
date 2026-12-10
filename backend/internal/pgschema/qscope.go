@@ -24,27 +24,49 @@ func (g qGen) fn(name string) string {
 // scopeFunctions are the functions the scoped views read the row scope with. They come before the views that call them.
 func (g qGen) scopeFunctions() []qObject {
 	setting := "(NULLIF(pg_catalog.current_setting('" + RowScopeSetting + "', true), ''))::jsonb"
-	slotOf := func(r string) string {
-		return "pg_catalog.jsonb_array_elements_text(" + r + ")"
-	}
 	var cols []string
 	for i := 0; i < model.MaxScopeSlots; i++ {
-		cols = append(cols, "CASE WHEN pg_catalog.jsonb_typeof(r->"+strconv.Itoa(i)+") = 'array' THEN ARRAY(SELECT "+slotOf("r->"+strconv.Itoa(i))+") END")
+		v := "r->'v'->" + strconv.Itoa(i)
+		cols = append(cols, "CASE WHEN pg_catalog.jsonb_typeof("+v+") = 'array' THEN "+v+" END")
 	}
 	rules := qObject{What: WhatFunction, Name: FuncScopeRules, Language: "sql", Invoker: true,
-		Sig:     "(p_type integer) RETURNS TABLE(v1 text[], v2 text[], v3 text[], v4 text[])",
-		Body:    "SELECT " + strings.Join(cols, ", ") + " FROM pg_catalog.jsonb_array_elements(COALESCE(" + setting + " -> p_type::text, '[]'::jsonb)) r",
-		Comment: "The rules of the row scope of this call for the type with the number: one row for each rule, with the values allowed for each of the four scope keys of the type, or null for a key the rule does not cut by."}
+		Sig:     "(p_type integer) RETURNS TABLE(v1 jsonb, v2 jsonb, v3 jsonb, v4 jsonb)",
+		Body:    "SELECT " + strings.Join(cols, ", ") + " FROM pg_catalog.jsonb_array_elements(COALESCE(" + setting + " -> 'r', '[]'::jsonb)) r WHERE r->'t' @> pg_catalog.to_jsonb(p_type)",
+		Comment: "The rules of the row scope of this call for the type with the number: one row for each rule, with the values allowed for each of the four scope keys of the type as a jsonb array of text, or null for a key the rule does not cut by."}
 	slot := "SELECT CASE p_slot WHEN 1 THEN v1 WHEN 2 THEN v2 WHEN 3 THEN v3 ELSE v4 END AS a FROM " + g.fn(FuncScopeRules) + "(p_type)"
 	hint := qObject{What: WhatFunction, Name: FuncScopeHint, Language: "sql", Invoker: true, Sig: "(p_type integer, p_slot integer) RETURNS text[]",
 		Body: "SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM " + g.fn(FuncScopeRules) + "(p_type)) OR EXISTS (SELECT 1 FROM (" + slot + ") s WHERE s.a IS NULL) THEN NULL " +
-			"ELSE ARRAY(SELECT DISTINCT u FROM (" + slot + ") s, unnest(s.a) u) END",
+			"ELSE ARRAY(SELECT DISTINCT u FROM (" + slot + ") s, pg_catalog.jsonb_array_elements_text(s.a) u) END",
 		Comment: "The values of a scope key (the slot, from 1) that every rule for the type allows together, which an index can be asked for; null when a rule does not cut by that key."}
 	whole := qObject{What: WhatFunction, Name: FuncScopeWhole, Language: "sql", Invoker: true, Sig: "() RETURNS integer[]",
-		Body: "SELECT COALESCE(array_agg(e.k::integer), '{}'::integer[]) FROM pg_catalog.jsonb_each(COALESCE(" + setting + ", '{}'::jsonb)) e(k, v) " +
-			"WHERE EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements(e.v) r WHERE r = '[null,null,null,null]'::jsonb)",
+		Body: "SELECT COALESCE(array_agg(DISTINCT t::integer), '{}'::integer[]) FROM pg_catalog.jsonb_array_elements(COALESCE(" + setting + " -> 'r', '[]'::jsonb)) r, " +
+			"pg_catalog.jsonb_array_elements_text(r->'t') t WHERE r->'v' = '[null,null,null,null]'::jsonb",
 		Comment: "The numbers of the object types that the row scope of this call covers whole."}
-	return []qObject{rules, hint, whole}
+	return []qObject{rules, hint, whole, g.scopeOK()}
+}
+
+// scopeOK is the function that says whether the row scope covers one object. The scoped views call it for every object they reach by its number (the ends of a
+// link, the objects of the registry, the changes): the statement of each type is its own branch of a CASE, so a call plans and runs the one branch of the type of
+// the object, and the plan is kept for the session. A view that spelled the branches of every type out would hold a plan of thousands of nodes for each use of
+// it. The function runs with the rights of its owner and a fixed search path, because the roles of the grades read no table of the storage; a role may call it
+// (the rights to call a function in a view are those of the user of the view). What it tells a caller is only whether its own scope covers an object it names,
+// which is whether the object is one of its rows: the grades cut attributes and not rows, so there is no object it may not already read that it could probe for,
+// and an object that is hidden by the scope answers as a number that no object has.
+func (g qGen) scopeOK() qObject {
+	var b strings.Builder
+	b.WriteString("BEGIN CASE p_type")
+	for _, t := range g.qm.Types {
+		no := strconv.Itoa(t.No)
+		b.WriteString(" WHEN " + no + " THEN RETURN ")
+		if len(t.ScopeSlots) == 0 {
+			b.WriteString("EXISTS (SELECT 1 FROM " + g.fn(FuncScopeRules) + "(" + no + "));")
+			continue
+		}
+		b.WriteString("EXISTS (SELECT 1 FROM " + g.rawObjectRows(t.No, "tc") + " WHERE tc.obj_no = p_obj AND " + g.scopePredicate(t.No, g.slotExprs(t, "tc")) + ");")
+	}
+	b.WriteString(" ELSE RETURN false; END CASE; END")
+	return qObject{What: WhatFunction, Name: FuncScopeOK, Language: "plpgsql", Sig: "(p_obj bigint, p_type integer) RETURNS boolean", Body: b.String(),
+		Comment: "Whether the row scope of this call covers the object with the number and the type number."}
 }
 
 // slotExprs are the expressions of the scope keys of a type, in slot order, read from the document of the alias.
@@ -67,7 +89,7 @@ func (g qGen) scopePredicate(typeNo int, slots []string) string {
 	var conds []string
 	for i, e := range slots {
 		v := "r.v" + strconv.Itoa(i+1)
-		conds = append(conds, "("+v+" IS NULL OR "+e+" = ANY("+v+"))")
+		conds = append(conds, "("+v+" IS NULL OR "+v+" ? "+e+")")
 	}
 	return "EXISTS (SELECT 1 FROM " + g.fn(FuncScopeRules) + "(" + strconv.Itoa(typeNo) + ") r WHERE " + strings.Join(conds, " AND ") + ")"
 }
@@ -98,19 +120,9 @@ func (g qGen) scopedRows(typeNo int, source, alias string) string {
 	return "(" + strings.Join(arms, " UNION ALL ") + ") " + alias
 }
 
-// visibleReg is the condition that the object of a row of the registry (the alias has obj_no and type_no) is one the row scope covers: its type is covered
-// whole, or it is of a type with scope keys and its row in the table of the type is covered.
+// visibleReg is the condition that the object of a row of the registry (the alias has obj_no and type_no) is one the row scope covers (see scopeOK).
 func (g qGen) visibleReg(a string) string {
-	parts := []string{a + ".type_no = ANY(((SELECT " + g.fn(FuncScopeWhole) + "()))::integer[])"}
-	for _, t := range g.qm.Types {
-		if len(t.ScopeSlots) == 0 {
-			continue
-		}
-		no := strconv.Itoa(t.No)
-		parts = append(parts, "("+a+".type_no = "+no+" AND EXISTS (SELECT 1 FROM "+g.rawObjectRows(t.No, "tc")+" WHERE tc.obj_no = "+a+".obj_no AND "+
-			g.scopePredicate(t.No, g.slotExprs(t, "tc"))+"))")
-	}
-	return "(" + strings.Join(parts, " OR ") + ")"
+	return g.fn(FuncScopeOK) + "(" + a + ".obj_no, " + a + ".type_no)"
 }
 
 // visibleObjNo is the condition that the object with the number (an SQL value) is one the row scope covers.

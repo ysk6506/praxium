@@ -314,7 +314,25 @@ func TestScopedCallerCannotLearnWhatItMayNotRead(t *testing.T) {
 			t.Errorf("%s: the query was let through and gave %v", name, r.Rows)
 		}
 	}
-	// 5. the same attacks through the database alone, with no screen: the usual set is no place a scoped role may read, because the search path says where it reads
+	// 4b. the function that judges one object by its number may be called by a role (the rights to call a function in a view are those of its user). It is a
+	// probe only if it says of an object number what the caller cannot read: it must say true for an object of the caller's rows and for no other, so an object
+	// that the scope hides answers as a number that no object has.
+	read, err := w.scAsk(team, `SELECT id::text FROM object ORDER BY 1`)
+	readable := scIDs(t, read, err)
+	for _, typeNo := range []int{1, 2} {
+		q := fmt.Sprintf(`SELECT n::text FROM generate_series(1, 40) n WHERE row_scope_ok(n, %d) ORDER BY 1`, typeNo)
+		r, err := w.rawScoped(team, model.SensitivityOpen, q)
+		got := scIDs(t, r, err)
+		for _, id := range got {
+			if !slices.Contains(readable, id) {
+				t.Errorf("the judgement of the type %d said true of %s, an object the caller does not read", typeNo, id)
+			}
+		}
+		if len(got) == 0 {
+			t.Errorf("the judgement of the type %d said true of no object of the team", typeNo)
+		}
+	}
+	// 5. the same attacks through the database alone	// 5. the same attacks through the database alone, with no screen: the usual set is no place a scoped role may read, because the search path says where it reads
 	// and the views that the scoped set has are all it has by name
 	if r, err := w.rawScoped(team, model.SensitivityOpen, `SELECT count(*)::text FROM machine`); err != nil || r.Rows[0][0] != "3" {
 		t.Errorf("a bare name is of the scoped set: %v %v", r, err)

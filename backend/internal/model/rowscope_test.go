@@ -1,6 +1,8 @@
 package model_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/model"
@@ -124,5 +126,24 @@ func TestScopeSlots(t *testing.T) {
 	}
 	if plain.HasScopeKeys() {
 		t.Error("a model with no scope key says it has one")
+	}
+}
+
+// [REQ-165] The setting of the database holds the values of a rule once for all the types it is the rule of: its size does not grow with the number of types.
+func TestRowScopeSettingIsOneRuleForTheTypesThatShareIt(t *testing.T) {
+	reg := rowScopeRegistry(t)
+	rs := model.NewRowScope(reg, []model.ScopeRule{{Conditions: map[string][]string{"site": {"tokyo"}}}})
+	got := rs.Setting()
+	if strings.Count(got, "tokyo") != 1 {
+		t.Errorf("the values of the rule are written once: %s", got)
+	}
+	asset, server := typeNoOf(t, reg, "Asset"), typeNoOf(t, reg, "Server")
+	for _, no := range []int{asset, server} {
+		if !strings.Contains(got, fmt.Sprint(no)) {
+			t.Errorf("the type %d is in a rule: %s", no, got)
+		}
+	}
+	if got != rs.Setting() {
+		t.Error("the setting is the same text each time")
 	}
 }

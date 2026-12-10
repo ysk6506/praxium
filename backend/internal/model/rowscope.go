@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"slices"
 	"sort"
-	"strconv"
 )
 
 // The row scope (ADR-0204): what a caller may read of the objects of a KG when its grants name object conditions, the values of the scope keys
@@ -194,18 +193,37 @@ func (s *RowScope) Whole(typeNo int) bool {
 	return len(rules) == 1 && rules[0].unconstrained()
 }
 
-// Setting is the text the executor puts in the setting of the transaction (praxium.row_scope): a document by type number, each type with its rules,
-// each rule with a list of the allowed values or null for each of the four slots.
+// Setting is the text the executor puts in the setting of the transaction (praxium.row_scope): {"r": [rule, ...]} where a rule is {"t": [type numbers], "v":
+// [four lists of allowed values or null]}. Types whose rule is the same are in one rule, so the text is as long as the values the grants name and does not grow
+// with the number of types: the database parses it for every row it judges. "{}" when nothing is readable.
 func (s *RowScope) Setting() string {
-	doc := make(map[string][][MaxScopeSlots][]string, len(s.types))
-	for no, rules := range s.types {
-		list := make([][MaxScopeSlots][]string, len(rules))
-		for i, r := range rules {
-			list[i] = r
-		}
-		doc[strconv.Itoa(no)] = list
+	type rule struct {
+		T []int                   `json:"t"`
+		V [MaxScopeSlots][]string `json:"v"`
 	}
-	raw, err := json.Marshal(doc)
+	var list []*rule
+	byKey := map[string]*rule{}
+	nos := make([]int, 0, len(s.types))
+	for no := range s.types {
+		nos = append(nos, no)
+	}
+	sort.Ints(nos)
+	for _, no := range nos {
+		for _, r := range s.types[no] {
+			key, _ := json.Marshal(r)
+			if x, ok := byKey[string(key)]; ok {
+				x.T = append(x.T, no)
+				continue
+			}
+			x := &rule{T: []int{no}, V: r}
+			byKey[string(key)] = x
+			list = append(list, x)
+		}
+	}
+	if len(list) == 0 {
+		return "{}"
+	}
+	raw, err := json.Marshal(map[string]any{"r": list})
 	if err != nil {
 		return "{}"
 	}

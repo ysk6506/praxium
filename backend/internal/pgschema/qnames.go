@@ -43,7 +43,9 @@ const (
 	FuncScopeRules = "row_scope_rules"
 	FuncScopeHint  = "row_scope_hint"
 	// FuncScopeWhole is the third: the numbers of the types the row scope covers whole.
-	FuncScopeWhole      = "row_scope_whole"
+	FuncScopeWhole = "row_scope_whole"
+	// FuncScopeOK says of one object (its number and the number of its type) whether the row scope covers it.
+	FuncScopeOK         = "row_scope_ok"
 	suffixAtFunction    = "_at"
 	installTokenLength  = 12
 	maxQueryColumnBytes = MaxIdentBytes
@@ -52,7 +54,7 @@ const (
 // reservedViewNames are the names a type or a link type may not take as its view.
 func reservedViewNames() map[string]bool {
 	names := []string{ViewObject, ViewLink, ViewAttribute, ViewIdentifier, ViewKGVersion, ViewChange, ViewValueChange,
-		ViewModelType, ViewModelAttribute, ViewModelLinkType, ViewModelLinkRule, ViewRedundancy, ViewIdentityEvent, FuncObjectDetail, FuncReachable, FuncShortestPath, FuncScopeRules, FuncScopeHint, FuncScopeWhole}
+		ViewModelType, ViewModelAttribute, ViewModelLinkType, ViewModelLinkRule, ViewRedundancy, ViewIdentityEvent, FuncObjectDetail, FuncReachable, FuncShortestPath, FuncScopeRules, FuncScopeHint, FuncScopeWhole, FuncScopeOK}
 	out := make(map[string]bool, len(names))
 	for _, n := range names {
 		out[n] = true
