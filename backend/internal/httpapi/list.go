@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // row is one item of a list: the values filters and sorts read, and the JSON
@@ -33,6 +34,11 @@ type listDef struct {
 	// fill adds the fields that cost something to the rows of the page (not to every row of the list): the risk grade of a proposal. It answers the call itself
 	// and says false when it cannot (ADR-0223).
 	fill func(rows []row, lq *listQuery) bool
+	// times lists the fields whose value is a time in RFC 3339 (UTC): their range filter takes `from..to` as times, the first moment in it and the last out.
+	times []string
+	// cut, when it is not empty, says the rows are not all there are: the list read at most so many of them. It becomes truncated and its reason in
+	// meta.result_complete.
+	cut string
 }
 
 func (d *listDef) filterNames() []string {
@@ -115,6 +121,9 @@ func (d *listDef) filtered(lq *listQuery) []row {
 func matchCondition(value any, c condition) bool {
 	switch v := value.(type) {
 	case string:
+		if c.op == "range" {
+			return matchTimeRange(v, c)
+		}
 		return matchText(v, c)
 	case int:
 		return matchInt(v, c)
@@ -126,6 +135,19 @@ func matchCondition(value any, c condition) bool {
 		}
 	}
 	return false
+}
+
+// matchTimeRange tells whether a time (UTC, in RFC 3339) is in a range `from..to`: from is in it and to is not; either side may be empty.
+func matchTimeRange(v string, c condition) bool {
+	if len(c.values) != 1 {
+		return false
+	}
+	from, to, ok := parseTimeRange(c.values[0])
+	t, err := time.Parse(time.RFC3339Nano, v)
+	if !ok || err != nil {
+		return false
+	}
+	return (from.IsZero() || !t.Before(from)) && (to.IsZero() || t.Before(to))
 }
 
 func matchText(v string, c condition) bool {

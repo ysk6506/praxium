@@ -329,7 +329,7 @@
       "get": {
         "operationId": "listErrorCodes",
         "summary": "The error codes",
-        "description": "The closed catalogue of error codes. Every problem the server sends uses one of these.",
+        "description": "The closed catalogue of error codes: the codes of the problems of the API (kind problem, with a status) and the codes of the checks of a definition (kind definition_check, no status; they come in errors[] of definition-items:validate and :apply). Every code has the keys its params may have, and no problem or finding has another key: a test of the server holds every problem it sends to this list. The words a screen shows are the screen's own, built from the code and params.",
         "tags": ["catalog"],
         "x-required-role": ["authenticated"],
         "x-safe": true,
@@ -383,6 +383,20 @@
                     }
                   }
                 },
+                "kind": {
+                  "type": "object",
+                  "description": "Filter on kind.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
                 "code": {
                   "type": "object",
                   "description": "Filter on code.",
@@ -400,7 +414,7 @@
             "name": "fields",
             "in": "query",
             "required": false,
-            "description": "Comma-separated fields to keep in each item. Selectable: code, group, meaning, status.",
+            "description": "Comma-separated fields to keep in each item. Selectable: code, group, kind, meaning, params, status.",
             "schema": {
               "type": "string"
             }
@@ -428,16 +442,27 @@
                 "example": {
                   "data": [
                     {
-                      "code": "auth.token_expired",
-                      "group": "auth",
-                      "meaning": "The bearer token has expired; get a new one.",
-                      "status": 401
+                      "code": "conflict.version_mismatch",
+                      "group": "conflict",
+                      "kind": "problem",
+                      "meaning": "The version in If-Match is not the current one; read again and merge.",
+                      "params": [
+                        "current_etag",
+                        "current_version",
+                        "resource",
+                        "id",
+                        "item",
+                        "item_id"
+                      ],
+                      "status": 412
                     },
                     {
-                      "code": "auth.token_invalid",
-                      "group": "auth",
-                      "meaning": "The bearer token is not accepted.",
-                      "status": 401
+                      "code": "source.connection.port_invalid",
+                      "group": "source",
+                      "kind": "definition_check",
+                      "meaning": "The port is not between 1 and 65535.",
+                      "params": ["source", "port"],
+                      "status": null
                     }
                   ],
                   "meta": {
@@ -484,7 +509,7 @@
           }
         },
         "x-list-exempt": {
-          "sort": "The codes are in the order of the catalog (by group, then code)."
+          "sort": "The codes are in the order of the catalogue: the codes of problems by group, then the codes of checks by code."
         }
       }
     },

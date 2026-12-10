@@ -12,7 +12,7 @@ import (
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 var branchFields = []string{"branch_id", "name", "state", "origin", "base_set_no", "content_hash", "authors", "proposal_id", "restores_set_no", "version", "created_at", "updated_at", "items"}
-var proposalFields = []string{"proposal_id", "branch_id", "title", "summary", "state", "origin", "created_by", "content_hash", "approvals", "close_reason", "closed_by", "merged_set_no", "emergency_reason", "version", "created_at", "updated_at"}
+var proposalFields = []string{"proposal_id", "branch_id", "title", "summary", "state", "origin", "created_by", "content_hash", "approvals", "close_reason", "close_note", "closed_by", "merged_set_no", "emergency_reason", "version", "created_at", "updated_at"}
 
 func actorView(a definitions.Actor) map[string]any {
 	kind := a.Kind
@@ -56,7 +56,7 @@ func proposalView(p definitions.Proposal) map[string]any {
 	}
 	v := map[string]any{"proposal_id": p.ID, "branch_id": p.BranchID, "title": p.Title, "summary": textOrNil(p.Summary), "state": string(p.State),
 		"origin": string(p.Origin), "created_by": actorView(p.CreatedBy), "content_hash": p.ContentHash, "approvals": approvals,
-		"close_reason": textOrNil(string(p.CloseReason)), "closed_by": textOrNil(p.ClosedBy), "merged_set_no": nil, "emergency_reason": textOrNil(p.Emergency),
+		"close_reason": textOrNil(string(p.CloseReason)), "close_note": textOrNil(p.CloseNote), "closed_by": textOrNil(p.ClosedBy), "merged_set_no": nil, "emergency_reason": textOrNil(p.Emergency),
 		"version": p.Version, "created_at": stamp(p.CreatedAt), "updated_at": stamp(p.UpdatedAt)}
 	if p.MergedSetNo != 0 {
 		v["merged_set_no"] = p.MergedSetNo

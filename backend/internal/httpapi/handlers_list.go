@@ -57,6 +57,10 @@ func (c *call) serveList(def *listDef, generation, etag string, extra map[string
 			"total": pg.total, "returned": len(items), "truncated": false, "reason": nil, "next_cursor": next, "has_more": next != nil,
 		},
 	}
+	if def.cut != "" {
+		rc := meta["result_complete"].(map[string]any)
+		rc["truncated"], rc["reason"] = true, def.cut
+	}
 	for k, v := range extra {
 		meta[k] = v
 	}

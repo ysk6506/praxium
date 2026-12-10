@@ -10,6 +10,17 @@ type ProblemCode struct {
 	Group   string `json:"group"`
 	Status  int    `json:"status"`
 	Meaning string `json:"meaning"`
+	// Params are the keys the params of a problem of this code may have (ADR-0225, REQ-1320); a problem has no other key. The words a screen shows are its
+	// own: it builds them from the code and these keys.
+	Params []string `json:"params"`
+}
+
+// problemRow is a row of the table of codes before it gets its params.
+type problemRow struct {
+	Code    string
+	Group   string
+	Status  int
+	Meaning string
 }
 
 // ProblemGroups returns the nine groups of error codes in the order of the design.
@@ -23,7 +34,7 @@ func ProblemGroups() []string {
 // problemCodes is the catalogue. The first block is what rest-api.md and the
 // resource documents name; the second block is what the server of the first
 // alpha needs beyond them (ADR-0024 lists each addition).
-var problemCodes = []ProblemCode{
+var problemCodes = []problemRow{
 	{"auth.token_missing", "auth", 401, "The request carries no bearer token."},
 	{"auth.token_expired", "auth", 401, "The bearer token has expired; get a new one."},
 	{"auth.token_invalid", "auth", 401, "The bearer token is not accepted."},
@@ -93,7 +104,10 @@ var problemCodes = []ProblemCode{
 
 // ProblemCodes returns the whole catalogue sorted by group order and then code.
 func ProblemCodes() []ProblemCode {
-	out := append([]ProblemCode(nil), problemCodes...)
+	out := make([]ProblemCode, len(problemCodes))
+	for i, p := range problemCodes {
+		out[i] = p.entry()
+	}
 	rank := map[string]int{}
 	for i, g := range ProblemGroups() {
 		rank[g] = i
@@ -111,7 +125,7 @@ func ProblemCodes() []ProblemCode {
 func LookupProblem(code string) (ProblemCode, bool) {
 	for _, p := range problemCodes {
 		if p.Code == code {
-			return p, true
+			return p.entry(), true
 		}
 	}
 	return ProblemCode{}, false
@@ -133,4 +147,72 @@ func ReasonCodes() []ReasonCode {
 		{"blocked.limit", "A limit (open items or budget of the subject) is reached."},
 		{"unavailable.degraded", "The system is degraded and the action is not available now."},
 	}
+}
+
+// entry gives a row of the table its params, as a copy.
+func (r problemRow) entry() ProblemCode {
+	return ProblemCode{Code: r.Code, Group: r.Group, Status: r.Status, Meaning: r.Meaning, Params: append([]string{}, problemParams[r.Code]...)}
+}
+
+// problemParams are the keys of the params of each code (ADR-0225). Every code of the catalogue has a row, an empty one for a code that has no params, and a
+// problem the server sends has no key outside its row: a test of the server holds every problem it sends to this table. The keys of the field errors of
+// invalid_input.field (errors[].params) are the rows of invalid_input.field_format and invalid_input.field_required.
+var problemParams = map[string][]string{
+	"auth.token_missing":                     {},
+	"auth.token_expired":                     {},
+	"auth.token_invalid":                     {},
+	"auth.webhook_invalid":                   {},
+	"permission.role_missing":                {"required", "ability", "reason", "reasons", "item"},
+	"permission.not_in_scope":                {"reason", "kg", "items"},
+	"permission.self_approval":               {"reason", "items"},
+	"permission.hidden_attribute":            {"detail"},
+	"permission.mcp_not_allowed":             {},
+	"not_found.resource":                     {"resource", "id", "item"},
+	"invalid_input.field":                    {"message", "reason", "detail", "field"},
+	"invalid_input.field_format":             {"expected", "reason"},
+	"invalid_input.field_required":           {"field"},
+	"invalid_input.filter_field_deprecated":  {"detail"},
+	"invalid_input.filter_field_unknown":     {"detail", "field", "allowed"},
+	"invalid_input.filter_op_unknown":        {"detail", "field", "op", "allowed"},
+	"invalid_input.idempotency_key_required": {"min_length", "max_length"},
+	"invalid_input.precondition_required":    {},
+	"invalid_input.history_with_filter":      {},
+	"invalid_input.envelope_too_large":       {"max_bytes"},
+	"invalid_input.param_unknown":            {"param"},
+	"invalid_input.param_invalid":            {"param", "expected"},
+	"invalid_input.limit_invalid":            {"min", "max"},
+	"invalid_input.cursor_invalid":           {},
+	"invalid_input.sort_field_unknown":       {"detail", "field", "allowed"},
+	"invalid_input.fields_unknown":           {"detail", "field", "allowed"},
+	"invalid_input.include_unknown":          {"include", "allowed"},
+	"invalid_input.body_too_large":           {"max_bytes"},
+	"invalid_input.method_not_allowed":       {"method", "allowed"},
+	"invalid_input.not_acceptable":           {"accept"},
+	"invalid_input.unsupported_media_type":   {"content_type"},
+	"invalid_input.webhook_body":             {"reason"},
+	"invalid_input.accept_invalid":           {"allowed"},
+	"invalid_input.query_failed":             {"reason", "message", "value", "sqlstate"},
+	"conflict.version_mismatch":              {"current_etag", "current_version", "resource", "id", "item", "item_id"},
+	"conflict.idempotency_key_reused":        {"reason"},
+	"conflict.request_in_progress":           {},
+	"conflict.generation_changed":            {},
+	"conflict.state_not_allowed":             {"resource", "id", "reason", "message", "stage", "sources", "version", "item", "kind", "name"},
+	"conflict.ingest_run_open":               {"run_id", "reason", "retry_after_seconds"},
+	"conflict.ingest_config_error":           {"code"},
+	"conflict.kg_schema_mismatch":            {"reason", "message"},
+	"rate_limited.requests":                  {},
+	"rate_limited.concurrency":               {"limit", "what"},
+	"rate_limited.compute_budget":            {"budget", "limit"},
+	"rate_limited.ingest_stream_full":        {},
+	"rate_limited.webhook_rate":              {},
+	"blocked.proposal":                       {"blockers", "conflicts", "problems", "impacts", "waits_for", "breaking", "message"},
+	"stale.branch_behind_trunk":              {"base_set_no", "head_set_no", "items"},
+	"stale.since_too_old":                    {"reason"},
+	"stale.projection_not_ready":             {},
+	"stale.min_seq_not_reached":              {"detail"},
+	"stale.source_not_receiving":             {},
+	"server.feature_disabled":                {"feature", "flag", "store"},
+	"server.ingest_service_closed":           {},
+	"server.internal":                        {},
+	"server.unavailable":                     {"reason", "message"},
 }

@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/contract"
 	"github.com/ysk6506/praxium/backend/internal/events"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
@@ -308,7 +310,7 @@ func TestCatalogsServeTheClosedLists(t *testing.T) {
 	}
 	tests := map[string]int{
 		"/v1/catalog/link-meanings": len(model.Meanings()), "/v1/catalog/channels": len(model.Channels()),
-		"/v1/catalog/error-codes": len(contract.ProblemCodes()), "/v1/catalog/reason-codes": len(contract.ReasonCodes()),
+		"/v1/catalog/error-codes": len(contract.ProblemCodes()) + len(ingestsvc.DefinitionCheckCodes()), "/v1/catalog/reason-codes": len(contract.ReasonCodes()),
 		"/v1/roles": len(access.Roles()), "/v1/layers": len(model.Layers()), "/v1/catalog": 8, "/v1/catalog/event-codes": len(events.Kinds()),
 	}
 	for target, want := range tests {
@@ -319,7 +321,12 @@ func TestCatalogsServeTheClosedLists(t *testing.T) {
 	if len(access.Roles()) != 8 {
 		t.Fatalf("the role table has %d roles, want the eight of access-control.md", len(access.Roles()))
 	}
-	r := h.get("/v1/catalog/error-codes?filter[status][range]=500..599")
+	// [REQ-1323] the codes of the checks of a definition are in the same catalogue, with no status and the keys of their params
+	r := h.get("/v1/catalog/error-codes?filter[kind][equals]=definition_check&filter[code][prefix]=source.connection.port")
+	if items := r.json(t)["data"].([]any); len(items) != 1 || items[0].(map[string]any)["status"] != nil || fmt.Sprint(items[0].(map[string]any)["params"]) != "[source port]" {
+		t.Fatalf("a code of a check: %s", r.body)
+	}
+	r = h.get("/v1/catalog/error-codes?filter[status][range]=500..599")
 	for _, item := range r.json(t)["data"].([]any) {
 		status := item.(map[string]any)["status"].(float64)
 		if status < 500 {

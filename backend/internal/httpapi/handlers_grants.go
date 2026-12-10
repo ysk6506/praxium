@@ -3,7 +3,6 @@ package httpapi
 import (
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -183,8 +182,8 @@ func auditView(e access.AuditEntry) map[string]any {
 
 func auditList(items []access.AuditEntry) *listDef {
 	d := &listDef{
-		filters: map[string][]string{"action": opsEqIn, "actor": opsEqIn, "target_kind": opsEqIn, "target_id": opsEqIn, "outcome": opsEqIn, "at": {"prefix"}},
-		sorts:   []string{"at", "seq"}, defSort: []string{"-seq"},
+		filters: map[string][]string{"action": {"equals", "in", "prefix"}, "actor": opsEqIn, "target_kind": opsEqIn, "target_id": opsEqIn, "outcome": opsEqIn, "at": {"prefix", "range"}},
+		sorts:   []string{"at", "seq", "action", "actor", "target_kind", "outcome"}, defSort: []string{"-seq"}, times: []string{"at"},
 	}
 	for _, e := range items {
 		d.rows = append(d.rows, row{id: strconv.FormatInt(e.Seq, 10), out: auditView(e), vals: map[string]any{
@@ -195,26 +194,25 @@ func auditList(items []access.AuditEntry) *listDef {
 	return finishFields(d, "id", "at", "actor", "actor_kind", "action", "target_kind", "target_id", "kg", "outcome", "trace_id", "detail")
 }
 
-// listAuditRecords serves GET /v1/audit-records. The equals filters on action, actor, target_kind, target_id and outcome are given to the record, so a
-// question about one secret or one person reads that part of the record and not the newest few thousand lines.
+// listAuditRecords serves GET /v1/audit-records. Every filter the record can judge is given to the record (auditPick), so a question about one secret, one
+// person, one action or one period reads that part of the record, by an index, and not the newest few thousand lines; the list then applies the filters again
+// to what it read, so that what the record did not judge is judged here. A read that reached auditReadCap says it is truncated (ADR-0225).
 func (c *call) listAuditRecords() {
 	if c.s.audits == nil {
 		c.featureOff(featureAccess)
 		return
 	}
 	c.w.Header().Set("Cache-Control", "no-store")
-	q := c.r.URL.Query()
-	pick := access.AuditQuery{Limit: auditReadCap}
-	for field, dst := range map[string]*string{"action": &pick.Action, "actor": &pick.Actor, "target_kind": &pick.TargetKind, "target_id": &pick.TargetID, "outcome": &pick.Outcome} {
-		if v := q.Get("filter[" + field + "][equals]"); v != "" && !strings.Contains(v, ",") {
-			*dst = v
-		}
-	}
+	pick := auditPick(c.r.URL.Query())
 	items, err := c.s.audits.Query(c.r.Context(), pick)
 	if err != nil {
 		c.s.log.Error("the audit record could not be read", "error", err.Error(), "trace_id", c.trace)
 		c.fail("server.unavailable", nil)
 		return
 	}
-	c.serveList(auditList(items), "audit", "", nil)
+	def := auditList(items)
+	if len(items) >= auditReadCap {
+		def.cut = "read_cap"
+	}
+	c.serveList(def, "audit", "", nil)
 }

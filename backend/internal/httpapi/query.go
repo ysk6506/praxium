@@ -164,6 +164,11 @@ func (lq *listQuery) takeFilter(key string, values []string, def *listDef) *quer
 		return bad("invalid_input.filter_op_unknown", "field", field, "op", op, "allowed", ops)
 	}
 	for _, v := range values {
+		if op == "range" && contains(def.times, field) {
+			if _, _, ok := parseTimeRange(v); !ok {
+				return bad("invalid_input.param_invalid", "param", key, "expected", "from..to, two times in RFC 3339; either side may be empty")
+			}
+		}
 		lq.filters = append(lq.filters, condition{field: field, op: op, values: splitList(v)})
 	}
 	return nil

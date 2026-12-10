@@ -210,7 +210,9 @@ type Proposal struct {
 	Approvals   []Approval    `json:"approvals"`
 	CloseReason CloseReason   `json:"close_reason,omitempty"`
 	ClosedBy    string        `json:"closed_by,omitempty"`
-	MergedSetNo int64         `json:"merged_set_no,omitempty"`
+	// CloseNote is what the one who rejected the proposal wrote as the reason (ADR-0225); empty for a proposal that was closed any other way.
+	CloseNote   string `json:"close_note,omitempty"`
+	MergedSetNo int64  `json:"merged_set_no,omitempty"`
 	// Emergency is why the proposal is an emergency revert (REQ-129); empty for any other proposal.
 	Emergency string `json:"emergency,omitempty"`
 	// Rationale is the reason of the change (REQ-219); nil when none was written.

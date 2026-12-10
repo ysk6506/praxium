@@ -38,6 +38,10 @@ type problem struct {
 // ProblemType is the address a problem's type points at: the explanation of the code.
 func ProblemType(code string) string { return "/v1/problems/" + code }
 
+// problemWitness is told of every problem the server sends. Production leaves it nil; the tests of this package set it to hold every problem to the params
+// the catalogue lists for its code (ADR-0225), so that a key that is not in the contract fails a test and not a screen.
+var problemWitness func(code string, params map[string]any, errs []fieldError)
+
 // fail answers with the problem of a catalogue code. A code outside the
 // catalogue is a bug of the server and is answered as server.internal.
 func (c *call) fail(code string, params map[string]any, errs ...fieldError) {
@@ -49,6 +53,9 @@ func (c *call) fail(code string, params map[string]any, errs ...fieldError) {
 	}
 	if entry.Status == http.StatusUnauthorized {
 		c.w.Header().Set("WWW-Authenticate", "Bearer")
+	}
+	if problemWitness != nil {
+		problemWitness(entry.Code, params, errs)
 	}
 	body := problem{
 		Type: ProblemType(entry.Code), Title: problemTitles[entry.Group], Status: entry.Status,

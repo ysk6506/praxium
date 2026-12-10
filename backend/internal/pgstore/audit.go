@@ -29,9 +29,13 @@ type AuditLine struct {
 	Detail string
 }
 
-// AuditPick picks lines: a field that is set must be equal. The newest come first, at most Limit.
+// AuditPick picks lines: a field that is set must be equal, a list that is not empty gives the values one of which the field must have, and ActionPrefix is
+// what the action begins with. The newest come first, at most Limit.
 type AuditPick struct {
 	Action, Actor, TargetKind, TargetID, Outcome string
+	Actions, Actors, TargetKinds, TargetIDs      []string
+	Outcomes                                     []string
+	ActionPrefix                                 string
 	Since, Until                                 time.Time
 	// BeforeSeq, when positive, picks only the lines below this number (the next page of a long window).
 	BeforeSeq int64
@@ -103,6 +107,9 @@ func (a *AuditTable) Query(ctx context.Context, p AuditPick) ([]AuditLine, error
 	return out, nil
 }
 
+// likeEscape makes text a literal part of a pattern of LIKE with the escape character backslash.
+var likeEscape = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
 // auditSelect is the statement of a pick and its arguments: every value is an argument, never part of the text.
 func auditSelect(p AuditPick) (string, []any) {
 	var (
@@ -117,6 +124,24 @@ func auditSelect(p AuditPick) (string, []any) {
 		if f.val != "" {
 			add(f.col+" = ?", f.val)
 		}
+	}
+	for _, f := range []struct {
+		col  string
+		vals []string
+	}{{"action", p.Actions}, {"actor", p.Actors}, {"target_kind", p.TargetKinds}, {"target_id", p.TargetIDs}, {"outcome", p.Outcomes}} {
+		if len(f.vals) == 0 {
+			continue
+		}
+		marks := make([]string, len(f.vals))
+		for i, v := range f.vals {
+			args = append(args, v)
+			marks[i] = "$" + strconv.Itoa(len(args))
+		}
+		where = append(where, f.col+" IN ("+strings.Join(marks, ", ")+")")
+	}
+	if p.ActionPrefix != "" {
+		// the column is of the collation C, so a pattern that begins with text is a range of the index of the action
+		add(`action LIKE ? ESCAPE '\'`, likeEscape.Replace(p.ActionPrefix)+"%")
 	}
 	if !p.Since.IsZero() {
 		add("at >= ?", p.Since.UTC())

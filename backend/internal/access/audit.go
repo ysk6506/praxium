@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -38,16 +39,19 @@ const (
 	ActionSecretRotationDue  = "secret_rotation_due"
 	ActionAuditPurged        = "audit_purged"
 	// The actions on an alert (ADR-0216): an issue taken, held back for a time, and let go again.
-	ActionAlertAcknowledged   = "alert_acknowledged"
-	ActionAlertSilenced       = "alert_silenced"
-	ActionAlertSilenceEnded   = "alert_silence_ended"
-	ActionApproveProposal     = "definition_approved"
-	ActionPrincipalCreated    = "principal_created"
-	ActionPrincipalDisabled   = "principal_disabled"
-	ActionTokenIssued         = "token_issued"
-	ActionTokenRevoked        = "token_revoked"
-	ActionBootstrap           = "bootstrap"
-	ActionApprovalRefused     = "definition_approval_refused"
+	ActionAlertAcknowledged = "alert_acknowledged"
+	ActionAlertSilenced     = "alert_silenced"
+	ActionAlertSilenceEnded = "alert_silence_ended"
+	ActionApproveProposal   = "definition_approved"
+	ActionPrincipalCreated  = "principal_created"
+	ActionPrincipalDisabled = "principal_disabled"
+	ActionTokenIssued       = "token_issued"
+	ActionTokenRevoked      = "token_revoked"
+	ActionBootstrap         = "bootstrap"
+	ActionApprovalRefused   = "definition_approval_refused"
+	// The actions on a rejection of a proposal (ADR-0225): the proposal sent back with a reason, and a rejection that was refused (who, why and for which items).
+	ActionRejectProposal      = "definition_proposal_rejected"
+	ActionRejectionRefused    = "definition_rejection_refused"
 	ActionMaskedRead          = "read_masked"
 	ActionSourceRunHeldDenied = "source_run_held"
 	// ActionRESTRead is the line of a read of the KG over REST (find, get, neighbors): the same record as mcp_read, so that what the callers
@@ -83,9 +87,13 @@ type AuditEntry struct {
 }
 
 // AuditQuery picks lines: a field that is set must be equal, Since is the first moment and Until the first moment that is out. The newest
-// lines come first, at most Limit of them (a default when zero).
+// lines come first, at most Limit of them (a default when zero). A list (Actions, Actors, TargetKinds, TargetIDs, Outcomes) that is not empty picks the lines that
+// have one of its values, and ActionPrefix the lines whose action begins with it (ADR-0225); every condition that is set must hold.
 type AuditQuery struct {
 	Action, Actor, TargetKind, TargetID, Outcome string
+	Actions, Actors, TargetKinds, TargetIDs      []string
+	Outcomes                                     []string
+	ActionPrefix                                 string
 	Since, Until                                 time.Time
 	// BeforeSeq, when positive, picks only the lines with a number below it: the way to the next page of a long window (ADR-0201).
 	BeforeSeq int64
@@ -250,6 +258,12 @@ func AuditMatches(e AuditEntry, q AuditQuery) bool {
 		q.TargetKind != "" && e.TargetKind != q.TargetKind,
 		q.TargetID != "" && e.TargetID != q.TargetID,
 		q.Outcome != "" && e.Outcome != q.Outcome,
+		len(q.Actions) > 0 && !slices.Contains(q.Actions, e.Action),
+		len(q.Actors) > 0 && !slices.Contains(q.Actors, e.Actor),
+		len(q.TargetKinds) > 0 && !slices.Contains(q.TargetKinds, e.TargetKind),
+		len(q.TargetIDs) > 0 && !slices.Contains(q.TargetIDs, e.TargetID),
+		len(q.Outcomes) > 0 && !slices.Contains(q.Outcomes, e.Outcome),
+		q.ActionPrefix != "" && !strings.HasPrefix(e.Action, q.ActionPrefix),
 		!q.Since.IsZero() && e.At.Before(q.Since),
 		!q.Until.IsZero() && !e.At.Before(q.Until),
 		q.BeforeSeq > 0 && e.Seq >= q.BeforeSeq:

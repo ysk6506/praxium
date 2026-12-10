@@ -1019,7 +1019,7 @@
       },
       "ErrorCode": {
         "type": "object",
-        "description": "One error code of the closed catalogue.",
+        "description": "One error code of the closed catalogue: a code of a problem of the API, or a code of a check of a definition.",
         "properties": {
           "code": {
             "type": "string",
@@ -1027,18 +1027,31 @@
           },
           "group": {
             "type": "string",
-            "description": "The group."
+            "description": "The group: one of the nine groups of the problems, or source, mapping or definition for a code of a check."
           },
           "status": {
-            "type": "integer",
-            "description": "The HTTP status."
+            "type": ["integer", "null"],
+            "description": "The HTTP status of a problem; null for a code of a check, which comes in errors[] of an answer and not as a problem of its own."
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["problem", "definition_check"],
+            "description": "problem: the code of the problem of an answer. definition_check: the code of one finding of the check of a source or a mapping (the code of an entry of errors[] of definition-items:validate and :apply)."
           },
           "meaning": {
             "type": "string",
-            "description": "What the code means."
+            "description": "What the code means, in English. The words a screen shows are the screen's own: it builds them from the code and params."
+          },
+          "params": {
+            "type": "array",
+            "description": "The keys the params of a problem or of a finding of this code may have, and no other. The keys of the params of the field errors of invalid_input.field are the keys of invalid_input.field_format and invalid_input.field_required.",
+            "items": {
+              "type": "string",
+              "description": "A key of params."
+            }
           }
         },
-        "required": ["code", "group", "status", "meaning"]
+        "required": ["code", "group", "status", "kind", "meaning", "params"]
       },
       "ReasonCode": {
         "type": "object",

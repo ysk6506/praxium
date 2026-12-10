@@ -2,9 +2,11 @@ package httpapi
 
 import (
 	"sort"
+	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/contract"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
@@ -267,16 +269,27 @@ func channelList() *listDef {
 	return finish(d)
 }
 
+// errorCodeList is the catalogue of the codes a screen builds its words from: the codes of the problems of the API (kind problem), which have a status, and the
+// codes of the checks of a definition (kind definition_check), which come in errors[] of the answers that check one and have none. Each has the keys of its params.
 func errorCodeList() *listDef {
-	d := &listDef{filters: map[string][]string{"group": opsEqIn, "status": opsNumber, "code": {"prefix"}}}
-	for _, p := range contract.ProblemCodes() {
-		d.rows = append(d.rows, row{
-			id:   p.Code,
-			vals: map[string]any{"group": p.Group, "status": p.Status, "code": p.Code},
-			out:  map[string]any{"code": p.Code, "group": p.Group, "status": p.Status, "meaning": p.Meaning},
-		})
+	d := &listDef{filters: map[string][]string{"group": opsEqIn, "status": opsNumber, "code": {"prefix"}, "kind": opsEqIn}}
+	for _, out := range errorCodeEntries() {
+		d.rows = append(d.rows, row{id: out["code"].(string), vals: map[string]any{"group": out["group"], "status": out["status"], "code": out["code"], "kind": out["kind"]}, out: out})
 	}
 	return finish(d)
+}
+
+// errorCodeEntries are the entries of the catalogue as an answer shows them: the codes of the problems, then the codes of the checks.
+func errorCodeEntries() []map[string]any {
+	var out []map[string]any
+	for _, p := range contract.ProblemCodes() {
+		out = append(out, map[string]any{"code": p.Code, "group": p.Group, "status": p.Status, "kind": "problem", "meaning": p.Meaning, "params": p.Params})
+	}
+	for _, c := range ingestsvc.DefinitionCheckCodes() {
+		group, _, _ := strings.Cut(c.Code, ".")
+		out = append(out, map[string]any{"code": c.Code, "group": group, "status": nil, "kind": "definition_check", "meaning": c.Meaning, "params": c.Params})
+	}
+	return out
 }
 
 func reasonCodeList() *listDef {
