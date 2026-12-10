@@ -1,6 +1,8 @@
 package ingest
 
 import (
+	"fmt"
+	"hash/fnv"
 	"sort"
 	"strings"
 
@@ -47,6 +49,10 @@ type SampleFeed struct {
 	// Sigs are the first keys the rows gave, by their hashes, when the rows are those a KG keeps (PreviewRows): two previews of one set of rows tell
 	// which objects the one makes and the other does not. A preview of a sample leaves it nil.
 	Sigs map[KeyHash]struct{}
+	// Values are, for the rows PreviewRows reads, a hash of the values the attributes of the feed give from the row, by the hash of the first key of the row: two
+	// previews of one set of rows tell which objects the one gives other values than the other (ADR-0208). The attributes that are volatile are left out, for they
+	// change with every run. A preview of a sample leaves it nil.
+	Values map[KeyHash]uint64
 }
 
 // SampleLink is what one link definition makes of the sample: the ends of its from side, how many have the end of its to side in
@@ -222,6 +228,7 @@ func PreviewRows(p *Plan, rows map[string][]Row) (SamplePreview, error) {
 		ds := finishDataset(p, id, sp, SampleDataset{Dataset: id, Rows: len(rows[id])}, &out)
 		for i := range ds.Feeds {
 			ds.Feeds[i].Sigs = feedSigs(p, ds.Feeds[i].Feed, sp)
+			ds.Feeds[i].Values = feedValues(pr, p, ds.Feeds[i].Feed, sp, rows[id])
 		}
 		out.Datasets = append(out.Datasets, ds)
 		ends.add(sp.Ends)
@@ -319,4 +326,47 @@ func feedSigs(p *Plan, feed string, sp StagePage) map[KeyHash]struct{} {
 		}
 	}
 	return out
+}
+
+// feedValues hashes, for each row of the page that gave the feed a first key, the values its attributes give (the cells after the refinements the feed reads, converted
+// as a run converts them), by the hash of that key. A cell that is empty or wrong gives no value, as in a run. Rows that give the same first key are folded in one hash.
+func feedValues(pr *Preparer, p *Plan, feed string, sp StagePage, rows []Row) map[KeyHash]uint64 {
+	out := map[KeyHash]uint64{}
+	for _, fp := range p.feeds {
+		if fp.feed.ID != feed {
+			continue
+		}
+		for no, k := range firstKeys(fp.index, sp) {
+			if no < 0 || no >= len(rows) {
+				continue
+			}
+			views, _ := pr.refine(rows[no])
+			row := views[pr.ids[fp.feed.Dataset]].row
+			out[k.SigHash] ^= valuesHash(fp, row)
+		}
+	}
+	return out
+}
+
+// valuesHash is the hash of the values the attributes of a feed give from a row: the name of each attribute with its value, in the order of the names.
+func valuesHash(fp *feedPlan, row Row) uint64 {
+	parts := make([]string, 0, len(fp.attrs))
+	for i := range fp.attrs {
+		a := &fp.attrs[i]
+		if a.volatile {
+			continue
+		}
+		v, has, _ := cellValue(a.valueSpec, row.Fields[a.column])
+		if !has {
+			continue
+		}
+		parts = append(parts, a.prop.Name+"\x00"+fmt.Sprintf("%T:%v", v, v))
+	}
+	sort.Strings(parts)
+	h := fnv.New64a()
+	for _, part := range parts {
+		_, _ = h.Write([]byte(part))
+		_, _ = h.Write([]byte{0xff})
+	}
+	return h.Sum64()
 }

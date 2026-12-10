@@ -627,7 +627,7 @@
               },
               "unchecked": {
                 "type": "array",
-                "description": "What the candidate does not compute, such as attribute_values.",
+                "description": "What the candidate does not compute, such as attribute_ranking (the values are those each feed gives alone) or, when the candidate was not computed, attribute_values.",
                 "items": {
                   "type": "string"
                 }
@@ -1543,7 +1543,7 @@
                   },
                   "unchecked": {
                     "type": "array",
-                    "description": "What the candidate does not compute, such as attribute_values.",
+                    "description": "What the candidate does not compute, such as attribute_ranking (the values are those each feed gives alone) or, when the candidate was not computed, attribute_values.",
                     "items": {
                       "type": "string"
                     }
@@ -2370,7 +2370,7 @@
               },
               "unchecked": {
                 "type": "array",
-                "description": "What the candidate does not compute, such as attribute_values.",
+                "description": "What the candidate does not compute, such as attribute_ranking (the values are those each feed gives alone) or, when the candidate was not computed, attribute_values.",
                 "items": {
                   "type": "string"
                 }
@@ -2698,9 +2698,13 @@
           "removed": {
             "type": "integer",
             "description": "How many the current definitions make that the candidate does not."
+          },
+          "modified": {
+            "type": "integer",
+            "description": "How many objects both make whose attribute values differ (a hash of the values each feed gives from the row of the object; the volatile attributes are left out). Zero for a link type."
           }
         },
-        "required": ["type", "base", "next", "added", "removed"]
+        "required": ["type", "base", "next", "added", "removed", "modified"]
       }
     }
   }

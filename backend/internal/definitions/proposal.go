@@ -74,6 +74,9 @@ type Belonging struct {
 	OrgStandard bool
 	// LowersSensitivity is true for an item that lets an attribute be less sensitive than the column it reads.
 	LowersSensitivity bool
+	// WholeScopeOnly is true for an item whose scope cannot be told (a saved query or an edge definition that names no type of the model): only an approver of
+	// the whole scope approves it, and the refusal says so (ADR-0208).
+	WholeScopeOnly bool
 }
 
 // The reasons an approval is refused (ApprovalError.Reason).
@@ -112,9 +115,12 @@ func checkApproverReach(p Proposal, b Branch, pol Policy) error {
 	if pol.Belongs == nil {
 		return nil
 	}
-	var scope, org, lowers []string
+	var scope, org, lowers, whole []string
 	for _, e := range b.Entries {
 		bel := pol.Belongs(e)
+		if bel.WholeScopeOnly && pol.ApproverScopes != nil {
+			whole = append(whole, e.ItemID)
+		}
 		if bel.LowersSensitivity && !pol.SensitivityApprover {
 			lowers = append(lowers, e.ItemID)
 		}
@@ -130,6 +136,9 @@ func checkApproverReach(p Proposal, b Branch, pol Policy) error {
 	}
 	if len(org) > 0 {
 		return refuseApproval(RefusedOrgStandard, org, "the proposal %q changes organization standard items (%s); the model steward approves them", p.ID, strings.Join(org, ", "))
+	}
+	if len(whole) > 0 {
+		return refuseApproval(RefusedOutOfScope, whole, "the proposal %q changes items whose types cannot be told (%s), so only an approver of the whole scope approves them", p.ID, strings.Join(whole, ", "))
 	}
 	if len(scope) > 0 {
 		return refuseApproval(RefusedOutOfScope, scope, "the proposal %q changes items outside the scope of the approver (%s)", p.ID, strings.Join(scope, ", "))

@@ -311,7 +311,8 @@ func isObject(raw json.RawMessage) bool {
 	return strings.HasPrefix(t, "{") && strings.HasSuffix(t, "}")
 }
 
-// createSavedQuery serves POST /v1/saved-queries.
+// createSavedQuery serves POST /v1/saved-queries. A server that keeps the saved queries as items of the definitions saves one by a proposal (ADR-0208): the
+// answer says whether it was merged or waits in review.
 func (c *call) createSavedQuery() {
 	svc, ok := c.queryService()
 	if !ok {
@@ -319,6 +320,9 @@ func (c *call) createSavedQuery() {
 	}
 	in, ok := c.definitionBody(true)
 	if !ok {
+		return
+	}
+	if c.proposeSavedQuery(svc, "", &in) {
 		return
 	}
 	s, err := svc.SaveSavedQuery(c.r.Context(), "", in)
@@ -329,7 +333,7 @@ func (c *call) createSavedQuery() {
 	c.audit("saved_query_saved", "query_id", s.ID, "revision", s.Revision)
 	c.w.Header().Set("Location", "/v1/saved-queries/"+s.ID)
 	c.w.Header().Set("ETag", s.ETag())
-	c.created(savedQueryView(s))
+	c.created(proposedChange{state: changeMerged}.view(savedQueryView(s)))
 }
 
 // replaceSavedQuery serves PUT /v1/saved-queries/{query_id}: the whole definition, with the revision that was read as If-Match.
@@ -352,6 +356,9 @@ func (c *call) replaceSavedQuery() {
 		return
 	}
 	in.IfRevision = cur.Revision
+	if c.proposeSavedQuery(svc, id, &in) {
+		return
+	}
 	s, err := svc.SaveSavedQuery(c.r.Context(), id, in)
 	if err != nil {
 		c.queryError(err, "saved-query", id)
@@ -359,7 +366,7 @@ func (c *call) replaceSavedQuery() {
 	}
 	c.audit("saved_query_saved", "query_id", s.ID, "revision", s.Revision)
 	c.w.Header().Set("ETag", s.ETag())
-	c.ok(savedQueryView(s), nil)
+	c.ok(proposedChange{state: changeMerged}.view(savedQueryView(s)), nil)
 }
 
 // deleteSavedQuery serves DELETE /v1/saved-queries/{query_id}.
@@ -377,12 +384,15 @@ func (c *call) deleteSavedQuery() {
 	if !c.ifMatch(cur.ETag()) {
 		return
 	}
+	if c.proposeSavedQuery(svc, id, nil) {
+		return
+	}
 	if err := svc.DeleteSavedQuery(c.r.Context(), id, c.subject.ID); err != nil {
 		c.queryError(err, "saved-query", id)
 		return
 	}
 	c.audit("saved_query_deleted", "query_id", id)
-	c.ok(map[string]any{"id": id, "deleted": true}, nil)
+	c.ok(proposedChange{state: changeMerged}.view(nil), nil)
 }
 
 // checkSavedQuery serves POST /v1/saved-queries:check: the check of a definition, whose problems are the answer and not a failure of the call.

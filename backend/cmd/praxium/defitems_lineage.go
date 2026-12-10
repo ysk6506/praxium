@@ -2,10 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"sort"
 
+	"github.com/ysk6506/praxium/backend/internal/consumers"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/lineage"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
 // Lineage implements httpapi.DefinitionItems: the lineage of the sources and mappings of the head of the definitions (REQ-172, REQ-186),
@@ -45,5 +49,50 @@ func lineageOfHead(ctx context.Context, st *modelState, items []definitions.Reso
 			in.Mappings = append(in.Mappings, lineage.MappingDoc{ItemID: docs.items[ingest.ItemKindMapping][name].ItemID, Mapping: p.Mapping, SourceID: p.Source.ID})
 		}
 	}
+	in.Queries = queryDocsOf(st, items)
 	return lineage.Build(in), nil
+}
+
+// queryDocsOf gives the saved queries and the edge definitions of the items to the lineage, with what their text reads: the object types of the model whose views
+// it names and, for a saved query, the edge definitions whose views it names (ADR-0208). A document that is not read as one gives none.
+func queryDocsOf(st *modelState, items []definitions.ResolvedItem) []lineage.QueryDoc {
+	reg, errs := st.registry()
+	if len(errs) > 0 {
+		reg = st.std
+	}
+	edgeViews := map[string]string{} // the name of the view of an edge definition -> its id
+	for _, it := range items {
+		if it.Kind == definitions.KindEdgeDefinition {
+			if view, err := pgschema.EdgeViewName(it.Name); err == nil {
+				edgeViews[view] = it.Name
+			}
+		}
+	}
+	var out []lineage.QueryDoc
+	for _, it := range items {
+		if it.Kind != definitions.KindSavedQuery && it.Kind != definitions.KindEdgeDefinition {
+			continue
+		}
+		var doc struct {
+			SQL string `json:"sql"`
+		}
+		if json.Unmarshal(it.Body, &doc) != nil {
+			continue
+		}
+		d := lineage.QueryDoc{ItemID: it.ItemID, Kind: it.Kind, Edge: it.Kind == definitions.KindEdgeDefinition, Name: it.Name}
+		for _, r := range consumers.StaticReads(doc.SQL, reg) {
+			d.Types = append(d.Types, r.Type)
+		}
+		if !d.Edge {
+			names := consumers.NamesIn(doc.SQL)
+			for view, id := range edgeViews {
+				if names[view] {
+					d.Edges = append(d.Edges, id)
+				}
+			}
+			sort.Strings(d.Edges)
+		}
+		out = append(out, d)
+	}
+	return out
 }

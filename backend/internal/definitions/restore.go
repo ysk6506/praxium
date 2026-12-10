@@ -154,7 +154,7 @@ func restoreEntry(id string, target, head *ResolvedItem, adjust AdjustFunc) (Bra
 		if head == nil {
 			return BranchEntry{}, false, nil
 		}
-		return BranchEntry{ItemID: id, Op: OpRemove, BaseHash: head.ContentHash}, true, nil
+		return BranchEntry{ItemID: id, Op: OpRemove, Kind: head.Kind, Name: head.Name, BaseHash: head.ContentHash}, true, nil
 	}
 	return putEntry(id, from, head, body)
 }

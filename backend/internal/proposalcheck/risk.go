@@ -57,6 +57,7 @@ const (
 	CodeItemRemoved     = "item_removed"
 	CodeOverlayChange   = "overlay_change"
 	CodeSensitivityDown = "sensitivity_lowered"
+	CodeSensitivityUp   = "sensitivity_raised"
 	CodePropertyGone    = "property_removed"
 	CodeKindUnknown     = "kind_unclassified"
 	CodeUnreadable      = "unreadable_body"
@@ -132,6 +133,7 @@ func Assess(in Input) Risk {
 	r := Risk{Grade: R0}
 	types := map[string]bool{}
 	for _, e := range in.Entries {
+		e = named(in, e)
 		c, reach := assessEntry(in, e, lim)
 		for _, t := range append(slices.Clone(reach.Types), writtenTypes(e)...) {
 			types[t] = true
@@ -149,6 +151,18 @@ func Assess(in Input) Risk {
 	sort.Strings(r.Types)
 	r.Need = NeedOf(r.Grade)
 	return r
+}
+
+// named gives an entry that removes an item the kind and the name of the item it removes: a branch keeps a removal as the ID of the item alone, and a grade
+// that goes by the kind (a saved query that is removed is R2, a kind that is not known is R3) would not know what it grades (ADR-0208).
+func named(in Input, e definitions.BranchEntry) definitions.BranchEntry {
+	if e.Kind != "" || in.Base == nil {
+		return e
+	}
+	if it, ok := in.Base(e.ItemID); ok {
+		e.Kind, e.Name = it.Kind, it.Name
+	}
+	return e
 }
 
 func (l Limits) withDefaults() Limits {
@@ -291,6 +305,7 @@ func classifyOverlay(e definitions.BranchEntry, old *definitions.ResolvedItem) v
 	for _, p := range after.Properties {
 		now[p.ID] = p
 	}
+	raised := ""
 	for _, p := range before.Properties {
 		np, ok := now[p.ID]
 		switch {
@@ -298,7 +313,15 @@ func classifyOverlay(e definitions.BranchEntry, old *definitions.ResolvedItem) v
 			return verdict{R3, CodePropertyGone, fmt.Sprintf("the property %s is removed", p.Name), true, true}
 		case sensitivityRank(np.EffectiveSensitivity()) < sensitivityRank(p.EffectiveSensitivity()):
 			return verdict{R3, CodeSensitivityDown, fmt.Sprintf("the sensitivity of the property %s is lowered from %s to %s", p.Name, p.EffectiveSensitivity(), np.EffectiveSensitivity()), true, true}
+		case raised == "" && sensitivityRank(np.EffectiveSensitivity()) > sensitivityRank(p.EffectiveSensitivity()):
+			raised = fmt.Sprintf("the sensitivity of the property %s is raised from %s to %s", p.Name, p.EffectiveSensitivity(), np.EffectiveSensitivity())
 		}
+	}
+	if raised != "" {
+		// R2 and not R1 (ADR-0208): what a caller below the new grade sees of the property is taken away (and a saved query that read it at the lower grade is
+		// prepared again at a higher one), and a copy of the KG that is kept outside it keeps the values it took in while the property was less sensitive. A person
+		// looks at it, and the first run of what it reaches waits for its review.
+		return verdict{R2, CodeSensitivityUp, raised + "; callers below the new grade stop seeing it, and copies outside the KG may still hold its earlier values", false, true}
 	}
 	return verdict{R1, CodeOverlayChange, "organization properties change; none is removed or opened up", false, true}
 }
