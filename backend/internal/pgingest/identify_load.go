@@ -30,8 +30,13 @@ func (r *identRun) seed(ctx context.Context, tx *sql.Tx) error {
 		src, ds sql.NullInt64
 		key     sql.NullString
 	}
-	endQuery := "SELECT src_no, dataset_no, key FROM " + ref + " WHERE state <> " + strconv.Itoa(int(pgschema.RefResolved)) +
-		" AND (src_no, dataset_no, key) > ($1, $2, $3) ORDER BY src_no, dataset_no, key OFFSET $4 LIMIT 1"
+	// a reference that waits for a source that is not collected and that the run cannot resolve is not a starting record (ADR-0218)
+	notDormant := ""
+	if dormant := r.dormantRef("x"); dormant != "" {
+		notDormant = " AND NOT " + dormant
+	}
+	endQuery := "SELECT x.src_no, x.dataset_no, x.key FROM " + ref + " x WHERE x.state <> " + strconv.Itoa(int(pgschema.RefResolved)) + notDormant +
+		" AND (x.src_no, x.dataset_no, x.key) > ($1, $2, $3) ORDER BY x.src_no, x.dataset_no, x.key OFFSET $4 LIMIT 1"
 	r.saw(tx, "seed end", endQuery, st.Cur, st.Cur2, st.CurKey, st.Size)
 	err := tx.QueryRowContext(ctx, endQuery, st.Cur, st.Cur2, st.CurKey, st.Size).Scan(&end.src, &end.ds, &end.key)
 	last := isNoRows(err)
@@ -47,7 +52,10 @@ func (r *identRun) seed(ctx context.Context, tx *sql.Tx) error {
 	raw, rec := r.t(pgschema.TableRawRecord), r.t(pgschema.TableCalcRecord)
 	open := "state <> " + strconv.Itoa(int(pgschema.RefResolved))
 	srcs := r.planSources()
-	n, err := r.exec(ctx, tx, "add the records that are not solved", "WITH u AS (SELECT DISTINCT src_no, dataset_no, key FROM "+ref+" WHERE "+open+
+	if err := r.countDormant(ctx, tx, ref, srcs, cond, args); err != nil {
+		return err
+	}
+	n, err := r.exec(ctx, tx, "add the records that are not solved", "WITH u AS (SELECT DISTINCT src_no, dataset_no, key FROM "+ref+" x WHERE "+open+notDormant+
 		" AND src_no = ANY("+srcs+") AND "+cond+") INSERT INTO "+rec+" (src_no, dataset_no, key, fields, raw_hash, decl_rev, opened_seq, fate, why) "+
 		"SELECT w.src_no, w.dataset_no, w.key, w.fields, w.raw_hash, w.decl_rev, w.opened_seq, w.fate, "+strconv.Itoa(int(whyUnresolved))+
 		" FROM u JOIN "+raw+" w ON w.src_no = u.src_no AND w.dataset_no = u.dataset_no AND w.key = u.key JOIN "+pgschema.TableSourceDataset+
@@ -72,6 +80,36 @@ func (r *identRun) seed(ctx context.Context, tx *sql.Tx) error {
 	}
 	st.Cur, st.Cur2, st.CurKey = end.src.Int64, end.ds.Int64, end.key.String
 	return nil
+}
+
+// countDormant counts, by reference (ingest.WaitingRef.Key), the records of the range of a unit whose unresolved references wait for a source that is not
+// collected and that the run cannot resolve: they are not made records of the run, and a report says how many wait (ADR-0218).
+func (r *identRun) countDormant(ctx context.Context, tx *sql.Tx, ref, srcs, cond string, args []any) error {
+	dormant := r.dormantRef("x")
+	if dormant == "" {
+		return nil
+	}
+	query := "SELECT x.src_no, (x.role IN (" + strconv.Itoa(int(pgschema.RefRoleLinkFrom)) + ", " + strconv.Itoa(int(pgschema.RefRoleLinkTo)) + ")), x.def_no, " +
+		"count(DISTINCT (x.dataset_no, x.key)) FROM " + ref + " x WHERE " + dormant + " AND x.src_no = ANY(" + srcs + ") AND " + strings.ReplaceAll(cond, "(src_no,", "(x.src_no,") +
+		" GROUP BY 1, 2, 3"
+	r.saw(tx, "count the records that wait", query, args...)
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return dbErr(err, "count the records that wait for a source that is not collected")
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var src, def, n int64
+		var link bool
+		if err := rows.Scan(&src, &link, &def, &n); err != nil {
+			return dbErr(err, "read the records that wait")
+		}
+		if r.st.DormantCounts == nil {
+			r.st.DormantCounts = map[string]int{}
+		}
+		r.st.DormantCounts[ingest.WaitingRef{SrcNo: src, Def: int(def), Link: link}.Key()] += int(n)
+	}
+	return dbErr(rows.Err(), "read the records that wait")
 }
 
 // endSeed moves on to the keys once the records of the run are all in.

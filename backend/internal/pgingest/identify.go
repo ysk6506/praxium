@@ -49,16 +49,20 @@ type identState struct {
 	Full bool `json:"full,omitempty"`
 	// Recheck keeps the problems of the definitions Go made again of the records of the run's source (ingest.IdentifyStart.Recheck), and
 	// Reread counts, by kind, the ones of records whose rows the run received (the receiving counted those already, ADR-0146).
-	Recheck  bool                  `json:"recheck,omitempty"`
-	Reread   map[string]int        `json:"reread,omitempty"`
-	Feeds    []ingest.IdentifyFeed `json:"feeds"`
-	Schemes  map[string]int        `json:"schemes"`
-	Size     int                   `json:"size"`
-	Pages    int                   `json:"pages"`
-	Rounds   int                   `json:"rounds"`
-	Turns    int                   `json:"turns"`
-	Datasets []identDataset        `json:"datasets"`
-	Phase    string                `json:"phase"`
+	Recheck bool `json:"recheck,omitempty"`
+	// Dormant are the references that wait for a source that is not collected and that this run cannot resolve (ingest.IdentifyStart.Dormant).
+	Dormant []ingest.WaitingRef `json:"dormant,omitempty"`
+	// DormantCounts is the records of the units done that those references are of, by the reference (ingest.WaitingRef.Key).
+	DormantCounts map[string]int        `json:"dormant_counts,omitempty"`
+	Reread        map[string]int        `json:"reread,omitempty"`
+	Feeds         []ingest.IdentifyFeed `json:"feeds"`
+	Schemes       map[string]int        `json:"schemes"`
+	Size          int                   `json:"size"`
+	Pages         int                   `json:"pages"`
+	Rounds        int                   `json:"rounds"`
+	Turns         int                   `json:"turns"`
+	Datasets      []identDataset        `json:"datasets"`
+	Phase         string                `json:"phase"`
 	// Cur and Cur2 and CurKey are the place in the range the phase goes through: the last record, page or group done.
 	Cur    int64  `json:"cur"`
 	Cur2   int64  `json:"cur2"`
@@ -150,6 +154,24 @@ func (r *identRun) planSources() string {
 	return "'{" + strings.Join(nos, ",") + "}'::int[]"
 }
 
+// dormantRef is the condition on a row of the references (the alias is given) that says the reference waits for a source that is not collected and that the
+// run cannot resolve (ingest.IdentifyStart.Dormant): it is unresolved, of the identity of a feed or of an end of a link definition the run was told of. It is
+// empty when the run was told of none.
+func (r *identRun) dormantRef(alias string) string {
+	if len(r.st.Dormant) == 0 {
+		return ""
+	}
+	var srcs, defs, links []string
+	for _, d := range r.st.Dormant {
+		srcs, defs, links = append(srcs, strconv.FormatInt(d.SrcNo, 10)), append(defs, strconv.Itoa(d.Def)), append(links, strconv.FormatBool(d.Link))
+	}
+	a := alias + "."
+	return "(" + a + "state = " + strconv.Itoa(int(pgschema.RefUnresolved)) + " AND EXISTS (SELECT 1 FROM unnest('{" + strings.Join(srcs, ",") + "}'::int[], '{" +
+		strings.Join(defs, ",") + "}'::int[], '{" + strings.Join(links, ",") + "}'::boolean[]) AS d(src_no, def_no, link) WHERE d.src_no = " + a + "src_no AND d.def_no = " + a + "def_no AND " +
+		"CASE WHEN d.link THEN " + a + "role IN (" + strconv.Itoa(int(pgschema.RefRoleLinkFrom)) + ", " + strconv.Itoa(int(pgschema.RefRoleLinkTo)) + ") ELSE " +
+		a + "role = " + strconv.Itoa(int(pgschema.RefRoleIdentity)) + " END))"
+}
+
 // BeginIdentify starts the identification: see ingest.Identifier.
 func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start ingest.IdentifyStart) error {
 	if err := start.Validate(); err != nil {
@@ -190,7 +212,7 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		if run.job != pgschema.CalcJobRawDiff || !rd.RawDiff.Done {
 			return kernel.Errorf(ingest.CodeRunStage, "the comparison of the run %d is not done, so its records cannot be identified", lease.No)
 		}
-		st := identState{Full: start.Full, Recheck: start.Recheck, Feeds: start.Feeds, Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
+		st := identState{Full: start.Full, Recheck: start.Recheck, Dormant: start.Dormant, Feeds: start.Feeds, Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
 			Pages: orInt(start.Pages, ingest.DefaultIdentifyPages), Rounds: orInt(start.Rounds, ingest.DefaultIdentifyRounds),
 			Turns: orInt(start.Turns, ingest.DefaultIdentifyTurns), Phase: phaseSeed, Round: 1}
 		sort.Slice(rd.Receive.Datasets, func(i, j int) bool { return rd.Receive.Datasets[i].DatasetNo < rd.Receive.Datasets[j].DatasetNo })
