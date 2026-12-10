@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"sync"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -68,7 +69,11 @@ func (s *Store) DeleteKG(ctx context.Context, kg graph.KGID) error {
 	if !found {
 		return kernel.Errorf(graph.CodeKGNotFound, "no KG %q", kg)
 	}
-	return s.dropInSteps(ctx, sh, kg, deleteListed(ctx, kg))
+	if err := s.dropInSteps(ctx, sh, kg, deleteListed(ctx, kg)); err != nil {
+		return err
+	}
+	s.deleted.tell(kg)
+	return nil
 }
 
 // deleteListed is the last step of the delete of a KG that has a row of the list: the row (the mark goes with it), the storage
@@ -291,4 +296,29 @@ func markedKGs(ctx context.Context, sh *shard, query string, args ...any) ([]gra
 		return dbErr(rows.Err(), "list the KGs being made or deleted")
 	})
 	return out, err
+}
+
+// deletedHooks are the functions told that a KG was deleted (AfterDelete).
+type deletedHooks struct {
+	mu  sync.Mutex
+	fns []func(kg graph.KGID)
+}
+
+func (h *deletedHooks) tell(kg graph.KGID) {
+	h.mu.Lock()
+	fns := make([]func(graph.KGID), len(h.fns))
+	copy(fns, h.fns)
+	h.mu.Unlock()
+	for _, fn := range fns {
+		fn(kg)
+	}
+}
+
+// AfterDelete has fn told, once the delete of a KG has ended, which KG it was: what lives beside the KG in the database and is not part of its schema (the rows
+// of the observability and of the alerts, ADR-0219) is forgotten by it. fn runs on the goroutine of the delete and may not fail it, so it hands the work on.
+// A server that stops before the work is done leaves it to the sweep that forgets what no KG has (the rows of a KG that is not in the list).
+func (s *Store) AfterDelete(fn func(kg graph.KGID)) {
+	s.deleted.mu.Lock()
+	defer s.deleted.mu.Unlock()
+	s.deleted.fns = append(s.deleted.fns, fn)
 }

@@ -23,6 +23,7 @@ var (
 	_ graph.Snapshot         = (*kgSnapshot)(nil)
 	_ graph.IdentifierLister = (*kgSnapshot)(nil)
 	_ graph.BulkReader       = (*kgSnapshot)(nil)
+	_ graph.QualityCounter   = (*kgSnapshot)(nil)
 )
 
 // Snapshot implements graph.Reader.
@@ -90,7 +91,12 @@ func (sn *kgSnapshot) Info() graph.SnapshotInfo { return sn.info }
 // read runs fn in a reading transaction after the checks of the head. newest says that the snapshot shows the
 // change number the head is at, so the open rows alone are what it shows.
 func (sn *kgSnapshot) read(ctx context.Context, fn func(tx *sql.Tx, newest bool) error) error {
-	return sn.a.sh.tx(ctx, RoleAPIRead, true, func(tx *sql.Tx) error {
+	return sn.readAs(ctx, RoleAPIRead, fn)
+}
+
+// readAs is read with the limits of another role: a read that goes over the whole KG (the counts of its quality) has the limits of the roles that do that.
+func (sn *kgSnapshot) readAs(ctx context.Context, role Role, fn func(tx *sql.Tx, newest bool) error) error {
+	return sn.a.sh.tx(ctx, role, true, func(tx *sql.Tx) error {
 		cur, err := loadKGHead(ctx, tx, sn.a, false)
 		if err != nil {
 			return err

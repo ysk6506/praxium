@@ -2,6 +2,7 @@ package observe
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -35,25 +36,23 @@ type attrCount struct{ present, fact, assumed int64 }
 type typeCount struct {
 	objects int64
 	orphans int64
-	names   map[string]int64
-	attrs   map[int]*attrCount
+	// dup is the objects that repeat the name of another one of the type.
+	dup   int64
+	attrs map[int]*attrCount
+	// names is kept by the scan of a snapshot of a store that cannot count (the memory of the KG is the memory of the store there); dup is made of it.
+	names map[string]int64
 }
 
-// Measure reads the snapshot and gives the signals of its quality. The attributes counted are the ones the rows hold, the versioned ones; a state (a volatile
-// attribute) is kept apart from the rows and is not counted here.
+// ErrHeadBusy is the answer of a measure of a KG whose head is being written: its quality is not measured now, and the next round measures it.
+var ErrHeadBusy = errors.New("the head of the KG is being written")
+
+// Measure gives the signals of the quality of the snapshot. A store that counts (graph.QualityCounter: the database of the KG) gives the counts, and the
+// memory the measure needs is the types and attributes of the KG. Another store is read page by page and its objects are counted as they come (ADR-0219). The
+// attributes counted are the ones the rows hold, the versioned ones; a state (a volatile attribute) is kept apart from the rows and is not counted here.
 func Measure(ctx context.Context, snap graph.Snapshot, in MeasureInput) ([]Signal, error) {
-	counts, owner, err := countObjects(ctx, snap)
+	counts, err := countQuality(ctx, snap)
 	if err != nil {
 		return nil, err
-	}
-	linked, err := linkedObjects(ctx, snap)
-	if err != nil {
-		return nil, err
-	}
-	for id, no := range owner {
-		if !linked[id] {
-			counts[no].orphans++
-		}
 	}
 	base := func(kind, id, metric string) Signal {
 		return Signal{KG: in.KG, Kind: kind, ID: id, Metric: metric, Window: WindowVersion, At: in.At, Seq: in.Seq, Version: in.Version, Set: in.Set}
@@ -79,15 +78,42 @@ func Measure(ctx context.Context, snap graph.Snapshot, in MeasureInput) ([]Signa
 	return append(out, c), nil
 }
 
-// countObjects counts the objects of the snapshot by type, with the owner type of each, in pages.
-func countObjects(ctx context.Context, snap graph.Snapshot) (map[int]*typeCount, map[graph.ObjectID]int, error) {
+// countQuality counts the snapshot by type: by the store when it can, else by reading it.
+func countQuality(ctx context.Context, snap graph.Snapshot) (map[int]*typeCount, error) {
+	if qc, ok := snap.(graph.QualityCounter); ok {
+		list, counted, err := qc.QualityCounts(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !counted {
+			return nil, ErrHeadBusy
+		}
+		out := make(map[int]*typeCount, len(list))
+		for _, t := range list {
+			tc := &typeCount{objects: t.Objects, orphans: t.Orphans, dup: t.Duplicates, attrs: make(map[int]*attrCount, len(t.Attrs))}
+			for no, a := range t.Attrs {
+				tc.attrs[no] = &attrCount{present: a.Present, fact: a.Fact, assumed: a.Assumed}
+			}
+			out[t.TypeNo] = tc
+		}
+		return out, nil
+	}
+	return scanQuality(ctx, snap)
+}
+
+// scanQuality counts a snapshot that is read in pages: the objects that a link is at come first (the one set that grows with the links), and each object is
+// counted when it is read and not kept.
+func scanQuality(ctx context.Context, snap graph.Snapshot) (map[int]*typeCount, error) {
+	linked, err := linkedObjects(ctx, snap)
+	if err != nil {
+		return nil, err
+	}
 	counts := map[int]*typeCount{}
-	owner := map[graph.ObjectID]int{}
 	var after graph.ObjectID
 	for {
 		rows, err := snap.ScanObjects(ctx, after, scanPage)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		for _, r := range rows {
 			after = r.ID
@@ -97,12 +123,21 @@ func countObjects(ctx context.Context, snap graph.Snapshot) (map[int]*typeCount,
 				counts[r.TypeNo] = tc
 			}
 			tc.add(r)
-			owner[r.ID] = r.TypeNo
+			if !linked[r.ID] {
+				tc.orphans++
+			}
 		}
 		if len(rows) < scanPage {
-			return counts, owner, nil
+			break
 		}
 	}
+	for _, tc := range counts {
+		for _, n := range tc.names {
+			tc.dup += n - 1
+		}
+		tc.names = nil
+	}
+	return counts, nil
 }
 
 // add counts one object: itself, its name and the attributes that hold a value, by grade.
@@ -154,12 +189,8 @@ func typeSignals(base func(kind, id, metric string) Signal, reg *model.Registry,
 	total := base(ResObjectType, t.Name, MObjectsTotal)
 	total.Value, total.Num = float64(tc.objects), tc.objects
 	out := []Signal{total, ratio(base(ResObjectType, t.Name, MOrphanObjects), tc.orphans, tc.objects)}
-	var dup int64
-	for _, n := range tc.names {
-		dup += n - 1
-	}
 	d := base(ResObjectType, t.Name, MDuplicateObjects)
-	d.Value, d.Num = float64(dup), dup
+	d.Value, d.Num = float64(tc.dup), tc.dup
 	out = append(out, d)
 	for _, p := range reg.EffectiveProperties(t.ID) {
 		if p.EffectiveHistory() != model.HistoryVersioned || p.AttrNo == 0 || !SafeText(t.Name+"."+p.Name) {

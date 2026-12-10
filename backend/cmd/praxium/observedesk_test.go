@@ -23,17 +23,24 @@ import (
 // The observability of the server over a real data folder (ADR-0203): the objectives are items of its definition store, the sources give their schedule, and
 // the signals of a run are kept from the record the service of the runs tells. The names are made up.
 
-const obGood = `{"id":"racks-named","target":{"kind":"object_type","id":"Rack"},"kind":"fill_rate","threshold":{"min":0.9},"severity":"warning"}`
+const obGood = `{"id":"racks-named","target":{"kind":"object_type","id":"PhysicalServer"},"kind":"fill_rate","threshold":{"min":0.9},"severity":"warning"}`
 
-// obStore puts objectives into the definition store the way a merged change does, as test setup: the desk of the saved queries refuses them.
+// obStore puts objectives into the definition store the way a merged change does, as test setup: the desk of the saved queries refuses them. A source and a
+// mapping that make the physical servers come with them, because what an objective is about has to be in the definitions of the set (ADR-0219).
 func obStore(t *testing.T, q *queryDefs, items map[string]string) error {
 	t.Helper()
+	have, _ := q.Items(context.Background(), ingest.ItemKindSource)
 	st, unlock, err := q.desk.lockedState()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer unlock()
 	var changes []definitions.Change
+	if len(have) == 0 {
+		changes = append(changes,
+			definitions.Change{Kind: ingest.ItemKindSource, Name: "src_a", SchemaVersion: ingest.ItemSchemaVersion, Body: []byte(impSource("src_a", "ds_a"))},
+			definitions.Change{Kind: ingest.ItemKindMapping, Name: "src_a", SchemaVersion: ingest.ItemSchemaVersion, Body: []byte(impMapping("src_a", impFeed("f_a", "ds_a")))})
+	}
 	for name, body := range items {
 		changes = append(changes, definitions.Change{ItemID: definitions.ObjectiveItemPrefix + name, Kind: definitions.KindObjective, Name: name, SchemaVersion: 1, Body: []byte(body)})
 	}

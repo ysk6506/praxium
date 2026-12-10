@@ -207,7 +207,7 @@ func (g *Graph) makers(starts []string, withLinks bool) map[string]reached {
 }
 
 // queryReaders adds the saved queries and the edge definitions whose text reads the type of the start nodes, and the saved queries that read the views of those edge
-// definitions (ADR-0208): they depend on the type as the mappings that make it do.
+// definitions (ADR-0208), and the objectives and the rules of the alerts that are about them (ADR-0219): they depend on the type as the mappings that make it do.
 func (g *Graph) queryReaders(hit map[string]reached, starts []string) {
 	queue := append([]string(nil), starts...)
 	for len(queue) > 0 {
@@ -215,7 +215,7 @@ func (g *Graph) queryReaders(hit map[string]reached, starts []string) {
 		queue = queue[1:]
 		for _, i := range g.out[id] {
 			e := g.edges[i]
-			if n := g.nodes[e.To]; e.Kind != EdgeReads || (n.Kind != NodeSavedQuery && n.Kind != NodeEdgeDefinition) {
+			if n := g.nodes[e.To]; e.Kind != EdgeReads || (n.Kind != NodeSavedQuery && n.Kind != NodeEdgeDefinition && !isMonitor(n.Kind)) {
 				continue
 			}
 			if _, ok := hit[e.To]; !ok {
