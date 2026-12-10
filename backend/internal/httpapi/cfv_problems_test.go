@@ -281,7 +281,7 @@ func TestCfvTheRecordProblemsAreReadByTheRoleThatReadsTheKGAndNotByTheReadOfTheR
 	}
 	// a server without the service, or with one that does not read the problems, says it has no service
 	for name, svc := range map[string]httpapi.IngestService{"no service": nil, "a service without the problems": irNewFake()} {
-		if r, body := cfvList(cfvServer(t, svc, nil, access.RoleViewer), target); r.status != http.StatusServiceUnavailable || body["code"] != "server.ingest_disabled" {
+		if r, body := cfvList(cfvServer(t, svc, nil, access.RoleViewer), target); r.status != http.StatusServiceUnavailable || body["code"] != "server.feature_disabled" {
 			t.Errorf("%s: %d %s", name, r.status, r.body)
 		}
 	}

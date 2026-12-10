@@ -39,7 +39,7 @@ func definitionItemRoutes() []routeSpec {
 // -source-ingestion, as the routes of the sources say.
 func (c *call) itemsService() (DefinitionItems, bool) {
 	if c.s.items == nil {
-		c.fail("server.ingest_disabled", nil)
+		c.featureOff(featureIngest)
 		return nil, false
 	}
 	c.w.Header().Set("Cache-Control", "no-store")

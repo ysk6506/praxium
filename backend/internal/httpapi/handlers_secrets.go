@@ -33,7 +33,7 @@ func secretRoutes() []routeSpec {
 
 func (c *call) secretService() (SecretAdmin, bool) {
 	if c.s.secrets == nil {
-		c.fail("server.ingest_disabled", nil)
+		c.featureOff(featureIngest)
 		return nil, false
 	}
 	c.w.Header().Set("Cache-Control", "no-store")

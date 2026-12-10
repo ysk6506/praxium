@@ -105,7 +105,7 @@ func (s staticChanges) Open(context.Context, bool) (*DefinitionChanges, func(), 
 // changes opens the definitions for the call, or answers that the server has none or cannot open them now.
 func (c *call) changes() (*DefinitionChanges, bool) {
 	if c.s.changes == nil {
-		c.fail("server.unavailable", map[string]any{"reason": "definition_changes_not_served"})
+		c.featureOff(featureChanges)
 		return nil, false
 	}
 	ch, release, err := c.s.changes.Open(c.r.Context(), c.r.Method != http.MethodGet)

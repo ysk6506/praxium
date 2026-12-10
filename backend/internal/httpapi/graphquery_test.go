@@ -172,7 +172,7 @@ func TestGqABodyThatIsWrongNeverReachesTheDesk(t *testing.T) {
 func TestGqAServerWithoutADeskSaysSo(t *testing.T) {
 	e := gqServer(t, nil, nil, access.RoleViewer)
 	r := e.send(sample{method: http.MethodPost, target: gqPath, body: `{"query":"RETURN 1"}`}, true)
-	if r.status != http.StatusServiceUnavailable || r.code(t) != "server.unavailable" {
+	if r.status != http.StatusServiceUnavailable || r.code(t) != "server.feature_disabled" || irParams(t, r)["feature"] != "graph_query" {
 		t.Fatalf("%d %s", r.status, r.body)
 	}
 	e = gqServer(t, &gqDesk{ans: gqAnswer()}, nil, access.RoleViewer)

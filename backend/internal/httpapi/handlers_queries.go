@@ -214,7 +214,7 @@ func queryRoutes() []routeSpec {
 // queryService is the service, or the answer of a server that has none: it was not started with -queries.
 func (c *call) queryService() (QueryService, bool) {
 	if c.s.qsvc == nil {
-		c.fail("server.unavailable", map[string]any{"reason": "queries_not_served"})
+		c.featureOff(featureQueries)
 		return nil, false
 	}
 	c.w.Header().Set("Cache-Control", "no-store")

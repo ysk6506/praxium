@@ -373,7 +373,7 @@ func TestGsOnlyAdministratorsAndOperatorsMayChangeWhereKGsAreCopied(t *testing.T
 		{http.MethodGet, "/v1/graph-stores", ""}, {http.MethodPost, "/v1/graph-stores", gsStoreBody}, {http.MethodGet, "/v1/graph-stores/a", ""},
 		{http.MethodPatch, "/v1/kgs/main", `{"graph_store":null}`}, {http.MethodPost, "/v1/kgs/main/graph-store:rebuild", ``},
 	} {
-		if r := gsSend(none, c.method, c.target, c.body, "key-00000032"); r.status != http.StatusConflict || r.code(t) != "conflict.state_not_allowed" {
+		if r := gsSend(none, c.method, c.target, c.body, "key-00000032"); r.status != http.StatusServiceUnavailable || r.code(t) != "server.feature_disabled" {
 			t.Errorf("without a service %s %s: %d %s", c.method, c.target, r.status, r.body)
 		}
 	}

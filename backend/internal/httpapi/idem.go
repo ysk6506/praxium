@@ -123,7 +123,7 @@ func (c *call) replay(e *idemEntry, bodyHash string) {
 	case e.bodyHash != bodyHash:
 		c.fail("conflict.idempotency_key_reused", map[string]any{"reason": "another_body"})
 	case !e.done:
-		c.fail("conflict.idempotency_key_reused", map[string]any{"reason": "in_progress"})
+		c.fail("conflict.request_in_progress", nil)
 	case e.secret:
 		c.fail("conflict.idempotency_key_reused", map[string]any{"reason": "secret_shown_once"})
 	default:

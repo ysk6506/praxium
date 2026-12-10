@@ -41,7 +41,7 @@ type Config struct {
 	// authenticate: only the routes open to everyone answer.
 	Authenticator access.Authenticator
 	// Directory is the management of users, service accounts and tokens (ADR-0044). Nil means the server has none (the
-	// development authenticator): the management routes answer not_found.
+	// development authenticator): the management routes answer server.feature_disabled.
 	Directory access.Directory
 	// Limiter slows down a caller that keeps presenting refused tokens; nil means no limit.
 	Limiter access.FailureLimiter
@@ -51,7 +51,7 @@ type Config struct {
 	// Authorizer judges abilities; nil means the role table, with the scope of the grants when Grants is set.
 	Authorizer access.Authorizer
 	// Grants is the management and the reading of the grants (ADR-0194). Nil means the server has none (the development authenticator): the routes of the
-	// grants answer not_found, and every role holds the whole scope at open as it always did.
+	// grants answer server.feature_disabled, and every role holds the whole scope at open as it always did.
 	Grants access.GrantStore
 	// Audit is the audit record (ADR-0194). Nil means the server keeps none: the routes answer not_found and the log lines are all there is.
 	Audit access.AuditLog
@@ -81,7 +81,7 @@ type Config struct {
 	// Queries serves the difference of two versions and the list of the versions from the snapshots of the store (ADR-0182); nil gives those routes 503.
 	Queries *query.Engine
 	// Ingest is the service of the runs of the sources (ADR-0134, ADR-0135). Nil means the server was not started with
-	// -source-ingestion: the routes of the sources and of the runs answer server.ingest_disabled.
+	// -source-ingestion: the routes of the sources and of the runs answer server.feature_disabled.
 	Ingest IngestService
 	// Accept takes a KG back to the definitions the server holds (POST /v1/kgs/{kg}/definitions:accept, ADR-0164). Nil means the store keeps
 	// no record of the definitions of its KGs (memory, file): the route answers conflict.state_not_allowed.
@@ -102,10 +102,10 @@ type Config struct {
 	// probe says of it. Nil means a server put together without one, which holds its model as the set 0.
 	Definitions DefinitionsService
 	// DefinitionItems is the service of the definition items of the kinds source and mapping: the list, the check, the preview and the
-	// direct apply (REQ-496). Nil means the server was not started with -source-ingestion: the routes answer server.ingest_disabled.
+	// direct apply (REQ-496). Nil means the server was not started with -source-ingestion: the routes answer server.feature_disabled.
 	DefinitionItems DefinitionItems
 	// SourceOps reaches the sources for a person: the check and the introspection of a source (REQ-491). Nil means the server was not
-	// started with -source-ingestion: the routes answer server.ingest_disabled.
+	// started with -source-ingestion: the routes answer server.feature_disabled.
 	SourceOps SourceOps
 	// Secrets is the administration of the secrets of the sources (REQ-475). Nil means the server was not started with -source-ingestion.
 	Secrets SecretAdmin
@@ -117,7 +117,7 @@ type Config struct {
 	// AutoMerge makes the server merge the approved proposals of the merge queue itself, in the order of the queue, each one that is ready (REQ-221, ADR-0195). Off by
 	// default: a person merges.
 	AutoMerge bool
-	// Events is the log of events the routes of events read (ADR-0184). Nil means the server keeps a log of its own, which nothing appends to.
+	// Events is the log of events the routes of events read (ADR-0184). Nil means the server was not started with -source-ingestion, which is what appends to the log: the routes of events answer server.feature_disabled.
 	Events *events.Log
 	// EventConnections is how many streams of events one account may keep open (zero is DefaultEventConnections); EventHeartbeat and
 	// EventRecheck are how often a stream sends a line to keep alive and asks again if its account is still good (zero is the default).
@@ -189,6 +189,7 @@ type Server struct {
 	dryCache     *proposalcheck.Cache
 	dryBudget    *proposalcheck.Budget
 	events       *events.Log
+	eventsServed bool // a log was given (the server takes in runs); without it the routes of events say the feature is off
 	calls        *callLimits
 	streams      eventStreams
 	eventConns   int
@@ -428,7 +429,7 @@ func (s *Server) register(specs []routeSpec) {
 
 // setEvents sets the log of events and the limits of the streams from the configuration.
 func (s *Server) setEvents(cfg Config) error {
-	s.events, s.drain = cfg.Events, make(chan struct{})
+	s.events, s.drain, s.eventsServed = cfg.Events, make(chan struct{}), cfg.Events != nil
 	if s.events == nil {
 		l, err := events.NewLog(events.Config{Clock: cfg.Clock, Bytes: kernel.SystemBytes{}})
 		if err != nil {

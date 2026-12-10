@@ -9,7 +9,7 @@ import (
 
 // The suggestion of a mapping (ADR-0008, REQ-227): GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions?object_type=. It reads the
 // definitions and the model and no cell of the source, so it holds no value of a source and needs no more than the role that reads the
-// sources. The service of the runs gives it; a server started without -source-ingestion answers server.ingest_disabled, as the routes of
+// sources. The service of the runs gives it; a server started without -source-ingestion answers server.feature_disabled, as the routes of
 // the runs do.
 
 // IngestSuggestions is the suggestion a service of the runs gives; *ingestsvc.Service is it. A service of the runs that is not one answers
@@ -35,7 +35,7 @@ func (c *call) datasetCandidates() {
 	}
 	finder, ok := svc.(IngestDatasetCandidates)
 	if !ok {
-		c.fail("server.ingest_disabled", nil)
+		c.featureOff(featureIngest)
 		return
 	}
 	var objectType, attribute string
@@ -76,7 +76,7 @@ func (c *call) suggestMapping() {
 	}
 	suggester, ok := svc.(IngestSuggestions)
 	if !ok {
-		c.fail("server.ingest_disabled", nil)
+		c.featureOff(featureIngest)
 		return
 	}
 	var objectType string

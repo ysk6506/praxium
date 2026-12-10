@@ -58,7 +58,7 @@ func ingestRoutes() []routeSpec {
 // not told what the server runs.
 func (c *call) ingestService() (IngestService, bool) {
 	if c.s.ingest == nil {
-		c.fail("server.ingest_disabled", nil)
+		c.featureOff(featureIngest)
 		return nil, false
 	}
 	c.w.Header().Set("Cache-Control", "no-store")
@@ -135,7 +135,7 @@ func (c *call) reviewAction(action, id string, waiting bool) allowedAction {
 func (c *call) reviewService(svc IngestService) (RunReviewService, bool) {
 	r, ok := svc.(RunReviewService)
 	if !ok {
-		c.fail("server.ingest_disabled", nil)
+		c.featureOff(featureIngest)
 	}
 	return r, ok
 }
@@ -200,7 +200,7 @@ func (c *call) startSyncRun() {
 	if body.Read == "full" {
 		rs, ok := svc.(RunReadService)
 		if !ok {
-			c.fail("server.ingest_disabled", nil)
+			c.featureOff(featureIngest)
 			return
 		}
 		no, err = rs.StartRead(c.r.Context(), body.KG, body.Source, body.Accept, applyModes[body.Apply], true)

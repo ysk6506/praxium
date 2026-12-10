@@ -222,7 +222,7 @@ func (s *Service) Reach(ctx context.Context, req Request, in query.ReachInput) (
 		return Result[query.ReachData]{}, p
 	}
 	if s.Reads == nil {
-		return Result[query.ReachData]{}, &Problem{Code: "server.unavailable", Params: map[string]any{"reason": "queries_not_served"}}
+		return Result[query.ReachData]{}, FeatureOff("queries", "-queries", "postgres")
 	}
 	rd, who, p := s.who(ctx, req)
 	if p != nil {

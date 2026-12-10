@@ -55,7 +55,7 @@ func switchRoutes() []routeSpec {
 
 func (c *call) querySwitches() (QuerySwitches, bool) {
 	if c.s.switches == nil {
-		c.fail("server.unavailable", map[string]any{"reason": "queries_not_served"})
+		c.featureOff(featureQueries)
 		return nil, false
 	}
 	c.w.Header().Set("Cache-Control", "no-store")

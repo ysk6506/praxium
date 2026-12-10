@@ -266,6 +266,10 @@ func (c *call) startPlace(since string, fresh func() events.Position) (events.Po
 
 // listEvents serves GET /v1/events: the events after since that the subject may read, at most limit of them.
 func (c *call) listEvents() {
+	if !c.s.eventsServed {
+		c.featureOff(featureEvents)
+		return
+	}
 	q, ok := c.parseEventQuery(true)
 	if !ok {
 		return
@@ -296,6 +300,10 @@ func (c *call) listEvents() {
 // streamEvents serves GET /v1/events/stream: the events as they are appended, from after the id of Last-Event-ID or since, or from now. The
 // stream ends when the client goes, the server shuts down, or the account or the token stops being good.
 func (c *call) streamEvents() {
+	if !c.s.eventsServed {
+		c.featureOff(featureEvents)
+		return
+	}
 	q, ok := c.parseEventQuery(false)
 	if !ok {
 		return

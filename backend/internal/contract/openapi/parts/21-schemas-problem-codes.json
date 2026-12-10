@@ -52,7 +52,7 @@
           "rate_limited.concurrency",
           "rate_limited.requests",
           "rate_limited.webhook_rate",
-          "server.ingest_disabled",
+          "server.feature_disabled",
           "server.ingest_service_closed",
           "server.internal",
           "server.unavailable",
@@ -251,7 +251,7 @@
             "group": "rate_limited",
             "status": 429
           },
-          "server.ingest_disabled": {
+          "server.feature_disabled": {
             "group": "server",
             "status": 503
           },
