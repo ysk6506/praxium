@@ -46,6 +46,8 @@ type readVia struct {
 	// input is what the run keeps so that a server that is restarted has it again: the kind of the input and its bytes (RunInputs).
 	kind    string
 	payload []byte
+	// seqs are the places in the buffer of the events of a run of a stream (inputStream): they are given to the run when its input is kept.
+	seqs []int64
 }
 
 // viaOfInput makes what a run reads by from the input it kept.
@@ -75,6 +77,13 @@ func refreshVia(targets []ingest.RefreshTarget) *readVia {
 // keepInput writes the rows of a run to the record of runs, which a server that takes the run over reads them from. A record that keeps none
 // (RunInputs) leaves them in memory.
 func (s *Service) keepInput(ctx context.Context, no int64, via *readVia) error {
+	if via != nil && via.kind == inputStream {
+		buf, err := s.buffer()
+		if err != nil {
+			return err
+		}
+		return buf.KeepStreamRun(ctx, no, via.seqs)
+	}
 	inputs, ok := s.cfg.Store.(RunInputs)
 	if !ok || via == nil || via.kind == "" {
 		return nil
@@ -84,6 +93,15 @@ func (s *Service) keepInput(ctx context.Context, no int64, via *readVia) error {
 
 // loadVia reads what a run that was taken over reads by from the record of runs; lostRows when the record has none of it.
 func (s *Service) loadVia(ctx context.Context, no int64) (*readVia, error) {
+	if buf, err := s.buffer(); err == nil {
+		events, err := buf.ReadStreamRun(ctx, no)
+		if err == nil {
+			return &readVia{reader: ingest.NewEventReader(events), kind: inputStream}, nil
+		}
+		if kernel.CodeOf(err) != kernel.CodeNotFound {
+			return nil, err
+		}
+	}
 	inputs, ok := s.cfg.Store.(RunInputs)
 	if !ok {
 		return nil, lostRows{}
@@ -148,7 +166,7 @@ func (lostRows) EndClass() ingest.EndClass { return ingest.EndTransient }
 
 // ofMemoryTrigger says whether a run was started with rows that only its server had.
 func ofMemoryTrigger(trigger string) bool {
-	return trigger == ingest.TriggerPush || trigger == ingest.TriggerRefresh
+	return trigger == ingest.TriggerPush || trigger == ingest.TriggerRefresh || trigger == ingest.TriggerStream
 }
 
 // pushLedger remembers the ids of the events that were received, for the window of the source (REQ-224): an event sent again in the window

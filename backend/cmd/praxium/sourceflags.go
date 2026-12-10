@@ -36,6 +36,8 @@ type sourceOptions struct {
 	// alertRoutes is the file of the routes alerts are handed over to (-alert-routes, ADR-0216); alertBeat is how often a heartbeat goes to each (-alert-heartbeat-every).
 	alertRoutes string
 	alertBeat   time.Duration
+	// streamEvery is how long the oldest gathered event of a stream waits for more before a run applies them (-stream-apply-every, ADR-0227); 0 is the default.
+	streamEvery time.Duration
 }
 
 func addSourceFlags(fs *flag.FlagSet, o *sourceOptions) {
@@ -47,6 +49,7 @@ func addSourceFlags(fs *flag.FlagSet, o *sourceOptions) {
 	fs.DurationVar(&o.checkEvery, "source-check-every", 0, "-source-ingestion: check the connection of every source this often, such as 15m, and leave alone a source that fails again and again (default: never)")
 	fs.StringVar(&o.alertRoutes, "alert-routes", "", "-source-ingestion: the JSON file of the routes alerts are handed over to by webhook: {\"routes\": [{\"route\": \"<routing key>\", \"url\": \"<address>\", \"secret\": \"<id of a token secret that signs the message>\"}]} (default: none, the alerts are still told by the stream of events)")
 	fs.DurationVar(&o.alertBeat, "alert-heartbeat-every", 0, "-alert-routes: how often a heartbeat is sent to each route, at least a minute (default 5m)")
+	fs.DurationVar(&o.streamEvery, "stream-apply-every", 0, "-source-ingestion: how long the events a source gets by POST /v1/sources/{id}/datasets/{id}/change-events wait for more before a run applies them, from 1s to 1m (default 2s)")
 	fs.StringVar(&o.instance, "instance-name", "", "-source-ingestion: the name this server holds the runs of the sources as, the same from one start to the next "+
 		"(in Kubernetes the name of the pod); a server takes over at once the runs left under its name (default: the host name and the port it listens on)")
 }
@@ -70,6 +73,8 @@ func (o sourceOptions) given() string {
 		return "alert-routes"
 	case o.alertBeat != 0:
 		return "alert-heartbeat-every"
+	case o.streamEvery != 0:
+		return "stream-apply-every"
 	}
 	return ""
 }
@@ -118,10 +123,13 @@ func checkSourceFlags(o serveOptions) error {
 }
 
 // checkTimings judges the intervals of the flags: a connection check and a heartbeat of the alerts are a minute apart at least (0 is never, and for the
-// heartbeat the default).
+// heartbeat the default), and the wait of a stream is from a second to a minute.
 func (s sourceOptions) checkTimings() error {
 	if s.alertBeat != 0 && s.alertBeat < time.Minute {
 		return kernel.Errorf(kernel.CodeInvalidValue, "-alert-heartbeat-every %s is too often: one minute at least", s.alertBeat)
+	}
+	if s.streamEvery != 0 && (s.streamEvery < time.Second || s.streamEvery > time.Minute) {
+		return kernel.Errorf(kernel.CodeInvalidValue, "-stream-apply-every %s is out of range: from 1s to 1m (0 is the default, 2s)", s.streamEvery)
 	}
 	if s.checkEvery < 0 || (s.checkEvery > 0 && s.checkEvery < time.Minute) {
 		return kernel.Errorf(kernel.CodeInvalidValue, "-source-check-every %s is too often: one minute at least (0 is never)", s.checkEvery)

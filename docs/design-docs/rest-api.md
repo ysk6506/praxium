@@ -181,7 +181,7 @@ queued ─▶ running ─▶ succeeded
 | `not_found` | 404 | 없거나 보이지 않아요 | `not_found.resource` |
 | `invalid_input` | 400, 422, 428 | 입력이 틀려요 | `invalid_input.field`, `invalid_input.filter_field_unknown`, `invalid_input.precondition_required`, `invalid_input.webhook_body`, `invalid_input.accept_invalid` |
 | `conflict` | 409, 412 | 현재 상태와 일치하지 않아요 | `conflict.version_mismatch`, `conflict.state_not_allowed`, `conflict.request_in_progress`, `conflict.generation_changed`, `conflict.ingest_run_open`, `conflict.ingest_config_error`, `conflict.kg_schema_mismatch` |
-| `rate_limited` | 429 | 한도를 초과했어요 | `rate_limited.requests`, `rate_limited.concurrency`, `rate_limited.compute_budget`, `rate_limited.webhook_rate` |
+| `rate_limited` | 429 | 한도를 초과했어요 | `rate_limited.requests`, `rate_limited.concurrency`, `rate_limited.compute_budget`, `rate_limited.webhook_rate`, `rate_limited.ingest_stream_full` |
 | `blocked` | 409 | 차단 사유가 있어요(`blockers`에 사유 목록) | `blocked.proposal` |
 | `stale` | 409, 410, 503 | 기준 데이터가 오래됐거나 아직 준비되지 않았어요 | `stale.branch_behind_trunk`, `stale.since_too_old`, `stale.projection_not_ready`, `stale.min_seq_not_reached`, `stale.source_not_receiving` |
 | `server` | 500, 503 | 서버 내부 문제 | `server.internal`, `server.unavailable`, `server.feature_disabled`, `server.ingest_service_closed` |
@@ -221,6 +221,7 @@ queued ─▶ running ─▶ succeeded
 | `proposal_state_changed` | 정의 | `proposal_id`, 앞뒤 상태, 차단 사유의 수 |
 | `definition_merged`, `definition_reverted`, `kg_version_sealed` | 정의, KG | `set_no`나 `sealed_version` |
 | `kg_changed` | KG | `generation`, `from_seq`와 `to_seq`(변경 번호의 구간), 타입별 수(`counts`, 읽을 수 없는 타입은 뺀 수), 쓴 경량 변경(`volatile`)의 수 `volatile_written`, 만든 실행 `run_id`. 내용은 없어요(구현한 것, ADR-0184). 내용은 읽기로 다시 읽어요 |
+| `objects_changed` | KG | `type`, `change`(`volatile`, `versioned`), 바뀐 객체의 `object_ids`(최대 200개, 읽을 수 없는 객체는 뺌), 더 있으면 `truncated`, `run_id`, `generation`. 값은 없어요(구현한 것, ADR-0227). `GET /v1/events`와 `/v1/events/stream`은 `type`과 `object_id`로 걸러요 |
 | `sync_run_awaiting_confirmation`, `sync_run_succeeded`, `sync_run_failed`, `sync_run_canceled` | 수집 | `run_id`, `source_id`, `state`, `kg`와 끝난 이유의 `end_class`, `end_code`(구현한 것, ADR-0184) |
 | `health_changed`, `alert_opened`, `alert_resolved` | 관측 | 자원, 상태 |
 | `guard_blocked`, `stream_held` | 실행 | 소스, 데이터셋 |

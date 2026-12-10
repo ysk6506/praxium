@@ -1759,6 +1759,73 @@
           }
         },
         "required": ["data", "meta"]
+      },
+      "StreamChange": {
+        "type": "object",
+        "description": "One change of one record of a dataset.",
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "description": "The id the sender gives the change: a change sent again with the same id is kept once (for an hour after it was applied, by default)."
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the sender saw the record so. Left out, it is when the server took the change in. The changes of one record are applied in the order of it."
+          },
+          "record": {
+            "type": "object",
+            "description": "The record as the source gives it, the document the columns of the dataset read their paths from.",
+            "additionalProperties": true
+          }
+        },
+        "required": ["event_id", "record"]
+      },
+      "StreamChangesReceipt": {
+        "type": "object",
+        "description": "What the server took of a push of changes.",
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "description": "The source."
+          },
+          "dataset_id": {
+            "type": "string",
+            "description": "The dataset."
+          },
+          "accepted": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The changes kept, written to the database before this answer."
+          },
+          "duplicate": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The changes whose id the server had already."
+          }
+        },
+        "required": ["source_id", "dataset_id", "accepted", "duplicate"]
+      },
+      "StreamChangesAnswer": {
+        "type": "object",
+        "description": "What was taken of a push of changes.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/StreamChangesReceipt"
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "trace_id": {
+                "type": "string",
+                "description": "The trace id, the same as the X-Trace-Id header."
+              }
+            },
+            "required": ["trace_id"],
+            "description": "The meta of the answer: the trace id."
+          }
+        },
+        "required": ["data", "meta"]
       }
     },
     "responses": {

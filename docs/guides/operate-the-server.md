@@ -411,6 +411,16 @@ spec:
 - 시작이 409 `conflict.ingest_run_open`이면 앞의 실행이 아직 도는 것이에요. Job은 실패로 남고 로그에 그 번호가 있어요. 그 실행이 끝나면 다음 일정이 시작해요. 시작이 202이면 Job은 끝나고 실행은 서버가 돌려요. 서버가 내려가면 실행은 끝나지 않고 남았다가 같은 `-instance-name`으로 뜬 서버가 이어받아요(위 ADR-0134).
 - 토큰은 `operator` 역할이어야 해요. 값은 Secret에 두고 매니페스트에 적지 않아요. 읽기 경로는 읽을 수 있는 역할이면 돼요.
 
+### 스트림 입구를 운영하기 (ADR-0227)
+
+`POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events`(수집 정의 가이드 8절)로 온 이벤트는 PostgreSQL의 `stream_event` 표에 쓴 뒤에 202를 줘요. 서버가 죽거나 다시 시작해도 남고, 시작한 서버가 이어서 적용해요.
+
+- 적용 주기는 `-stream-apply-every`(1초에서 1분, 기본 2초)예요. 가장 오래된 이벤트가 이만큼 기다렸거나 1만 개가 차면 실행이 하나 시작돼요. 실행 목록에 스트림 실행(`trigger: stream`)이 주기마다 하나씩 보여요.
+- 적용 안 된 이벤트는 전체 20만 개, 소스마다 5만 개까지 받아요. 넘으면 429 `rate_limited.ingest_stream_full`이에요. 이 한도는 지금 플래그로 바꾸지 못해요. 자주 나오면 적용이 밀리고 있는 것이니 지연 신호와 안전장치 보류를 봐요.
+- 안전장치나 첫 적용 보류로 실행이 확인을 기다리면 이벤트는 한도까지 계속 쌓여요. 운영자가 소스를 멈추면 받아 두기만 하고 적용하지 않아요. 확인하거나 폐기하면(폐기하면 그 이벤트는 버려지고 같은 `event_id`를 다시 보낼 수 있어요) 이어져요.
+- 실패한 실행의 이벤트는 최대 5번 다시 적용을 시도한 뒤 버려요. 이벤트가 쌓이는 만큼 `stream_event`의 행이 늘고, 적용한 이벤트는 레코드를 지우고 이벤트 id만 1시간 둬요.
+- 지연은 신호 `stream_lag_s`(받은 때부터 적용이 끝난 때까지 가장 오래 기다린 이벤트의 초, 파이프라인 단위)로 봐요.
+
 ### 실행의 상태 변화와 KG의 변경을 이벤트로 받기 (ADR-0184)
 
 이 서버가 돌린 실행이 확인 대기가 되거나 끝나면, 그리고 그 실행이 KG를 바꾸면 서버가 이벤트를 만들어요. 명령줄 `praxium ingest run`, 정의 받아들이기(`definitions:accept`), 되돌리기, 시점 복구, 다른 서버가 돌린 실행은 이벤트를 만들지 않아요. 이벤트를 받는 쪽은 이벤트가 없어도 KG가 바뀌었을 수 있다고 보고 가끔 상태를 다시 읽어요. 다만 관측 신호(헬스 상태와 알림의 바탕)는 달라요. PostgreSQL을 쓰는 서버는 시작할 때와 5분마다 실행 기록을 읽어서, 명령줄 `ingest run`이나 다른 곳에서 끝난 실행의 신호를 따라잡아 만들어요(ADR-0219). 그래서 명령줄로 돌린 실행도 최대 5분 뒤에는 헬스 상태에 반영돼요. `-source-ingestion` 없이 뜬 서버는 이벤트를 만들지 않아서 `GET /v1/events`가 빈 목록과 함께 `meta.events`로 `{"served": false, "reason": "no_event_source"}`를 줘요. 이벤트는 알림이라서 값이 없고, 받은 쪽이 실행이나 KG를 다시 읽어요. 읽기 역할(`viewer` 등)의 토큰으로 받아요.
@@ -425,6 +435,7 @@ curl -H "Authorization: Bearer $TOKEN" https://praxium.example.test/v1/catalog/e
 ```
 
 - `sync_run_awaiting_confirmation`, `sync_run_succeeded`, `sync_run_failed`, `sync_run_canceled`는 실행(`run_id`)의 상태 변화이고, `kg_changed`는 적용된 변경 번호의 구간(`from_seq`, `to_seq`)과 타입별 건수예요. 실행이 성공하면 `kg_changed`가 실행의 이벤트보다 먼저 나와요.
+- `objects_changed`는 한 실행이 추가하거나 바꾼 객체의 id를 타입과 변경 종류(`volatile`, `versioned`)마다 하나로 알려요(ADR-0227). 값은 없고 id만 최대 200개이며, 더 있으면 `truncated`가 `true`예요. 호출자가 읽을 수 없는 객체의 id는 빠지고 하나도 남지 않으면 그 호출자에게는 오지 않아요. 읽는 범위가 타입이나 행 조건으로 좁은 계정은 `truncated`로 "이 타입에 더 있다"는 사실 하나를 알 수 있어요. `type=Rack`, `object_id=...`로 걸러요(쓰면 `objects_changed`만 나와요).
 - 이벤트는 서버 한 대의 메모리에 하루, 1만 개까지 둬요(가정). 서버가 다시 시작하면 이벤트는 사라지고 이전 `event_id`는 410 `stale.since_too_old`예요. 이때 `params.reason`이 `server_restarted`(서버가 다시 시작해서 그 사이 이벤트를 몰라요)이면 실행 목록과 KG를 다시 읽고 이어 받아요. `not_kept`는 그 id 뒤의 이벤트를 이미 지웠거나 이 서버가 준 id가 아니라는 뜻이고 같게 해요. `event_id`를 만드는 키와 서버의 시작 번호는 데이터베이스에 있어서 재시작해도 이전 id를 알아봐요(파일과 메모리 저장소는 시작마다 새 키예요).
 - 계정마다 열어 둘 수 있는 스트림은 5개예요(넘으면 429 `rate_limited.concurrency`). 토큰을 지우거나 계정을 끄면 30초 안에 스트림이 끊겨요.
 

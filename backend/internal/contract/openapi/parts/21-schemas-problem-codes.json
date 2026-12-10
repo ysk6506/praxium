@@ -50,6 +50,7 @@
           "permission.self_approval",
           "rate_limited.compute_budget",
           "rate_limited.concurrency",
+          "rate_limited.ingest_stream_full",
           "rate_limited.requests",
           "rate_limited.webhook_rate",
           "server.feature_disabled",
@@ -240,6 +241,10 @@
             "status": 429
           },
           "rate_limited.concurrency": {
+            "group": "rate_limited",
+            "status": 429
+          },
+          "rate_limited.ingest_stream_full": {
             "group": "rate_limited",
             "status": 429
           },
