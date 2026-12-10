@@ -69,6 +69,11 @@ func serveGraphStores(ctx context.Context, p serverPlan, d wiring, on servedStor
 	g := &graphDesk{stores: keeper, cp: cp, cat: on.store, loc: secretLocation{dataDir: p.opts.storeDataDir, keyFile: p.opts.sources.keyFile}, w: d, audit: on.audit,
 		clock: d.clock, ids: d.ids, set: set, log: on.log}
 	cp.login = g.login
+	// the graphs are brought to the set of the definitions the server holds when it changes, with no run of a source, and once at the start (ADR-0217)
+	if on.follow != nil {
+		on.follow.addAfterSwap(func() { cp.reconcileLater(ctx) })
+	}
+	cp.reconcileLater(ctx)
 	return g, func() {
 		cp.wg.Wait()
 		closeLogged(closeRuns, on.log)
@@ -255,7 +260,7 @@ func (g *graphDesk) KGGraph(ctx context.Context, kg graph.KG) (httpapi.KGGraph, 
 	if err != nil { // a name that cannot be used: the binding is told, and there is no copy to tell of
 		return out, nil
 	}
-	e := &httpapi.GraphExport{Via: p.via, Graph: p.graph, Running: g.cp.isRunning(kg.ID)}
+	e := &httpapi.GraphExport{Via: p.via, Graph: p.graph, Running: g.cp.isRunning(kg.ID), Stale: g.cp.isStale(kg.ID)}
 	st, found, err := g.cp.keeper.ExportState(ctx, kg.ID, p.key)
 	if err != nil {
 		return out, err
@@ -325,7 +330,7 @@ func (g *graphDesk) RebuildKG(ctx context.Context, ref string) (graph.KG, error)
 	case err != nil:
 		return graph.KG{}, refusal(err)
 	}
-	g.cp.rebuild(kg.ID)
+	g.cp.rebuild(kg.ID, false)
 	return kg, nil
 }
 
@@ -336,10 +341,12 @@ func (c *falkorCopy) isRunning(kg graph.KGID) bool {
 	return c.running[kg]
 }
 
-// rebuild copies a KG whole in the background, unless this server already does. The copy takes its turn with the copy after a run.
-func (c *falkorCopy) rebuild(kg graph.KGID) {
+// rebuild copies a KG whole in the background, unless this server already does; again says the one that runs began with the set of before, so another
+// follows it (ADR-0217). The copy takes its turn with the copy after a run.
+func (c *falkorCopy) rebuild(kg graph.KGID, again bool) {
 	c.mu.Lock()
 	if c.running[kg] {
+		c.redo[kg] = c.redo[kg] || again
 		c.mu.Unlock()
 		return
 	}
@@ -348,17 +355,25 @@ func (c *falkorCopy) rebuild(kg graph.KGID) {
 	c.mu.Unlock()
 	go func() {
 		defer c.wg.Done()
-		defer func() {
+		for more := true; more; {
+			c.rebuildOnce(kg)
 			c.mu.Lock()
-			delete(c.running, kg)
+			more = c.redo[kg] && c.base.Err() == nil
+			delete(c.redo, kg)
+			if !more {
+				delete(c.running, kg)
+			}
 			c.mu.Unlock()
-		}()
-		row, err := c.kgs.GetKG(c.base, kg.String())
-		if err == nil {
-			_, _, err = c.sync(c.base, row, true)
-		}
-		if err != nil && c.log != nil {
-			c.log.Warn("praxium could not copy the KG into FalkorDB again", slog.String("kg", kg.String()), slog.String("code", string(kernel.CodeOf(err))))
 		}
 	}()
+}
+
+func (c *falkorCopy) rebuildOnce(kg graph.KGID) {
+	row, err := c.kgs.GetKG(c.base, kg.String())
+	if err == nil {
+		_, _, err = c.sync(c.base, row, true)
+	}
+	if err != nil && c.log != nil {
+		c.log.Warn("praxium could not copy the KG into FalkorDB again", slog.String("kg", kg.String()), slog.String("code", string(kernel.CodeOf(err))))
+	}
 }
