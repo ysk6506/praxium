@@ -24,6 +24,8 @@ type Service struct {
 	clock  kernel.Clock
 	ids    kernel.IDGenerator
 	limits Limits
+	// observer is told what each write did (Observe).
+	observer observerFn
 }
 
 // New makes a Service.

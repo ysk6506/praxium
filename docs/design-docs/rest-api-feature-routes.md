@@ -135,7 +135,7 @@ follows:
 | 사용 이력에서 도출되는 역량 질문의 제안 | 없음. 클로즈드 베타의 구현이고 계약상 위치도 정하지 않았어요 |
 | 내 토큰과 소유자(내장 인증, ADR-0044) | `GET /v1/tokens/{token_id}` |
 | 사용자, 접근 토큰의 발급·목록·폐기 | `GET, POST /v1/users`, `POST /v1/users/{user_id}:disable`, `GET, POST /v1/tokens`, `POST /v1/tokens/{token_id}:revoke` |
-| 내 정보, 역할, 사람과 그룹 검색 | `GET /v1/me`, `GET /v1/roles`, `GET /v1/directory/subjects` |
+| 내 정보, 역할, 사람과 그룹 검색(`GET /v1/me`는 구현했어요. ADR-0224) | `GET /v1/me`, `GET /v1/roles`, `GET /v1/directory/subjects` |
 | 권한 부여(KG, 객체 조건, 범위 한정 위임의 소속)와 회수 | `GET, POST /v1/grants`, `POST /v1/grants/{grant_id}:revoke` |
 | 서비스 계정(`ingester` 포함), 토큰 교체, 비활성화 | `GET, POST /v1/system-accounts`, `POST /v1/system-accounts/{account_id}:rotate-token`, `POST /v1/system-accounts/{account_id}:disable` |
 | 담당자 모아 보기 | `GET /v1/owners` |
@@ -176,10 +176,10 @@ follows:
 ## 7. 계약 전체 (ADR-0016, 8-17, 8-22, 8-32)
 | 기능 | 경로 |
 |---|---|
-| 계약 문서, 서버의 기능, 오류 설명 | `GET /v1/contract`, `GET /v1/capabilities`, `GET /v1/problems/{code}` |
+| 계약 문서, 서버의 기능(`GET /v1/capabilities`는 구현했어요. ADR-0224), 오류 설명 | `GET /v1/contract`, `GET /v1/capabilities`, `GET /v1/problems/{code}` |
 | 카탈로그(정제 연산, 파서, 수집 방식, 링크 의미와 채널, 값 타입, 순수 함수, 질의, 역할, 오류와 이벤트 코드, 기본값) | `GET /v1/catalog`, `GET /v1/catalog/{catalog_name}`(정제 연산 `refinement-ops`, 파서 `parsers`, 수집 방식 `receive-modes`, 순수 함수 `pure-functions` 같은 이름. ADR-0222), `GET /v1/catalog/link-meanings`, `GET /v1/catalog/channels`, `GET /v1/value-types`, `GET /v1/catalog/queries`, `GET /v1/roles`, `GET /v1/catalog/error-codes`, `GET /v1/catalog/event-codes`, `GET /v1/catalog/event-codes/{code}`, `GET /v1/catalog/reason-codes`, `GET /v1/catalog/defaults`(rest-api-resources-additions.md 1절) |
 | 작업의 진행 상황, 취소, 결과 | `GET /v1/jobs`, `GET /v1/jobs/{job_id}`, `POST /v1/jobs/{job_id}:cancel`, `GET /v1/jobs/{job_id}/result` |
-| 이벤트 스트림과 이어서 조회(구현했어요. ADR-0184) | `GET /v1/events/stream`, `GET /v1/events`(`since`로 이어서 조회해요) |
+| 이벤트 스트림과 이어서 조회(구현했어요. ADR-0184, 종류를 늘렸어요. ADR-0224) | `GET /v1/events/stream`, `GET /v1/events`(`since`로 이어서 조회해요) |
 | 자원마다 가능한 액션과 불가 사유 | `meta.allowed_actions`, `GET /v1/catalog/reason-codes` |
 | 시각화용 형태와 집계 요약 | 질의의 `shape` 입력 |
 

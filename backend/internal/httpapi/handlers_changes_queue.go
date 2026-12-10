@@ -70,6 +70,7 @@ func (s *Server) DrainMergeQueue(ctx context.Context) (QueueDrain, error) {
 		return out, err
 	}
 	defer release()
+	s.observeDefinitions(ch.Svc)
 	for {
 		q, err := ch.Svc.MergeQueue(ctx)
 		if err != nil {

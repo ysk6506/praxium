@@ -121,6 +121,19 @@ type Flow struct {
 	Pin SourcePin
 	// Spool is where the spools of the derived datasets keep their sorted pieces (nil: the memory). The server gives it files.
 	Spool SpoolFiles
+	// Note is told where the run stands while it works: each stage the runner finds the run in, and how many rows the receiving has taken so far (ADR-0224). It
+	// runs on the goroutine of the run, so it must be quick; nil is told nothing.
+	Note func(FlowNote)
+}
+
+// FlowNote is what the runner tells of a run while it works: the stage it was found in (From is the stage it was found in before, empty for the first one this
+// call of the runner sees), or, while the receiving goes on, the rows it has taken in so far over all the datasets (Rows, with Progress true).
+type FlowNote struct {
+	Run      int64
+	From     RunStage
+	Stage    RunStage
+	Progress bool
+	Rows     int64
 }
 
 // FlowResult is how a run came out of Run. A run that ended has its End (succeeded, failed or canceled); a run that was left where it is
@@ -280,6 +293,24 @@ type flowRun struct {
 	gen     int
 	ended   RunEnd
 	applied AppliedRange
+	// noted is the stage the runner last told of (Flow.Note).
+	noted RunStage
+}
+
+// noteStage tells Flow.Note that the run is at a stage, when it is not the one it last told of.
+func (r *flowRun) noteStage(st RunStage) {
+	if r.f.Note == nil || st == r.noted || st.Over() || st == RunAwaitingConfirmation { // a run that waits for a person is told by its own event
+		return
+	}
+	r.f.Note(FlowNote{Run: r.lease.No, From: r.noted, Stage: st})
+	r.noted = st
+}
+
+// noteRows tells Flow.Note how many rows the receiving has taken in.
+func (r *flowRun) noteRows(rows int64) {
+	if r.f.Note != nil {
+		r.f.Note(FlowNote{Run: r.lease.No, Stage: RunReceiving, Progress: true, Rows: rows})
+	}
 }
 
 // drive goes from stage to stage until the run ends or is left.
@@ -293,6 +324,7 @@ func (r *flowRun) drive() error {
 		}
 		var done bool
 		if err == nil {
+			r.noteStage(st.Stage)
 			done, err = r.step(st)
 		}
 		if err == nil && (done || r.ended.Stage != "") {

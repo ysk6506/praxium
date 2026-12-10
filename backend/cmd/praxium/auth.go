@@ -79,6 +79,9 @@ func checkMode(o serveOptions, d wiring) error {
 	if err := checkBrowserFlags(o, d); err != nil {
 		return err
 	}
+	if err := o.events.check(); err != nil {
+		return err
+	}
 	switch strings.ToLower(strings.TrimSpace(o.mode)) {
 	case devauth.ModeDevelopment:
 		return nil

@@ -133,6 +133,12 @@ type Config struct {
 	// waits for a confirmation (REQ-538). It is for the events of the server; it runs on the goroutine that reports the run, may not fail the
 	// run and keeps its own failures. Nil tells nobody.
 	Changed func(RunChange)
+	// Note is told how a run stands while it works: that it started, each stage it comes to and how many rows the receiving has taken in (ADR-0224). The runs of
+	// a stream tell nothing here (a run of a stream is made every few seconds; what it changed is told by the event of the objects). It runs on the goroutine of the
+	// run and must be quick. Nil tells nobody.
+	Note func(RunNote)
+	// Sealed is told when a KG that a run of this service wrote sealed a version (ADR-0224); it runs on the goroutine of the run and must be quick. Nil tells nobody.
+	Sealed func(graph.Version)
 	// Done is told how each run that this service drove came out of the runner (nil tells nobody). The tests wait on it.
 	Done func(no int64, res ingest.FlowResult, err error)
 	// Poll is how often the service reads whether a cancel was asked for a run it drives (0 is DefaultPoll).

@@ -1,0 +1,355 @@
+{
+  "components": {
+    "schemas": {
+      "Me": {
+        "type": "object",
+        "description": "Who the caller is and what it may do. It holds no token and no secret.",
+        "properties": {
+          "subject": {
+            "type": "object",
+            "description": "The caller.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The id of the person or of the service account."
+              },
+              "kind": {
+                "type": "string",
+                "description": "person or service_account.",
+                "enum": ["person", "service_account"]
+              },
+              "display_name": {
+                "type": "string",
+                "description": "The name to show; empty when none was given."
+              },
+              "roles": {
+                "type": "array",
+                "description": "The roles of the caller.",
+                "items": {
+                  "type": "string",
+                  "description": "A name."
+                }
+              }
+            },
+            "required": ["id", "kind", "display_name", "roles"]
+          },
+          "abilities": {
+            "type": "array",
+            "description": "What the roles of the caller may do (the abilities of the role table), whatever the scope. A grant narrows where.",
+            "items": {
+              "type": "string",
+              "description": "A name."
+            }
+          },
+          "scope": {
+            "type": "object",
+            "description": "Where the roles reach.",
+            "properties": {
+              "whole": {
+                "type": "boolean",
+                "description": "True when the caller reads the whole deployment: a role with no grant records, or a grant with no limit."
+              },
+              "unrestricted_roles": {
+                "type": "array",
+                "description": "The roles that no grant limits; they cover everything at the grade open.",
+                "items": {
+                  "type": "string",
+                  "description": "A name."
+                }
+              },
+              "grants": {
+                "type": "array",
+                "description": "The grants of the caller that hold now.",
+                "items": {
+                  "type": "object",
+                  "description": "One grant of the caller that holds now: no other person's grant is told.",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "The id of the grant."
+                    },
+                    "role": {
+                      "type": "string",
+                      "description": "The role it gives."
+                    },
+                    "max_grade": {
+                      "type": "string",
+                      "description": "The highest grade it lets through.",
+                      "enum": ["open", "restricted", "confidential"]
+                    },
+                    "expires_at": {
+                      "type": ["string", "null"],
+                      "description": "When it ends (RFC 3339), or null."
+                    },
+                    "scope": {
+                      "type": "object",
+                      "description": "What the grant covers; a list that is empty means all of that kind.",
+                      "properties": {
+                        "kgs": {
+                          "type": "array",
+                          "description": "The names of the KGs it covers.",
+                          "items": {
+                            "type": "string",
+                            "description": "A name."
+                          }
+                        },
+                        "sources": {
+                          "type": "array",
+                          "description": "The sources it names.",
+                          "items": {
+                            "type": "string",
+                            "description": "A name."
+                          }
+                        },
+                        "types": {
+                          "type": "array",
+                          "description": "The types it names.",
+                          "items": {
+                            "type": "string",
+                            "description": "A name."
+                          }
+                        },
+                        "layers": {
+                          "type": "array",
+                          "description": "The layers it names.",
+                          "items": {
+                            "type": "string",
+                            "description": "A name."
+                          }
+                        },
+                        "mappings": {
+                          "type": "array",
+                          "description": "The mappings it names.",
+                          "items": {
+                            "type": "string",
+                            "description": "A name."
+                          }
+                        },
+                        "object_conditions": {
+                          "type": "object",
+                          "description": "The conditions on the objects it reads: a scope key of a type and the values it lets through.",
+                          "additionalProperties": {
+                            "type": "array",
+                            "description": "The values allowed.",
+                            "items": {
+                              "type": "string",
+                              "description": "A name."
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "kgs",
+                        "sources",
+                        "types",
+                        "layers",
+                        "mappings",
+                        "object_conditions"
+                      ]
+                    }
+                  },
+                  "required": ["id", "role", "max_grade", "expires_at", "scope"]
+                }
+              }
+            },
+            "required": ["whole", "unrestricted_roles", "grants"]
+          },
+          "grade_ceiling": {
+            "type": ["string", "null"],
+            "description": "The highest grade of data the caller reads; null when its roles read nothing.",
+            "enum": ["open", "restricted", "confidential", null]
+          },
+          "features": {
+            "type": "array",
+            "description": "The features the server has on (the ids of GET /v1/capabilities).",
+            "items": {
+              "type": "string",
+              "description": "A name."
+            }
+          },
+          "server": {
+            "type": "object",
+            "description": "The server.",
+            "properties": {
+              "version": {
+                "type": "string",
+                "description": "The version of the build."
+              },
+              "api_version": {
+                "type": "string",
+                "description": "The version of the API."
+              }
+            },
+            "required": ["version", "api_version"]
+          }
+        },
+        "required": ["subject", "abilities", "scope", "grade_ceiling", "features", "server"]
+      },
+      "MeAnswer": {
+        "type": "object",
+        "description": "Who the caller is.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Me"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "Feature": {
+        "type": "object",
+        "description": "One feature of the server.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the feature."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the server has it on."
+          },
+          "limits": {
+            "type": "object",
+            "description": "The numbers that bound it.",
+            "additionalProperties": {
+              "type": ["number", "integer"],
+              "description": "A limit."
+            }
+          },
+          "options": {
+            "type": "object",
+            "description": "What else was set for it.",
+            "additionalProperties": {
+              "type": "boolean",
+              "description": "A setting."
+            }
+          },
+          "needs": {
+            "type": ["object", "null"],
+            "description": "What turns the feature on, when it is off.",
+            "properties": {
+              "flag": {
+                "type": ["string", "null"],
+                "description": "The flag of the server."
+              },
+              "store": {
+                "type": ["string", "null"],
+                "description": "The store it needs."
+              }
+            },
+            "required": ["flag", "store"]
+          }
+        },
+        "required": ["id", "enabled", "limits", "options", "needs"]
+      },
+      "Capabilities": {
+        "type": "object",
+        "description": "What the server offers.",
+        "properties": {
+          "api_version": {
+            "type": "string",
+            "description": "The version of the API."
+          },
+          "version": {
+            "type": "string",
+            "description": "The version of the build."
+          },
+          "features": {
+            "type": "array",
+            "description": "The features, in the order of their ids.",
+            "items": {
+              "type": "object",
+              "description": "One feature of the server.",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The id of the feature."
+                },
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Whether the server has it on."
+                },
+                "limits": {
+                  "type": "object",
+                  "description": "The numbers that bound it.",
+                  "additionalProperties": {
+                    "type": ["number", "integer"],
+                    "description": "A limit."
+                  }
+                },
+                "options": {
+                  "type": "object",
+                  "description": "What else was set for it.",
+                  "additionalProperties": {
+                    "type": "boolean",
+                    "description": "A setting."
+                  }
+                },
+                "needs": {
+                  "type": ["object", "null"],
+                  "description": "What turns the feature on, when it is off.",
+                  "properties": {
+                    "flag": {
+                      "type": ["string", "null"],
+                      "description": "The flag of the server."
+                    },
+                    "store": {
+                      "type": ["string", "null"],
+                      "description": "The store it needs."
+                    }
+                  },
+                  "required": ["flag", "store"]
+                }
+              },
+              "required": ["id", "enabled", "limits", "options", "needs"]
+            }
+          },
+          "limits": {
+            "type": "object",
+            "description": "The limits every caller meets.",
+            "properties": {
+              "requests_per_second": {
+                "type": "number",
+                "description": "Calls per second of one caller."
+              },
+              "request_burst": {
+                "type": "integer",
+                "description": "The burst."
+              },
+              "concurrent_requests": {
+                "type": "integer",
+                "description": "Calls at one time."
+              },
+              "max_body_bytes": {
+                "type": "integer",
+                "description": "The biggest body."
+              }
+            },
+            "required": [
+              "requests_per_second",
+              "request_burst",
+              "concurrent_requests",
+              "max_body_bytes"
+            ]
+          }
+        },
+        "required": ["api_version", "version", "features", "limits"]
+      },
+      "CapabilitiesAnswer": {
+        "type": "object",
+        "description": "What the server offers.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Capabilities"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      }
+    }
+  }
+}

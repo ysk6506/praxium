@@ -107,6 +107,7 @@ func (s *Server) routeSpecs() []routeSpec {
 	specs = append(specs, alertRoutes()...)
 	specs = append(specs, switchRoutes()...)
 	specs = append(specs, eventRoutes()...)
+	specs = append(specs, meRoutes()...)
 	return append(specs, identityRoutes()...)
 }
 

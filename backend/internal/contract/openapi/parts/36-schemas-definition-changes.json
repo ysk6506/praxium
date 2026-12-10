@@ -1056,7 +1056,7 @@
             "$ref": "#/components/schemas/DefinitionBranch"
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ActionsMeta"
           }
         },
         "required": ["data", "meta"]
@@ -1086,7 +1086,7 @@
             "$ref": "#/components/schemas/DefinitionBranchAndProposal"
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ActionsMeta"
           }
         },
         "required": ["data", "meta"]
@@ -1099,7 +1099,7 @@
             "$ref": "#/components/schemas/DefinitionProposal"
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ActionsMeta"
           }
         },
         "required": ["data", "meta"]
@@ -1700,7 +1700,7 @@
             ]
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ActionsMeta"
           }
         },
         "required": ["data", "meta"]

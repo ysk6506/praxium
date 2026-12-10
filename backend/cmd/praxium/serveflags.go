@@ -31,6 +31,7 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	addMCPFlags(fs, &o.mcp, false)
 	addOIDCFlags(fs, &o.oidc)
 	addBrowserFlags(fs, &o.browser)
+	addEventFlags(fs, &o.events)
 	addSourceFlags(fs, &o.sources)
 	serverSoloFlag(fs, &o.soloApproval)
 	fs.BoolVar(&o.autoMerge, "auto-merge", false, "the server merges the approved proposals of the merge queue itself, in the order of the queue, each one that is ready (its approvals met, its migration written); "+

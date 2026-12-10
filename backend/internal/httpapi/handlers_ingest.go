@@ -81,17 +81,7 @@ func (c *call) audit(event string, attrs ...any) {
 // ingestAction is one entry of meta.allowed_actions of an action that needs the ability run_sources: refused with the reason of the role
 // table when the caller lacks it, and with conflict.state when the state of the resource does not allow the action.
 func (c *call) ingestAction(action, kind, id string, stateAllows bool) allowedAction {
-	d := c.s.authz.Decide(c.subject, access.AbilityRunSources, access.Target{Kind: kind, ID: id})
-	entry := allowedAction{Action: action, Allowed: d.Allowed && stateAllows}
-	switch {
-	case !d.Allowed:
-		reason := d.ReasonCode
-		entry.ReasonCode = &reason
-	case !stateAllows:
-		reason := access.ReasonConflictState
-		entry.ReasonCode = &reason
-	}
-	return entry
+	return c.abilityHint(action, access.AbilityRunSources, kind, id, stateAllows)
 }
 
 // runNumber reads the number of a run from the path. A word that is no number names no run.
@@ -118,17 +108,7 @@ func (c *call) runAnswer(run ingestsvc.Run) (map[string]any, map[string]any) {
 
 // reviewAction is an entry of meta.allowed_actions of the confirm or the discard of a run: they need the ability confirm_guards.
 func (c *call) reviewAction(action, id string, waiting bool) allowedAction {
-	d := c.s.authz.Decide(c.subject, access.AbilityConfirmGuards, access.Target{Kind: "sync-run", ID: id})
-	entry := allowedAction{Action: action, Allowed: d.Allowed && waiting}
-	switch {
-	case !d.Allowed:
-		reason := d.ReasonCode
-		entry.ReasonCode = &reason
-	case !waiting:
-		reason := access.ReasonConflictState
-		entry.ReasonCode = &reason
-	}
-	return entry
+	return c.abilityHint(action, access.AbilityConfirmGuards, "sync-run", id, waiting)
 }
 
 // reviewService is the service of the review of runs, or the answer that the server has none.

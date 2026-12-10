@@ -91,7 +91,13 @@ func (s *Service) applyOn(ctx context.Context, head *Set, in ApplyInput, proposa
 	for _, f := range extra {
 		f(&p.write, p)
 	}
-	if err := s.store.Commit(ctx, p.write); err != nil {
+	var before []Proposal
+	if proposalID != "" {
+		if prop, err := s.store.Proposal(ctx, proposalID); err == nil {
+			before = append(before, prop)
+		}
+	}
+	if err := s.commit(ctx, p.write, before...); err != nil {
 		return ApplyResult{}, err
 	}
 	return ApplyResult{Set: p.set, Changed: true}, nil
