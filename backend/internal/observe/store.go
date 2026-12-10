@@ -134,6 +134,7 @@ type Mem struct {
 	signals     map[signalKey]Signal
 	health      map[string]map[[2]string]Health
 	transitions []Transition
+	seq         int64
 	judgements  []Judgement
 }
 
@@ -293,7 +294,8 @@ func (m *Mem) ReplaceHealth(_ context.Context, kg string, rows []Health, at time
 		m.health[kg][[2]string{r.Kind, r.ID}] = r
 	}
 	for i := range made {
-		made[i].Seq = int64(len(m.transitions) + 1)
+		m.seq++
+		made[i].Seq = m.seq
 		m.transitions = append(m.transitions, made[i])
 	}
 	return made, nil
