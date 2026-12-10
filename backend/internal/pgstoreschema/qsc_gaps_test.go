@@ -23,7 +23,7 @@ import (
 func TestQscADescriptionWithQuotesBackslashesAndStatementsComesBackAsTheTextItWasAndRunsNothing(t *testing.T) {
 	evil := `it's \ "q" $qb$ $$ \' '); DROP SCHEMA public CASCADE; -- ` + "\n" + `E'x' A \n %DOC%`
 	st, admin := pgstorerig.SxOpen(t)
-	m := qscModel(t)
+	m := pgstorerig.QscModel(t)
 	defs := m.Registry.Definitions()
 	for i := range defs.ObjectTypes {
 		defs.ObjectTypes[i].Description = evil
@@ -67,7 +67,7 @@ func TestQscADescriptionWithQuotesBackslashesAndStatementsComesBackAsTheTextItWa
 func TestQscEveryFunctionOfTheQuerySchemaHasAFixedSearchPathAndNoRightForThePublicAndNoRoleCanLogInOrMakeRoles(t *testing.T) {
 	w := qscOpen(t)
 	functions := `FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname ~ '^q_[0-9]+_'`
-	if n := pgstorerig.SxInt(t, w.admin, `SELECT count(*) `+functions); n < 6 {
+	if n := pgstorerig.SxInt(t, w.Admin, `SELECT count(*) `+functions); n < 6 {
 		t.Fatalf("the query schemas have %d functions", n)
 	}
 	// The two graph functions are the exception, and they are held to the opposite: they run as their caller, with the search path of
@@ -81,12 +81,12 @@ func TestQscEveryFunctionOfTheQuerySchemaHasAFixedSearchPathAndNoRightForThePubl
 		{"may be run by the public", `has_function_privilege('public', p.oid, 'EXECUTE')`},
 		{"has an acl that gives the public", `EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE')`},
 	} {
-		if bad := pgstorerig.SxText(t, w.admin, `SELECT COALESCE(string_agg(n.nspname || '.' || p.proname, ', '), '') `+functions+` AND `+c.cond); bad != "" {
+		if bad := pgstorerig.SxText(t, w.Admin, `SELECT COALESCE(string_agg(n.nspname || '.' || p.proname, ', '), '') `+functions+` AND `+c.cond); bad != "" {
 			t.Errorf("a function %s: %s", c.what, bad)
 		}
 	}
-	rows, err := w.admin.Query(`SELECT rolname, rolcanlogin, rolcreaterole, rolcreatedb, rolsuper, rolinherit, rolreplication, rolbypassrls, rolconnlimit
-		FROM pg_roles WHERE rolname LIKE $1 ORDER BY rolname`, `pq\_`+w.token+`\_`+fmt.Sprint(w.no)+`\_%`)
+	rows, err := w.Admin.Query(`SELECT rolname, rolcanlogin, rolcreaterole, rolcreatedb, rolsuper, rolinherit, rolreplication, rolbypassrls, rolconnlimit
+		FROM pg_roles WHERE rolname LIKE $1 ORDER BY rolname`, `pq\_`+w.Token+`\_`+fmt.Sprint(w.No)+`\_%`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,19 +117,19 @@ func TestQscEveryFunctionOfTheQuerySchemaHasAFixedSearchPathAndNoRightForThePubl
 // [REQ-627]
 func TestQscTheSetForALargeApplyHasTheObjectAtTheWatermarkAndNotTheObjectAfterItInTheViewsOfEveryObject(t *testing.T) {
 	w := qscOpen(t)
-	w.as(t, model.SensitivityOpen, true, func(tx *sql.Tx) {
-		if got := qscStrings(t, tx, `SELECT id::text FROM object ORDER BY id`); strings.Join(got, ",") != "1,2" {
+	w.As(t, model.SensitivityOpen, true, func(tx *sql.Tx) {
+		if got := pgstorerig.QscStrings(t, tx, `SELECT id::text FROM object ORDER BY id`); strings.Join(got, ",") != "1,2" {
 			t.Errorf("the objects at the watermark 3 (object 1 is of the change 3, object 3 of the change 5): %v", got)
 		}
-		if got := qscStrings(t, tx, `SELECT id::text FROM attribute WHERE name = 'temp' ORDER BY id`); strings.Join(got, ",") != "1" {
+		if got := pgstorerig.QscStrings(t, tx, `SELECT id::text FROM attribute WHERE name = 'temp' ORDER BY id`); strings.Join(got, ",") != "1" {
 			t.Errorf("the volatile attributes at the watermark: %v", got)
 		}
-		if got := qscStrings(t, tx, `SELECT (object_detail(1) IS NOT NULL)::text || ',' || (object_detail(3) IS NULL)::text`); strings.Join(got, ",") != "true,true" {
+		if got := pgstorerig.QscStrings(t, tx, `SELECT (object_detail(1) IS NOT NULL)::text || ',' || (object_detail(3) IS NULL)::text`); strings.Join(got, ",") != "true,true" {
 			t.Errorf("the detail of the object at the watermark and of the one after it: %v", got)
 		}
 	})
-	w.as(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
-		if got := qscStrings(t, tx, `SELECT id::text FROM object ORDER BY id`); strings.Join(got, ",") != "1,2,3" {
+	w.As(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
+		if got := pgstorerig.QscStrings(t, tx, `SELECT id::text FROM object ORDER BY id`); strings.Join(got, ",") != "1,2,3" {
 			t.Errorf("the objects of the set that is not for a large apply: %v", got)
 		}
 	})
@@ -197,8 +197,8 @@ func TestQscNoFileOfAServerMakesTheLightModelThatHasNoQuerySchema(t *testing.T) 
 		case d.IsDir() && (d.Name() == "testdata" || d.Name() == "vendor" || d.Name() == "node_modules"):
 			return filepath.SkipDir
 		case d.IsDir() && (d.Name() == "pgstorerig" || d.Name() == "pgingestrig") && filepath.Dir(path) == filepath.Join(root, "internal"):
-			// The rigs are the helpers of the tests that moved out of pgstore and pgingest (ADR-0226): only test files may import them
-			// (adapter.pgstorerig and adapter.pgingestrig are in the units of tests only, GOARCH010), so they are test helpers like testdb.go.
+			// The rigs are the helpers of the tests that moved out of pgstore and pgingest (ADR-0226): only the tests of the units that list
+			// them in test_may_import use them (architecture.yaml), so they are test helpers like testdb.go.
 			return filepath.SkipDir
 		case d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == filepath.Join(root, "internal", "pgstore", "testdb.go"):
 			return nil

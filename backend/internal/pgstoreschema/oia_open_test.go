@@ -30,12 +30,12 @@ func oiaRigOf(t *testing.T) *oiaRig {
 	pxtParallel(t)
 	r := &oiaRig{dsn: pgstore.NewTestDatabase(t)}
 	r.std = pxtLight(pgstorerig.SxStandard(t, true))
-	r.org = pxtLight(pxtOrgModelOn(t, r.std))
+	r.org = pxtLight(pgstorerig.PxtOrgModelOn(t, r.std))
 	r.org.DefinitionSetNo = 1
 	var err error
 	r.fx, err = graph.NewFixture()
 	pgstorerig.NoErr(t, "fixture", err)
-	maker := pxtWriterOf(t, r.dsn, oiaFixed(r.std), r.std.Registry, 1)
+	maker := pxtWriterOf(t, r.dsn, pgstorerig.OiaFixed(r.std), r.std.Registry, 1)
 	kg, err := maker.st.CreateKG(context.Background(), graph.KG{ID: pgstorerig.SxKG(t, 1), Name: "oia", Role: graph.RoleTest,
 		DefinitionSetHash: r.std.Registry.Hash(), CreatedAt: time.Unix(1000, 0)})
 	pgstorerig.NoErr(t, "make the KG", err)
@@ -45,11 +45,6 @@ func oiaRigOf(t *testing.T) *oiaRig {
 	pgstorerig.NoErr(t, "admin", err)
 	t.Cleanup(func() { _ = r.admin.Close() })
 	return r
-}
-
-// oiaFixed is a provider that gives one model for every set.
-func oiaFixed(m pgstore.SchemaModel) pgstore.ModelProvider {
-	return func(kernel.Hash) (pgstore.SchemaModel, error) { return m, nil }
 }
 
 // oiaReason checks that err is a refusal of the schema for the reason, and that its message says what comes next.
@@ -67,7 +62,7 @@ func oiaReason(t *testing.T, what string, err error, reason string) {
 // oiaWithOrg is the server of the serial with a value of the organisation property.
 func (r *oiaRig) oiaWithOrg(serial string) graph.Batch {
 	s := r.fx.Server(serial, "M6")
-	s.Attrs[pxtOrgDoc] = pxtAttr("team-" + serial)
+	s.Attrs[pgstorerig.PxtOrgDoc] = pxtAttr("team-" + serial)
 	return graph.Batch{Objects: []graph.ObjectUpsert{s}}
 }
 
@@ -99,12 +94,12 @@ func (r *oiaRig) oiaServerTable(t *testing.T) string {
 func TestOiaAModelThatConflictsWithTheShapeIsRefusedItsReadsAndItsWrites(t *testing.T) {
 	r := oiaRigOf(t)
 	ctx := context.Background()
-	ahead := pxtWriterOf(t, r.dsn, oiaFixed(r.org), r.org.Registry, 3)
+	ahead := pxtWriterOf(t, r.dsn, pgstorerig.OiaFixed(r.org), r.org.Registry, 3)
 	_, err := ahead.st.ExtendStorageSchema(ctx, r.kg, r.org)
 	pgstorerig.NoErr(t, "the physical addition", err)
 	clash := r.std
 	clash.Registry = oiaClashingModel(t, r.std.Registry)
-	other := pxtWriterOf(t, r.dsn, oiaFixed(clash), clash.Registry, 5)
+	other := pxtWriterOf(t, r.dsn, pgstorerig.OiaFixed(clash), clash.Registry, 5)
 	_, err = other.st.Snapshot(ctx, graph.ReadPoint{KG: r.kg, Kind: graph.ReadLatest})
 	oiaReason(t, "a read", err, pgstore.ReasonNotAdditive)
 	_, err = other.st.AppliedChanges(ctx, r.kg, 0, 5)
@@ -122,7 +117,7 @@ func TestOiaAModelThatConflictsWithTheShapeIsRefusedItsReadsAndItsWrites(t *test
 // oiaClashingModel is the model base with the organisation property of pxtOrgModel under the same number with another value kind.
 func oiaClashingModel(t *testing.T, base *model.Registry) *model.Registry {
 	t.Helper()
-	doc := pgstorerig.SxProp(t, "pr.org.physical_server.oia_owner", "org.oia_owner", pxtOrgDoc, "vt.integer", model.ChangeSlow)
+	doc := pgstorerig.SxProp(t, "pr.org.physical_server.oia_owner", "org.oia_owner", pgstorerig.PxtOrgDoc, "vt.integer", model.ChangeSlow)
 	reg, errs := model.ComposeRegistry(base.Definitions(), []model.Overlay{model.NewOverlay(model.TargetObjectType, "ot.physical_server", []model.Property{doc})})
 	if len(errs) > 0 {
 		t.Fatalf("the model in conflict: %v", errs)
@@ -173,7 +168,7 @@ func TestOiaAShapeOfAnotherGeneratorIsRefusedWithTheReasonOfItsSide(t *testing.T
 		reason  string
 	}{{pgschema.GeneratorVersion + 1, pgstore.ReasonGeneratorAhead}, {pgschema.GeneratorVersion - 1, pgstore.ReasonGeneratorBehind}} {
 		pgstorerig.SxRun(t, r.admin, `UPDATE kg_schema_state SET generator_version = $2 WHERE kg_id = $1`, r.kg.String(), c.version)
-		w := pxtWriterOf(t, r.dsn, oiaFixed(r.std), r.std.Registry, 6)
+		w := pxtWriterOf(t, r.dsn, pgstorerig.OiaFixed(r.std), r.std.Registry, 6)
 		_, err := w.st.Snapshot(ctx, graph.ReadPoint{KG: r.kg, Kind: graph.ReadLatest})
 		oiaReason(t, "a read", err, c.reason)
 		oiaReason(t, "a write", w.pxtWrite(t, r.kg, graph.Batch{Objects: []graph.ObjectUpsert{r.fx.Server("SN-000001", "M9")}}), c.reason)
@@ -187,13 +182,13 @@ func TestOiaAShapeOfAnotherGeneratorIsRefusedWithTheReasonOfItsSide(t *testing.T
 func TestOiaASearchSetAloneNeverClosesAKGAndNoIndexIsDropped(t *testing.T) {
 	r := oiaRigOf(t)
 	ctx := context.Background()
-	before, searched := r.oiaSearchIndexes(t), oiaSearched(r.oiaRecord(t, pxtWriterOf(t, r.dsn, oiaFixed(r.std), r.std.Registry, 2).st).Manifest)
+	before, searched := r.oiaSearchIndexes(t), oiaSearched(r.oiaRecord(t, pxtWriterOf(t, r.dsn, pgstorerig.OiaFixed(r.std), r.std.Registry, 2).st).Manifest)
 	if before == 0 || searched == 0 {
 		t.Fatal("the KG has no index of its search set")
 	}
 	fewer := r.std
 	fewer.Search = pgschema.NewSearchSet()
-	fw := pxtWriterOf(t, r.dsn, oiaFixed(fewer), fewer.Registry, 7)
+	fw := pxtWriterOf(t, r.dsn, pgstorerig.OiaFixed(fewer), fewer.Registry, 7)
 	_, err := fw.st.Snapshot(ctx, graph.ReadPoint{KG: r.kg, Kind: graph.ReadLatest})
 	pgstorerig.NoErr(t, "a read with fewer indexes", err)
 	pgstorerig.NoErr(t, "a write with fewer indexes", fw.pxtWrite(t, r.kg, graph.Batch{Objects: []graph.ObjectUpsert{r.fx.Server("SN-000001", "M2")}}))
@@ -207,7 +202,7 @@ func TestOiaASearchSetAloneNeverClosesAKGAndNoIndexIsDropped(t *testing.T) {
 	if rec := r.oiaRecord(t, fw.st); oiaSearched(rec.Manifest) != searched {
 		t.Fatalf("the record lost the search set of the shape: %d searched attributes, %d before", oiaSearched(rec.Manifest), searched)
 	}
-	whole := pxtWriterOf(t, r.dsn, oiaFixed(r.std), r.std.Registry, 8)
+	whole := pxtWriterOf(t, r.dsn, pgstorerig.OiaFixed(r.std), r.std.Registry, 8)
 	pgstorerig.NoErr(t, "a write with the whole search set", whole.pxtWrite(t, r.kg, graph.Batch{Objects: []graph.ObjectUpsert{r.fx.Server("SN-000002", "M3")}}))
 	if again, err := fw.st.AdjustOldSchemas(ctx); err != nil || len(again) != 0 {
 		t.Fatalf("a second start: %+v, %v", again, err)
@@ -237,7 +232,7 @@ func oiaManifestOf(t *testing.T, m pgstore.SchemaModel) pgschema.Manifest {
 func TestOiaTheStartOfAServerAheadAddsItsModelToTheShape(t *testing.T) {
 	r := oiaRigOf(t)
 	ctx := context.Background()
-	ahead := pxtWriterOf(t, r.dsn, oiaFixed(r.org), r.org.Registry, 3)
+	ahead := pxtWriterOf(t, r.dsn, pgstorerig.OiaFixed(r.org), r.org.Registry, 3)
 	done, err := ahead.st.AdjustOldSchemas(ctx)
 	if err != nil || len(done) != 1 || !done[0].Adjusted || done[0].KG != r.kg {
 		t.Fatalf("the start of the server ahead: %+v, %v", done, err)

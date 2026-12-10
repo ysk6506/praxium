@@ -8,7 +8,7 @@ enforced_by:
   - backend/internal/ingest/intent_test.go
   - backend/internal/ingestsvc/cfv_service_test.go
   - backend/internal/httpapi/kg_expect_test.go
-  - backend/internal/pgstore/rdn_group_test.go
+  - backend/internal/pgstoreapply/rdn_group_test.go
 touches_protected:
   - docs/product-specs/requirements-model-storage.md
   - docs/product-specs/requirements-query-api.md

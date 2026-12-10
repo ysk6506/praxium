@@ -7,7 +7,7 @@ enforced_by:
   - backend/internal/ingest/dvd_spool_test.go
   - backend/internal/ingest/lkc_cond_test.go
   - backend/internal/ingest/exq_kinds_test.go
-  - backend/internal/pgingestmake/dvd_flow_test.go
+  - backend/internal/pgingestrun/dvd_flow_test.go
   - backend/internal/pgingestrun/rec_census_test.go
   - backend/internal/pgingestrun/pin_source_test.go
 touches_protected:

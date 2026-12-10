@@ -16,12 +16,12 @@ import (
 func TestQscTheFunctionsAndTheChangeViewsOfAGradeAreCutByTheSameSetOfAttributeNumbers(t *testing.T) {
 	w := qscOpen(t)
 	for _, grade := range qscGrades {
-		w.as(t, grade, false, func(tx *sql.Tx) {
+		w.As(t, grade, false, func(tx *sql.Tx) {
 			surfaces := map[string][]string{
-				"object_detail":   qscStrings(t, tx, `SELECT jsonb_object_keys(object_detail(1)->'attributes')`),
-				"machine_at":      qscStrings(t, tx, `SELECT jsonb_object_keys(to_jsonb(r) - 'provenance') FROM machine_at(3) r`),
-				"machine_at_prov": qscStrings(t, tx, `SELECT jsonb_object_keys(provenance) FROM machine_at(3)`),
-				"value_change":    qscStrings(t, tx, `SELECT name FROM value_change`),
+				"object_detail":   pgstorerig.QscStrings(t, tx, `SELECT jsonb_object_keys(object_detail(1)->'attributes')`),
+				"machine_at":      pgstorerig.QscStrings(t, tx, `SELECT jsonb_object_keys(to_jsonb(r) - 'provenance') FROM machine_at(3) r`),
+				"machine_at_prov": pgstorerig.QscStrings(t, tx, `SELECT jsonb_object_keys(provenance) FROM machine_at(3)`),
+				"value_change":    pgstorerig.QscStrings(t, tx, `SELECT name FROM value_change`),
 			}
 			for surface, names := range surfaces {
 				if len(names) == 0 {
@@ -51,12 +51,12 @@ func TestQscAFunctionOfAPastTimeAnswersForTheNumberAndRaisesAnErrorForOneThatCan
 	// an object that was changed twice: three states, one in each interval
 	qscRow(t, w, 4, 1, 3, qscDoc("S3"))
 	for _, h := range []struct{ from, to int }{{1, 2}, {2, 3}} {
-		pgstorerig.SxRun(t, w.admin, fmt.Sprintf(`INSERT INTO %s (obj_no, type_no, name, min_grade, doc, content_hash, row_hash, seq_from, seq_to)
-			VALUES (4, 1, 'obj4', 0, $1::jsonb, '\x00', '\x00', %d, %d)`, pgschema.Qualified(w.schema, pgschema.TableObjectHist), h.from, h.to), qscDoc(fmt.Sprintf("S%d", h.from)))
+		pgstorerig.SxRun(t, w.Admin, fmt.Sprintf(`INSERT INTO %s (obj_no, type_no, name, min_grade, doc, content_hash, row_hash, seq_from, seq_to)
+			VALUES (4, 1, 'obj4', 0, $1::jsonb, '\x00', '\x00', %d, %d)`, pgschema.Qualified(w.Schema, pgschema.TableObjectHist), h.from, h.to), qscDoc(fmt.Sprintf("S%d", h.from)))
 	}
-	w.as(t, model.SensitivityConfidential, false, func(tx *sql.Tx) {
+	w.As(t, model.SensitivityConfidential, false, func(tx *sql.Tx) {
 		for at, want := range map[string]string{"1": "S1", "2": "S2", "3": "S3"} {
-			if got := qscStrings(t, tx, `SELECT serial FROM machine_at(`+at+`) WHERE id = 4`); len(got) != 1 || got[0] != want {
+			if got := pgstorerig.QscStrings(t, tx, `SELECT serial FROM machine_at(`+at+`) WHERE id = 4`); len(got) != 1 || got[0] != want {
 				t.Errorf("an object changed twice at %s: %v, want %s", at, got, want)
 			}
 		}
@@ -73,26 +73,26 @@ func TestQscAFunctionOfAPastTimeAnswersForTheNumberAndRaisesAnErrorForOneThatCan
 			}
 		}
 	})
-	w.as(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
+	w.As(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
 		for at, want := range map[string]string{"2": qscSecretSerial, "3": "SN-NEW"} {
-			if got := qscStrings(t, tx, `SELECT serial FROM machine_at(`+at+`) WHERE id = 1`); len(got) != 1 || got[0] != want {
+			if got := pgstorerig.QscStrings(t, tx, `SELECT serial FROM machine_at(`+at+`) WHERE id = 1`); len(got) != 1 || got[0] != want {
 				t.Errorf("machine_at(%s): %v, want %s", at, got, want)
 			}
 		}
-		if got := qscStrings(t, tx, `SELECT id::text FROM machine_at(3) ORDER BY id`); strings.Join(got, ",") != "1,2,4" {
+		if got := pgstorerig.QscStrings(t, tx, `SELECT id::text FROM machine_at(3) ORDER BY id`); strings.Join(got, ",") != "1,2,4" {
 			t.Errorf("an object of an apply that is not readable is in the past: %v", got)
 		}
 	})
-	pgstorerig.SxRun(t, w.admin, `UPDATE `+pgschema.Qualified(w.schema, pgschema.TableHead)+` SET history_floor = 2`)
+	pgstorerig.SxRun(t, w.Admin, `UPDATE `+pgschema.Qualified(w.Schema, pgschema.TableHead)+` SET history_floor = 2`)
 	for _, at := range []string{"1", "4", "99"} {
-		w.as(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
+		w.As(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
 			_, err := tx.Exec(`SELECT * FROM machine_at(` + at + `)`)
 			if pe, ok := err.(*pq.Error); !ok || string(pe.Code) != pgschema.CodeNotReadable {
 				t.Errorf("machine_at(%s): %v (want %s)", at, err, pgschema.CodeNotReadable)
 			}
 		})
 	}
-	w.as(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
+	w.As(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
 		if _, err := tx.Exec(`SELECT * FROM machine_at(NULL)`); err == nil {
 			t.Error("a null change number gives an answer")
 		}
@@ -102,7 +102,7 @@ func TestQscAFunctionOfAPastTimeAnswersForTheNumberAndRaisesAnErrorForOneThatCan
 // [REQ-574] [REQ-626]
 func TestQscTheDetailOfAnObjectHasEveryAttributeTheGradeSeesWithItsEvidenceAndIsNullForAnObjectThatIsNotThere(t *testing.T) {
 	w := qscOpen(t)
-	w.as(t, model.SensitivityConfidential, false, func(tx *sql.Tx) {
+	w.As(t, model.SensitivityConfidential, false, func(tx *sql.Tx) {
 		for path, want := range map[string]string{
 			`attributes->'serial'->>'v'`:  "SN-NEW",
 			`attributes->'serial'->>'b'`:  "configured",
@@ -112,11 +112,11 @@ func TestQscTheDetailOfAnObjectHasEveryAttributeTheGradeSeesWithItsEvidenceAndIs
 			`type`:                        "machine",
 			`ref`:                         "ref-1",
 		} {
-			if got := qscStrings(t, tx, `SELECT (object_detail(1))`+detailPath(path)); len(got) != 1 || got[0] != want {
+			if got := pgstorerig.QscStrings(t, tx, `SELECT (object_detail(1))`+detailPath(path)); len(got) != 1 || got[0] != want {
 				t.Errorf("%s: %v, want %s", path, got, want)
 			}
 		}
-		if got := qscStrings(t, tx, `SELECT coalesce(object_detail(12345)::text, 'null')`); len(got) != 1 || got[0] != "null" {
+		if got := pgstorerig.QscStrings(t, tx, `SELECT coalesce(object_detail(12345)::text, 'null')`); len(got) != 1 || got[0] != "null" {
 			t.Errorf("an object that is not there: %v", got)
 		}
 	})
@@ -133,11 +133,11 @@ func detailPath(path string) string {
 func TestQscARenameWithAnAddedAttributeBuildsTheFunctionOfAPastTimeAgainWithTheNewName(t *testing.T) {
 	w := qscOpen(t)
 	added := pgstorerig.SxProp(t, "pr.machine.rack", "rack", 22, "vt.string", model.ChangeSlow)
-	if _, err := w.st.AdjustStorageSchema(context.Background(), pgstorerig.SxKG(t, 1), qscModelNamed(t, "serial_no", added)); err != nil {
+	if _, err := w.St.AdjustStorageSchema(context.Background(), pgstorerig.SxKG(t, 1), pgstorerig.QscModelNamed(t, "serial_no", added)); err != nil {
 		t.Fatal(err)
 	}
-	w.as(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
-		if got := qscStrings(t, tx, `SELECT serial_no FROM machine_at(3) WHERE id = 1`); len(got) != 1 || got[0] != "SN-NEW" {
+	w.As(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
+		if got := pgstorerig.QscStrings(t, tx, `SELECT serial_no FROM machine_at(3) WHERE id = 1`); len(got) != 1 || got[0] != "SN-NEW" {
 			t.Errorf("the function of a past time after the rename: %v", got)
 		}
 	})
@@ -146,8 +146,8 @@ func TestQscARenameWithAnAddedAttributeBuildsTheFunctionOfAPastTimeAgainWithTheN
 // [REQ-573] [REQ-627]
 func TestQscAGradeRoleHasNoRightOnTheSetForALargeApplyOfAHigherGrade(t *testing.T) {
 	w := qscOpen(t)
-	w.as(t, model.SensitivityOpen, true, func(tx *sql.Tx) {
-		_, err := tx.Exec("SELECT 1 FROM " + pgschema.QuoteIdent(pgschema.QuerySchemaName(w.no, model.SensitivityConfidential, true)) + ".machine")
+	w.As(t, model.SensitivityOpen, true, func(tx *sql.Tx) {
+		_, err := tx.Exec("SELECT 1 FROM " + pgschema.QuoteIdent(pgschema.QuerySchemaName(w.No, model.SensitivityConfidential, true)) + ".machine")
 		if pe, ok := err.(*pq.Error); !ok || pe.Code != "42501" {
 			t.Errorf("the set of a higher grade for a large apply: %v (want permission denied)", err)
 		}
@@ -161,18 +161,18 @@ func TestQscTheSetForALargeApplyHasOnlyWhatIsReadableThroughTheWatermark(t *test
 		watermark bool
 		want      string
 	}{{false, "1,2,3"}, {true, "1,2"}} {
-		w.as(t, model.SensitivityOpen, c.watermark, func(tx *sql.Tx) {
-			if got := qscStrings(t, tx, `SELECT id::text FROM machine ORDER BY id`); strings.Join(got, ",") != c.want {
+		w.As(t, model.SensitivityOpen, c.watermark, func(tx *sql.Tx) {
+			if got := pgstorerig.QscStrings(t, tx, `SELECT id::text FROM machine ORDER BY id`); strings.Join(got, ",") != c.want {
 				t.Errorf("watermark %v: %v, want %s", c.watermark, got, c.want)
 			}
-			if got := qscStrings(t, tx, `SELECT serial FROM machine WHERE id = 1`); len(got) != 1 || got[0] != "SN-NEW" {
+			if got := pgstorerig.QscStrings(t, tx, `SELECT serial FROM machine WHERE id = 1`); len(got) != 1 || got[0] != "SN-NEW" {
 				t.Errorf("watermark %v: %v", c.watermark, got)
 			}
 		})
 	}
-	pgstorerig.SxRun(t, w.admin, `UPDATE `+pgschema.Qualified(w.schema, pgschema.TableHead)+` SET readable_through = 2`)
-	w.as(t, model.SensitivityOpen, true, func(tx *sql.Tx) {
-		if got := qscStrings(t, tx, `SELECT serial FROM machine WHERE id = 1`); len(got) != 1 || got[0] != qscSecretSerial {
+	pgstorerig.SxRun(t, w.Admin, `UPDATE `+pgschema.Qualified(w.Schema, pgschema.TableHead)+` SET readable_through = 2`)
+	w.As(t, model.SensitivityOpen, true, func(tx *sql.Tx) {
+		if got := pgstorerig.QscStrings(t, tx, `SELECT serial FROM machine WHERE id = 1`); len(got) != 1 || got[0] != qscSecretSerial {
 			t.Errorf("the set for a large apply reads the row that was there at the watermark: %v", got)
 		}
 	})
@@ -209,11 +209,11 @@ func TestQscTheStandardModelHasAFunctionOfAPastTimeForEveryTypeTheViewsOfTheChan
 // [REQ-569]
 func TestQscTheChangeRecordsAreViewsOfTheKGAndTheVersionsOfIt(t *testing.T) {
 	w := qscOpen(t)
-	w.as(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
-		if got := qscStrings(t, tx, `SELECT entity||':'||change||':'||entity_id FROM change`); len(got) != 1 || got[0] != "object:added:1" {
+	w.As(t, model.SensitivityOpen, false, func(tx *sql.Tx) {
+		if got := pgstorerig.QscStrings(t, tx, `SELECT entity||':'||change||':'||entity_id FROM change`); len(got) != 1 || got[0] != "object:added:1" {
 			t.Errorf("the change records: %v", got)
 		}
-		if got := qscStrings(t, tx, `SELECT count(*)::text FROM kg_version`); len(got) != 1 {
+		if got := pgstorerig.QscStrings(t, tx, `SELECT count(*)::text FROM kg_version`); len(got) != 1 {
 			t.Errorf("the versions: %v", got)
 		}
 	})

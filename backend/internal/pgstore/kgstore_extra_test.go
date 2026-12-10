@@ -9,53 +9,6 @@ import (
 	"time"
 )
 
-func TestV2eTheTestStoreMakesKGsAndTheCatalogFindsThemByIdNameAndMain(t *testing.T) {
-	sxParallel(t) // its store is on a database of its own (ADR-0159)
-	st, ctx := NewTestStoreWith(t, LeaseClockDB), context.Background()
-	fx, err := graph.NewFixture()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ids := kernel.NewRandomIDs(kernel.NewSeededRng(5))
-	clock := kernel.NewManualClock(time.Unix(2000, 0))
-	prodID, err := kernel.NewID[graph.KGKind](ids, "kg")
-	noErr(t, "id", err)
-	prod, err := st.CreateKG(ctx, graph.KG{ID: prodID, Name: "prod", Role: graph.RoleProduction, DefinitionSetHash: fx.Reg.Hash(), CreatedAt: clock.Now()})
-	noErr(t, "production", err)
-	cand := graph.KG{Name: "cand", Role: graph.RoleCandidate, BaseKGID: prod.ID, DefinitionSetHash: fx.Reg.Hash(), CreatedAt: clock.Now()}
-	cand.ID, err = kernel.NewID[graph.KGKind](ids, "kg")
-	noErr(t, "id", err)
-	cand, err = st.CreateKG(ctx, cand)
-	noErr(t, "candidate", err)
-	for _, ref := range []string{"main", "prod", prod.ID.String()} {
-		got, err := st.GetKG(ctx, ref)
-		if err != nil || got.ID != prod.ID || got.State != graph.StateBuilding {
-			t.Fatalf("%s: %+v %v", ref, got, err)
-		}
-	}
-	got, err := st.GetKG(ctx, "cand")
-	if err != nil || got.BaseKGID != prod.ID || got.Role != graph.RoleCandidate {
-		t.Fatalf("candidate %+v %v", got, err)
-	}
-	list, err := st.ListKGs(ctx)
-	if err != nil || len(list) != 2 || list[0].ID != prod.ID {
-		t.Fatalf("list %v %v", list, err)
-	}
-	_, err = st.GetKG(ctx, "nothing")
-	wantCode(t, "unknown", err, graph.CodeKGNotFound)
-	other := cand
-	other.ID, other.Name = prod.ID, "again"
-	_, err = st.CreateKG(ctx, other)
-	wantCode(t, "id taken", err, kernel.CodeConflict)
-	other.ID, other.DefinitionSetHash = cand.ID, kernel.Hash{9}
-	_, err = st.CreateKG(ctx, other)
-	wantCode(t, "another definition set", err, kernel.CodeInvalidValue)
-	noErr(t, "delete", st.DeleteKG(ctx, cand.ID))
-	if list, _ = st.ListKGs(ctx); len(list) != 1 {
-		t.Fatalf("list after the delete: %v", list)
-	}
-}
-
 func TestV2eTheCatalogRefusesDamagedRowsAndAnUnknownModel(t *testing.T) {
 	w := v2rWorldOf(t)
 	ctx := context.Background()

@@ -4,7 +4,7 @@ kind: decision
 status: active
 enforced_by:
   - backend/internal/graphcheck/graphcheck_test.go
-  - backend/internal/pgstore/graphcheck_test.go
+  - backend/internal/pgstoreapply/graphcheck_test.go
   - backend/internal/filejournal/store_test.go
   - backend/internal/memstore/definitions_test.go
   - backend/internal/graph/definitions_test.go

@@ -4,7 +4,7 @@ kind: decision
 status: active
 enforced_by:
   - backend/internal/graphcheck/preview_test.go
-  - backend/internal/pgstore/preview_test.go
+  - backend/internal/pgstoreapply/preview_test.go
   - backend/internal/filejournal/preview_test.go
   - TRACE006
 updates_docs:

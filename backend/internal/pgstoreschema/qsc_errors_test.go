@@ -13,16 +13,16 @@ import (
 func TestQscATokenThatIsNotOneOfTheInstallationRefusesEveryWayToMakeAdjustOrDropTheQuerySchema(t *testing.T) {
 	st, admin := pgstorerig.SxOpen(t)
 	ctx := context.Background()
-	if _, err := st.CreateStorageSchema(ctx, pgstorerig.SxKG(t, 1), qscModel(t)); err != nil {
+	if _, err := st.CreateStorageSchema(ctx, pgstorerig.SxKG(t, 1), pgstorerig.QscModel(t)); err != nil {
 		t.Fatal(err)
 	}
 	pgstorerig.SxRun(t, admin, `ALTER TABLE install_token DROP CONSTRAINT install_token_token_check`)
 	pgstorerig.SxRun(t, admin, `UPDATE install_token SET token = 'NOT-A-TOKEN'`)
 	added := pgstorerig.SxProp(t, "pr.machine.rack", "rack", 22, "vt.string", model.ChangeSlow)
-	if _, err := st.CreateStorageSchema(ctx, pgstorerig.SxKG(t, 2), qscModel(t)); err == nil {
+	if _, err := st.CreateStorageSchema(ctx, pgstorerig.SxKG(t, 2), pgstorerig.QscModel(t)); err == nil {
 		t.Error("a KG is made with a token that is not one")
 	}
-	if _, err := st.AdjustStorageSchema(ctx, pgstorerig.SxKG(t, 1), qscModelNamed(t, "serial", added)); err == nil {
+	if _, err := st.AdjustStorageSchema(ctx, pgstorerig.SxKG(t, 1), pgstorerig.QscModelNamed(t, "serial", added)); err == nil {
 		t.Error("a KG is adjusted with a token that is not one")
 	}
 	if err := st.DropStorageSchema(ctx, pgstorerig.SxKG(t, 1)); err == nil {

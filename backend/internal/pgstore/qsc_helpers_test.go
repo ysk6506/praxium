@@ -143,25 +143,3 @@ func (w *qscWorld) as(t *testing.T, grade model.Sensitivity, watermark bool, fn 
 	}
 	fn(tx)
 }
-
-// qscStrings reads the first column of a query as texts.
-func qscStrings(t *testing.T, tx *sql.Tx, query string, args ...any) []string {
-	t.Helper()
-	rows, err := tx.Query(query, args...)
-	if err != nil {
-		t.Fatalf("%s: %v", query, err)
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var s sql.NullString
-		if err := rows.Scan(&s); err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, s.String)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return out
-}

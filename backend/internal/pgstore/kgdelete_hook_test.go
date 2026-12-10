@@ -3,11 +3,10 @@ package pgstore
 import (
 	"context"
 	"errors"
-	"sync"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"sync"
+	"testing"
 )
 
 // [REQ-1284] [ADR-0219] the ones that hold rows about a KG (the observability and the alerts) are told when a delete of the KG is done, once, with the KG, and not

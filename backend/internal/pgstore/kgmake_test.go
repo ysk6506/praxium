@@ -9,7 +9,6 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -86,19 +85,6 @@ func kgmStopAt(st *Store, n int, cancel context.CancelFunc) {
 	}
 }
 
-// kgmCount makes the store count the transactions of its makings and adjustments by step.
-func kgmCount(st *Store) map[string]int {
-	var mu sync.Mutex
-	steps := map[string]int{}
-	st.SchemaSeen = func(_ context.Context, step string, _ *sql.Tx) error {
-		mu.Lock()
-		defer mu.Unlock()
-		steps[step]++
-		return nil
-	}
-	return steps
-}
-
 // [REQ-920]
 func TestKgmAMakingThatFailsAtAnyQuerySchemaDeletesWhatItMadeAndReturnsItsError(t *testing.T) {
 	ctx := context.Background()
@@ -137,97 +123,6 @@ func TestKgmAMakingThatFailsAtAnyQuerySchemaDeletesWhatItMadeAndReturnsItsError(
 	}
 	if got := kgmLeft(t, admin, sxKG(t, 10), 5); got != "listed=1 making=0 deleting=0 record=1 storage=1 query=6 roles=3" {
 		t.Errorf("the KG made after them: %s", got)
-	}
-}
-
-// [REQ-920]
-func TestKgmAMakingWhoseServerStopsIsClosedAndIsDeletedOnlyOnceItsTermIsOver(t *testing.T) {
-	ctx := context.Background()
-	m := qscModel(t)
-	st, admin, dsn := kgmOpen(t, &m)
-	kg := kgmKG(t, m, 1)
-	stopped, cancel := context.WithCancel(ctx)
-	kgmStopAt(st, 2, cancel)
-	if _, err := st.CreateKG(stopped, kg); !errors.Is(err, errKgmStop) {
-		t.Fatalf("the making that stops: %v", err)
-	}
-	st.SchemaSeen = nil
-	half := "listed=1 making=1 deleting=0 record=1 storage=1 query=1 roles=3"
-	if got := kgmLeft(t, admin, kg.ID, 1); got != half {
-		t.Fatalf("the making whose server stopped left %s", got)
-	}
-	kgdClosed(t, st, kg.ID, kg.Name)
-	// before its term is over: a server that starts leaves it, and a KG of its name is a conflict
-	if resumed, err := kgmServer(t, dsn, &m).ResumeAllWork(ctx); err != nil || len(resumed) != 0 {
-		t.Errorf("a server that starts within the term ended %v: %v", resumed, err)
-	}
-	again := kgmKG(t, m, 2)
-	again.Name = kg.Name
-	if _, err := st.CreateKG(ctx, again); kernel.CodeOf(err) != kernel.CodeConflict {
-		t.Errorf("a KG of the name of one being made: %v", err)
-	}
-	if got := kgmLeft(t, admin, kg.ID, 1); got != half {
-		t.Errorf("within the term: %s", got)
-	}
-	// once the term is over, the KG of its name deletes it first
-	sxRun(t, admin, `UPDATE kg_making SET expires_at = now() - interval '1 second'`)
-	made, err := st.CreateKG(ctx, again)
-	if err != nil {
-		t.Fatalf("a KG of the name of one whose term is over: %v", err)
-	}
-	if got := kgmLeft(t, admin, kg.ID, 1); got != kgmGone {
-		t.Errorf("the making whose term is over: %s", got)
-	}
-	if got, err := st.GetKG(ctx, kg.Name); err != nil || got.ID != made.ID {
-		t.Errorf("the name finds %v: %v", got.ID, err)
-	}
-	// and a server that starts deletes one whose term is over
-	other := kgmKG(t, m, 3)
-	stopped, cancel = context.WithCancel(ctx)
-	kgmStopAt(st, 5, cancel)
-	if _, err := st.CreateKG(stopped, other); !errors.Is(err, errKgmStop) {
-		t.Fatalf("the making that stops: %v", err)
-	}
-	st.SchemaSeen = nil
-	sxRun(t, admin, `UPDATE kg_making SET expires_at = now() - interval '1 second'`)
-	resumed, err := kgmServer(t, dsn, &m).ResumeAllWork(ctx)
-	if err != nil || len(resumed) != 1 || resumed[0] != other.ID {
-		t.Errorf("the server that starts after the term ended %v: %v", resumed, err)
-	}
-	if got := kgmLeft(t, admin, other.ID, 3); got != kgmGone {
-		t.Errorf("after the server started: %s", got)
-	}
-}
-
-// [REQ-920]
-func TestKgmAMakingThatRunsPastItsTermOrWhoseKGIsDeletedStopsAndLeavesNothing(t *testing.T) {
-	ctx := context.Background()
-	m := qscModel(t)
-	st, admin, _ := kgmOpen(t, &m)
-	for i, c := range []struct {
-		what, statement string
-		code            kernel.Code
-	}{
-		{"the term is over", `UPDATE kg_making SET expires_at = now() - interval '1 second' WHERE kg_id = $1`, kernel.CodeConflict},
-		{"the KG is being deleted", `INSERT INTO kg_deleting (kg_id, started_at) VALUES ($1, now())`, graph.CodeKGNotFound},
-	} {
-		kg := kgmKG(t, m, 1+i)
-		seen := 0
-		st.SchemaSeen = func(ctx context.Context, step string, tx *sql.Tx) error {
-			if step == schemaStepQuery {
-				if seen++; seen == 2 {
-					_, err := tx.ExecContext(ctx, c.statement, kg.ID.String())
-					return err
-				}
-			}
-			return nil
-		}
-		if _, err := st.CreateKG(ctx, kg); kernel.CodeOf(err) != c.code {
-			t.Errorf("%s: the making ended with %v, want %s", c.what, err, c.code)
-		}
-		if got := kgmLeft(t, admin, kg.ID, int64(1+i)); got != kgmGone {
-			t.Errorf("%s: the making left %s", c.what, got)
-		}
 	}
 }
 
@@ -286,60 +181,6 @@ func TestKgmAStorageSchemaThatAnotherRunIsMakingIsEndedByARunOfTheSameModelAndOn
 }
 
 // [REQ-920]
-func TestKgmAnExecutorThatMayNotMakeRolesMakesNoKGAndLeavesNothing(t *testing.T) {
-	ctx := context.Background()
-	sxParallel(t)
-	dsn := NewTestDatabase(t)
-	root, err := sql.Open("postgres", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = root.Close() })
-	owner := "kgm_own_" + sxText(t, root, `SELECT substr(md5(random()::text), 1, 10)`)
-	sxRun(t, root, `CREATE ROLE `+owner+` LOGIN NOCREATEROLE NOSUPERUSER`)
-	sxRun(t, root, `ALTER DATABASE `+pgschema.QuoteIdent(sxText(t, root, `SELECT current_database()`))+` OWNER TO `+owner)
-	own := strings.Replace(dsn, "user=praxium", "user="+owner, 1)
-	if own == dsn {
-		t.Fatalf("the DSN of the test server has no user to replace")
-	}
-	m := qscModel(t)
-	st := kgmServer(t, own, &m)
-	kg := kgmKG(t, m, 1)
-	if _, err := st.CreateKG(ctx, kg); err == nil || !strings.Contains(err.Error(), "right to make roles") {
-		t.Fatalf("a KG made by an executor that may not make roles: %v", err)
-	}
-	if got := kgmLeft(t, root, kg.ID, 1); got != kgmGone {
-		t.Errorf("the making left %s", got)
-	}
-}
-
-// [REQ-920] [REQ-921]
-func TestKgmTheTransactionsOfTheMakingFailInATransactionThatIsOver(t *testing.T) {
-	ctx := context.Background()
-	st, admin := sxOpen(t)
-	rec, err := st.CreateStorageSchema(ctx, sxKG(t, 1), qscModel(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	tx, err := admin.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Rollback(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := queryMark(ctx, tx, "q_1_open"); err == nil {
-		t.Error("a mark is read in a transaction that is over")
-	}
-	if err := partGoesOn(ctx, tx, sxKG(t, 1), true); err == nil {
-		t.Error("a part goes on in a transaction that is over")
-	}
-	if _, err := joinMaking(ctx, tx, rec, qscModel(t), buildPlan); kernel.CodeOf(err) == kernel.CodeConflict || err == nil {
-		t.Errorf("a making is joined in a transaction that is over: %v", err)
-	}
-}
-
-// [REQ-920]
 func TestKgmADeleteOfAMakingThatFailsLeavesItForTheNextOneAndAStrayMarkIsAFailure(t *testing.T) {
 	ctx := context.Background()
 	m := qscModel(t)
@@ -394,33 +235,5 @@ func TestKgmADeleteOfAMakingThatFailsLeavesItForTheNextOneAndAStrayMarkIsAFailur
 	none := pgschema.Plan{Query: []pgschema.Step{{What: pgschema.WhatSchema, Name: "q_kgm_none", SQL: "SELECT 1"}}}
 	if err := st.makeQuerySchemas(ctx, sh, kg.ID, none, false); err == nil || !strings.Contains(err.Error(), "mark a query schema") {
 		t.Errorf("a schema the steps do not make: %v", err)
-	}
-}
-
-// [REQ-921]
-func TestKgmAServerThatStartsAndCannotMakeAStaleQuerySchemaSaysSoAndTheNextOneMakesIt(t *testing.T) {
-	ctx := context.Background()
-	m := qscModel(t)
-	st, admin, _ := kgmOpen(t, &m)
-	kg := kgmKG(t, m, 1)
-	if _, err := st.CreateKG(ctx, kg); err != nil {
-		t.Fatal(err)
-	}
-	sxRun(t, admin, `COMMENT ON SCHEMA `+pgschema.QuoteIdent(pgschema.QuerySchemaNames(1)[2])+` IS NULL`)
-	kgmStopAt(st, 1, nil)
-	if done, err := st.AdjustOldSchemas(ctx); err == nil || !strings.Contains(err.Error(), errKgmStop.Error()) || len(done) != 0 {
-		t.Errorf("a start whose query schema fails: %+v, %v", done, err)
-	}
-	// a token that is not one stops the start before any query schema
-	sxRun(t, admin, `ALTER TABLE install_token DROP CONSTRAINT install_token_token_check`)
-	token := sxText(t, admin, `SELECT token FROM install_token`)
-	sxRun(t, admin, `UPDATE install_token SET token = 'NOT-A-TOKEN'`)
-	steps := kgmCount(st)
-	if _, err := st.AdjustOldSchemas(ctx); err == nil || len(steps) != 0 {
-		t.Errorf("a start with a token that is not one: %v, %v", err, steps)
-	}
-	sxRun(t, admin, `UPDATE install_token SET token = $1`, token)
-	if done, err := st.AdjustOldSchemas(ctx); err != nil || len(done) != 1 || steps[schemaStepQuery] != 1 {
-		t.Errorf("the next start: %+v, %v, %v", done, err, steps)
 	}
 }

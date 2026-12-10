@@ -19,6 +19,7 @@ const (
 	SchemaStepQuery  = schemaStepQuery
 
 	SchemaLockPrefix = schemaLockPrefix
+	QueryMarkPrefix  = queryMarkPrefix
 )
 
 var (
@@ -29,6 +30,9 @@ var (
 	EnsureQueryRoles = ensureQueryRoles
 	ReadInstallToken = readInstallToken
 	ReadToken        = readToken
+	JoinMaking       = joinMaking
+	PartGoesOn       = partGoesOn
+	QueryMark        = queryMark
 	DocAttrs         = docAttrs
 	MakeTestKG       = makeTestKG
 	TestKGKey        = testKGKey

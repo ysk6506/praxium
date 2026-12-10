@@ -7,7 +7,7 @@ enforced_by:
   - backend/cmd/praxium/rhs_cli_test.go
   - backend/cmd/praxium/modelstart_test.go
   - backend/cmd/praxium/ingestimport_test.go
-  - backend/internal/pgstore/rhs_made_test.go
+  - backend/internal/pgstoreapply/rhs_made_test.go
   - backend/internal/pgingest/rhs_runset_test.go
   - backend/internal/ingest/rhs_codes_test.go
 touches_protected:

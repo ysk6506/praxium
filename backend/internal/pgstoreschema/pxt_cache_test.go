@@ -70,13 +70,6 @@ func (w pxtWriter) pxtWrite(t *testing.T, kg graph.KGID, b graph.Batch) error {
 // pxtParallel lets the test run beside the other tests of this unit.
 func pxtParallel(t *testing.T) { pgstorerig.SxParallel(t) }
 
-// pxtOrgModelOn is the model m with the organisation property of pxtOrgModel.
-func pxtOrgModelOn(t *testing.T, m pgstore.SchemaModel) pgstore.SchemaModel {
-	t.Helper()
-	m.Registry = pxtOrgModel(t, m.Registry)
-	return m
-}
-
 // A KG is made from the model the provider gives for its definition set, when the model is of that set and stands: a set with
 // organisation properties (whose hash is not the hash of the registry) makes a KG whose shape has them, and the values of them are
 // written. A set that is not the one the model is of is refused as before (the standard model alone gives the same answers as
@@ -89,7 +82,7 @@ func TestPxtAKGIsMadeFromTheModelOfItsDefinitionSetWhenItStands(t *testing.T) {
 	ctx := context.Background()
 	dsn := pgstore.NewTestDatabase(t)
 	set := kernel.HashBytes([]byte("pxt effective hash of D-4"))
-	org := pxtLight(pxtOrgModelOn(t, pgstorerig.SxStandard(t, true)))
+	org := pxtLight(pgstorerig.PxtOrgModelOn(t, pgstorerig.SxStandard(t, true)))
 	org.DefinitionSet = set
 	held := &pxtHeld{m: org}
 	w := pxtWriterOf(t, dsn, held.pxtGive, org.Registry, 5)
@@ -98,13 +91,13 @@ func TestPxtAKGIsMadeFromTheModelOfItsDefinitionSetWhenItStands(t *testing.T) {
 	rec, err := w.st.StorageSchema(ctx, made.ID)
 	pgstorerig.NoErr(t, "record", err)
 	server, _ := org.Registry.ObjectTypeByName("PhysicalServer")
-	if rec.RegistryHash != org.Registry.Hash().String() || !pgstore.DocAttrs(rec.Manifest)[server.TypeNo][pxtOrgDoc] || made.DefinitionSetHash != set {
+	if rec.RegistryHash != org.Registry.Hash().String() || !pgstore.DocAttrs(rec.Manifest)[server.TypeNo][pgstorerig.PxtOrgDoc] || made.DefinitionSetHash != set {
 		t.Fatalf("the KG of the set: %+v", rec)
 	}
 	fx, err := graph.NewFixture()
 	pgstorerig.NoErr(t, "fixture", err)
 	s := fx.Server("SN-000000", "M1")
-	s.Attrs[pxtOrgDoc] = pxtAttr("team-a")
+	s.Attrs[pgstorerig.PxtOrgDoc] = pxtAttr("team-a")
 	pgstorerig.NoErr(t, "a value of an organisation property", w.pxtWrite(t, made.ID, graph.Batch{Objects: []graph.ObjectUpsert{s}}))
 	for name, c := range map[string]struct {
 		model pgstore.SchemaModel
@@ -117,13 +110,13 @@ func TestPxtAKGIsMadeFromTheModelOfItsDefinitionSetWhenItStands(t *testing.T) {
 	} {
 		held.pxtHold(c.model)
 		_, err := w.st.CreateKG(ctx, graph.KG{ID: pgstorerig.SxKG(t, 2), Name: "pxtno", Role: graph.RoleTest, DefinitionSetHash: c.hash, CreatedAt: time.Unix(1000, 0)})
-		wantCode(t, name, err, kernel.CodeInvalidValue)
+		pgstorerig.WantCode(t, name, err, kernel.CodeInvalidValue)
 		if !strings.Contains(err.Error(), "is not the model the server holds") {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
 	broken := org
-	broken.Search = pgschema.NewSearchSet(pgschema.SearchEntry{TypeNo: server.TypeNo, AttrNo: pxtOrgDoc + 1})
+	broken.Search = pgschema.NewSearchSet(pgschema.SearchEntry{TypeNo: server.TypeNo, AttrNo: pgstorerig.PxtOrgDoc + 1})
 	held.pxtHold(broken)
 	if _, err := w.st.CreateKG(ctx, graph.KG{ID: pgstorerig.SxKG(t, 3), Name: "pxtbroken", Role: graph.RoleTest, DefinitionSetHash: set, CreatedAt: time.Unix(1000, 0)}); err == nil {
 		t.Fatal("a KG of a model whose plan cannot be made")

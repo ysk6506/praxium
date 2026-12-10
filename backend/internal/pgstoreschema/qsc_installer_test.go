@@ -30,7 +30,7 @@ func TestQscAnInstallerThatMayMakeRolesButIsNoSuperuserMakesTheQuerySchemaAndCan
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	rec, err := st.CreateStorageSchema(context.Background(), pgstorerig.SxKG(t, 1), qscModel(t))
+	rec, err := st.CreateStorageSchema(context.Background(), pgstorerig.SxKG(t, 1), pgstorerig.QscModel(t))
 	if err != nil {
 		t.Fatal(err)
 	}

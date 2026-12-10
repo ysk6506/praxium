@@ -9,17 +9,17 @@ import (
 )
 
 // qscProbe makes the function that watches: it writes down every value it is called with, and the role of each grade may call it.
-func qscProbe(t *testing.T, w *qscWorld) {
+func qscProbe(t *testing.T, w *pgstorerig.QscWorld) {
 	t.Helper()
-	pgstorerig.SxRun(t, w.admin, `CREATE SCHEMA qscprobe`)
-	pgstorerig.SxRun(t, w.admin, `CREATE TABLE qscprobe.hits (v text)`)
+	pgstorerig.SxRun(t, w.Admin, `CREATE SCHEMA qscprobe`)
+	pgstorerig.SxRun(t, w.Admin, `CREATE TABLE qscprobe.hits (v text)`)
 	for _, arg := range []string{"jsonb", "text"} {
-		pgstorerig.SxRun(t, w.admin, `CREATE FUNCTION qscprobe.see(j `+arg+`) RETURNS boolean LANGUAGE plpgsql COST 0.0001 SECURITY DEFINER SET search_path = pg_catalog
+		pgstorerig.SxRun(t, w.Admin, `CREATE FUNCTION qscprobe.see(j `+arg+`) RETURNS boolean LANGUAGE plpgsql COST 0.0001 SECURITY DEFINER SET search_path = pg_catalog
 			AS $f$ BEGIN INSERT INTO qscprobe.hits VALUES (j::text); RETURN true; END $f$`)
 	}
 	for _, grade := range qscGrades {
-		pgstorerig.SxRun(t, w.admin, `GRANT USAGE ON SCHEMA qscprobe TO `+w.role(grade))
-		pgstorerig.SxRun(t, w.admin, `GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA qscprobe TO `+w.role(grade))
+		pgstorerig.SxRun(t, w.Admin, `GRANT USAGE ON SCHEMA qscprobe TO `+w.Role(grade))
+		pgstorerig.SxRun(t, w.Admin, `GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA qscprobe TO `+w.Role(grade))
 	}
 }
 
@@ -27,7 +27,7 @@ func qscProbe(t *testing.T, w *qscWorld) {
 // does not skip the rules of rows.
 func qscNoSuperuser(t *testing.T, tx *sql.Tx) {
 	t.Helper()
-	got := qscStrings(t, tx, `SELECT current_user || ' ' || (rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls)::text FROM pg_roles WHERE rolname = current_user`)
+	got := pgstorerig.QscStrings(t, tx, `SELECT current_user || ' ' || (rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls)::text FROM pg_roles WHERE rolname = current_user`)
 	if len(got) != 1 || !strings.HasSuffix(got[0], " false") || !strings.HasPrefix(got[0], "pq_") {
 		t.Fatalf("the transaction does not run as a plain role of a grade: %v", got)
 	}
@@ -35,10 +35,10 @@ func qscNoSuperuser(t *testing.T, tx *sql.Tx) {
 
 // qscWatched runs the queries as the role of a grade and says what the function that watches was called with. It is a function and not
 // a method of qscWorld, so the tests that reach qscWorld do not reach it (their lock stays as it was).
-func qscWatched(t *testing.T, w *qscWorld, grade model.Sensitivity, watermark bool, queries ...string) []string {
+func qscWatched(t *testing.T, w *pgstorerig.QscWorld, grade model.Sensitivity, watermark bool, queries ...string) []string {
 	t.Helper()
 	var seen []string
-	w.as(t, grade, watermark, func(tx *sql.Tx) {
+	w.As(t, grade, watermark, func(tx *sql.Tx) {
 		qscNoSuperuser(t, tx)
 		for _, q := range queries {
 			rows, err := tx.Query(q)
@@ -55,7 +55,7 @@ func qscWatched(t *testing.T, w *qscWorld, grade model.Sensitivity, watermark bo
 		if _, err := tx.Exec(`RESET ROLE`); err != nil {
 			t.Fatal(err)
 		}
-		seen = qscStrings(t, tx, `SELECT v FROM qscprobe.hits ORDER BY v`)
+		seen = pgstorerig.QscStrings(t, tx, `SELECT v FROM qscprobe.hits ORDER BY v`)
 	})
 	return seen
 }
@@ -143,7 +143,7 @@ func TestQscAnErrorOfAConditionOfTheCallerNeverShowsOrTellsTheValueOrTheNameOfAn
 	for _, watermark := range []bool{false, true} {
 		for _, name := range qscOracleNames {
 			for _, grade := range qscLowGrades {
-				w.as(t, grade, watermark, func(tx *sql.Tx) {
+				w.As(t, grade, watermark, func(tx *sql.Tx) {
 					qscNoSuperuser(t, tx)
 					if _, err := tx.Exec(qscOracles[name]); err != nil {
 						t.Errorf("[%s %s watermark %v] a condition of the caller fails on a value that the grade does not see: %v", grade, name, watermark, err)
@@ -153,13 +153,13 @@ func TestQscAnErrorOfAConditionOfTheCallerNeverShowsOrTellsTheValueOrTheNameOfAn
 		}
 		// the same conditions fail for the grade that sees the value: they are oracles, and the test can tell
 		for _, name := range []string{"length", "detail", "keys"} {
-			w.as(t, model.SensitivityConfidential, watermark, func(tx *sql.Tx) {
+			w.As(t, model.SensitivityConfidential, watermark, func(tx *sql.Tx) {
 				if _, err := tx.Exec(qscOracles[name]); err == nil || !strings.Contains(err.Error(), "division by zero") {
 					t.Errorf("[confidential %s watermark %v] the condition does not fail on the value of the grade: %v", name, watermark, err)
 				}
 			})
 		}
-		w.as(t, model.SensitivityConfidential, watermark, func(tx *sql.Tx) {
+		w.As(t, model.SensitivityConfidential, watermark, func(tx *sql.Tx) {
 			if _, err := tx.Exec(qscOracles["cast"]); err == nil || !strings.Contains(err.Error(), qscSecretBoot) {
 				t.Errorf("[confidential cast watermark %v] the cast does not show the value of the grade: %v", watermark, err)
 			}

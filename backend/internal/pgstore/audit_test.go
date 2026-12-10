@@ -3,14 +3,13 @@ package pgstore
 import (
 	"context"
 	"database/sql"
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/ysk6506/praxium/backend/internal/graph"
-	"github.com/ysk6506/praxium/backend/internal/kernel"
-	"github.com/ysk6506/praxium/backend/internal/pgconn"
 )
 
 // [REQ-586] A line is added and read back with its fields; the table is picked by action, actor and target; the newest comes first.

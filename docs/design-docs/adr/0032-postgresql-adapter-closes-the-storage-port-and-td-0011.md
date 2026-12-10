@@ -13,10 +13,10 @@ enforced_by:
   - GOTEST002
   - TRACE006
   - TLOCK001
-  - backend/internal/pgstore/graphcheck_test.go
+  - backend/internal/pgstoreapply/graphcheck_test.go
   - backend/internal/pgstore/internal_test.go
-  - backend/internal/pgstore/store_test.go
-  - backend/internal/pgstore/damage_test.go
+  - backend/internal/pgstoreapply/store_test.go
+  - backend/internal/pgstoreapply/damage_test.go
   - backend/cmd/praxium/store_test.go
 updates_docs:
   - ARCHITECTURE.md

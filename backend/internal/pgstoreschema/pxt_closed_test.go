@@ -41,7 +41,7 @@ func TestPxtAnExtensionOfAClosedKGOrOfAModelThatIsNotAnAdditionChangesNothing(t 
 		pgstorerig.SxRun(t, admin, c.set, kg.String())
 		before := pgstorerig.SxSnapshot(t, admin, pgschema.SchemaName(1))
 		_, err := st.ExtendStorageSchema(ctx, kg, org)
-		wantCode(t, c.name, err, c.code)
+		pgstorerig.WantCode(t, c.name, err, c.code)
 		if after := pgstorerig.SxSnapshot(t, admin, pgschema.SchemaName(1)); after != before {
 			t.Fatalf("%s: the refused extension changed the schema or the record", c.name)
 		}
@@ -53,7 +53,7 @@ func TestPxtAnExtensionOfAClosedKGOrOfAModelThatIsNotAnAdditionChangesNothing(t 
 	marks := pxtShape(t, admin, kg, org)
 	for name, m := range map[string]pgstore.SchemaModel{"a standard attribute of another value kind": oiaRetypedModel(t, pgstorerig.SxStandard(t, true)), "another value kind": pxtOtherKind(t)} {
 		_, err := st.ExtendStorageSchema(ctx, kg, m)
-		wantCode(t, name, err, pgschema.CodeNotAdditive)
+		pgstorerig.WantCode(t, name, err, pgschema.CodeNotAdditive)
 		if pgstorerig.SxSnapshot(t, admin, pgschema.SchemaName(1)) != before || pxtShape(t, admin, kg, org) != marks {
 			t.Fatalf("%s: the extension that is not an addition changed something", name)
 		}
@@ -67,9 +67,9 @@ func TestPxtAnExtensionOfAClosedKGOrOfAModelThatIsNotAnAdditionChangesNothing(t 
 		t.Fatalf("back to the standard model changed a table or lost a place: %+v", back)
 	}
 	_, err = st.ExtendStorageSchema(ctx, graph.KGID{}, org)
-	wantCode(t, "no KG", err, kernel.CodeInvalidValue)
+	pgstorerig.WantCode(t, "no KG", err, kernel.CodeInvalidValue)
 	_, err = st.ExtendStorageSchema(ctx, pgstorerig.SxKG(t, 77), org)
-	wantCode(t, "a KG without a storage schema", err, kernel.CodeNotFound)
+	pgstorerig.WantCode(t, "a KG without a storage schema", err, kernel.CodeNotFound)
 	// a storage schema alone (no row of the list, no head row) is not closed by anything and is extended
 	alone := pgstorerig.SxKG(t, 78)
 	_, err = st.CreateStorageSchema(ctx, alone, pxtLight(pgstorerig.SxStandard(t, true)))
@@ -120,7 +120,7 @@ func TestPxtTheAdditionTakesNoLeaseAndASetOfTheSameModelIsARowOfTheRecordOnly(t 
 	adopt := graph.AdoptRequest{KG: kg, Lease: other, SetNo: 2, SetHash: kernel.HashBytes([]byte("pxt D-2")), ModelHash: org.Registry.Hash(),
 		Cause: graph.DefinitionsFollow, Now: now}
 	_, err = st.AdoptDefinitions(ctx, adopt)
-	wantCode(t, "a move without the lease", err, graph.CodeLeaseLost)
+	pgstorerig.WantCode(t, "a move without the lease", err, graph.CodeLeaseLost)
 	events, err := st.DefinitionEvents(ctx, kg)
 	pgstorerig.NoErr(t, "the record", err)
 	if len(events) != 0 {
