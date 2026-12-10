@@ -113,10 +113,70 @@ func readDirectives(m *migration) error {
 // migrate applies the steps that are not applied yet, in order, each in its own transaction. A step whose lock
 // wait ran out is tried again a few times, so that several servers started together take turns.
 func migrate(ctx context.Context, sh *Pool, steps []migration) error {
+	// A database that has every step already (the usual start of a server, and of every test on a copy of a migrated database) is
+	// told so by one transaction under the advisory lock, not by one for each step. A step that is missing or recorded with
+	// another content goes through applyStep, which decides again under the lock (and gives the error of a changed step).
+	done := false
+	if err := retryLocks(ctx, func() error {
+		var err error
+		done, err = allApplied(ctx, sh, steps)
+		return err
+	}); err != nil || done {
+		return err
+	}
 	for _, m := range steps {
 		if err := retryLocks(ctx, func() error { return applyStep(ctx, sh, m) }); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// allApplied reports whether the database has every step recorded with the checksum of this build's file, under the advisory
+// lock as applyStep takes it, so that it waits for a runner that is applying a step as that does. It makes the table of migrations
+// if it is not there, as applyStep does.
+func allApplied(ctx context.Context, sh *Pool, steps []migration) (bool, error) {
+	done := false
+	err := sh.Tx(ctx, RoleMigration, false, func(tx *sql.Tx) error {
+		if err := lockMigrations(ctx, tx); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT version, checksum FROM schema_migrations`)
+		if err != nil {
+			return DBErr(err, "read the table of migrations")
+		}
+		defer func() { _ = rows.Close() }()
+		have := map[int]string{}
+		for rows.Next() {
+			var v int
+			var sum string
+			if err := rows.Scan(&v, &sum); err != nil {
+				return DBErr(err, "read the table of migrations")
+			}
+			have[v] = sum
+		}
+		if err := rows.Err(); err != nil {
+			return DBErr(err, "read the table of migrations")
+		}
+		done = true
+		for _, m := range steps {
+			if sum, ok := have[m.version]; !ok || sum != m.checksum {
+				done = false
+			}
+		}
+		return nil
+	})
+	return done, err
+}
+
+// lockMigrations takes the migration lock for the rest of the transaction and makes the table of migrations if it is not there.
+func lockMigrations(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, migrationLockKey); err != nil {
+		return DBErr(err, "take the migration lock")
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+		version int PRIMARY KEY, name text NOT NULL, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
+		return DBErr(err, "create the table of migrations")
 	}
 	return nil
 }
@@ -152,12 +212,8 @@ func applyStep(ctx context.Context, sh *Pool, m migration) error {
 		if err := stepLimits(ctx, tx, m); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, migrationLockKey); err != nil {
-			return DBErr(err, "take the migration lock")
-		}
-		if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
-			version int PRIMARY KEY, name text NOT NULL, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
-			return DBErr(err, "create the table of migrations")
+		if err := lockMigrations(ctx, tx); err != nil {
+			return err
 		}
 		var have string
 		err := tx.QueryRowContext(ctx, `SELECT checksum FROM schema_migrations WHERE version = $1`, m.version).Scan(&have)
