@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 
 	"github.com/ysk6506/praxium/backend/internal/falkorsink"
@@ -131,6 +132,12 @@ type falkorCopy struct {
 	last    map[int64]graph.ExportState
 	locks   map[graph.KGID]*sync.Mutex
 	running map[graph.KGID]bool
+	// redo says a whole copy was asked for while one ran: that one began with the set of before, so another follows it (ADR-0217).
+	redo map[graph.KGID]bool
+	// stale is the KGs whose graph holds another set of properties than the one that is copied now; a read of the graph is refused until it is made again.
+	stale map[graph.KGID]bool
+	// kicked is when a read last started the copy of a KG again, so that a read that finds a stale graph does not start one at every call.
+	kicked map[graph.KGID]time.Time
 }
 
 func newFalkorCopy(o falkorOptions, d wiring, store interface {
@@ -138,7 +145,8 @@ func newFalkorCopy(o falkorOptions, d wiring, store interface {
 	falkorsink.Source
 }, keeper graph.ExportKeeper, reg func() *model.Registry, log *slog.Logger) (*falkorCopy, error) {
 	c := &falkorCopy{src: store, kgs: store, keeper: keeper, reg: reg, clock: d.clock, log: log, base: context.Background(),
-		last: map[int64]graph.ExportState{}, locks: map[graph.KGID]*sync.Mutex{}, running: map[graph.KGID]bool{}}
+		last: map[int64]graph.ExportState{}, locks: map[graph.KGID]*sync.Mutex{}, running: map[graph.KGID]bool{}, redo: map[graph.KGID]bool{},
+		stale: map[graph.KGID]bool{}, kicked: map[graph.KGID]time.Time{}}
 	if !o.enabled() {
 		return c, nil
 	}
@@ -260,6 +268,9 @@ func (c *falkorCopy) sync(ctx context.Context, kg graph.KG, full bool) (graph.Ex
 	ex := &falkorsink.Exporter{Source: c.src, Cursors: c.keeper, Registry: c.reg, Target: "falkordb:" + p.addr, Clock: c.clock, MaxSensitivity: p.max,
 		Dial: func(ctx context.Context) (falkorsink.Runner, error) { return falkorsink.Dial(ctx, cfg) }}
 	out, err := ex.Sync(ctx, kg, p.graph, full)
+	if err == nil {
+		c.setStale(kg.ID, false)
+	}
 	return out, true, err
 }
 

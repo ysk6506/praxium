@@ -58,6 +58,8 @@ const (
 	CodeOverlayChange   = "overlay_change"
 	CodeSensitivityDown = "sensitivity_lowered"
 	CodeSensitivityUp   = "sensitivity_raised"
+	CodeScopeKeyOn      = "scope_key_on"
+	CodeScopeKeyOff     = "scope_key_off"
 	CodePropertyGone    = "property_removed"
 	CodeKindUnknown     = "kind_unclassified"
 	CodeUnreadable      = "unreadable_body"
@@ -254,7 +256,11 @@ func classifySource(e definitions.BranchEntry, old *definitions.ResolvedItem) ve
 		return verdict{R0, CodeDisplayOnly, "only the name or the times of day of the source change; no result in the KG changes", false, false}
 	}
 	if sameWithout(before, after, func(s *ingest.Source) { s.Name, s.Windows, s.Disabled, s.Rank = "", nil, false, 0 }) {
-		return verdict{R1, CodeSourceSwitch, "the source is switched on or off or ranked differently; the datasets are the same", false, true}
+		// R2 and not R1 (ADR-0217): the rank decides which source's value wins and which ends a record when several sources feed one mapping (ADR-0150, ADR-0160),
+		// and a source switched off stops feeding what it made (its objects are closed once they are unseen for long enough) and stops a mapping that reads it by
+		// name (ADR-0205), while one switched on starts to bring records into the KG. Each changes results in the KG, so a person looks, and the first run of what
+		// it reaches waits for the review.
+		return verdict{R2, CodeSourceSwitch, "the source is switched on or off or ranked differently; the datasets are the same, but what feeds the KG and which source's value wins change", false, true}
 	}
 	return verdict{R2, CodeSourceDatasets, "the datasets or limits of the source change", false, true}
 }
@@ -300,6 +306,9 @@ func classifyOverlay(e definitions.BranchEntry, old *definitions.ResolvedItem) v
 		return unreadable(e, err)
 	}
 	if e.Op == definitions.OpAdd || old == nil {
+		if name := firstScopeKey(after); name != "" {
+			return scopeKeyOn(name)
+		}
 		return verdict{R1, CodeOverlayChange, "organization properties are added", false, true}
 	}
 	before, err := model.ParseOverlay(old.Body)
@@ -395,14 +404,14 @@ func wideMessage(reach Reach, lim Limits) string {
 	return msg
 }
 
-// propertyVerdict grades what happens to the properties an overlay had: one that is gone or less sensitive is R3, one that is more sensitive is R2 (ADR-0208).
-// done is false when none of these happens.
+// propertyVerdict grades what happens to the properties an overlay had: one that is gone, less sensitive or newly a scope key is R3, one that is more sensitive
+// or no longer a scope key is R2 (ADR-0208, ADR-0217). done is false when none of these happens.
 func propertyVerdict(before, after model.Overlay) (v verdict, done bool) {
 	now := map[model.PropertyID]model.Property{}
 	for _, p := range after.Properties {
 		now[p.ID] = p
 	}
-	raised := ""
+	raised, off := "", ""
 	for _, p := range before.Properties {
 		np, ok := now[p.ID]
 		switch {
@@ -410,15 +419,54 @@ func propertyVerdict(before, after model.Overlay) (v verdict, done bool) {
 			return verdict{R3, CodePropertyGone, fmt.Sprintf("the property %s is removed", p.Name), true, true}, true
 		case sensitivityRank(np.EffectiveSensitivity()) < sensitivityRank(p.EffectiveSensitivity()):
 			return verdict{R3, CodeSensitivityDown, fmt.Sprintf("the sensitivity of the property %s is lowered from %s to %s", p.Name, p.EffectiveSensitivity(), np.EffectiveSensitivity()), true, true}, true
-		case raised == "" && sensitivityRank(np.EffectiveSensitivity()) > sensitivityRank(p.EffectiveSensitivity()):
+		case np.ScopeKey && !p.ScopeKey:
+			return scopeKeyOn(p.Name), true
+		}
+		if raised == "" && sensitivityRank(np.EffectiveSensitivity()) > sensitivityRank(p.EffectiveSensitivity()) {
 			raised = fmt.Sprintf("the sensitivity of the property %s is raised from %s to %s", p.Name, p.EffectiveSensitivity(), np.EffectiveSensitivity())
 		}
+		if off == "" && p.ScopeKey && !np.ScopeKey {
+			off = p.Name
+		}
 	}
-	if raised == "" {
-		return verdict{}, false
+	// a property that is new and a scope key from the start is as much a switch on as one that was switched on
+	had := map[model.PropertyID]bool{}
+	for _, p := range before.Properties {
+		had[p.ID] = true
 	}
-	// R2 and not R1 (ADR-0208): what a caller below the new grade sees of the property is taken away (and a saved query that read it at the lower grade is
-	// prepared again at a higher one), and a copy of the KG that is kept outside it keeps the values it took in while the property was less sensitive. A person
-	// looks at it, and the first run of what it reaches waits for its review.
-	return verdict{R2, CodeSensitivityUp, raised + "; callers below the new grade stop seeing it, and copies outside the KG may still hold its earlier values", false, true}, true
+	for _, p := range after.Properties {
+		if !had[p.ID] && p.ScopeKey {
+			return scopeKeyOn(p.Name), true
+		}
+	}
+	if raised != "" {
+		// R2 and not R1 (ADR-0208): what a caller below the new grade sees of the property is taken away (and a saved query that read it at the lower grade is
+		// prepared again at a higher one), and a copy of the KG that is kept outside it keeps the values it took in while the property was less sensitive (the
+		// server makes such a copy again at once, ADR-0217). A person looks at it, and the first run of what it reaches waits for its review.
+		return verdict{R2, CodeSensitivityUp, raised + "; callers below the new grade stop seeing it, and the copies outside the KG are made again", false, true}, true
+	}
+	if off != "" {
+		// R2 (ADR-0217): a grant that names the property as an object condition covers the type no more, so its holders lose every object of it, and one whose
+		// only condition it was is refused outright by the scoped reads. That closes what was open (as a raised sensitivity does), so it is not R3, but it is an
+		// outage for those holders that nothing else announces: a person looks at it.
+		return verdict{R2, CodeScopeKeyOff, fmt.Sprintf("the property %s is no longer a scope key; grants with an object condition on it stop covering the type, and their holders lose its objects", off), false, true}, true
+	}
+	return verdict{}, false
+}
+
+// scopeKeyOn is the verdict of a property that becomes a scope key (or is one from the start). R3 and a floor (ADR-0217): a grant may name a property as an object
+// condition before it is a scope key (it covers nothing then), so switching it on makes every grant that names it start to cover rows, which its holders read
+// from then on and nobody was told of. That opens what was closed, as lowering a sensitivity does.
+func scopeKeyOn(name string) verdict {
+	return verdict{R3, CodeScopeKeyOn, fmt.Sprintf("the property %s becomes a scope key; grants with an object condition on it start to cover the objects whose value fits, so who reads what changes", name), true, true}
+}
+
+// firstScopeKey is the name of the first property of an overlay that is a scope key, or "".
+func firstScopeKey(o model.Overlay) string {
+	for _, p := range o.Properties {
+		if p.ScopeKey {
+			return p.Name
+		}
+	}
+	return ""
 }
