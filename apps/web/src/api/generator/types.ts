@@ -81,12 +81,6 @@ function declaration(name: string, schema: Schema, refs: Set<string>): string {
 /** How many schemas one generated file holds: the files stay short enough to read and under the size limit. */
 export const SCHEMAS_PER_FILE = 24;
 
-/** How many files of declarations one file of the barrel re-exports: a barrel of a long contract is split so that it stays short enough to read. */
-export const CHUNKS_PER_BARREL = 12;
-
-const barrelName = (index: number): string =>
-  `types-barrel-${String(index + 1).padStart(2, "0")}.ts`;
-
 const fileName = (index: number): string => `types-${String(index + 1).padStart(2, "0")}.ts`;
 const moduleName = (file: string): string => `./${file.replace(/\.ts$/, "")}`;
 
@@ -122,20 +116,11 @@ export function generateTypeFiles(doc: OpenApiDocument): Record<string, string> 
       ([file, names]) => `import type { ${names.join(", ")} } from "${moduleName(file)}";`,
     );
     files[own] = `${lines.join("\n")}${lines.length > 0 ? "\n\n" : ""}${code.join("\n")}`;
+    // The formatter leaves the line alone: one line for each file of declarations keeps types.ts short however many schemas there are.
     barrel.push(
-      `export type { ${chunk.map(([name]) => name).join(", ")} } from "${moduleName(own)}";`,
+      `// biome-ignore format: one line for each file of declarations\nexport type { ${chunk.map(([name]) => name).join(", ")} } from "${moduleName(own)}";`,
     );
   });
-  if (barrel.length <= CHUNKS_PER_BARREL) {
-    files["types.ts"] = `${barrel.join("\n")}\n`;
-    return files;
-  }
-  const parts: string[] = [];
-  for (let i = 0; i * CHUNKS_PER_BARREL < barrel.length; i++) {
-    files[barrelName(i)] =
-      `${barrel.slice(i * CHUNKS_PER_BARREL, (i + 1) * CHUNKS_PER_BARREL).join("\n")}\n`;
-    parts.push(`export * from "${moduleName(barrelName(i))}";`);
-  }
-  files["types.ts"] = `${parts.join("\n")}\n`;
+  files["types.ts"] = `${barrel.join("\n")}\n`;
   return files;
 }
