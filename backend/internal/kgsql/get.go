@@ -107,7 +107,7 @@ func (r *Reader) getRow(res *queryexec.Result, in query.GetInput) ([]any, *typeI
 func (r *Reader) getParts(f *frame, data *query.GetData, row []any, info *typeInfo, inc map[string]bool, use *query.Usage) error {
 	var err error
 	if inc[query.IncludeAttributes] || inc[query.IncludeEvidence] || inc[query.IncludeProvenance] {
-		attrs, refs, err := r.attributes(f, info, row[5], use)
+		attrs, refs, err := r.attributes(f, info, row[5], use, nil)
 		if err != nil {
 			return err
 		}
@@ -160,12 +160,21 @@ func (r *Reader) getSQL(f *frame, in query.GetInput, scheme model.IdentifierSche
 	} else {
 		pick = "SELECT o.id FROM object o WHERE o.ref = " + b.bind(in.ObjectID, "text")
 	}
-	detail, idents, links := "NULL::jsonb", "NULL::jsonb", "NULL::jsonb"
+	detail, idents, links, valid := r.getColumns(f, inc, "o.id")
+	return "WITH t AS (" + pick + "), c AS (SELECT count(*)::bigint AS n FROM t)\n" +
+		"SELECT c.n, o.id, o.ref, o.type, o.name, " + detail + " AS detail, " + idents + " AS idents, " + links + " AS links, " + valid + " AS valid\n" +
+		"FROM c LEFT JOIN object o ON c.n = 1 AND o.id = (SELECT id FROM t)"
+}
+
+// getColumns are the expressions of the parts of an object the include list names, for the object of the id expression: its detail, its identifiers, the counts of
+// its links and the change number it became what it is at; NULL for a part that is not asked.
+func (r *Reader) getColumns(f *frame, inc map[string]bool, id string) (detail, idents, links, valid string) {
+	detail, idents, links = "NULL::jsonb", "NULL::jsonb", "NULL::jsonb"
 	if inc[query.IncludeAttributes] || inc[query.IncludeEvidence] || inc[query.IncludeProvenance] {
-		detail = "object_detail(o.id)"
+		detail = "object_detail(" + id + ")"
 	}
 	if inc[query.IncludeIdentifiers] {
-		idents = "(SELECT COALESCE(jsonb_agg(jsonb_build_object('scheme', i.scheme, 'value', i.value, 'scope', i.scope)), '[]'::jsonb) FROM identifier i WHERE i.id = o.id)"
+		idents = "(SELECT COALESCE(jsonb_agg(jsonb_build_object('scheme', i.scheme, 'value', i.value, 'scope', i.scope)), '[]'::jsonb) FROM identifier i WHERE i.id = " + id + ")"
 	}
 	if inc[query.IncludeLinkCounts] {
 		cond := ""
@@ -173,13 +182,62 @@ func (r *Reader) getSQL(f *frame, in query.GetInput, scheme model.IdentifierSche
 			cond = " AND " + designedBasis("basis")
 		}
 		links = "(SELECT COALESCE(jsonb_agg(jsonb_build_object('t', x.type, 'd', x.d, 'n', x.n)), '[]'::jsonb) FROM (" +
-			"SELECT type, 'out' AS d, count(*) AS n FROM link WHERE src = o.id" + cond + " GROUP BY type UNION ALL " +
-			"SELECT type, 'in', count(*) FROM link WHERE dst = o.id" + cond + " GROUP BY type) x)"
+			"SELECT type, 'out' AS d, count(*) AS n FROM link WHERE src = " + id + cond + " GROUP BY type UNION ALL " +
+			"SELECT type, 'in', count(*) FROM link WHERE dst = " + id + cond + " GROUP BY type) x)"
 	}
-	valid := "(SELECT max(c.change_seq) FROM change c WHERE c.entity = 'object' AND c.entity_id = o.id AND c.change IN ('added', 'changed'))"
-	return "WITH t AS (" + pick + "), c AS (SELECT count(*)::bigint AS n FROM t)\n" +
-		"SELECT c.n, o.id, o.ref, o.type, o.name, " + detail + " AS detail, " + idents + " AS idents, " + links + " AS links, " + valid + " AS valid\n" +
-		"FROM c LEFT JOIN object o ON c.n = 1 AND o.id = (SELECT id FROM t)"
+	valid = "(SELECT max(c.change_seq) FROM change c WHERE c.entity = 'object' AND c.entity_id = " + id + " AND c.change IN ('added', 'changed'))"
+	return detail, idents, links, valid
+}
+
+// BatchGet is the read of many objects by their ids, each as get gives it, in one statement: the objects of the ids that exist and that the grade and the rows of
+// the caller let it read, in the order of the ids asked; the rest are not found (an object that is hidden looks like one that is not there).
+func (r *Reader) BatchGet(ctx context.Context, who kgread.Who, in query.BatchGetInput) (query.Answer[query.BatchGetData], error) {
+	var zero query.Answer[query.BatchGetData]
+	ids, err := query.CheckBatchGet(in)
+	if err != nil {
+		return zero, err
+	}
+	inc, err := parseInclude(in.Include)
+	if err != nil {
+		return zero, err
+	}
+	f, err := r.begin(ctx, who, in.Common)
+	if err != nil {
+		return zero, err
+	}
+	b := &binder{}
+	detail, idents, links, valid := r.getColumns(f, inc, "o.id")
+	sql := "SELECT 1::bigint AS n, o.id, o.ref, o.type, o.name, " + detail + " AS detail, " + idents + " AS idents, " + links + " AS links, " + valid + " AS valid FROM object o WHERE o.ref IN " +
+		b.in(ids) + " ORDER BY o.ref"
+	res, err := r.run(ctx, f, sql, b.args, 0)
+	if err != nil {
+		return zero, err
+	}
+	r.observe(ctx, f, inc)
+	rows := map[string][]any{}
+	for _, row := range res.Rows {
+		rows[text(row[2])] = row
+	}
+	use := query.NewUsage(r.cfg.Clock.Now())
+	data := query.BatchGetData{Items: []query.GetData{}, NotFound: []string{}}
+	for _, id := range ids {
+		row, ok := rows[id]
+		var info *typeInfo
+		if ok {
+			info = r.ix.byView[text(row[3])]
+		}
+		if !ok || info == nil {
+			data.NotFound = append(data.NotFound, id)
+			continue
+		}
+		one := query.GetData{Object: query.ObjectRef{ObjectID: text(row[2]), ObjectType: r.ix.typeOfView(text(row[3])), DisplayName: text(row[4])}, Valid: query.Valid{FromChangeSeq: whole(row[8])}}
+		if err := r.getParts(f, &one, row, info, inc, use); err != nil {
+			return zero, err
+		}
+		data.Items = append(data.Items, one)
+	}
+	rc := query.ResultComplete{Total: len(data.Items), Returned: len(data.Items)}
+	return query.Answer[query.BatchGetData]{Meta: r.envelope(f, res, rc, use), Data: data}, nil
 }
 
 // document reads a value the database gave as the text of JSON, keeping the numbers as they are written.
@@ -204,14 +262,14 @@ type attribute struct {
 
 // attributes makes the attributes of an object from its detail: in the order of the numbers of the properties, the versioned ones first and then those that
 // are volatile, as a snapshot of the KG gave them. An attribute the model does not know is passed over (the model is older than the row).
-func (r *Reader) attributes(f *frame, info *typeInfo, raw any, use *query.Usage) ([]query.AttributeValue, []string, error) {
+func (r *Reader) attributes(f *frame, info *typeInfo, raw any, use *query.Usage, only map[string]bool) ([]query.AttributeValue, []string, error) {
 	var detail struct {
 		Attributes map[string]attribute `json:"attributes"`
 	}
 	if err := document(raw, &detail); err != nil {
 		return nil, nil, kernel.Wrap(kernel.CodeInternal, err, "the detail of an object does not parse")
 	}
-	list, refs := r.attributeEntries(f, info, detail.Attributes)
+	list, refs := r.attributeEntries(f, info, detail.Attributes, only)
 	out := r.attributeValues(f, list, use)
 	var sorted []string
 	for ref := range refs {
@@ -229,12 +287,12 @@ type attributeEntry struct {
 
 // attributeEntries picks the attributes the model knows (and, in the view as designed, those whose basis is a configured or declared one) in the order of the
 // numbers of the properties, the versioned ones first, and the references of their sources.
-func (r *Reader) attributeEntries(f *frame, info *typeInfo, attrs map[string]attribute) ([]attributeEntry, map[string]bool) {
+func (r *Reader) attributeEntries(f *frame, info *typeInfo, attrs map[string]attribute, only map[string]bool) ([]attributeEntry, map[string]bool) {
 	var list []attributeEntry
 	refs := map[string]bool{}
 	for name, a := range attrs {
 		prop, known := info.byName[name]
-		if !known || prop.Name != name {
+		if !known || prop.Name != name || only != nil && !only[name] {
 			continue
 		}
 		if f.c.View == query.ViewAsDesigned && a.B != string(model.BasisConfigured) && a.B != string(model.BasisDeclared) {

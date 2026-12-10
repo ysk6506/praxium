@@ -1,6 +1,7 @@
 package query
 
 import (
+	"encoding/json"
 	"sort"
 	"time"
 
@@ -87,6 +88,16 @@ type ResultComplete struct {
 	Truncated  bool    `json:"truncated"`
 	Reason     *string `json:"reason"`
 	NextCursor *string `json:"next_cursor"`
+}
+
+// MarshalJSON writes the result_complete with has_more, the one flag every list answers with whether another page follows (ADR-0223): it is true when a
+// cursor of the next page is given, so that no read can say one thing and the other.
+func (r ResultComplete) MarshalJSON() ([]byte, error) {
+	type plain ResultComplete
+	return json.Marshal(struct {
+		plain
+		HasMore bool `json:"has_more"`
+	}{plain(r), r.NextCursor != nil})
 }
 
 // Hidden is what the read filter took out of the answer. A caller whose scope

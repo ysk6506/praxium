@@ -728,7 +728,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": [
@@ -861,29 +861,12 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/AdapterListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": [
           "data",
           "meta"
-        ],
-        "type": "object"
-      },
-      "AdapterListMeta": {
-        "description": "The meta of the list of adapters.",
-        "properties": {
-          "result_complete": {
-            "$ref": "#/components/schemas/ResultComplete"
-          },
-          "trace_id": {
-            "description": "The trace id, the same as the X-Trace-Id header.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "trace_id",
-          "result_complete"
         ],
         "type": "object"
       },
@@ -1476,6 +1459,9 @@
           "meta": {
             "description": "What is known about the answer itself.",
             "properties": {
+              "hidden": {
+                "$ref": "#/components/schemas/Hidden"
+              },
               "hidden_count": {
                 "description": "How many alerts are hidden from the caller; told only to a caller that may be told.",
                 "type": "integer"
@@ -2356,12 +2342,115 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": [
           "data",
           "meta"
+        ],
+        "type": "object"
+      },
+      "BatchGetAnswer": {
+        "description": "The answer of batch-get.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BatchGetData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/QueryMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "BatchGetData": {
+        "description": "What batch-get returns: the objects found, in the order of the ids asked, and the ids that were not found. An object the caller may not read is not told from one that does not exist.",
+        "properties": {
+          "items": {
+            "description": "The objects found, each as get gives one.",
+            "items": {
+              "$ref": "#/components/schemas/GetData"
+            },
+            "type": "array"
+          },
+          "not_found": {
+            "description": "The ids that are no object of this KG at this point, or that the caller may not read.",
+            "items": {
+              "description": "An object id.",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "not_found"
+        ],
+        "type": "object"
+      },
+      "BatchGetRequest": {
+        "description": "The input of batch-get: many objects by id, each read as get reads one.",
+        "properties": {
+          "change_seq": {
+            "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "generation": {
+            "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "include": {
+            "description": "The parts to add to each object; default attributes.",
+            "items": {
+              "description": "attributes, identifiers, link_counts, evidence or provenance.",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kg_version_id": {
+            "description": "Read this sealed KG version (REQ-129): the KG as it was when the version was sealed. Not with change_seq.",
+            "type": "string"
+          },
+          "max_staleness": {
+            "description": "Refuse values older than this, an ISO 8601 duration.",
+            "type": "string"
+          },
+          "min_seq": {
+            "description": "Wait until this change number is readable.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "object_ids": {
+            "description": "The object ids, 1 to 100, each obj_ and 32 hex digits.",
+            "items": {
+              "description": "An object id.",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "view": {
+            "description": "as_observed (default) or as_designed.",
+            "enum": [
+              "as_observed",
+              "as_designed"
+            ],
+            "type": "string"
+          },
+          "wait_timeout": {
+            "description": "How long to wait for min_seq, an ISO 8601 duration such as PT5S. The server waits at most 30 seconds: a longer time is cut to it and the answer says so in meta.warnings (wait_timeout_capped).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_ids"
         ],
         "type": "object"
       },
@@ -2423,7 +2512,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": [
@@ -2460,7 +2549,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": [
@@ -2525,7 +2614,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": [
@@ -5048,7 +5137,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": [
@@ -7225,6 +7314,19 @@
             },
             "type": "array"
           },
+          "approvals_given": {
+            "description": "How many approvals the content of the branch now has.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "approvals_needed": {
+            "description": "How many approvals the grade asks for; null when risk_grade is null.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "branch_id": {
             "description": "The branch of the proposal.",
             "type": "string"
@@ -7895,6 +7997,13 @@
             ],
             "type": [
               "object",
+              "null"
+            ]
+          },
+          "risk_grade": {
+            "description": "The grade of the risk of the proposal (R0 to R3), from the dry run the proposal shows; null when it is merged or closed or has no dry run. Given in the list and in selected fields only.",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -8743,7 +8852,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": [
@@ -9766,7 +9875,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/SavedQueryListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": [
@@ -9899,7 +10008,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": [
@@ -10027,7 +10136,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": [
@@ -10120,7 +10229,7 @@
             "type": "object"
           },
           "result_complete": {
-            "$ref": "#/components/schemas/EventResultComplete"
+            "$ref": "#/components/schemas/PageComplete"
           },
           "trace_id": {
             "description": "The trace id, the same as the X-Trace-Id header.",
@@ -10130,41 +10239,6 @@
         "required": [
           "trace_id",
           "result_complete"
-        ],
-        "type": "object"
-      },
-      "EventResultComplete": {
-        "description": "How much of the events this answer holds. There is no total: a total would count the events the caller may not read.",
-        "properties": {
-          "next_cursor": {
-            "description": "Where to go on: give it as cursor (or since) for the next page. It is the place after the last event this read looked at, also when it returned none; null when the log has no event yet and no cursor was given.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reason": {
-            "description": "more_events when truncated, else null.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "returned": {
-            "description": "How many events this page holds.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "truncated": {
-            "description": "True when events are left after next_cursor.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "returned",
-          "truncated",
-          "reason",
-          "next_cursor"
         ],
         "type": "object"
       },
@@ -10461,6 +10535,13 @@
       "FindItem": {
         "description": "One object found.",
         "properties": {
+          "attributes": {
+            "description": "The attributes asked for in fields, as get gives them; absent when fields names none.",
+            "items": {
+              "$ref": "#/components/schemas/AttributeValue"
+            },
+            "type": "array"
+          },
           "display_name": {
             "description": "The display name.",
             "type": "string"
@@ -10509,6 +10590,15 @@
             "description": "The cursor of the previous page.",
             "type": "string"
           },
+          "fields": {
+            "description": "Attributes to add to each item as attributes (at most 20); the base fields of an item are always given.",
+            "items": {
+              "description": "An attribute name.",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
           "generation": {
             "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
             "minimum": 1,
@@ -10555,6 +10645,15 @@
               "items"
             ],
             "type": "string"
+          },
+          "sort": {
+            "description": "The keys to order by: object_id, display_name, object_type or an attribute name, a minus for descending; at most 3. The object id is always added last.",
+            "items": {
+              "description": "A key, with a minus for descending.",
+              "type": "string"
+            },
+            "maxItems": 3,
+            "type": "array"
           },
           "text": {
             "description": "Objects whose display name or string attributes contain this text.",
@@ -10988,7 +11087,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": [
@@ -11730,29 +11829,12 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/GraphStoreListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": [
           "data",
           "meta"
-        ],
-        "type": "object"
-      },
-      "GraphStoreListMeta": {
-        "description": "The meta of the list of graph stores. The answer is never cached.",
-        "properties": {
-          "result_complete": {
-            "$ref": "#/components/schemas/ResultComplete"
-          },
-          "trace_id": {
-            "description": "The trace id, the same as the X-Trace-Id header.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "trace_id",
-          "result_complete"
         ],
         "type": "object"
       },
@@ -11969,7 +12051,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/KGListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": [
@@ -12365,6 +12447,9 @@
           "meta": {
             "description": "What is known about the answer itself.",
             "properties": {
+              "hidden": {
+                "$ref": "#/components/schemas/Hidden"
+              },
               "hidden_count": {
                 "description": "How many were hidden. Only a caller whose scope is the whole may be told; left out otherwise.",
                 "minimum": 0,
@@ -13098,23 +13183,6 @@
         ],
         "type": "object"
       },
-      "IdentityListMeta": {
-        "description": "The meta of a list of users, service accounts or tokens. The answer is never cached.",
-        "properties": {
-          "result_complete": {
-            "$ref": "#/components/schemas/ResultComplete"
-          },
-          "trace_id": {
-            "description": "The trace id, the same as the X-Trace-Id header.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "trace_id",
-          "result_complete"
-        ],
-        "type": "object"
-      },
       "IngestEnvelope": {
         "description": "The ingestion envelope: the records of one dataset of a source as a collector outside the product sends them. The server reads it as the pages of the dataset and a run of the source applies it with the same runner and the same safeguards as any other run.",
         "properties": {
@@ -13552,29 +13620,12 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/IngestSourceListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": [
           "data",
           "meta"
-        ],
-        "type": "object"
-      },
-      "IngestSourceListMeta": {
-        "description": "The meta of a list of sources.",
-        "properties": {
-          "result_complete": {
-            "$ref": "#/components/schemas/ResultComplete"
-          },
-          "trace_id": {
-            "description": "The trace id, the same as the X-Trace-Id header.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "trace_id",
-          "result_complete"
         ],
         "type": "object"
       },
@@ -14361,29 +14412,12 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/KGListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": [
           "data",
           "meta"
-        ],
-        "type": "object"
-      },
-      "KGListMeta": {
-        "description": "The meta of a list of KGs.",
-        "properties": {
-          "result_complete": {
-            "$ref": "#/components/schemas/ResultComplete"
-          },
-          "trace_id": {
-            "description": "The trace id, the same as the X-Trace-Id header.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "trace_id",
-          "result_complete"
         ],
         "type": "object"
       },
@@ -14478,7 +14512,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": [
@@ -15533,7 +15567,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": [
@@ -15663,7 +15697,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": [
@@ -15751,11 +15785,10 @@
         "type": "object"
       },
       "ListMeta": {
-        "description": "The meta of a list of the type registry.",
+        "description": "The meta every list answers with: the trace id, how much of the list this page holds (result_complete) and, when the caller's scope hid something, what it hid.",
         "properties": {
-          "model_hash": {
-            "description": "The hash of the model the answer was read from; a cursor of another model hash is refused.",
-            "type": "string"
+          "hidden": {
+            "$ref": "#/components/schemas/Hidden"
           },
           "result_complete": {
             "$ref": "#/components/schemas/ResultComplete"
@@ -15767,7 +15800,6 @@
         },
         "required": [
           "trace_id",
-          "model_hash",
           "result_complete"
         ],
         "type": "object"
@@ -16122,6 +16154,10 @@
         "additionalProperties": false,
         "description": "The input of the query of the signals.",
         "properties": {
+          "cursor": {
+            "description": "The next_cursor of the page before, of the same query: the points after its last point.",
+            "type": "string"
+          },
           "detail_key": {
             "description": "Only the points with this detail.",
             "type": "string"
@@ -16430,6 +16466,15 @@
             ],
             "type": "string"
           },
+          "sort": {
+            "description": "The keys to order by: step, link_type, direction, peer_type or peer_display_name, a minus for descending; at most 3.",
+            "items": {
+              "description": "A key, with a minus for descending.",
+              "type": "string"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
           "view": {
             "description": "as_observed (default) or as_designed.",
             "enum": [
@@ -16712,7 +16757,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": [
@@ -17221,6 +17266,75 @@
         ],
         "type": "object"
       },
+      "PageComplete": {
+        "description": "How much of a list this answer holds when the list counts only on request (total=true) or cannot always count: the same as ResultComplete, but total is null when it was not asked or cannot be counted.",
+        "properties": {
+          "has_more": {
+            "description": "Whether another page follows: true exactly when next_cursor is given.",
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "description": "The cursor of the next page; null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "Why it was cut, when truncated.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "returned": {
+            "description": "How many items this page holds.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "description": "How many items match the filter, without those hidden from the caller; null when the count was not asked (total=true) or cannot be made.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "truncated": {
+            "description": "Whether the answer was cut by a limit other than the page size.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "total",
+          "returned",
+          "truncated",
+          "reason",
+          "next_cursor",
+          "has_more"
+        ],
+        "type": "object"
+      },
+      "PagedListMeta": {
+        "description": "The meta of a list that counts only on request: ListMeta with PageComplete.",
+        "properties": {
+          "hidden": {
+            "$ref": "#/components/schemas/Hidden"
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/PageComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
+        ],
+        "type": "object"
+      },
       "Principal": {
         "description": "A user (a person) or a service account. Its id is its name: unique among all of them and never changed.",
         "properties": {
@@ -17317,7 +17431,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": [
@@ -18431,7 +18545,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": [
@@ -18805,7 +18919,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": [
@@ -18996,73 +19110,12 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/RecordProblemListMeta"
+            "$ref": "#/components/schemas/PagedListMeta"
           }
         },
         "required": [
           "data",
           "meta"
-        ],
-        "type": "object"
-      },
-      "RecordProblemListMeta": {
-        "description": "The meta of a list of record problems.",
-        "properties": {
-          "result_complete": {
-            "$ref": "#/components/schemas/RecordProblemResultComplete"
-          },
-          "trace_id": {
-            "description": "The trace id, the same as the X-Trace-Id header.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "trace_id",
-          "result_complete"
-        ],
-        "type": "object"
-      },
-      "RecordProblemResultComplete": {
-        "description": "How much of the list of the record problems this answer holds.",
-        "properties": {
-          "next_cursor": {
-            "description": "The cursor of the next page; null when no problem follows this page.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reason": {
-            "description": "Always null.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "returned": {
-            "description": "How many problems this page holds.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "total": {
-            "description": "How many problems of the kinds the filter names the source has: on the first page (no cursor) only, null on the pages after it, so that reading every page does not count them all again for each.",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "truncated": {
-            "description": "Always false: a page is cut by its size only.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "total",
-          "returned",
-          "truncated",
-          "reason",
-          "next_cursor"
         ],
         "type": "object"
       },
@@ -19126,6 +19179,28 @@
         ],
         "type": "object"
       },
+      "RegistryListMeta": {
+        "description": "The meta of a list of the type registry: the generic list meta and the model hash.",
+        "properties": {
+          "model_hash": {
+            "description": "The hash of the model the answer was read from; a cursor of another model hash is refused.",
+            "type": "string"
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "model_hash",
+          "result_complete"
+        ],
+        "type": "object"
+      },
       "RestoreDefinitionSetRequest": {
         "description": "Brings the content of an earlier set back as a new proposal.",
         "properties": {
@@ -19152,6 +19227,10 @@
       "ResultComplete": {
         "description": "How much of a list this answer holds (rest-api.md 3-2, 3-3).",
         "properties": {
+          "has_more": {
+            "description": "Whether another page follows: true exactly when next_cursor is given.",
+            "type": "boolean"
+          },
           "next_cursor": {
             "description": "The cursor of the next page; null on the last page.",
             "type": [
@@ -19186,7 +19265,8 @@
           "returned",
           "truncated",
           "reason",
-          "next_cursor"
+          "next_cursor",
+          "has_more"
         ],
         "type": "object"
       },
@@ -19228,7 +19308,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": [
@@ -19627,29 +19707,12 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/SavedQueryListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": [
           "data",
           "meta"
-        ],
-        "type": "object"
-      },
-      "SavedQueryListMeta": {
-        "description": "The meta of the list of saved queries. The answer is never cached.",
-        "properties": {
-          "result_complete": {
-            "$ref": "#/components/schemas/ResultComplete"
-          },
-          "trace_id": {
-            "description": "The trace id, the same as the X-Trace-Id header.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "trace_id",
-          "result_complete"
         ],
         "type": "object"
       },
@@ -20133,7 +20196,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": [
@@ -20445,29 +20508,12 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/SecretListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": [
           "data",
           "meta"
-        ],
-        "type": "object"
-      },
-      "SecretListMeta": {
-        "description": "The meta of the list of secrets.",
-        "properties": {
-          "result_complete": {
-            "$ref": "#/components/schemas/ResultComplete"
-          },
-          "trace_id": {
-            "description": "The trace id, the same as the X-Trace-Id header.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "trace_id",
-          "result_complete"
         ],
         "type": "object"
       },
@@ -20820,23 +20866,30 @@
           "meta": {
             "description": "What is known about the answer itself.",
             "properties": {
+              "hidden": {
+                "$ref": "#/components/schemas/Hidden"
+              },
               "kg": {
                 "description": "The KG as the caller named it.",
                 "type": "string"
+              },
+              "result_complete": {
+                "$ref": "#/components/schemas/PageComplete"
               },
               "trace_id": {
                 "description": "The id of this call, for the audit record and the logs.",
                 "type": "string"
               },
               "truncated": {
-                "description": "Whether more points matched than the limit.",
+                "description": "Whether more points matched than the limit (the same as result_complete.has_more).",
                 "type": "boolean"
               }
             },
             "required": [
               "trace_id",
               "kg",
-              "truncated"
+              "truncated",
+              "result_complete"
             ],
             "type": "object"
           }
@@ -21608,29 +21661,12 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/SyncRunListMeta"
+            "$ref": "#/components/schemas/PagedListMeta"
           }
         },
         "required": [
           "data",
           "meta"
-        ],
-        "type": "object"
-      },
-      "SyncRunListMeta": {
-        "description": "The meta of a list of runs.",
-        "properties": {
-          "result_complete": {
-            "$ref": "#/components/schemas/SyncRunResultComplete"
-          },
-          "trace_id": {
-            "description": "The trace id, the same as the X-Trace-Id header.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "trace_id",
-          "result_complete"
         ],
         "type": "object"
       },
@@ -22294,41 +22330,6 @@
         ],
         "type": "object"
       },
-      "SyncRunResultComplete": {
-        "description": "How much of the list of runs this answer holds. The list is read newest first by page and has no total.",
-        "properties": {
-          "next_cursor": {
-            "description": "The cursor of the next page; null on a page that is not full. A full page has one even when no run follows, and the page it leads to is then empty.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reason": {
-            "description": "Always null.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "returned": {
-            "description": "How many runs this page holds.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "truncated": {
-            "description": "Always false: a page is cut by its size only.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "returned",
-          "truncated",
-          "reason",
-          "next_cursor"
-        ],
-        "type": "object"
-      },
       "SyncRunReview": {
         "description": "Where the review of a run stands. A run that was never held for its review has round 0.",
         "properties": {
@@ -22529,7 +22530,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/SyncRunListMeta"
+            "$ref": "#/components/schemas/PagedListMeta"
           }
         },
         "required": [
@@ -22565,7 +22566,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/IdentityListMeta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": [
@@ -22780,7 +22781,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": [
@@ -23571,7 +23572,7 @@
             "type": "array"
           },
           "meta": {
-            "$ref": "#/components/schemas/ListMeta"
+            "$ref": "#/components/schemas/RegistryListMeta"
           }
         },
         "required": [
@@ -23787,6 +23788,7 @@
                   "meta": {
                     "model_hash": "712b5ae602cd347a",
                     "result_complete": {
+                      "has_more": true,
                       "next_cursor": "eyJ2IjoxLCJnIjoiNzEyYjVhZTYwMmNkMzQ3YSIsInEiOiI4MDliZWNjNGMzNWIyZmZhIiwiayI6WyJhZGRfZG5zX3JlY29yZCJdLCJpIjoiYWMuYWRkX2Ruc19yZWNvcmQifQ",
                       "reason": null,
                       "returned": 2,
@@ -24034,6 +24036,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -24078,6 +24081,9 @@
         "tags": [
           "ingest"
         ],
+        "x-list-exempt": {
+          "filter": "The adapters the server has, a short closed list read whole."
+        },
         "x-long-running": false,
         "x-required-role": [
           "read"
@@ -24256,7 +24262,7 @@
             "style": "deepObject"
           },
           {
-            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: rule_id.",
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: rule_id, kind, severity.",
             "in": "query",
             "name": "sort",
             "required": false,
@@ -24272,6 +24278,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -24291,6 +24300,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -24307,6 +24317,20 @@
             },
             "description": "A page of the alert rules.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -25161,6 +25185,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -25203,9 +25230,15 @@
                     }
                   ],
                   "meta": {
+                    "hidden": {
+                      "has_hidden": false,
+                      "hidden_reached": false,
+                      "hidden_reached_count": 0
+                    },
                     "hidden_count": 0,
                     "kg": "kg-63033b0ca389c35a",
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -25223,6 +25256,20 @@
             },
             "description": "A page of the alerts.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -25851,6 +25898,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -25946,6 +25994,27 @@
               "type": "object"
             },
             "style": "deepObject"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: created_at, updated_at, name, state. Newest created first when left out.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: authors, base_set_no, branch_id, content_hash, created_at, items, name, origin, proposal_id, restores_set_no, state, updated_at, version.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -25989,6 +26058,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -26005,6 +26075,20 @@
             },
             "description": "A page of the branches.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -26593,6 +26677,7 @@
                   "meta": {
                     "model_hash": "712b5ae602cd347a",
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 6,
@@ -26648,6 +26733,10 @@
         "tags": [
           "catalog"
         ],
+        "x-list-exempt": {
+          "filter": "A closed list read whole; there is nothing to narrow it by.",
+          "sort": "The list has one fixed order, the order of its definition."
+        },
         "x-long-running": false,
         "x-required-role": [
           "authenticated"
@@ -26703,6 +26792,7 @@
                   "meta": {
                     "model_hash": "712b5ae602cd347a",
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 6,
@@ -26758,6 +26848,10 @@
         "tags": [
           "catalog"
         ],
+        "x-list-exempt": {
+          "filter": "A closed list read whole; there is nothing to narrow it by.",
+          "sort": "The list has one fixed order, the order of its definition."
+        },
         "x-long-running": false,
         "x-required-role": [
           "authenticated"
@@ -26866,6 +26960,7 @@
                   "meta": {
                     "model_hash": "712b5ae602cd347a",
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 43,
@@ -26921,6 +27016,9 @@
         "tags": [
           "catalog"
         ],
+        "x-list-exempt": {
+          "sort": "The codes are in the order of the catalog (by group, then code)."
+        },
         "x-long-running": false,
         "x-required-role": [
           "authenticated"
@@ -26979,6 +27077,7 @@
                   "meta": {
                     "model_hash": "712b5ae602cd347a",
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -27034,6 +27133,10 @@
         "tags": [
           "catalog"
         ],
+        "x-list-exempt": {
+          "filter": "A closed list read whole; there is nothing to narrow it by.",
+          "sort": "The list has one fixed order, the order of its definition."
+        },
         "x-long-running": false,
         "x-required-role": [
           "authenticated"
@@ -27091,6 +27194,7 @@
                   "meta": {
                     "model_hash": "712b5ae602cd347a",
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 11,
@@ -27146,6 +27250,10 @@
         "tags": [
           "catalog"
         ],
+        "x-list-exempt": {
+          "filter": "A closed list read whole; there is nothing to narrow it by.",
+          "sort": "The list has one fixed order, the order of its definition."
+        },
         "x-long-running": false,
         "x-required-role": [
           "authenticated"
@@ -27195,6 +27303,7 @@
                   "meta": {
                     "model_hash": "712b5ae602cd347a",
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 6,
@@ -27250,6 +27359,10 @@
         "tags": [
           "catalog"
         ],
+        "x-list-exempt": {
+          "filter": "A closed list read whole; there is nothing to narrow it by.",
+          "sort": "The list has one fixed order, the order of its definition."
+        },
         "x-long-running": false,
         "x-required-role": [
           "authenticated"
@@ -27518,6 +27631,7 @@
                       "set_no": 13
                     },
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -29452,6 +29566,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -30283,9 +30398,11 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": true,
                       "next_cursor": "ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41",
                       "reason": null,
                       "returned": 1,
+                      "total": null,
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -30351,6 +30468,11 @@
         "tags": [
           "events"
         ],
+        "x-list-exempt": {
+          "fields": "An event is small and is given whole.",
+          "filter": "kinds, resource and kg narrow the feed; it takes no filter grammar.",
+          "sort": "The events come in the order they were made and cannot be ordered otherwise."
+        },
         "x-long-running": false,
         "x-required-role": [
           "read"
@@ -30634,6 +30756,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -31014,6 +31137,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -31832,6 +31956,7 @@
                   "meta": {
                     "model_hash": "712b5ae602cd347a",
                     "result_complete": {
+                      "has_more": true,
                       "next_cursor": "eyJ2IjoxLCJnIjoiNzEyYjVhZTYwMmNkMzQ3YSIsInEiOiI4MDliZWNjNGMzNWIyZmZhIiwiayI6WyJibWNfbWFjIl0sImkiOiJpcy5ibWNfbWFjIn0",
                       "reason": null,
                       "returned": 2,
@@ -32187,6 +32312,24 @@
           },
           {
             "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: name, created_at.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: alias, created_at, definition_set, generation, head_change_seq, kg_id, name, projection_state, readable_through, role, state.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -32211,6 +32354,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -33105,6 +33249,24 @@
           },
           {
             "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: no, created_at. Oldest first (no) when left out; -no gives the newest first.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: change_seq, created_at, definition_set, executor_version, generation, graph_hash, hash_rule_version, input_digest, kg_version_id, no, previous_kg_version_id, seal_kind.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -33130,6 +33292,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -33383,6 +33546,7 @@
                     },
                     "model_limits": [],
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -33457,6 +33621,10 @@
         "tags": [
           "kg"
         ],
+        "x-list-exempt": {
+          "fields": "A change is given whole.",
+          "sort": "The changes come in the order of the diff (entity, type, change kind)."
+        },
         "x-long-running": false,
         "x-required-role": [
           "read"
@@ -33570,6 +33738,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -33605,9 +33776,15 @@
                     }
                   ],
                   "meta": {
+                    "hidden": {
+                      "has_hidden": false,
+                      "hidden_reached": false,
+                      "hidden_reached_count": 0
+                    },
                     "hidden_count": 0,
                     "kg": "kg-63033b0ca389c35a",
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -33636,6 +33813,20 @@
             },
             "description": "A page of the health.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -33983,6 +34174,24 @@
           },
           {
             "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: object_id, display_name, object_type, <an attribute name>. An attribute may be sorted when every object type the search can match has it as a text or numeric attribute that is not volatile, deprecated or above the caller's grade floor (invalid_input.sort_field_unknown, permission.hidden_attribute); an object without a value comes last whichever way the sort goes. At most 3 keys; the object id is always added last.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: <an attribute name>, display_name, matched_on, object_id, object_type. The four base fields are always given; the attributes named (at most 20) are added to each item as attributes, as get gives them: masked above the caller's grade floor, with their grade and age (invalid_input.fields_unknown for a name no chosen type has).",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -34048,6 +34257,7 @@
                     },
                     "model_limits": [],
                     "result_complete": {
+                      "has_more": true,
                       "next_cursor": "eyJnIjoxLCJzIjoxLCJxIjoiMTRlNzRmM2JlNmVjZDQ1MyIsImsiOiJvYmpfOWVjZDJiOTZjMTNiNzQxMTUxMTc5MzI2MDU3YzRlNWMifQ",
                       "reason": "limit",
                       "returned": 2,
@@ -34349,6 +34559,7 @@
                     },
                     "model_limits": [],
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -34620,6 +34831,24 @@
           },
           {
             "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: step, link_type, direction, peer_type, peer_display_name. The order of the walk (step, link) when left out.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: basis, direction, grade, link_id, link_type, meaning, peer_display_name, peer_object_id, peer_type, step, via_hidden, via_object_id.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -34692,6 +34921,7 @@
                     },
                     "model_limits": [],
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -34763,6 +34993,200 @@
           }
         },
         "summary": "List the links of an object",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/objects:batch-get": {
+      "post": {
+        "description": "Reads up to 100 objects by id in one call, each as get reads one (the same include, the grade masking and the permissions on object conditions). An object that does not exist and one the caller may not read both come back in not_found. The objects returned count in the per-hour read limit of the account as the objects of a get do (REQ-519); a batch over 100 ids is refused.",
+        "operationId": "batchGetObjects",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "include": [
+                  "attributes"
+                ],
+                "object_ids": [
+                  "obj_0e54625b65d5501a4bdb9af739ac1907",
+                  "obj_00000000000000000000000000000000"
+                ]
+              },
+              "schema": {
+                "$ref": "#/components/schemas/BatchGetRequest"
+              }
+            }
+          },
+          "description": "The ids and the parts to read.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "items": [
+                      {
+                        "attributes": [
+                          {
+                            "basis": "configured",
+                            "grade": "fact",
+                            "name": "model",
+                            "seen_at": "2030-01-01T10:00:00Z",
+                            "source_ref": "src-inventory",
+                            "stale": false,
+                            "value": "M1"
+                          },
+                          {
+                            "basis": "observed",
+                            "grade": "fact",
+                            "name": "power_state",
+                            "seen_at": "2030-01-01T00:00:00Z",
+                            "stale": false,
+                            "value": "on",
+                            "volatile": true
+                          }
+                        ],
+                        "object": {
+                          "display_name": "Server SN-010100",
+                          "object_id": "obj_0e54625b65d5501a4bdb9af739ac1907",
+                          "object_type": "PhysicalServer"
+                        },
+                        "valid": {
+                          "from_change_seq": 1,
+                          "to_change_seq": null
+                        }
+                      }
+                    ],
+                    "not_found": [
+                      "obj_00000000000000000000000000000000"
+                    ]
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": false,
+                        "reason_code": "forbidden.role"
+                      }
+                    ],
+                    "as_of": {
+                      "change_seq": 1,
+                      "generation": 1,
+                      "kg": "kg-63033b0ca389c35a",
+                      "sealed_version": null,
+                      "volatile_as_of": "current"
+                    },
+                    "evidence": {
+                      "counts": {
+                        "assumed": 0,
+                        "fact": 2,
+                        "unknown": 0
+                      },
+                      "kinds": [
+                        "configured",
+                        "observed"
+                      ],
+                      "min_grade": "fact",
+                      "observation_age_seconds": 97445
+                    },
+                    "freshness": {
+                      "oldest_age_seconds": 97445,
+                      "state": "no_expected_period",
+                      "worst_source_id": null
+                    },
+                    "hidden": {
+                      "has_hidden": false,
+                      "hidden_passed": false,
+                      "hidden_passed_count": 0,
+                      "hidden_reached": false,
+                      "hidden_reached_count": 0
+                    },
+                    "model_limits": [],
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "served_by": {
+                      "role": "api_sql"
+                    },
+                    "trace_id": "tr-0123456789abcdef",
+                    "warnings": []
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BatchGetAnswer"
+                }
+              }
+            },
+            "description": "The objects found and the ids not found.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Get many objects",
         "tags": [
           "kg"
         ],
@@ -34992,6 +35416,7 @@
                     },
                     "model_limits": [],
                     "result_complete": {
+                      "has_more": true,
                       "next_cursor": "eyJnIjoxLCJzIjoxLCJxIjoiMTRlNzRmM2JlNmVjZDQ1MyIsImsiOiJvYmpfOWVjZDJiOTZjMTNiNzQxMTUxMTc5MzI2MDU3YzRlNWMifQ",
                       "reason": "limit",
                       "returned": 2,
@@ -35199,6 +35624,7 @@
                     },
                     "model_limits": [],
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -35518,6 +35944,7 @@
                     },
                     "model_limits": [],
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -35817,6 +36244,7 @@
                     },
                     "model_limits": [],
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -36793,6 +37221,36 @@
               "type": "object"
             },
             "style": "deepObject"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: kind, dataset, key, field. The order of the store (dataset, key, field, kind, reason) when left out; a sort reads every problem of the source and is refused (invalid_input.param_invalid) when it has more than 50000.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: dataset, field, key, kind, reason.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "true counts the problems on this page too; the first page (no cursor) always does.",
+            "in": "query",
+            "name": "total",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -36811,6 +37269,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -36827,6 +37286,20 @@
             },
             "description": "A page of the list.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -36964,6 +37437,7 @@
                     },
                     "model_limits": [],
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -37079,6 +37553,7 @@
                   "meta": {
                     "model_hash": "712b5ae602cd347a",
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 10,
@@ -37137,6 +37612,10 @@
         "tags": [
           "type-registry"
         ],
+        "x-list-exempt": {
+          "filter": "A closed list read whole; there is nothing to narrow it by.",
+          "sort": "The list has one fixed order, the order of its definition."
+        },
         "x-long-running": false,
         "x-required-role": [
           "read"
@@ -37336,6 +37815,7 @@
                   "meta": {
                     "model_hash": "712b5ae602cd347a",
                     "result_complete": {
+                      "has_more": true,
                       "next_cursor": "eyJ2IjoxLCJnIjoiNzEyYjVhZTYwMmNkMzQ3YSIsInEiOiI4MDliZWNjNGMzNWIyZmZhIiwiayI6WyIyIl0sImkiOiJsdC5tb3VudGVkX2luIn0",
                       "reason": null,
                       "returned": 2,
@@ -37607,6 +38087,7 @@
                   "meta": {
                     "model_hash": "712b5ae602cd347a",
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 22,
@@ -37668,6 +38149,10 @@
         "tags": [
           "type-registry"
         ],
+        "x-list-exempt": {
+          "filter": "The bindings of one link type, read whole.",
+          "sort": "The list has one fixed order, the order of its definition."
+        },
         "x-long-running": false,
         "x-required-role": [
           "read"
@@ -37957,6 +38442,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -37979,6 +38467,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -37995,6 +38484,20 @@
             },
             "description": "A page of the metrics.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -38085,6 +38588,14 @@
                   ],
                   "meta": {
                     "kg": "main",
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": null,
+                      "truncated": false
+                    },
                     "trace_id": "tr-0123456789abcdef",
                     "truncated": false
                   }
@@ -38363,6 +38874,7 @@
                   "meta": {
                     "model_hash": "712b5ae602cd347a",
                     "result_complete": {
+                      "has_more": true,
                       "next_cursor": "eyJ2IjoxLCJnIjoiNzEyYjVhZTYwMmNkMzQ3YSIsInEiOiI0YjM1MjA5NGQ4MmE1ZmM2IiwiayI6WyIyIl0sImkiOiJvdC5zaXRlIn0",
                       "reason": null,
                       "returned": 2,
@@ -38796,6 +39308,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -38834,6 +39349,7 @@
                   "meta": {
                     "kg": "main",
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -38850,6 +39366,20 @@
             },
             "description": "A page of the objectives.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -39677,6 +40207,20 @@
             "required": false,
             "schema": {
               "properties": {
+                "risk_grade": {
+                  "description": "Filter on the grade of the risk (R0 to R3) of a proposal that is not merged or closed; the proposals of the other states have none.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
                 "state": {
                   "description": "Filter on state.",
                   "properties": {
@@ -39695,6 +40239,27 @@
               "type": "object"
             },
             "style": "deepObject"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: created_at, updated_at, state. Newest created first when left out.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: approvals, approvals_given, approvals_needed, branch_id, close_reason, closed_by, content_hash, created_at, created_by, emergency_reason, merged_set_no, origin, proposal_id, risk_grade, state, summary, title, updated_at, version.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -39705,6 +40270,8 @@
                   "data": [
                     {
                       "approvals": [],
+                      "approvals_given": 0,
+                      "approvals_needed": 1,
                       "branch_id": "B-000001",
                       "close_reason": null,
                       "closed_by": null,
@@ -39720,6 +40287,7 @@
                       "merged_set_no": null,
                       "origin": "change",
                       "proposal_id": "P-000001",
+                      "risk_grade": "R1",
                       "state": "in_review",
                       "summary": null,
                       "title": "Add an owner property",
@@ -39729,6 +40297,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -39745,6 +40314,20 @@
             },
             "description": "A page of the proposals.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -40912,6 +41495,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -41195,6 +41779,9 @@
           },
           {
             "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -41219,9 +41806,11 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
+                      "total": null,
                       "truncated": false
                     },
                     "trace_id": "tr-000001"
@@ -41234,6 +41823,20 @@
             },
             "description": "A page of the list.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -41268,6 +41871,11 @@
         "tags": [
           "ingest"
         ],
+        "x-list-exempt": {
+          "fields": "An event of the timeline is small and is given whole.",
+          "filter": "The timeline of one resource, read whole.",
+          "sort": "The events come newest first and cannot be ordered otherwise."
+        },
         "x-long-running": false,
         "x-required-role": [
           "read"
@@ -41325,6 +41933,7 @@
                   "meta": {
                     "model_hash": "712b5ae602cd347a",
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 8,
@@ -41380,6 +41989,10 @@
         "tags": [
           "type-registry"
         ],
+        "x-list-exempt": {
+          "filter": "A closed list read whole; there is nothing to narrow it by.",
+          "sort": "The list has one fixed order, the order of its definition."
+        },
         "x-long-running": false,
         "x-required-role": [
           "authenticated"
@@ -41528,6 +42141,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -42804,6 +43418,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -42851,6 +43466,9 @@
         "tags": [
           "secrets"
         ],
+        "x-list-exempt": {
+          "filter": "The secrets of the server, a short list read whole (the values are never given)."
+        },
         "x-long-running": false,
         "x-required-role": [
           "read"
@@ -43892,6 +44510,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -43928,6 +44549,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -43944,6 +44566,20 @@
             },
             "description": "A page of the list.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -45010,6 +45646,36 @@
               "type": "object"
             },
             "style": "deepObject"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: id, started_at, updated_at, stage, kg, source_id. Newest first (-id) when left out; any other sort reads the newest 5000 runs the caller may read and says so in result_complete (truncated, reason sort_window).",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: accept, apply_mode, cancel_asked_at, end, ended_at, guard, id, kg, kind, report, review, source_id, stage, started_at, times, trigger, updated_at.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "true counts the runs the caller may read (up to 5000) and gives it as result_complete.total; otherwise total is null.",
+            "in": "query",
+            "name": "total",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -45101,9 +45767,11 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
+                      "total": null,
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -45116,6 +45784,20 @@
             },
             "description": "A page of the list.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
@@ -46185,6 +46867,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -46556,6 +47239,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -47076,6 +47760,7 @@
                   "meta": {
                     "model_hash": "712b5ae602cd347a",
                     "result_complete": {
+                      "has_more": true,
                       "next_cursor": "eyJ2IjoxLCJnIjoiNzEyYjVhZTYwMmNkMzQ3YSIsInEiOiI4MDliZWNjNGMzNWIyZmZhIiwiayI6WyJDb21tb24iXSwiaSI6InRyLmNvbW1vbiJ9",
                       "reason": null,
                       "returned": 2,
@@ -48405,6 +49090,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -48592,6 +49278,7 @@
                   ],
                   "meta": {
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 1,
@@ -48961,6 +49648,7 @@
                   "meta": {
                     "model_hash": "712b5ae602cd347a",
                     "result_complete": {
+                      "has_more": false,
                       "next_cursor": null,
                       "reason": null,
                       "returned": 14,

@@ -46,7 +46,7 @@ func (c *call) listAlertRules() {
 		return
 	}
 	d := &listDef{filters: map[string][]string{"kind": opsEqIn, "severity": opsEqIn, "route": opsEqIn, "enabled": opsEqIn, "origin": opsEqIn},
-		sorts: []string{"rule_id"}, defSort: []string{"rule_id"}}
+		sorts: []string{"rule_id", "kind", "severity"}, defSort: []string{"rule_id"}}
 	for _, r := range rules {
 		enabled := "false"
 		if r.Enabled {
@@ -55,7 +55,7 @@ func (c *call) listAlertRules() {
 		d.rows = append(d.rows, row{id: r.ID, out: r.View(), vals: map[string]any{"rule_id": r.ID, "kind": r.Kind, "severity": r.Severity, "route": r.Route, "enabled": enabled, "origin": r.Origin}})
 	}
 	d = finishFields(d, "rule_id", "kind", "severity", "route", "enabled", "origin", "match", "min_state")
-	c.serveList(d, "", "", nil)
+	c.serveList(d, "", bodyETag, nil)
 }
 
 // listAlerts serves GET /v1/alerts?kg=: the issues of a KG whose root cause the caller sees.
@@ -83,8 +83,7 @@ func (c *call) listAlerts() {
 	if l.Hidden != nil {
 		extra["hidden_count"] = *l.Hidden
 	}
-	c.w.Header().Set("Cache-Control", "no-store")
-	c.serveList(d, "", "", extra, "kg")
+	c.serveList(d, "", bodyETag, extra, "kg")
 }
 
 // getAlert serves GET /v1/alerts/{alert_id}: one issue with its occurrences, its silences and how each was handed over.

@@ -93,7 +93,7 @@ func (e *Engine) Expect(ctx context.Context, in ExpectInput, f ReadFilter) (Answ
 	if err != nil {
 		return zero, err
 	}
-	attrs, err := e.attributes(ctx, r, info, v)
+	attrs, err := e.attributes(ctx, r, info, v, nil)
 	if err != nil {
 		return zero, err
 	}

@@ -3,6 +3,8 @@ package query
 import (
 	"context"
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -25,6 +27,86 @@ type NeighborsInput struct {
 	Direction string
 	MaxSteps  int
 	PeerTypes []string
+	// Sort is the order of the items: the fields of an item named in NeighborSortFields. Nothing keeps the order of the walk (the step, then the link). The step
+	// and the link are always the last keys (REQ-1304).
+	Sort []SortKey
+}
+
+// The fields of an item of neighbors that a sort may name.
+const (
+	NeighborSortStep      = "step"
+	NeighborSortLinkType  = "link_type"
+	NeighborSortDirection = "direction"
+	NeighborSortPeerType  = "peer_type"
+	NeighborSortPeerName  = "peer_display_name"
+)
+
+// NeighborSortFields are the fields of an item a sort of neighbors may name.
+func NeighborSortFields() []string {
+	return []string{NeighborSortStep, NeighborSortLinkType, NeighborSortDirection, NeighborSortPeerType, NeighborSortPeerName}
+}
+
+// CheckNeighborSort refuses a sort that names a field no item has, twice, or more keys than MaxSortKeys.
+func CheckNeighborSort(keys []SortKey) error {
+	if err := CheckSortKeys(keys); err != nil {
+		return err
+	}
+	for _, k := range keys {
+		known := false
+		for _, f := range NeighborSortFields() {
+			known = known || f == k.Field
+		}
+		if !known {
+			return kernel.Errorf(CodeSortField, "no field %q on an item of neighbors; the fields are %v", k.Field, NeighborSortFields())
+		}
+	}
+	return nil
+}
+
+// NeighborSortClass is the class of the values of a field of an item: the step is a number, the rest is text.
+func NeighborSortClass(field string) SortClass {
+	if field == NeighborSortStep {
+		return SortNumber
+	}
+	return SortText
+}
+
+// neighborSortVal is the value of a field of an item.
+func neighborSortVal(it NeighborItem, field string) sortVal {
+	switch field {
+	case NeighborSortStep:
+		return numberVal(strconv.Itoa(it.Step))
+	case NeighborSortLinkType:
+		return textVal(it.LinkType)
+	case NeighborSortDirection:
+		return textVal(it.Direction)
+	case NeighborSortPeerType:
+		return textVal(it.PeerType)
+	}
+	return textVal(it.PeerDisplayName)
+}
+
+// neighborLess orders two items by the keys, then by the step and the link.
+func neighborCmp(a, b NeighborItem, keys []SortKey) int {
+	for _, k := range keys {
+		if c := neighborSortVal(a, k.Field).cmp(neighborSortVal(b, k.Field), k.Desc); c != 0 {
+			return c
+		}
+	}
+	if a.Step != b.Step {
+		return cmpInt(a.Step, b.Step)
+	}
+	return strings.Compare(a.LinkID, b.LinkID)
+}
+
+func cmpInt(a, b int) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
 }
 
 // NeighborGroup counts the links of one kind among the answer, without those that reach hidden objects.
@@ -76,8 +158,11 @@ func (e *Engine) Neighbors(ctx context.Context, in NeighborsInput, f ReadFilter)
 	if err != nil {
 		return zero, err
 	}
+	if err := CheckNeighborSort(in.Sort); err != nil {
+		return zero, err
+	}
 	fp := fingerprint("neighbors", in.ObjectID, strs(in.LinkTypes), strs(in.Meanings), in.Direction, plan.steps, strs(in.PeerTypes),
-		in.View, in.KGVersionID, seqPart(in.ChangeSeq), in.Shape)
+		in.View, in.KGVersionID, seqPart(in.ChangeSeq), in.Shape, SortParts(in.Sort))
 	r, err := e.open(ctx, in.Common, fp, f)
 	if err != nil {
 		return zero, err
@@ -101,7 +186,10 @@ func (e *Engine) Neighbors(ctx context.Context, in NeighborsInput, f ReadFilter)
 		Object: ObjectRef{ObjectID: start.String(), ObjectType: e.types.byNo[sv.row.TypeNo].typ.Name, DisplayName: sv.row.Name},
 		Groups: groupItems(items),
 	}
-	page, rc := e.pageItems(r, items, fp)
+	page, rc, err := e.pageItems(r, items, fp, in.Sort)
+	if err != nil {
+		return zero, err
+	}
 	if r.c.Shape == ShapeItems {
 		data.Items = page
 	}
@@ -351,19 +439,33 @@ func groupItems(items []NeighborItem) []NeighborGroup {
 }
 
 // pageItems cuts the items to the page after the cursor and fills the
-// completeness; the evidence counts the links that are returned.
-func (e *Engine) pageItems(r *read, items []NeighborItem, fp string) ([]NeighborItem, ResultComplete) {
+// completeness; the evidence counts the links that are returned. The items
+// are put in the order of the sort first, when the question has one.
+func (e *Engine) pageItems(r *read, items []NeighborItem, fp string, keys []SortKey) ([]NeighborItem, ResultComplete, error) {
 	rc := ResultComplete{Total: len(items)}
 	if r.c.Shape != ShapeItems {
-		return nil, rc
+		return nil, rc, nil
+	}
+	if len(keys) > 0 {
+		sort.SliceStable(items, func(i, j int) bool { return neighborCmp(items[i], items[j], keys) < 0 })
 	}
 	start := 0
 	if r.cur != nil {
+		if len(r.cur.Vals) != len(keys) {
+			return nil, rc, kernel.Errorf(CodeCursorInvalid, "the cursor is not one this query issued")
+		}
+		probe := NeighborItem{Step: r.cur.Step, LinkID: r.cur.After}
+		vals := map[string]sortVal{}
+		for i, k := range keys {
+			vals[k.Field] = valOfCursor(r.cur.Vals[i], NeighborSortClass(k.Field))
+		}
 		start = sort.Search(len(items), func(i int) bool {
-			if items[i].Step != r.cur.Step {
-				return items[i].Step > r.cur.Step
+			for _, k := range keys {
+				if c := neighborSortVal(items[i], k.Field).cmp(vals[k.Field], k.Desc); c != 0 {
+					return c > 0
+				}
 			}
-			return items[i].LinkID > r.cur.After
+			return neighborCmp(items[i], probe, nil) > 0
 		})
 	}
 	end := start + r.c.Limit
@@ -378,11 +480,15 @@ func (e *Engine) pageItems(r *read, items []NeighborItem, fp string) ([]Neighbor
 	rc.Returned = len(page)
 	if rc.Truncated {
 		last := page[len(page)-1]
-		next := cursor{Gen: r.info.Generation, Seq: r.info.Seq, Version: versionOf(r.info), Query: fp, Step: last.Step, After: last.LinkID}.encode()
+		cur := cursor{Gen: r.info.Generation, Seq: r.info.Seq, Version: versionOf(r.info), Query: fp, Step: last.Step, After: last.LinkID}
+		for _, k := range keys {
+			cur.Vals = append(cur.Vals, neighborSortVal(last, k.Field).cursorText())
+		}
+		next := cur.encode()
 		rc.NextCursor = &next
 	}
 	for _, it := range page {
 		r.use.Add(model.Grade(it.Grade), model.Basis(it.Basis), "", "")
 	}
-	return page, rc
+	return page, rc, nil
 }

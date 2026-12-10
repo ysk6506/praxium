@@ -55,7 +55,13 @@ function operation(over: JsonObject): JsonObject {
     "x-required-role": ["read"],
     "x-safe": true,
     "x-long-running": false,
-    parameters: [ref("parameters", "Limit"), ref("parameters", "Cursor")],
+    parameters: [
+      ref("parameters", "Limit"),
+      ref("parameters", "Cursor"),
+      ref("parameters", "Filter"),
+      ref("parameters", "Sort"),
+      ref("parameters", "Fields"),
+    ],
     responses: {
       "200": {
         description: "A page.",
@@ -91,6 +97,9 @@ export function healthyContract(): JsonObject {
       parameters: {
         Limit: parameter("limit", "query"),
         Cursor: parameter("cursor", "query"),
+        Filter: parameter("filter", "query"),
+        Sort: parameter("sort", "query"),
+        Fields: parameter("fields", "query"),
         IdempotencyKey: parameter("Idempotency-Key", "header"),
         IfMatch: parameter("If-Match", "header"),
       },
@@ -134,7 +143,13 @@ export function healthyContract(): JsonObject {
         ListMeta: {
           type: "object",
           description: "List meta.",
-          properties: { result_complete: { type: "object", description: "Done." } },
+          properties: {
+            result_complete: {
+              type: "object",
+              description: "Done.",
+              properties: { total: { type: "integer", description: "How many." } },
+            },
+          },
           required: ["result_complete"],
         },
         ThingList: {
