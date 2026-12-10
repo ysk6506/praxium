@@ -125,11 +125,13 @@ const BY_CODE: Readonly<Record<string, Pick<ErrorView, "kind" | "title" | "messa
     message: "정의나 설정 때문에 시작할 수 없습니다.",
     hint: "서버 로그에서 trace_id(추적 ID)로 이유를 볼 수 있습니다. 정의나 시크릿을 고친 뒤에 다시 시작하십시오.",
   },
-  "server.ingest_disabled": {
+  // A feature the server does not offer (ADR-0214): params.feature names it, params.flag the flag that turns it on and params.store the store it needs.
+  "server.feature_disabled": {
     kind: "server",
-    title: "이 서버는 수집을 하지 않습니다",
-    message: "이 서버는 -source-ingestion 없이 시작되어 수집을 하지 않습니다.",
-    hint: "서버를 -source-ingestion과 함께 다시 시작해야 합니다. 방법은 '서버 운영하기' 안내서에 있습니다.",
+    title: "이 서버는 이 기능을 쓰지 않습니다",
+    message:
+      "이 서버는 이 기능을 켜지 않고 시작되었거나, 서버의 저장소가 이 기능을 지원하지 않습니다.",
+    hint: "서버를 다시 시작해야 켤 수 있습니다. 방법은 '서버 운영하기' 안내서의 기능 표에 있습니다.",
   },
   // The definitions a server holds (ADR-0152): a KG whose storage does not fit them is not read. params.reason refines it.
   "conflict.kg_schema_mismatch": {
@@ -270,15 +272,9 @@ function refinedRun(view: ErrorView): ErrorView {
 
 /** What the server said, when its reason changes what a person should do. */
 function refined(view: ErrorView): ErrorView {
+  if (view.code === "server.feature_disabled") return refinedFeature(view);
   if (view.code !== "conflict.idempotency_key_reused") return refinedRun(view);
   switch (view.params?.reason) {
-    case "in_progress":
-      return {
-        ...view,
-        title: "같은 요청이 처리 중입니다",
-        message: "먼저 보낸 같은 요청을 서버가 아직 처리하고 있습니다.",
-        hint: "잠시 뒤 결과를 확인하십시오.",
-      };
     case "secret_shown_once":
       return {
         ...view,
@@ -290,6 +286,25 @@ function refined(view: ErrorView): ErrorView {
     default:
       return view;
   }
+}
+
+/** A feature the server does not offer, in the words of the flag that turns it on (ADR-0214). */
+function refinedFeature(view: ErrorView): ErrorView {
+  const flag = view.params?.flag;
+  if (view.params?.feature === "source_ingestion") {
+    return {
+      ...view,
+      title: "이 서버는 수집을 하지 않습니다",
+      message: "이 서버는 -source-ingestion 없이 시작되어 수집을 하지 않습니다.",
+    };
+  }
+  if (typeof flag === "string" && flag !== "") {
+    return {
+      ...view,
+      hint: `서버를 ${flag}와 함께 다시 시작해야 켤 수 있습니다. 방법은 '서버 운영하기' 안내서의 기능 표에 있습니다.`,
+    };
+  }
+  return view;
 }
 
 /** The version the server holds now, when it refused a change because the version sent was old (412). */

@@ -3,7 +3,6 @@ package queryexec
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
@@ -43,46 +42,49 @@ func likes() []string {
 // DO, and gives them to the account that runs it, which is the account of the executor and of the schema manager. It needs a role that owns the
 // functions of the catalog (a superuser); with a role that does not, PostgreSQL leaves the rights as they were, and CheckHardened says so. It
 // can be run again.
-func Harden(ctx context.Context, h *pgconn.Handle) error {
+func Harden(ctx context.Context, h *pgconn.Handle) error { return HardenFor(ctx, h, "") }
+
+// HardenFor does what Harden does and gives the rights to the role grantee, the account the server logs in as, so that a superuser can harden
+// the database once and the server run as an account that is not one (ADR-0214). An empty grantee is the account that runs it. The role has to exist.
+func HardenFor(ctx context.Context, h *pgconn.Handle, grantee string) error {
 	tx, err := h.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	rows, err := tx.QueryContext(ctx, `SELECT format('%I.%I(%s)', 'pg_catalog', p.proname, pg_get_function_identity_arguments(p.oid))
-		FROM pg_catalog.pg_proc p WHERE `+matchSQL+` ORDER BY 1`, strings.Join(dangerousNames, ","), strings.Join(likes(), ","))
-	if err != nil {
+	if _, err := tx.ExecContext(ctx, HardenScript(grantee)); err != nil {
 		return err
-	}
-	var sigs []string
-	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		sigs = append(sigs, s)
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	for _, s := range sigs {
-		for _, q := range []string{"REVOKE EXECUTE ON FUNCTION " + s + " FROM PUBLIC", "GRANT EXECUTE ON FUNCTION " + s + " TO CURRENT_USER"} {
-			if _, err := tx.ExecContext(ctx, q); err != nil {
-				return fmt.Errorf("%s: %w", q, err)
-			}
-		}
-	}
-	for _, q := range []string{
-		"REVOKE USAGE ON LANGUAGE plpgsql FROM PUBLIC", "GRANT USAGE ON LANGUAGE plpgsql TO CURRENT_USER",
-		"REVOKE SELECT ON pg_catalog.pg_stat_activity FROM PUBLIC", "GRANT SELECT ON pg_catalog.pg_stat_activity TO CURRENT_USER",
-	} {
-		if _, err := tx.ExecContext(ctx, q); err != nil {
-			return fmt.Errorf("%s: %w", q, err)
-		}
 	}
 	return tx.Commit()
 }
+
+// HardenScript is the hardening as one SQL statement (a DO block) that a superuser can run with psql where the program cannot reach the database: the
+// functions are found in the catalog of the server that runs it, so a function that a later version adds to a family is taken in too. HardenFor runs
+// the same text, so there is one list of what is taken back.
+func HardenScript(grantee string) string {
+	to := "' TO CURRENT_USER'"
+	if grantee != "" {
+		to = "' TO ' || quote_ident(" + sqlLiteral(grantee) + ")"
+	}
+	where := strings.NewReplacer("$1", sqlLiteral(strings.Join(dangerousNames, ",")), "$2", sqlLiteral(strings.Join(likes(), ","))).Replace(matchSQL)
+	return `DO $harden$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT format('%I.%I(%s)', 'pg_catalog', p.proname, pg_get_function_identity_arguments(p.oid)) AS sig
+      FROM pg_catalog.pg_proc p WHERE ` + where + ` ORDER BY 1 LOOP
+    EXECUTE 'REVOKE EXECUTE ON FUNCTION ' || r.sig || ' FROM PUBLIC';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION ' || r.sig || ` + to + `;
+  END LOOP;
+  EXECUTE 'REVOKE USAGE ON LANGUAGE plpgsql FROM PUBLIC';
+  EXECUTE 'GRANT USAGE ON LANGUAGE plpgsql' || ` + to + `;
+  EXECUTE 'REVOKE SELECT ON pg_catalog.pg_stat_activity FROM PUBLIC';
+  EXECUTE 'GRANT SELECT ON pg_catalog.pg_stat_activity' || ` + to + `;
+END
+$harden$;`
+}
+
+// sqlLiteral is a text as an SQL string literal.
+func sqlLiteral(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
 // CheckHardened says whether the database is as Harden leaves it. It asks the server and does not read statements: whether the public may run
 // each function, use the language, read the view, and which dangerous extensions are installed. The error names what is wrong, not more than a

@@ -168,7 +168,7 @@ func TestDgrAnAcceptanceIsRefusedWithTheCodeOfItsReason(t *testing.T) {
 		t.Fatalf("a body past the limit: %d %s", rec.Code, rec.Body.String())
 	}
 	r := dgrAsk(t, dgrServer(t, nil, access.RoleOperator), `{}`, "dgr-key-0005")
-	if r.status != http.StatusConflict || irParams(t, r)["reason"] != "no_definitions_record" {
+	if r.status != http.StatusServiceUnavailable || r.code(t) != "server.feature_disabled" || irParams(t, r)["feature"] != "definitions_accept" {
 		t.Fatalf("a store without the record: %d %s", r.status, r.body)
 	}
 }

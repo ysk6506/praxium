@@ -158,7 +158,7 @@ func TestQscAGradeRoleHasNoRightOnTheSetForALargeApplyOfAHigherGrade(t *testing.
 	})
 }
 
-// [REQ-627]
+// [REQ-627] [REQ-567]
 func TestQscTheSetForALargeApplyHasOnlyWhatIsReadableThroughTheWatermark(t *testing.T) {
 	w := qscOpen(t)
 	for _, c := range []struct {

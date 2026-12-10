@@ -8,7 +8,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
-// [REQ-132] [REQ-135] [REQ-246] [REQ-247] [REQ-248] [REQ-249] [REQ-270]
+// [REQ-132] [REQ-135] [REQ-570] [REQ-246] [REQ-247] [REQ-248] [REQ-249] [REQ-270]
 func TestV2StorePassesTheSuite(t *testing.T) {
 	// The caller's clock decides when a lease has run out, as the suite moves a clock of its own.
 	factory := func(tb graphcheck.TB) graph.Store { return pgstore.NewTestStoreWith(tb, pgstore.LeaseClockCaller) }

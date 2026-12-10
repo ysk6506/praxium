@@ -1941,7 +1941,7 @@
         }
       },
       "IngestUnavailable": {
-        "description": "The server cannot take part in the runs of sources now: it was not started with -source-ingestion (server.ingest_disabled), it is going down (server.ingest_service_closed), or its record of runs cannot answer (server.unavailable). Only the first needs a person; the others pass.",
+        "description": "The server cannot take part in the runs of sources now: it does not offer the feature, because it was not started with -source-ingestion (server.feature_disabled; params.feature, params.flag and params.store say what turns it on), it is going down (server.ingest_service_closed), or its record of runs cannot answer (server.unavailable). Only the first needs a person; the others pass.",
         "headers": {
           "X-Trace-Id": {
             "$ref": "#/components/headers/TraceId"
@@ -1953,10 +1953,15 @@
               "$ref": "#/components/schemas/Problem"
             },
             "example": {
-              "type": "/v1/problems/server.ingest_disabled",
+              "type": "/v1/problems/server.feature_disabled",
               "title": "Server error",
               "status": 503,
-              "code": "server.ingest_disabled",
+              "code": "server.feature_disabled",
+              "params": {
+                "feature": "source_ingestion",
+                "flag": "-source-ingestion",
+                "store": "postgres"
+              },
               "trace_id": "tr-0123456789abcdef"
             }
           }

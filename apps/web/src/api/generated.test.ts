@@ -10,7 +10,7 @@ const functions = Object.entries(operations).filter(([, value]) => typeof value 
   AnyOperation,
 ][];
 
-describe("[REQ-276] the generated functions are the operations of the contract", () => {
+describe("[REQ-276] [REQ-242] the generated functions are the operations of the contract", () => {
   it("has one function for every operation in the table and none besides", () => {
     expect(functions.map(([name]) => name).sort()).toEqual(Object.keys(operationTable).sort());
   });

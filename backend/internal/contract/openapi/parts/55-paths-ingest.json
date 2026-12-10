@@ -4,7 +4,7 @@
       "get": {
         "operationId": "listSources",
         "summary": "List the sources of the definitions",
-        "description": "The sources of the definitions that have a mapping, which is what a run can be started for, each with the run it had last. A source is shown by its id, its name, its adapter and its datasets, never by how it is reached: no address, no database, no name of a secret and no value. The source scope of the caller's grants decides which sources are listed: one outside it is left out (ADR-0213). Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The sources of the definitions that have a mapping, which is what a run can be started for, each with the run it had last. A source is shown by its id, its name, its adapter and its datasets, never by how it is reached: no address, no database, no name of a secret and no value. The source scope of the caller's grants decides which sources are listed: one outside it is left out (ADR-0213). Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "tags": ["ingest"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -143,7 +143,7 @@
       "get": {
         "operationId": "getSource",
         "summary": "Read one source of the definitions",
-        "description": "One source of the definitions that has a mapping, with the run it had last in any KG. A source outside the source scope of the caller is not_found.resource (ADR-0213). The meta says whether the caller may start a run of it. Never how the source is reached: no address, no database, no name of a secret and no value. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "One source of the definitions that has a mapping, with the run it had last in any KG. A source outside the source scope of the caller is not_found.resource (ADR-0213). The meta says whether the caller may start a run of it. Never how the source is reached: no address, no database, no name of a secret and no value. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "tags": ["ingest"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -235,7 +235,7 @@
       "get": {
         "operationId": "suggestMapping",
         "summary": "Suggest a mapping for a dataset of a source",
-        "description": "For one dataset of a source of the definitions and one object type of the model, which column may give which attribute and which columns may identify the object, by the fixed rules: the names of the columns against the names of the attributes and their aliases, and the identity keys of the type whose properties all have a column. The same dataset and type give the same answer, and nothing is applied. It reads the definitions and the model only: no cell of the source, so no sample and no statistics. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "For one dataset of a source of the definitions and one object type of the model, which column may give which attribute and which columns may identify the object, by the fixed rules: the names of the columns against the names of the attributes and their aliases, and the identity keys of the type whose properties all have a column. The same dataset and type give the same answer, and nothing is applied. It reads the definitions and the model only: no cell of the source, so no sample and no statistics. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "tags": ["ingest"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -357,7 +357,7 @@
       "get": {
         "operationId": "suggestDatasets",
         "summary": "Find the datasets of a source that may give an attribute",
-        "description": "Starts from an attribute of an object type that has no value yet and lists the datasets of the source that have a column that may give it, the surest first, by the same fixed rules as the suggestion of a mapping (the names of the columns against the name of the attribute and its aliases). Nothing is applied, and no cell of the source is read. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "Starts from an attribute of an object type that has no value yet and lists the datasets of the source that have a column that may give it, the surest first, by the same fixed rules as the suggestion of a mapping (the names of the columns against the name of the attribute and its aliases). Nothing is applied, and no cell of the source is read. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "tags": ["ingest"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -459,7 +459,7 @@
       "get": {
         "operationId": "listSyncRuns",
         "summary": "List the runs of the sources",
-        "description": "The runs, newest first, of every source and KG or of those the filter picks. A page holds at most 100 runs whatever the limit; the cursor goes on from its last run, and a full page has one even when no run follows. The list has no total. A run of a source outside the source scope of the caller, or of a KG that none of its grants reaches, is left out, and the rows by type of its report are those of the types the caller reads (ADR-0213). A run is shown as its record says, with its report of counts and codes; never the server that drives it or its lease. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The runs, newest first, of every source and KG or of those the filter picks. A page holds at most 100 runs whatever the limit; the cursor goes on from its last run, and a full page has one even when no run follows. The list has no total. A run of a source outside the source scope of the caller, or of a KG that none of its grants reaches, is left out, and the rows by type of its report are those of the types the caller reads (ADR-0213). A run is shown as its record says, with its report of counts and codes; never the server that drives it or its lease. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "tags": ["ingest"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -837,7 +837,7 @@
       "get": {
         "operationId": "getSyncRun",
         "summary": "Read one run",
-        "description": "One run as its record says, with its report of counts and codes; the report grows while the run goes on. A run outside the source scope of the caller is not_found.resource, and the rows by type of its report are those of the types the caller reads (ADR-0213). A run that ended other than by succeeding says why in end.code (ingest_guard_stop is a safeguard that stopped it) and, for a failure, in end.class. Never the server that drives the run, its lease or a value of the source. guard lists the reasons the safeguards found before the apply, each with whether it stopped the run: kept for a run they let go on too, so a run that computed everything says why (definitions_changed, computation_rules_changed, first_apply). The meta says whether the caller may cancel it now. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "One run as its record says, with its report of counts and codes; the report grows while the run goes on. A run outside the source scope of the caller is not_found.resource, and the rows by type of its report are those of the types the caller reads (ADR-0213). A run that ended other than by succeeding says why in end.code (ingest_guard_stop is a safeguard that stopped it) and, for a failure, in end.class. Never the server that drives the run, its lease or a value of the source. guard lists the reasons the safeguards found before the apply, each with whether it stopped the run: kept for a run they let go on too, so a run that computed everything says why (definitions_changed, computation_rules_changed, first_apply). The meta says whether the caller may cancel it now. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "tags": ["ingest"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -1196,7 +1196,7 @@
       "get": {
         "operationId": "listRecordProblems",
         "summary": "List the record problems of a source of a KG",
-        "description": "The problems the records of a source have now in the KG, in the order of the dataset, the key, the field, the kind and the reason (each by its bytes): what the cleaning of the runs of the source left, not a record of one run. They hold values of the source (the keys, the words of the reasons), so the caller needs the role that reads the KG, as for its objects, and a grant that reads the whole KG (permission.not_in_scope, no_whole_read, otherwise); reading the runs is not enough. A source outside the source scope of the caller is not_found.resource (ADR-0213). A source that the definitions have and that is not put to the KG has no problem (an empty list); one that neither the definitions have nor the KG is not_found.resource, and a KG that is not there too. The first page counts them all (result_complete.total); the pages after it do not. The cursor is a place in the order, not a moment: a run that changes the problems between two pages does not make the cursor fail, and the pages are then not one moment's list. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The problems the records of a source have now in the KG, in the order of the dataset, the key, the field, the kind and the reason (each by its bytes): what the cleaning of the runs of the source left, not a record of one run. They hold values of the source (the keys, the words of the reasons), so the caller needs the role that reads the KG, as for its objects, and a grant that reads the whole KG (permission.not_in_scope, no_whole_read, otherwise); reading the runs is not enough. A source outside the source scope of the caller is not_found.resource (ADR-0213). A source that the definitions have and that is not put to the KG has no problem (an empty list); one that neither the definitions have nor the KG is not_found.resource, and a KG that is not there too. The first page counts them all (result_complete.total); the pages after it do not. The cursor is a place in the order, not a moment: a run that changes the problems between two pages does not make the cursor fail, and the pages are then not one moment's list. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "tags": ["ingest"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -1658,7 +1658,7 @@
       "get": {
         "operationId": "getResourceTimeline",
         "summary": "Read the timeline of a resource",
-        "description": "The events of a resource, newest first. A source has one: an event for each of its runs (a run going on, succeeded, failed, waiting for a confirm, canceled, discarded or stopped by the safeguards), each with the run it is made from and a sentence of counts. A page holds at most 100 events whatever the limit; the cursor goes on from its last event, and a full page has one even when no event follows. The list has no total. A resource kind other than source, and a source that has no run and is not in the definitions, are not_found.resource. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The events of a resource, newest first. A source has one: an event for each of its runs (a run going on, succeeded, failed, waiting for a confirm, canceled, discarded or stopped by the safeguards), each with the run it is made from and a sentence of counts. A page holds at most 100 events whatever the limit; the cursor goes on from its last event, and a full page has one even when no event follows. The list has no total. A resource kind other than source, and a source that has no run and is not in the definitions, are not_found.resource. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "tags": ["ingest"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -2089,7 +2089,7 @@
       "post": {
         "operationId": "maskRawRecords",
         "summary": "Take the content out of raw records",
-        "description": "Takes the content out of the raw records of one dataset that the keys name: what stays of a record is its place and its hash, so the same row read again does not bring it back as a change and the KG keeps its values. The reason is needed; it goes in the audit log with who asked and is not kept in the record. A source that has a run that is not over is refused with conflict.ingest_run_open. A server whose store does not mask answers server.ingest_disabled. The Idempotency-Key is needed. For administrators only.",
+        "description": "Takes the content out of the raw records of one dataset that the keys name: what stays of a record is its place and its hash, so the same row read again does not bring it back as a change and the KG keeps its values. The reason is needed; it goes in the audit log with who asked and is not kept in the record. A source that has a run that is not over is refused with conflict.ingest_run_open. A server whose store does not mask answers server.feature_disabled. The Idempotency-Key is needed. For administrators only.",
         "tags": ["ingest"],
         "x-required-role": ["admin"],
         "x-safe": false,

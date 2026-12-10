@@ -77,7 +77,7 @@ var problemCodes = []ProblemCode{
 	{"conflict.ingest_run_open", "conflict", 409, "The source has a run that is not over; params.run_id is that run. When the run waits for a person to confirm or discard it, params.reason is awaiting_review and params.retry_after_seconds (also the Retry-After header) is when it expires at the latest."},
 	{"conflict.ingest_config_error", "conflict", 409, "The definitions, the secrets or the key the source is read with cannot be used now; an operator mends them and starts again."},
 	{"invalid_input.accept_invalid", "invalid_input", 400, "The accept list of a start names a reason the safeguards do not give, or has too many entries; params.allowed lists the reasons."},
-	{"server.ingest_disabled", "server", 503, "This server was not started with -source-ingestion, so it takes no part in the runs of sources."},
+	{"server.feature_disabled", "server", 503, "This server does not offer the feature: it was not started with the flag that turns it on, or its store cannot do it (ADR-0214). params.feature names it, params.flag the start flag when a flag turns it on and params.store the store it needs. It stays so until an operator starts the server again: do not retry."},
 	{"server.ingest_service_closed", "server", 503, "The server is going down and starts no run; start it again on the next server."},
 	// The definitions a server holds (ADR-0152): a KG whose storage does not fit them is not read; params.reason says why
 	// (generator_ahead, generator_behind or not_additive) and params.message what to do next.

@@ -172,7 +172,7 @@ func TestDefinitionItemsTheReadsAnswerWhatTheContractSays(t *testing.T) {
 func TestDefinitionItemsAServerWithoutTheFeatureSaysSo(t *testing.T) {
 	e := diServer(t, nil, access.RoleEditor)
 	for _, target := range []string{"/v1/definition-items", "/v1/definition-items/item-0000000000000001"} {
-		if r := e.get(target); r.status != 503 || r.json(t)["code"] != "server.ingest_disabled" {
+		if r := e.get(target); r.status != 503 || r.json(t)["code"] != "server.feature_disabled" {
 			t.Errorf("%s: %d %s", target, r.status, r.body)
 		}
 	}

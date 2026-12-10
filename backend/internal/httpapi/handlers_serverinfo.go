@@ -1,0 +1,81 @@
+package httpapi
+
+import (
+	"context"
+
+	"github.com/ysk6506/praxium/backend/internal/access"
+)
+
+// infoReaders are the roles that read the numbers of the server.
+var infoReaders = []string{string(access.RoleOperator), string(access.RoleAdmin)}
+
+// What a running server says of its own version numbers (ADR-0214): the ones that decide what an upgrade or a way back costs. GET /v1/server-info is for
+// the operators; it holds numbers and names of KGs, never a value of a source or a secret.
+
+// NumberPair is a number the build has and the number the database says it has (nil for a store with no database).
+type NumberPair struct {
+	Build  int
+	Stored *int
+}
+
+// KGGenerator is the generator that made the query schema of one KG.
+type KGGenerator struct {
+	KG, Name  string
+	Generator int
+	State     string
+}
+
+// ServerNumbers is the answer of ServerInfo.
+type ServerNumbers struct {
+	// Store is memory, file or postgres.
+	Store string
+	// Migrations is the last migration of the build and the last the database applied; StorageFormat the same for the format of the storage.
+	Migrations, StorageFormat NumberPair
+	// ComputationRules is the number of the rules that choose between the records of the sources; a source whose last run used another number stops its
+	// next run at the safeguard computation_rules_changed. FalkorSchema is the version of the shape of the graph copied into FalkorDB.
+	ComputationRules, FalkorSchema int
+	// Generator is the generator of the build and KGs the generator of each KG (empty without a database).
+	Generator int
+	KGs       []KGGenerator
+}
+
+// ServerInfo gives the numbers of the server. The database is read at each call.
+type ServerInfo interface {
+	Numbers(ctx context.Context) (ServerNumbers, error)
+}
+
+func serverInfoRoutes() []routeSpec {
+	return []routeSpec{get("/v1/server-info", infoReaders, (*call).serverInfo)}
+}
+
+// serverInfo serves GET /v1/server-info.
+func (c *call) serverInfo() {
+	if _, ok := c.getQuery(nil); !ok {
+		return
+	}
+	n := ServerNumbers{Store: "none"}
+	if c.s.info != nil {
+		var err error
+		if n, err = c.s.info.Numbers(c.r.Context()); err != nil {
+			c.s.log.Error("praxium could not read its numbers", "error", err.Error(), "trace_id", c.trace)
+			c.fail("server.unavailable", map[string]any{"reason": "server_numbers_not_read"})
+			return
+		}
+	}
+	pair := func(p NumberPair, stored string) map[string]any {
+		return map[string]any{"build": p.Build, stored: p.Stored}
+	}
+	kgs := make([]map[string]any, 0, len(n.KGs))
+	for _, k := range n.KGs {
+		kgs = append(kgs, map[string]any{"kg": k.KG, "name": k.Name, "generator": k.Generator, "state": k.State})
+	}
+	c.w.Header().Set("Cache-Control", "no-store")
+	c.ok(map[string]any{
+		"version": c.s.version, "store": n.Store,
+		"migrations":             pair(n.Migrations, "applied"),
+		"storage_format":         pair(n.StorageFormat, "stored"),
+		"computation_rules":      map[string]any{"build": n.ComputationRules},
+		"query_schema_generator": map[string]any{"build": n.Generator, "kgs": kgs},
+		"falkordb_schema":        map[string]any{"build": n.FalkorSchema},
+	}, nil)
+}

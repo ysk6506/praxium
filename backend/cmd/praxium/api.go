@@ -143,6 +143,12 @@ func runAPICommand(args []string, stdout, stderr io.Writer, w wiring) (int, bool
 	if args[1] == "serve" || args[1] == "routes" {
 		return runAPI(args[1:], stdout, stderr, w), true
 	}
+	if args[1] == "harden" {
+		if len(args) > 2 && helpFlagWord(args[2]) {
+			return 0, false
+		}
+		return runHarden(args[2:], stdout, stderr, w), true
+	}
 	return usageFail(stderr, kernel.Errorf(kernel.CodeInvalidValue, "api has no command %q", args[1]), "api"), true
 }
 
@@ -215,6 +221,8 @@ type serveOptions struct {
 	devFlag string
 	// modeSet is whether -mode was on the command line: a start with no -mode at all is told how to get going.
 	modeSet bool
+	// given are the names of the flags on the command line (without their dash).
+	given map[string]bool
 	// definitionsPoll is how often a PostgreSQL server with a data folder follows the head of the definitions (ADR-0162); 0 only when a
 	// reload is asked.
 	definitionsPoll time.Duration
@@ -227,40 +235,6 @@ type usageProblem struct{ error }
 
 func (e usageProblem) Unwrap() error { return e.error }
 
-func newServeFlags(o *serveOptions) *flag.FlagSet {
-	fs := flag.NewFlagSet("api serve", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	fs.StringVar(&o.addr, "addr", "127.0.0.1:8080", "where to listen, host:port")
-	fs.StringVar(&o.mode, "mode", devauth.ModeProduction, "development or production (built-in authentication; needs -store file or postgres)")
-	fs.StringVar(&o.tokenFile, "dev-token-file", "", "development mode: the file that holds the access token (at least 16 characters; environment PRAXIUM_DEV_TOKEN works too)")
-	fs.StringVar(&o.subject, "dev-subject", "dev-user", "development mode: the subject a caller with the token is")
-	fs.StringVar(&o.roles, "dev-roles", "viewer", "development mode: the roles of that subject, comma separated")
-	fs.StringVar(&o.truth, "dev-truth", "", "development mode: a truth file of praxium worldgen to load into the KG before serving")
-	fs.StringVar(&o.store, "store", storeMemory, "memory, postgres or file")
-	fs.StringVar(&o.storeDSNFile, "store-dsn-file", "", "-store postgres: the file that holds the connection string")
-	addPoolFlags(fs, o)
-	fs.IntVar(&o.dbMaxConns, "db-max-connections", 0, "-store postgres: the most connections the server holds to PostgreSQL, all its parts and the lock of the server together (default 40); "+
-		"the parts share it, and a start that cannot fit them is refused")
-	fs.BoolVar(&o.web, "web", true, "serve the web UI at / (false: the API only)")
-	fs.StringVar(&o.storeDataDir, "store-data-dir", "", "-store file: the data folder that keeps the KG (and, in production, the users and tokens); "+
-		"-store postgres: the data folder of the definitions and secrets, which the server only reads, without a lock")
-	fs.StringVar(&o.tlsCert, "tls-cert", "", "the PEM file of the TLS certificate; with -tls-key the server speaks HTTPS")
-	fs.StringVar(&o.tlsKey, "tls-key", "", "the PEM file of the TLS private key")
-	fs.BoolVar(&o.behindProxy, "behind-proxy", false, "a reverse proxy in front ends TLS and sets X-Forwarded-For; allows plain HTTP on a non-loopback address")
-	addMCPFlags(fs, &o.mcp, false)
-	addSourceFlags(fs, &o.sources)
-	serverSoloFlag(fs, &o.soloApproval)
-	fs.BoolVar(&o.autoMerge, "auto-merge", false, "the server merges the approved proposals of the merge queue itself, in the order of the queue, each one that is ready (its approvals met, its migration written); "+
-		"the first run of what a change of a high risk grade reaches still waits for its review")
-	addFalkorFlags(fs, &o.falkor)
-	addQueryFlags(fs, &o.queries)
-	addAuditFlags(fs, &o.audit)
-	fs.DurationVar(&o.definitionsPoll, "definitions-poll", defaultDefinitionsPoll, "-store postgres with -store-data-dir: how often the server looks whether the head "+
-		"of the definitions changed and follows it without a restart (0: only when POST /v1/definitions:reload asks)")
-	fs.BoolVar(&o.allowUnverifiedDBTLS, "allow-unverified-db-tls", false, "production mode: allow a PostgreSQL connection to another machine that does not check the server certificate (the start log warns)")
-	return fs
-}
-
 func parseServe(args []string) (serveOptions, error) {
 	var o serveOptions
 	fs := newServeFlags(&o)
@@ -268,7 +242,9 @@ func parseServe(args []string) (serveOptions, error) {
 		return o, usageProblem{kernel.Wrap(kernel.CodeInvalidValue, flagProblem(err), "bad flags for api serve")}
 	}
 	noteMCPFlags(fs, &o.mcp)
+	o.given = map[string]bool{}
 	fs.Visit(func(f *flag.Flag) {
+		o.given[f.Name] = true
 		o.modeSet = o.modeSet || f.Name == "mode"
 		if o.devFlag == "" && strings.HasPrefix(f.Name, "dev-") {
 			o.devFlag = f.Name
@@ -337,6 +313,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 		return err
 	}
 	log := logger(stderr)
+	warnIgnored(log, p.opts)
 	stopCtx, stop := d.signals()
 	defer stop()
 	h := &holder{}
@@ -461,6 +438,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 			wireItems(&cfg, dir, d, on.follow, sources)
 		}
 	}
+	cfg.Info = serverInfoFor(p.opts.store, store)
 	on.offerControl(&cfg, kit, p.opts.audit)
 	on.queries.offer(&cfg)
 	on.graphs.offer(&cfg, src.limits)              // the same: a store that keeps no graph stores must say so

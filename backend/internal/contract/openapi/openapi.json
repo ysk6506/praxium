@@ -252,18 +252,23 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "code": "server.ingest_disabled",
+              "code": "server.feature_disabled",
+              "params": {
+                "feature": "source_ingestion",
+                "flag": "-source-ingestion",
+                "store": "postgres"
+              },
               "status": 503,
               "title": "Server error",
               "trace_id": "tr-0123456789abcdef",
-              "type": "/v1/problems/server.ingest_disabled"
+              "type": "/v1/problems/server.feature_disabled"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
             }
           }
         },
-        "description": "The server cannot take part in the runs of sources now: it was not started with -source-ingestion (server.ingest_disabled), it is going down (server.ingest_service_closed), or its record of runs cannot answer (server.unavailable). Only the first needs a person; the others pass.",
+        "description": "The server cannot take part in the runs of sources now: it does not offer the feature, because it was not started with -source-ingestion (server.feature_disabled; params.feature, params.flag and params.store say what turns it on), it is going down (server.ingest_service_closed), or its record of runs cannot answer (server.unavailable). Only the first needs a person; the others pass.",
         "headers": {
           "X-Trace-Id": {
             "$ref": "#/components/headers/TraceId"
@@ -14419,7 +14424,7 @@
           "rate_limited.concurrency",
           "rate_limited.requests",
           "rate_limited.webhook_rate",
-          "server.ingest_disabled",
+          "server.feature_disabled",
           "server.ingest_service_closed",
           "server.internal",
           "server.unavailable",
@@ -14619,7 +14624,7 @@
             "group": "rate_limited",
             "status": 429
           },
-          "server.ingest_disabled": {
+          "server.feature_disabled": {
             "group": "server",
             "status": 503
           },
@@ -17498,6 +17503,166 @@
         },
         "required": [
           "role"
+        ],
+        "type": "object"
+      },
+      "ServerInfo": {
+        "description": "The version numbers of the running server: the ones that decide what an upgrade or a way back costs (ADR-0214). Numbers and names only, no value of a source or a secret.",
+        "properties": {
+          "computation_rules": {
+            "description": "The number of the rules by which the computation of the sources chooses between records. A source whose last run used another number stops its next run at the safeguard computation_rules_changed until a person accepts it.",
+            "properties": {
+              "build": {
+                "description": "The number in this build of the server.",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "build"
+            ],
+            "type": "object"
+          },
+          "falkordb_schema": {
+            "description": "The version of the shape of the graph that a copy into FalkorDB writes.",
+            "properties": {
+              "build": {
+                "description": "The number in this build of the server.",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "build"
+            ],
+            "type": "object"
+          },
+          "migrations": {
+            "$ref": "#/components/schemas/ServerNumberPair"
+          },
+          "query_schema_generator": {
+            "description": "The number of the generator that makes the query schema of a KG, in the build and in each KG the database holds (a KG with another number is brought up when a server of the build starts, or refused with conflict.kg_schema_mismatch).",
+            "properties": {
+              "build": {
+                "description": "The number in this build of the server.",
+                "type": "integer"
+              },
+              "kgs": {
+                "description": "The generator number of each KG the database holds.",
+                "items": {
+                  "properties": {
+                    "generator": {
+                      "description": "The generator number the query schema of this KG was made with.",
+                      "type": "integer"
+                    },
+                    "kg": {
+                      "description": "The id of the KG.",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "The name of the KG.",
+                      "type": "string"
+                    },
+                    "state": {
+                      "description": "The state of the query schema of this KG.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kg",
+                    "name",
+                    "generator",
+                    "state"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "build",
+              "kgs"
+            ],
+            "type": "object"
+          },
+          "storage_format": {
+            "description": "The number of the storage format of the build, and the one the database says it has (null without a database). A build refuses to start on a database of another format.",
+            "properties": {
+              "build": {
+                "description": "The number in this build of the server.",
+                "type": "integer"
+              },
+              "stored": {
+                "description": "The number the database says it has; null without a database.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "build",
+              "stored"
+            ],
+            "type": "object"
+          },
+          "store": {
+            "description": "The store of the server. Only postgres has a database to read the stored numbers from; for the others they are null.",
+            "enum": [
+              "none",
+              "memory",
+              "file",
+              "postgres"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the build.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "store",
+          "migrations",
+          "storage_format",
+          "computation_rules",
+          "query_schema_generator",
+          "falkordb_schema"
+        ],
+        "type": "object"
+      },
+      "ServerInfoAnswer": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ServerInfo"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "ServerNumberPair": {
+        "description": "The number of the last migration of the build, and the last one the database applied (null without a database). The migrations only add; a database that is ahead of the build is read by the build until a migration stops adding.",
+        "properties": {
+          "applied": {
+            "description": "The number the database says it has applied; null without a database.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "build": {
+            "description": "The number in this build of the server.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "build",
+          "applied"
         ],
         "type": "object"
       },
@@ -23072,7 +23237,7 @@
     },
     "/v1/definition-items": {
       "get": {
-        "description": "The items of the head of the definitions that are a source or a mapping, each by its id, its kind, its name and the tag of its revision, without its document. filter[kind][equals]=source (or mapping) gives one kind; /v1/mappings is not a route. The meta says which definition set it is. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The items of the head of the definitions that are a source or a mapping, each by its id, its kind, its name and the tag of its revision, without its document. filter[kind][equals]=source (or mapping) gives one kind; /v1/mappings is not a route. The meta says which definition set it is. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "listDefinitionItems",
         "parameters": [
           {
@@ -23205,7 +23370,7 @@
     },
     "/v1/definition-items/{item_id}": {
       "get": {
-        "description": "One item of the head: its document as stored (this is the read path of the export of a definition), the tag to send back as if_match, and its revisions, the newest first. The meta says whether the caller may edit it. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "One item of the head: its document as stored (this is the read path of the export of a definition), the tag to send back as if_match, and its revisions, the newest first. The meta says whether the caller may edit it. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "getDefinitionItem",
         "parameters": [
           {
@@ -23351,7 +23516,7 @@
     },
     "/v1/definition-items:apply": {
       "post": {
-        "description": "Stores the items as one new set of the definitions, all or none, in the one-shot way of the command line (a proposal, a solo approval, a merge that checks the whole set again); only a deployment that allows the direct apply has this route. The Idempotency-Key is needed. An item that exists is sent with its item_id and the if_match it was read with (412 when it has a newer revision), a new one with its kind and its name (409 when an item of its kind has the name). The body is the whole document. Before anything is stored every source and mapping of the store with the items laid over it is compiled together, a value of a secret written in a document is refused (refer to a secret and put its value in separately), and the change of a source that touches how it is reached (a new source, an address, an authentication, a raised limit, a read by POST) needs run_sources as well as edit_definitions, else 403. Every problem is told at once as invalid_input.field with its place in the body (pointer), its code, its params and the item. A change that changes nothing makes no set. The save is one line of the audit log, which holds no value. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "Stores the items as one new set of the definitions, all or none, in the one-shot way of the command line (a proposal, a solo approval, a merge that checks the whole set again); only a deployment that allows the direct apply has this route. The Idempotency-Key is needed. An item that exists is sent with its item_id and the if_match it was read with (412 when it has a newer revision), a new one with its kind and its name (409 when an item of its kind has the name). The body is the whole document. Before anything is stored every source and mapping of the store with the items laid over it is compiled together, a value of a secret written in a document is refused (refer to a secret and put its value in separately), and the change of a source that touches how it is reached (a new source, an address, an authentication, a raised limit, a read by POST) needs run_sources as well as edit_definitions, else 403. Every problem is told at once as invalid_input.field with its place in the body (pointer), its code, its params and the item. A change that changes nothing makes no set. The save is one line of the audit log, which holds no value. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "applyDefinitionItems",
         "parameters": [
           {
@@ -23506,7 +23671,7 @@
     },
     "/v1/definition-items:preview": {
       "post": {
-        "description": "Computes what a sample makes of a mapping: for each dataset the rows that became records, and for each feed the rows that gave an identity key, how many distinct keys they make and the rows that gave none; the ends of the links and how many have the other end in the sample; and the rows a run would set aside. It uses the definitions (the stored ones with the items of the request laid over them) and the rows of the request, opens no secret and reaches no source, so the role that reads is enough. What a sample cannot tell is said so: a link end whose other end is not in the sample is may_be_outside_sample and no problem; the overlap of natural keys outside the sample, the cardinality of links and the merge with what a KG holds are named in unchecked and not computed. The keys of the rows and the sentences of the problems hold values of the source: a caller who may not inspect sources gets the counts only (values_shown false). The answer is not kept for an Idempotency-Key. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "Computes what a sample makes of a mapping: for each dataset the rows that became records, and for each feed the rows that gave an identity key, how many distinct keys they make and the rows that gave none; the ends of the links and how many have the other end in the sample; and the rows a run would set aside. It uses the definitions (the stored ones with the items of the request laid over them) and the rows of the request, opens no secret and reaches no source, so the role that reads is enough. What a sample cannot tell is said so: a link end whose other end is not in the sample is may_be_outside_sample and no problem; the overlap of natural keys outside the sample, the cardinality of links and the merge with what a KG holds are named in unchecked and not computed. The keys of the rows and the sentences of the problems hold values of the source: a caller who may not inspect sources gets the counts only (values_shown false). The answer is not kept for an Idempotency-Key. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "previewDefinitionItems",
         "parameters": [],
         "requestBody": {
@@ -23651,7 +23816,7 @@
     },
     "/v1/definition-items:validate": {
       "post": {
-        "description": "Judges a change as :apply does: the shape of the items, the documents (every problem at once, each at its place in the body of the request), the whole set of sources and mappings compiled together with the items laid over the stored ones, the revision and the name. Nothing is stored and no source is reached, so the role that reads is enough. A change that is wrong is a 200 with valid false and its problems, not an error of the call. Each item says whether it changes the connection of a source (so edit_definitions and run_sources are both needed) or only the mapping, and whether the caller may store it. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "Judges a change as :apply does: the shape of the items, the documents (every problem at once, each at its place in the body of the request), the whole set of sources and mappings compiled together with the items laid over the stored ones, the revision and the name. Nothing is stored and no source is reached, so the role that reads is enough. A change that is wrong is a 200 with valid false and its problems, not an error of the call. Each item says whether it changes the connection of a source (so edit_definitions and run_sources are both needed) or only the mapping, and whether the caller may store it. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "validateDefinitionItems",
         "parameters": [],
         "requestBody": {
@@ -24027,7 +24192,7 @@
     },
     "/v1/definitions-lineage": {
       "get": {
-        "description": "The graph from the columns of the sources, through the refinements of the mappings, to the attributes, identifiers and link types they make (definitions-lineage.md). With no parameter it is the whole graph; with item_id the nodes of that source or mapping and what they reach; with node one node and what it reaches. direction says whether to go with the data (down), against it (up) or both (the default). The edges run the way the data flows. It is computed from the definitions of the head and stores nothing; the meta says which set it is. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The graph from the columns of the sources, through the refinements of the mappings, to the attributes, identifiers and link types they make (definitions-lineage.md). With no parameter it is the whole graph; with item_id the nodes of that source or mapping and what they reach; with node one node and what it reaches. direction says whether to go with the data (down), against it (up) or both (the default). The edges run the way the data flows. It is computed from the definitions of the head and stores nothing; the meta says which set it is. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "getDefinitionsLineage",
         "parameters": [
           {
@@ -24156,7 +24321,7 @@
     },
     "/v1/definitions-lineage/trace": {
       "get": {
-        "description": "Says which record and which rules of the definitions a value comes from. source_ref is the reference the value keeps: source_ref of an attribute in get, or one of provenance_refs of the object or link; it names the source, the dataset and the row key. The value is named by object_type and attribute, or by link_type (and attribute for an attribute of the link). The rules are found by reading the mappings of that source for that dataset again, as a run reads them: the feed or link definition, the column, the refinements between and the rank. Values are not stored with their rules, so the answer holds for the definitions of the head; give kg to learn whether the KG was built with them (built_with_these_definitions). Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "Says which record and which rules of the definitions a value comes from. source_ref is the reference the value keeps: source_ref of an attribute in get, or one of provenance_refs of the object or link; it names the source, the dataset and the row key. The value is named by object_type and attribute, or by link_type (and attribute for an attribute of the link). The rules are found by reading the mappings of that source for that dataset again, as a run reads them: the feed or link definition, the column, the refinements between and the rank. Values are not stored with their rules, so the answer holds for the definitions of the head; give kg to learn whether the KG was built with them (built_with_these_definitions). Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "traceDefinitionsLineage",
         "parameters": [
           {
@@ -24315,7 +24480,7 @@
     },
     "/v1/definitions-lineage/what-depends": {
       "post": {
-        "description": "Takes a target (an item, source, dataset, column, feed, object type, attribute or link type) and an action (modify, retire or delete) and says which definition items, object types, attributes and link types it reaches. For a thing the data flows out of, those that are made of it; for an object type, attribute or link type, the mappings that make it. will_break is an item whose document names what is deleted or retired; may_change is what only gets other rows or values, and every item of a modification. Nothing is changed, so the role that reads is enough. A target the definitions do not have is not_found.resource; for an administrator or an auditor on a server that keeps the audit record, the answer also says who reads what the change reaches (readers: the callers, the saved queries, and the groups among them, in the last usage_days days); the object counts are not part of the answer yet. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "Takes a target (an item, source, dataset, column, feed, object type, attribute or link type) and an action (modify, retire or delete) and says which definition items, object types, attributes and link types it reaches. For a thing the data flows out of, those that are made of it; for an object type, attribute or link type, the mappings that make it. will_break is an item whose document names what is deleted or retired; may_change is what only gets other rows or values, and every item of a modification. Nothing is changed, so the role that reads is enough. A target the definitions do not have is not_found.resource; for an administrator or an auditor on a server that keeps the audit record, the answer also says who reads what the change reaches (readers: the callers, the saved queries, and the groups among them, in the last usage_days days); the object counts are not part of the answer yet. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "whatDependsDefinitionsLineage",
         "parameters": [],
         "requestBody": {
@@ -30712,7 +30877,7 @@
     },
     "/v1/kgs/{kg}/raw-record-masks": {
       "post": {
-        "description": "Takes the content out of the raw records of one dataset that the keys name: what stays of a record is its place and its hash, so the same row read again does not bring it back as a change and the KG keeps its values. The reason is needed; it goes in the audit log with who asked and is not kept in the record. A source that has a run that is not over is refused with conflict.ingest_run_open. A server whose store does not mask answers server.ingest_disabled. The Idempotency-Key is needed. For administrators only.",
+        "description": "Takes the content out of the raw records of one dataset that the keys name: what stays of a record is its place and its hash, so the same row read again does not bring it back as a change and the KG keeps its values. The reason is needed; it goes in the audit log with who asked and is not kept in the record. A source that has a run that is not over is refused with conflict.ingest_run_open. A server whose store does not mask answers server.feature_disabled. The Idempotency-Key is needed. For administrators only.",
         "operationId": "maskRawRecords",
         "parameters": [
           {
@@ -31419,7 +31584,7 @@
     },
     "/v1/kgs/{kg}/sources/{source_id}/record-problems": {
       "get": {
-        "description": "The problems the records of a source have now in the KG, in the order of the dataset, the key, the field, the kind and the reason (each by its bytes): what the cleaning of the runs of the source left, not a record of one run. They hold values of the source (the keys, the words of the reasons), so the caller needs the role that reads the KG, as for its objects, and a grant that reads the whole KG (permission.not_in_scope, no_whole_read, otherwise); reading the runs is not enough. A source outside the source scope of the caller is not_found.resource (ADR-0213). A source that the definitions have and that is not put to the KG has no problem (an empty list); one that neither the definitions have nor the KG is not_found.resource, and a KG that is not there too. The first page counts them all (result_complete.total); the pages after it do not. The cursor is a place in the order, not a moment: a run that changes the problems between two pages does not make the cursor fail, and the pages are then not one moment's list. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The problems the records of a source have now in the KG, in the order of the dataset, the key, the field, the kind and the reason (each by its bytes): what the cleaning of the runs of the source left, not a record of one run. They hold values of the source (the keys, the words of the reasons), so the caller needs the role that reads the KG, as for its objects, and a grant that reads the whole KG (permission.not_in_scope, no_whole_read, otherwise); reading the runs is not enough. A source outside the source scope of the caller is not_found.resource (ADR-0213). A source that the definitions have and that is not put to the KG has no problem (an empty list); one that neither the definitions have nor the KG is not_found.resource, and a KG that is not there too. The first page counts them all (result_complete.total); the pages after it do not. The cursor is a place in the order, not a moment: a run that changes the problems between two pages does not make the cursor fail, and the pages are then not one moment's list. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "listRecordProblems",
         "parameters": [
           {
@@ -35142,7 +35307,7 @@
     },
     "/v1/resources/{resource_kind}/{resource_id}/timeline": {
       "get": {
-        "description": "The events of a resource, newest first. A source has one: an event for each of its runs (a run going on, succeeded, failed, waiting for a confirm, canceled, discarded or stopped by the safeguards), each with the run it is made from and a sentence of counts. A page holds at most 100 events whatever the limit; the cursor goes on from its last event, and a full page has one even when no event follows. The list has no total. A resource kind other than source, and a source that has no run and is not in the definitions, are not_found.resource. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The events of a resource, newest first. A source has one: an event for each of its runs (a run going on, succeeded, failed, waiting for a confirm, canceled, discarded or stopped by the safeguards), each with the run it is made from and a sentence of counts. A page holds at most 100 events whatever the limit; the cursor goes on from its last event, and a full page has one even when no event follows. The list has no total. A resource kind other than source, and a source that has no run and is not in the definitions, are not_found.resource. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "getResourceTimeline",
         "parameters": [
           {
@@ -37724,9 +37889,98 @@
         "x-safe": false
       }
     },
+    "/v1/server-info": {
+      "get": {
+        "description": "The numbers that decide what an upgrade or a way back costs, in the build and in the database: the version, the last migration, the storage format, the number of the computation rules, the generator of the query schema of the build and of each KG, and the version of the shape of the graph copied into FalkorDB. Read at each call. For operators and administrators; it holds numbers and names of KGs only.",
+        "operationId": "getServerInfo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "computation_rules": {
+                      "build": 5
+                    },
+                    "falkordb_schema": {
+                      "build": 1
+                    },
+                    "migrations": {
+                      "applied": 22,
+                      "build": 22
+                    },
+                    "query_schema_generator": {
+                      "build": 16,
+                      "kgs": [
+                        {
+                          "generator": 16,
+                          "kg": "kg-63033b0ca389c35a",
+                          "name": "main",
+                          "state": "ready"
+                        }
+                      ]
+                    },
+                    "storage_format": {
+                      "build": 2,
+                      "stored": 2
+                    },
+                    "store": "postgres",
+                    "version": "0.1.0-beta.3"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ServerInfoAnswer"
+                }
+              }
+            },
+            "description": "The numbers of the server.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "The version numbers of the running server",
+        "tags": [
+          "health"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
+        "x-safe": true
+      }
+    },
     "/v1/sources": {
       "get": {
-        "description": "The sources of the definitions that have a mapping, which is what a run can be started for, each with the run it had last. A source is shown by its id, its name, its adapter and its datasets, never by how it is reached: no address, no database, no name of a secret and no value. The source scope of the caller's grants decides which sources are listed: one outside it is left out (ADR-0213). Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The sources of the definitions that have a mapping, which is what a run can be started for, each with the run it had last. A source is shown by its id, its name, its adapter and its datasets, never by how it is reached: no address, no database, no name of a secret and no value. The source scope of the caller's grants decides which sources are listed: one outside it is left out (ADR-0213). Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "listSources",
         "parameters": [
           {
@@ -37871,7 +38125,7 @@
     },
     "/v1/sources/{source_id}": {
       "get": {
-        "description": "One source of the definitions that has a mapping, with the run it had last in any KG. A source outside the source scope of the caller is not_found.resource (ADR-0213). The meta says whether the caller may start a run of it. Never how the source is reached: no address, no database, no name of a secret and no value. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "One source of the definitions that has a mapping, with the run it had last in any KG. A source outside the source scope of the caller is not_found.resource (ADR-0213). The meta says whether the caller may start a run of it. Never how the source is reached: no address, no database, no name of a secret and no value. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "getSource",
         "parameters": [
           {
@@ -37969,7 +38223,7 @@
     },
     "/v1/sources/{source_id}/dataset-candidates": {
       "get": {
-        "description": "Starts from an attribute of an object type that has no value yet and lists the datasets of the source that have a column that may give it, the surest first, by the same fixed rules as the suggestion of a mapping (the names of the columns against the name of the attribute and its aliases). Nothing is applied, and no cell of the source is read. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "Starts from an attribute of an object type that has no value yet and lists the datasets of the source that have a column that may give it, the surest first, by the same fixed rules as the suggestion of a mapping (the names of the columns against the name of the attribute and its aliases). Nothing is applied, and no cell of the source is read. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "suggestDatasets",
         "parameters": [
           {
@@ -38075,7 +38329,7 @@
     },
     "/v1/sources/{source_id}/datasets/{dataset_id}/suggestions": {
       "get": {
-        "description": "For one dataset of a source of the definitions and one object type of the model, which column may give which attribute and which columns may identify the object, by the fixed rules: the names of the columns against the names of the attributes and their aliases, and the identity keys of the type whose properties all have a column. The same dataset and type give the same answer, and nothing is applied. It reads the definitions and the model only: no cell of the source, so no sample and no statistics. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "For one dataset of a source of the definitions and one object type of the model, which column may give which attribute and which columns may identify the object, by the fixed rules: the names of the columns against the names of the attributes and their aliases, and the identity keys of the type whose properties all have a column. The same dataset and type give the same answer, and nothing is applied. It reads the definitions and the model only: no cell of the source, so no sample and no statistics. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "suggestMapping",
         "parameters": [
           {
@@ -38707,7 +38961,7 @@
     },
     "/v1/sync-runs": {
       "get": {
-        "description": "The runs, newest first, of every source and KG or of those the filter picks. A page holds at most 100 runs whatever the limit; the cursor goes on from its last run, and a full page has one even when no run follows. The list has no total. A run of a source outside the source scope of the caller, or of a KG that none of its grants reaches, is left out, and the rows by type of its report are those of the types the caller reads (ADR-0213). A run is shown as its record says, with its report of counts and codes; never the server that drives it or its lease. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The runs, newest first, of every source and KG or of those the filter picks. A page holds at most 100 runs whatever the limit; the cursor goes on from its last run, and a full page has one even when no run follows. The list has no total. A run of a source outside the source scope of the caller, or of a KG that none of its grants reaches, is left out, and the rows by type of its report are those of the types the caller reads (ADR-0213). A run is shown as its record says, with its report of counts and codes; never the server that drives it or its lease. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "listSyncRuns",
         "parameters": [
           {
@@ -39099,7 +39353,7 @@
     },
     "/v1/sync-runs/{run_id}": {
       "get": {
-        "description": "One run as its record says, with its report of counts and codes; the report grows while the run goes on. A run outside the source scope of the caller is not_found.resource, and the rows by type of its report are those of the types the caller reads (ADR-0213). A run that ended other than by succeeding says why in end.code (ingest_guard_stop is a safeguard that stopped it) and, for a failure, in end.class. Never the server that drives the run, its lease or a value of the source. guard lists the reasons the safeguards found before the apply, each with whether it stopped the run: kept for a run they let go on too, so a run that computed everything says why (definitions_changed, computation_rules_changed, first_apply). The meta says whether the caller may cancel it now. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "One run as its record says, with its report of counts and codes; the report grows while the run goes on. A run outside the source scope of the caller is not_found.resource, and the rows by type of its report are those of the types the caller reads (ADR-0213). A run that ended other than by succeeding says why in end.code (ingest_guard_stop is a safeguard that stopped it) and, for a failure, in end.class. Never the server that drives the run, its lease or a value of the source. guard lists the reasons the safeguards found before the apply, each with whether it stopped the run: kept for a run they let go on too, so a run that computed everything says why (definitions_changed, computation_rules_changed, first_apply). The meta says whether the caller may cancel it now. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "operationId": "getSyncRun",
         "parameters": [
           {

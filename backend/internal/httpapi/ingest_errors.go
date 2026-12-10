@@ -88,7 +88,7 @@ func entranceProblem(code kernel.Code, ref ingestRef) (string, map[string]any, b
 	case ingestsvc.CodePushDataset:
 		return "not_found.resource", map[string]any{"resource": "dataset", "id": ref.dataset}, true
 	case ingestsvc.CodeMaskUnsupported:
-		return "server.ingest_disabled", nil, true
+		return "server.feature_disabled", map[string]any{"feature": "source_masking", "store": "postgres"}, true
 	}
 	return "", nil, false
 }

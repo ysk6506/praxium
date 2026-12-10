@@ -70,7 +70,7 @@ func (c *call) acceptDefinitions() {
 		return
 	}
 	if c.s.accept == nil {
-		c.fail("conflict.state_not_allowed", map[string]any{"resource": "kg", "id": kg, "reason": "no_definitions_record"})
+		c.featureOff(featureAccept)
 		return
 	}
 	got, err := c.s.accept.AcceptKGDefinitions(c.r.Context(), kg, body.DryRun)
