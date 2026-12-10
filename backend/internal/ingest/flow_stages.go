@@ -104,6 +104,9 @@ func (r *flowRun) compute(st RunState) error {
 			return err
 		}
 	}
+	if err := r.setAsideWaiting(); err != nil {
+		return err
+	}
 	if _, err := s.TallyProblems(ctx, l); err != nil {
 		return err
 	}
@@ -114,6 +117,21 @@ func (r *flowRun) compute(st RunState) error {
 		return err
 	}
 	return s.AdvanceRun(ctx, l, RunComputing, RunApplying)
+}
+
+// setAsideWaiting takes the problems of what waits for a source that is not collected out of the problems of the run (REQ-478, ADR-0205); a
+// store that cannot do it keeps them.
+func (r *flowRun) setAsideWaiting() error {
+	k, ok := r.f.Store.(WaitingKeeper)
+	if !ok {
+		return nil
+	}
+	if refs := r.f.Plans.WaitingRefs(); len(refs) > 0 {
+		if _, err := k.SetAsideWaiting(r.work, r.lease, refs); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // judge lets the guard judge the run before its apply: a RunGuard by the marks the run began with, the datasets of its source and the objects

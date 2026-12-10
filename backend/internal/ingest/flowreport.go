@@ -51,7 +51,9 @@ type RunTotals struct {
 	Problems       map[string]int
 	// OtherProblems is the problems of the records of other sources that the computation of the run gave, by kind (REQ-480).
 	OtherProblems map[string]int
-	Guard         []GuardReason
+	// Waiting is what the computation set aside because it waits for a source that is not collected (REQ-478), by the kind of problem it would have been.
+	Waiting map[string]int
+	Guard   []GuardReason
 	// Times is how many milliseconds each step took (by TimedSteps), as the runners of the run kept them (ADR-0180).
 	Times map[string]int64
 	// Review is where the review of a run applied after confirmation stands (ADR-0183); zero for a run that was never held for it.
@@ -81,6 +83,11 @@ type RunReport struct {
 	// OtherSources is the problems this run newly gave records of other sources, by kind, counted apart from the problems of the rows it collected (REQ-480).
 	OtherSources []ReportCount `json:"other_sources"`
 	Warnings     []ReportCount `json:"warnings"`
+	// Waiting is what is not a problem because the source that makes the object it needs is not collected yet (REQ-478), by the kind of problem it would have
+	// been (value_without_object, link_target_missing, context_parent_missing), and WaitingSources the sources that are not collected and that these wait for.
+	// Both are left out when nothing waits.
+	Waiting        []ReportCount `json:"waiting,omitempty"`
+	WaitingSources []string      `json:"waiting_sources,omitempty"`
 	// Notices are the things that passed and still ask a look: a link that only a general rule of the bindings allows. They are not
 	// problems and are counted apart from them; -fail-on-problem does not fail for them (ADR-0059, REQ-431).
 	Notices []ReportCount `json:"notices,omitempty"`
@@ -277,6 +284,9 @@ func RunReportOf(t RunTotals, reg *model.Registry) RunReport {
 	s := t.Isolate
 	r.Isolate = ReportIsolate{Idents: s.Idents, Missing: s.Missing, Retiring: s.Retiring, Cardinality: s.Cardinality}
 	r.Diff = reportDiff(t.Diff, reg)
+	if w := reportCounts(t.Waiting); len(w) > 0 {
+		r.Waiting = w
+	}
 	r.Warnings = reportCounts(map[string]int{WarnIdentifyUnsettled: i.Unsettled, WarnIdentifyLeft: i.Left, WarnRecomputeLeft: o.Left, WarnReconcileMismatch: mismatch})
 	return r
 }

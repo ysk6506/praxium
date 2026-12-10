@@ -580,6 +580,20 @@
             "items": {
               "$ref": "#/components/schemas/SyncRunReportCount"
             }
+          },
+          "waiting": {
+            "type": "array",
+            "description": "What waits for a source that is not collected yet (value_without_object, link_target_missing, context_parent_missing), counted apart from the problems, because a later run of that source settles it; only the kinds that occurred, and left out when nothing waits.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportCount"
+            }
+          },
+          "waiting_sources": {
+            "type": "array",
+            "description": "The ids of the sources the definitions use that no run has put to the KG yet and that the counts of waiting are for; left out when nothing waits.",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
