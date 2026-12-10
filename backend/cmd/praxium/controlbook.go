@@ -24,7 +24,10 @@ const (
 	kindQuerySwitch = "query_switch"
 	// holdRefresh is how long a server trusts what it read of the holds: another server that put a source on hold is seen within it.
 	holdRefresh = 5 * time.Second
-	controlTry  = 8
+	// switchRefresh is how often a server reads the switches of the queries again, so that a switch written to the store by anything but this
+	// server's own route (a command line, a restore of the store) turns a query off or on without a restart (ADR-0212).
+	switchRefresh = 5 * time.Second
+	controlTry    = 8
 )
 
 // holdRec is the record of one secret: the sources it holds.
@@ -184,6 +187,8 @@ type switchBook struct {
 	store identity.Store
 	clock kernel.Clock
 	mu    sync.Mutex
+	// applied is what the executor of this server is told is off now, by the id of the switch.
+	applied map[string]switchRec
 }
 
 var _ httpapi.QuerySwitches = (*switchBook)(nil)
@@ -197,16 +202,56 @@ func switchID(kind, key string) string {
 
 // newSwitchBook makes the book and turns off, in the executor, every query the store says is off: a restart does not turn a query on.
 func newSwitchBook(ctx context.Context, sw *queryexec.Switches, store identity.Store, clock kernel.Clock) (*switchBook, error) {
-	b := &switchBook{sw: sw, store: store, clock: clock}
-	err := store.Scan(ctx, kindQuerySwitch, func(_ string, data []byte, _ int64) error {
+	b := &switchBook{sw: sw, store: store, clock: clock, applied: map[string]switchRec{}}
+	return b, b.Sync(ctx)
+}
+
+// Sync reads the switches of the store and brings the executor to them: a query the store says is off is turned off and one that is no longer off
+// is turned on, whoever wrote the change. The turning off is the one that matters (a leaking query is stopped at once), and a read that fails
+// leaves the executor as it is.
+func (b *switchBook) Sync(ctx context.Context) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	want := map[string]switchRec{}
+	err := b.store.Scan(ctx, kindQuerySwitch, func(_ string, data []byte, _ int64) error {
 		var rec switchRec
-		if json.Unmarshal(data, &rec) != nil || !rec.RestoredAt.IsZero() {
-			return nil
+		if json.Unmarshal(data, &rec) == nil && rec.RestoredAt.IsZero() {
+			want[switchID(rec.Kind, rec.Key)] = rec
 		}
-		b.apply(rec, true)
 		return nil
 	})
-	return b, err
+	if err != nil {
+		return err
+	}
+	for id, rec := range want {
+		if _, on := b.applied[id]; !on {
+			b.apply(rec, true)
+			b.applied[id] = rec
+		}
+	}
+	for id, rec := range b.applied {
+		if _, still := want[id]; !still {
+			b.apply(rec, false)
+			delete(b.applied, id)
+		}
+	}
+	return nil
+}
+
+// follow reads the switches again every period until the context ends; a read that fails is told to onErr and tried again at the next period.
+func (b *switchBook) follow(ctx context.Context, every time.Duration, onErr func(error)) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if err := b.Sync(ctx); err != nil && ctx.Err() == nil {
+				onErr(err)
+			}
+		}
+	}
 }
 
 func (b *switchBook) apply(rec switchRec, off bool) int {
@@ -266,6 +311,7 @@ func (b *switchBook) Off(ctx context.Context, by access.Subject, kind, key, reas
 	if _, err = b.store.Put(ctx, kindQuerySwitch, id, out, ver); err != nil {
 		return httpapi.QuerySwitch{}, 0, err
 	}
+	b.applied[id] = rec
 	return b.viewOf(rec), b.apply(rec, true), nil
 }
 
@@ -296,5 +342,6 @@ func (b *switchBook) On(ctx context.Context, by access.Subject, id string) (http
 		return httpapi.QuerySwitch{}, err
 	}
 	b.apply(rec, false)
+	delete(b.applied, id)
 	return view, nil
 }

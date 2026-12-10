@@ -2,6 +2,7 @@ package ingestsvc
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"sync"
@@ -23,6 +24,17 @@ const (
 	CodePushClosed kernel.Code = "ingest_push_closed"
 	// CodePushDataset is an envelope for a dataset the source does not have.
 	CodePushDataset kernel.Code = "ingest_push_dataset_unknown"
+	// CodeRowsLost is the end of a run whose rows are gone: they were in the memory of a server that went down before they were kept (a record
+	// of runs that keeps them has them, ADR-0212). The run says so in its record, which the sender reads, and the rows are sent again.
+	CodeRowsLost kernel.Code = "ingest_rows_lost"
+	// CodeRowsNotKept is the refusal of a push or a refresh whose rows could not be written: nothing was accepted, and the sender sends again.
+	CodeRowsNotKept kernel.Code = "ingest_rows_not_kept"
+)
+
+// The kinds of input a run keeps (RunInputs).
+const (
+	inputEnvelope = "envelope"
+	inputRefresh  = "refresh"
 )
 
 // readVia is what a start reads by when it is not the reader of the source as it is: the rows of an envelope (reader), or the reader of the
@@ -31,6 +43,77 @@ type readVia struct {
 	reads  bool
 	reader ingest.PageReader
 	wrap   func(ingest.PageReader) ingest.PageReader
+	// input is what the run keeps so that a server that is restarted has it again: the kind of the input and its bytes (RunInputs).
+	kind    string
+	payload []byte
+}
+
+// viaOfInput makes what a run reads by from the input it kept.
+func viaOfInput(kind string, payload []byte) (*readVia, error) {
+	switch kind {
+	case inputEnvelope:
+		var env ingest.Envelope
+		if err := json.Unmarshal(payload, &env); err != nil {
+			return nil, err
+		}
+		return &readVia{reader: ingest.EnvelopeReader{Envelope: env}}, nil
+	case inputRefresh:
+		var targets []ingest.RefreshTarget
+		if err := json.Unmarshal(payload, &targets); err != nil {
+			return nil, err
+		}
+		return refreshVia(targets), nil
+	}
+	return nil, kernel.Errorf(kernel.CodeInternal, "the kind of input %q is not one this server keeps", kind)
+}
+
+// refreshVia is what a refresh of the targets reads by: the reader of the source narrowed to the keys the targets name.
+func refreshVia(targets []ingest.RefreshTarget) *readVia {
+	return &readVia{reads: true, wrap: func(r ingest.PageReader) ingest.PageReader { return ingest.NewKeyFilter(r, targets) }, kind: inputRefresh}
+}
+
+// keepInput writes the rows of a run to the record of runs, which a server that takes the run over reads them from. A record that keeps none
+// (RunInputs) leaves them in memory.
+func (s *Service) keepInput(ctx context.Context, no int64, via *readVia) error {
+	inputs, ok := s.cfg.Store.(RunInputs)
+	if !ok || via == nil || via.kind == "" {
+		return nil
+	}
+	return inputs.SaveRunInput(ctx, no, via.kind, via.payload)
+}
+
+// loadVia reads what a run that was taken over reads by from the record of runs; lostRows when the record has none of it.
+func (s *Service) loadVia(ctx context.Context, no int64) (*readVia, error) {
+	inputs, ok := s.cfg.Store.(RunInputs)
+	if !ok {
+		return nil, lostRows{}
+	}
+	kind, payload, err := inputs.ReadRunInput(ctx, no)
+	if kernel.CodeOf(err) == kernel.CodeNotFound {
+		return nil, lostRows{}
+	}
+	if err != nil {
+		return nil, err
+	}
+	via, err := viaOfInput(kind, payload)
+	if err != nil {
+		return nil, lostRows{}
+	}
+	via.kind, via.payload = kind, payload
+	return via, nil
+}
+
+// dropInput deletes the rows a run kept, once it is over; a failure is only said, since the rows go with the run in the end.
+func (s *Service) dropInput(no int64) {
+	inputs, ok := s.cfg.Store.(RunInputs)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := inputs.DropRunInput(ctx, no); err != nil {
+		s.cfg.Log.Warn("praxium could not delete the rows a run kept", slog.Int64("run", no), slog.String("error", err.Error()))
+	}
 }
 
 // reaches says whether the run reads the source itself (no via, or one that still reaches it): the source then has to be one the server may
@@ -52,9 +135,10 @@ func (v *readVia) readerOf(setup Setup, source string) (ingest.PageReader, error
 	return v.wrap(r), nil
 }
 
-// lostRows is the error of a run that was taken over after its rows were gone: a run of an envelope or of a refresh has its rows in the
-// memory of the server that started it. It ends as transient, so that the sender sends again, which the ledger of the events lets through
-// for a run that did not succeed.
+// lostRows is the error of a run that was taken over after its rows were gone: a run of an envelope or of a refresh has its rows kept in the
+// record of runs before it is accepted (ADR-0212), so this is a run that was opened and whose server went down before they were written, or
+// one made over a record that keeps none. It ends as failed and transient, with the code CodeRowsLost and a reason that says what to do, so
+// that the sender who reads the state of the run sends again, which the ledger of the events lets through for a run that did not succeed.
 type lostRows struct{}
 
 func (lostRows) Error() string {
@@ -175,7 +259,13 @@ func (s *Service) Push(ctx context.Context, kg string, env ingest.Envelope, even
 		res.Run, res.Duplicate = prev, true
 		return res, nil
 	}
-	no, err := s.startRun(ctx, runStart{kg: kg, source: env.SourceID, mode: ingest.ApplyAutomatic, trigger: ingest.TriggerPush, via: &readVia{reader: ingest.EnvelopeReader{Envelope: env}}})
+	payload, err := json.Marshal(env)
+	if err != nil {
+		s.pushes.forget(key)
+		return PushResult{}, kernel.Wrap(kernel.CodeInternal, err, "the envelope cannot be kept")
+	}
+	no, err := s.startRun(ctx, runStart{kg: kg, source: env.SourceID, mode: ingest.ApplyAutomatic, trigger: ingest.TriggerPush,
+		via: &readVia{reader: ingest.EnvelopeReader{Envelope: env}, kind: inputEnvelope, payload: payload}})
 	if err != nil {
 		s.pushes.forget(key)
 		return PushResult{}, err
@@ -258,6 +348,12 @@ func (s *Service) dropVia(no int64) {
 	s.mu.Unlock()
 }
 
+// finishVia lets go of what a run that is over read by: in memory, and what the record of runs kept of its rows.
+func (s *Service) finishVia(no int64) {
+	s.dropVia(no)
+	s.dropInput(no)
+}
+
 // Refresh reads some records of a source again, and only those, and applies them through the runner as any run is (REQ-225): the reader
 // of the source is narrowed to the keys the targets name (ingest.KeyFilter), so the run is within the windows and the breaker of the source,
 // its rows are what was seen and it makes no deletion. The run is the operation: its record says how it came out. A source that has a run
@@ -282,7 +378,10 @@ func (s *Service) Refresh(ctx context.Context, kg, source string, targets []inge
 	if err := ingest.CheckRefresh(*src, targets); err != nil {
 		return 0, err
 	}
-	via := &readVia{reads: true, wrap: func(r ingest.PageReader) ingest.PageReader { return ingest.NewKeyFilter(r, targets) }}
+	via := refreshVia(targets)
+	if via.payload, err = json.Marshal(targets); err != nil {
+		return 0, kernel.Wrap(kernel.CodeInternal, err, "the targets of the refresh cannot be kept")
+	}
 	return s.startRun(ctx, runStart{kg: kg, source: source, accept: accept, mode: ingest.ApplyAutomatic, trigger: ingest.TriggerRefresh, via: via})
 }
 

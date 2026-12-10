@@ -138,12 +138,14 @@ func openPostgresWith(ctx context.Context, o serveOptions, d wiring, models pgst
 	if err != nil {
 		return nil, nil, err
 	}
-	cfg := pgstore.Config{DSN: dsn, ReadDSN: readDSN, MaxOpenConns: o.storeWriteConns, ReadConns: o.storeReadConns,
-		QueryConns: o.storeQueryConns, NewConnsPerSecond: o.storeNewConns, Models: models}
+	size := d.pools.sizeFor(partStore, flagSize(o.storeWriteConns, o.storeReadConns, o.storeQueryConns))
+	cfg := pgstore.Config{DSN: dsn, ReadDSN: readDSN, MaxOpenConns: size.write, ReadConns: size.read,
+		QueryConns: size.query, NewConnsPerSecond: o.storeNewConns, Models: models}
 	st, err := pgstore.Open(ctx, cfg)
 	if err != nil {
 		return nil, nil, err
 	}
+	d.pools.opened(partStore, size)
 	return st, st.Close, nil
 }
 

@@ -150,7 +150,7 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 	if !p.opts.queries.enabled {
 		return nil, func() {}, nil
 	}
-	pool, err := openPool(ctx, p.opts.pgLink(), d)
+	pool, err := openPool(ctx, p.opts.pgLink(), d, partQueries)
 	if err != nil {
 		return nil, func() {}, err
 	}
@@ -186,6 +186,9 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 	}
 	q := &queryDesk{book: book, pool: pool, exec: exec, reads: reads, svc: svc, log: on.log, base: ctx}
 	q.recheckLater()
+	go book.follow(ctx, switchRefresh, func(err error) {
+		on.log.Warn("praxium could not read the switches of the queries again", slog.String("error", err.Error()))
+	})
 	if cfg.Defs != nil {
 		go q.followEvery(time.Minute)
 	}

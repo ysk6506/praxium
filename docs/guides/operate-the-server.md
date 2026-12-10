@@ -42,6 +42,7 @@ praxium api serve -addr 127.0.0.1:8080 -store file -store-data-dir /var/lib/prax
 | 루프백이 아닌 주소에 TLS도 `-behind-proxy`도 없다 | `-tls-cert`와 `-tls-key`, 또는 TLS를 종료하는 프록시 뒤에서 `-behind-proxy` |
 | `-tls-cert`와 `-tls-key` 중 하나만 있다 | 둘 다 준다 |
 | `-store postgres`인데 접속 문자열의 호스트가 다른 기계이고 `sslmode`가 `verify-full`이나 `verify-ca`가 아니다 | 5절 |
+| `-store postgres`인데 같은 데이터베이스에서 다른 서버가 이미 돌고 있다 | 아래 "서버는 한 대" |
 
 토큰은 평문 HTTP로 보내면 안 돼요. `-behind-proxy`는 프록시가 TLS를 종료하고 `X-Forwarded-For`를 덧붙인다는 운영자의 선언이에요. 서버는 그 헤더의 모든 줄을 합친 목록에서 마지막 항목을 호출자의 주소로 믿어요. 프록시와 서버 사이는 안전한 망이어야 해요.
 
@@ -85,10 +86,19 @@ praxium admin issue-token -owner root -store file -store-data-dir /var/lib/praxi
 
 운영 모드에서 데이터베이스가 다른 기계에 있으면 서버 인증서를 확인하는 접속이어야 시작해요(ADR-0064). 접속 문자열(`-store-dsn-file`의 파일)에 `sslmode=verify-full`이나 `sslmode=verify-ca`를 적어요. 인증서를 낸 CA를 이 기계가 믿지 않으면 `sslrootcert=<파일>`도 줘요. `sslmode`를 적지 않으면 드라이버는 `require`로 접속하는데, 이것은 인증서를 확인하지 않아서 거부해요. 호스트가 여럿이면 하나라도 다른 기계일 때 이 규칙을 적용해요.
 
+### 서버는 한 대 (ADR-0212)
+
+클로즈드 베타는 서버 한 대만 지원해요(쿠버네티스의 StatefulSet은 `replicas: 1`). 한도 장부, 이벤트 로그, 멱등 기록 같은 것이 서버 메모리에 있어서 두 대를 띄우면 서로 모르고 어긋나기 때문이에요. 여러 대(고가용성)는 나중에 따로 다뤄요. PostgreSQL 자체의 HA와는 상관없어요.
+
+- `-store postgres`의 서버는 시작하면서 데이터베이스에 서버 잠금을 하나 잡아요(연결 하나를 서버가 사는 동안 쥐어요). **두 번째 서버는 이 잠금을 못 잡아서 시작하지 않고**, 로그에 이유(`another server is running on this database`)와 해결 방법(다른 서버를 멈추거나 `replicas: 1`)을 남기고 종료 코드 1로 끝나요. 서버가 죽으면 PostgreSQL이 잠금을 놓아서 지울 것이 없어요.
+- **롤링 재시작**처럼 새 서버가 옛 서버가 끝나기 전에 뜨면, 새 서버는 1초마다 다시 시도하며 최대 60초 기다려요(파드의 종료 유예는 45초예요). 그래도 못 잡으면 위처럼 거부해요.
+- 서버가 데이터베이스와 연결이 끊기면(장애 조치, 네트워크) 로그에 경고를 남기고 잠금을 다시 잡아요. 그 사이 다른 서버가 잡았으면 이 서버는 오류를 남기고 멈춰요. 데이터베이스에 닿지 않는 동안에는 계속 다시 시도하고 서버는 돌아요(어차피 쓸 수 없는 상태예요). 끊긴 사이에 두 번째 서버가 떴다면 첫 서버가 알아챌 때까지(최대 5초) 둘이 함께 쓸 수 있어요.
+- 파일 저장소는 폴더 잠금이 같은 일을 하고, 메모리 저장소는 나눌 것이 없어요. 명령줄(`ingest run`, `admin` 등)은 잠금을 잡지 않아서 서버가 돌 때도 쓸 수 있어요.
+
 ### PostgreSQL 연결의 풀과 규칙
 
 - **PostgreSQL 18 이상**이어야 해요. 더 낮은 서버에 붙으면 이유를 알리고 시작하지 않아요(ADR-0084).
-- 연결은 풀 셋이에요: 쓰기(주 서버만. `-store-write-conns`, 기본 8), 읽기(`-store-read-conns`, 8), 임의 질의(`-store-query-conns`, 4). 서버 하나가 쓰는 연결은 최대 20개이니 `인스턴스 수 × 20`이 `max_connections`보다 작게 두세요. 새 연결은 모든 풀을 합쳐 초당 `-store-new-conns-per-second`(20)개까지만 열어요.
+- 연결은 풀 셋이에요: 쓰기(주 서버만), 읽기, 임의 질의. 이 풀 셋을 서버는 부분마다 따로 열어요: KG 저장소, 그래프 저장소, 관측성의 기록, `-source-ingestion`의 수집 기록, `-queries`의 질의. 서버 하나가 PostgreSQL에 쓰는 연결은 전부 합쳐 **`-db-max-connections`(기본 40, 서버 잠금 연결 하나 포함)를 넘지 않아요**. 켜진 부분들이 이 예산을 비중대로 나눠 쓰고(KG 저장소가 가장 크고 수집 기록이 그다음이에요), 기능을 더 켜도 합계는 그대로예요. PostgreSQL의 기본 `max_connections`(100)에서 백업·복제·관리용 여유를 남기려는 값이에요. 예산이 켜진 부분들이 일하는 데 필요한 최소(전부 켜면 30)보다 작으면 서버는 필요한 수를 알려 주고 시작하지 않아요. `-store-write-conns`, `-store-read-conns`, `-store-query-conns`를 주면 모든 풀 셋의 그 풀 크기가 되고, 그 합이 예산을 넘어도 시작하지 않아요(예산을 올리거나 크기를 줄이세요). 서버는 시작할 때 실제로 연 풀 셋의 수와 최대 연결 수, 예산, 부분별 나눔을 로그(`db_pool_sets`, `db_connections_max`, `db_connections_budget`, `db_connections_by_part`)에 남겨요. `max_connections`는 예산에 명령줄(`ingest run`, `admin`)이 쓰는 몫을 더한 값보다 크게 두세요. 수집은 서버 하나가 한꺼번에 네 번(`MaxRunning`)까지 돌고, 그만큼의 쓰기 연결은 예산이 작아도 보장돼요. 새 연결은 풀 셋마다 따로 초당 `-store-new-conns-per-second`(20)개까지만 열어요.
 - 읽기만 다른 서버(복제본)로 보내려면 그 연결 문자열을 파일에 적고 `-store-read-dsn-file`로 알려요. 없으면 `-store-dsn-file`의 것을 같이 써요. 연결 문자열은 호스트를 여럿 적을 수 있어요(`host=a,b`). 쓰기 풀은 `target_session_attrs=read-write`를 제품이 넣어서 주 서버에만 붙어요. 그 키를 직접 적으면 거절해요.
 - 연결 문자열에 드라이버가 모르는 키(`search_path`, `keepalives_idle` 등)를 적으면 서버의 시작 파라미터로 나가므로 거절해요. `PGHOST` 같은 `PG*` 환경 변수가 있어도 시작하지 않아요(드라이버가 연결 문자열에 없는 값을 환경에서 채워서요). 지우고 시작하세요.
 - 서버가 읽기 전용이 되었거나 연결이 끊기면 그 풀의 연결을 모두 버리고 새로 열어요. 이때 요청 하나는 `pgconn_role_changed`나 `pgconn_connection_lost`로 실패하고 다시 시도하면 돼요. 커밋 응답을 받지 못한 쓰기는 `pgconn_outcome_unknown`이에요. 적용 단계는 KG의 헤드 행(마지막 적용 ID를 가진 행)을 보고 커밋됐는지 스스로 판단해요.
@@ -260,7 +270,7 @@ spec:
 
 ### 실행의 상태 변화와 KG의 변경을 이벤트로 받기 (ADR-0184)
 
-실행이 확인 대기가 되거나 끝나거나 KG가 바뀌면 서버가 이벤트를 만들어요. 이벤트는 알림이라서 값이 없고, 받은 쪽이 실행이나 KG를 다시 읽어요. 읽기 역할(`viewer` 등)의 토큰으로 받아요.
+이 서버가 돌린 실행이 확인 대기가 되거나 끝나면, 그리고 그 실행이 KG를 바꾸면 서버가 이벤트를 만들어요. 명령줄 `praxium ingest run`, 정의 받아들이기(`definitions:accept`), 되돌리기, 시점 복구, 다른 서버가 돌린 실행은 이벤트를 만들지 않아요. 이벤트를 받는 쪽은 이벤트가 없어도 KG가 바뀌었을 수 있다고 보고 가끔 상태를 다시 읽어요. `-source-ingestion` 없이 뜬 서버는 이벤트를 만들지 않아서 `GET /v1/events`가 빈 목록과 함께 `meta.events`로 `{"served": false, "reason": "no_event_source"}`를 줘요. 이벤트는 알림이라서 값이 없고, 받은 쪽이 실행이나 KG를 다시 읽어요. 읽기 역할(`viewer` 등)의 토큰으로 받아요.
 
 ```
 # 번호로 읽기: since 뒤의 이벤트(처음에는 since 없이). meta.result_complete.next_cursor를 다음 since(또는 cursor)로 써요
@@ -272,7 +282,7 @@ curl -H "Authorization: Bearer $TOKEN" https://praxium.example.test/v1/catalog/e
 ```
 
 - `sync_run_awaiting_confirmation`, `sync_run_succeeded`, `sync_run_failed`, `sync_run_canceled`는 실행(`run_id`)의 상태 변화이고, `kg_changed`는 적용된 변경 번호의 구간(`from_seq`, `to_seq`)과 타입별 건수예요. 실행이 성공하면 `kg_changed`가 실행의 이벤트보다 먼저 나와요.
-- 이벤트는 서버 한 대의 메모리에 하루, 1만 개까지 둬요(가정). 서버가 다시 시작하면 이전 `event_id`는 `stale.since_too_old`(410)라서, 실행 목록과 KG를 다시 읽고 이어 받아요.
+- 이벤트는 서버 한 대의 메모리에 하루, 1만 개까지 둬요(가정). 서버가 다시 시작하면 이벤트는 사라지고 이전 `event_id`는 410 `stale.since_too_old`예요. 이때 `params.reason`이 `server_restarted`(서버가 다시 시작해서 그 사이 이벤트를 몰라요)이면 실행 목록과 KG를 다시 읽고 이어 받아요. `not_kept`는 그 id 뒤의 이벤트를 이미 지웠거나 이 서버가 준 id가 아니라는 뜻이고 같게 해요. `event_id`를 만드는 키와 서버의 시작 번호는 데이터베이스에 있어서 재시작해도 이전 id를 알아봐요(파일과 메모리 저장소는 시작마다 새 키예요).
 - 계정마다 열어 둘 수 있는 스트림은 5개예요(넘으면 429 `rate_limited.concurrency`). 토큰을 지우거나 계정을 끄면 30초 안에 스트림이 끊겨요.
 
 ### 수집 실행을 화면에서 하기 (ADR-0140)
@@ -408,7 +418,7 @@ MATCH (n {praxium_id: 'obj_...'})-[*1..2]-(m) RETURN n, m
    연결을 바꾸려면 `PATCH /v1/graph-stores/{id}`, 지우려면 `DELETE`예요. 둘 다(그리고 `PATCH /v1/kgs/{kg}`도) 읽을 때 받은 `ETag`를 `If-Match`로 보내야 해요. 없으면 428, 그 사이에 바뀌었으면 412예요(아직 없는 `main`에는 `*`). KG가 쓰는 연결은 지워지지 않아요(먼저 KG를 풀어요).
 3. **KG에 묶어요.** `PATCH /v1/kgs/main`에 `{"graph_store":{"id":"falkor-main","graph":"praxium_main"}}`를 주면 `main`(없으면 만들어요)의 수집 실행이 끝날 때마다 그 연결의 그 그래프로 적재해요. `graph`를 비우면 `praxium_{kg}`이에요. 이름에 `{kg}`가 없으면 고정 이름이라서 한 연결 안에서 KG 하나만 쓸 수 있어요. `{"graph_store":null}`은 묶음을 풀어서 서버의 `-falkordb-*` 플래그(있으면)를 따르게 해요. 묶음도 플래그도 없으면 적재하지 않아요.
 4. **민감도 상한을 정해요(선택).** 연결을 등록하거나 고칠 때 `max_sensitivity`(`open`, `restricted`, `confidential`. 기본 `open`)를 줘요. 그 연결의 그래프에 복사하는 속성의 가장 높은 민감도예요. 기본이면 `open`보다 높은 속성은 복사하지 않고, 그래서 그래프를 읽는 데 특별한 등급이 필요 없어요. 올리면 그 등급까지의 속성이 그래프에 들어가고, 그래프를 읽는 사람은 그 등급 이상이어야 해요(아래 "Cypher로 읽기"). 값을 바꾸면 `PATCH`의 답에 `reload_required: true`가 와요. 그 연결을 쓰는 KG의 다음 적재가 그래프를 처음부터 다시 만들어서 새 상한이 들어가요(바로 하려면 다음 단계의 다시 적재). 모델이나 오버레이가 속성의 민감 등급을 올릴 때도 같아요: 다음 적재가 그 속성을 그래프에서 지워요. 올릴 때는 그래프를 읽는 길(아래 "Cypher로 읽기"의 직접 연결)도 그 등급을 읽어도 되는 사람으로 좁혀져 있는지 먼저 확인해요. 플래그만 쓰는 KG는 `-falkordb-max-sensitivity`(기본 `open`)가 같은 일을 해요.
-5. **다시 적재하고 상태를 봐요.** `POST /v1/kgs/main/graph-store:rebuild`는 `202`로 답하고 서버가 그래프를 지우고 전부 다시 넣어요. `GET /v1/kgs/main`의 `graph_export`에 마지막 시도의 성공 여부, 실패 이유 코드, 전부/변경, 노드·관계·지운 수, 변경 번호, 시각, 이 서버에서 도는 중인지가 있어요. 명령줄 `ingest run`은 계속 플래그만 써요.
+5. **다시 적재하고 상태를 봐요.** `POST /v1/kgs/main/graph-store:rebuild`는 `202`로 답하고 서버가 그래프를 지우고 전부 다시 넣어요. 넣는 동안 그래프에는 메타 노드(맨 마지막에 써요)가 없어서 읽기는 `graph_not_loaded`로 거절돼요. 다시 적재가 중간에 실패하거나 서버가 내려가면 `graph_export`가 "적재하지 않음"으로 남고 다음 적재(실행이 끝날 때나 다시 `:rebuild`)가 처음부터 전부 다시 해요. 반쪽 그래프에 바뀐 것만 덧붙이지 않아요. `GET /v1/kgs/main`의 `graph_export`에 마지막 시도의 성공 여부, 실패 이유 코드, 전부/변경, 노드·관계·지운 수, 변경 번호, 시각, 이 서버에서 도는 중인지가 있어요. 명령줄 `ingest run`은 계속 플래그만 써요.
 
 ### Cypher로 읽기 (ADR-0207)
 
@@ -557,4 +567,4 @@ curl -sS -X POST $API/v1/grants/g-0123abcd:revoke -H "Authorization: Bearer $ADM
 - **시크릿이 새어 나갔을 때**: `POST /v1/secrets/{id}:hold-sources`(운영자, 관리자)가 그 시크릿을 쓰는 소스 전부의 시작을 거절하고 돌고 있는 실행에 끝내기를 요청해요. 값을 바꾸고(새 버전을 넣고 옛 버전을 폐기해요) `:release-sources`로 다시 열어요. 중단은 저장소에 남아서 서버를 다시 띄워도 풀리지 않고, 다른 서버는 몇 초 안에 알아봐요.
 - **누가 무엇을 읽나(소비 이력)**: KG를 읽는 호출(MCP와 REST의 찾기·객체·이웃)은 성공할 때마다 감사 기록에 한 줄이 남아요(`mcp_read`, `rest_read`. 읽은 타입과 속성의 이름만 있고 값은 없어요). `GET /v1/usage-records`(관리자, 감사자)가 기간(`days`, 기본 30)마다 누가 어느 타입·속성·저장한 질의를 몇 번, 언제 읽었는지 합산해요. `GET /v1/unread-items`는 기간 안에 아무도 읽지 않은 타입·속성·피드를, `GET /v1/kgs/{kg}/flapping-states`는 상태가 자주 뒤집힌 것을 보여 줘요. 소비 이력은 감사 기록의 보존 기간(`-audit-retention-days`)까지만 거슬러 가고, 읽기가 많은 서버는 읽기 줄만큼 기록이 늘어요. 데이터를 돌려주는 읽기(찾기, 객체, 이웃, 도달 집합, 값 검사, 두 버전의 차이)는 성공할 때마다 한 줄이에요. 질의 실행기가 내장 읽기마다 만드는 문장의 기록은 로그에만 남아요. 보존 기간이 지난 줄은 하루에 한 번 1만 줄씩 나눠 지우고, 쌓인 양이 많으면 그날 안에 이어서 지워요(`audit_purged` 줄이 지운 줄 수를 말해요). 줄 종류(`mcp_read`, `rest_read`, `query_audit`)마다 20만 줄까지 읽고, 넘으면 응답의 `truncated_records`가 어느 종류가 잘렸는지 말해요. 잘렸을 때 `unread-items`는 "안 읽힘"으로 판정하지 않고 `undetermined`에 담아요. 기간(`days`)을 줄이면 다시 판정할 수 있어요. 자유 형식 문장은 타입을 가리키지 않아서 개수로만 잡혀요. 영향 분석(`POST /v1/definitions-lineage/what-depends`)은 같은 이력으로 영향받는 소비 주체와 저장한 질의를 함께 답해요(관리자와 감사자에게만).
 - **시크릿 교체 알림**: 쓰고 있는 버전이 `-secret-rotation-days`(기본 90, 0은 보지 않음)에 가까워지면 시크릿 읽기의 `rotation.state`가 `due_soon`, 지나면 `overdue`가 되고 감사 기록에 하루 한 줄 `secret_rotation_due`가 남아요.
-- **질의 끄기**: `POST /v1/query-switches`(`saved_query_id` 또는 감사에 나온 `statement_hash`)로 질의를 끄면 다음 호출부터 거절하고 돌고 있는 호출은 끝내요. 켜기는 `POST /v1/query-switches/{id}:restore`예요. 끈 목록은 재시작해도 남아요(지금은 서버 한 대에만 바로 적용돼요. 여러 대이면 각 서버를 다시 띄워야 반영돼요).
+- **질의 끄기**: `POST /v1/query-switches`(`saved_query_id` 또는 감사에 나온 `statement_hash`)로 질의를 끄면 다음 호출부터 거절하고 돌고 있는 호출은 끝내요. 켜기는 `POST /v1/query-switches/{id}:restore`예요. 끈 목록은 재시작해도 남아요. 서버는 5초마다 저장소의 목록을 다시 읽어 저장소에 쓴 끄기와 켜기를 재시작 없이 반영해요(서버 한 대에서는 서버 자신의 경로로 끈 것이 바로 적용되고, 이 읽기는 다른 곳에서 쓴 것을 따라와요). 읽지 못하면 끈 것은 계속 꺼져 있어요. `-mode development`는 목록이 메모리라서 재시작하면 사라져요.

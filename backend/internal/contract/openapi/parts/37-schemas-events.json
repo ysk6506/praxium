@@ -54,6 +54,22 @@
           },
           "result_complete": {
             "$ref": "#/components/schemas/EventResultComplete"
+          },
+          "events": {
+            "type": "object",
+            "description": "Present only when this server makes no events (it was not started with -source-ingestion): the empty list then does not mean that nothing happened. A server that makes events leaves it out.",
+            "properties": {
+              "served": {
+                "type": "boolean",
+                "description": "False: no event is made on this server."
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why: no_event_source.",
+                "enum": ["no_event_source"]
+              }
+            },
+            "required": ["served", "reason"]
           }
         },
         "required": ["trace_id", "result_complete"]

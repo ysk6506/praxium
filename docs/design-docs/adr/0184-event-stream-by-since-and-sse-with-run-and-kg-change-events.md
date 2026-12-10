@@ -22,6 +22,9 @@ updates_docs:
   - docs/product-specs/requirements-operations.md
   - docs/product-specs/requirements-model-storage.md
 decision_hash: b73547ae65a0ea19
+amended_by:
+  - adr: "0212"
+    what: 결정 3의 이벤트 id를 서버 시작마다 새 키로 만드는 것과 410의 이유
 ---
 # ADR-0184 이벤트 스트림과 `since` 조회 — 실행의 상태 변화와 KG의 변경 알림을 서버 한 대의 메모리 로그로 낸다
 

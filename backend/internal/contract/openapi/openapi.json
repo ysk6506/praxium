@@ -6156,6 +6156,27 @@
       "EventListMeta": {
         "description": "The meta of a page of events.",
         "properties": {
+          "events": {
+            "description": "Present only when this server makes no events (it was not started with -source-ingestion): the empty list then does not mean that nothing happened. A server that makes events leaves it out.",
+            "properties": {
+              "reason": {
+                "description": "Why: no_event_source.",
+                "enum": [
+                  "no_event_source"
+                ],
+                "type": "string"
+              },
+              "served": {
+                "description": "False: no event is made on this server.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "served",
+              "reason"
+            ],
+            "type": "object"
+          },
           "result_complete": {
             "$ref": "#/components/schemas/EventResultComplete"
           },
@@ -22839,7 +22860,7 @@
         "operationId": "listEvents",
         "parameters": [
           {
-            "description": "The event_id to go on after: the events after that event. A since the log cannot go on from (its following events are no longer kept, or it is of a server that has gone) is stale.since_too_old: read the state again. Without since a read starts at the oldest event kept, and a stream at the end.",
+            "description": "The event_id to go on after: the events after that event. A since the log cannot go on from is stale.since_too_old (410) with the reason server_restarted (the server was restarted since the id was given: the events are in its memory and the ones between are gone) or not_kept (the events after it are no longer kept, or the id is of another log): read the state again. Without since a read starts at the oldest event kept, and a stream at the end.",
             "in": "query",
             "name": "since",
             "required": false,
@@ -23001,7 +23022,7 @@
         "operationId": "streamEvents",
         "parameters": [
           {
-            "description": "The event_id to go on after: the events after that event. A since the log cannot go on from (its following events are no longer kept, or it is of a server that has gone) is stale.since_too_old: read the state again. Without since a read starts at the oldest event kept, and a stream at the end.",
+            "description": "The event_id to go on after: the events after that event. A since the log cannot go on from is stale.since_too_old (410) with the reason server_restarted (the server was restarted since the id was given: the events are in its memory and the ones between are gone) or not_kept (the events after it are no longer kept, or the id is of another log): read the state again. Without since a read starts at the oldest event kept, and a stream at the end.",
             "in": "query",
             "name": "since",
             "required": false,

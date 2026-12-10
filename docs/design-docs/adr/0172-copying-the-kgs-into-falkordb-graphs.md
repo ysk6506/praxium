@@ -20,6 +20,8 @@ decision_hash: 3e6ec0a3a6664878
 amended_by:
   - adr: "0207"
     what: 그래프가 있는지와 인덱스가 있는지를 오류 글(`empty key`, `already indexed`)이 아니라 `GRAPH.LIST`와 `CALL db.indexes()`로 본다. 실수의 리터럴, 같은 묶음 안의 같은 id, 종류가 섞인 목록의 속성을 바꾼다. 시험용 가짜 서버가 서버 버전별 글과 응답 모양을 따른다
+  - adr: "0212"
+    what: 결정 4의 전체 적재가 중간에 실패해도 커서가 이전 값으로 남는 것
 ---
 # ADR-0172 KG를 FalkorDB 그래프로 복사한다 — 진실은 PostgreSQL 하나, 그래프는 사본
 

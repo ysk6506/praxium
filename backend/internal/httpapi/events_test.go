@@ -71,7 +71,7 @@ func newEvRig(t *testing.T, mutate func(*httpapi.Config), roles ...access.Role) 
 	alive := &atomic.Bool{}
 	alive.Store(true)
 	cfg := httpapi.Config{Registry: reg, Authenticator: switchAuthn{alive: alive, roles: roles}, Clock: clock, IDs: kernel.NewSequentialIDs(),
-		Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), Version: "test", Events: log,
+		Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), Version: "test", Events: log, EventsFed: true,
 		EventHeartbeat: 30 * time.Millisecond, EventRecheck: 30 * time.Millisecond}
 	if mutate != nil {
 		mutate(&cfg)
@@ -504,5 +504,58 @@ func TestTheCursorOfTheEventsIsTheSince(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != 400 {
 		t.Fatalf("the stream with a cursor: %d, want 400", resp.StatusCode)
+	}
+}
+
+// [REQ-1192]
+// A since that the log gave before the server was restarted is stale.since_too_old with the reason server_restarted, and one the log never gave (or no longer
+// keeps) says not_kept: the reader reads the state again either way, and the answer says which it is (ADR-0212).
+func TestSinceOfAnEarlierStartOfTheServerSaysTheServerWasRestarted(t *testing.T) {
+	key := []byte("0123456789abcdef")
+	clock := kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
+	before, err := events.NewLog(events.Config{Clock: clock, Bytes: kernel.NewSeededBytes(1), Key: key, Epoch: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := before.Append(events.KindRunSucceeded, events.Resource{Type: "sync-runs", ID: "1"}, "kg_main", map[string]any{
+		"run_id": int64(1), "source_id": "src_a", "state": "succeeded", "kg": "kg_main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newEvRig(t, func(c *httpapi.Config) {
+		l, err := events.NewLog(events.Config{Clock: clock, Bytes: kernel.NewSeededBytes(2), Key: key, Epoch: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Events = l
+	})
+	status, body := r.page("/v1/events?since=" + old.ID)
+	if status != 410 || body["code"] != "stale.since_too_old" || !strings.Contains(string(mustJSON(body)), "server_restarted") {
+		t.Fatalf("an id of the start before: %d %v", status, body)
+	}
+	other, _ := events.NewLog(events.Config{Clock: clock, Bytes: kernel.NewSeededBytes(77)})
+	foreign, _ := other.Append(events.KindRunSucceeded, events.Resource{Type: "sync-runs", ID: "1"}, "kg_main", map[string]any{
+		"run_id": int64(1), "source_id": "src_a", "state": "succeeded", "kg": "kg_main"})
+	status, body = r.page("/v1/events?since=" + foreign.ID)
+	if status != 410 || !strings.Contains(string(mustJSON(body)), "not_kept") {
+		t.Fatalf("an id of another log: %d %v", status, body)
+	}
+}
+
+// [REQ-1192]
+// A server that has nothing that makes events answers an empty list and says so in the meta, so that an empty list is not read as "nothing happened";
+// a server that has one says nothing.
+func TestAServerWithNoSourceOfEventsSaysItInTheMeta(t *testing.T) {
+	r := newEvRig(t, func(c *httpapi.Config) { c.EventsFed = false })
+	status, body := r.page("/v1/events")
+	meta, _ := body["meta"].(map[string]any)
+	ev, _ := meta["events"].(map[string]any)
+	if status != 200 || ev["served"] != false || ev["reason"] != "no_event_source" {
+		t.Fatalf("a server with no source of events: %d %v", status, body)
+	}
+	fed := newEvRig(t, nil)
+	status, body = fed.page("/v1/events")
+	if meta, _ = body["meta"].(map[string]any); status != 200 || meta["events"] != nil {
+		t.Fatalf("a server that makes events: %d %v", status, body)
 	}
 }

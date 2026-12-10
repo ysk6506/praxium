@@ -128,19 +128,19 @@ func TestSrkTheRecordOfRunsIsOpenedByTheRulesOfTheStore(t *testing.T) {
 	d := wiring{deps: fixedDeps()}
 	d.env.ReadFile = os.ReadFile
 	remote := dsnFile(t, "host=db.example.test dbname=praxium password="+secPass+" sslmode=require")
-	_, _, err := openIngestStore(context.Background(), pgLink{dsnFile: remote, production: true}, d)
+	_, _, err := openIngestStore(context.Background(), pgLink{dsnFile: remote, production: true}, d, partRuns)
 	if err == nil || !strings.Contains(err.Error(), "-allow-unverified-db-tls") {
 		t.Fatalf("an unchecked link in production: %v", err)
 	}
 	srkNoValue(t, err.Error(), secPass)
-	if _, _, err := openIngestStore(context.Background(), pgLink{dsnFile: "/nowhere/dsn", production: true}, d); kernel.CodeOf(err) != kernel.CodeInvalidValue {
+	if _, _, err := openIngestStore(context.Background(), pgLink{dsnFile: "/nowhere/dsn", production: true}, d, partRuns); kernel.CodeOf(err) != kernel.CodeInvalidValue {
 		t.Errorf("a DSN file that is not there: %v", err)
 	}
 	dsn := pgstore.NewTestDatabase(t)
-	if _, _, err := openIngestStore(context.Background(), pgLink{dsnFile: dsnFile(t, dsn), readDSNFile: "/nowhere/read"}, d); kernel.CodeOf(err) != kernel.CodeInvalidValue {
+	if _, _, err := openIngestStore(context.Background(), pgLink{dsnFile: dsnFile(t, dsn), readDSNFile: "/nowhere/read"}, d, partRuns); kernel.CodeOf(err) != kernel.CodeInvalidValue {
 		t.Errorf("a read DSN file that is not there: %v", err)
 	}
-	st, closeStore, err := openIngestStore(context.Background(), pgLink{dsnFile: dsnFile(t, dsn), readDSNFile: dsnFile(t, dsn), writeConns: 2, readConns: 2, queryConns: 1, newConns: 5}, d)
+	st, closeStore, err := openIngestStore(context.Background(), pgLink{dsnFile: dsnFile(t, dsn), readDSNFile: dsnFile(t, dsn), writeConns: 2, readConns: 2, queryConns: 1, newConns: 5}, d, partRuns)
 	if err != nil {
 		t.Fatal(err)
 	}
