@@ -202,7 +202,7 @@ praxium api serve -store postgres -store-dsn-file /etc/praxium/dsn ... \
 | 503 `server.unavailable` | 제공자의 키를 읽을 수 없어요(처음이거나 마지막 키가 하루보다 오래됐어요). 토큰이 나쁘다는 뜻이 아니에요. 로그에 `the keys of the identity provider could not be read`가 있어요. |
 | 403 `permission.role_missing` | 로그인은 됐지만 규칙이 이 사람에게 그 일의 역할을 주지 않았어요. |
 
-제공자가 키를 바꾸면(키 교체) 새 키의 `kid`가 든 토큰이 오는 즉시 키 목록을 다시 읽어요. 모르는 `kid`가 계속 와도 다시 읽는 것은 1분에 한 번이에요. 알고리즘은 토큰이 말하는 대로 따르지 않고 RS256과 ES256만 받아요(`none`, `HS256`은 거절).
+제공자가 키를 바꾸면(키 교체) 새 키의 `kid`가 든 토큰이 오는 즉시 키 목록을 다시 읽어요. 모르는 `kid`가 계속 와도 다시 읽는 것은 1분에 한 번이에요. 알고리즘은 토큰이 말하는 대로 따르지 않고 RS256과 ES256만 받아요(`none`과 공유 비밀 방식은 거절).
 
 ### 브라우저에서 다른 출처로 부르기 (CORS)
 

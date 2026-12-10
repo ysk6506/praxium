@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -24,7 +23,7 @@ type oidcIdP struct {
 
 func newOIDCIdP(t *testing.T) *oidcIdP {
 	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P256(), &athStream{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +61,7 @@ func (p *oidcIdP) token(t *testing.T, now int64, audience string, groups ...stri
 		"preferred_username": "Kim", "name": "Kim Example", "groups": groups,
 	})
 	sum := sha256.Sum256([]byte(signed))
-	r, s, err := ecdsa.Sign(rand.Reader, p.key, sum[:])
+	r, s, err := ecdsa.Sign(&athStream{}, p.key, sum[:])
 	if err != nil {
 		t.Fatal(err)
 	}

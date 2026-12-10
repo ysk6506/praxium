@@ -6,7 +6,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
@@ -16,6 +15,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -51,7 +51,7 @@ func oidRSA(t *testing.T, n int) *rsa.PrivateKey {
 	t.Helper()
 	oidRSAOnce.Do(func() {
 		for range 4 {
-			k, err := rsa.GenerateKey(rand.Reader, 2048)
+			k, err := rsa.GenerateKey(testStream, 2048)
 			if err != nil {
 				panic(err)
 			}
@@ -160,10 +160,10 @@ func (p *fakeIdP) sign(k oidKey, header map[string]any, claims map[string]any) s
 	var sig []byte
 	var err error
 	if k.rsa != nil {
-		sig, err = rsa.SignPKCS1v15(rand.Reader, k.rsa, crypto.SHA256, sum[:])
+		sig, err = rsa.SignPKCS1v15(testStream, k.rsa, crypto.SHA256, sum[:])
 	} else {
 		var r, s *big.Int
-		if r, s, err = ecdsa.Sign(rand.Reader, k.ec, sum[:]); err == nil {
+		if r, s, err = ecdsa.Sign(testStream, k.ec, sum[:]); err == nil {
 			sig = append(r.FillBytes(make([]byte, 32)), s.FillBytes(make([]byte, 32))...)
 		}
 	}
@@ -193,7 +193,7 @@ func rsaKey(t *testing.T, kid string, n int) oidKey { return oidKey{kid: kid, rs
 
 func ecKey(t *testing.T, kid string) oidKey {
 	t.Helper()
-	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	k, err := ecdsa.GenerateKey(elliptic.P256(), testStream)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ var (
 func weakKey(t *testing.T) *rsa.PrivateKey {
 	t.Helper()
 	oidWeakOnce.Do(func() {
-		k, err := rsa.GenerateKey(rand.Reader, 1024)
+		k, err := rsa.GenerateKey(testStream, 1024)
 		if err != nil {
 			panic(err)
 		}
@@ -262,3 +262,23 @@ func weakKey(t *testing.T) *rsa.PrivateKey {
 }
 
 func noLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+// testStream is a fixed byte stream: the keys of a test live for one run and protect nothing, and a test that reads no
+// system entropy is the same on every run (REQ-001).
+var testStream = &fixedStream{}
+
+type fixedStream struct {
+	mu sync.Mutex
+	n  uint64
+}
+
+func (s *fixedStream) Read(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := 0; i < len(p); {
+		s.n++
+		sum := sha256.Sum256([]byte("praxium oidc test stream " + strconv.FormatUint(s.n, 10)))
+		i += copy(p[i:], sum[:])
+	}
+	return len(p), nil
+}

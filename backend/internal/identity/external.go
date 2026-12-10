@@ -53,6 +53,15 @@ func externalKey(issuer, subject string) string {
 // externalName is the name of the record of an identity: the user name of the provider in the form of a name, and the start of the key, so
 // that two people of the same user name have two records, and a person whose user name changes keeps the one they have (the link has it).
 func externalName(username, key string) string {
+	base := strings.TrimRight(nameChars(username), ".-_@")
+	if base == "" {
+		return "oidc-" + key[:16]
+	}
+	return base + "-" + key[:8]
+}
+
+// nameChars keeps the letters and digits of a user name in lower case, a few marks inside it, and a dash for anything else, up to externalNameBase.
+func nameChars(username string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(username) {
 		switch {
@@ -67,11 +76,7 @@ func externalName(username, key string) string {
 			break
 		}
 	}
-	base := strings.TrimRight(b.String(), ".-_@")
-	if base == "" {
-		return "oidc-" + key[:16]
-	}
-	return base + "-" + key[:8]
+	return b.String()
 }
 
 // wantedRoles are the roles of the entitlements, once each and in the order of the design. A person cannot hold the role of a service account.
@@ -96,49 +101,89 @@ func (s *Service) SignInExternal(ctx context.Context, in access.ExternalLogin) (
 	if err != nil {
 		return access.Subject{}, err
 	}
-	key := externalKey(in.Issuer, in.Subject)
-	display := cleanDisplay(in.DisplayName, in.Username)
+	p := externalPerson{key: externalKey(in.Issuer, in.Subject), login: in, display: cleanDisplay(in.DisplayName, in.Username), roles: roles}
 	for try := 0; try < updateTries; try++ {
-		name, linked, err := s.externalLink(ctx, key)
-		if err != nil {
-			return access.Subject{}, err
+		subject, again, err := s.signInOnce(ctx, p)
+		if err != nil || !again {
+			return subject, err
 		}
-		if !linked {
-			name = externalName(in.Username, key)
-		}
-		rec, version, err := s.loadSubject(ctx, name)
-		missing := err != nil && kernel.CodeOf(err) == kernel.CodeNotFound
-		if err != nil && !missing {
-			return access.Subject{}, err
-		}
-		if missing && len(roles) == 0 {
-			// the rules give this person nothing and nothing is kept for them: they are signed in and can do nothing
-			return access.Subject{Kind: access.SubjectPerson, ID: name, DisplayName: display}, nil
-		}
-		if !missing && rec.External != key {
-			return access.Subject{}, kernel.Errorf(kernel.CodeInternal, "the record %q was not made for this identity of the identity provider", name)
-		}
-		if !missing && rec.Disabled {
-			return access.Subject{}, kernel.Errorf(access.CodeSubjectDisabled, "the person %s is disabled", name)
-		}
-		if missing {
-			if done, err := s.createExternal(ctx, key, name, linked, in, display, roles); err != nil {
-				return access.Subject{}, err
-			} else if !done {
-				continue // another sign-in of the same person got in first: read what it wrote
-			}
-		} else if err := s.alignExternal(ctx, name, rec, version, display, roles); err != nil {
-			if kernel.CodeOf(err) == kernel.CodeConflict {
-				continue
-			}
-			return access.Subject{}, err
-		}
-		if err := s.alignExternalGrants(ctx, name, in.Entitlements); err != nil {
-			return access.Subject{}, err
-		}
-		return access.Subject{Kind: access.SubjectPerson, ID: name, DisplayName: display, Roles: roles}, nil
 	}
 	return access.Subject{}, kernel.Errorf(kernel.CodeConflict, "the sign-in of the same person ran at the same time as another; try again")
+}
+
+// externalPerson is what one sign-in of a person knows: the key of the identity, what the provider said, and the roles the rules give.
+// name and linked are filled in when the link has been read.
+type externalPerson struct {
+	key     string
+	name    string
+	linked  bool
+	login   access.ExternalLogin
+	display string
+	roles   []access.Role
+}
+
+// signInOnce is one try of a sign-in. again is true when another sign-in of the same person got in first and this one reads again.
+func (s *Service) signInOnce(ctx context.Context, p externalPerson) (subject access.Subject, again bool, err error) {
+	p.name, p.linked, err = s.externalLink(ctx, p.key)
+	if err != nil {
+		return access.Subject{}, false, err
+	}
+	if !p.linked {
+		p.name = externalName(p.login.Username, p.key)
+	}
+	rec, version, missing, err := s.externalRecord(ctx, p.name)
+	if err != nil {
+		return access.Subject{}, false, err
+	}
+	if missing && len(p.roles) == 0 {
+		// the rules give this person nothing and nothing is kept for them: they are signed in and can do nothing
+		return access.Subject{Kind: access.SubjectPerson, ID: p.name, DisplayName: p.display}, false, nil
+	}
+	if !missing {
+		if err := checkExternalRecord(rec, p); err != nil {
+			return access.Subject{}, false, err
+		}
+	}
+	if again, err := s.writeExternal(ctx, p, rec, version, missing); err != nil || again {
+		return access.Subject{}, again, err
+	}
+	if err := s.alignExternalGrants(ctx, p.name, p.login.Entitlements); err != nil {
+		return access.Subject{}, false, err
+	}
+	return access.Subject{Kind: access.SubjectPerson, ID: p.name, DisplayName: p.display, Roles: p.roles}, false, nil
+}
+
+// externalRecord reads the record of a person; missing is true when there is none.
+func (s *Service) externalRecord(ctx context.Context, name string) (rec subjectRec, version int64, missing bool, err error) {
+	rec, version, err = s.loadSubject(ctx, name)
+	if err != nil && kernel.CodeOf(err) == kernel.CodeNotFound {
+		return subjectRec{}, 0, true, nil
+	}
+	return rec, version, false, err
+}
+
+// checkExternalRecord refuses a record that was not made for this identity, and one of a person who is disabled.
+func checkExternalRecord(rec subjectRec, p externalPerson) error {
+	if rec.External != p.key {
+		return kernel.Errorf(kernel.CodeInternal, "the record %q was not made for this identity of the identity provider", p.name)
+	}
+	if rec.Disabled {
+		return kernel.Errorf(access.CodeSubjectDisabled, "the person %s is disabled", p.name)
+	}
+	return nil
+}
+
+// writeExternal makes the record of a person or brings it in line. again is true when another sign-in wrote first.
+func (s *Service) writeExternal(ctx context.Context, p externalPerson, rec subjectRec, version int64, missing bool) (again bool, err error) {
+	if missing {
+		done, err := s.createExternal(ctx, p)
+		return !done && err == nil, err
+	}
+	err = s.alignExternal(ctx, p.name, rec, version, p.display, p.roles)
+	if kernel.CodeOf(err) == kernel.CodeConflict {
+		return true, nil
+	}
+	return false, err
 }
 
 // externalLink reads the link of an identity: the name of its record, and false when it has none yet.
@@ -159,10 +204,11 @@ func (s *Service) externalLink(ctx context.Context, key string) (string, bool, e
 
 // createExternal makes the link and then the record of a person who signs in for the first time with a role. The link comes first, so that a
 // sign-in that stops between the two finds its name again. done is false when another sign-in made one of them first.
-func (s *Service) createExternal(ctx context.Context, key, name string, linked bool, in access.ExternalLogin, display string, roles []access.Role) (bool, error) {
+func (s *Service) createExternal(ctx context.Context, p externalPerson) (bool, error) {
 	now := s.clock.Now()
-	if !linked {
-		link := externalRec{V: recordVersion, Name: name, Issuer: in.Issuer, Subject: in.Subject, CreatedAt: now}
+	key, name := p.key, p.name
+	if !p.linked {
+		link := externalRec{V: recordVersion, Name: name, Issuer: p.login.Issuer, Subject: p.login.Subject, CreatedAt: now}
 		if _, err := s.store.Put(ctx, kindExternal, key, encode(link), 0); err != nil {
 			if kernel.CodeOf(err) == kernel.CodeConflict {
 				return false, nil
@@ -171,8 +217,8 @@ func (s *Service) createExternal(ctx context.Context, key, name string, linked b
 		}
 	}
 	rec := subjectRec{
-		V: recordVersion, Kind: string(access.SubjectPerson), DisplayName: display, Description: externalDescription,
-		Roles: roleNames(roles), CreatedAt: now, CreatedBy: ExternalActor.ID, External: key,
+		V: recordVersion, Kind: string(access.SubjectPerson), DisplayName: p.display, Description: externalDescription,
+		Roles: roleNames(p.roles), CreatedAt: now, CreatedBy: ExternalActor.ID, External: key,
 	}
 	if _, err := s.store.Put(ctx, kindSubject, name, encode(rec), 0); err != nil {
 		if kernel.CodeOf(err) == kernel.CodeConflict {
@@ -225,20 +271,9 @@ func (s *Service) alignExternalGrants(ctx context.Context, name string, entitlem
 	if err != nil {
 		return err
 	}
-	now := s.clock.Now()
-	have := map[string]bool{}
-	for _, g := range grants {
-		key, ok := managedKey(g)
-		if !ok || !g.Active(now) {
-			continue
-		}
-		if _, keep := want[key]; keep && !have[key] {
-			have[key] = true
-			continue
-		}
-		if _, err := s.RevokeGrant(ctx, ExternalActor, g.ID); err != nil && kernel.CodeOf(err) != kernel.CodeConflict {
-			return err
-		}
+	have, err := s.revokeStaleExternal(ctx, grants, want)
+	if err != nil {
+		return err
 	}
 	for _, key := range sortedKeys(want) {
 		if have[key] {
@@ -251,6 +286,26 @@ func (s *Service) alignExternalGrants(ctx context.Context, name string, entitlem
 		}
 	}
 	return nil
+}
+
+// revokeStaleExternal revokes the grants a sign-in made that no rule asks for (or that repeat one), and returns the rules that are already met.
+func (s *Service) revokeStaleExternal(ctx context.Context, grants []access.Grant, want map[string]access.Entitlement) (map[string]bool, error) {
+	now := s.clock.Now()
+	have := map[string]bool{}
+	for _, g := range grants {
+		key, ok := managedKey(g)
+		if !ok || !g.Active(now) {
+			continue
+		}
+		if _, keep := want[key]; keep && !have[key] {
+			have[key] = true
+			continue
+		}
+		if _, err := s.RevokeGrant(ctx, ExternalActor, g.ID); err != nil && kernel.CodeOf(err) != kernel.CodeConflict {
+			return nil, err
+		}
+	}
+	return have, nil
 }
 
 // externalGrantsCurrent says that the grants already are what the entitlements ask for, so a sign-in takes no lock and makes no write.

@@ -99,27 +99,35 @@ func New(cfg Config) (*Verifier, error) {
 	if cfg.Audience == "" || len(cfg.Audience) > 256 {
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "the audience is the name of this API in the tokens of the provider, at most 256 characters")
 	}
-	for name, claim := range map[string]*string{"groups": &cfg.GroupsClaim, "username": &cfg.UsernameClaim, "name": &cfg.NameClaim} {
+	if err := cfg.withDefaults(); err != nil {
+		return nil, err
+	}
+	return &Verifier{cfg: cfg}, nil
+}
+
+// withDefaults fills the names of the claims and the times that were left out, and refuses a time that cannot be.
+func (c *Config) withDefaults() error {
+	for claim, def := range map[*string]string{&c.GroupsClaim: "groups", &c.UsernameClaim: "preferred_username", &c.NameClaim: "name"} {
 		if *claim == "" {
-			*claim = map[string]string{"groups": "groups", "username": "preferred_username", "name": "name"}[name]
+			*claim = def
 		}
 	}
 	for _, d := range []struct {
 		v    *time.Duration
 		def  time.Duration
 		what string
-	}{{&cfg.Skew, DefaultSkew, "the clock skew"}, {&cfg.KeyTTL, DefaultKeyTTL, "the lifetime of the keys"}, {&cfg.MinRefresh, DefaultMinRefresh, "the time between two reads of the provider"}} {
+	}{{&c.Skew, DefaultSkew, "the clock skew"}, {&c.KeyTTL, DefaultKeyTTL, "the lifetime of the keys"}, {&c.MinRefresh, DefaultMinRefresh, "the time between two reads of the provider"}} {
 		if *d.v < 0 {
-			return nil, kernel.Errorf(kernel.CodeInvalidValue, "%s is not negative", d.what)
+			return kernel.Errorf(kernel.CodeInvalidValue, "%s is not negative", d.what)
 		}
 		if *d.v == 0 {
 			*d.v = d.def
 		}
 	}
-	if cfg.Skew > MaxSkew {
-		return nil, kernel.Errorf(kernel.CodeInvalidValue, "the clock skew is %s at most", MaxSkew)
+	if c.Skew > MaxSkew {
+		return kernel.Errorf(kernel.CodeInvalidValue, "the clock skew is %s at most", MaxSkew)
 	}
-	return &Verifier{cfg: cfg}, nil
+	return nil
 }
 
 // checkAddress says whether text is an absolute http or https address with a host, with no user information and no fragment (and no query, unless it is allowed).
@@ -154,26 +162,9 @@ func (v *Verifier) verify(ctx context.Context, raw string) (Claims, string, erro
 	if len(parts) != 3 {
 		return Claims{}, "", refuse("not a signed token")
 	}
-	head, err := decodePart(parts[0])
+	h, err := readHeader(parts[0])
 	if err != nil {
-		return Claims{}, "", refuse("the header is not encoded as it should be")
-	}
-	var h struct {
-		Alg  string          `json:"alg"`
-		Kid  string          `json:"kid"`
-		Typ  string          `json:"typ"`
-		Crit json.RawMessage `json:"crit"`
-	}
-	if json.Unmarshal(head, &h) != nil {
-		return Claims{}, "", refuse("the header is not JSON")
-	}
-	switch {
-	case h.Alg != AlgRS256 && h.Alg != AlgES256:
-		return Claims{}, h.Kid, refuse("the algorithm is not one that is taken")
-	case len(h.Crit) > 0 && string(h.Crit) != "null":
-		return Claims{}, h.Kid, refuse("the header has a critical extension, which is not understood")
-	case h.Typ != "" && !okType(h.Typ):
-		return Claims{}, h.Kid, refuse("the type is not that of an access token")
+		return Claims{}, h.Kid, err
 	}
 	sig, err := decodePart(parts[2])
 	if err != nil || len(sig) == 0 {
@@ -192,6 +183,36 @@ func (v *Verifier) verify(ctx context.Context, raw string) (Claims, string, erro
 	}
 	claims, err := v.claimsOf(body)
 	return claims, h.Kid, err
+}
+
+// header is the part of the header of a token that is judged.
+type header struct {
+	Alg  string          `json:"alg"`
+	Kid  string          `json:"kid"`
+	Typ  string          `json:"typ"`
+	Crit json.RawMessage `json:"crit"`
+}
+
+// readHeader reads the header and refuses an algorithm that is not on the list, an extension that must be understood, and a type that is not
+// that of an access token. The Kid it returns is the name of the key the token says, for the log.
+func readHeader(part string) (header, error) {
+	head, err := decodePart(part)
+	if err != nil {
+		return header{}, refuse("the header is not encoded as it should be")
+	}
+	var h header
+	if json.Unmarshal(head, &h) != nil {
+		return header{}, refuse("the header is not JSON")
+	}
+	switch {
+	case h.Alg != AlgRS256 && h.Alg != AlgES256:
+		return h, refuse("the algorithm is not one that is taken")
+	case len(h.Crit) > 0 && string(h.Crit) != "null":
+		return h, refuse("the header has a critical extension, which is not understood")
+	case h.Typ != "" && !okType(h.Typ):
+		return h, refuse("the type is not that of an access token")
+	}
+	return h, nil
 }
 
 func okType(typ string) bool {
@@ -225,29 +246,15 @@ func (v *Verifier) claimsOf(body []byte) (Claims, error) {
 	if dec.Decode(&m) != nil || m == nil {
 		return Claims{}, refuse("the claims are not a JSON object")
 	}
-	now, skew := v.cfg.Clock.Now(), v.cfg.Skew
 	if iss, _ := m["iss"].(string); iss != v.cfg.Issuer {
 		return Claims{}, refuse("the issuer is not ours")
 	}
 	if !audienceOK(m["aud"], v.cfg.Audience) {
 		return Claims{}, refuse("the audience is not this API")
 	}
-	exp, ok := dateOf(m["exp"])
-	if !ok {
-		return Claims{}, refuse("it has no expiry")
-	}
-	if !now.Before(exp.Add(skew)) {
-		return Claims{}, kernel.Errorf(access.CodeTokenExpired, "the token has expired")
-	}
-	if raw, has := m["nbf"]; has {
-		if nbf, ok := dateOf(raw); !ok || now.Add(skew).Before(nbf) {
-			return Claims{}, refuse("it is not valid yet")
-		}
-	}
-	if raw, has := m["iat"]; has {
-		if iat, ok := dateOf(raw); !ok || now.Add(skew).Before(iat) {
-			return Claims{}, refuse("it was issued in the future")
-		}
+	exp, err := v.checkTimes(m)
+	if err != nil {
+		return Claims{}, err
 	}
 	sub, _ := m["sub"].(string)
 	if sub == "" || len(sub) > 255 || strings.ContainsFunc(sub, unicode.IsControl) {
@@ -259,6 +266,29 @@ func (v *Verifier) claimsOf(body []byte) (Claims, error) {
 		DisplayName: textClaim(m, v.cfg.NameClaim),
 		Groups:      groupsClaim(m, v.cfg.GroupsClaim),
 	}, nil
+}
+
+// checkTimes judges the dates of a token against the clock, with the skew the operator allows, and returns when the token ends.
+func (v *Verifier) checkTimes(m map[string]any) (time.Time, error) {
+	now, skew := v.cfg.Clock.Now(), v.cfg.Skew
+	exp, ok := dateOf(m["exp"])
+	if !ok {
+		return time.Time{}, refuse("it has no expiry")
+	}
+	if !now.Before(exp.Add(skew)) {
+		return time.Time{}, kernel.Errorf(access.CodeTokenExpired, "the token has expired")
+	}
+	if raw, has := m["nbf"]; has {
+		if nbf, ok := dateOf(raw); !ok || now.Add(skew).Before(nbf) {
+			return time.Time{}, refuse("it is not valid yet")
+		}
+	}
+	if raw, has := m["iat"]; has {
+		if iat, ok := dateOf(raw); !ok || now.Add(skew).Before(iat) {
+			return time.Time{}, refuse("it was issued in the future")
+		}
+	}
+	return exp, nil
 }
 
 func audienceOK(aud any, want string) bool {

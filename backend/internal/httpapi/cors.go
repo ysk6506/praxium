@@ -64,16 +64,30 @@ func ParseCORSOrigins(text string) ([]string, error) {
 // normalOrigin is the form of an origin that is compared: scheme and host in lower case, with the port when there is one.
 func normalOrigin(text string) (string, bool) {
 	u, err := url.Parse(text)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || strings.Contains(u.Host, "*") ||
-		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.User != nil || u.Opaque != "" || strings.HasSuffix(text, "/") {
+	if err != nil || !plainOrigin(u) || strings.HasSuffix(text, "/") || !validPort(u.Port()) {
 		return "", false
 	}
-	if port := u.Port(); port != "" {
-		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
-			return "", false
-		}
-	}
 	return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host), true
+}
+
+// plainOrigin says that u is only a scheme, a host and perhaps a port: no wildcard, path, query, fragment or user.
+func plainOrigin(u *url.URL) bool {
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	if u.Hostname() == "" || strings.Contains(u.Host, "*") || u.User != nil || u.Opaque != "" {
+		return false
+	}
+	return (u.Path == "" || u.Path == "/") && u.RawQuery == "" && u.Fragment == ""
+}
+
+// validPort accepts no port or a number from 1 to 65535.
+func validPort(port string) bool {
+	if port == "" {
+		return true
+	}
+	n, err := strconv.Atoi(port)
+	return err == nil && n >= 1 && n <= 65535
 }
 
 // corsPolicy is CORS in the form the middleware uses.
