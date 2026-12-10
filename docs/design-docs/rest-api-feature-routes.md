@@ -102,7 +102,7 @@ follows:
 | 브랜치 생성, 항목 기록, 일괄 기록 | `GET, POST /v1/branches`, `GET /v1/branches/{branch_id}`, `GET, POST /v1/branches/{branch_id}/items`, `PATCH, DELETE /v1/branches/{branch_id}/items/{item_id}`, `POST /v1/branches/{branch_id}/items:batch` |
 | 작은 변경을 제안 하나로 | `POST /v1/proposals:from-items` |
 | 메인 브랜치 최신화, 충돌 해결 | `POST /v1/branches/{branch_id}:align`, `GET /v1/branches/{branch_id}/conflicts`, `POST /v1/branches/{branch_id}/conflicts/{conflict_id}:resolve` |
-| 제안, 검사, 드라이 런 | `GET, POST /v1/proposals`, `GET /v1/proposals/{proposal_id}`, `GET /v1/proposals/{proposal_id}/checks`, `POST /v1/proposals/{proposal_id}/candidate-runs`, `GET /v1/candidate-runs/{run_id}` |
+| 제안, 검사, 드라이 런 | `GET, POST /v1/proposals`, `GET /v1/proposals/{proposal_id}`, `GET /v1/proposals/{proposal_id}/checks`, `GET /v1/proposals/{proposal_id}/changes`, `POST /v1/proposals/{proposal_id}/candidate-runs`, `GET /v1/candidate-runs/{run_id}` |
 | 변경 이유 기록, 제안의 드라이 런(위험 등급과 선언한 의도 비교) | `POST /v1/proposals/{proposal_id}:record-rationale`, `POST /v1/proposals/{proposal_id}:dry-run` |
 | 검토, 승인, 큐, 닫기 | `POST /v1/proposals/{proposal_id}:request-review`, `POST /v1/proposals/{proposal_id}:approve`, `POST /v1/proposals/{proposal_id}:reject`, `POST /v1/proposals/{proposal_id}:enqueue`, `POST /v1/proposals/{proposal_id}:merge`, `POST /v1/proposals/{proposal_id}:close`, `GET /v1/merge-queue` |
 | 위험 등급, 자동 병합의 정책 | `GET /v1/merge-policies`, 수정은 브랜치의 항목 |
@@ -136,7 +136,7 @@ follows:
 | 내 토큰과 소유자(내장 인증, ADR-0044) | `GET /v1/tokens/{token_id}` |
 | 사용자, 접근 토큰의 발급·목록·폐기 | `GET, POST /v1/users`, `POST /v1/users/{user_id}:disable`, `GET, POST /v1/tokens`, `POST /v1/tokens/{token_id}:revoke` |
 | 내 정보, 역할, 사람과 그룹 검색 | `GET /v1/me`, `GET /v1/roles`, `GET /v1/directory/subjects` |
-| 권한 부여(KG, 객체 조건, 범위 한정 위임의 소속)와 회수 | `GET, POST /v1/grants`, `POST /v1/grants/{grant_id}:revoke` |
+| 권한 부여(KG, 객체 조건, 범위 한정 위임의 소속)와 회수 | `GET, POST /v1/grants`, `GET /v1/grants/{grant_id}`, `POST /v1/grants/{grant_id}:revoke` |
 | 서비스 계정(`ingester` 포함), 토큰 교체, 비활성화 | `GET, POST /v1/system-accounts`, `POST /v1/system-accounts/{account_id}:rotate-token`, `POST /v1/system-accounts/{account_id}:disable` |
 | 담당자 모아 보기 | `GET /v1/owners` |
 | 감사 로그, 누가 무엇을 읽었나(소비 이력, ADR-0201) | `GET /v1/audit-records`, `GET /v1/usage-records` |
