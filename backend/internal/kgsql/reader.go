@@ -100,7 +100,7 @@ func (r *Reader) begin(ctx context.Context, who kgread.Who, c query.Common) (*fr
 	}
 	t, err := r.cfg.Resolve(ctx, c.KG)
 	if err != nil {
-		return nil, err
+		return nil, refusal(err, &frame{c: c})
 	}
 	f := &frame{who: who, target: t, c: c}
 	if err := r.pin(ctx, f); err != nil {
@@ -173,6 +173,11 @@ const waitPoll = 100 * time.Millisecond
 // the audit and take no share of the account; a context that ends stops the wait at once.
 func (r *Reader) wait(ctx context.Context, f *frame, minSeq int64, limit time.Duration) error {
 	limit = min(max(limit, 0), r.maxWait())
+	end, err := r.cfg.Exec.BeginWait()
+	if err != nil {
+		return refusal(err, f)
+	}
+	defer end()
 	deadline := r.cfg.Clock.Now().Add(limit)
 	for {
 		gen, through, err := r.cfg.Exec.Readable(ctx, f.target.No)

@@ -182,7 +182,7 @@ func (s *Service) Objectives(ctx context.Context, kgRef string, sc Scope) ([]Sta
 	SortObjectives(objs)
 	out := []Status{}
 	for _, o := range objs {
-		if !l.sees(o.Target.Kind, o.Target.ID) || sc.RowCut() && AggregateObjective(o.Kind) && !l.counts(o.Target.Kind, o.Target.ID) {
+		if !l.sees(o.Target.Kind, o.Target.ID) || sc.Narrow() && AggregateObjective(o.Kind) && !l.counts(o.Target.Kind, o.Target.ID) {
 			continue
 		}
 		out = append(out, StatusOf(o, historyOf(hist, o.ID), now))

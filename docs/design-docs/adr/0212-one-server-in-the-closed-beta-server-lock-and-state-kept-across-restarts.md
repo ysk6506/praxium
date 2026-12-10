@@ -44,6 +44,9 @@ amends:
     what: 결정 4의 전체 적재가 중간에 실패해도 커서가 이전 값으로 남는 것
 amends_tests: []
 decision_hash: 51081c641fc8523a
+amended_by:
+  - adr: "0220"
+    what: 결정 8의 풀 최소와 예산의 최소 합(전부 켜면 30)
 ---
 # ADR-0212 클로즈드 베타는 서버 한 대
 

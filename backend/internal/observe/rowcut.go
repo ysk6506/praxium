@@ -46,6 +46,10 @@ func aggregateCheck(name string) bool {
 // RowCut says that the grants of the caller cut the rows of some type by object conditions.
 func (s Scope) RowCut() bool { return s.rows }
 
+// Narrow says that the caller does not read the whole KG: some type is hidden from it, or the rows of some type are. The numbers made over the rows or the
+// records of what is made into several types are given to it only where it reads all of them (Counts, ADR-0220).
+func (s Scope) Narrow() bool { return !s.whole }
+
 // WithRows gives the scope the judgement of the rows: whole says, for the name of a type, whether every object of it is read. Without it a scope that is cut by
 // rows reads no number.
 func (s Scope) WithRows(whole func(typeName string) bool) Scope {
@@ -53,14 +57,15 @@ func (s Scope) WithRows(whole func(typeName string) bool) Scope {
 	return s
 }
 
-// Counts says whether the caller may read the numbers made over the rows of the resource. A caller that is not cut by rows may whenever it sees the
-// resource; a cut caller only when it reads whole every type that the resource is or leads to. The links, the KG and what leads to no type are not
-// read by a cut caller.
+// Counts says whether the caller may read the numbers made over the rows or the records of the resource. A caller that reads every type may whenever it
+// sees the resource; any other caller (the grants by type, and those by object condition) only when it reads whole every type that the resource is or leads
+// to: a dataset that makes a type the caller reads and another that it does not would give it the records of the other too (ADR-0220). The links, the KG and
+// what leads to no type are not read by a caller that does not read everything.
 func (s Scope) Counts(kind, id string, g *lineage.Graph) bool {
 	if !s.Visible(kind, id, g) {
 		return false
 	}
-	if !s.rows || s.whole {
+	if s.whole {
 		return true
 	}
 	switch kind {
@@ -75,7 +80,14 @@ func (s Scope) Counts(kind, id string, g *lineage.Graph) bool {
 	return false
 }
 
-func (s Scope) typeIsWhole(name string) bool { return s.typeWhole != nil && s.typeWhole(name) }
+// typeIsWhole says that every object of the type is read: by the grants of its type alone it is whenever the type is seen, and where the grants cut rows
+// the judgement of the rows says.
+func (s Scope) typeIsWhole(name string) bool {
+	if !s.rows {
+		return s.SeesType(name)
+	}
+	return s.typeWhole != nil && s.typeWhole(name)
+}
 
 // downstreamWhole says that the resource leads to some type and that every type it leads to is read whole.
 func (s Scope) downstreamWhole(kind, id string, g *lineage.Graph) bool {

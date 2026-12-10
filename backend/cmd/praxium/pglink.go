@@ -96,7 +96,7 @@ func openPool(ctx context.Context, l pgLink, d wiring, part connPart) (*pgconn.P
 	}
 	size := d.pools.sizeFor(part, flagSize(l.writeConns, l.readConns, l.queryConns))
 	pool, err := pgconn.Open(ctx, pgconn.Config{DSN: dsn, ReadDSN: readDSN, MaxOpenConns: size.write, ReadConns: size.read,
-		QueryConns: size.query, NewConnsPerSecond: l.newConns})
+		QueryConns: size.query, AuditConns: size.audit, NewConnsPerSecond: l.newConns})
 	if err != nil {
 		return nil, err
 	}

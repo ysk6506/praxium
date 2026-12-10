@@ -232,13 +232,13 @@ func (l lens) point(sg Signal) bool {
 	if !l.sees(sg.Kind, sg.ID) {
 		return false
 	}
-	return !l.sc.RowCut() || !AggregateMetric(sg.Metric) || l.counts(sg.Kind, sg.ID)
+	return !l.sc.Narrow() || !AggregateMetric(sg.Metric) || l.counts(sg.Kind, sg.ID)
 }
 
 // refuses says whether the caller that names a resource and asks for metrics of the rows of it, which it may not read the numbers of, is refused. A caller that
 // asks for no metric of its own is given the ones it may read.
 func (l lens) refuses(kind, id string, asked []string) bool {
-	if !l.sc.RowCut() || kind == "" || !l.sees(kind, id) || l.counts(kind, id) {
+	if !l.sc.Narrow() || kind == "" || !l.sees(kind, id) || l.counts(kind, id) {
 		return false
 	}
 	for _, m := range asked {
@@ -249,11 +249,12 @@ func (l lens) refuses(kind, id string, asked []string) bool {
 	return false
 }
 
-// CodeRowScope is the refusal of a number made over rows to a caller whose grants cut the rows of what it asks about by object conditions.
+// CodeRowScope is the refusal of a number made over rows or records to a caller whose grants do not let it read all of what they are made of: they cut the
+// rows by object conditions, or the resource is made into a type that the caller does not read.
 const CodeRowScope kernel.Code = "row_scope_aggregate"
 
 func rowScopeRefusal(kind, id string) error {
-	return kernel.Errorf(CodeRowScope, "the numbers of %s %s are made over rows that the grants of the caller cut", kind, id)
+	return kernel.Errorf(CodeRowScope, "the numbers of %s %s are made over rows or records that the grants of the caller do not all cover", kind, id)
 }
 
 // visibility gives the function that says whether a caller sees a resource.
@@ -291,7 +292,7 @@ func (s *Service) Health(ctx context.Context, kgRef string, sc Scope) (HealthVie
 			continue
 		}
 		r.Causes = s.visibleCauses(r.Causes, vis)
-		if sc.RowCut() && !l.counts(r.Kind, r.ID) {
+		if sc.Narrow() && !l.counts(r.Kind, r.ID) {
 			r = r.withoutCounts()
 		}
 		v.Rows = append(v.Rows, r)
@@ -371,7 +372,7 @@ func (s *Service) Hint(ctx context.Context, kgRef string, reads []Read, brief bo
 	if err != nil {
 		return Hint{}, err
 	}
-	if sc.RowCut() {
+	if sc.Narrow() {
 		l := s.lens(ctx, sc)
 		for i, r := range rows {
 			if !l.counts(r.Kind, r.ID) {

@@ -152,11 +152,15 @@ func TestAServerThatLosesItsConnectionTakesTheLockAgain(t *testing.T) {
 }
 
 // [REQ-1190]
+// The first server asks whether it still holds the lock only when the test says so (the ticks), so the order is the one of the case: its connection is
+// cut, the other server takes the lock, and only then does the first one ask. With a ticker of its own the first server could ask, and take the lock
+// again, before a second one that was slow to connect (a machine that runs other tests) had tried.
 func TestAServerStopsWhenAnotherTookTheLockWhileItsConnectionWasCut(t *testing.T) {
 	ctx := context.Background()
 	first, second, _ := serverLockPools(t)
 	var log noticeLog
-	held, err := first.TakeServerLock(ctx, ServerLockOptions{Wait: -1, Check: 200 * time.Millisecond, Retry: 20 * time.Millisecond, Notice: log.add})
+	ticks := make(chan time.Time)
+	held, err := first.TakeServerLock(ctx, ServerLockOptions{Wait: -1, Retry: 20 * time.Millisecond, Notice: log.add, ticks: ticks})
 	noErr(t, "take", err)
 	defer held.Release()
 	pid := serverLockPID(t, first, ServerLockKey)
@@ -169,12 +173,13 @@ func TestAServerStopsWhenAnotherTookTheLockWhileItsConnectionWasCut(t *testing.T
 		return err == nil
 	})
 	defer other.Release()
+	ticks <- time.Time{}
 	select {
 	case <-held.Lost():
 	case <-time.After(15 * time.Second):
 		t.Fatal("the first server was not told that it lost the lock")
 	}
-	if !errors.Is(held.Err(), ErrServerLockHeld) || !log.has("taken by another") {
+	if !errors.Is(held.Err(), ErrServerLockHeld) || !log.has("lost") || !log.has("taken by another") {
 		t.Fatalf("the reason is %v, notices %v", held.Err(), log.what)
 	}
 }
