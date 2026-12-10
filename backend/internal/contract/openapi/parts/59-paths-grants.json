@@ -271,7 +271,14 @@
                     "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "revoke",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
@@ -386,7 +393,14 @@
                     "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "revoke",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
@@ -1204,7 +1218,14 @@
                     "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\""
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "revoke",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }

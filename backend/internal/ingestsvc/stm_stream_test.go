@@ -6,6 +6,7 @@ import (
 	"iter"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
@@ -157,7 +158,8 @@ func TestStmTheRecordsGiveTheSameKGAsABatchAndAsEventsInPieces(t *testing.T) {
 
 	pieces := svcOpen(t)
 	pieces.stmDefine(map[string][]map[string]any{}) // a source that gives nothing when it is read
-	s2, _ := pieces.svcService("srv-a", func(c *ingestsvc.Config) { c.StreamBatch = 3 })
+	clock := kernel.NewManualClock(svcT0)
+	s2, _ := pieces.svcService("srv-a", func(c *ingestsvc.Config) { c.StreamBatch = 3; c.Clock = clock })
 	push := func(events ...ingest.ChangeEvent) ingestsvc.StreamPushResult {
 		res, err := s2.PushEvents(pieces.ctx, "svc", "src_stm", events)
 		if err != nil {
@@ -185,10 +187,16 @@ func TestStmTheRecordsGiveTheSameKGAsABatchAndAsEventsInPieces(t *testing.T) {
 	if got := stmContent(pieces, pieces.kg.ID); got != want {
 		t.Fatalf("the KG of the events is not the KG of the batch:\n%s\nwant\n%s", got, want)
 	}
-	for _, r := range []int64{1, 2, 3} {
-		if kind := pieces.svcInt(`SELECT count(*) FROM sync_run WHERE run_no = $1 AND kind = 'stream' AND trigger_kind = 'stream'`, r); kind != 1 {
-			t.Fatalf("the run %d is a run of events", r)
-		}
+	// the runs of events are chunks of an open run (ADR-0228): it is a run of events when it is closed
+	if n := pieces.svcInt(`SELECT chunks FROM stream_run`); n < 3 || pieces.svcInt(`SELECT count(*) FROM sync_run`) != 0 {
+		t.Fatalf("the runs of events are chunks of the open run of the source: %d chunks", n)
+	}
+	clock.Advance(11 * time.Minute)
+	if _, err := s2.FlushDueStreams(pieces.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := pieces.svcInt(`SELECT count(*) FROM sync_run WHERE kind = 'stream' AND trigger_kind = 'stream' AND stage = 'succeeded'`); n != 1 || pieces.svcInt(`SELECT count(*) FROM stream_run`) != 0 {
+		t.Fatalf("the open run is closed into one run of events: %d", n)
 	}
 }
 

@@ -102,7 +102,7 @@ func (c *call) getSecret() {
 	view := secretView(m)
 	view["rotation"] = rotationOf(m, c.s.rotationDays, c.s.clock.Now())
 	view["etag"] = secretETag(m)
-	c.ok(view, nil)
+	c.ok(view, c.secretActions())
 }
 
 type hostBody struct {
@@ -143,7 +143,7 @@ func (c *call) createSecret() {
 	c.audit("secret_created", "secret_id", m.ID, "kind", m.Kind, "version", m.Version, "scope", m.Scope, "allowed_hosts", len(m.AllowedHosts))
 	c.w.Header().Set("Location", "/v1/secrets/"+m.ID)
 	c.w.Header().Set("ETag", secretETag(m))
-	c.created(secretWithETag(m))
+	c.createdWith(secretWithETag(m), c.secretActions())
 }
 
 type secretVersionBody struct {
@@ -172,7 +172,7 @@ func (c *call) addSecretVersion() {
 	}
 	c.audit("secret_version_added", "secret_id", m.ID, "version", m.Version)
 	c.w.Header().Set("ETag", secretETag(m))
-	c.created(secretWithETag(m))
+	c.createdWith(secretWithETag(m), c.secretActions())
 }
 
 func (c *call) retireSecretVersion() {
@@ -203,7 +203,7 @@ func (c *call) retireSecretVersion() {
 	}
 	c.audit("secret_version_retired", "secret_id", m.ID, "retired_version", version, "version", m.Version)
 	c.w.Header().Set("ETag", secretETag(m))
-	c.ok(secretWithETag(m), nil)
+	c.ok(secretWithETag(m), c.secretActions())
 }
 
 type secretChangeBody struct {
@@ -241,7 +241,7 @@ func (c *call) changeSecret() {
 	c.audit("secret_binding_changed", "secret_id", m.ID, "scope_changed", body.Scope != nil, "allowed_hosts_changed", body.AllowedHosts != nil,
 		"scope", m.Scope, "allowed_hosts", len(m.AllowedHosts))
 	c.w.Header().Set("ETag", secretETag(m))
-	c.ok(secretWithETag(m), nil)
+	c.ok(secretWithETag(m), c.secretActions())
 }
 
 // secretMatches holds a change of a secret to the tag the caller read it with (ifMatch: none is 428, another is 412 with the tag it has now) and gives the secret
@@ -315,4 +315,9 @@ func (c *call) secretError(err error, id string) {
 		c.s.log.Error("a request about the secrets failed", "secret_id", id, "trace_id", c.trace) // the words of the error are left out: they are the store's
 		c.fail("server.internal", nil)
 	}
+}
+
+// secretActions lists what the caller may do with a secret: the roles of the routes that change it. No action reads the value.
+func (c *call) secretActions() map[string]any {
+	return actionsMeta(c.roleHint("edit", secretWriters, true), c.roleHint("add_version", secretWriters, true), c.roleHint("delete", secretWriters, true))
 }

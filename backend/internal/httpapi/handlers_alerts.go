@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/alert"
 )
 
 // The alerts (ADR-0216, REQ-184, REQ-548): the rules in force, the issues the health made and how each stands, and the way alerts go. A caller reads the issues
@@ -97,7 +98,7 @@ func (c *call) getAlert() {
 	c.w.Header().Set("ETag", alertTag(d.View.JSON()))
 	out := d.JSON()
 	out["etag"] = alertTag(out)
-	c.ok(out, nil)
+	c.ok(out, c.alertActions(d))
 }
 
 // acknowledgeAlert serves POST /v1/alerts/{alert_id}:acknowledge: the open occurrence is taken by the caller. Taking it again says no more than the first time.
@@ -121,7 +122,9 @@ func (c *call) acknowledgeAlert() {
 		c.audit(access.ActionAlertAcknowledged, "alert_id", id, "recurrence", occ.Recurrence)
 	}
 	c.alertTagNow(id)
-	c.ok(occ.JSON(), map[string]any{"changed": changed})
+	meta := c.alertActionsOf(id)
+	meta["changed"] = changed
+	c.ok(occ.JSON(), meta)
 }
 
 // silenceBody is the body of :silence.
@@ -159,7 +162,7 @@ func (c *call) silenceAlert() {
 	}
 	c.audit(access.ActionAlertSilenced, "alert_id", id, "until", stamp(sl.Until))
 	c.alertTagNow(id)
-	c.ok(sl.JSON(), nil)
+	c.ok(sl.JSON(), c.alertActionsOf(id))
 }
 
 // unsilenceAlert serves POST /v1/alerts/{alert_id}:unsilence: the issue is handed over again.
@@ -183,7 +186,9 @@ func (c *call) unsilenceAlert() {
 		c.audit(access.ActionAlertSilenceEnded, "alert_id", id)
 	}
 	c.alertTagNow(id)
-	c.ok(map[string]any{"issue_id": id, "silenced": false}, map[string]any{"changed": ended})
+	meta := c.alertActionsOf(id)
+	meta["changed"] = ended
+	c.ok(map[string]any{"issue_id": id, "silenced": false}, meta)
 }
 
 // alertHeartbeat serves GET /v1/alert-heartbeat: whether the way alerts go is well, and when a heartbeat last went to each route. Someone outside who hears no
@@ -199,4 +204,23 @@ func (c *call) alertHeartbeat() {
 	}
 	c.w.Header().Set("Cache-Control", "no-store")
 	c.ok(h.JSON(), nil)
+}
+
+// alertActions lists what the caller may do with an issue: taking and holding back need an open issue, and ending a silence needs a silence that holds it.
+func (c *call) alertActions(d alert.Detail) map[string]any {
+	open := d.Issue.State == alert.StateOpen
+	held := false
+	if sl := d.Silence; sl != nil && sl.EndedAt == nil && sl.Until.After(c.s.clock.Now()) {
+		held = true
+	}
+	return actionsMeta(c.roleHint("acknowledge", alertWriters, open), c.roleHint("silence", alertWriters, open), c.roleHint("unsilence", alertWriters, held))
+}
+
+// alertActionsOf reads the issue again and lists its actions; an issue that cannot be read lists them all as refused by the state.
+func (c *call) alertActionsOf(id string) map[string]any {
+	d, p := c.v().read.AlertGet(c.r.Context(), c.subject, c.trace, id)
+	if p != nil {
+		return actionsMeta(c.roleHint("acknowledge", alertWriters, false), c.roleHint("silence", alertWriters, false), c.roleHint("unsilence", alertWriters, false))
+	}
+	return c.alertActions(d)
 }

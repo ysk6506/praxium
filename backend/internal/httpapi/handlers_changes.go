@@ -122,6 +122,7 @@ func (c *call) changes() (*DefinitionChanges, bool) {
 		return nil, false
 	}
 	c.release = release
+	c.s.observeDefinitions(ch.Svc)
 	return ch, true
 }
 
@@ -228,7 +229,11 @@ func (c *call) getBranch() {
 		return
 	}
 	c.w.Header().Set("Cache-Control", "no-store")
-	c.ok(branchView(b, true), nil)
+	meta := actionsMeta()
+	if p, err := ch.Svc.Proposal(c.r.Context(), b.ProposalID); err == nil {
+		meta = c.proposalActions(ch, p, c.conflictsOf(ch, p))
+	}
+	c.ok(branchView(b, true), meta)
 }
 
 func (c *call) branchConflicts() {
@@ -328,6 +333,7 @@ func (c *call) getProposal() {
 	if !c.enrichProposal(ch, p, view) {
 		return
 	}
+	var found *definitions.ConflictReport
 	if p.State != definitions.ProposalMerged && p.State != definitions.ProposalClosed {
 		rep, err := ch.Svc.Conflicts(c.r.Context(), p.BranchID, ch.Check)
 		if err != nil {
@@ -336,9 +342,10 @@ func (c *call) getProposal() {
 		}
 		view["blockers"] = blockersOf(p, rep)
 		view["conflicts"] = conflictViews(rep.Conflicts)
+		found = &rep
 	}
 	c.w.Header().Set("Cache-Control", "no-store")
-	c.ok(view, nil)
+	c.ok(view, c.proposalActions(ch, p, found))
 }
 
 // ---- writes ----
@@ -371,7 +378,7 @@ func (c *call) openBranch() {
 		return
 	}
 	c.audit("definition_branch_opened", "branch_id", b.ID, "proposal_id", p.ID, "agent_run_id", actor.RunID, "on_behalf_of", actor.OnBehalfOf)
-	c.created(map[string]any{"branch": branchView(b, true), "proposal": proposalView(p)})
+	c.createdWith(map[string]any{"branch": branchView(b, true), "proposal": proposalView(p)}, c.proposalActions(ch, p, c.conflictsOf(ch, p)))
 }
 
 type changeBody struct {
@@ -426,7 +433,7 @@ func (c *call) editBranch() {
 		return
 	}
 	c.audit("definition_branch_edited", "branch_id", b.ID, "proposal_id", p.ID, "changes", len(changes), "agent_run_id", actor.RunID, "on_behalf_of", actor.OnBehalfOf)
-	c.ok(map[string]any{"branch": branchView(b, true), "proposal": proposalView(p)}, nil)
+	c.ok(map[string]any{"branch": branchView(b, true), "proposal": proposalView(p)}, c.proposalActions(ch, p, c.conflictsOf(ch, p)))
 }
 
 func (c *call) requestReview() {
@@ -480,12 +487,14 @@ func (c *call) proposalStep(verb string, event string, step func(*DefinitionChan
 		return
 	}
 	c.audit(event, "proposal_id", id, "agent_run_id", actor.RunID, "on_behalf_of", actor.OnBehalfOf)
+	var meta map[string]any
 	if p, isProposal := out.(definitions.Proposal); isProposal {
 		view := proposalView(p)
 		if !c.enrichProposal(ch, p, view) {
 			return
 		}
 		out = view
+		meta = c.proposalActions(ch, p, c.conflictsOf(ch, p))
 	}
-	c.ok(out, nil)
+	c.ok(out, meta)
 }

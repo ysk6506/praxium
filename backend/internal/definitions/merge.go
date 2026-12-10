@@ -139,7 +139,7 @@ func (s *Service) writeMerge(ctx context.Context, in MergeInput, b Branch, p Pro
 	}
 	if !res.Changed {
 		bw, pw := merged(res.Set.No)
-		if err := s.store.Commit(ctx, Write{Branches: []BranchWrite{bw}, Proposals: []ProposalWrite{pw}}); err != nil {
+		if err := s.commit(ctx, Write{Branches: []BranchWrite{bw}, Proposals: []ProposalWrite{pw}}, p); err != nil {
 			return MergeResult{}, err
 		}
 	}

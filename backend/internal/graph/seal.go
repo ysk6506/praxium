@@ -77,6 +77,9 @@ func (a *Applier) writeSeal(ctx context.Context, kg KG, lease Lease, head Head, 
 	if err != nil {
 		return SealResult{}, err
 	}
+	if a.opts.Sealed != nil {
+		a.opts.Sealed(v)
+	}
 	return SealResult{Version: v, Created: true}, nil
 }
 

@@ -27,6 +27,8 @@ type Options struct {
 	// DefinitionSet is the effective hash of the definition set the applier writes with (ADR-0142 decision 11, ADR-0156): its lease
 	// requests carry it, so that the store refuses the lease while the KG writes with another set. Zero is not checked.
 	DefinitionSet kernel.Hash
+	// Sealed is told of each version the applier seals, after it is stored (nil is told nothing). It runs on the goroutine of the seal and must be quick.
+	Sealed func(Version)
 }
 
 // Applier is the one writer of a KG. It computes diffs, row hashes and the new

@@ -180,11 +180,14 @@ func serveObserve(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 	// The alerts read the transitions the evaluation makes (ADR-0216); the evaluation wakes them through the pointer, which is set before the worker starts.
 	var waking atomic.Pointer[alert.Service]
 	cfg := observe.Config{Store: st, KGs: on.store, Reader: on.store, Registry: func() *model.Registry { return servedRegistry(on) }, Clock: d.clock, Log: on.log}
-	cfg.OnTransition = func([]observe.Transition) {
+	told := newObserveEvents(on.events, on.log, p.opts.events)
+	cfg.OnTransition = func(list []observe.Transition) {
+		told.transitions(list)
 		if a := waking.Load(); a != nil {
 			a.Wake()
 		}
 	}
+	cfg.OnSignals = told.signals
 	var defs *itemsDesk
 	if dir := modelFolder(p.opts); dir != "" {
 		defs = newItemsDesk(dir, d, on.follow)
@@ -246,6 +249,21 @@ func (o *observeDesk) changed(c ingestsvc.RunChange) {
 	}
 	o.told(c.Run, stage)
 	o.judgeSoon(c.KG.String())
+}
+
+// streamStat is ingestsvc.Config.StreamStats: the signals of a minute of a stream. It never fails a run: a signal that cannot be kept is said in the log. A minute with
+// a failure has the KG judged again, as a run that failed does; the other minutes wait for the judgement that comes every observeEvery.
+func (o *observeDesk) streamStat(st ingestsvc.StreamStat) {
+	f := observe.StreamFacts{KG: st.KG.String(), Source: st.Source, Minute: st.Minute, Received: st.Received, Applied: st.Applied, Chunks: st.Chunks, Failed: st.Failed, LagMax: st.LagMax}
+	ctx, cancel := context.WithTimeout(o.base, 10*time.Second)
+	defer cancel()
+	if err := o.svc.RecordStream(ctx, f); err != nil {
+		o.log.Warn("the signals of a minute of a stream could not be kept", slog.String("source", st.Source), slog.String("error", err.Error()))
+		return
+	}
+	if st.Failed > 0 {
+		o.judgeSoon(st.KG.String())
+	}
 }
 
 // judgeSoon asks the workers to judge the health of a KG and to measure its quality.

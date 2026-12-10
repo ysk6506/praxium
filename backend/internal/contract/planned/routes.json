@@ -99,14 +99,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/capabilities",
-      "feature": "임시 콘솔을 내주기",
-      "adr": "ADR-0016",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
       "path": "/v1/catalog/defaults",
       "feature": "이벤트 코드, 오류 코드, 기본값",
       "adr": "ADR-0016",
@@ -511,14 +503,6 @@
       "feature": "마스터 키의 목록, 다시 감싸기, 물리기",
       "adr": "ADR-0018",
       "phase": "open-beta",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/me",
-      "feature": "나, 역할, 사람과 그룹 찾기",
-      "adr": "ADR-0012",
-      "phase": "alpha-1",
       "status": "planned"
     },
     {

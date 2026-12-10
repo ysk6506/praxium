@@ -63,6 +63,8 @@ type RunTotals struct {
 	Times map[string]int64
 	// Review is where the review of a run applied after confirmation stands (ADR-0183); zero for a run that was never held for it.
 	Review ReviewState
+	// Window is the report of a run that is the open run of a stream closed (ADR-0228): the reports of its chunks added up. It is nil for any other run.
+	Window *RunReport
 }
 
 // RunTotalsReader reads what the record of a run counts. It holds no lease.
@@ -254,6 +256,9 @@ const FingerprintDigits = 12
 
 // RunReportOf makes the report of a run from what its record counts, with the model the types are named by.
 func RunReportOf(t RunTotals, reg *model.Registry) RunReport {
+	if t.Window != nil {
+		return *t.Window
+	}
 	r := RunReport{Datasets: []ReportDataset{}, Problems: []ReportCount{}, OtherSources: reportCounts(t.OtherProblems), Warnings: []ReportCount{}, SourceRevision: t.SourceRevision}
 	if !t.At.IsZero() {
 		r.At = t.At.UTC().Format(time.RFC3339Nano)

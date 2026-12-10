@@ -380,6 +380,24 @@
           }
         },
         "required": ["trace_id", "result_complete"]
+      },
+      "ActionsMeta": {
+        "type": "object",
+        "description": "The meta of the answer about one mutable resource: what the caller may do with it next. Every such answer lists the same entries, whatever the resource (ADR-0224).",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "allowed_actions": {
+            "type": "array",
+            "description": "What the caller may do with this resource now, as {action, allowed, reason_code}. A hint for screens, to hide or grey a button; the server judges again on every request. The reason is one of /v1/catalog/reason-codes.",
+            "items": {
+              "$ref": "#/components/schemas/AllowedAction"
+            }
+          }
+        },
+        "required": ["trace_id", "allowed_actions"]
       }
     }
   }

@@ -10,9 +10,10 @@ import (
 // closePair closes a proposal and its branch in one write, with the note of a rejection.
 func (s *Service) closePair(ctx context.Context, b Branch, p Proposal, actor Actor, reason CloseReason, note string) (Proposal, error) {
 	bv, pv := b.Version, p.Version
+	was := p
 	b.State, b.UpdatedAt = BranchClosed, s.now()
 	p.State, p.CloseReason, p.ClosedBy, p.CloseNote, p.UpdatedAt = ProposalClosed, reason, actor.ID, note, b.UpdatedAt
-	if err := s.store.Commit(ctx, Write{Branches: []BranchWrite{{Branch: b, Expect: bv}}, Proposals: []ProposalWrite{{Proposal: p, Expect: pv}}}); err != nil {
+	if err := s.commit(ctx, Write{Branches: []BranchWrite{{Branch: b, Expect: bv}}, Proposals: []ProposalWrite{{Proposal: p, Expect: pv}}}, was); err != nil {
 		return Proposal{}, err
 	}
 	p.Version = pv + 1

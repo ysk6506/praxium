@@ -108,7 +108,7 @@ func (c *call) getGrant() {
 		return
 	}
 	c.w.Header().Set("ETag", grantETag(g))
-	c.ok(grantView(g, c.s.clock.Now()), nil)
+	c.ok(grantView(g, c.s.clock.Now()), c.grantActions(g))
 }
 
 type grantBody struct {
@@ -169,7 +169,7 @@ func (c *call) createGrant() {
 		return
 	}
 	c.w.Header().Set("ETag", grantETag(g))
-	c.created(grantView(g, c.s.clock.Now()))
+	c.createdWith(grantView(g, c.s.clock.Now()), c.grantActions(g))
 }
 
 func (c *call) revokeGrant() {
@@ -195,7 +195,7 @@ func (c *call) revokeGrant() {
 		return
 	}
 	c.w.Header().Set("ETag", grantETag(g))
-	c.ok(grantView(g, c.s.clock.Now()), nil)
+	c.ok(grantView(g, c.s.clock.Now()), c.grantActions(g))
 }
 
 // auditReadCap is how many of the newest lines one list reads from the record before the list filters and pages them.
@@ -248,4 +248,9 @@ func (c *call) listAuditRecords() {
 		def.cut = "read_cap"
 	}
 	c.serveList(def, "audit", "", nil)
+}
+
+// grantActions lists what the caller may do with a grant: revoking needs the ability to manage grants and a grant that is still in force.
+func (c *call) grantActions(g access.Grant) map[string]any {
+	return actionsMeta(c.abilityHint("revoke", access.AbilityManageGrants, "grant", g.ID, g.Active(c.s.clock.Now())))
 }

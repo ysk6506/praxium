@@ -194,6 +194,9 @@ func (s seeing) see(ev events.Event) (events.Event, bool) {
 	if !ok || !s.c.s.authz.Decide(s.subject, access.Ability(k.Ability), access.Target{Kind: ev.Resource.Type, ID: ev.Resource.ID}).Allowed || !s.inScope(ev) {
 		return ev, false
 	}
+	if shown, handled, ok := s.seeMore(ev); handled {
+		return shown, ok
+	}
 	switch ev.Kind {
 	case events.KindIssueOpened, events.KindIssueRecurred, events.KindIssueResolved:
 		return ev, s.alertSeen(ev)
@@ -217,6 +220,9 @@ func (s seeing) alertSeen(ev events.Event) bool {
 // be read show nothing (ADR-0194). The runs of a source are of the KG they ran against: a caller whose grant is of that source and that reads no object of
 // the KG is in it.
 func (s seeing) inScope(ev events.Event) bool {
+	if ev.KG == "" { // an event of the definitions is of no KG (handlers_events_more.go judges it)
+		return true
+	}
 	in, problem := s.c.v().read.GrantedIn(s.c.r.Context(), s.subject, ev.KG)
 	if problem != nil || !in {
 		return false
@@ -347,7 +353,7 @@ func (c *call) listEvents() {
 		reason = "more_events"
 	}
 	meta := map[string]any{"result_complete": map[string]any{"returned": len(got), "truncated": more, "reason": reason, "next_cursor": next, "has_more": more, "total": nil}}
-	if !c.s.eventsFed {
+	if !c.s.eventsFed && c.s.changes == nil {
 		// a server that has nothing that makes events (it was not started with -source-ingestion) answers with an empty list that is not "nothing happened"
 		meta["events"] = map[string]any{"served": false, "reason": "no_event_source"}
 	}

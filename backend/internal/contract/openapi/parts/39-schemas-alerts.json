@@ -591,9 +591,16 @@
               "trace_id": {
                 "type": "string",
                 "description": "The id of this call, for the audit record and the logs."
+              },
+              "allowed_actions": {
+                "type": "array",
+                "description": "What the caller may do with the issue now: acknowledge and silence need an open issue, unsilence needs a silence that holds it. A hint for screens; the server judges again on every request.",
+                "items": {
+                  "$ref": "#/components/schemas/AllowedAction"
+                }
               }
             },
-            "required": ["trace_id"]
+            "required": ["trace_id", "allowed_actions"]
           }
         },
         "required": ["data", "meta"]
@@ -673,9 +680,16 @@
               "changed": {
                 "type": "boolean",
                 "description": "Whether it was not taken before."
+              },
+              "allowed_actions": {
+                "type": "array",
+                "description": "What the caller may do with the issue now: acknowledge and silence need an open issue, unsilence needs a silence that holds it. A hint for screens; the server judges again on every request.",
+                "items": {
+                  "$ref": "#/components/schemas/AllowedAction"
+                }
               }
             },
-            "required": ["trace_id", "changed"]
+            "required": ["trace_id", "changed", "allowed_actions"]
           }
         },
         "required": ["data", "meta"]
@@ -753,9 +767,16 @@
               "trace_id": {
                 "type": "string",
                 "description": "The id of this call, for the audit record and the logs."
+              },
+              "allowed_actions": {
+                "type": "array",
+                "description": "What the caller may do with the issue now: acknowledge and silence need an open issue, unsilence needs a silence that holds it. A hint for screens; the server judges again on every request.",
+                "items": {
+                  "$ref": "#/components/schemas/AllowedAction"
+                }
               }
             },
-            "required": ["trace_id"]
+            "required": ["trace_id", "allowed_actions"]
           }
         },
         "required": ["data", "meta"]
@@ -793,9 +814,16 @@
               "changed": {
                 "type": "boolean",
                 "description": "Whether a silence held it."
+              },
+              "allowed_actions": {
+                "type": "array",
+                "description": "What the caller may do with the issue now: acknowledge and silence need an open issue, unsilence needs a silence that holds it. A hint for screens; the server judges again on every request.",
+                "items": {
+                  "$ref": "#/components/schemas/AllowedAction"
+                }
               }
             },
-            "required": ["trace_id", "changed"]
+            "required": ["trace_id", "changed", "allowed_actions"]
           }
         },
         "required": ["data", "meta"]

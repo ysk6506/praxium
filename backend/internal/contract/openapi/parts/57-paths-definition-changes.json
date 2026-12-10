@@ -258,7 +258,39 @@
                     }
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
@@ -373,7 +405,39 @@
                     ]
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
@@ -527,7 +591,39 @@
                     }
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
@@ -946,7 +1042,39 @@
                     }
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
@@ -1052,7 +1180,39 @@
                     "updated_at": "2030-01-02T03:04:05Z"
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
@@ -1185,7 +1345,39 @@
                     "updated_at": "2030-01-02T03:04:05Z"
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
@@ -1305,7 +1497,39 @@
                     "updated_at": "2030-01-02T03:04:05Z"
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
@@ -1837,7 +2061,39 @@
                     }
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }
@@ -2287,7 +2543,44 @@
                     "updated_at": "2030-01-02T03:04:05Z"
                   },
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "request_review",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "approve",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "reject",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "merge",
+                        "allowed": false,
+                        "reason_code": "conflict.state"
+                      },
+                      {
+                        "action": "close",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "record_rationale",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
                   }
                 }
               }

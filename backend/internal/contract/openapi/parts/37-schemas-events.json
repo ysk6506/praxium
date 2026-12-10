@@ -101,7 +101,7 @@
           },
           "type": {
             "type": "string",
-            "description": "integer, id, code, enum, ref or counts.",
+            "description": "integer, id, code, enum, ref, counts, type_name, ids, boolean or metric_refs (a list of the series of the metrics that moved, each with the metric and the resource it is of).",
             "enum": [
               "integer",
               "id",
@@ -111,7 +111,8 @@
               "counts",
               "type_name",
               "ids",
-              "boolean"
+              "boolean",
+              "metric_refs"
             ]
           },
           "optional": {

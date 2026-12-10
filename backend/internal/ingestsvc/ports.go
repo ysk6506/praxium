@@ -133,6 +133,12 @@ type Config struct {
 	// waits for a confirmation (REQ-538). It is for the events of the server; it runs on the goroutine that reports the run, may not fail the
 	// run and keeps its own failures. Nil tells nobody.
 	Changed func(RunChange)
+	// Note is told how a run stands while it works: that it started, each stage it comes to and how many rows the receiving has taken in (ADR-0224). The runs of
+	// a stream tell nothing here (a run of a stream is made every few seconds; what it changed is told by the event of the objects). It runs on the goroutine of the
+	// run and must be quick. Nil tells nobody.
+	Note func(RunNote)
+	// Sealed is told when a KG that a run of this service wrote sealed a version (ADR-0224); it runs on the goroutine of the run and must be quick. Nil tells nobody.
+	Sealed func(graph.Version)
 	// Done is told how each run that this service drove came out of the runner (nil tells nobody). The tests wait on it.
 	Done func(no int64, res ingest.FlowResult, err error)
 	// Poll is how often the service reads whether a cancel was asked for a run it drives (0 is DefaultPoll).
@@ -154,7 +160,18 @@ type Config struct {
 	StreamSourceBuffer int
 	StreamDedupe       time.Duration
 	StreamAttempts     int
-	ScheduleKG         string
+	// StreamRun is how long the open run of a stream stays open (0 is DefaultStreamRun) and StreamRunChunks how many chunks it takes before it is closed (0 is
+	// DefaultStreamRunChunks): a run of events that succeeded is taken into it and is not told as a run (ADR-0228). A record of runs that cannot keep open
+	// runs (ingest.StreamRuns) tells every run of events as a run.
+	StreamRun       time.Duration
+	StreamRunChunks int
+	// Chunk is told when a run of events was taken into the open run of its source, with what it changed (no number: the run is gone). It is for the events of
+	// the KG; it runs on the goroutine that reports the run and keeps its own failures. Nil tells nobody.
+	Chunk func(RunChange)
+	// StreamStats is told the counts of every minute of a stream that is over (StreamStat). It runs on the goroutine of the tick of the streams and keeps its
+	// own failures. Nil tells nobody.
+	StreamStats func(StreamStat)
+	ScheduleKG  string
 	// ReviewLimit is how long a run waits for its review before it ends as canceled (0 is DefaultReviewLimit), and ReviewSweep how often the
 	// service looks for runs that waited too long (0 is DefaultReviewSweep).
 	ReviewLimit, ReviewSweep time.Duration
@@ -234,4 +251,7 @@ type RunChange struct {
 	// Stream is how long the events of a run of a stream waited between being taken in and the end of the run (nil for any other run, and for one that did not
 	// succeed): the lag of the stream (ADR-0227).
 	Stream *ingest.StreamLag
+	// Chunks is how many chunks the run holds when it is the open run of a stream, closed (ADR-0228): their changes were told one by one as they were taken in,
+	// so the run does not tell them again. It is 0 for any other run.
+	Chunks int
 }

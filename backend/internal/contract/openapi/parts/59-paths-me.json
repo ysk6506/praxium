@@ -1,0 +1,184 @@
+{
+  "paths": {
+    "/v1/me": {
+      "get": {
+        "operationId": "getMe",
+        "summary": "Who the caller is",
+        "description": "The caller as the server knows it: the subject (a person or a service account), its roles and the abilities they give, where its grants reach (the KGs, the sources, the types, the object conditions) and up to which grade, the features the server has on and its version. A screen reads it once after sign-in to hide what the caller may not do; every call is judged again. It holds no token, no secret and nothing of any other caller (ADR-0224, REQ-1310).",
+        "tags": ["health"],
+        "x-required-role": ["authenticated"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Who the caller is.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "subject": {
+                      "id": "user-example",
+                      "kind": "person",
+                      "display_name": "Example User",
+                      "roles": ["editor"]
+                    },
+                    "abilities": ["read", "read_definitions", "edit_definitions"],
+                    "scope": {
+                      "whole": false,
+                      "unrestricted_roles": [],
+                      "grants": [
+                        {
+                          "id": "grant-0123456789abcdef",
+                          "role": "editor",
+                          "max_grade": "open",
+                          "expires_at": null,
+                          "scope": {
+                            "kgs": ["main"],
+                            "sources": ["crm"],
+                            "types": [],
+                            "layers": [],
+                            "mappings": [],
+                            "object_conditions": {
+                              "region": ["north"]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "grade_ceiling": "open",
+                    "features": ["alerts", "events", "queries", "source_ingestion"],
+                    "server": {
+                      "version": "0.1.0-beta.3",
+                      "api_version": "v1"
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/capabilities": {
+      "get": {
+        "operationId": "getCapabilities",
+        "summary": "What the server offers",
+        "description": "The features the server was started with, whether each is on, the numbers that bound it (the limits of the events, of a stream push, of the reads, of the runs) and, for one that is off, the flag or the store that turns it on. For any signed-in caller: it holds no secret and no value of a source (ADR-0224, REQ-1311).",
+        "tags": ["health"],
+        "x-required-role": ["authenticated"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "What the server offers.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilitiesAnswer"
+                },
+                "example": {
+                  "data": {
+                    "api_version": "v1",
+                    "version": "0.1.0-beta.3",
+                    "features": [
+                      {
+                        "id": "events",
+                        "enabled": true,
+                        "limits": {
+                          "retained_events": 10000,
+                          "retention_seconds": 86400,
+                          "metrics_change_threshold": 0.2
+                        },
+                        "options": {},
+                        "needs": null
+                      },
+                      {
+                        "id": "oidc",
+                        "enabled": false,
+                        "limits": {},
+                        "options": {},
+                        "needs": {
+                          "flag": "-oidc-issuer",
+                          "store": null
+                        }
+                      }
+                    ],
+                    "limits": {
+                      "requests_per_second": 50,
+                      "request_burst": 100,
+                      "concurrent_requests": 32,
+                      "max_body_bytes": 1048576
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  }
+}

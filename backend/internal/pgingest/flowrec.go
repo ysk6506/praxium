@@ -210,6 +210,10 @@ type runTotalsCounts struct {
 	Settle      *struct {
 		Counts ingest.SettleCounts `json:"counts"`
 	} `json:"settle"`
+	// Stream is there for a run that is the open run of a stream closed (streamwindow.go): the reports of its chunks added up.
+	Stream *struct {
+		Report *ingest.RunReport `json:"report"`
+	} `json:"stream"`
 }
 
 // RunTotals reads what the record of a run counts of its steps: see ingest.RunTotalsReader.
@@ -238,6 +242,9 @@ func totalsOf(counts []byte) (ingest.RunTotals, error) {
 		Isolate: in.Isolate.Counts, Problems: in.Problems, OtherProblems: in.ProblemsOther, Waiting: in.Waiting, WaitingRefs: in.WaitingRefs, Dormant: in.Identify.DormantCounts, Times: in.Time, RawDiff: ingest.RawDiffReport{Counts: in.RawDiff.Totals}, Guard: ingest.GuardReasonsOf(in.Guard), SourceRevision: in.Receive.SourceRevision}
 	if in.Review != nil {
 		out.Review = in.Review.state()
+	}
+	if in.Stream != nil {
+		out.Window = in.Stream.Report
 	}
 	if in.Run.At != "" {
 		if out.At, err = parseRunTime(in.Run.At); err != nil {

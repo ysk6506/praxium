@@ -101,7 +101,7 @@ func (s *Service) writeNewBranch(ctx context.Context, in openBranch) (Branch, Pr
 		CreatedAt: now, UpdatedAt: now}
 	p := Proposal{ID: proposalID, BranchID: branchID, Title: in.title, Summary: in.summary, State: ProposalDraft,
 		Origin: in.origin, CreatedBy: in.actor, ContentHash: hash, Emergency: in.emergency, CreatedAt: now, UpdatedAt: now}
-	if err := s.store.Commit(ctx, Write{Branches: []BranchWrite{{Branch: b}}, Proposals: []ProposalWrite{{Proposal: p}}}); err != nil {
+	if err := s.commit(ctx, Write{Branches: []BranchWrite{{Branch: b}}, Proposals: []ProposalWrite{{Proposal: p}}}); err != nil {
 		return Branch{}, Proposal{}, err
 	}
 	b.Version, p.Version = 1, 1
@@ -168,11 +168,12 @@ func (s *Service) saveEdit(ctx context.Context, b Branch, p Proposal, entries []
 		return Branch{}, Proposal{}, err
 	}
 	bv, pv := b.Version, p.Version
+	was := p
 	now := s.now()
 	b.Entries, b.ContentHash, b.UpdatedAt = entries, hash, now
 	b.Authors = withAuthor(b.Authors, actor)
 	p.State, p.Approvals, p.ContentHash, p.UpdatedAt = ProposalDraft, nil, hash, now
-	if err := s.store.Commit(ctx, Write{Branches: []BranchWrite{{Branch: b, Expect: bv}}, Proposals: []ProposalWrite{{Proposal: p, Expect: pv}}}); err != nil {
+	if err := s.commit(ctx, Write{Branches: []BranchWrite{{Branch: b, Expect: bv}}, Proposals: []ProposalWrite{{Proposal: p, Expect: pv}}}, was); err != nil {
 		return Branch{}, Proposal{}, err
 	}
 	b.Version, p.Version = bv+1, pv+1

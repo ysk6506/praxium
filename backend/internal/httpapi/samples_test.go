@@ -359,5 +359,5 @@ func (h *harness) send(smp sample, withToken bool, headers ...string) reply {
 // and a store that holds a small world, so that the KG routes give real answers.
 func newSampleHarness(t *testing.T, roles ...access.Role) *harness {
 	t.Helper()
-	return newKGHarness(t, roles...).harness
+	return buildKGWorld(t, kgOptions{calls: httpapi.Limits{Burst: 1000}}, roles...).harness
 }

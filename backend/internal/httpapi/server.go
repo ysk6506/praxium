@@ -147,6 +147,11 @@ type Config struct {
 	Version string
 	// CORS lets the pages of the listed origins call the API from the browser (ADR-0221). The zero value is off.
 	CORS CORS
+	// OIDC says that the server takes the access tokens of an OpenID Connect provider (ADR-0221); GET /v1/capabilities tells it.
+	OIDC bool
+	// EventSettings are the settings of the events the composition root made (how often a run tells its progress, when the metrics tell that they moved),
+	// which GET /v1/capabilities tells (ADR-0224).
+	EventSettings EventSettings
 	// Mounts are handlers of other adapters that the composition root puts in front of the routes and the web UI, for
 	// the addresses they say they own (the MCP interface: /mcp and /.well-known/, ADR-0062). They sit inside the trace,
 	// the access log and the recovery, and outside the body check of this server, which has its own order of checks.
@@ -201,22 +206,25 @@ type Server struct {
 	sourceOps    SourceOps
 	secrets      SecretAdmin
 	samples      *sampleStore
+	streamAudit  streamAudits
 	soloApproval bool
 	// autoMerge says that the server merges the approved proposals of the queue itself (REQ-221); queueKick asks its loop to look over the queue now.
 	autoMerge bool
 	queueKick chan struct{}
 	// dryCache keeps the dry runs of proposals under their key, and dryBudget counts the dry runs of each principal (REQ-221).
-	dryCache     *proposalcheck.Cache
-	dryBudget    *proposalcheck.Budget
-	events       *events.Log
-	info         ServerInfo
-	eventsFed    bool
-	calls        *callLimits
-	readLimits   *kgread.AccountLimits
-	streams      eventStreams
-	eventConns   int
-	eventBeat    time.Duration
-	eventRecheck time.Duration
+	dryCache      *proposalcheck.Cache
+	dryBudget     *proposalcheck.Budget
+	events        *events.Log
+	info          ServerInfo
+	eventsFed     bool
+	calls         *callLimits
+	readLimits    *kgread.AccountLimits
+	streams       eventStreams
+	oidc          bool
+	eventSettings EventSettings
+	eventConns    int
+	eventBeat     time.Duration
+	eventRecheck  time.Duration
 	// drain is closed when the server goes down, so that the streams end before the wait of the shutdown.
 	drain     chan struct{}
 	drainOnce sync.Once
@@ -256,6 +264,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.calls = newCallLimits(cfg.Limits)
 	s.readLimits = cfg.ReadLimits
+	s.oidc, s.eventSettings = cfg.OIDC, cfg.EventSettings
 	if err := s.setEvents(cfg); err != nil {
 		return nil, err
 	}
@@ -334,6 +343,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	if s.autoMerge && s.changes != nil {
 		go s.runMergeQueue(ctx)
 	}
+	go s.runStreamAudit(ctx)
 	go func() { done <- srv.Serve(ln) }()
 	select {
 	case err := <-done:
@@ -349,6 +359,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		return err
 	}
 	<-done
+	s.FlushStreamAudit() // the minute the server was in is written before it goes down
 	return nil
 }
 
