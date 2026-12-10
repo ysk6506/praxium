@@ -75,7 +75,7 @@ func (s *Server) routeSpecs() []routeSpec {
 		get("/v1/health/started", anyone, (*call).healthStarted),
 		get("/v1/contract", authed, (*call).contractDocument),
 		get("/v1/problems/{code}", anyone, (*call).problemDetail),
-		get("/v1/catalog", authed, listHandler(func(l *registryLists) *listDef { return l.catalogs })),
+		get("/v1/catalog", authed, (*call).listCatalogs),
 		get("/v1/catalog/link-meanings", authed, listHandler(func(l *registryLists) *listDef { return l.meanings })),
 		get("/v1/catalog/channels", authed, listHandler(func(l *registryLists) *listDef { return l.channels })),
 		get("/v1/catalog/error-codes", authed, listHandler(func(l *registryLists) *listDef { return l.errorCodes })),
@@ -95,6 +95,7 @@ func (s *Server) routeSpecs() []routeSpec {
 	specs = append(specs, definitionsRoutes()...)
 	specs = append(specs, serverInfoRoutes()...)
 	specs = append(specs, definitionItemRoutes()...)
+	specs = append(specs, definitionKindRoutes()...)
 	specs = append(specs, sourceOpRoutes()...)
 	specs = append(specs, secretRoutes()...)
 	specs = append(specs, secretHoldRoutes()...)

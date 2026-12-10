@@ -64,7 +64,10 @@ type proposedChange struct {
 	setNo    int64
 }
 
-func (p proposedChange) view(saved any) map[string]any {
+func (p proposedChange) view(saved any) map[string]any { return p.viewAs("saved_query", saved) }
+
+// viewAs is the answer of a change with the item it made (nil where nothing is stored yet) under the key the kind of the item gives.
+func (p proposedChange) viewAs(key string, saved any) map[string]any {
 	need := p.risk.Need
 	roles := need.Roles
 	if roles == nil {
@@ -81,7 +84,7 @@ func (p proposedChange) view(saved any) map[string]any {
 		count = 0 // nothing was proposed (the table of a server with no definition store, or a definition that is as it was)
 	}
 	out := map[string]any{"state": p.state, "proposal_id": textOrNil(p.proposal.ID), "risk_grade": textOrNil(string(p.risk.Grade)),
-		"approvals_needed": map[string]any{"count": count, "roles": roles}, "approvals_given": given, "set_no": nil, "saved_query": saved}
+		"approvals_needed": map[string]any{"count": count, "roles": roles}, "approvals_given": given, "set_no": nil, key: saved}
 	if p.state == changeMerged && p.setNo > 0 {
 		out["set_no"] = p.setNo
 	}

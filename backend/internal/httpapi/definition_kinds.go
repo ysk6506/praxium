@@ -1,0 +1,73 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/ysk6506/praxium/backend/internal/definitions"
+)
+
+// The definitions of the kinds that are not a source or a mapping (ADR-0222, REQ-1270 to REQ-1279): objectives, alert rules, edge definitions and the overlays
+// of the types. The routes of this file write them the way the saved queries are written: one call checks the document, opens a branch with the change, puts it
+// in review and has its risk graded; the answer says whether it was merged. What a document is, which fields it has and what the check says of it belong to the
+// kinds (cmd/praxium gives them through DefinitionKinds); the routes carry them.
+
+// DefinitionKindInfo is what the routes know of a kind of definition.
+type DefinitionKindInfo struct {
+	Name string
+	// Prefix is what an item id of the kind begins with ("ob.").
+	Prefix string
+	// Collection is the path of the routes of the kind ("/v1/objectives").
+	Collection string
+}
+
+// DocProblem is one thing wrong in a document: where (a JSON Pointer into the document), the stable code, the values the sentence is made of and the sentence.
+type DocProblem struct {
+	Pointer string
+	Code    string
+	Params  map[string]any
+	Message string
+}
+
+// DefinitionPlan is what a document of a kind makes of the definition store.
+type DefinitionPlan struct {
+	// Name is the name of the item the document is for (the id of an objective), as the document or the path says it.
+	Name string
+	// Problems are what is wrong; with any, nothing else is given.
+	Problems []DocProblem
+	// Changes are the changes of the items the document makes (one for most kinds; an overlay may make more).
+	Changes []definitions.Change
+	// Title is the title of the proposal.
+	Title string
+}
+
+// DefinitionCatalog is one list of what a document may hold (GET /v1/catalog/{catalog_name}).
+type DefinitionCatalog struct {
+	Name, Description string
+	Items             []DefinitionCatalogItem
+}
+
+// DefinitionCatalogItem is one value of a catalog.
+type DefinitionCatalogItem struct {
+	ID, Description string
+	AppliesTo       []string
+	Fields          []DefinitionCatalogField
+	Attributes      map[string]any
+}
+
+// DefinitionCatalogField is one field an item of a catalog reads.
+type DefinitionCatalogField struct {
+	Name     string
+	Required bool
+}
+
+// DefinitionKinds is what the routes of the definitions that are not sources or mappings need of the kinds.
+type DefinitionKinds interface {
+	// Kinds are the kinds the routes write.
+	Kinds() []DefinitionKindInfo
+	// Catalogs are the lists a document chooses its values from.
+	Catalogs() []DefinitionCatalog
+	// Plan checks a document of a kind and gives the changes it makes. name is the name of the item (from the path) or empty for a new one, whose name is the
+	// id of the document; remove plans the removal of the item name, and body is nil. Nothing is kept.
+	Plan(ctx context.Context, kind, name string, body json.RawMessage, remove bool) (DefinitionPlan, error)
+}

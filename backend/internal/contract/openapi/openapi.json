@@ -1780,6 +1780,69 @@
         ],
         "type": "object"
       },
+      "AlertRuleItem": {
+        "description": "The alert rule item of the head of the definitions: its document, the revision and the tag to change it by.",
+        "properties": {
+          "content_hash": {
+            "description": "The hash of the content of the revision.",
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/AlertRuleBody"
+          },
+          "etag": {
+            "description": "The tag to send as If-Match when the document is changed; it is also the ETag header.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id of the item.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of definition.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the item.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The revision the head holds.",
+            "type": "integer"
+          },
+          "schema_version": {
+            "description": "The version of the form of the document.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "document"
+        ],
+        "type": "object"
+      },
+      "AlertRuleItemAnswer": {
+        "description": "One alert rule with its tag.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AlertRuleItem"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "AlertRuleList": {
         "description": "A page of the alert rules.",
         "properties": {
@@ -4994,6 +5057,213 @@
         ],
         "type": "object"
       },
+      "DefinitionCatalogField": {
+        "description": "One field an item of a catalog reads.",
+        "properties": {
+          "name": {
+            "description": "The name of the field.",
+            "type": "string"
+          },
+          "required": {
+            "description": "Whether the item cannot do without it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "required"
+        ],
+        "type": "object"
+      },
+      "DefinitionCatalogItem": {
+        "description": "One value of a catalog: the text a document holds, what it means, where it can be used and what it reads.",
+        "properties": {
+          "applies_to": {
+            "description": "Where it can be used (the adapters of a parser, the kinds of target of an objective, the document an error code belongs to); empty when it can be used anywhere.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "attributes": {
+            "additionalProperties": true,
+            "description": "What only this catalog says of a value (definition-kinds: title, schema, read_schema, item_id_prefix and collection; definition-error-codes: params; alert-rule-kinds: available).",
+            "type": "object"
+          },
+          "description": {
+            "description": "What it means, in one line; empty where the value says it all.",
+            "type": "string"
+          },
+          "fields": {
+            "description": "The fields it reads, each with whether it is required.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionCatalogField"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "The value, as a document holds it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "description",
+          "applies_to",
+          "fields",
+          "attributes"
+        ],
+        "type": "object"
+      },
+      "DefinitionCatalogList": {
+        "description": "The values of one catalog of the definitions.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionCatalogItem"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DefinitionCatalogListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionCatalogListMeta": {
+        "description": "The meta of the list of a catalog of the definitions.",
+        "properties": {
+          "catalog": {
+            "description": "The name of the catalog.",
+            "type": "string"
+          },
+          "description": {
+            "description": "What the catalog lists.",
+            "type": "string"
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete",
+          "catalog",
+          "description"
+        ],
+        "type": "object"
+      },
+      "DefinitionChange": {
+        "description": "How a save or a removal of a definition ended. It goes as a proposal of the definitions: state merged says it is in the main line now (and item is the document as the head holds it, null after a removal); in_review says it waits for the approval of another person, approved that it is approved and waits behind another proposal that changes the same item; unchanged says the document is the one the head holds and no proposal was made (item is then the one of the head). Follow a proposal with GET /v1/proposals/{proposal_id}.",
+        "properties": {
+          "approvals_given": {
+            "description": "How many approvals the proposal holds for its content.",
+            "type": "integer"
+          },
+          "approvals_needed": {
+            "description": "What the grade asks of the approvals.",
+            "properties": {
+              "count": {
+                "description": "How many people approve.",
+                "type": "integer"
+              },
+              "roles": {
+                "description": "When not empty, one of the approvals is given with one of these roles.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "count",
+              "roles"
+            ],
+            "type": "object"
+          },
+          "item": {
+            "additionalProperties": true,
+            "description": "The item after a merge of a save, or when unchanged (its fields are those of the item of the kind: item_id, kind, name, revision, etag, content_hash, schema_version and document); null in any other state and after a removal.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "proposal_id": {
+            "description": "The proposal that carries the change; null when nothing was proposed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "risk_grade": {
+            "description": "The risk of the change, as the server graded it: it decides how many approvals the change needs.",
+            "enum": [
+              "R0",
+              "R1",
+              "R2",
+              "R3",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "set_no": {
+            "description": "The number of the definition set the merge made; null while the change is not merged.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "Where the change stands.",
+            "enum": [
+              "merged",
+              "in_review",
+              "approved",
+              "unchanged"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "proposal_id",
+          "risk_grade",
+          "approvals_needed",
+          "approvals_given",
+          "set_no",
+          "item"
+        ],
+        "type": "object"
+      },
+      "DefinitionChangeAnswer": {
+        "description": "How a change of a definition ended.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionChange"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "DefinitionConflict": {
         "description": "One thing that stops a merge.",
         "properties": {
@@ -5068,6 +5338,145 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/DefinitionConflictReport"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionDiff": {
+        "description": "What differs between two revisions of an item.",
+        "properties": {
+          "changes": {
+            "description": "The differences, sorted by pointer.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionDiffChange"
+            },
+            "type": "array"
+          },
+          "from": {
+            "$ref": "#/components/schemas/DefinitionRevision"
+          },
+          "item_id": {
+            "description": "The id of the item.",
+            "type": "string"
+          },
+          "same": {
+            "description": "Whether the two documents are the same.",
+            "type": "boolean"
+          },
+          "to": {
+            "$ref": "#/components/schemas/DefinitionRevision"
+          }
+        },
+        "required": [
+          "item_id",
+          "from",
+          "to",
+          "same",
+          "changes"
+        ],
+        "type": "object"
+      },
+      "DefinitionDiffAnswer": {
+        "description": "What differs between two revisions of an item.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionDiff"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionDiffChange": {
+        "description": "One difference between two documents.",
+        "properties": {
+          "after": {
+            "description": "The value in the second revision; null for remove."
+          },
+          "before": {
+            "description": "The value in the first revision; null for add."
+          },
+          "op": {
+            "description": "What happened to the value at the pointer.",
+            "enum": [
+              "add",
+              "remove",
+              "replace"
+            ],
+            "type": "string"
+          },
+          "pointer": {
+            "description": "A JSON Pointer to the smallest value that differs: the field, or the place in an array of the same length.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pointer",
+          "op",
+          "before",
+          "after"
+        ],
+        "type": "object"
+      },
+      "DefinitionDocumentCheck": {
+        "description": "What a check of a document says; nothing was stored.",
+        "properties": {
+          "item_id": {
+            "description": "The id of the item, null when the document does not say its name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "The kind of definition.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the item the document is for, null when the document does not say it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "problems": {
+            "description": "Every problem found, each at the pointer of its field.",
+            "items": {
+              "$ref": "#/components/schemas/DocumentProblem"
+            },
+            "type": "array"
+          },
+          "valid": {
+            "description": "Whether a write of the document would be accepted as far as the document goes.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "kind",
+          "name",
+          "item_id",
+          "problems"
+        ],
+        "type": "object"
+      },
+      "DefinitionDocumentCheckAnswer": {
+        "description": "The answer of a check of a document.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionDocumentCheck"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -8639,6 +9048,183 @@
         ],
         "type": "object"
       },
+      "DefinitionRevision": {
+        "description": "One revision of an item of the definitions.",
+        "properties": {
+          "content_hash": {
+            "description": "The hash of the content.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "When the merge made it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "Who made the revision.",
+            "type": "string"
+          },
+          "current": {
+            "description": "Whether the head holds this revision.",
+            "type": "boolean"
+          },
+          "etag": {
+            "description": "The tag of the revision, as If-Match takes it.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id of the item.",
+            "type": "string"
+          },
+          "message": {
+            "description": "The message of the change, null when it had none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "description": "The number of the revision.",
+            "type": "integer"
+          },
+          "schema_version": {
+            "description": "The version of the form of the document.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "created_by",
+          "created_at",
+          "message",
+          "current"
+        ],
+        "type": "object"
+      },
+      "DefinitionRevisionAnswer": {
+        "description": "One revision of an item with its document.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DefinitionRevisionDetail"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionRevisionDetail": {
+        "description": "One revision of an item with its document.",
+        "properties": {
+          "content_hash": {
+            "description": "The hash of the content.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "When the merge made it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "Who made the revision.",
+            "type": "string"
+          },
+          "current": {
+            "description": "Whether the head holds this revision.",
+            "type": "boolean"
+          },
+          "document": {
+            "additionalProperties": true,
+            "description": "The document of the revision, whole; its fields are those of the schema of the kind (GET /v1/catalog/definition-kinds).",
+            "type": "object"
+          },
+          "etag": {
+            "description": "The tag of the revision, as If-Match takes it.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id of the item.",
+            "type": "string"
+          },
+          "message": {
+            "description": "The message of the change, null when it had none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "description": "The number of the revision.",
+            "type": "integer"
+          },
+          "schema_version": {
+            "description": "The version of the form of the document.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "created_by",
+          "created_at",
+          "message",
+          "current",
+          "document"
+        ],
+        "type": "object"
+      },
+      "DefinitionRevisionList": {
+        "description": "The revisions of an item, the newest first.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionRevision"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DefinitionRevisionListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DefinitionRevisionListMeta": {
+        "description": "The meta of the revisions of an item.",
+        "properties": {
+          "current_revision": {
+            "description": "The revision the head holds; 0 when the head holds none (the item was removed).",
+            "type": "integer"
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
+        ],
+        "type": "object"
+      },
       "DefinitionRisk": {
         "description": "The risk grade of a proposal, computed from the change and not claimed by its author, with what the grade asks of the approvals.",
         "properties": {
@@ -8948,6 +9534,35 @@
         ],
         "type": "object"
       },
+      "DocumentProblem": {
+        "description": "One thing wrong in a document: where, which code, the values its sentence is made of and the sentence.",
+        "properties": {
+          "code": {
+            "description": "The stable code of the problem (GET /v1/catalog/definition-error-codes says what each means and the keys of its params).",
+            "type": "string"
+          },
+          "message": {
+            "description": "The sentence in English, for a screen that has no words of its own for the code.",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "description": "The values the sentence is made of, such as the list a value had to be one of.",
+            "type": "object"
+          },
+          "pointer": {
+            "description": "A JSON Pointer to the field in the document the problem is about; empty when it is about the document as a whole.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pointer",
+          "code",
+          "params",
+          "message"
+        ],
+        "type": "object"
+      },
       "EdgeDefinition": {
         "description": "An edge definition: a SELECT that gives src and dst, kept in the definition store. Every KG makes it a view of its query schemas under the name in view, and the graph functions take that name as an edge.",
         "properties": {
@@ -9046,6 +9661,53 @@
           "title",
           "description",
           "sql"
+        ],
+        "type": "object"
+      },
+      "EdgeDefinitionItem": {
+        "description": "The edge definition item of the head of the definitions: its document, the revision and the tag to change it by.",
+        "properties": {
+          "content_hash": {
+            "description": "The hash of the content of the revision.",
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/EdgeDefinitionBody"
+          },
+          "etag": {
+            "description": "The tag to send as If-Match when the document is changed; it is also the ETag header.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id of the item.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of definition.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the item.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The revision the head holds.",
+            "type": "integer"
+          },
+          "schema_version": {
+            "description": "The version of the form of the document.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "document"
         ],
         "type": "object"
       },
@@ -16371,6 +17033,69 @@
         ],
         "type": "object"
       },
+      "ObjectiveItem": {
+        "description": "The objective item of the head of the definitions: its document, the revision and the tag to change it by.",
+        "properties": {
+          "content_hash": {
+            "description": "The hash of the content of the revision.",
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/ObjectiveBody"
+          },
+          "etag": {
+            "description": "The tag to send as If-Match when the document is changed; it is also the ETag header.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id of the item.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of definition.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the item.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The revision the head holds.",
+            "type": "integer"
+          },
+          "schema_version": {
+            "description": "The version of the form of the document.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "document"
+        ],
+        "type": "object"
+      },
+      "ObjectiveItemAnswer": {
+        "description": "One objective with its tag.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ObjectiveItem"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "ObjectiveList": {
         "description": "A page of the objectives.",
         "properties": {
@@ -22098,6 +22823,143 @@
         ],
         "type": "object"
       },
+      "TypeOverlayItem": {
+        "description": "The type overlay item of the head of the definitions: its document, the revision and the tag to change it by.",
+        "properties": {
+          "content_hash": {
+            "description": "The hash of the content of the revision.",
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/TypeOverlayBody"
+          },
+          "etag": {
+            "description": "The tag to send as If-Match when the document is changed; it is also the ETag header.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id of the item.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of definition.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the item.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The revision the head holds.",
+            "type": "integer"
+          },
+          "schema_version": {
+            "description": "The version of the form of the document.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "document"
+        ],
+        "type": "object"
+      },
+      "TypeOverlayItemAnswer": {
+        "description": "One type overlay with its tag.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TypeOverlayItem"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "TypeOverlayItemSummary": {
+        "description": "A type overlay of the head without its document.",
+        "properties": {
+          "etag": {
+            "description": "The tag to change it by.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id of the item.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of definition.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The id of the target.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The revision the head holds.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag"
+        ],
+        "type": "object"
+      },
+      "TypeOverlayList": {
+        "description": "The overlays of the types the head holds.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/TypeOverlayItemSummary"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/TypeOverlayListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "TypeOverlayListMeta": {
+        "description": "The meta of the list of the overlays.",
+        "properties": {
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "set_no": {
+            "description": "The definition set the list is of; 0 when nothing is stored.",
+            "type": "integer"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
+        ],
+        "type": "object"
+      },
       "TypeRef": {
         "description": "A short reference to a type.",
         "properties": {
@@ -23383,6 +24245,685 @@
           }
         },
         "summary": "List the alert rules",
+        "tags": [
+          "alerts"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Adds a alert rule as a proposal of the definitions (as a saved query is saved): the route checks the document, opens a branch with the change, puts it in review and has its risk graded; where the policy of the server lets the caller approve, it is approved and merged (201), otherwise it waits for another person (202, Location is the proposal). The name of the item is the id of the document; one that exists is refused (409). The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "operationId": "createAlertRule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "id": "servers-failing",
+                "kind": "run_failed",
+                "match": {
+                  "resource_id": "src_inventory",
+                  "resource_kind": "source"
+                },
+                "route": "default",
+                "severity": "critical"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/AlertRuleBody"
+              }
+            }
+          },
+          "description": "The document, whole.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": {
+                      "content_hash": "c0ffee0123456789",
+                      "document": {
+                        "id": "servers-failing",
+                        "kind": "run_failed",
+                        "match": {
+                          "resource_id": "src_inventory",
+                          "resource_kind": "source"
+                        },
+                        "route": "default",
+                        "severity": "critical"
+                      },
+                      "etag": "\"r1\"",
+                      "item_id": "al.servers-failing",
+                      "kind": "alert_rule",
+                      "name": "servers-failing",
+                      "revision": 1,
+                      "schema_version": 1
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The alert rule was added: the proposal was merged. ETag is its revision.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review: the alert rule is stored when it is merged. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Add a alert rule",
+        "tags": [
+          "alerts"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/alert-rules/{rule_id}": {
+      "delete": {
+        "description": "Proposes the removal of the alert rule the way a save is proposed (200 when merged, 202 when it waits in review). Needs If-Match with the ETag as read. For editors.",
+        "operationId": "deleteAlertRule",
+        "parameters": [
+          {
+            "description": "The id of the alert rule.",
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The alert rule was removed: the proposal was merged.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Remove a alert rule",
+        "tags": [
+          "alerts"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      },
+      "get": {
+        "description": "The alert rule as the head of the definitions holds it, with its revision. ETag is the tag to send as If-Match when it is changed. A rule decides which trouble raises an alert, how severe it is and who gets it.",
+        "operationId": "getAlertRule",
+        "parameters": [
+          {
+            "description": "The id of the alert rule.",
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "content_hash": "c0ffee0123456789",
+                    "document": {
+                      "id": "servers-failing",
+                      "kind": "run_failed",
+                      "match": {
+                        "resource_id": "src_inventory",
+                        "resource_kind": "source"
+                      },
+                      "route": "default",
+                      "severity": "critical"
+                    },
+                    "etag": "\"r1\"",
+                    "item_id": "al.servers-failing",
+                    "kind": "alert_rule",
+                    "name": "servers-failing",
+                    "revision": 1,
+                    "schema_version": 1
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleItemAnswer"
+                }
+              }
+            },
+            "description": "The alert rule with its document.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read a alert rule",
+        "tags": [
+          "alerts"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "put": {
+        "description": "Proposes the document as a new revision of the alert rule and checks it as adding one does; the proposal is merged or waits in review (202). A document that is the one the head holds makes no proposal (state unchanged). Needs If-Match with the ETag as read (428 without it, 412 when the alert rule changed since). The id of the document may be left out; when it is given it has to be the one in the path. The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "operationId": "replaceAlertRule",
+        "parameters": [
+          {
+            "description": "The id of the alert rule.",
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "id": "servers-failing",
+                "kind": "run_failed",
+                "match": {
+                  "resource_id": "src_inventory",
+                  "resource_kind": "source"
+                },
+                "route": "default",
+                "severity": "critical"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/AlertRuleBody"
+              }
+            }
+          },
+          "description": "The document, whole.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": {
+                      "content_hash": "c0ffee0123456789",
+                      "document": {
+                        "id": "servers-failing",
+                        "kind": "run_failed",
+                        "match": {
+                          "resource_id": "src_inventory",
+                          "resource_kind": "source"
+                        },
+                        "route": "default",
+                        "severity": "critical"
+                      },
+                      "etag": "\"r1\"",
+                      "item_id": "al.servers-failing",
+                      "kind": "alert_rule",
+                      "name": "servers-failing",
+                      "revision": 1,
+                      "schema_version": 1
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The alert rule was saved (merged) or is as it was (unchanged). ETag is its revision.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Save a new revision of a alert rule",
+        "tags": [
+          "alerts"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/alert-rules:validate": {
+      "post": {
+        "description": "Checks a document of a alert rule as a write checks it and stores nothing. Every problem is told at the JSON Pointer of its field with a stable code and the values its sentence is made of. A rule decides which trouble raises an alert, how severe it is and who gets it.",
+        "operationId": "validateAlertRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "id": "servers-failing",
+                "kind": "run_failed",
+                "match": {
+                  "resource_id": "src_inventory",
+                  "resource_kind": "source"
+                },
+                "route": "default",
+                "severity": "critical"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/AlertRuleBody"
+              }
+            }
+          },
+          "description": "The document, whole, as a write takes it.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "item_id": "al.servers-failing",
+                    "kind": "alert_rule",
+                    "name": "servers-failing",
+                    "problems": [],
+                    "valid": true
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionDocumentCheckAnswer"
+                }
+              }
+            },
+            "description": "The check; valid says whether a write would be accepted as far as the document goes.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Check a alert rule",
         "tags": [
           "alerts"
         ],
@@ -25623,6 +27164,119 @@
         "x-safe": true
       }
     },
+    "/v1/catalog/{catalog_name}": {
+      "get": {
+        "description": "A list a document of the definitions chooses its values from, made from the lists the checks use, so a screen offers what the server takes: definition-kinds (the schema and the routes of each kind), refinement-ops (with the fields each reads), parsers, receive-modes, deletion-rules, pure-functions, cast-types, auth-kinds, pagination-kinds, sensitivity-levels, expectation-kinds, link-conditions, objective-kinds, alert-rule-kinds, severities and definition-error-codes (what each code of a problem means and the keys of its params). GET /v1/catalog lists the names. The fixed catalogs of the registry have their own routes.",
+        "operationId": "getCatalog",
+        "parameters": [
+          {
+            "description": "The name of the catalog, one of those GET /v1/catalog lists.",
+            "in": "path",
+            "name": "catalog_name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: applies_to, attributes, description, fields, id.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "applies_to": [],
+                      "attributes": {},
+                      "description": "Reads the whole dataset at every run.",
+                      "fields": [],
+                      "id": "snapshot"
+                    }
+                  ],
+                  "meta": {
+                    "catalog": "receive-modes",
+                    "description": "How a run reads a dataset.",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionCatalogList"
+                }
+              }
+            },
+            "description": "A page of the catalog.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "summary": "Read a catalog of the definitions",
+        "tags": [
+          "catalog"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "authenticated"
+        ],
+        "x-safe": true
+      }
+    },
     "/v1/contract": {
       "get": {
         "description": "Serves this OpenAPI document as it is, not in an envelope. Its ETag is the hash of the document.",
@@ -25961,6 +27615,352 @@
           }
         },
         "summary": "Read one source or mapping with its document and its revisions",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/definition-items/{item_id}/diff": {
+      "get": {
+        "description": "What differs between the documents of two revisions, by the JSON Pointer of the smallest value that differs (an object by its fields, an array of the same length by its places, any other change as the replacement of the value). to is the revision the head holds when it is left out.",
+        "operationId": "diffDefinitionItemRevisions",
+        "parameters": [
+          {
+            "description": "The id of an item of the definitions (ob.fresh-servers, sq.servers-in-rack, ov.ot.physical_server, a source or a mapping).",
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The revision to start from.",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The revision to compare it with; the one the head holds when left out.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "changes": [
+                      {
+                        "after": "24h",
+                        "before": "36h",
+                        "op": "replace",
+                        "pointer": "/threshold/within"
+                      }
+                    ],
+                    "from": {
+                      "content_hash": "0123456789c0ffee",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "created_by": "u-editor",
+                      "current": false,
+                      "etag": "\"r1\"",
+                      "item_id": "ob.fresh-servers",
+                      "message": null,
+                      "revision": 1,
+                      "schema_version": 1
+                    },
+                    "item_id": "ob.fresh-servers",
+                    "same": false,
+                    "to": {
+                      "content_hash": "c0ffee0123456789",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "created_by": "u-editor",
+                      "current": true,
+                      "etag": "\"r2\"",
+                      "item_id": "ob.fresh-servers",
+                      "message": null,
+                      "revision": 2,
+                      "schema_version": 1
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionDiffAnswer"
+                }
+              }
+            },
+            "description": "The differences.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Compare two revisions of an item",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/definition-items/{item_id}/revisions": {
+      "get": {
+        "description": "Every revision an item of any kind had, the newest first, with who made it and when; current says which one the head holds. An item that was removed has its revisions still (current_revision 0).",
+        "operationId": "listDefinitionItemRevisions",
+        "parameters": [
+          {
+            "description": "The id of an item of the definitions (ob.fresh-servers, sq.servers-in-rack, ov.ot.physical_server, a source or a mapping).",
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: content_hash, created_at, created_by, current, etag, item_id, message, revision, schema_version.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "content_hash": "c0ffee0123456789",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "created_by": "u-editor",
+                      "current": true,
+                      "etag": "\"r2\"",
+                      "item_id": "ob.fresh-servers",
+                      "message": null,
+                      "revision": 2,
+                      "schema_version": 1
+                    },
+                    {
+                      "content_hash": "0123456789c0ffee",
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "created_by": "u-editor",
+                      "current": false,
+                      "etag": "\"r1\"",
+                      "item_id": "ob.fresh-servers",
+                      "message": null,
+                      "revision": 1,
+                      "schema_version": 1
+                    }
+                  ],
+                  "meta": {
+                    "current_revision": 2,
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 2,
+                      "total": 2,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionRevisionList"
+                }
+              }
+            },
+            "description": "A page of the revisions.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the revisions of an item",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/definition-items/{item_id}/revisions/{revision}": {
+      "get": {
+        "description": "One revision with its document, whole.",
+        "operationId": "getDefinitionItemRevision",
+        "parameters": [
+          {
+            "description": "The id of an item of the definitions (ob.fresh-servers, sq.servers-in-rack, ov.ot.physical_server, a source or a mapping).",
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The number of the revision.",
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "content_hash": "c0ffee0123456789",
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "created_by": "u-editor",
+                    "current": true,
+                    "document": {
+                      "allowed_miss": 0.05,
+                      "id": "fresh-servers",
+                      "kind": "freshness",
+                      "period": "28d",
+                      "severity": "warning",
+                      "target": {
+                        "id": "feed_servers",
+                        "kind": "feed"
+                      },
+                      "threshold": {
+                        "within": "24h"
+                      }
+                    },
+                    "etag": "\"r2\"",
+                    "item_id": "ob.fresh-servers",
+                    "message": null,
+                    "revision": 2,
+                    "schema_version": 1
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionRevisionAnswer"
+                }
+              }
+            },
+            "description": "The revision with its document.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read one revision of an item",
         "tags": [
           "definitions"
         ],
@@ -27414,9 +29414,313 @@
           "read"
         ],
         "x-safe": true
+      },
+      "post": {
+        "description": "Adds a edge definition as a proposal of the definitions (as a saved query is saved): the route checks the document, opens a branch with the change, puts it in review and has its risk graded; where the policy of the server lets the caller approve, it is approved and merged (201), otherwise it waits for another person (202, Location is the proposal). The name of the item is the id of the document; one that exists is refused (409). The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "operationId": "createEdgeDefinition",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "description": "A server is mounted in a rack.",
+                "id": "rack-of",
+                "sql": "SELECT s.id AS src, r.id AS dst FROM machine s JOIN rack r ON r.id = s.rack_id",
+                "title": "Rack of a server"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/EdgeDefinitionBody"
+              }
+            }
+          },
+          "description": "The document, whole.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": {
+                      "content_hash": "c0ffee0123456789",
+                      "document": {
+                        "description": "A server is mounted in a rack.",
+                        "id": "rack-of",
+                        "sql": "SELECT s.id AS src, r.id AS dst FROM machine s JOIN rack r ON r.id = s.rack_id",
+                        "title": "Rack of a server"
+                      },
+                      "etag": "\"r1\"",
+                      "item_id": "ed.rack-of",
+                      "kind": "edge_definition",
+                      "name": "rack-of",
+                      "revision": 1,
+                      "schema_version": 1
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The edge definition was added: the proposal was merged. ETag is its revision.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review: the edge definition is stored when it is merged. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Add a edge definition",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
       }
     },
     "/v1/edge-definitions/{edge_id}": {
+      "delete": {
+        "description": "Proposes the removal of the edge definition the way a save is proposed (200 when merged, 202 when it waits in review). Needs If-Match with the ETag as read. For editors.",
+        "operationId": "deleteEdgeDefinition",
+        "parameters": [
+          {
+            "description": "The id of the edge definition.",
+            "in": "path",
+            "name": "edge_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The edge definition was removed: the proposal was merged.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Remove a edge definition",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      },
       "get": {
         "description": "One edge definition with its view name and its state in every KG. The ETag is its revision.",
         "operationId": "getEdgeDefinition",
@@ -27507,6 +29811,270 @@
           }
         },
         "summary": "Read an edge definition",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "put": {
+        "description": "Proposes the document as a new revision of the edge definition and checks it as adding one does; the proposal is merged or waits in review (202). A document that is the one the head holds makes no proposal (state unchanged). Needs If-Match with the ETag as read (428 without it, 412 when the edge definition changed since). The id of the document may be left out; when it is given it has to be the one in the path. The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "operationId": "replaceEdgeDefinition",
+        "parameters": [
+          {
+            "description": "The id of the edge definition.",
+            "in": "path",
+            "name": "edge_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "description": "A server is mounted in a rack.",
+                "id": "rack-of",
+                "sql": "SELECT s.id AS src, r.id AS dst FROM machine s JOIN rack r ON r.id = s.rack_id",
+                "title": "Rack of a server"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/EdgeDefinitionBody"
+              }
+            }
+          },
+          "description": "The document, whole.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": {
+                      "content_hash": "c0ffee0123456789",
+                      "document": {
+                        "description": "A server is mounted in a rack.",
+                        "id": "rack-of",
+                        "sql": "SELECT s.id AS src, r.id AS dst FROM machine s JOIN rack r ON r.id = s.rack_id",
+                        "title": "Rack of a server"
+                      },
+                      "etag": "\"r1\"",
+                      "item_id": "ed.rack-of",
+                      "kind": "edge_definition",
+                      "name": "rack-of",
+                      "revision": 1,
+                      "schema_version": 1
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The edge definition was saved (merged) or is as it was (unchanged). ETag is its revision.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Save a new revision of a edge definition",
+        "tags": [
+          "queries"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/edge-definitions:validate": {
+      "post": {
+        "description": "Checks a document of a edge definition as a write checks it and stores nothing. Every problem is told at the JSON Pointer of its field with a stable code and the values its sentence is made of. An edge definition is a SELECT that gives src and dst; it becomes a view of the query schema of every KG. GET /v1/edge-definitions/{edge_id} reads one with its checked state.",
+        "operationId": "validateEdgeDefinition",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "description": "A server is mounted in a rack.",
+                "id": "rack-of",
+                "sql": "SELECT s.id AS src, r.id AS dst FROM machine s JOIN rack r ON r.id = s.rack_id",
+                "title": "Rack of a server"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/EdgeDefinitionBody"
+              }
+            }
+          },
+          "description": "The document, whole, as a write takes it.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "item_id": "ed.rack-of",
+                    "kind": "edge_definition",
+                    "name": "rack-of",
+                    "problems": [],
+                    "valid": true
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionDocumentCheckAnswer"
+                }
+              }
+            },
+            "description": "The check; valid says whether a write would be accepted as far as the document goes.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Check a edge definition",
         "tags": [
           "queries"
         ],
@@ -36192,6 +38760,709 @@
           "read"
         ],
         "x-safe": true
+      },
+      "post": {
+        "description": "Adds a objective as a proposal of the definitions (as a saved query is saved): the route checks the document, opens a branch with the change, puts it in review and has its risk graded; where the policy of the server lets the caller approve, it is approved and merged (201), otherwise it waits for another person (202, Location is the proposal). The name of the item is the id of the document; one that exists is refused (409). The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "operationId": "createObjective",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "allowed_miss": 0.05,
+                "id": "fresh-servers",
+                "kind": "freshness",
+                "period": "28d",
+                "severity": "warning",
+                "target": {
+                  "id": "feed_servers",
+                  "kind": "feed"
+                },
+                "threshold": {
+                  "within": "36h"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ObjectiveBody"
+              }
+            }
+          },
+          "description": "The document, whole.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": {
+                      "content_hash": "c0ffee0123456789",
+                      "document": {
+                        "allowed_miss": 0.05,
+                        "id": "fresh-servers",
+                        "kind": "freshness",
+                        "period": "28d",
+                        "severity": "warning",
+                        "target": {
+                          "id": "feed_servers",
+                          "kind": "feed"
+                        },
+                        "threshold": {
+                          "within": "36h"
+                        }
+                      },
+                      "etag": "\"r1\"",
+                      "item_id": "ob.fresh-servers",
+                      "kind": "objective",
+                      "name": "fresh-servers",
+                      "revision": 1,
+                      "schema_version": 1
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The objective was added: the proposal was merged. ETag is its revision.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review: the objective is stored when it is merged. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Add a objective",
+        "tags": [
+          "observability"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/objectives/{objective_id}": {
+      "delete": {
+        "description": "Proposes the removal of the objective the way a save is proposed (200 when merged, 202 when it waits in review). Needs If-Match with the ETag as read. For editors.",
+        "operationId": "deleteObjective",
+        "parameters": [
+          {
+            "description": "The id of the objective.",
+            "in": "path",
+            "name": "objective_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The objective was removed: the proposal was merged.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Remove a objective",
+        "tags": [
+          "observability"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      },
+      "get": {
+        "description": "The objective as the head of the definitions holds it, with its revision. ETag is the tag to send as If-Match when it is changed. An objective is judged each time the health is evaluated. The existing GET /v1/objectives lists where each objective stands; the routes here write the objective itself.",
+        "operationId": "getObjective",
+        "parameters": [
+          {
+            "description": "The id of the objective.",
+            "in": "path",
+            "name": "objective_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "content_hash": "c0ffee0123456789",
+                    "document": {
+                      "allowed_miss": 0.05,
+                      "id": "fresh-servers",
+                      "kind": "freshness",
+                      "period": "28d",
+                      "severity": "warning",
+                      "target": {
+                        "id": "feed_servers",
+                        "kind": "feed"
+                      },
+                      "threshold": {
+                        "within": "36h"
+                      }
+                    },
+                    "etag": "\"r1\"",
+                    "item_id": "ob.fresh-servers",
+                    "kind": "objective",
+                    "name": "fresh-servers",
+                    "revision": 1,
+                    "schema_version": 1
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectiveItemAnswer"
+                }
+              }
+            },
+            "description": "The objective with its document.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read a objective",
+        "tags": [
+          "observability"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "put": {
+        "description": "Proposes the document as a new revision of the objective and checks it as adding one does; the proposal is merged or waits in review (202). A document that is the one the head holds makes no proposal (state unchanged). Needs If-Match with the ETag as read (428 without it, 412 when the objective changed since). The id of the document may be left out; when it is given it has to be the one in the path. The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "operationId": "replaceObjective",
+        "parameters": [
+          {
+            "description": "The id of the objective.",
+            "in": "path",
+            "name": "objective_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "allowed_miss": 0.05,
+                "id": "fresh-servers",
+                "kind": "freshness",
+                "period": "28d",
+                "severity": "warning",
+                "target": {
+                  "id": "feed_servers",
+                  "kind": "feed"
+                },
+                "threshold": {
+                  "within": "36h"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ObjectiveBody"
+              }
+            }
+          },
+          "description": "The document, whole.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": {
+                      "content_hash": "c0ffee0123456789",
+                      "document": {
+                        "allowed_miss": 0.05,
+                        "id": "fresh-servers",
+                        "kind": "freshness",
+                        "period": "28d",
+                        "severity": "warning",
+                        "target": {
+                          "id": "feed_servers",
+                          "kind": "feed"
+                        },
+                        "threshold": {
+                          "within": "36h"
+                        }
+                      },
+                      "etag": "\"r1\"",
+                      "item_id": "ob.fresh-servers",
+                      "kind": "objective",
+                      "name": "fresh-servers",
+                      "revision": 1,
+                      "schema_version": 1
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The objective was saved (merged) or is as it was (unchanged). ETag is its revision.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Save a new revision of a objective",
+        "tags": [
+          "observability"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/objectives:validate": {
+      "post": {
+        "description": "Checks a document of a objective as a write checks it and stores nothing. Every problem is told at the JSON Pointer of its field with a stable code and the values its sentence is made of. An objective is judged each time the health is evaluated. The existing GET /v1/objectives lists where each objective stands; the routes here write the objective itself.",
+        "operationId": "validateObjective",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "allowed_miss": 0.05,
+                "id": "fresh-servers",
+                "kind": "freshness",
+                "period": "28d",
+                "severity": "warning",
+                "target": {
+                  "id": "feed_servers",
+                  "kind": "feed"
+                },
+                "threshold": {
+                  "within": "36h"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ObjectiveBody"
+              }
+            }
+          },
+          "description": "The document, whole, as a write takes it.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "item_id": "ob.fresh-servers",
+                    "kind": "objective",
+                    "name": "fresh-servers",
+                    "problems": [],
+                    "valid": true
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionDocumentCheckAnswer"
+                }
+              }
+            },
+            "description": "The check; valid says whether a write would be accepted as far as the document goes.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Check a objective",
+        "tags": [
+          "observability"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
       }
     },
     "/v1/problems/{code}": {
@@ -43745,6 +47016,810 @@
         "summary": "Get a trait",
         "tags": [
           "type-registry"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/type-overlays": {
+      "get": {
+        "description": "The overlays of the types the head of the definitions holds, by the id of the target, without their documents.",
+        "operationId": "listTypeOverlays",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: etag, item_id, kind, name, revision.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "etag": "\"r1\"",
+                      "item_id": "ov.ot.physical_server",
+                      "kind": "type_overlay",
+                      "name": "ot.physical_server",
+                      "revision": 1
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "truncated": false
+                    },
+                    "set_no": 4,
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TypeOverlayList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the type overlays",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Adds a type overlay as a proposal of the definitions (as a saved query is saved): the route checks the document, opens a branch with the change, puts it in review and has its risk graded; where the policy of the server lets the caller approve, it is approved and merged (201), otherwise it waits for another person (202, Location is the proposal). The name of the item is the id of the document; one that exists is refused (409). The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "operationId": "createTypeOverlay",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "properties": [
+                  {
+                    "display_names": {
+                      "ko": "관리 부서"
+                    },
+                    "name": "org.management_department",
+                    "value_type": "string"
+                  }
+                ],
+                "type": "PhysicalServer"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/TypeOverlayInput"
+              }
+            }
+          },
+          "description": "The document, whole.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": {
+                      "content_hash": "c0ffee0123456789",
+                      "document": {
+                        "kind": "type_overlay",
+                        "properties": [
+                          {
+                            "attr_no": 100000,
+                            "change_class": "slow",
+                            "display_names": {
+                              "ko": "관리 부서"
+                            },
+                            "id": "pr.org.physical_server.management_department",
+                            "name": "org.management_department",
+                            "value_type": "vt.string"
+                          }
+                        ],
+                        "schema_version": 1,
+                        "target": {
+                          "id": "ot.physical_server",
+                          "kind": "object_type"
+                        }
+                      },
+                      "etag": "\"r1\"",
+                      "item_id": "ov.ot.physical_server",
+                      "kind": "type_overlay",
+                      "name": "ot.physical_server",
+                      "revision": 1,
+                      "schema_version": 1
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The type overlay was added: the proposal was merged. ETag is its revision.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review: the type overlay is stored when it is merged. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Add a type overlay",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/type-overlays/{target_id}": {
+      "delete": {
+        "description": "Proposes the removal of the type overlay the way a save is proposed (200 when merged, 202 when it waits in review). Needs If-Match with the ETag as read. The properties of the overlay that a mapping ever used cannot be removed (422, breaking_change). For editors.",
+        "operationId": "deleteTypeOverlay",
+        "parameters": [
+          {
+            "description": "The id of the target the overlay is of (such as ot.physical_server).",
+            "in": "path",
+            "name": "target_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The type overlay was removed: the proposal was merged.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Remove a type overlay",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      },
+      "get": {
+        "description": "The type overlay as the head of the definitions holds it, with its revision. ETag is the tag to send as If-Match when it is changed. A type overlay adds the properties of an organization to a standard object type or trait. It is written the way a person writes it (the name of the type and its properties); the server gives the ids and numbers, and reads it back in the stored form (TypeOverlayBody).",
+        "operationId": "getTypeOverlay",
+        "parameters": [
+          {
+            "description": "The id of the target the overlay is of (such as ot.physical_server).",
+            "in": "path",
+            "name": "target_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "content_hash": "c0ffee0123456789",
+                    "document": {
+                      "kind": "type_overlay",
+                      "properties": [
+                        {
+                          "attr_no": 100000,
+                          "change_class": "slow",
+                          "display_names": {
+                            "ko": "관리 부서"
+                          },
+                          "id": "pr.org.physical_server.management_department",
+                          "name": "org.management_department",
+                          "value_type": "vt.string"
+                        }
+                      ],
+                      "schema_version": 1,
+                      "target": {
+                        "id": "ot.physical_server",
+                        "kind": "object_type"
+                      }
+                    },
+                    "etag": "\"r1\"",
+                    "item_id": "ov.ot.physical_server",
+                    "kind": "type_overlay",
+                    "name": "ot.physical_server",
+                    "revision": 1,
+                    "schema_version": 1
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TypeOverlayItemAnswer"
+                }
+              }
+            },
+            "description": "The type overlay with its document.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read a type overlay",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "put": {
+        "description": "Proposes the document as a new revision of the type overlay and checks it as adding one does; the proposal is merged or waits in review (202). A document that is the one the head holds makes no proposal (state unchanged). Needs If-Match with the ETag as read (428 without it, 412 when the type overlay changed since). The id of the document may be left out; when it is given it has to be the one in the path. The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "operationId": "replaceTypeOverlay",
+        "parameters": [
+          {
+            "description": "The id of the target the overlay is of (such as ot.physical_server).",
+            "in": "path",
+            "name": "target_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "properties": [
+                  {
+                    "display_names": {
+                      "ko": "관리 부서"
+                    },
+                    "name": "org.management_department",
+                    "value_type": "string"
+                  }
+                ],
+                "type": "PhysicalServer"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/TypeOverlayInput"
+              }
+            }
+          },
+          "description": "The document, whole.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": {
+                      "content_hash": "c0ffee0123456789",
+                      "document": {
+                        "kind": "type_overlay",
+                        "properties": [
+                          {
+                            "attr_no": 100000,
+                            "change_class": "slow",
+                            "display_names": {
+                              "ko": "관리 부서"
+                            },
+                            "id": "pr.org.physical_server.management_department",
+                            "name": "org.management_department",
+                            "value_type": "vt.string"
+                          }
+                        ],
+                        "schema_version": 1,
+                        "target": {
+                          "id": "ot.physical_server",
+                          "kind": "object_type"
+                        }
+                      },
+                      "etag": "\"r1\"",
+                      "item_id": "ov.ot.physical_server",
+                      "kind": "type_overlay",
+                      "name": "ot.physical_server",
+                      "revision": 1,
+                      "schema_version": 1
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The type overlay was saved (merged) or is as it was (unchanged). ETag is its revision.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Save a new revision of a type overlay",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/type-overlays:validate": {
+      "post": {
+        "description": "Checks a document of a type overlay as a write checks it and stores nothing. Every problem is told at the JSON Pointer of its field with a stable code and the values its sentence is made of. A type overlay adds the properties of an organization to a standard object type or trait. It is written the way a person writes it (the name of the type and its properties); the server gives the ids and numbers, and reads it back in the stored form (TypeOverlayBody).",
+        "operationId": "validateTypeOverlay",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "properties": [
+                  {
+                    "display_names": {
+                      "ko": "관리 부서"
+                    },
+                    "name": "org.management_department",
+                    "value_type": "string"
+                  }
+                ],
+                "type": "PhysicalServer"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/TypeOverlayInput"
+              }
+            }
+          },
+          "description": "The document, whole, as a write takes it.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "item_id": "ov.ot.physical_server",
+                    "kind": "type_overlay",
+                    "name": "ot.physical_server",
+                    "problems": [],
+                    "valid": true
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionDocumentCheckAnswer"
+                }
+              }
+            },
+            "description": "The check; valid says whether a write would be accepted as far as the document goes.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Check a type overlay",
+        "tags": [
+          "definitions"
         ],
         "x-long-running": false,
         "x-required-role": [

@@ -107,6 +107,10 @@ type Config struct {
 	// DefinitionItems is the service of the definition items of the kinds source and mapping: the list, the check, the preview and the
 	// direct apply (REQ-496). Nil means the server was not started with -source-ingestion: the routes answer server.feature_disabled.
 	DefinitionItems DefinitionItems
+	// DefinitionKinds gives the kinds of definition that are not sources or mappings (objectives, alert rules, edge definitions, type overlays): the check of a
+	// document, the change it makes and the catalogs a document chooses its values from (ADR-0222). Nil means the server has none: the routes answer
+	// server.feature_disabled (the catalogs, not found).
+	DefinitionKinds DefinitionKinds
 	// SourceOps reaches the sources for a person: the check and the introspection of a source (REQ-491). Nil means the server was not
 	// started with -source-ingestion: the routes answer server.feature_disabled.
 	SourceOps SourceOps
@@ -190,6 +194,7 @@ type Server struct {
 	defs         DefinitionsService
 	changes      DefinitionChangesSource
 	items        DefinitionItems
+	defKinds     DefinitionKinds
 	sourceOps    SourceOps
 	secrets      SecretAdmin
 	samples      *sampleStore
@@ -232,9 +237,10 @@ func New(cfg Config) (*Server, error) {
 		ids: cfg.IDs, log: cfg.Logger, kgs: cfg.KGs, ui: cfg.UI, maxBody: cfg.MaxBodyBytes, grace: cfg.Grace, version: cfg.Version, mounts: cfg.Mounts,
 		mux: http.NewServeMux(), dir: cfg.Directory, trustProxy: cfg.TrustProxy, idem: newIdemCache(cfg.Clock), ingest: cfg.Ingest,
 		accept: cfg.Accept, info: cfg.Info,
-		defs:   cfg.Definitions,
-		items:  cfg.DefinitionItems,
-		graphs: cfg.GraphStores, qsvc: cfg.SavedQueries, cypher: cfg.GraphQuery, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval, autoMerge: cfg.AutoMerge, queueKick: make(chan struct{}, 1),
+		defs:     cfg.Definitions,
+		items:    cfg.DefinitionItems,
+		defKinds: cfg.DefinitionKinds,
+		graphs:   cfg.GraphStores, qsvc: cfg.SavedQueries, cypher: cfg.GraphQuery, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval, autoMerge: cfg.AutoMerge, queueKick: make(chan struct{}, 1),
 		sourceOps: cfg.SourceOps, secrets: cfg.Secrets, samples: newSampleStore(cfg.Clock, cfg.IDs),
 		dryCache: proposalcheck.NewCache(0), dryBudget: proposalcheck.NewBudget(0),
 	}
