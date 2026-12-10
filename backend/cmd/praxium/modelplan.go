@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
@@ -260,7 +261,46 @@ func (st *modelState) nextNumber() (int, error) {
 	if reg, errs := st.registry(); len(errs) == 0 && reg.NextOrgAttrNo() > int(next) {
 		next = int64(reg.NextOrgAttrNo())
 	}
+	held, err := st.openAttrNos(context.Background())
+	if err != nil {
+		return 0, err
+	}
+	if held >= int(next) {
+		next = int64(held) + 1
+	}
 	return int(next), nil
+}
+
+// openAttrNos is the highest number of an organization property that an open branch holds in the overlays it adds or changes, or 0 when none holds one (ADR-0232,
+// which ADR-0222 left). The ledger raises its counter only when a proposal is merged, so two open proposals would both be given the next number of the head; a new
+// number is given above the ones the open proposals hold. The check at the merge stays: it is the last defence, and a number a proposal that is closed or edited
+// held is only left unused.
+func (st *modelState) openAttrNos(ctx context.Context) (int, error) {
+	if st.svc == nil {
+		return 0, nil
+	}
+	open, err := st.svc.Branches(ctx, definitions.BranchOpen)
+	if err != nil {
+		return 0, err
+	}
+	highest := 0
+	for _, b := range open {
+		for _, e := range b.Entries {
+			if e.Kind != model.OverlayKind || e.Op == definitions.OpRemove {
+				continue
+			}
+			o, err := model.ParseOverlay(e.Body)
+			if err != nil {
+				continue // an entry that cannot be read holds no number; the check of the merge says what is wrong with it
+			}
+			for _, p := range o.Properties {
+				if p.AttrNo >= model.OrgNumberBase && p.AttrNo > highest {
+					highest = p.AttrNo
+				}
+			}
+		}
+	}
+	return highest, nil
 }
 
 // targetNameOf is the name of the type or trait an overlay adds to, or its id when the model has no such target.
