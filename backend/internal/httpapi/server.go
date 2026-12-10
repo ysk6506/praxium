@@ -141,6 +141,8 @@ type Config struct {
 	UI fs.FS
 	// Version is the build version, reported by capabilities later and logged now.
 	Version string
+	// CORS lets the pages of the listed origins call the API from the browser (ADR-0221). The zero value is off.
+	CORS CORS
 	// Mounts are handlers of other adapters that the composition root puts in front of the routes and the web UI, for
 	// the addresses they say they own (the MCP interface: /mcp and /.well-known/, ADR-0062). They sit inside the trace,
 	// the access log and the recovery, and outside the body check of this server, which has its own order of checks.
@@ -177,6 +179,7 @@ type Server struct {
 	grace        time.Duration
 	version      string
 	mounts       []Mount
+	cors         *corsPolicy
 	mux          *http.ServeMux
 	handler      http.Handler
 	gate         kgread.Gate
@@ -248,6 +251,9 @@ func New(cfg Config) (*Server, error) {
 	s.calls = newCallLimits(cfg.Limits)
 	s.readLimits = cfg.ReadLimits
 	if err := s.setEvents(cfg); err != nil {
+		return nil, err
+	}
+	if err := s.setCORS(cfg.CORS); err != nil {
 		return nil, err
 	}
 	if s.maxBody <= 0 {

@@ -20158,7 +20158,8 @@
     },
     "securitySchemes": {
       "bearerAuth": {
-        "description": "A bearer token. The identity backend that issues tokens is not built yet; a development token exists for development only (ADR-0024).",
+        "bearerFormat": "pxm_... access token, or a JWT access token of an OpenID Connect provider",
+        "description": "A bearer token in the Authorization header, never in the address. Two kinds are taken. (1) An access token of the product (pxm_ and 80 more characters; ADR-0044), which belongs to a user or a service account that an administrator made and which the server can revoke at once. (2) When the operator started the server with -oidc-issuer (ADR-0221), the access token (a signed JWT, RS256 or ES256) that the operator's OpenID Connect provider gave to a web page that signed the person in with the authorization code flow and PKCE. The server is the resource server only: it checks the signature against the keys in the discovery document of the issuer, the issuer, the audience, exp and nbf; it keeps no session, sets no cookie and refreshes nothing, so the page keeps the token fresh with the provider and a refused token is answered 401 auth.token_invalid or auth.token_expired. The roles of a person come from the groups in the token by the rules the operator gave; GET /v1/tokens/current says who the token is and which roles it holds (a person the rules give nothing is signed in with no role and every route that needs a role answers 403). A web page of another origin needs its origin in the list the operator gave (-api-allowed-origins): the server then answers the preflight and exposes ETag, Location, Retry-After, RateLimit and X-Trace-Id to the page; without the list there is no CORS. A development token exists for development mode only (ADR-0024).",
         "scheme": "bearer",
         "type": "http"
       }
@@ -25188,7 +25189,7 @@
     },
     "/v1/events/stream": {
       "get": {
-        "description": "The events as they are committed, as server-sent events (text/event-stream): each event has id (its event_id), event (its kind) and data (the event as JSON). A client that reconnects sends the last id it got as Last-Event-ID (or since) and goes on after it. A line starting with a colon is a keep-alive. The stream ends when the account is disabled or its token is revoked or expires (within 30 seconds), and when the server goes down. An account has a limited number of streams open (rate_limited.concurrency), counted apart from the concurrent requests. The token goes in the Authorization header, so a browser reads the stream by fetch, not by EventSource.",
+        "description": "The events as they are committed, as server-sent events (text/event-stream): each event has id (its event_id), event (its kind) and data (the event as JSON). A client that reconnects sends the last id it got as Last-Event-ID (or since) and goes on after it. A line starting with a colon is a keep-alive. The stream ends when the account is disabled or its token is revoked or expires (within 30 seconds), and when the server goes down. An account has a limited number of streams open (rate_limited.concurrency), counted apart from the concurrent requests. The token goes in the Authorization header and never in the address (a token in the address is not read: the answer is 401), so a browser reads the stream by fetch and its readable body, not by EventSource, which cannot set a header; the page sets Last-Event-ID itself when it reconnects. A stream that carries the JWT of an OpenID Connect provider ends within the time of the recheck of the token after the token expires, and the page reconnects with a fresh token and the last id.",
         "operationId": "streamEvents",
         "parameters": [
           {
