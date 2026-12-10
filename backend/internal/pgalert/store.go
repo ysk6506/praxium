@@ -173,57 +173,93 @@ func (s *Store) IssuesOfMember(ctx context.Context, kg, kind, id string) (out []
 // Apply implements alert.Store: everything of the change in one transaction.
 func (s *Store) Apply(ctx context.Context, ch alert.Change) error {
 	return s.do(ctx, "keep what a transition made", func(tx *sql.Tx) error {
-		for _, o := range ch.Opened {
-			if _, e := tx.ExecContext(ctx, `INSERT INTO alert_issue (issue_id, kg_id, root_kind, root_id, state, recurrence, first_opened) VALUES ($1, $2, $3, $4, 'open', $5, $6)
-				ON CONFLICT (issue_id) DO UPDATE SET state = 'open', recurrence = EXCLUDED.recurrence`, o.IssueID, o.KG, o.RootKind, o.RootID, o.Recurrence, micro(o.OpenedAt)); e != nil {
-				return e
-			}
-			if _, e := tx.ExecContext(ctx, `INSERT INTO alert_occurrence (issue_id, recurrence, opened_at, severity, rule_id, route, check_name) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-				o.IssueID, o.Recurrence, micro(o.OpenedAt), o.Severity, o.RuleID, o.Route, o.Check); e != nil {
-				return e
-			}
-		}
-		for _, m := range ch.Add {
-			if _, e := tx.ExecContext(ctx, `INSERT INTO alert_member (issue_id, resource_kind, resource_id, health_state) VALUES ($1, $2, $3, $4)
-				ON CONFLICT (issue_id, resource_kind, resource_id) DO UPDATE SET health_state = EXCLUDED.health_state`, m.IssueID, m.Kind, m.ID, m.State); e != nil {
-				return e
-			}
-		}
-		for _, m := range ch.Drop {
-			if _, e := tx.ExecContext(ctx, `DELETE FROM alert_member WHERE issue_id = $1 AND resource_kind = $2 AND resource_id = $3`, m.IssueID, m.Kind, m.ID); e != nil {
-				return e
-			}
-		}
-		for _, c := range ch.Checks {
-			if _, e := tx.ExecContext(ctx, `UPDATE alert_occurrence SET check_name = $3 WHERE issue_id = $1 AND recurrence = $2`, c.IssueID, c.Recurrence, c.Check); e != nil {
-				return e
-			}
-		}
-		for _, r := range ch.Resolved {
-			if _, e := tx.ExecContext(ctx, `UPDATE alert_occurrence SET resolved_at = $3 WHERE issue_id = $1 AND recurrence = $2`, r.IssueID, r.Recurrence, micro(r.At)); e != nil {
-				return e
-			}
-			if _, e := tx.ExecContext(ctx, `UPDATE alert_issue SET state = 'resolved' WHERE issue_id = $1`, r.IssueID); e != nil {
-				return e
-			}
-			if _, e := tx.ExecContext(ctx, `DELETE FROM alert_member WHERE issue_id = $1`, r.IssueID); e != nil {
-				return e
-			}
-		}
-		for _, d := range ch.Deliveries {
-			if _, e := tx.ExecContext(ctx, `INSERT INTO alert_delivery (dedupe_key, kg_id, issue_id, recurrence, event, route, state, next_attempt, created_at, body)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (dedupe_key) DO NOTHING`,
-				d.Key, d.KG, d.IssueID, d.Recurrence, d.Event, d.Route, d.State, micro(d.NextAt), micro(d.CreatedAt), d.Body); e != nil {
-				return e
-			}
-		}
-		if ch.SetCursor {
-			if _, e := tx.ExecContext(ctx, `INSERT INTO alert_cursor (only_row, seq) VALUES (1, $1) ON CONFLICT (only_row) DO UPDATE SET seq = EXCLUDED.seq`, ch.Cursor); e != nil {
-				return e
+		for _, step := range []func(context.Context, *sql.Tx, alert.Change) error{applyOpened, applyMembers, applyEnds, applyDeliveries, applyCursor} {
+			if err := step(ctx, tx, ch); err != nil {
+				return err
 			}
 		}
 		return nil
 	})
+}
+
+// run does the statements in order and stops at the first that fails.
+func run(ctx context.Context, tx *sql.Tx, stmts ...stmt) error {
+	for _, st := range stmts {
+		if _, err := tx.ExecContext(ctx, st.sql, st.args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type stmt struct {
+	sql  string
+	args []any
+}
+
+func applyOpened(ctx context.Context, tx *sql.Tx, ch alert.Change) error {
+	for _, o := range ch.Opened {
+		err := run(ctx, tx,
+			stmt{`INSERT INTO alert_issue (issue_id, kg_id, root_kind, root_id, state, recurrence, first_opened) VALUES ($1, $2, $3, $4, 'open', $5, $6)
+				ON CONFLICT (issue_id) DO UPDATE SET state = 'open', recurrence = EXCLUDED.recurrence`, []any{o.IssueID, o.KG, o.RootKind, o.RootID, o.Recurrence, micro(o.OpenedAt)}},
+			stmt{`INSERT INTO alert_occurrence (issue_id, recurrence, opened_at, severity, rule_id, route, check_name) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+				[]any{o.IssueID, o.Recurrence, micro(o.OpenedAt), o.Severity, o.RuleID, o.Route, o.Check}})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func applyMembers(ctx context.Context, tx *sql.Tx, ch alert.Change) error {
+	for _, m := range ch.Add {
+		if err := run(ctx, tx, stmt{`INSERT INTO alert_member (issue_id, resource_kind, resource_id, health_state) VALUES ($1, $2, $3, $4)
+				ON CONFLICT (issue_id, resource_kind, resource_id) DO UPDATE SET health_state = EXCLUDED.health_state`, []any{m.IssueID, m.Kind, m.ID, m.State}}); err != nil {
+			return err
+		}
+	}
+	for _, m := range ch.Drop {
+		if err := run(ctx, tx, stmt{`DELETE FROM alert_member WHERE issue_id = $1 AND resource_kind = $2 AND resource_id = $3`, []any{m.IssueID, m.Kind, m.ID}}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func applyEnds(ctx context.Context, tx *sql.Tx, ch alert.Change) error {
+	for _, c := range ch.Checks {
+		if err := run(ctx, tx, stmt{`UPDATE alert_occurrence SET check_name = $3 WHERE issue_id = $1 AND recurrence = $2`, []any{c.IssueID, c.Recurrence, c.Check}}); err != nil {
+			return err
+		}
+	}
+	for _, r := range ch.Resolved {
+		err := run(ctx, tx,
+			stmt{`UPDATE alert_occurrence SET resolved_at = $3 WHERE issue_id = $1 AND recurrence = $2`, []any{r.IssueID, r.Recurrence, micro(r.At)}},
+			stmt{`UPDATE alert_issue SET state = 'resolved' WHERE issue_id = $1`, []any{r.IssueID}},
+			stmt{`DELETE FROM alert_member WHERE issue_id = $1`, []any{r.IssueID}})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func applyDeliveries(ctx context.Context, tx *sql.Tx, ch alert.Change) error {
+	for _, d := range ch.Deliveries {
+		if err := run(ctx, tx, stmt{`INSERT INTO alert_delivery (dedupe_key, kg_id, issue_id, recurrence, event, route, state, next_attempt, created_at, body)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (dedupe_key) DO NOTHING`,
+			[]any{d.Key, d.KG, d.IssueID, d.Recurrence, d.Event, d.Route, d.State, micro(d.NextAt), micro(d.CreatedAt), d.Body}}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func applyCursor(ctx context.Context, tx *sql.Tx, ch alert.Change) error {
+	if !ch.SetCursor {
+		return nil
+	}
+	return run(ctx, tx, stmt{`INSERT INTO alert_cursor (only_row, seq) VALUES (1, $1) ON CONFLICT (only_row) DO UPDATE SET seq = EXCLUDED.seq`, []any{ch.Cursor}})
 }
 
 // Acknowledge implements alert.Store.

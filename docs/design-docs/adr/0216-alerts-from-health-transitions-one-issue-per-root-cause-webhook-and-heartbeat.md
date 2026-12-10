@@ -13,6 +13,7 @@ enforced_by:
 touches_protected:
   - docs/product-specs/requirements-operations.md
   - harness/config/architecture.yaml
+  - harness/config/api-contract.yaml
   - backend/internal/contract/planned/routes.json
   - docs/design-docs/adr/0013-data-observability.md
 updates_docs:
@@ -26,7 +27,7 @@ amends:
   - adr: "0013"
     what: 결정 5의 알림 가운데 규칙 5종, 근본 원인 묶기, 확인과 묵음, 웹훅 전달과 결정 11의 하트비트를 구현한다
 amends_tests: []
-decision_hash: 509b35d137850c2b
+decision_hash: a89310b37436c827
 ---
 # ADR-0216 알림은 헬스 상태 변화에서 근본 원인마다 하나를 만들고, 웹훅과 하트비트로 내보낸다
 
@@ -44,7 +45,7 @@ decision_hash: 509b35d137850c2b
 5. **내보내기는 이벤트와 웹훅이다.** 이벤트 `issue_opened`, `issue_recurred`, `issue_resolved`는 ID와 코드와 숫자만 싣는다(근본 원인의 id가 이벤트 필드에 쓸 수 없는 모양이면 뺀다). 웹훅은 서버의 `-alert-routes` 파일이 라우팅 키마다 정한 주소로 보낸다. 담당자는 사람 이름이 아니라 규칙의 라우팅 키이고, 메일과 메신저는 보내지 않는다. 주소는 수집과 같은 송신 규칙(`egress`)을 따르고(그래서 `-source-ingestion`이 필요하다), 서명은 시크릿 저장소의 토큰 시크릿(범위에 라우팅 키, 허용 주소에 웹훅 주소)으로 `Webhook-Signature`에 한다. 키 `issue_id#재발#종류#라우트`는 `Idempotency-Key`이고 기록에서도 한 번만 만든다. 받는 쪽이 일시적으로 실패하면 30초, 2분, 10분, 1시간, 6시간 간격으로 최대 6번 다시 보내고 시도와 실패 코드를 남긴다. 라우트에 주소가 없으면 전달하지 않고(`delivery: none`), 묵음이면 기록만 한다(REQ-1241).
 6. **하트비트는 웹훅으로 나간다**(ADR-0013 결정 11). 설정한 간격(기본 5분, 최소 1분)마다 라우트마다 한 번, 다시 시도하지 않고 보낸다. 상태 `ok`나 `degraded`(`engine_stalled`, `store_unavailable`)를 실어 받는 쪽이 "알림이 없다"와 "알림 길이 멈췄다"를 가린다. 이벤트 스트림에는 하트비트 이벤트를 두지 않는다(이벤트는 KG에 속하고, 스트림에는 이미 주기적인 유지 신호가 있다). `GET /v1/alert-heartbeat`가 같은 상태를 준다(REQ-1242).
 7. **읽기는 헬스 상태와 같은 판정을 거친다**(ADR-0213). 알림을 읽을 수 있는지는 `kgread.ObserveScope`와 `observe.Sight`가 정한다. 범위 밖 KG와 읽을 수 없는 근본 원인의 알림은 목록에 없고 상세는 `not_found`이며, 객체 조건으로 행이 잘린 호출자에게는 숨은 개수와 행으로 만든 검사 이름을 알리지 않는다. 이벤트도 근본 원인을 볼 수 있는 호출자에게만 간다. 확인, 묵음, 묵음 풀기는 `operator`나 `admin`이 `Idempotency-Key`와 함께 하고 바뀐 것마다 감사 기록에 남는다(REQ-1243).
-8. **REST 경로**: `GET /v1/alert-rules`, `GET /v1/alerts`, `GET /v1/alerts/{alert_id}`, `POST /v1/alerts/{alert_id}:acknowledge`, `:silence`, `:unsilence`, `GET /v1/alert-heartbeat`. 예정 목록의 `:snooze`는 묵음(silence)으로 대신한다. 스누즈는 확인한 알림이 시간이 지나면 다시 열리는 상태이지만, 이 구현의 묵음은 알림의 상태를 바꾸지 않고 웹훅만 보류한다. 에스컬레이션 `:hand-over`는 예정으로 남는다. 경로는 `rest-api-feature-routes.md`에 적고 계약 조각을 더한다.
+8. **REST 경로**: `GET /v1/alert-rules`, `GET /v1/alerts`, `GET /v1/alerts/{alert_id}`, `POST /v1/alerts/{alert_id}:acknowledge`, `:silence`, `:unsilence`, `GET /v1/alert-heartbeat`. 예정 목록의 `:snooze`는 묵음(silence)으로 대신한다. 스누즈는 확인한 알림이 시간이 지나면 다시 열리는 상태이지만, 이 구현의 묵음은 알림의 상태를 바꾸지 않고 웹훅만 보류한다. 에스컬레이션 `:hand-over`는 예정으로 남는다. `alert-heartbeat`는 자원이 하나뿐이라 `harness/config/api-contract.yaml`의 `singular_segments`에 올린다. 경로는 `rest-api-feature-routes.md`에 적고 계약 조각을 더한다.
 9. **MCP의 기본 도구는 늘리지 않는다**(ADR-0190). 에이전트는 이벤트와 REST로 알림을 받는다. 도구를 더하면 기본 목록(7개)과 읽기 판정의 시험을 함께 넓혀야 하므로 필요가 생길 때 따로 정한다.
 10. **알려 둔 한계.** 근무 시간대, 지속 시간(`for`), 에스컬레이션은 하지 않는다. 같은 근본 원인 아래 원인 참조만 바뀌고 상태는 그대로이면 변화가 없어 구성원이 늦게 갱신된다(근본 원인이 풀리면 정리한다). 웹훅 본문에는 영향받는 자원의 수가 없다. 알림 이벤트의 `delivery`는 알림을 만든 때의 값이다.
 

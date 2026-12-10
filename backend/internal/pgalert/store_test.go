@@ -48,13 +48,12 @@ func TestChangeIsKeptWhole(t *testing.T) {
 			ch := alert.Change{Cursor: 7, SetCursor: true, Opened: []alert.Opening{opening(id, 1, epoch)},
 				Add:        []alert.Member{{IssueID: id, Kind: "source", ID: "src", State: "failing"}, {IssueID: id, Kind: "object_type", ID: "Server", State: "affected_upstream"}},
 				Deliveries: []alert.Delivery{delivery(id, 1, alert.EventOpened, epoch)}}
-			for i := 0; i < 2; i++ {
-				if err := st.Apply(ctx, ch); err != nil && i == 0 {
-					t.Fatal(err)
-				} else if err != nil {
-					// a second apply of the same opening is a replay that the cursor prevents; the store may refuse it, and must not make a second delivery
-					break
-				}
+			if err := st.Apply(ctx, ch); err != nil {
+				t.Fatal(err)
+			}
+			// a second apply of the same opening is a replay that the cursor prevents: the store refuses it whole and makes no second delivery
+			if err := st.Apply(ctx, ch); err == nil {
+				t.Error("a replay of an opening was kept")
 			}
 			if cur, have, _ := st.Cursor(ctx); !have || cur != 7 {
 				t.Errorf("cursor %d %v", cur, have)

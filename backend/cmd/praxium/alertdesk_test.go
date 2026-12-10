@@ -270,7 +270,7 @@ func TestTheDeskHandsAnIssueOverAndBeats(t *testing.T) {
 	lg := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	obs := observe.NewMem()
 	plan := serverPlan{opts: serveOptions{sources: sourceOptions{enabled: true, alertRoutes: routes, alertBeat: time.Minute}}}
-	desk, err := newAlertDesk(context.Background(), plan, nil, obs, nil, wiring{deps: d}, servedStore{log: lg, events: log})
+	desk, err := newAlertDesk(context.Background(), plan, wiring{deps: d}, servedStore{log: lg, events: log}, alertSources{health: obs})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,8 +299,7 @@ func TestTheDeskHandsAnIssueOverAndBeats(t *testing.T) {
 		}
 		return nil
 	}
-	deadline := time.Now().Add(10 * time.Second)
-	for (seen(alert.EventOpened) == nil || seen(alert.EventHeartbeat) == nil) && time.Now().Before(deadline) {
+	for i := 0; i < 1000 && (seen(alert.EventOpened) == nil || seen(alert.EventHeartbeat) == nil); i++ { // ten seconds at most
 		time.Sleep(10 * time.Millisecond)
 	}
 	opened, beat := seen(alert.EventOpened), seen(alert.EventHeartbeat)

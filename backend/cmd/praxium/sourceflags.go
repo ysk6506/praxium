@@ -106,10 +106,8 @@ func checkSourceFlags(o serveOptions) error {
 		return kernel.Errorf(kernel.CodeInvalidValue, "-source-ingestion needs -store-data-dir: the folder of the definitions and secrets of the sources (praxium ingest import, praxium secret put)")
 	case s.keyFile == "":
 		return kernel.Errorf(kernel.CodeInvalidValue, "-source-ingestion needs -secrets-key-file: the master key file that opens the secrets of the sources (praxium secret keygen makes one)")
-	case s.alertBeat != 0 && s.alertBeat < time.Minute:
-		return kernel.Errorf(kernel.CodeInvalidValue, "-alert-heartbeat-every %s is too often: one minute at least", s.alertBeat)
-	case s.checkEvery < 0 || (s.checkEvery > 0 && s.checkEvery < time.Minute):
-		return kernel.Errorf(kernel.CodeInvalidValue, "-source-check-every %s is too often: one minute at least (0 is never)", s.checkEvery)
+	case s.checkTimings() != nil:
+		return s.checkTimings()
 	case s.instance != "" && !instanceWord.MatchString(s.instance):
 		return kernel.Errorf(kernel.CodeInvalidValue, "-instance-name %q is not a name: letters, digits and . _ : - only, at most 128", s.instance)
 	}
@@ -117,6 +115,18 @@ func checkSourceFlags(o serveOptions) error {
 		return err
 	}
 	return checkInbox(s.inbox, o.storeDataDir, s.keyFile)
+}
+
+// checkTimings judges the intervals of the flags: a connection check and a heartbeat of the alerts are a minute apart at least (0 is never, and for the
+// heartbeat the default).
+func (s sourceOptions) checkTimings() error {
+	if s.alertBeat != 0 && s.alertBeat < time.Minute {
+		return kernel.Errorf(kernel.CodeInvalidValue, "-alert-heartbeat-every %s is too often: one minute at least", s.alertBeat)
+	}
+	if s.checkEvery < 0 || (s.checkEvery > 0 && s.checkEvery < time.Minute) {
+		return kernel.Errorf(kernel.CodeInvalidValue, "-source-check-every %s is too often: one minute at least (0 is never)", s.checkEvery)
+	}
+	return nil
 }
 
 // startSources puts the reading of sources together once the server listens, so that the address it listens on is the

@@ -206,7 +206,16 @@ func (w *webhookSender) Send(ctx context.Context, m alert.Message) *alert.SendEr
 		return &alert.SendError{Code: alert.CodeConnect}
 	}
 	defer client.CloseIdleConnections()
-	now := kit.w.clock.Now().UTC()
+	resp, err := client.Do(ctx, egress.Request{Method: "POST", URL: route.URL, Header: webhookHeader(m, key, kit.w.clock.Now().UTC()), Body: bytes.NewReader(m.Body), Identity: true})
+	if err != nil {
+		return sendErrorOf(err)
+	}
+	_ = resp.Body.Close()
+	return sendErrorOfStatus(resp.Status)
+}
+
+// webhookHeader is the headers of a message: its key twice (the receiver drops a repeat by it), the time, the kind, and the signature when there is a key.
+func webhookHeader(m alert.Message, key []byte, now time.Time) map[string][]string {
 	header := map[string][]string{
 		"Content-Type":      {"application/json"},
 		"Idempotency-Key":   {m.Key},
@@ -219,15 +228,16 @@ func (w *webhookSender) Send(ctx context.Context, m alert.Message) *alert.SendEr
 	if key != nil {
 		header["Webhook-Signature"] = []string{signWebhook(key, m.Key, now.Unix(), m.Body)}
 	}
-	resp, err := client.Do(ctx, egress.Request{Method: "POST", URL: route.URL, Header: header, Body: bytes.NewReader(m.Body), Identity: true})
-	if err != nil {
-		return sendErrorOf(err)
-	}
-	_ = resp.Body.Close()
+	return header
+}
+
+// sendErrorOfStatus is the answer of the receiver as a code: 2xx went through; a refusal of the server, a slow one and a limit may pass; any other answer
+// (a redirect, a client error) is the receiver's no.
+func sendErrorOfStatus(status int) *alert.SendError {
 	switch {
-	case resp.Status >= 200 && resp.Status < 300:
+	case status >= 200 && status < 300:
 		return nil
-	case resp.Status == 408 || resp.Status == 429 || resp.Status >= 500:
+	case status == 408 || status == 429 || status >= 500:
 		return &alert.SendError{Code: alert.CodeServer, Retryable: true}
 	}
 	return &alert.SendError{Code: alert.CodeRefused}
@@ -308,9 +318,18 @@ func (a *alertDesk) attach(kit *sourceKit) {
 	}
 }
 
+// alertSources is what the alerts read from: the pool of the observability (nil for a server that keeps nothing across a restart), its store of the health, and
+// the definitions the rules are in (nil without a folder).
+type alertSources struct {
+	pool   *pgconn.Pool
+	health observe.Store
+	defs   *itemsDesk
+}
+
 // newAlertDesk makes the alerts over the store of the health, and starts the worker. The pool is the one of the observability (PostgreSQL), or none for the
 // servers that keep nothing across a restart. The function it gives stops the worker.
-func newAlertDesk(ctx context.Context, p serverPlan, pool *pgconn.Pool, health observe.Store, defs *itemsDesk, d wiring, on servedStore) (*alertDesk, error) {
+func newAlertDesk(ctx context.Context, p serverPlan, d wiring, on servedStore, from alertSources) (*alertDesk, error) {
+	pool, health, defs := from.pool, from.health, from.defs
 	book, err := loadRouteBook(p.opts.sources.alertRoutes)
 	if err != nil {
 		return nil, err

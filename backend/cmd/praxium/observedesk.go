@@ -149,7 +149,7 @@ func serveObserve(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 		defs = newItemsDesk(dir, d, on.follow)
 		cfg.Defs = observeDefs{desk: defs, holds: on.holdFunc(), log: on.log}
 	}
-	alerts, err := newAlertDesk(ctx, p, pool, st, defs, d, on)
+	alerts, err := newAlertDesk(ctx, p, d, on, alertSources{pool: pool, health: st, defs: defs})
 	if err != nil {
 		closePool()
 		return nil, func() {}, err
