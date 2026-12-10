@@ -45,6 +45,10 @@ type ServerLockOptions struct {
 	// what is "lost" (the connection ended; the server goes on and tries to take the lock again), "retaken" or "taken by another" (the
 	// server has to stop), with the error that says why.
 	Notice func(what string, err error)
+
+	// ticks, when it is set, is what asks whether the lock is still held, in place of a ticker of Check: a test that has to have two servers
+	// meet in the one moment sends the ask itself, so that no timing decides who takes the lock first.
+	ticks <-chan time.Time
 }
 
 func (o ServerLockOptions) resolve() ServerLockOptions {
@@ -186,13 +190,17 @@ func (l *ServerLock) watch() {
 		<-l.stopped
 		cancel()
 	}()
-	tick := time.NewTicker(l.opts.Check)
-	defer tick.Stop()
+	ticks := l.opts.ticks
+	if ticks == nil {
+		tick := time.NewTicker(l.opts.Check)
+		defer tick.Stop()
+		ticks = tick.C
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-tick.C:
+		case <-ticks:
 		}
 		askCtx, stop := context.WithTimeout(ctx, l.opts.Check)
 		err := l.holds(askCtx)

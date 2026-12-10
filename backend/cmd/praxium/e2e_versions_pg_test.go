@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// The end to end test of the versions of a KG on PostgreSQL (REQ-817, ADR-0182): a definition changes, a run writes with it, the KG
+// The end to end test of the versions of a KG on PostgreSQL (REQ-130, ADR-0182): a definition changes, a run writes with it, the KG
 // seals a new version, and the difference of the two versions is read over REST by the server that ran the whole time. The steps are
 // made twice on two databases from nothing, and the versions of both are the same, one by one. Every helper it adds starts with e2ev.
 
@@ -93,7 +93,7 @@ func e2evRun(t *testing.T) (versions []string, diff map[string]any) {
 	return versions, diff
 }
 
-// [REQ-817]
+// [REQ-130]
 // A definition change, a run, the version it seals and the difference to the version before, over REST on PostgreSQL: the servers of
 // the ledger lost the two properties of the department and the year and got the rack owner, with the values before and after; the
 // difference was read from versions that carry different definition sets; and the same steps on a second database give the same

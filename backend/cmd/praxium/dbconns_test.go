@@ -13,7 +13,7 @@ import (
 func TestThePartsOfAServerShareOneBudgetOfConnectionsAndNeverPassIt(t *testing.T) {
 	for _, runs := range []bool{false, true} {
 		for _, queries := range []bool{false, true} {
-			for _, budget := range []int{0, 30, 31, 40, 41, 64, 100, 257} {
+			for _, budget := range []int{0, 32, 33, 40, 41, 64, 100, 257} {
 				o := serveOptions{store: storePostgres, dbMaxConns: budget}
 				o.sources.enabled, o.queries.enabled = runs, queries
 				p, err := planConnections(o)
@@ -29,7 +29,7 @@ func TestThePartsOfAServerShareOneBudgetOfConnectionsAndNeverPassIt(t *testing.T
 				}
 				for _, s := range p.parts {
 					size := p.sizes[s.part]
-					if size.write < s.least.write || size.read < s.least.read || size.query < s.least.query {
+					if size.write < s.least.write || size.read < s.least.read || size.query < s.least.query || size.audit != s.least.audit {
 						t.Errorf("%s has %+v, less than the %+v it needs", s.name, size, s.least)
 					}
 				}
@@ -54,7 +54,7 @@ func TestABudgetThatCannotHoldThePartsOrSizesThatDoNotFitItAreRefused(t *testing
 	all := serveOptions{store: storePostgres, dbMaxConns: 20}
 	all.sources.enabled, all.queries.enabled = true, true
 	_, err := planConnections(all)
-	if kernel.CodeOf(err) != kernel.CodeInvalidValue || !strings.Contains(err.Error(), "-db-max-connections 20 is too small") || !strings.Contains(err.Error(), "at least 30") {
+	if kernel.CodeOf(err) != kernel.CodeInvalidValue || !strings.Contains(err.Error(), "-db-max-connections 20 is too small") || !strings.Contains(err.Error(), "at least 32") {
 		t.Errorf("a budget of 20 for every part: %v", err)
 	}
 	// the sizes of the flags are the sizes of every set: the old defaults (8, 8, 4) do not fit three sets in 40
@@ -62,9 +62,10 @@ func TestABudgetThatCannotHoldThePartsOrSizesThatDoNotFitItAreRefused(t *testing
 	if _, err = planConnections(sized); kernel.CodeOf(err) != kernel.CodeInvalidValue || !strings.Contains(err.Error(), "more than -db-max-connections 40") {
 		t.Errorf("sizes that pass the budget: %v", err)
 	}
-	sized.dbMaxConns = 61
-	if p, err := planConnections(sized); err != nil || p.most() != 61 {
-		t.Errorf("the same sizes in a budget of 61: %v", err)
+	// the store of the KGs has the connection of the audit record besides (ADR-0220)
+	sized.dbMaxConns = 62
+	if p, err := planConnections(sized); err != nil || p.most() != 62 {
+		t.Errorf("the same sizes in a budget of 62: %v", err)
 	}
 	if _, err = planConnections(serveOptions{store: storePostgres, dbMaxConns: -1}); err == nil {
 		t.Error("a negative budget")
@@ -83,6 +84,28 @@ func TestAShareOfConnectionsAddsUpToWhatIsDivided(t *testing.T) {
 		}
 		if sum != total {
 			t.Errorf("%d divided gives %d", total, sum)
+		}
+	}
+}
+
+// [REQ-1195]
+// The store of the KGs has a connection that only the lines of the audit record are written with, whatever the budget, and the sets that have no audit
+// record have none; the read pool of the queries has a connection kept for the lookups and two for the queries (ADR-0220).
+func TestTheStoreKeepsAConnectionForTheAuditRecordAndTheQueriesOneForLookups(t *testing.T) {
+	for _, budget := range []int{0, 32, 40, 100} {
+		o := serveOptions{store: storePostgres, dbMaxConns: budget}
+		o.sources.enabled, o.queries.enabled = true, true
+		p, err := planConnections(o)
+		if err != nil {
+			t.Fatalf("budget %d: %v", budget, err)
+		}
+		for part, size := range p.sizes {
+			if want := btoi(part == partStore); size.audit != want {
+				t.Errorf("budget %d: set %d has %d connections for the audit record, wanted %d", budget, part, size.audit, want)
+			}
+		}
+		if read := p.sizes[partQueries].read; read < 3 || read-1 < 2 {
+			t.Errorf("budget %d: the queries have a read pool of %d, which leaves fewer than two for queries after the one kept for lookups", budget, read)
 		}
 	}
 }

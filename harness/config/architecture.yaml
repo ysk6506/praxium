@@ -126,6 +126,8 @@ go:
     # The file store of the secrets: one versioned file, secrets.json, in the data folder, written atomically through a Disk interface that the composition root implements (ADR-0071).
     adapter.secretsfile: {path: backend/internal/secretsfile, may_import: [core.kernel, core.secrets]}
     adapter.devauth: {path: backend/internal/devauth, may_import: [core.kernel, core.access]}
+    # The verification of the access tokens of an OpenID Connect provider (ADR-0221): the product is a resource server only. It checks the signature (RS256 and ES256 from a fixed list, never what the token says), the issuer, the audience and the times of a JWT with the standard library, reads the keys through the discovery document and the key set of the issuer (cached, read again when a token names a key it does not have, at most once in a time), turns the groups of a token into roles and grants by the rules of the operator, and asks the directory of the product (core.access.ExternalDirectory, which core.identity implements) for the person. Its documents come through a Fetcher the composition root gives over adapter.egress, so it makes no connection of its own; it imports no net or net/http.
+    adapter.oidc: {path: backend/internal/oidc, may_import: [core.kernel, core.access, adapter.egress], test_may_import: [core.identity]}
     # The use case of reading a KG, apart from any transport (ADR-0062): the subject from a token, the read filter, the codes a refusal becomes, the reading of a question's JSON, the content of the model lists. The core imports no adapter and no net (the caller's address is the adapter's).
     core.kgread:    {path: backend/internal/kgread, may_import: [core.kernel, core.model, core.graph, core.query, core.access, core.observe, core.alert]}
     adapter.http:   {path: backend/internal/httpapi, may_import: [core.kernel, core.model, core.contract, core.access, core.events, core.graph, core.query, core.kgread, core.ingestsvc, core.definitions, core.lineage, core.consumers, core.observe, core.alert, core.proposalcheck]}
@@ -172,7 +174,7 @@ go:
     os/signal: [cmd.praxium]
     os/user: [cmd.praxium]
     net: [cmd.praxium, adapter.http, adapter.egress, adapter.falkorsink, backend/internal/sourcecheck/fakepg_test.go, backend/internal/sourcecheck/tlsproxy_test.go, backend/internal/sourcecheck/httptls_test.go]
-    net/http: [cmd.praxium, adapter.http, adapter.cli, adapter.mcp, adapter.egress, adapter.hookin, backend/internal/sourcecheck/httptls_test.go]
+    net/http: [cmd.praxium, adapter.http, adapter.cli, adapter.mcp, adapter.egress, adapter.hookin, backend/internal/sourcecheck/httptls_test.go, backend/internal/oidc/idp_test.go]
     net/rpc: [cmd.praxium]
     # Packages that make a connection themselves, or hand one to the caller, without importing net: only the unit that makes the connections of the sources (and the composition root) may import them (ADR-0091).
     crypto/tls: [cmd.praxium, adapter.egress, adapter.falkorsink, backend/internal/sourcecheck/tlsproxy_test.go, backend/internal/sourcecheck/httptls_test.go]

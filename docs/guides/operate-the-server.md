@@ -4,9 +4,11 @@ kind: guide
 status: active
 follows:
   - docs/design-docs/adr/0044-built-in-authentication-with-access-tokens.md
+  - docs/design-docs/adr/0221-oidc-resource-server-sign-in-browser-origins-and-no-token-in-the-address.md
 covers:
   - backend/cmd/praxium/admin.go
   - backend/cmd/praxium/auth.go
+  - backend/cmd/praxium/oidcwire.go
   - backend/cmd/praxium/secretcmd.go
   - backend/cmd/praxium/falkor.go
   - backend/cmd/praxium/querydesk.go
@@ -112,7 +114,7 @@ praxium admin issue-token -owner root -store file -store-data-dir /var/lib/praxi
 ### PostgreSQL 연결의 풀과 규칙
 
 - **PostgreSQL 18 이상**이어야 해요. 더 낮은 서버에 붙으면 이유를 알리고 시작하지 않아요(ADR-0084).
-- 연결은 풀 셋이에요: 쓰기(주 서버만), 읽기, 임의 질의. 이 풀 셋을 서버는 부분마다 따로 열어요: KG 저장소, 그래프 저장소, 관측성의 기록, `-source-ingestion`의 수집 기록, `-queries`의 질의. 서버 하나가 PostgreSQL에 쓰는 연결은 전부 합쳐 **`-db-max-connections`(기본 40, 서버 잠금 연결 하나 포함)를 넘지 않아요**. 켜진 부분들이 이 예산을 비중대로 나눠 쓰고(KG 저장소가 가장 크고 수집 기록이 그다음이에요), 기능을 더 켜도 합계는 그대로예요. PostgreSQL의 기본 `max_connections`(100)에서 백업·복제·관리용 여유를 남기려는 값이에요. 예산이 켜진 부분들이 일하는 데 필요한 최소(전부 켜면 30)보다 작으면 서버는 필요한 수를 알려 주고 시작하지 않아요. `-store-write-conns`, `-store-read-conns`, `-store-query-conns`를 주면 모든 풀 셋의 그 풀 크기가 되고, 그 합이 예산을 넘어도 시작하지 않아요(예산을 올리거나 크기를 줄이세요). 서버는 시작할 때 실제로 연 풀 셋의 수와 최대 연결 수, 예산, 부분별 나눔을 로그(`db_pool_sets`, `db_connections_max`, `db_connections_budget`, `db_connections_by_part`)에 남겨요. `max_connections`는 예산에 명령줄(`ingest run`, `admin`)이 쓰는 몫을 더한 값보다 크게 두세요. 수집은 서버 하나가 한꺼번에 네 번(`MaxRunning`)까지 돌고, 그만큼의 쓰기 연결은 예산이 작아도 보장돼요. 새 연결은 풀 셋마다 따로 초당 `-store-new-conns-per-second`(20)개까지만 열어요.
+- 연결은 풀 셋이에요: 쓰기(주 서버만), 읽기, 임의 질의. 이 풀 셋을 서버는 부분마다 따로 열어요: KG 저장소, 그래프 저장소, 관측성의 기록, `-source-ingestion`의 수집 기록, `-queries`의 질의. 서버 하나가 PostgreSQL에 쓰는 연결은 전부 합쳐 **`-db-max-connections`(기본 40, 서버 잠금 연결 하나 포함)를 넘지 않아요**. 켜진 부분들이 이 예산을 비중대로 나눠 쓰고(KG 저장소가 가장 크고 수집 기록이 그다음이에요), 기능을 더 켜도 합계는 그대로예요. PostgreSQL의 기본 `max_connections`(100)에서 백업·복제·관리용 여유를 남기려는 값이에요. 예산이 켜진 부분들이 일하는 데 필요한 최소(전부 켜면 32)보다 작으면 서버는 필요한 수를 알려 주고 시작하지 않아요. `-store-write-conns`, `-store-read-conns`, `-store-query-conns`를 주면 모든 풀 셋의 그 풀 크기가 되고, 그 합이 예산을 넘어도 시작하지 않아요(예산을 올리거나 크기를 줄이세요). 서버는 시작할 때 실제로 연 풀 셋의 수와 최대 연결 수, 예산, 부분별 나눔을 로그(`db_pool_sets`, `db_connections_max`, `db_connections_budget`, `db_connections_by_part`)에 남겨요. `max_connections`는 예산에 명령줄(`ingest run`, `admin`)이 쓰는 몫을 더한 값보다 크게 두세요. 수집은 서버 하나가 한꺼번에 네 번(`MaxRunning`)까지 돌고, 그만큼의 쓰기 연결은 예산이 작아도 보장돼요. KG 저장소에는 감사 기록만 쓰는 연결이 하나 더 있어서, 수집이 쓰기 연결을 모두 쥐고 있어도 읽기의 감사 줄이 막히지 않아요(ADR-0220). 질의의 읽기 풀은 4분의 1(최소 1개)을 조회 전용으로 비워 두고, 나머지만 질의가 써요. 이 몫이 다 찼을 때 새 읽기는 기다리지 않고 바로 429(`rate_limited.concurrency`)를 받아요. 최신 데이터를 기다리는(`min_seq`) 읽기는 서버 전체에서 한꺼번에 64개까지만 받아요. 새 연결은 풀 셋마다 따로 초당 `-store-new-conns-per-second`(20)개까지만 열어요.
 - 읽기만 다른 서버(복제본)로 보내려면 그 연결 문자열을 파일에 적고 `-store-read-dsn-file`로 알려요. 없으면 `-store-dsn-file`의 것을 같이 써요. 연결 문자열은 호스트를 여럿 적을 수 있어요(`host=a,b`). 쓰기 풀은 `target_session_attrs=read-write`를 제품이 넣어서 주 서버에만 붙어요. 그 키를 직접 적으면 거절해요.
 - 연결 문자열에 드라이버가 모르는 키(`search_path`, `keepalives_idle` 등)를 적으면 서버의 시작 파라미터로 나가므로 거절해요. `PGHOST` 같은 `PG*` 환경 변수가 있어도 시작하지 않아요(드라이버가 연결 문자열에 없는 값을 환경에서 채워서요). 지우고 시작하세요.
 - 서버가 읽기 전용이 되었거나 연결이 끊기면 그 풀의 연결을 모두 버리고 새로 열어요. 이때 요청 하나는 `pgconn_role_changed`나 `pgconn_connection_lost`로 실패하고 다시 시도하면 돼요. 커밋 응답을 받지 못한 쓰기는 `pgconn_outcome_unknown`이에요. 적용 단계는 KG의 헤드 행(마지막 적용 ID를 가진 행)을 보고 커밋됐는지 스스로 판단해요.
@@ -135,6 +137,133 @@ praxium api serve -addr 127.0.0.1:8080 -store file -store-data-dir /var/lib/prax
 - **브라우저**: 브라우저가 아닌 클라이언트는 `Origin`을 보내지 않아서 그대로 받아요. 브라우저에서 부르려면 `-mcp-allowed-origins https://console.example`처럼 출처를 적어요(쉼표로 여럿). 목록에 없는 `Origin`은 403이에요. 서버를 루프백 주소에 묶었고 `-behind-proxy`를 주지 않았으면 `Host`도 루프백 이름(`localhost`, `127.0.0.1`, `::1`)만 받아요. 프록시 뒤(`-behind-proxy`)에서는 프록시가 바깥 이름을 `Host`로 넘기므로 `Host`는 보지 않고 `Origin`과 토큰만 봐요.
 - **꺼져 있을 때**: `/mcp`와 `/.well-known/` 아래는 JSON 404이고 웹 화면이 대신 나오지 않아요.
 - **지켜볼 것**: 툴을 부를 때마다 로그에 `read_record: true`인 `mcp_read` 줄이 한 줄 남아요(토큰 ID, 추적 ID, 툴, 프로토콜 버전, 클라이언트 이름, 걸린 시간). 프로토콜 버전별 요청 수와 버전 헤더가 없어 거절한 수는 `kg_whoami`의 `server.requests_by_version`에서 봐요(프로세스가 뜬 뒤의 숫자예요).
+
+## 6-1. 웹 화면에서 로그인하기와 브라우저 호출 (ADR-0221)
+
+사내 웹 화면을 쓰는 사람이 자기 계정으로 로그인해서 이 API를 쓰게 하는 방법이에요. 프락시움에는 로그인 화면도 세션도 쿠키도 없어요. 회사의 OpenID Connect(OIDC) 제공자가 내준 **액세스 토큰을 검증하기만 하는 서버**(리소스 서버)로 동작해서, 다른 사이트가 사용자의 브라우저를 이용해 요청을 보내는 일(CSRF)의 길이 없어요. 토큰을 갱신하는 일은 제공자와 화면의 몫이에요.
+
+### 흐름
+
+1. 화면이 제공자와 인가 코드 + PKCE로 로그인해서 액세스 토큰(JWT)을 받아요.
+2. 화면이 요청마다 `Authorization: Bearer <액세스 토큰>`을 보내요.
+3. 프락시움이 서명(RS256 또는 ES256, 제공자가 공개한 키), 발급자, 대상, 만료(`exp`), 시작 시각(`nbf`)을 검사하고, 토큰의 그룹을 역할과 권한 부여로 바꿔요.
+4. 서비스 계정의 내장 토큰(`pxm_...`)은 그대로 함께 쓸 수 있어요. 토큰의 모양으로 어느 쪽인지 정해요.
+
+제공자 쪽에서 해 둘 일: 화면을 공개 클라이언트로 등록하고(비밀 없이 PKCE), 액세스 토큰이 JWT(RS256 또는 ES256)로 나오게 하고, 토큰의 대상(`aud`)을 이 API의 이름(예: `api://praxium.example.test`)으로 하고, 사용자의 그룹이 토큰의 클레임에 들어가게 해요. 대상은 화면의 클라이언트 ID가 아니라 이 API의 이름이어야 해요. 그래야 제공자가 다른 용도로 내준 토큰을 여기서 받지 않아요.
+
+### 켜기
+
+운영 모드에서만 켜져요. 플래그가 없으면 이 기능은 꺼져 있고 서버는 전과 같아요.
+
+```
+praxium api serve -store postgres -store-dsn-file /etc/praxium/dsn ... \
+  -oidc-issuer https://id.example.test \
+  -oidc-audience api://praxium.example.test \
+  -oidc-rules-file /etc/praxium/oidc-rules.json \
+  -api-allowed-origins https://console.example.test
+```
+
+규칙 파일은 그룹마다 역할을 줘요. `kgs`와 `max_grade`를 적으면 그 KG에서 그 등급까지만 읽는 부여가 만들어지고, 적지 않으면 배포 전체에서 `open` 등급이에요.
+
+```json
+{"rules": [
+  {"group": "example-viewers", "role": "viewer", "kgs": ["prod"], "max_grade": "restricted"},
+  {"group": "example-operators", "role": "operator"},
+  {"group": "example-admins", "role": "admin"}
+]}
+```
+
+| 플래그 | 뜻 |
+|---|---|
+| `-oidc-issuer` | 제공자의 발급자 주소예요(토큰의 `iss`와 같은 글자). 이것을 주면 켜져요. 키는 `<발급자>/.well-known/openid-configuration`(discovery 문서)이 가리키는 키 목록에서 읽어요. |
+| `-oidc-audience` | 이 API의 토큰이 `aud`에 가지는 값이에요. 필수예요. |
+| `-oidc-rules-file` | 위의 규칙 파일이에요. 필수예요. 모르는 필드, 모르는 역할, `ingester`(서비스 계정용), 잘못된 KG 이름이나 등급이 있으면 서버가 시작하지 않아요. |
+| `-oidc-groups-claim` | 그룹이 든 클레임이에요(목록이나 글 하나. `a.b`는 객체 `a`의 `b`). 기본은 `groups`예요. |
+| `-oidc-username-claim` | 사람의 이름을 만들 클레임이에요. 기본은 `preferred_username`이에요. |
+| `-oidc-ca-file` | 제공자의 인증서가 이 기계가 믿는 기관의 것이 아닐 때 그 기관의 PEM 파일이에요. |
+| `-oidc-clock-skew` | 제공자와 이 서버의 시계 차이를 얼마나 봐줄지예요(기본 1분, 최대 5분). |
+
+제공자에 닿는 연결은 소스에 접속할 때와 같은 바깥 연결 규칙(egress)을 따라요. 인증서를 늘 확인하고, 리다이렉트를 따라가지 않고, 늘 막는 주소(메타데이터 서비스, 링크 로컬, 멀티캐스트)와 이 서버 자신의 주소에는 연결하지 않으며, 암호화 없는 `http`는 루프백에만 가요. 제공자는 서버가 시작할 때가 아니라 첫 토큰이 올 때 처음 불러요. 그래서 제공자가 내려가 있어도 서버와 서비스 계정은 시작해요.
+
+### 사람과 권한
+
+- **사람 한 명 = (발급자, `sub`) 하나.** 로그인한 사람은 사용자 기록 하나가 되고(`praxium admin user list`에 `<이름>-<해시 8자>` 모양의 이름으로 나와요), 감사 기록의 `actor`, 계정별 한도(초당 호출, 동시 호출, 시간당 읽는 객체 수), 권한 부여가 모두 그 사람 단위예요. 사용자 이름이 바뀌어도 같은 기록을 써요.
+- **그룹 → 역할.** 규칙이 역할을 하나라도 주는 사람이 처음 로그인하면 기록이 자동으로 만들어져요. 규칙이 아무 역할도 주지 않는 사람(어느 그룹도 규칙에 없음)은 기록 없이 **역할 없는 사람**으로 로그인돼요. `GET /v1/tokens/current`는 되고 역할이 필요한 경로는 모두 403이에요. 화면은 이것으로 "권한이 없어요" 안내를 보여 줘요.
+- **로그인할 때마다 맞춰요.** 토큰의 그룹이 곧 지금의 그룹이에요. 역할과 규칙이 만든 부여가 토큰에 맞게 늘고 줄어요. 그룹을 떠난 사람의 역할과 그 부여는 회수되고, 관리자가 손으로 만든 부여(`POST /v1/grants`)는 그대로예요. 규칙이 만든 부여는 사유가 `oidc:`로 시작하고 `granted_by`가 `(identity provider sign-in)`이에요. 이 부여를 손으로 거둬도 다음 로그인에 규칙대로 다시 만들어져요. 좁히려면 규칙을 고쳐요.
+- **즉시 차단.** 사람을 막으려면 `praxium admin user disable <이름>`을 해요. 다음 요청부터 거절돼요. 그룹의 변화는 **새 토큰부터** 반영되니 제공자에서 액세스 토큰의 수명을 짧게(15분에서 1시간) 두세요.
+- **MCP.** 사람의 토큰은 읽기 전용 MCP 인터페이스(6절)가 받지 않아요. 전과 같아요.
+
+### 거절됐을 때
+
+| 응답 | 뜻 |
+|---|---|
+| 401 `auth.token_invalid` | 서명, 발급자, 대상, `nbf`, 알고리즘, 키 중 하나가 맞지 않아요. 이유는 서버 로그의 `a token of the identity provider is refused`(`reason`, `key_id`) 줄에 있어요. 토큰의 값은 로그에 나오지 않아요. |
+| 401 `auth.token_expired` | 토큰이 끝났어요. 화면이 제공자에서 새 토큰을 받아요. |
+| 503 `server.unavailable` | 제공자의 키를 읽을 수 없어요(처음이거나 마지막 키가 하루보다 오래됐어요). 토큰이 나쁘다는 뜻이 아니에요. 로그에 `the keys of the identity provider could not be read`가 있어요. |
+| 403 `permission.role_missing` | 로그인은 됐지만 규칙이 이 사람에게 그 일의 역할을 주지 않았어요. |
+
+제공자가 키를 바꾸면(키 교체) 새 키의 `kid`가 든 토큰이 오는 즉시 키 목록을 다시 읽어요. 모르는 `kid`가 계속 와도 다시 읽는 것은 1분에 한 번이에요. 알고리즘은 토큰이 말하는 대로 따르지 않고 RS256과 ES256만 받아요(`none`과 공유 비밀 방식은 거절).
+
+### 브라우저에서 다른 출처로 부르기 (CORS)
+
+화면을 API와 다른 주소(출처)에서 내면 브라우저가 먼저 사전 요청(`OPTIONS`)을 보내요. `-api-allowed-origins`에 화면의 출처를 쉼표로 적으면 서버가 토큰 없이 사전 요청에 답하고(허용 메서드 `GET, POST, PUT, PATCH, DELETE`, 허용 헤더 `Authorization`, `Content-Type`, `Accept`, `Idempotency-Key`, `If-Match`, `If-None-Match`, `Last-Event-ID`, `Traceparent`) 답에 `ETag`, `Location`, `Retry-After`, `RateLimit`, `RateLimit-Policy`, `Idempotent-Replayed`, `X-Trace-Id`를 화면이 읽을 수 있게 열어요. `-api-cors-max-age`(기본 10분, 최대 24시간)가 브라우저가 사전 요청의 답을 기억하는 시간이에요.
+
+- 기본은 빈 목록이고, 비어 있으면 CORS는 꺼져 있어요. 출처는 통째로 비교해요(`https://console.example.test`와 `https://console.example.test:8443`은 다른 출처예요). `*`, `null`, 경로가 있는 값은 서버가 시작하지 않아요.
+- 자격 증명(쿠키)은 어떤 답에서도 허용하지 않아요. 토큰이 헤더에 있어서 필요 없어요.
+- 목록에 없는 출처의 사전 요청은 403이고 로그에 한 번 남아요(`a page of an origin that is not allowed called the API`).
+- MCP(`/mcp`)는 따로 `-mcp-allowed-origins`를 써요.
+
+### 같은 출처로 붙이기 (역방향 프록시)
+
+화면과 API를 같은 출처로 내면 CORS가 필요 없어요. 내장 화면을 끄고(`-web=false`) 프록시가 화면의 파일과 `/v1/`을 한 주소로 내요. nginx 예예요.
+
+```
+server {
+  listen 443 ssl;
+  server_name console.example.test;
+  root /srv/console;                      # 화면을 빌드한 파일
+  location / { try_files $uri /index.html; }
+  location /v1/ {
+    proxy_pass http://127.0.0.1:8080;     # praxium api serve -addr 127.0.0.1:8080 -behind-proxy -web=false
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_buffering off;                  # 이벤트 스트림이 바로 가게 해요
+    proxy_read_timeout 1h;
+  }
+}
+```
+
+프록시는 `Authorization`과 `Idempotency-Key`, `If-Match`를 그대로 넘겨요. 이 방식에서는 `-api-allowed-origins`를 주지 않아도 돼요. 서버는 `-behind-proxy`와 함께 시작하고 호출자의 주소는 `X-Forwarded-For`의 마지막 값이에요(2절).
+
+### 이벤트 스트림은 fetch로 읽기
+
+표준 `EventSource`는 요청 헤더를 붙일 수 없어서 `GET /v1/events/stream`에 쓸 수 없어요. 주소에 토큰을 넣는 방법은 **없어요**(주소의 토큰은 어떤 경로에서도 읽지 않고 401이에요. 주소는 프록시와 서버 로그와 브라우저 기록에 남아요). 화면은 `fetch`로 헤더를 붙이고 본문을 읽어요. 끊기면 마지막 `id`를 `Last-Event-ID`로 보내 이어 받고, 제공자의 토큰이 끝나서 서버가 스트림을 닫으면 새 토큰으로 다시 붙어요.
+
+```ts
+async function follow(getToken: () => Promise<string>, onEvent: (id: string, kind: string, data: string) => void, lastId = "") {
+  for (;;) {
+    const res = await fetch("/v1/events/stream", {
+      headers: { Authorization: `Bearer ${await getToken()}`, Accept: "text/event-stream", ...(lastId ? { "Last-Event-ID": lastId } : {}) },
+    });
+    if (res.ok && res.body) {
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        for (let end = buffer.indexOf("\n\n"); end >= 0; end = buffer.indexOf("\n\n")) {
+          const lines = buffer.slice(0, end).split("\n");
+          buffer = buffer.slice(end + 2);
+          const field = (name: string) => lines.find((l) => l.startsWith(`${name}: `))?.slice(name.length + 2) ?? "";
+          if (field("id")) lastId = field("id");
+          if (field("event")) onEvent(field("id"), field("event"), field("data"));
+        }
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+}
+```
 
 ## 7. 시크릿: 소스의 비밀번호와 토큰
 
