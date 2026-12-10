@@ -325,7 +325,8 @@
                       "change_seq": 41,
                       "generation": 1,
                       "at": "2030-01-02T03:04:05Z",
-                      "running": false
+                      "running": false,
+                      "stale": false
                     }
                   },
                   "meta": {

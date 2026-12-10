@@ -40,7 +40,8 @@ func TestGradesOfTheKindsOfItems(t *testing.T) {
 		{"new source with a connection", Input{Entries: []definitions.BranchEntry{entry("source", definitions.OpAdd, httpSource)}}, R3, CodeConnection, true},
 		{"source gets a connection", Input{Entries: []definitions.BranchEntry{entry("source", definitions.OpModify, httpSource)}, Base: baseOf("source", fileSource)}, R3, CodeConnection, true},
 		{"source renamed", Input{Entries: []definitions.BranchEntry{entry("source", definitions.OpModify, fileSource[:len(`{"id":"s",`)]+`"name":"S",`+fileSource[len(`{"id":"s",`):])}, Base: baseOf("source", fileSource)}, R0, CodeDisplayOnly, false},
-		{"source disabled", Input{Entries: []definitions.BranchEntry{entry("source", definitions.OpModify, fileSource[:len(`{"id":"s",`)]+`"disabled":true,`+fileSource[len(`{"id":"s",`):])}, Base: baseOf("source", fileSource)}, R1, CodeSourceSwitch, false},
+		{"source disabled", Input{Entries: []definitions.BranchEntry{entry("source", definitions.OpModify, fileSource[:len(`{"id":"s",`)]+`"disabled":true,`+fileSource[len(`{"id":"s",`):])}, Base: baseOf("source", fileSource)}, R2, CodeSourceSwitch, false},
+		{"source ranked", Input{Entries: []definitions.BranchEntry{entry("source", definitions.OpModify, fileSource[:len(`{"id":"s",`)]+`"rank":2,`+fileSource[len(`{"id":"s",`):])}, Base: baseOf("source", fileSource)}, R2, CodeSourceSwitch, false},
 		{"source removed", Input{Entries: []definitions.BranchEntry{entry("source", definitions.OpRemove, "")}, Base: baseOf("source", fileSource)}, R3, CodeItemRemoved, false},
 		{"unknown kind", Input{Entries: []definitions.BranchEntry{entry("notification_rule", definitions.OpAdd, `{}`)}}, R3, CodeKindUnknown, true},
 		{"body that is no mapping", Input{Entries: []definitions.BranchEntry{entry("mapping", definitions.OpAdd, `{"bogus":1}`)}}, R3, CodeUnreadable, true},
@@ -164,6 +165,52 @@ func TestGradeOfAnOverlayThatChangesASensitivity(t *testing.T) {
 	lowered := Assess(Input{Entries: []definitions.BranchEntry{entry("type_overlay", definitions.OpModify, overlayWith("open"))}, Base: baseOf("type_overlay", overlayWith("confidential"))})
 	if lowered.Grade != R3 || lowered.Reasons[0].Code != CodeSensitivityDown {
 		t.Fatalf("a sensitivity that goes down: %+v", lowered)
+	}
+}
+
+func overlayScoped(scopeKey bool, more ...string) string {
+	prop := `{"id":"pr.org.server.a","name":"org.a","value_type":"vt.string","change_class":"slow","attr_no":100001`
+	if scopeKey {
+		prop += `,"scope_key":true`
+	}
+	props := prop + `}`
+	for _, m := range more {
+		props += "," + m
+	}
+	return `{"schema_version":1,"kind":"type_overlay","target":{"kind":"object_type","id":"ot.server"},"properties":[` + props + `]}`
+}
+
+// [REQ-220] [REQ-1230] [ADR-0217] A property that becomes a scope key (by a change or from the start, in a new overlay or a new property) opens what grants that name it
+// as an object condition cover, which nobody is told of: R3 and a floor. One that stops being a scope key closes it: R2. A change that keeps the scope keys is R1.
+// A source that is switched on or off or ranked differently changes what feeds the KG and which value wins: R2.
+func TestGradeOfAnOverlayThatSwitchesAScopeKey(t *testing.T) {
+	newProp := `{"id":"pr.org.server.b","name":"org.b","value_type":"vt.string","change_class":"slow","attr_no":100002`
+	cases := []struct {
+		name       string
+		before     string
+		op         definitions.Op
+		after      string
+		grade      Grade
+		code, kind string
+		floor      bool
+	}{
+		{"switched on", overlayScoped(false), definitions.OpModify, overlayScoped(true), R3, CodeScopeKeyOn, "", true},
+		{"switched off", overlayScoped(true), definitions.OpModify, overlayScoped(false), R2, CodeScopeKeyOff, "", false},
+		{"kept on", overlayScoped(true), definitions.OpModify, overlayScoped(true), R1, CodeOverlayChange, "", false},
+		{"new scope key property in a changed overlay", overlayScoped(false), definitions.OpModify, overlayScoped(false, newProp+`,"scope_key":true}`), R3, CodeScopeKeyOn, "", true},
+		{"new property that is no scope key", overlayScoped(false), definitions.OpModify, overlayScoped(false, newProp+`}`), R1, CodeOverlayChange, "", false},
+		{"new overlay with a scope key", "", definitions.OpAdd, overlayScoped(true), R3, CodeScopeKeyOn, "", true},
+		{"new overlay without one", "", definitions.OpAdd, overlayScoped(false), R1, CodeOverlayChange, "", false},
+	}
+	for _, c := range cases {
+		in := Input{Entries: []definitions.BranchEntry{entry("type_overlay", c.op, c.after)}}
+		if c.before != "" {
+			in.Base = baseOf("type_overlay", c.before)
+		}
+		r := Assess(in)
+		if r.Grade != c.grade || len(r.Reasons) != 1 || r.Reasons[0].Code != c.code || r.Reasons[0].Floor != c.floor {
+			t.Errorf("%s: want %s %s floor=%v, got %+v", c.name, c.grade, c.code, c.floor, r)
+		}
 	}
 }
 

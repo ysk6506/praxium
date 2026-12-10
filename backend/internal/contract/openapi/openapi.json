@@ -9017,7 +9017,7 @@
         "description": "One sealed version of a KG. A version never changes.",
         "properties": {
           "change_seq": {
-            "description": "The change number the version was sealed at.",
+            "description": "The change number the version was sealed at. Only a caller that reads the whole KG is told it: it counts every change of the KG, hidden ones too.",
             "type": "integer"
           },
           "created_at": {
@@ -9037,7 +9037,7 @@
             "type": "integer"
           },
           "graph_hash": {
-            "description": "The hash of the whole graph at the version.",
+            "description": "The hash of the whole graph at the version. Only a caller that reads the whole KG is told it: it changes when an object the caller may not read changes.",
             "type": "string"
           },
           "hash_rule_version": {
@@ -9045,7 +9045,7 @@
             "type": "integer"
           },
           "input_digest": {
-            "description": "The chain of the inputs since the version before.",
+            "description": "The chain of the inputs since the version before. Only a caller that reads the whole KG is told it.",
             "type": "string"
           },
           "kg_version_id": {
@@ -9077,11 +9077,8 @@
           "kg_version_id",
           "no",
           "previous_kg_version_id",
-          "change_seq",
           "generation",
           "definition_set",
-          "input_digest",
-          "graph_hash",
           "executor_version",
           "hash_rule_version",
           "seal_kind",
@@ -11084,7 +11081,7 @@
                 ]
               },
               "change_seq": {
-                "description": "The change number of the KG the graph holds.",
+                "description": "The change number of the KG the graph holds. Only a caller that reads the whole KG is told it.",
                 "type": "integer"
               },
               "code": {
@@ -11107,7 +11104,7 @@
                 "type": "boolean"
               },
               "nodes": {
-                "description": "The nodes the last try wrote.",
+                "description": "The nodes the last try wrote. Only a caller that reads the whole KG is told it (as relationships, removed and change_seq): after a whole copy it is the number of objects of the KG, hidden ones too.",
                 "type": "integer"
               },
               "ok": {
@@ -11118,15 +11115,19 @@
                 ]
               },
               "relationships": {
-                "description": "The relationships the last try wrote.",
+                "description": "The relationships the last try wrote. Only a caller that reads the whole KG is told it.",
                 "type": "integer"
               },
               "removed": {
-                "description": "The nodes and relationships the last try deleted.",
+                "description": "The nodes and relationships the last try deleted. Only a caller that reads the whole KG is told it.",
                 "type": "integer"
               },
               "running": {
                 "description": "Whether this server is copying the KG whole now (a rebuild).",
+                "type": "boolean"
+              },
+              "stale": {
+                "description": "Whether the graph holds another set of properties than the one that is copied now (a definition moved a property across the sensitivity the graph store holds). The copy is made again at once, and a Cypher read of the graph is refused (conflict.state_not_allowed, reason graph_rebuilding) until it is.",
                 "type": "boolean"
               },
               "via": {
@@ -11149,13 +11150,10 @@
               "ok",
               "code",
               "whole",
-              "nodes",
-              "relationships",
-              "removed",
-              "change_seq",
               "generation",
               "at",
-              "running"
+              "running",
+              "stale"
             ],
             "type": [
               "object",
@@ -11184,7 +11182,7 @@
             ]
           },
           "head_change_seq": {
-            "description": "The last applied change number.",
+            "description": "The last applied change number. Only a caller that reads the whole KG is told it: it counts every change of the KG, hidden ones too.",
             "type": "integer"
           },
           "kg_id": {
@@ -11200,7 +11198,7 @@
             "type": "string"
           },
           "readable_through": {
-            "description": "The last change number that readers may see.",
+            "description": "The last change number that readers may see. Only a caller that reads the whole KG is told it.",
             "type": "integer"
           },
           "role": {
@@ -11226,8 +11224,6 @@
           "state",
           "definition_set",
           "generation",
-          "head_change_seq",
-          "readable_through",
           "projection_state",
           "created_at"
         ],
@@ -27254,6 +27250,7 @@
                       "relationships": 1,
                       "removed": 0,
                       "running": false,
+                      "stale": false,
                       "via": "graph_store",
                       "whole": false
                     },
@@ -27777,6 +27774,7 @@
                       "relationships": 1,
                       "removed": 0,
                       "running": true,
+                      "stale": false,
                       "via": "graph_store",
                       "whole": false
                     },

@@ -116,6 +116,8 @@ type GraphExport struct {
 	Generation    int
 	At            time.Time
 	Running       bool
+	// Stale says the graph holds another set of properties than the one copied now, so a read of it is refused until it is made again (ADR-0217).
+	Stale bool
 }
 
 // graphAdmins are the roles that may see and change where the KGs are copied.

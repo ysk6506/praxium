@@ -211,6 +211,17 @@ func (f *following) followOnce(ctx context.Context, c *followCall, atStart bool)
 	return out, nil
 }
 
+// addAfterSwap adds a call after afterSwap's own; it is set before the server answers, like afterSwap.
+func (f *following) addAfterSwap(next func()) {
+	prev := f.afterSwap
+	f.afterSwap = func() {
+		if prev != nil {
+			prev()
+		}
+		next()
+	}
+}
+
 // headMark is the mark of the head now, or "" when there is none to read (the head is then read every time).
 func (f *following) headMark(ctx context.Context) string {
 	if f.mark == nil {

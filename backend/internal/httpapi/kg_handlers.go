@@ -10,18 +10,23 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
-// kgView is the JSON of one KG (rest-api-resources-graph.md 1-1).
-func kgView(kg graph.KG, head graph.Head) map[string]any {
+// kgView is the JSON of one KG (rest-api-resources-graph.md 1-1). The change numbers of its head count every change of the KG, hidden ones too, so
+// they are said to a caller that reads the KG whole alone (whole), as the event of a change without counts is (ADR-0213 decision 2, ADR-0217); a caller
+// cut by type or by row has no head to be told.
+func kgView(kg graph.KG, head graph.Head, whole bool) map[string]any {
 	var alias any
 	if kg.Role == graph.RoleProduction {
 		alias = graph.MainAlias
 	}
-	return map[string]any{
+	view := map[string]any{
 		"kg_id": kg.ID.String(), "name": kg.Name, "alias": alias, "role": string(kg.Role), "state": string(kg.State),
 		"definition_set": kg.DefinitionSetHash.String(), "generation": kg.Generation,
-		"head_change_seq": head.AppliedSeq, "readable_through": head.ReadableThrough,
 		"projection_state": "none", "created_at": kg.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 	}
+	if whole {
+		view["head_change_seq"], view["readable_through"] = head.AppliedSeq, head.ReadableThrough
+	}
+	return view
 }
 
 // kgList serves GET /v1/kgs: the KGs, ordered by id, in pages.
@@ -36,23 +41,22 @@ func (c *call) kgList() {
 		return
 	}
 	// a KG the caller has no grant in is not in the list, as it is not found by its name (ADR-0213)
-	sees, p := c.v().read.SeesKG(c.r.Context(), c.subject)
+	sight, p := c.v().read.KGSight(c.r.Context(), c.subject)
 	if p != nil {
 		c.failProblem(p)
 		return
 	}
 	sort.Slice(kgs, func(i, j int) bool { return kgs[i].ID.String() < kgs[j].ID.String() })
 	for _, kg := range kgs {
-		if !sees(kg) {
+		sees, whole := sight(kg)
+		if !sees {
 			continue
 		}
-		head, err := c.s.kgs.Head(c.r.Context(), kg.ID)
-		if err != nil {
-			c.failErr(err)
+		r, ok := c.kgRow(kg, whole)
+		if !ok {
 			return
 		}
-		def.rows = append(def.rows, row{id: kg.ID.String(), vals: map[string]any{"role": string(kg.Role), "state": string(kg.State)},
-			out: kgView(kg, head)})
+		def.rows = append(def.rows, r)
 	}
 	lq, fail := parseListQuery(c.r.URL.Query(), def)
 	if fail != nil {
@@ -74,6 +78,19 @@ func (c *call) kgList() {
 	}
 	c.kgOK(items, map[string]any{"result_complete": map[string]any{
 		"total": pg.total, "returned": len(items), "truncated": false, "reason": nil, "next_cursor": next}})
+}
+
+// kgRow is the row of one KG of the list; its head is read for a caller that is told it (whole). false when the head cannot be read (the answer is made).
+func (c *call) kgRow(kg graph.KG, whole bool) (row, bool) {
+	var head graph.Head
+	if whole {
+		var err error
+		if head, err = c.s.kgs.Head(c.r.Context(), kg.ID); err != nil {
+			c.failErr(err)
+			return row{}, false
+		}
+	}
+	return row{id: kg.ID.String(), vals: map[string]any{"role": string(kg.Role), "state": string(kg.State)}, out: kgView(kg, head, whole)}, true
 }
 
 // kgOne serves GET /v1/kgs/{kg}; {kg} is an id, a name or the alias main.
