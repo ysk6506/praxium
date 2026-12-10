@@ -28,7 +28,7 @@ func sourceOpRoutes() []routeSpec {
 // sourceOpsService is the service that reaches the sources, or the answer of a server that has none.
 func (c *call) sourceOpsService() (SourceOps, bool) {
 	if c.s.sourceOps == nil {
-		c.fail("server.ingest_disabled", nil)
+		c.featureOff(featureIngest)
 		return nil, false
 	}
 	c.w.Header().Set("Cache-Control", "no-store")

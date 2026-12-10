@@ -131,5 +131,8 @@ func TestRldTheRoutesOfTheDefinitionsSayWhatTheFollowingSays(t *testing.T) {
 	defs.err = context.DeadlineExceeded
 	if r := operator.do(http.MethodPost, "/v1/definitions:reload", true, "Idempotency-Key", "rld-key-0002"); r.status != http.StatusServiceUnavailable {
 		t.Errorf("a reload that did not end in time: %d %s", r.status, r.body)
+	} else if !strings.Contains(string(r.body), `"reason":"timeout"`) {
+		// the reason of a server.unavailable is a word of the code, not a sentence (ADR-0214)
+		t.Errorf("a reload that did not end in time says its reason as a word: %s", r.body)
 	}
 }

@@ -50,7 +50,7 @@ func kmfCode(text string) []string {
 // sensitivity level of a KG, ADR-0113) without being a superuser. The server's own rule needs the certificate: its database
 // check refuses a link that does not verify the other end (ADR-0064).
 //
-// [REQ-733]
+// [REQ-733] [REQ-133]
 func TestKmfPostgresOverlay(t *testing.T) {
 	pod, c := kmfFind(t, "with-postgres/postgres.yaml", "postgres")
 	if got := c.kmfStr("image"); got != kmfRegistry+"postgres:18" {

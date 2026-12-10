@@ -119,7 +119,9 @@ follows:
 | 기능 | 경로 |
 |---|---|
 | 헬스 상태와 헬스 상태 요약 | `GET /v1/kgs/{kg}/health`, `GET /v1/kgs/{kg}/health/{resource_kind}/{resource_id}` |
-| 지표, 목표, 알림 규칙, 알림, 알림의 확인·스누즈·에스컬레이션 | `GET /v1/metrics`, `POST /v1/metrics:query`, `GET /v1/objectives`, `GET /v1/alert-rules`, `GET /v1/alerts`, `POST /v1/alerts/{alert_id}:acknowledge`, `POST /v1/alerts/{alert_id}:snooze`, `POST /v1/alerts/{alert_id}:hand-over` |
+| 지표, 목표 | `GET /v1/metrics`, `POST /v1/metrics:query`, `GET /v1/objectives` |
+| 알림 규칙, 알림, 알림의 확인·묵음(ADR-0216), 알림 길의 하트비트 | `GET /v1/alert-rules`, `GET /v1/alerts`, `GET /v1/alerts/{alert_id}`, `POST /v1/alerts/{alert_id}:acknowledge`, `POST /v1/alerts/{alert_id}:silence`, `POST /v1/alerts/{alert_id}:unsilence`, `GET /v1/alert-heartbeat` |
+| 알림의 에스컬레이션 | `POST /v1/alerts/{alert_id}:hand-over` |
 | 타임라인 | `GET /v1/resources/{resource_kind}/{resource_id}/timeline` |
 | 문제 목록과 문제에서 제안 생성 | `GET /v1/kgs/{kg}/issues`, `POST /v1/kgs/{kg}/issues/{issue_id}:open-proposal` |
 | KG 오류 신고 | `POST /v1/kgs/{kg}/objects/{object_id}/issue-reports` |
@@ -144,6 +146,7 @@ follows:
 | 기능 | 경로 |
 |---|---|
 | 기동 여부, 요청 수신 가능 여부, 기동 완료 여부 | `GET /v1/health/live`, `GET /v1/health/ready`, `GET /v1/health/started` |
+| 서버가 쓰는 번호(마이그레이션, 저장 형식, 계산 규칙, 생성기. `operator`, `admin`. ADR-0214) | `GET /v1/server-info` |
 | 진단 | `POST /v1/ops/diagnose` |
 | 운영 액션의 목록과 미리 실행 | `GET /v1/ops/actions`, `POST /v1/ops/actions/{action}:dry-run` |
 | 운영 액션 요청(액션마다 하나) | `POST /v1/ops/actions/{action}/runs` |

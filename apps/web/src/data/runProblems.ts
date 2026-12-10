@@ -307,7 +307,7 @@ export function describeProblemsError(error: ErrorView, ask: ProblemsAsk): Probl
       action: "none",
     };
   }
-  if (error.code === "server.ingest_disabled") {
+  if (error.code === "server.feature_disabled") {
     return { view: { ...error, ...NOT_GIVEN }, action: "none" };
   }
   if (error.kind === "notFound") return describeNotFound(error, ask);

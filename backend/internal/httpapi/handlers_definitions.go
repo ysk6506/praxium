@@ -125,7 +125,7 @@ func (c *call) definitionsOf(ask func(DefinitionsService) (DefinitionsStatus, er
 // definitionsFailed answers a service that could not answer: a caller that went away or a deadline, or a failure of the server.
 func (c *call) definitionsFailed(err error) {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		c.fail("server.unavailable", map[string]any{"reason": "the following of the definitions did not end in time"})
+		c.fail("server.unavailable", map[string]any{"reason": "timeout"})
 		return
 	}
 	c.s.log.Error("praxium could not say what it holds of the definitions", slog.String("error", err.Error()), slog.String("trace_id", c.trace))

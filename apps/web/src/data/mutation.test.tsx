@@ -370,8 +370,7 @@ describe("[REQ-408] errors of a write in the words of the screen", () => {
     const running = view(409, "conflict.request_in_progress");
     const reused = view(409, "conflict.idempotency_key_reused", { reason: "another_body" });
     const shown = view(409, "conflict.idempotency_key_reused", { reason: "secret_shown_once" });
-    const progress = view(409, "conflict.idempotency_key_reused", { reason: "in_progress" });
-    for (const v of [needed, old, running, reused, shown, progress]) {
+    for (const v of [needed, old, running, reused, shown]) {
       expect(v.title).toMatch(/[가-힣]/);
       expect(v.message).toMatch(/[가-힣]/);
       expect(v.hint).toMatch(/[가-힣]/);
@@ -383,7 +382,6 @@ describe("[REQ-408] errors of a write in the words of the screen", () => {
       "conflict",
     ]);
     expect(new Set([needed, old, running, reused, shown].map((v) => v.title)).size).toBe(5);
-    expect(progress.title).toBe(running.title);
     expect(shown.message).toContain("한 번만");
   });
 

@@ -68,6 +68,10 @@
     {
       "name": "observability",
       "description": "The health of the data: the metrics the runs and the measures give, the health of the sources, feeds, types and attributes of a KG with its reasons, the quality of each version and the objectives."
+    },
+    {
+      "name": "alerts",
+      "description": "The alerts the health makes: the rules, one issue for each root cause with the number of the time it came up, how each was handed over, and the heartbeat of the way alerts go."
     }
   ]
 }

@@ -187,13 +187,13 @@ describe("[REQ-736] one run is read until it is over, with what the caller may d
       "GET /v1/sync-runs/7": () =>
         ++n === 1
           ? { body: { data: run(7, "receiving"), meta: { trace_id: "tr", allowed_actions: [] } } }
-          : problem(503, "server.ingest_disabled"),
+          : problem(503, "server.feature_disabled"),
     });
     const hook = await renderHook(() => useRun(7));
     await wait(RUN_POLL_MS * 4);
     expect(api.asked).toHaveLength(2);
     const state = hook.result.current.state;
-    expect(state.status === "error" && state.error.code).toBe("server.ingest_disabled");
+    expect(state.status === "error" && state.error.code).toBe("server.feature_disabled");
     await hook.unmount();
     api.restore();
   });

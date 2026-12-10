@@ -11,7 +11,7 @@ import (
 // The record problems of a source of a KG (ADR-0148 decision 10, ADR-0154): GET /v1/kgs/{kg}/sources/{source_id}/record-problems. A
 // problem holds values of the source (the key, the words of the reason), so the route is of the KG and asks the role that reads it, as the
 // routes of the objects do (read), with the same check. The service of the runs reads them; a server started without -source-ingestion
-// answers server.ingest_disabled, as the routes of the runs do.
+// answers server.feature_disabled, as the routes of the runs do.
 
 // IngestProblems is the read of the record problems a service of the runs gives; *ingestsvc.Service is it. A service of the runs that is
 // not one answers the route as a server without the service.
@@ -41,7 +41,7 @@ func (c *call) listRecordProblems() {
 	}
 	reader, ok := svc.(IngestProblems)
 	if !ok {
-		c.fail("server.ingest_disabled", nil)
+		c.featureOff(featureIngest)
 		return
 	}
 	lq, fail := parseListQuery(c.r.URL.Query(), problemListDef)

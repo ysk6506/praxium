@@ -26,17 +26,21 @@ const (
 // The actions the product itself writes. A line of another action is a change of the definitions or of the sources that a route wrote by its own
 // event name; the list is closed for what this unit's callers write.
 const (
-	ActionGrantCreated        = "grant_created"
-	ActionGrantRevoked        = "grant_revoked"
-	ActionSecretOpened        = "secret_opened"
-	ActionQueryAudit          = "query_audit"
-	ActionQuerySwitched       = "query_switched"
-	ActionQueryRestored       = "query_restored"
-	ActionMCPRead             = "mcp_read"
-	ActionSecretSourcesHeld   = "secret_sources_held"
-	ActionSecretSourcesFreed  = "secret_sources_released"
-	ActionSecretRotationDue   = "secret_rotation_due"
-	ActionAuditPurged         = "audit_purged"
+	ActionGrantCreated       = "grant_created"
+	ActionGrantRevoked       = "grant_revoked"
+	ActionSecretOpened       = "secret_opened"
+	ActionQueryAudit         = "query_audit"
+	ActionQuerySwitched      = "query_switched"
+	ActionQueryRestored      = "query_restored"
+	ActionMCPRead            = "mcp_read"
+	ActionSecretSourcesHeld  = "secret_sources_held"
+	ActionSecretSourcesFreed = "secret_sources_released"
+	ActionSecretRotationDue  = "secret_rotation_due"
+	ActionAuditPurged        = "audit_purged"
+	// The actions on an alert (ADR-0216): an issue taken, held back for a time, and let go again.
+	ActionAlertAcknowledged   = "alert_acknowledged"
+	ActionAlertSilenced       = "alert_silenced"
+	ActionAlertSilenceEnded   = "alert_silence_ended"
 	ActionApproveProposal     = "definition_approved"
 	ActionPrincipalCreated    = "principal_created"
 	ActionPrincipalDisabled   = "principal_disabled"
@@ -157,8 +161,11 @@ func cleanValue(v any) any {
 
 // MemoryAuditLog keeps the last lines in memory: for the tests and for a server that has no database (ADR-0194 8). It meets both ports.
 type MemoryAuditLog struct {
-	mu    sync.Mutex
+	mu sync.Mutex
+	// rows[start:] are the lines kept; the lines before start are dropped and are copied away only when they are as many as the kept ones, so that a
+	// full log does not copy itself at every line.
 	rows  []AuditEntry
+	start int
 	max   int
 	seq   int64
 	clock func() time.Time
@@ -191,8 +198,12 @@ func (m *MemoryAuditLog) Append(_ context.Context, e AuditEntry) error {
 	}
 	e.Detail = CleanDetail(e.Detail)
 	m.rows = append(m.rows, e)
-	if len(m.rows) > m.max {
-		m.rows = append([]AuditEntry(nil), m.rows[len(m.rows)-m.max:]...)
+	if len(m.rows)-m.start > m.max {
+		m.rows[m.start] = AuditEntry{}
+		m.start++
+		if m.start >= m.max {
+			m.rows, m.start = append([]AuditEntry(nil), m.rows[m.start:]...), 0
+		}
 	}
 	return nil
 }
@@ -207,7 +218,7 @@ func (m *MemoryAuditLog) Query(_ context.Context, q AuditQuery) ([]AuditEntry, e
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []AuditEntry
-	for i := len(m.rows) - 1; i >= 0 && len(out) < limit; i-- {
+	for i := len(m.rows) - 1; i >= m.start && len(out) < limit; i-- {
 		if AuditMatches(m.rows[i], q) {
 			out = append(out, m.rows[i])
 		}
@@ -220,13 +231,14 @@ func (m *MemoryAuditLog) Purge(_ context.Context, before time.Time) (int64, erro
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var keep []AuditEntry
-	for _, r := range m.rows {
+	live := m.rows[m.start:]
+	for _, r := range live {
 		if !r.At.Before(before) {
 			keep = append(keep, r)
 		}
 	}
-	n := int64(len(m.rows) - len(keep))
-	m.rows = keep
+	n := int64(len(live) - len(keep))
+	m.rows, m.start = keep, 0
 	return n, nil
 }
 

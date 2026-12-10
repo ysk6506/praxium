@@ -1,0 +1,88 @@
+{
+  "paths": {
+    "/v1/server-info": {
+      "get": {
+        "operationId": "getServerInfo",
+        "summary": "The version numbers of the running server",
+        "description": "The numbers that decide what an upgrade or a way back costs, in the build and in the database: the version, the last migration, the storage format, the number of the computation rules, the generator of the query schema of the build and of each KG, and the version of the shape of the graph copied into FalkorDB. Read at each call. For operators and administrators; it holds numbers and names of KGs only.",
+        "tags": ["health"],
+        "x-required-role": ["operator", "admin"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The numbers of the server.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerInfoAnswer"
+                },
+                "example": {
+                  "data": {
+                    "version": "0.1.0-beta.3",
+                    "store": "postgres",
+                    "migrations": {
+                      "build": 22,
+                      "applied": 22
+                    },
+                    "storage_format": {
+                      "build": 2,
+                      "stored": 2
+                    },
+                    "computation_rules": {
+                      "build": 5
+                    },
+                    "query_schema_generator": {
+                      "build": 16,
+                      "kgs": [
+                        {
+                          "kg": "kg-63033b0ca389c35a",
+                          "name": "main",
+                          "generator": 16,
+                          "state": "ready"
+                        }
+                      ]
+                    },
+                    "falkordb_schema": {
+                      "build": 1
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  }
+}

@@ -117,7 +117,7 @@ func belongsByKind(e BranchEntry) Belonging {
 	return Belonging{Scopes: []ScopeRef{{"source", e.Name}}}
 }
 
-// [REQ-163] [REQ-107] the approver must hold the scope of every changed item, and the organization standard needs its own role.
+// [REQ-163] [REQ-107] [REQ-221] the approver must hold the scope of every changed item, and the organization standard needs its own role.
 func TestApproverNeedsTheScopeAndTheStandardRole(t *testing.T) {
 	r := newRig(t)
 	_, p := r.propose("two", put("source", "s1", `{}`), put("overlay", "server", `{}`))

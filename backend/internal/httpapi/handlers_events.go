@@ -183,10 +183,21 @@ func (s seeing) see(ev events.Event) (events.Event, bool) {
 	if !ok || !s.c.s.authz.Decide(s.subject, access.Ability(k.Ability), access.Target{Kind: ev.Resource.Type, ID: ev.Resource.ID}).Allowed || !s.inScope(ev) {
 		return ev, false
 	}
-	if ev.Kind != events.KindKGChanged {
-		return ev, true
+	switch ev.Kind {
+	case events.KindIssueOpened, events.KindIssueRecurred, events.KindIssueResolved:
+		return ev, s.alertSeen(ev)
+	case events.KindKGChanged:
+		return s.changeSeen(ev)
 	}
-	return s.changeSeen(ev)
+	return ev, true
+}
+
+// alertSeen says whether the subject sees the root cause of an alert (ADR-0216): an event of an alert is about the resource the problem began in, and a subject
+// that does not read that resource is not told of it.
+func (s seeing) alertSeen(ev events.Event) bool {
+	kind, _ := ev.Data["root_kind"].(string)
+	id, _ := ev.Data["root_id"].(string)
+	return s.c.v().read.AlertSeen(s.c.r.Context(), s.subject, ev.KG, kind, id)
 }
 
 // inScope says whether the KG and the source of the event are in the scope of the subject. The grants are read in the KG of the event; grants that cannot

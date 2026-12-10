@@ -46,6 +46,20 @@ praxium api serve -addr 127.0.0.1:8080 -store file -store-data-dir /var/lib/prax
 
 토큰은 평문 HTTP로 보내면 안 돼요. `-behind-proxy`는 프록시가 TLS를 종료하고 `X-Forwarded-For`를 덧붙인다는 운영자의 선언이에요. 서버는 그 헤더의 모든 줄을 합친 목록에서 마지막 항목을 호출자의 주소로 믿어요. 프록시와 서버 사이는 안전한 망이어야 해요.
 
+### 저장소와 플래그에 따라 되는 일
+
+서버는 자기 구성에 없는 기능을 모르는 경로로 답하지 않아요. 경로는 있고, 모두 같은 503 `server.feature_disabled`로 답해요. `params.feature`가 어떤 기능인지, `params.flag`가 켜는 플래그(있으면), `params.store`가 필요한 저장소(있으면)예요. 이 답은 서버를 다시 띄워야 바뀌니 다시 시도하지 말아요. 아래는 기능마다 필요한 구성이에요.
+
+| 기능(`params.feature`) | 필요한 구성 | 해당 경로 |
+|---|---|---|
+| `source_ingestion` | `-store postgres`, `-store-data-dir`, `-secrets-key-file`, `-source-ingestion` | 소스, 실행, 푸시, 시크릿, 정의 항목의 미리 보기와 제안 |
+| `queries` | `-store postgres`, `-queries` | 질의와 저장한 질의 |
+| `definition_changes` | `-store-data-dir`(`file`이나 `postgres`) | 정의 변경 제안, 병합 큐 |
+| `graph_stores`, `graph_query`, `definitions_accept` | `-store postgres` | 그래프 저장소의 연결과 대상, 그래프 질의, KG를 서버의 정의로 되돌리는 받아들이기(`accept`) |
+| `access_management` | `-mode production` | 사용자, 서비스 계정, 토큰, 권한 부여, 감사 기록 |
+
+`-store memory`와 `-store file`로 뜬 서버도 KG 읽기와 MCP는 해요. 위의 표에서 막히는 것만 위와 같이 답해요. 이벤트(`GET /v1/events`)는 수집이 있어야 채워져요. 수집이 없는 서버는 빈 목록을 주고 `meta.events.served`가 `false`예요.
+
 ## 3. 사용자와 토큰
 
 관리자 토큰을 환경 변수로 주고 명령을 실행해요(`--token`은 프로세스 목록에 보여서 권하지 않아요).
@@ -192,7 +206,7 @@ praxium api serve -store postgres -store-dsn-file /etc/praxium/dsn -store-data-d
 
 ### 수집 실행을 REST로 시작하고 보고 취소하기, 주기 실행 (ADR-0135)
 
-`-source-ingestion`으로 뜬 서버는 소스와 실행의 REST 경로를 열어요. 시작과 취소는 `operator` 역할의 토큰이, 읽기는 읽을 수 있는 역할의 토큰이 해요. 켜지 않은 서버는 경로가 없는 것이 아니라 503 `server.ingest_disabled`로 말해요. 아래의 주소와 토큰은 지어낸 것이에요.
+`-source-ingestion`으로 뜬 서버는 소스와 실행의 REST 경로를 열어요. 시작과 취소는 `operator` 역할의 토큰이, 읽기는 읽을 수 있는 역할의 토큰이 해요. 켜지 않은 서버는 경로가 없는 것이 아니라 503 `server.feature_disabled`로 말해요(`params.feature`가 `source_ingestion`, `params.flag`가 `-source-ingestion`). 이 답은 서버를 다시 띄워야 바뀌니 다시 시도하지 말아요. 아래의 주소와 토큰은 지어낸 것이에요.
 
 ```bash
 BASE=https://praxium.example.test
@@ -221,7 +235,7 @@ curl -sSg -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_inven
 
 - 시작은 202이고 `Location`이 `/v1/sync-runs/7` 같은 주소예요. 실행은 백그라운드에서 돌아요. `GET`으로 `stage`가 `succeeded`, `failed`, `canceled`, `discarded` 중 하나가 될 때까지 읽어요. 끝난 실행은 `end`에 분류(`class`), 코드, 이유가 있고 `report`에 건수와 코드가 있어요(값은 없어요).
 - 실행 목록은 `meta.result_complete.next_cursor`로 다음 페이지를 이어 읽어요. 총 개수는 없어요. 꽉 찬 페이지는 뒤에 실행이 없어도 `next_cursor`가 있어서, 마지막에 빈 페이지를 한 번 더 받고 끝나요.
-- `Idempotency-Key`는 8자에서 128자예요. 같은 키와 같은 본문으로 다시 시작하면 같은 실행이 돌아오고(`Idempotent-Replayed: true`) 새 실행을 시작하지 않아요. 키는 서버 프로세스의 메모리에 10분 동안만 있어서 서버를 다시 띄우면 잊어요.
+- `Idempotency-Key`는 8자에서 128자예요. 같은 키와 같은 본문으로 다시 시작하면 같은 실행이 돌아오고(`Idempotent-Replayed: true`) 새 실행을 시작하지 않아요. 키는 서버 프로세스의 메모리에 10분 동안만 있어서 서버를 다시 띄우면 잊어요. 같은 키로 보낸 앞의 호출이 아직 끝나지 않았을 때 다시 보내면 409 `conflict.request_in_progress`예요. 조금 기다렸다가 같은 키와 같은 본문으로 다시 보내면 끝난 호출의 답이 돌아와요. 같은 키에 다른 본문을 보내면 409 `conflict.idempotency_key_reused`예요.
 - 같은 소스에 끝나지 않은 실행이 있으면 409 `conflict.ingest_run_open`이고 `params.run_id`가 그 실행의 번호예요. 그 실행을 읽거나 취소한 뒤에 다시 시작해요.
 - `accept`는 `first_apply`, `definitions_changed`, `computation_rules_changed`, `incomplete`, `mass_loss`만 받아요(안전장치의 이유 코드예요). `computation_rules_changed`는 프로그램을 새 버전으로 업그레이드한 뒤 소스 사이에서 값을 선택하는 계산 규칙이 바뀌어 KG 전체를 다시 계산하는 첫 실행이에요(정의가 같으면 이 이유 하나이고, 정의도 바뀌었으면 `definitions_changed`도 함께 나와서 둘 다 `accept`에 줘야 해요). 다른 값은 400 `invalid_input.accept_invalid`이고 받는 값의 목록이 `params.allowed`에 있어요. 주지 않은 이유로 안전장치가 멈춘 실행은 `canceled`로 끝나고 `end.code`가 `ingest_guard_stop`이에요. **새 소스의 첫 실행은 `first_apply`를 주지 않으면 이렇게 멈춰요.** 실행 하나를 읽은 응답의 `guard`가 안전장치가 찾은 이유(코드, 멈췄는지 `stop`, 수)예요. 멈추지 않고 넘어간 실행에도 있어서 그 실행이 왜 KG 전체를 다시 계산했는지(`definitions_changed`, `computation_rules_changed`, `first_apply`) 알 수 있어요. 명령줄 `ingest run`은 이 셋으로 멈추지 않고 `guard <코드> stop=…` 줄과, 멈추지 않은 이유마다 `note:` 줄로 무엇을 했는지 말해요.
 - **소스나 속성의 `rank`를 바꾼 뒤에 할 일.** 순위를 바꾼 정의도 새 정의 세트예요. 그 KG의 소스마다 다음 실행이 `definitions_changed`로 멈추므로, 소스마다 한 번씩 `"accept":["definitions_changed"]`로 시작해요. 첫 실행이 전체를 다시 계산해 값이 새 순위를 따르고(객체의 id는 그대로예요), 다른 소스의 실행은 차이가 0줄이에요. 실행하기 전까지 KG는 옛 순위의 값이에요. 정의를 넣을 때(`ingest import`) 같은 순위의 두 소스가 같은 속성을 주면 `warning:` 줄이 그 소스와 속성을 알려요.
@@ -230,7 +244,7 @@ curl -sSg -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_inven
 - 서버를 내리는 중에는 새 시작이 503 `server.ingest_service_closed`이고, 실행이 설정(정의, 시크릿)이나 일시적인 이유로 시작하지 못하면 409 `conflict.ingest_config_error`(`params.code`만 있어요)나 503 `server.unavailable`이에요. 글은 응답에 싣지 않고 서버 로그에 응답의 `trace_id`와 함께 남아요.
 - 응답에는 실행을 맡은 서버의 이름, 임대 시각, 소스의 값, 소스에 접속하는 주소, 시크릿의 이름이 없어요. 시작과 취소는 감사 로그에 한 줄씩 남아요(누가, 실행 번호, KG, 소스).
 
-**주기 실행.** 서버 안에는 일정이 없어요. 바깥의 스케줄러가 위의 시작을 불러요. 쿠버네티스의 CronJob 예예요. 이름, 이미지 주소, 토큰은 지어낸 것이에요. `Idempotency-Key`에 날짜를 넣으면 같은 날 Job을 다시 시도해도 실행이 둘 생기지 않아요. 주기 실행에는 `accept`를 주지 않아요. 안전장치가 멈춘 실행은 사람이 보고 같은 시작을 `accept`와 함께 다시 해요.
+**주기 실행.** 서버가 소스를 주기로 직접 실행할 수 있어요. 소스의 정의에 `schedule`(`every`는 `15m`, `6h`처럼 1분에서 31일, `apply`는 `auto`나 `after_review`)을 적으면 돼요(ADR-0183, 필드는 [수집 정의 안내서](ingest-definitions.md)). 다음 실행은 소스의 마지막 실행이 시작한 때부터 `every`가 지나면 돌아요. `GET /v1/sources`의 `schedule`에 `next_at`(다음 시각)과 `paused`가 있어요. 일정이 시작한 실행이 연이어 세 번 취소되거나 실패하면 일정은 멈추고(`paused`), 사람이 그 소스를 직접 한 번 실행해야 다시 돌아요. 일정이 시작한 실행을 안전장치가 멈추면 취소로 끝나지 않고 사람의 확인을 기다려요. 바깥의 스케줄러가 위의 시작을 부르는 길도 그대로 쓸 수 있어요. 아래는 쿠버네티스의 CronJob 예예요. 이름, 이미지 주소, 토큰은 지어낸 것이에요. 같은 소스에 일정과 CronJob을 함께 쓰면 일정의 실행이 돌고 있을 때 CronJob의 시작이 409 `conflict.ingest_run_open`으로 거절될 수 있어요. 하나만 고르세요. `Idempotency-Key`에 날짜를 넣으면 같은 날 Job을 다시 시도해도 실행이 둘 생기지 않아요(키는 10분만 기억하니 짧은 시간의 재시도를 막을 뿐이고, 같은 날의 다른 시작은 `conflict.ingest_run_open`이 막아요). 주기 실행에는 `accept`를 주지 않아요. 안전장치가 멈춘 실행은 사람이 보고 같은 시작을 `accept`와 함께 다시 해요.
 
 ```yaml
 apiVersion: batch/v1
@@ -284,6 +298,31 @@ curl -H "Authorization: Bearer $TOKEN" https://praxium.example.test/v1/catalog/e
 - `sync_run_awaiting_confirmation`, `sync_run_succeeded`, `sync_run_failed`, `sync_run_canceled`는 실행(`run_id`)의 상태 변화이고, `kg_changed`는 적용된 변경 번호의 구간(`from_seq`, `to_seq`)과 타입별 건수예요. 실행이 성공하면 `kg_changed`가 실행의 이벤트보다 먼저 나와요.
 - 이벤트는 서버 한 대의 메모리에 하루, 1만 개까지 둬요(가정). 서버가 다시 시작하면 이벤트는 사라지고 이전 `event_id`는 410 `stale.since_too_old`예요. 이때 `params.reason`이 `server_restarted`(서버가 다시 시작해서 그 사이 이벤트를 몰라요)이면 실행 목록과 KG를 다시 읽고 이어 받아요. `not_kept`는 그 id 뒤의 이벤트를 이미 지웠거나 이 서버가 준 id가 아니라는 뜻이고 같게 해요. `event_id`를 만드는 키와 서버의 시작 번호는 데이터베이스에 있어서 재시작해도 이전 id를 알아봐요(파일과 메모리 저장소는 시작마다 새 키예요).
 - 계정마다 열어 둘 수 있는 스트림은 5개예요(넘으면 429 `rate_limited.concurrency`). 토큰을 지우거나 계정을 끄면 30초 안에 스트림이 끊겨요.
+
+### 알림을 웹훅으로 받기 (ADR-0216)
+
+관측성(헬스 상태)이 나빠지면 서버는 근본 원인마다 알림 하나를 만들고 이벤트(`issue_opened`, `issue_recurred`, `issue_resolved`)로 알려요. 웹훅으로도 받으려면 라우팅 키마다 주소를 적은 JSON 파일을 `-alert-routes`로 줘요(`-source-ingestion`이 있어야 해요. 주소는 수집과 같은 송신 규칙을 따라요).
+
+```
+{"routes": [
+  {"route": "oncall", "url": "https://hooks.example.test/praxium-alerts", "secret": "alert-signing"},
+  {"route": "default", "url": "https://hooks.example.test/praxium-default"}
+]}
+```
+
+- `route`는 규칙(`GET /v1/alert-rules`)이 가리키는 라우팅 키예요. 사람 이름을 쓰지 않아요. 기본 규칙은 `default`로 보내요. 주소가 없는 라우트의 알림은 웹훅 없이 이벤트와 `GET /v1/alerts`로만 알려요.
+- `url`에는 사용자, 쿼리, 조각을 쓸 수 없어요. 토큰은 주소가 아니라 시크릿 저장소에 둬요.
+- `secret`이 있으면 메시지에 `Webhook-Signature`를 달아요(`v1,` 뒤에 `<Webhook-Id>.<Webhook-Timestamp>.<본문>`의 HMAC-SHA256을 base64로). 종류가 `token`인 시크릿이고, 범위에 라우팅 키를, 허용 주소에 웹훅의 `host:port`를 넣어야 열려요.
+- 받는 쪽은 `Idempotency-Key`(`Webhook-Id`와 같아요)로 같은 메시지를 한 번만 처리해요. 서버는 실패하면 30초, 2분, 10분, 1시간, 6시간 간격으로 최대 6번 보내요.
+- `-alert-heartbeat-every`(기본 5분, 최소 1분)마다 라우트마다 `heartbeat` 메시지(`status`: `ok` 또는 `degraded`)가 가요. 정한 시간 동안 하트비트도 알림도 안 오면 알림 길이 멈춘 거예요. `GET /v1/alert-heartbeat`로도 볼 수 있어요.
+
+```
+curl -H "Authorization: Bearer $TOKEN" "https://praxium.example.test/v1/alerts?kg=main"
+# 확인하기, 한 시간 묵음(웹훅만 보류해요. 최소 1분, 최대 30일), 묵음 풀기(operator나 admin, Idempotency-Key가 필요해요)
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: ack-0001-abcd" "https://praxium.example.test/v1/alerts/$ISSUE_ID:acknowledge"
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: sil-0001-abcd" -d '{"until":"2030-01-02T05:04:05Z","reason":"소스를 옮기는 중"}' "https://praxium.example.test/v1/alerts/$ISSUE_ID:silence"
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: uns-0001-abcd" "https://praxium.example.test/v1/alerts/$ISSUE_ID:unsilence"
+```
 
 ### 수집 실행을 화면에서 하기 (ADR-0140)
 
@@ -534,14 +573,14 @@ docker exec falkordb6 redis-cli GRAPH.QUERY praxium_main "MATCH (n) RETURN label
 
 ## 9. 질의: 임의 질의와 저장한 질의 (ADR-0186)
 
-`-store postgres`로 띄운 서버는 `-queries`를 주면 REST로 질의를 받아요. 주지 않으면 그 경로는 `server.unavailable`(이유 `queries_not_served`)로 답하고 기존 설치는 그대로 떠요.
+`-store postgres`로 띄운 서버는 `-queries`를 주면 REST로 질의를 받아요. 주지 않으면 그 경로는 503 `server.feature_disabled`(`params.feature`가 `queries`, `params.flag`가 `-queries`)로 답하고 기존 설치는 그대로 떠요. `-store postgres`가 아닌 서버도 같은 코드로 답하고 `params.store`가 `postgres`예요.
 
 ```
 praxium api serve ... -store postgres -store-dsn-file db.dsn -queries -queries-harden
 ```
 
 - 질의는 읽기 전용 트랜잭션에서 부르는 사람의 민감 등급 역할로 돌아요. 한도와 거절은 [질의 실행](../design-docs/query-execution.md)에 있어요.
-- 질의 실행기는 시작할 때 데이터베이스가 회수되었는지 확인해요. 회수가 안 된 데이터베이스에서는 서버가 뜨지 않고 이유를 알려요. `-queries-harden`은 시작할 때 그 회수를 해 줘요. 이 플래그는 카탈로그 함수의 소유자인 계정(슈퍼유저)이 필요하고, 그런 계정이 아니면 서버가 뜨지 않아요. 회수는 여러 번 해도 같아요. 슈퍼유저로 한 번 해 두고 `-queries`만 줘도 돼요.
+- 질의 실행기는 시작할 때 데이터베이스가 회수되었는지 확인해요. 회수가 안 된 데이터베이스에서는 서버가 뜨지 않고 이유를 알려요. `-queries-harden`은 시작할 때 그 회수를 해 줘요. 이 플래그는 카탈로그 함수의 소유자인 계정(슈퍼유저)이 필요하고, 그런 계정이 아니면 서버가 뜨지 않아요. 서버의 계정이 슈퍼유저가 아니면(기본 구성은 아니에요) 회수를 한 번만 슈퍼유저로 따로 해요. `praxium api harden -grantee <서버 계정> -store-dsn-file <슈퍼유저의 접속 파일>`을 실행하면 회수하고, 서버 계정에는 서버가 쓰는 함수의 권한을 다시 줘요. 슈퍼유저의 접속 정보를 이 명령에 줄 수 없으면 `-print`를 주어 SQL만 출력하고(데이터베이스에 접속하지 않아요) 그것을 슈퍼유저의 `psql`에 넣어요. 회수는 여러 번 해도 같아요. 한 번 해 두고 서버에는 `-queries`만 줘요. 쿠버네티스는 [설치 안내서](install-on-kubernetes.md) 6절에 순서가 있어요.
 - 질의는 서버의 다른 풀과 같은 규칙으로 연 풀을 따로 써요(`-store-query-conns`, `-store-read-conns`의 크기를 따라요).
 - 모든 호출은 로그에 `praxium query` 한 줄로 남아요(계정, 경로, 등급, 문장의 해시, 행 수, 걸린 시간, 결과). 문장의 글은 남기지 않아요. 같은 줄이 감사 기록(`query_audit`)에도 남아요(이 문서의 10절).
 - 임의 질의(`POST /v1/kgs/{kg}/queries:run`)는 사람인 편집자, 운영자, 관리자만 써요. 서비스 계정은 어떤 역할이어도 거절돼요.

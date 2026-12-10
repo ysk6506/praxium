@@ -222,13 +222,19 @@ follows:
 
 ### 8.1 규칙
 
+**구현(ADR-0216).** 규칙 종류는 `health_worsened`, `objective_missed`, `no_data`, `expectation_violated`, `run_failed` 다섯이고(`anomaly`는 자리만 있어요), 필드는 `rule_id`, `kind`, `severity`, `route`(라우팅 키. 사람 이름이 아니에요), `match`(자원 종류와 id, 목표), `min_state`, `enabled`예요. `for`, `working_hours`, `escalation`은 아직 없어요. 규칙은 정의 항목(종류 `alert_rule`)이고 `GET /v1/alert-rules`가 기본 규칙과 정의 규칙을 합쳐 줘요. 아래 설명은 ADR-0013의 전체 설계예요.
+
 규칙 종류는 고정된 9종이에요: `threshold`(임계값), `anomaly`(이상 탐지), `no_data`, `schedule_missed`, `schema_changed`, `expectation_violated`, `lagging`, `objective_burning`(목표가 빠르게 악화), `health_changed`. 필드: `rule_id`, `kind`, `target`(자원이나 조건), `condition`(종류에 맞는 필드), `severity`(`info` / `warning` / `critical`), `recipients`(비워 두면 자원의 담당자(ADR-0012). 담당자가 없는 자원과 제품 자신은 `admin`), `for`(이 시간 동안 지속돼야 알려요), `group_by`(기본 `root_cause`), `working_hours`(수신자의 근무 시간대. 밖이면 `critical`만 바로 보내고 나머지는 근무 시간대가 시작될 때 한 번에 보내요), `escalation`(확인 기한과 다음 담당자). **규칙도 정의의 항목이에요**(버전, 브랜치, 제안을 거쳐요. ADR-0014). 제품이 기본 규칙을 포함하고, 규칙 수정은 그 자원(소스나 객체 타입)을 범위로 가진 `editor`가 제안하고 `approver`가 승인해요. 알림을 확인하고, 스누즈하고, 에스컬레이션하는 것은 정의가 아니라 운영 업무라서 `operator`가 해요. `paused` 자원에는 `no_data`와 `schedule_missed`를 적용하지 않아요.
 
 ### 8.2 근본 원인으로 묶기
 
+**구현(ADR-0216).** 헬스 상태가 바뀔 때 남기는 원인 참조(`cause_refs`)에서 근본 원인을 찾아 (KG, 근본 원인 종류, 근본 원인 id)마다 알림(`issue_id`) 하나를 만들어요. 그 아래의 나쁜 자원은 구성원이에요. 풀렸다가 다시 나쁘면 같은 `issue_id`의 재발 번호(`recurrence`)가 올라요.
+
 알림 하나(`alert`)는 `group_key` = (근본 원인 자원, 근본 원인 검사)마다 하나예요. 소스 하나에 장애가 나도 타입 100개의 알림이 가지 않아요. 알림에는 영향받는 자원의 **수와 종류별 개수**가 붙고, 자세한 목록은 열면 10절의 계산으로 나와요. 근본 원인이 바뀌거나 심각도가 오르면 같은 알림이 갱신되어 다시 알려요.
 
 ### 8.3 상태 전이
+
+**구현(ADR-0216).** 알림의 상태는 `open`과 `resolved`고, 확인(`:acknowledge`)은 열린 재발에 붙는 값이에요. 묵음(`:silence`, `:unsilence`)은 알림의 상태를 바꾸지 않고 웹훅 전달만 보류해요(스누즈를 이렇게 구현했어요). 에스컬레이션과 미확인 기한은 아직 없어요. 상태와 읽은 자리는 PostgreSQL에 있어서 서버를 다시 시작해도 잃거나 두 번 처리하지 않아요.
 
 ```
 open ──확인──▶ acknowledged ──스누즈(시간)──▶ snoozed ──시간 경과, 조건 지속──▶ open
@@ -243,6 +249,8 @@ open ──확인──▶ acknowledged ──스누즈(시간)──▶ snoozed
 수신함은 하나예요. 알림은 문제 종류 `data_alert`의 항목(ADR-0011의 `issue`)이 되고 `cause_key`는 `group_key`예요. 문제의 상태 3종과는 이렇게 대응해요: `open` ↔ `open`, `acknowledged`·`snoozed`·`escalated` ↔ `in_progress`, `resolved` ↔ `resolved`. 해결 절차는 문제 목록과 같아서, 원인이 규칙(기대 조건, 목표, 매핑)에 있으면 브랜치를 열어 수정해요. 알림이 KG를 직접 수정하지 않아요.
 
 ### 8.5 발송 경로
+
+**구현(ADR-0216).** 어댑터는 웹훅 하나예요. `-alert-routes` 파일이 라우팅 키마다 주소(와 서명에 쓸 시크릿의 id)를 정하고, 메시지는 `issue_id`, 재발 번호, 종류, 심각도, 근본 원인의 종류와 id, 시각만 가져요. 같은 키(`Idempotency-Key`)로 한 번만 만들고 일시적인 실패는 최대 6번 다시 보내며 시도와 실패 코드를 `GET /v1/alerts/{alert_id}`의 `deliveries`에 남겨요. 하트비트는 같은 길로 간격마다 한 번 가고 `GET /v1/alert-heartbeat`가 상태를 줘요. 이벤트 `issue_opened`, `issue_recurred`, `issue_resolved`가 이벤트 스트림에도 나가요.
 
 발송 경로는 포트 뒤의 어댑터예요(메신저, 메일, 변경 알림 경로). 포트의 입력은 알림 엔벨로프(`alert_id`, 심각도, 제목, 근본 원인, 영향 건수, 수신자, 확인용 링크)이고 출력은 전달됨 / 실패 / 재시도예요. 메시지는 템플릿에서 만들어서 행의 내용과 시크릿이 없어요. 전달에 실패하면 다음 경로로 전환하고 `notify_delivery_failures`로 집계해요(13절).
 
@@ -343,7 +351,7 @@ kg_health(resource={kind: "object_type", id: "Interface"}, include=["cause", "re
 
 화면은 `apps/web`의 일이고(ADR-0016, ADR-0069), 알파는 모든 것이 API와 CLI로 되는 거예요. 알파 2(범위 확장)에서 API가 제공하는 조회: 자원의 헬스 상태 목록(상태, 자원 종류, 담당자로 필터링) / 자원 하나의 헬스 상태(검사, 근본 원인, 하위로 전파된 것, 타임라인) / 실행 목록과 상세(단계별 건수, 샘플) / 타입의 피드 목록(헬스 상태 필드 포함) / 문제 목록(알림 포함, 확인·스누즈). 알림 규칙과 목표의 편집은 정의의 변경이라 제안을 거쳐요. 충족률은 `competency` 질의(ADR-0015)가 줘요. 계보 그림과 지표 차트는 화면(`apps/web`)이 클로즈드 베타 때 설계해요.
 
-**ADR-0203이 만든 기반(관측성 첫 묶음).** 신호는 실행 보고서에서 만들고(다시 세지 않아요), 헬스 상태는 신호와 계보로, 품질은 KG의 스냅숏으로 구해요. 읽는 길은 `GET /v1/metrics`(닫힌 지표 목록), `POST /v1/metrics:query`, `GET /v1/objectives`, `GET /v1/kgs/{kg}/health`와 자원 하나의 경로, `POST /v1/kgs/{kg}/queries:health`와 `:quality`예요. 찾기, 객체 읽기, 이웃의 응답에 붙는 `meta.health_hint`는 REST와 MCP가 같아요(도달 집합은 아직 안 붙어요). 모든 읽기는 `core.kgread`의 한 곳(`ObserveScope`)이 만든 범위를 거쳐서 읽는 사람의 권한이 읽게 하는 것만 보여요. 아직 하지 않은 것: 열린 형식의 내보내기(REQ-188), 이상 탐지, 알림, 지표의 다운샘플링, `as_of`와 `timeline`, MCP의 `kg_health`와 `kg_quality` 툴. 알림은 `health_transition`의 행(`Store.Transitions`)에서 읽고 `Config.OnTransition`을 받아요.
+**ADR-0203이 만든 기반(관측성 첫 묶음).** 신호는 실행 보고서에서 만들고(다시 세지 않아요), 헬스 상태는 신호와 계보로, 품질은 KG의 스냅숏으로 구해요. 읽는 길은 `GET /v1/metrics`(닫힌 지표 목록), `POST /v1/metrics:query`, `GET /v1/objectives`, `GET /v1/kgs/{kg}/health`와 자원 하나의 경로, `POST /v1/kgs/{kg}/queries:health`와 `:quality`예요. 찾기, 객체 읽기, 이웃의 응답에 붙는 `meta.health_hint`는 REST와 MCP가 같아요(도달 집합은 아직 안 붙어요). 모든 읽기는 `core.kgread`의 한 곳(`ObserveScope`)이 만든 범위를 거쳐서 읽는 사람의 권한이 읽게 하는 것만 보여요. 알림은 ADR-0216이 구현했어요(8절). 아직 하지 않은 것: 열린 형식의 내보내기(REQ-188), 이상 탐지, 알림의 에스컬레이션, 지표의 다운샘플링, `as_of`와 `timeline`, MCP의 `kg_health`와 `kg_quality` 툴. 알림은 `health_transition`의 행(`Store.Transitions`)에서 읽고 `Config.OnTransition`을 받아요.
 
 **계약만 알파에 두고 구현은 클로즈드 베타로 미루는 것**: 목표의 소진율과 「빠른 악화」(6절), 이상 탐지의 통계(7절), 알림의 에스컬레이션과 나머지 상태 전이(8.3절). 필드, 경로, 코드의 목록은 알파부터 있고 값은 `unknown`이거나 비어 있어요. 이것들의 수치(임계값, 창)는 클로즈드 베타에서 오탐과 미탐을 집계해 정해요.
 

@@ -255,3 +255,27 @@ func sameChecksum(m migration, have string) error {
 	}
 	return nil
 }
+
+// MigrationsInBuild is how many migrations this build holds: the number of the last one, as they are numbered from 1 without a gap (ADR-0214).
+func MigrationsInBuild() (int, error) {
+	steps, err := embedded()
+	return len(steps), err
+}
+
+// MigrationsApplied is the number of the last migration that the database has applied (0 for a database with none).
+func MigrationsApplied(ctx context.Context, tx *sql.Tx) (int, error) {
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(max(version), 0) FROM schema_migrations`).Scan(&n); err != nil {
+		return 0, DBErr(err, "read the table of migrations")
+	}
+	return n, nil
+}
+
+// StoredStorageFormat is the number of the storage format the database says it has.
+func StoredStorageFormat(ctx context.Context, tx *sql.Tx) (int, error) {
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT version FROM storage_format WHERE id = 1`).Scan(&n); err != nil {
+		return 0, DBErr(err, "read the storage format")
+	}
+	return n, nil
+}

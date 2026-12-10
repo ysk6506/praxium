@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/alert"
+	"github.com/ysk6506/praxium/backend/internal/events"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -51,6 +53,10 @@ type kgOptions struct {
 	audit access.AuditLog
 	// observe makes the observability of the server (ADR-0203) over the store and the KG of the world; nil gives the server none.
 	observe func(store *graph.ScratchStore, kg graph.KG, reg *model.Registry, clock kernel.Clock) *observe.Service
+	// alerts makes the alerts of the server (ADR-0216) over the observability; nil gives the server none.
+	alerts func(obs *observe.Service, clock kernel.Clock) *alert.Service
+	// events is the log of events the server serves (fed by the test); nil gives the server none.
+	events *events.Log
 	// grants is the store of the grants the server judges the reads by (nil: the roles alone); scopeKeys makes the label of a failure domain (attribute 35) a
 	// scope key of the types that have it, so that a grant can cut their rows by it (ADR-0204).
 	grants    access.GrantStore
@@ -144,9 +150,13 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 	if opts.observe != nil {
 		obs = opts.observe(store, kg, fx.Reg, clock)
 	}
+	var alerts *alert.Service
+	if opts.alerts != nil {
+		alerts = opts.alerts(obs, clock)
+	}
 	srv, err := httpapi.New(httpapi.Config{
 		Registry: fx.Reg, Authenticator: fixedAuthenticator{token: testToken, roles: roles}, Clock: clock, IDs: kernel.NewSequentialIDs(),
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs, Grants: opts.grants, ReadLimits: opts.limits,
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs, Alerts: alerts, Events: opts.events, EventsFed: opts.events != nil, Grants: opts.grants, ReadLimits: opts.limits,
 	})
 	if err != nil {
 		t.Fatal(err)

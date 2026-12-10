@@ -13,6 +13,7 @@ covers:
   - backend/cmd/praxium/reloadcli.go
   - backend/cmd/praxium/accept.go
   - backend/cmd/praxium/compat.go
+  - backend/internal/httpapi/handlers_serverinfo.go
 ---
 # 정의 이력과 프로그램 업그레이드·다운그레이드
 
@@ -146,18 +147,30 @@ KG main writes with D-6 from change 5: followed
 
 ## 4. 프로그램 업그레이드와 다운그레이드
 
+**한눈에 보는 순서.** 업그레이드는 아래 순서로 해요. 자세한 것은 이 절의 4.1에서 4.3이에요.
+
+1. 릴리스 노트의 "업그레이드하는 사람이 할 일"을 읽어요.
+2. PostgreSQL(필요하면 데이터 폴더와 마스터 키)을 백업해요.
+3. 새 버전의 실행 파일로 `praxium version --compat`을 실행해 다운그레이드할 수 있는지 확인해요.
+4. 같은 데이터베이스를 쓰는 서버를 모두 멈춘 뒤에 새 버전으로 띄워요. 옛 버전과 새 버전을 한 데이터베이스에 함께 두지 않아요(새 버전이 올린 형식은 옛 버전이 열지 못할 수 있어요). 쿠버네티스는 [설치 안내서](install-on-kubernetes.md) 7절의 순서대로 해요.
+5. `GET /v1/server-info`로 서버가 쓰는 번호를 확인하고(4.2), 계산 규칙 번호가 바뀌었으면 소스마다 첫 실행을 `accept`로 다시 시작해요.
+6. 문제가 있으면 4.3의 다운그레이드를 따라요. `needs the backup`인 버전은 백업을 복원하는 길뿐이에요.
+
 ### 4.1 업그레이드 전
 
 1. **릴리스 노트에서 업그레이드할 때 할 일을 적은 절을 읽어요.** 버전마다 계산 규칙 번호, 생성기 번호, 새 마이그레이션, 알파 버전에서 업그레이드할 때의 주의 사항이 있어요.
 2. **PostgreSQL을 백업해요**(데이터 폴더와 마스터 키도 설치 안내서 7절대로). 서버는 시작할 때 저장소를 새 버전에 맞게 업그레이드해요. 업그레이드한 뒤에는 이전 버전이 그 데이터베이스를 열지 못할 수 있어요.
-3. **새 버전의 실행 파일로 `praxium version --compat`을 실행해요.** 데이터베이스에 접속하지 않고, 새 버전에서 이전 버전들로 다운그레이드할 수 있는지 알려 줘요. 릴리스 노트에도 바로 이전 버전에 대한 줄이 있어요.
+3. **새 버전의 실행 파일로 `praxium version --compat`을 실행해요.** 데이터베이스에 접속하지 않고, 새 버전에서 이전 버전들로 다운그레이드할 수 있는지 알려 줘요. 릴리스 노트에도 바로 이전 버전에 대한 줄이 있어요. `numbers`는 계산 규칙 번호(`computation_rules`)와 이 실행 파일에 든 마이그레이션 수(`migrations`)예요. 이전 버전과 다른 번호는 줄마다 `other numbers that differ`로 나와요. 계산 규칙 번호가 다르면 소스마다 첫 실행이 KG 전체를 다시 계산해요(4.2).
 
 ```
 $ praxium version --compat
 praxium dev
-formats:         definitions_file 1, generator 15, identity_file 1, journal 1, secrets_file 1, storage 2
+formats:         definitions_file 1, generator 16, identity_file 1, journal 1, secrets_file 1, storage 2
+numbers:         computation_rules 5, migrations 23
 standard model:  2d42f2f343d9316bd8711733bc54fa0da17512cdd92315f65841568f9d74a6bf
-back to 0: can go back (it reads the KGs at once; it writes after praxium kg definitions accept)
+back to 0: needs the backup from before the upgrade (generator 15 -> 16)
+back to 0.1.0-beta.2: needs the backup from before the upgrade (generator 15 -> 16)
+                 other numbers that differ: computation_rules 4 -> 5, migrations 15 -> 23 (a computation_rules difference stops the first run of each source at the safeguard computation_rules_changed)
 ```
 
 `formats`는 이 버전이 쓰는 파일과 저장소의 형식 번호예요. 이전 버전마다 한 줄씩 나오고(`--json`도 있어요) 각 줄은 둘 중 하나예요.
@@ -177,6 +190,8 @@ back to 0: can go back (it reads the KGs at once; it writes after praxium kg def
 2. **읽기가 이전과 같은지 봐요.** 이전 버전이 쓴 객체와 링크를 그대로 읽어요.
 3. **소스마다 첫 실행을 해요.** 소스 사이에서 값을 고르는 계산 규칙의 번호가 이전 버전과 다르면, 첫 실행이 KG 전체를 재계산하고 서버에서는 `computation_rules_changed`로 멈춰요. 확인한 뒤 `accept`에 그 이유를 주어 다시 시작해요([서버 운영하기](operate-the-server.md) 7절). 어떤 번호여야 하는지는 릴리스 노트에 있어요.
 4. **새 기능은 그 뒤에 켜요.** 예를 들어 오버레이에서 속성의 `scope_key`를 켜면 객체 조건으로 권한을 가르는 호출자용 스키마가 만들어져요.
+
+- **업그레이드가 됐는지 확인해요.** 운영자나 관리자의 토큰으로 `GET /v1/server-info`를 불러요(읽기만 하고 아무것도 바꾸지 않아요). `migrations`(`build`는 실행 파일에 든 수, `applied`는 데이터베이스에 적용된 수), `storage_format`(`build`와 `stored`), `computation_rules.build`, `query_schema_generator`(`build`와 KG마다의 `generator`)가 나와요. `build`와 데이터베이스 쪽 값이 같으면 업그레이드가 끝난 거예요. `praxium version --compat`의 `numbers`와 같은 번호를 실행 중인 서버에서 읽는 거예요. PostgreSQL이 아닌 저장소(`store`가 `memory`나 `file`)에는 데이터베이스 쪽 값(`applied`, `stored`)이 `null`이에요.
 
 ### 4.3 다운그레이드
 
