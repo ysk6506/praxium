@@ -450,7 +450,10 @@ describe("[REQ-736] the sources and the form to start a run", () => {
 
   it("says in words that the server does not ingest, when the start is refused with 503", async () => {
     api(["operator"], {
-      "POST /v1/sync-runs": problem(503, "server.ingest_disabled"),
+      "POST /v1/sync-runs": problem(503, "server.feature_disabled", {
+        feature: "source_ingestion",
+        flag: "-source-ingestion",
+      }),
     });
     await show(<RunsScreen onOpenRun={() => {}} />);
     await choose("소스", "src_a");
@@ -460,8 +463,14 @@ describe("[REQ-736] the sources and the form to start a run", () => {
 
   it("says in words that the server does not ingest, when the lists cannot be read", async () => {
     api(["operator"], {
-      "GET /v1/sources": problem(503, "server.ingest_disabled"),
-      "GET /v1/sync-runs": problem(503, "server.ingest_disabled"),
+      "GET /v1/sources": problem(503, "server.feature_disabled", {
+        feature: "source_ingestion",
+        flag: "-source-ingestion",
+      }),
+      "GET /v1/sync-runs": problem(503, "server.feature_disabled", {
+        feature: "source_ingestion",
+        flag: "-source-ingestion",
+      }),
     });
     await show(<RunsScreen onOpenRun={() => {}} />);
     expect(alerts()).toContain("수집을 하지 않습니다");

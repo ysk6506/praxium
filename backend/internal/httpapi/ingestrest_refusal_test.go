@@ -52,7 +52,7 @@ func irShell(t *testing.T) *ingestsvc.Service {
 }
 
 // [REQ-719] [REQ-493]
-// A server that was not started with -source-ingestion answers each of the six routes with its own code (503 server.ingest_disabled), not
+// A server that was not started with -source-ingestion answers each of the six routes with its own code (503 server.feature_disabled), not
 // with the answer of a route that is missing, and only to a caller who may use the route: a viewer who starts a run is refused as a
 // viewer, and a caller with no token is refused for it.
 func TestIngestRestAServerWithoutTheServiceSaysSo(t *testing.T) {
@@ -67,7 +67,7 @@ func TestIngestRestAServerWithoutTheServiceSaysSo(t *testing.T) {
 	} {
 		r := operator.send(smp, true, "Idempotency-Key", "key-00000001")
 		operator.irFits(smp.method, strings.TrimSuffix(template, "?list"), r)
-		if r.status != http.StatusServiceUnavailable || r.code(t) != "server.ingest_disabled" {
+		if r.status != http.StatusServiceUnavailable || r.code(t) != "server.feature_disabled" {
 			t.Errorf("%s %s without the service: %d %s", smp.method, smp.target, r.status, r.body)
 		}
 		if r := operator.send(smp, false); r.status != http.StatusUnauthorized {
@@ -78,7 +78,7 @@ func TestIngestRestAServerWithoutTheServiceSaysSo(t *testing.T) {
 	if r := viewer.send(sample{method: "POST", target: "/v1/sync-runs", body: irStartBody}, true); r.status != http.StatusForbidden {
 		t.Errorf("a viewer starts a run on a server without the service: %d %s", r.status, r.body)
 	}
-	if r := viewer.get("/v1/sources"); r.status != http.StatusServiceUnavailable || r.code(t) != "server.ingest_disabled" {
+	if r := viewer.get("/v1/sources"); r.status != http.StatusServiceUnavailable || r.code(t) != "server.feature_disabled" {
 		t.Errorf("a viewer reads the sources of a server without the service: %d %s", r.status, r.body)
 	}
 }

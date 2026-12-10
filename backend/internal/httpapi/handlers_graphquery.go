@@ -25,7 +25,7 @@ type graphQueryBody struct {
 // graphQuery serves POST /v1/kgs/{kg}/graph-store:query.
 func (c *call) graphQuery() {
 	if c.s.cypher == nil {
-		c.fail("server.unavailable", map[string]any{"reason": "graph_query_not_served"})
+		c.featureOff(featureGraphQuery)
 		return
 	}
 	c.w.Header().Set("Cache-Control", "no-store")

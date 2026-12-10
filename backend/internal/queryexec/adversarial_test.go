@@ -301,3 +301,30 @@ func TestAdversarialTheCheckOfTheHardeningSeesWhatIsNotTaken(t *testing.T) {
 		}
 	}
 }
+
+// [REQ-582] A superuser hardens the database once for the account the server logs in as: the public loses the rights and the account keeps them,
+// so that a server that is not a superuser answers the queries (ADR-0214).
+func TestAdversarialTheDatabaseIsHardenedOnceForAnotherAccount(t *testing.T) {
+	w := newWorld(t)
+	w.run(`DROP ROLE IF EXISTS hardened_app`)
+	w.run(`CREATE ROLE hardened_app NOLOGIN`)
+	t.Cleanup(func() { w.run(`DROP OWNED BY hardened_app`); w.run(`DROP ROLE IF EXISTS hardened_app`) })
+	w.run(`GRANT EXECUTE ON FUNCTION pg_catalog.pg_sleep(double precision) TO PUBLIC`)
+	if err := HardenFor(contextBackground(), w.db, "hardened_app"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckHardened(contextBackground(), w.db); err != nil {
+		t.Fatalf("after the hardening for another account: %v", err)
+	}
+	for _, q := range []string{
+		`SELECT has_function_privilege('hardened_app', 'pg_catalog.set_config(text,text,boolean)', 'EXECUTE')`,
+		`SELECT has_function_privilege('hardened_app', 'pg_catalog.pg_advisory_xact_lock(bigint)', 'EXECUTE')`,
+		`SELECT has_language_privilege('hardened_app', 'plpgsql', 'USAGE')`,
+		`SELECT has_table_privilege('hardened_app', 'pg_catalog.pg_stat_activity', 'SELECT')`,
+		`SELECT NOT has_function_privilege('public', 'pg_catalog.pg_sleep(double precision)', 'EXECUTE')`,
+	} {
+		if got := w.text(q); got != "true" {
+			t.Errorf("%s = %s", q, got)
+		}
+	}
+}

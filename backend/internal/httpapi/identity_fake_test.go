@@ -27,6 +27,9 @@ type idhDirectory struct {
 	fail    error
 	broken  error
 	next    int
+	// held, when set, makes CreatePrincipal tell on entered that it came and wait for held to close: a call that is still running.
+	entered chan struct{}
+	held    chan struct{}
 }
 
 func idhNewDirectory() *idhDirectory {
@@ -67,6 +70,10 @@ func (d *idhDirectory) AuthenticateContext(_ context.Context, token string) (acc
 }
 
 func (d *idhDirectory) CreatePrincipal(_ context.Context, actor access.Subject, req access.PrincipalRequest) (access.Principal, error) {
+	if d.held != nil {
+		d.entered <- struct{}{}
+		<-d.held
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.broken != nil {

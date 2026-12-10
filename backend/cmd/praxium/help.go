@@ -52,6 +52,7 @@ Check a FalkorDB (before the first copy of a KG into it, and after the server is
 Run a server
   api serve    The REST API server: production with built-in sign-in (access tokens), or development mode
   api routes   List the routes the server registers
+  api harden   Harden the database for the queries once, as a superuser, so that the server needs none
   definitions status   Ask a running server which definition set it holds and the set each KG writes with
 
 Sign-in (access tokens; there are no passwords)
@@ -100,6 +101,7 @@ func commandHelps() map[string]helpEntry {
 	adminHelpEntries(out)
 	secretHelpEntries(out)
 	falkorHelpEntries(out)
+	hardenHelpEntries(out)
 	benchHelpEntries(out)
 	sampleSourceHelpEntries(out)
 	return out
@@ -111,9 +113,10 @@ func baseHelpEntries(out map[string]helpEntry) {
   assemble   print the document the parts under backend/internal/contract/openapi/parts assemble to
   check      fail when the committed document is not what the parts assemble to
 `}
-	out["api"] = helpEntry{usage: "usage: praxium api serve|routes", body: `The REST API server.
+	out["api"] = helpEntry{usage: "usage: praxium api serve|routes|harden", body: `The REST API server.
   serve    run the server (praxium api serve --help)
   routes   list the routes the server registers (praxium api routes --json)
+  harden   harden the database for the queries once, as a superuser (praxium api harden --help)
 `}
 	out["api routes"] = helpEntry{usage: "usage: praxium api routes --json", body: "Prints the routes the server registers as JSON, for the conformance check of the contract.\n"}
 	out["worldgen"] = helpEntry{usage: "usage: praxium worldgen [flags]", body: worldgenHelp}

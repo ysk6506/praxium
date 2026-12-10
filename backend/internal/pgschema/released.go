@@ -37,6 +37,9 @@ type Release struct {
 	// Formats are the numbers of the formats of the files and the storage of the release, by their names. The program that makes the
 	// record names them; this unit does not read them.
 	Formats map[string]int `json:"formats"`
+	// Numbers are the numbers of the release that do not decide whether a build can be taken back to it, but what the first start or the first run does:
+	// the computation rules and the number of the migrations (ADR-0214). A record that has none (an older one) says nothing of them.
+	Numbers map[string]int `json:"numbers,omitempty"`
 	// Standard is the manifest of the standard model of the release with its default search set, for no KG (the number 0).
 	Standard Manifest `json:"standard"`
 }

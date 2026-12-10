@@ -34,3 +34,16 @@ func fieldProblem(entries ...FieldError) *Problem {
 type BodyTooLargeError struct{ Limit int64 }
 
 func (e *BodyTooLargeError) Error() string { return fmt.Sprintf("body larger than %d bytes", e.Limit) }
+
+// FeatureOff is the answer of a server that has not the feature: it was not started with the flag, or its store cannot do it (ADR-0214). The REST routes
+// and the MCP tools say it the same way. flag and store are left out of the params when they are empty.
+func FeatureOff(feature, flag, store string) *Problem {
+	params := map[string]any{"feature": feature}
+	if flag != "" {
+		params["flag"] = flag
+	}
+	if store != "" {
+		params["store"] = store
+	}
+	return &Problem{Code: "server.feature_disabled", Params: params}
+}

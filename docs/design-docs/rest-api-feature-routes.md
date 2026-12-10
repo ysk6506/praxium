@@ -146,6 +146,7 @@ follows:
 | 기능 | 경로 |
 |---|---|
 | 기동 여부, 요청 수신 가능 여부, 기동 완료 여부 | `GET /v1/health/live`, `GET /v1/health/ready`, `GET /v1/health/started` |
+| 서버가 쓰는 번호(마이그레이션, 저장 형식, 계산 규칙, 생성기. `operator`, `admin`. ADR-0214) | `GET /v1/server-info` |
 | 진단 | `POST /v1/ops/diagnose` |
 | 운영 액션의 목록과 미리 실행 | `GET /v1/ops/actions`, `POST /v1/ops/actions/{action}:dry-run` |
 | 운영 액션 요청(액션마다 하나) | `POST /v1/ops/actions/{action}/runs` |
