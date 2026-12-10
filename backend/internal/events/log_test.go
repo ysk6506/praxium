@@ -329,3 +329,45 @@ func TestAnEventOfAnAlertCarriesOnlyIDsAndCodes(t *testing.T) {
 		t.Error("ValidRef does not tell an id from a sentence")
 	}
 }
+
+// [REQ-1293] the event of the objects that changed carries the ids of the objects and no value: at most MaxObjectIDs ids of the form of an id, a type that is a
+// name of a type, a change of the two and a flag; anything else is refused.
+func TestAnEventOfObjectsThatChangedCarriesOnlyIDsAndNoValue(t *testing.T) {
+	l, _ := newLog(t, 5, 0, 0)
+	res := events.Resource{Type: "kgs", ID: "main"}
+	ids := func(n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = "obj-" + strings.Repeat("a", 10) + strings.Repeat("b", 5) + string(rune('a'+i%26)) + string(rune('a'+i/26%26))
+		}
+		return out
+	}
+	good := func() map[string]any {
+		return map[string]any{"type": "Rack", "change": events.ChangeVolatile, "object_ids": ids(events.MaxObjectIDs), "truncated": true, "generation": 3}
+	}
+	for name, mutate := range map[string]func(map[string]any){
+		"more ids than the cap":      func(m map[string]any) { m["object_ids"] = ids(events.MaxObjectIDs + 1) },
+		"an id that is a sentence":   func(m map[string]any) { m["object_ids"] = []string{"rack 12 is hot"} },
+		"ids of the wrong type":      func(m map[string]any) { m["object_ids"] = []any{1, 2} },
+		"a type that is a sentence":  func(m map[string]any) { m["type"] = "the racks of the room" },
+		"a change outside the two":   func(m map[string]any) { m["change"] = "removed" },
+		"a flag that is a string":    func(m map[string]any) { m["truncated"] = "yes" },
+		"a value of an object":       func(m map[string]any) { m["power_state"] = "on" },
+		"a missing list of the ids":  func(m map[string]any) { delete(m, "object_ids") },
+		"a missing flag of the cut":  func(m map[string]any) { delete(m, "truncated") },
+		"a generation that is below": func(m map[string]any) { m["generation"] = -1 },
+	} {
+		m := good()
+		mutate(m)
+		if _, err := l.Append(events.KindObjectsChanged, res, "main", m); err == nil {
+			t.Errorf("%s: the event was kept", name)
+		}
+	}
+	ev, err := l.Append(events.KindObjectsChanged, res, "main", good())
+	if err != nil {
+		t.Fatalf("the good event was refused: %v", err)
+	}
+	if got, ok := ev.Data["object_ids"].([]string); !ok || len(got) != events.MaxObjectIDs {
+		t.Errorf("the ids of the event: %v", ev.Data["object_ids"])
+	}
+}

@@ -34,6 +34,10 @@ func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 	if ingestsvc.AcceptRefused(err) {
 		return "invalid_input.accept_invalid", map[string]any{"allowed": ingestsvc.AcceptCodes()}
 	}
+	var full *ingestsvc.StreamFullError
+	if errors.As(err, &full) {
+		return "rate_limited.ingest_stream_full", map[string]any{"limit_kind": full.Which, "retry_after_seconds": int(full.RetryAfter.Round(time.Second).Seconds())}
+	}
 	code := kernel.CodeOf(err)
 	if problem, params, ok := entranceProblem(code, ref); ok {
 		return problem, params
@@ -87,6 +91,8 @@ func entranceProblem(code kernel.Code, ref ingestRef) (string, map[string]any, b
 		return "conflict.state_not_allowed", map[string]any{"resource": "source", "id": ref.source, "reason": "push_closed"}, true
 	case ingestsvc.CodePushDataset:
 		return "not_found.resource", map[string]any{"resource": "dataset", "id": ref.dataset}, true
+	case ingestsvc.CodeStreamUnsupported:
+		return "server.feature_disabled", map[string]any{"feature": "source_stream", "store": "postgres"}, true
 	case ingestsvc.CodeMaskUnsupported:
 		return "server.feature_disabled", map[string]any{"feature": "source_masking", "store": "postgres"}, true
 	}
