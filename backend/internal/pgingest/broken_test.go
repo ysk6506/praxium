@@ -2,12 +2,11 @@ package pgingest
 
 import (
 	"fmt"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"testing"
+	"time"
 )
 
 // pgiBroken is a server whose tables were damaged: the calls that need a table that is gone or has another name fail with an

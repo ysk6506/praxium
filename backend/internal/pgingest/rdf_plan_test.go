@@ -5,11 +5,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"strings"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"strings"
+	"testing"
 )
 
 // rdfLoadMany keeps n raw records, receives all of them (one in ten changed) and waits for one in a hundred, in the first dataset.

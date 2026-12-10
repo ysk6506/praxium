@@ -108,7 +108,7 @@ type identRun struct {
 	srcNo int64
 	runNo int64
 	st    *identState
-	seen  identObserver
+	seen  IdentObserver
 }
 
 // t is the name of a table of the KG of the run.
@@ -273,7 +273,7 @@ func (s *Store) loadIdent(ctx context.Context, tx *sql.Tx, lease ingest.RunLease
 	if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
 		return nil, err
 	}
-	return &identRun{kgNo: kgNo, srcNo: run.srcNo, runNo: lease.No, st: &st, seen: s.identSeen}, nil
+	return &identRun{kgNo: kgNo, srcNo: run.srcNo, runNo: lease.No, st: &st, seen: s.IdentSeen}, nil
 }
 
 // ownsCalc says that the tables of the computation are the run's: the comparison of the step before wrote its number there, and a
@@ -393,10 +393,10 @@ func (r *identRun) unit(ctx context.Context, tx *sql.Tx) error {
 	return kernel.Errorf(kernel.CodeInternal, "the identification has no unit for %q", r.st.Phase)
 }
 
-// identObserver is a hook of the tests: it is told each statement of a unit, in the transaction of the unit, before it runs (the tests
+// IdentObserver is a hook of the tests: it is told each statement of a unit, in the transaction of the unit, before it runs (the tests
 // of the plans ask the server how it will run it). It belongs to a Store, so tests that run side by side do not meet; the code that
 // runs leaves it nil.
-type identObserver func(tx *sql.Tx, what, query string, args []any)
+type IdentObserver func(tx *sql.Tx, what, query string, args []any)
 
 // saw tells the hook of the tests a statement.
 func (r *identRun) saw(tx *sql.Tx, what, query string, args ...any) {

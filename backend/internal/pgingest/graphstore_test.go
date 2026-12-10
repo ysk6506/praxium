@@ -1,12 +1,11 @@
 package pgingest
 
 import (
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"testing"
+	"time"
 )
 
 // The graph stores a person registered are kept and changed, a store that a KG is copied into cannot be deleted, a fixed graph name belongs to

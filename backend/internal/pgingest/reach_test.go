@@ -2,12 +2,11 @@ package pgingest
 
 import (
 	"context"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"testing"
+	"time"
 )
 
 // [REQ-701]

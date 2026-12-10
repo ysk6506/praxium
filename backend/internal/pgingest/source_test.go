@@ -4,13 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"testing"
+	"time"
 )
 
 // pgiPartitions is how many partitions of the tables of the sources the KG has for a source.

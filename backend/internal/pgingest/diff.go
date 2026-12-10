@@ -76,7 +76,7 @@ type diffState struct {
 type diffRun struct {
 	kgNo int64
 	st   *diffState
-	seen identObserver
+	seen IdentObserver
 }
 
 func (r *diffRun) saw(tx *sql.Tx, what, query string, args ...any) {
@@ -231,7 +231,7 @@ func (s *Store) loadDiff(ctx context.Context, tx *sql.Tx, lease ingest.RunLease,
 	if in.Diff.Tally == nil {
 		in.Diff.Tally = map[string]int{}
 	}
-	return &diffRun{kgNo: kgNo, st: &in.Diff, seen: s.diffSeen}, true, nil
+	return &diffRun{kgNo: kgNo, st: &in.Diff, seen: s.DiffSeen}, true, nil
 }
 
 // mustDiff is loadDiff for a call that needs the step to have begun.

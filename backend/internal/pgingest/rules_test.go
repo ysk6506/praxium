@@ -1,14 +1,13 @@
 package pgingest
 
 import (
+	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"io/fs"
 	"strings"
 	"testing"
 	"testing/fstest"
-
-	"github.com/ysk6506/praxium/backend/internal/ingest"
-	"github.com/ysk6506/praxium/backend/internal/pgconn"
-	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
 // [REQ-559]

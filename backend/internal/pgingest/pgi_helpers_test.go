@@ -4,21 +4,17 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"iter"
-	"strings"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
+	"iter"
+	"strings"
+	"testing"
+	"time"
 )
-
-// The tests of this unit run on a real server. Every helper, type and field that they add starts with pgi, so that none of them
-// meets a name of another test file.
 
 const pgiSourceJSON = `{"id":"src_pgi","name":"pgi","adapter":"file","datasets":[
  {"id":"ds_places","parser":"csv","natural_key":["row_id"],"columns":[{"name":"row_id"},{"name":"site"},{"name":"building"},{"name":"floor"},{"name":"room"},{"name":"rack"},{"name":"tag"}]},
@@ -40,11 +36,11 @@ const pgiMappingJSON = `{"feeds":[
 ],
 "links":[{"id":"l_mounted","link_type":"MOUNTED_IN","from":{"feed":"f_server","columns":["rack_tag"]},"to":{"feed":"f_rack","columns":["tag"]},"condition":"same_key","basis":"declared"}]}`
 
-const (
-	pgiPlaces  = "row_id,site,building,floor,room,rack,tag\n1,HQ,B1,F1,R1,rack a,RK1\n2,HQ,B1,F1,R1,rack b,RK2\n3,HQ,B1,F2,R2,rack c,RK3\n"
-	pgiServers = "asset_id,serial,manufacturer,rack_tag,power_state\nSV1,sn1,Zorvane,RK1,on\nSV2,sn2,Zorvane,RK2,off\n"
-	pgiVMs     = "{\"uuid\":\"u-1\",\"name\":\"vm one\"}\n{\"uuid\":\"u-2\",\"name\":\"vm two\"}\n"
-)
+const pgiPlaces = "row_id,site,building,floor,room,rack,tag\n1,HQ,B1,F1,R1,rack a,RK1\n2,HQ,B1,F1,R1,rack b,RK2\n3,HQ,B1,F2,R2,rack c,RK3\n"
+
+const pgiServers = "asset_id,serial,manufacturer,rack_tag,power_state\nSV1,sn1,Zorvane,RK1,on\nSV2,sn2,Zorvane,RK2,off\n"
+
+const pgiVMs = "{\"uuid\":\"u-1\",\"name\":\"vm one\"}\n{\"uuid\":\"u-2\",\"name\":\"vm two\"}\n"
 
 // pgiTexts is a reader of the datasets of a source from texts; a dataset it has no text of is not given.
 type pgiTexts map[string]string

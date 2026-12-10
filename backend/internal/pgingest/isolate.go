@@ -40,7 +40,7 @@ type isoRun struct {
 	kgNo  int64
 	runNo int64
 	st    *isoState
-	seen  identObserver
+	seen  IdentObserver
 }
 
 func (r *isoRun) saw(tx *sql.Tx, what, query string, args ...any) {
@@ -176,7 +176,7 @@ func (s *Store) loadIsolate(ctx context.Context, tx *sql.Tx, lease ingest.RunLea
 		// the phase of the ends of such a step did not write the order the check of the cardinality reads
 		return nil, false, kernel.Errorf(kernel.CodeInternal, "the fifth step of the run %d began with no order of the sources (a program before ADR-0160): discard the run", lease.No)
 	}
-	return &isoRun{kgNo: kgNo, runNo: lease.No, st: &in.Isolate, seen: s.isoSeen}, true, nil
+	return &isoRun{kgNo: kgNo, runNo: lease.No, st: &in.Isolate, seen: s.IsoSeen}, true, nil
 }
 
 // mustIsolate is loadIsolate for a call that needs the step to have begun.

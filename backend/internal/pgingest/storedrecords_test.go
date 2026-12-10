@@ -2,11 +2,10 @@ package pgingest
 
 import (
 	"fmt"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/ysk6506/praxium/backend/internal/ingest"
 )
 
 // [REQ-219] The records a KG keeps for a dataset are read for the candidate KG: whole when they fit the limit, else a sample that is the same on the next read.

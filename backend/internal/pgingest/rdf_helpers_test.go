@@ -4,21 +4,17 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"sort"
-	"strings"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
+	"sort"
+	"strings"
+	"testing"
+	"time"
 )
-
-// The tests of the comparison of the received rows with the raw records (ADR-0102). Every helper, type and field they add starts
-// with rdf, so that none meets a name of another test file of this folder.
 
 // rdfT0 is the time of the first run of a test; the runs after it are some hours later.
 var rdfT0 = time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -235,27 +231,6 @@ func (s *rdfSetup) rdfCalcWaits(t *testing.T) []rdfWaitOut {
 	return out
 }
 
-// rdfRecordsOf is the records by key of a dataset.
-func rdfByKey(rs []rdfRecord, dataset string) map[string]rdfRecord {
-	out := map[string]rdfRecord{}
-	for _, r := range rs {
-		if r.Dataset == dataset {
-			out[r.Key] = r
-		}
-	}
-	return out
-}
-
-func rdfWaitsByKey(ws []rdfWaitOut, dataset string) map[string][]rdfWaitOut {
-	out := map[string][]rdfWaitOut{}
-	for _, w := range ws {
-		if w.Dataset == dataset {
-			out[w.Key] = append(out[w.Key], w)
-		}
-	}
-	return out
-}
-
 // rdfRun runs the whole comparison and fails the test on an error.
 func (s *rdfSetup) rdfRun(t *testing.T, l ingest.RunLease, st ingest.RawDiffStart) ingest.RawDiffReport {
 	t.Helper()
@@ -297,5 +272,3 @@ func (s *rdfSetup) rdfSettle(t *testing.T, l ingest.RunLease) {
 	}
 	s.e.exec(t, trunc)
 }
-
-func rdfTimes(h int) time.Time { return rdfT0.Add(time.Duration(h) * time.Hour) }

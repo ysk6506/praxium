@@ -2,14 +2,10 @@ package pgingest
 
 import (
 	"fmt"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"testing"
 )
-
-// The tests of the read of the problems of a source (ADR-0139). Every helper starts with prb, so that none meets a name of another test
-// file of this folder.
 
 // prbPut writes a problem of a record of the source of the setup.
 func prbPut(s *rdfSetup, t *testing.T, src int64, dataset, key, field, kind, reason string) {

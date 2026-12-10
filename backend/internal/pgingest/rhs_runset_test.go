@@ -1,18 +1,14 @@
 package pgingest
 
 import (
-	"slices"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"slices"
+	"testing"
+	"time"
 )
-
-// The tests of the definition set a run keeps and of the gate it gives way (ADR-0156). Every helper they add starts with rhs, and they
-// declare no method.
 
 // [REQ-795] [REQ-415]
 // A run opened with a definition set keeps its number and effective hash beside its record (migration 0014), in the transaction that opens

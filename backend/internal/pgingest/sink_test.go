@@ -3,13 +3,12 @@ package pgingest
 import (
 	"context"
 	"fmt"
-	"iter"
-	"strings"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"iter"
+	"strings"
+	"testing"
 )
 
 // pgiHash is a raw hash of 64 hex characters.

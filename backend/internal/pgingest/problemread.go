@@ -60,7 +60,7 @@ func (s *Store) ReadSourceProblems(ctx context.Context, kg graph.KGID, source st
 			return err
 		}
 		out.Attached = true
-		r := prbRead{ctx: ctx, tx: tx, table: pgschema.Qualified(pgschema.SchemaName(kgNo), pgschema.TableRecordProblem), src: srcNo, q: q, seen: s.prbSeen}
+		r := prbRead{ctx: ctx, tx: tx, table: pgschema.Qualified(pgschema.SchemaName(kgNo), pgschema.TableRecordProblem), src: srcNo, q: q, seen: s.PrbSeen}
 		if q.Count {
 			if out.Total, err = r.count(); err != nil {
 				return err
@@ -79,7 +79,7 @@ type prbRead struct {
 	table string
 	src   int64
 	q     ingest.ProblemQuery
-	seen  identObserver
+	seen  IdentObserver
 }
 
 // kindsArg is the kinds the query names as an array, or NULL for every kind.

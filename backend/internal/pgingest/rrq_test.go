@@ -1,18 +1,14 @@
 package pgingest
 
 import (
-	"slices"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"slices"
+	"testing"
+	"time"
 )
-
-// The tests of what the service of the runs asks of the record of runs (ADR-0134). Every helper they add starts with rrq, so that none
-// meets a name of another test file of this folder; they declare no method.
 
 // rrqPut puts a source of one dataset to the KG and gives its number.
 func rrqPut(t *testing.T, e *pgiEnv, kg graph.KG, source string) int64 {

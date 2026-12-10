@@ -2,9 +2,8 @@ package pgingest
 
 import (
 	"encoding/json"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"testing"
 )
 
 // [REQ-783]

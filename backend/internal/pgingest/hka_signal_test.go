@@ -1,6 +1,8 @@
 package pgingest
 
-import "testing"
+import (
+	"testing"
+)
 
 // [REQ-863]
 func TestHkaASignalIsMarkedOnceOnEveryRowOfTheSourceAndNeverTwice(t *testing.T) {

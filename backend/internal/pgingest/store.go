@@ -39,24 +39,24 @@ const (
 // Store is the record of runs, the sources of the KGs and the receiving of a source, on one database.
 type Store struct {
 	pool *pgconn.Pool
-	// identSeen is the hook the tests of the identification watch its statements by (see identObserver); it is nil in the code that runs.
-	identSeen identObserver
-	// expTest is the hook the tests of the expansion use (expand.go); it is nil in the code that runs.
-	expTest *expHook
-	// rcpSeen is the hook the tests of the computation of the objects watch its statements by; it is nil in the code that runs.
-	rcpSeen identObserver
-	// rclSeen is the same for the computation of the links (ADR-0122); it is nil in the code that runs.
-	rclSeen identObserver
-	// isoSeen is the same for the fifth step (ADR-0123); it is nil in the code that runs.
-	isoSeen identObserver
-	// diffSeen is the same for the difference of the fifth step (ADR-0127); it is nil in the code that runs.
-	diffSeen identObserver
-	// stlSeen is the same for the cleaning (ADR-0128); it is nil in the code that runs.
-	stlSeen identObserver
-	// liveSeen is the same for the count of the objects alive the safeguards ask for (ADR-0130); it is nil in the code that runs.
-	liveSeen identObserver
-	// prbSeen is the same for the read of a page of the record problems of a source (ADR-0154); it is nil in the code that runs.
-	prbSeen identObserver
+	// IdentSeen is the hook the tests of the identification watch its statements by (see IdentObserver); it is nil in the code that runs.
+	IdentSeen IdentObserver
+	// ExpTest is the hook the tests of the expansion use (expand.go); it is nil in the code that runs.
+	ExpTest *ExpHook
+	// RcpSeen is the hook the tests of the computation of the objects watch its statements by; it is nil in the code that runs.
+	RcpSeen IdentObserver
+	// RclSeen is the same for the computation of the links (ADR-0122); it is nil in the code that runs.
+	RclSeen IdentObserver
+	// IsoSeen is the same for the fifth step (ADR-0123); it is nil in the code that runs.
+	IsoSeen IdentObserver
+	// DiffSeen is the same for the difference of the fifth step (ADR-0127); it is nil in the code that runs.
+	DiffSeen IdentObserver
+	// StlSeen is the same for the cleaning (ADR-0128); it is nil in the code that runs.
+	StlSeen IdentObserver
+	// LiveSeen is the same for the count of the objects alive the safeguards ask for (ADR-0130); it is nil in the code that runs.
+	LiveSeen IdentObserver
+	// PrbSeen is the same for the read of a page of the record problems of a source (ADR-0154); it is nil in the code that runs.
+	PrbSeen IdentObserver
 }
 
 var _ ingest.RunLedger = (*Store)(nil)

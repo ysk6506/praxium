@@ -38,7 +38,7 @@ type rclRun struct {
 	kgNo  int64
 	runNo int64
 	st    *rclState
-	seen  identObserver
+	seen  IdentObserver
 }
 
 func (r *rclRun) saw(tx *sql.Tx, what, query string, args ...any) {
@@ -120,7 +120,7 @@ func (s *Store) loadLinks(ctx context.Context, tx *sql.Tx, lease ingest.RunLease
 	if in.Links == nil {
 		return nil, false, nil
 	}
-	return &rclRun{kgNo: kgNo, runNo: lease.No, st: in.Links, seen: s.rclSeen}, true, nil
+	return &rclRun{kgNo: kgNo, runNo: lease.No, st: in.Links, seen: s.RclSeen}, true, nil
 }
 
 // must is loadLinks for a call that needs the computation to have begun.

@@ -3,11 +3,10 @@ package pgingest
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
-	"testing"
-
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
+	"strings"
+	"testing"
 )
 
 // pgiReceive receives the texts into a new run of a KG with a tee, and says what the pages were.

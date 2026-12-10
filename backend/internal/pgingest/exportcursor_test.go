@@ -1,10 +1,9 @@
 package pgingest
 
 import (
+	"github.com/ysk6506/praxium/backend/internal/graph"
 	"testing"
 	"time"
-
-	"github.com/ysk6506/praxium/backend/internal/graph"
 )
 
 // The state of the copy of a KG into a graph is kept for each KG and target, replaced by the next one, read back as it was written, and goes

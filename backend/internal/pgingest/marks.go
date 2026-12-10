@@ -139,8 +139,8 @@ func (s *Store) LiveObjects(ctx context.Context, kg graph.KGID, bounds map[int]i
 		for _, no := range types {
 			var n int
 			query := liveObjectsSQL(kgNo, no)
-			if s.liveSeen != nil {
-				s.liveSeen(tx, "count the objects alive", query, []any{bounds[no]})
+			if s.LiveSeen != nil {
+				s.LiveSeen(tx, "count the objects alive", query, []any{bounds[no]})
 			}
 			if err := tx.QueryRowContext(ctx, query, bounds[no]).Scan(&n); err != nil {
 				return dbErr(err, "count the objects of a type that are alive")

@@ -44,7 +44,7 @@ type stlRun struct {
 	at                 string
 	cover              []rawDiffDataset
 	st                 *stlState
-	seen               identObserver
+	seen               IdentObserver
 	// marks is what the run read of the marks of its source (ADR-0130), which the cleaning puts out (⑤).
 	marks runMarks
 	// recheck says that the identification made the problems of the definitions again for the records of the source it read again from
@@ -242,7 +242,7 @@ func (s *Store) loadSettle(ctx context.Context, tx *sql.Tx, lease ingest.RunLeas
 			return nil, err
 		}
 	}
-	r := &stlRun{kgNo: kgNo, srcNo: run.srcNo, runNo: lease.No, defSet: run.defSet, at: in.RawDiff.At, cover: in.RawDiff.Datasets, st: in.Settle, seen: s.stlSeen,
+	r := &stlRun{kgNo: kgNo, srcNo: run.srcNo, runNo: lease.No, defSet: run.defSet, at: in.RawDiff.At, cover: in.RawDiff.Datasets, st: in.Settle, seen: s.StlSeen,
 		recheck: in.Identify.Recheck}
 	if in.Marks != nil {
 		r.marks = *in.Marks

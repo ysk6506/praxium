@@ -41,12 +41,12 @@ func expRules() []string {
 	return []string{ruleAll, ruleOld, ruleRetireOut, ruleRetireIn, ruleKeyOld, ruleKeyNew, ruleLimitOut, ruleLimitIn, ruleClaim}
 }
 
-// expHook is what the tests of the expansion watch it by: a rule that Skip says is not done (its units still go by, and nothing is
+// ExpHook is what the tests of the expansion watch it by: a rule that Skip says is not done (its units still go by, and nothing is
 // written), and the hook that is told every statement before it runs, as for the identification. It belongs to a Store; the code that
 // runs leaves it nil.
-type expHook struct {
+type ExpHook struct {
 	Skip func(rule string) bool
-	Seen identObserver
+	Seen IdentObserver
 }
 
 // expState is the place of the expansion and what it counts, kept under "expand" in the counts of the run.
@@ -71,7 +71,7 @@ type expRun struct {
 	kgNo  int64
 	runNo int64
 	st    *expState
-	hook  *expHook
+	hook  *ExpHook
 	// unsettled is how many pairs the identification of the run left (read of the counts of the run, not kept in the place): a run that
 	// left some makes no candidate for retirement.
 	unsettled int
@@ -181,7 +181,7 @@ func (s *Store) BeginExpand(ctx context.Context, lease ingest.RunLease, start in
 			return kernel.Errorf(ingest.CodeRunStage, "the identification of the run %d is at %s, so its records cannot be expanded", lease.No, id.Phase)
 		}
 		st := expState{Full: start.Full, Size: orInt(start.Rows, ingest.DefaultExpandRows), Cards: start.Cards, Feeds: start.Feeds}
-		e := &expRun{kgNo: kgNo, runNo: lease.No, st: &st, hook: s.expTest, unsettled: id.Counts.Unsettled}
+		e := &expRun{kgNo: kgNo, runNo: lease.No, st: &st, hook: s.ExpTest, unsettled: id.Counts.Unsettled}
 		if err := e.enter(ctx, tx, ""); err != nil {
 			return err
 		}
@@ -237,7 +237,7 @@ func (s *Store) loadExpand(ctx context.Context, tx *sql.Tx, lease ingest.RunLeas
 	if err != nil {
 		return nil, err
 	}
-	return &expRun{kgNo: kgNo, runNo: lease.No, st: &in.Expand, hook: s.expTest, unsettled: id.Counts.Unsettled}, nil
+	return &expRun{kgNo: kgNo, runNo: lease.No, st: &in.Expand, hook: s.ExpTest, unsettled: id.Counts.Unsettled}, nil
 }
 
 // ExpandPlace says where the expansion stands: see ingest.Expander.

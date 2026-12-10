@@ -3,22 +3,15 @@ package pgingest
 import (
 	"context"
 	"database/sql"
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
+	"testing"
+	"time"
 )
-
-// The tests of the lock of the definitions of a KG that a move of them and the opening of a run share, and of the set a run that is taken
-// over keeps (ADR-0162). The sets are made up. Every helper they add starts with rld, and they declare no method. Each side of a race is
-// held at a point the test chooses: one side holds the lock in a transaction of the test, the other is a call of this unit or of the store
-// of the KGs, and the test lets the first go once the second waits for the lock (pg_locks of this test's own database), so the order is
-// the test's and not the clock's.
 
 // rldSet is a made-up effective hash of the set no.
 func rldSet(t *testing.T, no int64) kernel.Hash {

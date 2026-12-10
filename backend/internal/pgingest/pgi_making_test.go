@@ -1,11 +1,10 @@
 package pgingest
 
 import (
-	"testing"
-	"time"
-
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"testing"
+	"time"
 )
 
 // [REQ-920]
