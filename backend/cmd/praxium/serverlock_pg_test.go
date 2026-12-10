@@ -152,7 +152,7 @@ func TestAServerHoldsItsConnectionsToOneBudgetAndSaysHowItDividedThem(t *testing
 	}
 	s = gsdServe(t, pgstore.NewTestDatabase(t), "-store-data-dir", r.e.dataDir, "-source-ingestion", "-secrets-key-file", r.keyFile, "-instance-name", "praxium-0",
 		"-db-max-connections", "64", "-store-write-conns", "4", "-store-read-conns", "3", "-store-query-conns", "2")
-	if sets, most := dbConnections(t, s.errs); sets != 4 || most != 4*(4+3+2)+1 {
+	if sets, most := dbConnections(t, s.errs); sets != 4 || most != 4*(4+3+2)+1+1 { // the store of the KGs has the connection of the audit record besides (ADR-0220)
 		t.Errorf("a server with -source-ingestion and its own sizes: %d sets, at most %d connections", sets, most)
 	}
 

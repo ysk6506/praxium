@@ -3,10 +3,14 @@ package pgstore
 import (
 	"context"
 	"database/sql"
-	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 )
 
 // [REQ-586] A line is added and read back with its fields; the table is picked by action, actor and target; the newest comes first.
@@ -143,5 +147,71 @@ func TestAuditRetentionDeletesInBatchesAndGoesOnTheNextCall(t *testing.T) {
 	cancel()
 	if n, err = au.Purge(cctx, before); err == nil || n != 0 {
 		t.Errorf("a context that ended: %d %v", n, err)
+	}
+}
+
+// holdWrites takes every connection of the write pool of the store with a transaction that stays open until release is closed, as the runs that apply
+// do; it returns when all of them are held.
+func holdWrites(t *testing.T, st *Store, n int) (release func()) {
+	t.Helper()
+	sh, err := st.rt.locate(graph.KGID{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop, held := make(chan struct{}), make(chan struct{}, n)
+	for i := 0; i < n; i++ {
+		go func() {
+			_ = sh.pool.TxOn(context.Background(), pgconn.WritePool, RoleApplier, false, func(tx *sql.Tx) error {
+				if _, err := tx.ExecContext(context.Background(), `SELECT 1`); err != nil {
+					return err
+				}
+				held <- struct{}{}
+				<-stop
+				return nil
+			})
+		}()
+	}
+	for i := 0; i < n; i++ {
+		<-held
+	}
+	var once sync.Once
+	release = func() { once.Do(func() { close(stop) }) }
+	t.Cleanup(release)
+	return release
+}
+
+// [REQ-586] [REQ-1195]
+// A line of the audit record is written with the connections kept for it (ADR-0220): the read of a caller waits for its line, and the runs that hold every
+// connection of the write pool must not leave it without. A store with no such connections leaves it waiting, which is what the kept ones are for.
+func TestALineOfTheAuditRecordIsWrittenWhileTheRunsHoldTheWholeWritePool(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name  string
+		audit int
+	}{{"audit connections kept", 1}, {"no audit connections", 0}} {
+		t.Run(tc.name, func(t *testing.T) {
+			dsn := pgconn.NewMigratedTestDatabase(t)
+			st, err := Open(ctx, Config{DSN: dsn, MaxOpenConns: 2, AuditConns: tc.audit})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = st.Close() })
+			release := holdWrites(t, st, 2)
+			defer release()
+			wctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+			defer cancel()
+			err = st.Audit().Append(wctx, AuditLine{Actor: "svc", ActorKind: "service_account", Action: "rest_read", TargetKind: "route", TargetID: "find", Outcome: "ok"})
+			if tc.audit > 0 && err != nil {
+				t.Fatalf("a line while the runs hold the write pool: %v", err)
+			}
+			if tc.audit == 0 && err == nil {
+				t.Fatal("a line was written while every connection of the write pool was held: the check holds nothing")
+			}
+			release()
+			lines, err := st.Audit().Query(ctx, AuditPick{Action: "rest_read"})
+			if want := min(tc.audit, 1); err != nil || len(lines) != want {
+				t.Fatalf("%d lines after the run, wanted %d: %v", len(lines), want, err)
+			}
+		})
 	}
 }

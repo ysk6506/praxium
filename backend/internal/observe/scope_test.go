@@ -146,3 +146,26 @@ func TestSignalsAreCutByScope(t *testing.T) {
 		t.Error("the caller sees no dataset of a type it reads")
 	}
 }
+
+// [REQ-181]
+// A caller whose grants cover some types and not others (no cut rows) is told the numbers of the records of a source, a dataset or a feed only when it reads
+// every type that is made of it: the records of a source that makes a type it reads and another it does not would give it the size of the other (R3-18,
+// ADR-0220). What it reads whole is given as before.
+func TestATypeOnlyCallerIsNotToldTheRecordsOfASourceThatMakesATypeItCannotRead(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := rowCutWorld(t)
+	records := func(kind, id string, sc observe.Scope) error {
+		_, _, err := svc.Signals(ctx, observe.SeriesQuery{KG: "main", Kind: kind, ID: id, Metrics: []string{observe.MRecordsReceived}}, sc)
+		return err
+	}
+	rackOnly, both := scopeOf(t, "Rack"), scopeOf(t, "Rack", "PhysicalServer")
+	if err := records(observe.ResSource, "src_inventory", rackOnly); kernel.CodeOf(err) != observe.CodeRowScope {
+		t.Errorf("the records of a source that makes a type the caller cannot read: %v", err)
+	}
+	if err := records(observe.ResSource, "src_inventory", both); err != nil {
+		t.Errorf("the records of a source whose types the caller reads: %v", err)
+	}
+	if err := records(observe.ResDataset, "src_inventory/ds_racks", rackOnly); err != nil {
+		t.Errorf("the records of a dataset that makes only a type the caller reads: %v", err)
+	}
+}

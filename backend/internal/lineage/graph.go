@@ -113,6 +113,8 @@ type Input struct {
 	Mappings []MappingDoc
 	// Queries are the saved queries and the edge definitions.
 	Queries []QueryDoc
+	// Monitors are the objectives and the rules of the alerts.
+	Monitors []MonitorDoc
 }
 
 // Graph is the lineage of one definition set.
@@ -204,6 +206,7 @@ func Build(in Input) *Graph {
 		g.addLinks(m, feeds)
 	}
 	g.addQueries(in.Queries)
+	g.addMonitors(in.Monitors)
 	return g
 }
 

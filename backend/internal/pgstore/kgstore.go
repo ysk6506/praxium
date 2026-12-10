@@ -82,6 +82,8 @@ type Store struct {
 	SchemaSeen func(ctx context.Context, step string, tx *sql.Tx) error
 	// record is called with every chunk that ApplyChunk wrote. Only tests set it (RecordChunks).
 	record func(graph.ChunkWrite)
+	// deleted is told of every KG whose delete ended (AfterDelete).
+	deleted deletedHooks
 }
 
 var _ graph.Store = (*Store)(nil)

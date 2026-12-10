@@ -304,6 +304,49 @@ func NewMigratedTestDatabase(tb TB) string {
 	})
 }
 
+// NewTestDatabaseMigratedThrough makes a database on the test server on which only the migrations up to version have run, with the files of this build, as the
+// release that ended with that migration left it (the migrations only add, and a file of a release is never changed): the start point of a test that upgrades
+// from it (REQ-817). It is a copy of a template made once, as NewMigratedTestDatabase's is. The checks of the start of the server (the version of PostgreSQL, the
+// old tables) run before the migrations, as Open runs them; the check of the storage format does not, as Open's last step.
+func NewTestDatabaseMigratedThrough(tb TB, version int) string {
+	tb.Helper()
+	return NewTestDatabaseFrom(tb, TestMigrationsKey()+"\nthrough "+strconv.Itoa(version), func(dsn string) error {
+		ctx := context.Background()
+		rc, err := Config{DSN: dsn}.resolve()
+		if err != nil {
+			return err
+		}
+		p, err := build(rc)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = p.Close() }()
+		steps, err := embedded()
+		if err != nil {
+			return err
+		}
+		var kept []migration
+		for _, m := range steps {
+			if m.version <= version {
+				kept = append(kept, m)
+			}
+		}
+		if len(kept) == 0 || kept[len(kept)-1].version != version {
+			return kernel.Errorf(kernel.CodeInvalidValue, "no migration of this build ends at %d", version)
+		}
+		if err := p.db.PingContext(ctx); err != nil {
+			return err
+		}
+		if err := gate(ctx, rc.ReadVersion, p.db); err != nil {
+			return err
+		}
+		if err := legacyGate(ctx, p.db); err != nil {
+			return err
+		}
+		return migrate(ctx, p, kept)
+	})
+}
+
 // TestMigrationsKey is the part of the key of a template that names the migrations of this build and the storage format
 // (NewTestDatabaseFrom): every file's number, name and checksum. Migrations that cannot be read put their error in the
 // key; Open fails with it when the template is made.

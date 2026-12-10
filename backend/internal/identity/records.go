@@ -28,6 +28,9 @@ type subjectRec struct {
 	CreatedBy   string    `json:"created_by"`
 	DisabledAt  time.Time `json:"disabled_at,omitzero"`
 	DisabledBy  string    `json:"disabled_by,omitempty"`
+	// External is the key of the identity of an identity provider this record was made for (external.go); empty for a user or a
+	// service account that an administrator made.
+	External string `json:"external,omitempty"`
 }
 
 // tokenRec is the stored form of a token: never the secret, only its hash. Its key in the store is the token ID.
