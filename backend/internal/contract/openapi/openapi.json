@@ -5246,6 +5246,10 @@
                 "items": {
                   "description": "A place where they differ.",
                   "properties": {
+                    "code": {
+                      "description": "The stable code of the difference: intent. or migration. and the field. A screen says it in its own words from the code and params.",
+                      "type": "string"
+                    },
                     "declared": {
                       "description": "What was declared.",
                       "type": "string"
@@ -5261,12 +5265,19 @@
                     "observed": {
                       "description": "What the dry run shows.",
                       "type": "string"
+                    },
+                    "params": {
+                      "additionalProperties": true,
+                      "description": "The values the sentence is made of: declared and observed.",
+                      "type": "object"
                     }
                   },
                   "required": [
                     "field",
+                    "code",
                     "declared",
                     "observed",
+                    "params",
                     "message"
                   ],
                   "type": "object"
@@ -5593,6 +5604,10 @@
             "items": {
               "description": "A place where they differ.",
               "properties": {
+                "code": {
+                  "description": "The stable code of the difference: intent. or migration. and the field. A screen says it in its own words from the code and params.",
+                  "type": "string"
+                },
                 "declared": {
                   "description": "What was declared.",
                   "type": "string"
@@ -5608,12 +5623,19 @@
                 "observed": {
                   "description": "What the dry run shows.",
                   "type": "string"
+                },
+                "params": {
+                  "additionalProperties": true,
+                  "description": "The values the sentence is made of: declared and observed.",
+                  "type": "object"
                 }
               },
               "required": [
                 "field",
+                "code",
                 "declared",
                 "observed",
+                "params",
                 "message"
               ],
               "type": "object"
@@ -6958,6 +6980,10 @@
                 "items": {
                   "description": "A place where they differ.",
                   "properties": {
+                    "code": {
+                      "description": "The stable code of the difference: intent. or migration. and the field. A screen says it in its own words from the code and params.",
+                      "type": "string"
+                    },
                     "declared": {
                       "description": "What was declared.",
                       "type": "string"
@@ -6973,12 +6999,19 @@
                     "observed": {
                       "description": "What the dry run shows.",
                       "type": "string"
+                    },
+                    "params": {
+                      "additionalProperties": true,
+                      "description": "The values the sentence is made of: declared and observed.",
+                      "type": "object"
                     }
                   },
                   "required": [
                     "field",
+                    "code",
                     "declared",
                     "observed",
+                    "params",
                     "message"
                   ],
                   "type": "object"
@@ -7026,6 +7059,10 @@
                 "items": {
                   "description": "A place where they differ.",
                   "properties": {
+                    "code": {
+                      "description": "The stable code of the difference: intent. or migration. and the field. A screen says it in its own words from the code and params.",
+                      "type": "string"
+                    },
                     "declared": {
                       "description": "What was declared.",
                       "type": "string"
@@ -7041,12 +7078,19 @@
                     "observed": {
                       "description": "What the dry run shows.",
                       "type": "string"
+                    },
+                    "params": {
+                      "additionalProperties": true,
+                      "description": "The values the sentence is made of: declared and observed.",
+                      "type": "object"
                     }
                   },
                   "required": [
                     "field",
+                    "code",
                     "declared",
                     "observed",
+                    "params",
                     "message"
                   ],
                   "type": "object"
@@ -7706,6 +7750,10 @@
                     "items": {
                       "description": "A place where they differ.",
                       "properties": {
+                        "code": {
+                          "description": "The stable code of the difference: intent. or migration. and the field. A screen says it in its own words from the code and params.",
+                          "type": "string"
+                        },
                         "declared": {
                           "description": "What was declared.",
                           "type": "string"
@@ -7721,12 +7769,19 @@
                         "observed": {
                           "description": "What the dry run shows.",
                           "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": true,
+                          "description": "The values the sentence is made of: declared and observed.",
+                          "type": "object"
                         }
                       },
                       "required": [
                         "field",
+                        "code",
                         "declared",
                         "observed",
+                        "params",
                         "message"
                       ],
                       "type": "object"
@@ -7774,6 +7829,10 @@
                     "items": {
                       "description": "A place where they differ.",
                       "properties": {
+                        "code": {
+                          "description": "The stable code of the difference: intent. or migration. and the field. A screen says it in its own words from the code and params.",
+                          "type": "string"
+                        },
                         "declared": {
                           "description": "What was declared.",
                           "type": "string"
@@ -7789,12 +7848,19 @@
                         "observed": {
                           "description": "What the dry run shows.",
                           "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": true,
+                          "description": "The values the sentence is made of: declared and observed.",
+                          "type": "object"
                         }
                       },
                       "required": [
                         "field",
+                        "code",
                         "declared",
                         "observed",
+                        "params",
                         "message"
                       ],
                       "type": "object"

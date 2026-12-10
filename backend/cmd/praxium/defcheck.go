@@ -2,16 +2,14 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 
-	"github.com/ysk6506/praxium/backend/internal/alert"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
+	"github.com/ysk6506/praxium/backend/internal/defkinds"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
-	"github.com/ysk6506/praxium/backend/internal/observe"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"github.com/ysk6506/praxium/backend/internal/savedquery"
 )
@@ -147,48 +145,29 @@ func (c setCheck) queryItemProblems(merged []definitions.ResolvedItem) []definit
 	return out
 }
 
-// objectiveProblems judges one objective (ADR-0203): the document is what a document of an objective must be, and its id is the name of the item.
-func objectiveProblems(it definitions.ResolvedItem) []definitions.Problem {
-	obj, ps := observe.ParseObjective(it.Body)
-	var out []definitions.Problem
+// itemProblems judges the document of one saved query, edge definition, objective or alert rule (defkinds.CheckItem): each problem is at the
+// pointer of its field with a code of its own and the values of its sentence (REQ-1272), and its sentence names the item as it always did.
+func itemProblems(it definitions.ResolvedItem) ([]definitions.Problem, bool) {
+	ps, _ := defkinds.CheckItem(it.Kind, it.Name, it.Body)
+	words := strings.ReplaceAll(it.Kind, "_", " ")
+	out := make([]definitions.Problem, 0, len(ps))
 	for _, p := range ps {
-		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the objective " + it.Name + p.Pointer + ": " + p.Message})
+		out = append(out, definitions.Problem{ItemID: it.ItemID, Pointer: p.Pointer, Code: p.Code, Params: p.Params, Message: "the " + words + " " + it.Name + p.Pointer + ": " + p.Message})
 	}
-	if len(ps) == 0 && obj.ID != it.Name {
-		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the objective is named " + it.Name + " and its document says " + obj.ID})
-	}
-	return out
-}
-
-// alertRuleProblems judges one rule of the alerts (ADR-0216): the document is what a document of a rule must be, and its id is the name of the item.
-func alertRuleProblems(it definitions.ResolvedItem) []definitions.Problem {
-	rule, ps := alert.ParseRule(it.Body)
-	var out []definitions.Problem
 	for _, p := range ps {
-		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the alert rule " + it.Name + p.Pointer + ": " + p.Message})
+		if strings.HasSuffix(p.Code, ".body.invalid") || strings.HasSuffix(p.Code, ".field.type") || strings.HasSuffix(p.Code, ".field.unknown") {
+			return out, false
+		}
 	}
-	if len(ps) == 0 && rule.ID != it.Name {
-		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the alert rule is named " + it.Name + " and its document says " + rule.ID})
-	}
-	return out
+	return out, true
 }
 
 // savedQueryProblems judges one saved query; tools holds the names of the tools of the ones before it.
 func savedQueryProblems(it definitions.ResolvedItem, tools map[string]string) []definitions.Problem {
-	var doc savedquery.Doc
-	if err := json.Unmarshal(it.Body, &doc); err != nil {
-		return []definitions.Problem{{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the saved query " + it.Name + " is no document of a saved query"}}
-	}
-	var out []definitions.Problem
-	if doc.ID != it.Name {
-		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the saved query is named " + it.Name + " and its document says " + doc.ID})
-	}
-	_, ps := doc.Normalize().Validate()
-	for _, p := range savedquery.Errors(ps) {
-		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: p.Code, Message: "the saved query " + it.Name + p.Pointer + ": " + p.Message})
-	}
+	out, _ := itemProblems(it)
 	if other, ok := tools[savedquery.ToolName(it.Name)]; ok {
-		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: savedquery.CodeToolName, Message: "the saved queries " + other + " and " + it.Name + " make the same name of a tool"})
+		out = append(out, definitions.Problem{ItemID: it.ItemID, Pointer: "/id", Code: savedquery.CodeToolName, Params: map[string]any{"other": other},
+			Message: "the saved queries " + other + " and " + it.Name + " make the same name of a tool"})
 	}
 	tools[savedquery.ToolName(it.Name)] = it.Name
 	return out
@@ -196,17 +175,7 @@ func savedQueryProblems(it definitions.ResolvedItem, tools map[string]string) []
 
 // edgeDefinitionProblems judges one edge definition; ok is false when its body is no document at all.
 func edgeDefinitionProblems(it definitions.ResolvedItem) (out []definitions.Problem, ok bool) {
-	var doc savedquery.EdgeDoc
-	if err := json.Unmarshal(it.Body, &doc); err != nil {
-		return []definitions.Problem{{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the edge definition " + it.Name + " is no document of an edge definition"}}, false
-	}
-	if doc.ID != it.Name {
-		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: string(kernel.CodeInvalidValue), Message: "the edge definition is named " + it.Name + " and its document says " + doc.ID})
-	}
-	for _, p := range doc.Validate() {
-		out = append(out, definitions.Problem{ItemID: it.ItemID, Code: p.Code, Message: "the edge definition " + it.Name + p.Pointer + ": " + p.Message})
-	}
-	return out, true
+	return itemProblems(it)
 }
 
 // edgeNameProblems finds the edge definitions whose view would take the name of a view of the model.
@@ -220,7 +189,7 @@ func (c setCheck) edgeNameProblems(merged []definitions.ResolvedItem, edgeIDs []
 		return nil
 	}
 	if err := pgschema.CheckEdgeViewNames(reg, edgeIDs); err != nil {
-		return []definitions.Problem{{Code: savedquery.CodeEdgeExists, Message: errText(err)}}
+		return []definitions.Problem{{Code: savedquery.CodeEdgeExists, Params: map[string]any{}, Message: errText(err)}}
 	}
 	return nil
 }
@@ -237,7 +206,7 @@ func problemsOf(err error) []definitions.Problem {
 	}
 	out := make([]definitions.Problem, 0, len(se.List)+1)
 	for _, e := range se.List {
-		out = append(out, definitions.Problem{Code: e.Code, Message: e.Line()})
+		out = append(out, definitions.Problem{Pointer: e.Pointer, Code: e.Code, Params: setErrorParams(e), Message: e.Line()})
 	}
 	if se.Omitted > 0 {
 		out = append(out, definitions.Problem{Code: string(kernel.CodeInvalidValue), Message: fmt.Sprintf("and %d more", se.Omitted)})
@@ -258,4 +227,25 @@ func setErrorsInOne(err error) error {
 	}
 	return kernel.Errorf(kernel.CodeInvalidValue, "the stored sources and mappings do not compile with these organization properties (%d problems): %s",
 		len(se.List)+se.Omitted, strings.Join(lines, "; "))
+}
+
+// setErrorParams are the values the sentence of an error of a document of a set is made of, with the name of the document.
+func setErrorParams(e ingest.SetError) map[string]any {
+	params := map[string]any{"document": e.Document, "name": e.Name}
+	for k, v := range e.Params {
+		params[k] = v
+	}
+	return params
+}
+
+// objectiveProblems judges one objective (ADR-0203): the document is what a document of an objective must be, and its id is the name of the item.
+func objectiveProblems(it definitions.ResolvedItem) []definitions.Problem {
+	ps, _ := itemProblems(it)
+	return ps
+}
+
+// alertRuleProblems judges one rule of the alerts (ADR-0216): the document is what a document of a rule must be, and its id is the name of the item.
+func alertRuleProblems(it definitions.ResolvedItem) []definitions.Problem {
+	ps, _ := itemProblems(it)
+	return ps
 }
