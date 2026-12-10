@@ -91,6 +91,12 @@ func (s *shaper) copiedHash() string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// CopiedHashOf is the copiedHash a graph's meta node says when the graph holds what the model gives at the level max: the value the server compares
+// with the graph's own, to know that a graph holds another set of properties than the one that is copied now (ADR-0217).
+func CopiedHashOf(reg *model.Registry, max model.Sensitivity) string {
+	return newShaperAt(reg, max).copiedHash()
+}
+
 // typeOf is the shape of the object type of a number.
 func (s *shaper) typeOf(no int) (*typeShape, error) {
 	if t, ok := s.shapes[no]; ok {

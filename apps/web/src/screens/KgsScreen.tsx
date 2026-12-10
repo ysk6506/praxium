@@ -47,7 +47,7 @@ function KgRow({ kg }: { readonly kg: KG }) {
           {kgStateName(kg.state)}
         </Badge>
       </Td>
-      <Td className="text-right tabular-nums">{kg.head_change_seq}</Td>
+      <Td className="text-right tabular-nums">{kg.head_change_seq ?? "-"}</Td>
       <Td className="whitespace-nowrap">{formatTimestamp(kg.created_at)}</Td>
     </Tr>
   );

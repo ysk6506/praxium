@@ -17,7 +17,7 @@ KG는 변경 시퀀스이고 버전은 확정 버전이에요(ADR-0009). 읽는 
 ### 1-1. KG 자원, 객체, 링크
 | 경로 | 메서드 | 설명 | 역할 | 작업 | 원천 |
 |---|---|---|---|---|---|
-| `/v1/kgs`, `/v1/kgs/{kg}` | GET | KG: `kg_id`, `alias`(`main`), `role`(`production`, `candidate`, `test`, `system`), `definition_set`(쓰는 정의 세트), `generation`, `head_change_seq`, `readable_through`, `projection_state`. 후보 KG와 테스트 KG와 시스템 KG도 여기에 있어요 | 읽기(KG를 범위에 가진) | - | kg-storage |
+| `/v1/kgs`, `/v1/kgs/{kg}` | GET | KG: `kg_id`, `alias`(`main`), `role`(`production`, `candidate`, `test`, `system`), `definition_set`(쓰는 정의 세트), `generation`, `head_change_seq`, `readable_through`(이 둘은 KG를 통째로 읽는 호출자에게만, ADR-0217), `projection_state`. 후보 KG와 테스트 KG와 시스템 KG도 여기에 있어요 | 읽기(KG를 범위에 가진) | - | kg-storage |
 | `/kgs/{kg}/objects` | GET | `find`의 짧은 형태: `filter[object_type][equals]`, `filter[<속성>][equals\|in\|prefix\|range]`, `filter[identifier][equals]`, `filter[text][equals]`, `filter[scope_id][equals]`. 숨김 속성으로 필터링하면 `permission.hidden_attribute`로 거절해요 | 읽기 | - | kg-queries |
 | `/kgs/{kg}/objects/{object_id}` | GET | `get`: `include`로 `attributes`, `identifiers`, `link_counts`, `evidence`, `provenance`. 속성별로 `value`, `unit`, `grade`, `basis`, `seen_at`, `stale` | 읽기 | - | kg-queries |
 | `/kgs/{kg}/objects:batch-get` | POST | 여러 객체를 한 번에 읽어요(`object_ids`, 같은 `include`). 안전함 | 읽기 | - | ADR-0016 |
@@ -62,7 +62,7 @@ POST /v1/kgs/main/queries:paths
 ### 1-3. 버전, 변경, 범위, 고정
 | 경로 | 메서드 | 설명 | 역할 | 작업 | 원천 |
 |---|---|---|---|---|---|
-| `/kgs/{kg}/graph-versions` | GET | 확정 버전의 목록(오래된 것부터). **구현(ADR-0182)**: `kg_version_id`, `no`, `previous_kg_version_id`, `change_seq`, `generation`, `definition_set`, `input_digest`, `graph_hash`, `executor_version`, `hash_rule_version`, `seal_kind`, `created_at`. `filter[seal_kind]`, `limit`, `cursor` | 읽기 | - | kg-queries, kg-storage |
+| `/kgs/{kg}/graph-versions` | GET | 확정 버전의 목록(오래된 것부터). **구현(ADR-0182)**: `kg_version_id`, `no`, `previous_kg_version_id`, `change_seq`, `generation`, `definition_set`, `input_digest`, `graph_hash`(`change_seq`, `input_digest`, `graph_hash`는 KG를 통째로 읽는 호출자에게만, ADR-0217), `executor_version`, `hash_rule_version`, `seal_kind`, `created_at`. `filter[seal_kind]`, `limit`, `cursor` | 읽기 | - | kg-queries, kg-storage |
 | `/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}` | GET | **구현(ADR-0182)**: 두 버전의 차이. 객체와 링크의 `added`, `changed`, `retired`, 바뀐 속성의 앞뒤 값, 개수(`counts`). `filter[entity]`, `filter[type]`, `filter[change_kind]`, `shape`(`summary`는 개수만), `limit`, `cursor`. 볼 수 없는 것은 세지 않고, 한도를 넘는 속성 값은 `masked` | 읽기 | - | kg-storage 6, ADR-0182 |
 | `/kgs/{kg}/graph-versions/{kg_version_id}` | GET | 한 버전: `change_seq`, `created_at`, `definition_version`, `input_digest`, `change_counts`, `projection_state`, `seal_kind`, `executor_version`, `hash_rule_version` | 읽기 | - | kg-storage |
 | `/kgs/{kg}/changes` | GET | 변경 목록(`changes`의 짧은 형태): `from_change_seq`, `to_change_seq`, `filter[object_type]`, `filter[change_kind]`. 페이지네이션의 `cursor`는 세대를 포함해요 | 읽기 | - | kg-queries |

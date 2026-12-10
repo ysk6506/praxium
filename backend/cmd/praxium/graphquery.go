@@ -125,7 +125,7 @@ func (d *cypherDesk) attempt(ctx context.Context, req kgread.CypherRequest, run 
 		return kgread.CypherAnswer{}, stop(access.OutcomeFailed, string(kernel.CodeOf(err)), d.unavailable(err))
 	}
 	defer func() { _ = cli.Close() }()
-	g, h := d.loaded(callCtx, cli, kg.Name, place, req, run)
+	g, h := d.loaded(callCtx, cli, kg, place, req, run)
 	if h != nil {
 		return kgread.CypherAnswer{}, h
 	}
@@ -175,7 +175,8 @@ func (d *cypherDesk) locate(ctx context.Context, req kgread.CypherRequest, run *
 }
 
 // loaded reads the meta node of the graph, which says what the graph holds, and checks the grade of the caller against the higher of that and the place.
-func (d *cypherDesk) loaded(ctx context.Context, cli *falkorsink.Client, kg string, place falkorPlace, req kgread.CypherRequest, run *graphQueryRun) (kgread.CypherGraph, *halt) {
+func (d *cypherDesk) loaded(ctx context.Context, cli *falkorsink.Client, row graph.KG, place falkorPlace, req kgread.CypherRequest, run *graphQueryRun) (kgread.CypherGraph, *halt) {
+	kg := row.Name
 	meta, found, err := cli.MetaRead(ctx, place.graph)
 	if err != nil {
 		return kgread.CypherGraph{}, stop(access.OutcomeFailed, string(kernel.CodeOf(err)), d.unavailable(err))
@@ -192,6 +193,14 @@ func (d *cypherDesk) loaded(ctx context.Context, cli *falkorsink.Client, kg stri
 	}
 	if !kgread.CypherAllowed(req.Grade, run.level) {
 		return g, stop(access.OutcomeDenied, "grade_below_graph", gradeProblem(kg, run.level))
+	}
+	// a graph that holds another set of properties than the one copied now may hold a value the model no longer lets out (a sensitivity raised): it is not read
+	// until it is made again, which is started now when nothing has started it (ADR-0217)
+	if d.cp.staleMeta(place, meta) {
+		d.cp.setStale(row.ID, true)
+		d.cp.kick(row.ID)
+		return g, stop(access.OutcomeRefused, "graph_rebuilding", &kgread.Problem{Code: "conflict.state_not_allowed", RetryAfter: graphRebuildRetry,
+			Params: map[string]any{"resource": "kg", "id": kg, "reason": "graph_rebuilding", "retry_after_seconds": graphRebuildRetry}})
 	}
 	return g, nil
 }

@@ -193,7 +193,7 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 		go q.followEvery(time.Minute)
 	}
 	if on.follow != nil {
-		on.follow.afterSwap = q.recheckLater
+		on.follow.addAfterSwap(q.recheckLater)
 	}
 	on.log.Info("praxium answers the queries", slog.Bool("harden", p.opts.queries.harden))
 	return q, func() { closeLogged(pool.Close, on.log) }, nil

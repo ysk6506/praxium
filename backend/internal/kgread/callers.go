@@ -112,8 +112,19 @@ func (s *Service) CheckKG(ctx context.Context, req Request) *Problem {
 
 // SeesKG gives, for a subject, what says whether it may see a KG, with its grants read once: the list of the KGs asks it for every KG of the list.
 func (s *Service) SeesKG(ctx context.Context, subject access.Subject) (func(graph.KG) bool, *Problem) {
+	sight, p := s.KGSight(ctx, subject)
+	if p != nil {
+		return nil, p
+	}
+	return func(kg graph.KG) bool { sees, _ := sight(kg); return sees }, nil
+}
+
+// KGSight gives, for a subject, what says how much of a KG it reads, with its grants read once: whether it sees the KG at all, and whether it reads it
+// whole (every object of every type, so that nothing of the KG is hidden from it). What describes the KG as a whole (its change numbers, its hashes, the
+// size of its copy) is for a subject that reads it whole; one that is cut by type or by row is not told how much changed out of its sight (ADR-0217).
+func (s *Service) KGSight(ctx context.Context, subject access.Subject) (func(graph.KG) (sees, whole bool), *Problem) {
 	if s.Grants == nil {
-		return func(graph.KG) bool { return true }, nil
+		return func(graph.KG) (bool, bool) { return true, true }, nil
 	}
 	grants, err := s.Grants.GrantsOf(ctx, subject.ID)
 	if err != nil {
@@ -127,13 +138,23 @@ func (s *Service) SeesKG(ctx context.Context, subject access.Subject) (func(grap
 		now = s.Now()
 	}
 	st := access.StandingOf(grants, subject.Roles, now)
-	return func(kg graph.KG) bool {
+	return func(kg graph.KG) (bool, bool) {
 		names := []string{kg.ID.String(), kg.Name}
 		if kg.Role == graph.RoleProduction {
 			names = append(names, graph.MainAlias) // the alias is a name of the production KG, which a grant may use
 		}
-		return st.Read(names...).Any()
+		ra := st.Read(names...)
+		return ra.Any(), ra.Whole()
 	}, nil
+}
+
+// WholeKG says whether the subject reads the KG whole (see KGSight); a KG it has no grant in is a KG that is not there, as in every read.
+func (s *Service) WholeKG(ctx context.Context, req Request) (bool, *Problem) {
+	ra, p := s.seen(ctx, req.Subject, req.KG)
+	if p != nil {
+		return false, p
+	}
+	return ra.Whole(), nil
 }
 
 // kgNames are the names a KG goes by: what the caller wrote, and the id and the name the store knows it by.
