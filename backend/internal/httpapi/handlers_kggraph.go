@@ -7,6 +7,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/kgread"
 )
 
 // The graph store of each KG (ADR-0173): where a KG is copied is told with the KG, chosen by PATCH /v1/kgs/{kg}, and the copy is made again by
@@ -32,7 +33,7 @@ func (c *call) kgIfMatch(ref string) bool {
 }
 
 // graphViews adds where a KG is copied to the view of the KG: null and null for a server that copies nowhere.
-func (c *call) graphViews(kg graph.KG, view map[string]any) {
+func (c *call) graphViews(kg graph.KG, view map[string]any, whole bool) {
 	view["graph_store"], view["graph_export"] = nil, nil
 	if c.s.graphs == nil {
 		return
@@ -47,8 +48,10 @@ func (c *call) graphViews(kg graph.KG, view map[string]any) {
 	}
 	if e := g.Export; e != nil {
 		out := map[string]any{"via": e.Via, "graph": e.Graph, "loaded": e.Loaded, "ok": nil, "code": textOrNil(e.Code), "whole": e.Whole,
-			"nodes": e.Nodes, "relationships": e.Relationships, "removed": e.Removed, "change_seq": e.Seq, "generation": e.Generation,
-			"at": nil, "running": e.Running}
+			"generation": e.Generation, "at": nil, "running": e.Running, "stale": e.Stale}
+		if whole { // what the last copy wrote counts the objects of the whole KG, hidden ones too (ADR-0217)
+			out["nodes"], out["relationships"], out["removed"], out["change_seq"] = e.Nodes, e.Relationships, e.Removed, e.Seq
+		}
 		if e.Tried {
 			out["ok"], out["at"] = e.OK, e.At.UTC().Format(time.RFC3339)
 		}
@@ -63,8 +66,13 @@ func (c *call) kgAnswer(kg graph.KG) (map[string]any, bool) {
 		c.failErr(err)
 		return nil, false
 	}
-	view := kgView(kg, head)
-	c.graphViews(kg, view)
+	whole, p := c.v().read.WholeKG(c.r.Context(), kgread.Request{Subject: c.subject, KG: c.r.PathValue("kg")})
+	if p != nil {
+		c.failProblem(p)
+		return nil, false
+	}
+	view := kgView(kg, head, whole)
+	c.graphViews(kg, view, whole)
 	return view, true
 }
 
