@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/alert"
 	"github.com/ysk6506/praxium/backend/internal/events"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
@@ -41,7 +42,7 @@ type Config struct {
 	// authenticate: only the routes open to everyone answer.
 	Authenticator access.Authenticator
 	// Directory is the management of users, service accounts and tokens (ADR-0044). Nil means the server has none (the
-	// development authenticator): the management routes answer not_found.
+	// development authenticator): the management routes answer server.feature_disabled.
 	Directory access.Directory
 	// Limiter slows down a caller that keeps presenting refused tokens; nil means no limit.
 	Limiter access.FailureLimiter
@@ -51,7 +52,7 @@ type Config struct {
 	// Authorizer judges abilities; nil means the role table, with the scope of the grants when Grants is set.
 	Authorizer access.Authorizer
 	// Grants is the management and the reading of the grants (ADR-0194). Nil means the server has none (the development authenticator): the routes of the
-	// grants answer not_found, and every role holds the whole scope at open as it always did.
+	// grants answer server.feature_disabled, and every role holds the whole scope at open as it always did.
 	Grants access.GrantStore
 	// Audit is the audit record (ADR-0194). Nil means the server keeps none: the routes answer not_found and the log lines are all there is.
 	Audit access.AuditLog
@@ -75,13 +76,15 @@ type Config struct {
 	// Observe is the observability of the product: the health, the quality, the objectives and the hint on the answers (ADR-0203). Nil means the server judges
 	// none: its routes answer server.unavailable and no answer carries a hint.
 	Observe *observe.Service
+	// Alerts are the alerts of the product (ADR-0216). Nil means the server makes none: its routes answer server.unavailable.
+	Alerts *alert.Service
 	// Reads makes the built-in reads (find, get, neighbors, the reachable set) over the query schema of a KG through the executor of the queries
 	// (ADR-0198). Nil means the server does not answer them: it was not started with -queries on PostgreSQL, and the routes answer server.unavailable.
 	Reads kgread.Reader
 	// Queries serves the difference of two versions and the list of the versions from the snapshots of the store (ADR-0182); nil gives those routes 503.
 	Queries *query.Engine
 	// Ingest is the service of the runs of the sources (ADR-0134, ADR-0135). Nil means the server was not started with
-	// -source-ingestion: the routes of the sources and of the runs answer server.ingest_disabled.
+	// -source-ingestion: the routes of the sources and of the runs answer server.feature_disabled.
 	Ingest IngestService
 	// Accept takes a KG back to the definitions the server holds (POST /v1/kgs/{kg}/definitions:accept, ADR-0164). Nil means the store keeps
 	// no record of the definitions of its KGs (memory, file): the route answers conflict.state_not_allowed.
@@ -102,10 +105,10 @@ type Config struct {
 	// probe says of it. Nil means a server put together without one, which holds its model as the set 0.
 	Definitions DefinitionsService
 	// DefinitionItems is the service of the definition items of the kinds source and mapping: the list, the check, the preview and the
-	// direct apply (REQ-496). Nil means the server was not started with -source-ingestion: the routes answer server.ingest_disabled.
+	// direct apply (REQ-496). Nil means the server was not started with -source-ingestion: the routes answer server.feature_disabled.
 	DefinitionItems DefinitionItems
 	// SourceOps reaches the sources for a person: the check and the introspection of a source (REQ-491). Nil means the server was not
-	// started with -source-ingestion: the routes answer server.ingest_disabled.
+	// started with -source-ingestion: the routes answer server.feature_disabled.
 	SourceOps SourceOps
 	// Secrets is the administration of the secrets of the sources (REQ-475). Nil means the server was not started with -source-ingestion.
 	Secrets SecretAdmin
@@ -117,7 +120,9 @@ type Config struct {
 	// AutoMerge makes the server merge the approved proposals of the merge queue itself, in the order of the queue, each one that is ready (REQ-221, ADR-0195). Off by
 	// default: a person merges.
 	AutoMerge bool
-	// Events is the log of events the routes of events read (ADR-0184). Nil means the server keeps a log of its own, which nothing appends to.
+	// Info gives the version numbers of the build and of the database for GET /v1/server-info (ADR-0214). Nil gives the version alone.
+	Info ServerInfo
+	// Events is the log of events the routes of events read (ADR-0184). Nil means the server was not started with -source-ingestion, which is what appends to the log: the routes of events answer server.feature_disabled.
 	Events *events.Log
 	// EventsFed says that something of this server appends to Events: the service of the runs of the sources (-source-ingestion). A server where
 	// it is false answers GET /v1/events with an empty list and says in its meta that no event is made here (ADR-0212).
@@ -155,6 +160,7 @@ type Server struct {
 	queries      *query.Engine
 	reads        kgread.Reader
 	observe      *observe.Service
+	alerts       *alert.Service
 	authz        access.Authorizer
 	grants       access.GrantStore
 	audits       access.AuditLog
@@ -195,6 +201,7 @@ type Server struct {
 	dryCache     *proposalcheck.Cache
 	dryBudget    *proposalcheck.Budget
 	events       *events.Log
+	info         ServerInfo
 	eventsFed    bool
 	calls        *callLimits
 	readLimits   *kgread.AccountLimits
@@ -221,10 +228,10 @@ func New(cfg Config) (*Server, error) {
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "a server needs a registry, a clock, an id generator and a logger")
 	}
 	s := &Server{
-		model: current, queries: cfg.Queries, reads: cfg.Reads, observe: cfg.Observe, authz: cfg.Authorizer, clock: cfg.Clock,
+		model: current, queries: cfg.Queries, reads: cfg.Reads, observe: cfg.Observe, alerts: cfg.Alerts, authz: cfg.Authorizer, clock: cfg.Clock,
 		ids: cfg.IDs, log: cfg.Logger, kgs: cfg.KGs, ui: cfg.UI, maxBody: cfg.MaxBodyBytes, grace: cfg.Grace, version: cfg.Version, mounts: cfg.Mounts,
 		mux: http.NewServeMux(), dir: cfg.Directory, trustProxy: cfg.TrustProxy, idem: newIdemCache(cfg.Clock), ingest: cfg.Ingest,
-		accept: cfg.Accept,
+		accept: cfg.Accept, info: cfg.Info,
 		defs:   cfg.Definitions,
 		items:  cfg.DefinitionItems,
 		graphs: cfg.GraphStores, qsvc: cfg.SavedQueries, cypher: cfg.GraphQuery, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval, autoMerge: cfg.AutoMerge, queueKick: make(chan struct{}, 1),
@@ -281,6 +288,7 @@ func (s *Server) view() *modelView {
 		v.read.Queries = s.queries.With(reg)
 	}
 	v.read.Observe = s.observe
+	v.read.Alerts = s.alerts
 	if s.reads != nil {
 		v.read.Reads = s.reads
 		if f, ok := s.reads.(kgread.ReaderFor); ok {

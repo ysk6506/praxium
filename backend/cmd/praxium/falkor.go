@@ -315,9 +315,25 @@ func (c *falkorCopy) ended(ctx context.Context, no int64, kg graph.KGID, res ing
 	if !ok {
 		return
 	}
+	c.remember(no, out)
+}
+
+// maxOutcomes is how many outcomes of runs the copy keeps for a report that asks for them: the command line takes its own at once, and a server that
+// nobody asks keeps the newest of them, not one for every run it ever made.
+const maxOutcomes = 64
+
+// remember keeps what the copy said of a run, and forgets the outcomes of the oldest runs past maxOutcomes.
+func (c *falkorCopy) remember(no int64, out graph.ExportState) {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.last[no] = out
-	c.mu.Unlock()
+	for len(c.last) > maxOutcomes {
+		oldest := no
+		for n := range c.last {
+			oldest = min(oldest, n)
+		}
+		delete(c.last, oldest)
+	}
 }
 
 // outcomeOf is what was said of a run, or nil when nothing was (and for a command that copies nowhere).

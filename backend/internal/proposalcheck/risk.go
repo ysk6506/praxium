@@ -2,11 +2,13 @@ package proposalcheck
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
 	"sort"
 
+	"github.com/ysk6506/praxium/backend/internal/alert"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/model"
@@ -223,6 +225,8 @@ func classify(e definitions.BranchEntry, old *definitions.ResolvedItem) verdict 
 		return classifyEdge(e)
 	case definitions.KindObjective:
 		return classifyObjective(e)
+	case definitions.KindAlertRule:
+		return classifyAlertRule(e)
 	}
 	return verdict{R3, CodeKindUnknown, fmt.Sprintf("the items of the kind %q have no grade of their own yet, so a person looks at them", e.Kind), true, true}
 }
@@ -393,6 +397,28 @@ func classifyObjective(e definitions.BranchEntry) verdict {
 		return verdict{R1, CodeObjectiveAdded, "an objective is added; the health of its target is judged by it and no result in the KG changes", false, false}
 	}
 	return verdict{R2, CodeObjectiveChanged, "an objective is changed or removed; what the health of its target is held to changes", false, false}
+}
+
+// classifyAlertRule grades a rule of the alerts (ADR-0216): a new one only adds a way to tell and changes nothing in the KG (R1). One that is changed or removed,
+// and one that turns off or takes the place of a rule the product brings, may stop an alert from reaching the owner it reaches now, so a person looks at it (R2).
+// A body that cannot be read as a rule is R3.
+func classifyAlertRule(e definitions.BranchEntry) verdict {
+	if e.Op != definitions.OpAdd {
+		return verdict{R2, CodeAlertRuleChanged, "an alert rule is changed or removed; an alert may stop reaching the owner it reaches now", false, false}
+	}
+	rule, problems := alert.ParseRule(e.Body)
+	if len(problems) > 0 {
+		return unreadable(e, errors.New(problems[0].String()))
+	}
+	if !rule.Enabled {
+		return verdict{R2, CodeAlertRuleOff, "an alert rule is added that is turned off; what it names is not told", false, false}
+	}
+	for _, b := range alert.Builtin() {
+		if b.ID == rule.ID {
+			return verdict{R2, CodeAlertRuleChanged, "an alert rule takes the place of a rule the product brings; the alerts it matches may go to another owner", false, false}
+		}
+	}
+	return verdict{R1, CodeAlertRuleAdded, "an alert rule is added; the alerts it matches go to its route and no result in the KG changes", false, false}
 }
 
 // wideMessage says the size of a wide reach, and how many saved queries and edge definitions read what it reaches (they are not counted in it).

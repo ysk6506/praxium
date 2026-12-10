@@ -8,6 +8,7 @@
     "secrets_file": 1,
     "storage": 2
   },
+  "numbers": { "computation_rules": 4, "migrations": 15 },
   "standard": {
     "generator_version": 15,
     "kg_no": 0,

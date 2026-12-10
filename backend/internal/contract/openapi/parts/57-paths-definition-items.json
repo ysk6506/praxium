@@ -101,7 +101,7 @@
       "get": {
         "operationId": "listDefinitionItems",
         "summary": "List the sources and mappings of the definitions",
-        "description": "The items of the head of the definitions that are a source or a mapping, each by its id, its kind, its name and the tag of its revision, without its document. filter[kind][equals]=source (or mapping) gives one kind; /v1/mappings is not a route. The meta says which definition set it is. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "The items of the head of the definitions that are a source or a mapping, each by its id, its kind, its name and the tag of its revision, without its document. filter[kind][equals]=source (or mapping) gives one kind; /v1/mappings is not a route. The meta says which definition set it is. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "tags": ["definitions"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -230,7 +230,7 @@
       "get": {
         "operationId": "getDefinitionItem",
         "summary": "Read one source or mapping with its document and its revisions",
-        "description": "One item of the head: its document as stored (this is the read path of the export of a definition), the tag to send back as if_match, and its revisions, the newest first. The meta says whether the caller may edit it. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "One item of the head: its document as stored (this is the read path of the export of a definition), the tag to send back as if_match, and its revisions, the newest first. The meta says whether the caller may edit it. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "tags": ["definitions"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -370,7 +370,7 @@
       "post": {
         "operationId": "validateDefinitionItems",
         "summary": "Check a change to the sources and mappings without storing it",
-        "description": "Judges a change as :apply does: the shape of the items, the documents (every problem at once, each at its place in the body of the request), the whole set of sources and mappings compiled together with the items laid over the stored ones, the revision and the name. Nothing is stored and no source is reached, so the role that reads is enough. A change that is wrong is a 200 with valid false and its problems, not an error of the call. Each item says whether it changes the connection of a source (so edit_definitions and run_sources are both needed) or only the mapping, and whether the caller may store it. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "Judges a change as :apply does: the shape of the items, the documents (every problem at once, each at its place in the body of the request), the whole set of sources and mappings compiled together with the items laid over the stored ones, the revision and the name. Nothing is stored and no source is reached, so the role that reads is enough. A change that is wrong is a 200 with valid false and its problems, not an error of the call. Each item says whether it changes the connection of a source (so edit_definitions and run_sources are both needed) or only the mapping, and whether the caller may store it. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "tags": ["definitions"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -520,7 +520,7 @@
       "post": {
         "operationId": "applyDefinitionItems",
         "summary": "Store a change to the sources and mappings",
-        "description": "Stores the items as one new set of the definitions, all or none, in the one-shot way of the command line (a proposal, a solo approval, a merge that checks the whole set again); only a deployment that allows the direct apply has this route. The Idempotency-Key is needed. An item that exists is sent with its item_id and the if_match it was read with (412 when it has a newer revision), a new one with its kind and its name (409 when an item of its kind has the name). The body is the whole document. Before anything is stored every source and mapping of the store with the items laid over it is compiled together, a value of a secret written in a document is refused (refer to a secret and put its value in separately), and the change of a source that touches how it is reached (a new source, an address, an authentication, a raised limit, a read by POST) needs run_sources as well as edit_definitions, else 403. Every problem is told at once as invalid_input.field with its place in the body (pointer), its code, its params and the item. A change that changes nothing makes no set. The save is one line of the audit log, which holds no value. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "Stores the items as one new set of the definitions, all or none, in the one-shot way of the command line (a proposal, a solo approval, a merge that checks the whole set again); only a deployment that allows the direct apply has this route. The Idempotency-Key is needed. An item that exists is sent with its item_id and the if_match it was read with (412 when it has a newer revision), a new one with its kind and its name (409 when an item of its kind has the name). The body is the whole document. Before anything is stored every source and mapping of the store with the items laid over it is compiled together, a value of a secret written in a document is refused (refer to a secret and put its value in separately), and the change of a source that touches how it is reached (a new source, an address, an authentication, a raised limit, a read by POST) needs run_sources as well as edit_definitions, else 403. Every problem is told at once as invalid_input.field with its place in the body (pointer), its code, its params and the item. A change that changes nothing makes no set. The save is one line of the audit log, which holds no value. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "tags": ["definitions"],
         "x-required-role": ["editor"],
         "x-safe": false,
@@ -669,7 +669,7 @@
       "post": {
         "operationId": "previewDefinitionItems",
         "summary": "See what the rows of a sample make of a mapping, without storing anything",
-        "description": "Computes what a sample makes of a mapping: for each dataset the rows that became records, and for each feed the rows that gave an identity key, how many distinct keys they make and the rows that gave none; the ends of the links and how many have the other end in the sample; and the rows a run would set aside. It uses the definitions (the stored ones with the items of the request laid over them) and the rows of the request, opens no secret and reaches no source, so the role that reads is enough. What a sample cannot tell is said so: a link end whose other end is not in the sample is may_be_outside_sample and no problem; the overlap of natural keys outside the sample, the cardinality of links and the merge with what a KG holds are named in unchecked and not computed. The keys of the rows and the sentences of the problems hold values of the source: a caller who may not inspect sources gets the counts only (values_shown false). The answer is not kept for an Idempotency-Key. Only on a server started with -source-ingestion; any other answers server.ingest_disabled.",
+        "description": "Computes what a sample makes of a mapping: for each dataset the rows that became records, and for each feed the rows that gave an identity key, how many distinct keys they make and the rows that gave none; the ends of the links and how many have the other end in the sample; and the rows a run would set aside. It uses the definitions (the stored ones with the items of the request laid over them) and the rows of the request, opens no secret and reaches no source, so the role that reads is enough. What a sample cannot tell is said so: a link end whose other end is not in the sample is may_be_outside_sample and no problem; the overlap of natural keys outside the sample, the cardinality of links and the merge with what a KG holds are named in unchecked and not computed. The keys of the rows and the sentences of the problems hold values of the source: a caller who may not inspect sources gets the counts only (values_shown false). The answer is not kept for an Idempotency-Key. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
         "tags": ["definitions"],
         "x-required-role": ["read"],
         "x-safe": true,

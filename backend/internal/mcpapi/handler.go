@@ -51,7 +51,7 @@ type Config struct {
 	// ReadsNow gives the use case at the moment of a call, with the model the server holds then; nil means Reads.
 	ReadsNow func() *kgread.Service
 	Queries  Queries
-	// Cypher runs the query of kg_cypher on the copy of the KG in FalkorDB (ADR-0207); nil means the server keeps no copy: the tool answers server.unavailable.
+	// Cypher runs the query of kg_cypher on the copy of the KG in FalkorDB (ADR-0207); nil means the server keeps no copy: the tool answers server.feature_disabled.
 	Cypher kgread.CypherReader
 	// Limits are the limits of an account (REQ-513, REQ-519); nil means none.
 	Limits *kgread.AccountLimits

@@ -393,7 +393,11 @@ describe("[REQ-736] the errors of the routes of the runs, in words that say what
   });
 
   it("says a server without the ingestion does not collect, and one that closes does not start", () => {
-    const off = problem("server.ingest_disabled", {}, 503);
+    const off = problem(
+      "server.feature_disabled",
+      { feature: "source_ingestion", flag: "-source-ingestion" },
+      503,
+    );
     expect(off.message).toContain("-source-ingestion");
     expect(off.message).toContain("수집을 하지 않습니다");
     expect(problem("server.ingest_service_closed", {}, 503).title).toContain("내려가는 중");

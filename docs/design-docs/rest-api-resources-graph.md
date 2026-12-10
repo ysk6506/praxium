@@ -101,9 +101,11 @@ POST /v1/kgs/main/queries:paths
 | `/v1/metrics` | GET | 지표의 이름 목록(자원 종류, 레이블) | 읽기 | - | data-observability 4 |
 | `/v1/metrics:query` | POST | 지표 시계열: `resource` 또는 `scope`, `kg`, `metrics`, `from`, `to`나 `kg_versions`, `window`, `compare`, `include`. 안전함. "KG 버전별"은 확정한 시점의 값을 따로 남긴 것이에요 | 읽기 | - | data-observability 11 |
 | `/v1/objectives`, `/v1/objectives/{objective_id}` | GET | 목표(`target`, `kind`)와 현재 상태(`miss_ratio`, `budget_left`, `state`) | 읽기 | - | data-observability 6 |
-| `/v1/alert-rules`, `/v1/alert-rules/{rule_id}` | GET | 알림 규칙(고정된 9종) | 읽기 | - | data-observability 8.1 |
-| `/v1/alerts`, `/v1/alerts/{alert_id}` | GET | 알림: `open`, `acknowledged`, `snoozed`, `escalated`, `resolved` | 읽기 | - | data-observability 8.3 |
-| `/v1/alerts/{alert_id}:acknowledge`, `:snooze`, `:hand-over` | POST | 확인 / 스누즈(`until`) / 에스컬레이션(`to`). 자원의 범위를 가진 `operator` | `operator` | - | data-observability 8.3 |
+| `/v1/alert-rules` | GET | 알림 규칙(고정된 종류 5가지. 정의 항목 `alert_rule`이 기본 규칙을 바꾼다) | 읽기 | - | data-observability 8.1, ADR-0216 |
+| `/v1/alerts`, `/v1/alerts/{alert_id}` | GET | 알림(근본 원인 하나가 이슈 하나, `issue_id`와 `recurrence`가 알림의 이름): 상태 `open`, `resolved`. 확인·묵음은 값이다 | 읽기 | - | data-observability 8.3, ADR-0216 |
+| `/v1/alert-heartbeat` | GET | 알림이 가는 길이 멀쩡한지(`status`, 라우트별 마지막 하트비트) | 읽기 | - | ADR-0216 |
+| `/v1/alerts/{alert_id}:acknowledge`, `:silence`, `:unsilence` | POST | 확인 / 묵음(`until`, `reason`) / 묵음 풀기. `operator`, `admin` | `operator` | - | ADR-0216 |
+| `/v1/alerts/{alert_id}:hand-over` | POST | 에스컬레이션(`to`). **예정** | `operator` | - | data-observability 8.3 |
 | `/kgs/{kg}/issues`, `/kgs/{kg}/issues/{issue_id}` | GET | **문제 목록**: `kind`(`dangling_link`, `attribute_conflict`, `invalid_value`, `identity_candidate`, `completeness_mismatch`, `unattached_value`, `intent_observation_mismatch`, `expectation_violation`, `retired_type_in_use`, `user_report`, `data_alert`), `status`, `subject_ref`, `rule_ref`, `source_ids`, `cause_key`, `first_seen_version`, `last_seen_version`, `proposal_ref` | 읽기 | - | kg-operations 2 |
 | `/kgs/{kg}/issues/{issue_id}:open-proposal` | POST | 이 문제를 해결하려고 브랜치와 제안을 열어요(`proposal_ref`가 붙어요) | `editor` | - | kg-operations 2.4 |
 | `/v1/resources/{resource_kind}/{resource_id}/timeline` | GET | **타임라인**: `at`, `kg_version`, `event_kind`, `severity`, `ref`, `summary`. `include_lineage=up\|down` | 읽기 | - | data-observability 9.4 |

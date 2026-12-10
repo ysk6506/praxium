@@ -66,7 +66,7 @@ func psrServer(t *testing.T, role access.Role) (*psrFake, *irEnv) {
 	return f, irServer(t, f, role)
 }
 
-// [REQ-123] [REQ-224]
+// [REQ-123] [REQ-224] [REQ-234]
 // An ingester that may push to the source has its envelope received: 202, the run as Location, the counts of what was taken and what was not,
 // an answer that fits the contract and one audit line; a caller of another role is refused before the service is asked.
 func TestPshAnEnvelopeIsReceivedFromAnIngesterAndRefusedFromOtherRoles(t *testing.T) {

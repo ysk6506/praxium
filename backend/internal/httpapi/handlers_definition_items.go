@@ -39,7 +39,7 @@ func definitionItemRoutes() []routeSpec {
 // -source-ingestion, as the routes of the sources say.
 func (c *call) itemsService() (DefinitionItems, bool) {
 	if c.s.items == nil {
-		c.fail("server.ingest_disabled", nil)
+		c.featureOff(featureIngest)
 		return nil, false
 	}
 	c.w.Header().Set("Cache-Control", "no-store")
@@ -463,7 +463,7 @@ func (c *call) itemsError(err error) {
 	case errors.As(err, &busy):
 		c.fail("server.unavailable", map[string]any{"reason": busy.Reason})
 	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
-		c.fail("server.unavailable", map[string]any{"reason": "the call did not end in time"})
+		c.fail("server.unavailable", map[string]any{"reason": "timeout"})
 	default:
 		c.s.log.Error("a request about the definition items failed", "error", err.Error(), "trace_id", c.trace)
 		c.fail("server.internal", nil)

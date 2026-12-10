@@ -2,6 +2,7 @@ package access_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -64,5 +65,29 @@ func TestMemoryAuditLog(t *testing.T) {
 	left, _ := log.Query(ctx, access.AuditQuery{})
 	if n != 2 || len(left) != 1 {
 		t.Fatalf("purged %d, left %d", n, len(left))
+	}
+}
+
+// [REQ-164] A full memory log drops the oldest lines one by one without copying itself at each line: it keeps the newest max lines whatever the number
+// of lines it has seen, and a purge works on the lines it keeps.
+func TestMemoryAuditLogKeepsTheNewestLinesWhenItIsFullForLong(t *testing.T) {
+	now := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	log := access.NewMemoryAuditLog(5, func() time.Time { return now })
+	for i := 1; i <= 23; i++ {
+		now = now.Add(time.Minute)
+		if err := log.Append(context.Background(), access.AuditEntry{Action: "a", Actor: fmt.Sprint(i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := log.Query(context.Background(), access.AuditQuery{Limit: 100})
+	if err != nil || len(got) != 5 || got[0].Actor != "23" || got[4].Actor != "19" {
+		t.Fatalf("%d lines, newest %v: %v", len(got), got, err)
+	}
+	n, err := log.Purge(context.Background(), now.Add(-2*time.Minute))
+	if err != nil || n != 2 {
+		t.Fatalf("purged %d: %v", n, err)
+	}
+	if got, _ = log.Query(context.Background(), access.AuditQuery{Limit: 100}); len(got) != 3 || got[0].Actor != "23" || got[2].Actor != "21" {
+		t.Fatalf("after the purge: %v", got)
 	}
 }

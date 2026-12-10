@@ -259,9 +259,9 @@ func TestAnAuthenticatorThatCannotAnswerIsAnOutageNotARefusal(t *testing.T) {
 }
 
 // [REQ-313]
-func TestWithoutADirectoryTheManagementRoutesAnswerNotFound(t *testing.T) {
+func TestWithoutADirectoryTheManagementRoutesAnswerFeatureDisabled(t *testing.T) {
 	h := newHarness(t, access.RoleAdmin)
-	if got := h.get("/v1/users"); got.status != http.StatusNotFound {
+	if got := h.get("/v1/users"); got.status != http.StatusServiceUnavailable || got.code(t) != "server.feature_disabled" || irParams(t, got)["feature"] != "access_management" {
 		t.Fatalf("%d %s", got.status, got.body)
 	}
 	current := h.get("/v1/tokens/current")

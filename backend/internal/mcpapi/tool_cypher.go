@@ -54,7 +54,7 @@ type cypherMeta struct {
 	ValuesTruncated bool    `json:"values_truncated"`
 }
 
-// CypherTool is kg_cypher. It is always in the list: a server that keeps no copy answers server.unavailable.
+// CypherTool is kg_cypher. It is always in the list: a server that keeps no copy answers server.feature_disabled.
 func CypherTool(deps ToolDeps) Tool {
 	return Tool{Name: "kg_cypher", Description: cypherDescription, Kind: KindKGRead, Input: json.RawMessage(cypherInput), Output: json.RawMessage(cypherOutput),
 		Run: func(ctx context.Context, c Call) Result { return runCypher(ctx, deps, c) }}
@@ -82,7 +82,7 @@ func runCypher(ctx context.Context, deps ToolDeps, c Call) Result {
 		return Result{Problem: p, Read: read}
 	}
 	if deps.Cypher == nil {
-		return Result{Problem: &kgread.Problem{Code: "server.unavailable", Params: map[string]any{"reason": "graph_query_not_served"}}, Read: read}
+		return Result{Problem: kgread.FeatureOff("graph_query", "", "postgres"), Read: read}
 	}
 	svc, p := deps.service()
 	if p != nil {

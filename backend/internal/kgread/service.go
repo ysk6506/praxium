@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/alert"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
@@ -77,6 +78,9 @@ type Service struct {
 	// Observe is the observability of the product (ADR-0203): the health, the quality, the objectives and the hint that rides on the meta of an answer. Nil means
 	// the server judges none: its routes answer server.unavailable and no answer carries a hint.
 	Observe *observe.Service
+	// Alerts are the alerts of the product (ADR-0216): the issues made from the health, how they were handed over and whether the way they go is well. Nil means the
+	// server makes none: its routes answer server.unavailable. They need Observe, which judges what a caller sees.
+	Alerts *alert.Service
 }
 
 // Capped is the service with a cap on the grade it lets out: the lower of the cap it has and the one given.
@@ -222,7 +226,7 @@ func (s *Service) Reach(ctx context.Context, req Request, in query.ReachInput) (
 		return Result[query.ReachData]{}, p
 	}
 	if s.Reads == nil {
-		return Result[query.ReachData]{}, &Problem{Code: "server.unavailable", Params: map[string]any{"reason": "queries_not_served"}}
+		return Result[query.ReachData]{}, FeatureOff("queries", "-queries", "postgres")
 	}
 	rd, who, p := s.whoFor(ctx, req, true)
 	if p != nil {

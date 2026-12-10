@@ -307,7 +307,9 @@ export function RunsScreen({ onOpenRun, newKey }: RunsScreenProps) {
   const known = sources.state.data ?? [];
   // A server that does not ingest says so once, above: the list of runs would only say it again.
   const notIngesting =
-    sources.state.status === "error" && sources.state.error.code === "server.ingest_disabled";
+    sources.state.status === "error" &&
+    sources.state.error.code === "server.feature_disabled" &&
+    sources.state.error.params?.feature === "source_ingestion";
   return (
     <>
       <PageHeader

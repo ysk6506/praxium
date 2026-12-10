@@ -116,7 +116,7 @@ func TestExpectOverallAndRefusals(t *testing.T) {
 	}
 }
 
-// [REQ-108] [REQ-146]
+// [REQ-108] [REQ-146] [REQ-152]
 func TestFreshnessIsPerAttributeAndLiftedByTheLastFullRead(t *testing.T) {
 	// The model of a server is static in the standard model, which expects nothing; here its property says a week.
 	r := newRigWith(t, func(t *testing.T, fx *graph.Fixture) *model.Registry {

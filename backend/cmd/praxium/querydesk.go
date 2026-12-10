@@ -40,7 +40,7 @@ const builtinReadsPerAccount = 8
 
 func addQueryFlags(fs *flag.FlagSet, o *queriesOptions) {
 	fs.BoolVar(&o.enabled, "queries", false, "-store postgres: answer the routes of the free-form query and the saved queries (they run as the grade of the caller, in a read-only transaction); "+
-		"the database has to be hardened first (-queries-harden or praxium's guide to the operation of the server)")
+		"the database has to be hardened first (once, as a superuser, with praxium api harden; or at every start with -queries-harden)")
 	fs.BoolVar(&o.harden, "queries-harden", false, "-queries: at the start, take back from the public the right to run the functions of PostgreSQL that can do harm "+
 		"(needs a database account that owns the functions of the catalog); without it the start refuses a database that is not hardened")
 }
@@ -167,7 +167,7 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 	exec, err := queryexec.New(ctx, queryexec.Config{Pool: pool, Audit: queryAudit{slogAudit: slogAudit{on.log}, audit: on.audit, clock: d.clock}, Clock: d.clock, Switches: switches})
 	if err != nil {
 		_ = pool.Close()
-		return nil, func() {}, kernel.Wrap(kernel.CodeInvalidValue, err, "the database is not ready for the queries: start with -queries-harden, or harden it once (see the guide to the operation of the server)")
+		return nil, func() {}, kernel.Wrap(kernel.CodeInvalidValue, err, "the database is not ready for the queries: harden it once as a superuser with praxium api harden -grantee ROLE, or start with -queries-harden (see the guide to the operation of the server)")
 	}
 	cfg := savedquery.Config{Pool: pool, Runner: exec, Clock: d.clock, Log: on.log}
 	if dir := modelFolder(p.opts); dir != "" && definitionsExist(dir) {

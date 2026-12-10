@@ -303,7 +303,7 @@ describe("[REQ-779] an error of the list is told in the words of what was asked"
   });
 
   it("says a server that has no such route does not give the list, whether it answers 503 or 404", () => {
-    const disabled = failure(503, "server.ingest_disabled");
+    const disabled = failure(503, "server.feature_disabled");
     const route = failure(404, "not_found.resource", { resource: "route" });
     const bare = failure(404, "not_found.resource");
     for (const answer of [disabled, route, bare]) {

@@ -145,7 +145,7 @@ var (
 // file) says so by the state of the resource, as the acceptance of the definitions does. It is asked after the role is judged.
 func (c *call) graphService() (GraphStoreService, bool) {
 	if c.s.graphs == nil {
-		c.fail("conflict.state_not_allowed", map[string]any{"resource": "graph-store", "reason": "the store of this server keeps no graph stores: use -store postgres"})
+		c.featureOff(featureGraphStores)
 		return nil, false
 	}
 	c.w.Header().Set("Cache-Control", "no-store")

@@ -443,7 +443,7 @@ describe("[REQ-779] what the list says when it cannot be shown, and the rest of 
   it("says a server without the route does not give the list, for a 404 and for a 503", async () => {
     for (const reply of [
       problem(404, "not_found.resource", { resource: "route" }),
-      problem(503, "server.ingest_disabled"),
+      problem(503, "server.feature_disabled"),
     ]) {
       api(one(run(7, "succeeded")), { [PROBLEMS]: reply });
       await show(<RunScreen id={7} />);
