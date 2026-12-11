@@ -204,7 +204,24 @@ func (b *PlanBundle) rawDiffStart(src int64, at time.Time, z FlowSizes) RawDiffS
 
 // identifyStart is the start of the identification: the feeds of every source and the numbers of the schemes, of everything when full.
 func (b *PlanBundle) identifyStart(z FlowSizes, full bool) IdentifyStart {
-	return IdentifyStart{Full: full, Feeds: IdentifyFeedsOf(b.plans), Schemes: b.first().SchemeNumbers(), BucketRows: z.IdentifyRows}
+	st := IdentifyStart{Full: full, Feeds: IdentifyFeedsOf(b.plans), Schemes: b.first().SchemeNumbers(), BucketRows: z.IdentifyRows}
+	if !full {
+		st.KeyLinks, st.Waiting = keyLinksOf(b.plans), b.WaitingRefs()
+	}
+	return st
+}
+
+// keyLinksOf is the link definitions of the plans that find their end by a key of the To side, by source (IdentifyStart.KeyLinks): the ones of
+// the mapping, numbered before the ones the contexts declare (recomputeLinkDefs).
+func keyLinksOf(plans map[int64]*Plan) []KeyLinks {
+	var out []KeyLinks
+	for src, p := range plans {
+		if len(p.links) > 0 {
+			out = append(out, KeyLinks{SrcNo: src, Defs: len(p.links)})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].SrcNo < out[j].SrcNo })
+	return out
 }
 
 // expandStart is the start of the expansion, of everything when full.

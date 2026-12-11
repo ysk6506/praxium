@@ -71,6 +71,14 @@ type IdentifyStart struct {
 	// whose only unresolved references they are are not starting records of the run, and are counted instead (IdentifyCounts.Dormant). It is not used
 	// by an identification of everything.
 	Dormant []WaitingRef
+	// KeyLinks are, by source, how many link definitions of its plan find the other end of a link by a key the To side gives (the definitions
+	// numbered below Defs; the links a context declares come after them and find their end another way). A reference to an end whose key no
+	// reference of the To side gives is a starting record only when the run can make that key appear, and a run that changes the To side
+	// does, by the expansion (ADR-0234). It is empty for an identification of everything.
+	KeyLinks []KeyLinks
+	// Waiting are the references that wait for a source that is not collected (PlanBundle.WaitingRefs), whether the run can resolve them or not: a link
+	// end among them is read as ever, because the run sets what it makes of it aside (WaitingKeeper) and the end that is not read would not be.
+	Waiting []WaitingRef
 	Feeds   []IdentifyFeed
 	// Schemes are the numbers the rows received name the identifier schemes by, and the names the identifiers are kept by.
 	Schemes    map[string]int
@@ -83,6 +91,12 @@ type IdentifyStart struct {
 	// SettlePut is how many pairs a write of the labels Go found takes (0 is the default, 5,000): a test makes it small, so that the
 	// labels of a chain take several writes (ADR-0116).
 	SettlePut int
+}
+
+// KeyLinks is the number of the link definitions of a source's plan that find their other end by a key of the To side.
+type KeyLinks struct {
+	SrcNo int64
+	Defs  int
 }
 
 // Validate checks what the step cannot begin without.

@@ -105,11 +105,20 @@ func (s *Store) TallyProblems(ctx context.Context, l ingest.RunLease) (map[strin
 		// The problems are split by the source of the record they are of (REQ-480): the run's own are the ones of the datasets it collected, and the ones
 		// that its computation newly gave records of other sources (the objects those read, the links that end in them) are counted apart.
 		calc, rec := pgschema.TableRef(r.kgNo, pgschema.TableCalcProblem), pgschema.TableRef(r.kgNo, pgschema.TableCalcRecord)
-		own := "(SELECT COALESCE(jsonb_object_agg(k, n), '{}'::jsonb) FROM (SELECT p." + pgschema.ColKind + " AS k, count(*) - COALESCE((" + pgschema.TableSyncRun + "." +
+		// the problems that the records the identification left out keep are counted with them: they are not made again, and are as they were (ADR-0234)
+		var idText []byte
+		if err := tx.QueryRowContext(ctx, "SELECT COALESCE("+pgschema.ColCounts+" -> 'identify', '{}'::jsonb) FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1", l.No).Scan(&idText); err != nil {
+			return dbErr(err, "read the place of the identification")
+		}
+		ident := &identRun{kgNo: r.kgNo, st: &identState{}}
+		if err := json.Unmarshal(idText, ident.st); err != nil {
+			return kernel.Wrap(kernel.CodeInternal, err, "read the place of the identification")
+		}
+		own := "(SELECT COALESCE(jsonb_object_agg(k, n), '{}'::jsonb) FROM (SELECT k, sum(n) AS n FROM (SELECT k, n FROM (SELECT p." + pgschema.ColKind + " AS k, count(*) - COALESCE((" + pgschema.TableSyncRun + "." +
 			pgschema.ColCounts + " #>> ARRAY['identify', 'reread', p." + pgschema.ColKind + "])::int, 0) AS n FROM " + calc + " p JOIN " + rec +
-			" c ON c.rid = p.rid WHERE c." + pgschema.ColSrcNo + " = " + pgschema.TableSyncRun + "." + pgschema.ColSrcNo + " GROUP BY 1) x WHERE n > 0)"
-		other := "(SELECT COALESCE(jsonb_object_agg(k, n), '{}'::jsonb) FROM (SELECT p." + pgschema.ColKind + " AS k, count(*) AS n FROM " + calc + " p JOIN " + rec +
-			" c ON c.rid = p.rid WHERE c." + pgschema.ColSrcNo + " <> " + pgschema.TableSyncRun + "." + pgschema.ColSrcNo + " GROUP BY 1) y)"
+			" c ON c.rid = p.rid WHERE c." + pgschema.ColSrcNo + " = " + pgschema.TableSyncRun + "." + pgschema.ColSrcNo + " GROUP BY 1) x WHERE n > 0" + ident.skippedProblems(true) + ") u GROUP BY k) z)"
+		other := "(SELECT COALESCE(jsonb_object_agg(k, n), '{}'::jsonb) FROM (SELECT k, sum(n) AS n FROM (SELECT p." + pgschema.ColKind + " AS k, count(*) AS n FROM " + calc + " p JOIN " + rec +
+			" c ON c.rid = p.rid WHERE c." + pgschema.ColSrcNo + " <> " + pgschema.TableSyncRun + "." + pgschema.ColSrcNo + " GROUP BY 1" + ident.skippedProblems(false) + ") u GROUP BY k) y)"
 		err = tx.QueryRowContext(ctx, "UPDATE "+pgschema.TableSyncRun+" SET "+pgschema.ColCounts+" = "+pgschema.ColCounts+" || jsonb_build_object('problems', "+own+
 			", 'problems_other', "+other+"), "+pgschema.ColLeaseUntil+" = "+lease("$3")+", "+pgschema.ColUpdatedAt+
 			" = now() WHERE "+guard()+" RETURNING "+pgschema.ColCounts+" -> 'problems'", l.No, l.Attempt, l.Term.Seconds()).Scan(&text)
