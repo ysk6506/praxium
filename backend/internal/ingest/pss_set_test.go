@@ -128,7 +128,7 @@ func TestPssOnlyTheSourcesAChangeOfADefinitionReachesHaveAnotherSet(t *testing.T
 func TestPssWhatNoComputationReadsIsNotADefinition(t *testing.T) {
 	reg := sxRegistry(t)
 	racks, vms, servers := pssBase()
-	base, sets := pssSets(t, reg, racks, vms, servers)
+	_, sets := pssSets(t, reg, racks, vms, servers)
 	relabel := func(s string, pairs ...string) string { return strings.NewReplacer(pairs...).Replace(s) }
 	same := map[string][2]string{
 		"the name of a source":      {relabel(racks[0], `"name":"racks"`, `"name":"the rack ledger"`), racks[1]},
@@ -140,11 +140,8 @@ func TestPssWhatNoComputationReadsIsNotADefinition(t *testing.T) {
 		"the windows of the source": {relabel(racks[0], `"adapter":"file"`, `"adapter":"file","windows":[{"from":"01:00","to":"03:00"}]`), racks[1]},
 	}
 	for what, def := range same {
-		b, got := pssSets(t, reg, def, vms, servers)
+		_, got := pssSets(t, reg, def, vms, servers)
 		pssIs(t, what, pssDiffer(sets, got))
-		if b.DefinitionSet() != base.DefinitionSet() {
-			t.Errorf("%s: another set of the bundle", what)
-		}
 	}
 	// a column that is read another way is a change of the source
 	_, got := pssSets(t, reg, [2]string{relabel(racks[0], `{"name":"total_u"}`, `{"name":"total_u","optional":true}`), racks[1]}, vms, servers)

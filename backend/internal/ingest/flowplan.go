@@ -88,7 +88,6 @@ func NewPlanBundle(plans map[int64]*Plan) (*PlanBundle, error) {
 	sort.Slice(b.srcs, func(i, j int) bool { return b.srcs[i] < b.srcs[j] })
 	ids := map[string]bool{}
 	views := make(map[int64]sourceView, len(plans))
-	var texts []json.RawMessage
 	for _, src := range b.srcs {
 		p := plans[src]
 		switch {
@@ -108,13 +107,22 @@ func NewPlanBundle(plans map[int64]*Plan) (*PlanBundle, error) {
 		v := sourceView{text: text}
 		v.types, v.links = usesOf(p)
 		views[src] = v
-		texts = append(texts, text)
 	}
-	// definitions that were read from JSON are always written as JSON again
+	// definitions that were read from JSON are always written as JSON again; the set of the bundle is made as it always was (labels
+	// included), so that what a program before ADR-0235 applied compares with it (the sets of the sources leave the labels out)
+	type entry struct {
+		Src     int64   `json:"src"`
+		Source  Source  `json:"source"`
+		Mapping Mapping `json:"mapping"`
+	}
+	var entries []entry
+	for _, src := range b.srcs {
+		entries = append(entries, entry{Src: src, Source: plans[src].Source, Mapping: plans[src].Mapping})
+	}
 	text, _ := json.Marshal(struct {
-		Model   string            `json:"model"`
-		Sources []json.RawMessage `json:"sources"`
-	}{Model: plans[b.srcs[0]].reg.Hash().String(), Sources: texts})
+		Model   string  `json:"model"`
+		Sources []entry `json:"sources"`
+	}{Model: plans[b.srcs[0]].reg.Hash().String(), Sources: entries})
 	b.set = kernel.HashBytes(text)
 	var err error
 	if b.srcSet, err = sourceSets(b.srcs, plans, views); err != nil {
@@ -151,9 +159,9 @@ func NewPlanBundleByID(plans map[string]*Plan, srcNos map[string]int64) (*PlanBu
 	return NewPlanBundle(bySrc)
 }
 
-// DefinitionSet is the hash of the definitions of the bundle: the model, and for every source its number, its definition and its mapping, as
-// the computation reads them (computationView). A run is opened with it and held to it; which sources compute everything after a change
-// is told by the set of each source (SourceSet, ADR-0235).
+// DefinitionSet is the hash of the definitions of the bundle: the model, and for every source its number, its definition and its mapping.
+// A run is opened with it and held to it; which sources compute everything after a change is told by the set of each source (SourceSet,
+// ADR-0235), unless the source has none applied yet that is kept.
 func (b *PlanBundle) DefinitionSet() kernel.Hash { return b.set }
 
 // Plan is the plan of a source.

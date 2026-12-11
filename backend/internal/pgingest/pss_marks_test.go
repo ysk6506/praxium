@@ -108,3 +108,33 @@ func TestPssTheSourceWhoseDefinitionsChangedComputesEverythingAndTheOneItDoesNot
 		t.Errorf("the sources applied %s sets of the bundle, wanted the one they share", got)
 	}
 }
+
+// [REQ-1360]
+func TestPssARunOfASourceThatAppliedBeforeTheSetsOfSourcesIsOfUnchangedDefinitionsAndIsNotStoppedAndNotComputedWhole(t *testing.T) {
+	racks := pgiPlan(t, pssRacks, pssRacksMapping)
+	a := rdfNew(t, racks)
+	v := flwServerOf(a, t, "server-a", nil)
+	// the form of a run of the program before: opened with the set of the bundle only, so that no set of its source was kept
+	if _, res := grdGo(v, t, pssTextsRacks, grdAt(0), nil); res.End.Stage != ingest.RunSucceeded {
+		t.Fatalf("the run before: %+v", res.End)
+	}
+	if got := a.e.text(t, `SELECT count(*) FROM `+pgschema.TableSyncRun+` WHERE counts ? 'applied_set'`); got != "0" {
+		t.Fatalf("the run before kept a set of its source: %s", got)
+	}
+	// the definitions are the same: the service does not stop it, it does not compute everything, and it keeps the set of its source
+	v.guard = prkService(a, t)
+	l := pssRun(v, t, pssTextsRacks, 1)
+	if got := pssFull(a, t, l); got != "set_changed=false full=false" {
+		t.Errorf("the first run by the sets of sources: %s", got)
+	}
+	if got := a.e.text(t, `SELECT count(*) FROM `+pgschema.TableSyncRun+` WHERE counts ? 'applied_set'`); got != "1" {
+		t.Errorf("the run kept %s sets of its source", got)
+	}
+	// other definitions: the bundle is another one, so the source computes everything as it did
+	changed := pgiPlan(t, pssRacks, strings.Replace(pssRacksMapping, `"declared"`, `"observed"`, 1))
+	v = flwServerOf(a, t, "server-a", map[int64]*ingest.Plan{a.ref.SrcNo: changed})
+	v.guard = prkService(a, t, ingest.GuardDefinitionsChanged)
+	if l := pssRun(v, t, pssTextsRacks, 2); pssFull(a, t, l) != "set_changed=true full=true" {
+		t.Errorf("the run of other definitions: %s", pssFull(a, t, l))
+	}
+}
