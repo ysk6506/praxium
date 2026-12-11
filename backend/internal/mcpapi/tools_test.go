@@ -96,7 +96,7 @@ func TestToolsListOrderIsFixed(t *testing.T) {
 		}
 	}
 	names := toolNames(t, rg.do(modernCall(t, tokViewer, "tools/list", nil)).result(t))
-	if strings.Join(names, ",") != "kg_alpha,kg_cypher,kg_find,kg_get,kg_mid,kg_neighbors,kg_reachable,kg_schema,kg_whoami,kg_zeta" {
+	if strings.Join(names, ",") != "kg_alpha,kg_cypher,kg_find,kg_get,kg_health,kg_mid,kg_neighbors,kg_quality,kg_reachable,kg_schema,kg_whoami,kg_zeta" {
 		t.Errorf("order = %v; want by name", names)
 	}
 }

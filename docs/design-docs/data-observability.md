@@ -309,7 +309,7 @@ open ──확인──▶ acknowledged ──스누즈(시간)──▶ snoozed
 
 ## 11. 질의 방법
 
-`health`와 `quality`는 사전 정의 질의(ADR-0010)이고 HTTP API와 읽기 전용 MCP(`kg_health`, `kg_quality`. 구현되는 대로 추가해요. ADR-0062)에 똑같이 제공돼요.
+`health`와 `quality`는 사전 정의 질의(ADR-0010)이고 HTTP API와 읽기 전용 MCP(`kg_health`, `kg_quality`. ADR-0062, ADR-0232)에 똑같이 제공돼요.
 
 | 질의 | 입력 | 출력 |
 |---|---|---|
@@ -357,7 +357,7 @@ kg_health(resource={kind: "object_type", id: "Interface"}, include=["cause", "re
 
 화면은 `apps/web`의 일이고(ADR-0016, ADR-0069), 알파는 모든 것이 API와 CLI로 되는 거예요. 알파 2(범위 확장)에서 API가 제공하는 조회: 자원의 헬스 상태 목록(상태, 자원 종류, 담당자로 필터링) / 자원 하나의 헬스 상태(검사, 근본 원인, 하위로 전파된 것, 타임라인) / 실행 목록과 상세(단계별 건수, 샘플) / 타입의 피드 목록(헬스 상태 필드 포함) / 문제 목록(알림 포함, 확인·스누즈). 알림 규칙과 목표의 편집은 정의의 변경이라 제안을 거쳐요. 충족률은 `competency` 질의(ADR-0015)가 줘요. 계보 그림과 지표 차트는 화면(`apps/web`)이 클로즈드 베타 때 설계해요.
 
-**ADR-0203이 만든 기반(관측성 첫 묶음).** 신호는 실행 보고서에서 만들고(다시 세지 않아요), 헬스 상태는 신호와 계보로, 품질은 KG의 스냅숏으로 구해요. 읽는 길은 `GET /v1/metrics`(닫힌 지표 목록), `POST /v1/metrics:query`, `GET /v1/objectives`, `GET /v1/kgs/{kg}/health`와 자원 하나의 경로, `POST /v1/kgs/{kg}/queries:health`와 `:quality`예요. 찾기, 객체 읽기, 이웃의 응답에 붙는 `meta.health_hint`는 REST와 MCP가 같아요(도달 집합은 아직 안 붙어요). 모든 읽기는 `core.kgread`의 한 곳(`ObserveScope`)이 만든 범위를 거쳐서 읽는 사람의 권한이 읽게 하는 것만 보여요. 알림은 ADR-0216이 구현했어요(8절). 아직 하지 않은 것: 열린 형식의 내보내기(REQ-188), 이상 탐지, 알림의 에스컬레이션, 지표의 다운샘플링, `as_of`와 `timeline`, MCP의 `kg_health`와 `kg_quality` 툴. 알림은 `health_transition`의 행(`Store.Transitions`)에서 읽고 `Config.OnTransition`을 받아요.
+**ADR-0203이 만든 기반(관측성 첫 묶음).** 신호는 실행 보고서에서 만들고(다시 세지 않아요), 헬스 상태는 신호와 계보로, 품질은 KG의 스냅숏으로 구해요. 읽는 길은 `GET /v1/metrics`(닫힌 지표 목록), `POST /v1/metrics:query`, `GET /v1/objectives`, `GET /v1/kgs/{kg}/health`와 자원 하나의 경로, `POST /v1/kgs/{kg}/queries:health`와 `:quality`예요. 찾기, 객체 읽기, 이웃의 응답에 붙는 `meta.health_hint`는 REST와 MCP가 같아요(도달 집합은 아직 안 붙어요). 모든 읽기는 `core.kgread`의 한 곳(`ObserveScope`)이 만든 범위를 거쳐서 읽는 사람의 권한이 읽게 하는 것만 보여요. 알림은 ADR-0216이 구현했어요(8절). MCP의 `kg_health`와 `kg_quality` 툴은 ADR-0232가 더했어요(REST의 `queries:health`, `queries:quality`와 같은 유스케이스와 같은 범위, 한도와 감사는 다른 MCP 툴과 같아요). 아직 하지 않은 것: 열린 형식의 내보내기(REQ-188), 이상 탐지, 알림의 에스컬레이션, 지표의 다운샘플링, `as_of`와 `timeline`. 알림은 `health_transition`의 행(`Store.Transitions`)에서 읽고 `Config.OnTransition`을 받아요.
 
 **ADR-0219가 고친 것(규모와 수명).** 품질은 데이터베이스가 세는 집계로 구해요(객체를 전부 메모리에 올리지 않아요. 메모리는 타입 수와 속성 수에 비례해요). 품질은 헬스 상태와 다른 일꾼이 돌려서(KG마다 5분 간격 이상, 시간 한도 30분, 동시에 최대 4개이고 읽기 연결 수에서 하나를 남겨요) 느리거나 실패해도 헬스 상태와 알림이 멈추지 않아요. 헬스 상태는 알림이 `health_transition.seq`를 한 커서로 읽어서 KG 사이에 순서대로 판정해요. 서버 밖에서 끝난 실행(명령줄 `ingest run`)은 서버가 실행 기록을 읽어 신호를 따라잡아 만들어요(이벤트는 만들지 않아요). 목표와 알림 규칙은 계보의 노드이고(`objective`, `alert_rule`) 정의 묶음 검사가 대상이 없으면 막아요. KG를 지우면 관측 기록과 알림도 같이 지우고, 보존 기한을 넘은 기록은 일정 크기씩 나눠 지워요(신호 90일, 품질 400일, 목표 판정 400일, 헬스 상태 변화 180일, 해결된 알림 180일. 가정이에요).
 

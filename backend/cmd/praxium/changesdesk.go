@@ -7,6 +7,7 @@ import (
 	"flag"
 	"os"
 
+	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/alert"
 	"github.com/ysk6506/praxium/backend/internal/consumers"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
@@ -25,6 +26,8 @@ type changesDesk struct {
 	d   deps
 	// records is where the candidate KG of a dry run reads the stored records from (ADR-0195); nil, or one that has none, computes no candidate.
 	records *recordsHolder
+	// grants is where the grade of a change of a scope key counts the grants that name it (ADR-0232); nil counts none.
+	grants access.GrantStore
 }
 
 var _ httpapi.DefinitionChangesSource = changesDesk{}
@@ -54,7 +57,7 @@ func (k changesDesk) Open(ctx context.Context, write bool) (*httpapi.DefinitionC
 		return nil, nil, err
 	}
 	ch := &httpapi.DefinitionChanges{Svc: st.svc, Check: setCheck{st: st}.mergeCheck(), Belongs: belongingWith(ctx, st),
-		Baseline: func() string { return st.std.Hash().String() }, Assess: assessOf(st), Candidate: candidateOf(st, k.records.records), Broken: brokenOf(st),
+		Baseline: func() string { return st.std.Hash().String() }, Assess: assessOf(st, k.grants, k.d.clock), Candidate: candidateOf(st, k.records.records), Broken: brokenOf(st),
 		Merged: firstApplyOf(st, k.records.firstApply(), k.d.clock)}
 	if write {
 		hist, err := readDefHistory(ctx, st)
@@ -224,9 +227,9 @@ func serverSoloFlag(fs *flag.FlagSet, on *bool) {
 }
 
 // changesFor is the source of the routes that change the definitions: they need the data folder of the definitions; nil without one.
-func changesFor(o serveOptions, d wiring, records *recordsHolder) httpapi.DefinitionChangesSource {
+func changesFor(o serveOptions, d wiring, records *recordsHolder, grants access.GrantStore) httpapi.DefinitionChangesSource {
 	if dir := modelFolder(o); dir != "" {
-		return changesDesk{dir: dir, d: deps{clock: d.clock, ids: d.ids}, records: records}
+		return changesDesk{dir: dir, d: deps{clock: d.clock, ids: d.ids}, records: records, grants: grants}
 	}
 	return nil
 }

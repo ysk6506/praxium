@@ -224,5 +224,5 @@ func noArguments(args json.RawMessage) *kgread.Problem {
 
 // DefaultRegistry is the registry of the tools of this version of the server.
 func DefaultRegistry(deps ToolDeps) *Registry {
-	return NewRegistry(WhoamiTool(deps), SchemaTool(deps), FindTool(deps), GetTool(deps), NeighborsTool(deps), ReachableTool(deps), CypherTool(deps))
+	return NewRegistry(WhoamiTool(deps), SchemaTool(deps), FindTool(deps), GetTool(deps), NeighborsTool(deps), ReachableTool(deps), CypherTool(deps), HealthTool(deps), QualityTool(deps))
 }

@@ -6,17 +6,26 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/lineage"
+	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/proposalcheck"
 )
 
 // assessOf grades the entries of a branch on the head of the folder (ADR-0187): the old content of an item comes from the head, and what
 // a change reaches among the definitions from the lineage of the head. The lineage is built only when an entry changes or removes a
 // source or a mapping, because only those reach other definitions.
-func assessOf(st *modelState) func(context.Context, []definitions.BranchEntry) (proposalcheck.Risk, error) {
+//
+// grants says how many grants name a property as an object condition, for the grade of a change of a scope key (ADR-0232); nil means it is not counted.
+func assessOf(st *modelState, grants access.GrantStore, clock kernel.Clock) func(context.Context, []definitions.BranchEntry) (proposalcheck.Risk, error) {
 	return func(ctx context.Context, entries []definitions.BranchEntry) (proposalcheck.Risk, error) {
+		countGrants, err := scopeGrantCounter(ctx, grants, clock, entries)
+		if err != nil {
+			return proposalcheck.Risk{}, err
+		}
 		var head []definitions.ResolvedItem
 		if st.svc != nil && st.hasHead {
 			var err error
@@ -30,11 +39,30 @@ func assessOf(st *modelState) func(context.Context, []definitions.BranchEntry) (
 		}
 		reach := lineageReach(ctx, st, head, byID)
 		return proposalcheck.Assess(proposalcheck.Input{
-			Entries: entries,
-			Base:    func(id string) (definitions.ResolvedItem, bool) { it, ok := byID[id]; return it, ok },
-			Reach:   reach,
+			Entries:     entries,
+			Base:        func(id string) (definitions.ResolvedItem, bool) { it, ok := byID[id]; return it, ok },
+			Reach:       reach,
+			ScopeGrants: countGrants,
 		}), nil
 	}
+}
+
+// scopeGrantCounter reads the grants once, when an entry is of organization properties (only those change a scope key), and gives the function that counts the
+// ones that name a property. A server with no grants to read, or a branch that has no such entry, gives nil. A grant that cannot be read is an error and not a
+// zero: the grade must not be lower for a count that was not made.
+func scopeGrantCounter(ctx context.Context, grants access.GrantStore, clock kernel.Clock, entries []definitions.BranchEntry) (func([]string) int, error) {
+	if grants == nil || !slices.ContainsFunc(entries, func(e definitions.BranchEntry) bool { return e.Kind == model.OverlayKind || e.Kind == "" }) {
+		return nil, nil
+	}
+	all, err := grants.ListGrants(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	if clock == nil {
+		clock = kernel.SystemClock{}
+	}
+	at := clock.Now()
+	return func(names []string) int { return access.CountNamingCondition(all, at, names) }, nil
 }
 
 // lineageReach gives what a change of an item of the head reaches, from a lineage that is built when the first source or mapping asks.

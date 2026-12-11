@@ -59,7 +59,7 @@ func TestMCPTokenRefusalCodeIsInTheCatalogue(t *testing.T) {
 	}
 }
 
-// [REQ-596] [REQ-598] The tools of the contract file are the seven that are always there (the six reads, and kg_cypher of ADR-0207; the name of the test is
+// [REQ-596] [REQ-598] The tools of the contract file are the nine that are always there (the six reads, kg_cypher of ADR-0207, and kg_health and kg_quality of ADR-0232; the name of the test is
 // from the time they were six); the tool of a saved query is not in the file, it is made from the
 // definition (REQ-597), so the file holds no name of that kind.
 func TestMCPToolContractHoldsTheSixBaseTools(t *testing.T) {
@@ -71,7 +71,7 @@ func TestMCPToolContractHoldsTheSixBaseTools(t *testing.T) {
 	for _, tool := range doc.Tools {
 		names = append(names, tool.Name)
 	}
-	if got, want := strings.Join(names, ","), "kg_cypher,kg_find,kg_get,kg_neighbors,kg_reachable,kg_schema,kg_whoami"; got != want {
+	if got, want := strings.Join(names, ","), "kg_cypher,kg_find,kg_get,kg_health,kg_neighbors,kg_quality,kg_reachable,kg_schema,kg_whoami"; got != want {
 		t.Errorf("tools %s, want %s", got, want)
 	}
 }

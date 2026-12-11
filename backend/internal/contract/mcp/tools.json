@@ -597,6 +597,130 @@
       }
     },
     {
+      "name": "kg_health",
+      "description": "Read the health state of the sources, datasets, feeds, types and attributes of the KG, with the reasons, or of one resource with what is downstream of it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "Name or id of the KG. Default main."
+          },
+          "detail": {
+            "type": "string",
+            "enum": ["brief", "full"],
+            "description": "brief is the default; full adds the parts a person would open next."
+          },
+          "resource_kind": {
+            "type": "string",
+            "description": "Kind of one resource to read with what is downstream of it. Comes with resource_id."
+          },
+          "resource_id": {
+            "type": "string",
+            "description": "Id of that resource."
+          },
+          "resource_kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keep only the resources of these kinds."
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
+            },
+            "description": "Keep only the resources in these states."
+          },
+          "include": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["checks", "downstream"]
+            },
+            "description": "downstream adds what is downstream of the one resource named."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "The resources at most. Default 100."
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "meta": {
+            "type": "object",
+            "properties": {
+              "kg": {
+                "type": "string"
+              },
+              "result_complete": {
+                "type": "boolean"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "returned": {
+                "type": "integer"
+              },
+              "some_hidden": {
+                "type": "boolean"
+              },
+              "hidden_count": {
+                "type": "integer"
+              },
+              "values_truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kg",
+              "result_complete",
+              "truncated",
+              "returned",
+              "some_hidden",
+              "values_truncated"
+            ],
+            "additionalProperties": false
+          },
+          "next": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "summary": {
+                "type": "object"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "resource": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "required": ["meta", "next", "data"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "kg_neighbors",
       "description": "List the objects linked to an object, grouped by link type.",
       "inputSchema": {
@@ -784,6 +908,127 @@
               }
             },
             "required": ["object", "groups"]
+          }
+        },
+        "required": ["meta", "next", "data"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "kg_quality",
+      "description": "Read the quality numbers measured at each version of the KG (fill ratio, fact, assumed and unknown ratios, orphans, duplicates, conflicts, freshness) as series.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "Name or id of the KG. Default main."
+          },
+          "detail": {
+            "type": "string",
+            "enum": ["brief", "full"],
+            "description": "brief is the default; full adds the parts a person would open next."
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the metrics to read; the closed list is in GET /v1/metrics."
+          },
+          "resource_kind": {
+            "type": "string",
+            "description": "Kind of one resource to read. Comes with resource_id."
+          },
+          "resource_id": {
+            "type": "string",
+            "description": "Id of that resource."
+          },
+          "since": {
+            "type": "string",
+            "description": "Only the points at or after this time (RFC 3339)."
+          },
+          "until": {
+            "type": "string",
+            "description": "Only the points before this time (RFC 3339)."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "The points of each series at most, the newest kept. Default 50."
+          },
+          "compare": {
+            "type": "boolean",
+            "description": "Add the change between the newest point and the one before it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "meta": {
+            "type": "object",
+            "properties": {
+              "kg": {
+                "type": "string"
+              },
+              "result_complete": {
+                "type": "boolean"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "returned": {
+                "type": "integer"
+              },
+              "some_hidden": {
+                "type": "boolean"
+              },
+              "hidden_count": {
+                "type": "integer"
+              },
+              "values_truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kg",
+              "result_complete",
+              "truncated",
+              "returned",
+              "some_hidden",
+              "values_truncated"
+            ],
+            "additionalProperties": false
+          },
+          "next": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "measured": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "series": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            },
+            "required": ["measured", "series"]
           }
         },
         "required": ["meta", "next", "data"],
