@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-ingestion.md"
-hash: "a75fc1a4089e3922"
-date: "2026-12-08"
-note: "REQ-360과 걸러진 행 관련 요구 줄의 문장이 바뀌었으나 개요에는 걸러진 행 이야기가 없어 고칠 것이 없음을 확인했다"
+hash: "3d3f1abdd64780fb"
+date: "2026-12-11"
+note: "beta.2 이후 바뀐 REQ-104~127, REQ-1171~1176, REQ-1290~1292, REQ-1300~1304, REQ-1331~1340(여러 소스, 스트림 수집 입구, 증분, 정제, 적용 시한)을 개요 원칙 1·4·8과 1절 기둥 1, 6절 수집 줄과 대조했다. 읽기만 한다는 원칙(스트림 입구도 KG에만 쓴다)과 배치·스트림 같은 정의 원칙은 그대로 맞는다. 1절의 현재 상태 문장을 구현 현황에 맞게 고쳤다."
 text_changed: false
-doc_hash: "d23089181a032933"
+doc_hash: "4c3e8149f22111a4"

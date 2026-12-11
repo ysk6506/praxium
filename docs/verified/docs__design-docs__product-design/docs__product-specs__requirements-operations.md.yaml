@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-operations.md"
-hash: "591377267fedcfbe"
-date: "2026-12-04"
-note: "requirements-operations.md의 용어만 바뀐 것(ADR-0168: 판→버전, 머리→최신 정의 세트, 이긴 값→선택된 값 등)과 대조. 번호, 상태, 근거가 그대로라 개요의 순서와 지도는 고칠 곳이 없음"
+hash: "bf2567cc2f47e9f0"
+date: "2026-12-11"
+note: "beta.2 이후 바뀐 REQ-1177~1184, REQ-1190~1199, REQ-1239~1243, REQ-1280~1284, REQ-1325(관측성, 경보, 서버 한 대 운영, 연결 예산)을 개요 원칙 12와 5절 관측성 줄과 대조했다. 신호, 헬스 상태, 목표, 알림이 들어갔다고 5절 줄을 고쳤다."
 text_changed: false
-doc_hash: "d23089181a032933"
+doc_hash: "4c3e8149f22111a4"

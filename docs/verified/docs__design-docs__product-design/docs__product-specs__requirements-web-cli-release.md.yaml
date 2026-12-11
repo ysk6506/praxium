@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-web-cli-release.md"
-hash: "8ef4ac81c92ffc4f"
-date: "2026-12-04"
-note: "requirements-web-cli-release.md의 용어만 바뀐 것(ADR-0168: 판→버전, 머리→최신 정의 세트, 이긴 값→선택된 값 등)과 대조. 번호, 상태, 근거가 그대로라 개요의 순서와 지도는 고칠 곳이 없음"
+hash: "5d75b238bca0fd57"
+date: "2026-12-11"
+note: "beta.2 이후 바뀐 REQ-209, REQ-448·449, REQ-591, REQ-601(웹 화면 예정 표시를 내림)과 문구 정리를 개요 원칙 10(계약이 먼저, 화면은 apps/web)과 5절 클로즈드 베타 줄(실행 화면)과 대조했다. 개요의 문장과 어긋나는 곳이 없어 고칠 것이 없다."
 text_changed: false
-doc_hash: "d23089181a032933"
+doc_hash: "4c3e8149f22111a4"

@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-model-storage.md"
-hash: "1f43c977edb6882d"
-date: "2026-12-04"
-note: "requirements-model-storage.md의 용어만 바뀐 것(ADR-0168: 판→버전, 머리→최신 정의 세트, 이긴 값→선택된 값 등)과 대조. 번호, 상태, 근거가 그대로라 개요의 순서와 지도는 고칠 곳이 없음"
+hash: "9359481ec5ff909a"
+date: "2026-12-11"
+note: "beta.2 이후 바뀐 REQ-102~109, REQ-130~134, REQ-222, REQ-246~252, REQ-420~424, REQ-560~571, REQ-622~632(저장, 버전 고정 읽기, 속성별 신선도, FalkorDB 복사)을 개요 원칙 3·4·9와 6절의 저장 줄과 대조했다. 단일 진실 공급원은 PostgreSQL이고 FalkorDB는 복사본이라 원칙 9와 맞는다. 고칠 것이 없다."
 text_changed: false
-doc_hash: "d23089181a032933"
+doc_hash: "4c3e8149f22111a4"
