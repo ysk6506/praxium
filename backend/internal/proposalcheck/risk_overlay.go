@@ -2,7 +2,10 @@ package proposalcheck
 
 import (
 	"fmt"
+	"sort"
+	"strings"
 
+	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
@@ -91,4 +94,103 @@ func firstScopeKey(o model.Overlay) string {
 		}
 	}
 	return ""
+}
+
+// scopeKeysTouched are the names of the properties whose use as an object condition changes with an entry of organization properties: a scope key that is
+// switched on or off, added or removed with its type's properties, or renamed (both names, since a grant that names the old one stops covering and one that names
+// the new one starts to). Sorted, each once. A property that is no scope key before and after is not one of them: no grant covers anything by it.
+func scopeKeysTouched(e definitions.BranchEntry, old *definitions.ResolvedItem) []string {
+	before, after, ok := overlaysAround(e, old)
+	if !ok {
+		return nil
+	}
+	set := map[string]bool{}
+	for _, name := range scopeKeyChanges(before, after) {
+		set[name] = true
+	}
+	out := make([]string, 0, len(set))
+	for name := range set {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// overlaysAround is the overlay an entry changes from and the one it changes to; the one that does not exist (an add has no before, a remove no after)
+// is empty. It is false when a body that is there cannot be read.
+func overlaysAround(e definitions.BranchEntry, old *definitions.ResolvedItem) (before, after model.Overlay, ok bool) {
+	if old != nil && e.Op != definitions.OpAdd {
+		o, err := model.ParseOverlay(old.Body)
+		if err != nil {
+			return before, after, false
+		}
+		before = o
+	}
+	if e.Op != definitions.OpRemove {
+		a, err := model.ParseOverlay(e.Body)
+		if err != nil {
+			return before, after, false
+		}
+		after = a
+	}
+	return before, after, true
+}
+
+// scopeKeyChanges are the names (with repeats) of the properties whose use as a scope key differs between two overlays, matched by property id.
+func scopeKeyChanges(before, after model.Overlay) []string {
+	var names []string
+	now := map[model.PropertyID]model.Property{}
+	for _, p := range after.Properties {
+		now[p.ID] = p
+	}
+	had := map[model.PropertyID]bool{}
+	for _, p := range before.Properties {
+		had[p.ID] = true
+		np, found := now[p.ID]
+		names = append(names, scopeKeyChange(p, np, found)...)
+	}
+	for _, p := range after.Properties {
+		if !had[p.ID] && p.ScopeKey {
+			names = append(names, p.Name)
+		}
+	}
+	return names
+}
+
+// scopeKeyChange is the names of one property that was there before, with np its form after when found: switched off or removed, renamed, or switched on.
+func scopeKeyChange(p, np model.Property, found bool) []string {
+	switch {
+	case p.ScopeKey && (!found || !np.ScopeKey):
+		return []string{p.Name}
+	case p.ScopeKey && np.Name != p.Name:
+		return []string{p.Name, np.Name}
+	case !p.ScopeKey && found && np.ScopeKey:
+		return []string{np.Name}
+	}
+	return nil
+}
+
+// withScopeGrants adds to the verdict of an entry of organization properties the grants that name a scope key it changes (ADR-0232, which ADR-0217 left): the
+// number of them goes into the reason, and when there is one the grade is R3 at least (it is a floor: who reads what changes whatever the KG says). A change of a
+// scope key that no grant names keeps the grade it had.
+func withScopeGrants(c verdict, e definitions.BranchEntry, old *definitions.ResolvedItem, count func([]string) int) verdict {
+	names := scopeKeysTouched(e, old)
+	if len(names) == 0 {
+		return c
+	}
+	n := count(names)
+	if n == 0 {
+		return c
+	}
+	told := fmt.Sprintf("%d grant(s) that hold now name %s as an object condition, so who reads what changes", n, strings.Join(names, ", "))
+	c.floor, c.effect = true, true
+	if c.grade.Rank() < R3.Rank() {
+		if c.code == CodeOverlayChange {
+			// a rename of a scope key, which the grade of the kind alone does not see
+			c.code, c.msg = CodeScopeKeyGrants, fmt.Sprintf("the scope key %s is changed", strings.Join(names, ", "))
+		}
+		c.grade = R3
+	}
+	c.msg += "; " + told
+	return c
 }

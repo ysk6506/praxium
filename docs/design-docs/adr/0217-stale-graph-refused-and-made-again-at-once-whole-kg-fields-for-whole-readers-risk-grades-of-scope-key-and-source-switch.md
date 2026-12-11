@@ -20,6 +20,9 @@ updates_docs:
   - docs/product-specs/requirements-definitions.md
   - docs/product-specs/requirements-operations.md
 decision_hash: c9a11e4906dab229
+amended_by:
+  - adr: "0232"
+    what: 결정 4가 미룬 일, 곧 scope_key를 쓰는 부여의 수를 위험 이유에 적는다
 ---
 # ADR-0217 낡은 그래프는 읽지 않고 바로 다시 만든다, KG 전체의 변동은 통째로 읽는 호출자에게만 준다, scope_key와 소스 켜기·순위의 위험 등급을 올린다
 

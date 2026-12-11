@@ -15,6 +15,9 @@ updates_docs:
 amends: []
 amends_tests: []
 decision_hash: f3e2d7995fda3050
+amended_by:
+  - adr: "0232"
+    what: 타입 오버레이의 새 속성 번호를 열린 제안이 잡은 번호 위에서 준다
 ---
 # ADR-0222 정의 종류마다 본문 스키마와 목록과 검사와 쓰기를 계약에 둔다 - ETag와 이력을 모든 종류에 준다
 

@@ -18,8 +18,11 @@ import (
 // bigApplyChunks is how many chunks an apply has to take to be a large one: a small apply is one chunk.
 const bigApplyChunks = 2
 
-// tidied counts the cleanings that were done after a large apply, and tidyFailed those that failed.
-var tidied, tidyFailed atomic.Int64
+// tidyCounts are what a store has cleaned: the cleanings that were done after a large apply, those that failed, and the statements they took
+// (tests read them: a KG has hundreds of tables, most of them empty).
+type tidyCounts struct {
+	done, failed, statements atomic.Int64
+}
 
 // tidyAfterBigApply cleans the tables of the KG when an apply that was done had more than one chunk.
 func (s *Store) tidyAfterBigApply(ctx context.Context, a *kgAccess, out graph.StagedProgress) {
@@ -27,17 +30,14 @@ func (s *Store) tidyAfterBigApply(ctx context.Context, a *kgAccess, out graph.St
 		return
 	}
 	if err := s.tidyTables(ctx, a); err != nil {
-		tidyFailed.Add(1)
+		s.tidy.failed.Add(1)
 		return
 	}
-	tidied.Add(1)
+	s.tidy.done.Add(1)
 }
 
 // tidyBatch is how many tables that have no page one statement cleans.
 const tidyBatch = 200
-
-// tidyStatements counts the statements of the cleaning (tests read it: a KG has hundreds of tables, most of them empty).
-var tidyStatements atomic.Int64
 
 // tidyTables vacuums and analyzes every table of the storage schema of the KG (ADR-0211). A table that has pages (or, for a
 // partitioned one, a partition that has) is cleaned by a statement of its own, so that the time limit of the bulk role holds for
@@ -73,13 +73,13 @@ func (s *Store) tidyTables(ctx context.Context, a *kgAccess) error {
 		return err
 	}
 	for _, table := range full {
-		if err := tidy(ctx, a, table); err != nil {
+		if err := s.tidyStatement(ctx, a, table); err != nil {
 			return err
 		}
 	}
 	for len(empty) > 0 {
 		n := min(tidyBatch, len(empty))
-		if err := tidy(ctx, a, strings.Join(empty[:n], ", ")); err != nil {
+		if err := s.tidyStatement(ctx, a, strings.Join(empty[:n], ", ")); err != nil {
 			return err
 		}
 		empty = empty[n:]
@@ -87,8 +87,8 @@ func (s *Store) tidyTables(ctx context.Context, a *kgAccess) error {
 	return nil
 }
 
-// tidy vacuums and analyzes the tables, a list of names that are already qualified, in one statement.
-func tidy(ctx context.Context, a *kgAccess, tables string) error {
-	tidyStatements.Add(1)
+// tidyStatement vacuums and analyzes the tables, a list of names that are already qualified, in one statement.
+func (s *Store) tidyStatement(ctx context.Context, a *kgAccess, tables string) error {
+	s.tidy.statements.Add(1)
 	return a.sh.pool.ExecOutsideTx(ctx, pgconn.RoleBulk, "VACUUM (ANALYZE) "+tables)
 }

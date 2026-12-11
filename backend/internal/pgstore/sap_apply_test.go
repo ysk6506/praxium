@@ -327,21 +327,21 @@ func TestSapALargeStagedApplyIsFollowedByAVacuumAndAnalyzeOfTheTablesOfTheKG(t *
 	if cleaned("object_hist") != 0 {
 		t.Fatal("the table was vacuumed before the apply")
 	}
-	before := tidied.Load()
+	before := k.st.tidy.done.Load()
 	cur, err := k.st.StagedProgress(ctx, k.sapApply("sap-run"))
 	noErr(t, "progress", err)
 	if cur.ChunkCount < bigApplyChunks {
 		t.Fatalf("the apply has %d chunks, the test wants a large one", cur.ChunkCount)
 	}
 	for i := 0; cur.State != graph.StagedDone; i++ {
-		if i > 0 && tidied.Load() != before {
+		if i > 0 && k.st.tidy.done.Load() != before {
 			t.Fatalf("the tables were cleaned before the last chunk, at chunk %d", i)
 		}
 		cur, err = k.st.ApplyStagedChunk(ctx, k.sapApply("sap-run"), cur)
 		noErr(t, "chunk", err)
 	}
-	if tidied.Load() != before+1 || tidyFailed.Load() != 0 {
-		t.Fatalf("cleaned %d times (failed %d) after the large apply, wanted once", tidied.Load()-before, tidyFailed.Load())
+	if k.st.tidy.done.Load() != before+1 || k.st.tidy.failed.Load() != 0 {
+		t.Fatalf("cleaned %d times (failed %d) after the large apply, wanted once", k.st.tidy.done.Load()-before, k.st.tidy.failed.Load())
 	}
 	for waits := 0; cleaned("object_hist") == 0 && waits < 50; waits++ {
 		time.Sleep(100 * time.Millisecond)
@@ -363,7 +363,7 @@ func TestSapTheCleaningAfterALargeApplyTakesOneStatementForTheTablesThatHaveNoPa
 	k := p.staged
 	a, err := k.st.access(ctx, k.kg.ID)
 	noErr(t, "access", err)
-	before := tidyStatements.Load()
+	before := k.st.tidy.statements.Load()
 	cur, err := k.st.StagedProgress(ctx, k.sapApply("sap-run"))
 	noErr(t, "progress", err)
 	for cur.State != graph.StagedDone {
@@ -375,7 +375,7 @@ func TestSapTheCleaningAfterALargeApplyTakesOneStatementForTheTablesThatHaveNoPa
 		return tx.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE pg_relation_size(oid) > 0) FROM pg_class
 			WHERE relnamespace = $1::regnamespace AND relkind = 'r' AND NOT relispartition`, a.rec.Schema()).Scan(&tables, &withPages)
 	}))
-	got := int(tidyStatements.Load() - before)
+	got := int(k.st.tidy.statements.Load() - before)
 	if tables < 100 || withPages == 0 || got < 2 || got > withPages+2+tables/tidyBatch {
 		t.Errorf("%d statements to clean %d tables, %d of which have pages", got, tables, withPages)
 	}

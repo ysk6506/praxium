@@ -63,10 +63,12 @@ const (
 	CodeSensitivityUp   = "sensitivity_raised"
 	CodeScopeKeyOn      = "scope_key_on"
 	CodeScopeKeyOff     = "scope_key_off"
-	CodePropertyGone    = "property_removed"
-	CodeKindUnknown     = "kind_unclassified"
-	CodeUnreadable      = "unreadable_body"
-	CodeWideReach       = "wide_reach"
+	// CodeScopeKeyGrants is a change of a scope key (renamed, removed, switched) that grants with an object condition on it are about: who reads what changes.
+	CodeScopeKeyGrants = "scope_key_grants"
+	CodePropertyGone   = "property_removed"
+	CodeKindUnknown    = "kind_unclassified"
+	CodeUnreadable     = "unreadable_body"
+	CodeWideReach      = "wide_reach"
 	// CodeMonitorBreaks is a change that takes away what an objective or a rule of the alerts is about: it judges nothing from then on, and no one is told.
 	CodeMonitorBreaks = "monitor_target_gone"
 )
@@ -116,8 +118,11 @@ type Input struct {
 	// Base gives the item of the main line the entry is made on, for the old content of a modification or a removal.
 	Base func(itemID string) (definitions.ResolvedItem, bool)
 	// Reach gives what a change of the item reaches; nil reaches nothing.
-	Reach  func(itemID string) Reach
-	Limits Limits
+	Reach func(itemID string) Reach
+	// ScopeGrants gives how many grants that hold now name one of the properties as an object condition (ADR-0204); nil says the server cannot count them, and
+	// a change of a scope key is graded by its kind alone (ADR-0232).
+	ScopeGrants func(properties []string) int
+	Limits      Limits
 }
 
 // Risk is the grade of a proposal with what it rests on and what it asks of the approvals.
@@ -199,6 +204,9 @@ func assessEntry(in Input, e definitions.BranchEntry, lim Limits) (verdict, Reac
 		}
 	}
 	c := classify(e, old)
+	if in.ScopeGrants != nil && e.Kind == model.OverlayKind {
+		c = withScopeGrants(c, e, old, in.ScopeGrants)
+	}
 	reach := Reach{}
 	if in.Reach != nil && e.Op != definitions.OpAdd {
 		reach = in.Reach(e.ItemID)
@@ -207,15 +215,21 @@ func assessEntry(in Input, e definitions.BranchEntry, lim Limits) (verdict, Reac
 		c = verdict{grade: R3, code: CodeWideReach, effect: true,
 			msg: wideMessage(reach, lim)}
 	}
-	if n := len(reach.Breaking); n > 0 && e.Op == definitions.OpRemove {
-		told := fmt.Sprintf("the change takes away what %d objective or alert rule item(s) are about (%s); they judge nothing from then on", n, strings.Join(reach.Breaking, ", "))
-		if c.grade.Rank() < R2.Rank() {
-			c = verdict{grade: R2, code: CodeMonitorBreaks, effect: c.effect, msg: told}
-		} else {
-			c.msg += "; " + told
-		}
+	return withBreaking(c, e, reach), reach
+}
+
+// withBreaking adds to the verdict of a removal the objectives and alert rules whose subject it takes away: R2 at least.
+func withBreaking(c verdict, e definitions.BranchEntry, reach Reach) verdict {
+	n := len(reach.Breaking)
+	if n == 0 || e.Op != definitions.OpRemove {
+		return c
 	}
-	return c, reach
+	told := fmt.Sprintf("the change takes away what %d objective or alert rule item(s) are about (%s); they judge nothing from then on", n, strings.Join(reach.Breaking, ", "))
+	if c.grade.Rank() < R2.Rank() {
+		return verdict{grade: R2, code: CodeMonitorBreaks, effect: c.effect, msg: told}
+	}
+	c.msg += "; " + told
+	return c
 }
 
 // verdict is the grade of one entry.
