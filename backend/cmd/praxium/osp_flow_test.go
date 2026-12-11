@@ -278,7 +278,11 @@ func TestOspTheMergeCheckRefusesANumberGivenTwice(t *testing.T) {
 			return false
 		}
 		other := f.ospView(t, true)
-		p, err := planModel(other, []byte(rack))
+		// the writer does not see what the open proposals hold (ADR-0232 gives a number above them): it gives the number of the head and the ledger, which is the
+		// one the proposal took
+		blind := *other
+		blind.svc = nil
+		p, err := planModel(&blind, []byte(rack))
 		if err != nil || len(p.changed) != 1 {
 			t.Fatalf("the rack: %v", err)
 		}

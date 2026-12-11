@@ -276,3 +276,59 @@ func TestARemovalThatBreaksAnObjectiveIsTold(t *testing.T) {
 		t.Errorf("a modification is not a removal: %+v", m)
 	}
 }
+
+// [REQ-1343] [ADR-0232] A change of a scope key that grants with an object condition on it are about tells how many they are and is R3 at least: a scope key that
+// is switched off, renamed or removed, and one that is switched on (R3 already) says it with the count. A change that no grant is about keeps the grade of its kind,
+// and a server that cannot count the grants (no port) grades by the kind alone. The port is asked for the old and the new name of a renamed key, once.
+func TestAChangeOfAScopeKeyTellsTheGrantsThatNameIt(t *testing.T) {
+	renamed := strings.Replace(overlayScoped(true), `"name":"org.a"`, `"name":"org.a2"`, 1)
+	cases := []struct {
+		name   string
+		before string
+		op     definitions.Op
+		after  string
+		grants int
+		grade  Grade
+		code   string
+		told   string
+		asked  []string
+	}{
+		{"switched off, 3 grants", overlayScoped(true), definitions.OpModify, overlayScoped(false), 3, R3, CodeScopeKeyOff, "3 grant(s)", []string{"org.a"}},
+		{"switched off, none", overlayScoped(true), definitions.OpModify, overlayScoped(false), 0, R2, CodeScopeKeyOff, "", []string{"org.a"}},
+		{"switched on, 2 grants", overlayScoped(false), definitions.OpModify, overlayScoped(true), 2, R3, CodeScopeKeyOn, "2 grant(s)", []string{"org.a"}},
+		{"renamed, 1 grant", overlayScoped(true), definitions.OpModify, renamed, 1, R3, CodeScopeKeyGrants, "1 grant(s)", []string{"org.a", "org.a2"}},
+		{"renamed, none", overlayScoped(true), definitions.OpModify, renamed, 0, R1, CodeOverlayChange, "", []string{"org.a", "org.a2"}},
+		{"removed with its overlay, 4 grants", overlayScoped(true), definitions.OpRemove, "", 4, R3, CodeItemRemoved, "4 grant(s)", []string{"org.a"}},
+		{"added with a scope key, 1 grant", "", definitions.OpAdd, overlayScoped(true), 1, R3, CodeScopeKeyOn, "1 grant(s)", []string{"org.a"}},
+		{"removed property that was a scope key, 5 grants", overlayScoped(true, `{"id":"pr.org.server.b","name":"org.b","value_type":"vt.string","change_class":"slow","attr_no":100002}`), definitions.OpModify,
+			`{"schema_version":1,"kind":"type_overlay","target":{"kind":"object_type","id":"ot.server"},"properties":[{"id":"pr.org.server.b","name":"org.b","value_type":"vt.string","change_class":"slow","attr_no":100002}]}`,
+			5, R3, CodePropertyGone, "5 grant(s)", []string{"org.a"}},
+		{"no scope key at all", overlayScoped(false), definitions.OpModify, strings.Replace(overlayScoped(false), `"name":"org.a"`, `"name":"org.a2"`, 1), 9, R1, CodeOverlayChange, "", nil},
+	}
+	for _, c := range cases {
+		var asked []string
+		in := Input{Entries: []definitions.BranchEntry{entry("type_overlay", c.op, c.after)}, ScopeGrants: func(names []string) int { asked = append(asked, names...); return c.grants }}
+		if c.before != "" {
+			in.Base = baseOf("type_overlay", c.before)
+		}
+		r := Assess(in)
+		if r.Grade != c.grade || len(r.Reasons) != 1 || r.Reasons[0].Code != c.code {
+			t.Errorf("%s: want %s %s, got %+v", c.name, c.grade, c.code, r)
+			continue
+		}
+		if c.told != "" && (!strings.Contains(r.Reasons[0].Message, c.told) || !r.Reasons[0].Floor || r.Need.Count != 2) {
+			t.Errorf("%s: the reason says the grants and is a floor of R3: %+v", c.name, r)
+		}
+		if c.told == "" && strings.Contains(r.Reasons[0].Message, "grant(s)") {
+			t.Errorf("%s: no grant is told: %+v", c.name, r)
+		}
+		if strings.Join(asked, ",") != strings.Join(c.asked, ",") {
+			t.Errorf("%s: asked %v, want %v", c.name, asked, c.asked)
+		}
+	}
+	// no port: the grade of the kind alone
+	in := Input{Entries: []definitions.BranchEntry{entry("type_overlay", definitions.OpModify, overlayScoped(false))}, Base: baseOf("type_overlay", overlayScoped(true))}
+	if r := Assess(in); r.Grade != R2 || r.Reasons[0].Code != CodeScopeKeyOff {
+		t.Errorf("without the count: %+v", r)
+	}
+}

@@ -3,6 +3,7 @@ package access_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 )
@@ -76,5 +77,36 @@ func TestReadAccessCarriesTheConditions(t *testing.T) {
 	}
 	if got := both.RowGrade(); got != access.GradeOpen {
 		t.Errorf("RowGrade is the lowest cap: %v", got)
+	}
+}
+
+// [REQ-1343] The grants that name a property as an object condition are counted when they hold: a revoked or expired one is not, one that names two of the
+// properties is counted once, and one that names none is not.
+func TestCountNamingCondition(t *testing.T) {
+	now := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
+	keys := func(names ...string) access.Scope {
+		s := access.Scope{Conditions: map[string][]string{}}
+		for _, k := range names {
+			s.Conditions[k] = []string{"v"}
+		}
+		return s
+	}
+	grants := []access.Grant{
+		{ID: "g1", Scope: keys("org.a")},
+		{ID: "g2", Scope: keys("org.a", "org.b")},
+		{ID: "g3", Scope: keys("org.b")},
+		{ID: "g4", Scope: keys("org.a"), RevokedAt: now.Add(-time.Hour)},
+		{ID: "g5", Scope: keys("org.a"), ExpiresAt: now.Add(-time.Minute)},
+		{ID: "g6", Scope: access.Scope{Members: []access.Member{{Kind: access.MemberType, ID: "org.a"}}}},
+		{ID: "g7", Scope: keys("org.a"), ExpiresAt: now.Add(time.Hour)},
+	}
+	if got := access.CountNamingCondition(grants, now, []string{"org.a"}); got != 3 {
+		t.Errorf("org.a: %d, want 3 (g1, g2, g7)", got)
+	}
+	if got := access.CountNamingCondition(grants, now, []string{"org.a", "org.b"}); got != 4 {
+		t.Errorf("org.a and org.b: %d, want 4 (g2 once)", got)
+	}
+	if got := access.CountNamingCondition(grants, now, []string{"org.zzz"}); got != 0 {
+		t.Errorf("no such property: %d", got)
 	}
 }

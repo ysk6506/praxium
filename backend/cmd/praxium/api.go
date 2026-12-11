@@ -441,7 +441,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		return nil, err
 	}
 	cfg.OIDC, cfg.EventSettings = p.opts.oidc.enabled(), p.opts.events.settings()
-	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records), p.opts.autoMerge
+	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records, kit.grants), p.opts.autoMerge
 	cfg.DefinitionKinds = kindsFor(p.opts, d)
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so
 		cfg.Ingest = runs

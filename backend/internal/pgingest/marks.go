@@ -22,6 +22,14 @@ import (
 
 var _ ingest.LiveCounter = (*Store)(nil)
 
+// setChangedSQL says that the source applied by other definitions than the run's. A run opened with the set of its source (ADR-0235) is
+// told by it from the set of the source the source applied last, when a run of it that applied is kept; a run opened without one, or a
+// source whose last applied set is not kept, is told by the set of the bundle (applied_definition_set), which is another one whenever any
+// source of the KG changed.
+var setChangedSQL = "CASE WHEN " + pgschema.RunSourceSetSQL("r") + " IS NOT NULL AND " + pgschema.AppliedSourceSetSQL("s."+pgschema.ColSrcNo) + " IS NOT NULL THEN " +
+	pgschema.AppliedSourceSetSQL("s."+pgschema.ColSrcNo) + " IS DISTINCT FROM " + pgschema.RunSourceSetSQL("r") +
+	" ELSE s.applied_definition_set IS DISTINCT FROM r." + pgschema.ColDefSetHash + " END"
+
 // runMarks is what a run read of the marks, as its counts keep it.
 type runMarks struct {
 	FullReceive bool `json:"full_receive"`
@@ -53,7 +61,7 @@ func fixMarks(ctx context.Context, tx *sql.Tx, kgNo int64, l ingest.RunLease) (r
 		"'full_receive', s.full_receive, 'full_compute', EXISTS (SELECT 1 FROM "+state+" o WHERE "+marked+"), "+
 		"'marked', COALESCE((SELECT jsonb_agg(o.src_no ORDER BY o.src_no) FROM "+state+" o WHERE "+marked+"), '[]'::jsonb), "+
 		"'first', s.applied_definition_set IS NULL, "+
-		"'set_changed', s.applied_definition_set IS NOT NULL AND s.applied_definition_set IS DISTINCT FROM r.definition_set_hash, "+
+		"'set_changed', s.applied_definition_set IS NOT NULL AND "+setChangedSQL+", "+
 		"'rules', $3::int, 'rules_changed', s.applied_definition_set IS NOT NULL AND s."+pgschema.ColAppliedRules+" <> $3::int, "+
 		"'generation', (SELECT h.generation FROM "+pgschema.TableRef(kgNo, pgschema.TableHead)+" h WHERE h.id = 1))) FROM "+state+
 		" s WHERE s.src_no = r.src_no AND r.run_no = $1 AND r.attempt = $2 AND NOT r.counts ? 'marks'", l.No, l.Attempt, ingest.ComputationRules)

@@ -69,6 +69,9 @@ type Store struct {
 	cache   sync.Map // KG id text -> *kgAccess
 	// epoch counts the times every kept access was dropped (ForgetAccesses): an access kept in an epoch before is not used.
 	epoch atomic.Int64
+	// tidy counts the cleanings after a large apply and their statements (REQ-622). It is of the store, not of the process, so that the tests
+	// of this unit that run side by side on stores of their own do not move each other's counts.
+	tidy tidyCounts
 	// hook is called between the transactions of an abandon or a restore. Only the tests of this unit set it, to
 	// stop the work in the middle.
 	hook func(stage string, seq int64) error
