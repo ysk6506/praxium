@@ -55,7 +55,9 @@ type identState struct {
 	// DormantCounts is the records of the units done that those references are of, by the reference (ingest.WaitingRef.Key).
 	DormantCounts map[string]int `json:"dormant_counts,omitempty"`
 	// KeyLinks are the link definitions that find their end by a key of the To side (ingest.IdentifyStart.KeyLinks).
-	KeyLinks []ingest.KeyLinks     `json:"key_links,omitempty"`
+	KeyLinks []ingest.KeyLinks `json:"key_links,omitempty"`
+	// Waiting are the references that wait for a source that is not collected (ingest.IdentifyStart.Waiting).
+	Waiting  []ingest.WaitingRef   `json:"waiting_refs,omitempty"`
 	Reread   map[string]int        `json:"reread,omitempty"`
 	Feeds    []ingest.IdentifyFeed `json:"feeds"`
 	Schemes  map[string]int        `json:"schemes"`
@@ -216,7 +218,7 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		if run.job != pgschema.CalcJobRawDiff || !rd.RawDiff.Done {
 			return kernel.Errorf(ingest.CodeRunStage, "the comparison of the run %d is not done, so its records cannot be identified", lease.No)
 		}
-		st := identState{Full: start.Full, Recheck: start.Recheck, Dormant: start.Dormant, KeyLinks: start.KeyLinks, Feeds: start.Feeds, Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
+		st := identState{Full: start.Full, Recheck: start.Recheck, Dormant: start.Dormant, KeyLinks: start.KeyLinks, Waiting: start.Waiting, Feeds: start.Feeds, Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
 			Pages: orInt(start.Pages, ingest.DefaultIdentifyPages), Rounds: orInt(start.Rounds, ingest.DefaultIdentifyRounds),
 			Turns: orInt(start.Turns, ingest.DefaultIdentifyTurns), Phase: phaseSeed, Round: 1}
 		sort.Slice(rd.Receive.Datasets, func(i, j int) bool { return rd.Receive.Datasets[i].DatasetNo < rd.Receive.Datasets[j].DatasetNo })

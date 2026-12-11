@@ -76,7 +76,10 @@ type IdentifyStart struct {
 	// reference of the To side gives is a starting record only when the run can make that key appear, and a run that changes the To side
 	// does, by the expansion (ADR-0234). It is empty for an identification of everything.
 	KeyLinks []KeyLinks
-	Feeds    []IdentifyFeed
+	// Waiting are the references that wait for a source that is not collected (PlanBundle.WaitingRefs), whether the run can resolve them or not: a link
+	// end among them is read as ever, because the run sets what it makes of it aside (WaitingKeeper) and the end that is not read would not be.
+	Waiting []WaitingRef
+	Feeds   []IdentifyFeed
 	// Schemes are the numbers the rows received name the identifier schemes by, and the names the identifiers are kept by.
 	Schemes    map[string]int
 	BucketRows int

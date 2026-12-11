@@ -53,7 +53,9 @@ var unrSteps = []unrEvent{
 // how many records the identification took of the references that are not solved and the expansion took of the readers of the end keys.
 type unrKG struct {
 	content, refs, problems string
-	seeded, keyRecords      int
+	// reported is the problems the run counted, by kind (its own and the ones of the other sources)
+	reported           string
+	seeded, keyRecords int
 }
 
 func unrState(s *rdfSetup, t *testing.T, run int64) unrKG {
@@ -72,7 +74,8 @@ func unrState(s *rdfSetup, t *testing.T, run int64) unrKG {
 			COALESCE(encode(r.lookup_hash, 'hex'), '') AS x FROM "s_%d".%s r JOIN source_dataset d ON d.dataset_no = r.dataset_no) y`, k, pgschema.TableRecordRef)),
 		problems: s.e.text(t, fmt.Sprintf(`SELECT string_agg(x, E'\n' ORDER BY x) FROM (SELECT d.dataset_id || '/' || p.key || ' ' || p.def_no || ' ' || p.kind || ' ' || p.reason AS x
 			FROM "s_%d".%s p JOIN source_dataset d ON d.dataset_no = p.dataset_no) y`, k, pgschema.TableRecordProblem)),
-		seeded: num("identify,counts,seeded"), keyRecords: num("expand,counts,key_records"),
+		reported: grdCounts(s, t, run, "problems") + " " + grdCounts(s, t, run, "problems_other"),
+		seeded:   num("identify,counts,seeded"), keyRecords: num("expand,counts,key_records"),
 	}
 }
 
@@ -123,8 +126,8 @@ func TestUnrAReferenceThatWaitsForAnEndKeyIsReadWhenARecordGivesTheKeyAndTheKGIs
 	}
 	for n := range got {
 		g, w := got[n], want[n]
-		if g.content != w.content || g.refs != w.refs || g.problems != w.problems {
-			t.Errorf("step %d: the KG\n%s\n%s\n%s\nis not the one that every reference that is not solved makes\n%s\n%s\n%s", n, g.content, g.refs, g.problems, w.content, w.refs, w.problems)
+		if g.content != w.content || g.refs != w.refs || g.problems != w.problems || g.reported != w.reported {
+			t.Errorf("step %d: the KG\n%s\n%s\n%s\n%s\nis not the one that every reference that is not solved makes\n%s\n%s\n%s\n%s", n, g.content, g.refs, g.problems, g.reported, w.content, w.refs, w.problems, w.reported)
 		}
 	}
 	// the references that find a key somebody of their source gives are linked, the ones that wait for a key nobody gives are not

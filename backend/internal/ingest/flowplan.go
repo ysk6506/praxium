@@ -206,7 +206,7 @@ func (b *PlanBundle) rawDiffStart(src int64, at time.Time, z FlowSizes) RawDiffS
 func (b *PlanBundle) identifyStart(z FlowSizes, full bool) IdentifyStart {
 	st := IdentifyStart{Full: full, Feeds: IdentifyFeedsOf(b.plans), Schemes: b.first().SchemeNumbers(), BucketRows: z.IdentifyRows}
 	if !full {
-		st.KeyLinks = keyLinksOf(b.plans)
+		st.KeyLinks, st.Waiting = keyLinksOf(b.plans), b.WaitingRefs()
 	}
 	return st
 }
