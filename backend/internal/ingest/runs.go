@@ -115,7 +115,9 @@ const (
 // definition set is the hash of the definitions the run reads its rows by (the plans of the sources of its KG and their model,
 // PlanBundle.DefinitionSet); a run that sees another set later is not the run it began as. SetNo and SetHash are the number D-n and
 // the effective hash of the definition set of the definition store that the run took when it was opened (ADR-0156): what its lease
-// asks the KG to write with. A zero SetHash keeps no record of them (a run opened by a caller that holds no definition set).
+// asks the KG to write with. A zero SetHash keeps no record of them (a run opened by a caller that holds no definition set). SourceSet is the
+// definition set of the run's source (PlanBundle.SourceSet, ADR-0235): the set the marks of the source are told by, whether the source
+// applied by the set it has now or by another. A run opened without it is told by DefinitionSet.
 type RunOpen struct {
 	KG            graph.KGID
 	Source        string
@@ -123,6 +125,7 @@ type RunOpen struct {
 	Trigger       string
 	ApplyMode     string
 	DefinitionSet kernel.Hash
+	SourceSet     kernel.Hash
 	SetNo         int64
 	SetHash       kernel.Hash
 	Owner         string

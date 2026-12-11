@@ -198,6 +198,9 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 	}
 	open := ingest.RunOpen{KG: j.kg, Source: source, DefinitionSet: j.plans.DefinitionSet(), Owner: s.cfg.Owner, Term: RunTerm, ApplyMode: mode, Trigger: trigger,
 		Kind: kind}
+	if set, ok := j.plans.SourceSetOf(source); ok {
+		open.SourceSet = set
+	}
 	if j.held != nil {
 		open.SetNo, open.SetHash = j.set.No, j.set.Hash
 	}

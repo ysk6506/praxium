@@ -73,6 +73,19 @@ func SourceStateColumns() []string {
 	return []string{ColSrcNo, ColKGID, ColSourceID, "full_receive", "full_compute", "applied_definition_set", "created_at", ColSignalPending, ColAppliedRules}
 }
 
+// RunSourceSetSQL is the expression of the definition set of the source of a run (ADR-0235): what the run kept in its counts when it was opened
+// (counts.source_set, in hex), NULL for a run opened without one. alias is the name of the run's table in the statement.
+func RunSourceSetSQL(alias string) string {
+	return "decode(" + alias + "." + ColCounts + " ->> 'source_set', 'hex')"
+}
+
+// AppliedSourceSetSQL is the expression of the definition set the source numbered srcNo applied last (ADR-0235): the set of the source of the
+// newest run of it that the cleaning wrote as applied (counts.applied_set), NULL when no run of it is kept that did.
+func AppliedSourceSetSQL(srcNo string) string {
+	return "(SELECT decode(a." + ColCounts + " ->> 'applied_set', 'hex') FROM " + TableSyncRun + " a WHERE a." + ColSrcNo + " = " + srcNo + " AND a." + ColCounts +
+		" ? 'applied_set' ORDER BY a." + ColRunNo + " DESC LIMIT 1)"
+}
+
 // RunOfApplySQL is the expression of the number of the run of the new ingestion flow that an apply id names, or NULL for an apply id that is
 // not a run's: a run applies its difference as the apply "run-<number>" (ingest.ApplyIDOf; a test of adapter.pgingest holds the two to each
 // other). The store of the KG, which does not know the ingestion, finds by it the run whose apply a change number is of (ADR-0130).

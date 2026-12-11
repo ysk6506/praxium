@@ -111,7 +111,9 @@ func (s *Store) ConfirmReview(ctx context.Context, no int64, owner string, term 
 			return err
 		}
 		c := pgschema.ColCounts
-		cleared := c
+		// the set of the source the run was opened with stays when the definitions are the ones it was opened with; when they changed while it
+		// waited, the run goes on by the set of the bundle it holds now, and the next run of the source computes everything (ADR-0235)
+		cleared := "(CASE WHEN " + pgschema.ColDefSetHash + " = $4 THEN " + c + " ELSE " + c + " - 'source_set' END)"
 		for _, k := range stepCounts {
 			cleared += " - '" + k + "'"
 		}
