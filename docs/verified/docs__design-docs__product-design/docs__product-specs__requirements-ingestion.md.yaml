@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-ingestion.md"
-hash: "3d3f1abdd64780fb"
+hash: "0555f99447454d39"
 date: "2026-12-11"
-note: "beta.2 이후 바뀐 REQ-104~127, REQ-1171~1176, REQ-1290~1292, REQ-1300~1304, REQ-1331~1340(여러 소스, 스트림 수집 입구, 증분, 정제, 적용 시한)을 개요 원칙 1·4·8과 1절 기둥 1, 6절 수집 줄과 대조했다. 읽기만 한다는 원칙(스트림 입구도 KG에만 쓴다)과 배치·스트림 같은 정의 원칙은 그대로 맞는다. 1절의 현재 상태 문장을 구현 현황에 맞게 고쳤다."
+note: "REQ-645 수정과 REQ-1350~1352(ADR-0234), REQ-1360~1362(ADR-0235)는 증분 계산의 범위를 좁히는 구현 세부다. 개요의 원칙(결과는 정의와 일치, 안전장치)과 어긋나지 않아 고칠 곳 없음"
 text_changed: false
 doc_hash: "4c3e8149f22111a4"
