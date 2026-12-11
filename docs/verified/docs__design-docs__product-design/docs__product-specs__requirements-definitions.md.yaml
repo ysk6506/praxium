@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-definitions.md"
-hash: "7f378bf2519470b5"
-date: "2026-12-04"
-note: "requirements-definitions.md의 용어만 바뀐 것(ADR-0168: 판→버전, 머리→최신 정의 세트, 이긴 값→선택된 값 등)과 대조. 번호, 상태, 근거가 그대로라 개요의 순서와 지도는 고칠 곳이 없음"
+hash: "cf0ef02a7bf200cc"
+date: "2026-12-11"
+note: "beta.2 이후 바뀐 REQ-119, REQ-128·129, REQ-1270~1276, REQ-218~221(정의 종류, 제안, 병합, 변경 관리)을 개요 원칙 6·8·11과 5절의 정의 브랜치·제안 줄과 대조했다. 5절에 브랜치·제안·병합 REST가 들어갔다고 고쳤다. 원칙은 그대로 맞아 더 고치지 않았다."
 text_changed: false
-doc_hash: "d23089181a032933"
+doc_hash: "4c3e8149f22111a4"

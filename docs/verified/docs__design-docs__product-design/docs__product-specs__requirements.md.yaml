@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements.md"
-hash: "5d66159f0ab68a54"
-date: "2026-12-04"
-note: "requirements.md의 용어만 바뀐 것과 대조. 제품 목표 문장(DOC093)은 그대로이고 영역별 문서 목록도 같아 개요는 고칠 곳이 없음"
+hash: "c2784a012cfcfa96"
+date: "2026-12-11"
+note: "beta.2 이후 requirements.md는 용어 정리(입구 문서를 메인 문서로, 게이트 표현)와 영역 번호표만 바뀌었다. 개요 원칙 1(현실에 읽기만 한다)과 범위 밖(ADR-0141)의 문장은 그대로 맞아 고칠 것이 없다."
 text_changed: false
-doc_hash: "d23089181a032933"
+doc_hash: "4c3e8149f22111a4"

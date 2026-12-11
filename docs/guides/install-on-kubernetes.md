@@ -28,7 +28,7 @@ covers:
 | PostgreSQL 18 | KG와 수집 기록, 사용자와 토큰이 있는 곳이에요. 클러스터 바깥의 것을 쓰거나(`base`), 같은 네임스페이스에 하나 띄워요(`with-postgres`) |
 | 첫 관리자 파드 | 일회용이에요(`bootstrap`). 서버는 활성 관리자가 없으면 시작하지 않아서 이 파드가 먼저 한 명을 만들어요 |
 
-**서버는 한 대만 지원해요(ADR-0212).** `replicas`를 늘리거나 같은 데이터베이스에 두 번째 서버를 띄우면 두 번째 서버는 "another server is running on this database"라는 이유를 로그에 남기고 시작하지 않아요. 업데이트 때 새 파드가 옛 파드가 끝나기 전에 뜨면 새 서버가 최대 60초 기다려요. 서버가 PostgreSQL에 쓰는 연결은 기본 설치에서 최대 61개이니(시작 로그의 `db_connections_max`) 데이터베이스의 `max_connections`를 그보다 넉넉하게 두세요. 서버를 여러 대로 늘리는 일, 정의와 시크릿을 PostgreSQL에 두는 일, Helm 차트는 아직 없어요(오픈 베타). `with-postgres`의 PostgreSQL은 복제도 백업도 없는 한 대라서 잃으면 안 되는 데이터를 맡기지 마세요.
+**서버는 한 대만 지원해요(ADR-0212).** `replicas`를 늘리거나 같은 데이터베이스에 두 번째 서버를 띄우면 두 번째 서버는 "another server is running on this database"라는 이유를 로그에 남기고 시작하지 않아요. 업데이트 때 새 파드가 옛 파드가 끝나기 전에 뜨면 새 서버가 최대 60초 기다려요. 서버가 PostgreSQL에 쓰는 연결은 `-db-max-connections`(기본 40)를 넘지 않으니(시작 로그의 `db_connections_max`) 데이터베이스의 `max_connections`를 그보다 넉넉하게 두세요. 서버를 여러 대로 늘리는 일, 정의와 시크릿을 PostgreSQL에 두는 일, Helm 차트는 아직 없어요(오픈 베타). `with-postgres`의 PostgreSQL은 복제도 백업도 없는 한 대라서 잃으면 안 되는 데이터를 맡기지 마세요.
 
 서버가 읽는 소스는 HTTP API와 PostgreSQL이에요. 파일 소스(CSV 등)는 서버가 읽지 않아요(6절). 서버의 읽기 전용 MCP 엔드포인트(`/mcp`)는 운영 모드에서 기본으로 꺼져 있고 이 매니페스트도 켜지 않았어요.
 

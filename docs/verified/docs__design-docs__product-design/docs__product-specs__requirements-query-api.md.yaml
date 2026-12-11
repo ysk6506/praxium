@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-query-api.md"
-hash: "08a3304e7eb6bd82"
-date: "2026-12-04"
-note: "requirements-query-api.md의 용어만 바뀐 것(ADR-0168: 판→버전, 머리→최신 정의 세트, 이긴 값→선택된 값 등)과 대조. 번호, 상태, 근거가 그대로라 개요의 순서와 지도는 고칠 곳이 없음"
+hash: "e9c389cfbb5141b1"
+date: "2026-12-11"
+note: "beta.2 이후 바뀐 REQ-1182~1183, REQ-1192, REQ-1237, REQ-1293~1294, REQ-1300~1318, REQ-1322~1323, REQ-1340~1342, REQ-140~149(목록 규칙, 이벤트, /v1/me, 질의 실행, MCP 툴)을 개요 원칙 2·10과 1절 기둥 2, 6절의 REST·MCP·에이전트 줄과 대조했다. MCP가 읽기 전용이라는 원칙은 그대로이고, 1절 기둥 2의 현재 상태와 5절의 질의 줄, 6절의 에이전트 문서 줄을 구현 현황에 맞게 고쳤다."
 text_changed: false
-doc_hash: "d23089181a032933"
+doc_hash: "4c3e8149f22111a4"
