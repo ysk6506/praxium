@@ -107,12 +107,38 @@ var expOldSQL = "WITH {feeds}, " + expRange + ", old AS (SELECT DISTINCT x.targe
 const expKeys = "pr AS (SELECT DISTINCT f.src_no, f.dataset_no, f.key FROM fresh CROSS JOIN LATERAL (SELECT x.src_no, x.dataset_no, x.key FROM {rref} x " +
 	"WHERE x.role = 2 AND x.def_no = fresh.key_no AND x.lookup_hash = fresh.key_hash OFFSET 0) f)"
 
-// expKeyOldSQL is the end keys the records of the range had (the references of the ends of a link they were the end of).
-var expKeyOldSQL = "WITH " + expRange + ", k AS (SELECT DISTINCT x.def_no, x.lookup_hash FROM r" + expOf("x.def_no, x.lookup_hash", roleTo) +
-	"x WHERE x.lookup_hash IS NOT NULL), " + expFresh("fresh", xkKeyOld, "k.def_no, k.lookup_hash", "k") + ", " + expKeys + " " + expAddProducers()
+// expSameBound says that a record r (the alias of a row of {rec}) is bound to the same objects as before: every object its references of the
+// identity point at is one of its bindings now, and every binding is one of them. A record that is read again as it is kept (why expanded)
+// has no binding of the run and is not asked.
+func expSameBound(r string) string {
+	return "NOT EXISTS (SELECT 1 FROM {rref} i WHERE i.src_no = " + r + ".src_no AND i.dataset_no = " + r + ".dataset_no AND i.key = " + r + ".key AND i.role = " + roleIdent +
+		" AND i.target_no IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {bind} b WHERE b.rid = " + r + ".rid AND b.obj_no = i.target_no)) " +
+		"AND NOT EXISTS (SELECT 1 FROM {bind} b WHERE b.rid = " + r + ".rid AND NOT EXISTS (SELECT 1 FROM {rref} i WHERE i.src_no = " + r + ".src_no AND i.dataset_no = " + r +
+		".dataset_no AND i.key = " + r + ".key AND i.role = " + roleIdent + " AND i.target_no = b.obj_no))"
+}
 
-// expKeyNewSQL is the end keys the records of the range give (what the receiving or the identification made of them).
-var expKeyNewSQL = "WITH k AS (SELECT DISTINCT e.def_no, e.lookup_hash FROM {end} e WHERE e.rid > $1 AND e.rid <= $2 AND e.side = " + roleTo + "), " +
+// expEndKept says that the end key of the reference x (the row of the references of a record r that the record had) is the one the record
+// gives still, to the object it was bound to: the readers of the key read what they read before, so they are not read again (ADR-0234). It is
+// so when the record is read again as it is kept, or the key is among its ends and its bindings are the same. A reference that is not solved
+// says nothing of it, and neither does any in the computation of everything ({KEEP} is false there: it reads what the old path read, so that the
+// records of a source whose plan is not given are still read as they were).
+func expEndKept(r, x string) string {
+	return "{KEEP} AND " + x + ".state = " + stateFound + " AND " + x + ".target_no IS NOT NULL AND (" + r + ".why = {WHY} OR (EXISTS (SELECT 1 FROM {end} e WHERE e.rid = " + r +
+		".rid AND e.side = " + roleTo + " AND e.def_no = " + x + ".def_no AND e.lookup_hash = " + x + ".lookup_hash AND NOT e.held) AND " + expSameBound(r) + "))"
+}
+
+// expKeyOldSQL is the end keys the records of the range had (the references of the ends of a link they were the end of) and give no more,
+// or give for another object: the readers of a key that a record has as it had it read the same.
+var expKeyOldSQL = "WITH r AS (SELECT rid, src_no, dataset_no, key, why FROM {rec} WHERE rid > $1 AND rid <= $2), k AS (SELECT DISTINCT x.def_no, x.lookup_hash FROM r" +
+	expOf("x.def_no, x.lookup_hash, x.state, x.target_no", roleTo) + "x WHERE x.lookup_hash IS NOT NULL AND NOT (" + expEndKept("r", "x") + ")), " +
+	expFresh("fresh", xkKeyOld, "k.def_no, k.lookup_hash", "k") + ", " + expKeys + " " + expAddProducers()
+
+// expKeyNewSQL is the end keys the records of the range give (what the receiving or the identification made of them), but the ones a record
+// had as it gives them (expEndKept).
+var expKeyNewSQL = "WITH k AS (SELECT DISTINCT e.def_no, e.lookup_hash FROM {end} e CROSS JOIN LATERAL (SELECT c.rid, c.src_no, c.dataset_no, c.key FROM {rec} c WHERE c.rid = e.rid OFFSET 0) r LEFT JOIN LATERAL (SELECT 1 AS hit FROM {rref} x " +
+	"WHERE x.src_no = r.src_no AND x.dataset_no = r.dataset_no AND x.key = r.key AND x.role = " + roleTo +
+	" AND x.def_no = e.def_no AND x.lookup_hash = e.lookup_hash AND {KEEP} AND x.state = " + stateFound + " AND x.target_no IS NOT NULL AND NOT e.held AND " + expSameBound("r") +
+	" OFFSET 0) kept ON true WHERE e.rid > $1 AND e.rid <= $2 AND e.side = " + roleTo + " AND kept.hit IS NULL), " +
 	expFresh("fresh", xkKeyNew, "k.def_no, k.lookup_hash", "k") + ", " + expKeys + " " + expAddProducers()
 
 // expObjects is the objects the records of the range are bound to, before (the references) and now (the binding of the identification).

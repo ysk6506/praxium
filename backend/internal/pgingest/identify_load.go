@@ -35,6 +35,10 @@ func (r *identRun) seed(ctx context.Context, tx *sql.Tx) error {
 	if dormant := r.dormantRef("x"); dormant != "" {
 		notDormant = " AND NOT " + dormant
 	}
+	// nor is one that waits for a key that no end gives: the run that gives one reads the records that wait for it (ADR-0234)
+	if waiting := seedWaitingKey(r, "x"); waiting != "" {
+		notDormant += " AND NOT " + waiting
+	}
 	endQuery := "SELECT x.src_no, x.dataset_no, x.key FROM " + ref + " x WHERE x.state <> " + strconv.Itoa(int(pgschema.RefResolved)) + notDormant +
 		" AND (x.src_no, x.dataset_no, x.key) > ($1, $2, $3) ORDER BY x.src_no, x.dataset_no, x.key OFFSET $4 LIMIT 1"
 	r.saw(tx, "seed end", endQuery, st.Cur, st.Cur2, st.CurKey, st.Size)

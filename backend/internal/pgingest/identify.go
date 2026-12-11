@@ -53,16 +53,18 @@ type identState struct {
 	// Dormant are the references that wait for a source that is not collected and that this run cannot resolve (ingest.IdentifyStart.Dormant).
 	Dormant []ingest.WaitingRef `json:"dormant,omitempty"`
 	// DormantCounts is the records of the units done that those references are of, by the reference (ingest.WaitingRef.Key).
-	DormantCounts map[string]int        `json:"dormant_counts,omitempty"`
-	Reread        map[string]int        `json:"reread,omitempty"`
-	Feeds         []ingest.IdentifyFeed `json:"feeds"`
-	Schemes       map[string]int        `json:"schemes"`
-	Size          int                   `json:"size"`
-	Pages         int                   `json:"pages"`
-	Rounds        int                   `json:"rounds"`
-	Turns         int                   `json:"turns"`
-	Datasets      []identDataset        `json:"datasets"`
-	Phase         string                `json:"phase"`
+	DormantCounts map[string]int `json:"dormant_counts,omitempty"`
+	// KeyLinks are the link definitions that find their end by a key of the To side (ingest.IdentifyStart.KeyLinks).
+	KeyLinks []ingest.KeyLinks     `json:"key_links,omitempty"`
+	Reread   map[string]int        `json:"reread,omitempty"`
+	Feeds    []ingest.IdentifyFeed `json:"feeds"`
+	Schemes  map[string]int        `json:"schemes"`
+	Size     int                   `json:"size"`
+	Pages    int                   `json:"pages"`
+	Rounds   int                   `json:"rounds"`
+	Turns    int                   `json:"turns"`
+	Datasets []identDataset        `json:"datasets"`
+	Phase    string                `json:"phase"`
 	// Cur and Cur2 and CurKey are the place in the range the phase goes through: the last record, page or group done.
 	Cur    int64  `json:"cur"`
 	Cur2   int64  `json:"cur2"`
@@ -212,7 +214,7 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		if run.job != pgschema.CalcJobRawDiff || !rd.RawDiff.Done {
 			return kernel.Errorf(ingest.CodeRunStage, "the comparison of the run %d is not done, so its records cannot be identified", lease.No)
 		}
-		st := identState{Full: start.Full, Recheck: start.Recheck, Dormant: start.Dormant, Feeds: start.Feeds, Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
+		st := identState{Full: start.Full, Recheck: start.Recheck, Dormant: start.Dormant, KeyLinks: start.KeyLinks, Feeds: start.Feeds, Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
 			Pages: orInt(start.Pages, ingest.DefaultIdentifyPages), Rounds: orInt(start.Rounds, ingest.DefaultIdentifyRounds),
 			Turns: orInt(start.Turns, ingest.DefaultIdentifyTurns), Phase: phaseSeed, Round: 1}
 		sort.Slice(rd.Receive.Datasets, func(i, j int) bool { return rd.Receive.Datasets[i].DatasetNo < rd.Receive.Datasets[j].DatasetNo })
