@@ -7,10 +7,6 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
-// seedWaitingKey is the function that gives the condition seed leaves a reference out by (waitingKey); a test sets it to one that gives none,
-// so that the identification reads every reference that is not solved, as it did before ADR-0234, and the two are held to each other.
-var seedWaitingKey = (*identRun).waitingKey
-
 // waitingKey is the condition on a row of the references (the alias is given) that says the reference waits for the end key that no
 // reference of the To side gives (ADR-0234): it is the end of a link that a key of the To side finds (the definitions the run was told
 // of, ingest.IdentifyStart.KeyLinks), it is unresolved (and no link, held or lost claim), and no reference of the To side of the same source and definition has
@@ -19,7 +15,7 @@ var seedWaitingKey = (*identRun).waitingKey
 // place among the starting records of the runs that give no such end. The index of the keys of the references (role, definition, key) is the
 // index of what is waited for. It is empty when the run was told of no definition.
 func (r *identRun) waitingKey(alias string) string {
-	if len(r.st.KeyLinks) == 0 {
+	if r.legacy || len(r.st.KeyLinks) == 0 {
 		return ""
 	}
 	var srcs, defs []string

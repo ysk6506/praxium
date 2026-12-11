@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
@@ -29,32 +30,23 @@ func unrTexts(racks, servers []string) pgiTexts {
 	return pgiTexts{"ds_rk": "rack_id,tag,label\n" + idnJoin(racks...), "ds_sv": "asset_id,mfr,serial,rack_tag,pos,flag\n" + idnJoin(sv...), "ds_vm": "uuid\n"}
 }
 
-// unrSteps: servers whose racks are not there (some of them for good), the racks come, a rack is labeled again, a rack gets another key, a
-// rack goes, a rack comes with the key a server waits for, a server goes, and a step that changes nothing the waiting servers read.
-var unrSteps = []pgiTexts{
-	unrTexts(nil, []string{"SV1,s1,K1", "SV2,s2,K1", "SV3,s3,K2", "SV4,s4,K9"}),
-	unrTexts([]string{"RA,K1,a", "RB,K2,b"}, []string{"SV1,s1,K1", "SV2,s2,K1", "SV3,s3,K2", "SV4,s4,K9"}),
-	unrTexts([]string{"RA,K1,a2", "RB,K2,b"}, []string{"SV1,s1,K1", "SV2,s2,K1", "SV3,s3,K2", "SV4,s4,K9"}),
-	unrTexts([]string{"RA,K3,a2", "RB,K2,b"}, []string{"SV1,s1,K1", "SV2,s2,K1", "SV3,s3,K2", "SV4,s4,K9", "SV5,s5,K3"}),
-	unrTexts([]string{"RA,K3,a2"}, []string{"SV1,s1,K1", "SV2,s2,K1", "SV3,s3,K2", "SV4,s4,K9", "SV5,s5,K3"}),
-	unrTexts([]string{"RA,K3,a2", "RC,K9,c"}, []string{"SV1,s1,K1", "SV2,s2,K1", "SV3,s3,K2", "SV4,s4,K9", "SV5,s5,K3"}),
-	unrTexts([]string{"RA,K3,a2", "RC,K9,c"}, []string{"SV1,s1,K1", "SV3,s3,K2", "SV4,s4,K9", "SV5,s5,K3", "SV6,s6,K2"}),
-	unrTexts([]string{"RA,K3,a3", "RC,K9,c"}, []string{"SV1,s1,K1", "SV3,s3,K2", "SV4,s4,K9", "SV5,s5,K3", "SV6,s6,K2"}),
+// unrEvent is what a source gave at one time: the texts of the second source (unrCross) when b, else of the first.
+type unrEvent struct {
+	b     bool
+	texts pgiTexts
 }
 
-// unrLegacy puts back what the runs did before ADR-0234 (every reference that is not solved starts a run; every end key a record has or gives
-// is read) for the time of a test.
-func unrLegacy(t *testing.T) {
-	t.Helper()
-	was := [3]any{seedWaitingKey, expKeyOldSQL, expKeyNewSQL}
-	seedWaitingKey = func(*identRun, string) string { return "" }
-	expKeyOldSQL = "WITH " + expRange + ", k AS (SELECT DISTINCT x.def_no, x.lookup_hash FROM r" + expOf("x.def_no, x.lookup_hash", roleTo) +
-		"x WHERE x.lookup_hash IS NOT NULL), " + expFresh("fresh", xkKeyOld, "k.def_no, k.lookup_hash", "k") + ", " + expKeys + " " + expAddProducers()
-	expKeyNewSQL = "WITH k AS (SELECT DISTINCT e.def_no, e.lookup_hash FROM {end} e WHERE e.rid > $1 AND e.rid <= $2 AND e.side = " + roleTo + "), " +
-		expFresh("fresh", xkKeyNew, "k.def_no, k.lookup_hash", "k") + ", " + expKeys + " " + expAddProducers()
-	t.Cleanup(func() {
-		seedWaitingKey, expKeyOldSQL, expKeyNewSQL = was[0].(func(*identRun, string) string), was[1].(string), was[2].(string)
-	})
+// unrSteps are the runs of two sources that have the same link definition number and the same keys (a link is made of the rows of one source):
+// the servers of the first wait for racks of the first, the mounts of the second for racks of the second, so a key one gives must not be taken
+// for the one the other waits for. In this order: the servers wait (one for good); the racks of the second come; the racks of the first come;
+// a rack of the first is labeled again (no key changes); a rack of the second gets another key (a mount finds it, another loses it) and
+// another goes.
+var unrSteps = []unrEvent{
+	{texts: unrTexts(nil, []string{"SV1,s1,K1", "SV2,s2,K2", "SV3,s3,K9"})},
+	{b: true, texts: rclTextsB([]string{"RB1,K1", "RB2,K2"}, []string{"M1,Zorvane,sm1,K1,5", "M2,Zorvane,sm2,K7,6", "M3,Zorvane,sm3,K2,7"})},
+	{texts: unrTexts([]string{"RA,K1,a", "RB,K2,b"}, []string{"SV1,s1,K1", "SV2,s2,K2", "SV3,s3,K9"})},
+	{texts: unrTexts([]string{"RA,K1,a2", "RB,K2,b"}, []string{"SV1,s1,K1", "SV2,s2,K2", "SV3,s3,K9"})},
+	{b: true, texts: rclTextsB([]string{"RB1,K7"}, []string{"M1,Zorvane,sm1,K1,5", "M2,Zorvane,sm2,K7,6", "M3,Zorvane,sm3,K2,7"})},
 }
 
 // unrKG is what a step left: the KG, the references and problems the KG keeps (by what they are of, not by the numbers of the links), and
@@ -84,43 +76,69 @@ func unrState(s *rdfSetup, t *testing.T, run int64) unrKG {
 	}
 }
 
-// unrRun runs the steps one after another on a KG of its own and gives what each left.
-func unrRun(t *testing.T) []unrKG {
+// unrGo runs the texts of a source by its server, with the default sizes (the tests of the flow make pages and chunks of two rows, and a run of
+// a few rows then takes many more transactions).
+func unrGo(v *flwServer, t *testing.T, texts pgiTexts, n int) int64 {
 	t.Helper()
-	s := rdfNew(t, pgiPlan(t, unrSource, unrMapping))
-	v := flwServerOf(s, t, "server-a", nil)
+	v.clock.Set(grdAt(n))
+	v.sizes = ingest.FlowSizes{}
+	l := flwOpen(v, t)
+	f := flwFlowOf(v, texts)
+	f.Pages = ingest.PageOptions{}
+	res, err := f.Run(v.s.e.ctx, l, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prkOK(t, fmt.Sprintf("run %d", n), res)
+	return l.No
+}
+
+// unrRun runs the events one after another on a KG of its own and gives what each left.
+func unrRun(t *testing.T, legacy bool) []unrKG {
+	t.Helper()
+	planA, planB := pgiPlan(t, unrSource, unrMapping), pgiPlan(t, rclSourceB, rclMappingBOwn)
+	k := prkNew(t, planA, planB, false)
+	k.a.e.st.expTest = &expHook{Legacy: legacy}
 	var out []unrKG
-	for n, texts := range unrSteps {
-		l, res := grdGo(v, t, texts, grdAt(n), nil)
-		prkOK(t, fmt.Sprintf("step %d", n), res)
-		out = append(out, unrState(s, t, l.No))
+	for n, ev := range unrSteps {
+		v := k.va
+		if ev.b {
+			v = k.vb
+		}
+		out = append(out, unrState(k.a, t, unrGo(v, t, ev.texts, n)))
 	}
 	return out
 }
 
 // [REQ-1350] [REQ-1351] [REQ-1352]
 func TestUnrAReferenceThatWaitsForAnEndKeyIsReadWhenARecordGivesTheKeyAndTheKGIsTheOneEveryReferenceReadMakes(t *testing.T) {
-	got := unrRun(t)
-	unrLegacy(t)
-	want := unrRun(t)
-	for n := range unrSteps {
-		if got[n].content != want[n].content || got[n].refs != want[n].refs || got[n].problems != want[n].problems {
-			t.Errorf("step %d: the KG\n%s\n%s\n%s\nis not the one that every reference that is not solved makes\n%s\n%s\n%s", n,
-				got[n].content, got[n].refs, got[n].problems, want[n].content, want[n].refs, want[n].problems)
+	// the two KGs are made at once: the references that are not solved read as ADR-0234 says, and as they were read before
+	var got, want []unrKG
+	t.Run("worlds", func(t *testing.T) {
+		t.Run("new", func(t *testing.T) { t.Parallel(); got = unrRun(t, false) })
+		t.Run("legacy", func(t *testing.T) { t.Parallel(); want = unrRun(t, true) })
+	})
+	if len(got) != len(unrSteps) || len(want) != len(unrSteps) {
+		t.Fatalf("%d and %d runs", len(got), len(want))
+	}
+	for n := range got {
+		g, w := got[n], want[n]
+		if g.content != w.content || g.refs != w.refs || g.problems != w.problems {
+			t.Errorf("step %d: the KG\n%s\n%s\n%s\nis not the one that every reference that is not solved makes\n%s\n%s\n%s", n, g.content, g.refs, g.problems, w.content, w.refs, w.problems)
 		}
 	}
-	// the servers that find their rack by a key a rack gives are linked (SV4 and SV5), the ones that wait for a key nobody gives are not
+	// the references that find a key somebody of their source gives are linked, the ones that wait for a key nobody gives are not
 	links := 0
 	for _, line := range strings.Split(got[len(got)-1].content, "\n") {
 		if strings.HasPrefix(line, "l ") {
 			links++
 		}
 	}
-	if links != 2 {
+	if links != 4 {
 		t.Errorf("the last step left %d links in the KG\n%s", links, got[len(got)-1].content)
 	}
 	// the step that labels a rack again gives no key, and the references that wait are not read: not as a starting record, not as a reader
-	if g, w := got[2], want[2]; g.seeded != 0 || g.keyRecords != 0 || w.seeded == 0 || w.keyRecords == 0 {
+	if g, w := got[3], want[3]; g.seeded != 0 || g.keyRecords != 0 || w.seeded == 0 || w.keyRecords == 0 {
 		t.Errorf("a rack that is labeled again: %d starting records and %d readers (before: %d and %d)", g.seeded, g.keyRecords, w.seeded, w.keyRecords)
 	}
 }
