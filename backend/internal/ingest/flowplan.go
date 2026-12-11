@@ -17,9 +17,11 @@ import (
 // PlanBundle is the plans of the sources of a KG, by the number of the source (source_state.src_no), compiled for the new flow
 // (CompileScale) with one model. DefinitionSet is the hash a run is opened with and is held to when it is taken over.
 type PlanBundle struct {
-	plans  map[int64]*Plan
-	srcs   []int64
-	set    kernel.Hash
+	plans map[int64]*Plan
+	srcs  []int64
+	set   kernel.Hash
+	// srcSet is the definition set of each source (SourceSet).
+	srcSet map[int64]kernel.Hash
 	places map[int64]int
 	// uncollected are the sources the definitions have that the KG has not collected, with the types of the objects their feeds make (WithUncollected).
 	uncollected map[string]map[int]bool
@@ -85,12 +87,7 @@ func NewPlanBundle(plans map[int64]*Plan) (*PlanBundle, error) {
 	}
 	sort.Slice(b.srcs, func(i, j int) bool { return b.srcs[i] < b.srcs[j] })
 	ids := map[string]bool{}
-	type entry struct {
-		Src     int64   `json:"src"`
-		Source  Source  `json:"source"`
-		Mapping Mapping `json:"mapping"`
-	}
-	var entries []entry
+	views := make(map[int64]sourceView, len(plans))
 	for _, src := range b.srcs {
 		p := plans[src]
 		switch {
@@ -103,14 +100,34 @@ func NewPlanBundle(plans map[int64]*Plan) (*PlanBundle, error) {
 		}
 		ids[p.Source.ID] = true
 		b.plans[src] = p
-		entries = append(entries, entry{Src: src, Source: p.Source, Mapping: p.Mapping})
+		text, err := computationView(src, p)
+		if err != nil {
+			return nil, err
+		}
+		v := sourceView{text: text}
+		v.types, v.links = usesOf(p)
+		views[src] = v
 	}
-	// definitions that were read from JSON are always written as JSON again
+	// definitions that were read from JSON are always written as JSON again; the set of the bundle is made as it always was (labels
+	// included), so that what a program before ADR-0235 applied compares with it (the sets of the sources leave the labels out)
+	type entry struct {
+		Src     int64   `json:"src"`
+		Source  Source  `json:"source"`
+		Mapping Mapping `json:"mapping"`
+	}
+	var entries []entry
+	for _, src := range b.srcs {
+		entries = append(entries, entry{Src: src, Source: plans[src].Source, Mapping: plans[src].Mapping})
+	}
 	text, _ := json.Marshal(struct {
 		Model   string  `json:"model"`
 		Sources []entry `json:"sources"`
 	}{Model: plans[b.srcs[0]].reg.Hash().String(), Sources: entries})
 	b.set = kernel.HashBytes(text)
+	var err error
+	if b.srcSet, err = sourceSets(b.srcs, plans, views); err != nil {
+		return nil, err
+	}
 	b.places = sourcePlaces(b.plans)
 	return b, nil
 }
@@ -143,7 +160,8 @@ func NewPlanBundleByID(plans map[string]*Plan, srcNos map[string]int64) (*PlanBu
 }
 
 // DefinitionSet is the hash of the definitions of the bundle: the model, and for every source its number, its definition and its mapping.
-// A change of any of them is another set, since the computation of every source reads them all.
+// A run is opened with it and held to it; which sources compute everything after a change is told by the set of each source (SourceSet,
+// ADR-0235), unless the source has none applied yet that is kept.
 func (b *PlanBundle) DefinitionSet() kernel.Hash { return b.set }
 
 // Plan is the plan of a source.
@@ -186,7 +204,24 @@ func (b *PlanBundle) rawDiffStart(src int64, at time.Time, z FlowSizes) RawDiffS
 
 // identifyStart is the start of the identification: the feeds of every source and the numbers of the schemes, of everything when full.
 func (b *PlanBundle) identifyStart(z FlowSizes, full bool) IdentifyStart {
-	return IdentifyStart{Full: full, Feeds: IdentifyFeedsOf(b.plans), Schemes: b.first().SchemeNumbers(), BucketRows: z.IdentifyRows}
+	st := IdentifyStart{Full: full, Feeds: IdentifyFeedsOf(b.plans), Schemes: b.first().SchemeNumbers(), BucketRows: z.IdentifyRows}
+	if !full {
+		st.KeyLinks, st.Waiting = keyLinksOf(b.plans), b.WaitingRefs()
+	}
+	return st
+}
+
+// keyLinksOf is the link definitions of the plans that find their end by a key of the To side, by source (IdentifyStart.KeyLinks): the ones of
+// the mapping, numbered before the ones the contexts declare (recomputeLinkDefs).
+func keyLinksOf(plans map[int64]*Plan) []KeyLinks {
+	var out []KeyLinks
+	for src, p := range plans {
+		if len(p.links) > 0 {
+			out = append(out, KeyLinks{SrcNo: src, Defs: len(p.links)})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].SrcNo < out[j].SrcNo })
+	return out
 }
 
 // expandStart is the start of the expansion, of everything when full.

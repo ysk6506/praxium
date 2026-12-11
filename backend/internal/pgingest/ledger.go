@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"strings"
 	"time"
 
@@ -64,11 +65,11 @@ func openIn(ctx context.Context, tx *sql.Tx, open ingest.RunOpen, out *ingest.Ru
 	}
 	err = tx.QueryRowContext(ctx, "INSERT INTO "+pgschema.TableSyncRun+" ("+strings.Join([]string{
 		pgschema.ColKGID, pgschema.ColSrcNo, pgschema.ColKind, pgschema.ColTrigger, pgschema.ColApplyMode, pgschema.ColStage,
-		pgschema.ColDefSetHash, pgschema.ColOwner, pgschema.ColAttempt, pgschema.ColLeaseUntil}, ", ")+
-		") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, "+lease("$9")+") RETURNING "+pgschema.ColRunNo,
+		pgschema.ColDefSetHash, pgschema.ColOwner, pgschema.ColAttempt, pgschema.ColLeaseUntil, pgschema.ColCounts}, ", ")+
+		") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, "+lease("$9")+", CASE WHEN $10::text = '' THEN '{}'::jsonb ELSE jsonb_build_object('source_set', $10::text) END) RETURNING "+pgschema.ColRunNo,
 		open.KG.String(), src, orDefault(open.Kind, ingest.RunKindFull), orDefault(open.Trigger, ingest.TriggerManual),
 		orDefault(open.ApplyMode, ingest.ApplyAutomatic), string(ingest.RunReceiving), open.DefinitionSet[:], open.Owner,
-		open.Term.Seconds()).Scan(&out.No)
+		open.Term.Seconds(), sourceSetText(open.SourceSet)).Scan(&out.No)
 	if pgconn.IsUniqueViolation(err) {
 		return kernel.Errorf(ingest.CodeRunOpen, "the source %q has a run that is not over", open.Source)
 	}
@@ -81,6 +82,14 @@ func openIn(ctx context.Context, tx *sql.Tx, open ingest.RunOpen, out *ingest.Ru
 	_, err = tx.ExecContext(ctx, "INSERT INTO "+pgschema.TableSyncRunDefinitions+" ("+strings.Join(pgschema.SyncRunDefinitionsColumns(), ", ")+
 		") VALUES ($1, $2, $3)", out.No, open.SetNo, open.SetHash[:])
 	return dbErr(err, "keep the definition set of the run")
+}
+
+// sourceSetText is the hex of the set of the source a run keeps in its counts, empty for a run opened without one.
+func sourceSetText(h kernel.Hash) string {
+	if h == (kernel.Hash{}) {
+		return ""
+	}
+	return hex.EncodeToString(h[:])
 }
 
 // pruneRuns lets go of the records of the runs of a source that are over and older than its newest ingest.RunsKept (REQ-494): it is done when a

@@ -46,7 +46,10 @@ func expRules() []string {
 // runs leaves it nil.
 type expHook struct {
 	Skip func(rule string) bool
-	Seen identObserver
+	// Legacy reads every end key a record has or gives, as the expansion did before ADR-0234, and the identification reads every reference that is not
+	// solved: a test holds the two ways to each other.
+	Legacy bool
+	Seen   identObserver
 }
 
 // expState is the place of the expansion and what it counts, kept under "expand" in the counts of the run.
@@ -117,7 +120,7 @@ func (e *expRun) q(query string) string {
 		"{end}", e.t(pgschema.TableCalcEnd), "{claim}", e.t(pgschema.TableCalcClaim), "{rref}", e.t(pgschema.TableRecordRef), "{cref}", e.t(pgschema.TableCalcRef),
 		"{raw}", e.t(pgschema.TableRawRecord), "{link}", e.t(pgschema.TableLink), "{ds}", pgschema.TableSourceDataset, "{cards}", cards,
 		"{retire}", e.t(pgschema.TableObjectRetire), "{obj}", e.t(pgschema.TableObject), "{xkey}", e.t(pgschema.TableCalcXKey), "{feeds}", feeds, "{sources}", sources,
-		"{canretire}", strconv.FormatBool(e.unsettled == 0), "{WHY}", strconv.Itoa(int(pgschema.CalcWhyExpanded)),
+		"{canretire}", strconv.FormatBool(e.unsettled == 0), "{KEEP}", strconv.FormatBool(!e.st.Full && !(e.hook != nil && e.hook.Legacy)), "{WHY}", strconv.Itoa(int(pgschema.CalcWhyExpanded)),
 	).Replace(query)
 }
 

@@ -154,6 +154,11 @@ func (r *stlRun) source(ctx context.Context, tx *sql.Tx) error {
 		pgschema.ColAppliedRules+" = $3 WHERE s."+pgschema.ColSrcNo+" = $1", r.srcNo, r.defSet, r.marks.Rules); err != nil {
 		return err
 	}
+	// the set of its source is what the run applied by, for the next run of the source to be told by (ADR-0235)
+	if _, err := r.exec(ctx, tx, "write the set of the source the run applied", "UPDATE "+pgschema.TableSyncRun+" SET "+pgschema.ColCounts+" = "+pgschema.ColCounts+
+		" || jsonb_build_object('applied_set', "+pgschema.ColCounts+" ->> 'source_set') WHERE "+pgschema.ColRunNo+" = $1 AND "+pgschema.ColCounts+" ? 'source_set'", r.runNo); err != nil {
+		return err
+	}
 	if _, err := putOutMarks(ctx, tx, r); err != nil {
 		return err
 	}
