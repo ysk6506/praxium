@@ -59,6 +59,8 @@ type servedStore struct {
 	trials *trialHolder
 	// observe is the observability of the data (ADR-0203): the signals of the runs, the health, the quality and the objectives; nil only in the tests that make a part alone.
 	observe *observeDesk
+	// dups is the scan for duplicates (ADR-0242) and the candidates it keeps; nil for a store that is not PostgreSQL.
+	dups *dupDesk
 }
 
 // ownerAfterChecks is the name this server holds its runs by, once it is known that it can write in its temporary directory (ADR-0238): a server that
@@ -155,6 +157,9 @@ func changedHook(on servedStore, sink *eventSink) func(ingestsvc.RunChange) {
 	if on.observe != nil {
 		tell = append(tell, on.observe.changed)
 	}
+	if on.dups != nil {
+		tell = append(tell, on.dups.changed)
+	}
 	switch len(tell) {
 	case 0:
 		return nil
@@ -226,11 +231,14 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 		return func() {}, err
 	}
 	on.observe = observing
+	var closeDups func()
+	on.dups, closeDups = serveDuplicates(ctx, d, *on, observing.pool)
 	closeSources, err := serveSources(ctx, p, d, addr, *on)
 	if err == nil {
 		observing.alertDesk().start() // after the sources: the first heartbeat goes out by what they put together
 	}
 	if err != nil {
+		closeDups()
 		closeObserve()
 		closeQueries()
 		closeGraphs()
@@ -238,6 +246,7 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 	}
 	return func() {
 		closeSources()
+		closeDups()
 		closeObserve()
 		closeQueries()
 		closeGraphs()

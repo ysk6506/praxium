@@ -80,6 +80,8 @@ type Config struct {
 	Observe *observe.Service
 	// Alerts are the alerts of the product (ADR-0216). Nil means the server makes none: its routes answer server.unavailable.
 	Alerts *alert.Service
+	// Duplicates keeps the candidates for duplicates of the scan (ADR-0242). Nil means the server keeps none: its routes answer server.unavailable.
+	Duplicates kgread.DuplicateBook
 	// Reads makes the built-in reads (find, get, neighbors, the reachable set) over the query schema of a KG through the executor of the queries
 	// (ADR-0198). Nil means the server does not answer them: it was not started with -queries on PostgreSQL, and the routes answer server.unavailable.
 	Reads kgread.Reader
@@ -176,6 +178,7 @@ type Server struct {
 	reads        kgread.Reader
 	observe      *observe.Service
 	alerts       *alert.Service
+	duplicates   kgread.DuplicateBook
 	authz        access.Authorizer
 	grants       access.GrantStore
 	audits       access.AuditLog
@@ -250,7 +253,7 @@ func New(cfg Config) (*Server, error) {
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "a server needs a registry, a clock, an id generator and a logger")
 	}
 	s := &Server{
-		model: current, queries: cfg.Queries, reads: cfg.Reads, observe: cfg.Observe, alerts: cfg.Alerts, authz: cfg.Authorizer, clock: cfg.Clock,
+		model: current, queries: cfg.Queries, reads: cfg.Reads, observe: cfg.Observe, alerts: cfg.Alerts, duplicates: cfg.Duplicates, authz: cfg.Authorizer, clock: cfg.Clock,
 		ids: cfg.IDs, log: cfg.Logger, kgs: cfg.KGs, ui: cfg.UI, maxBody: cfg.MaxBodyBytes, totalCap: cfg.TotalCap, grace: cfg.Grace, version: cfg.Version, mounts: cfg.Mounts,
 		mux: http.NewServeMux(), dir: cfg.Directory, trustProxy: cfg.TrustProxy, idem: newIdemCache(cfg.Clock), ingest: cfg.Ingest,
 		accept: cfg.Accept, info: cfg.Info,
@@ -310,6 +313,7 @@ func (s *Server) view() *modelView {
 		v.read.Queries = s.queries.With(reg)
 	}
 	v.read.Observe = s.observe
+	v.read.Duplicates = s.duplicates
 	v.read.Alerts = s.alerts
 	if s.reads != nil {
 		v.read.Reads = s.reads

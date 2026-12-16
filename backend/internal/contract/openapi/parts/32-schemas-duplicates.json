@@ -1,0 +1,397 @@
+{
+  "components": {
+    "schemas": {
+      "DuplicateEvidence": {
+        "type": "object",
+        "description": "One thing that made two objects a candidate: the name of the key or sign that matched and a hash of the value. The scan keeps no value; the one read of a candidate reads the values again from the two objects, within the caller's grade.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The key or sign that matched, as the identity judge of the type names it (for example management_address)."
+          },
+          "value_hash": {
+            "type": "string",
+            "description": "A hash of the value both objects have. The same value gives the same hash within a type, so two candidates that matched on one value can be told. Empty when the match has no single value."
+          },
+          "values": {
+            "type": "array",
+            "description": "Only in the read of one candidate: the value each object has for the sign, as the caller reads it. A value above the caller's grade is masked (masked true, no value).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "object_id": {
+                  "type": "string",
+                  "description": "The object."
+                },
+                "attribute": {
+                  "type": "string",
+                  "description": "The property the value is of."
+                },
+                "value": {
+                  "description": "The value."
+                },
+                "masked": {
+                  "type": "boolean",
+                  "description": "True when the caller's grade does not let it read the value."
+                }
+              },
+              "required": ["object_id", "attribute"]
+            }
+          }
+        },
+        "required": ["name", "value_hash"]
+      },
+      "DuplicateObject": {
+        "type": "object",
+        "description": "One of the two objects of a candidate. In a list: who it is and how many links it has. In the read of one candidate: the object as get gives it (attributes within the caller's grade, link counts, provenance). An object that was retired since the scan is told as gone.",
+        "properties": {
+          "object_id": {
+            "type": "string",
+            "description": "The id of the object."
+          },
+          "object_type": {
+            "type": "string",
+            "description": "The type of the object."
+          },
+          "display_name": {
+            "type": "string",
+            "description": "The name of the object."
+          },
+          "link_counts": {
+            "type": "object",
+            "description": "How many links go out of the object and into it.",
+            "properties": {
+              "out": {
+                "type": "integer",
+                "description": "Links out."
+              },
+              "in": {
+                "type": "integer",
+                "description": "Links in."
+              }
+            }
+          },
+          "attributes": {
+            "type": "array",
+            "description": "Only in the read of one candidate: the attributes of the object within the caller's grade, as get gives them (a value above the grade is masked).",
+            "items": {
+              "type": "object",
+              "description": "One attribute with its evidence: name, value, grade, basis, masked and the rest of what get gives."
+            }
+          },
+          "provenance_refs": {
+            "type": "array",
+            "description": "Only in the read of one candidate: where the object's values came from (source/dataset/key).",
+            "items": {
+              "type": "string"
+            }
+          },
+          "gone": {
+            "type": "boolean",
+            "description": "True when the object is retired and the caller reads nothing of it."
+          }
+        },
+        "required": ["object_id"]
+      },
+      "DuplicateCandidate": {
+        "type": "object",
+        "description": "Two objects of one type that may be one thing. The scan found them by evidence (ADR-0242); it never merges them. A caller sees a candidate only when it reads both objects.",
+        "properties": {
+          "candidate_id": {
+            "type": "string",
+            "description": "The id of the candidate; the same pair always has the same id."
+          },
+          "object_type": {
+            "type": "string",
+            "description": "The type of the two objects."
+          },
+          "verdict": {
+            "type": "string",
+            "enum": ["same", "possibly_same", "none"],
+            "description": "What the evidence says: same (a strong key matches), possibly_same (signs add up to the score), none (a pair that a person decided and the scan never found)."
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "How strong the evidence is, from 0 to 1."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["open", "decided", "stale"],
+            "description": "open: to be looked at. decided: a person decided it. stale: the evidence or an object is gone; it is kept for seven days and then removed."
+          },
+          "decision": {
+            "type": "string",
+            "enum": ["", "same", "different"],
+            "description": "What a person decided; empty while the candidate is open."
+          },
+          "evidence": {
+            "type": "array",
+            "description": "What matched.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateEvidence"
+            }
+          },
+          "source_ids": {
+            "type": "array",
+            "description": "The sources that hold either of the two objects.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "objects": {
+            "type": "array",
+            "description": "The two objects, the one with the lower id first.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateObject"
+            }
+          },
+          "first_seq": {
+            "type": "integer",
+            "description": "The change number the candidate was first found at."
+          },
+          "last_seq": {
+            "type": "integer",
+            "description": "The change number it was last found at."
+          }
+        },
+        "required": [
+          "candidate_id",
+          "object_type",
+          "verdict",
+          "score",
+          "state",
+          "decision",
+          "evidence",
+          "source_ids",
+          "objects",
+          "first_seq",
+          "last_seq"
+        ]
+      },
+      "DuplicateMeta": {
+        "type": "object",
+        "description": "The meta of a read of candidates: the state of the KG the objects were read at and how it was served. The counts of what was hidden are left out on purpose: a candidate with an object the caller cannot read is not there for it.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "as_of": {
+            "$ref": "#/components/schemas/AsOf"
+          },
+          "served_by": {
+            "type": "object",
+            "description": "How the read was served."
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Warnings of the read.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "model_limits": {
+            "type": "array",
+            "description": "What the model does not say.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["trace_id"]
+      },
+      "DuplicateListMeta": {
+        "type": "object",
+        "description": "DuplicateMeta with how much of the list the page holds. For a caller whose reads are cut, total counts what the pages proved; truncated with the reason scan_window says one request looked at as many candidates as it may and the page is short: go on with the cursor.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "as_of": {
+            "$ref": "#/components/schemas/AsOf"
+          },
+          "served_by": {
+            "type": "object",
+            "description": "How the read was served."
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Warnings of the read.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "model_limits": {
+            "type": "array",
+            "description": "What the model does not say.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          }
+        },
+        "required": ["trace_id", "result_complete"]
+      },
+      "DuplicateCandidateList": {
+        "type": "object",
+        "description": "A page of candidates, the likeliest first. For a caller whose reads are cut by type or by row, total counts what the pages proved and is gte when more may follow.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The candidates of this page.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateCandidate"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DuplicateListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DuplicateCandidateAnswer": {
+        "type": "object",
+        "description": "One candidate with its objects read as the caller reads them.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DuplicateCandidate"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DuplicateMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DuplicateScan": {
+        "type": "object",
+        "description": "How far the scan for duplicates of a KG is. A caller whose reads are cut by type or by row is told how far and when (detail false), not what the scan found: those counts are of the whole KG.",
+        "properties": {
+          "watermark_seq": {
+            "type": "integer",
+            "description": "The change number up to which the scan has seen the changes."
+          },
+          "behind": {
+            "type": "integer",
+            "description": "How many change numbers the KG is ahead of the scan."
+          },
+          "passes": {
+            "type": "integer",
+            "description": "How many passes the scan has made."
+          },
+          "last_pass_at": {
+            "type": ["string", "null"],
+            "description": "When the last pass ended, UTC; null before the first."
+          },
+          "detail": {
+            "type": "boolean",
+            "description": "Whether the counts below are given."
+          },
+          "last_pass": {
+            "type": "object",
+            "description": "What the last pass did. Only when detail is true.",
+            "properties": {
+              "seen": {
+                "type": "integer",
+                "description": "Objects looked at."
+              },
+              "candidates": {
+                "type": "integer",
+                "description": "Candidates kept."
+              },
+              "shared_value": {
+                "type": "integer",
+                "description": "Values that too many objects share."
+              },
+              "conflicts": {
+                "type": "integer",
+                "description": "Pairs that conflict."
+              },
+              "millis": {
+                "type": "integer",
+                "description": "How long it took, in milliseconds."
+              }
+            }
+          },
+          "shared_value": {
+            "type": "integer",
+            "description": "How many values were left out because more objects share them than the block holds. Only when detail is true."
+          },
+          "conflicts": {
+            "type": "integer",
+            "description": "How many pairs were judged to conflict. Only when detail is true."
+          },
+          "candidate_cap_reached": {
+            "type": "array",
+            "description": "The types that reached their limit of candidates, whose new candidates are not kept. Only when detail is true.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rescans": {
+            "type": "array",
+            "description": "The types asked to be scanned again that are not done. Only when detail is true.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["watermark_seq", "behind", "passes", "last_pass_at", "detail"]
+      },
+      "DuplicateScanAnswer": {
+        "type": "object",
+        "description": "The state of the scan.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DuplicateScan"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DuplicateRescanRequest": {
+        "type": "object",
+        "description": "The type to scan again.",
+        "properties": {
+          "object_type": {
+            "type": "string",
+            "description": "The name of an object type of the model.",
+            "minLength": 1
+          }
+        },
+        "required": ["object_type"]
+      },
+      "DuplicateRescanAnswer": {
+        "type": "object",
+        "description": "The rescan was asked.",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "object_type": {
+                "type": "string",
+                "description": "The type."
+              },
+              "state": {
+                "type": "string",
+                "enum": ["asked"],
+                "description": "asked: the scan looks at the type again soon."
+              }
+            },
+            "required": ["object_type", "state"]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      }
+    }
+  }
+}

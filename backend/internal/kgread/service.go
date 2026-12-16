@@ -87,6 +87,8 @@ type Service struct {
 	// Alerts are the alerts of the product (ADR-0216): the issues made from the health, how they were handed over and whether the way they go is well. Nil means the
 	// server makes none: its routes answer server.unavailable. They need Observe, which judges what a caller sees.
 	Alerts *alert.Service
+	// Duplicates keeps the candidates for duplicates the scan found (ADR-0242). Nil means the server keeps none: its routes answer server.unavailable.
+	Duplicates DuplicateBook
 }
 
 // Capped is the service with a cap on the grade it lets out: the lower of the cap it has and the one given.

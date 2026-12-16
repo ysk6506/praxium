@@ -145,6 +145,128 @@
       }
     },
     {
+      "name": "kg_duplicates",
+      "description": "Read the candidates for duplicates of the KG: pairs of objects of one type that may be one thing, the likeliest first, with what matched (brief), or one candidate with both objects and the values (full or candidate_id).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "Name or id of the KG. Default main."
+          },
+          "detail": {
+            "type": "string",
+            "enum": ["brief", "full"],
+            "description": "brief is the default; full adds the parts a person would open next."
+          },
+          "candidate_id": {
+            "type": "string",
+            "description": "Read this one candidate with both objects. The other filters are then not used."
+          },
+          "object_type": {
+            "type": "string",
+            "description": "Name of an object type."
+          },
+          "verdict": {
+            "type": "string",
+            "enum": ["same", "possibly_same", "none"]
+          },
+          "min_score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": ["open", "decided", "stale"],
+            "description": "Default: every state."
+          },
+          "source_id": {
+            "type": "string",
+            "description": "Candidates one of whose objects came from this source."
+          },
+          "evidence": {
+            "type": "string",
+            "description": "Candidates that matched on this key or sign."
+          },
+          "object_id": {
+            "type": "string",
+            "description": "Candidates that have this object."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Default 20."
+          },
+          "cursor": {
+            "type": "string",
+            "description": "The cursor of meta.next_cursor of the page before."
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "meta": {
+            "type": "object",
+            "properties": {
+              "kg": {
+                "type": "string"
+              },
+              "returned": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "total_relation": {
+                "type": "string",
+                "enum": ["eq", "gte"]
+              },
+              "result_complete": {
+                "type": "boolean"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "next_cursor": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["kg", "returned", "result_complete", "truncated"],
+            "additionalProperties": false
+          },
+          "next": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "candidate": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "required": ["meta", "next", "data"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "kg_find",
       "description": "Find objects by type, trait, attribute, identifier, or name text.",
       "inputSchema": {

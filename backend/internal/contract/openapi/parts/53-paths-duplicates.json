@@ -1,0 +1,617 @@
+{
+  "paths": {
+    "/v1/kgs/{kg}/duplicate-candidates": {
+      "get": {
+        "operationId": "listDuplicateCandidates",
+        "summary": "List the candidates for duplicates of a KG",
+        "description": "The pairs of objects of one type that may be one thing, found by the scan for duplicates from the keys and the signs the objects share (the identity judge of the model). The likeliest first (score falling, then candidate_id); only that order is given. A caller sees a candidate only when it reads both of its objects: a candidate with an object the caller cannot read is not listed and not counted. The default list is every state; filter[state][equals]=open leaves out the decided and the stale ones. The scan keeps no value, only a hash; the values are in the read of one candidate, within the caller's grade.",
+        "tags": ["kg"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "object_type": {
+                  "type": "object",
+                  "description": "The candidates of this object type (by its name).",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    }
+                  }
+                },
+                "verdict": {
+                  "type": "object",
+                  "description": "The verdict: same, possibly_same or none.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    }
+                  }
+                },
+                "min_score": {
+                  "type": "object",
+                  "description": "The candidates with at least this score, a number from 0 to 1.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    }
+                  }
+                },
+                "state": {
+                  "type": "object",
+                  "description": "open, decided or stale. Left out, every state is listed.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    }
+                  }
+                },
+                "source_id": {
+                  "type": "object",
+                  "description": "The candidates one of whose two objects came from this source.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    }
+                  }
+                },
+                "evidence": {
+                  "type": "object",
+                  "description": "The candidates that matched on this key or sign.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    }
+                  }
+                },
+                "object_id": {
+                  "type": "object",
+                  "description": "The candidates that have this object.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Only -score (the likeliest first) is given, which is also the order when it is left out.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: candidate_id, decision, evidence, first_seq, last_seq, object_type, objects, score, source_ids, state, verdict.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of candidates.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateCandidateList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "candidate_id": "dc-285d13eaea67703982c7001c",
+                      "object_type": "PhysicalServer",
+                      "verdict": "possibly_same",
+                      "score": 0.5,
+                      "state": "open",
+                      "decision": "",
+                      "evidence": [
+                        {
+                          "name": "management_address",
+                          "value_hash": "712611dfa9007096678ea332"
+                        }
+                      ],
+                      "source_ids": ["src_inventory", "src_scan"],
+                      "objects": [
+                        {
+                          "object_id": "obj_0123456789abcdef0123456789abcdef",
+                          "object_type": "PhysicalServer",
+                          "display_name": "srv-1.example.test",
+                          "link_counts": {
+                            "out": 2,
+                            "in": 0
+                          }
+                        },
+                        {
+                          "object_id": "obj_fedcba9876543210fedcba9876543210",
+                          "object_type": "PhysicalServer",
+                          "display_name": "srv-1-copy.example.test",
+                          "link_counts": {
+                            "out": 2,
+                            "in": 0
+                          }
+                        }
+                      ],
+                      "first_seq": 4,
+                      "last_seq": 7
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "as_of": {
+                      "kg": "kg-0123456789abcdef",
+                      "change_seq": 41,
+                      "generation": 1,
+                      "sealed_version": null,
+                      "volatile_as_of": "current"
+                    },
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false,
+                      "has_more": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/duplicate-candidates/{candidate_id}": {
+      "get": {
+        "operationId": "getDuplicateCandidate",
+        "summary": "Read one candidate for duplicates",
+        "description": "One candidate: the two objects as the caller reads them (attributes within its grade, link counts, provenance) and what matched, with the values read again from the objects. A value above the caller's grade is masked. A candidate that is not there and one with an object the caller cannot read answer the same: not found.",
+        "tags": ["kg"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "candidate_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the candidate.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The candidate.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateCandidateAnswer"
+                },
+                "example": {
+                  "data": {
+                    "candidate_id": "dc-285d13eaea67703982c7001c",
+                    "object_type": "PhysicalServer",
+                    "verdict": "possibly_same",
+                    "score": 0.5,
+                    "state": "open",
+                    "decision": "",
+                    "evidence": [
+                      {
+                        "name": "management_address",
+                        "value_hash": "712611dfa9007096678ea332",
+                        "values": [
+                          {
+                            "object_id": "obj_0123456789abcdef0123456789abcdef",
+                            "attribute": "primary_address",
+                            "value": "192.0.2.10"
+                          },
+                          {
+                            "object_id": "obj_fedcba9876543210fedcba9876543210",
+                            "attribute": "primary_address",
+                            "value": "192.0.2.10"
+                          }
+                        ]
+                      }
+                    ],
+                    "source_ids": ["src_inventory", "src_scan"],
+                    "objects": [
+                      {
+                        "object_id": "obj_0123456789abcdef0123456789abcdef",
+                        "object_type": "PhysicalServer",
+                        "display_name": "srv-1.example.test",
+                        "link_counts": {
+                          "out": 2,
+                          "in": 0
+                        },
+                        "attributes": [
+                          {
+                            "name": "primary_address",
+                            "value": "192.0.2.10",
+                            "grade": "fact",
+                            "basis": "configured",
+                            "stale": false
+                          }
+                        ],
+                        "provenance_refs": ["src_inventory/servers/SN-1"]
+                      },
+                      {
+                        "object_id": "obj_fedcba9876543210fedcba9876543210",
+                        "object_type": "PhysicalServer",
+                        "display_name": "srv-1-copy.example.test",
+                        "link_counts": {
+                          "out": 2,
+                          "in": 0
+                        },
+                        "attributes": [],
+                        "provenance_refs": []
+                      }
+                    ],
+                    "first_seq": 4,
+                    "last_seq": 7
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "as_of": {
+                      "kg": "kg-0123456789abcdef",
+                      "change_seq": 41,
+                      "generation": 1,
+                      "sealed_version": null,
+                      "volatile_as_of": "current"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/duplicate-scan": {
+      "get": {
+        "operationId": "getDuplicateScan",
+        "summary": "Read how far the scan for duplicates is",
+        "description": "How far the scan of the KG is: the change number it has seen, how far behind the KG it is, how many passes it made and when the last one ended. A caller who reads the whole KG is told what it found too (shared values, conflicts, the types at their limit of candidates, the rescans waiting); the others are told how far it is, since those counts are of the whole KG.",
+        "tags": ["kg"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The state of the scan.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateScanAnswer"
+                },
+                "example": {
+                  "data": {
+                    "watermark_seq": 41,
+                    "behind": 0,
+                    "passes": 12,
+                    "last_pass_at": "2030-01-02T03:04:05Z",
+                    "detail": true,
+                    "last_pass": {
+                      "seen": 120,
+                      "candidates": 3,
+                      "shared_value": 0,
+                      "conflicts": 1,
+                      "millis": 820
+                    },
+                    "shared_value": 0,
+                    "conflicts": 1,
+                    "candidate_cap_reached": [],
+                    "rescans": []
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/duplicate-scan:rescan": {
+      "post": {
+        "operationId": "rescanDuplicates",
+        "summary": "Scan a type for duplicates again",
+        "description": "Asks the scan to look at every object of a type again, from the first, in passes of its own limits. The answer (202) says the rescan was asked; how far it is shows in the scan state (rescans). Asking twice is one rescan. The Idempotency-Key is needed. For administrators and operators.",
+        "tags": ["kg"],
+        "x-required-role": ["admin", "operator"],
+        "x-safe": false,
+        "x-long-running": true,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The type.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateRescanRequest"
+              },
+              "example": {
+                "object_type": "PhysicalServer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The rescan was asked.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateRescanAnswer"
+                },
+                "example": {
+                  "data": {
+                    "object_type": "PhysicalServer",
+                    "state": "asked"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  }
+}

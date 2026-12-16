@@ -67,6 +67,8 @@ type observeDesk struct {
 	// the runs whose signals were made, with the stage they were in, and runFloor the number under which every run is over and made.
 	runs     runBook
 	registry func() *model.Registry
+	// pool is the pool of the connections of the observability, which the scan for duplicates shares (nil for the stores that are not PostgreSQL).
+	pool     *pgconn.Pool
 	madeRuns map[int64]ingest.RunStage
 	runFloor int64
 	// The quality has its own worker: the KGs it is asked to measure, when each was measured last, and how many it measures at once (the reads of the store keep
@@ -209,6 +211,7 @@ func serveObserve(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 		qworkers: qualityWorkers(d.pools.sizeFor(partStore, flagSize(p.opts.storeWriteConns, p.opts.storeReadConns, p.opts.storeQueryConns)).read), alerts: alerts,
 		forget: map[string]bool{}, fwake: make(chan struct{}, 1), fdone: make(chan struct{}), keep: observe.DefaultRetention, keepers: alerts.keepersWith(st)}
 	if pool != nil {
+		o.pool = pool
 		o.runs, o.registry = pgingest.New(pool), func() *model.Registry { return servedRegistry(on) }
 	}
 	if h, ok := on.store.(interface{ AfterDelete(func(graph.KGID)) }); ok {

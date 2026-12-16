@@ -70,6 +70,8 @@ type kgOptions struct {
 	// sealed seals a version of the KG after the world is loaded; graphs is the service of the graph stores the KGs are copied by (nil: none).
 	sealed bool
 	graphs httpapi.GraphStoreService
+	// duplicates makes the candidates for duplicates (ADR-0242) the server keeps for the KG of the world; nil gives the server none.
+	duplicates func(kg graph.KG) kgread.DuplicateBook
 }
 
 func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
@@ -179,9 +181,13 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 	if opts.alerts != nil {
 		alerts = opts.alerts(obs, clock)
 	}
+	var dups kgread.DuplicateBook
+	if opts.duplicates != nil {
+		dups = opts.duplicates(kg)
+	}
 	srv, err := httpapi.New(httpapi.Config{
 		Registry: fx.Reg, Authenticator: fixedAuthenticator{token: testToken, roles: roles}, Clock: clock, IDs: kernel.NewSequentialIDs(),
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs, Alerts: alerts, Events: opts.events, EventsFed: opts.events != nil, Grants: opts.grants, ReadLimits: opts.limits, Limits: opts.calls, GraphStores: opts.graphs,
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs, Alerts: alerts, Events: opts.events, EventsFed: opts.events != nil, Grants: opts.grants, ReadLimits: opts.limits, Limits: opts.calls, GraphStores: opts.graphs, Duplicates: dups,
 	})
 	if err != nil {
 		t.Fatal(err)
