@@ -82,6 +82,8 @@ go:
     adapter.kgsql: {path: backend/internal/kgsql, may_import: [core.kernel, core.model, core.graph, core.query, core.kgread, adapter.pgconn, adapter.queryexec, adapter.pgschema], test_may_import: [adapter.pgstore, adapter.devload, core.worldgen, core.access]}
     # The conformance suite is production code of its own (it cannot import "testing"), so it never imports the adapter it checks: only the test that runs it does (ADR-0028).
     adapter.graphcheck: {path: backend/internal/graphcheck, may_import: [core.kernel, core.model, core.graph], test_may_import: [adapter.memstore]}
+    # The duplicates of a KG (ADR-0242): the candidates that two objects are one thing, found by the equivalence table of the model and the values the objects share, and the decisions of people about them. It reads the KG through the ports of core.graph, keeps its result in a store port of its own and imports no adapter.
+    core.duplicates: {path: backend/internal/duplicates, may_import: [core.kernel, core.model, core.graph], test_may_import: [adapter.memstore]}
     # The first three closed queries over the storage port (ADR-0026). The core imports no adapter (ADR-0027): its tests run on graph.ScratchStore.
     core.query:     {path: backend/internal/query, may_import: [core.kernel, core.model, core.graph]}
     # The ingestion pipeline of the vertical slice (ADR-0033): source and mapping definitions, the stages from parse to apply, the state between runs. The core imports no adapter: the bytes of a file come in as a capture, and its tests run on graph.ScratchStore.
