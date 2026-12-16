@@ -55,9 +55,9 @@ export type {
   GetData,
   GetRequest,
   IdentifierItem,
-  IngestSource,
 } from "./generated/types";
 export type {
+  IngestSource,
   KG,
   LinkCounts,
   LinkTypeSummary,
