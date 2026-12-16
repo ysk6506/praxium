@@ -88,7 +88,7 @@ var changeClasses = map[string]string{
 	// Which column is the cursor, and what it is sent in, decide what is asked of the source: they are kept.
 	"Dataset.Incremental": classKept,
 	"Dataset.Collect":     classKept, "Dataset.Parent": classKept, "Dataset.OnNotFound": classKept,
-	"Request.Method": classKept, "Request.Path": classKept, "Request.Query": classKept, "Request.Body": classKept,
+	"Request.Method": classKept, "Request.Path": classKept, "Request.Query": classKept, "Request.Body": classKept, "Request.Format": classKept,
 	"Pagination.Kind": classKept, "Pagination.PageParam": classKept, "Pagination.OffsetParam": classKept, "Pagination.SizeParam": classKept, "Pagination.Size": classLimit,
 	"Pagination.FirstPage": classKept, "Pagination.TotalPath": classKept, "Pagination.CursorParam": classKept, "Pagination.CursorIn": classKept, "Pagination.ParamsIn": classKept,
 	"Pagination.NextCursorPath": classKept, "Pagination.NextPath": classKept, "Pagination.Rel": classKept, "Pagination.MaxPages": classLimit,

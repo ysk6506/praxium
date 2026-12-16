@@ -21,6 +21,8 @@ type plan struct {
 	// asked for once more carries the new one.
 	tmpl map[string]any
 	form bool
+	// dataForm says the form is the body of a dataset: its values may be numbers, booleans and lists (ADR-0239), and not texts only as in the token request.
+	dataForm bool
 	// token marks the request that asks for a token: it is signed in with nothing (but the Basic header, when basic is
 	// set), and not retried.
 	token bool
@@ -123,7 +125,7 @@ func (rn *run) dataPlan(ds ingest.Dataset, at pos) (plan, error) {
 		rn.unit.fill(p, req)
 	}
 	rn.pager.apply(p, at)
-	pl := plan{method: req.Method, shown: p.shown, identity: ds.JSONLines()}
+	pl := plan{method: req.Method, shown: p.shown, identity: ds.JSONLines(), form: req.IsForm(), dataForm: req.IsForm()}
 	if pl.method == "" {
 		pl.method = ingest.MethodGet
 	}

@@ -212,6 +212,10 @@ type Request struct {
 	Path   string            `json:"path"`
 	Query  map[string]string `json:"query,omitempty"`
 	Body   map[string]any    `json:"body,omitempty"`
+	// Format is how a POST body is written on the wire: json (the default) or form (application/x-www-form-urlencoded, for an
+	// API that takes the body as a form only, ADR-0239). A form body is a flat map: a value is a text, a number, a boolean or a
+	// list of those, and a list sends the name once for each of its values.
+	Format string `json:"format,omitempty"`
 }
 
 // Pagination is how an HTTP dataset is read page after page. Kind says which of the other fields are read:

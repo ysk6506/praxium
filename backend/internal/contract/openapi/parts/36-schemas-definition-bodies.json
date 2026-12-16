@@ -1602,8 +1602,14 @@
         "properties": {
           "body": {
             "additionalProperties": {},
-            "description": "The body of a POST request, a JSON object.",
+            "description": "The body of a POST request, a JSON object. For the format form it is a flat map of texts, numbers, booleans and lists of those (a list sends its name once for each value).",
             "type": "object"
+          },
+          "format": {
+            "default": "json",
+            "description": "How the body is written on the wire: as JSON, or as a form (application/x-www-form-urlencoded) for an API that takes a form only.",
+            "enum": ["json", "form"],
+            "type": "string"
           },
           "method": {
             "default": "GET",

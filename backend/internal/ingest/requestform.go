@@ -1,0 +1,105 @@
+package ingest
+
+import (
+	"fmt"
+	"sort"
+)
+
+// The formats a body of a request is written in (ADR-0239).
+const (
+	FormatJSON = "json"
+	FormatForm = "form"
+)
+
+// IsForm says that the body of the request is sent as a form.
+func (r Request) IsForm() bool { return r.Format == FormatForm }
+
+// checkFormat checks the format of the body, and for a form that the body and the pagination can be written as one.
+func (r Request) checkFormat(c *collector, source string, d Dataset, at string) {
+	bad := func(reason string, steps ...any) {
+		c.add(ecAdReqFormat, at+ptr(steps...), Params{"source": source, "dataset": d.ID, "field": clip(fieldOf(steps), idClipAt), "reason": reason},
+			"source %s, dataset %s: %s %s", source, d.ID, fieldOf(steps), reason)
+	}
+	switch r.Format {
+	case "", FormatJSON:
+		return
+	case FormatForm:
+	default:
+		bad("is json or form", "request", "format")
+		return
+	}
+	if r.Method != MethodPost {
+		bad("form is for a POST", "request", "format")
+	}
+	names := make([]string, 0, len(r.Body))
+	for k := range r.Body {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	for _, k := range names {
+		if reason := formValueProblem(r.Body[k]); reason != "" {
+			bad(reason, "request", "body", k)
+		}
+	}
+	if p := d.Pagination; p != nil && p.inBody() {
+		for _, f := range []struct{ field, name string }{{"page_param", p.PageParam}, {"offset_param", p.OffsetParam}, {"size_param", p.SizeParam}, {"cursor_param", p.CursorParam}} {
+			if f.name != "" && p.BodyPaths() && len(f.name) > 0 && containsDot(f.name) {
+				bad("is a path with a dot, and a form has no objects: write one name", "pagination", f.field)
+			}
+		}
+	}
+}
+
+// fieldOf is the name of a field as a person reads it (request.body.name).
+func fieldOf(steps []any) string {
+	out := ""
+	for i, st := range steps {
+		if i > 0 {
+			out += "."
+		}
+		out += fmt.Sprint(st)
+	}
+	return out
+}
+
+func containsDot(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] == '.' {
+			return true
+		}
+	}
+	return false
+}
+
+// formValueProblem says why a value of a form body is not a text, a number, a boolean or a list of those, or "".
+func formValueProblem(v any) string {
+	switch x := v.(type) {
+	case string, bool, float64, int, int64, nil:
+		if v == nil {
+			return "is null; a form has no null (leave the name out)"
+		}
+		return ""
+	case []any:
+		if len(x) > MaxFormListValues {
+			return "has more values in a list than a form may have (100)"
+		}
+		for _, e := range x {
+			switch e.(type) {
+			case string, bool, float64, int, int64:
+			default:
+				return "is a list that holds a value that is not a text, a number or a boolean"
+			}
+		}
+		return ""
+	}
+	if _, ok := v.(map[string]any); ok {
+		return "is an object; a form has no objects"
+	}
+	return "is a value a form cannot hold"
+}
+
+// MaxFormListValues is the most values one name of a form body may have.
+const MaxFormListValues = 100
+
+// RequestFormats lists the formats a body may be written in.
+func RequestFormats() []string { return []string{FormatJSON, FormatForm} }

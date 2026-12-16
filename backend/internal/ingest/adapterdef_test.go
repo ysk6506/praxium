@@ -54,6 +54,7 @@ func adpCases(t *testing.T) []adpCase {
 	_ = conn
 	return []adpCase{
 		{"a kafka source with no kafka block", `{"id":"bus","adapter":"kafka","datasets":[{"id":"p","topic":"p","natural_key":["id"],"columns":[{"name":"id"}]}]}`, "source.kafka.invalid", "/kafka"},
+		{"a form body that holds an object", h(`"request":{"method":"GET"`, `"request":{"method":"POST","format":"form","body":{"a":{"b":1}}`), "source.request.format_invalid", "/datasets/0/request/body/a"},
 		{"a kafka source with no topic", k(`"topic":"infra.power",`, ``), "source.dataset.kafka_invalid", "/datasets/0/topic"},
 		{"no connection", `{"id":"s","adapter":"http","datasets":[{"id":"d","request":{"path":"/a"},"natural_key":["a"],"columns":[{"name":"a"}]}]}`, "source.connection.missing", "/connection"},
 		{"a file with a field of another adapter", adpSwap(t, adpFile, `"datasets"`, `"connection":{"base_url":"https://h.example.test"},"datasets"`), "source.connection.not_for_adapter", "/connection/base_url"},

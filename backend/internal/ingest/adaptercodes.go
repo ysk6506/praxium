@@ -74,6 +74,7 @@ var (
 	ecAdMethod       = regAdapter("source.request.method_invalid", inv, "The method of the request is not GET or POST.", "source,dataset,method,supported")
 	ecAdPostRead     = regAdapter("source.request.post_not_declared", inv, "A dataset reads with POST and does not say post_reads.", "source,dataset")
 	ecAdBodyPost     = regAdapter("source.request.body_needs_post", inv, "A body, or a cursor sent in the body, is given for a request that is not a POST.", "source,dataset")
+	ecAdReqFormat    = regAdapter("source.request.format_invalid", inv, "The format of the body of a request is not json or form, is a form for a request that is not a POST, or a form body or a page parameter in a form cannot be written as a form (a value that is an object or a list in a list, a name with a dot).", "source,dataset,field,reason")
 	ecAdReqPath      = regAdapter("source.request.path_invalid", inv, "The path of a request is not a path under the base address.", "source,dataset,field,reason")
 	ecAdPageKind     = regAdapter("source.pagination.kind_unsupported", unsp, "The kind of the pagination is not one of the six.", "source,dataset,kind,supported")
 	ecAdPageMissing  = regAdapter("source.pagination.field_missing", inv, "A field the kind of the pagination needs is not given.", "source,dataset,kind,field")

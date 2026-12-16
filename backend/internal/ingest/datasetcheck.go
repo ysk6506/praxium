@@ -74,6 +74,7 @@ func (d Dataset) checkHTTP(c *collector, source, at string) Dataset {
 	} else {
 		r := d.Request.normalize(c, source, d, at+ptr("request"))
 		d.Request = &r
+		r.checkFormat(c, source, d, at)
 	}
 	d.checkParentUsed(c, source, at)
 	c.dataset, c.pv = "", nil
