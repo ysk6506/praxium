@@ -22,6 +22,11 @@ func sourceErr(kind, message string, cause error) *ingest.SourceError {
 	return ingest.NewSourceError(kind, message, cause)
 }
 
+// withSub is the error with its sub-code, the finer cause of a failed run (ADR-0250). This adapter names no host in an error, so there is no target.
+func withSub(e *ingest.SourceError, sub string) *ingest.SourceError {
+	return e.WithCause(sub, "", 0, "")
+}
+
 // classify turns an error of the connection, of the driver or of the egress dialer into the error this adapter gives. An
 // error that comes because the caller's own context ended is given back as it is: it is not a failure of the source.
 func classify(parent context.Context, err error) error {
@@ -86,26 +91,29 @@ func isNetwork(err error) bool {
 func fromEgress(ee *egress.Error, cause error) error {
 	switch ee.Kind {
 	case egress.KindPolicy:
-		return sourceErr(ingest.SrcPolicyDenied, "the server's policy does not allow this connection (the address, the port or a connection without TLS)", cause)
+		return withSub(sourceErr(ingest.SrcPolicyDenied, "the server's policy does not allow this connection (the address, the port or a connection without TLS)", cause), ingest.SubPolicyDenied)
 	case egress.KindResolve:
 		if ee.Temporary() {
-			return sourceErr(ingest.SrcConnectionLost, "the host name could not be looked up for now", cause)
+			return withSub(sourceErr(ingest.SrcConnectionLost, "the host name could not be looked up for now", cause), ingest.SubDNS)
 		}
-		return sourceErr(ingest.SrcNameNotFound, "the host name of the source has no address", cause)
+		return withSub(sourceErr(ingest.SrcNameNotFound, "the host name of the source has no address", cause), ingest.SubDNS)
 	case egress.KindTLS:
 		var pinned *egress.PinMismatchError
 		if errors.As(cause, &pinned) {
-			return sourceErr(ingest.SrcTLSRejected, msgNotPinned, cause)
+			return withSub(sourceErr(ingest.SrcTLSRejected, msgNotPinned, cause), ingest.SubTLS)
 		}
-		return sourceErr(ingest.SrcTLSRejected, tlsGenericMessage, cause)
+		return withSub(sourceErr(ingest.SrcTLSRejected, tlsGenericMessage, cause), ingest.SubTLS)
 	case egress.KindTimeout:
-		return sourceErr(ingest.SrcTimeout, "the source did not answer within the time limit of the connection", cause)
+		return withSub(sourceErr(ingest.SrcTimeout, "the source did not answer within the time limit of the connection", cause), ingest.SubTimeout)
 	case egress.KindCanceled:
 		return context.Canceled
 	case egress.KindLimit:
 		return sourceErr(ingest.SrcResponseFormat, "the source sent more data than one page of the read may take (a row that is too large, or an answer that never ends)", cause)
 	}
-	return sourceErr(ingest.SrcConnectionLost, "the source could not be reached, or the connection broke", cause)
+	if ee.Kind == egress.KindConnect && ee.Refused {
+		return withSub(sourceErr(ingest.SrcConnectionLost, "the source refused the connection: nothing listens at its address and port", cause), ingest.SubConnectRefused)
+	}
+	return withSub(sourceErr(ingest.SrcConnectionLost, "the source could not be reached, or the connection broke", cause), ingest.SubConnectFailed)
 }
 
 // fromServer maps a SQLSTATE. The class decides, with a few codes that say more.
@@ -113,9 +121,9 @@ func fromServer(pe *pq.Error, cause error) error {
 	code := string(pe.Code)
 	switch {
 	case strings.HasPrefix(code, "28"):
-		return sourceErr(ingest.SrcAuthFailed, "the source refused the user name or the password", cause)
+		return withSub(sourceErr(ingest.SrcAuthFailed, "the source refused the user name or the password", cause), ingest.SubAuthRejected)
 	case code == "42501":
-		return sourceErr(ingest.SrcAuthFailed, "the account may not read what the dataset reads", cause)
+		return withSub(sourceErr(ingest.SrcAuthFailed, "the account may not read what the dataset reads", cause), ingest.SubAuthRejected)
 	case code == "3D000":
 		return sourceErr(ingest.SrcRequestRejected, "the source has no database of that name", cause)
 	case code == "25006":
@@ -153,14 +161,23 @@ func serverSentence(pe *pq.Error) string {
 
 // openError turns the error of opening the secret into the error this adapter gives: a secret that is not there, is
 // not for this source or this address, or has no version, is the person's to fix; the rest is the store's.
-func openError(err error) error {
+func openError(err error) error { return openErrorFor("", err) }
+
+// openErrorFor is openError that says which secret it was: the name of the secret goes to the cause of the run (ADR-0250), never its value.
+func openErrorFor(secretID string, err error) error {
+	target := secretTarget(secretID)
 	switch kernel.CodeOf(err) {
 	case kernel.CodeNotFound:
-		return sourceErr(ingest.SrcSecretUnusable, "the secret the source refers to is not put in yet: put its value in (praxium secret put) and try again; the source and its address stay as they are", err)
-	case secrets.CodeScopeDenied, secrets.CodeAddressDenied, secrets.CodeVersionRetired:
-		return sourceErr(ingest.SrcSecretUnusable, "the secret of the source is not there, or is not allowed for this source and this address", err)
+		return sourceErr(ingest.SrcSecretUnusable, "the secret the source refers to is not put in yet: put its value in (praxium secret put) and try again; the source and its address stay as they are", err).
+			WithCause(ingest.SubSecretNotFound, target, 0, "")
+	case secrets.CodeVersionRetired:
+		return sourceErr(ingest.SrcSecretUnusable, "the secret of the source is not there, or is not allowed for this source and this address", err).
+			WithCause(ingest.SubSecretRetired, target, 0, "the version is retired")
+	case secrets.CodeScopeDenied, secrets.CodeAddressDenied:
+		return sourceErr(ingest.SrcSecretUnusable, "the secret of the source is not there, or is not allowed for this source and this address", err).
+			WithCause(ingest.SubSecretDenied, target, 0, "")
 	case kernel.CodeInvalidValue:
-		return sourceErr(ingest.SrcSecretUnusable, "the secret of the source cannot be used", err)
+		return sourceErr(ingest.SrcSecretUnusable, "the secret of the source cannot be used", err).WithCause(ingest.SubSecretDenied, target, 0, "")
 	}
 	return sourceErr(ingest.SrcInternal, "the secret of the source could not be opened", err)
 }
@@ -201,4 +218,12 @@ func classifyPinned(parent context.Context, err error, pins []string) error {
 		return out
 	}
 	return sourceErr(ingest.SrcTLSRejected, msgPinnedFailed, se.Err)
+}
+
+// secretTarget is the words that say which secret a failure is about.
+func secretTarget(id string) string {
+	if id == "" {
+		return "secret"
+	}
+	return "secret " + id
 }

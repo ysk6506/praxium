@@ -33,6 +33,8 @@ type cliShown struct {
 	total    int
 	// falkor is how the copy of the KG into FalkorDB went after the run, when the command copies (ADR-0172).
 	falkor *graph.ExportState
+	// falkorCause is the words of the cause the copy failed with (ingest.CauseText, FalkorDB's own words with the secrets taken out); empty when it did not fail.
+	falkorCause string
 }
 
 // endText is how a run came out: its end, or why it was left.
@@ -66,6 +68,8 @@ func printRun(out io.Writer, s cliShown) {
 	if s.res.End.Stage == "" {
 		return
 	}
+	outcome := s.outcomeOf()
+	printCause(out, outcome)
 	for _, d := range r.Datasets {
 		post := ""
 		if d.PostRead {
@@ -74,6 +78,7 @@ func printRun(out io.Writer, s cliShown) {
 		writeLine(out, "  dataset %s coverage=%s pages=%d records=%d unreadable=%d skipped=%d added=%d modified=%d unchanged=%d deleted=%d unseen=%d returned=%d duplicates=%d released=%d%s",
 			d.Dataset, d.Coverage, d.Pages, d.Records, d.Unreadable, d.Skipped, d.Added, d.Modified, d.Unchanged, d.Deleted, d.Unseen, d.Returned, d.Duplicates, d.Released, post)
 	}
+	printUnreadable(out, outcome)
 	i := r.Identify
 	writeLine(out, "  identify bound=%d new_objects=%d new_keys=%d dropped=%d unresolved=%d lost_claims=%d left=%d unsettled=%d",
 		i.Bound, i.NewObjects, i.NewKeys, i.Dropped, i.Unresolved, i.LostClaims, i.Left, i.Unsettled)
@@ -214,21 +219,24 @@ func printRunJSON(out io.Writer, s cliShown) {
 	if times == nil {
 		times = []ingest.ReportTime{}
 	}
+	outcome := s.outcomeOf()
 	text, _ := json.Marshal(struct {
-		Run           int64                `json:"run"`
-		Source        string               `json:"source"`
-		KG            string               `json:"kg"`
-		Stage         string               `json:"stage,omitempty"`
-		Code          string               `json:"code,omitempty"`
-		Reason        string               `json:"reason,omitempty"`
-		Left          string               `json:"left,omitempty"`
-		Report        ingest.RunReport     `json:"report"`
-		Times         []ingest.ReportTime  `json:"times"`
-		Guard         []ingest.GuardReason `json:"guard"`
-		Problems      []cliJSONProblem     `json:"problems"`
-		ProblemsTotal int                  `json:"problems_total"`
-		FalkorDB      *cliJSONFalkor       `json:"falkordb,omitempty"`
-	}{Run: s.no, Source: s.source, KG: s.kg, Stage: string(s.res.End.Stage), Code: s.res.End.Code, Reason: s.res.End.Reason, Left: s.res.Left,
+		Run           int64                   `json:"run"`
+		Source        string                  `json:"source"`
+		KG            string                  `json:"kg"`
+		Stage         string                  `json:"stage,omitempty"`
+		Code          string                  `json:"code,omitempty"`
+		Reason        string                  `json:"reason,omitempty"`
+		End           *ingest.OutcomeEnd      `json:"end"`
+		Warnings      []ingest.OutcomeWarning `json:"warnings"`
+		Left          string                  `json:"left,omitempty"`
+		Report        ingest.RunReport        `json:"report"`
+		Times         []ingest.ReportTime     `json:"times"`
+		Guard         []ingest.GuardReason    `json:"guard"`
+		Problems      []cliJSONProblem        `json:"problems"`
+		ProblemsTotal int                     `json:"problems_total"`
+		FalkorDB      *cliJSONFalkor          `json:"falkordb,omitempty"`
+	}{Run: s.no, Source: s.source, KG: s.kg, Stage: string(s.res.End.Stage), Code: s.res.End.Code, Reason: s.res.End.Reason, End: outcome.End, Warnings: outcome.Warnings, Left: s.res.Left,
 		Report: s.res.Report, Times: times, Guard: guard, Problems: problems, ProblemsTotal: s.total, FalkorDB: jsonFalkor(s.falkor)})
 	writeLine(out, "%s", text)
 }

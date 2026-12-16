@@ -233,7 +233,7 @@ func (d *trialDesk) settle(ctx context.Context, ran trialRan, res ingest.FlowRes
 	case res.End.Stage == ingest.RunFailed:
 		rep := res.Report
 		out.report, out.guard, out.times = &rep, httpapi.GuardViews(rep, res.Guard), res.Times
-		out.stage, out.end = pgingest.TrialFailed, trialEnd{Class: string(res.End.Class), Code: res.End.Code, Reason: res.End.Reason, Cause: res.End.Cause}
+		out.stage, out.end = pgingest.TrialFailed, trialEnd{Class: string(res.End.Class), Code: res.End.Code, Reason: res.End.Reason, Cause: res.Cause}
 	case res.Left != "":
 		return kernel.Errorf(kernel.CodeInternal, "the run of the trial was left where it is (%s)", res.Left)
 	default:
@@ -319,16 +319,8 @@ func (d *trialDesk) finish(j trialJob, out trialOutcome) {
 
 // resultOf is the document a trial keeps of its end. The end of a trial that succeeded has its three words null, as the end of a run does.
 func (d *trialDesk) resultOf(out trialOutcome) json.RawMessage {
-	end := map[string]any{"class": nil, "code": nil, "reason": nil, "cause": nil}
-	if out.end.Code != "" {
-		end["code"], end["reason"] = out.end.Code, out.end.Reason
-		if out.end.Class != "" {
-			end["class"] = out.end.Class
-		}
-		if out.end.Cause != "" {
-			end["cause"] = map[string]any{"code": out.end.Code, "text": out.end.Cause, "shown": true}
-		}
-	}
+	// the end of a trial is the end of a run, made where the end of a run is made (ADR-0250); a trial that succeeded has its three words null
+	end := ingest.OutcomeOf(ingest.OutcomeInput{Over: true, Class: out.end.Class, Code: out.end.Code, Reason: out.end.Reason, Cause: out.end.Cause}).End
 	guard, reads, times, samples := out.guard, out.reads, out.times, out.samples
 	if guard == nil {
 		guard = []map[string]any{}

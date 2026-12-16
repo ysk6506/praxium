@@ -21,6 +21,18 @@ type GuardReason = ingest.GuardReason
 // RunTime is how long a step of a run took in milliseconds (ADR-0180).
 type RunTime = ingest.ReportTime
 
+// Outcome is how a run ended with its cause, as every reader gives it (ADR-0250).
+type Outcome = ingest.RunOutcome
+
+// OutcomeCause is the cause of an end as the contract says it: the code, the words (nil when the caller may not read them) and whether the caller reads them.
+type OutcomeCause = ingest.OutcomeCause
+
+// NewOutcomeCause is the cause of a code and some words, for the readers that are not a run (the copy of a KG into FalkorDB); hidden says there are words the
+// caller may not read.
+func NewOutcomeCause(code, text string, hidden bool) *OutcomeCause {
+	return ingest.NewOutcomeCause(code, ingest.CleanCause(text), hidden)
+}
+
 // The reasons of the safeguards that have numbers, and the count of closed objects from which the objects alive of a type are not counted.
 const (
 	GuardMassLoss = ingest.GuardMassLoss
@@ -67,6 +79,13 @@ type End struct {
 	Cause string
 	// CauseHidden says that the run has a cause the caller may not read (it is not given in Cause).
 	CauseHidden bool
+}
+
+// Outcome is the outcome of the run as its reader may read it: the end (nil while the run is not over) with the cause the reader may see, and the lines of
+// its datasets that could not be read.
+func (r Run) Outcome() Outcome {
+	return ingest.OutcomeOf(ingest.OutcomeInput{Over: StageOver(r.Stage), Class: r.End.Class, Code: r.End.Code, Reason: r.End.Reason, Cause: r.End.Cause,
+		CauseHidden: r.End.CauseHidden, Report: r.Report})
 }
 
 // Filter picks the runs of a list: the KG (its id, its name or main; empty is every KG), the source (empty is every source), the stages

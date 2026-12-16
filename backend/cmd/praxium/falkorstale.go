@@ -153,6 +153,9 @@ func (c *falkorCopy) setCause(kg graph.KGID, err error) {
 
 // causeOf is the cause of the last try of a KG when it failed in this process, empty otherwise.
 func (c *falkorCopy) causeOf(kg graph.KGID) string {
+	if c == nil {
+		return ""
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.causes[kg]

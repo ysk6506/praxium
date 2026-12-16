@@ -62,7 +62,7 @@ type servedStore struct {
 // ownerAfterChecks is the name this server holds its runs by, once it is known that it can write in its temporary directory (ADR-0238): a server that
 // cannot does not start.
 func ownerAfterChecks(p serverPlan, d wiring, addr net.Addr) (string, error) {
-	if err := checkSpoolDir(""); err != nil {
+	if err := checkSpoolDir(d.tmpDir); err != nil {
 		return "", err
 	}
 	return instanceName(p.opts.sources.instance, d, addr)
@@ -97,7 +97,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	on.trials.set(ctx, runs, owner, kit.trial, keys.ForTrial)
 	on.dups.setKeys(keys.For)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, KeysFor: keys.For,
-		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, RetakeTick: ingestsvc.DefaultRetakeTick, Spool: diskSpools(""), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
+		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, RetakeTick: ingestsvc.DefaultRetakeTick, Spool: diskSpools(d.tmpDir), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
 	sink := newEventSink(on, p.opts.events, d.clock)
 	cfg.Changed = changedHook(on, sink)
 	cfg.Chunk, cfg.StreamStats = chunkHook(sink), streamStatsHook(on)

@@ -25,8 +25,8 @@ func runView(r ingestsvc.Run) map[string]any {
 	}
 	guard := GuardViews(r.Report, r.Guard)
 	var end any
-	if ingestsvc.StageOver(r.Stage) {
-		end = map[string]any{"class": textOrNil(r.End.Class), "code": textOrNil(r.End.Code), "reason": textOrNil(r.End.Reason), "cause": causeView(r.End)}
+	if o := r.Outcome(); o.End != nil { // the end is made once, for every reader of a run (ADR-0250)
+		end = o.End
 	}
 	return map[string]any{
 		"id": r.ID, "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "apply_mode": applyModeView(r.ApplyMode), "stage": r.Stage,
@@ -44,18 +44,6 @@ func GuardViews(report ingestsvc.Report, reasons []ingestsvc.GuardReason) []map[
 		guard = append(guard, guardView(g, leftOut, seenOnly))
 	}
 	return guard
-}
-
-// causeView is the cause of the end of a run as the contract says it: null when the run has none, and otherwise the code of the end, the words (null when
-// the caller may not read them) and whether the caller reads them, so that a cause that is not there and one that is not shown are told apart (ADR-0238).
-func causeView(e ingestsvc.End) any {
-	switch {
-	case e.Cause != "":
-		return map[string]any{"code": textOrNil(e.Code), "text": e.Cause, "shown": true}
-	case e.CauseHidden:
-		return map[string]any{"code": textOrNil(e.Code), "text": nil, "shown": false}
-	}
-	return nil
 }
 
 // timesView is the times of a run as a list, empty and not null for a run that has none.

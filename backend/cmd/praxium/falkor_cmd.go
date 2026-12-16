@@ -8,6 +8,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/falkorsink"
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
@@ -27,7 +28,8 @@ func runKGExport(args []string, stdout, stderr io.Writer, w wiring) int {
 	}
 	out, err := exportKG(f, w)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "praxium: %s\n", errText(err))
+		// what FalkorDB answered may hold a value it was sent: the words go through the same taking out of the secrets as the cause of a run (ADR-0250)
+		_, _ = fmt.Fprintf(stderr, "praxium: %s\n", ingest.CleanCause(errText(err)))
 		return exitFailure
 	}
 	_, _ = fmt.Fprintln(stdout, falkorsink.Line(out))
@@ -114,7 +116,7 @@ func runFalkorDB(args []string, stdout, stderr io.Writer, w wiring) int {
 	}
 	cfg, err := o.config(w)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "praxium: %s\n", errText(err))
+		_, _ = fmt.Fprintf(stderr, "praxium: %s\n", ingest.CleanCause(errText(err)))
 		return exitFailure
 	}
 	ctx, stop := commandContext(w)
@@ -124,7 +126,7 @@ func runFalkorDB(args []string, stdout, stderr io.Writer, w wiring) int {
 	counts := map[string]int{}
 	for _, s := range report.Steps {
 		counts[s.Status]++
-		_, _ = fmt.Fprintf(stdout, "  %-5s %-22s %s\n", s.Status, s.Name, s.Detail)
+		_, _ = fmt.Fprintf(stdout, "  %-5s %-22s %s\n", s.Status, s.Name, ingest.CleanCause(s.Detail))
 	}
 	_, _ = fmt.Fprintf(stdout, "result: %d ok, %d FAIL, %d info\n", counts[falkorsink.StepOK], counts[falkorsink.StepFail], counts[falkorsink.StepInfo])
 	if report.Failed() {

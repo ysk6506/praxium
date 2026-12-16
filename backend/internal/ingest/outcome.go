@@ -1,0 +1,103 @@
+package ingest
+
+// The outcome of a run: how it ended, why, the lines of its datasets that could not be read, and the warnings that came after it (ADR-0250). One value
+// made in one place, which the REST answer, the command line (its text and its -json), the trial ingest and the screens all give as it is. The part that
+// decides who may read the words of a cause (Shown) is made here once, and the readers do not make their own.
+
+// The codes of the warnings of an outcome. A warning is something that went wrong after the run ended and did not change how it ended.
+const (
+	// WarnGraphCopy is the copy of the KG into FalkorDB that failed after a run that succeeded: the KG is applied and the next run catches the graph up.
+	WarnGraphCopy = "graph_copy_failed"
+)
+
+// OutcomeCause is the cause of a failure as the contract says it: Code is the code of the end (a screen translates it), Text the words (nil when the caller
+// may not read them) and Shown whether the caller reads them, so that a cause that is not there and a cause that is not shown are told apart (ADR-0238).
+type OutcomeCause struct {
+	Code  *string `json:"code"`
+	Text  *string `json:"text"`
+	Shown bool    `json:"shown"`
+}
+
+// NewOutcomeCause is the cause of a code and a text taken out of the secrets (CauseText, CleanCause). Hidden says that there is a text the caller may not read.
+// It gives nil for no cause: no text and nothing hidden.
+func NewOutcomeCause(code, text string, hidden bool) *OutcomeCause {
+	switch {
+	case text != "":
+		return &OutcomeCause{Code: textPtr(code), Text: &text, Shown: true}
+	case hidden:
+		return &OutcomeCause{Code: textPtr(code)}
+	}
+	return nil
+}
+
+func textPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// OutcomeEnd is how a run that is over ended: the class for a failure, the code, the fixed reason every reader may see, and the cause.
+type OutcomeEnd struct {
+	Class  *string       `json:"class"`
+	Code   *string       `json:"code"`
+	Reason *string       `json:"reason"`
+	Cause  *OutcomeCause `json:"cause"`
+}
+
+// OutcomeWarning is something that went wrong after the run ended, with its cause.
+type OutcomeWarning struct {
+	Code  string        `json:"code"`
+	Cause *OutcomeCause `json:"cause"`
+}
+
+// OutcomeDataset is what is told of the lines of a dataset that could not be read: how many (Unreadable) and the first ones (Samples, at most MaxLineSamples).
+type OutcomeDataset struct {
+	Dataset    string       `json:"dataset"`
+	Unreadable int          `json:"unreadable"`
+	Samples    *LineSamples `json:"samples"`
+}
+
+// RunOutcome is the outcome of a run. End is nil while the run is not over (and for a run that was left where it is). Datasets are the datasets that had
+// lines that could not be read; their samples are also in the report, so the JSON of an outcome leaves them out.
+type RunOutcome struct {
+	End      *OutcomeEnd      `json:"end"`
+	Datasets []OutcomeDataset `json:"-"`
+	Warnings []OutcomeWarning `json:"warnings"`
+}
+
+// OutcomeInput is what an outcome is made of: whether the run is over and how it ended (the words of the cause, which the readers who may not read are
+// not given and Hidden says there were some), the report with the lines of its datasets, and the warnings.
+type OutcomeInput struct {
+	Over        bool
+	Class, Code string
+	Reason      string
+	Cause       string
+	CauseHidden bool
+	Report      RunReport
+	Warnings    []OutcomeWarning
+}
+
+// OutcomeOf makes the outcome of a run. The cause is taken out of the shapes of a secret once more, so that a caller who gives a text that was not made by
+// CauseText still gives none that holds one.
+func OutcomeOf(in OutcomeInput) RunOutcome {
+	out := RunOutcome{Warnings: in.Warnings}
+	if out.Warnings == nil {
+		out.Warnings = []OutcomeWarning{}
+	}
+	if in.Over {
+		out.End = &OutcomeEnd{Class: textPtr(in.Class), Code: textPtr(in.Code), Reason: textPtr(in.Reason),
+			Cause: NewOutcomeCause(in.Code, CleanCause(in.Cause), in.CauseHidden)}
+	}
+	for _, d := range in.Report.Datasets {
+		if d.Samples != nil && d.Unreadable > 0 {
+			out.Datasets = append(out.Datasets, OutcomeDataset{Dataset: d.Dataset, Unreadable: d.Unreadable, Samples: d.Samples})
+		}
+	}
+	return out
+}
+
+// GraphCopyWarning is the warning of a copy into FalkorDB that failed: the code the copy ended with and the words of the cause.
+func GraphCopyWarning(code, cause string) OutcomeWarning {
+	return OutcomeWarning{Code: WarnGraphCopy, Cause: NewOutcomeCause(code, CleanCause(cause), false)}
+}
