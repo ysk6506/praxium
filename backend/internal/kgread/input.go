@@ -50,6 +50,8 @@ type findBody struct {
 	// Sort and Fields are the order of the items and the attributes they carry (REQ-1304, REQ-1305): a field name, with a minus before it for the greatest first.
 	Sort   []string `json:"sort"`
 	Fields []string `json:"fields"`
+	// CountsByType asks for counts_by_type with the items shape too (ADR-0241).
+	CountsByType bool `json:"counts_by_type"`
 }
 
 type batchGetBody struct {
@@ -178,7 +180,7 @@ func (s *Service) AskFind(ctx context.Context, req Request, body io.Reader) (Res
 		return none, p
 	}
 	in := query.FindInput{Common: common, ObjectType: b.ObjectType, IncludeSubtypes: b.IncludeSubtypes, Trait: b.Trait,
-		Identifier: identOf(b.Identifier), Text: b.Text, ScopeID: b.ScopeID, Sort: SortKeys(b.Sort), Fields: b.Fields}
+		Identifier: identOf(b.Identifier), Text: b.Text, ScopeID: b.ScopeID, Sort: SortKeys(b.Sort), Fields: b.Fields, CountsByType: b.CountsByType}
 	for _, a := range b.Attributes {
 		in.Attributes = append(in.Attributes, query.AttrFilter{Name: a.Name, Op: a.Op, Values: a.Values})
 	}

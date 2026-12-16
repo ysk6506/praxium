@@ -56,7 +56,7 @@ const run = (id: number, stage: string, extra: Record<string, unknown> = {}) => 
   source_id: "src_a",
   kind: "full",
   trigger: "manual",
-  apply_mode: "automatic",
+  apply_mode: "auto",
   stage,
   started_at: "2030-01-02T03:04:05Z",
   updated_at: "2030-01-02T03:04:05Z",

@@ -33,7 +33,7 @@ type findScan struct {
 }
 
 // runFind makes one pass over the snapshot and answers the page the cursor stands before.
-func (e *Engine) runFind(ctx context.Context, r *read, p *findPlan, fp string, fields []string) (FindData, ResultComplete, error) {
+func (e *Engine) runFind(ctx context.Context, r *read, p *findPlan, fp string, fields []string, wantCounts bool) (FindData, ResultComplete, error) {
 	sc, err := newFindScan(r, p)
 	if err != nil {
 		return FindData{}, ResultComplete{}, err
@@ -49,11 +49,18 @@ func (e *Engine) runFind(ctx context.Context, r *read, p *findPlan, fp string, f
 	if err != nil {
 		return FindData{}, ResultComplete{}, err
 	}
-	data := FindData{CountsByType: sortedCounts(sc.counts), Items: items}
+	data := FindData{CountsByType: sortedCounts(sc.counts), HasCounts: wantCounts, Items: items}
+	for i := range data.CountsByType {
+		data.CountsByType[i].Count, data.CountsByType[i].CountRelation = CapTotal(data.CountsByType[i].Count, DefaultTotalCap)
+	}
+	if !data.HasCounts {
+		data.CountsByType = nil
+	}
 	if sc.paged && data.Items == nil {
 		data.Items = []FindItem{}
 	}
-	rc := ResultComplete{Total: sc.total, Returned: len(items)}
+	total, relation := CapTotal(sc.total, DefaultTotalCap)
+	rc := ResultComplete{Total: total, TotalRelation: relation, Returned: len(items)}
 	if more {
 		reason := "limit"
 		rc.Truncated, rc.Reason = true, &reason

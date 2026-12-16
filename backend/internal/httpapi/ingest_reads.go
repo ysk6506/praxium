@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
 // The reads of the sources and of the list of runs (ADR-0135): the closed grammar of the lists (rest-api.md 3-3, 3-4) over what the
@@ -75,7 +76,7 @@ func (c *call) listSyncRuns() {
 			return
 		}
 	}
-	c.listOK(bodyETag, items, map[string]any{"result_complete": pagedComplete(total, len(items), next, false, nil)})
+	c.listOK(bodyETag, items, map[string]any{"result_complete": c.pagedComplete(total, len(items), next, false, nil)})
 }
 
 // runsAfter takes the number of the run a page goes on after out of the cursor into the filter (nothing to do without a cursor). It answers the call itself
@@ -105,9 +106,17 @@ func (c *call) runsTotal(svc IngestService, sees *sight, f ingestsvc.Filter) (an
 }
 
 // pagedComplete is the result_complete of a list that counts only when asked (PageComplete): total is null when it was not asked or cannot be counted.
-func pagedComplete(total any, returned int, next any, truncated bool, reason any) map[string]any {
-	return map[string]any{"total": total, "returned": returned, "truncated": truncated, "reason": reason, "next_cursor": next, "has_more": next != nil}
+// A count above the server's total_cap is the cap and total_relation "gte" (ADR-0241); a total that is null has no relation.
+func (c *call) pagedComplete(total any, returned int, next any, truncated bool, reason any) map[string]any {
+	var relation any
+	if n, ok := total.(int); ok {
+		total, relation = c.cappedTotal(n)
+	}
+	return map[string]any{"total": total, "total_relation": relation, "returned": returned, "truncated": truncated, "reason": reason, "next_cursor": next, "has_more": next != nil}
 }
+
+// cappedTotal cuts a count at the server's total_cap and says how the number relates to the real count.
+func (c *call) cappedTotal(n int) (int, string) { return query.CapTotal(n, c.s.totalCap) }
 
 // sortedRuns serves the list of runs sorted another way than newest first: the newest runWindow runs the caller reads are sorted in memory and cut by the
 // cursor of the keys, the way the lists of the registry are. A list the window cut says so (truncated, reason sort_window) and has no total.
@@ -140,7 +149,7 @@ func (c *call) sortedRuns(svc IngestService, sees *sight, f ingestsvc.Filter, lq
 	} else {
 		reason = "sort_window"
 	}
-	c.listOK(bodyETag, items, map[string]any{"result_complete": pagedComplete(total, len(items), next, !exact, reason)})
+	c.listOK(bodyETag, items, map[string]any{"result_complete": c.pagedComplete(total, len(items), next, !exact, reason)})
 }
 
 // runsScan reads the runs the caller may read, newest first, up to max of them. exact is false when there were more.

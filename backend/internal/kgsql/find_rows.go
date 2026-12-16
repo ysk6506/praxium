@@ -18,6 +18,10 @@ func (r *Reader) findRows(f *frame, p *findPlan, rows [][]any, use *query.Usage)
 	out := &findRows{counts: map[string]int{}}
 	width := len(p.sorts)
 	for _, row := range rows {
+		if text(row[0]) == "t" {
+			out.total += int(whole(row[2]))
+			continue
+		}
 		name := r.ix.typeOfView(text(row[1]))
 		if text(row[0]) == "c" {
 			n := int(whole(row[2]))

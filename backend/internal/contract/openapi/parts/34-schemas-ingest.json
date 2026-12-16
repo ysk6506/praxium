@@ -843,15 +843,21 @@
           },
           "kind": {
             "type": "string",
-            "description": "What the run does; full is the whole read of a source."
+            "enum": ["full", "incremental", "stream"],
+            "x-open-enum": true,
+            "description": "What the run does; full is the whole read of a source. The list may grow: a client keeps a value it does not know."
           },
           "trigger": {
             "type": "string",
-            "description": "What started the run; manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), and refresh a targeted read of the records a call named."
+            "enum": ["manual", "schedule", "push", "refresh"],
+            "x-open-enum": true,
+            "description": "What started the run (the list may grow: a client keeps a value it does not know); manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), and refresh a targeted read of the records a call named."
           },
           "apply_mode": {
             "type": "string",
-            "description": "How the run goes on to the apply: automatic applies when the safeguards pass; after_confirmation computes, shows its difference in the report and waits in the stage awaiting_confirmation for POST /v1/sync-runs/{run_id}:confirm or :discard."
+            "enum": ["auto", "after_review"],
+            "x-open-enum": true,
+            "description": "How the run goes on to the apply, in the words the request of a run uses: auto applies when the safeguards pass; after_review computes, shows its difference in the report and waits in the stage awaiting_confirmation for POST /v1/sync-runs/{run_id}:confirm or :discard. The list may grow: a client keeps a value it does not know."
           },
           "stage": {
             "$ref": "#/components/schemas/SyncRunStage"

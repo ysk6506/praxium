@@ -261,8 +261,8 @@ describe("[REQ-736] the body of a start and what is checked before it is sent", 
     expect(kindName("incremental")).toBe("증분 읽기");
     expect(kindName("stream")).toBe("스트림 읽기");
     expect(triggerName("manual")).toBe("직접 시작");
-    expect(applyModeName("automatic")).toBe("자동 적용");
-    expect(applyModeName("after_confirmation")).toBe("확인 뒤 적용");
+    expect(applyModeName("auto")).toBe("자동 적용");
+    expect(applyModeName("after_review")).toBe("확인 뒤 적용");
     expect(endClassName("config")).toBe("설정 문제");
     expect(endClassName("transient")).toBe("일시적 문제");
     expect(endClassName("product")).toBe("프락시움 안의 문제");

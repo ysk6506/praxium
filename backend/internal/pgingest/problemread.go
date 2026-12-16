@@ -90,12 +90,18 @@ func (r prbRead) kindsArg() any {
 	return textArray(r.q.Kinds)
 }
 
-// count is how many problems of the kinds the source has whose dataset is one of its own (the ones a page can list).
+// count is how many problems of the kinds the source has whose dataset is one of its own (the ones a page can list), up to CountLimit when it is set.
 func (r prbRead) count() (int, error) {
 	var n int
-	err := r.tx.QueryRowContext(r.ctx, "SELECT count(*) FROM "+r.table+" p JOIN "+pgschema.TableSourceDataset+" d ON d."+pgschema.ColDatasetNo+" = p."+
+	stop := ""
+	args := []any{r.src, r.kindsArg()}
+	if r.q.CountLimit > 0 {
+		stop = " LIMIT $3"
+		args = append(args, r.q.CountLimit)
+	}
+	err := r.tx.QueryRowContext(r.ctx, "SELECT count(*) FROM (SELECT 1 FROM "+r.table+" p JOIN "+pgschema.TableSourceDataset+" d ON d."+pgschema.ColDatasetNo+" = p."+
 		pgschema.ColDatasetNo+" AND d."+pgschema.ColSrcNo+" = p."+pgschema.ColSrcNo+" WHERE p."+pgschema.ColSrcNo+" = $1 AND ($2::text[] IS NULL OR p."+
-		pgschema.ColKind+" = ANY($2::text[]))", r.src, r.kindsArg()).Scan(&n)
+		pgschema.ColKind+" = ANY($2::text[]))"+stop+") x", args...).Scan(&n)
 	return n, err
 }
 

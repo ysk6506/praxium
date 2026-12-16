@@ -48,10 +48,10 @@
         }
       },
       "IdempotencyKey": {
-        "description": "A unique string made by the client; required on creating POSTs and actions. The same key and body replay the first answer.",
+        "description": "A unique string of 8 to 128 characters made by the client; required on every creating POST and action, and the server refuses the call without it. The same key and body replay the first answer (header Idempotent-Replayed: true).",
         "in": "header",
         "name": "Idempotency-Key",
-        "required": false,
+        "required": true,
         "schema": {
           "maxLength": 128,
           "minLength": 8,
@@ -2697,13 +2697,18 @@
               "requests_per_second": {
                 "description": "Calls per second of one caller.",
                 "type": "number"
+              },
+              "total_cap": {
+                "description": "How many matches a list counts exactly; a list with more says this number and total_relation gte.",
+                "type": "integer"
               }
             },
             "required": [
               "requests_per_second",
               "request_burst",
               "concurrent_requests",
-              "max_body_bytes"
+              "max_body_bytes",
+              "total_cap"
             ],
             "type": "object"
           },
@@ -11027,7 +11032,7 @@
         "description": "What find returns.",
         "properties": {
           "counts_by_type": {
-            "description": "The matches by object type.",
+            "description": "The matches by object type. Only in the answer when it was asked for: always with shape=summary (the default), and with shape=items only when counts_by_type=true.",
             "items": {
               "$ref": "#/components/schemas/TypeCount"
             },
@@ -11041,9 +11046,6 @@
             "type": "array"
           }
         },
-        "required": [
-          "counts_by_type"
-        ],
         "type": "object"
       },
       "FindItem": {
@@ -11099,6 +11101,10 @@
             "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
             "minimum": 0,
             "type": "integer"
+          },
+          "counts_by_type": {
+            "description": "Give data.counts_by_type with shape=items too (the summary shape always has it); default false. Each count stops at total_cap.",
+            "type": "boolean"
           },
           "cursor": {
             "description": "The cursor of the previous page.",
@@ -18271,10 +18277,22 @@
             "type": "integer"
           },
           "total": {
-            "description": "How many items match the filter, without those hidden from the caller; null when the count was not asked (total=true) or cannot be made.",
+            "description": "How many items match the filter, without those hidden from the caller, counted up to the server's total_cap; null when the count was not asked (total=true) or cannot be made.",
             "minimum": 0,
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "total_relation": {
+            "description": "eq: total is exact. gte: more items match than total, which is then the server's total_cap (GET /v1/capabilities, limits). null when total is null.",
+            "enum": [
+              "eq",
+              "gte",
+              null
+            ],
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -18285,6 +18303,7 @@
         },
         "required": [
           "total",
+          "total_relation",
           "returned",
           "truncated",
           "reason",
@@ -20254,9 +20273,17 @@
             "type": "integer"
           },
           "total": {
-            "description": "How many items match the filter, without those hidden from the caller.",
+            "description": "How many items match the filter, without those hidden from the caller. Counted up to the server's total_cap; total_relation says whether it is exact.",
             "minimum": 0,
             "type": "integer"
+          },
+          "total_relation": {
+            "description": "eq: total is exact. gte: more items match than total, which is then the server's total_cap (GET /v1/capabilities, limits).",
+            "enum": [
+              "eq",
+              "gte"
+            ],
+            "type": "string"
           },
           "truncated": {
             "description": "Whether the answer was cut by a limit other than the page size.",
@@ -20265,6 +20292,7 @@
         },
         "required": [
           "total",
+          "total_relation",
           "returned",
           "truncated",
           "reason",
@@ -22502,8 +22530,13 @@
             "type": "array"
           },
           "apply_mode": {
-            "description": "How the run goes on to the apply: automatic applies when the safeguards pass; after_confirmation computes, shows its difference in the report and waits in the stage awaiting_confirmation for POST /v1/sync-runs/{run_id}:confirm or :discard.",
-            "type": "string"
+            "description": "How the run goes on to the apply, in the words the request of a run uses: auto applies when the safeguards pass; after_review computes, shows its difference in the report and waits in the stage awaiting_confirmation for POST /v1/sync-runs/{run_id}:confirm or :discard. The list may grow: a client keeps a value it does not know.",
+            "enum": [
+              "auto",
+              "after_review"
+            ],
+            "type": "string",
+            "x-open-enum": true
           },
           "cancel_asked_at": {
             "description": "When a person asked to cancel the run, UTC; null when no one did. The run goes on to its end when the apply is complete.",
@@ -22541,8 +22574,14 @@
             "type": "string"
           },
           "kind": {
-            "description": "What the run does; full is the whole read of a source.",
-            "type": "string"
+            "description": "What the run does; full is the whole read of a source. The list may grow: a client keeps a value it does not know.",
+            "enum": [
+              "full",
+              "incremental",
+              "stream"
+            ],
+            "type": "string",
+            "x-open-enum": true
           },
           "report": {
             "$ref": "#/components/schemas/SyncRunReport"
@@ -22570,8 +22609,15 @@
             "type": "array"
           },
           "trigger": {
-            "description": "What started the run; manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), and refresh a targeted read of the records a call named.",
-            "type": "string"
+            "description": "What started the run (the list may grow: a client keeps a value it does not know); manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), and refresh a targeted read of the records a call named.",
+            "enum": [
+              "manual",
+              "schedule",
+              "push",
+              "refresh"
+            ],
+            "type": "string",
+            "x-open-enum": true
           },
           "updated_at": {
             "description": "When the record of the run last changed, UTC.",
@@ -24060,8 +24106,16 @@
         "description": "How many matches an object type holds.",
         "properties": {
           "count": {
-            "description": "How many objects.",
+            "description": "How many objects, counted up to the server's total_cap (GET /v1/capabilities, limits).",
             "type": "integer"
+          },
+          "count_relation": {
+            "description": "eq: count is exact. gte: more objects of this type match than count, which is then the total_cap.",
+            "enum": [
+              "eq",
+              "gte"
+            ],
+            "type": "string"
           },
           "object_type": {
             "description": "The name of the object type.",
@@ -24070,7 +24124,8 @@
         },
         "required": [
           "object_type",
-          "count"
+          "count",
+          "count_relation"
         ],
         "type": "object"
       },
@@ -25011,6 +25066,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 112,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -25259,6 +25315,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -25523,6 +25580,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -26462,6 +26520,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "some_hidden": false,
@@ -27238,6 +27297,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -27398,6 +27458,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -28103,7 +28164,8 @@
                       "concurrent_requests": 32,
                       "max_body_bytes": 1048576,
                       "request_burst": 100,
-                      "requests_per_second": 50
+                      "requests_per_second": 50,
+                      "total_cap": 10000
                     },
                     "version": "0.1.0-beta.3"
                   },
@@ -28205,6 +28267,7 @@
                       "reason": null,
                       "returned": 6,
                       "total": 6,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -28320,6 +28383,7 @@
                       "reason": null,
                       "returned": 6,
                       "total": 6,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -28516,6 +28580,7 @@
                       "reason": null,
                       "returned": 43,
                       "total": 43,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -28633,6 +28698,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -28750,6 +28816,7 @@
                       "reason": null,
                       "returned": 11,
                       "total": 11,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -28859,6 +28926,7 @@
                       "reason": null,
                       "returned": 6,
                       "total": 6,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -29026,6 +29094,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -29237,6 +29306,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -29669,6 +29739,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 2,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -31218,6 +31289,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -32050,6 +32122,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": null,
+                      "total_relation": null,
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -32409,6 +32482,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -32932,6 +33006,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -33751,6 +33826,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 37,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -33916,13 +33992,8 @@
     },
     "/v1/ingest/envelopes": {
       "post": {
-        "description": "Receives the records of one dataset of a source and answers at once (202) with what was received and the run that reads them. The envelope is read as the pages of its dataset and the run goes through the same runner and the same safeguards as any other run of the source, so an envelope that the safeguards stop waits for a person (awaiting_confirmation) as a run of the source does. The capture_id is the key, so the Idempotency-Key is not needed (and is not read): the same capture sent again is received once, answers duplicate true and the run it made, and one whose run came to nothing is let in again. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). The body is at most 8 MiB and 100000 records, or invalid_input.envelope_too_large. For the service accounts of the role ingester that have the right to push to the source.",
+        "description": "Receives the records of one dataset of a source and answers at once (202) with what was received and the run that reads them. The envelope is read as the pages of its dataset and the run goes through the same runner and the same safeguards as any other run of the source, so an envelope that the safeguards stop waits for a person (awaiting_confirmation) as a run of the source does. The capture_id of the envelope is required and is the key, so the Idempotency-Key is not needed (and is not read): the same capture sent again is received once, answers duplicate true and the run it made, and one whose run came to nothing is let in again. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). The body is at most 8 MiB and 100000 records, or invalid_input.envelope_too_large. For the service accounts of the role ingester that have the right to push to the source.",
         "operationId": "pushIngestEnvelope",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -34151,6 +34222,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -35095,6 +35167,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -35349,6 +35422,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -35587,6 +35661,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "some_hidden": false,
@@ -35888,6 +35963,15 @@
             }
           },
           {
+            "description": "Give data.counts_by_type with shape=items too (the summary shape always has it); default false. Each count stops at total_cap.",
+            "in": "query",
+            "name": "counts_by_type",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Read this sealed KG version (time travel).",
             "in": "query",
             "name": "kg_version_id",
@@ -36001,6 +36085,7 @@
                     "counts_by_type": [
                       {
                         "count": 4,
+                        "count_relation": "eq",
                         "object_type": "Rack"
                       }
                     ],
@@ -36060,6 +36145,7 @@
                       "reason": "limit",
                       "returned": 2,
                       "total": 4,
+                      "total_relation": "eq",
                       "truncated": true
                     },
                     "served_by": {
@@ -36362,6 +36448,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -36724,6 +36811,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -36926,6 +37014,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -37160,6 +37249,7 @@
                     "counts_by_type": [
                       {
                         "count": 4,
+                        "count_relation": "eq",
                         "object_type": "Rack"
                       }
                     ],
@@ -37219,6 +37309,7 @@
                       "reason": "limit",
                       "returned": 2,
                       "total": 4,
+                      "total_relation": "eq",
                       "truncated": true
                     },
                     "served_by": {
@@ -37427,6 +37518,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -37747,6 +37839,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -38047,6 +38140,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -38419,7 +38513,7 @@
                     "accept": [
                       "first_apply"
                     ],
-                    "apply_mode": "automatic",
+                    "apply_mode": "auto",
                     "cancel_asked_at": null,
                     "end": null,
                     "ended_at": null,
@@ -39072,6 +39166,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -39240,6 +39335,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -39356,6 +39452,7 @@
                       "reason": null,
                       "returned": 10,
                       "total": 10,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -39618,6 +39715,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 55,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -39890,6 +39988,7 @@
                       "reason": null,
                       "returned": 22,
                       "total": 22,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -40383,6 +40482,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -40505,6 +40605,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": null,
+                      "total_relation": null,
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef",
@@ -40790,6 +40891,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 41,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -41265,6 +41367,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -42219,6 +42322,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -42603,6 +42707,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -43951,6 +44056,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -44262,6 +44368,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": null,
+                      "total_relation": null,
                       "truncated": false
                     },
                     "trace_id": "tr-000001"
@@ -44389,6 +44496,7 @@
                       "reason": null,
                       "returned": 8,
                       "total": 8,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -44597,6 +44705,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -45875,6 +45984,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -47146,6 +47256,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -47436,13 +47547,8 @@
         }
       ],
       "post": {
-        "description": "Takes the changes of the records of a dataset as events: a JSON array of changes, or one change on each line (application/x-ndjson), at most 1000 changes and 4 MiB. The changes are written to the database before the answer (202) and a run applies them every few seconds by the definition the source's batch reads by, so the same records give the same result as a batch. A change whose event_id the server has already is kept once (duplicate counts it), so a push can be sent again whole; the Idempotency-Key header is not needed. Changes that touch only values that have no history (volatile) are written in place and make no version; changes of other values or of new objects are applied like any run, and a safeguard that stops them holds the run for a person while the changes go on being kept. Deleted records are not told: the whole read that goes with the stream finds them. When the buffer holds as many changes as it may, nothing of the push is kept and the answer is 429 rate_limited.ingest_stream_full with Retry-After. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). For the service accounts of the role ingester that have the right to push to the source.",
+        "description": "Takes the changes of the records of a dataset as events: a JSON array of changes, or one change on each line (application/x-ndjson), at most 1000 changes and 4 MiB. The changes are written to the database before the answer (202) and a run applies them every few seconds by the definition the source's batch reads by, so the same records give the same result as a batch. The event_id of every change is required, and a change whose event_id the server has already is kept once (duplicate counts it), so a push can be sent again whole; the Idempotency-Key header is not needed. Changes that touch only values that have no history (volatile) are written in place and make no version; changes of other values or of new objects are applied like any run, and a safeguard that stops them holds the run for a person while the changes go on being kept. Deleted records are not told: the whole read that goes with the stream finds them. When the buffer holds as many changes as it may, nothing of the push is kept and the answer is 429 rate_limited.ingest_stream_full with Retry-After. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). For the service accounts of the role ingester that have the right to push to the source.",
         "operationId": "pushStreamChanges",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -48280,7 +48386,7 @@
                       "accept": [
                         "first_apply"
                       ],
-                      "apply_mode": "automatic",
+                      "apply_mode": "auto",
                       "cancel_asked_at": null,
                       "end": null,
                       "ended_at": null,
@@ -48364,6 +48470,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": null,
+                      "total_relation": null,
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -48465,7 +48572,7 @@
                     "accept": [
                       "first_apply"
                     ],
-                    "apply_mode": "automatic",
+                    "apply_mode": "auto",
                     "cancel_asked_at": null,
                     "end": null,
                     "ended_at": null,
@@ -48644,7 +48751,7 @@
                     "accept": [
                       "first_apply"
                     ],
-                    "apply_mode": "automatic",
+                    "apply_mode": "auto",
                     "cancel_asked_at": null,
                     "end": {
                       "class": null,
@@ -48846,7 +48953,7 @@
                     "accept": [
                       "first_apply"
                     ],
-                    "apply_mode": "automatic",
+                    "apply_mode": "auto",
                     "cancel_asked_at": "2030-01-02T03:04:07Z",
                     "end": null,
                     "ended_at": null,
@@ -49018,7 +49125,7 @@
                     "accept": [
                       "first_apply"
                     ],
-                    "apply_mode": "after_confirmation",
+                    "apply_mode": "after_review",
                     "cancel_asked_at": null,
                     "end": null,
                     "ended_at": null,
@@ -49190,7 +49297,7 @@
                     "accept": [
                       "first_apply"
                     ],
-                    "apply_mode": "after_confirmation",
+                    "apply_mode": "after_review",
                     "cancel_asked_at": null,
                     "end": {
                       "class": null,
@@ -49464,6 +49571,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -49836,6 +49944,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -50357,6 +50466,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 19,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -50642,6 +50752,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "set_no": 4,
@@ -51723,6 +51834,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef",
@@ -51911,6 +52023,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -52281,6 +52394,7 @@
                       "reason": null,
                       "returned": 14,
                       "total": 14,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"

@@ -88,8 +88,8 @@
       "IdempotencyKey": {
         "name": "Idempotency-Key",
         "in": "header",
-        "required": false,
-        "description": "A unique string made by the client; required on creating POSTs and actions. The same key and body replay the first answer.",
+        "required": true,
+        "description": "A unique string of 8 to 128 characters made by the client; required on every creating POST and action, and the server refuses the call without it. The same key and body replay the first answer (header Idempotent-Replayed: true).",
         "schema": {
           "type": "string",
           "minLength": 8,

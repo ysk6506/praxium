@@ -235,6 +235,7 @@ type serveOptions struct {
 	// reload is asked.
 	definitionsPoll time.Duration
 	soloApproval    bool // -solo-approval (REQ-236)
+	totalCap        int  // -total-cap (ADR-0241); zero is the default
 	autoMerge       bool // -auto-merge (REQ-221)
 }
 
@@ -434,7 +435,8 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		return nil, err
 	}
 	cfg := httpapi.Config{
-		Mounts: mounts, ReadLimits: src.limits, Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
+		TotalCap: p.opts.totalCap,
+		Mounts:   mounts, ReadLimits: src.limits, Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
 		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events, EventsFed: runs != nil, Observe: on.observe.service(), Alerts: on.observe.alertDesk().service(),
 	}
 	if on.held != nil {

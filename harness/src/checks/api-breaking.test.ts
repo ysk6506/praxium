@@ -167,6 +167,23 @@ describe("breaking changes against the base [REQ-143]", () => {
     expect(keys(base(), fresh)).toEqual([]);
   });
 
+  test("oneOf: the fields of the branches are on the surface, and a field of one branch is optional", () => {
+    const before = base();
+    const thing = asObject(schemas(before).Thing);
+    thing.oneOf = [
+      { type: "object", required: ["a"], properties: { a: { type: "string", description: "a" } } },
+      { type: "object", required: ["b"], properties: { b: { type: "string", description: "b" } } },
+    ];
+    const surface = surfaceOf(before);
+    const entries = [...surface.entries()].filter(([k]) => k.endsWith("/a") || k.endsWith("/b"));
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries.every(([, f]) => f.required === false)).toBe(true);
+    const after = structuredClone(before);
+    const second = asObject((asObject(schemas(after).Thing).oneOf as unknown[])[1]);
+    asObject(asObject(second.properties).b).type = "integer";
+    expect(keys(before, after).some((k) => k.endsWith("/b"))).toBe(true);
+  });
+
   test("a recursive schema does not run forever", () => {
     const loop = base();
     asObject(props(loop, "Thing")).parent = { $ref: "#/components/schemas/Thing" };
