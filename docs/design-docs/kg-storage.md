@@ -72,7 +72,7 @@ ADR-0009를 풀어 쓴 설계 문서예요. 구현하는 사람이 이 문서만
 | `kg_head` | `kg_id`, `applied_seq`, `readable_through`, `applied_through`(수집 변경 로그에서 어디까지 적용했나), `running_graph_hash`, `apply_id`, `next_chunk_no`, `applied_semantic_version` | `kg_id` | **적용기만.** 적용이 이 행을 잠근다 |
 | `kg_apply_lease` | `kg_id`, `lease_owner`, `lease_until`, `attempt`, `semantic_version` | `kg_id` | 리스를 획득한 워커([적용](kg-storage-apply.md) 6절) |
 | `kg_maintenance` | `kg_id`, `sealed_version_no`, `last_sealed_at`, `min_readable_seq`, `last_cleanup_at` | `kg_id` | 확정과 정리. 적용기의 행과 다른 행이라 서로 대기하지 않는다 |
-| `kg_hash_key` | `kg_id`, `key_version`, `wrapped_key` | `(kg_id, key_version)` | KG를 만들 때. 마스터 키로 래핑한 KG별 해시 키(7.3). 값은 아무도 읽지 못한다(ADR-0018). 예정(ADR-0058): 파일 저장소 KG의 해시 키는 이 표가 아니라 데이터 폴더에 두고 마스터 키로 래핑하지 않는다 |
+| `kg_hash_key` | `kg_id`, `gen`, `from_seq`, `moved_at` | `kg_id` | 해시 키의 판 기록(7.3, ADR-0244). 키 값은 없다(설치의 키 파일에 있다). 행이 없으면 1판이다. 파일 저장소 KG의 해시 키는 이 표가 아니라 데이터 폴더에 둔다(예정, ADR-0058) |
 | `generation_event` | `kg_id`, `generation`, `restored_to_seq`, `at` | `(kg_id, generation)` | 시점 복구 때([적용](kg-storage-apply.md) 7절) |
 
 `readable_through`는 읽기 측이 볼 수 있는 최신 지점이고 배치 하나가 모두 적용됐을 때만 올라요. 작은 배치에서는 `applied_seq`와 같아요. 순서 번호는 헤드 행의 카운터이고 시퀀스 객체를 쓰지 않아요.
@@ -238,7 +238,7 @@ object_hist 에서   seq_from <= S AND S < seq_to
 
 **포함되지 않는 것**: `volatile` 속성, `source_refs`, 관측한 시각과 신선도, 어느 피드가 소유하는지(`feed_id`), 실행 번호, 처리 순서, 파생 컬럼(`min_grade`, `scope_v1`~`scope_v4`), `seq_from`과 `content_hash` 자신.
 
-- **`confidential` 값은 키를 사용한 해시로 포함돼요.** 값 위치에 `HMAC-SHA-256(KG의 해시 키, 값의 정규 바이트)`를 넣어요. 같은 KG에서 같은 값이면 같은 해시이고, 키 없이는 값을 역산할 수 없어요. 해시 키는 KG를 만들 때 하나 만들어 마스터 키로 래핑해 `kg_hash_key`에 둬요(컬럼 암호화 키와는 용도가 달라요, ADR-0018). **컬럼 암호화는 오픈 베타지만 키를 사용한 해시는 알파부터 해요.** 나중에 바꾸면 모든 해시가 바뀌기 때문이에요. `confidential` 값은 프로젝션에 없고 식별 키가 될 수 없어요.
+- **`confidential` 값은 키를 사용한 해시로 포함돼요.** 값 위치에 `HMAC-SHA-256(KG의 해시 키, 값의 정규 바이트)`를 넣어요. 같은 KG에서 같은 값이면 같은 해시이고, 키 없이는 값을 역산할 수 없어요. PostgreSQL 저장소의 수집에서 해시 키는 설치마다 하나인 키 파일에서 KG마다 갈라 쓰고, `kg_hash_key`에는 KG가 어느 판의 키로 해시했는지만 둬요(1판 공개된 고정 키, 2판 설치 키, ADR-0244). 컬럼 암호화 키와는 용도가 달라요(ADR-0018). **컬럼 암호화는 오픈 베타지만 키를 사용한 해시는 알파부터 해요.** 나중에 바꾸면 모든 해시가 바뀌기 때문이에요. `confidential` 값은 프로젝션에 없고 식별 키가 될 수 없어요.
 - **암호화된 값의 엔벨로프.** 오픈 베타에 `attrs`의 값 형식이 `{"enc": ...}`로 바뀌어요. 알파의 읽기 코드는 이 형식을 알아보고 모르는 형식이면 오류로 중단해요. 해시는 암호문이 아니라 원래 값(`confidential`이면 키를 사용한 해시)에서 만들어서, 컬럼 암호화 키를 바꿔도 해시가 바뀌지 않아요.
 - 마스터 키를 다시 래핑해도(ADR-0018) 해시 키의 값은 그대로라 해시가 바뀌지 않아요.
 - 이 번호들은 등록부(정의)의 일부라 같은 정의 세트이면 같은 번호예요. 다른 배포끼리 해시가 같다고는 보장하지 않아요.

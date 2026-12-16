@@ -1,4 +1,9 @@
 /**
+ * The Korean parts of the text on a screen (REQ-002): the particles and the length of a time in seconds. They came
+ * from `core.kernel`, the screen's own code lives here (ADR-0069, TD-0006). `josa` and `withJosa` are the ones the
+ * screens use through the index of `data`; the seconds' `formatDuration` is not exported there, because `runs.ts` has
+ * the one of the screens (in milliseconds) under that name.
+ *
  * Korean particles (조사) that depend on the preceding word: 은/는, 이/가, 을/를, 과/와, (으)로.
  * Messages name things like "crah-1" or "PDU", so Latin letters and digits are judged by how they are
  * read aloud (일, 유). When the ending cannot be judged, both forms are shown: "은(는)".

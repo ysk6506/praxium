@@ -108,10 +108,13 @@ type Config struct {
 	// that set instead (ADR-0156). Nil, with sources that hold none, makes it with the hash of the model of the run, the hash of a set
 	// with no items.
 	DefinitionSet func() kernel.Hash
-	// Keys is the key provider the contents of the KGs are hashed with.
-	Keys  graph.KeyProvider
-	Clock kernel.Clock
-	IDs   kernel.IDGenerator
+	// Keys is the key provider the contents of the KGs are hashed with. KeysFor, when it is given, is asked for it for each run, by its KG, and
+	// Keys is not read: the key a KG is hashed with is a fact of the KG (graph.HashKeyKeeper, ADR-0244), so it is read when a run starts and not once
+	// for the service. One of the two is needed.
+	Keys    graph.KeyProvider
+	KeysFor func(ctx context.Context, kg graph.KGID) (graph.KeyProvider, error)
+	Clock   kernel.Clock
+	IDs     kernel.IDGenerator
 	// Owner is the name the server holds runs as (-instance-name): a server that starts again with the same name takes its runs over at
 	// once, and another waits until their lease has run out.
 	Owner string
@@ -207,7 +210,7 @@ const (
 
 // check says whether the configuration has what the service needs.
 func (c Config) check() error {
-	if c.Store == nil || c.KGs == nil || c.Sources == nil || c.Registry == nil || c.Keys == nil || c.Clock == nil || c.IDs == nil {
+	if c.Store == nil || c.KGs == nil || c.Sources == nil || c.Registry == nil || (c.Keys == nil && c.KeysFor == nil) || c.Clock == nil || c.IDs == nil {
 		return kernel.Errorf(kernel.CodeInvalidValue, "the service of the runs needs the record of runs, the store of the KGs, the sources, a model, a key provider, a clock and ids")
 	}
 	if c.Owner == "" {

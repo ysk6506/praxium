@@ -243,6 +243,7 @@ type job struct {
 	plans  *ingest.PlanBundle
 	reader ingest.PageReader
 	app    *graph.Applier
+	keys   graph.KeyProvider
 	lease  ingest.RunLease
 	accept []string
 	// source is the source the run reads, for the breaker; empty for a run taken over.

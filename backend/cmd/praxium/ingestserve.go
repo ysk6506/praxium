@@ -24,10 +24,6 @@ import (
 // (ADR-0133), the record of runs on its own pools (openIngestStore) and the store of the KGs, takes over the runs it may in the
 // background once the server listens, and is closed before the pools and the store.
 
-// ingestHashKey is the key the contents of the KGs the runs write are hashed with: the fixed key the ingestion of the command line has
-// always used (ingest.Runner), until each KG has a key of its own (ingestion-service.md 9).
-const ingestHashKey = "praxium-ingest"
-
 // servedStore is what the server opened that the service of the runs and the API server are made over.
 type servedStore struct {
 	store graph.Store
@@ -84,7 +80,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	on.records.setFirstApply(runs.RecordFirstApply)
 	kit.audit = on.audit
 	on.observe.alertDesk().attach(kit)
-	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
+	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, KeysFor: newHashKeys(runs, kgs, p.opts.sources.hashKeyFile, d, on.log).For,
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, Spool: diskSpools(""), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
 	sink := newEventSink(on, p.opts.events, d.clock)
 	cfg.Changed = changedHook(on, sink)

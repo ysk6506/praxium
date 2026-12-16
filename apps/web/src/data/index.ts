@@ -93,6 +93,7 @@ export {
   setAt,
   writeValue,
 } from "./json-doc";
+export { josa, type Particle, withJosa } from "./korean";
 export { type LeaveGuard, type PendingLeave, useLeaveGuard } from "./leaveGuard";
 export {
   groupKey,

@@ -147,7 +147,7 @@ func (s *Service) flow(j *job) *ingest.Flow {
 	if s.cfg.Guards != nil {
 		guard = s.cfg.Guards(j.accept)
 	}
-	return &ingest.Flow{Store: s.cfg.Store, Graph: s.cfg.KGs, KG: j.app, Keys: s.cfg.Keys, Plans: j.plans, Reader: j.reader, Pages: s.cfg.Pages,
+	return &ingest.Flow{Store: s.cfg.Store, Graph: s.cfg.KGs, KG: j.app, Keys: j.keys, Plans: j.plans, Reader: j.reader, Pages: s.cfg.Pages,
 		Sizes: s.cfg.Sizes, Clock: s.cfg.Clock, Guard: guard, Wait: s.cfg.Wait, ReviewOnStop: j.unwatched, Pin: s.pin(), Spool: s.cfg.Spool,
 		Note: s.noterOf(j)}
 }
@@ -186,8 +186,23 @@ func (s *Service) jobFor(ctx context.Context, setup Setup, kg graph.KGID, source
 	if j.held != nil {
 		kgs, opts.DefinitionSet = &bringingKGs{KGs: s.cfg.KGs, j: j}, j.set.Hash
 	}
-	j.app, err = graph.NewApplier(kgs, setup.Registry(), s.cfg.Keys, s.cfg.Clock, s.cfg.IDs, opts)
+	if j.keys, err = s.keysOf(ctx, kg); err != nil {
+		return nil, err
+	}
+	j.app, err = graph.NewApplier(kgs, setup.Registry(), j.keys, s.cfg.Clock, s.cfg.IDs, opts)
 	return j, err
+}
+
+// keysOf is the key provider a run of the KG hashes with: the one the KG has (KeysFor), read now, or the one of the service.
+func (s *Service) keysOf(ctx context.Context, kg graph.KGID) (graph.KeyProvider, error) {
+	if s.cfg.KeysFor == nil {
+		return s.cfg.Keys, nil
+	}
+	keys, err := s.cfg.KeysFor(ctx, kg)
+	if err == nil && keys == nil {
+		err = kernel.Errorf(kernel.CodeInternal, "the key provider of KG %s was not given", kg)
+	}
+	return keys, err
 }
 
 // pin is what holds a run to the definition of its source: the sources of the service when they can say what it is now (ingest.SourcePin), and none

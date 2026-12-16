@@ -1,6 +1,8 @@
 /**
- * Stable, platform-independent hashing (no Node crypto, so it also runs in browsers).
- * Not for security: for keys that must be equal when content is equal (benchmark sets, seeds).
+ * Hashing of a string by its UTF-16 code units, for seeds and labels inside one program (SeededRng). It is
+ * not the hash of the backend and not a hash of the bytes of UTF-8, so a value that is stored or shared with
+ * another program must not use anything here: use `contentHash` (content-hash.ts), the SHA-256 of the
+ * canonical encoding that the backend uses too (TD-0004).
  */
 
 /** cyrb53: a fast 53-bit string hash with good distribution. */
