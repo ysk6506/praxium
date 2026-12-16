@@ -50,7 +50,7 @@ func (c *call) resourceTimeline() {
 		}
 	}
 	items, next := timelinePage(page, want, fp)
-	c.listOK(bodyETag, items, map[string]any{"result_complete": pagedComplete(nil, len(items), next, false, nil)})
+	c.listOK(bodyETag, items, map[string]any{"result_complete": c.pagedComplete(nil, len(items), next, false, nil)})
 }
 
 // timelinePage makes the events of the page and its cursor. One run more than the page is read, to know whether another page follows: a page that is full and has

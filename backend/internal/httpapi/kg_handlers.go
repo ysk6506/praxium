@@ -89,16 +89,17 @@ func (c *call) kgListOut(def *listDef, generation string) {
 	if items == nil {
 		items = []map[string]any{}
 	}
-	c.kgOK(items, map[string]any{"result_complete": pageComplete(pg.total, len(items), pg.next)})
+	c.kgOK(items, map[string]any{"result_complete": c.pageComplete(pg.total, len(items), pg.next)})
 }
 
 // pageComplete is the result_complete of a page of a list held in memory: the count of the whole list, the page and the cursor of the next one.
-func pageComplete(total, returned int, next string) map[string]any {
+func (c *call) pageComplete(total, returned int, next string) map[string]any {
 	var cursor any
 	if next != "" {
 		cursor = next
 	}
-	return map[string]any{"total": total, "returned": returned, "truncated": false, "reason": nil, "next_cursor": cursor, "has_more": next != ""}
+	total, relation := c.cappedTotal(total)
+	return map[string]any{"total": total, "total_relation": relation, "returned": returned, "truncated": false, "reason": nil, "next_cursor": cursor, "has_more": next != ""}
 }
 
 // kgRow is the row of one KG of the list; its head is read for a caller that is told it (whole). false when the head cannot be read (the answer is made).
@@ -210,7 +211,7 @@ func (c *call) objectsFind() {
 		return
 	}
 	rest, filters := splitFilters(c.r.URL.Query())
-	lq, fail := parseListQuery(rest, &listDef{freeSort: true, freeFields: true}, append([]string{"include_subtypes"}, kgParams...)...)
+	lq, fail := parseListQuery(rest, &listDef{freeSort: true, freeFields: true}, append([]string{"include_subtypes", "counts_by_type"}, kgParams...)...)
 	if fail != nil {
 		c.fail(fail.code, fail.params)
 		return
@@ -227,6 +228,13 @@ func (c *call) objectsFind() {
 			return
 		}
 		in.IncludeSubtypes = &flag
+	}
+	if v := lq.others["counts_by_type"]; v != "" {
+		if v != "true" && v != "false" {
+			c.fail("invalid_input.param_invalid", map[string]any{"param": "counts_by_type", "expected": "true or false"})
+			return
+		}
+		in.CountsByType = v == "true"
 	}
 	if fail := findInput(filters, &in); fail != nil {
 		c.fail(fail.code, fail.params)

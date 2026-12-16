@@ -32,7 +32,7 @@ func runView(r ingestsvc.Run) map[string]any {
 		end = map[string]any{"class": textOrNil(r.End.Class), "code": textOrNil(r.End.Code), "reason": textOrNil(r.End.Reason)}
 	}
 	return map[string]any{
-		"id": r.ID, "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "apply_mode": r.ApplyMode, "stage": r.Stage,
+		"id": r.ID, "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "apply_mode": applyModeView(r.ApplyMode), "stage": r.Stage,
 		"started_at": timeText(r.StartedAt), "updated_at": timeText(r.UpdatedAt), "ended_at": timeText(r.EndedAt), "end": end,
 		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": r.Report, "guard": guard, "times": timesView(r.Times),
 		"review": map[string]any{"round": r.Review.Round, "changed": r.Review.Changed},
@@ -121,4 +121,16 @@ func kafkaView(k ingestsvc.KafkaStatus) map[string]any {
 	return map[string]any{"state": k.State, "reason": reason, "group": k.Group, "since": timeText(k.Since), "received": k.Received, "problems": k.Problems,
 		"connect_failures": k.ConnectFailures, "commit_failures": k.CommitFailures, "last_message_at": last, "read_delay_seconds": k.ReadDelay.Seconds(), "lag": k.Lag(),
 		"partitions": parts, "recent_problems": problems}
+}
+
+// applyModeView is the apply_mode of a run as the contract says it (ADR-0241): the same two words the request of a run uses, auto and after_review. The store
+// keeps the older words and they are not changed.
+func applyModeView(stored string) string {
+	switch stored {
+	case ingestsvc.ApplyAutomatic:
+		return "auto"
+	case ingestsvc.ApplyAfterConfirmation:
+		return "after_review"
+	}
+	return stored
 }

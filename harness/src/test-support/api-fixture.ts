@@ -25,6 +25,7 @@ export const API_CONFIG: ApiConfig = {
     "example",
   ],
   anonymous_operations: ["GET /v1/health/live"],
+  safe_posts: { question: ["POST /v1/kgs/{kg}/questions/{question_name}"] },
   roles: ["anonymous", "authenticated", "read", "viewer", "editor", "admin"],
   phases: ["alpha-1", "alpha-2"],
   singular_segments: ["health", "live", "catalog"],
@@ -100,7 +101,7 @@ export function healthyContract(): JsonObject {
         Filter: parameter("filter", "query"),
         Sort: parameter("sort", "query"),
         Fields: parameter("fields", "query"),
-        IdempotencyKey: parameter("Idempotency-Key", "header"),
+        IdempotencyKey: { ...parameter("Idempotency-Key", "header"), required: true },
         IfMatch: parameter("If-Match", "header"),
       },
       responses: Object.fromEntries([
@@ -147,7 +148,10 @@ export function healthyContract(): JsonObject {
             result_complete: {
               type: "object",
               description: "Done.",
-              properties: { total: { type: "integer", description: "How many." } },
+              properties: {
+                total: { type: "integer", description: "How many." },
+                total_relation: { type: "string", description: "eq or gte." },
+              },
             },
           },
           required: ["result_complete"],

@@ -179,7 +179,7 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 		_ = pool.Close()
 		return nil, func() {}, err
 	}
-	reads, err := builtinReads(ctx, pool, on, d, switches, exec.Lanes())
+	reads, err := builtinReads(ctx, pool, on, d, readShare{switches: switches, lanes: exec.Lanes(), totalCap: p.opts.totalCap})
 	if err != nil {
 		_ = pool.Close()
 		return nil, func() {}, err
@@ -210,16 +210,23 @@ func hardenIf(ctx context.Context, p serverPlan, pool *pgconn.Pool) error {
 	return nil
 }
 
+// readShare is what the built-in reads share with the rest of the server: the switches and the lanes of the queries and the cap of a total.
+type readShare struct {
+	switches *queryexec.Switches
+	lanes    *queryexec.Lanes
+	totalCap int
+}
+
 // builtinReads makes the built-in reads (find, get, neighbors, reach): what a screen asks several of at once, so they run on an executor of their own over
 // the same pool and the same places of it (lanes, ADR-0220), with a larger share per account than the free-form queries, which keep the small share of
 // ADR-0181.
-func builtinReads(ctx context.Context, pool *pgconn.Pool, on servedStore, d wiring, switches *queryexec.Switches, lanes *queryexec.Lanes) (*kgsql.Reader, error) {
+func builtinReads(ctx context.Context, pool *pgconn.Pool, on servedStore, d wiring, share readShare) (*kgsql.Reader, error) {
 	readExec, err := queryexec.New(ctx, queryexec.Config{Pool: pool, Audit: queryAudit{slogAudit: slogAudit{on.log}, audit: on.audit, clock: d.clock},
-		Clock: d.clock, Switches: switches, PerAccount: builtinReadsPerAccount, Lanes: lanes})
+		Clock: d.clock, Switches: share.switches, PerAccount: builtinReadsPerAccount, Lanes: share.lanes})
 	if err != nil {
 		return nil, err
 	}
-	return kgsql.New(kgsql.Config{Exec: readExec, Registry: on.reg, Resolve: kgsql.CatalogVia(pool, readExec), Clock: d.clock})
+	return kgsql.New(kgsql.Config{Exec: readExec, Registry: on.reg, Resolve: kgsql.CatalogVia(pool, readExec), Clock: d.clock, TotalCap: share.totalCap})
 }
 
 // switchStore is where the switches are kept: the store of the control records of the server, or the memory.

@@ -39,6 +39,17 @@ type Config struct {
 	// MaxWait is the longest a question may wait for a change number (min_seq with wait_timeout); a longer wait_timeout is cut to it. Zero is
 	// query.MaxWaitTimeout.
 	MaxWait time.Duration
+	// TotalCap is how many matches a list counts exactly (the server setting total_cap); a list with more says the cap and total_relation "gte". Zero is
+	// query.DefaultTotalCap (ADR-0241).
+	TotalCap int
+}
+
+// totalCap is the number a count stops at.
+func (r *Reader) totalCap() int {
+	if r.cfg.TotalCap > 0 {
+		return r.cfg.TotalCap
+	}
+	return query.DefaultTotalCap
 }
 
 // Reader implements kgread.Reader over the query executor.

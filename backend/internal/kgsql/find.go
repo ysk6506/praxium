@@ -36,6 +36,8 @@ type findPlan struct {
 	sorts      []sortPlan
 	// fields are the attributes (by the name of the property) the items carry.
 	fields map[string]bool
+	// counts says the answer carries counts_by_type; without it the statement counts only the total, and stops at the cap (ADR-0241).
+	counts bool
 }
 
 // Find is the read of the objects that match: the count of them by type, and with the shape items the page of them after the cursor. The page is read in
@@ -71,8 +73,12 @@ func (r *Reader) Find(ctx context.Context, who kgread.Who, in query.FindInput) (
 	if err != nil {
 		return zero, err
 	}
-	data := query.FindData{CountsByType: sortedCounts(rows.counts)}
-	rc := query.ResultComplete{Total: rows.total}
+	data := query.FindData{CountsByType: sortedCounts(rows.counts, r.totalCap()), HasCounts: p.counts}
+	if !p.counts {
+		data.CountsByType = nil
+	}
+	total, relation := query.CapTotal(rows.total, r.totalCap())
+	rc := query.ResultComplete{Total: total, TotalRelation: relation}
 	if paged {
 		data.Items, rc = rows.page(f.c.Limit, res.Generation, fp, len(p.sorts), rc)
 	}
@@ -123,10 +129,12 @@ func seqPart(s *int64) string {
 	return strconv.FormatInt(*s, 10)
 }
 
-func sortedCounts(m map[string]int) []query.TypeCount {
+// sortedCounts are the counts by type, each cut at the cap: a type with more matches says the cap and "gte" (ADR-0241).
+func sortedCounts(m map[string]int, limit int) []query.TypeCount {
 	out := make([]query.TypeCount, 0, len(m))
 	for t, n := range m {
-		out = append(out, query.TypeCount{ObjectType: t, Count: n})
+		n, relation := query.CapTotal(n, limit)
+		out = append(out, query.TypeCount{ObjectType: t, Count: n, CountRelation: relation})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ObjectType < out[j].ObjectType })
 	return out
@@ -155,7 +163,7 @@ func matchedOn(p *findPlan) []string {
 // planFind turns the input into the terms of the model, and refuses what cannot be asked: a type or a trait that is not there, a condition on an attribute that
 // the caller may not read, that is volatile or deprecated, or that no chosen type has.
 func (r *Reader) planFind(who kgread.Who, in query.FindInput) (*findPlan, error) {
-	p := &findPlan{text: strings.ToLower(in.Text)}
+	p := &findPlan{text: strings.ToLower(in.Text), counts: in.WantsCounts()}
 	cands, err := r.typeCandidates(p, in)
 	if err != nil {
 		return nil, err
@@ -360,12 +368,24 @@ func (r *Reader) findSQL(f *frame, p *findPlan, b *binder) (string, bool) {
 		detail = "object_detail(p.id)"
 	}
 	var sb strings.Builder
-	sb.WriteString("WITH m AS (\n" + strings.Join(parts, "\nUNION ALL\n") + "\n)\n")
-	counts := "SELECT 'c' AS k, type, count(*)::bigint AS n, NULL::bigint AS id, NULL::text AS ref, NULL::text AS name"
+	// m is read where it is used, not once for all: the count that only wants the total stops after the cap and one more row, and the page reads the rows it needs.
+	sb.WriteString("WITH m AS NOT MATERIALIZED (\n" + strings.Join(parts, "\nUNION ALL\n") + "\n)\n")
+	stop := b.bind(r.totalCap()+1, "bigint")
+	var counts string
+	if p.counts {
+		// per type, no more than the cap and one more are counted (ADR-0241)
+		counts = "SELECT 'c' AS k, z.type, count(*)::bigint AS n, NULL::bigint AS id, NULL::text AS ref, NULL::text AS name"
+	} else {
+		counts = "SELECT 't' AS k, NULL::text AS type, count(*)::bigint AS n, NULL::bigint AS id, NULL::text AS ref, NULL::text AS name"
+	}
 	for _, n := range nulls {
 		counts += ", " + n
 	}
-	sb.WriteString(counts + ", NULL::jsonb AS sv, NULL::jsonb AS detail FROM m GROUP BY type")
+	if p.counts {
+		sb.WriteString(counts + ", NULL::jsonb AS sv, NULL::jsonb AS detail FROM (SELECT type, row_number() OVER (PARTITION BY type) AS rn FROM m) z WHERE z.rn <= " + stop + " GROUP BY z.type")
+	} else {
+		sb.WriteString(counts + ", NULL::jsonb AS sv, NULL::jsonb AS detail FROM (SELECT 1 FROM m LIMIT " + stop + ") z")
+	}
 	if paged {
 		after := findKeyset(f, p, b, cols)
 		sel := "SELECT 'i', p.type, NULL::bigint, p.id, p.ref, p.name"
@@ -452,42 +472,4 @@ func (r *Reader) textCondition(f *frame, p *findPlan, root *typeInfo, b *binder)
 		alts = append(alts, "position("+needle+" in lower(v."+quote(col)+")) > 0")
 	}
 	return "(" + strings.Join(alts, " OR ") + ")"
-}
-
-// sortSelect is the columns of a part: the object and the value of each key of the sort.
-func (r *Reader) sortSelect(p *findPlan, root *typeInfo, b *binder) string {
-	sel := "SELECT o.id AS id, o.ref AS ref, o.type AS type, o.name AS name"
-	for i, sp := range p.sorts {
-		expr := r.sortExpr(sp, root, b)
-		if sp.col(i).cast() == "text" {
-			expr = "(" + expr + `) COLLATE "C"`
-		}
-		sel += ", " + expr + " AS " + sp.col(i).name
-	}
-	return sel
-}
-
-// sortsAttribute says whether a key of the sort is an attribute, which is read from the view of the type.
-func (p *findPlan) sortsAttribute() bool {
-	for _, sp := range p.sorts {
-		if sp.props != nil {
-			return true
-		}
-	}
-	return false
-}
-
-// viewsOf are the names the views say for the types a root covers that may match.
-func (r *Reader) viewsOf(p *findPlan, root *typeInfo) []string {
-	var out []string
-	for _, t := range p.candidates {
-		if t.ancestors[root.typ.ID] {
-			out = append(out, t.view)
-		}
-	}
-	sort.Strings(out)
-	if len(out) == 0 {
-		out = []string{root.view}
-	}
-	return out
 }

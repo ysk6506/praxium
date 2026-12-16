@@ -94,8 +94,19 @@ func (ic *idemCache) finish(key string, status int, body []byte, secret bool, lo
 	}
 }
 
-// readIdempotent reads the body of a creating or acting call and claims its Idempotency-Key. It returns false when
-// it has answered itself: a missing key, a key that is in use, or a replay of the first answer.
+// requireIdempotencyKey is the one place that asks a creating or acting POST for its Idempotency-Key (ADR-0241): it runs before the body is read, after the
+// caller is known to be allowed to call. A call without a key of 8 to 128 characters is refused.
+func (c *call) requireIdempotencyKey() bool {
+	key := c.r.Header.Get("Idempotency-Key")
+	if len(key) < idemMinKey || len(key) > idemMaxKey {
+		c.fail("invalid_input.idempotency_key_required", map[string]any{"min_length": idemMinKey, "max_length": idemMaxKey})
+		return false
+	}
+	return true
+}
+
+// readIdempotent reads the body of a creating or acting call and claims its Idempotency-Key (the key was asked for by requireIdempotencyKey). It returns
+// false when it has answered itself: a key that is in use, or a replay of the first answer.
 func (c *call) readIdempotent(dst any) bool {
 	raw, err := io.ReadAll(c.r.Body)
 	if err != nil {
@@ -104,10 +115,6 @@ func (c *call) readIdempotent(dst any) bool {
 	}
 	c.r.Body = io.NopCloser(bytes.NewReader(raw))
 	key := c.r.Header.Get("Idempotency-Key")
-	if len(key) < idemMinKey || len(key) > idemMaxKey {
-		c.fail("invalid_input.idempotency_key_required", map[string]any{"min_length": idemMinKey, "max_length": idemMaxKey})
-		return false
-	}
 	sum := sha256.Sum256(raw)
 	id := idemKeyOf(c.subject.ID, c.r.Method, c.r.URL.Path, key)
 	if e := c.s.idem.begin(id, hex.EncodeToString(sum[:])); e != nil {

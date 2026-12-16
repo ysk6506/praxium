@@ -325,13 +325,18 @@
               "max_body_bytes": {
                 "type": "integer",
                 "description": "The biggest body."
+              },
+              "total_cap": {
+                "type": "integer",
+                "description": "How many matches a list counts exactly; a list with more says this number and total_relation gte."
               }
             },
             "required": [
               "requests_per_second",
               "request_burst",
               "concurrent_requests",
-              "max_body_bytes"
+              "max_body_bytes",
+              "total_cap"
             ]
           }
         },
