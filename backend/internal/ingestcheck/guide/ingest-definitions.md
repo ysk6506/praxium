@@ -90,6 +90,33 @@ praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 
 선언하지 않은 컬럼이 파일 머리글에 있으면 `undeclared_column` 문제로 센다. 이 문제는 줄로 보이지 않고 수만 나온다("N undeclared_column problems are counted and not listed" 줄이 `ignore_undeclared_columns` 옵션을 알려 준다. 이전 버전은 "N more undeclared_column problems are not listed (M in all)"였다). 쓰지 않을 컬럼도 선언해 두면 문제가 나오지 않는다. 컬럼이 많은 대장에서 일부만 쓸 때는 데이터셋에 `ignore_undeclared_columns: true`를 쓴다. 선언한 컬럼이 파일에서 사라진 것은 이 옵션과 상관없이 `shape_changed`로 계속 보고한다.
 
+### 2.3-1 HTTP 소스에서 값을 다듬기 (ADR-0239)
+HTTP나 PostgreSQL 데이터셋의 컬럼은 읽은 글자를 `transform`으로 다듬을 수 있어요. 인자가 없는 연산은 이름만 쓰고, 있는 연산은 객체로 써요. 세 개까지 차례로 적용해요.
+
+```json
+{"name": "id", "paths": ["[\"@odata.id\"]"], "transform": ["last_segment", "lower"]}
+{"name": "state", "paths": ["status"], "transform": [{"op": "map", "table": {"1": "up", "2": "down"}, "default": "unknown"}]}
+```
+
+연산은 `trim`, `lower`, `upper`, `last_segment`, `prefix`(`text`), `suffix`(`text`), `match`(`pattern`, 첫 묶음), `map`(`table`, 선택으로 `default`), `epoch_seconds`, `epoch_millis`예요. 결과가 없으면 그 컬럼은 값이 없어요(키 컬럼이면 그 줄은 읽을 수 없는 줄이 돼요). 폼 본문을 받는 API는 `request.format: "form"`을 쓰고, 값에 목록을 쓰면 같은 이름이 되풀이돼요. 글자 배열을 행으로 펼칠 때는 컬럼 경로 `.`로 원소 자신을 읽어요.
+
+### 2.3-2 HTTP 소스에서 링크를 따라 여러 단계 읽기 (ADR-0239)
+서버 관리 API처럼 컬렉션에서 링크를 따라 자원으로, 그 자원의 하위 컬렉션으로 내려가야 하는 응답은 소스의 `reads[]`에 단계(`steps`)의 줄(다섯 단계까지)로 쓰고, 데이터셋이 `read`와 `step`으로 그중 한 단계의 레코드를 읽는다. 첫 단계가 아닌 단계는 앞 단계의 레코드마다 한 번씩 읽고, 앞 단계의 값은 `from.values`(이름에서 경로)로 받아 `{from.이름}`으로 쓴다. `follow`는 그 값 하나를 주소로 쓴다.
+
+```json
+{"reads": [{"id": "rd_storage", "steps": [
+  {"id": "systems", "request": {"path": "/Systems"}, "items": "Members"},
+  {"id": "system", "from": {"values": {"href": "[\"@odata.id\"]"}}, "request": {"follow": "{from.href}"}},
+  {"id": "storage", "from": {"values": {"href": "Storage[\"@odata.id\"]"}}, "request": {"follow": "{from.href}"}, "items": "Members"}]}],
+ "datasets": [{"id": "ds_system", "read": "rd_storage", "step": "system", "natural_key": ["id"],
+   "columns": [{"name": "id", "paths": ["Id"]}]}]}
+```
+
+- 링크는 같은 서버(호스트와 포트)의 것만 읽는다. 기본은 `base_url`의 경로 아래이고, `connection.follow_scope: origin`이면 그 서버 전체이다. 다른 서버의 링크는 어떤 설정으로도 읽지 않는다.
+- `from.values`의 경로 끝에 `[*]`를 하나 쓰면 배열의 원소마다 값이 하나씩 나온다(레코드마다 1000개까지). 경로 앞의 `^.`는 앞 단계의 요청이 받은 값, `^.^.`는 그 앞 단계의 값이다. 컬럼의 경로는 `^.`(한 단계)만 읽는다.
+- 단계의 값이 한도를 넘으면 읽기는 `source.step_values_limit`로 끝난다. 앞 단계에서 읽지 못한 값이 5%를 넘고 3개를 넘으면 불완전한 수집이다. `on_not_found: skip`이면 404인 값은 건너뛴다.
+- 같은 `read`를 읽는 데이터셋이 여럿이어도 같은 요청은 한 번만 보낸다.
+
 ### 2.4 파일 종류별 읽는 규칙
 
 - **CSV**: UTF-8만 읽고, 구분자는 `delimiter`로 정한다(기본 쉼표). 앞의 BOM은 있어도 된다. 첫 줄이 머리글이다. 머리글 이름은 글자 그대로(대소문자, 공백 포함) 맞아야 한다. 빈 줄은 건너뛴다. 필드 수가 머리글과 다른 줄은 `wrong_field_count`, 따옴표가 깨진 줄은 `malformed_csv`로 읽을 수 없는 줄이 된다.
