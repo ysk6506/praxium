@@ -1,7 +1,7 @@
 doc: "docs/guides/install-on-kubernetes.md"
 target: "deploy/kubernetes/base/statefulset.yaml"
-hash: "6dab40be433dad65"
-date: "2026-12-15"
-note: "서버 컨테이너의 /tmp emptyDir 마운트를 안내서 7절과 문제 해결 표에 맞춰 적었다"
+hash: "5d9a31ab9bf78d91"
+date: "2026-12-16"
+note: "statefulset.yaml과 kustomization.yaml의 해시 키 Secret, init 컨테이너 stage-hash-key, -hash-key-file 인자를 안내서 2, 6, 7, 8절과 대조해 고쳤다"
 text_changed: true
-doc_hash: "39f1b443fceb7cfd"
+doc_hash: "0d4cd3b8ecfdb45c"
