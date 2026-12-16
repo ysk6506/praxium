@@ -217,6 +217,28 @@
             "enum": ["open", "restricted", "confidential"],
             "type": "string"
           },
+          "transform": {
+            "description": "Transform is the operations (ADR-0239) the text read is passed through, one after the other: at most three of trim, lower, upper, last_segment, prefix, suffix, match, map, epoch_seconds and epoch_millis. Only the http and postgres adapters read it.",
+            "items": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "trim",
+                    "lower",
+                    "upper",
+                    "last_segment",
+                    "epoch_seconds",
+                    "epoch_millis"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/DefTransformStep"
+                }
+              ]
+            },
+            "type": "array"
+          },
           "value": {
             "description": "Value is a value the column has in every row, whatever the source gives: a constant that the answer does not hold (the vendor of every record of a source). A column with a value has no paths. Only the http and postgres adapters read it.",
             "type": "string"
@@ -260,6 +282,12 @@
             "description": "Files are the files of a file source: the dataset id and the name of its file in the input folder of the server (-source-inbox), a plain name with no path (REQ-447). The command line's -input says the file of a dataset by a path of its own and takes the place of the name.",
             "type": "object"
           },
+          "follow_scope": {
+            "default": "base_path",
+            "description": "How far a link the source gave may be followed: base_path (the default) is the places under the path of base_url, origin is the whole server of base_url. A link to another server is never followed.",
+            "enum": ["base_path", "origin"],
+            "type": "string"
+          },
           "headers": {
             "additionalProperties": {
               "type": "string"
@@ -273,6 +301,13 @@
           },
           "lock_timeout_seconds": {
             "description": "How long, in seconds, a statement may wait for a lock.",
+            "type": "integer"
+          },
+          "max_concurrent_requests": {
+            "default": 1,
+            "description": "The most requests that are on their way to the source at once, from 1 to 8; 1 sends them one at a time.",
+            "maximum": 8,
+            "minimum": 1,
             "type": "integer"
           },
           "max_dataset_bytes": {
@@ -378,6 +413,10 @@
             "description": "Delimiter is the separator of the fields of a CSV file: a comma (default), a tab, a semicolon or a vertical bar, written as the character or as comma, tab, semicolon or pipe. Only the csv parser has it.",
             "type": "string"
           },
+          "expand": {
+            "description": "The array inside each record of the step whose elements are the records of the dataset.",
+            "type": "string"
+          },
           "expectations": {
             "description": "Expectations are what the receiving judges the records of a run of the dataset by (REQ-170); a violation warns or fails the run.",
             "items": {
@@ -462,6 +501,10 @@
             "description": "Whether the dataset is read with POST.",
             "type": "boolean"
           },
+          "read": {
+            "description": "The id of a read of the source whose records the dataset reads; the dataset has no request of its own then.",
+            "type": "string"
+          },
           "receive_mode": {
             "default": "snapshot",
             "description": "How a run reads the dataset.",
@@ -489,6 +532,17 @@
           "sql": {
             "description": "For a PostgreSQL source: one statement that reads the dataset; table is the other way to say it.",
             "type": "string"
+          },
+          "step": {
+            "description": "The id of the step of the read, or of its own steps, whose records the dataset reads; the last step when it is left out.",
+            "type": "string"
+          },
+          "steps": {
+            "description": "Steps are the requests of the dataset's own read, a line of them (ADR-0239); the dataset reads the records of the last, or of the one Step names. Read names a read of the source instead, Step the step of it the dataset reads, and Expand the array inside each of its records whose elements are the records of the dataset. A dataset that has Steps or Read has no request, records_path, pagination or parent of its own.",
+            "items": {
+              "$ref": "#/components/schemas/DefStep"
+            },
+            "type": "array"
           },
           "table": {
             "description": "Table and SQL say what a dataset of a PostgreSQL source reads: a table or view, or one statement; and KeyCollation is the collation the natural key is ordered by, when it is not the column's own (sources-and-adapters.md 2.3).",
@@ -703,6 +757,25 @@
           }
         },
         "required": ["id", "dataset", "object_type", "attributes", "identity", "basis"],
+        "type": "object"
+      },
+      "DefFrom": {
+        "additionalProperties": false,
+        "description": "From is how a step takes values of the step before: Values says, for each name, the path of the value in a record of that step, and Batch puts several values in one request.",
+        "properties": {
+          "batch": {
+            "$ref": "#/components/schemas/DefBatch",
+            "description": "Puts several values in one request, as the batch of a parent does."
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Which values this step takes from the records of the step before it: a name for each, and the path of the value in a record. A path with [*] gives a value for each element of an array; a path that begins with ^. reads a value the step before was asked with, ^.^. the one before that.",
+            "type": "object"
+          }
+        },
+        "required": ["values"],
         "type": "object"
       },
       "DefIdentifierMap": {
@@ -1573,6 +1646,37 @@
         "required": ["enabled"],
         "type": "object"
       },
+      "DefRead": {
+        "additionalProperties": false,
+        "description": "Read is a line of steps that a source names, so that several datasets read their records from it with the requests made once.",
+        "properties": {
+          "id": {
+            "description": "The name of the read, which datasets of the source name in read.",
+            "type": "string"
+          },
+          "max_requests": {
+            "description": "MaxRequests and MaxSeconds are the most requests, and the longest time, one read of the steps may take, all steps together.",
+            "type": "integer"
+          },
+          "max_seconds": {
+            "description": "The longest, in seconds, one read of its steps may take, all steps together.",
+            "type": "integer"
+          },
+          "post_reads": {
+            "description": "PostReads says that a POST among the steps only reads, as the field of a dataset does.",
+            "type": "boolean"
+          },
+          "steps": {
+            "description": "The steps of the read, from the first; at most five.",
+            "items": {
+              "$ref": "#/components/schemas/DefStep"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["id", "steps"],
+        "type": "object"
+      },
       "DefRefinement": {
         "additionalProperties": false,
         "description": "Refinement is a refined dataset: the rows of an input dataset (or of an earlier refinement) after the operations, in order. Rows keep their natural key.",
@@ -1602,13 +1706,27 @@
         "properties": {
           "body": {
             "additionalProperties": {},
-            "description": "The body of a POST request, a JSON object.",
+            "description": "The body of a POST request, a JSON object. For the format form it is a flat map of texts, numbers, booleans and lists of those (a list sends its name once for each value).",
             "type": "object"
+          },
+          "follow": {
+            "description": "Follow is the whole address of the request, which a value that an earlier step gave is: \"{from.href}\" and nothing else (ADR-0239). It is used in place of path, and only on a step that has values from the one before.",
+            "type": "string"
+          },
+          "format": {
+            "default": "json",
+            "description": "How the body is written on the wire: as JSON, or as a form (application/x-www-form-urlencoded) for an API that takes a form only.",
+            "enum": ["json", "form"],
+            "type": "string"
           },
           "method": {
             "default": "GET",
             "description": "The method of the request; a dataset reads with GET unless post_reads says POST.",
             "enum": ["GET", "POST"],
+            "type": "string"
+          },
+          "on_not_found": {
+            "description": "OnNotFound skip passes over a value of the step before for which this request answers 404, as the same field of a dataset does.",
             "type": "string"
           },
           "path": {
@@ -1623,7 +1741,6 @@
             "type": "object"
           }
         },
-        "required": ["path"],
         "type": "object"
       },
       "DefSampleExpect": {
@@ -1774,6 +1891,46 @@
         },
         "type": "object"
       },
+      "DefStep": {
+        "additionalProperties": false,
+        "description": "Step is one request of a read and what is read of its answer.",
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/DefFrom",
+            "description": "From says which values this step takes from the records of the step before it, and how they go in a request. The first step has none."
+          },
+          "id": {
+            "description": "ID names the step in the dataset or the read; a lower-case letter, then lower-case letters, digits and \"_\" (at most 32).",
+            "type": "string"
+          },
+          "items": {
+            "description": "Items is where the records are in the answer (records_path of a dataset).",
+            "type": "string"
+          },
+          "max_elements": {
+            "description": "The most elements one record of the step may have where items opens an array in each record.",
+            "type": "integer"
+          },
+          "missing_array": {
+            "description": "What a record with no array where items opens one is, as the field of a dataset says.",
+            "type": "string"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/DefPagination",
+            "description": "Pagination, ResponseFormat, MissingArray and MaxElements are the same as those of a dataset."
+          },
+          "request": {
+            "$ref": "#/components/schemas/DefRequest",
+            "description": "Request is the request of the step: a path, or a follow, with the query and the body."
+          },
+          "response_format": {
+            "description": "How the response of the step is read: json (the default) or json_lines.",
+            "type": "string"
+          }
+        },
+        "required": ["id"],
+        "type": "object"
+      },
       "DefTokenRequest": {
         "additionalProperties": false,
         "description": "TokenRequest is the request that gives a token: a POST to a path under the base address (Path, the host of the API) or to a whole address (URL), which may be another host: the authentication server (ADR-0106). The credentials go in the body (CredentialsIn body, the default: the body is a JSON tree or, as a form, a flat map, and a value that is exactly {{credential.\u003cfield\u003e}} is replaced by that field of the secret, as a value and never as a part of a text) or in an Authorization: Basic header (basic: the request may have no body).",
@@ -1814,6 +1971,37 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "DefTransformStep": {
+        "additionalProperties": false,
+        "description": "TransformStep is one operation of a transform. A step with no argument is written as its name alone.",
+        "properties": {
+          "default": {
+            "description": "Default is what map gives a value the table does not have; without it there is no value.",
+            "type": "string"
+          },
+          "op": {
+            "description": "Op is the operation (trim, lower, upper, last_segment, prefix, suffix, match, map, epoch_seconds, epoch_millis).",
+            "type": "string"
+          },
+          "pattern": {
+            "description": "Pattern is the regular expression (RE2) of match; its first group is the value, or the whole match where it has no group.",
+            "type": "string"
+          },
+          "table": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Table is what map turns a value into: at most 64 entries.",
+            "type": "object"
+          },
+          "text": {
+            "description": "Text is what prefix and suffix put on the value.",
+            "type": "string"
+          }
+        },
+        "required": ["op"],
         "type": "object"
       },
       "DefWebhook": {
@@ -2088,6 +2276,13 @@
             "description": "Rank orders the sources of a KG where they give the same value (ADR-0148 decision 1): 0 or more, the lower first, 0 when it is left out. Sources of one rank are ordered by their ids (SourcePlaces).",
             "minimum": 0,
             "type": "integer"
+          },
+          "reads": {
+            "description": "Reads are lines of steps that datasets of the source read their records from (ADR-0239); a read is made once for all of them.",
+            "items": {
+              "$ref": "#/components/schemas/DefRead"
+            },
+            "type": "array"
           },
           "schedule": {
             "$ref": "#/components/schemas/DefSchedule",

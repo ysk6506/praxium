@@ -25,6 +25,9 @@ type rule struct {
 	Optional, Required bool
 }
 
+// shorthand is a type that a document may write as a text, where it has nothing to say but its name.
+type shorthand interface{ ShorthandOps() []string }
+
 func num(v float64) *float64 { return &v }
 func count(v int) *int       { return &v }
 
@@ -91,7 +94,12 @@ func (g *generator) typeSchema(t reflect.Type) map[string]any {
 	case reflect.Map:
 		return map[string]any{"type": "object", "additionalProperties": g.typeSchema(t.Elem())}
 	case reflect.Struct:
-		return map[string]any{"$ref": "#/components/schemas/" + g.component(t)}
+		ref := map[string]any{"$ref": "#/components/schemas/" + g.component(t)}
+		if sh, ok := reflect.Zero(t).Interface().(shorthand); ok {
+			// A value that has only an operation is written as the text of its name (ADR-0239): the text or the object, exactly one.
+			return map[string]any{"oneOf": []any{map[string]any{"type": "string", "enum": anyStrings(sh.ShorthandOps())}, ref}}
+		}
+		return ref
 	}
 	panic(fmt.Sprintf("defkinds: no schema for the type %s", t))
 }

@@ -36,6 +36,9 @@ amends_tests:
   - go:backend/internal/ingest::TestGrdTheRunnerGivesTheSafeguardsTheDatasetsOfTheSourceAndEndsARunTheyStopWithTheirCodeAndReasons
 test_change_reason: 실제 API 수집에서 배열의 원소를 이름으로 골라 읽어야 해서 [?이름=값]을 구현한다. 이 테스트는 a[?kind=x]를 아직 읽지 않는 표기로 거절하는지 묻는데, 이제 읽는 표기이므로 그 사례를 읽히는 사례로 옮기고 닫히지 않은 형태 넷을 거절 사례에 더했다. 사례는 줄지 않았고 [*]를 거절하는 단언은 그대로다. 나머지 키는 본문이 쓰는 비테스트 코드가 바뀐 것이다. 실행기의 받는 단계(flow_stages.go의 receive)가 한도를 넘은 실행을 끝내는 길을 더했고, 안전장치의 이유(GuardReason)에 숫자 둘을 더했으며, HTTP 어댑터의 소스 파일이 바뀌어 소스를 읽는 구조 테스트 둘의 입력이 달라졌다. 이 테스트들의 사례와 단언은 바꾸지 않았다.
 decision_hash: f691aa574cc69ab3
+amended_by:
+  - adr: "0239"
+    what: 요청 본문의 폼 인코딩과 목록 값을 더한다(결정 3)
 ---
 # ADR-0171 HTTP 소스의 실용성 결함 여섯 개
 

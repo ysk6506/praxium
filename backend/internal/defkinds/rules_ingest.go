@@ -10,7 +10,7 @@ import (
 // field is limited to (taken from the lists of the ingestion, so that a build and its contract have one list) and the defaults.
 func ingestRules() map[string]rule {
 	all := map[string]rule{}
-	for _, part := range []map[string]rule{sourceRules(), datasetRules(), mappingRules(), expectationRules()} {
+	for _, part := range []map[string]rule{sourceRules(), stepRules(), datasetRules(), mappingRules(), expectationRules()} {
 		maps.Copy(all, part)
 	}
 	return all
@@ -34,6 +34,8 @@ func sourceRules() map[string]rule {
 		"ingest.Connection.base_url": {},
 		// connection
 		"ingest.Connection.requests_per_second":       {Describe: "The most requests a second the reader makes to the source."},
+		"ingest.Connection.max_concurrent_requests":   {Describe: "The most requests that are on their way to the source at once, from 1 to 8; 1 sends them one at a time.", Min: num(1), Max: num(8), Default: 1},
+		"ingest.Connection.follow_scope":              {Describe: "How far a link the source gave may be followed: base_path (the default) is the places under the path of base_url, origin is the whole server of base_url. A link to another server is never followed.", Enum: ingest.FollowScopes(), Default: "base_path"},
 		"ingest.Connection.headers":                   {Describe: "Headers sent with every request, as texts. A header that carries a secret is set in auth, not here."},
 		"ingest.Connection.auth":                      {Describe: "How the source is signed in to."},
 		"ingest.Connection.max_run_seconds":           {Describe: "The longest, in seconds, the reading of one run of the source may take."},
@@ -111,7 +113,8 @@ func datasetRules() map[string]rule {
 		"ingest.Request.method":              {Describe: "The method of the request; a dataset reads with GET unless post_reads says POST.", Enum: ingest.HTTPMethods(), Default: ingest.MethodGet},
 		"ingest.Request.path":                {Describe: "The path of the request under the base address of the connection."},
 		"ingest.Request.query":               {Describe: "The query parameters of the request, as texts."},
-		"ingest.Request.body":                {Describe: "The body of a POST request, a JSON object."},
+		"ingest.Request.body":                {Describe: "The body of a POST request, a JSON object. For the format form it is a flat map of texts, numbers, booleans and lists of those (a list sends its name once for each value)."},
+		"ingest.Request.format":              {Describe: "How the body is written on the wire: as JSON, or as a form (application/x-www-form-urlencoded) for an API that takes a form only.", Enum: ingest.RequestFormats(), Default: ingest.FormatJSON},
 		"ingest.Pagination.kind":             {Describe: "How the pages are asked; it says which of the other fields are read (GET /v1/catalog/pagination-kinds).", Enum: ingest.PaginationKinds()},
 		"ingest.Pagination.page_param":       {Describe: "For the kind page: the name of the parameter that carries the page number."},
 		"ingest.Pagination.offset_param":     {Describe: "For the kind offset: the name of the parameter that carries the offset."},

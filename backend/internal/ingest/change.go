@@ -61,7 +61,7 @@ var changeClasses = map[string]string{
 	// a call is let in, so every change of one is a change of the connection but a limit that is lowered.
 	"Source.Webhooks": classKept,
 
-	"Connection.BaseURL": classKept, "Connection.CAPEM": classKept, "Connection.TLS": classKept, "Connection.TimeoutSeconds": classLimit, "Connection.RequestsPerSecond": classLimit,
+	"Connection.BaseURL": classKept, "Connection.CAPEM": classKept, "Connection.TLS": classKept, "Connection.TimeoutSeconds": classLimit, "Connection.RequestsPerSecond": classLimit, "Connection.MaxConcurrentRequests": classLimit, "Connection.FollowScope": classKept,
 	"Connection.Headers": classKept, "Connection.Auth": classKept, "Connection.MaxResponseBytes": classLimit, "Connection.MaxRetryWaitSeconds": classLimit,
 	"Connection.Files": classKept, "Connection.MaxDatasetBytes": classLimit, "Connection.MaxRunSeconds": classLimit,
 	"Connection.Host": classKept, "Connection.Port": classKept, "Connection.Database": classKept, "Connection.Credential": classKept, "Connection.SSLMode": classKept,
@@ -87,8 +87,11 @@ var changeClasses = map[string]string{
 	// decide what is asked of the source: they are kept. A limit of the parent block that is lowered is not (parentFolded, below).
 	// Which column is the cursor, and what it is sent in, decide what is asked of the source: they are kept.
 	"Dataset.Incremental": classKept,
-	"Dataset.Collect":     classKept, "Dataset.Parent": classKept, "Dataset.OnNotFound": classKept,
-	"Request.Method": classKept, "Request.Path": classKept, "Request.Query": classKept, "Request.Body": classKept,
+	"Dataset.Collect":     classKept, "Dataset.Steps": classKept, "Dataset.Read": classKept, "Dataset.Step": classKept, "Dataset.Expand": classKept, "Source.Reads": classKept, "Dataset.Parent": classKept, "Dataset.OnNotFound": classKept,
+	"Request.Method": classKept, "Request.Path": classKept, "Request.Query": classKept, "Request.Body": classKept, "Request.Format": classKept, "Request.Follow": classKept, "Request.OnNotFound": classKept,
+	"Step.ID": classKept, "Step.Request": classKept, "Step.From": classKept, "Step.Items": classKept, "Step.Pagination": classKept, "Step.ResponseFormat": classKept,
+	"Step.MissingArray": classKept, "Step.MaxElements": classKept, "From.Values": classKept, "From.Batch": classKept,
+	"Read.ID": classKept, "Read.Steps": classKept, "Read.MaxRequests": classKept, "Read.MaxSeconds": classKept, "Read.PostReads": classKept,
 	"Pagination.Kind": classKept, "Pagination.PageParam": classKept, "Pagination.OffsetParam": classKept, "Pagination.SizeParam": classKept, "Pagination.Size": classLimit,
 	"Pagination.FirstPage": classKept, "Pagination.TotalPath": classKept, "Pagination.CursorParam": classKept, "Pagination.CursorIn": classKept, "Pagination.ParamsIn": classKept,
 	"Pagination.NextCursorPath": classKept, "Pagination.NextPath": classKept, "Pagination.Rel": classKept, "Pagination.MaxPages": classLimit,
@@ -103,6 +106,7 @@ var limitCompared = map[string]bool{
 	"Source.Limits":                      true,
 	"Connection.TimeoutSeconds":          true,
 	"Connection.RequestsPerSecond":       true,
+	"Connection.MaxConcurrentRequests":   true,
 	"Connection.MaxResponseBytes":        true,
 	"Connection.MaxRetryWaitSeconds":     true,
 	"Connection.MaxDatasetBytes":         true,
@@ -232,6 +236,7 @@ var connectionLimits = []limit{
 		}
 		return c.RequestsPerSecond
 	}},
+	{name: "max_concurrent_requests", def: DefaultMaxConcurrent, get: func(c *Connection) int { return c.MaxConcurrentRequests }},
 	{name: "max_response_bytes", def: DefaultMaxResponseBytes, get: func(c *Connection) int { return c.MaxResponseBytes }},
 	{name: "max_retry_wait_seconds", def: DefaultMaxRetryWaitSeconds, get: func(c *Connection) int { return c.MaxRetryWaitSeconds }},
 	{name: "max_dataset_bytes", def: DefaultMaxDatasetBytes, get: func(c *Connection) int { return c.MaxDatasetBytes }},

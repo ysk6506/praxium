@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -25,6 +26,9 @@ type RecordsPath struct {
 	Outer  Path
 	Inner  Path
 	Expand bool
+	// Scalar says that an element may be a value that is not an object (a text, a number): a column of the dataset reads the element
+	// itself, with the path "." (ADR-0239). It is set by Dataset.Records, not by the text of the path.
+	Scalar bool
 }
 
 // ArrayState says what an outer record has at the place of its array.
@@ -150,6 +154,23 @@ func (p RecordsPath) Elements(outer any) ([]any, ArrayState) {
 	return list, ArrayPresent
 }
 
+// SelfPath is the path of a column that reads the element itself, where the records are the elements of an array: the elements of
+// an array of texts, or the text of a link (ADR-0239). The grammar of a path has no such step, so no older definition has it.
+const SelfPath = "."
+
+// ReadsElementItself says that a column of the dataset reads the element of the array records_path opens, and not a field of it.
+func (d Dataset) ReadsElementItself() bool {
+	if rp, err := ParseRecordsPath(d.RecordsPath); err != nil || !rp.Expand {
+		return false
+	}
+	for _, c := range d.Columns {
+		if slices.Contains(c.Paths, SelfPath) {
+			return true
+		}
+	}
+	return false
+}
+
 // ColumnPath is the path of a column that has been read: the steps, and whether they begin in the record the element is in
 // (Up) and not in the element.
 type ColumnPath struct {
@@ -160,6 +181,9 @@ type ColumnPath struct {
 // ParseColumnPath reads the path of a column. Where the records have an array opened in them (outer is true), a ^ as the first
 // step is the outer record; elsewhere the text is read by ParsePath, as it always was.
 func ParseColumnPath(s string, outer bool) (ColumnPath, error) {
+	if s == SelfPath && outer {
+		return ColumnPath{Path: Path{}}, nil
+	}
 	if !outer {
 		p, err := ParsePath(s)
 		return ColumnPath{Path: p}, err
@@ -168,6 +192,11 @@ func ParseColumnPath(s string, outer bool) (ColumnPath, error) {
 	if err != nil {
 		return ColumnPath{}, err
 	}
+	return columnSteps(s, steps)
+}
+
+// columnSteps makes the steps of a column path that is read where an array is opened: a ^ as the first step is the outer record.
+func columnSteps(s string, steps []rawStep) (ColumnPath, error) {
 	var cp ColumnPath
 	for i, st := range steps {
 		switch {

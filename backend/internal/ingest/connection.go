@@ -62,6 +62,8 @@ const (
 const (
 	DefaultHTTPTimeoutSeconds  = 30
 	DefaultRequestsPerSecond   = 5.0
+	DefaultMaxConcurrent       = 1
+	MaxConcurrentCeiling       = 8
 	DefaultMaxResponseBytes    = 16 << 20
 	DefaultMaxRetryWaitSeconds = 60
 	// DefaultMaxDatasetBytes is the most one dataset may take in over all its responses, after they are unpacked, and DefaultMaxRunSeconds the
@@ -104,10 +106,16 @@ type Connection struct {
 	// (ADR-0105). HTTP and PostgreSQL both have it; it is not given together with CAPEM or without TLS.
 	TLS *ConnectionTLS `json:"tls,omitempty"`
 	// TimeoutSeconds is how long one request may take.
-	TimeoutSeconds    int               `json:"timeout_seconds,omitempty"`
-	RequestsPerSecond float64           `json:"requests_per_second,omitempty"`
-	Headers           map[string]string `json:"headers,omitempty"`
-	Auth              *Auth             `json:"auth,omitempty"`
+	TimeoutSeconds    int     `json:"timeout_seconds,omitempty"`
+	RequestsPerSecond float64 `json:"requests_per_second,omitempty"`
+	// MaxConcurrentRequests is the most requests that are on their way to the source at once: from 1 to 8, and 1 where it is not
+	// given (one request at a time). The requests a second still hold, whatever this is.
+	MaxConcurrentRequests int `json:"max_concurrent_requests,omitempty"`
+	// FollowScope is how far a link the source gave may be followed (ADR-0239): base_path (the default) is the places under the path of
+	// base_url, and origin is the whole server of base_url. A link to another server is never followed, whatever this is.
+	FollowScope string            `json:"follow_scope,omitempty"`
+	Headers     map[string]string `json:"headers,omitempty"`
+	Auth        *Auth             `json:"auth,omitempty"`
 	// MaxResponseBytes is the most one response may have after it is unpacked.
 	MaxResponseBytes int `json:"max_response_bytes,omitempty"`
 	// Files are the files of a file source: the dataset id and the name of its file in the input folder of the server (-source-inbox), a plain name with
@@ -208,10 +216,19 @@ type TokenRequest struct {
 // Request is the request an HTTP dataset reads with: the method (GET unless the dataset says it reads with POST), the
 // path under the base address, the query, and for a POST the body.
 type Request struct {
-	Method string            `json:"method,omitempty"`
-	Path   string            `json:"path"`
-	Query  map[string]string `json:"query,omitempty"`
-	Body   map[string]any    `json:"body,omitempty"`
+	Method string `json:"method,omitempty"`
+	Path   string `json:"path,omitempty"`
+	// Follow is the whole address of the request, which a value that an earlier step gave is: "{from.href}" and nothing else (ADR-0239).
+	// It is used in place of path, and only on a step that has values from the one before.
+	Follow string `json:"follow,omitempty"`
+	// OnNotFound skip passes over a value of the step before for which this request answers 404, as the same field of a dataset does.
+	OnNotFound string            `json:"on_not_found,omitempty"`
+	Query      map[string]string `json:"query,omitempty"`
+	Body       map[string]any    `json:"body,omitempty"`
+	// Format is how a POST body is written on the wire: json (the default) or form (application/x-www-form-urlencoded, for an
+	// API that takes the body as a form only, ADR-0239). A form body is a flat map: a value is a text, a number, a boolean or a
+	// list of those, and a list sends the name once for each of its values.
+	Format string `json:"format,omitempty"`
 }
 
 // Pagination is how an HTTP dataset is read page after page. Kind says which of the other fields are read:

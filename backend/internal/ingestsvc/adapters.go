@@ -27,7 +27,7 @@ func Adapters() []AdapterInfo {
 			Parsers:          []string{ingest.ParserCSV, ingest.ParserJSONLines, ingest.ParserXLSX, ingest.ParserLines},
 			Capabilities:     []string{"full_snapshot"}},
 		{ID: ingest.AdapterHTTP, Name: "HTTP API", RunsOnServer: true,
-			ConnectionFields: []string{"base_url", "ca_pem", "tls", "timeout_seconds", "requests_per_second", "headers", "auth", "max_response_bytes", "max_retry_wait_seconds", "max_dataset_bytes", "max_run_seconds"},
+			ConnectionFields: []string{"base_url", "ca_pem", "tls", "timeout_seconds", "requests_per_second", "max_concurrent_requests", "follow_scope", "headers", "auth", "max_response_bytes", "max_retry_wait_seconds", "max_dataset_bytes", "max_run_seconds"},
 			DatasetFields:    []string{"request", "records_path", "pagination", "post_reads", "response_format", "parent", "natural_key", "columns"},
 			AuthKinds:        []string{ingest.AuthNone, ingest.AuthBearer, ingest.AuthBasic, ingest.AuthHeader, ingest.AuthTokenRequest, ingest.AuthCustom},
 			PaginationKinds:  []string{ingest.PageNone, ingest.PagePage, ingest.PageOffset, ingest.PageCursor, ingest.PageNextURL, ingest.PageLinkHeader},
@@ -73,8 +73,18 @@ func DatasetCapabilities(adapter string, ds ingest.Dataset) []string {
 	if ds.IsIncremental() && adapter != ingest.AdapterFile {
 		out = append(out, CapabilityIncrementalRead)
 	}
-	if ds.PostReads || (ds.Request != nil && ds.Request.Method == ingest.MethodPost) {
+	if ds.PostReads || (ds.Request != nil && ds.Request.Method == ingest.MethodPost) || stepsPost(ds) {
 		out = append(out, CapabilityPostRead)
 	}
 	return out
+}
+
+// stepsPost says that a step of the dataset's own steps sends a POST.
+func stepsPost(ds ingest.Dataset) bool {
+	for _, st := range ds.Steps {
+		if st.Request != nil && st.Request.Method == ingest.MethodPost {
+			return true
+		}
+	}
+	return false
 }
