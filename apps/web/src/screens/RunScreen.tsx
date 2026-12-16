@@ -6,6 +6,7 @@ import {
   describeEnd,
   describeRunError,
   EMPTY_CELL,
+  endCause,
   endClassName,
   formatTimestamp,
   isRunOver,
@@ -199,6 +200,11 @@ function ReviewRun(props: {
   );
 }
 
+/** The words of the cause as the server gave them: one line, the secrets already taken out. They are the source's own words, so they are shown as text and never as markup. */
+function CauseText({ text }: { readonly text: string }) {
+  return <span className="break-words">{text}</span>;
+}
+
 function RunFacts({ run }: { readonly run: SyncRun }) {
   const end = describeEnd(run);
   const items: (readonly [string, ReactNode])[] = [
@@ -230,6 +236,15 @@ function RunFacts({ run }: { readonly run: SyncRun }) {
     if (run.end?.code) items.push(["끝 코드", <Mono key="code">{run.end.code}</Mono>]);
     if (run.end?.class) items.push(["끝 분류", endClassName(run.end.class)]);
     if (run.end?.reason) items.push(["끝 이유", run.end.reason]);
+    const cause = endCause(run);
+    if (cause?.kind === "text")
+      items.push(["끝 원인", <CauseText key="cause" text={cause.text} />]);
+    if (cause?.kind === "hidden") {
+      items.push([
+        "끝 원인",
+        "원인의 글에 소스의 낱말이 들어 있어서, 소스를 살펴볼 수 있는 역할(editor, operator, admin)만 볼 수 있습니다.",
+      ]);
+    }
   }
   return <KeyValues items={items} />;
 }

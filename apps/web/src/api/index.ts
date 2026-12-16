@@ -78,6 +78,7 @@ export type {
   SyncRun,
   SyncRunEnd,
   SyncRunGuardReason,
+  SyncRunLineSamples,
   SyncRunReport,
   SyncRunReportCount,
   SyncRunReportDataset,

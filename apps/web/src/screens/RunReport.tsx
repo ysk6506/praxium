@@ -8,6 +8,8 @@ import {
   reportGroups,
   type SyncRunReport,
   tallyRows,
+  type UnreadableDataset,
+  unreadableDatasets,
   warningName,
 } from "../data";
 import { KeyValues, Mono, Table, TBody, Td, THead, Th, Tr } from "../ui";
@@ -68,6 +70,70 @@ function DatasetTable({ report }: { readonly report: SyncRunReport }) {
         ))}
       </TBody>
     </Table>
+  );
+}
+
+/** The lines of a dataset that could not be read and why, as the server named them (ADR-0238). A reader who may not inspect the source is told there are some. */
+function UnreadableLines({ report }: { readonly report: SyncRunReport }) {
+  const sets = unreadableDatasets(report);
+  if (sets.length === 0) return null;
+  return (
+    <div>
+      <Heading>읽지 못한 줄</Heading>
+      <div className="flex flex-col gap-3">
+        {sets.map((set) => (
+          <UnreadableSet key={set.dataset} set={set} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function UnreadableSet({ set }: { readonly set: UnreadableDataset }) {
+  const more = set.unreadable - set.lines.length;
+  return (
+    <div>
+      <p className="mb-1 text-sm">
+        <CellCode>{set.dataset}</CellCode>: {formatCount(set.unreadable)}줄을 읽지 못했습니다
+      </p>
+      {set.shown ? (
+        <>
+          <Table aria-label={`${set.dataset}의 읽지 못한 줄`}>
+            <THead>
+              <tr>
+                <Th>줄</Th>
+                <Th>위치</Th>
+                <Th>칼럼</Th>
+                <Th>이유</Th>
+              </tr>
+            </THead>
+            <TBody>
+              {set.lines.map((line) => (
+                <Tr key={`${line.line}/${line.where ?? ""}/${line.column ?? ""}/${line.code}`}>
+                  <Td className="tabular-nums">{line.line}</Td>
+                  <Td>{line.where ?? "—"}</Td>
+                  <Td>{line.column ? <CellCode>{line.column}</CellCode> : "—"}</Td>
+                  <Td>
+                    <Mono>{line.code}</Mono> {line.text}
+                  </Td>
+                </Tr>
+              ))}
+            </TBody>
+          </Table>
+          {more > 0 ? (
+            <p className="mt-1 text-xs text-muted">
+              앞의 {formatCount(set.lines.length)}줄만 보여 줍니다. 나머지 {formatCount(more)}줄이
+              더 있습니다.
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className="text-xs text-muted">
+          읽지 못한 이유에는 소스의 낱말이 들어 있어서, 소스를 살펴볼 수 있는 역할(editor, operator,
+          admin)만 볼 수 있습니다.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -146,6 +212,7 @@ export function Report({ report }: { readonly report: SyncRunReport }) {
         <Heading>데이터셋</Heading>
         <DatasetTable report={report} />
       </div>
+      <UnreadableLines report={report} />
       <TallyTable report={report} />
       <ProblemsAndWarnings report={report} />
     </div>
