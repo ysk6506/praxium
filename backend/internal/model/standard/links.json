@@ -3627,6 +3627,30 @@
           "ref": "ot.accelerator"
         },
         "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.allocation.job",
+        "from": {
+          "kind": "type",
+          "ref": "ot.allocation"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.job"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.queue.scheduler",
+        "from": {
+          "kind": "type",
+          "ref": "ot.queue"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.scheduler"
+        },
+        "cardinality": "N:1"
       }
     ]
   },
@@ -4175,6 +4199,42 @@
           "ref": "ot.gpu_cluster"
         },
         "cardinality": "N:M"
+      },
+      {
+        "id": "bd.member_of.job.queue",
+        "from": {
+          "kind": "type",
+          "ref": "ot.job"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.queue"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.member_of.scheduler_node.capacity_pool",
+        "from": {
+          "kind": "type",
+          "ref": "ot.scheduler_node"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.capacity_pool"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.member_of.cluster_node.capacity_pool",
+        "from": {
+          "kind": "type",
+          "ref": "ot.cluster_node"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.capacity_pool"
+        },
+        "cardinality": "N:M"
       }
     ]
   },
@@ -4349,6 +4409,78 @@
         "to": {
           "kind": "type",
           "ref": "ot.virtualization_manager"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.managed_by.job.scheduler",
+        "from": {
+          "kind": "type",
+          "ref": "ot.job"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.scheduler"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.managed_by.scheduler_node.scheduler",
+        "from": {
+          "kind": "type",
+          "ref": "ot.scheduler_node"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.scheduler"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.managed_by.capacity_pool.scheduler",
+        "from": {
+          "kind": "type",
+          "ref": "ot.capacity_pool"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.scheduler"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.managed_by.reservation.scheduler",
+        "from": {
+          "kind": "type",
+          "ref": "ot.reservation"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.scheduler"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.managed_by.usage_limit.scheduler",
+        "from": {
+          "kind": "type",
+          "ref": "ot.usage_limit"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.scheduler"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.managed_by.cluster_node.scheduler",
+        "from": {
+          "kind": "type",
+          "ref": "ot.cluster_node"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.scheduler"
         },
         "cardinality": "N:M"
       }
@@ -5401,6 +5533,54 @@
         "to": {
           "kind": "type",
           "ref": "ot.workload"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.realized_by.scheduler_node.physical_server",
+        "from": {
+          "kind": "type",
+          "ref": "ot.scheduler_node"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.physical_server"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.realized_by.scheduler_node.virtual_machine",
+        "from": {
+          "kind": "type",
+          "ref": "ot.scheduler_node"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.virtual_machine"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.realized_by.job.workload",
+        "from": {
+          "kind": "type",
+          "ref": "ot.job"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.workload"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.realized_by.scheduler.software_instance",
+        "from": {
+          "kind": "type",
+          "ref": "ot.scheduler"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.software_instance"
         },
         "cardinality": "N:M"
       }
@@ -7708,6 +7888,138 @@
           "ref": "tr.schedulable"
         },
         "cardinality": "N:M"
+      },
+      {
+        "id": "bd.applies_to.usage_limit.queue",
+        "from": {
+          "kind": "type",
+          "ref": "ot.usage_limit"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.queue"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.applies_to.usage_summary.queue",
+        "from": {
+          "kind": "type",
+          "ref": "ot.usage_summary"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.queue"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.applies_to.usage_limit.person",
+        "from": {
+          "kind": "type",
+          "ref": "ot.usage_limit"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.person"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.applies_to.usage_summary.person",
+        "from": {
+          "kind": "type",
+          "ref": "ot.usage_summary"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.person"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.applies_to.usage_limit.team",
+        "from": {
+          "kind": "type",
+          "ref": "ot.usage_limit"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.team"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.applies_to.usage_summary.team",
+        "from": {
+          "kind": "type",
+          "ref": "ot.usage_summary"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.team"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.applies_to.usage_limit.project",
+        "from": {
+          "kind": "type",
+          "ref": "ot.usage_limit"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.project"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.applies_to.usage_summary.project",
+        "from": {
+          "kind": "type",
+          "ref": "ot.usage_summary"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.project"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.applies_to.usage_limit.application_service",
+        "from": {
+          "kind": "type",
+          "ref": "ot.usage_limit"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.application_service"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.applies_to.usage_summary.application_service",
+        "from": {
+          "kind": "type",
+          "ref": "ot.usage_summary"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.application_service"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.applies_to.reservation.capacity_pool",
+        "from": {
+          "kind": "type",
+          "ref": "ot.reservation"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.capacity_pool"
+        },
+        "cardinality": "N:1"
       }
     ]
   },
@@ -7745,6 +8057,117 @@
           "kind": "any"
         },
         "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.allocates",
+    "link_type_no": 56,
+    "name": "ALLOCATES",
+    "meaning": "requires",
+    "description": "할당이 어느 자원을 붙였는가",
+    "bindings": [
+      {
+        "id": "bd.allocates.allocation.accelerator",
+        "from": {
+          "kind": "type",
+          "ref": "ot.allocation"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.accelerator"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.allocates.allocation.gpu_partition",
+        "from": {
+          "kind": "type",
+          "ref": "ot.allocation"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.gpu_partition"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.allocates.allocation.trait_job_host",
+        "from": {
+          "kind": "type",
+          "ref": "ot.allocation"
+        },
+        "to": {
+          "kind": "trait",
+          "ref": "tr.job_host"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.for_service",
+    "link_type_no": 57,
+    "name": "FOR_SERVICE",
+    "meaning": "record_only",
+    "description": "무엇을 위한 서비스인가",
+    "bindings": [
+      {
+        "id": "bd.for_service.job.application_service",
+        "from": {
+          "kind": "type",
+          "ref": "ot.job"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.application_service"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.for_service.allocation.application_service",
+        "from": {
+          "kind": "type",
+          "ref": "ot.allocation"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.application_service"
+        },
+        "cardinality": "N:1"
+      }
+    ]
+  },
+  {
+    "id": "lt.for_project",
+    "link_type_no": 58,
+    "name": "FOR_PROJECT",
+    "meaning": "record_only",
+    "description": "무엇을 위한 과제인가",
+    "bindings": [
+      {
+        "id": "bd.for_project.job.project",
+        "from": {
+          "kind": "type",
+          "ref": "ot.job"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.project"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.for_project.allocation.project",
+        "from": {
+          "kind": "type",
+          "ref": "ot.allocation"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.project"
+        },
+        "cardinality": "N:1"
       }
     ]
   }

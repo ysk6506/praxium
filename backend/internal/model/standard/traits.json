@@ -451,5 +451,37 @@
         "change_class": "slow"
       }
     ]
+  },
+  {
+    "id": "tr.job_host",
+    "name": "JobHost",
+    "description": "스케줄러가 작업을 올리는 노드의 공통 속성",
+    "properties": [
+      {
+        "id": "pr.job_host.node_state",
+        "attr_no": 761,
+        "name": "node_state",
+        "value_type": "vt.enum",
+        "change_class": "dynamic",
+        "enum_values": ["idle", "mixed", "allocated", "drain", "down", "unknown"],
+        "description": "스케줄러가 본 노드 상태"
+      },
+      {
+        "id": "pr.job_host.gpu_total",
+        "attr_no": 762,
+        "name": "gpu_total",
+        "value_type": "vt.integer",
+        "change_class": "slow",
+        "description": "노드의 GPU 수"
+      },
+      {
+        "id": "pr.job_host.gpu_allocated",
+        "attr_no": 763,
+        "name": "gpu_allocated",
+        "value_type": "vt.integer",
+        "change_class": "dynamic",
+        "description": "지금 할당된 GPU 수"
+      }
+    ]
   }
 ]

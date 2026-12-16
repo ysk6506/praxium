@@ -67,16 +67,25 @@ func (s *synth) obj(typeName, name string, ctx map[string]graph.ObjectID, attrs 
 		s.t.Fatalf("no identity key of %s can be built for %q", typeName, name)
 	}
 	up := graph.ObjectUpsert{Type: ot.ID, Name: name, Key: key, Attrs: map[int]graph.Attr{}}
+	var volatile []graph.VolatileWrite
 	for prop, v := range attrs {
 		ref, ok := s.propOf(ot.ID, prop)
 		if !ok {
 			s.t.Fatalf("%s has no property %s", typeName, prop)
+		}
+		if ref.ChangeClass == model.ChangeDynamic {
+			volatile = append(volatile, graph.VolatileWrite{AttrNo: ref.AttrNo, Value: v, Grade: model.GradeFact, Basis: model.BasisConfigured, SeenAt: "2030-01-01T00:00:00Z"})
+			continue
 		}
 		up.Attrs[ref.AttrNo] = graph.Attr{Value: v, Grade: model.GradeFact, Basis: model.BasisConfigured}
 	}
 	id, err := graph.NewObjectID(up.Type, up.Key)
 	if err != nil {
 		s.t.Fatal(err)
+	}
+	for _, w := range volatile {
+		w.Object = id
+		s.batch.Volatile = append(s.batch.Volatile, w)
 	}
 	s.batch.Objects = append(s.batch.Objects, up)
 	s.ids[name] = id

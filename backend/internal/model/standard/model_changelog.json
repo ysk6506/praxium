@@ -8,7 +8,12 @@
       "version": 2,
       "summary": "표준 모델 2판(ADR-0243): 더하기만 하는 변경. 새 분야 5개, 랙 규격 속성, 제품 카탈로그, 식별 키 확장, 외부 표준 대응표",
       "added": [
+        "lt.allocates",
+        "lt.for_project",
+        "lt.for_service",
+        "ot.allocation",
         "ot.battery_shelf",
+        "ot.capacity_pool",
         "ot.coolant_manifold",
         "ot.equipment_tray",
         "ot.gpu_cluster",
@@ -17,19 +22,29 @@
         "ot.gpu_partition",
         "ot.gpu_product",
         "ot.hardware_product",
+        "ot.job",
         "ot.network_device_product",
+        "ot.project",
+        "ot.queue",
         "ot.quick_connector",
         "ot.rack_busbar",
         "ot.rack_product",
+        "ot.reservation",
+        "ot.scheduler",
+        "ot.scheduler_node",
         "ot.server_product",
-        "tr.gpu_device"
+        "ot.usage_limit",
+        "ot.usage_summary",
+        "tr.gpu_device",
+        "tr.job_host"
       ],
       "compatible_change": [
         "표준 정의 파일에 identity_equivalence.json, model_changelog.json 추가",
         "종류와 링크에 crosswalk, 종류에 retention_class, 식별자 방식에 scope, reuse, placeholder_values 필드 추가(모두 선택)",
         "식별자 방식에 범위(scope), 재사용(reuse), 빈칸 값(placeholder_values)을 적고 새 방식 22개를 더함(ADR-0243 D)",
         "Rack에 속성 8개(규격, 단위, 단위 높이, 레일 폭, 전원 공급, 냉각, 규격 메모, 제조 번호)와 식별 키 하나를 더함(ADR-0243 C3)",
-        "Accelerator에 특성 tr.gpu_device(GPU 속성 5개)와 식별 키 하나, Fabric과 NetworkInstance와 Interface의 열거 값(roce_ethernet, ultra_ethernet, ib_subnet, gpu_link)을 더함(ADR-0243 C1)"
+        "Accelerator에 특성 tr.gpu_device(GPU 속성 5개)와 식별 키 하나, Fabric과 NetworkInstance와 Interface의 열거 값(roce_ethernet, ultra_ethernet, ib_subnet, gpu_link)을 더함(ADR-0243 C1)",
+        "ClusterNode에 특성 tr.job_host(노드 상태, GPU 수)를 더하고, 새 종류의 스케줄러 영역(scheduling)과 과제(Project)를 더함(ADR-0243 C2)"
       ]
     }
   ]

@@ -94,7 +94,7 @@
       "id": "ot.cluster_node",
       "type_no": 117,
       "name": "ClusterNode",
-      "traits": ["tr.common", "tr.hosts", "tr.schedulable", "tr.addressable"],
+      "traits": ["tr.common", "tr.hosts", "tr.schedulable", "tr.addressable", "tr.job_host"],
       "description": "워커/컨트롤 노드",
       "standard_ref": "OTel k8s.node",
       "properties": [
