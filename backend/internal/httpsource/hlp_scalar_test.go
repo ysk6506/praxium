@@ -44,3 +44,21 @@ func TestHlpAnArrayOfTextsIsOpenedIntoRecords(t *testing.T) {
 		t.Error("an element that is a text was read as a record by no column that reads it")
 	}
 }
+
+// [REQ-1446]
+// A column that reads a link of a Redfish-shaped answer ("@odata.id") keeps the last segment of it, in lower case, as its text.
+func TestHlpAColumnTransformsTheTextItReads(t *testing.T) {
+	doc := hsDoc("", "", "", "")
+	doc = strings.Replace(doc, `"records_path":"items"`, `"records_path":"Members"`, 1)
+	doc = strings.Replace(doc, `{"name":"serial"}`, `{"name":"serial","paths":["[\"@odata.id\"]"],"transform":["last_segment","lower"]}`, 1)
+	g := hsNew(t, doc, func(n int, r hsRequest) hsReply {
+		return hsJSON(`{"Members":[{"@odata.id":"/redfish/v1/Systems/SYS-A1"},{"@odata.id":"/redfish/v1/Systems/SYS-B2/"}]}`)
+	})
+	pages, err := g.hsRead(ingest.PageOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := hsSerials(pages), []string{"sys-a1", "sys-b2"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("%v, want %v", got, want)
+	}
+}

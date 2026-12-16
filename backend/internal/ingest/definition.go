@@ -34,6 +34,9 @@ type Column struct {
 	// Value is a value the column has in every row, whatever the source gives: a constant that the answer does not hold (the
 	// vendor of every record of a source). A column with a value has no paths. Only the http and postgres adapters read it.
 	Value *string `json:"value,omitempty"`
+	// Transform is the operations (ADR-0239) the text read is passed through, one after the other: at most three of trim, lower, upper,
+	// last_segment, prefix, suffix, match, map, epoch_seconds and epoch_millis. Only the http and postgres adapters read it.
+	Transform []TransformStep `json:"transform,omitempty"`
 	// Sensitivity is how sensitive the values of the column are: open (the default), restricted or confidential (ADR-0008, REQ-173).
 	// It goes with the values through a refinement, and an attribute that reads the column cannot be less sensitive than it.
 	Sensitivity string `json:"sensitivity,omitempty"`
@@ -400,6 +403,7 @@ func (d *Dataset) checkColumns(c *collector, at, where, source, adapter string) 
 		case col.Value == nil && len(col.Paths) == 0:
 			col.Paths = []string{col.Name}
 		}
+		col.checkTransform(c, at+ptr("columns", i, "transform"), where, source, d.ID, adapter)
 		names = append(names, col.Name)
 	}
 	return names

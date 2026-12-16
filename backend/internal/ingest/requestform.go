@@ -103,3 +103,25 @@ const MaxFormListValues = 100
 
 // RequestFormats lists the formats a body may be written in.
 func RequestFormats() []string { return []string{FormatJSON, FormatForm} }
+
+// checkTransform checks the transform of a column (ADR-0239).
+func (col Column) checkTransform(c *collector, at, where, source, dataset, adapter string) {
+	if len(col.Transform) == 0 {
+		return
+	}
+	reason := ""
+	step := 0
+	switch {
+	case adapter != AdapterHTTP && adapter != AdapterPostgres:
+		reason = "a dataset of the " + adapter + " adapter has no record to transform; only an http or postgres dataset does"
+	case col.Value != nil:
+		reason = "a column that has a constant value reads no text to transform"
+	default:
+		step, reason = transformProblem(col.Transform)
+	}
+	if reason == "" {
+		return
+	}
+	c.add(ecAdTransform, at+ptr(step), Params{"source": source, "dataset": dataset, "column": clip(col.Name, idClipAt), "step": step, "reason": reason},
+		"%s: the transform of column %q: %s", where, clip(col.Name, idClipAt), reason)
+}

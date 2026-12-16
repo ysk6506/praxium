@@ -3186,6 +3186,28 @@
             ],
             "type": "string"
           },
+          "transform": {
+            "description": "Transform is the operations (ADR-0239) the text read is passed through, one after the other: at most three of trim, lower, upper, last_segment, prefix, suffix, match, map, epoch_seconds and epoch_millis. Only the http and postgres adapters read it.",
+            "items": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "trim",
+                    "lower",
+                    "upper",
+                    "last_segment",
+                    "epoch_seconds",
+                    "epoch_millis"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/DefTransformStep"
+                }
+              ]
+            },
+            "type": "array"
+          },
           "value": {
             "description": "Value is a value the column has in every row, whatever the source gives: a constant that the answer does not hold (the vendor of every record of a source). A column with a value has no paths. Only the http and postgres adapters read it.",
             "type": "string"
@@ -5003,6 +5025,39 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "DefTransformStep": {
+        "additionalProperties": false,
+        "description": "TransformStep is one operation of a transform. A step with no argument is written as its name alone.",
+        "properties": {
+          "default": {
+            "description": "Default is what map gives a value the table does not have; without it there is no value.",
+            "type": "string"
+          },
+          "op": {
+            "description": "Op is the operation (trim, lower, upper, last_segment, prefix, suffix, match, map, epoch_seconds, epoch_millis).",
+            "type": "string"
+          },
+          "pattern": {
+            "description": "Pattern is the regular expression (RE2) of match; its first group is the value, or the whole match where it has no group.",
+            "type": "string"
+          },
+          "table": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Table is what map turns a value into: at most 64 entries.",
+            "type": "object"
+          },
+          "text": {
+            "description": "Text is what prefix and suffix put on the value.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op"
+        ],
         "type": "object"
       },
       "DefWebhook": {

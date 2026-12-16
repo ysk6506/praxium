@@ -37,6 +37,8 @@ type builderColumn struct {
 	paths []ColumnPath
 	// constant is the value a column declares for itself (Column.Value); the records are not read for it.
 	constant *string
+	// transform is what the text read is passed through (Column.Transform).
+	transform compiledTransform
 }
 
 // NewRowBuilder reads the paths of the dataset's columns. It refuses a path the grammar does not read.
@@ -49,6 +51,13 @@ func NewRowBuilder(ds Dataset) (*RowBuilder, error) {
 			paths = []string{c.Name}
 		}
 		col := builderColumn{name: c.Name, constant: c.Value}
+		if len(c.Transform) > 0 {
+			tr, err := compileTransform(c.Transform)
+			if err != nil {
+				return nil, kernel.Errorf(kernel.CodeInvalidValue, "dataset %s, column %s: the transform: %v", ds.ID, c.Name, err)
+			}
+			col.transform = tr
+		}
 		if c.Value != nil {
 			paths = nil
 		}
@@ -97,7 +106,9 @@ func (b *RowBuilder) Element(outer, rec any, line int, where string) Table {
 				return t
 			}
 			if ok {
-				fields[c.name] = v
+				if v, ok = c.transform.apply(v); ok {
+					fields[c.name] = v
+				}
 				break
 			}
 		}
