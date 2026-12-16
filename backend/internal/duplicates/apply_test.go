@@ -36,7 +36,7 @@ func newJobRig(t *testing.T) (*jobRig, graph.ObjectID, graph.ObjectID) {
 
 func (j *jobRig) decide(a, b graph.ObjectID, verdict string) {
 	x, y := duplicates.Pair(a, b)
-	j.rows.Set(duplicates.Decision{TypeID: j.typeID, TypeName: "PhysicalServer", Proposal: 7,
+	j.rows.Set(duplicates.Decision{TypeID: j.typeID, TypeName: "PhysicalServer", Set: 7,
 		Row: duplicates.ExceptionRow{Pair: []string{x.String(), y.String()}, Verdict: verdict, Survivor: a.String(), Reason: "same chassis"}})
 }
 

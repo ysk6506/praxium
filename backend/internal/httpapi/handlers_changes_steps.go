@@ -64,6 +64,9 @@ func (c *call) approveStep(ch *DefinitionChanges, id string, actor definitions.A
 			return nil, errAnswered
 		}
 	}
+	if !c.duplicateApprovalOK(ch, before) {
+		return nil, errAnswered
+	}
 	if pol.ApproverScopes, err = c.approverScopes(); err != nil {
 		return nil, err
 	}

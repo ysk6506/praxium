@@ -45,9 +45,9 @@ type ApplyProblem struct {
 // Decision is a row of the exceptions of a type at the head of the definitions.
 type Decision struct {
 	TypeID, TypeName string
-	// Proposal is the number of the proposal that put the row in the definitions (0 when it is not known); it is what the audit says of where the decision came from.
-	Proposal int
-	Row      ExceptionRow
+	// Set is the number of the set of the definitions the row was read from; it is what the audit says of where the decision came from.
+	Set int
+	Row ExceptionRow
 }
 
 // Decisions gives the rows of the exceptions at the head of the definitions of the server.
@@ -225,7 +225,7 @@ func (r *Reconciler) mirror(ctx context.Context, kg graph.KGID, w *work) (int, e
 		}
 		n++
 		if _, merged := w.mergeOf(d.Row); d.Row.Verdict == VerdictDifferent && !merged {
-			r.audit("duplicate_decision_applied", "kg", kg.String(), "proposal", d.Proposal, "pair", d.Row.Pair, "verdict", d.Row.Verdict, "reason_length", utf8.RuneCountInString(d.Row.Reason))
+			r.audit("duplicate_decision_applied", "kg", kg.String(), "definition_set", d.Set, "pair", d.Row.Pair, "verdict", d.Row.Verdict, "reason_length", utf8.RuneCountInString(d.Row.Reason))
 		}
 	}
 	return n, r.reopenGone(ctx, kg, want)

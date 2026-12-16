@@ -1,0 +1,38 @@
+package kgread
+
+import (
+	"context"
+)
+
+// The gate of the approval of a decision that merges two objects (ADR-0242 decision 4, access-control 9-1): the one who approves reads both objects. A merge puts the values
+// and links of the absorbed object into the survivor, so an approver who reads one of them would let a reader of the other see more than the grants say.
+
+// The blockers an approval of a merge is refused for.
+const (
+	// BlockerCannotReadBoth is an approver who does not read both objects.
+	BlockerCannotReadBoth = "approver_cannot_read_both"
+	// BlockerScopeWidens is the same for a type whose rows are cut by scope keys: the merged object has the scope of one of the two, so what a reader of the scope of the other sees
+	// changes, and the approver has to cover both.
+	BlockerScopeWidens = "scope_widens"
+)
+
+// DuplicateApprovalGate says why the caller may not approve a merge of the two objects of a type, or an empty text when it may: it reads both. A pair that cannot be read says
+// so and never which of the two it could not.
+func (s *Service) DuplicateApprovalGate(ctx context.Context, req Request, typeName string, pair []string) (string, *Problem) {
+	if len(pair) != 2 {
+		return BlockerCannotReadBoth, nil
+	}
+	seen, p := s.ReadableObjects(ctx, req, pair)
+	if p != nil {
+		return "", p
+	}
+	if _, a := seen[pair[0]]; a {
+		if _, b := seen[pair[1]]; b {
+			return "", nil
+		}
+	}
+	if t, ok := s.Registry.ObjectTypeByName(typeName); ok && len(s.Registry.ScopeKeys(t.ID)) > 0 {
+		return BlockerScopeWidens, nil
+	}
+	return BlockerCannotReadBoth, nil
+}

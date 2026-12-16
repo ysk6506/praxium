@@ -128,7 +128,7 @@ func (r *Reconciler) applyMerge(ctx context.Context, kg graph.KGID, d Decision, 
 	}
 	sum.Merged++
 	r.audit("identity_merge_applied", "kg", kg.String(), "survivor", rec.Survivor, "absorbed", rec.Absorbed, "links_moved", plan.Links, "change_seq", res.ToSeq)
-	r.audit("duplicate_decision_applied", "kg", kg.String(), "proposal", d.Proposal, "pair", d.Row.Pair, "verdict", d.Row.Verdict, "reason_length", utf8.RuneCountInString(d.Row.Reason))
+	r.audit("duplicate_decision_applied", "kg", kg.String(), "definition_set", d.Set, "pair", d.Row.Pair, "verdict", d.Row.Verdict, "reason_length", utf8.RuneCountInString(d.Row.Reason))
 	return r.setApply(ctx, kg, d, ApplyApplied, differingProblems(plan.Differing))
 }
 
@@ -205,7 +205,7 @@ func (r *Reconciler) applySplit(ctx context.Context, kg graph.KGID, rec MergeRec
 func (r *Reconciler) splitDone(ctx context.Context, kg graph.KGID, d Decision, rec MergeRecord, seq int64, sum *Summary) error {
 	sum.Split++
 	r.audit("identity_split_applied", "kg", kg.String(), "survivor", rec.Survivor, "absorbed", rec.Absorbed, "change_seq", seq)
-	r.audit("duplicate_decision_applied", "kg", kg.String(), "proposal", d.Proposal, "pair", d.Row.Pair, "verdict", d.Row.Verdict, "reason_length", utf8.RuneCountInString(d.Row.Reason))
+	r.audit("duplicate_decision_applied", "kg", kg.String(), "definition_set", d.Set, "pair", d.Row.Pair, "verdict", d.Row.Verdict, "reason_length", utf8.RuneCountInString(d.Row.Reason))
 	return r.setApply(ctx, kg, d, ApplyApplied, nil)
 }
 

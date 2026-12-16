@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ysk6506/praxium/backend/internal/duplicates"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/query"
@@ -40,6 +41,7 @@ func (s *Service) DuplicateView(it DuplicateItem, full bool) map[string]any {
 		"evidence": evidence, "source_ids": sources, "objects": objects, "first_seq": cd.FirstSeq, "last_seq": cd.LastSeq}
 	if full {
 		out["merge_preview"] = s.MergePreview(it)
+		out["apply_state"], out["problems"] = it.Apply.State, problemViews(it.Apply.Problems)
 	}
 	return out
 }
@@ -118,4 +120,13 @@ func (s *Service) evidenceProperties(typeID, name string) []string {
 		}
 	}
 	return props
+}
+
+// problemViews are the problems of the application of a decision: a kind, a place and a grade, never a value.
+func problemViews(list []duplicates.ApplyProblem) []map[string]any {
+	out := make([]map[string]any, 0, len(list))
+	for _, p := range list {
+		out = append(out, map[string]any{"kind": p.Kind, "location": p.Location, "grade": p.Grade})
+	}
+	return out
 }

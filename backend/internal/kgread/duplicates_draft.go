@@ -41,31 +41,26 @@ type DuplicateDraft struct {
 // DuplicateDraft makes the row of the decision for a candidate the caller reads both objects of. The pair must be two objects that are there: a decision about an
 // object that is gone is a conflict, not a row.
 func (s *Service) DuplicateDraft(ctx context.Context, req Request, id string, d DuplicateDecision) (Result[DuplicateDraft], *Problem) {
-	var zero Result[DuplicateDraft]
 	got, p := s.DuplicateGet(ctx, req, id)
 	if p != nil {
-		return zero, p
+		return Result[DuplicateDraft]{}, p
 	}
+	return s.draftOf(ctx, req, got, d)
+}
+
+// draftOf makes the row of a decision about the pair of a candidate read as the caller reads it.
+func (s *Service) draftOf(ctx context.Context, req Request, got Result[DuplicateItem], d DuplicateDecision) (Result[DuplicateDraft], *Problem) {
+	var zero Result[DuplicateDraft]
 	it := got.Data
 	if it.Objects[0] == nil || it.Objects[1] == nil {
-		return zero, &Problem{Code: "conflict.state_not_allowed", Params: map[string]any{"resource": "duplicate_candidate", "id": id, "reason": "object_gone"}}
+		return zero, &Problem{Code: "conflict.state_not_allowed", Params: map[string]any{"resource": "duplicate_candidate", "id": it.Candidate.ID, "reason": "object_gone"}}
 	}
 	if p := checkDecision(it.Candidate, d); p != nil {
 		return zero, p
 	}
-	var keys []duplicates.ExceptionKey
-	if kr, ok := s.Duplicates.(DuplicateKeyReader); ok {
-		kg, p := s.duplicateKG(ctx, req)
-		if p != nil {
-			return zero, p
-		}
-		tid, err := kernel.ParseID[model.ObjectTypeKind](it.Candidate.Type)
-		if err != nil {
-			return zero, s.Refuse(req, err)
-		}
-		if keys, err = kr.StrongKeys(ctx, kg, tid, it.Candidate.A, it.Candidate.B); err != nil {
-			return zero, s.Refuse(req, err)
-		}
+	keys, p := s.strongKeys(ctx, req, it.Candidate)
+	if p != nil {
+		return zero, p
 	}
 	row, err := duplicates.DecisionRow(it.Candidate, d.Verdict, d.Survivor, strings.TrimSpace(d.Reason), keys)
 	if err != nil {
@@ -73,6 +68,27 @@ func (s *Service) DuplicateDraft(ctx context.Context, req Request, id string, d 
 	}
 	out := DuplicateDraft{Item: it, Row: row, TypeName: it.TypeName, Preview: s.MergePreview(it)}
 	return Result[DuplicateDraft]{Data: out, Meta: got.Meta, Reads: got.Reads, Count: got.Count}, nil
+}
+
+// strongKeys are the strong keys the two objects of a candidate hold now, for a book that can read them.
+func (s *Service) strongKeys(ctx context.Context, req Request, c duplicates.Candidate) ([]duplicates.ExceptionKey, *Problem) {
+	kr, ok := s.Duplicates.(DuplicateKeyReader)
+	if !ok {
+		return nil, nil
+	}
+	kg, p := s.duplicateKG(ctx, req)
+	if p != nil {
+		return nil, p
+	}
+	tid, err := kernel.ParseID[model.ObjectTypeKind](c.Type)
+	if err != nil {
+		return nil, s.Refuse(req, err)
+	}
+	keys, err := kr.StrongKeys(ctx, kg, tid, c.A, c.B)
+	if err != nil {
+		return nil, s.Refuse(req, err)
+	}
+	return keys, nil
 }
 
 // checkDecision judges what a person said: the verdict is one of two, the survivor one of the pair, the reason there and not too long.

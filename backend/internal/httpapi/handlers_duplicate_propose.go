@@ -152,3 +152,39 @@ func (c *call) duplicateDryRun(w *duplicateWrite, out proposedChange) map[string
 	d := ans.DryRun
 	return map[string]any{"adds": d.Adds, "modifies": d.Modifies, "removes": d.Removes, "kg_effect": d.KGEffect}
 }
+
+// duplicateApprovalOK judges the approval of a proposal that decides pairs to be the same (ADR-0242 decision 4): the approver reads both objects of each pair the proposal
+// adds or changes. A proposal of no such row is not judged. It answers a caller who may not approve and says false.
+func (c *call) duplicateApprovalOK(ch *DefinitionChanges, p definitions.Proposal) bool {
+	ctx := c.r.Context()
+	b, err := ch.Svc.Branch(ctx, p.BranchID)
+	if err != nil {
+		c.changesFailed(err)
+		return false
+	}
+	for _, e := range b.Entries {
+		if e.Kind != definitions.KindIdentityExceptions || e.Op == definitions.OpRemove {
+			continue
+		}
+		var base []byte
+		if rev, found, err := c.headRevision(ch, e.ItemID); err != nil {
+			c.changesFailed(err)
+			return false
+		} else if found {
+			base = rev.Body
+		}
+		doc, _ := duplicates.ParseExceptions(e.Body)
+		for _, row := range duplicates.ChangedSameRows(base, e.Body) {
+			blocker, prob := c.v().read.DuplicateApprovalGate(ctx, c.request(), doc.Type, row.Pair)
+			if prob != nil {
+				c.failProblem(prob)
+				return false
+			}
+			if blocker != "" {
+				c.fail("blocked.proposal", map[string]any{"blockers": []string{blocker}, "object_type": doc.Type})
+				return false
+			}
+		}
+	}
+	return true
+}

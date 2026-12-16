@@ -36,11 +36,14 @@ type dupDesk struct {
 		graph.Reader
 		graph.Feed
 	}
-	reg   func() *model.Registry
-	log   *slog.Logger
-	base  context.Context
-	clock kernel.Clock
-	every time.Duration
+	reg func() *model.Registry
+	// head is what the job that applies the decisions reads of the definitions; nil without a data folder, and the job does not run.
+	head   *dupHead
+	writer *graph.Applier
+	log    *slog.Logger
+	base   context.Context
+	clock  kernel.Clock
+	every  time.Duration
 
 	mu      sync.Mutex
 	pending map[string]graph.KGID
@@ -50,7 +53,7 @@ type dupDesk struct {
 
 // serveDuplicates makes the scan over the pool and the store of the KGs, and starts the worker. It gives nil for a store that cannot be scanned (not PostgreSQL). The
 // function it gives stops the worker; the pool is the caller's.
-func serveDuplicates(ctx context.Context, d wiring, on servedStore, pool *pgconn.Pool) (*dupDesk, func()) {
+func serveDuplicates(ctx context.Context, d wiring, on servedStore, pool *pgconn.Pool, dir string) (*dupDesk, func()) {
 	reader, ok := on.store.(interface {
 		graph.Reader
 		graph.Feed
@@ -61,6 +64,11 @@ func serveDuplicates(ctx context.Context, d wiring, on servedStore, pool *pgconn
 	o := &dupDesk{Store: pgduplicates.NewStore(pool), pool: pool, kgs: on.store, reader: reader, reg: func() *model.Registry { return servedRegistry(on) }, log: on.log, base: ctx,
 		clock: d.clock, every: dupEvery, pending: map[string]graph.KGID{}, wake: make(chan struct{}, 1), done: make(chan struct{})}
 	stop := make(chan struct{})
+	if dir != "" {
+		if w, err := graph.NewApplier(on.store, o.reg(), graph.NewTestKeyProvider(ingestHashKey), d.clock, d.ids, graph.Options{Semantic: ingestsvc.Semantic}); err == nil {
+			o.head, o.writer = &dupHead{dir: dir, d: deps{clock: d.clock, ids: d.ids}, reg: o.reg}, w
+		}
+	}
 	go o.work(stop)
 	return o, func() {
 		close(stop)
@@ -175,8 +183,49 @@ func (o *dupDesk) scanKG(stop <-chan struct{}, kg graph.KGID) {
 			return
 		}
 		if !did {
-			return
+			break
 		}
+	}
+	o.applyDecisions(ctx, kg)
+}
+
+// applyDecisions is the job dupapply for one KG (ADR-0242 decision 4): the decisions of the definitions are put in line with the KG. It follows the scan, so the candidates
+// are as the scan left them when their decided state is put in line with the rows.
+func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
+	if o.head == nil {
+		return
+	}
+	rec := &duplicates.Reconciler{Reg: o.reg, Reader: o.reader, Writer: o.writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock,
+		Audit: func(event string, attrs ...any) {
+			o.log.Info("audit", append([]any{"audit", true, "event", event, "actor", "system", "actor_kind", "system"}, attrs...)...)
+		}}
+	sum, err := rec.Pass(ctx, kg)
+	if err != nil {
+		o.fail(kg, err)
+		return
+	}
+	if sum.Merged+sum.Split+sum.Waiting+sum.Refused+sum.Contradicted > 0 {
+		o.log.Info("the decisions about duplicates were applied", slog.String("kg", kg.String()), slog.Int("merged", sum.Merged), slog.Int("split", sum.Split),
+			slog.Int("waiting_for_lease", sum.Waiting), slog.Int("refused", sum.Refused), slog.Int("contradicted", sum.Contradicted))
+	}
+	if sum.Waiting > 0 {
+		time.AfterFunc(time.Minute, func() { o.scanSoon(kg) }) // an ingest run holds the lease: look again soon
+	}
+}
+
+// definitionsMerged is told that the head of the definitions moved: the decisions of every KG are looked at again soon.
+func (o *dupDesk) definitionsMerged() {
+	if o == nil || o.head == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(o.base, time.Minute)
+	defer cancel()
+	kgs, err := o.kgs.ListKGs(ctx)
+	if err != nil {
+		return
+	}
+	for _, kg := range kgs {
+		o.scanSoon(kg.ID)
 	}
 }
 
@@ -185,4 +234,22 @@ func (o *dupDesk) fail(kg graph.KGID, err error) {
 		return
 	}
 	o.log.Warn("the scan for duplicates of a KG failed and goes on at the next round", slog.String("kg", kg.String()), slog.String("error", err.Error()))
+}
+
+// IdentityEvents is the identity history of the KG (kgread.IdentityEventBook).
+func (o *dupDesk) IdentityEvents(ctx context.Context, kg graph.KGID) ([]graph.IdentityEvent, error) {
+	snap, err := o.reader.Snapshot(ctx, graph.ReadPoint{KG: kg, Kind: graph.ReadLatest})
+	if err != nil {
+		return nil, err
+	}
+	return snap.IdentityEvents(ctx)
+}
+
+// StrongKeys are the strong keys the objects hold now (kgread.DuplicateKeyReader): what a decision keeps of the two objects of a pair.
+func (o *dupDesk) StrongKeys(ctx context.Context, kg graph.KGID, typeID model.ObjectTypeID, ids ...graph.ObjectID) ([]duplicates.ExceptionKey, error) {
+	snap, err := o.reader.Snapshot(ctx, graph.ReadPoint{KG: kg, Kind: graph.ReadLatest})
+	if err != nil {
+		return nil, err
+	}
+	return duplicates.StrongKeysOf(ctx, o.reg(), snap, typeID, ids...)
 }

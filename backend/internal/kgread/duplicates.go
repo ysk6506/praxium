@@ -59,6 +59,13 @@ type DuplicateItem struct {
 	Candidate duplicates.Candidate
 	TypeName  string
 	Objects   [2]*query.GetData
+	// Apply is how far the application of the decision about the pair is, when the book tells (the read of one candidate).
+	Apply duplicates.ApplyView
+}
+
+// DuplicateApplyReader is what a book that keeps how far the decisions are applied also gives.
+type DuplicateApplyReader interface {
+	ApplyOf(ctx context.Context, kg graph.KGID, ids ...string) (map[string]duplicates.ApplyView, error)
 }
 
 // DuplicateListData is a page of candidates. Next is where the page ends when there is more; Truncated says the window of one request ended before the page was
@@ -336,7 +343,15 @@ func (s *Service) DuplicateGet(ctx context.Context, req Request, id string) (Res
 	if !whole && (views[c.A.String()] == nil || views[c.B.String()] == nil) {
 		return zero, NotFound("duplicate_candidate", id)
 	}
-	return Result[DuplicateItem]{Data: s.duplicateItem(c, views), Meta: meta, Reads: reads, Count: 1}, nil
+	item := s.duplicateItem(c, views)
+	if ar, ok := s.Duplicates.(DuplicateApplyReader); ok {
+		applied, err := ar.ApplyOf(ctx, kg, c.ID)
+		if err != nil {
+			return zero, s.Refuse(req, err)
+		}
+		item.Apply = applied[c.ID]
+	}
+	return Result[DuplicateItem]{Data: item, Meta: meta, Reads: reads, Count: 1}, nil
 }
 
 // DuplicateScanData is where the scan of a KG is. A caller whose reads are cut is told how far the scan is and when it last ran, not what it found: the numbers

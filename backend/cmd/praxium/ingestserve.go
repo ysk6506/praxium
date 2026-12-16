@@ -232,7 +232,7 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 	}
 	on.observe = observing
 	var closeDups func()
-	on.dups, closeDups = serveDuplicates(ctx, d, *on, observing.pool)
+	on.dups, closeDups = serveDuplicates(ctx, d, *on, observing.pool, modelFolder(p.opts))
 	closeSources, err := serveSources(ctx, p, d, addr, *on)
 	if err == nil {
 		observing.alertDesk().start() // after the sources: the first heartbeat goes out by what they put together

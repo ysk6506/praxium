@@ -612,6 +612,789 @@
           }
         }
       }
+    },
+    "/v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose": {
+      "post": {
+        "operationId": "proposeDuplicateDecision",
+        "summary": "Propose a decision about a candidate",
+        "description": "Turns what a person decides about a candidate into a proposal of the definitions (ADR-0242, ADR-0245): the row of the pair is put in the item of the exceptions of the type (identity_exceptions), and the proposal goes the way of every change of the definitions (check, approval, merge). A person never writes the item by hand. The caller needs the editor role on the scope of the type and has to read both objects. The approver reads both objects too. When the proposal is merged the job that applies the decisions merges the two objects (same) or keeps them apart for good (different). The answer is the proposal with the summary of its dry run and what the merge would do. The Idempotency-Key is needed.",
+        "tags": ["kg"],
+        "x-required-role": ["editor"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "candidate_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the candidate.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "What is decided.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateDecisionRequest"
+              },
+              "example": {
+                "verdict": "same",
+                "survivor": "obj_0123456789abcdef0123456789abcdef",
+                "reason": "The same chassis, entered twice."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The decision changes nothing: the definitions hold it already.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateDecisionAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "in_review",
+                    "proposal_id": "p-0123456789abcdef",
+                    "risk_grade": "R2",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": ["approver"]
+                    },
+                    "approvals_given": 0,
+                    "set_no": null,
+                    "item": null,
+                    "candidate_id": "dc-285d13eaea67703982c7001c",
+                    "pair": [
+                      "obj_0123456789abcdef0123456789abcdef",
+                      "obj_fedcba9876543210fedcba9876543210"
+                    ],
+                    "verdict": "same",
+                    "merge_preview": {
+                      "links_if_absorbed": [
+                        {
+                          "object_id": "obj_0123456789abcdef0123456789abcdef",
+                          "links": 2
+                        },
+                        {
+                          "object_id": "obj_fedcba9876543210fedcba9876543210",
+                          "links": 1
+                        }
+                      ],
+                      "differing_properties": ["primary_address"],
+                      "scope_changes": []
+                    },
+                    "dry_run": {
+                      "adds": 0,
+                      "modifies": 1,
+                      "removes": 0,
+                      "kg_effect": "none"
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The proposal was merged at once (a test deployment where the caller may approve it).",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateDecisionAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "in_review",
+                    "proposal_id": "p-0123456789abcdef",
+                    "risk_grade": "R2",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": ["approver"]
+                    },
+                    "approvals_given": 0,
+                    "set_no": null,
+                    "item": null,
+                    "candidate_id": "dc-285d13eaea67703982c7001c",
+                    "pair": [
+                      "obj_0123456789abcdef0123456789abcdef",
+                      "obj_fedcba9876543210fedcba9876543210"
+                    ],
+                    "verdict": "same",
+                    "merge_preview": {
+                      "links_if_absorbed": [
+                        {
+                          "object_id": "obj_0123456789abcdef0123456789abcdef",
+                          "links": 2
+                        },
+                        {
+                          "object_id": "obj_fedcba9876543210fedcba9876543210",
+                          "links": 1
+                        }
+                      ],
+                      "differing_properties": ["primary_address"],
+                      "scope_changes": []
+                    },
+                    "dry_run": {
+                      "adds": 0,
+                      "modifies": 1,
+                      "removes": 0,
+                      "kg_effect": "none"
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The proposal waits for its approval.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateDecisionAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "in_review",
+                    "proposal_id": "p-0123456789abcdef",
+                    "risk_grade": "R2",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": ["approver"]
+                    },
+                    "approvals_given": 0,
+                    "set_no": null,
+                    "item": null,
+                    "candidate_id": "dc-285d13eaea67703982c7001c",
+                    "pair": [
+                      "obj_0123456789abcdef0123456789abcdef",
+                      "obj_fedcba9876543210fedcba9876543210"
+                    ],
+                    "verdict": "same",
+                    "merge_preview": {
+                      "links_if_absorbed": [
+                        {
+                          "object_id": "obj_0123456789abcdef0123456789abcdef",
+                          "links": 2
+                        },
+                        {
+                          "object_id": "obj_fedcba9876543210fedcba9876543210",
+                          "links": 1
+                        }
+                      ],
+                      "differing_properties": ["primary_address"],
+                      "scope_changes": []
+                    },
+                    "dry_run": {
+                      "adds": 0,
+                      "modifies": 1,
+                      "removes": 0,
+                      "kg_effect": "none"
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/identity-events/{event_id}:revert": {
+      "post": {
+        "operationId": "revertIdentityEvent",
+        "summary": "Propose to revert a merge",
+        "description": "Makes the proposal that turns the pair of a merge into different, which is how a merge is undone: the identity history is never rewound, so the approved proposal has the job split the two objects and the split is a new event. Only a merge nobody has split can be reverted. The caller needs the editor role on the scope of the type and has to read both objects. The Idempotency-Key is needed.",
+        "tags": ["kg"],
+        "x-required-role": ["editor"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the identity event.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "What is decided.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityRevertRequest"
+              },
+              "example": {
+                "reason": "The two servers are two machines."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The decision changes nothing: the definitions hold it already.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateDecisionAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "in_review",
+                    "proposal_id": "p-0123456789abcdef",
+                    "risk_grade": "R2",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": ["approver"]
+                    },
+                    "approvals_given": 0,
+                    "set_no": null,
+                    "item": null,
+                    "candidate_id": "dc-285d13eaea67703982c7001c",
+                    "pair": [
+                      "obj_0123456789abcdef0123456789abcdef",
+                      "obj_fedcba9876543210fedcba9876543210"
+                    ],
+                    "verdict": "same",
+                    "merge_preview": {
+                      "links_if_absorbed": [
+                        {
+                          "object_id": "obj_0123456789abcdef0123456789abcdef",
+                          "links": 2
+                        },
+                        {
+                          "object_id": "obj_fedcba9876543210fedcba9876543210",
+                          "links": 1
+                        }
+                      ],
+                      "differing_properties": ["primary_address"],
+                      "scope_changes": []
+                    },
+                    "dry_run": {
+                      "adds": 0,
+                      "modifies": 1,
+                      "removes": 0,
+                      "kg_effect": "none"
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The proposal was merged at once (a test deployment where the caller may approve it).",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateDecisionAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "in_review",
+                    "proposal_id": "p-0123456789abcdef",
+                    "risk_grade": "R2",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": ["approver"]
+                    },
+                    "approvals_given": 0,
+                    "set_no": null,
+                    "item": null,
+                    "candidate_id": "dc-285d13eaea67703982c7001c",
+                    "pair": [
+                      "obj_0123456789abcdef0123456789abcdef",
+                      "obj_fedcba9876543210fedcba9876543210"
+                    ],
+                    "verdict": "same",
+                    "merge_preview": {
+                      "links_if_absorbed": [
+                        {
+                          "object_id": "obj_0123456789abcdef0123456789abcdef",
+                          "links": 2
+                        },
+                        {
+                          "object_id": "obj_fedcba9876543210fedcba9876543210",
+                          "links": 1
+                        }
+                      ],
+                      "differing_properties": ["primary_address"],
+                      "scope_changes": []
+                    },
+                    "dry_run": {
+                      "adds": 0,
+                      "modifies": 1,
+                      "removes": 0,
+                      "kg_effect": "none"
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The proposal waits for its approval.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateDecisionAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "in_review",
+                    "proposal_id": "p-0123456789abcdef",
+                    "risk_grade": "R2",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": ["approver"]
+                    },
+                    "approvals_given": 0,
+                    "set_no": null,
+                    "item": null,
+                    "candidate_id": "dc-285d13eaea67703982c7001c",
+                    "pair": [
+                      "obj_0123456789abcdef0123456789abcdef",
+                      "obj_fedcba9876543210fedcba9876543210"
+                    ],
+                    "verdict": "same",
+                    "merge_preview": {
+                      "links_if_absorbed": [
+                        {
+                          "object_id": "obj_0123456789abcdef0123456789abcdef",
+                          "links": 2
+                        },
+                        {
+                          "object_id": "obj_fedcba9876543210fedcba9876543210",
+                          "links": 1
+                        }
+                      ],
+                      "differing_properties": ["primary_address"],
+                      "scope_changes": []
+                    },
+                    "dry_run": {
+                      "adds": 0,
+                      "modifies": 1,
+                      "removes": 0,
+                      "kg_effect": "none"
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/identity-events": {
+      "get": {
+        "operationId": "listIdentityEvents",
+        "summary": "List the identity history of a KG",
+        "description": "The merges, splits and revivals of objects, the newest first. An event is listed for a caller who reads both of its objects. The history is never rewound: a merge that was wrong is split by a decision (see the revert of an event), and the split is a new event. Filters: kind (merge, split, revive) and object_id (either of the two objects).",
+        "tags": ["kg"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "object",
+                  "description": "The kind of the event: merge, split or revive.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    }
+                  }
+                },
+                "object_id": {
+                  "type": "object",
+                  "description": "The events that have this object, absorbed or surviving.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of events.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityEventList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "event_id": "ie-4-0",
+                      "kind": "merge",
+                      "change_seq": 4,
+                      "object_type": "PhysicalServer",
+                      "retired": {
+                        "object_id": "obj_fedcba9876543210fedcba9876543210",
+                        "object_type": "PhysicalServer",
+                        "display_name": "srv-1.example.test"
+                      },
+                      "into": {
+                        "object_id": "obj_0123456789abcdef0123456789abcdef",
+                        "object_type": "PhysicalServer",
+                        "display_name": "Server SN-1"
+                      },
+                      "links_moved": 1,
+                      "revertible": true
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "total": 1,
+                      "total_relation": "eq",
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null,
+                      "has_more": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/identity-events/{event_id}": {
+      "get": {
+        "operationId": "getIdentityEvent",
+        "summary": "Read one identity event",
+        "description": "One event with the map of the links that moved (the old link id and the new one). An event that is not there and one with an object the caller cannot read answer the same: not found.",
+        "tags": ["kg"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the identity event.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityEventAnswer"
+                },
+                "example": {
+                  "data": {
+                    "event_id": "ie-4-0",
+                    "kind": "merge",
+                    "change_seq": 4,
+                    "object_type": "PhysicalServer",
+                    "retired": {
+                      "object_id": "obj_fedcba9876543210fedcba9876543210",
+                      "object_type": "PhysicalServer",
+                      "display_name": "srv-1.example.test"
+                    },
+                    "into": {
+                      "object_id": "obj_0123456789abcdef0123456789abcdef",
+                      "object_type": "PhysicalServer",
+                      "display_name": "Server SN-1"
+                    },
+                    "links_moved": 1,
+                    "revertible": true,
+                    "link_map": [
+                      {
+                        "old_link_id": "lnk_0123456789abcdef0123456789abcdef",
+                        "new_link_id": "lnk_fedcba9876543210fedcba9876543210"
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
     }
   }
 }
