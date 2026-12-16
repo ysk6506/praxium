@@ -658,6 +658,42 @@
           "strength": "strong"
         }
       ]
+    },
+    {
+      "id": "ot.project",
+      "type_no": 192,
+      "name": "Project",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "자원을 신청하고 쓰는 과제(연구, 제품 개발 등)",
+      "properties": [
+        {
+          "id": "pr.project.project_code",
+          "attr_no": 809,
+          "name": "project_code",
+          "value_type": "vt.string",
+          "change_class": "static",
+          "required": true
+        },
+        {
+          "id": "pr.project.project_kind",
+          "attr_no": 810,
+          "name": "project_kind",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["research", "product", "operations", "other"]
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.project.project_code"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

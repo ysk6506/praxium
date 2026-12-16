@@ -67,26 +67,39 @@ type trialHolder struct {
 	owner  string
 	limits httpapi.TrialLimits
 	base   context.Context
+	keys   trialKeys
 	desk   *trialDesk
 }
 
-func (h *trialHolder) set(base context.Context, store trialStore, owner string, limits httpapi.TrialLimits) {
+// trialKeys gives the key provider a trial hashes with (hashKeys.ForTrial).
+type trialKeys func(ctx context.Context, kg graph.KGID) (graph.KeyProvider, error)
+
+func (h *trialHolder) set(base context.Context, store trialStore, owner string, limits httpapi.TrialLimits, keys trialKeys) {
 	if h == nil {
 		return
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.base, h.store, h.owner, h.limits = base, store, owner, limits
+	h.base, h.store, h.owner, h.limits, h.keys = base, store, owner, limits, keys
+}
+
+// trialReady is what the holder gives once the service of the runs was made.
+type trialReady struct {
+	base   context.Context
+	store  trialStore
+	owner  string
+	limits httpapi.TrialLimits
+	keys   trialKeys
 }
 
 // ready gives the parts when the service of the runs was made.
-func (h *trialHolder) ready() (context.Context, trialStore, string, httpapi.TrialLimits, bool) {
+func (h *trialHolder) ready() (trialReady, bool) {
 	if h == nil {
-		return nil, nil, "", httpapi.TrialLimits{}, false
+		return trialReady{}, false
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.base, h.store, h.owner, h.limits, h.store != nil
+	return trialReady{base: h.base, store: h.store, owner: h.owner, limits: h.limits, keys: h.keys}, h.store != nil
 }
 
 func (h *trialHolder) attach(d *trialDesk) {
@@ -119,6 +132,7 @@ type trialDesk struct {
 	owner  string
 	limits httpapi.TrialLimits
 	base   context.Context
+	keys   trialKeys
 	// hold says whether an operator put a source on hold, for the reason a source that is not collected is shown with.
 	hold func(string) bool
 
@@ -142,14 +156,15 @@ type trialParts struct {
 
 // newTrialDesk makes the service, lets go of what trials of this server left when it stopped, and starts the sweep that lets go of the rest.
 func newTrialDesk(h *trialHolder, p trialParts) *trialDesk {
-	base, store, owner, limits, ok := h.ready()
+	r, ok := h.ready()
 	if !ok {
 		return nil
 	}
-	d := &trialDesk{store: store, items: p.items, ops: p.ops, kgs: p.kgs, events: p.events, clock: p.clock, log: p.log, owner: owner, limits: limits, base: base, hold: p.hold,
+	store := r.store
+	d := &trialDesk{store: store, items: p.items, ops: p.ops, kgs: p.kgs, events: p.events, clock: p.clock, log: p.log, owner: r.owner, limits: r.limits, base: r.base, keys: r.keys, hold: p.hold,
 		live: map[int64]context.CancelCauseFunc{}}
 	lost := d.resultOf(trialOutcome{end: trialEnd{Class: string(ingest.EndTransient), Code: endTrialStopped, Reason: "the server stopped while the trial ran"}})
-	if _, err := store.SweepTrials(base, p.clock.Now(), owner, lost); err != nil {
+	if _, err := store.SweepTrials(r.base, p.clock.Now(), r.owner, lost); err != nil {
 		d.log.Warn("praxium could not let go of the trials a stop left", slog.String("error", err.Error()))
 	}
 	d.wg.Add(1)

@@ -1,0 +1,794 @@
+{
+  "layer": "scheduling",
+  "types": [
+    {
+      "id": "ot.scheduler",
+      "type_no": 183,
+      "name": "Scheduler",
+      "tier": "extension",
+      "traits": ["tr.common", "tr.manageable"],
+      "description": "작업의 배치를 정하는 제어부(HPC 배치 스케줄러, 쿠버네티스의 스케줄러와 큐 제어기)",
+      "crosswalk": [
+        {
+          "standard": "Slurm",
+          "item": "cluster",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Kueue",
+          "item": "Kueue controller",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Volcano",
+          "item": "scheduler",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Kubernetes",
+          "item": "kube-scheduler",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.scheduler.scheduler_family",
+          "attr_no": 764,
+          "name": "scheduler_family",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["hpc_batch", "kubernetes"],
+          "required": true
+        },
+        {
+          "id": "pr.scheduler.scheduler_kind",
+          "attr_no": 765,
+          "name": "scheduler_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["slurm", "kube_scheduler", "kueue", "volcano", "other"],
+          "required": true
+        },
+        {
+          "id": "pr.scheduler.cluster_name",
+          "attr_no": 766,
+          "name": "cluster_name",
+          "value_type": "vt.string",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.scheduler.version",
+          "attr_no": 767,
+          "name": "version",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.scheduler.scheduler_family"
+            },
+            {
+              "property": "pr.scheduler.cluster_name"
+            }
+          ]
+        },
+        {
+          "strength": "strong",
+          "scheme": "is.scheduler_object_uid"
+        }
+      ]
+    },
+    {
+      "id": "ot.queue",
+      "type_no": 184,
+      "name": "Queue",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "작업이 기다리는 대기열",
+      "crosswalk": [
+        {
+          "standard": "Slurm",
+          "item": "partition",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Kueue",
+          "item": "ClusterQueue, LocalQueue",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Volcano",
+          "item": "Queue",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.queue.queue_kind",
+          "attr_no": 768,
+          "name": "queue_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["partition", "cluster_queue", "local_queue", "volcano_queue", "other"],
+          "required": true
+        },
+        {
+          "id": "pr.queue.priority",
+          "attr_no": 769,
+          "name": "priority",
+          "value_type": "vt.integer",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.queue.state",
+          "attr_no": 770,
+          "name": "state",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["open", "closed", "draining", "unknown"]
+        },
+        {
+          "id": "pr.queue.pending_jobs",
+          "attr_no": 771,
+          "name": "pending_jobs",
+          "value_type": "vt.integer",
+          "change_class": "dynamic"
+        },
+        {
+          "id": "pr.queue.running_jobs",
+          "attr_no": 772,
+          "name": "running_jobs",
+          "value_type": "vt.integer",
+          "change_class": "dynamic"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.part_of"
+            },
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        },
+        {
+          "strength": "strong",
+          "scheme": "is.scheduler_object_uid"
+        }
+      ]
+    },
+    {
+      "id": "ot.capacity_pool",
+      "type_no": 185,
+      "name": "CapacityPool",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "스케줄러가 쓰는 자원 묶음(노드 집합, 자원 형태, 장치 종류)",
+      "crosswalk": [
+        {
+          "standard": "Slurm",
+          "item": "partition node set, GRES type",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Kueue",
+          "item": "ResourceFlavor",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Kubernetes DRA",
+          "item": "DeviceClass, ResourceSlice pool",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.capacity_pool.pool_kind",
+          "attr_no": 773,
+          "name": "pool_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["node_set", "resource_flavor", "device_class", "other"],
+          "required": true
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.managed_by"
+            },
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.scheduler_node",
+      "type_no": 186,
+      "name": "SchedulerNode",
+      "tier": "extension",
+      "traits": ["tr.common", "tr.job_host"],
+      "description": "스케줄러에 올라 있는 노드(쿠버네티스는 ClusterNode가 이 자리)",
+      "crosswalk": [
+        {
+          "standard": "Slurm",
+          "item": "node",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "properties": [],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.managed_by"
+            },
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.job",
+      "type_no": 187,
+      "name": "Job",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "스케줄러가 한 덩어리로 받는 작업(이름은 작업 번호 같은 중립 값)",
+      "crosswalk": [
+        {
+          "standard": "Slurm",
+          "item": "job",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Kueue",
+          "item": "Workload",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Volcano",
+          "item": "VolcanoJob, PodGroup",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Kubernetes",
+          "item": "Job",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "retention_class": "ephemeral",
+      "properties": [
+        {
+          "id": "pr.job.job_number",
+          "attr_no": 774,
+          "name": "job_number",
+          "value_type": "vt.string",
+          "change_class": "static",
+          "required": true
+        },
+        {
+          "id": "pr.job.job_kind",
+          "attr_no": 775,
+          "name": "job_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["batch", "service", "interactive", "array_task"],
+          "required": true
+        },
+        {
+          "id": "pr.job.job_state",
+          "attr_no": 776,
+          "name": "job_state",
+          "value_type": "vt.enum",
+          "change_class": "dynamic",
+          "enum_values": [
+            "pending",
+            "running",
+            "suspended",
+            "completed",
+            "failed",
+            "cancelled",
+            "timeout",
+            "other"
+          ]
+        },
+        {
+          "id": "pr.job.workload_purpose",
+          "attr_no": 777,
+          "name": "workload_purpose",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": [
+            "training",
+            "inference",
+            "fine_tuning",
+            "evaluation",
+            "interactive",
+            "other"
+          ]
+        },
+        {
+          "id": "pr.job.submitted_at",
+          "attr_no": 778,
+          "name": "submitted_at",
+          "value_type": "vt.time",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.job.started_at",
+          "attr_no": 779,
+          "name": "started_at",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.job.ended_at",
+          "attr_no": 780,
+          "name": "ended_at",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.job.gpu_count",
+          "attr_no": 781,
+          "name": "gpu_count",
+          "value_type": "vt.integer",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.job.project_code",
+          "attr_no": 782,
+          "name": "project_code",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.job.service_name",
+          "attr_no": 783,
+          "name": "service_name",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.job.requested_job_name",
+          "attr_no": 784,
+          "name": "requested_job_name",
+          "value_type": "vt.string",
+          "change_class": "slow",
+          "sensitivity": "restricted",
+          "description": "사용자가 붙인 작업 이름(사람이 쓴 글이므로 기본 꺼짐)"
+        },
+        {
+          "id": "pr.job.owner_team",
+          "attr_no": 907,
+          "name": "owner_team",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.managed_by"
+            },
+            {
+              "property": "pr.job.job_number"
+            },
+            {
+              "property": "pr.job.submitted_at"
+            }
+          ]
+        },
+        {
+          "strength": "strong",
+          "scheme": "is.scheduler_object_uid"
+        },
+        {
+          "strength": "strong",
+          "scheme": "is.slurm_job_key"
+        }
+      ]
+    },
+    {
+      "id": "ot.allocation",
+      "type_no": 188,
+      "name": "Allocation",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "어느 작업이 어느 자원을 쓰는 중(링크는 속성을 못 가지므로 객체로 둔다)",
+      "crosswalk": [
+        {
+          "standard": "Slurm",
+          "item": "allocated nodes and GRES",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Kueue",
+          "item": "admission flavor assignment",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Kubernetes DRA",
+          "item": "ResourceClaim allocation result",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "retention_class": "ephemeral",
+      "properties": [
+        {
+          "id": "pr.allocation.allocation_state",
+          "attr_no": 785,
+          "name": "allocation_state",
+          "value_type": "vt.enum",
+          "change_class": "dynamic",
+          "enum_values": ["pending", "active", "ended"]
+        },
+        {
+          "id": "pr.allocation.resource_set",
+          "attr_no": 786,
+          "name": "resource_set",
+          "value_type": "vt.string",
+          "change_class": "static",
+          "required": true,
+          "description": "할당된 자원을 가리키는 중립 값(노드 이름과 자원 종류 등)"
+        },
+        {
+          "id": "pr.allocation.resource_kind",
+          "attr_no": 787,
+          "name": "resource_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["gpu", "gpu_partition", "cpu_core", "memory_gib", "node", "other"]
+        },
+        {
+          "id": "pr.allocation.amount",
+          "attr_no": 788,
+          "name": "amount",
+          "value_type": "vt.integer",
+          "change_class": "slow",
+          "description": "resource_kind의 단위로 센 양"
+        },
+        {
+          "id": "pr.allocation.started_at",
+          "attr_no": 789,
+          "name": "started_at",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.allocation.ended_at",
+          "attr_no": 790,
+          "name": "ended_at",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.allocation.project_code",
+          "attr_no": 791,
+          "name": "project_code",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.allocation.service_name",
+          "attr_no": 792,
+          "name": "service_name",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.allocation.owner_team",
+          "attr_no": 908,
+          "name": "owner_team",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.part_of"
+            },
+            {
+              "property": "pr.allocation.resource_set"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.reservation",
+      "type_no": 189,
+      "name": "Reservation",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "미리 잡아 둔 자원",
+      "crosswalk": [
+        {
+          "standard": "Slurm",
+          "item": "reservation",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.reservation.starts_at",
+          "attr_no": 793,
+          "name": "starts_at",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.reservation.ends_at",
+          "attr_no": 794,
+          "name": "ends_at",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.reservation.resource_kind",
+          "attr_no": 795,
+          "name": "resource_kind",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["gpu", "gpu_partition", "cpu_core", "memory_gib", "node", "other"]
+        },
+        {
+          "id": "pr.reservation.amount",
+          "attr_no": 796,
+          "name": "amount",
+          "value_type": "vt.integer",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.reservation.state",
+          "attr_no": 797,
+          "name": "state",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["planned", "active", "ended", "cancelled"]
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.managed_by"
+            },
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.usage_limit",
+      "type_no": 190,
+      "name": "UsageLimit",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "사용 한도(쿼터, 빌려 쓰기, 최대 실행 시간, 공정 분배 가중치)",
+      "crosswalk": [
+        {
+          "standard": "Slurm",
+          "item": "QOS, association limits, fairshare",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Kueue",
+          "item": "nominalQuota, borrowingLimit",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Volcano",
+          "item": "Queue capability, guarantee",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Kubernetes",
+          "item": "ResourceQuota",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.usage_limit.limit_kind",
+          "attr_no": 798,
+          "name": "limit_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["quota", "borrow_limit", "max_runtime", "fairshare_weight", "other"],
+          "required": true
+        },
+        {
+          "id": "pr.usage_limit.resource_kind",
+          "attr_no": 799,
+          "name": "resource_kind",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": [
+            "gpu",
+            "gpu_partition",
+            "cpu_core",
+            "memory_gib",
+            "node",
+            "job_count",
+            "other"
+          ]
+        },
+        {
+          "id": "pr.usage_limit.amount",
+          "attr_no": 800,
+          "name": "amount",
+          "value_type": "vt.integer",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.usage_limit.period",
+          "attr_no": 801,
+          "name": "period",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["none", "day", "week", "month", "year"]
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.managed_by"
+            },
+            {
+              "context": "lt.applies_to"
+            },
+            {
+              "property": "pr.usage_limit.limit_kind"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.usage_summary",
+      "type_no": 191,
+      "name": "UsageSummary",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "기간별 실제 사용 요약(시계열 대신 합계만 둔다)",
+      "properties": [
+        {
+          "id": "pr.usage_summary.period_start",
+          "attr_no": 802,
+          "name": "period_start",
+          "value_type": "vt.time",
+          "change_class": "static",
+          "required": true
+        },
+        {
+          "id": "pr.usage_summary.period_end",
+          "attr_no": 803,
+          "name": "period_end",
+          "value_type": "vt.time",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.usage_summary.resource_kind",
+          "attr_no": 804,
+          "name": "resource_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["gpu_hour", "gpu_partition_hour", "cpu_core_hour", "node_hour", "other"]
+        },
+        {
+          "id": "pr.usage_summary.amount_used",
+          "attr_no": 805,
+          "name": "amount_used",
+          "value_type": "vt.number",
+          "change_class": "slow",
+          "sensitivity": "restricted",
+          "description": "사용자별 합계가 될 수 있어 기본 restricted"
+        },
+        {
+          "id": "pr.usage_summary.workload_purpose",
+          "attr_no": 806,
+          "name": "workload_purpose",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": [
+            "training",
+            "inference",
+            "fine_tuning",
+            "evaluation",
+            "interactive",
+            "other"
+          ]
+        },
+        {
+          "id": "pr.usage_summary.project_code",
+          "attr_no": 807,
+          "name": "project_code",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.usage_summary.service_name",
+          "attr_no": 808,
+          "name": "service_name",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.usage_summary.owner_team",
+          "attr_no": 909,
+          "name": "owner_team",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.applies_to"
+            },
+            {
+              "property": "pr.usage_summary.period_start"
+            },
+            {
+              "property": "pr.usage_summary.resource_kind"
+            },
+            {
+              "property": "pr.usage_summary.workload_purpose"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

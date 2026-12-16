@@ -36,7 +36,8 @@ follows:
 | 필드 | 설명 |
 |---|---|
 | id, type_no, name, namespace | 변하지 않는 id, 행과 프로젝션이 이름 대신 사용하는 `type_no`, 이름(4절), 이름 공간(`std`, `org`, `ext`와 예약된 `sys`. 3.7) |
-| layer | 표준 모델의 9개 층과 10번째 층 `system`(`sys` 타입이 놓이는 층) 가운데 하나(standard-model). 권한의 타입 범위를 층으로 지정할 수 있는 것은 이 필드 때문이에요. 사용자가 추가한 타입은 부모의 층을 따라요 |
+| layer | 표준 모델의 9개 층과 2판이 더한 5개 층(`accelerator`, `scheduling`, `software`, `ai`, `planning`)과 `system`(`sys` 타입이 놓이는 층) 가운데 하나(standard-model). 권한의 타입 범위를 층으로 지정할 수 있는 것은 이 필드 때문이에요. 사용자가 추가한 타입은 부모의 층을 따라요 |
+| crosswalk, retention_class | 2판(ADR-0243)이 더한 선택 필드예요. `crosswalk`는 표준 이름과 항목과 관계(`same`, `narrower`, `broader`, `related`)를 적은 대응표이고 모델 해시에 넣지 않아요. `retention_class`는 `durable`(기본)이나 `ephemeral`(수명이 짧고 수가 많은 작업 같은 것)이에요. 끝난 `ephemeral` 객체는 소스의 끝 사건이 오면 그 즉시, 아니면 "연속으로 안 보임" 규칙으로 닫고 이력은 보존 기간이 지워요 |
 | scope_keys | 이 타입에서 `scope_key: true`로 선언한 속성(3.2)의 이름. 읽기 권한의 객체 조건에 사용하고(사이트, 환경, 담당 조직 같은 것), 타입 하나에 4개까지예요. 하위 타입은 상속해요. `versioned`이고 식별 키처럼 다뤄 임의로 바뀌지 않아요(ADR-0012, REQ-165) |
 | parent | 부모 타입. 하나만 있어요. 부모의 속성은 자식이 모두 물려받아요 |
 | traits | 특성 목록 (3.4) |

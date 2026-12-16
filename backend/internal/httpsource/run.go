@@ -45,9 +45,18 @@ type run struct {
 	// lifeNoted says that the event of a lifetime that could not be read was told.
 	lifeNoted bool
 	pace      *pacer
-	pager     *pager
-	maxPages  int
-	prog      progress
+	// inScan says that the requests being sent read the steps before the one the dataset reads, which a check and a preview do not count.
+	inScan bool
+	// useMemo says that the answers are shared with the other datasets of the read (the dataset names a read of the source).
+	useMemo bool
+	// trackUp says that a step of the line reads the values of the steps two or more before it (^.^.), so every step keeps them.
+	trackUp bool
+	// gate is the gate of the host this read is at, and share what the read holds of it.
+	gate     *hostGate
+	share    *gateShare
+	pager    *pager
+	maxPages int
+	prog     progress
 	// taken is the bytes of the responses of the dataset read so far, after they were unpacked (REQ-488).
 	taken int
 	// keep says that the exchanges are kept, for a preview.
@@ -98,7 +107,9 @@ func (r *Reader) begin(ctx context.Context, source string, ds ingest.Dataset, pu
 		rn.maxPages = ingest.DefaultMaxPages
 	}
 	rn.where = address{host, port}
-	doer, err := r.cfg.Connect(egress.ClientOptions{CAPEM: r.set.caPEM, Pins: r.set.pins, Timeout: r.set.timeout})
+	rn.useMemo = ds.Read != ""
+	rn.gate, rn.share = r.cfg.Gates.join(r.cfg.Clock, r.cfg.Sleep, host, port, r.set.interval, r.set.slots)
+	doer, err := r.cfg.Connect(egress.ClientOptions{CAPEM: r.set.caPEM, Pins: r.set.pins, Timeout: r.set.timeout, Endpoints: r.set.apiEndpoint()})
 	if err != nil {
 		err = rn.fail(ingest.SrcTLSRejected, "the certificate settings of the source could not be used (ca_pem or tls.pins)", err)
 		sg.close()
@@ -131,7 +142,7 @@ func (rn *run) connectToken() error {
 	if !ok {
 		return ingest.NewSourceError(ingest.SrcInternal, "the token request goes to another host and the secret was not opened for it", nil)
 	}
-	doer, err := rn.r.cfg.Connect(egress.ClientOptions{CAPEM: rn.set.token.caPEM, Timeout: rn.set.timeout})
+	doer, err := rn.r.cfg.Connect(egress.ClientOptions{CAPEM: rn.set.token.caPEM, Timeout: rn.set.timeout, Endpoints: rn.set.tokenEndpoint()})
 	if err != nil {
 		return rn.fail(ingest.SrcTLSRejected, "the certificate authority of the token host could not be used (auth.request.ca_pem)", err)
 	}
@@ -156,6 +167,9 @@ func (r *Reader) admit(source string, ds ingest.Dataset) error {
 }
 
 func (rn *run) close() {
+	if rn.gate != nil {
+		rn.gate.leave(rn.share)
+	}
 	rn.open.closeBody()
 	rn.signer.close()
 	rn.doer.CloseIdleConnections()

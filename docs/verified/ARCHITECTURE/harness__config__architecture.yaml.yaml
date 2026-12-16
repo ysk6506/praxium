@@ -1,7 +1,7 @@
 doc: "ARCHITECTURE.md"
 target: "harness/config/architecture.yaml"
-hash: "b1b72ee159f0710f"
-date: "2026-12-02"
-note: "architecture.yaml에 test_first(go test 시작 순서, ADR-0151)만 더해졌다. 단위와 의존 방향, 모듈 표는 바뀌지 않았다"
+hash: "3c8b6b4608ff03ce"
+date: "2026-12-16"
+note: "TD-0004/TD-0006: 한국어 부품을 화면으로 옮긴 것과 정규 인코딩 SHA-256 추가에 맞춰 core.kernel 설명(18줄, 81줄)을 고쳤다"
 text_changed: true
-doc_hash: "a414af1d8bc0c679"
+doc_hash: "f085dca13aae63d7"

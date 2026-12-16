@@ -25,19 +25,21 @@ import (
 var _ ingest.Differ = (*Store)(nil)
 
 // The sources the rows phase reads, in order: the objects the run staged (and their identifiers), the objects it retires (and the links at
-// them), the links it staged, the links of the KG that a record of the run made, the links the isolation took out, and the keys it binds.
+// them), the links it staged, the links of the KG that a record of the run made, the links the isolation took out, the links of the source of
+// a run that computes everything of it that no record stands under any more (TD-0020), and the keys it binds.
 const (
 	diffPartObjects = "objects"
 	diffPartRetire  = "retire"
 	diffPartLinks   = "links"
 	diffPartRefs    = "refs"
 	diffPartIso     = "iso"
+	diffPartOrphans = "orphans"
 	diffPartKeys    = "keys"
 )
 
 // diffParts lists the sources in the order they are read.
 func diffParts() []string {
-	return []string{diffPartObjects, diffPartRetire, diffPartLinks, diffPartRefs, diffPartIso, diffPartKeys}
+	return []string{diffPartObjects, diffPartRetire, diffPartLinks, diffPartRefs, diffPartIso, diffPartOrphans, diffPartKeys}
 }
 
 // diffKeyCur is the place in the keys: the last key done.
@@ -77,6 +79,8 @@ type diffRun struct {
 	sp   pgschema.Space
 	st   *diffState
 	seen identObserver
+	// fullSrc is the source of the run when it computes everything of it, as for the isolation (isoRun.fullSrc)
+	fullSrc int64
 }
 
 func (r *diffRun) saw(tx *sql.Tx, what, query string, args ...any) {
@@ -96,7 +100,7 @@ func (r *diffRun) q(query string) string {
 		"{KO}", code(pgschema.DiffKindObject), "{KK}", code(pgschema.DiffKindKey), "{KL}", code(pgschema.DiffKindLink), "{KI}", code(pgschema.DiffKindIdentifier),
 		"{CA}", code(pgschema.ChangeKindAdded), "{CC}", code(pgschema.ChangeKindChanged), "{CR}", code(pgschema.ChangeKindRetired),
 	).Replace(query)
-	return (&isoRun{sp: r.sp}).q(own)
+	return (&isoRun{sp: r.sp, fullSrc: r.fullSrc}).q(own)
 }
 
 // exec runs one statement and gives the rows it changed.
@@ -109,6 +113,27 @@ func (r *diffRun) exec(ctx context.Context, tx *sql.Tx, what, query string, args
 	}
 	n, _ := res.RowsAffected()
 	return int(n), nil
+}
+
+// rangeEnd runs a statement that finds the end of the range of a unit: the rows after a place, in the order of an index, skipping the rows
+// of the unit and giving the next one (ORDER BY key OFFSET LIMIT), or counting them. It asks the plan to read the index from the place and
+// stop after the unit, so the sort is turned off for the statement. Left to the planner, it sometimes chooses a bitmap scan of every row
+// after the place and a sort of them (when its statistics of a table that the run is filling are old), and then each unit reads all the
+// rows that are left of its kind and type, not the rows of its range. found is false when there is no such row.
+func (r *diffRun) rangeEnd(ctx context.Context, tx *sql.Tx, what, query string, dest []any, args ...any) (found bool, err error) {
+	if _, err := tx.ExecContext(ctx, "SET LOCAL enable_sort = off"); err != nil {
+		return false, dbErr(err, what)
+	}
+	q := r.q(query)
+	r.saw(tx, what, q, args...)
+	err = tx.QueryRowContext(ctx, q, args...).Scan(dest...)
+	if err != nil && !isNoRows(err) {
+		return false, dbErr(err, what)
+	}
+	if _, serr := tx.ExecContext(ctx, "SET LOCAL enable_sort = on"); serr != nil {
+		return false, dbErr(serr, what)
+	}
+	return err == nil, nil
 }
 
 // query runs one statement that gives rows, and gives them to scan.
@@ -231,7 +256,11 @@ func (s *Store) loadDiff(ctx context.Context, tx *sql.Tx, lease ingest.RunLease,
 	if in.Diff.Tally == nil {
 		in.Diff.Tally = map[string]int{}
 	}
-	return &diffRun{sp: sp, st: &in.Diff, seen: s.diffSeen}, true, nil
+	full, err := fullSourceOf(run)
+	if err != nil {
+		return nil, false, err
+	}
+	return &diffRun{sp: sp, st: &in.Diff, seen: s.diffSeen, fullSrc: full}, true, nil
 }
 
 // mustDiff is loadDiff for a call that needs the step to have begun.

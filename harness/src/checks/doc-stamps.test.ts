@@ -2,7 +2,7 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
-import { docsRepo, front } from "../test-support/docs-repo";
+import { changeTarget, docsRepo, front } from "../test-support/docs-repo";
 import { MAX_BATCH_TARGETS, reverify } from "./doc-audit";
 import { readDocRecords } from "./doc-records";
 
@@ -24,6 +24,7 @@ describe("verification notes [REQ-020]", () => {
     expect(first).toContain("fixture");
     expect(() => reverify(root, "docs/guide.md", first, TODAY)).toThrow(/same as the one/);
     expect(() => reverify(root, "docs/guide.md", `  ${first} `, TODAY)).toThrow(/package.json/);
+    changeTarget(root);
     reverify(root, "docs/guide.md", "read it against package.json again", TODAY);
     expect(readDocRecords(root, "docs/guide.md").records.get("package.json")?.note).toBe(
       "read it against package.json again",
@@ -32,6 +33,7 @@ describe("verification notes [REQ-020]", () => {
 
   test("the same words on another target or another document are fine", () => {
     const root = docsRepo({});
+    changeTarget(root);
     reverify(root, "docs/guide.md", "read it", TODAY);
     reverify(root, "docs/index.md", "read it", TODAY);
     expect(readDocRecords(root, "docs/index.md").records.size).toBe(1);

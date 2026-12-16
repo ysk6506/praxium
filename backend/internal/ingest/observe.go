@@ -11,14 +11,15 @@ import "context"
 type EventKind string
 
 const (
-	EventRequest    EventKind = "request"    // a request or a query begins
-	EventResponse   EventKind = "response"   // the answer came
-	EventRetry      EventKind = "retry"      // the read waits and tries again
-	EventPage       EventKind = "page"       // a page was given
-	EventIncomplete EventKind = "incomplete" // the dataset will not be read to its end
-	EventFailed     EventKind = "failed"     // the read ended with an error
-	EventSkipped    EventKind = "skipped"    // values of a parent were not used (their number, never the values; ADR-0111)
-	EventTokenLeft  EventKind = "token_left" // a page goes without its token, which would hold a value of the secret (ADR-0097, ADR-0157)
+	EventRequest     EventKind = "request"      // a request or a query begins
+	EventResponse    EventKind = "response"     // the answer came
+	EventRetry       EventKind = "retry"        // the read waits and tries again
+	EventRateReduced EventKind = "rate_reduced" // the source answered 429 or 503, so the rest of the read goes slower (ADR-0239)
+	EventPage        EventKind = "page"         // a page was given
+	EventIncomplete  EventKind = "incomplete"   // the dataset will not be read to its end
+	EventFailed      EventKind = "failed"       // the read ended with an error
+	EventSkipped     EventKind = "skipped"      // values of a parent were not used (their number, never the values; ADR-0111)
+	EventTokenLeft   EventKind = "token_left"   // a page goes without its token, which would hold a value of the secret (ADR-0097, ADR-0157)
 )
 
 // Event is what an adapter may tell about one thing that happened. It is made only of what a log may hold: where (the

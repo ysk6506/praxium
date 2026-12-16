@@ -160,7 +160,7 @@ func objectTypeTree(t ObjectType) map[string]any {
 	for i, id := range t.Traits {
 		traits[i] = id.String()
 	}
-	return map[string]any{
+	tree := map[string]any{
 		"id":             t.ID.String(),
 		"namespace":      string(t.Namespace),
 		"layer":          string(t.Layer),
@@ -175,6 +175,10 @@ func objectTypeTree(t ObjectType) map[string]any {
 		"status":         string(statusOf(t.Status)),
 		"superseded_by":  t.SupersededBy.String(),
 	}
+	if t.RetentionClass != "" {
+		tree["retention_class"] = t.RetentionClass
+	}
+	return tree
 }
 
 // identityKeyTree keeps the components in order: the order of the parts of a
@@ -204,7 +208,17 @@ func keyComponentTree(c KeyComponent) map[string]any {
 }
 
 func schemeTree(s IdentifierScheme) (string, any) {
-	return s.ID.String(), map[string]any{"id": s.ID.String(), "namespace": string(s.Namespace), "normalizer": s.Normalizer.String()}
+	tree := map[string]any{"id": s.ID.String(), "namespace": string(s.Namespace), "normalizer": s.Normalizer.String()}
+	if s.Scope != "" {
+		tree["scope"] = s.Scope
+	}
+	if s.Reuse != "" {
+		tree["reuse"] = s.Reuse
+	}
+	if len(s.PlaceholderValues) > 0 {
+		tree["placeholder_values"] = sortedStrings(s.PlaceholderValues)
+	}
+	return s.ID.String(), tree
 }
 
 func endpointTree(e Endpoint) map[string]any {

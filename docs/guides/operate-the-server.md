@@ -515,7 +515,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" -H "Idempote
 
 ### 트라이얼 수집과 정의 쓰기의 짧은 길 (ADR-0245)
 
-**직접 적용이 없어졌어요.** 이전 버전의 `POST /v1/definition-items:apply`(소스와 매핑을 검토 없이 바로 저장)와 `:validate`는 없어요. 소스와 매핑도 다른 정의와 같은 흐름(초안, 검사, 제안, 승인, 적용)으로 써요. 하나는 `POST|PUT|DELETE /v1/source-definitions`, `/v1/mapping-definitions`이고, 여러 항목은 `POST /v1/proposals`예요. 한 사람이 운영하는 배포에서 예전처럼 바로 반영하려면 서버를 `-solo-approval`로 띄워요. 그러면 `approver`나 `model_steward` 역할을 가진 사람이 제안을 내는 즉시 병합돼요. 위험 등급이 높은 변경(소스와 매핑의 연결 변경)은 두 사람의 승인이 필요하다는 규칙은 그대로예요. 승인을 거치는 제안을 병합까지 자동으로 하려면 `-auto-merge`를 켜요. 에이전트 계정에는 두 정책이 모두 적용되지 않아요.
+**직접 적용이 없어졌어요.** 이전 버전의 `/v1/definition-items:apply`(소스와 매핑을 검토 없이 바로 저장)와 `:validate`는 없어요. 소스와 매핑도 다른 정의와 같은 흐름(초안, 검사, 제안, 승인, 적용)으로 써요. 하나는 `/v1/source-definitions`와 `/v1/mapping-definitions`(만들기는 `POST`, 항목마다 `PUT`과 `DELETE`)이고, 여러 항목은 `POST /v1/proposals`예요. 한 사람이 운영하는 배포에서 예전처럼 바로 반영하려면 서버를 `-solo-approval`로 띄워요. 그러면 `approver`나 `model_steward` 역할을 가진 사람이 제안을 내는 즉시 병합돼요. 위험 등급이 높은 변경(소스와 매핑의 연결 변경)은 두 사람의 승인이 필요하다는 규칙은 그대로예요. 승인을 거치는 제안을 병합까지 자동으로 하려면 `-auto-merge`를 켜요. 에이전트 계정에는 두 정책이 모두 적용되지 않아요.
 
 **트라이얼 수집**(`POST /v1/trial-ingests`)은 `-source-ingestion`으로 띄운 PostgreSQL 서버에서 돼요. 저장하지 않은 정의 초안으로 실제 원본을 읽고, 실제 실행과 같은 흐름을 검토를 기다리는 자리까지 돌려서 그 실행이 만들 차이(더하고 바꾸고 닫는 것)와 안전장치의 판정을 보여 줘요. 결과의 `report`와 `guard`는 실행의 보고, 안전장치 이유와 같은 말이에요. KG, 원본 레코드, 소스의 상태에는 아무것도 쓰지 않아요. 시험마다 `trial_<번호>`라는 임시 스키마를 만들고, KG의 표는 쓰기를 거절하는 읽기 전용 보기로만 보여요. 시험은 끝나면 스키마를 지워요(성공, 실패, 중단 모두). 같은 서버나 다른 서버의 실제 실행은 시험의 기록을 보지 못하고 이어받지도 못해요. 데이터베이스 계정에 스키마를 만들 권한이 없으면 `server.unavailable`(`reason: trial_workspace`)로 거절해요. 서버가 멈추면 시작할 때 자기 이름으로 열려 있던 시험을 `failed`로 끝내고, 그 뒤에는 1분마다 주인 없는 스키마와 만료된 행(시작 24시간 뒤)을 지워요. 소스에 끝나지 않은 실제 실행이 있으면 시험은 거절되고, 시험 중에 실제 실행이 시작되면 시험이 `canceled`(`ingest_trial_preempted`)로 물러나요.
 
@@ -789,7 +789,7 @@ praxium api serve ... -store postgres -store-dsn-file db.dsn -queries -queries-h
 - 모든 호출은 로그에 `praxium query` 한 줄로 남아요(계정, 경로, 등급, 문장의 해시, 행 수, 걸린 시간, 결과). 문장의 글은 남기지 않아요. 같은 줄이 감사 기록(`query_audit`)에도 남아요(이 문서의 10절).
 - 임의 질의(`POST /v1/kgs/{kg}/queries:run`)는 사람인 편집자, 운영자, 관리자만 써요. 서비스 계정은 어떤 역할이어도 거절돼요.
 - 저장한 질의는 서버를 올릴 때와 서버가 정의를 따라가 바꿀 때 모두 다시 준비해 봐요(백그라운드). 안 되는 질의는 `broken`으로 표시되고 부르면 고정된 오류로 답해요. 운영자는 `POST /v1/saved-queries:recheck`로 직접 시킬 수 있어요. 깨진 이유는 `GET /v1/saved-queries/{id}`의 `problems`에 있어요.
-- 저장한 질의를 REST로 저장하거나 지우면(`POST`, `PUT`, `DELETE /v1/saved-queries`) 제안이 만들어져요. 기본 설정에서는 다른 승인자가 승인할 때까지 검토에서 기다리고(202, 응답에 제안 ID), `-solo-approval`을 켠 배포에서 `approver` 역할을 가진 사람이 저장하면 그 자리에서 병합돼요. 응답의 `state`가 `merged`, `in_review`, `unchanged` 중 무엇인지 알려요.
+- 저장한 질의를 REST로 저장하거나 지우면(`POST /v1/saved-queries`, `PUT`과 `DELETE /v1/saved-queries/{id}`) 제안이 만들어져요. 기본 설정에서는 다른 승인자가 승인할 때까지 검토에서 기다리고(202, 응답에 제안 ID), `-solo-approval`을 켠 배포에서 `approver` 역할을 가진 사람이 저장하면 그 자리에서 병합돼요. 응답의 `state`가 `merged`, `in_review`, `unchanged` 중 무엇인지 알려요.
 
 ## 10. 범위가 있는 권한 부여와 감사 기록 (ADR-0194)
 

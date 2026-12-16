@@ -50,10 +50,21 @@ func adpCases(t *testing.T) []adpCase {
 	h := func(from, to string) string { return adpSwap(t, adpHTTP, from, to) }
 	k := func(from, to string) string { return adpSwap(t, kfkDoc, from, to) }
 	p := func(from, to string) string { return adpSwap(t, adpPG, from, to) }
+	sdTail := `"natural_key":["serial"],"columns":[{"name":"serial"}]}`
+	sd := func(dataset string) string {
+		i := strings.Index(adpHTTP, `"datasets":[`)
+		return adpHTTP[:i] + `"datasets":[` + dataset + `]}`
+	}
 	conn := func(doc string) string { return adpSwap(t, doc, `"datasets"`, `"x":0,"datasets"`) }
 	_ = conn
 	return []adpCase{
 		{"a kafka source with no kafka block", `{"id":"bus","adapter":"kafka","datasets":[{"id":"p","topic":"p","natural_key":["id"],"columns":[{"name":"id"}]}]}`, "source.kafka.invalid", "/kafka"},
+		{"steps with a request of the dataset", sd(`{"id":"ds_servers","steps":[{"id":"a","request":{"path":"/a"}}],"request":{"path":"/b"},` + sdTail), "source.steps_invalid", "/datasets/0/request"},
+		{"a step that takes nothing", sd(`{"id":"ds_servers","steps":[{"id":"a","request":{"path":"/a"}},{"id":"b","request":{"path":"/b"}}],` + sdTail), "source.from_values_invalid", "/datasets/0/steps/1/from/values"},
+		{"a read that is not there", sd(`{"id":"ds_servers","read":"nope",` + sdTail), "source.read_invalid", "/datasets/0/read"},
+		{"a follow with a path", sd(`{"id":"ds_servers","steps":[{"id":"a","request":{"path":"/a"}},{"id":"b","from":{"values":{"u":"link"}},"request":{"follow":"{from.u}","path":"/b"}}],` + sdTail), "source.request.follow_invalid", "/datasets/0/steps/1/request/follow"},
+		{"a transform of an unknown operation", h(`{"name":"serial"`, `{"name":"serial","transform":["reverse"]`), "source.transform_invalid", "/datasets/0/columns/0/transform/0"},
+		{"a form body that holds an object", h(`"request":{"method":"GET"`, `"request":{"method":"POST","format":"form","body":{"a":{"b":1}}`), "source.request.format_invalid", "/datasets/0/request/body/a"},
 		{"a kafka source with no topic", k(`"topic":"infra.power",`, ``), "source.dataset.kafka_invalid", "/datasets/0/topic"},
 		{"no connection", `{"id":"s","adapter":"http","datasets":[{"id":"d","request":{"path":"/a"},"natural_key":["a"],"columns":[{"name":"a"}]}]}`, "source.connection.missing", "/connection"},
 		{"a file with a field of another adapter", adpSwap(t, adpFile, `"datasets"`, `"connection":{"base_url":"https://h.example.test"},"datasets"`), "source.connection.not_for_adapter", "/connection/base_url"},
@@ -86,6 +97,8 @@ func adpCases(t *testing.T) []adpCase {
 		{"pins together with ca_pem", h(`"timeout_seconds":30`, `"timeout_seconds":30,"ca_pem":"`+strings.ReplaceAll(adpCert, "\n", "\\n")+`","tls":{"pins":["sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="]}`), "source.connection.tls_pins_invalid", "/connection/tls/pins"},
 		{"pins for a connection without TLS", p(`"sslmode":"verify-full"`, `"sslmode":"disable","tls":{"pins":["sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="]}`), "source.connection.tls_pins_invalid", "/connection/tls/pins"},
 		{"timeout", h(`"timeout_seconds":30`, `"timeout_seconds":99999`), "source.connection.value_out_of_range", "/connection/timeout_seconds"},
+		{"more concurrent requests than eight", h(`"requests_per_second":5`, `"requests_per_second":5,"max_concurrent_requests":9`), "source.connection.value_out_of_range", "/connection/max_concurrent_requests"},
+		{"a follow scope that is not known", h(`"requests_per_second":5`, `"requests_per_second":5,"follow_scope":"anywhere"`), "source.connection.follow_scope_invalid", "/connection/follow_scope"},
 		{"rate", h(`"requests_per_second":5`, `"requests_per_second":-1`), "source.connection.value_out_of_range", "/connection/requests_per_second"},
 		{"statement timeout", p(`"statement_timeout_seconds":60`, `"statement_timeout_seconds":86400`), "source.connection.value_out_of_range", "/connection/statement_timeout_seconds"},
 		{"header Host", h(`"Accept":"application/json"`, `"Host":"evil.example.test"`), "source.connection.header_not_allowed", "/connection/headers/Host"},

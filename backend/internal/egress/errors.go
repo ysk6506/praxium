@@ -39,7 +39,12 @@ type Error struct {
 	Kind   Kind
 	Reason string
 	// Host is the normalised host name of the request, when it is known and well formed.
-	Host      string
+	Host string
+	// Status and Location are the status of a redirect that is not followed and the place it points to, with no user information,
+	// query or fragment and cut at 200 bytes. Error() never shows them; the adapter puts them in its own message, after it has
+	// taken the values of its secrets out.
+	Status    int
+	Location  string
 	temporary bool
 	ctxErr    error
 	// detail is the finer reason of a refusal. It is for the operator's log only: Error() and the formatting verbs

@@ -162,7 +162,11 @@ func (d *trialDesk) flow(ctx context.Context, j trialJob, pages *trialPages, out
 	if err != nil {
 		return err
 	}
-	f := &ingest.Flow{Store: ts, Graph: trialGraph{d.kgs}, KG: trialWriter{}, Keys: graph.NewTestKeyProvider(ingestHashKey), Plans: plans, Reader: pages, Clock: d.clock,
+	keys, err := d.keys(ctx, j.kg)
+	if err != nil {
+		return err
+	}
+	f := &ingest.Flow{Store: ts, Graph: trialGraph{d.kgs}, KG: trialWriter{}, Keys: keys, Plans: plans, Reader: pages, Clock: d.clock,
 		Guard: serviceGuards(ts)(nil), Spool: diskSpools(""), Note: d.noter(ctx, j, pages)}
 	res, err := f.Run(ctx, lease, nil)
 	if err != nil {
