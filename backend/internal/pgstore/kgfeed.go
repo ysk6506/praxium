@@ -10,8 +10,9 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
-// feed runs a read of the feed in a reading transaction with the readable_through it saw.
-func (s *Store) feed(ctx context.Context, kg graph.KGID, fn func(tx *sql.Tx, a *kgAccess, readable int64) error) error {
+// feed runs a read of the feed in a reading transaction with the readable_through it saw. A read of the records of change after a number (after is 0 or more) that
+// the retention has deleted is a graph.HistoryGone; after under 0 is a read of what the retention does not delete.
+func (s *Store) feed(ctx context.Context, kg graph.KGID, after int64, fn func(tx *sql.Tx, a *kgAccess, readable int64) error) error {
 	a, err := s.opened(ctx, kg, forRead)
 	if err != nil {
 		return err
@@ -21,6 +22,11 @@ func (s *Store) feed(ctx context.Context, kg graph.KGID, fn func(tx *sql.Tx, a *
 		if err != nil {
 			return err
 		}
+		if after >= 0 {
+			if err := feedFloor(ctx, tx, a, cur, after); err != nil {
+				return err
+			}
+		}
 		return fn(tx, a, cur.head.ReadableThrough)
 	})
 }
@@ -28,7 +34,7 @@ func (s *Store) feed(ctx context.Context, kg graph.KGID, fn func(tx *sql.Tx, a *
 // AppliedChanges implements graph.Feed: the chunks above after, up to readable_through.
 func (s *Store) AppliedChanges(ctx context.Context, kg graph.KGID, after int64, limit int) ([]graph.AppliedChange, error) {
 	var out []graph.AppliedChange
-	err := s.feed(ctx, kg, func(tx *sql.Tx, a *kgAccess, readable int64) error {
+	err := s.feed(ctx, kg, after, func(tx *sql.Tx, a *kgAccess, readable int64) error {
 		if limit <= 0 {
 			return nil
 		}
@@ -99,7 +105,7 @@ func scanKGEntry(sc scanner) (graph.ChangeEntry, error) {
 // LightChanges implements graph.Feed.
 func (s *Store) LightChanges(ctx context.Context, kg graph.KGID, after int64, limit int) ([]graph.LightChange, error) {
 	var out []graph.LightChange
-	err := s.feed(ctx, kg, func(tx *sql.Tx, a *kgAccess, readable int64) error {
+	err := s.feed(ctx, kg, after, func(tx *sql.Tx, a *kgAccess, readable int64) error {
 		if limit <= 0 {
 			return nil
 		}
@@ -123,7 +129,7 @@ func (s *Store) LightChanges(ctx context.Context, kg graph.KGID, after int64, li
 // OrderEvents implements graph.Feed. The ordering events are not bound by readable_through.
 func (s *Store) OrderEvents(ctx context.Context, kg graph.KGID, after int64, limit int) ([]graph.OrderEvent, error) {
 	var out []graph.OrderEvent
-	err := s.feed(ctx, kg, func(tx *sql.Tx, a *kgAccess, _ int64) error {
+	err := s.feed(ctx, kg, -1, func(tx *sql.Tx, a *kgAccess, _ int64) error {
 		if limit <= 0 {
 			return nil
 		}
@@ -155,7 +161,7 @@ func (s *Store) WaitReadable(ctx context.Context, kg graph.KGID, minSeq int64, w
 	defer tick.Stop()
 	for {
 		var readable int64
-		err := s.feed(ctx, kg, func(_ *sql.Tx, _ *kgAccess, r int64) error {
+		err := s.feed(ctx, kg, -1, func(_ *sql.Tx, _ *kgAccess, r int64) error {
 			readable = r
 			return nil
 		})

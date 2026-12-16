@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-model-storage.md"
-hash: "9359481ec5ff909a"
-date: "2026-12-11"
-note: "beta.2 이후 바뀐 REQ-102~109, REQ-130~134, REQ-222, REQ-246~252, REQ-420~424, REQ-560~571, REQ-622~632(저장, 버전 고정 읽기, 속성별 신선도, FalkorDB 복사)을 개요 원칙 3·4·9와 6절의 저장 줄과 대조했다. 단일 진실 공급원은 PostgreSQL이고 FalkorDB는 복사본이라 원칙 9와 맞는다. 고칠 것이 없다."
+hash: "5738ff2f084ef201"
+date: "2026-12-15"
+note: "Compared the overview with the new REQ-1460 to REQ-1469 (the retention of the history): the overview states no retention rule and no period for the history, so nothing needed changing."
 text_changed: false
 doc_hash: "4c3e8149f22111a4"

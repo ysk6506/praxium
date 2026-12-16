@@ -287,9 +287,8 @@ func (s *Service) Versions(ctx context.Context, req Request) (graph.KG, []graph.
 // Refuse maps an error of the storage or of the queries to the problem of the catalogue. An error that names no code
 // is logged with the trace id and becomes server.internal.
 func (s *Service) Refuse(req Request, err error) *Problem {
-	var refused *QueryRefused
-	if errors.As(err, &refused) {
-		return refusedQuery(refused, req.KG)
+	if p := s.refuseQuery(req, err); p != nil {
+		return p
 	}
 	code := kernel.CodeOf(err)
 	if p, ok := queryProblems[code]; ok {
