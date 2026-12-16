@@ -38,8 +38,9 @@ func printServerNext(out io.Writer, sourceID string, followed bool) {
 	if !followed {
 		fmt.Fprintf(out, "The server takes the stored definitions at its next start; to make it follow them now, run the import again with -endpoint <address of the server>.\n")
 	}
-	fmt.Fprintf(out, "A secret the source refers to is put in with praxium secret put. Then start the first run and read how it went (the address and the token are yours; the first run of a new source needs accept first_apply):\n"+
+	fmt.Fprintf(out, "A secret the source refers to is put in with praxium secret put. Then start the first run and read how it went (the address and the token are yours; the first run of a new source needs accept first_apply, and a start needs an Idempotency-Key of 8 to 128 characters that you choose, the same for a retry of the same start):\n"+
 		"  curl -sS -X POST \"$BASE/v1/sync-runs\" -H \"Authorization: Bearer $TOKEN\" -H \"Content-Type: application/json\" \\\n"+
+		"    -H \"Idempotency-Key: %s-first-run-0001\" \\\n"+
 		"    -d '{\"kg\":\"main\",\"source_id\":%q,\"accept\":[\"first_apply\"]}'\n"+
-		"  curl -sS -H \"Authorization: Bearer $TOKEN\" \"$BASE/v1/sync-runs/<the number it answers with>\"\n", sourceID)
+		"  curl -sS -H \"Authorization: Bearer $TOKEN\" \"$BASE/v1/sync-runs/<the number it answers with>\"\n", sourceID, sourceID)
 }
