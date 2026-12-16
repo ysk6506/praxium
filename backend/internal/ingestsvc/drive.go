@@ -185,6 +185,9 @@ func (s *Service) jobFor(ctx context.Context, setup Setup, kg graph.KGID, source
 	if j.plans, err = s.bundle(ctx, kg, source, setup.Plans()); err != nil {
 		return nil, err
 	}
+	if x, ok := setup.(ExceptionSetup); ok {
+		j.plans.WithExceptions(x.Exceptions())
+	}
 	var kgs graph.Store = s.cfg.KGs
 	opts := graph.Options{Semantic: Semantic, Sealed: s.cfg.Sealed}
 	if j.held != nil {

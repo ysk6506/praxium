@@ -382,8 +382,16 @@ func (k *sourceKit) Defined(ctx context.Context) ([]ingest.Source, error) {
 }
 
 // Plans, Registry and Reader are what the service of the runs reads of one run (ingestsvc.Setup).
-func (r *sourceRun) Plans() []*ingest.Plan                             { return r.plans }
-func (r *sourceRun) Registry() *model.Registry                         { return r.registry }
+func (r *sourceRun) Plans() []*ingest.Plan     { return r.plans }
+func (r *sourceRun) Registry() *model.Registry { return r.registry }
+
+// Exceptions are the decisions of people about pairs of objects of the definitions the run read (ingestsvc.ExceptionSetup).
+func (r *sourceRun) Exceptions() []ingest.IdentityException {
+	if r.bundle == nil {
+		return nil
+	}
+	return r.bundle.exceptions
+}
 func (r *sourceRun) Reader(sourceID string) (ingest.PageReader, error) { return r.reader(sourceID) }
 
 // holdKit is holdService for the assembly of the sources: it chains the hook that is given the kit, so that the server which makes the kit

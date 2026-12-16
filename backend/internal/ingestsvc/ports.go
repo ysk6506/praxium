@@ -73,6 +73,13 @@ type Setup interface {
 	Close() error
 }
 
+// ExceptionSetup is a Setup that also gives the decisions of people about pairs of objects (ADR-0242 decision 3), which the identification of the run reads: a pair that is
+// one thing joins two keys, a pair that is two things keeps a record from holding both. They are not part of the definition set of the sources, so a change of them starts no run.
+type ExceptionSetup interface {
+	Setup
+	Exceptions() []ingest.IdentityException
+}
+
 // Definitions is the definition set of the definition store that a run reads by (ADR-0156): its number D-n and its effective hash (the
 // content hash of the set with the standard model of the build as the baseline, ADR-0142 decision 2).
 type Definitions struct {
