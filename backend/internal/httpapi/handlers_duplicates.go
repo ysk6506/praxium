@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"net/http"
 	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/kgread"
@@ -27,6 +28,8 @@ func duplicateRoutes() []routeSpec {
 	return []routeSpec{
 		get("/v1/kgs/{kg}/duplicate-candidates", reader, (*call).listDuplicateCandidates),
 		get("/v1/kgs/{kg}/duplicate-candidates/{candidate_id}", reader, (*call).getDuplicateCandidate),
+		{method: http.MethodPost, path: "/v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose", roles: editors, handle: (*call).proposeDuplicateDecision,
+			mux: "/v1/kgs/{kg}/duplicate-candidates/{candidate_action}"},
 		get("/v1/kgs/{kg}/duplicate-scan", reader, (*call).getDuplicateScan),
 		post("/v1/kgs/{kg}/duplicate-scan:rescan", duplicateOperators, (*call).rescanDuplicates),
 	}

@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"slices"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
@@ -100,15 +101,27 @@ func (c *chunkBuilder) linkKey(typeNo int) (PartKey, error) {
 func (c *chunkBuilder) upsertObject(ctx context.Context, po plannedObject) error {
 	row := ObjectRow{ID: po.id, TypeNo: po.typ.TypeNo, Name: po.upsert.Name, Attrs: cloneAttrs(po.upsert.Attrs),
 		SourceRefs: append([]string(nil), po.upsert.SourceRefs...), MinGrade: minGrade(po.upsert.Attrs)}
+	old, found, err := c.snap.Object(ctx, po.id)
+	if err != nil {
+		return err
+	}
+	if !po.upsert.Existing.IsZero() {
+		live := found && old.SeqTo == 0
+		if po.upsert.Revive == live || (found && old.TypeNo != po.typ.TypeNo) {
+			return kernel.Errorf(CodeBatchInvalid, "the object %s is not %s object of type %s", po.id, map[bool]string{true: "a retired", false: "a live"}[po.upsert.Revive], po.typ.Name)
+		}
+		if po.upsert.Revive {
+			found = false
+		}
+		if po.upsert.MinGrade != "" {
+			row.MinGrade = po.upsert.MinGrade
+		}
+	}
 	content, err := c.hs.objectContent(row)
 	if err != nil {
 		return err
 	}
 	row.ContentHash = content
-	old, found, err := c.snap.Object(ctx, po.id)
-	if err != nil {
-		return err
-	}
 	key := PartKey{Entity: entityObject, TypeID: po.typ.ID.String()}
 	entry := ChangeEntry{Entity: entityObject, ID: po.id.String(), Change: ChangeAdded, NewHash: content}
 	change := ObjectChange{New: &row}
@@ -116,7 +129,7 @@ func (c *chunkBuilder) upsertObject(ctx context.Context, po plannedObject) error
 		change.Key = cloneKey(po.upsert.Key)
 	}
 	if found {
-		if old.ContentHash == content {
+		if old.ContentHash == content && (po.upsert.Existing.IsZero() || (slices.Equal(old.SourceRefs, row.SourceRefs) && old.MinGrade == row.MinGrade)) {
 			return nil
 		}
 		entry.Change, entry.OldHash = ChangeChanged, old.ContentHash
@@ -166,7 +179,7 @@ func (c *chunkBuilder) upsertLink(ctx context.Context, pl plannedLink) error {
 	entry := ChangeEntry{Entity: entityLink, ID: pl.id.String(), Change: ChangeAdded, NewHash: content}
 	change := LinkChange{New: &row}
 	if found {
-		if old.ContentHash == content {
+		if old.ContentHash == content && !(u.RefsChange && !slices.Equal(old.SourceRefs, row.SourceRefs)) {
 			return nil
 		}
 		entry.Change, entry.OldHash = ChangeChanged, old.ContentHash

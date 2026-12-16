@@ -36,8 +36,12 @@ func (s *Service) DuplicateView(it DuplicateItem, full bool) map[string]any {
 		}
 		objects = append(objects, obj)
 	}
-	return map[string]any{"candidate_id": cd.ID, "object_type": it.TypeName, "verdict": cd.Verdict, "score": cd.Score, "state": cd.State, "decision": cd.Decision,
+	out := map[string]any{"candidate_id": cd.ID, "object_type": it.TypeName, "verdict": cd.Verdict, "score": cd.Score, "state": cd.State, "decision": cd.Decision,
 		"evidence": evidence, "source_ids": sources, "objects": objects, "first_seq": cd.FirstSeq, "last_seq": cd.LastSeq}
+	if full {
+		out["merge_preview"] = s.MergePreview(it)
+	}
+	return out
 }
 
 // duplicateObject is one object of a candidate as the list shows it: who it is, and how many links it has when the caller read them. An object that is gone says so.
