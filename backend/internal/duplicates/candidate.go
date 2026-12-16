@@ -3,7 +3,10 @@ package duplicates
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"sort"
+	"strings"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 )
@@ -15,20 +18,66 @@ const (
 	StateStale   = "stale"
 )
 
+// VerdictDecided is the verdict of a pair a person decided that the scan never found: there is no evidence to show, only the decision.
+const VerdictDecided = "none"
+
+// Evidence is one thing that made two objects a candidate: the name of the key or sign that matched, and a hash of the value that matched. The value itself
+// is never kept (ADR-0242 decision 2): the hash lets a person see that two candidates matched on the same value, and a reader that may see the value reads it
+// from the objects.
+type Evidence struct {
+	Name      string
+	ValueHash string
+}
+
 // Candidate is a pair of objects of one type that may be one thing. A and B are in the order of their ids, so a pair has one candidate whatever
-// object was seen first. It holds no value of the objects, only the names of the keys and signs that matched.
+// object was seen first. It holds no value of the objects, only the names of the keys and signs that matched and the hashes of their values.
 type Candidate struct {
 	ID       string
 	Type     string
 	A, B     graph.ObjectID
 	Verdict  string
 	Score    float64
-	Evidence []string
+	Evidence []Evidence
+	// Sources are the sources (ids) of the references of the two objects when the candidate was last seen, sorted.
+	Sources  []string
 	FirstSeq int64
 	LastSeq  int64
 	State    string
 	// Decision is what a person decided of the pair ("same" or "different"); empty while the pair is open.
 	Decision string
+	// StaleAt is when an open candidate went stale; zero for any other state. A stale candidate is let go a few days later (PurgeAfter).
+	StaleAt time.Time
+}
+
+// PurgeAfter is how long a stale candidate is kept before it is let go (ADR-0242 decision 2).
+const PurgeAfter = 7 * 24 * time.Hour
+
+// ValueHash is the hash a piece of evidence keeps of a value: it is tied to the type and the name of the key, so equal values of different keys differ.
+func ValueHash(typeID, name, value string) string {
+	sum := sha256.Sum256([]byte("praxium.duplicate.value.v1\x00" + typeID + "\x00" + name + "\x00" + value))
+	return hex.EncodeToString(sum[:12])
+}
+
+// SourceOf is the id of the source of a reference of an object ("<source id>/<dataset>/<key>"); a reference of no source is empty.
+func SourceOf(ref string) string {
+	if i := strings.IndexByte(ref, '/'); i > 0 {
+		return ref[:i]
+	}
+	return ""
+}
+
+// SourcesOf are the sources of the references of an object, sorted and once each.
+func SourcesOf(refs ...[]string) []string {
+	var out []string
+	for _, list := range refs {
+		for _, r := range list {
+			if s := SourceOf(r); s != "" && !slices.Contains(out, s) {
+				out = append(out, s)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // CandidateID is the id of the candidate of a pair of objects; it does not depend on the order of the two.
@@ -56,6 +105,9 @@ type Filter struct {
 	MinScore float64
 	State    string
 	Object   graph.ObjectID
+	// Source keeps the candidates one of whose objects has a reference of the source; Evidence the ones that matched on the key or sign.
+	Source   string
+	Evidence string
 }
 
 func (f Filter) matches(c Candidate) bool {
@@ -69,6 +121,12 @@ func (f Filter) matches(c Candidate) bool {
 		return false
 	}
 	if f.State != "" && c.State != f.State {
+		return false
+	}
+	if f.Source != "" && !slices.Contains(c.Sources, f.Source) {
+		return false
+	}
+	if f.Evidence != "" && !slices.ContainsFunc(c.Evidence, func(e Evidence) bool { return e.Name == f.Evidence }) {
 		return false
 	}
 	return f.Object.IsZero() || c.A == f.Object || c.B == f.Object

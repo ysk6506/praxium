@@ -95,3 +95,41 @@ func TestStandardEvidenceIsChecked(t *testing.T) {
 		t.Fatal("a weight above 1 loaded")
 	}
 }
+
+// [REQ-1709]
+// A search asks for the signs that can make a candidate alone: of the standard signs of a server only the management address (the host name and the name
+// make 0.44 together), and the keys it asks for are those of the lines and of that sign.
+func TestTheSearchAsksForTheSignsThatCanMakeACandidateAlone(t *testing.T) {
+	j := serverJudge(t)
+	var got []string
+	for _, ev := range j.SearchEvidence() {
+		got = append(got, ev.ID)
+	}
+	if len(got) != 1 || got[0] != addrSign {
+		t.Fatalf("signs %v", got)
+	}
+	keys := j.SearchKeys()
+	has := func(k string) bool {
+		for _, x := range keys {
+			if x == k {
+				return true
+			}
+		}
+		return false
+	}
+	if !has(serialKey) || !has(uuidKey) || !has("is.bmc_mac") || !has("pr.addressable.primary_address") || has("pr.addressable.hostnames") || has("name") {
+		t.Fatalf("keys %v", keys)
+	}
+	// two signs of 0.3 make 0.51 together and 0.3 alone: a pair that is a candidate has the first, so only the first is asked
+	two := model.IdentityJudge{Evidence: []model.IdentityEvidence{{ID: "a", Weight: 0.3, Keys: []string{"x"}}, {ID: "b", Weight: 0.3, Keys: []string{"y"}}}}
+	if n := len(two.SearchEvidence()); n != 1 {
+		t.Fatalf("two signs of 0.3: %d asked, want the one that leaves under 0.5 (0.3 alone)", n)
+	}
+	three := model.IdentityJudge{Evidence: []model.IdentityEvidence{{ID: "a", Weight: 0.3}, {ID: "b", Weight: 0.3}, {ID: "c", Weight: 0.3}}}
+	if n := len(three.SearchEvidence()); n != 2 {
+		t.Fatalf("three signs of 0.3: %d asked, want 2 (the last two make 0.51)", n)
+	}
+	if n := len((model.IdentityJudge{}).SearchEvidence()); n != 0 {
+		t.Fatalf("no signs: %d", n)
+	}
+}

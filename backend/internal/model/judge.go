@@ -135,6 +135,59 @@ func (j IdentityJudge) Judge(a, b IdentityFacts) IdentityVerdict {
 	return IdentityVerdict{Kind: VerdictNone, Score: score}
 }
 
+// SearchEvidence are the signs a search for the objects that may be the same must ask for (ADR-0242 decision 2). A pair that has no key in common
+// (strong or weak) reaches the least score only through its signs, so a sign is left out of the search when the signs that are left cannot reach it
+// alone: with the standard weights the host name (0.3) and the name (0.2) make 0.44 and never a candidate, so only the management address is asked, and
+// the type needs no index on the others. The signs are taken from the heaviest down until what is left is under the least score.
+func (j IdentityJudge) SearchEvidence() []IdentityEvidence {
+	signs := make([]IdentityEvidence, 0, len(j.Evidence))
+	for _, ev := range j.Evidence {
+		if ev.Weight > 0 {
+			signs = append(signs, ev)
+		}
+	}
+	sort.SliceStable(signs, func(a, b int) bool { return signs[a].Weight > signs[b].Weight })
+	min := j.MinScore
+	if min <= 0 {
+		min = DefaultMinScore
+	}
+	for k := 0; k <= len(signs); k++ {
+		rest := 1.0
+		for _, ev := range signs[k:] {
+			rest *= 1 - math.Min(ev.Weight, 1)
+		}
+		if math.Round((1-rest)*1e6)/1e6 < min {
+			return signs[:k]
+		}
+	}
+	return signs
+}
+
+// SearchKeys are the keys a search asks for the objects that share a value with an object, as the judge writes them: the keys of the lines and the keys of
+// the signs of SearchEvidence. A key is the name of the object, an identifier scheme, a property or properties joined by "+".
+func (j IdentityJudge) SearchKeys() []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(k string) {
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	for _, line := range j.Groups {
+		for _, k := range line {
+			add(k)
+		}
+	}
+	for _, ev := range j.SearchEvidence() {
+		for _, k := range ev.Keys {
+			add(k)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // lines compares the keys of the lines: the keys that matched on strong keys, those that matched with a weak key, and the strong keys that differ.
 func (j IdentityJudge) lines(a, b IdentityFacts) (matched, weak, differing []string) {
 	for _, line := range j.Groups {

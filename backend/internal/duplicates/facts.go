@@ -14,14 +14,27 @@ import (
 // Facts reads the facts of the objects of a snapshot for the judgement of the model.
 type Facts struct {
 	reg          *model.Registry
-	snap         graph.Snapshot
+	idents       Identifiers
 	placeholders map[string]bool
 }
+
+// Identifiers gives the identifiers an object holds, for the keys that are identifier schemes. A snapshot that is an IdentifierLister gives them; a caller that
+// has the objects somewhere else (the objects a trial would make) gives its own.
+type Identifiers func(ctx context.Context, id graph.ObjectID) ([]graph.IdentifierRecord, error)
 
 // NewFacts makes the reader of facts. A value that any scheme of the model lists as a placeholder (a blank a maker left, such as the UUID of
 // all zeros) never counts as a fact, whatever key it is the value of.
 func NewFacts(reg *model.Registry, snap graph.Snapshot) *Facts {
-	f := &Facts{reg: reg, snap: snap, placeholders: map[string]bool{"": true}}
+	var idents Identifiers
+	if l, ok := snap.(graph.IdentifierLister); ok {
+		idents = l.IdentifiersOf
+	}
+	return NewFactsWith(reg, idents)
+}
+
+// NewFactsWith makes the reader of facts over a source of identifiers of its own (nil is none: the keys that are identifier schemes have no value).
+func NewFactsWith(reg *model.Registry, idents Identifiers) *Facts {
+	f := &Facts{reg: reg, idents: idents, placeholders: map[string]bool{"": true}}
 	for _, s := range reg.IdentifierSchemes() {
 		for _, v := range s.PlaceholderValues {
 			f.placeholders[strings.ToLower(v)] = true
@@ -141,11 +154,10 @@ func (f *Facts) property(row graph.ObjectRow, id string) ([]string, error) {
 }
 
 func (f *Facts) identifiers(ctx context.Context, id graph.ObjectID, scheme string) ([]string, error) {
-	l, ok := f.snap.(graph.IdentifierLister)
-	if !ok {
+	if f.idents == nil {
 		return nil, nil
 	}
-	recs, err := l.IdentifiersOf(ctx, id)
+	recs, err := f.idents(ctx, id)
 	if err != nil {
 		return nil, err
 	}
