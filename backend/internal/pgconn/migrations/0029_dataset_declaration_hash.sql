@@ -1,0 +1,11 @@
+-- praxium:lock_timeout=3s
+-- praxium:statement_timeout=60s
+--
+-- 0029: the fingerprint of the declaration a dataset's kept records were made by (ADR-0237).
+--
+-- decl_rev is the revision of the declaration of a dataset: a record kept under another one is not read by the declaration of now, and is
+-- received again. Nothing raised it, so a dataset whose columns changed kept records of the old shape under the revision of the new one. A run now
+-- keeps the fingerprint of the declaration it received by (decl_hash) and raises decl_rev when the dataset it is given has another. This is an
+-- expand step: it only adds a column. A dataset that was there has none (NULL), and its first run writes it (and raises decl_rev first when a kept record
+-- has other cells than the columns the dataset declares). A dataset put to a KG from now on has an empty one (it has no record to look at).
+ALTER TABLE source_dataset ADD COLUMN decl_hash bytea;

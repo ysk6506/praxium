@@ -35,9 +35,17 @@ func causeList(in []CauseRef) []CauseRef {
 
 // View is a health row as the API gives it.
 func (h Health) View() map[string]any {
-	return map[string]any{"resource_kind": h.Kind, "resource_id": h.ID, "health_state": h.State, "own_state": h.Own, "checks": checksOf(h.Checks), "cause_refs": causeList(h.Causes),
+	out := map[string]any{"resource_kind": h.Kind, "resource_id": h.ID, "health_state": h.State, "own_state": h.Own, "checks": checksOf(h.Checks), "cause_refs": causeList(h.Causes),
 		"since": viewTime(h.Since), "evaluated_at": viewTime(h.Evaluated), "definition_set": h.Set}
+	if h.Own == Unknown {
+		out["unknown_reason"] = UnknownReason
+	}
+	return out
 }
+
+// UnknownReason is why a resource is unknown (ADR-0238): no run has finished for it or for anything it is made of, and no check of a consumer has run, so there is
+// nothing to judge it by. It is the one cause a health row can have for it; a run that failed gives a check of its own (lastRunChecks), not an unknown state.
+const UnknownReason = "nothing was measured: no run has finished for this resource or for anything it is made of, and no check of a consumer has run"
 
 // View is the health of one resource with what is downstream of it.
 func (d HealthDetail) View() map[string]any {

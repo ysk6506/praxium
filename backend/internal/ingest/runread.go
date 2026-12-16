@@ -29,6 +29,8 @@ type RunRecord struct {
 	EndClass  EndClass
 	EndCode   string
 	EndReason string
+	// EndCause is the cause the run failed with (RunEnd.Cause); empty for a run that did not fail or that ended before the cause was kept.
+	EndCause string
 	// Accept are the safeguards the person accepted when the run was started, sorted.
 	Accept []string
 	// CancelAskedAt is when a person asked to cancel the run; zero when no one did.

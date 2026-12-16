@@ -380,7 +380,7 @@ func (o *observeDesk) judgeHealth(stop <-chan struct{}, kg string) {
 	ctx, cancel := o.budget(stop, healthBudget)
 	defer cancel()
 	if _, err := o.svc.Evaluate(ctx, kg); err != nil && kernel.CodeOf(err) != kernel.CodeNotFound {
-		o.log.Warn("the health of a KG could not be judged", slog.String("kg", kg), slog.String("error", err.Error()))
+		o.log.Warn("the health of a KG could not be judged", slog.String("kg", kg), slog.String("cause", ingest.CauseText(err)))
 	}
 }
 
@@ -444,7 +444,7 @@ func (o *observeDesk) measure(stop <-chan struct{}, kg string) {
 	o.qlast[kg] = o.now()
 	o.qmu.Unlock()
 	if err != nil && kernel.CodeOf(err) != kernel.CodeNotFound {
-		o.log.Warn("the quality of a KG could not be measured", slog.String("kg", kg), slog.String("error", err.Error()))
+		o.log.Warn("the quality of a KG could not be measured", slog.String("kg", kg), slog.String("cause", ingest.CauseText(err)))
 		return
 	}
 	if len(points) > 0 { // the objectives of the fill of an attribute are judged by these points

@@ -119,6 +119,10 @@
             "type": "integer",
             "description": "The number of the definition set the judgement was made with; 0 when unknown.",
             "minimum": 0
+          },
+          "unknown_reason": {
+            "type": "string",
+            "description": "Why nothing was measured, for a resource whose own_state is unknown; left out for any other (ADR-0238)."
           }
         },
         "required": [

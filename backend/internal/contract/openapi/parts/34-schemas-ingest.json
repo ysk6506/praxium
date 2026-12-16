@@ -32,9 +32,79 @@
           "reason": {
             "type": ["string", "null"],
             "description": "The words kept with a run that failed; null otherwise."
+          },
+          "cause": {
+            "type": ["object", "null"],
+            "description": "What the run failed with, from the error itself with every secret taken out and cut to 300 characters (ADR-0238). Null when the run kept none (it did not fail, or it ended before this was kept). An object whose shown is false says that there is a cause the caller may not read: the roles that inspect sources (editor, operator, admin) read it for the sources in their scope, and no one else does. The words may hold a name or a value of the source that is not a secret.",
+            "properties": {
+              "code": {
+                "type": ["string", "null"],
+                "description": "The code of the end (the same as code above), which a screen may translate."
+              },
+              "text": {
+                "type": ["string", "null"],
+                "description": "The words; null when shown is false."
+              },
+              "shown": {
+                "type": "boolean",
+                "description": "Whether the caller may read the words."
+              }
+            },
+            "required": ["code", "text", "shown"]
           }
         },
         "required": ["class", "code", "reason"]
+      },
+      "SyncRunLineSamples": {
+        "type": "object",
+        "description": "The first lines of a dataset that could not be read, with why (ADR-0238); left out for a dataset with none. The number of such lines is the dataset's unreadable; at most 10 are kept. A line has no record, so it is no row of the record problems.",
+        "properties": {
+          "shown": {
+            "type": "boolean",
+            "description": "Whether the caller may read the lines: the same rule as the cause of the end of a run. When it is false only count is given and items is empty."
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many lines the run kept.",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "description": "The kept lines, each with its kind, line, place and reason; empty when shown is false.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "description": "The kind of problem of the line: unreadable_line."
+                },
+                "line": {
+                  "type": "integer",
+                  "description": "The line of the file or the page, from 1.",
+                  "minimum": 0
+                },
+                "where": {
+                  "type": "string",
+                  "description": "The place of a cell, for a workbook (Servers!B12); left out for a line."
+                },
+                "column": {
+                  "type": "string",
+                  "description": "The natural key column that gave no value, when that is why; left out otherwise."
+                },
+                "code": {
+                  "type": "string",
+                  "description": "Why, as the code the parser gives (natural_key_empty, invalid_json, ...), which a screen may translate."
+                },
+                "text": {
+                  "type": "string",
+                  "description": "Why, in words, with every secret taken out."
+                }
+              },
+              "required": ["kind", "line", "code", "text"]
+            }
+          }
+        },
+        "required": ["shown", "count", "items"]
       },
       "SyncRunReportDataset": {
         "type": "object",
@@ -119,6 +189,9 @@
           },
           "derive": {
             "$ref": "#/components/schemas/SyncRunReportDerive"
+          },
+          "samples": {
+            "$ref": "#/components/schemas/SyncRunLineSamples"
           },
           "fates": {
             "$ref": "#/components/schemas/SyncRunReportFates"
@@ -679,6 +752,20 @@
             "type": ["integer", "null"],
             "description": "incomplete: how many datasets were read as what was seen; null for the other reasons.",
             "minimum": 0
+          },
+          "left_out_datasets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "incomplete only, and only when there are some: the ids of the datasets the report of the run shows as incomplete. A dataset that was not given at all has no line in the report and is not named; left_out counts it."
+          },
+          "seen_only_datasets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "incomplete only, and only when there are some: the ids of the datasets the report of the run shows as read for what was seen."
           },
           "bytes": {
             "type": "integer",
