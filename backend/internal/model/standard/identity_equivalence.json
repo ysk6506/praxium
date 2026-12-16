@@ -29,5 +29,18 @@
         "is.redfish_manager_uuid"
       ]
     ]
+  },
+  {
+    "type": "ot.hardware_product",
+    "same": [
+      [
+        "pr.hardware_product.manufacturer+pr.hardware_product.part_number",
+        "pr.hardware_product.manufacturer+pr.hardware_product.product_name"
+      ]
+    ]
+  },
+  {
+    "type": "ot.rack",
+    "same": [["pr.rack.rack_serial", "pr.rack.asset_tag"]]
   }
 ]

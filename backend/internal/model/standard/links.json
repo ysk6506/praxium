@@ -320,6 +320,18 @@
           "ref": "ot.rack"
         },
         "cardinality": "N:1"
+      },
+      {
+        "id": "bd.mounted_in.physical_server.equipment_tray",
+        "from": {
+          "kind": "type",
+          "ref": "ot.physical_server"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.equipment_tray"
+        },
+        "cardinality": "N:1"
       }
     ]
   },
@@ -1588,6 +1600,42 @@
           "ref": "ot.power_shelf"
         },
         "cardinality": "N:M"
+      },
+      {
+        "id": "bd.powered_by.rack_busbar.power_shelf",
+        "from": {
+          "kind": "type",
+          "ref": "ot.rack_busbar"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.power_shelf"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.powered_by.rack_busbar.battery_shelf",
+        "from": {
+          "kind": "type",
+          "ref": "ot.rack_busbar"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.battery_shelf"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.powered_by.trait_powered.rack_busbar",
+        "from": {
+          "kind": "trait",
+          "ref": "tr.powered"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.rack_busbar"
+        },
+        "cardinality": "N:M"
       }
     ]
   },
@@ -2077,6 +2125,54 @@
         "to": {
           "kind": "type",
           "ref": "ot.cooling_redundancy_group"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.cooled_by.coolant_manifold.cooling_loop",
+        "from": {
+          "kind": "type",
+          "ref": "ot.coolant_manifold"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.cooling_loop"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.cooled_by.coolant_manifold.cdu",
+        "from": {
+          "kind": "type",
+          "ref": "ot.coolant_manifold"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.cdu"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.cooled_by.physical_server.coolant_manifold",
+        "from": {
+          "kind": "type",
+          "ref": "ot.physical_server"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.coolant_manifold"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.cooled_by.rack.coolant_manifold",
+        "from": {
+          "kind": "type",
+          "ref": "ot.rack"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.coolant_manifold"
         },
         "cardinality": "N:M"
       }
@@ -3481,6 +3577,42 @@
         "to": {
           "kind": "type",
           "ref": "ot.building"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.rack_busbar.rack",
+        "from": {
+          "kind": "type",
+          "ref": "ot.rack_busbar"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.rack"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.coolant_manifold.rack",
+        "from": {
+          "kind": "type",
+          "ref": "ot.coolant_manifold"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.rack"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.quick_connector.coolant_manifold",
+        "from": {
+          "kind": "type",
+          "ref": "ot.quick_connector"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.coolant_manifold"
         },
         "cardinality": "N:1"
       }
@@ -6539,6 +6671,30 @@
         "to": {
           "kind": "type",
           "ref": "ot.application"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.instance_of.trait_serialized.hardware_product",
+        "from": {
+          "kind": "trait",
+          "ref": "tr.serialized"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.hardware_product"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.instance_of.rack.rack_product",
+        "from": {
+          "kind": "type",
+          "ref": "ot.rack"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.rack_product"
         },
         "cardinality": "N:1"
       }

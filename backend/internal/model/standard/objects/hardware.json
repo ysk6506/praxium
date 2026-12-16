@@ -1061,6 +1061,382 @@
           "strength": "strong"
         }
       ]
+    },
+    {
+      "id": "ot.hardware_product",
+      "type_no": 174,
+      "name": "HardwareProduct",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "하드웨어 제품 카탈로그의 항목(제조사의 제품 모델). 개별 장비, 수요 신청, 구매 건이 같은 제품을 가리킨다",
+      "crosswalk": [
+        {
+          "standard": "NetBox",
+          "item": "DeviceType, ModuleType, RackType",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.hardware_product.product_kind",
+          "attr_no": 720,
+          "name": "product_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": [
+            "gpu",
+            "server",
+            "network_device",
+            "rack",
+            "storage_device",
+            "network_adapter",
+            "other"
+          ],
+          "required": true
+        },
+        {
+          "id": "pr.hardware_product.manufacturer",
+          "attr_no": 721,
+          "name": "manufacturer",
+          "value_type": "vt.string",
+          "change_class": "static",
+          "required": true
+        },
+        {
+          "id": "pr.hardware_product.product_name",
+          "attr_no": 722,
+          "name": "product_name",
+          "value_type": "vt.string",
+          "change_class": "static",
+          "required": true
+        },
+        {
+          "id": "pr.hardware_product.part_number",
+          "attr_no": 723,
+          "name": "part_number",
+          "value_type": "vt.string",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.hardware_product.product_aliases",
+          "attr_no": 724,
+          "name": "product_aliases",
+          "value_type": "vt.list",
+          "change_class": "slow",
+          "description": "같은 제품을 부르는 다른 표기들"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.hardware_product.manufacturer"
+            },
+            {
+              "property": "pr.hardware_product.part_number"
+            }
+          ]
+        },
+        {
+          "strength": "weak",
+          "components": [
+            {
+              "property": "pr.hardware_product.manufacturer"
+            },
+            {
+              "property": "pr.hardware_product.product_name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.gpu_product",
+      "type_no": 175,
+      "name": "GpuProduct",
+      "tier": "extension",
+      "parent": "ot.hardware_product",
+      "traits": [],
+      "description": "GPU 제품 모델(제조사의 GPU 모델과 메모리 크기)",
+      "properties": [
+        {
+          "id": "pr.gpu_product.memory_gib",
+          "attr_no": 725,
+          "name": "memory_gib",
+          "value_type": "vt.quantity",
+          "change_class": "static",
+          "unit": "GiB"
+        },
+        {
+          "id": "pr.gpu_product.architecture",
+          "attr_no": 726,
+          "name": "architecture",
+          "value_type": "vt.string",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.gpu_product.tdp_w",
+          "attr_no": 727,
+          "name": "tdp_w",
+          "value_type": "vt.quantity",
+          "change_class": "static",
+          "unit": "W"
+        },
+        {
+          "id": "pr.gpu_product.link_technology",
+          "attr_no": 728,
+          "name": "link_technology",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["pcie", "nvlink", "ualink", "infinity_fabric", "none", "other"]
+        },
+        {
+          "id": "pr.gpu_product.board_form",
+          "attr_no": 729,
+          "name": "board_form",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["pcie_card", "sxm", "oam", "other"]
+        },
+        {
+          "id": "pr.gpu_product.partition_support",
+          "attr_no": 730,
+          "name": "partition_support",
+          "value_type": "vt.boolean",
+          "change_class": "static"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.hardware_product.manufacturer"
+            },
+            {
+              "property": "pr.hardware_product.part_number"
+            }
+          ]
+        },
+        {
+          "strength": "weak",
+          "components": [
+            {
+              "property": "pr.hardware_product.manufacturer"
+            },
+            {
+              "property": "pr.hardware_product.product_name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.server_product",
+      "type_no": 176,
+      "name": "ServerProduct",
+      "tier": "extension",
+      "parent": "ot.hardware_product",
+      "traits": [],
+      "description": "서버 제품 모델",
+      "properties": [
+        {
+          "id": "pr.server_product.form_factor",
+          "attr_no": 731,
+          "name": "form_factor",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["rack", "blade", "sled", "tower", "other"]
+        },
+        {
+          "id": "pr.server_product.height_units",
+          "attr_no": 732,
+          "name": "height_units",
+          "value_type": "vt.integer",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.server_product.max_gpu_count",
+          "attr_no": 733,
+          "name": "max_gpu_count",
+          "value_type": "vt.integer",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.server_product.cpu_sockets",
+          "attr_no": 734,
+          "name": "cpu_sockets",
+          "value_type": "vt.integer",
+          "change_class": "static"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.hardware_product.manufacturer"
+            },
+            {
+              "property": "pr.hardware_product.part_number"
+            }
+          ]
+        },
+        {
+          "strength": "weak",
+          "components": [
+            {
+              "property": "pr.hardware_product.manufacturer"
+            },
+            {
+              "property": "pr.hardware_product.product_name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.network_device_product",
+      "type_no": 177,
+      "name": "NetworkDeviceProduct",
+      "tier": "extension",
+      "parent": "ot.hardware_product",
+      "traits": [],
+      "description": "네트워크 장비 제품 모델",
+      "properties": [
+        {
+          "id": "pr.network_device_product.port_count",
+          "attr_no": 735,
+          "name": "port_count",
+          "value_type": "vt.integer",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.network_device_product.max_speed_gbps",
+          "attr_no": 736,
+          "name": "max_speed_gbps",
+          "value_type": "vt.quantity",
+          "change_class": "static",
+          "unit": "Gbps"
+        },
+        {
+          "id": "pr.network_device_product.fabric_kind",
+          "attr_no": 737,
+          "name": "fabric_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["ethernet", "infiniband", "roce_ethernet", "fibre_channel", "other"]
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.hardware_product.manufacturer"
+            },
+            {
+              "property": "pr.hardware_product.part_number"
+            }
+          ]
+        },
+        {
+          "strength": "weak",
+          "components": [
+            {
+              "property": "pr.hardware_product.manufacturer"
+            },
+            {
+              "property": "pr.hardware_product.product_name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.rack_product",
+      "type_no": 178,
+      "name": "RackProduct",
+      "tier": "extension",
+      "parent": "ot.hardware_product",
+      "traits": [],
+      "description": "랙 제품 모델",
+      "properties": [
+        {
+          "id": "pr.rack_product.rack_standard",
+          "attr_no": 738,
+          "name": "rack_standard",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": [
+            "eia_310_19",
+            "eia_310_23",
+            "etsi_300_119",
+            "ocp_open_rack_v1",
+            "ocp_open_rack_v2",
+            "ocp_open_rack_v3",
+            "other",
+            "unknown"
+          ]
+        },
+        {
+          "id": "pr.rack_product.unit_kind",
+          "attr_no": 739,
+          "name": "unit_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["u", "ou", "su", "other"]
+        },
+        {
+          "id": "pr.rack_product.total_units",
+          "attr_no": 740,
+          "name": "total_units",
+          "value_type": "vt.integer",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.rack_product.power_delivery",
+          "attr_no": 741,
+          "name": "power_delivery",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["pdu_outlet", "busbar_12v", "busbar_48v", "cable", "other"]
+        },
+        {
+          "id": "pr.rack_product.cooling_method",
+          "attr_no": 742,
+          "name": "cooling_method",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["air", "rear_door", "direct_liquid", "immersion", "hybrid", "other"]
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.hardware_product.manufacturer"
+            },
+            {
+              "property": "pr.hardware_product.part_number"
+            }
+          ]
+        },
+        {
+          "strength": "weak",
+          "components": [
+            {
+              "property": "pr.hardware_product.manufacturer"
+            },
+            {
+              "property": "pr.hardware_product.product_name"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

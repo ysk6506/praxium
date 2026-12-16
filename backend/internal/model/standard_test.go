@@ -32,7 +32,7 @@ func TestStandardCounts(t *testing.T) {
 		}
 	}
 	wantCore := map[model.Layer]int{"facility": 28, "hardware": 12, "network": 22, "storage": 9, "virtualization": 11, "container": 12, "platform": 11, "service": 8, "cross_cutting": 9}
-	wantExt := map[model.Layer]int{"facility": 13, "hardware": 4, "network": 6, "storage": 5, "virtualization": 4, "container": 4, "platform": 3, "service": 6, "cross_cutting": 1}
+	wantExt := map[model.Layer]int{"facility": 18, "hardware": 9, "network": 6, "storage": 5, "virtualization": 4, "container": 4, "platform": 3, "service": 6, "cross_cutting": 1}
 	if !reflect.DeepEqual(core, wantCore) {
 		t.Errorf("core types per layer = %v, want %v", core, wantCore)
 	}
@@ -53,7 +53,7 @@ func TestStandardCounts(t *testing.T) {
 		"object types": len(r.ObjectTypes()), "link types": len(r.LinkTypes()), "bindings": bindings,
 		"action types": len(r.ActionTypes()), "traits": len(r.Traits()), "properties": props, "named value types": len(r.ValueTypes()) - len(model.BaseKinds()),
 	}
-	want := map[string]int{"object types": 168, "link types": 55, "bindings": 551, "action types": 112, "traits": 19, "properties": 671, "named value types": 4}
+	want := map[string]int{"object types": 178, "link types": 55, "bindings": 564, "action types": 112, "traits": 19, "properties": 721, "named value types": 4}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("counts = %v, want %v", got, want)
 	}
@@ -200,7 +200,7 @@ func TestReadDefinitionsErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(good.ObjectTypes) != 168 {
+	if len(good.ObjectTypes) != 178 {
 		t.Fatalf("StandardDefinitions has %d object types", len(good.ObjectTypes))
 	}
 	meta := `{"model_version":1,"reserved":{}}`
@@ -341,8 +341,8 @@ func TestStandardIdentityKeysResolve(t *testing.T) {
 			}
 		}
 	}
-	if keys != 235 || contexts != 116 || sets != 5 {
-		t.Errorf("%d keys, %d context components of which %d sets, want 235, 116 and 5", keys, contexts, sets)
+	if keys != 251 || contexts != 117 || sets != 5 {
+		t.Errorf("%d keys, %d context components of which %d sets, want 251, 117 and 5", keys, contexts, sets)
 	}
 }
 
